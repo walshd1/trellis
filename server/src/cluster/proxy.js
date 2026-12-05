@@ -13,6 +13,9 @@
  * - /p/<slug> (published pages and forms): sha256(slug) in the index (the nodes publish slug hashes, never slugs).
  * - /push/action/<token>: the namespace inside the (signed) token; the node checks the signature.
  * - /v1/join: the space id in the JSON body (buffered, ≤ 64 KB) → sha256("space:" + id).
+ * - /account/api/… (hosted accounts, src/accounts.js): the organisation id in the path ("tor_" + id), a link token in the
+ *   JSON body, the account session cookie, a passkey's user handle, else the e-mail address's lookup key; an unknown
+ *   address (a sign-up) goes to the ring's node for that key.
  * - Device pairing: POST /v1/devices/pair-request goes to a node chosen by the ring over sha256(client address); the proxy
  *   records request id → node and sha256(code) → node from its answer (10 minutes). GET/POST …/pair-request/<id> follow
  *   the id. When an existing device claims a code (POST /v1/devices/pair/claim) on a library held by another node, the
@@ -69,6 +72,7 @@ const { createHealth } = require("./health");
 const { cleanUrl } = require("./map");
 const net = require("./net");
 const { createLimiter, forwardedIp, ipKey, safeJsonParse } = require("../security");
+const AU = require("../account-util"); // hosted accounts: the e-mail lookup key the nodes index (src/accounts.js)
 
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");
 const NS_RE = /^[a-f0-9]{64}$/;
@@ -427,6 +431,15 @@ function createProxy({ cfg, logger = null }) {
       if (!node && unknown.over(ctx.ipk)) return limited(res, "unknown_token", unknown, ctx);
       if (!node) node = await findPair(m[1]);
       if (node) target = { node }; else unknown.hit(ctx.ipk);
+    } else if (p === "/account/api" || p.startsWith("/account/api/")) {
+      // hosted accounts (src/accounts.js): the organisation in the path, a link token in the body, the session cookie, a
+      // passkey's user handle, else the e-mail address's lookup key; an address no node knows yet (a sign-up) goes to the
+      // node the ring picks for its key, so one address always lands on one node
+      ctx.authRoute = true;
+      if (authFails.over(ctx.ipk)) return limited(res, "auth_fail", authFails, ctx);
+      const r = await accountTarget(req, p, await buffered());
+      if (r && r.busy) return send(res, 503, { error: "busy; try again" }, { "Retry-After": "1" });
+      if (r && r.node) target = r;
     } else if (SECRET_PATH.some(re => (m = re.exec(p)))) {
       ctx.authRoute = ctx.secretRoute = true;
       if (authFails.over(ctx.ipk)) return limited(res, "auth_fail", authFails, ctx);
@@ -456,6 +469,21 @@ function createProxy({ cfg, logger = null }) {
     return forwardNode(req, res, ctx, node, body);
   }
   const decodeURIComponentSafe = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
+  /** The node of a hosted-account request (see route) → {ns, node} | {node} | {busy} | null. */
+  async function accountTarget(req, p, buf) {
+    let j = null; if (buf && buf.length) { try { j = safeJsonParse(buf.toString("utf8"), { maxDepth: 8 }); } catch (e) { j = null; } }
+    const tries = [];
+    const om = /^\/account\/api\/orgs\/([A-Za-z0-9_-]{22})(?:\/|$)/.exec(p); if (om) tries.push("tor_" + om[1]);
+    if (j && typeof j.token === "string" && j.token.length >= 16 && j.token.length <= 200) tries.push(j.token);
+    const cm = /(?:^|;\s*)(?:__Host-trellis-acct|trellis-acct)=(tas_[A-Za-z0-9_.-]{40,80})(?:;|$)/.exec(String(req.headers.cookie || "").slice(0, 8192)); if (cm) tries.push(cm[1]);
+    const uh = j && j.credential && j.credential.response && typeof j.credential.response.userHandle === "string" ? j.credential.response.userHandle : "";
+    if (/^[A-Za-z0-9_-]{22}$/.test(uh)) tries.push("tpu_" + uh);
+    const email = j && typeof j.email === "string" ? AU.parseEmail(j.email) : null; const ek = email ? AU.emailKey(email) : null;
+    if (ek) tries.push(ek);
+    for (const sct of tries) { const a = await resolveSecret(sct); if (a.busy) return a; if (!a.unknown) return a; }
+    if (ek) { const node = anyNode(ek); return node ? { node } : null; }
+    return null;
+  }
   function limited(res, reason, lim, ctx) {
     counters.limited[reason] = (counters.limited[reason] || 0) + 1;
     return send(res, 429, { error: "too many failed attempts from this address; try again later", code: reason }, { "Retry-After": String(Math.max(1, Math.ceil(lim.retryAfterMs(ctx.ipk) / 1000))), "X-Request-Id": ctx.rid });

@@ -180,6 +180,10 @@ function createApp(config, opts = {}) {
   // package p-edge (src/edge.js): status page, abuse controls (app.edge.abuse for the accounts code), abuse reports
   const edge = createEdge({ config, store, audit, logger, clock, admin, ha, publish, clientIp, publicBase, isDraining: () => draining, nodeMap: config.cluster ? () => (cluster ? cluster.map() : null) : null });
   edge.start();
+  // hosted accounts (src/accounts.js; TRELLIS_SYNC_SAAS=1): sign-up, sessions, organisations, export and deletion; null when off
+  const accountMail = opts.accountMail || ((to, subject, text, kind) => (govNotify.enabled && govNotify.emailOn() ? govNotify.sendEmail(to, subject, text, kind) : config.smtp && config.smtp.host ? require("./smtp").sendMail(Object.assign({}, config.smtp, { to, subject, text })) : Promise.reject(new Error("no mailer configured"))));
+  const accounts = config.saas ? require("./accounts").createAccounts({ store, config, clock, audit, logger, nsSet, devices, spaces, quota, service, w10d, live, ha, publicBase, clientIp, authFails, abuse: edge.abuse, mail: config.smtp || govNotify.enabled || opts.accountMail ? accountMail : null }) : null;
+  if (accounts) { admin.setAccounts(accounts); if (!config.publicUrl) logger.warn("hosted accounts are on but TRELLIS_SYNC_PUBLIC_URL is unset: account e-mails can't carry links (docs/saas.md)"); }
   const originAllowed = o => !!o && (config.corsOrigins.includes("*") || config.corsOrigins.includes(o));
 
   function corsHeaders(req) {
@@ -887,6 +891,14 @@ function createApp(config, opts = {}) {
       if (edge.enabled && await edge.adminRoute(req, res, url, { readJson, send })) return; // package p-edge: /admin/api/status, /admin/api/abuse
       if (await admin.route(req, res, url, { readJson, send })) return;
     }
+    // hosted accounts (src/accounts.js): same-origin only like /admin, never CORS headers; counted in the per-IP API limit
+    if (accounts && (p === "/account/api" || p.startsWith("/account/api/"))) {
+      applyBaseHeaders(req, res, config);
+      if (requests.exceeded(ip)) return tooMany(res);
+      if (ha.gate(req, res, p, send, true)) return;
+      if (await accounts.route(req, res, url, { readJson, send })) return;
+    }
+    if (accounts) await accounts.ready; // account libraries join nsSet once the secret index is loaded
     // wave Q: the public API (src/int-api.js) keeps its own CORS allowlist and answers problem+json
     if (p === "/api" || p.startsWith("/api/")) { applyBaseHeaders(req, res, config); if (requests.exceeded(ip)) return tooMany(res); if (ha.gate(req, res, p, send, true)) return; return publicApi.route(req, res, url, { authFailed: () => authFails.hit(ip), throttled: () => authFails.over(ip) }); }
     const cors = corsHeaders(req);
@@ -901,6 +913,7 @@ function createApp(config, opts = {}) {
     if (p === "/health" || p === "/v1/health") {
       // role, epoch and readiness for devices, load balancers and the peer's fencing check (package n-ha)
       const out = Object.assign({ ok: true, service: "trellis-sync", version: VERSION, time: clock().toISOString() }, await ha.healthFields());
+      if (accounts) out.saas = accounts.health(); // hosted mode: the app offers sign-up and sign-in (js/sync/account.js)
       // an authenticated caller also learns what this server supports (round 10, N7); a bad token just gets the public answer
       if (p === "/v1/health" && req.headers.authorization && !authFails.over(ip)) {
         const rt = /^Bearer\s+(\S+)\s*$/.exec(req.headers.authorization || "");
@@ -1051,7 +1064,8 @@ function createApp(config, opts = {}) {
   { const c3 = server.close.bind(server); server.close = function (cb) { imap.stop(); return c3(cb); }; } // IMAP watchers end with the server
   if (cluster) { const c4 = server.close.bind(server); server.close = function (cb) { cluster.stop(); return c4(cb); }; }
   if (edge.enabled) { const c5 = server.close.bind(server); server.close = function (cb) { edge.stop(); return c5(cb); }; } // package p-edge: samples and bans saved
-  return { server, store, service, broker, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge,
+  if (accounts) { const c5 = server.close.bind(server); server.close = function (cb) { accounts.stop(); return c5(cb); }; }
+  return { server, store, service, broker, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }

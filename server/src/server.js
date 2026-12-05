@@ -11,6 +11,11 @@ if (["admin", "audit"].includes(process.argv[2])) {
   require("./admin-cli").main(process.argv.slice(2)).then(code => process.exit(code), e => { console.error(`trellis-sync: ${e.message}`); process.exit(1); });
   return;
 }
+// trellis-sync-server account export | delete <email>: hosted accounts on the host, no server started (src/account-cli.js)
+if (process.argv[2] === "account") {
+  require("./account-cli").main(process.argv.slice(3)).then(code => process.exit(code), e => { console.error(`trellis-sync: ${e.message}`); process.exit(1); });
+  return;
+}
 // trellis-sync-server promote [--data DIR]: make a standby (or a fenced server) the primary (src/ha.js; package n-ha)
 if (process.argv[2] === "promote") {
   require("./ha").main(process.argv.slice(3)).then(code => process.exit(code), e => { console.error(`trellis-sync: ${e.message}`); process.exit(1); });
@@ -86,9 +91,10 @@ function startJobs(a) {
   nm.startJob("workspace", () => a.ws.tick(), config.integrationsTickMs); // wave Q: Outlook calendar, Gmail, push renewals, Teams / Chat (src/int-ws.js)
   a.imap.start(config.integrationsTickMs);
   a.nextcloud.start(config.integrationsTickMs); // wave Q: CalDAV sync, Nextcloud backups, Talk / Matrix notices (src/int-nextcloud.js)
+  if (a.accounts) a.accounts.start(); // hosted accounts: deletions past their grace period, expired links (src/accounts.js)
 }
 /** Stop them (fenced, before the app restarts after a promotion, or draining). */
-function stopJobs(a) { nm.stopJobs(); try { a.integrations.stop(); a.w10i.stop(); a.imap.stop(); a.ws.stop(); a.nextcloud.stop(); } catch (e) { /* */ } }
+function stopJobs(a) { nm.stopJobs(); try { a.integrations.stop(); a.w10i.stop(); a.imap.stop(); a.ws.stop(); a.nextcloud.stop(); if (a.accounts) a.accounts.stop(); } catch (e) { /* */ } }
 /** Build the app, start its HA part (a primary checks its peer first) and listen; jobs only on a primary. */
 async function boot() {
   const httpObs = nm.httpObserver(undefined, tracer);

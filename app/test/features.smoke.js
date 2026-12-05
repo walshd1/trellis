@@ -45,6 +45,7 @@ const GROUPS = {
   omniproject: { files: ["lib/omniproject-source.js", "js/integrations/omniproject.js"], always: true }, // no switch: Settings → OmniProject (js/integrations/automation.js)
   workspace: { files: ["js/integrations/workspace.js"], always: true }, // no switch: Microsoft 365 / Google Workspace through the server (js/integrations/automation.js)
   nextcloud: { files: ["js/integrations/nextcloud.js"], always: true }, // no switch: Nextcloud / CalDAV accounts, Talk and Matrix notices (js/integrations/automation.js)
+  acct: { files: ["js/sync/account.js"], always: true }, // no switch: hosted accounts (loaded when idle); does nothing unless the page's own server runs them (js/sync/devices.js)
   devices: { files: ["lib/device-auth.js", "js/sync/devices-ui.js"] }, // core, no switch: the Devices section, pairing, removal notices (js/sync/devices.js)
   a11y: { files: ["js/core/a11y.js"], always: true }, // no switch: dialog names and focus, row focus, the sync live region (js/core/ui-layout.js; loaded when idle)
   passcheck: { files: ["lib/common-passwords.js", "lib/pass-strength.js", "js/security/pass-ui.js"], always: true }, // no switch: the passphrase rules and meter (js/sync/sync-settings.js; loaded on the first keystroke in a new-passphrase field)
@@ -167,7 +168,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.on("docsorg") && !Lazy.list().find(g => g.id === "docsorg").key), "docsorg: always on (no switch; loaded on first use)");
     ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
     ok(await ev(() => Lazy.on("calendar") && !Lazy.list().find(g => g.id === "calendar").key), "calendar: always on (no key; the calendar page, loaded on first draw or when idle)");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "calendar", "cite", "slack", "omniproject", "workspace", "nextcloud", "gtasks", "devices", "a11y", "passcheck"])), "every group's when is covered above");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "calendar", "cite", "slack", "omniproject", "workspace", "nextcloud", "gtasks", "devices", "acct", "a11y", "passcheck"])), "every group's when is covered above");
     ok(await ev(() => Lazy.on("nextcloud") && !Lazy.list().find(g => g.id === "nextcloud").key), "nextcloud: always on (no key; the Settings section, loaded on first use)");
     ok(await ev(() => Lazy.on("passcheck") && !Lazy.list().find(g => g.id === "passcheck").key), "passcheck: always on (no key; the passphrase rules and meter, loaded on the first keystroke)");
     ok(await ev(() => Lazy.on("a11y") && !Lazy.list().find(g => g.id === "a11y").key), "a11y: always on (no key; dialog focus, row focus and the live region, loaded when idle)");

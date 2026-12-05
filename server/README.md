@@ -287,6 +287,17 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_ABUSE_DISPOSABLE_FILE` | none | A file of disposable e-mail domains (one per line, `#` comments, at most 200000 lines) refused for sign-ups and invites, in addition to the small built-in list. Nothing is looked up online. |
 | `TRELLIS_SYNC_ABUSE_EMAIL_ALLOW` / `TRELLIS_SYNC_ABUSE_EMAIL_DENY` | none / none | E-mail domains (subdomains included) sign-ups and invites must use / may not use. A non-empty allow list refuses every other domain and wins over the disposable list. |
 | `TRELLIS_SYNC_ABUSE_REPORTS` | on with `TRELLIS_SYNC_ABUSE` | `1` adds "Report abuse" to published pages (`/p/<slug>/report`, a plain form, rate-limited); reports wait for the operator at `/admin/api/abuse/reports`, who can dismiss them or unpublish the page. `0` turns it off. |
+| `TRELLIS_SYNC_SAAS` | off | `1` turns on [hosted accounts](#hosted-accounts): self sign-up with e-mail and passphrase, cookie sessions, organisations, the GDPR export and account deletion (`/account/api`). Libraries then come from sign-ups, so `TRELLIS_SYNC_TOKENS` is optional. Operator guide: [docs/saas.md](../docs/saas.md). |
+| `TRELLIS_SYNC_SAAS_SECRET` | `DATA_DIR/_saas.key` | Key (at least 32 characters) that signs account links, session CSRF values and passkey challenges. Unset, the server makes a random one in the data folder; every node of a cluster needs the same value. Changing it voids open links and signs everyone out. |
+| `TRELLIS_SYNC_SAAS_SIGNUP` | on | `0` closes self sign-up (existing accounts keep working; invitations to organisations still need an account). |
+| `TRELLIS_SYNC_SAAS_NAME` | `Trellis` | The service name in account e-mails and the app's account screen. |
+| `TRELLIS_SYNC_SAAS_ALLOW_HTTP` | off | `1` lets the account routes answer over plain HTTP on a non-loopback address (only behind a TLS proxy that does not set `X-Forwarded-Proto`; never on the open internet). |
+| `TRELLIS_SYNC_SAAS_SIGNUP_MAX` / `_SIGNIN_MAX` / `_RESET_MAX` | 5 / 20 / 5 | Sign-ups per client IP per hour; sign-in attempts per client IP per 15 minutes (each address also 10 per 15 minutes); reset requests per client IP per hour. `0` turns one off. Failed sign-ins also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`. |
+| `TRELLIS_SYNC_SAAS_INVITE_MAX` | 50 | Organisation invitations per account per day. |
+| `TRELLIS_SYNC_SAAS_DELETE_GRACE_DAYS` | 7 | Days between an account deletion request and the hard delete (cancel possible until then). |
+| `TRELLIS_SYNC_SAAS_ORGS_MAX` / `TRELLIS_SYNC_SAAS_ORG_SEATS` | 5 / 0 | Organisations an account may own; seats per organisation on the free plan (members plus open invitations; `0` = unlimited). A billing plug-in can override both per account or organisation (`accounts.setLimitsProvider`). |
+| `TRELLIS_SYNC_SAAS_RP_ID` / `TRELLIS_SYNC_SAAS_ORIGIN` | host of `TRELLIS_SYNC_PUBLIC_URL` / its origin | WebAuthn relying-party id and the allowed origins (comma-separated) of passkey sign-in. |
+| `TRELLIS_SYNC_SAAS_PASSKEY_UV` | `required` | `preferred` accepts passkeys without user verification (PIN or biometrics). |
 
 ## API
 
@@ -585,6 +596,52 @@ forgets the old token.
 
 **Command line.** `trellis devices [--json]` lists the devices. `trellis setup-key rotate [--yes]` makes a new setup key,
 prints it once and saves it as the client's token (not when the token came from `TRELLIS_TOKEN`).
+
+## Hosted accounts
+
+Off unless `TRELLIS_SYNC_SAAS=1` (src/accounts.js, account-orgs.js, account-gdpr.js, account-util.js; operator guide in
+[docs/saas.md](../docs/saas.md)). People sign up with an e-mail address and a passphrase, verify the address from a link,
+and get one personal library with a random id (never derived from the address). The app shows its account screen
+(Settings → Sync → Account, `app/js/sync/account.js`) only when this server serves the page and answers
+`GET /account/api/info` with `{saas: true}`; `/health` carries the same object as `saas`.
+
+- **Sessions.** An HttpOnly, `SameSite=Strict` cookie (`__Host-trellis-acct` over HTTPS, `trellis-acct` on a loopback
+  address), idle timeout 7 days, at most 30 days. Every state-changing call needs `Content-Type: application/json`, a
+  same-origin `Origin` / `Referer` and the `X-Trellis-CSRF` value from the last answer. Bearer tokens never open account routes.
+- **E-mail.** Verification, reset, invitation and notice mails go through SMTP (`TRELLIS_SYNC_SMTP_*`) or GOV.UK Notify.
+  Links use `TRELLIS_SYNC_PUBLIC_URL` (the request's host only on a loopback address) and the fragment, so the token is
+  never sent to a server or logged: `#trellis-verify=`, `#trellis-reset=` (1 hour), `#trellis-invite=` (7 days). Links
+  are HMAC-signed, expire and work once. Mails are sent in the background, so answers take the same time whether or not
+  the address has an account (sign-up and reset always answer `202`; sign-in answers `401` alike for a wrong passphrase
+  and an unknown address).
+- **Passphrases** are hashed with scrypt (N=2^15, r=8, p=1), 10–1024 characters. Sensitive calls (export, deletion,
+  passphrase change, adding a passkey, deleting or transferring an organisation) ask for it again.
+- **Devices.** `POST /account/api/devices {id, credential, name}` registers a device credential (the format of
+  [Devices](#devices)) on the account's library; the device then syncs on `/v1` like any other.
+
+| Route (`/account/api/…`) | What it does |
+|---|---|
+| `GET info` | `{saas, signup, passkeys, name, deleteGraceDays}` |
+| `POST signup {email, passphrase}` → `202` | sends the verification link (or an "already registered" notice to the owner) |
+| `POST verify {token, passphrase}` → `201` | creates the account and library, signs in |
+| `POST signin {email, passphrase}`; `POST signin/passkey/options`, `POST signin/passkey {credential}` | sign in |
+| `POST reset-request {email}` → `202`; `POST reset {token, passphrase}` | reset; every session ends |
+| `POST signout`; `GET me`; `POST passphrase {current, passphrase}` | |
+| `GET sessions`, `DELETE sessions/:id` | the account's browsers |
+| `POST passkeys/options {passphrase}`, `POST passkeys {credential, name}`, `DELETE passkeys/:id` | passkeys (discoverable) |
+| `GET devices`, `POST devices`, `DELETE devices/:id` | the library's devices |
+| `POST export {passphrase}` | the GDPR export, a ZIP: account, sessions, devices, index entries (no hashes), the library's files, the spaces it created, organisations, audit entries |
+| `POST delete {passphrase}` → `202`; `POST delete/cancel` | deletion after the grace period (`409 owns_orgs` while it owns organisations); the library is off meanwhile |
+| `GET orgs`, `POST orgs {name}`, `POST orgs/accept {token}` | organisations |
+| `GET`/`PATCH {name}`/`DELETE {passphrase}` `orgs/:id` | one organisation (non-members: `404`) |
+| `GET`/`POST {email, role}` `orgs/:id/invites`, `DELETE orgs/:id/invites/:iid` | invitations (owner, admin; admins invite members only) |
+| `PATCH orgs/:id/members/:accountId {role}`, `DELETE orgs/:id/members/:accountId` | roles (owner), removal (owner, admin; anyone may leave; the owner can't) |
+| `POST orgs/:id/transfer {to, passphrase}` | ownership to a member; the old owner becomes admin |
+| `GET`/`POST {spaceId}`/`DELETE orgs/:id/spaces[/:spaceId]` | link a shared space the caller's library created |
+
+The server administrator sees accounts at `/admin/api/accounts` (list, one, `POST :id/delete {confirm: true}`,
+`POST :id/delete/cancel`) and on the command line: `trellis-sync-server account list | export <email> [--out FILE] |
+delete <email> [--now] [--force] | cancel-delete <email>` (server stopped; see docs/saas.md).
 
 ## Server administration
 

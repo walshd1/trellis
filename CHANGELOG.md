@@ -16,6 +16,15 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   disposable and allow / deny e-mail domain lists, optional proof-of-work challenges solved in the browser instead of a
   third-party CAPTCHA, and `trellis_abuse_*` metrics; and "Report abuse" on published pages, with reports kept for the
   operator, who can dismiss them or unpublish the page.
+- Hosted accounts for running Trellis Sync as a service (off unless `TRELLIS_SYNC_SAAS=1`; docs/saas.md): self sign-up
+  with e-mail and passphrase (scrypt) and e-mailed verification and reset links, optional passkey sign-in, HttpOnly
+  `SameSite=Strict` cookie sessions with CSRF checks, one personal library per account with a random id, device
+  credentials registered from the account; organisations with e-mail invitations (signed, expiring, single use), owner /
+  admin / member roles, removal, ownership transfer, seats, a `free` plan and linked shared spaces; the GDPR export (ZIP)
+  and account deletion with a 7-day grace period, then a hard delete of data, index entries, attachments and created
+  spaces; `trellis-sync-server account list | export | delete | cancel-delete` and `/admin/api/accounts`; cluster routing
+  of account requests. In the app, Settings → Sync → Account appears when the page's own server runs hosted accounts.
+  Billing plugs in through `accounts.limitsFor` / `setLimitsProvider` / `seats` / `onEvent`.
 - OmniProject hub (docs/integrations/omniproject.md): a task source `omniproject` that brings in the items assigned to you
   in Jira, ServiceNow, SAP and OmniProject's other connectors as linked tasks ("Jira via OmniProject", with a link back),
   keeping only id, title, status, due date and link; the hub's connectors and projects; reminders sent through

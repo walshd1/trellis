@@ -1,0 +1,295 @@
+"use strict";
+/**
+ * Organisations of hosted accounts (src/accounts.js; docs/saas.md "Organisations"; server/README.md "Hosted accounts").
+ * Node built-ins only. An organisation is a namespace of 64 random hex digits holding DATA_DIR/<ns>/org.json:
+ *   {v: 1, id, name, plan: "free", createdAt, ownerId, members: {accountId: {role, email, ns, joinedAt}},
+ *    invites: {inviteId: {email, role, expiresAt, createdBy, createdAt}}, spaces: {spaceId: {linkedBy, linkedAt}}}
+ * written atomically under the lock "org:<ns>". It is never a library (not in nsSet): no sync route can name it. Its id
+ * resolves through the secret index (kind "saas-org", secret "tor_" + id, so a cluster's proxies route it); invites are
+ * signed single-use tokens (kind "org-invite", "toi_…", 7 days) bound to the invited address.
+ *
+ * Roles: owner (one; transfers ownership, changes roles, deletes the organisation), admin (invites and removes members),
+ * member. Every route checks the caller's membership server-side and answers 404 to anyone else (an organisation's
+ * existence is not revealed). Seats: members plus open invites, limited by limitsFor({kind: "org"}).seats (0 = no limit).
+ * Shared spaces: an owner or admin links a space their own library created (src/spaces.js; the space itself keeps its
+ * own members and invites); the organisation lists its linked spaces to its members.
+ *
+ * API: createOrgs(ctx) → {route, ownedBy(account), dropMember(orgId, account, {purge}), seats(org), sweep(t), load(id),
+ * exportFor(account)}.
+ */
+const fsp = require("node:fs/promises");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { atomicWrite } = require("./store");
+const { HttpError } = require("./http-util");
+const { safeJsonParse } = require("./security");
+const U = require("./account-util");
+const HAF = require("./ha-feed");
+
+const ID_RE = /^[A-Za-z0-9_-]{22}$/;
+const NS_RE = /^[a-f0-9]{64}$/;
+const DAY = 24 * 3600 * 1000, INVITE_TTL = 7 * DAY, INVITES_MAX = 100, MEMBERS_MAX = 10000;
+const ROLES = ["owner", "admin", "member"];
+const rid = (n = 16) => crypto.randomBytes(n).toString("base64url");
+const cleanName = v => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, "").trim().slice(0, 100) : "");
+const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+
+function createOrgs({ store, config, clock = () => new Date(), audit = () => {}, logger = null, spaces = null, key, loadAccount, editAccount, limitsFor, sendMail, brand, linkBase, emit = () => {}, lim, refused = () => false }) {
+  const now = () => clock().getTime();
+  const iso = t => new Date(t == null ? now() : t).toISOString();
+  const file = ns => path.join(store.nsDir(ns), "org.json");
+  const inviteRate = lim(DAY, config.saasInviteMax == null ? 50 : config.saasInviteMax); // invites per account per day
+
+  async function nsOf(id) {
+    if (!ID_RE.test(String(id || ""))) return null;
+    const e = await store.lookupSecret("tor_" + id);
+    return e && e.kind === "saas-org" && NS_RE.test(String(e.ns)) ? e.ns : null;
+  }
+  async function readOrg(ns) {
+    let text; try { text = await fsp.readFile(file(ns), "utf8"); } catch (e) { if (e.code === "ENOENT") return null; throw e; }
+    let o = null; try { o = safeJsonParse(text); } catch (e) { o = null; }
+    if (!o || o.v !== 1 || !ID_RE.test(String(o.id))) return null;
+    for (const k of ["members", "invites", "spaces"]) if (!o[k] || typeof o[k] !== "object" || Array.isArray(o[k])) o[k] = {};
+    return o;
+  }
+  /** The organisation id → {ns, org} | null. */
+  async function load(id) { const ns = await nsOf(id); if (!ns) return null; const org = await readOrg(ns); return org && org.id === id ? { ns, org } : null; }
+  const edit = (ns, fn) => store.withLock("org:" + ns, async () => {
+    const o = await readOrg(ns); if (!o) throw new HttpError(404, "organisation not found");
+    const r = await fn(o); await atomicWrite(file(ns), JSON.stringify(o)); return r === undefined ? o : r;
+  });
+  const limits = org => limitsFor({ kind: "org", id: org.id, plan: org.plan || "free" });
+  const activeInvites = org => Object.values(org.invites).filter(i => i && i.expiresAt > now());
+  /** Seats used (members and open invites) and the limit (0: none). */
+  function seats(org) { return { used: Object.keys(org.members).length + activeInvites(org).length, members: Object.keys(org.members).length, limit: limits(org).seats || 0 }; }
+  const notFound = () => new HttpError(404, "organisation not found");
+  /** The caller's organisation and role → {ns, org, me}; 404 when it does not exist or the caller isn't a member. */
+  async function mine(id, sess) {
+    const hit = await load(id); if (!hit) throw notFound();
+    const me = own(hit.org.members, sess.account.id) ? hit.org.members[sess.account.id] : null;
+    if (!me) throw notFound();
+    return Object.assign(hit, { me });
+  }
+  const need = (me, ...roles) => { if (!roles.includes(me.role)) throw new HttpError(403, "your role in this organisation can't do that", { code: "org_forbidden" }); };
+
+  /* ---------- spaces linked to an organisation (src/spaces.js) ---------- */
+  function spaceIndex() { try { const j = safeJsonParse(fs.readFileSync(path.join(config.dataDir, "_spaces.json"), "utf8")); return j && j.spaces && typeof j.spaces === "object" ? j.spaces : {}; } catch (e) { return {}; } }
+  async function spaceView(id) {
+    if (!spaces) return { id, name: null };
+    const sp = await spaces.load(spaces.spaceNs(id)).catch(() => null);
+    return sp ? { id, name: sp.name, e2e: !!sp.e2e, members: Object.values(sp.members || {}).filter(m => m && !m.removedAt).length } : { id, name: null, gone: true };
+  }
+
+  async function view(hit, sess) {
+    const { org, me } = hit; const admin = me.role === "owner" || me.role === "admin";
+    return { id: org.id, name: org.name, plan: org.plan || "free", createdAt: org.createdAt, myRole: me.role, ownerId: org.ownerId, seats: seats(org), limits: limits(org),
+      members: Object.entries(org.members).map(([id, m]) => ({ id, email: m.email, role: m.role, joinedAt: m.joinedAt, you: id === sess.account.id })),
+      invites: admin ? Object.entries(org.invites).filter(([, i]) => i.expiresAt > now()).map(([id, i]) => ({ id, email: i.email, role: i.role, expiresAt: iso(i.expiresAt), createdAt: i.createdAt })) : undefined,
+      spaces: await Promise.all(Object.keys(org.spaces).map(spaceView)) };
+  }
+
+  async function create(sess, b, send, res) {
+    const a = sess.account;
+    if (a.deletion) throw new HttpError(409, "this account is being deleted", { code: "deleting" });
+    const name = cleanName(b.name); if (!name) throw new HttpError(400, "send a `name` for the organisation", { code: "bad_name" });
+    const max = limitsFor({ kind: "account", id: a.id, plan: a.plan || "free" }).orgsMax;
+    if (max && Object.values(a.orgs).filter(r => r === "owner").length >= max) throw new HttpError(409, `you can own at most ${max} organisations`, { code: "orgs_max" });
+    let ns; do { ns = crypto.randomBytes(32).toString("hex"); } while (fs.existsSync(path.join(config.dataDir, ns)));
+    const id = rid(); const t = iso();
+    const org = { v: 1, id, name, plan: "free", createdAt: t, ownerId: a.id, members: { [a.id]: { role: "owner", email: a.email, ns: sess.ns, joinedAt: t } }, invites: {}, spaces: {} };
+    await atomicWrite(file(ns), JSON.stringify(org));
+    await store.createSecret(ns, "saas-org", { secret: "tor_" + id, extra: { orgId: id } });
+    await editAccount(sess.ns, x => { x.orgs[id] = "owner"; });
+    audit("org.create", { target: "org:" + id, by: "account:" + a.id });
+    emit("org.created", { id, owner: a.id, plan: "free" });
+    return send(res, 201, await view({ ns, org, me: org.members[a.id] }, sess));
+  }
+
+  /** Delete the organisation for good: its invites and index entry, every member's link to it, its folder. */
+  async function destroy(ns, org, by) {
+    await store.revokeWhere(e => e && e.ns === ns);
+    for (const [aid, m] of Object.entries(org.members)) if (m && NS_RE.test(String(m.ns))) await editAccount(m.ns, x => { if (x.id === aid) delete x.orgs[org.id]; }).catch(() => {});
+    await store.withLock("org:" + ns, async () => { await fsp.rm(store.nsDir(ns), { recursive: true, force: true }); HAF.noteDelete(store.nsDir(ns)); });
+    audit("org.delete", { target: "org:" + org.id, by });
+    emit("org.deleted", { id: org.id });
+  }
+
+  async function invite(sess, hit, b, req, res, send) {
+    const { ns, me } = hit;
+    need(me, "owner", "admin");
+    const email = U.parseEmail(b.email); if (!email) throw new HttpError(400, "enter a valid e-mail address", { code: "bad_email" });
+    const role = b.role === undefined ? "member" : b.role;
+    if (!["admin", "member"].includes(role)) throw new HttpError(400, "`role` must be admin or member", { code: "bad_role" });
+    if (role === "admin" && me.role !== "owner") throw new HttpError(403, "only the owner invites admins", { code: "org_forbidden" });
+    if (inviteRate.exceeded("acct:" + sess.account.id)) throw new HttpError(429, "too many invites today; try again tomorrow", { code: "rate_limited" });
+    if (refused("invite", req, res, send, { email, ns: sess.ns, noPow: true })) return;
+    const base = linkBase(req);
+    const token = U.signToken(key, "toi_"); const inviteId = rid(12);
+    const out = await edit(ns, o => {
+      if (Object.values(o.members).some(m => m.email === email)) throw new HttpError(409, "that address is a member already", { code: "member_exists" });
+      for (const [iid, i] of Object.entries(o.invites)) if (i.email === email || !(i.expiresAt > now())) delete o.invites[iid]; // a new invite replaces an older one to the same address
+      if (activeInvites(o).length >= INVITES_MAX) throw new HttpError(409, `at most ${INVITES_MAX} open invites`, { code: "invites_max" });
+      const s = seats(o); if (s.limit && s.used >= s.limit) throw new HttpError(409, `this organisation's plan has ${s.limit} seats, all taken`, { code: "seats_full" });
+      o.invites[inviteId] = { email, role, expiresAt: now() + INVITE_TTL, createdBy: sess.account.id, createdAt: iso() };
+      return { org: o };
+    });
+    await store.revokeWhere(e => e && e.ns === ns && e.kind === "org-invite" && !own(out.org.invites, e.inviteId));
+    await store.createSecret(ns, "org-invite", { secret: token, extra: { orgId: out.org.id, inviteId, expiresAt: now() + INVITE_TTL } });
+    sendMail(email, `${brand()}: you are invited to ${out.org.name}`, `${sess.account.email} invited you to the organisation "${out.org.name}" on ${brand()} as ${role === "admin" ? "an admin" : "a member"}.\n\nAccept (the link works once, for 7 days; sign in or create an account with this address first):\n\n${base}/#trellis-invite=${token}\n\nIf you don't want to join, ignore this message.\n`, "invite");
+    audit("org.invite", { target: "org:" + out.org.id, invite: inviteId, role, by: "account:" + sess.account.id });
+    return send(res, 201, { ok: true, invite: { id: inviteId, email, role, expiresAt: iso(out.org.invites[inviteId].expiresAt) } });
+  }
+
+  async function accept(sess, b, res, send) {
+    const a = sess.account; const token = String(b.token || "");
+    if (a.deletion) throw new HttpError(409, "this account is being deleted", { code: "deleting" });
+    const e = U.checkToken(key, token, "toi_") ? await store.lookupSecret(token) : null;
+    if (!e || e.kind !== "org-invite" || !(e.expiresAt > now())) throw new HttpError(410, "this invite has expired or was used", { code: "invite_expired" });
+    const org = await edit(e.ns, o => {
+      const inv = own(o.invites, e.inviteId) ? o.invites[e.inviteId] : null;
+      if (!inv || !(inv.expiresAt > now())) throw new HttpError(410, "this invite has expired or was used", { code: "invite_expired" });
+      if (inv.email !== a.email) throw new HttpError(403, "this invite is for another e-mail address: sign in with that one", { code: "invite_other_address" });
+      if (own(o.members, a.id)) { delete o.invites[e.inviteId]; return o; }
+      if (Object.keys(o.members).length >= MEMBERS_MAX) throw new HttpError(409, "this organisation is full", { code: "seats_full" });
+      delete o.invites[e.inviteId];
+      const s = seats(o); if (s.limit && s.used + 1 > s.limit) throw new HttpError(409, "this organisation has no free seat", { code: "seats_full" });
+      o.members[a.id] = { role: inv.role, email: a.email, ns: sess.ns, joinedAt: iso() };
+      return o;
+    });
+    await store.revokeWhere(x => x && x.ns === e.ns && x.kind === "org-invite" && x.inviteId === e.inviteId);
+    await editAccount(sess.ns, x => { x.orgs[org.id] = org.members[a.id].role; });
+    audit("org.join", { target: "org:" + org.id, by: "account:" + a.id, role: org.members[a.id].role });
+    emit("org.seats", { id: org.id, seats: seats(org) });
+    return send(res, 200, { ok: true, org: { id: org.id, name: org.name, role: org.members[a.id].role } });
+  }
+
+  /** Remove account a from organisation id (leaving, removal, or the account's purge, which deletes an organisation it
+   * still owns). */
+  async function dropMember(id, a, { purge = false } = {}) {
+    const hit = await load(id);
+    if (!hit) return false;
+    if (hit.org.ownerId === a.id) { if (purge) await destroy(hit.ns, hit.org, "server"); return purge; }
+    const o = await edit(hit.ns, x => { delete x.members[a.id]; for (const [sid, s] of Object.entries(x.spaces)) if (s.linkedBy === a.id) delete x.spaces[sid]; return x; });
+    emit("org.seats", { id: o.id, seats: seats(o) });
+    return true;
+  }
+
+  async function route(req, res, { part, M, sess, body, send }) {
+    if (part.length === 1 && M === "GET") {
+      const out = [];
+      for (const [id] of Object.entries(sess.account.orgs)) { const hit = await load(id).catch(() => null); if (hit && own(hit.org.members, sess.account.id)) out.push({ id, name: hit.org.name, role: hit.org.members[sess.account.id].role, plan: hit.org.plan || "free", seats: seats(hit.org) }); }
+      return send(res, 200, { orgs: out });
+    }
+    if (part.length === 1 && M === "POST") return create(sess, await body(4096), send, res);
+    if (part.length === 2 && part[1] === "accept" && M === "POST") return accept(sess, await body(1024), res, send);
+    if (!ID_RE.test(String(part[1] || ""))) throw notFound();
+    const hit = await mine(part[1], sess);
+    const sub = part.slice(2);
+    if (!sub.length && M === "GET") return send(res, 200, await view(hit, sess));
+    if (!sub.length && M === "PATCH") {
+      need(hit.me, "owner", "admin"); const b = await body(4096);
+      const name = cleanName(b.name); if (!name) throw new HttpError(400, "send a `name`", { code: "bad_name" });
+      const o = await edit(hit.ns, x => { x.name = name; return x; });
+      audit("org.rename", { target: "org:" + o.id, by: "account:" + sess.account.id });
+      return send(res, 200, await view({ ns: hit.ns, org: o, me: o.members[sess.account.id] }, sess));
+    }
+    if (!sub.length && M === "DELETE") {
+      need(hit.me, "owner"); const b = await body(4096); await stepUp(sess, b);
+      await destroy(hit.ns, hit.org, "account:" + sess.account.id);
+      return send(res, 200, { ok: true, deleted: hit.org.id });
+    }
+    if (sub[0] === "invites" && sub.length === 1 && M === "POST") return invite(sess, hit, await body(4096), req, res, send);
+    if (sub[0] === "invites" && sub.length === 1 && M === "GET") { need(hit.me, "owner", "admin"); return send(res, 200, { invites: (await view(hit, sess)).invites }); }
+    if (sub[0] === "invites" && sub.length === 2 && M === "DELETE") {
+      need(hit.me, "owner", "admin"); await body(1024); const iid = String(sub[1]).slice(0, 32);
+      await edit(hit.ns, x => { if (!own(x.invites, iid)) throw new HttpError(404, "no such invite"); delete x.invites[iid]; });
+      await store.revokeWhere(e => e && e.ns === hit.ns && e.kind === "org-invite" && e.inviteId === iid);
+      audit("org.invite-revoke", { target: "org:" + hit.org.id, invite: iid });
+      return send(res, 200, { ok: true });
+    }
+    if (sub[0] === "members" && sub.length === 2 && ID_RE.test(sub[1])) {
+      const target = sub[1]; const t = own(hit.org.members, target) ? hit.org.members[target] : null;
+      if (!t) throw new HttpError(404, "no such member");
+      if (M === "PATCH") {
+        need(hit.me, "owner"); const b = await body(1024);
+        if (!["admin", "member"].includes(b.role)) throw new HttpError(400, "`role` must be admin or member (transfer ownership with /transfer)", { code: "bad_role" });
+        if (target === sess.account.id) throw new HttpError(409, "the owner's role changes only by a transfer", { code: "owner_role" });
+        await edit(hit.ns, x => { x.members[target].role = b.role; });
+        await editAccount(t.ns, x => { if (x.id === target) x.orgs[hit.org.id] = b.role; }).catch(() => {});
+        audit("org.role", { target: "org:" + hit.org.id, member: "account:" + target, role: b.role });
+        return send(res, 200, { ok: true });
+      }
+      if (M === "DELETE") {
+        await body(1024);
+        const self = target === sess.account.id;
+        if (t.role === "owner") throw new HttpError(409, self ? "the owner can't leave: transfer ownership or delete the organisation" : "the owner can't be removed", { code: "owner_stays" });
+        if (!self) { need(hit.me, "owner", "admin"); if (hit.me.role === "admin" && t.role !== "member") throw new HttpError(403, "admins remove members only", { code: "org_forbidden" }); }
+        const acct = await loadAccount(t.ns).catch(() => null);
+        await dropMember(hit.org.id, { id: target });
+        if (acct && acct.id === target) await editAccount(t.ns, x => { delete x.orgs[hit.org.id]; }).catch(() => {});
+        audit(self ? "org.leave" : "org.remove", { target: "org:" + hit.org.id, member: "account:" + target, by: "account:" + sess.account.id });
+        return send(res, 200, { ok: true });
+      }
+      throw new HttpError(405, "method not allowed");
+    }
+    if (sub[0] === "transfer" && sub.length === 1 && M === "POST") {
+      need(hit.me, "owner"); const b = await body(4096); await stepUp(sess, b);
+      const to = String(b.to || "");
+      if (!ID_RE.test(to) || !own(hit.org.members, to) || to === sess.account.id) throw new HttpError(400, "`to` must be another member's id", { code: "bad_member" });
+      const o = await edit(hit.ns, x => { x.members[to].role = "owner"; x.members[sess.account.id].role = "admin"; x.ownerId = to; return x; });
+      await editAccount(o.members[to].ns, x => { if (x.id === to) x.orgs[o.id] = "owner"; }).catch(() => {});
+      await editAccount(sess.ns, x => { x.orgs[o.id] = "admin"; });
+      audit("org.transfer", { target: "org:" + o.id, from: "account:" + sess.account.id, to: "account:" + to });
+      emit("org.transferred", { id: o.id, owner: to });
+      return send(res, 200, { ok: true, ownerId: to });
+    }
+    if (sub[0] === "spaces") {
+      if (!spaces) throw new HttpError(404, "shared spaces are off on this server", { code: "spaces_off" });
+      if (sub.length === 1 && M === "GET") return send(res, 200, { spaces: await Promise.all(Object.keys(hit.org.spaces).map(spaceView)) });
+      if (sub.length === 1 && M === "POST") {
+        need(hit.me, "owner", "admin"); const b = await body(1024); const sid = String(b.spaceId || "");
+        const idx = spaceIndex();
+        if (!ID_RE.test(sid) || !own(idx, sid) || !idx[sid] || idx[sid].creator !== sess.ns) throw new HttpError(404, "no such space of your library", { code: "space_not_yours" });
+        const max = limits(hit.org).spacesMax;
+        await edit(hit.ns, x => { if (max && Object.keys(x.spaces).length >= max && !own(x.spaces, sid)) throw new HttpError(409, `at most ${max} spaces`, { code: "spaces_max" }); x.spaces[sid] = { linkedBy: sess.account.id, linkedAt: iso() }; });
+        audit("org.space-link", { target: "org:" + hit.org.id, space: sid });
+        return send(res, 201, { ok: true, space: await spaceView(sid) });
+      }
+      if (sub.length === 2 && M === "DELETE") {
+        await body(1024); const sid = String(sub[1]);
+        const link = own(hit.org.spaces, sid) ? hit.org.spaces[sid] : null;
+        if (!link) throw new HttpError(404, "no such space");
+        if (link.linkedBy !== sess.account.id) need(hit.me, "owner", "admin");
+        await edit(hit.ns, x => { delete x.spaces[sid]; });
+        audit("org.space-unlink", { target: "org:" + hit.org.id, space: sid });
+        return send(res, 200, { ok: true });
+      }
+      throw new HttpError(405, "method not allowed");
+    }
+    throw new HttpError(404, "not found");
+  }
+  let stepUp = async () => { throw new HttpError(500, "step-up not set"); };
+
+  /** Organisations account a owns → [{id, name}]. */
+  async function ownedBy(a) {
+    const out = [];
+    for (const [id, role] of Object.entries(a.orgs || {})) { if (role !== "owner") continue; const hit = await load(id).catch(() => null); if (hit && hit.org.ownerId === a.id) out.push({ id, name: hit.org.name }); }
+    return out;
+  }
+  /** Drop expired invites (org.json entries go when the organisation is next written; the index entries now). */
+  async function sweep(t = now()) { await store.revokeWhere(e => e && e.kind === "org-invite" && !(e.expiresAt > t)); }
+  /** What an export holds about account a's organisations: each one's name and role, and for those it owns the record. */
+  async function exportFor(a) {
+    const out = [];
+    for (const id of Object.keys(a.orgs || {})) {
+      const hit = await load(id).catch(() => null); if (!hit || !own(hit.org.members, a.id)) continue;
+      const m = hit.org.members[a.id];
+      out.push(Object.assign({ id, name: hit.org.name, role: m.role, joinedAt: m.joinedAt }, m.role === "owner" ? { record: Object.assign({}, hit.org, { members: Object.fromEntries(Object.entries(hit.org.members).map(([k, v]) => [k, { role: v.role, email: v.email, joinedAt: v.joinedAt }])) }) } : {}));
+    }
+    return out;
+  }
+  return { route, ownedBy, dropMember, seats: async org => { const o = typeof org === "string" ? ((await load(org)) || {}).org : org; return o ? seats(o) : null; }, load, sweep, exportFor, setStepUp: fn => { stepUp = fn; }, ROLES };
+}
+
+module.exports = { createOrgs };

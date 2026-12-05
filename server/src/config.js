@@ -30,10 +30,13 @@ function loadConfig(env = process.env) {
   const tokenHashes = list(env.TRELLIS_SYNC_TOKEN_HASHES).map(h => h.toLowerCase());
   const badHash = tokenHashes.filter(h => !/^[a-f0-9]{64}$/.test(h));
   if (badHash.length) throw new Error(`${badHash.length} entries in TRELLIS_SYNC_TOKEN_HASHES are not sha256 hex digests (64 hex characters)`);
-  if (!tokens.length && !tokenHashes.length && !allowInsecureDev) {
+  const saas = bool(env.TRELLIS_SYNC_SAAS); // hosted accounts (src/accounts.js): libraries come from sign-ups, so no token is needed
+  const saasSecret = env.TRELLIS_SYNC_SAAS_SECRET || "";
+  if (saas && saasSecret && saasSecret.length < 32) throw new Error("TRELLIS_SYNC_SAAS_SECRET must be at least 32 characters (or leave it unset: the server makes DATA_DIR/_saas.key)");
+  if (!tokens.length && !tokenHashes.length && !allowInsecureDev && !saas) {
     throw new Error("No tokens configured. Set TRELLIS_SYNC_TOKENS (comma-separated) or TRELLIS_SYNC_TOKENS_FILE. For local development only, TRELLIS_SYNC_ALLOW_INSECURE_DEV=1 starts with a fixed dev token.");
   }
-  if (!tokens.length && !tokenHashes.length) tokens.push("dev-insecure-token-change-me-0000");
+  if (!tokens.length && !tokenHashes.length && allowInsecureDev) tokens.push("dev-insecure-token-change-me-0000");
   const MB = 1024 * 1024;
   return applyOidcPreset(env, {
     tokens: [...new Set(tokens)],
@@ -228,6 +231,25 @@ function loadConfig(env = process.env) {
     // tokens that may create spaces (default every server token); spaces per creator; members (active + pending) per space;
     // invite lifetime (seconds: the longest allowed, and the default); failed joins per client IP and per space per window
     spaces: bool(env.TRELLIS_SYNC_SPACES),
+    // hosted accounts (src/accounts.js, docs/saas.md): off unless TRELLIS_SYNC_SAAS=1. The key that signs account links,
+    // CSRF values and passkey challenges (unset: DATA_DIR/_saas.key; a cluster's nodes need the same one), sign-up open,
+    // the service's name in mails, plain http on a non-loopback host, per-address limits per hour (sign-ups, resets) or
+    // 15 minutes (failed sign-ins), invites per account per day, the deletion grace period, organisations per account,
+    // seats per organisation (0 = no limit), and the passkey relying party, page origins and user verification
+    saas, saasSecret,
+    saasSignup: env.TRELLIS_SYNC_SAAS_SIGNUP === undefined || env.TRELLIS_SYNC_SAAS_SIGNUP === "" ? true : bool(env.TRELLIS_SYNC_SAAS_SIGNUP),
+    saasName: (env.TRELLIS_SYNC_SAAS_NAME || "").replace(/[\r\n]/g, " ").slice(0, 60),
+    saasAllowHttp: bool(env.TRELLIS_SYNC_SAAS_ALLOW_HTTP),
+    saasSignupMax: int(env.TRELLIS_SYNC_SAAS_SIGNUP_MAX, 5),
+    saasSigninMax: int(env.TRELLIS_SYNC_SAAS_SIGNIN_MAX, 20),
+    saasResetMax: int(env.TRELLIS_SYNC_SAAS_RESET_MAX, 5),
+    saasInviteMax: int(env.TRELLIS_SYNC_SAAS_INVITE_MAX, 50),
+    saasDeleteGraceDays: int(env.TRELLIS_SYNC_SAAS_DELETE_GRACE_DAYS, 7),
+    saasOrgsMax: int(env.TRELLIS_SYNC_SAAS_ORGS_MAX, 5),
+    saasOrgSeats: int(env.TRELLIS_SYNC_SAAS_ORG_SEATS, 0),
+    saasRpId: (env.TRELLIS_SYNC_SAAS_RP_ID || "").trim().toLowerCase(),
+    saasOrigins: list(env.TRELLIS_SYNC_SAAS_ORIGIN),
+    saasPasskeyUv: env.TRELLIS_SYNC_SAAS_PASSKEY_UV === "preferred" ? "preferred" : "required",
     spaceCreators: list(env.TRELLIS_SYNC_SPACE_CREATORS).map(h => h.toLowerCase()).filter(h => /^[a-f0-9]{64}$/.test(h)),
     spacesMax: int(env.TRELLIS_SYNC_SPACES_MAX, 20),
     spaceMaxMembers: int(env.TRELLIS_SYNC_SPACE_MAX_MEMBERS, 50),
