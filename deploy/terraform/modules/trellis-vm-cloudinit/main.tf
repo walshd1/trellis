@@ -138,17 +138,20 @@ locals {
     ] : []
   )
 
+  # extra_runcmd (for example installing a secret-manager CLI) runs before the service first starts
   runcmd = concat(
     [
       ["mkdir", "-p", "/var/lib/trellis/data", "/var/lib/trellis/backups", "/var/lib/trellis/caddy-data", "/var/lib/trellis/caddy-config"],
       ["chown", "1000:1000", "/var/lib/trellis/data", "/var/lib/trellis/backups"],
       ["chmod", "0700", "/var/lib/trellis/data", "/var/lib/trellis/backups", "/etc/trellis"],
       ["systemctl", "restart", "ssh"],
+    ],
+    [for c in var.extra_runcmd : ["sh", "-c", c]],
+    [
       ["systemctl", "daemon-reload"],
       ["systemctl", "enable", "--now", "trellis.service"],
     ],
-    local.backup_on ? [["systemctl", "enable", "--now", "trellis-backup.timer"]] : [],
-    [for c in var.extra_runcmd : ["sh", "-c", c]]
+    local.backup_on ? [["systemctl", "enable", "--now", "trellis-backup.timer"]] : []
   )
 
   cloud_config = merge(
@@ -174,6 +177,8 @@ locals {
       packages = concat(["docker.io", "docker-compose-v2", "rclone", "unattended-upgrades", "ca-certificates"], var.extra_packages)
       }],
       [for _ in(var.data_device == "" ? [] : [1]) : {
+        # a volume attached after boot starts may appear late: wait up to 5 minutes before disk_setup runs
+        bootcmd  = [["sh", "-c", "for i in $(seq 1 60); do [ -e '${var.data_device}' ] && exit 0; sleep 5; done; echo 'trellis: data device missing' >&2"]]
         fs_setup = [{ label = "trellis-data", filesystem = "ext4", device = var.data_device, overwrite = false }]
         mounts   = [["LABEL=trellis-data", "/var/lib/trellis", "ext4", "defaults,nofail,noexec,nosuid,nodev", "0", "2"]]
     }])...

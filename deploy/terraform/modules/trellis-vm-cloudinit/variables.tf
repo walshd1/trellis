@@ -138,7 +138,7 @@ variable "extra_packages" {
 }
 
 variable "extra_runcmd" {
-  description = "Commands run once at the end of first boot (for example installing a cloud agent)."
+  description = "Commands run once on first boot before the service starts (for example installing the secret-manager CLI)."
   type        = list(string)
   default     = []
 }

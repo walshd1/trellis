@@ -27,3 +27,8 @@ output "public_url" {
   description = "Public URL of the sync server."
   value       = "https://${var.public_host}"
 }
+
+output "fullname" {
+  description = "The chart's object name prefix (Ingress, Services, StatefulSets: <fullname>-node, ...)."
+  value       = local.fullname
+}

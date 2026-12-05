@@ -215,3 +215,49 @@ variable "atomic" {
   type        = bool
   default     = true
 }
+
+variable "backup" {
+  description = <<-EOT
+    Nightly backup CronJob per node volume: trellis-sync-server backup, then rclone copy to object storage.
+    remote_type: rclone backend (s3, gcs, azureblob, swift); options: rclone options (no secrets), e.g. { provider = "AWS", region = "eu-central-1" }.
+    Credentials: workload identity via service_account_annotations / pod_labels, or credentials_secret (an existing Secret with RCLONE_CONFIG_BACKUP_* keys).
+    component: "node" (default) or "standby" after a promotion in mode ha.
+  EOT
+  type = object({
+    enabled                     = optional(bool, false)
+    schedule                    = optional(string, "15 3 * * *")
+    remote_type                 = optional(string, "s3")
+    bucket                      = optional(string, "")
+    prefix                      = optional(string, "trellis")
+    options                     = optional(map(string), {})
+    credentials_secret          = optional(string, "")
+    service_account_annotations = optional(map(string), {})
+    pod_labels                  = optional(map(string), {})
+    automount_token             = optional(bool, false)
+    component                   = optional(string, "node")
+    rclone_image                = optional(string, "rclone/rclone:1.75.2@sha256:2687085f718d3c628f7fdfb77c52a1d344332aed543110bb88088f2c70d43eb5")
+    trellis_image               = optional(string, "")
+    scratch_size                = optional(string, "5Gi")
+  })
+  default = {}
+  validation {
+    condition     = !var.backup.enabled || (var.backup.bucket != "" && contains(["s3", "gcs", "azureblob", "swift"], var.backup.remote_type))
+    error_message = "backup: set bucket and a remote_type of s3, gcs, azureblob or swift."
+  }
+  validation {
+    condition     = can(regex("@sha256:[0-9a-f]{64}$", var.backup.rclone_image)) && (var.backup.trellis_image == "" || can(regex("@sha256:[0-9a-f]{64}$", var.backup.trellis_image)))
+    error_message = "backup images must be pinned by digest."
+  }
+  validation {
+    condition     = !var.backup.enabled || var.image_digest != "" || var.backup.trellis_image != ""
+    error_message = "backup needs the sync server image by digest (image_digest or backup.trellis_image)."
+  }
+  validation {
+    condition     = contains(["node", "standby"], var.backup.component)
+    error_message = "backup.component must be node or standby."
+  }
+  validation {
+    condition     = alltrue([for k in keys(var.backup.options) : !can(regex("(?i)secret|password|key$", k)) || k == "sse_kms_key_id"])
+    error_message = "backup.options must not hold credentials; use credentials_secret or workload identity."
+  }
+}

@@ -120,3 +120,46 @@ run "refuses_secrets_in_config" {
   }
   expect_failures = [var.config]
 }
+
+run "backup_cronjob_per_node_with_workload_identity" {
+  command = plan
+  variables {
+    mode          = "cluster"
+    cluster_nodes = 2
+    node_token    = "fake-node-token-00000000000000000000000"
+    backup = {
+      enabled                     = true
+      bucket                      = "trellis-backups"
+      options                     = { provider = "AWS", region = "eu-central-1" }
+      service_account_annotations = { "eks.amazonaws.com/role-arn" = "arn:aws:iam::123456789012:role/trellis-backup" }
+    }
+  }
+  assert {
+    condition     = length(kubernetes_cron_job_v1.backup) == 2
+    error_message = "one backup CronJob per cluster node"
+  }
+  assert {
+    condition     = kubernetes_cron_job_v1.backup["1"].spec[0].job_template[0].spec[0].template[0].spec[0].volume[0].persistent_volume_claim[0].claim_name == "data-trellis-node-1"
+    error_message = "backup must mount the node's volume"
+  }
+  assert {
+    condition     = kubernetes_cron_job_v1.backup["0"].spec[0].job_template[0].spec[0].template[0].spec[0].security_context[0].run_as_non_root
+    error_message = "backup pod must run as non-root"
+  }
+  assert {
+    condition     = alltrue([for c in kubernetes_cron_job_v1.backup["0"].spec[0].job_template[0].spec[0].template[0].spec[0].container : c.security_context[0].read_only_root_filesystem && !c.security_context[0].allow_privilege_escalation])
+    error_message = "backup containers must be hardened"
+  }
+  assert {
+    condition     = kubernetes_service_account_v1.backup[0].metadata[0].annotations["eks.amazonaws.com/role-arn"] != ""
+    error_message = "workload identity annotation expected"
+  }
+}
+
+run "backup_refuses_credentials_in_options" {
+  command = plan
+  variables {
+    backup = { enabled = true, bucket = "b", options = { secret_access_key = "nope" } }
+  }
+  expect_failures = [var.backup]
+}
