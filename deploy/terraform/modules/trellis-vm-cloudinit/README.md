@@ -22,6 +22,13 @@ What the VM gets:
   `verify` on the ready primary only and copies the result with `rclone` to object storage (`s3`, `gcs`, `azureblob`,
   `swift`), authenticating with the VM identity or `RCLONE_CONFIG_BACKUP_*` lines in the secret env; `encrypt = true`
   adds an rclone crypt layer (`RCLONE_CONFIG_BACKUPCRYPT_PASSWORD`, rclone-obscured).
+- **On-prem extras** (targets without a provider firewall or a cloud API that moves addresses: Proxmox VE, XCP-ng,
+  vSphere, bare metal): `host_firewall` turns on ufw (inbound denied except 443/tcp, 443/udp and 80/tcp from
+  `client_cidrs`, SSH from `admin_cidrs`, metrics from `metrics_cidrs`; Docker publishes only Caddy's ports and the
+  metrics bind address past it). `virtual_ip` installs `/usr/local/sbin/trellis-vip up|down|boot|status` and
+  `trellis-vip.service` on both halves of an HA pair: the primary (`active = true`) takes the address at first
+  boot; `up` refuses while another host answers for it (ARP duplicate address detection); at boot only the last
+  owner takes it again, and only if nobody else holds it. `examples/bare-metal/scripts/promote.sh` moves it.
 - **SSH**: password login and root login off, no keys unless `ssh_authorized_keys` is set (use the target's session
   manager instead). **Unattended security updates** on.
 

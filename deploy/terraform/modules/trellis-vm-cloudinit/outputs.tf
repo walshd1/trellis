@@ -30,5 +30,8 @@ output "summary" {
     secrets_from       = var.secrets_command != "" ? "command" : "user-data"
     unattended_upgrade = true
     image              = var.image
+    host_firewall      = var.host_firewall != null
+    virtual_ip         = try(var.virtual_ip.address, null)
+    virtual_ip_active  = local.vip_active
   }
 }

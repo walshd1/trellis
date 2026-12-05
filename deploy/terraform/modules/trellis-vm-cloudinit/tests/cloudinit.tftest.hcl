@@ -116,3 +116,64 @@ run "refuses_secrets_in_extra_env" {
   }
   expect_failures = [var.extra_env]
 }
+
+run "on_prem_primary_with_host_firewall_and_virtual_ip" {
+  command = plan
+  variables {
+    role          = "primary"
+    host_firewall = { admin_cidrs = ["192.0.2.0/24"], metrics_cidrs = ["192.0.2.5/32"] }
+    virtual_ip    = { address = "192.0.2.50/32", interface = "ens18", active = true }
+  }
+  assert {
+    condition     = contains(yamldecode(trimprefix(output.user_data, "#cloud-config\n")).runcmd, ["ufw", "default", "deny", "incoming"]) && contains(yamldecode(trimprefix(output.user_data, "#cloud-config\n")).runcmd, ["ufw", "--force", "enable"])
+    error_message = "ufw denies inbound by default and is enabled"
+  }
+  assert {
+    condition     = contains(yamldecode(trimprefix(output.user_data, "#cloud-config\n")).runcmd, ["ufw", "allow", "proto", "tcp", "from", "192.0.2.0/24", "to", "any", "port", "22", "comment", "admin-ssh"]) && length([for c in yamldecode(trimprefix(output.user_data, "#cloud-config\n")).runcmd : c if contains(c, "22")]) == 1
+    error_message = "SSH only from the admin network"
+  }
+  assert {
+    condition     = contains(yamldecode(trimprefix(output.user_data, "#cloud-config\n")).runcmd, ["/usr/local/sbin/trellis-vip", "up"]) && strcontains(output.user_data, "addr='192.0.2.50/32'") && strcontains(output.user_data, "dev='ens18'") && contains(yamldecode(trimprefix(output.user_data, "#cloud-config\n")).runcmd, ["systemctl", "enable", "trellis-vip.service"])
+    error_message = "the primary brings the virtual IP up on ens18"
+  }
+  assert {
+    condition     = contains(yamldecode(trimprefix(output.user_data, "#cloud-config\n")).packages, "ufw") && contains(yamldecode(trimprefix(output.user_data, "#cloud-config\n")).packages, "iputils-arping")
+    error_message = "ufw and arping installed"
+  }
+  assert {
+    condition     = output.summary.host_firewall && output.summary.virtual_ip == "192.0.2.50/32" && output.summary.virtual_ip_active
+    error_message = "summary reports the firewall and the active virtual IP"
+  }
+}
+
+run "standby_gets_the_vip_script_but_not_the_address" {
+  command = plan
+  variables {
+    role       = "standby"
+    virtual_ip = { address = "192.0.2.50/24", interface = "ens192" }
+  }
+  assert {
+    condition     = strcontains(output.user_data, "/usr/local/sbin/trellis-vip") && !contains(yamldecode(trimprefix(output.user_data, "#cloud-config\n")).runcmd, ["/usr/local/sbin/trellis-vip", "up"])
+    error_message = "the standby has trellis-vip but does not take the address"
+  }
+  assert {
+    condition     = !output.summary.host_firewall && !strcontains(output.user_data, "ufw")
+    error_message = "no host firewall unless asked for"
+  }
+}
+
+run "refuses_host_firewall_ssh_to_the_world" {
+  command = plan
+  variables {
+    host_firewall = { admin_cidrs = ["0.0.0.0/0"] }
+  }
+  expect_failures = [var.host_firewall]
+}
+
+run "refuses_a_virtual_ip_without_prefix" {
+  command = plan
+  variables {
+    virtual_ip = { address = "192.0.2.50", interface = "ens18" }
+  }
+  expect_failures = [var.virtual_ip]
+}

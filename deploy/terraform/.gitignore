@@ -15,3 +15,6 @@ override.tf
 *_override.tf
 .terraformrc
 terraform.rc
+
+# rendered cloud-init files of examples/bare-metal (may hold secrets)
+out/

@@ -148,3 +148,31 @@ variable "metrics" {
   type        = string
   default     = ""
 }
+
+variable "host_firewall" {
+  description = "ufw on the VM, for targets without a provider firewall (on-prem hypervisors, bare metal): inbound denied except 443/tcp, 443/udp and 80/tcp from client_cidrs, SSH from admin_cidrs and the metrics port from metrics_cidrs. Note that Docker publishes ports past ufw: only Caddy's 80/443 (and the metrics bind address) are published. null leaves the host firewall alone."
+  type = object({
+    client_cidrs  = optional(list(string), ["0.0.0.0/0", "::/0"])
+    admin_cidrs   = optional(list(string), [])
+    metrics_cidrs = optional(list(string), [])
+  })
+  default = null
+  validation {
+    condition     = var.host_firewall == null || (!contains(try(var.host_firewall.admin_cidrs, []), "0.0.0.0/0") && !contains(try(var.host_firewall.admin_cidrs, []), "::/0"))
+    error_message = "host_firewall.admin_cidrs must not open SSH to the whole internet."
+  }
+}
+
+variable "virtual_ip" {
+  description = "A LAN address that moves between the two halves of an HA pair where no cloud API moves one (on-prem hypervisors, bare metal). Both VMs get /usr/local/sbin/trellis-vip up|down|status; the one with active = true (the primary) brings it up at first boot. address in CIDR form (e.g. 192.0.2.50/32 or /24), interface the NIC that carries it (ens18 on Proxmox, ens192 on vSphere, enX0 on XCP-ng)."
+  type = object({
+    address   = string
+    interface = string
+    active    = optional(bool, false)
+  })
+  default = null
+  validation {
+    condition     = var.virtual_ip == null || (can(cidrhost(try(var.virtual_ip.address, ""), 0)) && can(regex("^[a-zA-Z0-9._-]{1,15}$", try(var.virtual_ip.interface, ""))))
+    error_message = "virtual_ip.address must be in CIDR form (192.0.2.50/32) and interface a network interface name."
+  }
+}

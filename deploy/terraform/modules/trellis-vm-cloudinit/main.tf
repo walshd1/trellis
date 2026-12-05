@@ -100,6 +100,43 @@ locals {
     WantedBy=timers.target
   EOT
 
+  # host firewall (ufw) for targets without a provider firewall; rules are added, existing ones are kept
+  fw = var.host_firewall
+  firewall_rules = local.fw == null ? [] : tolist(concat(
+    ["default deny incoming", "default allow outgoing"],
+    flatten([for c in local.fw.client_cidrs : [
+      "allow proto tcp from ${c} to any port 443 comment trellis-https",
+      "allow proto udp from ${c} to any port 443 comment trellis-http3",
+      "allow proto tcp from ${c} to any port 80 comment trellis-acme",
+    ]]),
+    [for c in local.fw.admin_cidrs : "allow proto tcp from ${c} to any port 22 comment admin-ssh"],
+    [for c in local.fw.metrics_cidrs : "allow proto tcp from ${c} to any port 9464 comment trellis-metrics"],
+    ["--force enable"]
+  ))
+  firewall_cmds = [for r in local.firewall_rules : concat(["ufw"], split(" ", r))]
+
+  vip_script = var.virtual_ip == null ? "" : templatefile("${path.module}/templates/trellis-vip.sh.tftpl", {
+    address   = var.virtual_ip.address
+    ip        = split("/", var.virtual_ip.address)[0]
+    interface = var.virtual_ip.interface
+  })
+  vip_active = try(var.virtual_ip.active, false)
+  vip_unit   = <<-EOT
+    [Unit]
+    Description=Trellis HA virtual IP (re-taken at boot only by its owner, and only if no other host answers for it)
+    Wants=network-online.target
+    After=network-online.target
+    Before=trellis.service
+
+    [Service]
+    Type=oneshot
+    RemainAfterExit=yes
+    ExecStart=/usr/local/sbin/trellis-vip boot
+
+    [Install]
+    WantedBy=multi-user.target
+  EOT
+
   sshd_hardening = <<-EOT
     # deploy/terraform trellis-vm-cloudinit: keys only, no root, no passwords
     PasswordAuthentication no
@@ -130,6 +167,10 @@ locals {
     var.secrets_command == "" ? [
       { path = "/etc/trellis/secrets.env.inline", permissions = "0600", owner = "root:root", content = var.secrets_env },
     ] : [],
+    var.virtual_ip == null ? [] : [
+      { path = "/usr/local/sbin/trellis-vip", permissions = "0700", owner = "root:root", content = local.vip_script },
+      { path = "/etc/systemd/system/trellis-vip.service", permissions = "0644", owner = "root:root", content = local.vip_unit },
+    ],
     local.backup_on ? [
       { path = "/etc/trellis/rclone.conf", permissions = "0600", owner = "root:root", content = local.rclone_conf },
       { path = "/usr/local/sbin/trellis-backup", permissions = "0700", owner = "root:root", content = local.backup_script },
@@ -146,6 +187,9 @@ locals {
       ["chmod", "0700", "/var/lib/trellis/data", "/var/lib/trellis/backups", "/etc/trellis"],
       ["systemctl", "restart", "ssh"],
     ],
+    local.firewall_cmds,
+    local.vip_active ? [["/usr/local/sbin/trellis-vip", "up"]] : [],
+    var.virtual_ip == null ? [] : [["systemctl", "enable", "trellis-vip.service"]],
     [for c in var.extra_runcmd : ["sh", "-c", c]],
     [
       ["systemctl", "daemon-reload"],
@@ -174,7 +218,12 @@ locals {
     },
     # optional parts: a one-element list when on, empty when off (keeps the object types apart)
     concat([for _ in(var.install_packages ? [1] : []) : {
-      packages = concat(["docker.io", "docker-compose-v2", "rclone", "unattended-upgrades", "ca-certificates"], var.extra_packages)
+      packages = concat(
+        ["docker.io", "docker-compose-v2", "rclone", "unattended-upgrades", "ca-certificates"],
+        var.host_firewall == null ? [] : ["ufw"],
+        var.virtual_ip == null ? [] : ["iputils-arping"],
+        var.extra_packages
+      )
       }],
       [for _ in(var.data_device == "" ? [] : [1]) : {
         # a volume attached after boot starts may appear late: wait up to 5 minutes before disk_setup runs
