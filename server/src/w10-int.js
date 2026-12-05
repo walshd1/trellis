@@ -268,6 +268,9 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
         const h = cc.hooks.out.find(x => x.id === q.hookId);
         if (h) Object.assign(h, { lastAt: now.getTime(), lastStatus: r.status, lastError: r.ok ? null : r.error || `HTTP ${r.status}` });
         const gaveUp = !r.ok && (r.dropped || cur.attempt > RETRY_MIN.length);
+        // wave Q: a receiver whose deliveries keep giving up is turned off (TRELLIS_SYNC_HOOK_DISABLE_AFTER in a row; 0 = never)
+        if (h && r.ok) h.failStreak = 0;
+        else if (h && gaveUp && !r.dropped && (h.failStreak = (h.failStreak || 0) + 1) >= (config.hookDisableAfter == null ? 3 : config.hookDisableAfter) && config.hookDisableAfter !== 0) Object.assign(h, { active: false, disabledAt: now.getTime(), disabledReason: "repeated_failures" });
         if (r.ok || gaveUp) cc.hooks.queue = cc.hooks.queue.filter(x => x !== cur);
         else cur.nextAt = now.getTime() + RETRY_MIN[cur.attempt - 1] * 60000;
         cc.hooks.log = [{ id: q.id, hookId: q.hookId, event: q.event, at: now.getTime(), attempt: cur.attempt, status: r.status, ok: r.ok, gaveUp }].concat(cc.hooks.log).slice(0, 50);
@@ -339,7 +342,9 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
           if (!secret || h.rotateSecret) secret = "whsec_" + crypto.randomBytes(24).toString("base64url");
           const id = prev ? prev.id : crypto.randomUUID();
           if (!prev || secret !== prev.secret) secrets[id] = secret;
-          next.push({ id, url, events, active: h.active !== false, label: h.label ? String(h.label).slice(0, 80) : prev ? prev.label || null : null, secret, lastAt: prev ? prev.lastAt : null, lastStatus: prev ? prev.lastStatus : null, lastError: prev ? prev.lastError : null });
+          const active = h.active === undefined && prev ? prev.active !== false : h.active !== false; // wave Q: an id-only entry keeps its state
+          const kept = prev && !active && prev.disabledAt ? { disabledAt: prev.disabledAt, disabledReason: prev.disabledReason } : {};
+          next.push({ id, url, events, active, ...kept, failStreak: prev && !(active && prev.active === false) ? prev.failStreak || 0 : 0, label: h.label ? String(h.label).slice(0, 80) : prev ? prev.label || null : null, secret, lastAt: prev ? prev.lastAt : null, lastStatus: prev ? prev.lastStatus : null, lastError: prev ? prev.lastError : null });
         }
         cc.hooks.out = next;
         cc.hooks.queue = cc.hooks.queue.filter(q => next.some(h => h.id === q.hookId));
@@ -725,7 +730,9 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, pushNotice, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
+  /** Clear a webhook's failure streak (turned on again through /api/v1/webhooks). */
+  const resetFailures = (ns, id) => update(ns, cc => { const h = cc.hooks.out.find(x => x.id === id); if (h) { h.failStreak = 0; delete h.disabledAt; delete h.disabledReason; } });
+  return { patchHooks, testHook, resetFailures, route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, pushNotice, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
 }
 
 module.exports = { createW10Int, EVENTS };

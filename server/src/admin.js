@@ -387,7 +387,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /** One library's tokens (no secrets: kind, id, label, dates, scopes) and devices. */
   async function library(ns) {
     const all = await store.loadSecrets(); const tokens = [];
-    for (const e of Object.values(all)) if (e.ns === ns && TOKEN_KINDS.includes(e.kind)) tokens.push({ kind: e.kind, id: e.id, label: e.label || null, createdAt: e.createdAt, scopes: e.scopes || undefined, expiresAt: e.expiresAt || undefined, viaDevice: e.viaDevice ? String(e.viaDevice).split(":")[1] : undefined });
+    for (const e of Object.values(all)) if (e.ns === ns && TOKEN_KINDS.includes(e.kind)) tokens.push({ kind: e.kind, id: e.id, label: e.label || null, createdAt: e.createdAt, scopes: e.scopes || undefined, expiresAt: e.expiresAt || undefined, lastUsedAt: e.lastUsedAt || undefined, viaDevice: e.viaDevice ? String(e.viaDevice).split(":")[1] : undefined });
     const { live } = await devices.entries(ns);
     return { ns, id: ns.slice(0, 12), retired: devices.retired(ns), tokens, devices: (await devices.listAll()).filter(d => d.ns === ns).map(d => Object.assign({}, d, { ns: undefined })), deviceCount: live.length };
   }
@@ -417,6 +417,8 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
       const asset = p === "/admin" ? { type: "text/html; charset=utf-8", body: page.HTML } : p === "/admin/app.js" ? { type: "text/javascript; charset=utf-8", body: page.JS } : { type: "text/css; charset=utf-8", body: page.CSS };
       return send(res, 200, asset.body, { "Content-Type": asset.type, "Content-Security-Policy": page.CSP, "Cache-Control": "no-store" }), true;
     }
+    // wave Q (src/int-gov-oidc.js): the signing key's JWKS and the provider's back-channel logout (no session, no CSRF: server to server)
+    if (oidc && oidc.extraRoute && await oidc.extraRoute(req, res, p, { send, audit, endSessions: match => edit(j => { let n = 0; for (const [h, s] of Object.entries(j.sessions)) if (match(s.idp)) { delete j.sessions[h]; n++; } return n; }) })) return true;
     if (p === "/admin/oidc/start" || p === "/admin/oidc/callback") { await oidcRoute(req, res, url, p, send); return true; }
     if (!p.startsWith("/admin/api/")) throw new HttpError(404, "not found");
     const part = p.split("/").slice(3); // after /admin/api ("part", not "seg": these are not /v1 routes, test/space-authz.test.js)
@@ -773,7 +775,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
       return htmlPage(res, e.code === "not_allowed" ? 403 : 400, "Sign-in failed", (e.code ? e.message : "The identity provider could not be reached.") + (e.code ? ` (${e.code})` : ""), clear);
     }
     const key = who.iss + "|" + who.sub;
-    const idp = { amr: who.amr || [], acr: who.acr || null };
+    const idp = Object.assign({ amr: who.amr || [], acr: who.acr || null }, "sid" in who ? { loa: who.loa || null, iss: who.iss, sub: who.sub, sid: who.sid || null } : {}); // wave Q: the session's provider identity, for back-channel logout
     const r = await edit(j => {
       let a = Object.values(j.admins).find(x => (x.oidc || []).includes(key));
       // how the person signed in at the provider: the configured amr / acr lists always; the phishing-resistant default

@@ -7,6 +7,18 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Public API `/api/v1` (off unless `TRELLIS_SYNC_PUBLIC_API=1`): personal access tokens with scopes (`tasks:read`,
+  `tasks:write`, `projects:read`, `projects:write`, `tags:read`, `comments:read`, `comments:write`, `webhooks:manage`),
+  expiry and last use (shown in Settings and the admin page); tasks, projects, tags, comments, search and webhooks with
+  cursor pagination, ETags and If-Match, idempotency keys, RFC 9457 problem details, per-token rate limits, a CORS
+  allowlist and audit entries. OpenAPI 3.1 at `/api/v1/openapi.json`; docs/api/README.md.
+- Outgoing webhooks are turned off after repeated failed deliveries (`TRELLIS_SYNC_HOOK_DISABLE_AFTER`, default 3).
+- Government sign-in presets for server administration: GOV.UK One Login (`private_key_jwt`, vectors of trust,
+  userinfo, back-channel logout), EU Login, FranceConnect, and Keycloak-broker presets for BundID / the German eID and
+  SPID / CIE, with eIDAS level-of-assurance mapping and a minimum level (`TRELLIS_SYNC_OIDC_PRESET`,
+  `TRELLIS_SYNC_OIDC_MIN_LOA`). See docs/integrations/government-uk.md and government-eu.md.
+- GOV.UK Notify for e-mail reminders and digests, and text message (SMS) reminders and digests
+  (`TRELLIS_SYNC_NOTIFY_API_KEY_FILE`, `/v1/integrations/govuk-notify`).
 - Sync server warm standby (high availability, step 1): `GET /ready` (and `ready`, `role`, `epoch` in `/v1/health`); a
   second server with `TRELLIS_SYNC_ROLE=standby` (or `trellis-sync-server standby --from URL`) copies the primary through a
   token-protected replication API (`TRELLIS_SYNC_REPLICA_TOKEN`) and reports its lag; `trellis-sync-server promote` or the

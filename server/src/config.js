@@ -230,6 +230,7 @@ function loadConfig(env = process.env) {
     signalOnly: bool(env.TRELLIS_SYNC_SIGNAL_ONLY),
     signalRate: int(env.TRELLIS_SYNC_SIGNAL_RATE, 30),
     ...haConfig(env),
+    ...require("./int-gov-api-config").govApiConfig(env), // wave Q: government sign-in presets, GOV.UK Notify, the public API /api/v1
   };
 }
 

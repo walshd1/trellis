@@ -176,6 +176,29 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_OIDC_TRUST_MFA` | off | `1`: a single sign-on counts as both factors (your provider enforces MFA). Off: TOTP is still set up and asked after the provider signs you in. |
 | `TRELLIS_SYNC_OIDC_REQUIRE_AMR` | none | Authentication methods (`amr`, RFC 8176) the ID token must include one of, comma-separated (e.g. `hwk,swk,phr,phrh`). Unset and `TRELLIS_SYNC_OIDC_REQUIRE_ACR` unset: no check, except that with `TRELLIS_SYNC_OIDC_TRUST_MFA=1` and phishing-resistant MFA required, `amr` must include `hwk`, `swk`, `phr` or `phrh`. |
 | `TRELLIS_SYNC_OIDC_REQUIRE_ACR` | none | Accepted `acr` values, comma-separated; also sent to the provider as `acr_values`. |
+| `TRELLIS_SYNC_OIDC_PRESET` | none | A government identity provider preset for administrator sign-in: `govuk-one-login`, `govuk-one-login-integration`, `eu-login`, `eu-login-acceptance`, `franceconnect`, `franceconnect-integration`, `bundid`, `keycloak-broker` or `spid-cie-broker`. See [docs/integrations/government-uk.md](../docs/integrations/government-uk.md) and [government-eu.md](../docs/integrations/government-eu.md). |
+| `TRELLIS_SYNC_OIDC_CLIENT_AUTH` | from the preset, else `client_secret_post` | How the server authenticates to the provider's token endpoint: `client_secret_post`, `client_secret_basic`, `private_key_jwt` or `none`. |
+| `TRELLIS_SYNC_OIDC_PRIVATE_KEY_FILE` | none | PEM file with the RSA or EC P-256 private key for `private_key_jwt` (its public half is published at `/admin/oidc/jwks.json`). |
+| `TRELLIS_SYNC_OIDC_PRIVATE_KEY` | none | The same key as PEM text, when a file is not practical. |
+| `TRELLIS_SYNC_OIDC_KEY_ID` | the key's RFC 7638 thumbprint | The `kid` of the signing key. |
+| `TRELLIS_SYNC_OIDC_VTR` | `Cl.Cm` with a One Login preset | GOV.UK One Login vectors of trust, comma-separated; the ID token's `vot` must be one of them. |
+| `TRELLIS_SYNC_OIDC_MIN_LOA` | none | The lowest eIDAS level of assurance accepted: `low`, `substantial` or `high`. |
+| `TRELLIS_SYNC_OIDC_LOA_MAP` | none | Extra `acr value=level` pairs, comma-separated (for a broker's own values). |
+| `TRELLIS_SYNC_OIDC_USERINFO` | on with a preset | `1` reads the provider's userinfo endpoint after sign-in (e-mail address, name); `0` does not. |
+| `TRELLIS_SYNC_OIDC_UI_LOCALES` | none | Sent to the provider as `ui_locales` (e.g. `cy` for Welsh). |
+| `TRELLIS_SYNC_OIDC_ALLOW_HOSTS` | none | Identity provider or broker hosts the server may reach although they are on a private network (a Keycloak inside your network). |
+| `TRELLIS_SYNC_NOTIFY_API_KEY_FILE` | none | File holding a GOV.UK Notify API key; reminders, digests and text messages then go through Notify. See [docs/integrations/government-uk.md](../docs/integrations/government-uk.md). |
+| `TRELLIS_SYNC_NOTIFY_API_KEY` | none | The GOV.UK Notify API key itself, when a file is not practical. |
+| `TRELLIS_SYNC_NOTIFY_EMAIL_TEMPLATE_ID` | none | Notify e-mail template (placeholders `((subject))` and `((body))`); set, e-mail goes through Notify instead of SMTP. |
+| `TRELLIS_SYNC_NOTIFY_DIGEST_EMAIL_TEMPLATE_ID` | the e-mail template | A separate Notify template for the daily digest e-mail. |
+| `TRELLIS_SYNC_NOTIFY_SMS_TEMPLATE_ID` | none | Notify text message template (placeholder `((body))`); turns on SMS reminders and digests. |
+| `TRELLIS_SYNC_NOTIFY_DIGEST_SMS_TEMPLATE_ID` | the SMS template | A separate Notify template for the SMS digest. |
+| `TRELLIS_SYNC_NOTIFY_BASE_URL` | `https://api.notifications.service.gov.uk` | The Notify API address (for a local fake in tests). |
+| `TRELLIS_SYNC_NOTIFY_ALLOW_HOSTS` | none | Notify hosts the server may reach although private (a fake or proxy on your network). |
+| `TRELLIS_SYNC_PUBLIC_API` | off | `1` turns on the public, versioned API at `/api/v1` with personal access tokens. See [docs/api/README.md](../docs/api/README.md). |
+| `TRELLIS_SYNC_API_RATE_MAX` | `600` | Public API requests per token per rate window (`0` = only the general per-token limit). |
+| `TRELLIS_SYNC_API_CORS_ORIGINS` | none | Browser origins allowed to call `/api/v1`, comma-separated, exact matches (`*` is ignored). |
+| `TRELLIS_SYNC_HOOK_DISABLE_AFTER` | `3` | Outgoing webhooks are turned off after this many deliveries in a row gave up (`0` = never). |
 | `TRELLIS_SYNC_HOOK_ALLOW_HOSTS` | (none) | Host names or addresses that outgoing webhooks, the Slack digest and Web Push endpoints may use even when private or plain `http://` (a receiver on your LAN). Every other address must resolve only to public addresses: the server resolves the name when the address is saved and again on every delivery, connects only to the address it checked, and never follows redirects. See [docs/automation.md](../docs/automation.md). |
 | `TRELLIS_SYNC_GOOGLE_CLIENT_ID`, `TRELLIS_SYNC_GOOGLE_CLIENT_SECRET` | (none) | A Google OAuth *Web application* client for the web page's Google Calendar and Google Tasks two-way sync. With both set, `POST /v1/oauth/google/token` (full sync tokens only) exchanges the page's authorization code + PKCE verifier, and later its refresh token, adding the secret, which never leaves the server; the server stores no Google token. `TRELLIS_SYNC_GOOGLE_TOKEN_URL` overrides Google's token endpoint (tests). See [docs/google-calendar.md](../docs/google-calendar.md) and [docs/google-tasks.md](../docs/google-tasks.md); the relay passes whatever scopes the page's sign-in asked for (Calendar, and Tasks once the user allows it) and keeps no token. |
 | `TRELLIS_SYNC_SOURCE_ALLOW_HOSTS` | (none) | Host names or addresses that task-source base URLs (a self-hosted Jira, GitLab, Gitea, Redmine, OpenProject …) may use even when they are on a private network. Every other base URL must resolve only to public addresses; it is checked when saved, on every request and on every redirect hop. |

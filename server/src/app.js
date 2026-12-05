@@ -41,6 +41,7 @@ const { createSignal } = require("./signal"); // direct sync's signalling relay 
 const { createDevices } = require("./devices"); // per-device credentials, removal, pairing, the setup key (package j-devices)
 const { createAdmin } = require("./admin"); // server administration with a second factor, /admin (package l-auth)
 const { createOidc } = require("./oidc"); // optional single sign-on for administrators (TRELLIS_SYNC_OIDC_*)
+const GQ = { ...require("./int-gov-oidc"), ...require("./int-gov-notify"), ...require("./int-api") }; // wave Q: government sign-in presets, GOV.UK Notify, the public API /api/v1
 const { createHa } = require("./ha"); // warm standby: roles, readiness, the replica API, promotion, fencing (package n-ha)
 const OBS = require("./obs"); // request ids, request observer (package o-ops; metrics: src/node-metrics.js)
 const { createLive } = require("./live"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
@@ -62,7 +63,7 @@ const CLAUDE_ORIGINS = [/^https:\/\/claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*cla
 /* createLimiter: src/security.js (fixed window per key). */
 /** Routes the per-IP API limit applies to; everything else is the web app's static files (exempt: several devices installing
     the PWA behind one NAT must not hit 429), counted only when no file answered. */
-const API_PATH = /^\/(v1|dav|mcp|broker|calendar|push|hooks|admin|\.well-known)(\/|$)/;
+const API_PATH = /^\/(v1|api|dav|mcp|broker|calendar|push|hooks|admin|\.well-known)(\/|$)/;
 /** If-None-Match (round 10, N7): null when absent, ["*"], or the listed tags without W/; a malformed header is a 400. */
 function parseIfNoneMatch(h) {
   if (h === undefined || h === null || h === "") return null;
@@ -115,7 +116,8 @@ function createApp(config, opts = {}) {
   const models = createModels({ config, send }); // GET /v1/models/… from TRELLIS_SYNC_MODELS_DIR
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
   // Outgoing requests to user-supplied addresses use the SSRF-safe fetcher (src/safe-fetch.js); opts.fetch is a test seam.
-  const integrations = createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
+  const govNotify = GQ.createGovNotify({ store, service, config, clock, logger, fetchImpl: opts.notifyFetch || null, lookup: opts.icsLookup || null }); // off without TRELLIS_SYNC_NOTIFY_API_KEY
+  const integrations = govNotify.attach(createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, notify: govNotify.enabled ? govNotify : null }));
   const mcp = createMcpHandler(service, { integrations });
   const imap = createImapWatch({ store, service, config, clock, logger, env: opts.imapEnv || process.env, lookup: opts.icsLookup || null, ca: opts.imapCa || null }); // TLS only, SSRF-checked host
   const linkPreview = createLinkPreview(config, icsFetcher); // wave 9: link cards (same SSRF-safe fetch as calendar feeds)
@@ -159,7 +161,8 @@ function createApp(config, opts = {}) {
     return `${proto}://${host}`;
   };
   // server administration (src/admin.js): admin accounts with TOTP, sessions, the audit log viewer; single sign-on when configured
-  const oidc = createOidc({ config, clock, fetchImpl: opts.oidcFetch || null });
+  const oidc = (GQ.wantsGovOidc(config) ? GQ.createGovOidc : createOidc)({ config, clock, fetchImpl: opts.oidcFetch || null });
+  const publicApi = GQ.createPublicApi({ store, service, config, clock, audit, authenticate, perToken, w10i }); // /api/v1 (TRELLIS_SYNC_PUBLIC_API=1)
   admin = createAdmin({ config, store, devices, spaces, audit, logger, clock, authFails, nsSet, publicBase, clientIp, oidc, ha });
   admin.startupCheck(); // a warning while the setup key still administers the server (no administrator with a second factor)
   const originAllowed = o => !!o && (config.corsOrigins.includes("*") || config.corsOrigins.includes(o));
@@ -216,6 +219,7 @@ function createApp(config, opts = {}) {
     // wave 9: in-app API tokens with scopes (read / write / capture), optional project limits and an expiry
     if (e && e.kind === "api" && nsSet.has(e.ns)) {
       if (e.expiresAt && Date.parse(e.expiresAt) <= clock().getTime()) return null;
+      publicApi.touch(e.ns, e.id); // last use, shown in Settings and the admin page (at most one write a minute)
       return { ns: e.ns, kind: "api", id: e.id, scopes: Array.isArray(e.scopes) ? e.scopes : [], projects: Array.isArray(e.projects) ? e.projects : [] };
     }
     // wave G (FULL-ANYTYPE 103): the sign-in token a recovery phrase derives acts as the library's own token while that token is configured
@@ -229,7 +233,7 @@ function createApp(config, opts = {}) {
      write: everything else on those (and PUT /v1/data, which also needs read). capture: POST /v1/capture (write includes it).
      Token management, secret URLs, capture tokens and integrations stay with the server-config (full) tokens.
      A token limited to projects sees and changes only those projects and their tasks (capture still lands in the Inbox). */
-  const API_SCOPES = ["read", "write", "capture"];
+  const API_SCOPES = ["read", "write", "capture"].concat(GQ.SCOPES); // tasks:read … webhooks:manage: the public API's scopes (src/int-api.js)
   const LIMITED_OK = new Set(["tasks", "projects", "search", "capture"]);
   function checkScope(auth, M, seg) {
     if (auth.kind !== "api") return;
@@ -577,7 +581,7 @@ function createApp(config, opts = {}) {
         const label = typeof body.label === "string" ? body.label.trim().slice(0, 100) : "";
         if (!label) throw new HttpError(400, "send a `label` (a name for the token)");
         const scopes = [...new Set(Array.isArray(body.scopes) ? body.scopes : [])];
-        if (!scopes.length || scopes.some(s => !API_SCOPES.includes(s))) throw new HttpError(400, "`scopes` must list one or more of read, write, capture");
+        if (!scopes.length || scopes.some(s => !API_SCOPES.includes(s))) throw new HttpError(400, "`scopes` must list one or more of read, write, capture (or the /api/v1 scopes: " + GQ.SCOPES.join(", ") + ")");
         const projects = [...new Set(Array.isArray(body.projects) ? body.projects : [])];
         if (projects.some(x => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(x)) || projects.length > 100) throw new HttpError(400, "`projects` must be a list of project ids");
         let expiresAt = null;
@@ -712,6 +716,7 @@ function createApp(config, opts = {}) {
 
     // ---- integrations: e-mail reminders / digest, server-side task sources ----
     if (seg[0] === "integrations" && seg[1] === "prs" && seg.length === 2) return prsync.route(req, res, { M, readJson, send, maxBody: config.maxJsonBody }); // work items: pull requests (src/prsync.js)
+    if (seg[0] === "integrations" && seg[1] === "govuk-notify") return govNotify.route(req, res, { seg, M, ns, readJson, send }); // wave Q: src/int-gov-notify.js
     if (seg[0] === "integrations" && seg[1] === "imap") return imap.route(req, res, { seg, M, ns, readJson, send }); // round 10 (244): src/imap-watch.js
     if (seg[0] === "integrations") {
       // l-auth: configuration changes made through the API go to the audit log (the area and result, never the values)
@@ -847,6 +852,8 @@ function createApp(config, opts = {}) {
       if (requests.exceeded(ip)) return tooMany(res);
       if (await admin.route(req, res, url, { readJson, send })) return;
     }
+    // wave Q: the public API (src/int-api.js) keeps its own CORS allowlist and answers problem+json
+    if (p === "/api" || p.startsWith("/api/")) { applyBaseHeaders(req, res, config); if (requests.exceeded(ip)) return tooMany(res); if (ha.gate(req, res, p, send, true)) return; return publicApi.route(req, res, url, { authFailed: () => authFails.hit(ip), throttled: () => authFails.over(ip) }); }
     const cors = corsHeaders(req);
     for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
     applyBaseHeaders(req, res, config); // nosniff, no-referrer, no framing, API CSP, HSTS over TLS (src/security.js)
