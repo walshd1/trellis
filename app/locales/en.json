@@ -9191,5 +9191,19 @@
   "qws.saved": "Saved.",
   "qws.posted": "Posted ({overdue} overdue, {today} today).",
   "qws.notPosted": "Not posted: {e}",
-  "w10i.omniTitle": "OmniProject (Jira, ServiceNow, SAP …)"
+  "w10i.omniTitle": "OmniProject (Jira, ServiceNow, SAP …)",
+  "acct.billDone": "Thank you. Your plan changes as soon as the payment is confirmed.",
+  "acct.billCancel": "Nothing was bought.",
+  "acct.billLeaving": "Opening the payment page…",
+  "acct.billGrace": "A payment failed: update your payment method by {date}, or the plan becomes Free.",
+  "acct.billEnds": "Ends on {date}.",
+  "acct.billRenews": "Renews on {date}.",
+  "acct.billMonth": "monthly",
+  "acct.billYear": "yearly",
+  "acct.billBuy": "{plan}, {interval}",
+  "acct.billCurrent": "Plan: {plan}",
+  "acct.billComp": "(given by the operator)",
+  "acct.billManage": "Manage billing",
+  "acct.billTitle": "Plan",
+  "acct.billTest": "Test mode: no real payments."
 }

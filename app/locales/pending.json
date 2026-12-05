@@ -10,6 +10,7 @@
     "omni.*",
     "qws.*",
     "qnc.*",
-    "w10i.omniTitle"
+    "w10i.omniTitle",
+    "acct.bill*"
   ]
 }
