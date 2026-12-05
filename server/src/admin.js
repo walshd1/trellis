@@ -183,7 +183,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
 
   /* ---------- sessions ---------- */
   const secureReq = req => overTls(req, config) || /^https:/i.test(config.publicUrl || "");
-  const hostOf = req => String((config.trustProxy && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
+  const hostOf = req => String(((config.trustProxy || req.trellisProxied) && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
   const loopback = req => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(hostOf(req));
   const cookieName = secure => (secure ? "__Host-trellis-admin" : "trellis-admin");
   /** Refuse sign-in over plain http to a non-loopback host (unless TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1). */
@@ -222,6 +222,9 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   }
   /** The session the request presents, if live → {h, s, admin, viaCookie}; refreshes its last use (written once a minute). */
   async function current(req) {
+    // a request the control node forwards for one of its administrators (src/cluster/control.js), checked by the node token
+    // (src/cluster/node.js sets req.trellisAdmin only then, and only for the library, device, space and audit routes)
+    if (req.trellisAdmin) { const c = requestContext.getStore(); if (c) c.actor = "admin:" + req.trellisAdmin.id; return { h: "cluster:" + req.trellisAdmin.id, s: { stage: "full", csrf: "", amr: ["cluster"], via: "cluster" }, admin: { id: req.trellisAdmin.id, name: req.trellisAdmin.name, recovery: [] }, viaCookie: false }; }
     const p = presented(req); if (!p) return null;
     const h = sha(p.token); let j = load(); const s = j.sessions[h]; const t = now();
     if (!s || !j.admins[s.adminId]) return null;
@@ -804,7 +807,18 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   }
   /** Whether the request presents a live full admin session (an administrator's /v1/health shows replication lag). */
   async function fullSession(req) { try { const c = await current(req); return !!c && c.s.stage === "full"; } catch (e) { return false; } }
-  return { enrolled, route, startupCheck, setupKeyNs, fullSession };
+  /**
+   * The administrator behind a request with a full session, for routes another module answers (the control node's cluster
+   * API and its forwarding to nodes, src/cluster/control.js) → {id, name}; throws 401 without one. write: also the CSRF and
+   * same-origin checks of a state-changing request.
+   */
+  async function authorize(req, write = false) {
+    const c = await current(req);
+    if (!c || c.s.stage !== "full" || c.s.via === "cluster") throw new HttpError(401, "sign in as an administrator", { code: "admin_required" });
+    if (write) checkWrite(req, c);
+    return { id: c.admin.id, name: c.admin.name };
+  }
+  return { enrolled, route, startupCheck, setupKeyNs, fullSession, authorize };
 }
 
 module.exports = { createAdmin, hashPassword, checkPassword, checkNewPassword, loadDb, saveDb, enrolledIn, hasMfa, totpOn, passkeysOf, prRequired, newAdmin, byName, NAME_RE, FILE };

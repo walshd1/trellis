@@ -472,6 +472,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
     const list = nsList || config.tokenHashes || (config.tokens || []).map(sha256);
     for (const ns of list) {
       if (loops.has(ns)) continue;
+      if (config.nsActive && !config.nsActive(ns)) continue; // a cluster node: only the libraries it serves now
       const c = await load(ns).catch(() => null);
       if (!c || !c.enabled || !c.secret) continue;
       const l = { stop: false, conn: null, wake: null }; loops.set(ns, l);

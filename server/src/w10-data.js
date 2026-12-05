@@ -204,12 +204,14 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
    * hears nothing more). → the number of streams written. */
   function notify(ns, event, data, exceptVia = null) { const set = subs.get(ns); if (!set) return 0; let n = 0; for (const s of set) { if (exceptVia && s.via === exceptVia) continue; write(s, event, data); n++; } return n; }
   function closeAll() { for (const set of subs.values()) for (const s of [...set]) { try { s.res.end(); } catch (e) { /* ignore */ } } }
+  /** End every open event stream of ns (a cluster move: the devices reconnect through the proxy to the new node). */
+  function endNs(ns) { const set = subs.get(ns); let n = 0; if (set) for (const s of [...set]) { try { s.res.end(); n++; } catch (e) { /* closed */ } } return n; }
   const stats = () => ({ streams: total, namespaces: subs.size });
 
   /** Another channel that wants the same "changed" nudges (after the same content-hash check): src/live.js. */
   const watch = w => { if (w && typeof w.has === "function" && typeof w.changed === "function") watchers.push(w); };
 
-  return { route, handles, attach, closeAll, endVia, notify, stats, dataTouched, contentHash, watch };
+  return { route, handles, attach, closeAll, endVia, endNs, notify, stats, dataTouched, contentHash, watch };
 }
 
 module.exports = { createW10Data, contentHash };

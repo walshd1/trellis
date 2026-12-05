@@ -401,6 +401,22 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     audit("setup-key.rotate", { ns, target: "setup:" + String(ns).slice(0, 12) });
     return secret;
   }
+  /** A cluster move (src/cluster/node.js): the setup-key state of these namespaces ({ns: {retiredAt}}), taking it in on the
+   * destination (merged into this node's _setup.json) and dropping it from the source once its copy is deleted. */
+  const exportSetup = list => Object.fromEntries(list.filter(ns => setup[ns]).map(ns => [ns, Object.assign({}, setup[ns])]));
+  /** Merge a moved library's setup-key state ({ns: {retiredAt}}) into _setup.json. */
+  async function importSetup(entries) {
+    let n = 0;
+    for (const [ns, v] of Object.entries(entries || {})) if (/^[a-f0-9]{64}$/.test(ns) && v && typeof v === "object") { setup[ns] = { retiredAt: typeof v.retiredAt === "string" ? v.retiredAt.slice(0, 40) : null }; n++; }
+    if (n) await atomicWrite(setupFile, JSON.stringify(setup));
+    return n;
+  }
+  /** Remove these namespaces' setup-key state (a moved library's old copy deleted, or an aborted move). */
+  async function dropSetup(list) {
+    let n = 0; for (const ns of list) if (setup[ns]) { delete setup[ns]; n++; }
+    if (n) await atomicWrite(setupFile, JSON.stringify(setup));
+    return n;
+  }
   /** Every live device of every library (server administration, src/admin.js) → [{ns, ...view}]. */
   async function listAll() {
     const all = await store.loadSecrets();
@@ -521,7 +537,17 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
 
   /** The pairing 429 for a client the server-wide failed-authentication limit stopped (app.js, before authentication). */
   const throttledAnswer = (res, send) => tooMany(res, send, win);
-  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, entries, commitOf, addedByWords, removeAddedByWords, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
+  /* a cluster pairing hand-over (src/cluster/node.js): a request made on one node, claimed by a library on another, moves
+     whole to that node (its secret's hash, keys and state: never the secret) */
+  const exportPair = (q) => { const r = q.id ? pairs.get(q.id) : [...pairs.values()].find(x => x.code === q.code && x.state === "open"); if (!r || r.state !== "open" || r.expiresAt <= now()) return null; pairs.delete(r.id); return Object.assign({}, r); };
+  /** Take in a pairing request handed over by another node (validated: id, hash, code, key, open, not expired). */
+  function importPair(r) {
+    if (!r || !ID_RE.test(String(r.id)) || !/^[a-f0-9]{64}$/.test(String(r.secretHash)) || !/^\d{8}$/.test(String(r.code)) || !PUB_RE.test(String(r.pubN)) || r.state !== "open" || !(Number(r.expiresAt) > now())) return false;
+    if (pairs.has(r.id)) return false;
+    pairs.set(r.id, { id: r.id, secretHash: r.secretHash, code: r.code, createdAt: Number(r.createdAt) || now(), expiresAt: Number(r.expiresAt), state: "open", pubN: r.pubN, name: clean(r.name, 80) || "New device", platform: clean(r.platform, 40), prev: clean(r.prev, 80) || null, ik: String(r.ik || "").slice(0, 64), secretFails: 0, ns: null, approver: null, pubA: null, commit: null, nonceA: null, nonceN: null, box: null });
+    return true;
+  }
+  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
 }
 
 module.exports = { createDevices, pairLimits, commitOf, coarseIp, ID_RE, CRED_RE };

@@ -12,6 +12,18 @@ if (process.argv[2] === "promote") {
   require("./ha").main(process.argv.slice(3)).then(code => process.exit(code), e => { console.error(`trellis-sync: ${e.message}`); process.exit(1); });
   return;
 }
+// trellis-sync-server proxy | control | cluster …: the scale-out components (src/cluster/; package o-scale)
+if (["proxy", "control", "cluster"].includes(process.argv[2])) {
+  const C = require("./cluster/cli");
+  const cmd = process.argv[2];
+  if (cmd === "cluster") { C.main(process.argv.slice(3)).then(code => process.exit(code), e => { console.error(`trellis-sync: ${e.message}`); process.exit(1); }); return; }
+  const env = Object.assign({}, process.env);
+  if (cmd === "control" && env.PORT && !env.TRELLIS_CONTROL_PORT) env.TRELLIS_CONTROL_PORT = env.PORT;
+  const logger = require("./log").createLogger(env.TRELLIS_SYNC_LOG_LEVEL || "info", undefined, { secrets: [env.TRELLIS_PROXY_NODE_TOKEN || ""].filter(s => s.length >= 32) });
+  (cmd === "proxy" ? C.runProxy(env, logger) : C.runControl(env, logger)).catch(e => { console.error(`trellis-sync: ${e && e.message}`); process.exit(1); });
+  return;
+}
+if (process.argv[2] === "serve") process.argv.splice(2, 1); // `serve` = a node, the default
 const fs = require("node:fs");
 const path = require("node:path");
 // trellis-sync-server standby [--data DIR] [--from https://primary]: start as a warm standby (src/ha.js, src/replica-pull.js)

@@ -43,8 +43,8 @@ function send(res, status, body, headers = {}) {
 
 function sendError(res, err) {
   const status = err.status || 500;
-  const body = Object.assign({ error: status >= 500 ? "internal error" : err.message }, err.extra || {});
-  send(res, status, body);
+  const body = Object.assign({ error: status >= 500 && !err.expose ? "internal error" : err.message }, err.extra || {});
+  send(res, status, body, err.headers || {}); // err.headers: e.g. Retry-After on a cluster node's 503 during a move
 }
 
 /** Minimal multipart/form-data parser (fields + files, in memory; body is already size-limited). */
