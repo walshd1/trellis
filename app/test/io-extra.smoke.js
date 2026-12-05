@@ -206,7 +206,10 @@ const count = (ev, sys) => ev(s => Object.values(S.tasks).filter(t => !t.deleted
     // and wait for the restore (it reads IndexedDB and loads the importers first)
     const sel = `#viewBody [data-act="io-bk-restore"][data-v="${target}"]`;
     for (let i = 0; i < 5; i++) { await p.click(sel); if (await p.waitForSelector(sel + "[data-confirm]", { timeout: 2000 }).then(() => true, () => false)) break; }
-    await p.click(sel + "[data-confirm]");
+    // the confirm click goes in as a DOM event: with the pinned clock a pending re-render could keep the armed button "not stable"
+    // for Playwright's actionability check (CI timed out there after 30 s); flush pending renders first, then click what is there
+    await p.clock.runFor(100); await wait(100);
+    await p.locator(sel + "[data-confirm]").dispatchEvent("click", undefined, { timeout: 10000 });
     await p.waitForFunction(() => Object.values(S.tasks).some(t => t.title === "Second day task") && Object.values(S.tasks).some(t => t.title === "Hourly 0"), null, { timeout: 10000 }).catch(() => {});
     ok(await ev(() => Object.values(S.tasks).some(t => t.title === "Second day task") && Object.values(S.tasks).some(t => t.title === "Hourly 0")), "restore brings deleted tasks back (two-click confirm)");
     ok(await ev(() => (recoverySnapshots() || []).some(s => /restoring a backup/.test(s.label))), "a recovery snapshot is taken before restoring");
