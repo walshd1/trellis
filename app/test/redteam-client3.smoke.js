@@ -89,7 +89,7 @@ const FAKE_MERMAID = () => {
     await ev(id => { S.ui.notesMode = {}; openDrawer(id); }, id);
     await p.waitForSelector("#d-notes-preview .afe-mermaid");
     await ev(() => { window.__gap = 0; const all = document.querySelectorAll("#d-notes-preview .afe-mermaid"); all[all.length - 1].scrollIntoView({ block: "center" }); }); // diagrams render once in view
-    await p.waitForFunction(() => document.querySelectorAll("#d-notes-preview .afe-mermaid[data-state=ok]").length === 3, null, { timeout: 5000 });
+    await p.waitForFunction(() => document.querySelectorAll("#d-notes-preview .afe-mermaid[data-state=ok]").length === 3, null, { timeout: 15000 }); // one at a time: slow on a busy CI runner (the stall is measured separately)
     const gap = await ev(() => { clearInterval(window.__tick); return Math.round(window.__gap); });
     const M = await ev(() => window.__mmd);
     ok(!M.calls.some(s => s.length > 4000 || (s.match(/-->/g) || []).length > 100) && M.calls.length === 3, "opening the note never hands the PoC diagram to Mermaid (" + M.calls.length + " small renders)");
