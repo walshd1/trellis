@@ -18,6 +18,7 @@ public issue.
 
 | What | Command |
 |---|---|
+| Every test tier this machine can run, with a summary ([docs/testing.md](docs/testing.md)) | `npm run test:all-tiers` (`-- --fast` to leave out the slow ones) |
 | Everything (unit + Playwright smoke suites, slow) | `npm test` |
 | Unit tests only (fast) | `npm run test:unit` |
 | One suite | `node app/test/<name>.test.js` or `node app/test/<name>.smoke.js` |

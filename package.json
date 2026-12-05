@@ -10,6 +10,7 @@
     "test:smoke": "node scripts/run-tests.js --smoke",
     "test:build": "node scripts/build-web.test.js",
     "test:all": "node scripts/run-tests.js && node scripts/build-web.test.js",
+    "test:all-tiers": "node scripts/test-all.js",
     "typecheck": "tsc -p app/tsconfig.check.json",
     "arch": "node scripts/arch-metrics.js",
     "codemap": "node scripts/codemap.js",
