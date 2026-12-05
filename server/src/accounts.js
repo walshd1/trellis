@@ -570,7 +570,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   }
 
   /** What GET /health and /account/api/info say about hosted mode (the app shows its account screen from it). */
-  const health = () => ({ saas: true, signup: config.saasSignup !== false, passkeys: true, name: brand() });
+  const health = () => ({ saas: true, signup: config.saasSignup !== false, passkeys: true, name: brand(), deleteGraceDays: config.saasDeleteGraceDays });
 
   /* ---------- the server administrator's view (src/admin.js /admin/api/accounts) ---------- */
   async function list({ limit = 200 } = {}) {

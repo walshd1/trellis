@@ -176,7 +176,7 @@ const TrellisAccount = (() => {
   const STEP = {
     pass: { title: () => T("passChange", "Change passphrase"), extra: () => pwField("next", "new-password", T("passNew", "New passphrase")) },
     export: { title: () => T("export", "Download my data"), help: () => T("exportHelp", "A ZIP file with your account, devices, library, the spaces you created, your organisations and the audit entries about you.") },
-    del: { title: () => T("del", "Delete my account"), help: () => T("delHelp", "Your library, devices and everything you stored are deleted for good after {days} days. Until then you can cancel. Transfer or delete the organisations you own first.", { days: 7 }) },
+    del: { title: () => T("del", "Delete my account"), help: () => T("delHelp", "Your library, devices and everything you stored are deleted for good after {days} days. Until then you can cancel. Transfer or delete the organisations you own first.", { days: (st.info && st.info.deleteGraceDays) || 7 }) },
   };
   ACT["acct-step"] = el => { const s = STEP[el.dataset.v]; openModal(`<form class="stack" data-form="acct-step" data-v="${esc(el.dataset.v)}"><h2>${esc(s.title())}</h2>${s.help ? `<p class="muted">${esc(s.help())}</p>` : ""}${pwField("passphrase", "current-password", T("passNow", "Your passphrase"))}${s.extra ? s.extra() : ""}<p class="afa-err" role="alert" data-acct-err></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn ${el.dataset.v === "del" ? "danger" : "primary"}">${esc(s.title())}</button></div></form>`); };
   ACT["form:acct-step"] = async f => {

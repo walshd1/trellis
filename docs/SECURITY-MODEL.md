@@ -693,6 +693,39 @@ lost or duplicated task), O-OP-01 (write pause time-out), O-CT-03 (control hand-
 one server, `src/admin.js`); the nodes' admin APIs answer only forwarded calls that carry the node token and the
 administrator's name, and each node writes them to its own audit chain under that name.
 
+### 5f. Hosted accounts (package p-accounts)
+
+Nothing below applies unless `TRELLIS_SYNC_SAAS=1` (server/src/accounts.js, account-orgs.js, account-gdpr.js; operator
+guide docs/saas.md). A self-hosted server with configured tokens is unchanged.
+
+| Party | Holds | Must not be able to |
+| --- | --- | --- |
+| Visitor (signed out) | nothing | learn whether an address has an account (sign-up and reset answer `202` alike, mails go out in the background, sign-in answers `401` alike); guess a library id (random 256 bits, never derived from the address); flood sign-up, sign-in, reset or mail (per-IP and per-address limits, the shared auth-failure limiter) |
+| Account holder | a session cookie; device credentials of its own library | reach another account's library, devices, sessions, passkeys, export or deletion (every route reads the account from the session, never from the request); reach an organisation it is not a member of (`404`, the same as a made-up id); link a space its library did not create |
+| Organisation admin | members, invitations | invite admins, change roles, delete the organisation or transfer it (owner only) |
+| Server operator | everything on disk | (trusted) — end-to-end encrypted libraries stay unreadable as before |
+
+**Secrets.** Passphrases: scrypt (N=2^15, r=8, p=1, 16-byte salt), never logged or exported. Sessions, link tokens and
+invitations are random 24-byte values with an HMAC tag under the SaaS key (`TRELLIS_SYNC_SAAS_SECRET` or
+`DATA_DIR/_saas.key`), checked before any lookup, stored only as SHA-256 in the secret index, compared in constant time,
+expiring and single-use. Links carry the token in the URL fragment, so it reaches no server log; the app removes it from the
+address at once. Link hosts come from `TRELLIS_SYNC_PUBLIC_URL`, never from the request's `Host` header (except on a
+loopback address), so a forged `Host` can't point a reset link elsewhere.
+
+**Sessions and CSRF.** HttpOnly, `SameSite=Strict`, `Secure` (`__Host-` prefix) over HTTPS; idle 7 days, absolute 30
+days, at most 50 per account; a reset or passphrase change ends the others. State-changing calls need JSON, a same-origin
+`Origin` / `Referer` and the per-session CSRF value (an HMAC of the session token). Bearer tokens never authenticate
+account routes, and session cookies never authenticate `/v1`. Over plain HTTP the routes refuse to answer except on a
+loopback address (`TRELLIS_SYNC_SAAS_ALLOW_HTTP=1` behind a TLS proxy only).
+
+**Passkeys.** Discoverable WebAuthn credentials (src/webauthn.js), user verification required by default; challenges are
+stateless (random ‖ expiry ‖ HMAC), bound to their purpose and session and used once per node.
+
+**Deletion.** A request switches the library off at once (its devices get `401`), then after the grace period the sweep
+deletes the library folder, every secret index entry of it, the spaces it created (members' tokens included), its
+attachments and its organisations' memberships, and writes `account.purge` to the audit log. Backups taken before still
+hold the data until they are rotated (docs/saas.md "Backups").
+
 ## 6. Plug-in sandbox
 
 A plug-in runs in `<iframe sandbox="allow-scripts">` without `allow-same-origin`, so it has an opaque origin: no access to the
