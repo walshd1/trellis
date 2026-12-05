@@ -7,6 +7,15 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Hosted service edge (sync server; all off by default; docs/OPERATIONS.md "Hosted service: status page and abuse
+  controls"): a public status page (`TRELLIS_SYNC_STATUS_PAGE=1`; HTML without script in light and dark, JSON and an Atom
+  feed; component states including each cluster node's readiness by id, uptime over 24 hours, 7 and 90 days from
+  per-minute samples, incidents and scheduled maintenance posted by administrators and audited; `TRELLIS_SYNC_STATUS_PATH`
+  to move it); abuse controls (`TRELLIS_SYNC_ABUSE=1`) with sliding-window limits per address and per /24 or /56 network
+  for sign-up, sign-in, password reset, invites, publishing and webhook creation, temporary bans with an admin API,
+  disposable and allow / deny e-mail domain lists, optional proof-of-work challenges solved in the browser instead of a
+  third-party CAPTCHA, and `trellis_abuse_*` metrics; and "Report abuse" on published pages, with reports kept for the
+  operator, who can dismiss them or unpublish the page.
 - OmniProject hub (docs/integrations/omniproject.md): a task source `omniproject` that brings in the items assigned to you
   in Jira, ServiceNow, SAP and OmniProject's other connectors as linked tasks ("Jira via OmniProject", with a link back),
   keeping only id, title, status, due date and link; the hub's connectors and projects; reminders sent through

@@ -58,7 +58,7 @@ function edgeConfig(env) {
   const badKind = powKinds.find(k => !KINDS.includes(k));
   if (badKind) throw new Error(`TRELLIS_SYNC_ABUSE_POW_KINDS: unknown kind ${badKind.slice(0, 20)}`);
   const domain = d => d.length <= 253 && d.split(".").length >= 2 && d.split(".").every(l => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(l));
-  const domains = (name) => { const l = list(env[name]); const bad = l.find(d => !domain(d)); if (bad) throw new Error(`${name}: "${bad.slice(0, 60)}" is not a domain`); return l; };
+  const domains = (value, name) => { const l = list(value); const bad = l.find(d => !domain(d)); if (bad) throw new Error(`${name}: "${bad.slice(0, 60)}" is not a domain`); return l; };
   const reportsVar = env.TRELLIS_SYNC_ABUSE_REPORTS;
   return {
     statusPage: bool(env.TRELLIS_SYNC_STATUS_PAGE),
@@ -71,8 +71,8 @@ function edgeConfig(env) {
     abusePowKinds: powKinds,
     abuseBanMinutes: num(env.TRELLIS_SYNC_ABUSE_BAN_MINUTES, 60, 1, 43200),
     abuseDisposableFile: String(env.TRELLIS_SYNC_ABUSE_DISPOSABLE_FILE || "").trim(),
-    abuseEmailAllow: domains("TRELLIS_SYNC_ABUSE_EMAIL_ALLOW"),
-    abuseEmailDeny: domains("TRELLIS_SYNC_ABUSE_EMAIL_DENY"),
+    abuseEmailAllow: domains(env.TRELLIS_SYNC_ABUSE_EMAIL_ALLOW, "TRELLIS_SYNC_ABUSE_EMAIL_ALLOW"),
+    abuseEmailDeny: domains(env.TRELLIS_SYNC_ABUSE_EMAIL_DENY, "TRELLIS_SYNC_ABUSE_EMAIL_DENY"),
     abuseReports: reportsVar === undefined || reportsVar === "" ? abuse : bool(reportsVar),
   };
 }

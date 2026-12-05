@@ -732,6 +732,95 @@ The web app's static files are not rate limited. Behind a proxy, limits only wor
 `TRELLIS_SYNC_TRUST_PROXY` set correctly; without it every client shares the proxy's address. Add limits at the proxy too
 if the server is exposed to the internet (for example Caddy's `rate_limit` module or nginx `limit_req`).
 
+## Hosted service: status page and abuse controls
+
+Two optional parts for running Trellis as a service for other people. Both are off by default and independent of any
+account system; turning them on changes nothing else. Code: `server/src/edge*.js`.
+
+### Status page
+
+`TRELLIS_SYNC_STATUS_PAGE=1` serves, without authentication:
+
+| Path (default `TRELLIS_SYNC_STATUS_PATH=/status`) | What |
+| --- | --- |
+| `GET /status` | HTML: no script, no external assets, light and dark, readable without colour (states are written out) |
+| `GET /status.json` | The same as JSON (`Access-Control-Allow-Origin: *`) |
+| `GET /status/feed.atom` | Incidents and maintenance as an Atom feed |
+
+Answers are cacheable (`Cache-Control: public, max-age=30`; the feed 300 s), so a CDN in front can absorb traffic during an
+incident. The page shows an overall state and the components **Sync API** (this server answers `/ready`), **Web app** (only
+when the server serves it), **Push notifications** and **Integrations** (the background jobs: degraded after 3 failed runs
+in a row, partial outage after 10), **E-mail delivery** (only with SMTP or GOV.UK Notify configured), and on a cluster node
+each node's ready state by node id (probed at `/ready`; never an address). It never shows versions, addresses, tenants or
+library counts.
+
+Uptime over 24 hours, 7 days and 90 days comes from one sample per component per minute, kept bounded in
+`DATA_DIR/_status-samples.json` (1440 minutes plus 90 days of hourly sums per component; written every 5 minutes and at
+shutdown). Minutes when the server was not running count as down; maintenance minutes are left out. Each server samples
+itself, so behind a load balancer point the page's hostname at the primary (a standby reports its own Sync API as down).
+For an outside view, keep an external uptime check as well; the page is the place to explain incidents, not the only alarm.
+
+Incidents and scheduled maintenance are posted by an administrator (a full admin session, as on `/admin`; bearer sessions
+work for scripts; every change is audited `status.incident-*`):
+
+```sh
+A="Authorization: Bearer tads_…"   # POST /admin/api/login with {"bearer": true}, then the second factor
+curl -sX POST https://sync.example.org/admin/api/status/incidents -H "$A" -H 'Content-Type: application/json' \
+  -d '{"title":"Sync is slow","impact":"minor","components":["api"],"message":"We are looking into it."}'
+curl -sX POST https://sync.example.org/admin/api/status/incidents/<id>/updates -H "$A" -H 'Content-Type: application/json' \
+  -d '{"status":"resolved","message":"Fixed: a full disk on the database host."}'
+curl -sX POST https://sync.example.org/admin/api/status/incidents -H "$A" -H 'Content-Type: application/json' \
+  -d '{"kind":"maintenance","title":"Upgrade","status":"scheduled","startsAt":"2027-01-10T06:00:00Z","endsAt":"2027-01-10T06:30:00Z","components":["api"]}'
+```
+
+Incident statuses: `investigating`, `identified`, `monitoring`, `resolved`; impact `minor` / `major` / `critical` sets the
+affected components to degraded / partial outage / major outage (or give `{"api": "major_outage"}`). Maintenance is
+`scheduled` (shown as running between `startsAt` and `endsAt`), `in_progress` or `completed`. `PATCH` and `DELETE
+/admin/api/status/incidents/<id>` edit and remove; `GET /admin/api/status/incidents` lists. Text is shown as plain text.
+
+### Abuse controls
+
+`TRELLIS_SYNC_ABUSE=1` gives the server a shared abuse check that the sign-up, sign-in, password-reset and invite code of a
+hosted deployment calls (`app.edge.abuse.check(kind, {ip, email, ns, pow})` → allow / delay / deny with a reason, and
+`report(kind, {…, outcome})` afterwards). It provides:
+
+- **Sliding-window limits** per client address (IPv6 by its /64) and per network (IPv4 /24, IPv6 /56), and per subject
+  (the e-mail address, or the library for invites, publishing and webhooks). Defaults per address / network: sign-up 5 / 20
+  an hour, sign-in 20 / 100 per 10 minutes, reset 5 / 20 an hour, invites 30 / 100, publishing 30 / 100, webhook creation
+  20 / 60 an hour, abuse reports 5 / 20 an hour; change them with `TRELLIS_SYNC_ABUSE_LIMITS`. After three failed sign-ins
+  for one address the next attempt waits 2 s, doubling up to 60 s.
+- **Temporary bans**: 20 refusals, 30 failed attempts or 4 reported abuses from one address within an hour ban it for
+  `TRELLIS_SYNC_ABUSE_BAN_MINUTES` (60). Administrators list, add and lift bans: `GET /admin/api/abuse/bans`, `POST` with
+  `{"key": "ip:203.0.113.7", "minutes": 120, "reason": "…"}` (keys `ip:`, `net:`, `email:`, `domain:`, `ns:`), `DELETE
+  /admin/api/abuse/bans/<key>`. Bans survive a restart (`DATA_DIR/_abuse-bans.json`); everything else is memory only.
+- **E-mail domains** for sign-ups and invites: a built-in disposable list plus your own file
+  (`TRELLIS_SYNC_ABUSE_DISPOSABLE_FILE`, for example a copy of a community-maintained list, updated by your own cron job),
+  a deny list and an allow list (`TRELLIS_SYNC_ABUSE_EMAIL_DENY` / `_ALLOW`). Nothing is looked up online.
+- **Proof of work instead of a CAPTCHA** (`TRELLIS_SYNC_ABUSE_POW=load` or `always`): the client fetches a signed challenge
+  (`GET /v1/abuse/challenge?kind=signup`), spends a moment of CPU on it in the browser (SubtleCrypto; the app's lazily
+  loaded `js/security/pow-solve.js`) and sends the answer in `X-Trellis-Pow`. No third party sees your users. Difficulty
+  starts at `TRELLIS_SYNC_ABUSE_POW_BITS` (16: a fraction of a second to a couple of seconds on a phone) and rises when many
+  challenges are issued. It slows bulk sign-ups; it does not stop a determined attacker with CPU to spare, so keep the
+  limits and bans on.
+- **Metrics** on the metrics listener: `trellis_abuse_checks_total{kind,action}`, `trellis_abuse_denied_total{reason}`,
+  `trellis_abuse_bans`, `trellis_abuse_bans_total`, `trellis_abuse_pow_total{result}`. A rising `rate_net` or `banned`
+  count is the sign of a wave; `GET /admin/api/abuse/stats` shows the same numbers.
+
+**Cluster:** limits, sign-in pauses and the used-challenge list are per node (memory), so a client spread over several
+nodes gets each node's budget; bans are per node too (each node's data directory). Challenges are signed with a key derived
+from the node token, so any node accepts a challenge another node issued. Put a global limit at the routing proxy or load
+balancer if you need a hard cap.
+
+### Abuse reports on published pages
+
+With the abuse controls (or `TRELLIS_SYNC_ABUSE_REPORTS=1` alone) every published page (`/p/<slug>`) links to a small
+report form (`/p/<slug>/report`: plain HTML, no script, rate-limited, a honeypot field). Reports are kept for you in
+`DATA_DIR/_abuse-reports.json` (at most 2000; 20 open per page) with the reason, details, an optional contact address and
+the reporter's coarse network (/24 or /48). Review them with `GET /admin/api/abuse/reports?status=open` and act with `POST
+/admin/api/abuse/reports/<id>` `{"action": "dismiss"}` or `{"action": "unpublish"}` (the page's link stops working at
+once; the owner sees it gone from their list). Every step is audited (`abuse.report-*`). Answer reports promptly: in many
+jurisdictions a host that is told about illegal content must act on it.
+
 ## Hardening checklist
 
 - [ ] Served only over HTTPS through a reverse proxy; the plain port is bound to `127.0.0.1` or a private network.
@@ -754,6 +843,9 @@ if the server is exposed to the internet (for example Caddy's `rate_limit` modul
 - [ ] Budgets set on shared servers: `TRELLIS_SYNC_STORAGE_QUOTA_BYTES`, `TRELLIS_SYNC_MAX_DATA_BYTES`, `TRELLIS_SYNC_MAX_DEVICES`.
 - [ ] Features you don't use turned off (link previews, calendar fetching, publishing, WebDAV relay, shared spaces,
       signalling, document conversion); outgoing allow-lists (`*_ALLOW_HOSTS`) empty unless you need a LAN host.
+- [ ] Hosting for other people: abuse controls on (`TRELLIS_SYNC_ABUSE=1`), a disposable-domain file kept current, the
+      `trellis_abuse_*` metrics watched, abuse reports reviewed; a status page (`TRELLIS_SYNC_STATUS_PAGE=1`) for incidents
+      ([Hosted service](#hosted-service-status-page-and-abuse-controls)).
 - [ ] Shared spaces on only if needed, with `TRELLIS_SYNC_SPACE_CREATORS` limited to the people who may create them.
 - [ ] Logs at `info`, rotated, and watched for errors and bursts of `429`; the audit log reviewed now and then on the admin
       page (filter `result: fail`), `trellis-sync-server audit verify` run from cron, and a copy of `_audit.head` (or the
@@ -771,7 +863,7 @@ in full.
 
 <!-- env-reference:start (generated by node scripts/env-reference.js; do not edit by hand) -->
 
-### Sync server (250 variables)
+### Sync server (263 variables)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -833,6 +925,16 @@ in full.
 | `TRELLIS_PROXY_UPSTREAM_TIMEOUT_MS` | 60000 | Time a node has to answer through the proxy (event streams are exempt once open). |
 | `TRELLIS_PROXY_WITH_CONTROL` | off | `1` runs the control node inside the proxy process (port `TRELLIS_CONTROL_PORT`, loopback). |
 | `TRELLIS_SHUTDOWN_GRACE_MS` | 20000 | On SIGTERM the proxy and the control node finish requests and moves in flight within this time, then exit 0. |
+| `TRELLIS_SYNC_ABUSE` | off | `1` turns on the abuse controls for a hosted service: sliding-window limits per client address and network (IPv4 /24, IPv6 /56) for sign-up, sign-in, password reset, invites, publishing, webhook creation and abuse reports; temporary bans (kept in `DATA_DIR/_abuse-bans.json`, admin API `/admin/api/abuse/bans`); e-mail domain rules. |
+| `TRELLIS_SYNC_ABUSE_BAN_MINUTES` | 60 | Length of an automatic ban (20 refusals, 30 reported failures or 4 reported abuses from one address in an hour); at most 43200. |
+| `TRELLIS_SYNC_ABUSE_DISPOSABLE_FILE` | none | A file of disposable e-mail domains (one per line, `#` comments, at most 200000 lines) refused for sign-ups and invites, in addition to the small built-in list. |
+| `TRELLIS_SYNC_ABUSE_EMAIL_ALLOW` | none | E-mail domains (subdomains included) sign-ups and invites must use / may not use. |
+| `TRELLIS_SYNC_ABUSE_EMAIL_DENY` | none | E-mail domains (subdomains included) sign-ups and invites must use / may not use. |
+| `TRELLIS_SYNC_ABUSE_LIMITS` | built-in | Overrides as `kind:address/network/seconds`, comma-separated (for example `signup:3/10/3600,signin:30/150/600`); kinds `signup`, `signin`, `reset`, `invite`, `publish`, `webhook`, `report`. |
+| `TRELLIS_SYNC_ABUSE_POW` | off | Proof-of-work challenges instead of a third-party CAPTCHA (`GET /v1/abuse/challenge?kind=`): `load` asks only from an address half-way to its limit or while more than 30 challenges a minute are issued, `always` on every such check; the base difficulty in leading zero bits (8 to 24, rising by up to 6 under load); which kinds may ask. |
+| `TRELLIS_SYNC_ABUSE_POW_BITS` | 16 | Proof-of-work challenges instead of a third-party CAPTCHA (`GET /v1/abuse/challenge?kind=`): `load` asks only from an address half-way to its limit or while more than 30 challenges a minute are issued, `always` on every such check; the base difficulty in leading zero bits (8 to 24, rising by up to 6 under load); which kinds may ask. |
+| `TRELLIS_SYNC_ABUSE_POW_KINDS` | `signup,reset` | Proof-of-work challenges instead of a third-party CAPTCHA (`GET /v1/abuse/challenge?kind=`): `load` asks only from an address half-way to its limit or while more than 30 challenges a minute are issued, `always` on every such check; the base difficulty in leading zero bits (8 to 24, rising by up to 6 under load); which kinds may ask. |
+| `TRELLIS_SYNC_ABUSE_REPORTS` | on with `TRELLIS_SYNC_ABUSE` | `1` adds "Report abuse" to published pages (`/p/<slug>/report`, a plain form, rate-limited); reports wait for the operator at `/admin/api/abuse/reports`, who can dismiss them or unpublish the page. |
 | `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` | off | `1` allows administrator sign-in at `/admin` over plain http to a host that is not loopback (a trusted network without TLS). |
 | `TRELLIS_SYNC_ADMIN_ISSUER` | `Trellis sync` | The name authenticator apps show for this server's TOTP entry (also the WebAuthn relying-party name for passkeys). |
 | `TRELLIS_SYNC_ADMIN_ORIGIN` | the request's own origin and the public URL's | Page origins accepted for passkey ceremonies, comma-separated (e.g. `https://sync.example.org`). |
@@ -1006,6 +1108,9 @@ in full.
 | `TRELLIS_SYNC_SPACES_MAX` | 20 | Spaces one server token may create; members (active and pending) per space. |
 | `TRELLIS_SYNC_SPACE_CREATORS` | every server token | Comma-separated sha256 hex digests of the server tokens that may create spaces. |
 | `TRELLIS_SYNC_SPACE_MAX_MEMBERS` | 50 | Spaces one server token may create; members (active and pending) per space. |
+| `TRELLIS_SYNC_STATUS_PAGE` | off | `1` serves a public status page (HTML without script, JSON, Atom feed of incidents) with component states, uptime over 24 h / 7 d / 90 d and operator-posted incidents and maintenance; see docs/OPERATIONS.md "Hosted service: status page and abuse controls". |
+| `TRELLIS_SYNC_STATUS_PATH` | `/status` | Where the status page is served (`<path>`, `<path>.json`, `<path>/feed.atom`): 1 to 3 segments of `a-z 0-9 _ -`, not a path the server already uses (`/v1`, `/admin`, `/p` …). |
+| `TRELLIS_SYNC_STATUS_TITLE` | `Service status` | The status page's heading and feed title (at most 80 characters). |
 | `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` | 2 GB | Storage budget per namespace over all attachments, capture recordings and large-attachment blobs, reserved before each upload (`507` past it). |
 | `TRELLIS_SYNC_TALK_POST_MAX` | 5 | Visitor comments on a published view per IP per view per 10 minutes. |
 | `TRELLIS_SYNC_TALK_VIEW_MAX` | 60 | Visitor comments per published view per hour. |

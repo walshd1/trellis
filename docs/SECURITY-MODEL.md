@@ -1276,3 +1276,25 @@ account of two-way calendar sync, so it adds no new token store and no new serve
   file that is deleted after recognition.
 - Features → AI off: none of these files load, and nothing is downloaded. Tests: `app/test/h-speech.smoke.js` HSP-01…07,
   `app/test/h-speech.test.js` HS-01…05, `server/test/h-speech-models.test.js` HSM-01…06.
+
+### Package p-edge: public status page, abuse controls, abuse reports
+
+All three are off by default (`TRELLIS_SYNC_STATUS_PAGE`, `TRELLIS_SYNC_ABUSE`, `TRELLIS_SYNC_ABUSE_REPORTS`); off, their
+routes fall through to the server's ordinary 404 and no timer runs. Code: `server/src/edge*.js`; operator guide:
+[OPERATIONS.md, "Hosted service"](OPERATIONS.md#hosted-service-status-page-and-abuse-controls).
+
+- **Status page (public).** Shows component states, uptime and operator text only: no version, address, node URL, tenant,
+  library count or token. Cluster nodes appear by node id. HTML has no script (`default-src 'none'`, the one stylesheet
+  allowed by its hash, `sandbox`); every incident string is HTML- and XML-escaped (tests ST-06). Answers are cacheable
+  (public, 30 s) and count against the per-IP request limit. Incident writes need a full administrator session through
+  `src/admin.js` `authorize` (CSRF header for cookie sessions, JSON only, audited); a library token or no session is 401.
+- **Abuse controls.** Bounded memory (20000 keys per window, 10000 bans, 50000 spent challenges); bans persist in
+  `DATA_DIR/_abuse-bans.json` (0600). Proof-of-work challenges are HMAC-signed (key `DATA_DIR/_abuse.key`, or derived from
+  the node token in a cluster), bound to the client's rate-limit key, expire in 5 minutes and are single use per node (a
+  challenge can be replayed once on each other node within its 5 minutes: residual risk, bounded by the per-node limits).
+  Limits are per node in a cluster. Client addresses come from the server's own trusted-proxy rules (`clientIp`), never
+  from a header the client sets. Metric labels carry kinds and reasons only, never an address or e-mail.
+- **Abuse reports.** The form has no script (`form-action 'self'`), a honeypot, an 8 KB body cap, per-address limits and
+  caps per page and in total. Stored reports keep the reporter's coarse network (/24 or /48) and an optional contact
+  address; the report file is 0600 and only administrators read it (JSON; the details are never rendered as HTML by the
+  server). Unpublishing uses the publish module's own removal (index entry, aliases, form answers and visitor talk go).
