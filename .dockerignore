@@ -10,3 +10,5 @@ server/data
 **/*.log
 app/test
 app/vendor
+**/secrets
+deploy

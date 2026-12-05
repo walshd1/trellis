@@ -140,5 +140,7 @@ set it up. The full runbook is in [OPERATIONS.md](OPERATIONS.md#high-availabilit
   Capacitor 8; nothing affected ships in the app.
 - **The sync server scales up, not out, for now.** One server (plus an optional warm standby) serves every library. The
   plan for running many servers, each owning some libraries, is in [SCALING-PLAN.md](SCALING-PLAN.md).
-- **Docker image:** the Dockerfile was corrected to use the pinned library versions, but the image has not been built
-  here (there is no Docker in this container). Build it once: `docker build -f server/Dockerfile .`.
+- **The published container image is not live yet.** The image is now built, run and tested here (Compose single and
+  ha, a SIGTERM drain, k3s; `deploy/test/`), and `.github/workflows/container.yml` publishes a signed multi-arch image on
+  the next `v*` tag; until that first run, `ghcr.io/walshd1/trellis-sync-server` does not exist and the Helm chart needs a
+  locally built image (`image.repository`).

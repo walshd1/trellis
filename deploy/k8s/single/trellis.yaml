@@ -1,0 +1,791 @@
+# Rendered from deploy/helm/trellis with deploy/k8s/values-single.yaml by node scripts/k8s-render.js; do not edit.
+# Apply: kubectl create namespace trellis; create the Secret trellis-secrets (docs/OPERATIONS.md "Kubernetes");
+#        kubectl -n trellis apply -f deploy/k8s/single/trellis.yaml
+---
+# Source: trellis/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: trellis-node
+  labels:
+    helm.sh/chart: trellis-0.1.0
+    app.kubernetes.io/name: trellis
+    app.kubernetes.io/instance: trellis
+    app.kubernetes.io/version: "2.0.0-beta.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: trellis
+    app.kubernetes.io/component: node
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: trellis
+      app.kubernetes.io/instance: trellis
+      app.kubernetes.io/component: node
+  policyTypes: [Ingress]
+  ingress:
+    # the client entry point
+    - ports:
+        - { port: http, protocol: TCP }
+    # metrics: only from the monitoring namespace
+    - ports:
+        - { port: metrics, protocol: TCP }
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+---
+# Source: trellis/templates/config.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trellis-config
+  labels:
+    helm.sh/chart: trellis-0.1.0
+    app.kubernetes.io/name: trellis
+    app.kubernetes.io/instance: trellis
+    app.kubernetes.io/version: "2.0.0-beta.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: trellis
+data:
+  TRELLIS_SYNC_LOG_LEVEL: "info"
+  TRELLIS_SYNC_PUBLIC_URL: "https://sync.example.com"
+  TRELLIS_SYNC_TRUST_PROXY: "1"
+---
+# Source: trellis/templates/node.yaml
+# stable DNS names for replication and the peer check (<sts>-<i>.<this service>); not-ready pods are published too,
+# because a standby is never "ready" (it serves no clients) but its primary must still reach it
+apiVersion: v1
+kind: Service
+metadata:
+  name: trellis-node-headless
+  labels:
+    helm.sh/chart: trellis-0.1.0
+    app.kubernetes.io/name: trellis
+    app.kubernetes.io/instance: trellis
+    app.kubernetes.io/version: "2.0.0-beta.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: trellis
+    app.kubernetes.io/component: node
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: trellis
+    app.kubernetes.io/instance: trellis
+    app.kubernetes.io/component: node
+  ports:
+    - { name: http, port: 8787, targetPort: http, protocol: TCP }
+---
+# Source: trellis/templates/services.yaml
+# The client entry point: single / ha → the node pods (in ha both members; only the one answering /ready, the primary,
+# is an endpoint), cluster → the routing proxies.
+apiVersion: v1
+kind: Service
+metadata:
+  name: trellis
+  labels:
+    helm.sh/chart: trellis-0.1.0
+    app.kubernetes.io/name: trellis
+    app.kubernetes.io/instance: trellis
+    app.kubernetes.io/version: "2.0.0-beta.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: trellis
+    app.kubernetes.io/component: entry
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: trellis
+    app.kubernetes.io/instance: trellis
+    trellis.dev/entry: "true"
+  ports:
+    - { name: http, port: 8787, targetPort: http, protocol: TCP }
+---
+# Source: trellis/templates/services.yaml
+# metrics of the node pods (the ServiceMonitor selects these by trellis.dev/metrics; job name from trellis.dev/job)
+apiVersion: v1
+kind: Service
+metadata:
+  name: trellis-node-metrics
+  labels:
+    helm.sh/chart: trellis-0.1.0
+    app.kubernetes.io/name: trellis
+    app.kubernetes.io/instance: trellis
+    app.kubernetes.io/version: "2.0.0-beta.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: trellis
+    app.kubernetes.io/component: node
+    trellis.dev/metrics: "true"
+    trellis.dev/job: trellis-node
+spec:
+  type: ClusterIP
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: trellis
+    app.kubernetes.io/instance: trellis
+    app.kubernetes.io/component: node
+  ports:
+    - { name: metrics, port: 9464, targetPort: metrics, protocol: TCP }
+---
+# Source: trellis/templates/node.yaml
+# nodes: one data directory each (a PersistentVolumeClaim per pod), one process per data directory
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: trellis-node
+  labels:
+    helm.sh/chart: trellis-0.1.0
+    app.kubernetes.io/name: trellis
+    app.kubernetes.io/instance: trellis
+    app.kubernetes.io/version: "2.0.0-beta.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: trellis
+    app.kubernetes.io/component: node
+spec:
+  serviceName: trellis-node-headless
+  replicas: 1
+  podManagementPolicy: Parallel
+  # one pod per ordinal: an update stops the old pod before its replacement mounts the volume
+  updateStrategy:
+    type: RollingUpdate
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: trellis
+      app.kubernetes.io/instance: trellis
+      app.kubernetes.io/component: node
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: trellis-0.1.0
+        app.kubernetes.io/name: trellis
+        app.kubernetes.io/instance: trellis
+        app.kubernetes.io/version: "2.0.0-beta.1"
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/part-of: trellis
+        app.kubernetes.io/component: node
+        trellis.dev/entry: "true"
+        trellis.dev/pair: main
+      annotations:
+        checksum/config: a1d154eaa02296b3f723148e4c63f3bd82b7a6e5ab7c5d5856a5d46b67396371
+    spec:
+
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 40
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: trellis
+              app.kubernetes.io/instance: trellis
+              app.kubernetes.io/component: node
+      containers:
+        - name: trellis
+          image: ghcr.io/walshd1/trellis-sync-server:2.0.0-beta.1
+          imagePullPolicy: IfNotPresent
+          args: ["serve"]
+          ports:
+            - { name: http, containerPort: 8787, protocol: TCP }
+            - { name: metrics, containerPort: 9464, protocol: TCP }
+          envFrom:
+            - configMapRef:
+                name: trellis-config
+          env:
+            - name: TRELLIS_POD_INDEX
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
+            - name: TRELLIS_SYNC_DATA_DIR
+              value: /data
+            - name: TRELLIS_SYNC_HOST
+              value: 0.0.0.0
+            - name: PORT
+              value: "8787"
+            - name: TRELLIS_SYNC_TOKENS_FILE
+              value: /run/secrets/trellis/tokens
+            - name: TRELLIS_SHUTDOWN_GRACE_MS
+              value: "20000"
+
+            - name: TRELLIS_METRICS
+              value: "1"
+            - name: TRELLIS_METRICS_ADDR
+              value: "0.0.0.0:9464"
+            - name: TRELLIS_METRICS_TOKEN_FILE
+              value: /run/secrets/trellis/metrics-token
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 5
+            failureThreshold: 2
+            timeoutSeconds: 3
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            limits:
+              cpu: "2"
+              memory: 1Gi
+            requests:
+              cpu: 100m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            privileged: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+            - { name: secrets, mountPath: /run/secrets/trellis, readOnly: true }
+      volumes:
+        - name: secrets
+          secret:
+            secretName: trellis-secrets
+            defaultMode: 288  # 0440 (written in decimal: YAML 1.1 and 1.2 parsers read a leading 0 differently)
+            items:
+              - { key: tokens, path: tokens }
+              - { key: metrics-token, path: metrics-token }
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          app.kubernetes.io/name: trellis
+          app.kubernetes.io/instance: trellis
+          app.kubernetes.io/component: node
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 10Gi
+---
+# Source: trellis/templates/ingress.yaml
+# Example Ingress (ingress-nginx annotations in values.yaml): TLS only, long read timeouts and no buffering for the
+# live-update streams (/v1/events), a body size for attachments. The controller is the one trusted proxy hop
+# (config.TRELLIS_SYNC_TRUST_PROXY=1, proxy.trustedHops=1).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: trellis
+  labels:
+    helm.sh/chart: trellis-0.1.0
+    app.kubernetes.io/name: trellis
+    app.kubernetes.io/instance: trellis
+    app.kubernetes.io/version: "2.0.0-beta.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: trellis
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 60m
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: ["sync.example.com"]
+      secretName: trellis-tls
+  rules:
+    - host: "sync.example.com"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: trellis
+                port:
+                  name: http
+---
+# Source: trellis/templates/networkpolicy.yaml
+# Ingress only (egress stays open: integrations, mail and web push reach the internet). Each policy selects one
+# component; traffic not listed is dropped.
+---
+# Source: trellis/templates/monitoring.yaml
+# The alert and SLO rules of deploy/observability/rules (copied into the chart's files/rules; a test keeps them equal).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: trellis
+  labels:
+    helm.sh/chart: trellis-0.1.0
+    app.kubernetes.io/name: trellis
+    app.kubernetes.io/instance: trellis
+    app.kubernetes.io/version: "2.0.0-beta.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: trellis
+spec:
+  groups:
+    - interval: 30s
+      name: trellis-slo-recording
+      rules:
+      - expr: sum(rate(trellis_sync_requests_total[5m]))
+        record: trellis:sync_requests:rate5m
+      - expr: sum(rate(trellis_sync_requests_total{outcome="error"}[5m])) / clamp_min(sum(rate(trellis_sync_requests_total[5m])),
+          1e-9)
+        record: trellis:sync_errors:ratio_rate5m
+      - expr: sum(rate(trellis_sync_requests_total{outcome="error"}[30m])) / clamp_min(sum(rate(trellis_sync_requests_total[30m])),
+          1e-9)
+        record: trellis:sync_errors:ratio_rate30m
+      - expr: sum(rate(trellis_sync_requests_total{outcome="error"}[1h])) / clamp_min(sum(rate(trellis_sync_requests_total[1h])),
+          1e-9)
+        record: trellis:sync_errors:ratio_rate1h
+      - expr: sum(rate(trellis_sync_requests_total{outcome="error"}[2h])) / clamp_min(sum(rate(trellis_sync_requests_total[2h])),
+          1e-9)
+        record: trellis:sync_errors:ratio_rate2h
+      - expr: sum(rate(trellis_sync_requests_total{outcome="error"}[6h])) / clamp_min(sum(rate(trellis_sync_requests_total[6h])),
+          1e-9)
+        record: trellis:sync_errors:ratio_rate6h
+      - expr: sum(rate(trellis_sync_requests_total{outcome="error"}[1d])) / clamp_min(sum(rate(trellis_sync_requests_total[1d])),
+          1e-9)
+        record: trellis:sync_errors:ratio_rate1d
+      - expr: sum(rate(trellis_sync_requests_total{outcome="error"}[3d])) / clamp_min(sum(rate(trellis_sync_requests_total[3d])),
+          1e-9)
+        record: trellis:sync_errors:ratio_rate3d
+      - expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[5m])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[5m])),
+          1e-9)
+        record: trellis:sync_slow:ratio_rate5m
+      - expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[30m])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[30m])),
+          1e-9)
+        record: trellis:sync_slow:ratio_rate30m
+      - expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[1h])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[1h])),
+          1e-9)
+        record: trellis:sync_slow:ratio_rate1h
+      - expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[2h])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[2h])),
+          1e-9)
+        record: trellis:sync_slow:ratio_rate2h
+      - expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[6h])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[6h])),
+          1e-9)
+        record: trellis:sync_slow:ratio_rate6h
+      - expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[1d])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[1d])),
+          1e-9)
+        record: trellis:sync_slow:ratio_rate1d
+      - expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[3d])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[3d])),
+          1e-9)
+        record: trellis:sync_slow:ratio_rate3d
+      - expr: histogram_quantile(0.99, sum by (le) (rate(trellis_sync_duration_seconds_bucket[5m])))
+        record: trellis:sync_latency:p99_5m
+    - name: trellis-slo-alerts
+      rules:
+      - alert: TrellisSyncAvailabilityBurnFast
+        annotations:
+          description: '{{ $value | humanizePercentage }} of sync requests answer with
+            a server error (objective: 99.9 % succeed).'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellissyncavailabilityburnfast
+          summary: Sync requests are failing fast enough to use the monthly error budget
+            within days
+        expr: |
+          (trellis:sync_errors:ratio_rate1h > (14.4 * 0.001) and trellis:sync_errors:ratio_rate5m > (14.4 * 0.001))
+          or
+          (trellis:sync_errors:ratio_rate6h > (6 * 0.001) and trellis:sync_errors:ratio_rate30m > (6 * 0.001))
+        for: 2m
+        labels:
+          severity: critical
+          slo: sync-availability
+      - alert: TrellisSyncAvailabilityBurnSlow
+        annotations:
+          description: '{{ $value | humanizePercentage }} of sync requests fail over the
+            long window (objective: 99.9 % succeed).'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellissyncavailabilityburnslow
+          summary: Sync server errors are slowly using up the monthly error budget
+        expr: |
+          (trellis:sync_errors:ratio_rate1d > (3 * 0.001) and trellis:sync_errors:ratio_rate2h > (3 * 0.001))
+          or
+          (trellis:sync_errors:ratio_rate3d > 0.001 and trellis:sync_errors:ratio_rate6h > 0.001)
+        for: 15m
+        labels:
+          severity: warning
+          slo: sync-availability
+      - alert: TrellisSyncLatencyBurnFast
+        annotations:
+          description: '{{ $value | humanizePercentage }} of sync requests are slower
+            than 300 ms (objective: at most 1 %).'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellissynclatencyburnfast
+          summary: Too many sync requests take longer than 300 ms
+        expr: |
+          (trellis:sync_slow:ratio_rate1h > (14.4 * 0.01) and trellis:sync_slow:ratio_rate5m > (14.4 * 0.01))
+          or
+          (trellis:sync_slow:ratio_rate6h > (6 * 0.01) and trellis:sync_slow:ratio_rate30m > (6 * 0.01))
+        for: 2m
+        labels:
+          severity: critical
+          slo: sync-latency
+      - alert: TrellisSyncLatencyBurnSlow
+        annotations:
+          description: '{{ $value | humanizePercentage }} of sync requests are slower
+            than 300 ms over the long window.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellissynclatencyburnslow
+          summary: Sync latency is slowly using up the monthly budget of slow requests
+        expr: |
+          (trellis:sync_slow:ratio_rate1d > (3 * 0.01) and trellis:sync_slow:ratio_rate2h > (3 * 0.01))
+          or
+          (trellis:sync_slow:ratio_rate3d > 0.01 and trellis:sync_slow:ratio_rate6h > 0.01)
+        for: 15m
+        labels:
+          severity: warning
+          slo: sync-latency
+    - name: trellis-availability
+      rules:
+      - alert: TrellisNodeDown
+        annotations:
+          description: '{{ $labels.instance }} has been unreachable for 2 minutes.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisnodedown
+          summary: A Trellis node (or standby) does not answer metrics scrapes
+        expr: up{job="trellis-node"} == 0
+        for: 2m
+        labels:
+          severity: critical
+      - alert: TrellisProxyDown
+        annotations:
+          description: '{{ $labels.instance }} has been unreachable for 2 minutes.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisproxydown
+          summary: A Trellis routing proxy does not answer metrics scrapes
+        expr: up{job="trellis-proxy"} == 0
+        for: 2m
+        labels:
+          severity: critical
+      - alert: TrellisNotReady
+        annotations:
+          description: '{{ $labels.instance }} is the primary but not ready (lost its
+            data-directory lock, cannot write to disk, or is draining).'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisnotready
+          summary: A Trellis primary answers /ready with 503
+        expr: (trellis_ready == 0) and on (instance) (trellis_ha_role{role="primary"}
+          == 1)
+        for: 2m
+        labels:
+          severity: critical
+      - alert: TrellisNoReadyPrimary
+        annotations:
+          description: 'Pair {{ $labels.trellis_pair }} has no server answering /ready
+            with 200: its libraries cannot sync.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisnoreadyprimary
+          summary: No server of a Trellis pair is ready
+        expr: sum by (trellis_pair) (trellis_ready{job="trellis-node"}) == 0
+        for: 2m
+        labels:
+          severity: critical
+      - alert: TrellisReadyFlapping
+        annotations:
+          description: '{{ $labels.instance }} changed its /ready answer {{ $value }}
+            times in 15 minutes.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisreadyflapping
+          summary: Readiness of a Trellis server keeps changing
+        expr: changes(trellis_ready[15m]) > 4
+        labels:
+          severity: warning
+      - alert: TrellisErrorRateHigh
+        annotations:
+          description: '{{ $labels.instance }}: {{ $value | humanizePercentage }} of answers
+            are 5xx.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trelliserrorratehigh
+          summary: More than 5 % of a Trellis server's answers are server errors
+        expr: |
+          sum by (instance) (rate(trellis_http_requests_total{code_class="5xx"}[5m]))
+            / clamp_min(sum by (instance) (rate(trellis_http_requests_total[5m])), 1e-9) > 0.05
+          and sum by (instance) (rate(trellis_http_requests_total[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+      - alert: TrellisEventLoopLag
+        annotations:
+          description: '{{ $labels.instance }}: 99th percentile event-loop delay {{ $value
+            | humanizeDuration }}.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trelliseventlooplag
+          summary: The Node.js event loop of a Trellis process is lagging
+        expr: nodejs_eventloop_lag_p99_seconds{job=~"trellis-.*"} > 0.2
+        for: 10m
+        labels:
+          severity: warning
+    - name: trellis-ha
+      rules:
+      - alert: TrellisStandbyLagHigh
+        annotations:
+          description: '{{ $labels.instance }} last caught up {{ $value | humanizeDuration
+            }} ago; a failover now would lose that much.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisstandbylaghigh
+          summary: A Trellis standby is more than a minute behind its primary
+        expr: (trellis_ha_replication_lag_seconds > 60) and on (instance) (trellis_ha_role{role="standby"}
+          == 1)
+        for: 5m
+        labels:
+          severity: warning
+      - alert: TrellisFenced
+        annotations:
+          description: '{{ $labels.instance }} stopped serving: rebuild it as a standby
+            or promote it on purpose.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisfenced
+          summary: A Trellis server fenced itself (another primary has a higher epoch)
+        expr: trellis_ha_fenced == 1
+        for: 1m
+        labels:
+          severity: critical
+      - alert: TrellisTwoPrimaries
+        annotations:
+          description: 'Pair {{ $labels.trellis_pair }} has two primaries: split brain.
+            Cut one off now.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellistwoprimaries
+          summary: Two Trellis servers of one pair both act as primary
+        expr: (count by (trellis_pair) (trellis_ha_role{role="primary"} == 1) > 1) or
+          (max by (trellis_pair) (trellis_ha_alert{code="two_primaries"}) == 1)
+        for: 1m
+        labels:
+          severity: critical
+      - alert: TrellisReplicationAlert
+        annotations:
+          description: '{{ $labels.instance }}: replication alert {{ $labels.code }}.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisreplicationalert
+          summary: A Trellis standby raised a replication alert
+        expr: max by (instance, code) (trellis_ha_alert{code=~"primary_epoch_lower|primary_unavailable|not_configured"})
+          == 1
+        for: 5m
+        labels:
+          severity: warning
+    - name: trellis-cluster
+      rules:
+      - alert: TrellisControlNoLeader
+        annotations:
+          description: Administrator sign-in, sessions and node-map changes are unavailable
+            until a control replica becomes leader.
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trelliscontrolnoleader
+          summary: No Trellis control replica holds the leadership lock
+        expr: max(trellis_control_is_leader) < 1
+        for: 2m
+        labels:
+          severity: critical
+      - alert: TrellisControlLeaseRenewFailures
+        annotations:
+          description: '{{ $labels.instance }}: {{ $value }} failed renewals in 10 minutes.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trelliscontrolleaserenewfailures
+          summary: The Trellis control node keeps failing to renew its leadership lock
+        expr: increase(trellis_control_lease_renew_failures_total[10m]) > 3
+        labels:
+          severity: warning
+      - alert: TrellisProxyNodeNotReady
+        annotations:
+          description: 'Node {{ $labels.node }} answers /ready with an error: its libraries
+            cannot sync.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisproxynodenotready
+          summary: The routing proxies see a Trellis node that is not ready
+        expr: min by (node) (trellis_proxy_node_ready) == 0
+        for: 5m
+        labels:
+          severity: critical
+      - alert: TrellisProxyUpstreamErrors
+        annotations:
+          description: 'Node {{ $labels.node }}: {{ $value }} failed forwards per second.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisproxyupstreamerrors
+          summary: The routing proxies fail to reach a Trellis node
+        expr: sum by (node) (rate(trellis_proxy_upstream_errors_total[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+      - alert: TrellisLibraryMoveStuck
+        annotations:
+          description: The move of library {{ $labels.namespace_hash_prefix }}… has lagged
+            more than 5 minutes for 15 minutes.
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellislibrarymovestuck
+          summary: A library move between Trellis nodes is not catching up
+        expr: max by (namespace_hash_prefix) (trellis_proxy_move_lag_seconds) > 300
+        for: 15m
+        labels:
+          severity: warning
+    - name: trellis-capacity
+      rules:
+      - alert: TrellisDiskUsageHigh
+        annotations:
+          description: '{{ $labels.instance }}: {{ $value | humanizePercentage }} used.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisdiskusagehigh
+          summary: The data volume of a Trellis server is more than 80 % full
+        expr: 1 - trellis_data_disk_available_bytes / trellis_data_disk_total_bytes >
+          0.8
+        for: 10m
+        labels:
+          severity: warning
+      - alert: TrellisDiskUsageCritical
+        annotations:
+          description: '{{ $labels.instance }}: {{ $value | humanizePercentage }} used;
+            writes fail when it is full.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisdiskusagecritical
+          summary: The data volume of a Trellis server is more than 90 % full
+        expr: 1 - trellis_data_disk_available_bytes / trellis_data_disk_total_bytes >
+          0.9
+        for: 5m
+        labels:
+          severity: critical
+      - alert: TrellisQuotaNearLimit
+        annotations:
+          description: '{{ $labels.instance }}: {{ $value }} libraries near TRELLIS_SYNC_STORAGE_QUOTA_BYTES;
+            uploads will be refused with 507.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisquotanearlimit
+          summary: A library uses 90 % or more of its storage budget
+        expr: trellis_quota_libraries_near_limit > 0
+        for: 30m
+        labels:
+          severity: info
+    - name: trellis-security
+      rules:
+      - alert: TrellisAuthFailureSpike
+        annotations:
+          description: '{{ $labels.instance }}: {{ $value }} failed sign-ins per second
+            (someone guessing tokens, or a device with an old token).'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisauthfailurespike
+          summary: Many failed authentications on a Trellis server
+        expr: sum by (instance) (rate(trellis_auth_failures_total[5m])) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+      - alert: TrellisLockoutSpike
+        annotations:
+          description: '{{ $labels.instance }}: {{ $value }} lock-outs in 15 minutes.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellislockoutspike
+          summary: Many client addresses were locked out
+        expr: sum by (instance) (increase(trellis_auth_lockouts_total[15m])) > 5
+        labels:
+          severity: warning
+      - alert: TrellisAdminSignInFailures
+        annotations:
+          description: '{{ $labels.instance }}: check the audit log (result: fail) on
+            the admin page.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisadminsigninfailures
+          summary: Failed administrator sign-ins (or an administrator lock-out)
+        expr: sum by (instance) (increase(trellis_admin_auth_failures_total[15m])) > 5
+          or sum by (instance) (increase(trellis_admin_lockouts_total[1h])) > 0
+        labels:
+          severity: warning
+      - alert: TrellisAuditChainBroken
+        annotations:
+          description: '{{ $labels.instance }}: a line of _audit.log was edited, removed
+            or inserted. Treat it as a possible intrusion.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisauditchainbroken
+          summary: The audit log's hash chain does not verify
+        expr: trellis_audit_chain_ok == 0
+        labels:
+          severity: critical
+      - alert: TrellisTLSCertExpiringSoon
+        annotations:
+          description: '{{ $labels.instance }}: expires in {{ $value | humanizeDuration
+            }}; automatic renewal is not working.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellistlscertexpiringsoon
+          summary: The HTTPS certificate of the Trellis address expires within 14 days
+        expr: probe_ssl_earliest_cert_expiry{job="trellis-blackbox"} - time() < 14 * 86400
+        for: 1h
+        labels:
+          severity: warning
+      - alert: TrellisTLSProbeFailing
+        annotations:
+          description: '{{ $labels.instance }}: the HTTPS probe of /health fails (DNS,
+            certificate, proxy or server).'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellistlsprobefailing
+          summary: The public Trellis address does not answer over HTTPS
+        expr: probe_success{job="trellis-blackbox"} == 0
+        for: 5m
+        labels:
+          severity: critical
+    - name: trellis-operations
+      rules:
+      - alert: TrellisBackupTooOld
+        annotations:
+          description: '{{ $labels.instance }}: the last recorded backup is {{ $value
+            | humanizeDuration }} old (never, if it is decades).'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisbackuptooold
+          summary: No successful backup of a Trellis primary in the last 26 hours
+        expr: (time() - trellis_backup_last_success_timestamp_seconds > 26 * 3600) and
+          on (instance) (trellis_ha_role{role="primary"} == 1)
+        for: 30m
+        labels:
+          severity: warning
+      - alert: TrellisJobFailing
+        annotations:
+          description: '{{ $labels.instance }}: job {{ $labels.task }} failed {{ $value
+            }} times in the last hour.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisjobfailing
+          summary: A background job of a Trellis server keeps failing
+        expr: sum by (instance, task) (increase(trellis_job_failures_total[1h])) >= 3
+        labels:
+          severity: warning
+      - alert: TrellisMetricsSeriesDropped
+        annotations:
+          description: '{{ $labels.instance }}: metric {{ $labels.metric }} dropped new
+            series; some breakdowns are incomplete.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellismetricsseriesdropped
+          summary: A Trellis metric hit its cardinality cap
+        expr: increase(trellis_metrics_series_dropped_total[1h]) > 0
+        labels:
+          severity: info
+---
+# Source: trellis/templates/monitoring.yaml
+# Prometheus Operator: scrape every metrics Service of this release with the metrics token; job names come from the
+# Service label trellis.dev/job (trellis-node, trellis-proxy, trellis-control), which the alert rules expect.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: trellis
+  labels:
+    helm.sh/chart: trellis-0.1.0
+    app.kubernetes.io/name: trellis
+    app.kubernetes.io/instance: trellis
+    app.kubernetes.io/version: "2.0.0-beta.1"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: trellis
+spec:
+  jobLabel: trellis.dev/job
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: trellis
+      app.kubernetes.io/instance: trellis
+      trellis.dev/metrics: "true"
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+      scheme: http
+      authorization:
+        type: Bearer
+        credentials:
+          name: trellis-secrets
+          key: metrics-token
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: instance
+        # trellis_pair: a node and its standby share one ("main" in single / ha, node-<index> in cluster)
+        - sourceLabels: [__meta_kubernetes_pod_label_trellis_dev_pair]
+          regex: (.+)
+          targetLabel: trellis_pair
+        - sourceLabels: [__meta_kubernetes_pod_label_trellis_dev_pair, __meta_kubernetes_pod_label_apps_kubernetes_io_pod_index]
+          regex: ;(.+)
+          targetLabel: trellis_pair
+          replacement: node-$1

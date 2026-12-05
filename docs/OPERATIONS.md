@@ -7,6 +7,7 @@ every option in detail, see [server/README.md](../server/README.md); for the thr
 **Contents:** [Deploy](#deploy) · [HTTPS](#https-through-a-reverse-proxy) · [First devices and the setup key](#first-devices-and-the-setup-key) ·
 [Configuration](#configuration) · [Data directory](#data-directory-and-permissions) · [Backups](#backups) ·
 [Updates and rollbacks](#updates-and-rollbacks) · [Health and monitoring](#health-checks-and-monitoring) · [Logs](#logs) ·
+[Docker hardening](#docker-hardening) · [Kubernetes](#kubernetes-helm-chart) · [Metrics](#metrics) · [Alerts](#alerts-slos-and-dashboards) ·
 [Rate limits](#rate-limits) · [Hardening checklist](#hardening-checklist) · [Environment variables](#environment-variable-reference)
 
 ## Deploy
@@ -31,11 +32,90 @@ docker compose ps           # the trellis-sync service turns "healthy" once GET 
 ```
 
 The image (`server/Dockerfile`, built from the repository root because it also serves the web app) runs as the unprivileged
-`node` user, keeps its state in the `/data` volume and has a `HEALTHCHECK` on `/health`. Build it on its own with
-`docker build -f server/Dockerfile -t trellis-sync .` from the repository root.
+user 1000, keeps its state in the `/data` volume and has a `HEALTHCHECK` on `/ready`. Build it on its own with
+`docker build -f server/Dockerfile -t trellis-sync .` from the repository root, or pull a release:
+`ghcr.io/walshd1/trellis-sync-server:<version>` ([Verify the image](#verify-the-image)).
 
 Prefer Docker secrets over environment variables for tokens: mount a file and set `TRELLIS_SYNC_TOKENS_FILE=/run/secrets/trellis_tokens`
 (one token per line), or store only hashes in `TRELLIS_SYNC_TOKEN_HASHES` (`sha256` hex of each token).
+
+Other layouts in `server/`: `docker-compose.ha.yml` (a primary and a warm standby behind Caddy, which follows `/ready`),
+`docker-compose.cluster.yml` (routing proxies, a control node and two nodes; needs the cluster code of the scaling work,
+[SCALING-PLAN.md](SCALING-PLAN.md)) and the observability profile ([Alerts and dashboards](#alerts-slos-and-dashboards)).
+
+### Docker hardening
+
+The image and the Compose files are locked down by default (package o-ops). What each setting does:
+
+| Setting | Where | Effect |
+| --- | --- | --- |
+| `FROM scratch` runtime | Dockerfile | Only the `node` binary, musl, libstdc++, libgcc, the CA bundle, the server and the web app. No shell, package manager or `wget`: `docker exec … sh` does not work; run the server's own commands as `docker compose exec trellis-sync /usr/local/bin/node /app/src/server.js <command>`. |
+| Base pinned by digest | Dockerfile `ARG NODE_IMAGE` | The build is reproducible; Dependabot proposes digest bumps. Behind a Docker Hub rate limit pass the same digest through a mirror: `--build-arg NODE_IMAGE=mirror.gcr.io/library/node:22-alpine@sha256:<digest>` (Compose reads `NODE_IMAGE` from `.env`). |
+| `USER 1000:1000` | Dockerfile, `user:` | Never root. 1000 is the id of the old image's `node` user, so existing volumes work without a `chown`. |
+| `read_only: true`, `tmpfs: /tmp` | Compose | The root file system cannot be changed; the server writes only to `/data` and a 64 MB `/tmp` (`noexec`). |
+| `cap_drop: [ALL]`, `no-new-privileges` | Compose | No Linux capabilities (the server listens on 8787, not a privileged port), no setuid escalation. |
+| `pids_limit: 256`, `mem_limit: 1g` | Compose | A runaway process cannot exhaust the host. Raise `mem_limit` for large libraries. |
+| `init: true` | Compose | A tiny init reaps child processes (document conversion spawns `soffice`). |
+| `HEALTHCHECK` | Dockerfile | `src/healthcheck.js` asks `/ready`: healthy on a ready primary and on a standby; Compose and Swarm restart an unhealthy container. |
+| `stop_grace_period: 30s` | Compose | Longer than the server's drain (`TRELLIS_SHUTDOWN_GRACE_MS`, 20 s): see [Graceful shutdown](#graceful-shutdown). |
+| `json-file` with `max-size` | Compose | Logs rotate (5 × 10 MB). |
+| Caddy pinned by digest, `cap_add: [NET_BIND_SERVICE]` only | Compose | The proxy gets just the right to bind 80 / 443. |
+
+**Upgrade note.** The image now has an `ENTRYPOINT` (`node /app/src/server.js`), so a Compose `command:` is passed to the
+server as arguments (`command: ["standby", "--from", "https://…"]`); an old override such as
+`command: node src/server.js …` must drop the `node src/server.js` part. There is no shell for `sh -c` overrides.
+The deploy tests check every setting above, statically and in running containers (`deploy/test/README.md`).
+
+### Verify the image
+
+Release images are built by `.github/workflows/container.yml` for `linux/amd64` and `linux/arm64`, scanned (Trivy; the
+build fails on fixable HIGH / CRITICAL findings, `.trivyignore` lists accepted ones with a reason and an expiry), signed
+keyless with cosign, and carry an SPDX SBOM and a build-provenance attestation. Deploy by digest and check it first:
+
+```bash
+IMAGE=ghcr.io/walshd1/trellis-sync-server
+DIGEST=$(docker buildx imagetools inspect $IMAGE:2.0.0-beta.1 --format '{{json .Manifest.Digest}}' | tr -d '"')
+cosign verify $IMAGE@$DIGEST \
+  --certificate-identity-regexp '^https://github.com/walshd1/trellis/.github/workflows/container.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify-attestation --type spdxjson $IMAGE@$DIGEST \
+  --certificate-identity-regexp '^https://github.com/walshd1/trellis/' --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify oci://$IMAGE@$DIGEST --repo walshd1/trellis
+```
+
+Then set `TRELLIS_IMAGE=$IMAGE@$DIGEST` in `.env` (Compose) or `image.digest` (Helm).
+
+### Kubernetes (Helm chart)
+
+`deploy/helm/trellis` installs one of three modes; `deploy/k8s/<mode>/trellis.yaml` are the same manifests rendered for
+`kubectl apply` without Helm. `deploy/README.md` has the details.
+
+| Mode | What runs | Clients reach |
+| --- | --- | --- |
+| `single` | one node (StatefulSet, one PVC) | the node |
+| `ha` | a primary and a warm standby (two StatefulSets, a PVC each, kept on different machines) | the pod that answers `/ready` 200 (the primary; the standby is never Ready) |
+| `cluster` | routing proxies (Deployment + HPA), a control node (leader Lease), N nodes (+ optional standbys) | the proxies |
+
+```bash
+kubectl create namespace trellis
+kubectl -n trellis create secret generic trellis-secrets \
+  --from-file=tokens=./tokens.txt \
+  --from-literal=metrics-token="$(openssl rand -hex 24)" \
+  --from-literal=replica-token="$(openssl rand -hex 32)"      # ha (and cluster standbys); cluster also needs node-token
+helm install trellis deploy/helm/trellis -n trellis --set mode=ha --set existingSecret=trellis-secrets \
+  --set ingress.enabled=true --set ingress.host=sync.example.com
+```
+
+What the chart enforces: `existingSecret` (or `secrets.create` with values you pass on the command line) — it refuses to
+render without one, refuses `image.tag=latest` and refuses secret-looking keys in `config`; secrets are mounted as files
+(`0440`), never in the ConfigMap; pods run as UID 1000 with `runAsNonRoot`, a read-only root, all capabilities dropped,
+seccomp `RuntimeDefault` and no service-account token (except the control node, whose Role can only touch its Lease); they
+pass the `restricted` Pod Security Standard. Probes: startup and liveness on `/health`, readiness on `/ready`; a `preStop`
+sleep lets endpoints drop the pod before `SIGTERM`, and `terminationGracePeriodSeconds` covers the drain. NetworkPolicies
+allow clients only to the entry point, node ↔ standby replication, proxy / control ↔ nodes, and metrics only from the
+`monitoring` namespace (`networkPolicy.metricsNamespaceSelector`). With the Prometheus Operator, `metrics.serviceMonitor`
+and `metrics.prometheusRule` add scraping and the alerts below. Do not use `helm install --wait` in `ha` mode (it waits for
+the standby to become Ready, which it never does).
 
 ### systemd (bare Node.js)
 
@@ -391,14 +471,112 @@ behind (confirm it on one device).
   monitors, the Docker `HEALTHCHECK` (built in) and post-deploy checks. It reveals the version, so block it at the proxy
   if you don't want that public.
 - **`GET /ready`** needs no token: `200` only on the primary that holds the data-directory lock and can write to its disk;
-  `503 {"reason": "standby" | "lock" | "disk" | "fenced"}` otherwise. Point the load balancer or floating-IP check at
-  `/ready`, not `/health`, when you run a standby ([High availability](#high-availability-warm-standby)).
+  `503 {"reason": "standby" | "lock" | "disk" | "fenced" | "draining"}` otherwise. Point the load balancer or floating-IP
+  check at `/ready`, not `/health`, when you run a standby ([High availability](#high-availability-warm-standby)).
 - **Process:** the service manager restarts the process on failure (`restart: unless-stopped` in Compose,
-  `Restart=on-failure` in systemd). It stops cleanly on `SIGTERM`/`SIGINT` (open requests get 5 seconds).
+  `Restart=on-failure` in systemd). It drains on `SIGTERM`/`SIGINT` ([Graceful shutdown](#graceful-shutdown)).
 - **What to watch:** the health check; disk space of the data directory (writes fail when the disk is full); log lines with
   `"level":"error"` (5xx answers and handler errors are always logged); bursts of `429` answers in the proxy log
   (rate limits or someone guessing tokens); certificate expiry if your proxy doesn't renew automatically; and
-  `_audit.log` for tokens or secret addresses you didn't create.
+  `_audit.log` for tokens or secret addresses you didn't create. With Prometheus, the [alerts](#alerts-slos-and-dashboards)
+  cover all of these.
+
+### Graceful shutdown
+
+On `SIGTERM` or `SIGINT` the server drains instead of dropping connections:
+
+1. `/ready` answers `503 {"reason": "draining"}` at once, so load balancers and Kubernetes stop sending new requests; every
+   answer from then on carries `Connection: close`.
+2. Background jobs (reminders, integrations, web-push, IMAP watchers) and replication stop; live-update streams get
+   `retry: 1000` and an `event: bye` so clients reconnect (to another server) after a second.
+3. The listener closes; open requests finish, up to `TRELLIS_SHUTDOWN_GRACE_MS` (default 20 s). Requests still open then
+   are cut. The lock on the data directory is released and the process exits **0** (a second signal exits 1 at once).
+   The log shows `shutting down: draining` and `stopped` with how long it took and how many requests were cut.
+
+Keep the supervisor's grace longer than the drain: Compose `stop_grace_period: 30s`; Kubernetes
+`terminationGracePeriodSeconds` = `preStopSleepSeconds` + `shutdownGraceSeconds` + 15 (the chart computes it); systemd
+`TimeoutStopSec=30`.
+
+### Metrics
+
+`TRELLIS_METRICS=1` starts a Prometheus listener (text format 0.0.4) on its **own** address, never on the API port:
+`TRELLIS_METRICS_ADDR` (default `127.0.0.1:9464`). Any non-loopback address needs a bearer token
+(`TRELLIS_METRICS_TOKEN_FILE`, or `TRELLIS_METRICS_TOKEN`, 16+ characters) or the server refuses to start; it answers only
+`GET /metrics`. The Compose files bind it to `0.0.0.0:9464` inside the container without publishing the port, and the Helm
+chart's NetworkPolicy lets only the monitoring namespace reach it.
+
+Labels are fixed lists (route groups, status classes, operations): no paths, tokens, library ids, IP addresses or user
+agents ever become label values, every metric has a series cap, and anything over it is counted in
+`trellis_metrics_series_dropped_total{metric}` (`server/src/metrics.js`, tested in `server/test/o-metrics.test.js`).
+
+| Metric | Type | Labels |
+| --- | --- | --- |
+| `trellis_http_requests_total` | counter | `group`, `code_class` (`2xx` …) |
+| `trellis_http_request_duration_seconds` | histogram | `group` (live-update streams excluded) |
+| `trellis_http_in_flight_requests` | gauge | |
+| `trellis_sync_requests_total` | counter | `op` (`data_get`, `data_put`, `delta`), `outcome` (`ok`, `client_error`, `error`) |
+| `trellis_sync_duration_seconds` | histogram | `op` (the latency SLO; buckets include 0.3 s) |
+| `trellis_sse_connections` | gauge | `channel` (`events`, `live`) |
+| `trellis_ratelimited_total` | counter | `reason` (`ip`, `token`) |
+| `trellis_auth_failures_total`, `trellis_auth_lockouts_total` | counter | |
+| `trellis_admin_auth_failures_total`, `trellis_admin_lockouts_total` | counter | |
+| `trellis_ready` | gauge | 1 when `/ready` answers 200 |
+| `trellis_ha_role` | gauge | `role` (`primary`, `standby`, `fenced`) |
+| `trellis_ha_epoch`, `trellis_ha_fenced`, `trellis_ha_peer_reachable` | gauge | |
+| `trellis_ha_replication_lag_seconds`, `trellis_ha_replication_lag_changes`, `trellis_ha_replication_last_ok_timestamp_seconds` | gauge | standby only |
+| `trellis_ha_alert` | gauge | `code` (`fenced`, `two_primaries`, `not_configured`, `primary_epoch_lower`, `primary_unavailable`, `other`) |
+| `trellis_data_disk_total_bytes`, `trellis_data_disk_available_bytes` | gauge | |
+| `trellis_libraries`, `trellis_quota_max_used_ratio`, `trellis_quota_libraries_near_limit` | gauge | |
+| `trellis_job_runs_total`, `trellis_job_failures_total` | counter | `task` (`integrations`, `push_webhooks`, `imap`, `audit_verify`) |
+| `trellis_job_last_success_timestamp_seconds` | gauge | `task` |
+| `trellis_audit_chain_ok`, `trellis_audit_chain_last_verify_timestamp_seconds` | gauge | checked every `TRELLIS_METRICS_AUDIT_VERIFY_MS` |
+| `trellis_backup_last_success_timestamp_seconds` | gauge | from `_backup-status.json`, written by `server.js backup` |
+| `trellis_build_info` | gauge | `component`, `version` |
+| `trellis_metrics_series_dropped_total` | counter | `metric` |
+| `process_cpu_seconds_total`, `process_resident_memory_bytes`, `process_start_time_seconds`, `nodejs_heap_used_bytes`, `nodejs_eventloop_lag_p99_seconds`, `nodejs_eventloop_lag_max_seconds` | counter / gauge | |
+| `nodejs_gc_runs_total`, `nodejs_gc_duration_seconds_total` | counter | `kind` |
+
+Cluster mode adds `trellis_proxy_*` (requests by `node` and `code_class`, upstream errors, node readiness, index size,
+library moves and their lag by an 8-character `namespace_hash_prefix`, live streams, rate limits), `trellis_control_*`
+(leadership, Lease renewal failures, nodes by `state`, admin sessions) and `trellis_node_*` (libraries owned, index publish
+failures) from the same module (`STATS_SPECS` in `server/src/metrics.js`).
+
+### Request ids and traces
+
+Every answer carries `X-Request-Id`, and the server's log lines for that request (the request line and any error) carry the
+same `rid`, so a user's report ("it failed at 14:02, request id …") finds the log line. The server makes a fresh id unless
+the request came through the trusted proxy (`TRELLIS_SYNC_TRUST_PROXY`) with an `X-Request-Id` of 8 to 128 safe characters;
+from anyone else the header is ignored, so clients cannot forge log correlation.
+
+`TRELLIS_OTLP_TRACES_URL` sends request spans over OTLP/HTTP (JSON) to an OpenTelemetry collector, sampled at
+`TRELLIS_OTLP_TRACES_SAMPLE` (default 10 %). A span carries only the method, the route group and the status: no paths,
+payloads, ids, tokens, addresses or user agents. A `traceparent` header is continued only from the trusted proxy.
+`TRELLIS_OTLP_TRACES_AUTH_FILE` holds the collector's `Authorization` header. Spans are queued in memory (2048 at most,
+dropped beyond) and sent every 5 seconds; an unreachable collector never slows requests.
+
+### Alerts, SLOs and dashboards
+
+`deploy/observability/` holds Prometheus rules, Alertmanager routes, a blackbox probe and Grafana dashboards; the Compose
+observability profile runs them next to the server:
+
+```bash
+cd server
+mkdir -p secrets && chmod 700 secrets
+openssl rand -hex 24 > secrets/metrics_token; openssl rand -hex 16 > secrets/grafana_admin_password; chmod 644 secrets/*
+printf 'TRELLIS_METRICS=1\nTRELLIS_METRICS_TOKEN=%s\n' "$(cat secrets/metrics_token)" >> .env
+docker compose -f docker-compose.yml -f docker-compose.observability.yml --profile observability up -d
+# Grafana http://127.0.0.1:3000 (admin / secrets/grafana_admin_password), Prometheus :9090, Alertmanager :9093 (loopback only)
+```
+
+(The secret files are world-readable inside the `700` folder because the Prometheus and Grafana images run as their own
+users.) Set your receivers in `deploy/observability/alertmanager/alertmanager.yml` and the public URL to probe in
+`deploy/observability/prometheus/targets/blackbox.yml`. On Kubernetes, enable `metrics.serviceMonitor` and
+`metrics.prometheusRule` in the chart instead; the dashboards import from the JSON files.
+
+**Objectives** (30 days): 99.9 % of sync requests succeed, and 99 % finish within 300 ms (p99 < 300 ms). The alerts use
+multi-window burn rates: page at 14.4× (1 h and 5 min) or 6× (6 h and 30 min), ticket at 3× (1 day and 2 h) or 1× (3 days
+and 6 h). Every alert has a severity (`critical` pages, `warning` is a ticket, `info`) and a `runbook_url` into
+[RUNBOOKS.md](RUNBOOKS.md); `promtool test rules deploy/observability/tests/trellis-rules.test.yml` checks them.
 
 ## Logs
 
@@ -455,7 +633,8 @@ if the server is exposed to the internet (for example Caddy's `rate_limit` modul
 - [ ] Two passkeys or security keys per administrator, then phishing-resistant MFA required (Account tab switch or
       `TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT=1`).
 - [ ] `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` unset (admin sign-in only over https or on localhost).
-- [ ] Runs as an unprivileged user (Docker image: `node`; systemd: a dedicated `trellis` user with the sandboxing above).
+- [ ] Runs as an unprivileged user (Docker image: UID 1000 with a read-only root and no capabilities, [Docker hardening](#docker-hardening); systemd: a dedicated `trellis` user with the sandboxing above).
+- [ ] Metrics, if on, behind a token on a private address (`TRELLIS_METRICS_TOKEN_FILE`), never published to the internet; the image deployed by digest after `cosign verify` ([Verify the image](#verify-the-image)).
 - [ ] Data directory `0700`, owned by the service user, on an encrypted disk; backups encrypted, off-site and test-restored.
 - [ ] `TRELLIS_SYNC_CORS_ORIGINS` lists exact origins only.
 - [ ] Budgets set on shared servers: `TRELLIS_SYNC_STORAGE_QUOTA_BYTES`, `TRELLIS_SYNC_MAX_DATA_BYTES`, `TRELLIS_SYNC_MAX_DEVICES`.
@@ -478,14 +657,25 @@ in full.
 
 <!-- env-reference:start (generated by node scripts/env-reference.js; do not edit by hand) -->
 
-### Sync server (156 variables)
+### Sync server (167 variables)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `8787` | Listen address. |
+| `TRELLIS_HEALTHCHECK_PATH` | `/ready` | What the image's health check (`src/healthcheck.js`) asks on 127.0.0.1: 200 is healthy, and so is a standby's `503 standby`. |
+| `TRELLIS_HEALTHCHECK_PORT` | `PORT` | What the image's health check (`src/healthcheck.js`) asks on 127.0.0.1: 200 is healthy, and so is a standby's `503 standby`. |
 | `TRELLIS_IMAP_ALLOW_PORTS` | none | Extra IMAP ports (comma-separated) besides the standard 993 / 143. |
 | `TRELLIS_IMAP_ALLOW_PRIVATE` | off | `1` lets IMAP folder capture reach a mail server on a private network. |
 | `TRELLIS_IMAP_CA_FILE` | none | PEM file with your own CA for a private mail server (added to the system roots). |
+| `TRELLIS_METRICS` | off | `1` starts a Prometheus metrics listener (`GET /metrics`, text format 0.0.4) on its own address, never on the API port. |
+| `TRELLIS_METRICS_ADDR` | `127.0.0.1:9464` | Address of the metrics listener (`host:port`). |
+| `TRELLIS_METRICS_AUDIT_VERIFY_MS` | 900000 | How often the metrics module verifies the audit log's hash chain (`trellis_audit_chain_ok`). |
+| `TRELLIS_METRICS_TOKEN` | (none) | Bearer token Prometheus must send (at least 16 characters); compared in constant time. |
+| `TRELLIS_METRICS_TOKEN_FILE` | (none) | File holding the metrics token (a Docker / Kubernetes secret). |
+| `TRELLIS_OTLP_TRACES_AUTH_FILE` | (none) | File whose content is sent as the `Authorization` header to the trace endpoint. |
+| `TRELLIS_OTLP_TRACES_SAMPLE` | 0.1 | Share of requests traced (0 to 1). |
+| `TRELLIS_OTLP_TRACES_URL` | (none: tracing off) | OTLP/HTTP JSON endpoint for request traces (e.g. `http://otel-collector:4318/v1/traces`); http or https, no credentials in the URL. |
+| `TRELLIS_SHUTDOWN_GRACE_MS` | 20000 | How long a `SIGTERM` / `SIGINT` drain waits for open requests before cutting them (at most 600000). |
 | `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` | off | `1` allows administrator sign-in at `/admin` over plain http to a host that is not loopback (a trusted network without TLS). |
 | `TRELLIS_SYNC_ADMIN_ISSUER` | `Trellis sync` | The name authenticator apps show for this server's TOTP entry (also the WebAuthn relying-party name for passkeys). |
 | `TRELLIS_SYNC_ADMIN_ORIGIN` | the request's own origin and the public URL's | Page origins accepted for passkey ceremonies, comma-separated (e.g. `https://sync.example.org`). |

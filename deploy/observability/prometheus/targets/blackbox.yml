@@ -1,0 +1,4 @@
+# The public https address(es) the blackbox exporter probes (certificate expiry, reachability of /health).
+# Replace the example with your TRELLIS_SYNC_DOMAIN. Prometheus re-reads this file on change.
+- targets:
+    - https://sync.example.com/health

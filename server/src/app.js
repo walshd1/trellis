@@ -42,6 +42,7 @@ const { createDevices } = require("./devices"); // per-device credentials, remov
 const { createAdmin } = require("./admin"); // server administration with a second factor, /admin (package l-auth)
 const { createOidc } = require("./oidc"); // optional single sign-on for administrators (TRELLIS_SYNC_OIDC_*)
 const { createHa } = require("./ha"); // warm standby: roles, readiness, the replica API, promotion, fencing (package n-ha)
+const OBS = require("./obs"); // request ids, request observer (package o-ops; metrics: src/node-metrics.js)
 const { createLive } = require("./live"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
 const VERSION = require("../package.json").version;
@@ -96,6 +97,12 @@ function createApp(config, opts = {}) {
   const { logger = createLogger(config.logLevel, undefined, { secrets: config.allowInsecureDev ? [] : config.tokens }), clock = () => new Date() } = opts;
   const store = new Store(config.dataDir, { maxDataBytes: config.maxDataBytes });
   const ha = createHa({ config, logger, store, clock, clientIp: req => clientIp(req) }); // src/ha.js
+  // per request: an id (X-Request-Id, kept from a trusted proxy only) and, when opts.httpObs comes from
+  // src/node-metrics.js, RED metrics; opts.trustRequestId(req) overrides who may set the id (a cluster's node-token check)
+  const httpObs = opts.httpObs || OBS.createHttpObserver({});
+  const trustRid = opts.trustRequestId || (() => !!config.trustProxy);
+  let draining = false; // src/drain.js: SIGTERM received; /ready answers 503 and every answer closes its connection
+  const open = new Set(); // responses not finished yet (setDraining marks those whose headers are not out yet)
   const audit = ha.wrapAudit(createAudit(config, logger)); // a standby logs its events but writes no audit line of its own
   auditSecrets(store, audit); // every token / secret address created or revoked lands in DATA_DIR/_audit.log
   tagRecoverySecrets(store); // secrets made through a phrase sign-in go when it is turned off or replaced
@@ -847,6 +854,7 @@ function createApp(config, opts = {}) {
 
     if (req.method === "OPTIONS" && (p === "/dav" || p.startsWith("/dav/"))) return send(res, 200, "", { DAV: "1, 2, 3, calendar-access, extended-mkcol", Allow: "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT, MKCALENDAR, MKCOL" });
     if (req.method === "OPTIONS") return send(res, 204, null);
+    if (p === "/ready" && draining) return send(res, 503, { ready: false, role: ha.role(), reason: "draining" }, { "Cache-Control": "no-store", "Retry-After": "5" });
     if (p === "/ready") return ha.readyRoute(res, send); // readiness (package n-ha): 200 only on a ready primary
     if (p === "/health" || p === "/v1/health") {
       // role, epoch and readiness for devices, load balancers and the peer's fencing check (package n-ha)
@@ -969,11 +977,15 @@ function createApp(config, opts = {}) {
   const server = http.createServer((req, res) => {
     const t0 = Date.now();
     res.req = req;
+    req.trustRid = !!trustRid(req);
+    const rid = httpObs.observe(req, res);
+    if (draining) res.setHeader("Connection", "close");
+    open.add(res); res.on("close", () => open.delete(res));
     res.on("finish", () => {
       const ms = Date.now() - t0;
-      if (config.logRequests || res.statusCode >= 500 || ms > 2000) logger[res.statusCode >= 500 ? "error" : "info"]("request", { method: req.method, path: redactPath(req.url), status: res.statusCode, ms });
+      if (config.logRequests || res.statusCode >= 500 || ms > 2000) logger[res.statusCode >= 500 ? "error" : "info"]("request", { method: req.method, path: redactPath(req.url), status: res.statusCode, ms, rid });
     });
-    requestContext.run({ ip: clientIp(req), ua: req.headers["user-agent"] || "" }, () => route(req, res)).catch(err => {
+    requestContext.run({ ip: clientIp(req), ua: req.headers["user-agent"] || "", rid }, () => route(req, res)).catch(err => {
       if (!err.status || err.status >= 500) logger.error("handler error", { path: redactPath(req.url), err: String(err && err.stack || err).slice(0, 2000) });
       if (res.headersSent) { res.destroy(); return; }
       sendError(res, err);
@@ -984,7 +996,9 @@ function createApp(config, opts = {}) {
   if (live) { const c1 = server.close.bind(server); server.close = function (cb) { live.closeAll(); return c1(cb); }; } // and live streams
   if (signal) { const c2 = server.close.bind(server); server.close = function (cb) { signal.close(); return c2(cb); }; } // and waiting signalling reads
   { const c3 = server.close.bind(server); server.close = function (cb) { imap.stop(); return c3(cb); }; } // IMAP watchers end with the server
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha };
+  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha,
+    // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
+    limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }
 
 module.exports = { createApp, VERSION };

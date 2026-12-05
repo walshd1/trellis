@@ -1,0 +1,14 @@
+Trellis ({{ .Values.mode }} mode) is installed as release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+
+Clients reach the Service {{ include "trellis.fullname" . }}:{{ .Values.service.port }}{{ if .Values.ingress.enabled }} (Ingress: https://{{ .Values.ingress.host }}){{ end }}.
+{{- if eq .Values.mode "ha" }}
+
+ha: the standby pod ({{ include "trellis.fullname" . }}-standby-0) is never Ready on purpose: it serves no clients and
+answers /ready with 503 "standby". Only the primary is an endpoint of the client Service. Promote the standby with
+  kubectl -n {{ .Release.Namespace }} exec {{ include "trellis.fullname" . }}-standby-0 -- /usr/local/bin/node /app/src/server.js promote --data /data
+(docs/RUNBOOKS.md). Do not use `helm install --wait` in ha mode: it waits for the standby to become Ready.
+{{- end }}
+
+Check:   kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+Health:  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "trellis.fullname" . }} 8787 & curl -s localhost:8787/ready
+Docs:    docs/OPERATIONS.md "Kubernetes", alerts and runbooks: docs/RUNBOOKS.md

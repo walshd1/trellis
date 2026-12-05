@@ -1,0 +1,34 @@
+{{- if not (has .Values.mode (list "single" "ha" "cluster")) }}{{ fail "mode must be single, ha or cluster" }}{{ end -}}
+{{- if lt (int .Values.shutdownGraceSeconds) 1 }}{{ fail "shutdownGraceSeconds must be at least 1" }}{{ end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "trellis.fullname" . }}-config
+  labels:
+    {{- include "trellis.labels" . | nindent 4 }}
+data:
+  {{- range $k, $v := .Values.config }}
+  {{- if regexMatch "(?i)(TOKEN|SECRET|PASSWORD|PSK|KEY)$" $k }}{{ fail (printf "config.%s looks like a secret: put it in the Secret (existingSecret), not the ConfigMap" $k) }}{{ end }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
+{{- if and .Values.secrets.create (not .Values.existingSecret) }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "trellis.fullname" . }}-secrets
+  labels:
+    {{- include "trellis.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  tokens: {{ required "secrets.tokens is required with secrets.create" .Values.secrets.tokens | quote }}
+  {{- if .Values.metrics.enabled }}
+  metrics-token: {{ required "secrets.metricsToken is required with secrets.create and metrics.enabled" .Values.secrets.metricsToken | quote }}
+  {{- end }}
+  {{- if or (eq .Values.mode "ha") .Values.standby.enabled }}
+  replica-token: {{ required "secrets.replicaToken is required for standbys" .Values.secrets.replicaToken | quote }}
+  {{- end }}
+  {{- if eq .Values.mode "cluster" }}
+  node-token: {{ required "secrets.nodeToken is required in cluster mode" .Values.secrets.nodeToken | quote }}
+  {{- end }}
+{{- end }}

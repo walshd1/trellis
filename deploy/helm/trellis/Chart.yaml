@@ -1,0 +1,15 @@
+apiVersion: v2
+name: trellis
+description: Trellis sync server (and web app) on Kubernetes - a single node, a node with a warm standby, or a cluster of nodes behind routing proxies
+type: application
+# the chart's version (bump on every chart change) and the server version it deploys by default (the image tag)
+version: 0.1.0
+appVersion: "2.0.0-beta.1"
+# lifecycle.preStop.sleep needs Kubernetes 1.30 or later
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/walshd1/trellis
+sources:
+  - https://github.com/walshd1/trellis
+keywords: [trellis, gtd, sync, tasks]
+annotations:
+  trellis.dev/docs: "docs/OPERATIONS.md#kubernetes; rendered example manifests: deploy/k8s/"

@@ -1,0 +1,24 @@
+# Caddy in front of the routing proxies (docker-compose.cluster.yml): traffic goes to every proxy replica; one that fails
+# (draining, restarting) is passively skipped for fail_duration.
+{$TRELLIS_SYNC_DOMAIN} {
+	encode gzip
+	request_body {
+		# keep >= TRELLIS_SYNC_MAX_BODY / TRELLIS_SYNC_MAX_ATTACHMENT_BYTES
+		max_size 60MB
+	}
+	reverse_proxy {
+		# Compose resolves the service name to every replica (looked up again every 30 s)
+		dynamic a trellis-proxy 8787 {
+			refresh 30s
+		}
+		lb_policy least_conn
+		# a replica that fails (draining, restarting) is skipped for 10 s
+		fail_duration 10s
+		lb_try_duration 5s
+		flush_interval -1
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

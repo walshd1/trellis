@@ -1,0 +1,103 @@
+{{- $fn := include "trellis.fullname" . -}}
+{{- $standbys := or (eq .Values.mode "ha") (and (eq .Values.mode "cluster") .Values.standby.enabled) -}}
+{{- range $role := (ternary (list "node" "standby") (list "node") $standbys) }}
+{{- $component := $role }}
+---
+# {{ $role }}s: one data directory each (a PersistentVolumeClaim per pod), one process per data directory
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $fn }}-{{ $component }}
+  labels:
+    {{- include "trellis.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  serviceName: {{ $fn }}-{{ $component }}-headless
+  replicas: {{ ternary $.Values.cluster.nodes 1 (eq $.Values.mode "cluster") }}
+  podManagementPolicy: Parallel
+  # one pod per ordinal: an update stops the old pod before its replacement mounts the volume
+  updateStrategy:
+    type: RollingUpdate
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Retain
+    whenScaled: Retain
+  selector:
+    matchLabels:
+      {{- include "trellis.selector" (dict "ctx" $ "component" $component) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "trellis.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $component }}
+        trellis.dev/entry: {{ ternary "true" "false" (ne $.Values.mode "cluster") | quote }}
+        {{- if ne $.Values.mode "cluster" }}
+        trellis.dev/pair: main
+        {{- end }}
+        {{- with $.Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/config.yaml") $ | sha256sum }}
+        {{- with $.Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- include "trellis.podCommon" $ | nindent 6 }}
+      automountServiceAccountToken: false
+      {{- include "trellis.spread" (dict "ctx" $ "component" $component) | nindent 6 }}
+      {{- if $standbys }}
+      # keep a standby off the machine of its primary (and vice versa)
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: {{ $.Values.topologySpread.topologyKey }}
+                labelSelector:
+                  matchLabels:
+                    {{- include "trellis.selector" (dict "ctx" $ "component" (ternary "standby" "node" (eq $role "node"))) | nindent 20 }}
+      {{- end }}
+      {{- with $.Values.node.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $.Values.node.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        {{- include "trellis.nodeContainer" (dict "ctx" $ "role" (ternary "primary" "standby" (eq $role "node"))) | nindent 8 }}
+      volumes:
+        {{- include "trellis.secretVolume" (dict "ctx" $ "tokens" true) | nindent 8 }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "trellis.selector" (dict "ctx" $ "component" $component) | nindent 10 }}
+      spec:
+        accessModes:
+          {{- toYaml $.Values.node.persistence.accessModes | nindent 10 }}
+        {{- with $.Values.node.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $.Values.node.persistence.size }}
+---
+# stable DNS names for replication and the peer check (<sts>-<i>.<this service>); not-ready pods are published too,
+# because a standby is never "ready" (it serves no clients) but its primary must still reach it
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fn }}-{{ $component }}-headless
+  labels:
+    {{- include "trellis.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "trellis.selector" (dict "ctx" $ "component" $component) | nindent 4 }}
+  ports:
+    - { name: http, port: 8787, targetPort: http, protocol: TCP }
+{{- end }}

@@ -1,0 +1,98 @@
+# Trellis sync SLOs (package o-ops). Two objectives over 30 days, measured on the nodes:
+#   availability: 99.9 % of sync requests (snapshot GET / PUT, delta) answer without a server error  → error budget 0.1 %
+#   latency:      99 % of sync requests answer within 300 ms (the p99 < 300 ms objective)            → error budget 1 %
+# Recording rules give the bad-event ratio per window; the alerts use multi-window, multi-burn-rate pairs (a long window
+# to be sure, a short one to stop paging soon after recovery): 14.4x over 1 h & 5 m and 6x over 6 h & 30 m page,
+# 3x over 1 d & 2 h and 1x over 3 d & 6 h open a ticket. Runbooks: docs/RUNBOOKS.md.
+# Metric names: server/src/node-metrics.js. Checked by deploy/test/observability.test.js (and promtool, deploy/test/README.md).
+groups:
+  - name: trellis-slo-recording
+    interval: 30s
+    rules:
+      - record: trellis:sync_requests:rate5m
+        expr: sum(rate(trellis_sync_requests_total[5m]))
+      - record: trellis:sync_errors:ratio_rate5m
+        expr: sum(rate(trellis_sync_requests_total{outcome="error"}[5m])) / clamp_min(sum(rate(trellis_sync_requests_total[5m])), 1e-9)
+      - record: trellis:sync_errors:ratio_rate30m
+        expr: sum(rate(trellis_sync_requests_total{outcome="error"}[30m])) / clamp_min(sum(rate(trellis_sync_requests_total[30m])), 1e-9)
+      - record: trellis:sync_errors:ratio_rate1h
+        expr: sum(rate(trellis_sync_requests_total{outcome="error"}[1h])) / clamp_min(sum(rate(trellis_sync_requests_total[1h])), 1e-9)
+      - record: trellis:sync_errors:ratio_rate2h
+        expr: sum(rate(trellis_sync_requests_total{outcome="error"}[2h])) / clamp_min(sum(rate(trellis_sync_requests_total[2h])), 1e-9)
+      - record: trellis:sync_errors:ratio_rate6h
+        expr: sum(rate(trellis_sync_requests_total{outcome="error"}[6h])) / clamp_min(sum(rate(trellis_sync_requests_total[6h])), 1e-9)
+      - record: trellis:sync_errors:ratio_rate1d
+        expr: sum(rate(trellis_sync_requests_total{outcome="error"}[1d])) / clamp_min(sum(rate(trellis_sync_requests_total[1d])), 1e-9)
+      - record: trellis:sync_errors:ratio_rate3d
+        expr: sum(rate(trellis_sync_requests_total{outcome="error"}[3d])) / clamp_min(sum(rate(trellis_sync_requests_total[3d])), 1e-9)
+      - record: trellis:sync_slow:ratio_rate5m
+        expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[5m])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[5m])), 1e-9)
+      - record: trellis:sync_slow:ratio_rate30m
+        expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[30m])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[30m])), 1e-9)
+      - record: trellis:sync_slow:ratio_rate1h
+        expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[1h])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[1h])), 1e-9)
+      - record: trellis:sync_slow:ratio_rate2h
+        expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[2h])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[2h])), 1e-9)
+      - record: trellis:sync_slow:ratio_rate6h
+        expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[6h])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[6h])), 1e-9)
+      - record: trellis:sync_slow:ratio_rate1d
+        expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[1d])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[1d])), 1e-9)
+      - record: trellis:sync_slow:ratio_rate3d
+        expr: 1 - sum(rate(trellis_sync_duration_seconds_bucket{le="0.3"}[3d])) / clamp_min(sum(rate(trellis_sync_duration_seconds_count[3d])), 1e-9)
+      - record: trellis:sync_latency:p99_5m
+        expr: histogram_quantile(0.99, sum by (le) (rate(trellis_sync_duration_seconds_bucket[5m])))
+
+  - name: trellis-slo-alerts
+    rules:
+      - alert: TrellisSyncAvailabilityBurnFast
+        expr: |
+          (trellis:sync_errors:ratio_rate1h > (14.4 * 0.001) and trellis:sync_errors:ratio_rate5m > (14.4 * 0.001))
+          or
+          (trellis:sync_errors:ratio_rate6h > (6 * 0.001) and trellis:sync_errors:ratio_rate30m > (6 * 0.001))
+        for: 2m
+        labels:
+          severity: critical
+          slo: sync-availability
+        annotations:
+          summary: Sync requests are failing fast enough to use the monthly error budget within days
+          description: "{{ $value | humanizePercentage }} of sync requests answer with a server error (objective: 99.9 % succeed)."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellissyncavailabilityburnfast
+      - alert: TrellisSyncAvailabilityBurnSlow
+        expr: |
+          (trellis:sync_errors:ratio_rate1d > (3 * 0.001) and trellis:sync_errors:ratio_rate2h > (3 * 0.001))
+          or
+          (trellis:sync_errors:ratio_rate3d > 0.001 and trellis:sync_errors:ratio_rate6h > 0.001)
+        for: 15m
+        labels:
+          severity: warning
+          slo: sync-availability
+        annotations:
+          summary: Sync server errors are slowly using up the monthly error budget
+          description: "{{ $value | humanizePercentage }} of sync requests fail over the long window (objective: 99.9 % succeed)."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellissyncavailabilityburnslow
+      - alert: TrellisSyncLatencyBurnFast
+        expr: |
+          (trellis:sync_slow:ratio_rate1h > (14.4 * 0.01) and trellis:sync_slow:ratio_rate5m > (14.4 * 0.01))
+          or
+          (trellis:sync_slow:ratio_rate6h > (6 * 0.01) and trellis:sync_slow:ratio_rate30m > (6 * 0.01))
+        for: 2m
+        labels:
+          severity: critical
+          slo: sync-latency
+        annotations:
+          summary: Too many sync requests take longer than 300 ms
+          description: "{{ $value | humanizePercentage }} of sync requests are slower than 300 ms (objective: at most 1 %)."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellissynclatencyburnfast
+      - alert: TrellisSyncLatencyBurnSlow
+        expr: |
+          (trellis:sync_slow:ratio_rate1d > (3 * 0.01) and trellis:sync_slow:ratio_rate2h > (3 * 0.01))
+          or
+          (trellis:sync_slow:ratio_rate3d > 0.01 and trellis:sync_slow:ratio_rate6h > 0.01)
+        for: 15m
+        labels:
+          severity: warning
+          slo: sync-latency
+        annotations:
+          summary: Sync latency is slowly using up the monthly budget of slow requests
+          description: "{{ $value | humanizePercentage }} of sync requests are slower than 300 ms over the long window."
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellissynclatencyburnslow

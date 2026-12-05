@@ -1,0 +1,14 @@
+# Values the rendered example in deploy/k8s/cluster/ was made with (node scripts/k8s-render.js).
+mode: cluster
+existingSecret: trellis-secrets
+standby:
+  enabled: true
+cluster:
+  nodes: 2
+ingress:
+  enabled: true
+metrics:
+  serviceMonitor:
+    enabled: true
+  prometheusRule:
+    enabled: true
