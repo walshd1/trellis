@@ -118,19 +118,32 @@ function readInbound(contentType, buf) {
 
 /* NET-02: what makes text inert. The app renders notes as Markdown with HTML, and loads note images as soon as a task is opened,
  * so a sender's ![…](https://…) or <img src=…> would be a read receipt (tracking pixel) with the reader's IP address:
- *   "![" becomes "!\[", "<img" / "<image" / "<iframe" … become "&lt;img" … (rendered, they read as written), and
+ *   "![" becomes "\!\[" (both escaped: marked unescapes "\[" inside a link label, so "[a [!\[i](h)](u)" drew an image; a
+ *   run of backslashes before it keeps its meaning: an even run gets both escapes, an odd one already escapes the "!" and gets the "[" escaped; the lookbehind starts a
+ *   match only at the first backslash of a run, so a long run stays linear),
+ *   "<img" / "<image" / "<iframe" … become "&lt;img" … (rendered, they read as written), and
  *   block-editor embeds, [name](url "pdf" | "card" | "video" | "audio" | "file"), which draw an <object>, a player or fetch a
  *   link preview when the task is opened, lose their link title so each stays a plain link (any title: kinds added later are
- *   covered too). The address part stops at "]" and is bounded: a body of "](" repeated, or one long word, stays linear. */
-const TAGS_RE = /!\[|<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)/gi; // "![" and the media-tag openers
-const INERT_RE = new RegExp(TAGS_RE.source + /|(\]\([^\s\]"]{1,2048}?)\s+"[^"\n]{0,512}"\)/.source, "gi");
+ *   covered too). The address part stops at "]" and is bounded: a body of "](" repeated, or one long word, stays linear.
+ *   An embed is a whole line (the app's EMBED_RE, js/notes/editor-core.js: `^\s*[name](\S+ "kind")\s*$`) whose address is
+ *   any run of non-space characters, so any line that starts like a link and ends in a quoted title loses that title too,
+ *   whatever comes between: an address holding '"' or "]" or more than 2 048 characters, or a title removed earlier on the
+ *   line that joined two links into one embed shape, once kept the embed (found by scripts/fuzz/targets/inert.js). Titles
+ *   never span a line break (removing one would join two lines). The line rule starts only at a line start, and each try of
+ *   its title stops at the next quote, so it stays linear as well. */
+const TAGS_RE = /(?<!\\)\\*!\[|<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)/gi; // "![" and the media-tag openers
+const LINE_EMBED = /^([^\S\n\r]*\[[^\]\n\r]*\]\((?:[^\n\r]*?\S)?)[^\S\n\r]+"[^"\n\r]*"\)(?=[^\S\n\r]*$)/;
+const INERT_RE = new RegExp(TAGS_RE.source + "|" + LINE_EMBED.source + /|(\]\([^\s\]"]{1,2048}?)[^\S\n\r]+"[^"\n\r]{0,512}"\)/.source, "gim");
+/** The inert spelling of one TAGS_RE match: "&lt;" for a tag opener; for "![" its run of backslashes, then "\\!\\[" when the run is even
+ * (the "!" is not escaped yet) or "!\\[" when it is odd (its last backslash already escapes the "!"). */
+const inertTag = m => (m[0] === "<" ? "&lt;" : m.slice(0, -2) + ((m.length - 2) % 2 ? "!\\[" : "\\!\\["));
 /** A link's kept part (inside an embed whose title goes) with its own "![" and tag openers made inert as well. */
-const inertBits = s => s.replace(TAGS_RE, m => (m === "![" ? "!\\[" : "&lt;"));
+const inertBits = s => s.replace(TAGS_RE, inertTag);
 /** Text split at every place inertImages changes: plain strings, and [original, inert] pairs for each changed place, in
  * order. inertImages joins the inert sides; mergeInert uses the pairs to put the originals back after an edit. */
 function inertPieces(text) {
   const s = String(text || ""), out = []; let last = 0;
-  s.replace(INERT_RE, (m, keep, off) => { out.push(s.slice(last, off), [m, m === "![" ? "!\\[" : m[0] === "<" ? "&lt;" : inertBits(keep) + ")"]); last = off + m.length; return m; });
+  s.replace(INERT_RE, (m, line, inline, off) => { out.push(s.slice(last, off), [m, line === undefined && inline === undefined ? inertTag(m) : inertBits(line === undefined ? inline : line) + ")"]); last = off + m.length; return m; });
   out.push(s.slice(last));
   return out;
 }
@@ -147,8 +160,12 @@ function mergeInert(raw, edited) {
   for (const p of inertPieces(raw)) {
     // unedited stretches are consumed where they stand, so a place is matched at its own position when the edit was elsewhere
     if (typeof p === "string") { if (rest.startsWith(p)) { out += p; rest = rest.slice(p.length); } continue; }
-    const i = rest.startsWith(p[1]) ? 0 : rest.indexOf(p[1]); if (i < 0) continue;
-    out += rest.slice(0, i) + p[0]; rest = rest.slice(i + p[1].length);
+    // notes stored before the spelling changed hold "![" as "!\\[": that place is found too (the nearest of the two wins)
+    let i = rest.startsWith(p[1]) ? 0 : rest.indexOf(p[1]), len = p[1].length;
+    const old = p[0] === "![" ? rest.indexOf("!\\[") : -1;
+    if (old >= 0 && (i < 0 || old < i)) { i = old; len = 3; }
+    if (i < 0) continue;
+    out += rest.slice(0, i) + p[0]; rest = rest.slice(i + len);
   }
   return out + rest;
 }

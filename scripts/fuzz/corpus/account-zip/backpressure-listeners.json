@@ -1,0 +1,14 @@
+{
+ "target": "account-zip",
+ "sig": "PropertyError: the writer leaves no stream listeners behind (at most N _ listeners at once) @ ",
+ "found": {
+  "seed": "1",
+  "iter": 0
+ },
+ "note": "Low (memory, warning spam): each write that met back-pressure added an \"error\" listener to the output stream and never removed it, so a large export over a slow connection gathered one per chunk (MaxListenersExceededWarning). Seen as the warning in the first runs. Fixed in server/src/account-zip.js zipWriter write().",
+ "input": {
+  "force": false,
+  "many": 2000,
+  "entries": []
+ }
+}
