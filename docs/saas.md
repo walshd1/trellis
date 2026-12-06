@@ -27,10 +27,13 @@ Hosted mode is **off** unless `TRELLIS_SYNC_SAAS=1`; a self-hosted server with c
    invitations) and a plan (`free` by default). Removing a member, or a member leaving, also removes them from the
    organisation's linked spaces (except a space they own), audited as `org.space-member-remove`: in a plain space their
    member tokens are revoked and they leave the roster like a removal by an admin; in an end-to-end encrypted space their
-   tokens are revoked at once and the admins' devices finish the removal (the signed roster and the new key). Only
-   memberships the server can tie to the person's library are found: those made from the account's own library (its
-   device credential, or a join the app sends with it); a member who joined from somewhere else with only the invite
-   link is removed by a space admin as before.
+   tokens are revoked at once, the space is marked as needing a re-key (every member's screen says so) and the first
+   owner's or admin's device that opens it signs the removal and rotates the key. Only memberships the server can tie
+   to the person's account are found: those made from the account's own library (its device credential, or a join the
+   app sends with it), a join made while signed in to the account (its session cookie or bearer session), and an
+   invite-link membership the app later ties to the library (`POST /v1/spaces/:id/link` with the member token, sent by
+   the app's device once it syncs with this server). A member whose device never signed in or synced here is removed
+   by a space admin as before. Tokens keep working whether or not they are tied.
 5. **Their data.** "Download my data" gives a ZIP with the account record (no passphrase hash), sessions, devices, the
    library's index entries (labels and dates, no hashes), the library's files and attachments, the spaces they created,
    their organisations and the audit entries about them. The ZIP switches to ZIP64 by itself when it passes 4 GB or
@@ -59,8 +62,13 @@ loopback host (a desktop shell's own server). **Passkeys** work from a listed or
 loopback `http://`) and its host is the relying-party id or below it: set `TRELLIS_SYNC_SAAS_RP_ID` to the shared parent
 domain (for `sync.example.com` and `app.example.com`, `example.com`). A native shell's own scheme (`capacitor://`,
 `tauri://`) is never a WebAuthn origin; there `info` says `passkeys: false`, the passkey buttons are hidden and the
-server refuses those ceremonies (`passkeys_origin`), so people sign in with the passphrase. The links in account mails
-still open the server's public URL (`TRELLIS_SYNC_PUBLIC_URL`). Billing sends people back to the app's own origin when it
+server refuses those ceremonies (`passkeys_origin`), so people sign in with the passphrase. **Links in account mails**
+(sign-in, verification, invitations, organisation invitations, reset) open the listed origin the request came from
+when it is `http(s)://` (an `Origin` header that matches the list exactly); a native shell's own scheme, a request with
+no `Origin` or one not on the list gets the public URL (`TRELLIS_SYNC_PUBLIC_URL`) as before. Billing mails, which no
+request of the person triggers, use the origin of the account's last sign-in (kept as `linkOrigin` in `account.json`,
+only while it is still listed). The link base is never taken from anything else in the request, so a link cannot point
+anywhere that is not on the list. Billing sends people back to the app's own origin when it
 is `https://`, otherwise to `TRELLIS_SYNC_BILLING_RETURN_URL`. Without the setting, the native apps and other origins
 keep using the device-pairing flow. Tests: p-accounts-cross-origin.test.js, app/test/p-accounts.smoke.js PAS-07.
 

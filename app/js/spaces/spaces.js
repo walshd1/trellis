@@ -236,7 +236,7 @@ const TrellisSpaces = (() => {
     const members = Array.isArray(v.members) ? v.members.slice(0, 500).map(x => Object.assign({ id: String(x.id || ""), name: String(x.name || "").slice(0, 80), role: String(x.role || ""), nodes: Array.isArray(x.nodes) ? x.nodes.filter(n => typeof n === "string").slice(0, 8) : [] }, keyOf(x))) : [];
     const was = s.status;
     const former = Array.isArray(v.former) ? v.former.slice(0, 200).map(x => ({ id: String((x && x.id) || ""), name: String((x && x.name) || "").slice(0, 80) })).filter(x => /^m[0-9a-f]{16}$/.test(x.id)) : [];
-    const out = patchSpace(wsId, { name: String(v.name || s.name || "").slice(0, 100), role: v.status === "pending" ? null : v.myRole, status: v.status === "pending" ? "pending" : "active", members, former, pending: Array.isArray(v.pending) ? v.pending.slice(0, 200) : undefined, settingsAllow: v.settingsAllow, checkedAt: Date.now(),
+    const out = patchSpace(wsId, { name: String(v.name || s.name || "").slice(0, 100), role: v.status === "pending" ? null : v.myRole, status: v.status === "pending" ? "pending" : "active", members, former, pending: Array.isArray(v.pending) ? v.pending.slice(0, 200) : undefined, settingsAllow: v.settingsAllow, rekey: v.rekey, checkedAt: Date.now(),
       myProjects: plain(v.myProjects) ? v.myProjects : {}, mySharedCount: Number(v.mySharedCount) || 0, projectRoles: plain(v.projectRoles) ? v.projectRoles : undefined, shares: plain(v.shares) ? v.shares : undefined }); // round 10: grants
     if (s.e2e && out.status === "active" && rank(out.role) >= RANK.admin) e2eMaintain(wsId, out).catch(() => {}); // step S8: link members in, rotations after a leave
     if (v.name && v.name !== s.name && out.role !== "guest") ensureEntry(wsId, v.name, s.host, s.spaceId);

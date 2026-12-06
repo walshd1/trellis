@@ -7542,6 +7542,7 @@
   "sp.autoT": "Được thiết bị này cho vào qua liên kết",
   "sp.e2eNewerWarn": "Thiết bị của các thành viên khác dùng một khóa không gian mới hơn mà thiết bị này không được cấp, nên nó đã ngừng ghi vào không gian. Có thể máy chủ đang cho thiết bị này xem một danh sách thành viên cũ.",
   "sp.e2eStaleWarn": "Thiết bị của một thành viên đã ghi bằng khóa trước đây của không gian mà chưa thấy thay đổi mới nhất của danh sách thành viên: người đã bị xóa có thể đọc được những gì nó ghi. Nếu việc này lặp lại, có thể máy chủ đang cho thành viên đó xem một danh sách thành viên cũ.",
+  "sp.e2eRekey": "Tổ chức đã xóa một người khỏi không gian này. Máy chủ không còn cung cấp gì cho họ; khóa của không gian sẽ đổi ngay khi thiết bị của chủ sở hữu hoặc quản trị viên mở không gian, và cho đến lúc đó các thay đổi mới vẫn được niêm phong bằng khóa cũ.",
   "sp.e2eUpdateWarn": "Một thành viên khác đang dùng phiên bản Trellis mới hơn: hãy cập nhật ứng dụng để danh sách thành viên của không gian này luôn mới nhất.",
   "sp.e2eJsNote": "Điều này chỉ đúng khi bản thân ứng dụng là thật: một máy chủ cũng cung cấp ứng dụng Trellis cho bạn có thể cung cấp một bản đã bị sửa.",
   "sp.err": "lần đồng bộ trước thất bại",

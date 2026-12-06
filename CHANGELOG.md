@@ -47,6 +47,17 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   (`TRELLIS_SYNC_SAAS_APP_ORIGINS`), with bearer sessions over CORS without credentials; passkeys only from listed https
   origins under the RP id.
 - Organisations: removing a member, or leaving, also removes them from the organisation's shared spaces.
+- Hosted accounts: links in account mails (sign-in, verification, invitations, organisation invitations, reset) open
+  the listed app origin (`TRELLIS_SYNC_SAAS_APP_ORIGINS`) the request came from; billing mails link to the origin of the
+  last sign-in. Other requests keep getting `TRELLIS_SYNC_PUBLIC_URL`; no other link target is possible.
+- Organisations: a space membership joined with only the invite link is now tied to the account when the join was made
+  while signed in, or once the person's device syncs with the server (`POST /v1/spaces/:id/link`), so removing them from
+  the organisation removes them from that space too. Existing member tokens keep working.
+- End-to-end encrypted spaces: when an organisation removes someone, the space is marked as needing a new key (shown on
+  the members screen) and the first owner's or admin's device that opens it removes their key and rotates at once; a
+  pending member is dropped. docs/SECURITY-MODEL.md explains the window that remains until then.
+- Microsoft Planner: task notes sync both ways through the Planner description, written with its ETag (a conflicting
+  change is read again and retried once); remote images stay held as for Microsoft To Do.
 - "Download my data" uses ZIP64 for exports over 4 GB or with more than 65,535 files.
 - Abuse controls now also cover publishing pages and creating webhooks.
 - Billing: open invitations are billed as seats; organisation plans can raise members' own library limits

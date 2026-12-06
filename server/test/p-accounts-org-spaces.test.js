@@ -4,7 +4,11 @@
  *   POS-01 a member removed from the organisation loses the memberships their library made in its linked spaces (the
  *          token stops working, the roster shows them removed, audited); spaces not linked to it and other members stay
  *   POS-02 a member who leaves the organisation leaves its linked spaces the same way
- *   POS-03 a join without the library's token is not tied to the library and stays (the documented limit)
+ *   POS-03 a join without the library's token or an account session is not tied to the library and stays
+ *   POS-04 a join with only the invite link but a live account session (cookie) is tied to the account and removed with it;
+ *          a forged session ties nothing and never fails the join
+ *   POS-05 POST /v1/spaces/:id/link ties a link-only membership later (library credential + member token: 404 for a
+ *          token of no member of that space, 403 for a member token as credential, idempotent, 409 once tied elsewhere)
  * Run: cd server && node --test test/p-accounts-org-spaces.test.js */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -77,5 +81,47 @@ describe("organisation members and shared spaces", () => {
     assert.equal(d1.status, 201);
     assert.equal((await A.call("DELETE", `/account/api/orgs/${org.id}/members/${D.account.id}`, {})).status, 200);
     assert.equal((await h.api("GET", "/v1/tasks", { token: d1.json.token })).status, 200, "unknown to the server as Dave's: it stays");
+  });
+
+  /** A new organisation member (account + device) of org. */
+  async function newMember(email) {
+    const X = await h.signup(email); const dev = newDevice();
+    assert.equal((await X.call("POST", "/account/api/devices", dev)).status, 201);
+    assert.equal((await A.call("POST", `/account/api/orgs/${org.id}/invites`, { email })).status, 201);
+    assert.equal((await X.call("POST", "/account/api/orgs/accept", { token: tokenIn((await h.waitMail({ to: email, kind: "account-invite" })).text, "invite") })).status, 200);
+    return { X, dev };
+  }
+
+  test("POS-04 a join with only the invite link but a live account session (the cookie) is tied to the account's library", async () => {
+    const { X: E } = await newMember("erin@example.org");
+    // the browser on this server's own origin: no library token, the account cookie rides along
+    const e1 = await E.call("POST", "/v1/join", { spaceId: linked.spaceId, secret: await invite(linked.spaceId), name: "ne1", node: "ne1" });
+    assert.equal(e1.status, 201, e1.text);
+    // an expired or forged session ties nothing (and never fails the join)
+    const forged = await h.api("POST", "/v1/join", { token: null, headers: { Cookie: "trellis-acct=tas_" + "x".repeat(60) }, body: { spaceId: linked.spaceId, secret: await invite(linked.spaceId), name: "nx1", node: "nx1" } });
+    assert.equal(forged.status, 201, forged.text);
+    assert.equal((await A.call("DELETE", `/account/api/orgs/${org.id}/members/${E.account.id}`, {})).status, 200);
+    assert.equal((await h.api("GET", "/v1/tasks", { token: e1.json.token })).status, 401, "removed with the person");
+    assert.equal((await h.api("GET", "/v1/tasks", { token: forged.json.token })).status, 200, "the untied join stays");
+  });
+
+  test("POS-05 a membership joined with only the link is tied later with the library's credential (POST …/link); old tokens keep working", async () => {
+    const { X: F, dev: devF } = await newMember("frank@example.org");
+    const f1 = await join(linked.spaceId, await invite(linked.spaceId), "nf1", null);
+    assert.equal(f1.status, 201);
+    const link = (cred, memberToken, sid = linked.spaceId) => h.api("POST", `/v1/spaces/${sid}/link`, { token: cred, body: { memberToken } });
+    // proof of holding both: an unknown token, another space's token, a member token as the credential
+    assert.equal((await link(devF.credential, "tmem_" + "A".repeat(43))).status, 404);
+    assert.equal((await link(devF.credential, f1.json.token, other.spaceId)).status, 404, "the token of another space");
+    assert.equal((await link(f1.json.token, f1.json.token)).status, 403, "a member token is not a library credential");
+    const r = await link(devF.credential, f1.json.token);
+    assert.equal(r.status, 200, r.text); assert.equal(r.json.memberId, f1.json.memberId);
+    assert.equal((await link(devF.credential, f1.json.token)).status, 200, "again: idempotent");
+    assert.equal((await link(devA.credential, f1.json.token)).status, 409, "tied already: no other library takes it over");
+    assert.equal((await h.api("GET", "/v1/tasks", { token: f1.json.token })).status, 200, "the member token itself is unchanged");
+    const sp = await h.app.spaces.load(h.app.spaces.spaceNs(linked.spaceId));
+    assert.ok(sp.audit.some(e => e.event === "member.link" && e.member === f1.json.memberId));
+    assert.equal((await A.call("DELETE", `/account/api/orgs/${org.id}/members/${F.account.id}`, {})).status, 200);
+    assert.equal((await h.api("GET", "/v1/tasks", { token: f1.json.token })).status, 401, "removed with the person");
   });
 });

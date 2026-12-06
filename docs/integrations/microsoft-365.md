@@ -17,6 +17,15 @@ What the organisation-grade connection adds:
 
 Planner has no Graph change notifications, so the Planner task source keeps polling.
 
+**Planner notes are two-way**, like Microsoft To Do's. A task's notes are its Planner description
+(`plannerTaskDetails.description`, read for the tasks Graph says have one, eight at a time). Remote images in them are
+held ("Image from <host> (not loaded)") as for every task source, and the held markup is merged back before a write,
+so a sync never rewrites an untouched description. Editing the notes here writes the description with the details'
+`If-Match` etag; when Planner answers `412` (someone changed the task meanwhile) the source reads the details again and
+retries once, then reports the error and tries at the next sync. New tasks made here get their notes once Planner has
+made the task. The first sync after this update keeps the notes a task already has here and leaves its Planner
+description as it is, so nothing is lost on either side; later edits on either side sync. No new permission: `Tasks.ReadWrite` already covers the details.
+
 ## 1. Register the app in Microsoft Entra
 
 1. Open the [Microsoft Entra admin centre](https://entra.microsoft.com) → **Identity → Applications → App registrations →

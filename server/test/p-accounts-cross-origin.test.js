@@ -11,6 +11,9 @@
  *   PX-05 passkeys: from a listed origin under the relying-party id they work end to end; from a native shell's scheme
  *         they are refused (and info says so)
  *   PX-06 billing sends people back to the listed https app origin
+ *   PX-07 account e-mail links (verify, reset, organisation invite) open the listed web origin the request came from; a
+ *         native scheme, the server's own page or a near-miss origin get the public URL; an unlisted origin is refused
+ *   PX-08 billing mails (sent outside a request) link to the listed web origin of the payer's last sign-in, else the public URL
  * Run: cd server && node --test test/p-accounts-cross-origin.test.js */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -138,5 +141,74 @@ test("PX-06 billing sends people back to the listed https app origin", async () 
     assert.equal((await s.call("POST", "/signin", { email: "buyer@example.org", passphrase: PASS })).status, 200);
     assert.equal((await s.call("POST", "/billing/checkout", { plan: "pro", interval: "year" })).status, 200);
     assert.ok(!h.stripe.last("/v1/checkout/sessions").form.success_url.startsWith(SHELL), "a native scheme is no return address");
+  } finally { await h.close(); }
+});
+
+describe("account e-mail links open the listed app origin the request came from", () => {
+  let h;
+  const PUB = "https://sync.example.org";
+  before(async () => { h = await startSaas({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_PUBLIC_URL: PUB, TRELLIS_SYNC_SAAS_ALLOW_HTTP: "1", TRELLIS_SYNC_SAAS_APP_ORIGINS: [APP, SHELL, WEB].join(",") }); });
+  after(() => h.close());
+  const linkOf = (m, kind) => new RegExp("(\\S+)/#trellis-" + kind + "=").exec(m.text)[1];
+
+  test("PX-07 sign-up, reset and organisation invites: a listed web origin's own links; else the public URL; never an unlisted origin", async () => {
+    // a listed https origin and a listed loopback http origin: the links open them
+    assert.equal((await from(h, WEB).call("POST", "/signup", { email: "web-link@example.org", passphrase: PASS })).status, 202);
+    const v = await h.waitMail({ to: "web-link@example.org", kind: "account-verify" });
+    assert.equal(linkOf(v, "verify"), WEB);
+    const a = from(h, WEB);
+    const vv = await a.call("POST", "/verify", { token: tokenIn(v.text, "verify"), passphrase: PASS }); assert.equal(vv.status, 201, vv.text);
+    assert.equal((await from(h, APP).call("POST", "/reset-request", { email: "web-link@example.org" })).status, 202);
+    assert.equal(linkOf(await h.waitMail({ to: "web-link@example.org", kind: "account-reset" }), "reset"), APP);
+    // a native shell's own scheme can't be opened from a mail: the public URL
+    assert.equal((await from(h, SHELL).call("POST", "/signup", { email: "shell-link@example.org", passphrase: PASS })).status, 202);
+    assert.equal(linkOf(await h.waitMail({ to: "shell-link@example.org", kind: "account-verify" }), "verify"), PUB);
+    // the server's own page (no Origin): the public URL; an unlisted origin is refused outright (no mail)
+    assert.equal((await from(h, null).call("POST", "/signup", { email: "own-link@example.org", passphrase: PASS })).status, 202);
+    assert.equal(linkOf(await h.waitMail({ to: "own-link@example.org", kind: "account-verify" }), "verify"), PUB);
+    assert.equal((await from(h, "https://evil.example").call("POST", "/reset-request", { email: "web-link@example.org" })).status, 403);
+    // a header close to a listed origin (a suffix, another port, a path) is no app origin either
+    for (const [i, o] of [WEB + ".evil.example", "https://tasks.example.net:8443", WEB + "/x"].entries()) {
+      const r = await from(h, o).call("POST", "/signup", { email: `near${i}@example.org`, passphrase: PASS });
+      if (r.status === 202) assert.equal(linkOf(await h.waitMail({ to: `near${i}@example.org`, kind: "account-verify" }), "verify"), PUB, o);
+      else assert.equal(r.status, 403, o);
+    }
+    // an organisation invite sent from a listed origin opens it
+    const org = (await a.call("POST", "/orgs", { name: "Links" })).json;
+    assert.equal((await a.call("POST", `/orgs/${org.id}/invites`, { email: "invitee@example.org" })).status, 201);
+    assert.equal(linkOf(await h.waitMail({ to: "invitee@example.org", kind: "account-invite" }), "invite"), WEB);
+    // the account keeps the listed web origin of its last sign-in (mails sent outside a request); a shell's or the server's own clears it
+    const ns = (await h.app.accounts.findByEmail("web-link@example.org")).ns;
+    assert.equal((await h.app.accounts.loadAccount(ns)).linkOrigin, WEB);
+    assert.equal(await h.app.accounts.mailBaseFor({ kind: "account", ns }), WEB);
+    assert.equal((await from(h, SHELL).call("POST", "/signin", { email: "web-link@example.org", passphrase: PASS })).status, 200);
+    assert.equal((await h.app.accounts.loadAccount(ns)).linkOrigin, undefined);
+    assert.equal(await h.app.accounts.mailBaseFor({ kind: "account", ns }), PUB);
+  });
+});
+
+test("PX-08 billing mails link to the listed web origin the payer last signed in from, else the public URL", async () => {
+  const { startBilling, subObj } = require("./p-billing-helpers");
+  const h = await startBilling({ TRELLIS_SYNC_SAAS_APP_ORIGINS: WEB, TRELLIS_SYNC_PUBLIC_URL: "https://sync.example.org", TRELLIS_SYNC_SAAS_ALLOW_HTTP: "1" });
+  try {
+    await h.signup("payer@example.org");
+    const id = (await h.app.accounts.loadAccount((await h.app.accounts.findByEmail("payer@example.org")).ns)).id;
+    const c = from(h, WEB);
+    assert.equal((await c.call("POST", "/signin", { email: "payer@example.org", passphrase: PASS })).status, 200);
+    assert.equal((await c.call("POST", "/billing/checkout", { plan: "pro" })).status, 200);
+    const cus = h.stripe.last("/v1/checkout/sessions").form.customer, sub = "sub_0123456789ab";
+    const done = await h.deliver("checkout.session.completed", { id: "cs_test_px08", object: "checkout.session", mode: "subscription", customer: cus, subscription: sub, client_reference_id: "account:" + id, payment_status: "paid", metadata: { trellis_plan: "pro" } });
+    assert.equal(done.status, 200, done.text);
+    assert.equal((await h.deliver("customer.subscription.created", subObj({ id: sub, customer: cus, price: "price_proMonth01", item: "si_0123456789" }))).status, 200);
+    h.tick(1000);
+    assert.equal((await h.deliver("customer.subscription.updated", subObj({ id: sub, customer: cus, status: "past_due" }))).status, 200);
+    const m = await h.waitMail({ to: "payer@example.org", kind: "account-billing-payment-failed" });
+    assert.ok(m.text.includes(`(${WEB}/)`), m.text);
+    // signed in on the server's own origin since: the public URL
+    assert.equal((await from(h, null).call("POST", "/signin", { email: "payer@example.org", passphrase: PASS })).status, 200);
+    h.tick(1000);
+    assert.equal((await h.deliver("customer.subscription.deleted", subObj({ id: sub, customer: cus, status: "canceled" }))).status, 200);
+    const m2 = await h.waitMail({ to: "payer@example.org", kind: "account-billing-ended" });
+    assert.ok(m2.text.includes("(https://sync.example.org/)") && !m2.text.includes(WEB), m2.text);
   } finally { await h.close(); }
 });

@@ -14,7 +14,8 @@
  * exportRoot / importRoot) carries the library's registration with its other secrets and the proxies' index lists it.
  *
  * Stored per account: DATA_DIR/<ns>/account.json {v: 1, id, email, createdAt, verifiedAt, plan: "free", pw (scrypt),
- * pwChangedAt, passkeys: [...], webauthnUser, orgs: {orgId: role}, deletion: {requestedAt, purgeAt} | null}, mode 0600,
+ * pwChangedAt, passkeys: [...], webauthnUser, orgs: {orgId: role}, deletion: {requestedAt, purgeAt} | null, linkOrigin?: the
+ * listed app origin of the last sign-in, for links in later e-mails}, mode 0600,
  * written atomically under the lock "account:<ns>". In the secret index (sha256 of the secret → entry, all with ns = the
  * library): "saas-library" (an anchor whose secret is thrown away; {accountId, pendingDelete}), "account-email" (secret
  * src/account-util.js emailKey(address): the sign-in lookup), "account-session" (tas_… cookie tokens), "account-reset"
@@ -31,7 +32,8 @@
  * sign-in, reset and invites are rate limited per address and per e-mail; answers never tell whether an address has an
  * account (sign-up and reset always answer 202 and mail the address either way; a wrong address and a wrong passphrase get
  * the same 401 after the same scrypt work); tokens are signed (HMAC under the SaaS key), stored only as sha256, single use
- * and expiring; links use TRELLIS_SYNC_PUBLIC_URL, never the request's Host header (except on a loopback host).
+ * and expiring; links use TRELLIS_SYNC_PUBLIC_URL, never the request's Host header (except on a loopback host), or the
+ * listed app origin (TRELLIS_SYNC_SAAS_APP_ORIGINS, https or loopback http) the request came from: only a listed origin.
  *
  * Billing hook points (another package plugs billing in): limitsFor(subject) → the limits for {kind: "account" | "org",
  * id, plan, orgPlans?} (orgPlans: the plans of an account's organisations, for an org plan's memberLimits; default: the
@@ -262,11 +264,27 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
       if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) throw new HttpError(403, "missing or wrong CSRF token", { code: "csrf" });
     }
   }
-  /** The base of links in e-mails: the public URL; the request's own address only on a loopback host (tests, a laptop). */
+  /** A listed app origin that an e-mail link can open (https, or http on a loopback host; never a native shell's own
+   * scheme, which a mail client can't open) → it, else null. Nothing off TRELLIS_SYNC_SAAS_APP_ORIGINS ever passes. */
+  const mailOrigin = o => (o && appOrigins.has(o) && /^https?:\/\//.test(o) ? o : null);
+  /**
+   * The base of links in e-mails: the listed app origin the request came from (appOrigin: an Origin header counts only
+   * when it is on the list, so no request can point a link anywhere else); else the public URL; the request's own address
+   * only on a loopback host (tests, a laptop).
+   */
   function linkBase(req) {
+    const o = mailOrigin(appOrigin(req)); if (o) return o;
     if (config.publicUrl) return config.publicUrl;
     if (loopback(req)) return publicBase(req);
     throw new HttpError(503, "this server can't send account e-mails: set TRELLIS_SYNC_PUBLIC_URL", { code: "public_url_required" });
+  }
+  /** The link base of e-mails sent outside a request (billing): the listed app origin account a last signed in from
+   * (account.json linkOrigin, if still listed), else the public URL ("" without one). */
+  const linkBaseOf = a => mailOrigin(a && a.linkOrigin) || config.publicUrl || "";
+  /** linkBaseOf for a billing payer {kind, ns, ownerId}: the account's, or the organisation owner's. */
+  async function mailBaseFor(s) {
+    const ns = s && (s.kind === "org" ? await nsOfAccount(s.ownerId).catch(() => null) : s.ns);
+    return linkBaseOf(ns ? await loadAccount(ns).catch(() => null) : null);
   }
 
   /* ---------- e-mail ---------- */
@@ -287,6 +305,9 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     await store.pruneKind(ns, "account-session", now() - SESSION_ABS, SESSIONS_MAX - 1);
     const token = U.signToken(key, "tas_"); const t = now();
     const { entry } = await store.createSecret(ns, "account-session", { secret: token, label: clean(req.headers["user-agent"], 100) || "browser", extra: { accountId: a.id, exp: t + SESSION_ABS, seen: t, ip: coarseIp(clientIp(req)), amr: [amr] } });
+    // where e-mails sent later (billing) link to: the listed web app origin of this sign-in, none for this server's own
+    const lo = mailOrigin(appOrigin(req));
+    if ((a.linkOrigin || null) !== lo) await editAccount(ns, x => { if (lo) x.linkOrigin = lo; else delete x.linkOrigin; }).catch(() => {});
     return { token, entry };
   }
   /** The session a request presents, if live → {ns, account, entry, token, csrf} | null. */
@@ -647,6 +668,14 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     const c = requestContext.getStore(); if (c) c.actor = "account:" + a.id;
     return { ns: j.ns, account: { v: 1, id: a.id, email: U.parseEmail(a.email), plan: String(a.plan || "free"), orgs: a.orgs && typeof a.orgs === "object" ? a.orgs : {}, passkeys: [], deletion: a.deletion || null }, entry: { id: j.entry.id, exp: Number(j.entry.exp) || 0 }, token, csrf: csrfOf(token), remote: node };
   }
+  /**
+   * The hosted account behind a request's live session (the cookie on this server's own origin, or from a listed app
+   * origin its bearer: presented(); in a cluster checked by the session's own node) → {ns, accountId} | null, never throws.
+   * src/app.js asks it on POST /v1/join, so a member token made there is tied to the account's library (tag lib).
+   */
+  async function sessionOfRequest(req) {
+    try { await ready; const s = (await current(req)) || await remoteSession(req); return s && !s.account.deletion ? { ns: s.ns, accountId: s.account.id } : null; } catch (e) { return null; }
+  }
   /** stepUp() for a session held by another node: that node checks the passphrase under its own limit (saas-stepup). */
   async function remoteStepUp(sess, b) {
     const r = await peer.call(sess.remote, "saas-stepup", { ns: sess.ns, accountId: sess.account.id, passphrase: String(b.passphrase || "").slice(0, U.PW_MAX) });
@@ -864,7 +893,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
 
   return { enabled: true, ready, route, health, limitsFor, setLimitsProvider, seats: org => orgs.seats(org), onEvent: fn => { listeners.add(fn); return () => listeners.delete(fn); },
     onBeforeDelete: fn => { beforeDelete.add(fn); return () => beforeDelete.delete(fn); }, extend: (name, x) => { if (/^[a-z][a-z0-9-]{0,30}$/.test(name) && !["orgs", "me", "info", "devices"].includes(name)) ext[name] = x; },
-    setPlan, nsLimits, sendMail, brand, attachPeer, appOrigin,
+    setPlan, nsLimits, sendMail, brand, attachPeer, appOrigin, mailBaseFor, sessionOfRequest,
     sweep, start, stop, findByEmail, loadAccount, scheduleDelete, cancelDelete, purge, list, nsOfAccount, orgs, outbox, current,
     exportTo: async (ns, out) => G.exportZip({ store, config, ns, account: await loadAccount(ns), devices, orgs, out }) };
 }

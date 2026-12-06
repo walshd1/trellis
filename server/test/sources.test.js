@@ -20,6 +20,7 @@ function fakeApi() {
   const todo = [{ id: "T1", title: "Renew passport", status: "notStarted", importance: "high", lastModifiedDateTime: "2026-11-15T08:00:00Z", dueDateTime: { dateTime: "2026-12-01T00:00:00.0000000", timeZone: "UTC" }, body: { content: "Form B", contentType: "text" }, categories: ["Personal"], checklistItems: [{ displayName: "Photo", isChecked: true }] }];
   const mail = [{ id: "M1", subject: "Contract review", bodyPreview: "Please check by Friday", webLink: "https://outlook.example/M1", flag: { flagStatus: "flagged" }, lastModifiedDateTime: "2026-11-15T07:00:00Z" }];
   const planner = [{ id: "P1", title: "Q4 plan", percentComplete: 50, createdDateTime: "2026-11-10T07:00:00Z", dueDateTime: "2026-11-25T00:00:00Z", "@odata.etag": 'W/"abc"' }];
+  const details = {}, race = {}; // Planner task details (notes) by task id: {description, etag}
   const server = http.createServer((req, res) => {
     let body = ""; req.on("data", c => (body += c)); req.on("end", () => {
       const u = new URL(req.url, "http://x"); calls.push({ method: req.method, path: u.pathname, search: u.search, headers: req.headers, body });
@@ -35,12 +36,24 @@ function fakeApi() {
       if (u.pathname === "/graph/me/messages" && req.method === "GET") return json(200, { value: mail });
       if (u.pathname === "/graph/me/messages/M1" && req.method === "PATCH") { mail[0].flag = JSON.parse(body).flag; mail[0].lastModifiedDateTime = "2026-11-16T09:30:00Z"; return json(200, mail[0]); }
       if (u.pathname === "/graph/me/planner/tasks") return json(200, { value: planner });
+      if (u.pathname === "/graph/planner/plans/PL1/tasks") return json(200, { value: planner.filter(t => t.planId === "PL1") });
+      if (u.pathname === "/graph/planner/tasks" && req.method === "POST") { const b = JSON.parse(body); const t = Object.assign({ id: "PN" + planner.length, percentComplete: 0, createdDateTime: "2026-11-16T12:00:00Z", "@odata.etag": 'W/"n"' }, b); planner.push(t); details[t.id] = { description: "", etag: 'W/"dn0"' }; return json(201, t); }
+      // a task's details (its notes): GET with the details' own ETag; PATCH needs If-Match = that ETag (412 otherwise);
+      // race[id]: someone else changes the details once just before this PATCH (its ETag moves on)
+      { const m = /^\/graph\/planner\/tasks\/([^/]+)\/details$/.exec(u.pathname); const d = m && details[m[1]];
+        if (m && !d) return json(404, { error: { code: "NotFound" } });
+        if (d && req.method === "GET") return json(200, { id: m[1], description: d.description, "@odata.etag": d.etag });
+        if (d && req.method === "PATCH") {
+          if (race[m[1]] > 0) { race[m[1]]--; d.etag = 'W/"' + d.etag.slice(3, -1) + 'r"'; }
+          if (req.headers["if-match"] !== d.etag) return json(412, { error: { code: "PreconditionFailed" } });
+          d.description = JSON.parse(body).description; { const t = planner.find(x => x.id === m[1]); if (t && "hasDescription" in t) t.hasDescription = !!d.description; } d.etag = 'W/"' + d.etag.slice(3, -1) + '+"'; return json(204, {});
+        } }
       if (/^\/graph\/planner\/tasks\/P[2-9]$/.test(u.pathname) && req.method === "PATCH") { const t = planner.find(x => "/graph/planner/tasks/" + x.id === u.pathname); if (!t) return json(404, {}); Object.assign(t, JSON.parse(body)); return json(204, {}); }
       if (u.pathname === "/graph/planner/tasks/P1" && req.method === "PATCH") { if (req.headers["if-match"] !== 'W/"abc"') return json(412, {}); planner[0].percentComplete = JSON.parse(body).percentComplete; return json(204, {}); }
       json(404, { message: "not found " + u.pathname });
     });
   });
-  return new Promise(r => server.listen(0, "127.0.0.1", () => r({ base: `http://127.0.0.1:${server.address().port}`, calls, gh, gl, todo, mail, planner, close: () => new Promise(c => server.close(c)) })));
+  return new Promise(r => server.listen(0, "127.0.0.1", () => r({ base: `http://127.0.0.1:${server.address().port}`, calls, gh, gl, todo, mail, planner, details, race, close: () => new Promise(c => server.close(c)) })));
 }
 
 describe("server-side task sources", () => {
@@ -185,14 +198,18 @@ describe("server-side task sources", () => {
     assert.equal(patches("T2").length, n, "no rewrite loop");
     assert.equal((await two()).notes, edited);
     assert.ok(!/!\[|<img/i.test(edited));
-    // Planner, fully two-way with a default plan: a title edit writes the title only (Planner notes are not read or written)
-    api.planner.push({ id: "P2", title: "Plan item", percentComplete: 0, planId: "PL1", createdDateTime: "2026-11-16T07:00:00Z", "@odata.etag": 'W/"p2"' });
+    // Planner, fully two-way with a default plan: a title and note edit write the title to the task and the note to its
+    // details (a task without a description is not read: hasDescription false)
+    api.planner.push({ id: "P2", title: "Plan item", percentComplete: 0, planId: "PL1", createdDateTime: "2026-11-16T07:00:00Z", "@odata.etag": 'W/"p2"', hasDescription: false });
+    api.details.P2 = { description: "", etag: 'W/"d2"' };
     await h.api("PATCH", "/v1/integrations", { body: { sources: [{ id: "plan2", type: "planner", baseUrl: `${api.base}/graph`, token: "ms", writeBack: true, planId: "PL1" }] } });
     now = new Date(2026, 10, 16, 11, 35); await h.api("POST", "/v1/integrations/sources/sync", { body: { ids: ["plan2"] } });
+    assert.ok(!api.calls.some(c => c.path === "/graph/planner/tasks/P2/details"), "no description: its details are not read");
     const pt = (await tasks()).find(t => t.ext && t.ext.system === "planner" && t.ext.id === "P2");
     now = new Date(2026, 10, 16, 11, 40); await h.api("PATCH", `/v1/tasks/${pt.id}`, { body: { title: "Plan item renamed", notes: "Mine ![x](https://track.example/mine.gif)" } });
     now = new Date(2026, 10, 16, 11, 45); await h.api("POST", "/v1/integrations/sources/sync", { body: { ids: ["plan2"] } });
-    assert.deepEqual(patches("P2").map(b => Object.keys(b).sort()), [["title"]], "Planner gets the title, never a note: " + JSON.stringify(patches("P2")));
+    assert.deepEqual(patches("P2").map(b => Object.keys(b).sort()), [["title"]], "the task gets the title: " + JSON.stringify(patches("P2")));
+    assert.equal(api.details.P2.description, "Mine ![x](https://track.example/mine.gif)", "the note goes to the task's details");
   });
 
   test("SRC-07 a two-way note still stored raw (from before) is made inert on the next sync, without a write to To Do; mergeInert keeps edits elsewhere", async () => {
@@ -214,5 +231,57 @@ describe("server-side task sources", () => {
     assert.equal(mergeInert(r, ed), 'A ![a](https://t.example/a.gif) middle [doc](https://x.example/d.pdf "pdf") <img src="https://t.example/b.gif">');
     assert.equal(mergeInert(r, inertImages(r)), r, "an unedited note gives the remote text back exactly");
     assert.equal(mergeInert(r, "A middle"), "A middle", "markup the edit removed stays removed");
+  });
+
+  test("SRC-08 Planner notes two-way through the task details: read inert, written with the details' ETag (a 412 reads it again once), remote edits seen, own notes kept on the first read, new tasks get theirs", async () => {
+    const NOTE = 'Agenda ![p](https://track.example/p3.gif) and <img src="https://track.example/q3.gif">';
+    api.planner.push({ id: "P3", title: "Board prep", percentComplete: 0, planId: "PL1", createdDateTime: "2026-11-16T07:00:00Z", "@odata.etag": 'W/"p3"', hasDescription: true });
+    api.details.P3 = { description: NOTE, etag: 'W/"d3"' };
+    api.planner.push({ id: "P4", title: "Old link", percentComplete: 0, planId: "PL1", createdDateTime: "2026-11-16T07:00:00Z", "@odata.etag": 'W/"p4"', hasDescription: false });
+    api.details.P4 = { description: "", etag: 'W/"d4"' };
+    await h.api("PATCH", "/v1/integrations", { body: { sources: [{ id: "plan3", type: "planner", baseUrl: `${api.base}/graph`, token: "ms", writeBack: true, planId: "PL1", projectName: "Plan three" }] } });
+    const run = async (min) => { now = new Date(2026, 10, 17, 9, min); return (await h.api("POST", "/v1/integrations/sources/sync", { body: { ids: ["plan3"] } })).json.results[0]; };
+    const P = id => tasks().then(l => l.find(t => t.ext && t.ext.system === "planner" && t.ext.id === id));
+    const dPatches = id => api.calls.filter(c => c.method === "PATCH" && c.path === `/graph/planner/tasks/${id}/details`);
+    const r0 = await run(0); assert.equal(r0.error, null, JSON.stringify(r0));
+    assert.equal((await P("P3")).notes, inertImages(NOTE), "the description is read, its images inert");
+    await run(5);
+    assert.equal(dPatches("P3").length, 0, "an unchanged note is never written");
+    // an edit here: written to the details with their ETag; someone changed them meanwhile (412): read again once, then written
+    now = new Date(2026, 10, 17, 9, 6); await h.api("PATCH", `/v1/tasks/${(await P("P3")).id}`, { body: { notes: (await P("P3")).notes + "\nAsk Bo." } });
+    api.race.P3 = 1;
+    const r1 = await run(10); assert.equal(r1.error, null, JSON.stringify(r1));
+    assert.equal(dPatches("P3").length, 2, "one 412, one write after reading the ETag again");
+    assert.equal(dPatches("P3")[0].headers["if-match"], 'W/"d3"');
+    assert.equal(api.details.P3.description, NOTE + "\nAsk Bo.", "the remote's own image markup is kept where the edit did not touch it");
+    await run(15); await run(20);
+    assert.equal(dPatches("P3").length, 2, "no rewrite loop");
+    // an edit in Planner (no change time on a Planner task: the note is part of its signature) reaches Trellis
+    api.details.P3.description = "Rewritten in Planner"; api.details.P3.etag = 'W/"d3x"';
+    await run(25);
+    assert.equal((await P("P3")).notes, "Rewritten in Planner");
+    // a conflict that persists (412 after reading the ETag again): reported, and tried only twice
+    now = new Date(2026, 10, 17, 9, 26); await h.api("PATCH", `/v1/tasks/${(await P("P3")).id}`, { body: { notes: "Mine again" } });
+    api.race.P3 = 2; const before = dPatches("P3").length;
+    const r2 = await run(30);
+    assert.match(String(r2.error), /tool_error/); assert.equal(dPatches("P3").length, before + 2);
+    api.race.P3 = 0; await run(35);
+    assert.equal(api.details.P3.description, "Mine again", "written on the next sync");
+    // a task linked before notes were read, with notes of its own: the first read keeps them
+    const ns = require("node:crypto").createHash("sha256").update(require("./helpers").TOKEN_A).digest("hex");
+    const id4 = (await P("P4")).id;
+    await h.app.service.mutate(ns, (s, n) => { require("../src/trellis").patchTask(s, id4, { notes: "My own" }, n); const t = s.tasks[id4]; const ref = Object.assign({}, t.ext.ref); delete ref.nt; t.ext = Object.assign({}, t.ext, { ref, syncedAt: (t.updatedAt || 0) + 1 }); return {}; });
+    api.details.P4.description = "Theirs"; api.planner.find(t => t.id === "P4").hasDescription = true;
+    await run(40);
+    assert.equal((await P("P4")).notes, "My own", "not overwritten by the first read");
+    assert.equal(api.details.P4.description, "Theirs", "nor written over there without an edit here");
+    // a new task in the source's project is created in Planner with its notes in the details
+    const proj = (await h.api("GET", "/v1/projects")).json.projects.find(p => p.name === "Plan three");
+    now = new Date(2026, 10, 17, 9, 41); assert.equal((await h.api("POST", "/v1/tasks", { body: { title: "Brand new", props: { notes: "Bring slides", projectId: proj.id, status: "next" } } })).status, 201);
+    const r3 = await run(45); assert.equal(r3.createdRemote, 1, JSON.stringify(r3));
+    const made = api.planner.find(t => t.title === "Brand new");
+    assert.equal(api.details[made.id].description, "Bring slides");
+    const n = dPatches(made.id).length; await run(50);
+    assert.equal(dPatches(made.id).length, n, "quiet afterwards");
   });
 });
