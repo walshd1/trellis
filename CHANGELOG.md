@@ -7,6 +7,30 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- App lock: with encryption at rest on, the lock's passkey can now open the encrypted data on this device. A key derived
+  from its WebAuthn PRF output wraps the data key next to the passphrase, which stays as the fallback. Adding it needs the
+  current passphrase; changing the passphrase keeps it; removing the passkey removes it. Where the browser has no PRF
+  support, passkey unlock stays hidden while the data is encrypted.
+- Accessibility: task lists are screen-reader lists ("item 2 of 3, level 2") named after their heading; the calendar
+  month view is an ARIA grid with one Tab stop (arrow keys, Home/End and PageUp/PageDown move between days); whiteboard
+  shapes can be resized from the keyboard (Alt + arrow keys), and moves and resizes are announced.
+- Sync: automatic syncs now show the "server restored from a backup" prompt too, as a banner that does not take focus,
+  once per restore.
+- Server admin: a Cluster tab on the control node (nodes, health, libraries; drain, weight, mark down, remove,
+  rebalance, move and cancel-move, each confirmed and audited).
+- Hosted service in a cluster: people on any node can accept organisation invitations and use the organisation; passkey
+  challenges work once across the whole cluster; sign-up, sign-in, reset, invite and mail limits and the abuse controls
+  count cluster-wide on the control node (set `TRELLIS_SYNC_ABUSE*` there too), falling back to per-node limits when it
+  can't be reached. The admin console's Accounts and Billing tabs list every node's accounts and subscriptions.
+- Hosted accounts: the account screen works from the app served on another origin or in a native shell
+  (`TRELLIS_SYNC_SAAS_APP_ORIGINS`), with bearer sessions over CORS without credentials; passkeys only from listed https
+  origins under the RP id.
+- Organisations: removing a member, or leaving, also removes them from the organisation's shared spaces.
+- "Download my data" uses ZIP64 for exports over 4 GB or with more than 65,535 files.
+- Abuse controls now also cover publishing pages and creating webhooks.
+- Billing: open invitations are billed as seats; organisation plans can raise members' own library limits
+  (`memberLimits`); withdrawing an account deletion resumes the subscription; opt-in Stripe Tax
+  (`TRELLIS_SYNC_BILLING_AUTOMATIC_TAX=1`).
 - Billing for the hosted service (sync server, package p-billing; off unless `TRELLIS_SYNC_BILLING=stripe` with
   `TRELLIS_SYNC_SAAS=1`; docs/saas.md "Billing"): plans from a strictly validated JSON file
   (`TRELLIS_SYNC_BILLING_PLANS`, a built-in `free` plan), Stripe Checkout and Customer Portal through a built-in HTTPS
@@ -153,6 +177,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
 
 ### Fixed
+- Task sources: Microsoft To Do notes in two-way sync are now stored with remote images and embeds inert, so no
+  tracking pixel loads; unchanged notes are never written back, and edits keep the remote's own markup.
 - Sync server warm standby: a primary shutting down answers the standby's waiting change-feed request at once; it used to
   wait the request out and take the whole 20-second shutdown grace to stop.
 - Sync server cluster: attachment deletes (one file, or an orphan clean-up) now wait for a library move's write pause

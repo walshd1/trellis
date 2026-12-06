@@ -283,38 +283,22 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
 
 ## Known gaps that are not blocking
 
-- **Passkey unlock of encrypted device data is not built.** With encryption at rest on, unlock with the lock passphrase;
-  the plan is in SECURITY-MODEL.md (App lock).
-- **Accessibility:**
-  - task rows lack list semantics;
-  - the calendar month grid is not an ARIA grid;
-  - whiteboard shapes need dragging;
-  - only Chromium is tested automatically.
-
-  See [ACCESSIBILITY.md](ACCESSIBILITY.md) for the manual screen-reader checklist.
-- **The restored-server prompt shows after "Sync now".** A device that only syncs automatically just shows a failing
-  sync until then.
-- **The sync server cluster is measured on one machine only.** Many nodes behind a routing proxy are built
-  ([SCALING-PLAN.md](SCALING-PLAN.md), [OPERATIONS.md](OPERATIONS.md#cluster-many-nodes-behind-a-routing-proxy)); the
-  capacity model's per-node and per-proxy numbers come from a 4-core test machine and must be checked on real
-  infrastructure with scripts/loadtest before a large deployment ([CAPACITY.md](CAPACITY.md)). The admin page has no
-  cluster tab yet (the API and CLI do).
-- **The published container image is not live yet.** The image is now built, run and tested here (Compose single and
-  ha, a SIGTERM drain, k3s; `deploy/test/`), and `.github/workflows/container.yml` publishes a signed multi-arch image on
-  the next `v*` tag; until that first run, `ghcr.io/walshd1/trellis-sync-server` does not exist and the Helm chart needs a
-  locally built image (`image.repository`).
-- **Images in two-way Microsoft To Do / Planner notes stay live:** one-way sources make a remote note's images and
-  embeds plain text (so a shared list can't plant a tracking pixel), but a two-way source keeps the text exactly as it is,
-  because Trellis writes its notes back and would otherwise change your To Do notes. The risk is a pixel planted by
-  someone you share a To Do list with; fixing it needs the write-back to compare against the remote text.
-- **Hosted service gaps:** in a cluster, an organisation lives on its creator's node (members on other nodes can't accept
-  its invitations yet), passkey challenges are single-use per node and abuse limits are per node; the account screen
-  works only when the app is served by the SaaS server itself (native apps keep using pairing); removing an organisation
-  member does not remove their shared-space memberships; a GDPR export is limited to 4 GB (no ZIP64). Publishing and
-  webhook creation don't go through the abuse check yet. Billing: in a cluster the admin console shows the control
-  node's accounts and subscriptions only; an organisation plan raises seats but members' own libraries follow their own
-  plan; open invitations aren't billed as seats; no tax calculation beyond what you set up in Stripe; withdrawing an
-  account deletion leaves the subscription ending at the period's end until the person resumes it in the portal.
+- **Only Chromium is tested automatically.** Firefox and Safari need the manual checks in
+  [ACCESSIBILITY.md](ACCESSIBILITY.md) and [REAL-WORLD-CHECKLIST.md](REAL-WORLD-CHECKLIST.md).
+- **The sync server cluster is measured on one machine only.** The capacity model's per-node and per-proxy numbers come
+  from a 4-core test machine and must be checked on real infrastructure with scripts/loadtest before a large deployment
+  ([CAPACITY.md](CAPACITY.md)).
+- **The published container image is not live yet.** `.github/workflows/container.yml` publishes a signed multi-arch
+  image on the first `v*` tag (step 2); until then `ghcr.io/walshd1/trellis-sync-server` does not exist and the Helm
+  chart needs a locally built image (`image.repository`).
+- **Small hosted-service limits:**
+  - someone who joined an organisation's space with only the invite link, not their account's library, isn't tied to
+    the account, so a space admin removes them by hand;
+  - in end-to-end encrypted spaces the admins' devices finish the re-key after a member is removed;
+  - account e-mail links open the server's public address, not the app's origin;
+  - shared limits live in the control leader's memory, so a control fail-over starts them afresh (bans persist);
+  - native shells sign in to hosted accounts with the passphrase, because a passkey can't be bound to a native scheme.
+- **Microsoft Planner notes** are not read or written; only titles sync.
 
 ## Coming next
 
