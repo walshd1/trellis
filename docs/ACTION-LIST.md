@@ -310,12 +310,12 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
   image on the first `v*` tag (step 2); until then `ghcr.io/walshd1/trellis-sync-server` does not exist and the Helm
   chart needs a locally built image (`image.repository`).
 - **Small hosted-service limits:**
-  - someone who joined an organisation's space with only the invite link, not their account's library, isn't tied to
-    the account, so a space admin removes them by hand;
-  - in end-to-end encrypted spaces the admins' devices finish the re-key after a member is removed;
-  - account e-mail links open the server's public address, not the app's origin;
+  - in end-to-end encrypted spaces the server can't re-key: after an organisation removes someone, the space shows "re-key
+    due" and the next owner or admin device to come online rotates the key. Until then, new changes are still sealed
+    under the old key, which the removed person holds ([SECURITY-MODEL.md](SECURITY-MODEL.md));
+  - an invite-link member is tied to their account only when they join signed in, or when their device links the space;
+    in a cluster, only when the space and the library are on the same node;
   - native shells sign in to hosted accounts with the passphrase, because a passkey can't be bound to a native scheme.
-- **Microsoft Planner notes** are not read or written; only titles sync.
 
 ## Coming next
 
