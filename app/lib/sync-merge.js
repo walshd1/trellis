@@ -546,9 +546,13 @@ const TrellisSyncMerge = (() => {
       o.forEach((md, id) => { if (!nIds.has(id)) out[id] = -now; });
     }
     Object.keys(out).forEach(k => { if (typeof out[k] !== "number" || !isFinite(out[k]) || now - Math.abs(out[k]) > TTL) delete out[k]; });
-    return out;
+    return sortedBlk(out);
   }
-  function mergeBlk(a, b) { const o = Object.assign({}, a || {}); Object.entries(b || {}).forEach(([k, v]) => { if (typeof v === "number" && (!(k in o) || Math.abs(v) > Math.abs(o[k]))) o[k] = v; }); return o; }
+  /** blk with its keys in sorted order: records are compared as JSON, so two copies holding the same stamps must hold them in
+      the same order (a device and the server merging in opposite argument order otherwise disagree for ever, each pushing
+      the page back whole). */
+  const sortedBlk = m => { const o = {}; Object.keys(m).sort().forEach(k => { if (k !== "__proto__") o[k] = m[k]; }); return o; };
+  function mergeBlk(a, b) { const o = Object.assign({}, a || {}); Object.entries(b || {}).forEach(([k, v]) => { if (typeof v === "number" && (!(k in o) || Math.abs(v) > Math.abs(o[k]))) o[k] = v; }); return sortedBlk(o); }
   /** Two live copies of one page → the block-merged page, or null when only the newest whole page will do. */
   function mergePageBodies(x, y) {
     if (!x.blk && !y.blk) return null; // never edited block-aware on either side

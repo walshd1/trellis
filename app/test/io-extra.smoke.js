@@ -202,14 +202,15 @@ const count = (ev, sys) => ev(s => Object.values(S.tasks).filter(t => !t.deleted
     const target = await ev(() => IOXUI.list[IOXUI.list.length - 1].id);
     await ev(() => { Object.values(S.tasks).filter(t => /Hourly|Second day/.test(t.title)).forEach(t => purgeTask(t.id)); });
     // purging redraws Settings: a first click on the button before that redraw armed a button the redraw then replaced, and
-    // the second click only armed the new one. Click until the current button is armed, then confirm on the armed button,
-    // and wait for the restore (it reads IndexedDB and loads the importers first)
+    // the second click only armed the new one. Wait for the restore after the confirm (it reads IndexedDB and loads the
+    // importers first)
     const sel = `#viewBody [data-act="io-bk-restore"][data-v="${target}"]`;
-    for (let i = 0; i < 5; i++) { await p.click(sel); if (await p.waitForSelector(sel + "[data-confirm]", { timeout: 2000 }).then(() => true, () => false)) break; }
-    // the confirm click goes in as a DOM event: with the pinned clock a pending re-render could keep the armed button "not stable"
-    // for Playwright's actionability check (CI timed out there after 30 s); flush pending renders first, then click what is there
-    await p.clock.runFor(100); await wait(100);
-    await p.locator(sel + "[data-confirm]").dispatchEvent("click", undefined, { timeout: 10000 });
+    // both clicks go in inside the page on the same element, one after the other: a redraw between two separate Playwright
+    // clicks (or the 3.5 s confirm window running out on a slow machine) replaced the armed button with an unarmed one, and
+    // CI timed out waiting for it. The first click must arm it; the second, on the armed button, restores.
+    await p.waitForSelector(sel, { timeout: 10000 });
+    const armed = await ev(s => { const el = document.querySelector(s); if (!el) return "no button"; el.click(); const a = !!el.dataset.confirm; el.click(); return a; }, sel);
+    ok(armed === true, "the first Restore click asks for confirmation (" + armed + ")");
     await p.waitForFunction(() => Object.values(S.tasks).some(t => t.title === "Second day task") && Object.values(S.tasks).some(t => t.title === "Hourly 0"), null, { timeout: 10000 }).catch(() => {});
     ok(await ev(() => Object.values(S.tasks).some(t => t.title === "Second day task") && Object.values(S.tasks).some(t => t.title === "Hourly 0")), "restore brings deleted tasks back (two-click confirm)");
     ok(await ev(() => (recoverySnapshots() || []).some(s => /restoring a backup/.test(s.label))), "a recovery snapshot is taken before restoring");

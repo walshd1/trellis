@@ -187,7 +187,10 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   ok("Mark reviewed has Undo", await ev(id => !S.projects[id].reviewAt, P.home));
   const R = await ev(() => { const a = createProject({ name: "Taxes", reviewAt: addDays(today(), -2) }); const b = createProject({ name: "Blog", reviewAt: addDays(today(), 9) }); return { a: a.id, b: b.id }; });
   await go("review-projects");
-  ok("review-projects lists due projects only", await page.locator(`#viewBody .ol-rp[data-proj="${R.a}"]`).count() >= 1 && (await page.locator("#viewBody .list").first().innerText()).includes("Taxes") && !(await page.locator("#viewBody .list").first().innerText()).includes("Blog"));
+  // poll the drawn list (one read right after the route change can land before the view draws under load)
+  let rp = null;
+  for (let i = 0; i < 20 && !(rp && rp.due && rp.taxes && !rp.blog); i++) { rp = await ev(a => { const l = document.querySelector("#viewBody .list"); const t = l ? l.innerText : ""; return { due: !!document.querySelector(`#viewBody .ol-rp[data-proj="${a}"]`), taxes: t.includes("Taxes"), blog: t.includes("Blog") }; }, R.a); if (!(rp.due && rp.taxes && !rp.blog)) { await tick(); await new Promise(r => setTimeout(r, 100)); } }
+  ok("review-projects lists due projects only", rp.due && rp.taxes && !rp.blog, rp);
   await page.locator(`#viewBody .ol-rp[data-proj="${R.a}"] [data-act="ol-reviewed"]`).first().click(); await tick();
   ok("reviewed project leaves the due list (default 1 week)", await ev(id => S.projects[id].reviewAt === addDays(today(), 7) && !Engine.projectsDueForReview(S.projects, ctx()).some(p => p.id === id), R.a));
   await ev(() => { S.settings.reviewState = { weekly: { step: "projects", date: today(), started: Date.now() } }; });

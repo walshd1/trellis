@@ -162,6 +162,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Windows desktop builds: a `.gitattributes` keeps LF line endings on checkout (the build matches markers and hashes files
   byte for byte); Linux release builds skip `.rpm` while the version is a pre-release.
 - Desktop: ported to rand 0.10; zbus stays on 5 (6 removed the blocking API the Evolution calendar uses).
+- Shared spaces: a page edited on several devices could stop syncing. A device and the sync server kept pushing it to
+  each other because they wrote its block stamps in a different order, and every sync then ran its full eight rounds and
+  woke the other devices. The stamps are now always written in one order.
 - Live co-editing in shared spaces no longer loses or doubles text under load:
   - typing queued behind one slow message is no longer dropped as stale while that message is still being sent;
   - letters typed while the live connection reconnects are sent once it is back;

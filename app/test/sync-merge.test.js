@@ -140,4 +140,24 @@ ok("SM-10 R4-01: a snapshot nested thousands of levels deep is pruned, not a sta
   assert.strictEqual(srv.validateSnapshot(Object.assign(mk(ok40), { settings: { log: { "2026-01-01": 1 } } })), null);
 });
 
+ok("SM-11 page block stamps (blk) come out in one key order whatever order the copies held them in (else a device and the server push the page back and forth for ever)", () => {
+  const NOW = Date.now(), body = "Para one\n\nPara two\n\nPara three";
+  const ids = SM.pageUnits(body).map(u => u.id);
+  const stamps = { [ids[0]]: NOW - 900, [ids[1]]: -(NOW - 800), [ids[2]]: NOW - 700, hgone1: -(NOW - 600), hgone2: -(NOW - 500) };
+  const ordered = keys => { const o = {}; keys.forEach(k => { o[k] = stamps[k]; }); return o; };
+  // field clocks (_clk) as real records carry them: the per-field merge, where the arguments' order used to set blk's key order
+  const base = { id: "pg1", title: "P", body, updatedAt: NOW - 400, _clk: { title: "0mxbupcea0000hkq4gq9ghs", body: "0mxbupvlv0000wfsfyqf1nf", blk: "0mxbupvlv0000wfsfyqf1nf", "@": NOW - 400 } };
+  const x = Object.assign({}, base, { blk: ordered([ids[0], ids[1], ids[2], "hgone1", "hgone2"]) });
+  const y = Object.assign({}, base, { blk: ordered(["hgone2", ids[2], "hgone1", ids[1], ids[0]]) });
+  const J = v => JSON.stringify(v);
+  assert.strictEqual(J(SM.mergePageBodies(x, y).blk), J(SM.mergePageBodies(y, x).blk), "mergePageBodies: same JSON both ways");
+  const snap = p => ({ format: SM.FORMAT, version: SM.VERSION, tasks: {}, projects: {}, pages: { pg1: p }, settings: {}, settingsMeta: {}, tombstones: {} });
+  const a = SM.mergeSnapshots(snap(x), snap(y), { now: NOW }).snapshot.pages.pg1, b = SM.mergeSnapshots(snap(y), snap(x), { now: NOW }).snapshot.pages.pg1;
+  assert.strictEqual(J(a), J(b), "mergeSnapshots: the merged page is the same JSON both ways");
+  const srv = require("../../server/src/merge.js");
+  assert.strictEqual(J(srv.mergeSnapshots(snap(y), snap(x), { now: NOW }).snapshot.pages.pg1), J(a), "the server's merge gives the device's JSON");
+  const st = SM.stampPageBlocks("Para one", body, ordered(["hgone2", "hgone1"]), NOW);
+  assert.deepStrictEqual(Object.keys(st), Object.keys(st).slice().sort(), "stampPageBlocks writes its keys sorted");
+});
+
 console.log(`sync-merge.test.js: ${n} checks passed`);
