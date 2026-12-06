@@ -645,6 +645,9 @@
     active().forEach(s => { pullInbox(s.wsId); if (T.chat.has(s.wsId) || onChat()) loadChat(s.wsId); registerPush(s.wsId).catch(() => {}); });
   }
   T.tick = tick;
+  const LB = new Map(); // wsId → {bad: the credential a 401 refused} | {n: failures, at: no retry before, t: retry timer}
+  const linking = new Set();
+  T.link = LB;
   /**
    * Tie this membership to this device's own library on the same server (server/src/spaces.js linkLibrary: POST
    * /v1/spaces/:id/link with the library's credential and the member token), for a space joined with only the invite link
@@ -655,9 +658,6 @@
    * An answer that won't change (tied, tied elsewhere, unknown, an older server) is kept; a 401 is not retried with the
    * same credential; other failures (5xx, network) back off exponentially (T.test.linkMs doubling, at most 6 h).
    */
-  const LB = new Map(); // wsId → {bad: the credential a 401 refused} | {n: failures, at: no retry before, t: retry timer}
-  const linking = new Set();
-  T.link = LB;
   async function linkLibrary(s) {
     const id = s.wsId; const tok = W.TrellisVault ? W.TrellisVault.peek("space:" + id) : null;
     if (cm(id).lib || !tok || linking.has(id)) return;

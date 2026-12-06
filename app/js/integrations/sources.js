@@ -459,9 +459,9 @@ const GX = (() => {
       async buckets(p, planId, o) { return gw(p, o, async tok => (await pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(planId)}/buckets`, bearer(tok), VAL)).map(x => ({ id: x.id, name: x.name || "Bucket" }))); },
     },
   };
+  const NOTES_SIG = "n:";
   /** An item's content signature: title, due date and state; with sigNotes (a source that declares it, such as Planner, whose
    *  tasks carry no change time) the notes too, marked NOTES_SIG so a signature from before a source signed its notes shows. */
-  const NOTES_SIG = "n:";
   const itemSig = (it, sigNotes) => (sigNotes ? NOTES_SIG + fnv(JSON.stringify([it.title, it.due || null, it.state, it.notes || ""])) : fnv(JSON.stringify([it.title, it.due || null, it.state])));
   /** Whether a source of this system signs its notes (SOURCES[…].sigNotes). */
   const sigNotesOf = system => Object.keys(SOURCES).some(k => SOURCES[k].system === system && SOURCES[k].sigNotes);

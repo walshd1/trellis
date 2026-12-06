@@ -213,6 +213,17 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
 
 ### Fixed
+- Shared spaces: a space joined on the desktop or mobile app is now tied to the hosted organisation's library (it read
+  the web page's server setting, which is empty there, so an organisation's removal never reached such members). The
+  tie is tried when a space is joined or opened and after a personal sync, no longer every minute, and backs off after
+  a server error.
+- Sync server: a task date that does not exist (`2026-02-31`, `T25:00`) is refused with `400` on every way in (the
+  REST API, the broker, Taskwarrior and `.ics` imports), not only at CalDAV import.
+- Sync server cluster: the control node's shared-limits snapshot was rewritten and fsynced every 5 s even when nothing
+  changed (its own time was part of the comparison); it is written only on a change now, on the leader and on
+  followers alike.
+- Witness (HA): its state file is fsynced together with its folder, so a power cut cannot bring back an older lease
+  epoch; wrong tokens count an IPv6 client by its /64.
 - Sync server: the built-in web app is served again when its folder sits under a hidden directory (for example
   `~/.local/share/trellis/web`). Dot-files and dot-folders inside the web folder stay hidden, as before.
 - The web build no longer depends on directory order: the service worker's file lists are sorted, so builds on different
@@ -252,6 +263,16 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- HA: a primary asks the witness for its lease at start-up without waiting for its peer check (a dead peer delayed
+  writes by 5 s).
+- Microsoft Planner sync sends fewer and parallel requests: the first reads together, names and notes together, task
+  details through a rolling pool of 8, and a note edit is one request when the item's details ETag is known. The task
+  and its note are written in parallel, so a failed task update no longer stops the note write.
+- Accessibility: list names follow their translated headings everywhere (My Day and time-tracking suggestions, review
+  candidates, Upcoming, project sections, References, Without dates), and list positions are numbered by one rule.
+- Development: `scripts/run-tests.js --cross-browser` runs the cross-browser list, `scripts/sbom.js --all` writes all
+  three SBOMs in one run, `scripts/fuzz/run.js --browser-only` runs the browser targets; the test browser export is
+  `browserType`.
 - Cluster: a circuit breaker on the nodes' calls to the control node (`TRELLIS_CLUSTER_CONTROL_BREAKER_MS`, default 5 s):
   while the control node is down a sign-in decides on the node at once instead of waiting up to three 2 s time-outs.
 - The app starts with about 60 KB less code: the Google Drive and WebDAV sync transports load on the first sync with

@@ -316,8 +316,9 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
   - in end-to-end encrypted spaces the server can't re-key: after an organisation removes someone, the space shows "re-key
     due" and the next owner or admin device to come online rotates the key. Until then, new changes are still sealed
     under the old key, which the removed person holds ([SECURITY-MODEL.md](SECURITY-MODEL.md));
-  - an invite-link member is tied to their account only when they join signed in, or when their device links the space;
-    in a cluster, only when the space and the library are on the same node;
+  - an invite-link member is tied to their account only when they join signed in, or when their device links the space
+    (web, desktop and mobile alike: when the space is joined or opened, and after a personal sync); in a cluster, only
+    when the space and the library are on the same node;
   - native shells sign in to hosted accounts with the passphrase, because a passkey can't be bound to a native scheme.
 
 ## Coming next
