@@ -17,6 +17,8 @@
    LE-05 one op message takes longer than the stale limit (4 s) to be taken: the session is not dropped meanwhile and the
          typing queued behind it reaches the other device; letters typed while the live stream reconnects are sent once it
          is back; typing held while the stream is down for longer than the stale limit arrives and nothing is lost
+   LE-06 a member's editor is off the page for a moment while the session runs and comes back with an older copy of the
+         paragraph: the session waits for the editor, takes its block back (the full text returns) and both keep typing in it
    Run: node app/test/live-edit.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -254,6 +256,25 @@ async function team(dev, roles) {
     const r3 = await converged(devs, pid, 1, 25000);
     ok(r3.text === "Hi Look: a The quick brown fox jumps slow and steady! ok", "typing held while the stream was down for 7 s arrives, and nothing is lost: " + JSON.stringify(r3.text));
     ok((await A.ev(() => TrellisLiveEdit.T.drops.stale || 0)) === stale0, "the session waited for the stream instead of being dropped as stale");
+  });
+
+  await T("LE-06", async ({ ok, dev }) => {
+    const { devs, ws, pid } = await team(dev, ["editor"]); const [A, B] = devs;
+    for (const D of devs) { await ready(D, ws); await openPage(D, ws, pid); }
+    await caret(A, pid, 1, -1); await type(A, " alpha", 50);
+    await converged(devs, pid, 1, 15000);
+    // B's editor is off the page for a moment while the session runs (drawn anew), and comes back showing an older copy of
+    // the paragraph (a synced save from before the typing): the session waits for the editor and takes its block back
+    await B.ev(pid => { const ed = document.querySelector(`#viewBody .afp-seg[data-afp-doc="${pid}"] .afe-ed`); window.__le6 = { ed, host: ed.parentNode, next: ed.nextSibling }; ed.remove(); }, pid);
+    await B.p.waitForTimeout(1300); // longer than the 1 s tick: the session finds no editor for its block
+    const shown = await B.ev(() => { const { ed, host, next } = window.__le6; const t = document.createTreeWalker(TrellisLive.blocks(ed)[1], NodeFilter.SHOW_TEXT).nextNode(); t.nodeValue = "The quick brown fox jumps"; host.insertBefore(ed, next); return TrellisLive.blocks(ed)[1].textContent; });
+    ok(shown === "The quick brown fox jumps", "B's editor is back, showing the older copy: " + JSON.stringify(shown));
+    const r = await converged(devs, pid, 1, 4000);
+    ok(r.text === "The quick brown fox jumps alpha", "the session takes its block back within seconds: " + JSON.stringify(r.text));
+    await caret(B, pid, 1, 0); await type(B, "Z ", 50);
+    const r2 = await converged(devs, pid, 1, 8000);
+    ok(r2.text === "Z The quick brown fox jumps alpha", "and both keep typing in the one session: " + JSON.stringify(r2.text));
+    ok(!(await B.ev(() => TrellisLiveEdit.T.drops.gone)), "the session was not ended when the editor was drawn anew");
   });
 
   await browser.close();

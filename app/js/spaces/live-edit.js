@@ -21,8 +21,10 @@
  *   - Two sessions for one block (someone typed from an older copy: their bases differ): every device orders the two by
  *     key; the device whose session comes second gives way: it asks for the first one's state, carries its own typing and
  *     the block's base text over with joinMerge, and continues in the first session. Nothing is silently dropped.
- *   - A session ends 6 s after its last op (or when its block leaves the screen, or past the seq-text limits); the block
- *     is then just saved normally, and a stored change held back for it is shown (EditMerge.refresh).
+ *   - A session ends 6 s after its last op (or past the seq-text limits, or when its block is replaced by another kind of
+ *     block); the block is then just saved normally, and a stored change held back for it is shown (EditMerge.refresh). When
+ *     no editor shows the record for a moment (it is drawn anew, or the member stepped away), the session waits for it and
+ *     takes its block back when it is shown again, so the block shows the session's text, not an older stored copy.
  * Where it applies: page bodies and task notes in a shared space whose live stream is up, for members with the editor
  * role (the server refuses ops from viewers and commenters), in paragraphs, headings and list items (code blocks, tables
  * and embeds keep the per-block merge). Personal workspaces never load this file. End-to-end encrypted spaces (step S8):
@@ -219,12 +221,20 @@ const TrellisLiveEdit = (() => {
       bind(S, ed, el); if (log(S, r.ops)) queue(S, r.ops); render(S, S.doc.text());
       return true;
     }
+    // no editor shows the record right now (the whole editor is being drawn anew): the session waits for it unbound, and is
+    // bound again when it is back (onChange, the 1 s tick). Dropped here, the redrawn editor showed the stored copy, which can
+    // be older than the session, and the next typing began a second session from that stale text (LE-03 under load lost
+    // another member's last words). Another kind of block where it was ends the session.
+    if (!eds.length) { if (S.el && T.byEl.get(S.el) === S) T.byEl.delete(S.el); S.el = null; S.ed = null; S.waitEd = S.waitEd || now(); return false; }
     drop(S, "gone"); return false;
   }
+  /** Sessions of this device waiting for their editor (rebind): bound again into the editors on screen. */
+  function rebindWaiting(c) { for (const S of [...T.sessions.values()]) if (!S.el && S.doc && S.waitEd && (!c || sameBlock(S, c)) && editorsOf(S).length && rebind(S)) S.waitEd = 0; }
   /** AFE change hook: an editor's content changed. */
   function onChange(st) {
     if (T.applying) return;
     const ed = st.ed; const c = ctxFor(ed); if (!c) return;
+    rebindWaiting(c); // a session whose editor was drawn anew takes its block back before this change is looked at
     for (const S of [...T.sessions.values()]) if (S.ed === ed && S.el && S.doc && !(T.composing && S.el.contains(T.composing))) reconcile(S);
     const s = W.getSelection ? W.getSelection() : null;
     const el = s && s.rangeCount ? LV.blockOf(ed, s.anchorNode) : null;
@@ -517,7 +527,12 @@ const TrellisLiveEdit = (() => {
   }, true);
   setInterval(() => {
     const t = now();
+    rebindWaiting(null);
     for (const S of [...T.sessions.values()]) {
+      // a session holding others' ops for a block this device shows but has not bound yet (its request for the session's
+      // state got no answer: a lost message) asks again, at most every ASK_MS, until it binds or ends (LE-03 under load: a
+      // device never joined a session and kept its own copy)
+      if (!S.el && !S.waitEd && S.log.length && t - S.at < IDLE_MS) tryBind(S);
       // typing the change hook did not turn into ops (the live stream was reconnecting, so the editor was not live for a
       // moment: LE-03 lost a late joiner's last letters) is taken now, before the session can end as idle; a block whose node
       // was replaced is bound again (rebind)
