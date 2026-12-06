@@ -73,7 +73,10 @@ The repository is public, so GitHub Actions now run (CI, container image, deskto
   image-neutralising rules, the account-export ZIP, CalDAV and the Markdown sanitiser. If it fails, download the
   `fuzz-failures` artifact and replay the input with the seed it names ([testing-fuzz.md](testing-fuzz.md)).
 - **Cross-browser job:** once the `cross-browser (firefox)` and `cross-browser (webkit)` jobs have passed a few runs in a row,
-  remove `continue-on-error: true` from them in `.github/workflows/ci.yml` and add them to the required checks.
+  remove `continue-on-error: true` from them in `.github/workflows/ci.yml` and add them to the required checks. Two
+  checks block that today, both failing on every run since the `sync.js` / `edgeless.js` split: EDG-S1 "B's move of shape
+  2 survives" (`edgeless-sync`, Firefox and WebKit) and A11YG-01 "lists in grouped views are named too" (`a11y-gaps`,
+  WebKit). They pass in Chromium; debugging them needs a machine with Playwright's Firefox and WebKit installed.
 - **Releases now carry SBOMs and signed build provenance:** check one with `gh attestation verify <file> --repo
   walshd1/trellis` after the first tag ([RELEASING.md](RELEASING.md)).
 - **Dependabot:** DOMPurify, hash-wasm, marked and SortableJS are pinned by version and SHA-384 in the app, and
