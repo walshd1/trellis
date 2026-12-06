@@ -205,6 +205,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- Accessibility: task lists now carry their list semantics in the markup they are drawn with (`role="list"` and its
+  name, and on each row `role="listitem"`, `aria-level`, `aria-posinset` and `aria-setsize`), instead of having them
+  patched on by a MutationObserver after every render. Screen readers get the same lists, from the first render on
+  (before, they appeared only once the accessibility helpers had loaded), and windowed rows in long lists carry them
+  before and after they load (new smoke: `app/test/list-markup.smoke.js`). New: [docs/ACCESSIBILITY-CONFORMANCE.md](docs/ACCESSIBILITY-CONFORMANCE.md), a WCAG 2.2 AA
+  self-assessment, criterion by criterion, pending a manual screen-reader pass and an outside audit.
 - The server image is hardened: `FROM scratch` with only node and its C/C++ runtime (no shell), the base pinned by digest
   (`NODE_IMAGE` build argument for mirrors), UID 1000, an `ENTRYPOINT`, a Node health check on `/ready` that counts a
   standby as healthy. Compose runs it read-only with no capabilities, `no-new-privileges`, limits and an init.

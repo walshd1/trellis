@@ -57,7 +57,7 @@
       const min = Math.min(...kids.map(el => +(el.dataset.depth || 0))); const blocks = [];
       kids.forEach(el => { if (+(el.dataset.depth || 0) <= min || !blocks.length) blocks.push([el]); else blocks[blocks.length - 1].push(el); });
       const pin = blocks.filter(b => { const t = S.tasks[b[0].dataset.id]; return t && VS(t, "pinned") && isOpen(t); }); if (!pin.length) return;
-      pin.concat(blocks.filter(b => !pin.includes(b))).flat().forEach(el => list.appendChild(el));
+      pin.concat(blocks.filter(b => !pin.includes(b))).flat().forEach(el => list.appendChild(el)); // js/core/a11y.js renumbers them (its AFTER entry runs later)
     });
   });
   /** Pin or unpin task id at the top of its list, with a toast. */

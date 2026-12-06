@@ -563,7 +563,7 @@ const PROP_TYPES = {};
     const rowOpts = t => ({ noProject: isP, extra: W.rowProps ? W.rowProps(t, R, v) : "" });
     const level = (key, list, pre, depth) => shownGroups(key, list, R, v).map(g => {
       const k = pre + g.id; const col = S.ui.expanded[k] === false;
-      const inner = depth === 0 && sub ? `<div class="afd-subgroups">${level(sub, g.items, k + "~", 1)}</div>` : `<div class="list">${nestedRowsHTML(g.items.slice().sort(cmp), rowOpts)}</div>`;
+      const inner = depth === 0 && sub ? `<div class="afd-subgroups">${level(sub, g.items, k + "~", 1)}</div>` : `${listOpen(esc(g.label))}${nestedRowsHTML(g.items.slice().sort(cmp), rowOpts)}</div>`;
       return `<div class="group ${depth ? "afd-subg" : ""}" data-afd-lgroup="${esc(g.id)}"><div class="group-h"><button class="twisty ${col ? "" : "open"}" data-act="afd-gtwist" data-v="${esc(k)}" aria-label="${esc(IT("toggleGroup", "Show or hide {name}", { name: g.label }))}">${ic("arrowr")}</button>${W.groupIcon ? W.groupIcon(g) : g.color ? `<span class="afd-gdot" style="background:${esc(safeColor(g.color))}"></span>` : ""}<span>${esc(g.label)}</span><span class="n">${g.items.length}</span></div>${col ? "" : inner}</div>`;
     }).join("");
     return `<div class="pj-list afd-glist">${level(key0, shown, "afdg-" + v.id + "-", 0) || emptyHTML("list", IT("noRowsT", "Nothing here"), IT("noRows", "No tasks to show."))}</div>`;

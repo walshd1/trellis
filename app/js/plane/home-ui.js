@@ -89,7 +89,7 @@
   };
   H.widgets = WIDGETS; // js/plane/home-analytics.js wdef
   /** A widget's task list (at most 8 rows and an "and n more" line), or its empty text. */
-  const listW = (ts, empty) => (ts.length ? `<div class="list">${ts.slice(0, 8).map(t => rowHTML(t, { details: false })).join("")}</div>${ts.length > 8 ? `<p class="muted pl-small">${esc(T("andMore", "and {count} more", { count: ts.length - 8 }))}</p>` : ""}` : `<p class="muted">${esc(empty)}</p>`);
+  const listW = (ts, empty) => (ts.length ? rowsList(0, ts.slice(0, 8), () => ({ details: false })) + `${ts.length > 8 ? `<p class="muted pl-small">${esc(T("andMore", "and {count} more", { count: ts.length - 8 }))}</p>` : ""}` : `<p class="muted">${esc(empty)}</p>`);
   BODY["plh-home"] = () => {
     const ed = ui().edit; const L0 = layout();
     return `<div class="plh-grid">${L0.filter(w => w.on || ed).map((w, i) => `<section class="card plh-w ${w.on ? "" : "off"}" data-plh-w="${esc(w.id)}"><div class="plh-wh"><b>${esc(wdef(w).title())}</b>${ed ? `<span class="hstack"><button class="icon-btn sm" data-act="plh-move" data-v="${esc(w.id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="${esc(T("moveUp", "Move up"))}">↑</button><button class="icon-btn sm" data-act="plh-move" data-v="${esc(w.id)}" data-d="1" aria-label="${esc(T("moveDown", "Move down"))}">↓</button><label class="switch sm"><input type="checkbox" data-act-change="plh-show" data-v="${esc(w.id)}" ${w.on ? "checked" : ""}><span>${esc(T("show", "Show"))}</span></label></span>` : ""}</div>${w.on ? wdef(w).html() : ""}</section>`).join("")}</div>`;

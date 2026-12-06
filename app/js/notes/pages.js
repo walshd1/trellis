@@ -352,8 +352,8 @@ const AppflowyPages = (() => {
     const tasks = ownerTasksOf(s.ok, o); let inner;
     if (!v) inner = `<p class="muted">${esc(IT("noViews", "No views yet."))}</p>`;
     else if (v.kind === "cal") inner = calHTML(tasks);
-    else if (typeof window.projectViewHTML === "function") { try { inner = window.projectViewHTML(Object.assign({}, o, { kind: s.ok }), v, tasks); } catch (e) { inner = typeof listHTML === "function" ? listHTML(tasks.filter(isOpen)) : ""; } }
-    else inner = typeof listHTML === "function" ? listHTML(tasks.filter(isOpen)) : "";
+    else if (typeof window.projectViewHTML === "function") { try { inner = window.projectViewHTML(Object.assign({}, o, { kind: s.ok }), v, tasks); } catch (e) { inner = listHTML(tasks.filter(isOpen)); } }
+    else inner = listHTML(tasks.filter(isOpen));
     return `<div class="afp-embed card" data-afp-embed="${esc(s.ok)}:${esc(o.id)}"><div class="afp-embed-h">${ic(s.ok === "project" ? "folder" : "filter")}<button type="button" class="afp-embed-name" data-act="nav" data-route="${esc(route)}" title="${esc(IT("openOwner", "Open"))}">${esc(o.name || "")}</button><span class="muted afp-small">${esc(IT("linkedView", "Linked view"))}</span><span class="sp"></span>${sel}${del}</div><div class="afp-embed-b">${inner}</div></div>`;
   }
   /** Month calendar of the tasks' due / planned dates (the "Calendar" layout of a linked view). */

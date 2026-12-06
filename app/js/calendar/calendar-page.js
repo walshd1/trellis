@@ -93,7 +93,7 @@ function calDayList(d, items) {
   const title = `${esc(calLong(d, { weekday: "long", month: "long", day: "numeric" }))}`;
   let h = `<div class="group tc-daylist"><div class="group-h">${title}<span class="n">${real.length}</span></div>`;
   if (!real.length && !ghosts.length) h += `<p class="muted pad">Nothing on this day. Type above to add a task due ${esc(fmtDate(d).toLowerCase())}.</p>`;
-  if (real.length) h += `<div class="list">${real.map(i => rowHTML(i.t, { extra: `<span>${esc(calKindLabel(i))}${i.min != null ? " " + esc(calTime(i.min)) : ""}</span>` })).join("")}</div>`;
+  if (real.length) h += `${listOpen(title)}${real.map((i, n, a) => rowHTML(i.t, { ps: n + 1, sz: a.length, extra: `<span>${esc(calKindLabel(i))}${i.min != null ? " " + esc(calTime(i.min)) : ""}</span>` })).join("")}</div>`;
   if (ghosts.length) h += `<div class="tc-ghostlist"><div class="lbl">Future repeats</div>${ghosts.map(i => calChip(i)).join("")}</div>`;
   return h + `</div>`;
 }

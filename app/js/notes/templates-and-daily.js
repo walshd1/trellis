@@ -155,11 +155,10 @@ const W11N = (() => {
     const planned = ts.filter(t => open(t) && (String(t.planned || "").slice(0, 10) === date || String(t.due || "").slice(0, 10) === date));
     return { done, planned };
   }
-  const rowOf = t => (typeof rowHTML === "function" ? rowHTML(t) : `<div class="row" data-act="open" data-id="${esc(t.id)}">${esc(t.title)}</div>`);
   /** The tasks of a day under its daily note: those done that day and those planned for it. */
   function dayTasksHTML(date) {
     const { done, planned } = dayTasks(date);
-    const part = (h, ts, empty, k) => `<div class="w11n-dt-part" data-w11n-part="${k}"><h3>${esc(h)} <span class="muted">${ts.length}</span></h3>${ts.length ? `<div class="list">${ts.map(rowOf).join("")}</div>` : `<p class="muted w11n-small">${esc(empty)}</p>`}</div>`;
+    const part = (h, ts, empty, k) => `<div class="w11n-dt-part" data-w11n-part="${k}"><h3>${esc(h)} <span class="muted">${ts.length}</span></h3>${ts.length ? rowsList(esc(h), ts) : `<p class="muted w11n-small">${esc(empty)}</p>`}</div>`;
     return `<section class="w11n-daytasks" data-w11n-day="${esc(date)}">${part(IT("planned", "Planned for this day"), planned, IT("noPlanned", "No tasks planned or due on this day."), "planned")}${part(IT("completed", "Completed this day"), done, IT("noDone", "No tasks completed on this day."), "done")}</section>`;
   }
   function dayLabel(date) { const d = dateOfYmd(date); return d ? C.formatDate(d, "dddd D MMMM YYYY", lang()) : date; }

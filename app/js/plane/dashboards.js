@@ -152,7 +152,7 @@ const PlaneDash = (() => {
       h += feed.length ? `<div class="list pld-act">${feed.map(e => `<div class="row" data-act="open" data-id="${esc(e.taskId)}" role="button" tabindex="0"><div class="row-main"><div class="row-title">${esc(e.title || "")}</div><div class="row-meta"><span>${esc(actLine(e))}</span><span>${esc(new Date(e.at).toLocaleString())}</span></div></div></div>`).join("")}</div>` : `<p class="muted">${esc(LX("ox.actEmpty", "No activity yet"))}</p>`;
     } else {
       const rows = sets[u.tab].filter(isOpenT).sort(byDefault);
-      h += rows.length ? `<div class="list">${rows.slice(0, 100).map(t => rowHTML(t)).join("")}</div>` : `<p class="muted">${esc(X("noItems", "No work items yet."))}</p>`;
+      h += rows.length ? rowsList(0, rows.slice(0, 100)) : `<p class="muted">${esc(X("noItems", "No work items yet."))}</p>`;
     }
     return h;
   }

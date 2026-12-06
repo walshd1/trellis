@@ -202,7 +202,7 @@ const W11S = (() => {
     const q = x.q; if (!String(q).trim()) return "";
     if (x.where === "zk" && window.ZK && ZK.index) { const h = window.zkResultsHTML(q, {}, { noteRow: ZK.noteRow }); return `<div class="group"><div class="group-h">${esc(IT("slipBox", "Slip box"))}</div>${h || ""}</div>`; }
     const g = notesGroupHTML(q, 50); const P = plan(q); let th = "";
-    if (P.tasks !== "none") { const ts = taskHits(q); th = `<div class="group w11s-tasks"><div class="group-h">${esc(IT("tasks", "Tasks"))}<span class="n">${ts.length}</span></div>${ts.length ? (typeof listHTML === "function" ? listHTML(ts, { showStatus: true }) : "") : `<p class="muted w11s-small">${esc(IT("noResults", "No results"))}</p>`}</div>`; }
+    if (P.tasks !== "none") { const ts = taskHits(q); th = `<div class="group w11s-tasks"><div class="group-h">${esc(IT("tasks", "Tasks"))}<span class="n">${ts.length}</span></div>${ts.length ? listHTML(ts, { showStatus: true }, esc(IT("tasks", "Tasks"))) : `<p class="muted w11s-small">${esc(IT("noResults", "No results"))}</p>`}</div>`; }
     return (g.html || (P.c ? errHTML(P.c) : "")) + th;
   }
   BODY["w11s-saved"] = m => {

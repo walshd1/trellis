@@ -376,7 +376,6 @@
   window.spvSpawnMissed = spawnMissed;
   SWEEP_HOOKS.push(spawnMissed);
 
-  const shiftTo = (s, d) => (s ? d + String(s).slice(10) : s);
   /** The next n occurrence days of repeating task t (up to two years ahead) for the Recurring view; [] without a rule or Recur. */
   function comingDates(t, n = 6) {
     const a = anchorDay(t); if (!a || typeof Recur === "undefined") return [];

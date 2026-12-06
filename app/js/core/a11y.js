@@ -3,12 +3,11 @@
  * heading, keeps Tab inside the open dialog (modal, capture sheet), gives focus back to the control that opened a dialog
  * or the task drawer when it closes, moves focus into the drawer when the keyboard opened it, makes the keyboard task row
  * (j / k) the real focus (Esc leaves the list), arrow keys between the tabs of a [role=tablist], and a polite live region
- * that announces sync status changes (A11y.announce for others), and list semantics for the task lists in #viewBody
- * (role list named after its heading, rows as listitems with aria-level for subtasks; a MutationObserver keeps them on
- * after renders and hydrated light rows). The skip link and the main landmark are
+ * that announces sync status changes (A11y.announce for others). Task lists carry their list semantics in their markup
+ * (js/core/ui-base.js listOpen / liA, js/tasks/outline.js nestedRowsHTML). The skip link and the main landmark are
  * js/tasks/sp-vikunja-extras.js's. The Lazy group "a11y" (js/core/ui-layout.js; no switch, eager: "idle"). Registers:
  * MODAL_AFTER, Pipes: modal:html, Hooks: capture:open, capture:opened, drawer:open, drawer:closed, render:end. Tests:
- * test/k-a11y.smoke.js KA11Y-05 … KA11Y-08, test/a11y-gaps.smoke.js A11YG-01. */
+ * test/k-a11y.smoke.js KA11Y-05 … KA11Y-08, test/a11y-gaps.smoke.js. */
 "use strict";
 const A11y = (function () {
   const $1 = (s, r = document) => r.querySelector(s);
@@ -127,53 +126,17 @@ const A11y = (function () {
   };
   if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
 
-  /* ---------- 6. task lists: list semantics (role list / listitem, outline depth as aria-level) ---------- */
-  const isRow = el => el.classList.contains("row") && el.hasAttribute("data-id");
-  /** The visible text of a heading without its count badge, buttons and icons, squeezed to one line ("" when none). */
-  const headText = h => { let s = ""; h.childNodes.forEach(c => { if (c.nodeType === 3) s += c.textContent; else if (c.nodeType === 1 && !c.matches(".n,button,svg,input,select,[aria-hidden=true]")) s += " " + (c.textContent || ""); }); return s.replace(/\s+/g, " ").trim(); };
-  /** A task list's accessible name: the heading of its group or section (.group-h, h2, h3), else the page's level-1 heading; "" when neither has text. */
-  function listName(l) {
-    const g = l.closest(".group, section"); const h = g && g.querySelector(":scope > .group-h, :scope > h2, :scope > h3");
-    return (h && headText(h)) || (($1("#view h1") || $1("main h1") || { textContent: "" }).textContent || "").replace(/\s+/g, " ").trim();
-  }
-  /** setAttribute only when the value differs (a render keeps most of them). */
-  const setA = (el, a, v) => { if (el.getAttribute(a) !== v) el.setAttribute(a, v); };
-  /** Give a task list (a .list whose own children include task rows, .row[data-id]) list semantics without changing its
-   * markup: role list named after its heading; each row a listitem with aria-level (outline depth + 1) and its place among
-   * its siblings at that level (aria-posinset / aria-setsize); other children with text become listitems, empty ones none.
-   * A list (or row) whose markup already has another role is left alone; a list that lost its rows loses the roles. */
-  function listify(l) {
-    const mine = l.hasAttribute("data-a11y-list");
-    if (l.hasAttribute("role") && !mine) return;
-    const kids = [...l.children]; const rows = kids.filter(isRow);
-    if (!rows.length || rows.some(r => r.hasAttribute("role") && r.getAttribute("role") !== "listitem")) { if (mine) ["role", "data-a11y-list", "aria-label"].forEach(a => l.removeAttribute(a)); return; }
-    setA(l, "role", "list"); setA(l, "data-a11y-list", "");
-    const name = listName(l); if (name) setA(l, "aria-label", name); else l.removeAttribute("aria-label");
-    const path = [], sets = [];
-    for (const k of kids) {
-      if (!isRow(k)) { if (!k.hasAttribute("role") || k.hasAttribute("data-a11y-li")) { setA(k, "role", k.textContent.trim() || k.querySelector("button,input,a,select") ? "listitem" : "none"); setA(k, "data-a11y-li", ""); } continue; }
-      const lv = Math.max(0, parseInt(k.dataset.depth, 10) || 0) + 1;
-      path.length = Math.min(path.length, lv); // a row ends the deeper levels' sibling sets
-      if (!path[lv - 1]) { path[lv - 1] = []; sets.push(path[lv - 1]); }
-      path[lv - 1].push(k);
-      setA(k, "role", "listitem"); setA(k, "aria-level", String(lv));
-    }
-    sets.forEach(s => s.forEach((r, i) => { setA(r, "aria-posinset", String(i + 1)); setA(r, "aria-setsize", String(s.length)); }));
-  }
-  /** Run listify on every task list in or around the nodes a render (or a hydrated light row) changed, at most once each
-   * (a node inside one already looked at adds nothing: its lists were found there). */
-  function listifyIn(nodes) {
-    const todo = new Set(), seen = new Set();
-    nodes.forEach(n => {
-      if (n.nodeType !== 1) return;
-      for (let a = n; a; a = a.parentElement) if (seen.has(a)) return;
-      seen.add(n);
-      const up = n.closest(".list"); if (up) todo.add(up); n.querySelectorAll(".list").forEach(l => todo.add(l));
-    });
-    todo.forEach(l => { if (l.isConnected) listify(l); });
-  }
-  const vb = document.getElementById("viewBody");
-  if (vb) { new MutationObserver(ms => listifyIn(ms.flatMap(m => [m.target, ...m.addedNodes]))).observe(vb, { childList: true, subtree: true }); listifyIn([vb]); }
   addStyle(".a11y-sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}");
+  /* ---------- 6. task lists: list semantics are in the markup; scripts that move rows between lists renumber them ---------- */
+  /** After each body render, once the start-up AFTER entries that move task rows between lists have run
+   * (js/tasks/pinned-group.js, the backlog in js/tasks/cross-tool-extras.js, pinned-first in js/tasks/row-order.js): each task list in #viewBody numbers its rows (.row[data-id]) again (aria-posinset /
+   * aria-setsize per level, from data-depth), and one left without rows stops being a list. */
+  const relist = () => document.querySelectorAll("#viewBody .list[role=list]").forEach(l => {
+    const p = [], rs = [...l.children].filter(k => k.matches(".row[data-id]"));
+    rs.forEach(k => { const d = +k.dataset.depth || 0; p.length = Math.min(p.length, d + 1); k.setAttribute("aria-posinset", (k._ls = p[d] = p[d] || []).push(k)); });
+    rs.forEach(k => k.setAttribute("aria-setsize", k._ls.length));
+    if (!rs.length) l.removeAttribute("role");
+  });
+  AFTER.push(relist); relist(); // pushed after theirs (this group loads later); relist() for the rows moved before it loaded
   return { announce, focusables, anchor, restore };
 })();

@@ -300,9 +300,9 @@ AFTER.push(m => {
   if (!rows.length) return;
   const open = !!(S.ui.blOpen || {})[pid]; const host = rows[0].closest(".pj-list, .pj-body, #viewBody") || $("#viewBody");
   const g = document.createElement("div"); g.className = "group bl-group";
-  g.innerHTML = `<div class="group-h"><button class="twisty ${open ? "open" : ""}" data-act="bl-view" aria-label="${esc(BX("blShow", "Show or hide the backlog"))}" aria-expanded="${open}">${ic("arrowr")}</button>${esc(BX("backlog", "Backlog"))}<span class="n">${rows.length}</span></div><div class="list bl-list" ${open ? "" : "hidden"}></div>`;
+  g.innerHTML = `<div class="group-h"><button class="twisty ${open ? "open" : ""}" data-act="bl-view" aria-label="${esc(BX("blShow", "Show or hide the backlog"))}" aria-expanded="${open}">${ic("arrowr")}</button>${esc(BX("backlog", "Backlog"))}<span class="n">${rows.length}</span></div>${listOpen(esc(BX("backlog", "Backlog")), "bl-list", open ? "" : " hidden")}</div>`;
   const list = g.querySelector(".bl-list"); rows.forEach(el => list.appendChild(el));
-  host.appendChild(g);
+  host.appendChild(g); // js/core/a11y.js renumbers the moved rows (its AFTER entry runs later)
 });
 
 /* ======================================================================
