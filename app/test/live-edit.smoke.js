@@ -199,9 +199,14 @@ async function team(dev, roles) {
       const SQ = TrellisSeqText, base = "The quick brown fox jumps";
       const mine = SQ.create("sb", base); mine.insertAfter(null, "Now "); mine.apply(SQ.create("sa", base).insertAfter(["0", base.length - 1], " and keeps on running"));
       const them = SQ.create("sc", "Now The quick brown fox jumps and keeps"); them.insertAfter(["0", 3], "(late) ");
-      TrellisLiveEdit.test.carryOver(mine, them, "sb"); return them.text();
+      TrellisLiveEdit.test.carryOver(mine, them, "sb"); const one = them.text();
+      // the other session holds all but the last letter of this device's run of typing: only that letter is carried
+      const m2 = SQ.create("sd", base); m2.insertAfter(["0", base.length - 1], " and keeps on running!");
+      const t2 = SQ.create("se", "The quick brown fox jumps and keeps on running"); t2.insertAfter(null, "(late) ");
+      TrellisLiveEdit.test.carryOver(m2, t2, "sd");
+      return [one, t2.text()];
     });
-    ok(carried === "Now (late) The quick brown fox jumps and keeps", "own typing the other session already holds is not carried over twice: " + JSON.stringify(carried));
+    ok(carried[0] === "Now (late) The quick brown fox jumps and keeps" && carried[1] === "(late) The quick brown fox jumps and keeps on running!", "own typing the other session already holds (all of it, or all but its end) is not carried over twice: " + JSON.stringify(carried));
     // Bob's screen holds an older copy of the paragraph (as if a save had not reached him): his session starts from other
     // text than Alice's, so the two devices hold two sessions for one block
     await B.ev(pid => { const ed = document.querySelector(`#viewBody .afp-seg[data-afp-doc="${pid}"] .afe-ed`); const t = document.createTreeWalker(TrellisLive.blocks(ed)[1], NodeFilter.SHOW_TEXT).nextNode(); t.nodeValue += " (his copy)"; }, pid);

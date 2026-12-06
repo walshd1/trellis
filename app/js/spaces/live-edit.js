@@ -351,6 +351,15 @@ const TrellisLiveEdit = (() => {
     ask(S, false);
     return false;
   }
+  /** The part [a, b) of str that the text hay does not already hold at either end: the longest start of str found in hay and
+   * the longest end of what is left found in hay are taken off (a run of typing that another copy holds all but the last
+   * letters of, or a saved copy that holds its first part). Long strings are left whole. */
+  function uncovered(str, hay) {
+    if (!str || str.length > 2000) return [0, str ? str.length : 0];
+    let a = str.length; while (a > 0 && !hay.includes(str.slice(0, a))) a--;
+    let b = a; while (b < str.length && !hay.includes(str.slice(b))) b++;
+    return [a, b];
+  }
   /**
    * The stretch of text (the block's copy, not in the session yet) that this device typed itself: {from, to} indices of text.
    * Taken only when the copy is the session's base text (its "0" characters, removed ones included) with one stretch typed
@@ -361,12 +370,12 @@ const TrellisLiveEdit = (() => {
     const none = { from: 0, to: 0 };
     let base = ""; for (const r of doc.runs()) if (r.s === SQ.BASE) base += r.t;
     const d = SQ.diff(base, text); if (d.del > 0 || !d.ins) return none;
-    // the session holds it already: a save of someone's typing that reached this device before its page opened. Looked for
-    // anywhere in the session's text, not at the base position: typing before that spot (another member's, at the start of
-    // the paragraph) moves it along, and the saved copy then passed for this device's own typing and was added a second time
-    // (LE-03: "… far away! and keeps on running f")
-    if (doc.text().includes(d.ins)) return none;
-    return { from: d.pos, to: d.pos + d.ins.length };
+    // what the session holds of it already: a save of someone's typing that reached this device before its page opened.
+    // Looked for anywhere in the session's text, not at the base position: typing before that spot (another member's, at the
+    // start of the paragraph) moves it along, and the saved copy then passed for this device's own typing and was added a
+    // second time (LE-03: "… far away! and keeps on running f")
+    const [a, b] = uncovered(d.ins, doc.text()); if (a >= b) return none; // (only the part the session lacks is its own)
+    return { from: d.pos + a, to: d.pos + b };
   }
   /** The text of session doc `mineDoc` (this device's site `site`) carried into `themDoc`, another session of the same block
    * (joinMerge ops, applied to themDoc). Only this device's typing and the block's base text are carried: the others' typing in
@@ -374,10 +383,16 @@ const TrellisLiveEdit = (() => {
   function carryOver(mineDoc, themDoc, site) {
     // characters this device typed and the block's base text: the others' typing in `mine` is carried by its authors
     const sites = []; mineDoc.runs().forEach(r => { if (!r.d) for (let k = 0; k < r.n; k++) sites.push(r.s); });
-    // a stretch of this device's typing that `them` already holds (a save of it became part of their base text) is lined up
-    // like any other text, not carried whole: carried whole it was added a second time (LE-03 under load: "Now Now (late) …")
+    // what `them` already holds of a stretch of this device's typing (a save of it became part of their base text: all of it,
+    // or all but its last letters) is lined up like any other text, not carried whole: carried whole it was added a second
+    // time (LE-03 under load: "Now Now (late) …", "… ok! and keeps on running far away")
     const txt = mineDoc.text(), theirs = themDoc.text(), held = new Uint8Array(sites.length);
-    for (let i = 0; i < sites.length;) { if (sites[i] !== site) { i++; continue; } let j = i; while (j < sites.length && sites[j] === site) j++; if (theirs.includes(txt.slice(i, j))) held.fill(1, i, j); i = j; }
+    for (let i = 0; i < sites.length;) {
+      if (sites[i] !== site) { i++; continue; }
+      let j = i; while (j < sites.length && sites[j] === site) j++;
+      const [a, b] = uncovered(txt.slice(i, j), theirs); held.fill(1, i, i + a); held.fill(1, i + b, j); // all but the middle part `them` lacks
+      i = j;
+    }
     // own: this device's typing is not in `them` (another session): never lined up letter by letter with what the others typed
     // there (round 10, FULL-PLANE bug 3), so each word arrives whole
     const res = SQ.joinMerge(themDoc, mineDoc.text(), { allow: i => sites[i] === site || sites[i] === "0", own: i => sites[i] === site && !held[i], chunk: WIRE_INSERT });
