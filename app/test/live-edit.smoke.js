@@ -13,6 +13,8 @@
          viewer's token cannot send ops
    LE-04 two sessions for one block (one member typed from an older copy of the paragraph): one device gives way, carrying
          its typing and its copy's text over; both converge with nothing dropped and keep typing in the one session
+   LE-05 one op message takes longer than the stale limit (4 s) to be taken: the session is not dropped meanwhile and the
+         typing queued behind it reaches the other device
    Run: node app/test/live-edit.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -203,6 +205,19 @@ async function team(dev, roles) {
     await settle(devs, ws);
     const bodies = await Promise.all(devs.map(D => storedBody(D, pid)));
     ok(bodies[0] === bodies[1] && bodies[0].includes(r2.text), "both stores hold it");
+  });
+
+  await T("LE-05", async ({ ok, dev }) => {
+    const { devs, ws, pid } = await team(dev, ["editor"]); const [A, B] = devs;
+    for (const D of devs) { await ready(D, ws); await openPage(D, ws, pid); }
+    // A's first op message takes 5.5 s to be taken (a slow server, a busy device): longer than the 4 s after which unsent ops
+    // count as stale. The ops A types meanwhile wait behind it and must still reach B (they were dropped with the session)
+    await A.ev(() => { const send = TrellisLive.send; let slowed = false; TrellisLive.send = function (ws, msg) { if (msg && msg.kind === "op" && !slowed) { slowed = true; return new Promise(r => setTimeout(r, 5500)).then(() => send.apply(this, arguments)); } return send.apply(this, arguments); }; });
+    await caret(A, pid, 1, -1);
+    await type(A, " slow", 50); await A.p.waitForTimeout(4500); await type(A, " and steady", 50);
+    const r = await converged(devs, pid, 1, 20000);
+    ok(r.text === "The quick brown fox jumps slow and steady", "typing queued behind a slow message reaches the other device: " + JSON.stringify(r.text));
+    ok(!(await A.ev(() => TrellisLiveEdit.T.drops.stale)), "the session was not dropped as stale while its message was still being taken");
   });
 
   await browser.close();

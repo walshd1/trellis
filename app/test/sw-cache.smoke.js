@@ -7,7 +7,8 @@
    SWC-02  no cache holds an API answer (/v1/*), only the app's static files.
    SWC-03  upgrade: a device running the pre-fix service worker (cache-first for every same-origin GET) has a poisoned
            /v1/data entry and gets stale snapshots; after the server is updated to the new build, one reload brings the
-           new worker in, the poisoned cache is gone and sync is correct again.
+           new worker in, the poisoned cache is gone and sync is correct again; an old cache written anew after the
+           cleanup (the replaced worker finishing a write) is deleted on the next page load.
    SWC-05  precache trimming (rev 3): a first visit precaches the app shell only; offline right after it the task app
            starts and works, in the browser's language (warmed at install); a lazily loaded file fetched once online is
            there offline, one never fetched is not (it was not precached).
@@ -226,6 +227,11 @@ async function main() {
       let left = await C.apiCached(); for (let i = 0; i < 50 && left.length; i++) { await C.waitForTimeout(200); left = await C.apiCached(); }
       ok(left.length === 0, "the poisoned /v1/data entry is gone: " + JSON.stringify(left));
       ok(await restSeen(), "GET /v1/data answers the server's current snapshot");
+      // a cache of the old build created anew after the cleanup (the replaced worker finishing a write) is deleted on the next page load
+      await C.evaluate(() => caches.open("trellis-2.0.0-prefix0000").then(c => c.put("/v1/data", new Response("stale"))));
+      await C.reloadApp();
+      let back = true; for (let i = 0; i < 25 && back; i++) { back = await C.evaluate(() => caches.keys().then(k => k.includes("trellis-2.0.0-prefix0000"))); if (back) await C.waitForTimeout(200); }
+      ok(!back && (await C.apiCached()).length === 0, "an old build's cache that came back after the cleanup is gone after the next page load");
       await C.reloadApp();
       ok(await C.sync() === "ok" && await C.has("REST before update") && await C.has("C1"), "C syncs correctly again and keeps its own task");
       await api("POST", "/v1/tasks", { title: "REST after update" });

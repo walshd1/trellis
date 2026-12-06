@@ -497,7 +497,7 @@ const KEEP = [CACHE, RUNTIME, FONT_CACHE];
 /** Delete this app's caches of other builds again (activate deleted them once): the worker being replaced can still finish a
     cache write it started before it was replaced (the pre-fix worker cached every GET, the snapshot /v1/data too), and that
     write creates its old cache anew after the cleanup. Nothing reads those caches; this keeps a poisoned answer from staying
-    on the device. */
+    on the device. Run 2 s after activate and on every page load. */
 async function sweepStale() { for (const k of await caches.keys()) if (!KEEP.includes(k) && k.startsWith("trellis-")) await caches.delete(k); }
 self.addEventListener("activate", e => {
   e.waitUntil((async () => {
@@ -541,6 +541,7 @@ self.addEventListener("fetch", e => {
     if (!allowed(url)) return; // the sync server's API and anything else dynamic: straight to the network, never cached
     const rel = relPath(url);
     if (req.mode === "navigate" && (rel === "" || rel === "index.html")) {
+      e.waitUntil(sweepStale().catch(() => null)); // a cache of another build that came back after activate (see sweepStale)
       e.respondWith(fromCache(BASE + "index.html").then(hit => hit || fetch(req).catch(() => fromCache(BASE + "offline.html").then(o => o || Response.error()))));
       return;
     }
