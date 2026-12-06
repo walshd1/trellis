@@ -12,7 +12,8 @@
  * Readiness. GET /ready (and `ready` in /v1/health): 200 {ready: true, role} only when this process is the primary, holds
  * DATA_DIR/_server.lock (server.js), is not fenced, and a probe write (a temporary file written, fsynced, renamed and
  * deleted in DATA_DIR) finishes within TRELLIS_SYNC_READY_TIMEOUT_MS (default 2000); else 503 {ready: false, role, reason:
- * "standby" | "lock" | "disk" | "fenced"}. One probe at a time, its answer reused for a second. No paths or secrets.
+ * "standby" | "lock" | "disk" | "fenced" | "lease" (a witness is configured and its write lease is not held)}. One probe
+ * at a time, its answer reused for a second. No paths or secrets.
  *
  * Replica API (primary; off unless TRELLIS_SYNC_REPLICA_TOKEN is set, 32+ characters): GET /v1/replica/changes?since=&
  * instance=&wait= (long poll, at most 25 s), /v1/replica/manifest (NDJSON: a header line {epoch, instance, seq}, one line
@@ -36,16 +37,29 @@
  * background jobs stop, logged and audited ha.fenced, kept in _epoch.json). Devices send the highest epoch they have seen
  * as X-Trellis-Min-Epoch; a server with a lower epoch refuses the request (409 code "stale_epoch").
  *
+ * Witness (optional; TRELLIS_SYNC_WITNESS_URL + TRELLIS_SYNC_WITNESS_TOKEN, src/witness.js). Without one, the fencing above
+ * is best effort: during a partition both servers can take writes. With one, a primary takes writes only while it holds
+ * the witness's write lease (TRELLIS_SYNC_WITNESS_LEASE_MS, default 10 s; asked for at start, renewed every third of it,
+ * counted from the request's send time for 80 % of its length so the holder stops before the witness can hand it on).
+ * Without a valid lease a primary refuses every write to a client route (a method other than GET / HEAD / OPTIONS) with
+ * 503 {code: "standby", reason: "no_lease"} (devices fail over to the other address), /ready says 503 reason "lease",
+ * and its background jobs stop (hooks.onLease(false); they start again with the lease). A witness answer "superseded"
+ * (another server was promoted since) fences it. A promotion first asks the witness for the lease with takeover: refused
+ * (409 code "lease_held", or 503 "witness_unreachable") while the old primary's lease still runs, recorded in
+ * _epoch.json as promoteRefused for the `promote` command; granted, the new epoch is the witness's (above every epoch it
+ * granted before). A graceful stop releases the lease, so a planned switch needs no wait; after a crash it lapses.
+ *
  * Promotion: promoteDir(dataDir) (the `promote` command, the admin page's button, or SIGUSR2 to a running standby) stops
  * pulling, sets epoch = max(own epoch, the followed primary's epoch) + 1 and role "primary" in _epoch.json (fsynced),
  * starts a new epoch in every delta log (as a restore does: devices take the snapshot exchange once and re-push what the
  * standby lacked), moves the standby's local admin sessions into _admin.json, and is audited ha.promote. A running standby
  * then restarts its app in place (server.js) so no cache from the standby time is used.
  *
- * API: createHa({config, logger, audit, store, clock, clientIp}) → {role(), epoch(), fenced(), gate(req, res, p, send),
+ * API: createHa({config, logger, audit, store, clock, clientIp}) → {role(), epoch(), fenced(), writable(), lease, gate(req, res, p, send),
  * readyAnswer(), readyRoute(res, send), healthFields(), replicaRoute(req, res, url, send) → handled?, wrapAudit(audit),
  * minEpoch(req), view(), promote(actor), start(hooks) → Promise, stop(), puller}; readEpochFile, writeEpochFile,
- * promoteDir(dataDir, opts), markStandby(dataDir), main(argv) (the promote command). Tests: test/n-ha*.test.js.
+ * promoteDir(dataDir, opts), markStandby(dataDir), main(argv) (the promote command). Tests: test/n-ha*.test.js
+ * (the witness: test/n-ha-witness.test.js).
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -53,10 +67,15 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { createFeed } = require("./ha-feed");
 const { safeJsonParse, safeEqual, createLimiter, overTls } = require("./security");
+const { createLeaseClient } = require("./witness");
+const { HttpError } = require("./trellis");
 
 const EPOCH_FILE = "_epoch.json", REPLICA_FILE = "_replica.json", LOCAL_ADMIN = "_admin-local.json", LOCK_FILE = "_server.lock";
 const MAX_WAIT_MS = 25000;
 const LOOPBACK = /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+|localhost)$/;
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+// the witness lease's holder id: one per process, so the app restarted in place after a promotion keeps the lease
+const PROCESS_HOLDER = crypto.randomBytes(12).toString("base64url");
 
 /** DATA_DIR/_epoch.json → {epoch (integer ≥ 0), role?, fenced?, …}; a missing or unreadable file is {epoch: 0}. */
 function readEpochFile(dataDir) {
@@ -114,11 +133,16 @@ function adoptLocalSessions(dataDir) {
   fs.rmSync(lf, { force: true });
   return n;
 }
-/** Promote the data directory to primary (see the header) → {epoch, from, logsReset, sessions}. */
-function promoteDir(dataDir, { now = new Date() } = {}) {
+/** The epoch a promotion starts from: the higher of the data directory's own and the followed primary's. */
+function promoteFrom(dataDir) {
   const e = readEpochFile(dataDir); const r = readReplicaFile(dataDir) || {};
-  const from = Math.max(e.epoch, Number.isSafeInteger(r.epoch) ? r.epoch : 0);
-  const epoch = from + 1;
+  return Math.max(e.epoch, Number.isSafeInteger(r.epoch) ? r.epoch : 0);
+}
+/** Promote the data directory to primary (see the header) → {epoch, from, logsReset, sessions}; opts.epoch: the
+ * witness's grant (used when above own + 1). */
+function promoteDir(dataDir, { now = new Date(), epoch: granted = 0 } = {}) {
+  const from = promoteFrom(dataDir);
+  const epoch = Math.max(from + 1, Number.isSafeInteger(granted) ? granted : 0); // a witness's grant can be higher
   writeEpochFile(dataDir, { epoch, role: "primary", promotedAt: now.toISOString(), fromEpoch: from });
   const logsReset = markDeltaLogs(dataDir);
   const sessions = adoptLocalSessions(dataDir);
@@ -153,6 +177,12 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   const alerts = [];
   const alert = (code, f = {}) => { alerts.unshift(Object.assign({ code, at: clock().toISOString() }, f)); alerts.length = Math.min(alerts.length, 20); };
   let auditRaw = audit;
+  // the witness's write lease (see the header): null without a witness, the pair as before. config.witnessHolder: tests
+  // running two servers in one process give each its own holder id
+  const lease = config.witnessUrl ? createLeaseClient({ url: config.witnessUrl, token: config.witnessToken, ttlMs: config.witnessLeaseMs, holder: config.witnessHolder || PROCESS_HOLDER }) : null;
+  let leaseTimer = null, expiryTimer = null, leaseOk = false, leaseWarned = 0;
+  /** Whether this server takes writes now: the primary, and (with a witness) holding a valid lease. */
+  const writable = () => role === "primary" && (!lease || lease.valid());
 
   /** Audit only on a primary or a fenced node (a standby's replicated audit log is the primary's): the log line always. */
   /** Whether audit events go into the chained log: not on a standby (its log is the primary's copy), but already once a
@@ -185,6 +215,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   async function readyAnswer() {
     if (role === "fenced") return { ready: false, role, reason: "fenced" };
     if (role !== "primary") return { ready: false, role, reason: "standby" };
+    if (lease && !lease.valid()) return { ready: false, role, reason: "lease" };
     if (!lockHeld()) return { ready: false, role, reason: "lock" };
     if (Date.now() - probeAt > 1000) { if (!probe) probe = probeWrite().then(ok => { probeOk = ok; probeAt = Date.now(); probe = null; return ok; }); await probe; }
     return probeOk ? { ready: true, role } : { ready: false, role, reason: "disk" };
@@ -192,12 +223,17 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   async function readyRoute(res, send) { const r = await readyAnswer(); return send(res, r.ready ? 200 : 503, r, Object.assign({ "Cache-Control": "no-store" }, r.ready ? {} : { "Retry-After": "5" })); }
 
   /** The fields /health and /v1/health add: role, epoch, and (async) ready. */
-  async function healthFields() { const r = await readyAnswer(); return { role, epoch: epochState.epoch, ready: r.ready }; }
+  async function healthFields() { const r = await readyAnswer(); return Object.assign({ role, epoch: epochState.epoch, ready: r.ready }, lease ? { lease: lease.valid() } : {}); }
 
   /* ---------- the gate for a standby or a fenced node ---------- */
   const OPEN = p => p === "/health" || p === "/v1/health" || p === "/ready" || p === "/admin" || p.startsWith("/admin/");
   /** Answer 503 for a request a standby or fenced node must not serve → true when it answered. */
   function gate(req, res, p, send, api) {
+    if (role === "primary" && lease && api && !OPEN(p) && !SAFE_METHODS.has(req.method) && !lease.valid()) {
+      // no write lease (cut off from the witness, or another server holds it): the code devices already fail over on
+      send(res, 503, { error: "this server has no write lease from the witness right now; use the other server", code: "standby", reason: "no_lease", epoch: epochState.epoch }, { "Retry-After": "5", "Cache-Control": "no-store" });
+      return true;
+    }
     if (role === "primary" || OPEN(p)) return false;
     if (!api && !p.startsWith("/p/")) return false; // the web app's own files
     const fenced = role === "fenced";
@@ -322,6 +358,36 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     } catch (e) { peerState.lastCheck = clock().toISOString(); peerState.error = "unreachable"; }
   }
 
+  /* ---------- the witness's write lease ---------- */
+  /** Renew the lease while held at this epoch, else ask for it; "superseded" (a newer primary) fences this server. */
+  async function leaseTick(quiet = false) {
+    if (!lease || role !== "primary") return;
+    let r = null;
+    try {
+      if (lease.epoch() === epochState.epoch) { r = await lease.renew(epochState.epoch); if (!r.granted && r.code === "not_holder") r = await lease.acquire({ minEpoch: epochState.epoch }); }
+      else r = await lease.acquire({ minEpoch: epochState.epoch });
+    } catch (e) {
+      const t = Date.now(); if (t - leaseWarned > 60000) { leaseWarned = t; log("warn", "the witness did not answer; writes stop when the lease runs out", { err: String(e && e.message).slice(0, 200), remainingMs: lease.remainingMs() }); }
+    }
+    if (r && !r.granted && role === "primary") {
+      if (r.code === "superseded") fence("witness", { peerEpoch: Number.isSafeInteger(r.epoch) ? r.epoch : undefined });
+      else { const t = Date.now(); if (t - leaseWarned > 60000) { leaseWarned = t; log("warn", "the witness gave the write lease to another server", { code: String(r.code).slice(0, 20), epoch: r.epoch }); } }
+    }
+    noteLease(quiet);
+  }
+  /** Follow the lease's state: a timer for the moment it runs out, hooks.onLease(held) on a change (not when quiet). */
+  function noteLease(quiet = false) {
+    if (!lease) return;
+    const ok = writable();
+    clearTimeout(expiryTimer); expiryTimer = null;
+    if (ok) { expiryTimer = setTimeout(() => noteLease(), lease.remainingMs() + 5); if (expiryTimer.unref) expiryTimer.unref(); }
+    if (ok === leaseOk) return;
+    leaseOk = ok;
+    if (ok) log("info", "write lease held", { epoch: epochState.epoch });
+    else if (role === "primary") { log("error", "write lease lost: writes are refused until the witness grants it again", { epoch: epochState.epoch }); alert("lease_lost"); }
+    if (!quiet && role !== "fenced") { try { if (hooks.onLease) hooks.onLease(ok); } catch (e) { /* */ } }
+  }
+
   /* ---------- promotion ---------- */
   /** Promote this node (standby or fenced) now → {epoch, …}. Calls hooks.onPromoted (server.js restarts the app): until the
    * fresh app listens, this one keeps answering as it did (standby / fenced), so no device or check takes it for the primary
@@ -330,7 +396,11 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     if (role === "primary") return { epoch: epochState.epoch, already: true };
     if (promoting) return promoting;
     let r;
-    promoting = (async () => { if (puller) { await puller.stop(); puller = null; } return promoteDir(dir, { now: clock() }); })();
+    promoting = (async () => {
+      const granted = lease ? await takeLease() : 0; // throws while the old primary's lease runs
+      if (puller) { await puller.stop(); puller = null; }
+      return promoteDir(dir, { now: clock(), epoch: granted });
+    })();
     try { r = await promoting; } catch (e) { promoting = null; throw e; }
     epochState = readEpochFile(dir); if (!hooks.onPromoted) { role = "primary"; promoting = null; }
     auditNow("ha.promote", { epoch: r.epoch, fromEpoch: r.from, logsReset: r.logsReset, actor: actor === "cli" ? "cli" : undefined });
@@ -339,9 +409,25 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     setImmediate(() => { try { if (hooks.onPromoted) hooks.onPromoted(r); else startPrimary(); } catch (e) { log("error", "after promotion", { err: String(e && e.message) }); } });
     return r;
   }
+  /** A promotion's lease: the witness's grant with takeover → the epoch; refused → recorded and thrown (409 / 503). */
+  async function takeLease() {
+    const minEpoch = promoteFrom(dir) + 1;
+    let r = null;
+    try { r = await lease.acquire({ minEpoch, takeover: true }); } catch (e) { r = { granted: false, code: "witness_unreachable" }; }
+    if (r.granted) return r.epoch;
+    const code = r.code === "witness_unreachable" ? "witness_unreachable" : "lease_held";
+    try { writeEpochFile(dir, Object.assign({}, readEpochFile(dir), { promoteRefused: { at: clock().toISOString(), code, retryAfterMs: r.retryAfterMs } })); } catch (e) { /* the answer says it */ }
+    log("error", "promotion refused by the witness", { code, epoch: r.epoch, retryAfterMs: r.retryAfterMs });
+    alert("promote_refused", { code });
+    auditNow("ha.promote", { result: "fail", reason: code });
+    throw code === "lease_held"
+      ? new HttpError(409, "the witness says the current primary still holds the write lease; stop it (or wait until its lease runs out) and try again", { code, retryAfterMs: r.retryAfterMs })
+      : new HttpError(503, "the witness could not be reached, so this server can't be promoted safely; try again", { code });
+  }
   function startPrimary() {
     // the safety-net scan walks the whole data directory: only for a standby (a cluster node without one reports every write)
     if (replicaOn && !feed) feed = createFeed(dir, { epoch: epochState.epoch, instance, max: config.replicaRing, scanMs: config.replicaToken || !config.cluster ? config.replicaScanMs : 0, logger });
+    if (lease && !leaseTimer) { leaseTimer = setInterval(() => { leaseTick().catch(() => {}); }, Math.max(200, Math.floor(lease.ttlMs / 3))); if (leaseTimer.unref) leaseTimer.unref(); }
     if (config.peer && !peerTimer) { peerTimer = setInterval(() => { checkPeer().catch(() => {}); }, config.peerCheckMs > 0 ? config.peerCheckMs : 15000); if (peerTimer.unref) peerTimer.unref(); }
   }
 
@@ -349,7 +435,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
    * hooks: {onPromoted(result), onFenced()}. */
   async function start(h = {}) {
     hooks = h || {};
-    if (role === "primary") { startPrimary(); await checkPeer(); }
+    if (role === "primary") { startPrimary(); await checkPeer(); await leaseTick(true); }
     else if (role === "standby") {
       if (!config.replicaFrom || !config.replicaToken) { alert("not_configured"); log("error", "standby without TRELLIS_SYNC_REPLICA_FROM and TRELLIS_SYNC_REPLICA_TOKEN: nothing is replicated"); return; }
       const { createPuller } = require("./replica-pull");
@@ -360,24 +446,31 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
       puller.start();
     }
   }
-  function stop() { if (puller) { puller.stop(); puller = null; } if (feed) { feed.close(); feed = null; } clearInterval(peerTimer); peerTimer = null; }
+  function stop() {
+    if (puller) { puller.stop(); puller = null; } if (feed) { feed.close(); feed = null; } clearInterval(peerTimer); peerTimer = null;
+    clearInterval(leaseTimer); leaseTimer = null; clearTimeout(expiryTimer); expiryTimer = null;
+    if (lease && lease.valid()) lease.release(epochState.epoch).catch(() => {}); // a planned stop: the standby needn't wait
+  }
   /** What the admin page and an admin's /v1/health show. */
   function view() {
     const out = { role, epoch: epochState.epoch, instance, replicaApi: replicaOn && role === "primary", promotedAt: epochState.promotedAt || null, fenced: epochState.fenced || null, alerts: alerts.slice(0, 10) };
     if (feed) out.feed = feed.stats();
     if (puller) out.replica = puller.status();
     if (config.peer) out.peer = Object.assign({}, peerState, { url: undefined, configured: true });
+    if (lease) out.lease = Object.assign({ configured: true }, lease.state());
     return out;
   }
   return {
-    role: () => role, epoch: () => epochState.epoch, fenced: () => role === "fenced", instance,
+    role: () => role, epoch: () => epochState.epoch, fenced: () => role === "fenced", writable, lease, leaseTick, instance,
     gate, readyAnswer, readyRoute, healthFields, replicaRoute, wrapAudit, minEpoch, view, promote, fence, checkPeer, start, stop,
     get puller() { return puller; }, get feed() { return feed; },
   };
 }
 
 /** The `promote` command: trellis-sync-server promote [--data DIR] → exit code. A running server on DIR is asked (SIGUSR2)
- * and watched for up to 15 s; otherwise the data directory is promoted on disk for the next start. */
+ * and watched for up to 15 s (a witness's refusal, recorded as promoteRefused, ends it with 1); otherwise the data directory
+ * is promoted on disk for the next start — with TRELLIS_SYNC_WITNESS_URL only once the witness grants the lease (taken
+ * with takeover, then released at once: the new epoch already supersedes the old primary). */
 async function main(argv, env = process.env, out = console) {
   const opt = n => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : null; };
   const dataDir = path.resolve(opt("--data") || opt("--data-dir") || env.TRELLIS_SYNC_DATA_DIR || "./data");
@@ -385,19 +478,32 @@ async function main(argv, env = process.env, out = console) {
   const before = readEpochFile(dataDir);
   if (before.role === "primary" && !before.fenced) { out.log(`${dataDir} is already the primary (epoch ${before.epoch})`); return 0; }
   const live = require("./backup").liveServer(dataDir);
+  const refusedMsg = code => code === "lease_held" ? "the witness refused: the current primary still holds the write lease; stop it (or wait until its lease runs out) and try again" : "the witness could not be reached; nothing was promoted";
   if (live) {
+    const t0 = Date.now() - 1000;
     try { process.kill(live.pid, "SIGUSR2"); } catch (e) { out.error(`could not signal the running server (process ${live.pid}): ${e.message}`); return 1; }
     for (let i = 0; i < 150; i++) {
       await new Promise(r => setTimeout(r, 100));
       const e = readEpochFile(dataDir);
       if (e.role === "primary" && !e.fenced && e.epoch > before.epoch) { out.log(`promoted: the running server (process ${live.pid}) is now the primary, epoch ${e.epoch}`); return 0; }
+      if (e.promoteRefused && Date.parse(e.promoteRefused.at) >= t0) { out.error(refusedMsg(e.promoteRefused.code)); return 1; }
     }
     out.error("the running server did not confirm the promotion in 15 s; check its log"); return 1;
   }
-  const r = promoteDir(dataDir);
+  const w = require("./config").witnessClientConfig(env);
+  let granted = 0, lease = null;
+  if (w.witnessUrl) {
+    lease = createLeaseClient({ url: w.witnessUrl, token: w.witnessToken, ttlMs: w.witnessLeaseMs, holder: crypto.randomBytes(12).toString("base64url") });
+    let g = null;
+    try { g = await lease.acquire({ minEpoch: promoteFrom(dataDir) + 1, takeover: true }); } catch (e) { g = { granted: false, code: "witness_unreachable" }; }
+    if (!g.granted) { out.error(refusedMsg(g.code === "witness_unreachable" ? g.code : "lease_held")); return 1; }
+    granted = g.epoch;
+  }
+  const r = promoteDir(dataDir, { epoch: granted });
+  if (lease) await lease.release(r.epoch).catch(() => null); // the server, once started, asks for it under its own id
   try { require("./audit-log").createAudit({ dataDir })("ha.promote", { actor: "cli", epoch: r.epoch, fromEpoch: r.from, logsReset: r.logsReset }); } catch (e) { /* the log line is enough */ }
   out.log(`promoted ${dataDir} to primary (epoch ${r.epoch}); start the server (set TRELLIS_SYNC_ROLE=primary or leave it unset) and point clients or DNS at it`);
   return 0;
 }
 
-module.exports = { createHa, readEpochFile, writeEpochFile, readReplicaFile, promoteDir, markStandby, effectiveRole, markDeltaLogs, main, EPOCH_FILE, REPLICA_FILE, LOCAL_ADMIN };
+module.exports = { createHa, readEpochFile, writeEpochFile, readReplicaFile, promoteDir, promoteFrom, markStandby, effectiveRole, markDeltaLogs, main, EPOCH_FILE, REPLICA_FILE, LOCAL_ADMIN };

@@ -23,10 +23,15 @@
  *   2 s (none configured, no leader, down) the local limiter decides, so limits stay enforced per node as before; every
  *   hit is also counted locally so that fallback starts warm. A limiter with max 0 (off) never calls the control node.
  * - control(path, body) → {status, json}: one call to the control node (the abuse controls use POST /cluster/abuse).
+ * - Circuit breaker on control(): a call that fails (unreachable, time-out, or a 5xx answer such as 503 not_leader) opens
+ *   it for TRELLIS_CLUSTER_CONTROL_BREAKER_MS (default 5000; 0 = off). While open every control() call fails at once
+ *   (code control_open), so callers take their local fallback without waiting for the 2 s time-out (a sign-in asks the
+ *   control node up to three times). After the window one call goes through as a probe (half-open; the others still fail
+ *   fast): success closes the breaker, failure opens it for another window. breaker() → {state, opens, skipped}.
  *
  * API: createPeer({config, store, mapc, logger}) → {me, on(name, fn), handle(name, body), call(node, name, body, opts),
- * locate(secret), nodeOf(ns), control(path, body, opts), limiter(name, local), warnControl(what, err)}. Tests: test/p-accounts-cluster.test.js,
- * test/o-cluster-unit.test.js.
+ * locate(secret), nodeOf(ns), control(path, body, opts), limiter(name, local), warnControl(what, err), breaker()}. Tests:
+ * test/p-accounts-cluster.test.js, test/o-cluster-unit.test.js, test/o-cluster-breaker.test.js.
  */
 const crypto = require("node:crypto");
 const net = require("./net");
@@ -38,7 +43,7 @@ const sha = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 /** An error a peer call throws when the other member can't be asked (status 503 for the client, code node_down). */
 function peerError(message) { return Object.assign(new Error(message), { status: 503, expose: true, extra: { code: "node_down" } }); }
 
-function createPeer({ config, store, mapc, logger = null }) {
+function createPeer({ config, store, mapc, logger = null, now = () => Date.now() }) {
   const C = config.cluster; const me = C.nodeId; const token = C.nodeToken;
   const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* never */ } };
   const handlers = new Map();
@@ -101,10 +106,29 @@ function createPeer({ config, store, mapc, logger = null }) {
     }
     return null;
   }
-  /** One call to the control node (TRELLIS_NODE_CONTROL_URL, with the node token) → {status, json}; throws when unreachable. */
+  // the circuit breaker on control() (see the header): closed → open (after a failure) → half-open (one probe) → closed
+  const brk = { state: "closed", until: 0, probing: false, opens: 0, skipped: 0 };
+  const breakMs = C.controlBreakerMs === undefined ? 5000 : C.controlBreakerMs;
+  /** Open the breaker for one window (a failed call or a failed probe). */
+  function tripBreaker() { if (!(breakMs > 0)) return; if (brk.state !== "open") brk.opens++; brk.state = "open"; brk.until = now() + breakMs; }
+  /**
+   * One call to the control node (TRELLIS_NODE_CONTROL_URL, with the node token) → {status, json}; throws when unreachable,
+   * and at once (code control_open) while the breaker is open or another call is its half-open probe.
+   */
   async function control(p, body, { timeoutMs = 2000 } = {}) {
     if (!C.controlUrl) throw peerError("no control node configured");
-    return net.request(C.controlUrl + p, { token, body, timeoutMs });
+    if (brk.state === "open" && now() >= brk.until) brk.state = "half-open";
+    if (brk.state === "open" || (brk.state === "half-open" && brk.probing)) {
+      brk.skipped++;
+      throw Object.assign(peerError("the control node failed recently; deciding on this node (circuit open)"), { code: "control_open" });
+    }
+    const probe = brk.state === "half-open"; if (probe) brk.probing = true;
+    try {
+      const r = await net.request(C.controlUrl + p, { token, body, timeoutMs });
+      if (r.status >= 500) tripBreaker(); else if (brk.state !== "closed") { brk.state = "closed"; log("info", "control node reachable again"); }
+      return r;
+    } catch (e) { tripBreaker(); throw e; }
+    finally { if (probe) brk.probing = false; }
   }
 
   /**
@@ -145,6 +169,8 @@ function createPeer({ config, store, mapc, logger = null }) {
 
   return {
     me, call, locate, nodeOf, control, limiter, warnControl,
+    /** The control-node breaker's state for tests and the logs: {state, opens, skipped}. */
+    breaker: () => ({ state: brk.state === "open" && now() >= brk.until ? "half-open" : brk.state, opens: brk.opens, skipped: brk.skipped }),
     /** Register the handler of POST /_cluster/peer/<name>: fn(body) → a JSON-able result (an HttpError answers its status). */
     on(name, fn) { if (!NAME_RE.test(name) || typeof fn !== "function") throw new Error("bad peer handler"); handlers.set(name, fn); },
     /** Answer a peer call (src/cluster/node.js internal API) → the handler's result; a 404 error when nobody registered it. */

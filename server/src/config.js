@@ -322,7 +322,20 @@ function haConfig(env) {
     replicaScanMs: int(env.TRELLIS_SYNC_REPLICA_SCAN_MS, 60000),
     replicaReconcileMs: int(env.TRELLIS_SYNC_REPLICA_RECONCILE_MS, 30 * 60 * 1000),
     readyTimeoutMs: int(env.TRELLIS_SYNC_READY_TIMEOUT_MS, 2000),
+    ...witnessClientConfig(env, replicaAllowHttp),
   };
+}
+/**
+ * The witness a primary / standby pair asks for the write lease (src/witness.js; docs/OPERATIONS.md "Witness"): its
+ * address, the token both servers and the witness share (32 to 512 characters), and the lease length (default 10000 ms,
+ * 1000 to 120000). No address: {witnessUrl: ""}, the pair as before (no arbiter). An address without a token is an error.
+ */
+function witnessClientConfig(env, allowHttp = bool(env.TRELLIS_SYNC_REPLICA_ALLOW_HTTP)) {
+  const witnessUrl = haUrl(env.TRELLIS_SYNC_WITNESS_URL, "TRELLIS_SYNC_WITNESS_URL", allowHttp);
+  const witnessToken = String(env.TRELLIS_SYNC_WITNESS_TOKEN || "").trim();
+  if (witnessUrl && (witnessToken.length < 32 || witnessToken.length > 512 || /\s/.test(witnessToken))) throw new Error("TRELLIS_SYNC_WITNESS_URL needs TRELLIS_SYNC_WITNESS_TOKEN: 32 to 512 characters without spaces");
+  const witnessLeaseMs = Math.min(120000, Math.max(1000, int(env.TRELLIS_SYNC_WITNESS_LEASE_MS, 10000))); // the write lease's length; renewed every third of it
+  return { witnessUrl, witnessToken: witnessUrl ? witnessToken : "", witnessLeaseMs };
 }
 
 /**
@@ -350,8 +363,9 @@ function clusterConfig(env) {
       graceMs: int(env.TRELLIS_CLUSTER_GRACE_MS, 24 * 3600 * 1000),
       allowHttp: bool(env.TRELLIS_CLUSTER_ALLOW_HTTP),
       mapPollMs: Math.max(200, int(env.TRELLIS_CLUSTER_MAP_POLL_MS, 5000)),
+      controlBreakerMs: int(env.TRELLIS_CLUSTER_CONTROL_BREAKER_MS, 5000), // after a failed control-node call, decide locally this long, then probe once (0 = off)
     },
   };
 }
 
-module.exports = { loadConfig, TOKEN_RE, clusterConfig };
+module.exports = { loadConfig, TOKEN_RE, clusterConfig, witnessClientConfig };

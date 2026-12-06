@@ -21,6 +21,14 @@ if (process.argv[2] === "promote") {
   require("./ha").main(process.argv.slice(3)).then(code => process.exit(code), e => { console.error(`trellis-sync: ${e.message}`); process.exit(1); });
   return;
 }
+// trellis-sync-server witness: the lease arbiter of a primary / standby pair (src/witness.js; package n-ha)
+if (process.argv[2] === "witness") {
+  let logger;
+  try { logger = require("./log").createLogger(process.env.TRELLIS_SYNC_LOG_LEVEL || "info", undefined, { secrets: [String(process.env.TRELLIS_SYNC_WITNESS_TOKEN || "")].filter(s => s.length >= 16) }); require("./witness").witnessConfig(process.env); }
+  catch (e) { console.error(`trellis-sync: ${e.message}`); process.exit(1); }
+  require("./witness").runWitness(process.env, logger).catch(e => { console.error(`trellis-sync: ${e && e.message}`); process.exit(1); });
+  return;
+}
 // trellis-sync-server proxy | control | cluster …: the scale-out components (src/cluster/; package o-scale)
 if (["proxy", "control", "cluster"].includes(process.argv[2])) {
   const C = require("./cluster/cli");
@@ -62,7 +70,7 @@ try { metricsCfg = METRICS.metricsConfig(); } catch (e) { console.error(`trellis
 // the configured tokens (library, replica, metrics) are masked wherever they would appear in a log line (src/log.js
 // scrub); the dev token is public. Every record carries the request id (src/obs.js); the metrics watch records for job
 // and sign-in failures
-const logSecrets = (config.allowInsecureDev ? [] : config.tokens).concat(config.replicaToken ? [config.replicaToken] : [], metricsCfg && metricsCfg.token ? [metricsCfg.token] : []);
+const logSecrets = (config.allowInsecureDev ? [] : config.tokens).concat(config.replicaToken ? [config.replicaToken] : [], config.witnessToken ? [config.witnessToken] : [], metricsCfg && metricsCfg.token ? [metricsCfg.token] : []);
 const logger = OBS.wrapLogger(createLogger(config.logLevel, undefined, { secrets: logSecrets }));
 // metrics (src/node-metrics.js; served only by the separate listener, TRELLIS_METRICS=1) and traces (off by default)
 const nm = createNodeMetrics({ config, version: VERSION });
@@ -104,9 +112,11 @@ async function boot() {
   app = createApp(config, { logger, httpObs, trustRequestId });
   const a = app;
   nm.bindApp(a, httpObs);
-  await a.ha.start({ onPromoted: () => restart("promoted"), onFenced: () => stopJobs(a) });
-  if (a.ha.role() === "primary") startJobs(a);
-  else logger.warn(a.ha.role() === "fenced" ? "this server is fenced (another server took over): it serves no clients until it is re-seeded as a standby or promoted" : "standby: serving no clients, replicating from the primary", { role: a.ha.role(), epoch: a.ha.epoch() });
+  // with a witness (src/witness.js) the jobs run only while this primary holds the write lease
+  await a.ha.start({ onPromoted: () => restart("promoted"), onFenced: () => stopJobs(a), onLease: held => { stopJobs(a); if (held && app === a && !restarting) startJobs(a); } });
+  if (a.ha.writable()) startJobs(a);
+  else if (a.ha.role() === "primary") logger.warn("no write lease from the witness yet: writes and background jobs wait for it", { epoch: a.ha.epoch() });
+  else if (a.ha.role() !== "primary") logger.warn(a.ha.role() === "fenced" ? "this server is fenced (another server took over): it serves no clients until it is re-seeded as a standby or promoted" : "standby: serving no clients, replicating from the primary", { role: a.ha.role(), epoch: a.ha.epoch() });
   await new Promise(r => a.server.listen(config.port, config.host, r));
   // DATA_DIR/_server.lock names this process while it serves, so `restore` refuses to write under a running server (src/backup.js)
   try { fs.mkdirSync(config.dataDir, { recursive: true, mode: 0o700 }); fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, port: config.port, startedAt: new Date().toISOString() }), { mode: 0o600 }); } catch (e) { logger.warn("could not write the server lock file", { err: String(e) }); }

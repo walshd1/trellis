@@ -22,6 +22,9 @@
  * hour, invite 30/100 per hour, publish 30/100 per hour, webhook 20/60 per hour, report 5/20 per hour; overrides with
  * TRELLIS_SYNC_ABUSE_LIMITS. Sign-in failures reported for an e-mail address add a growing pause (2 s doubling to 60 s)
  * after the third. Every map is bounded (at most 20000 keys per limiter, oldest dropped) and in memory.
+ * exportState() / importState(s) carry the windows, sign-in pauses, challenge counts and spent proof-of-work answers (not the bans, which have their own
+ * file) to another process: the control node snapshots them so a new control leader starts from the old counts
+ * (src/cluster/control.js; at most SNAPSHOT_KEYS keys per window, the most recently hit).
  *
  * Cluster (src/cluster/peer.js, attached with attachPeer): decide(kind, ctx) and report() ask the control node
  * (POST /cluster/abuse), whose embedded app runs these same controls with the TRELLIS_SYNC_ABUSE* settings of the control
@@ -53,12 +56,13 @@
  * {kind, action}, trellis_abuse_denied_total{reason}, trellis_abuse_bans, trellis_abuse_pow_total{result}.
  *
  * API: createAbuse({config, dataDir, clock, audit, logger}) → {enabled, check, decide (async), attachPeer(peer), report,
+ * exportState(), importState(state),
  * respond, challenge(kind, ip),
  * verifyPow(kind, ip, solution), ban(key, minutes, reason, by), unban(key), bans(), banned(key), stats(), emailVerdict(email),
  * subnetKey(ip), KINDS}; plus refusal(v) / refusalError(v) (the standard 401 / 403 / 429 answer of a verdict), wireCtx(ctx)
  * (the capped ctx sent to the control node) and the pure helpers subnetKey, expandIPv6, createSlidingWindow, solvePow (tests),
  * BUILTIN_DISPOSABLE.
- * Tests: server/test/p-abuse.test.js, p-abuse-pow.test.js.
+ * Tests: server/test/p-abuse.test.js, p-abuse-pow.test.js, o-cluster-breaker.test.js (state carried to a new control leader).
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -77,6 +81,7 @@ const EMAIL_KINDS = new Set(["signup", "invite"]);
 const BAN_FILE = "_abuse-bans.json", KEY_FILE = "_abuse.key";
 const MAX_BANS = 10000, MAX_KEYS = 20000, POW_TTL = 5 * MIN, POW_MAX_SPENT = 50000, DISPOSABLE_MAX_LINES = 200000;
 const STRIKES = 20, FAIL_STRIKES = 30, ABUSE_STRIKES = 4;
+const SNAPSHOT_KEYS = 5000;
 const REASONS = ["banned", "rate_ip", "rate_net", "rate_subject", "email_invalid", "email_domain_denied", "email_domain_not_allowed", "disposable_email", "pow_required", "pow_invalid", "backoff"];
 const BAN_KEY_RE = /^(ip|net|email|domain|ns):[\x21-\x7e]{1,254}$/;
 /** A small built-in list of disposable e-mail domains (operators add theirs with TRELLIS_SYNC_ABUSE_DISPOSABLE_FILE). */
@@ -138,6 +143,22 @@ function createSlidingWindow(max, windowMs, now, maxKeys = MAX_KEYS) {
     retryAfterMs(key) { const a = m.get(key); if (!a) return 0; const t = now(); prune(a, t); return a.length < max ? 0 : Math.max(1, windowMs - (t - a[a.length - max])); },
     reset(key) { m.delete(key); },
     get size() { return m.size; },
+    /** The live entries for a snapshot: [[key, [times…]]], expired hits dropped, at most limit keys (the most recently hit). */
+    dump(limit = maxKeys) {
+      const t = now(); const out = [];
+      for (const [k, a] of m) { prune(a, t); if (a.length) out.push([k, a.slice()]); }
+      return out.length > limit ? out.slice(out.length - limit) : out;
+    },
+    /** Replace the entries with a snapshot's (dump()); malformed or expired entries are skipped. */
+    load(entries) {
+      m.clear(); const t = now();
+      for (const e of Array.isArray(entries) ? entries : []) {
+        if (!Array.isArray(e) || typeof e[0] !== "string" || e[0].length > 300 || !Array.isArray(e[1])) continue;
+        const a = e[1].filter(x => Number.isFinite(x) && t - x < windowMs && x <= t + 60000).slice(-(max + 1));
+        if (a.length) m.set(e[0], a);
+        if (m.size >= maxKeys) break;
+      }
+    },
   };
 }
 
@@ -432,10 +453,31 @@ function createAbuse({ config, dataDir, clock = () => new Date(), audit = () => 
     pruneBans();
     return { enabled, checks: Object.assign({}, counters.checks), denied: Object.assign({}, counters.denied), pow: Object.assign({}, counters.pow), bans: bans.size, bansTotal: counters.bansTotal, fallbacks: counters.fallbacks, powMode: config.abusePow || "off", disposableDomains: disposable.size };
   }
+  /* ---- state for a control-leader change (see the header) ---- */
+  const windowsOf = () => { const o = { strikes, fails, abuses, issued, powPerIp }; for (const k of KINDS) for (const w of ["ip", "net", "subj"]) if (win[k][w]) o[k + "." + w] = win[k][w]; return o; };
+  /** The counts a new control leader needs, bounded (see the header); JSON-able. */
+  function exportState() {
+    const t = now(); const windows = {};
+    for (const [name, w] of Object.entries(windowsOf())) windows[name] = w.dump(SNAPSHOT_KEYS);
+    const pauses = [...signinFails].filter(([, f]) => t - f.last < HOUR).slice(-SNAPSHOT_KEYS);
+    const spentLive = [...spent].filter(([, e]) => e > t).slice(-POW_MAX_SPENT);
+    return { v: 1, windows, pauses, spent: spentLive };
+  }
+  /** Take a snapshot from exportState() (another process's), replacing this one's windows, pauses and spent answers. */
+  function importState(st) {
+    if (!st || st.v !== 1 || typeof st.windows !== "object" || !st.windows) return false;
+    const t = now();
+    for (const [name, w] of Object.entries(windowsOf())) w.load(st.windows[name]);
+    signinFails.clear();
+    for (const e of Array.isArray(st.pauses) ? st.pauses.slice(-MAX_KEYS) : []) if (Array.isArray(e) && typeof e[0] === "string" && e[0].length <= 254 && e[1] && Number.isSafeInteger(e[1].n) && Number.isFinite(e[1].last)) signinFails.set(e[0], { n: e[1].n, last: e[1].last });
+    spent.clear();
+    for (const e of Array.isArray(st.spent) ? st.spent.slice(-POW_MAX_SPENT) : []) if (Array.isArray(e) && typeof e[0] === "string" && e[0].length <= 100 && Number.isFinite(e[1]) && e[1] > t) spent.set(e[0], e[1]);
+    return true;
+  }
   /** Every live ban, soonest expiry first. */
   function listBans() { pruneBans(); return [...bans].map(([k, b]) => ({ key: k, kind: k.split(":")[0], until: new Date(b.until).toISOString(), at: new Date(b.at).toISOString(), reason: b.reason, by: b.by })).sort((a, b) => a.until.localeCompare(b.until)); }
 
-  return { enabled, check, decide, attachPeer: p => { peer = p || null; }, report, respond, challenge, verifyPow, ban, unban, bans: listBans, banned: k => !!banned(k), stats, emailVerdict, subnetKey, flush: saveNow, KINDS, REASONS };
+  return { enabled, check, decide, attachPeer: p => { peer = p || null; }, report, exportState, importState, respond, challenge, verifyPow, ban, unban, bans: listBans, banned: k => !!banned(k), stats, emailVerdict, subnetKey, flush: saveNow, KINDS, REASONS };
 }
 
 module.exports = { createAbuse, refusal, refusalError, wireCtx, subnetKey, expandIPv6, createSlidingWindow, parseEmail, solvePow, zeroBits, BUILTIN_DISPOSABLE, KINDS, REASONS, DEFAULT_LIMITS };

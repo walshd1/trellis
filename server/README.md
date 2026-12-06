@@ -147,6 +147,12 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_PRIMARY_URL` | (none) | On a standby: the public URL of the primary, named in its `503 standby` answers so clients and operators know where to go. |
 | `TRELLIS_SYNC_PEER` | (none) | The other server of the pair. A primary checks it at start and every `TRELLIS_SYNC_PEER_CHECK_MS`; when the peer is a primary with a higher epoch, this one fences itself (`503 fenced`). |
 | `TRELLIS_SYNC_PEER_CHECK_MS` | 15000 | How often a primary asks its peer's `/v1/health`. |
+| `TRELLIS_SYNC_WITNESS_URL` | (none: no arbiter) | The witness (`trellis-sync-server witness`) that grants the pair's write lease; set on both servers. A primary then takes writes only while it holds the lease (else `503 standby`, reason `no_lease`) and a promotion needs the witness's grant ([Witness](../docs/OPERATIONS.md#witness-write-lease)). Unset: the pair as before, without an arbiter. |
+| `TRELLIS_SYNC_WITNESS_TOKEN` | (none) | The secret the two servers and the witness share, 32 to 512 characters; required with `TRELLIS_SYNC_WITNESS_URL` and by `trellis-sync-server witness`. |
+| `TRELLIS_SYNC_WITNESS_LEASE_MS` | 10000 | The write lease's length (1000 to 120000); renewed every third of it, and counted by the holder for 80 % of it from the request's send time. |
+| `TRELLIS_WITNESS_PORT` | 8789 | `trellis-sync-server witness`: its port. |
+| `TRELLIS_WITNESS_HOST` | `0.0.0.0` | `trellis-sync-server witness`: its listen address. |
+| `TRELLIS_WITNESS_DATA_DIR` | `./witness-data` | `trellis-sync-server witness`: the folder of its lease state (`witness.json`: epoch and holder). |
 | `TRELLIS_SYNC_REPLICA_RING` | 10000 | Changes the primary keeps in memory for standbys; a standby further behind does a full resync. |
 | `TRELLIS_NODE_ID` | (none: not in a cluster) | Runs this server as a node of a cluster (docs/OPERATIONS.md "Cluster"): its id in the node map (a-z, 0-9, -). Needs `TRELLIS_PROXY_NODE_TOKEN`. |
 | `TRELLIS_NODE_CONTROL_URL` | (none) | A node's control node address (map changes, placements, the move protocol's map checks). |
@@ -154,6 +160,7 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_CLUSTER_PAUSE_MS` | 5000 | A move's write pause on the source: a request waits at most this long, then gets 503 + Retry-After: 1. |
 | `TRELLIS_CLUSTER_GRACE_MS` | 86400000 | How long a node keeps the read-only old copy of a library that moved away before deleting it. |
 | `TRELLIS_CLUSTER_MAP_POLL_MS` | 5000 | A node's retry delay for the control node's map long poll. |
+| `TRELLIS_CLUSTER_CONTROL_BREAKER_MS` | 5000 | After a failed control-node call (shared limits, abuse checks), a node decides locally this long without asking, then lets one call through as a probe (`0` = no circuit breaker). |
 | `TRELLIS_CLUSTER_ALLOW_HTTP` | off | `1` accepts the node token over plain http from any address (default: TLS, or a loopback / private address). |
 | `TRELLIS_CLUSTER_CA_FILE` | (none) | PEM with the CA of https node, proxy and control addresses inside the cluster. |
 | `TRELLIS_CLUSTER_CONTROL_URL` | `http://127.0.0.1:8788` | The control node the `trellis-sync-server cluster …` commands talk to. |
@@ -188,6 +195,7 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_CONTROL_COPY_TIMEOUT_MS` | 3600000 | How long a move's first copy may take before the move is aborted. |
 | `TRELLIS_CONTROL_REBALANCE_MIN_MS` | 60000 | At most one `cluster rebalance` per this period. |
 | `TRELLIS_CONTROL_HEALTH_MS` | 2000 | How often the control node checks the nodes' /ready. |
+| `TRELLIS_CONTROL_LIMITS_SNAPSHOT_MS` | 5000 | How often the control leader writes the shared limit counts and abuse windows to `_shared-limits.json`, so a new leader starts from them (`0` = never). |
 | `TRELLIS_K8S_API` / `TRELLIS_K8S_TOKEN_FILE` / `TRELLIS_K8S_CA_FILE` / `TRELLIS_K8S_NAMESPACE_FILE` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
 | `KUBERNETES_SERVICE_HOST` / `KUBERNETES_SERVICE_PORT` | set by Kubernetes | The in-cluster API address the Lease lock uses. |
 | `HOSTNAME` | set by the system | The default control replica id. |
@@ -1259,7 +1267,7 @@ A second server can follow the first as a warm standby and take over when it fai
 [docs/OPERATIONS.md](../docs/OPERATIONS.md#high-availability-warm-standby).
 
 - **Readiness:** `GET /ready` answers `200 {"ready": true, "role": "primary"}` only on the primary that holds `_server.lock` and can write a
-  probe file; otherwise `503 {"ready": false, "role", "reason": "standby" | "lock" | "disk" | "fenced"}`. `/v1/health` adds `role`,
+  probe file; otherwise `503 {"ready": false, "role", "reason": "standby" | "lock" | "disk" | "fenced" | "lease"}`. `/v1/health` adds `role`,
   `epoch` and `ready`; with the replica token or an administrator's full session it adds `ha` (the replication position and
   lag on a standby). `/health` stays the liveness check.
 - **Replication (pull):** with `TRELLIS_SYNC_REPLICA_TOKEN` set the primary serves `GET /v1/replica/changes?since=&instance=`
@@ -1275,7 +1283,8 @@ A second server can follow the first as a warm standby and take over when it fai
   epoch in `DATA_DIR/_epoch.json`; a running standby becomes the primary in place. Audited `ha.promote`.
 - **Fencing:** every answer carries `X-Trellis-Epoch`; a standby refuses a primary with a lower epoch; a primary with
   `TRELLIS_SYNC_PEER` fences itself when the peer is a primary with a higher epoch; a device sending `X-Trellis-Min-Epoch`
-  above the server's epoch gets `409 stale_epoch`. Best effort, without an arbiter: see the split-brain notes in OPERATIONS.
+  above the server's epoch gets `409 stale_epoch`. Best effort, without an arbiter: see the split-brain notes in OPERATIONS;
+  with a witness (`TRELLIS_SYNC_WITNESS_URL`) only the holder of its write lease takes writes.
 
 ## Backup and restore
 
