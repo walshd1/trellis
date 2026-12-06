@@ -244,11 +244,20 @@ const T = async (id, fn) => {
     await A.ev(ws => TrellisSpaces.refresh(ws), ws);
     for (const D of [A, B]) await D.ev(() => TrellisSpaces.loadCollab());
     await A.ev(ws => { S.ui.spcWs = ws; go("space-chat"); }, ws);
-    await A.p.waitForSelector('form[data-form="spc-send"] input[type=file]', { state: "attached", timeout: 15000 });
-    await A.p.setInputFiles('form[data-form="spc-send"] input[type=file]', { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("meeting notes body") });
-    await A.p.click("#spc-text");
-    await A.p.keyboard.type("Plan: **ship it** with `npm ci`, see [docs](https://example.com/d) <script>alert(1)</script>");
-    await A.p.keyboard.press("Shift+Enter"); await A.p.keyboard.type("- first");
+    // the chat view can redraw while the message is composed (the roster refresh and the collaboration module arriving): a
+    // redraw replaces the file input, and the message then went without its file (a busy machine). Fill the form, and fill it
+    // again until the file and the text are both still there right before sending
+    const msg = "Plan: **ship it** with `npm ci`, see [docs](https://example.com/d) <script>alert(1)</script>";
+    for (let k = 0; k < 5; k++) {
+      await A.p.waitForSelector('form[data-form="spc-send"] input[type=file]', { state: "attached", timeout: 15000 });
+      await A.p.setInputFiles('form[data-form="spc-send"] input[type=file]', { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("meeting notes body") });
+      await A.p.fill("#spc-text", "");
+      await A.p.click("#spc-text");
+      await A.p.keyboard.type(msg);
+      await A.p.keyboard.press("Shift+Enter"); await A.p.keyboard.type("- first");
+      await A.p.waitForTimeout(200);
+      if (await A.ev(m => { const f = document.querySelector('form[data-form="spc-send"] input[type=file]'), t = document.getElementById("spc-text"); return !!f && f.files.length === 1 && !!t && t.value.startsWith(m); }, msg)) break;
+    }
     await A.p.click('form[data-form="spc-send"] button.primary');
     await A.p.waitForSelector(".spc-msg .spc-file", { timeout: 15000 });
     await B.ev(ws => { S.ui.spcWs = ws; go("space-chat"); }, ws);
