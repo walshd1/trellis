@@ -137,7 +137,10 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   let role = effectiveRole(dir, config.role);
   let epochState = readEpochFile(dir);
   const instance = crypto.randomBytes(12).toString("base64url");
-  const replicaOn = !!config.replicaToken;
+  // the replica API: on with a replica token (a standby), and on a node in a cluster (package o-scale), where the node token
+  // reads one namespace at a time for a move (src/cluster/move-pull.js)
+  const nodeToken = config.cluster ? config.cluster.nodeToken : "";
+  const replicaOn = !!config.replicaToken || !!nodeToken;
   let feed = null;
   const fails = createLimiter(15 * 60 * 1000, 10);
   const replicaRate = createLimiter(60000, 20000);
@@ -212,8 +215,9 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   }
 
   /* ---------- the replica API (primary) ---------- */
-  function replicaTransportOk(req) {
+  function replicaTransportOk(req, scoped = false) {
     if (config.replicaAllowHttp || overTls(req, config)) return true;
+    if (scoped && require("./cluster/net").plainHttpOk(req, config)) return true; // the node token: a private address too
     return LOOPBACK.test(String(clientIp(req) || "").replace(/^\[|\]$/g, ""));
   }
   /** /v1/replica/* → true when answered. */
@@ -225,9 +229,13 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     if (!replicaOn) { send(res, 404, { error: "not found" }); return true; }
     if (fails.over(ip)) { send(res, 429, { error: "too many failed replica sign-ins; try again later" }, Object.assign({ "Retry-After": String(Math.ceil(fails.retryAfterMs(ip) / 1000) || 60) }, hdr)); return true; }
     if (replicaRate.exceeded(ip)) { send(res, 429, { error: "too many replica requests" }, Object.assign({ "Retry-After": "60" }, hdr)); return true; }
-    if (!replicaTransportOk(req)) { send(res, 403, { error: "replication needs https (or a loopback address, or TRELLIS_SYNC_REPLICA_ALLOW_HTTP=1 on a trusted network)", code: "https_required" }, hdr); return true; }
     const m = /^Bearer\s+(\S{32,512})\s*$/.exec(req.headers.authorization || "");
-    if (!m || !safeEqual(m[1], config.replicaToken)) {
+    // the node token reads exactly one namespace (?ns=<64 hex>): its manifest, its changes and its files, nothing else
+    const scoped = !!m && !!nodeToken && safeEqual(m[1], nodeToken);
+    const scopeNs = scoped ? String(url.searchParams.get("ns") || "") : null;
+    if (scoped && !/^[a-f0-9]{64}$/.test(scopeNs)) { send(res, 400, { error: "the node token reads one namespace: send ns", code: "bad_ns" }, hdr); return true; }
+    if (!replicaTransportOk(req, scoped)) { send(res, 403, { error: "replication needs https (or a loopback address, or TRELLIS_SYNC_REPLICA_ALLOW_HTTP=1 on a trusted network)", code: "https_required" }, hdr); return true; }
+    if (!scoped && (!m || !config.replicaToken || !safeEqual(m[1], config.replicaToken))) {
       fails.hit(ip);
       auditNow("replica.fail", { result: "fail", reason: m ? "token" : "missing" });
       send(res, 401, { error: "missing or invalid replica token" }, Object.assign({ "WWW-Authenticate": 'Bearer realm="trellis-replica"' }, hdr)); return true;
@@ -240,15 +248,18 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     const q = url.searchParams;
     const sub = p.slice("/v1/replica/".length);
     if (sub === "status") { send(res, 200, Object.assign({ role, primary: true }, feed.stats()), hdr); return true; }
+    if (scopeNs && sub !== "changes" && sub !== "manifest" && sub !== "file") { send(res, 404, { error: "not found" }, hdr); return true; }
     if (sub === "changes") {
       const since = Number(q.get("since")); const inst = String(q.get("instance") || "");
       const wait = Math.min(MAX_WAIT_MS, Math.max(0, Number(q.get("wait")) * 1000 || 0));
-      let out = feed.since(since, inst);
-      if (!out.resync && !out.changes.length && wait > 0) {
+      const scope = o => { if (scopeNs && o.changes) o.changes = o.changes.filter(c => c.path.startsWith(scopeNs + "/")); return o; }; // seq: the last entry looked at, kept or not
+      const fd = feed; // stop() (draining) closes the feed and clears it; a long poll in progress answers from this one
+      let out = scope(fd.since(since, inst));
+      if (!out.resync && !out.changes.length && wait > 0 && out.seq === since) {
         let closed = false; req.on("close", () => { closed = true; });
-        await feed.wait(since, wait);
+        await fd.wait(since, wait);
         if (closed) { res.destroy(); return true; }
-        out = feed.since(since, inst);
+        out = scope(fd.since(since, inst));
       }
       if (role !== "primary") { send(res, 503, { error: "this server is fenced", code: "fenced", epoch: epochState.epoch }, hdr); return true; }
       send(res, 200, out, hdr); return true;
@@ -257,7 +268,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
       res.writeHead(200, Object.assign({ "Content-Type": "application/x-ndjson; charset=utf-8" }, hdr));
       res.write(JSON.stringify({ epoch: epochState.epoch, instance, seq: feed.seq() }) + "\n");
       let count = 0;
-      for await (const f of feed.manifest()) {
+      for await (const f of feed.manifest(scopeNs || "")) {
         if (res.destroyed) return true;
         count++;
         if (!res.write(JSON.stringify(f) + "\n")) await new Promise(r => { res.once("drain", r); res.once("close", r); });
@@ -268,7 +279,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     if (sub === "file") {
       const HAF = require("./ha-feed");
       const rel = q.get("path");
-      const abs = HAF.safeRel(rel) ? HAF.resolveInside(dir, rel) : null;
+      const abs = HAF.safeRel(rel) && (!scopeNs || String(rel).startsWith(scopeNs + "/")) ? HAF.resolveInside(dir, rel) : null;
       if (!abs) { send(res, 400, { error: "invalid path", code: "bad_path" }, hdr); return true; }
       let fh;
       try { fh = await fsp.open(abs, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); }
@@ -329,7 +340,8 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     return r;
   }
   function startPrimary() {
-    if (replicaOn && !feed) feed = createFeed(dir, { epoch: epochState.epoch, instance, max: config.replicaRing, scanMs: config.replicaScanMs, logger });
+    // the safety-net scan walks the whole data directory: only for a standby (a cluster node without one reports every write)
+    if (replicaOn && !feed) feed = createFeed(dir, { epoch: epochState.epoch, instance, max: config.replicaRing, scanMs: config.replicaToken || !config.cluster ? config.replicaScanMs : 0, logger });
     if (config.peer && !peerTimer) { peerTimer = setInterval(() => { checkPeer().catch(() => {}); }, config.peerCheckMs > 0 ? config.peerCheckMs : 15000); if (peerTimer.unref) peerTimer.unref(); }
   }
 

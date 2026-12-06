@@ -174,25 +174,95 @@ const TrellisDocModel = (() => {
     // first one after i until i passes it. Without this every unclosed "<b>" or "<!--" scanned to the end (fuzzing: quadratic).
     const after = {};
     const ahead = (key, re) => { const a = after[key]; if (a !== undefined && (a < 0 || a >= i)) return a >= 0; re.lastIndex = i; const r = re.exec(s); after[key] = r ? r.index : -1; return !!r; };
+    // The index of the first match of re at or after from (-1: none), remembered the same way (from only grows per key).
+    const at = {};
+    const nextAt = (key, re, from) => { const a = at[key]; if (a !== undefined && (a < 0 || a >= from)) return a; re.lastIndex = from; const r = re.exec(s); return (at[key] = r ? r.index : -1); };
+    // [text](url): the text ends at the first "]" that is followed by a working "(url)"; every "]" before it must close a
+    // "[...]" inside the text. Scanning that from each "[" was quadratic on runs of "[" (fuzzing), so the brackets are indexed
+    // once and the outcome from each "]" is remembered. Same result as the single pattern this replaced.
+    let LK = null;
+    const linkTables = () => {
+      // last*[p]: the last unescaped "[", unescaped "]" and escaped "]" before p; next*[p]: the first unescaped "]" / newline at or after p
+      const n = s.length, lastOpen = new Int32Array(n + 1), lastClose = new Int32Array(n + 1), lastEscClose = new Int32Array(n + 1), nextClose = new Int32Array(n + 2), nextNL = new Int32Array(n + 2), close = new Uint8Array(n);
+      let bs = 0, lo = -1, lc = -1, lec = -1;
+      for (let p = 0; p < n; p++) {
+        lastOpen[p] = lo; lastClose[p] = lc; lastEscClose[p] = lec;
+        const ch = s[p], esc = bs % 2 === 1;
+        if (ch === "\\") { bs++; continue; }
+        bs = 0;
+        if (ch === "[" && !esc) lo = p; else if (ch === "]") { if (esc) lec = p; else { lc = p; close[p] = 1; } }
+      }
+      lastOpen[n] = lo; lastClose[n] = lc; lastEscClose[n] = lec;
+      nextClose[n] = nextClose[n + 1] = n; nextNL[n] = nextNL[n + 1] = n;
+      for (let p = n - 1; p >= 0; p--) { nextClose[p] = close[p] ? p : nextClose[p + 1]; nextNL[p] = s[p] === "\n" ? p : nextNL[p + 1]; }
+      return { n, lastOpen, lastClose, lastEscClose, nextClose, nextNL, tail: new Map(), from: new Map() };
+    };
+    const TAIL = /\]\((?:\s*(?=[<>(]|[^\s()<>]))?<?((?:[^\s()<>]|\([^\s()<>]{0,256}\)){0,2048})>?(?:\s+(?:"([^"]*)"\s*)?)?\)/y;
+    const tailAt = E => { if (s[E + 1] !== "(") return null; if (LK.tail.has(E)) return LK.tail.get(E); TAIL.lastIndex = E; const r = TAIL.exec(s); LK.tail.set(E, r); return r; };
+    /** From a "]" at E reached inside link text: the "]" that ends the text and its "(url)" match, or null. */
+    const linkFrom = E => {
+      const seen = []; let r = null;
+      for (;;) {
+        if (LK.from.has(E)) { r = LK.from.get(E); break; }
+        seen.push(E);
+        const t = tailAt(E); if (t) { r = { E, t }; break; }
+        const L = LK.lastOpen[E]; // this "]" closes a "[...]": its "[" comes after the previous "]", with no "\]" between
+        if (!(L > LK.lastClose[E] && LK.lastEscClose[E] < L)) break;
+        const nx = LK.nextClose[E + 1];
+        if (nx >= LK.n || LK.nextNL[E + 1] < nx) break;
+        E = nx;
+      }
+      for (const p of seen) LK.from.set(p, r);
+      return r;
+    };
+    /** The link that starts with the "[" at i: [whole length, text, url, title] like the old pattern's match, or null. */
+    const linkAt = i => {
+      if (!LK) LK = linkTables();
+      const E = LK.nextClose[i + 1];
+      if (E >= LK.n || LK.nextNL[i + 1] < E) return null;
+      let r = tailAt(E) ? { E, t: tailAt(E) } : null;
+      if (!r) {
+        const L = LK.lastOpen[E];
+        if (!(L > i && LK.lastEscClose[E] < L)) return null;
+        const nx = LK.nextClose[E + 1];
+        if (nx >= LK.n || LK.nextNL[E + 1] < nx) return null;
+        r = linkFrom(nx);
+      }
+      return r && [s.slice(i, r.E + r.t[0].length), s.slice(i + 1, r.E), r.t[1], r.t[2]];
+    };
+    const IMG = /\]\(\s*<?([^\s)>]{1,2048})>?(?:\s+"[^"]*")?\s*\)/y, imgs = new Map();
     while (i < s.length) {
       const c = s[i], rest = s.slice(i);
       let m;
       if (c === "\\" && i + 1 < s.length && PUNCT.includes(s[i + 1])) { buf += s[i + 1]; i += 2; continue; }
-      if (c === "`" && (m = /^(`+)([\s\S]*?[^`])\1(?!`)/.exec(rest))) { flush(); out.push(Object.assign({}, f, { text: m[2].replace(/^ (.*) $/, "$1"), code: true })); i += m[0].length; continue; }
+      if (c === "`") { // a run opens a span only with a closing run of the same length (CommonMark); else it stays text
+        if ((m = /^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/.exec(rest))) { flush(); out.push(Object.assign({}, f, { text: m[2].replace(/^ (.*) $/, "$1"), code: true })); i += m[0].length; continue; }
+        m = /^`+/.exec(rest)[0]; buf += m; i += m.length; continue;
+      }
       if (c === "$" && !f.code && s[i + 1] !== "$" && !isWord(s[i - 1]) && s[i - 1] !== "\\" && (m = /^\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/.exec(rest))) { flush(); out.push(Object.assign({}, f, { text: m[1], math: true })); i += m[0].length; continue; }
       if ((c === "*" || c === "_") && s[i + 1] === c && (m = (c === "*" ? /^\*\*(?!\s)([\s\S]+?)(?<!\s)\*\*/ : /^__(?!\s)([\s\S]+?)(?<!\s)__(?![\p{L}\p{N}_])/u).exec(rest)) && (c === "*" || !isWord(s[i - 1]))) { add(m[1], { b: true }); i += m[0].length; continue; }
       if (c === "~" && s[i + 1] === "~" && (m = /^~~(?!\s)([\s\S]+?)(?<!\s)~~/.exec(rest))) { add(m[1], { s: true }); i += m[0].length; continue; }
       if (c === "=" && s[i + 1] === "=" && (m = /^==(?!\s)([^=\n][\s\S]*?)(?<!\s)==/.exec(rest))) { add(m[1], { mark: true }); i += m[0].length; continue; }
       if ((c === "*" || c === "_") && (m = (c === "*" ? /^\*(?![\s*])([\s\S]*?[^\s*])\*(?!\*)/ : /^_(?![\s_])([\s\S]*?[^\s_])_(?![\p{L}\p{N}_])/u).exec(rest)) && (c === "*" || !isWord(s[i - 1]))) { add(m[1], { i: true }); i += m[0].length; continue; }
-      if (c === "!" && s[i + 1] === "[" && (m = /^!\[([^\]\n]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/.exec(rest))) { flush(); out.push({ img: m[2], alt: m[1].split("|")[0] }); i += m[0].length; continue; }
+      if (c === "!" && s[i + 1] === "[") { // ![alt](url "title"): the alt text runs to the first "]" or line end
+        const p = nextAt("]nl", /[\]\n]/g, i + 2);
+        if (p >= 0 && s[p] === "]" && s[p + 1] === "(") {
+          // the address runs to the next space, ")" or ">": skip the pattern when that is past its 2048-character cap
+          const e = nextAt("imgEnd", /[\s)>]/g, p + 2);
+          if (!imgs.has(p)) { IMG.lastIndex = p; imgs.set(p, e < 0 || e - p > 2060 ? null : IMG.exec(s)); }
+          const t = imgs.get(p);
+          if (t) { flush(); out.push({ img: t[1], alt: s.slice(i + 2, p).split("|")[0] }); i = p + t[0].length; continue; }
+        }
+      }
       if (c === "[" && s[i + 1] === "^" && (m = /^\[\^([^\]\s]{1,64})\]/.exec(rest))) { flush(); out.push(Object.assign({}, f, { note: m[1] })); i += m[0].length; continue; }
-      if (c === "[" && s[i + 1] === "[" && (m = /^\[\[([^\]\n]+)\]\]/.exec(rest))) {
-        const inner = m[1]; i += m[0].length;
+      let wl;
+      if (c === "[" && s[i + 1] === "[" && (wl = nextAt("]nl", /[\]\n]/g, i + 2)) > i + 2 && s[wl] === "]" && s[wl + 1] === "]") {
+        const inner = s.slice(i + 2, wl); i = wl + 2;
         if (/^(toc|view:)/.test(inner)) continue;
         const bar = inner.indexOf("|"); buf += bar >= 0 ? inner.slice(bar + 1) : inner.replace(/^page:[^|]*$/, "").replace(/[#^].*$/, "");
         continue;
       }
-      if (c === "[" && (m = /^\[((?:\\.|[^\]\\\n]|\[[^\]\n]*\])*)\]\(\s*<?((?:[^\s()<>]|\([^\s()<>]*\))*)>?(?:\s+"([^"]*)")?\s*\)/.exec(rest))) {
+      if (c === "[" && ahead("](", /\]\(/g) && (m = linkAt(i))) {
         const href = safeHref(m[2]);
         if (m[3] === "mention" || !href) add(m[1], {}); else add(m[1], { href });
         i += m[0].length; continue;
@@ -229,16 +299,16 @@ const TrellisDocModel = (() => {
   }
   const CALLOUT_ICON = { note: "💡", tip: "🌱", important: "📌", warning: "⚠️", caution: "🛑" };
   const RE = {
-    fence: /^(\s*)(`{3,}|~{3,})\s*([\w+#.-]*)[^`]*$/,
-    heading: /^(#{1,6})[ \t]+(.*)$/, // the closing #s and trailing blanks: headText (a lazy .*? here was quadratic on long runs of spaces)
+    fence: /^(\s*)(`{3,}(?!`)|~{3,}(?!~))\s*(?!\s)([\w+#.-]*)(?![\w+#.-])(?![^`]*`)/, // (?!x): no backtracking
+    heading: /^(#{1,6})[ \t]+(?![ \t])(.*)$/, // the closing #s and trailing blanks: headText (a lazy .*? here was quadratic on long runs of spaces)
     hr: /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/,
-    item: /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(?:\[([ xX])\][ \t]+)?(.*)$/,
+    item: /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(?:\[([ xX])\][ \t]+)?(?![ \t])(.*)$/,
     itemEmpty: /^([ \t]*)([-*+]|\d{1,9}[.)])(?:[ \t]+\[([ xX])\])?[ \t]*$/,
     quote: /^ {0,3}>[ \t]?(.*)$/,
-    tableSep: /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/,
+    tableSep: /^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$/,
     image: /^\s*!\[([^\]\n]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)\s*$/,
     file: /^\s*\[([^\]\n]*)\]\(\s*<?([^\s)>]+)>?\s+"(file|video|audio|pdf|card)"\s*\)\s*$/,
-    fnDef: /^\[\^([^\]\s]{1,64})\]:[ \t]*(.*)$/,
+    fnDef: /^\[\^([^\]\s]{1,64})\]:[ \t]*(?![ \t])(.*)$/,
     mathOpen: /^\s*\$\$(.*)$/,
     details: /^\s*<details(\s+open)?\s*>\s*$/i,
     widths: /^\s*<!--\s*trellis:table\s+widths=([\d,\s]+)-->\s*$/,
@@ -278,8 +348,8 @@ const TrellisDocModel = (() => {
     const out = [];
     lines.forEach((ln, k) => {
       let m; let t = ln;
-      if ((m = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(ln))) t = (m[1] === " " ? "☐ " : "☑ ") + m[2];
-      else if ((m = /^\s*[-*+]\s+(.*)$/.exec(ln))) t = "• " + m[1];
+      if ((m = /^\s*[-*+]\s+\[([ xX])\]\s+(?!\s)(.*)$/.exec(ln))) t = (m[1] === " " ? "☐ " : "☑ ") + m[2];
+      else if ((m = /^\s*[-*+]\s+(?!\s)(.*)$/.exec(ln))) t = "• " + m[1];
       if (k) out.push({ br: true });
       out.push(...inline(blockText(t).text));
     });
@@ -343,7 +413,7 @@ const TrellisDocModel = (() => {
         continue;
       }
       // ::: gallery / :::: columns
-      if ((m = /^\s*(:{3,})\s*(gallery|columns|column)?\s*$/.exec(raw)) && m[2]) {
+      if ((m = /^\s*(:{3,})\s*(?:(gallery|columns|column)\s*)?$/.exec(raw)) && m[2]) {
         flushPara(); const fence = m[1]; const kind = m[2]; i++; const body = [];
         while (i < n && !new RegExp("^\\s*" + fence + "\\s*$").test(lines[i])) { body.push(lines[i]); i++; }
         i++;
@@ -380,7 +450,7 @@ const TrellisDocModel = (() => {
       if (RE.quote.test(raw)) {
         flushPara(); const body = [];
         while (i < n && (m = RE.quote.exec(lines[i]))) { body.push(m[1]); i++; }
-        const c = /^\[!(note|tip|important|warning|caution)\][ \t]*(\S*)[ \t]*(.*)$/i.exec(body[0] || "");
+        const c = /^\[!(note|tip|important|warning|caution)\][ \t]*(?![ \t])(\S*)(?!\S)[ \t]*(?![ \t])(.*)$/i.exec(body[0] || "");
         if (c) {
           const kind = c[1].toLowerCase(); let icon = c[2], title = c[3];
           if (icon && /[\p{L}\p{N}]/u.test(icon)) { title = (icon + " " + title).trim(); icon = ""; }

@@ -150,8 +150,23 @@ function nsMap(xml) {
 /** Requested properties inside the first DAV:prop element: [{ns, name}]. Namespaces are resolved with XML scoping: a prefix
  *  (or the default namespace) declared on an element applies to that element and its children only, so a body that
  *  re-declares `d:` on one child element resolves that child under its own declaration. */
+/** xml without comments and processing instructions, by indexOf (a lazy <!--[\s\S]*?--> regex is quadratic on a body of
+ *  many "<!--" with no end); an unclosed one drops the rest. */
+function stripMarkup(xml) {
+  let out = "", i = 0;
+  for (;;) {
+    const c = xml.indexOf("<!--", i), q = xml.indexOf("<?", i);
+    const at = c < 0 ? q : q < 0 ? c : Math.min(c, q);
+    if (at < 0) return out + xml.slice(i);
+    out += xml.slice(i, at);
+    const end = xml.indexOf(at === c ? "-->" : "?>", at + 2);
+    if (end < 0) return out;
+    i = end + (at === c ? 3 : 2);
+  }
+}
 function requestedProps(xml) {
-  const tokens = String(xml).replace(/<!--[\s\S]*?-->/g, "").replace(/<\?[\s\S]*?\?>/g, "").match(/<\/?(?:[\w.-]+:)?[\w.-]+(?:\s[^>]*?)?\/?>/g) || [];
+  // [^<>]: a tag never contains "<", so a body of "<a <a <a …" fails each start at once (linear)
+  const tokens = stripMarkup(String(xml)).match(/<\/?(?:[\w.-]+:)?[\w.-]+(?:\s[^<>]*?)?\/?>/g) || [];
   const stack = [{}]; // namespace scopes
   const resolve = (pre, scope) => (pre ? scope[pre] : scope[""]);
   let inProp = -1; const out = [];
@@ -175,11 +190,12 @@ function requestedProps(xml) {
   return inProp >= 0 ? out : null;
 }
 const reportType = xml => { const m = /<(?:[\w.-]+:)?(calendar-query|calendar-multiget|sync-collection|principal-property-search|expand-property|free-busy-query|principal-search-property-set)\b/.exec(xml); return m ? m[1] : null; };
-const hrefs = xml => [...xml.matchAll(/<(?:[\w.-]+:)?href>\s*([^<]+?)\s*<\/(?:[\w.-]+:)?href>/g)].map(m => xmlUnesc(m[1]));
-const syncToken = xml => { const m = /<(?:[\w.-]+:)?sync-token>\s*([^<]*?)\s*<\/(?:[\w.-]+:)?sync-token>/.exec(xml); return m ? xmlUnesc(m[1]) : null; };
-const wantsOnlyOpen = xml => /<(?:[\w.-]+:)?prop-filter[^>]*name=["']COMPLETED["'][^>]*>\s*<(?:[\w.-]+:)?is-not-defined\s*\/>/i.test(xml)
-  || /<(?:[\w.-]+:)?prop-filter[^>]*name=["']STATUS["'][^>]*>\s*<(?:[\w.-]+:)?text-match[^>]*negate-condition=["']yes["'][^>]*>\s*COMPLETED/i.test(xml);
-const eventOnly = xml => /<(?:[\w.-]+:)?comp-filter[^>]*name=["']VEVENT["']/i.test(xml) && !/name=["']VTODO["']/i.test(xml);
+const hrefs = xml => [...xml.matchAll(/<(?:[\w.-]+:)?href>([^<]*)<\/(?:[\w.-]+:)?href>/g)].map(m => m[1].trim()).filter(Boolean).map(xmlUnesc); // trimmed in code: \s*…\s* around a lazy run backtracks quadratically
+const syncToken = xml => { const m = /<(?:[\w.-]+:)?sync-token>([^<]*)<\/(?:[\w.-]+:)?sync-token>/.exec(xml); return m ? xmlUnesc(m[1].trim()) : null; };
+// [^<>] (not [^>]): each attempt stops at the next "<", so a body of "<prop-filter " repeated stays linear
+const wantsOnlyOpen = xml => /<(?:[\w.-]+:)?prop-filter[^<>]*name=["']COMPLETED["'][^<>]*>\s*<(?:[\w.-]+:)?is-not-defined\s*\/>/i.test(xml)
+  || /<(?:[\w.-]+:)?prop-filter[^<>]*name=["']STATUS["'][^<>]*>\s*<(?:[\w.-]+:)?text-match[^<>]*negate-condition=["']yes["'][^<>]*>\s*COMPLETED/i.test(xml);
+const eventOnly = xml => /<(?:[\w.-]+:)?comp-filter[^<>]*name=["']VEVENT["']/i.test(xml) && !/name=["']VTODO["']/i.test(xml);
 
 /* ---------------- multistatus builder ---------------- */
 function propXml(ns, name, inner) {
@@ -399,7 +415,7 @@ function createCalDav(service, config, clock = () => new Date()) {
           for (const h of want) {
             const path = (() => { try { return new URL(h, "http://x").pathname; } catch { return h; } })();
             const m = /\/([^/]+)\.ics$/.exec(path); let t = null;
-            if (m) { const nm = decodeURIComponent(m[1]); t = members(s, cid).find(x => nameOf(x) === nm); }
+            if (m) { let nm = null; try { nm = decodeURIComponent(m[1]); } catch { /* malformed: answered 404, not a 500 */ } t = nm === null ? null : members(s, cid).find(x => nameOf(x) === nm) || null; }
             body += t ? respond(h, itemProps(s, t, withData), wanted, false) : statusXml(h, 404, "Not Found");
           }
           return xmlOut(207, multistatus(body));

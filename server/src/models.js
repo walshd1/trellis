@@ -18,7 +18,7 @@ const { HttpError } = require("./http-util");
 const { safeJsonParse } = require("./security"); // safe JSON (depth-limited)
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-const MODEL_RE = /^ggml-(tiny|base)(\.en)?([._-][A-Za-z0-9_]+)*\.bin$/;
+const MODEL_RE = /^ggml-(tiny|base)(\.en)?(?:[.-][A-Za-z0-9]+|_[A-Za-z0-9]+)*\.bin$/;
 const MANIFEST_MAX = 64 * 1024;
 
 /** SHA-256 hex of a file, streamed. */

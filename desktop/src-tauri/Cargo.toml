@@ -40,7 +40,7 @@ if-addrs = "0.15"
 
 # round 10 (201): Evolution Data Server calendars over the session D-Bus (already in the tree through notify-rust)
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = "6"
+zbus = "5" # 6 removed the blocking API that src/devcal.rs uses
 
 [dev-dependencies]
 # the crate's packet parser, for the malformed-packet test (src/p2p_lan.rs); dev-only, the app does not get it

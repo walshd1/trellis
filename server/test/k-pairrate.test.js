@@ -30,10 +30,11 @@ const newCred = () => "tdv_" + crypto.randomBytes(32).toString("base64url");
 const pub = () => crypto.createECDH("prime256v1").generateKeys().toString("base64url");
 const MIN = 60 * 1000;
 
-/** An app whose clock can be moved (h.advance(ms)); env adds to the test defaults. */
-async function app(env = {}) {
-  let off = 0;
-  const h = await startApp(Object.assign({ TRELLIS_SYNC_AUTH_FAILURE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_WEB_DIR: "off" }, env), { clock: () => new Date(Date.now() + off) });
+/** An app whose clock can be moved (h.advance(ms)); env adds to the test defaults. frozen: the clock stands still between
+    advances (a test that reads exact Retry-After seconds, which real time passing under load would shave by one). */
+async function app(env = {}, { frozen = false } = {}) {
+  let off = 0; const t0 = Date.now();
+  const h = await startApp(Object.assign({ TRELLIS_SYNC_AUTH_FAILURE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_WEB_DIR: "off" }, env), { clock: () => new Date((frozen ? t0 : Date.now()) + off) });
   h.advance = ms => { off += ms; };
   h.req = (body = {}, headers = {}) => h.api("POST", "/v1/devices/pair-request", { token: null, body: Object.assign({ pub: pub() }, body), headers });
   h.poll = (r, headers = {}) => h.api("GET", "/v1/devices/pair-request/" + r.id, { token: null, headers: Object.assign({ "X-Pair-Secret": r.secret }, headers) });
@@ -183,7 +184,7 @@ describe("pairing rate limits (k-pairrate)", () => {
   });
 
   test("KPR-04 wrong codes lock the library's pairing, escalating", async () => {
-    const h = await app({ TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX: "2" });
+    const h = await app({ TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX: "2" }, { frozen: true }); // exact lock lengths: no real time between the trip and the 429
     try {
       const lockOnce = async () => { assert.equal((await h.claim("00000001")).status, 404); assert.equal((await h.claim("00000002")).status, 404, "the tripping answer is still a 404"); return is429(await h.claim("00000003"), "locked"); };
       assert.equal(await lockOnce(), 60, "first lock: 1 minute");

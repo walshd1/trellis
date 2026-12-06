@@ -43,10 +43,11 @@ const TrellisKdf = (() => {
   /** @type {any} */ let override = null; let last = "";
   /** hash-wasm's argon2id over (pass, salt, prm) → 32 raw bytes. @param {any} hw @param {Uint8Array} pass @param {Uint8Array} salt @param {any} prm */
   const run = (hw, pass, salt, prm) => hw.argon2id({ password: pass, salt, iterations: prm.t, memorySize: prm.m, parallelism: prm.p, hashLength: 32, outputType: "binary" });
-  /** Node: the library from app/vendor (or server/vendor next to the vendored copy of this file), else node_modules. */
+  /** Node: the library from app/vendor (or server/vendor next to the vendored copy of this file), else node_modules, else the
+   *  repository's committed server/vendor copy (same pin: a checkout with no app/vendor and no install, as CI's server job). */
   function nodeLib() {
     const req = typeof require === "function" ? require : null; if (!req) return null;
-    for (const p of ["../vendor/argon2.umd.min.js", "./argon2.umd.min.js", "hash-wasm/dist/argon2.umd.min.js"]) { try { const m = req(p); if (m && m.argon2id) return m; } catch (e) { /* next */ } }
+    for (const p of ["../vendor/argon2.umd.min.js", "./argon2.umd.min.js", "hash-wasm/dist/argon2.umd.min.js", "../../server/vendor/argon2.umd.min.js"]) { try { const m = req(p); if (m && m.argon2id) return m; } catch (e) { /* next */ } }
     return null;
   }
   /** The page: one derivation in a fresh same-origin worker (js/sync/kdf-worker.js) → bytes; rejects when it can't start or

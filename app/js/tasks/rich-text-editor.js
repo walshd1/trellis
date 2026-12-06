@@ -32,9 +32,9 @@
       if (code !== null) { if (/^\s*```/.test(ln)) { out += `<pre><code>${esc(code.join("\n"))}</code></pre>`; code = null; } else code.push(ln); continue; }
       if (/^\s*```/.test(ln)) { flushP(); closeTo(-1); code = []; continue; }
       let m;
-      if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { flushP(); closeTo(-1); const n = m[1].length; out += `<h${n}>${inl(m[2])}</h${n}>`; continue; }
+      if ((m = /^(#{1,6})\s+(\S.*|)$/.exec(ln))) { flushP(); closeTo(-1); const n = m[1].length; out += `<h${n}>${inl(m[2])}</h${n}>`; continue; }
       if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(ln)) { flushP(); closeTo(-1); out += "<hr>"; continue; }
-      if ((m = /^(\s*)([-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/.exec(ln))) {
+      if ((m = /^(\s*)([-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(\S.*|)$/.exec(ln))) {
         flushP(); const ind = m[1].replace(/\t/g, "  ").length; const type = /\d/.test(m[2]) ? "ol" : "ul";
         const top = stack[stack.length - 1];
         if (top && ind > top.indent) { out += `<${type}>`; stack.push({ type, indent: ind }); }
@@ -243,7 +243,7 @@
     e.preventDefault();
     const clean = html ? purify(html) : null; // pasted HTML only with DOMPurify; otherwise its plain text
     if (clean != null && clean.trim()) document.execCommand("insertHTML", false, clean);
-    else if (/^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```)|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:|^\s*\|?[^\n]*\|[^\n]*\n\s*\|?\s*:?-{3,}/m.test(text)) document.execCommand("insertHTML", false, editorHTML(text)); // wave 6: pipe tables too
+    else if (/^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```)|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:|^[^\n|]*\|[^\n]*\n\s*(?:\|\s*)?:?-{3,}/m.test(text)) document.execCommand("insertHTML", false, editorHTML(text)); // wave 6: pipe tables too
     else document.execCommand("insertText", false, text);
     saveRich(ed);
   }, true);

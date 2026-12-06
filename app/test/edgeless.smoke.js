@@ -204,6 +204,8 @@ function helpers(p, ctx, ok) {
     await ev(id => { Edgeless.state.sel = new Set([id]); Edgeless._.onSelect(); }, c.id);
     await p.selectOption("#viewBody .edg-insp select[data-k=mode]", "curve"); await p.selectOption("#viewBody .edg-insp select[data-k=sa]", "circle");
     c = (await els(id)).find(e => e.type === "connector"); ok(c.mode === "curve" && c.sa === "circle", "curve line with a circle at the start");
+    // the canvas is redrawn on a later frame than the change is stored: wait for it
+    await p.waitForFunction(() => /C/.test([...document.querySelectorAll(".edg-layer path")].map(x => x.getAttribute("d")).join(" ")), null, { timeout: 5000 }).catch(() => {});
     ok(/C/.test(await ev(() => [...document.querySelectorAll(".edg-layer path")].map(x => x.getAttribute("d")).join(" "))), "drawn as a Bézier curve");
     await p.selectOption("#viewBody .edg-insp select[data-k=mode]", "straight"); c = (await els(id)).find(e => e.type === "connector"); ok(c.mode === "straight", "straight line"); void p0;
     // deleting a shape detaches the connector (it keeps its last point)

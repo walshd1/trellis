@@ -24,7 +24,10 @@ async function startApp(env = {}, opts = {}) {
     let json = null; try { json = text ? JSON.parse(text) : null; } catch { json = null; }
     return { status: res.status, json, text, headers: res.headers };
   };
-  const close = async () => { await new Promise(r => app.server.close(r)); fs.rmSync(dataDir, { recursive: true, force: true }); };
+  const close = async () => { // retries: a write still landing as the server closes made rmdir fail (ENOTEMPTY), on a loaded machine for longer than 2 s
+    await new Promise(r => app.server.close(r));
+    for (let end = Date.now() + 15000; ;) { try { fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); return; } catch (e) { if (e.code !== "ENOTEMPTY" || Date.now() > end) throw e; await new Promise(r => setTimeout(r, 100)); } }
+  };
   return { app, base, api, close, dataDir, config };
 }
 

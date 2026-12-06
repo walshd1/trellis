@@ -223,7 +223,7 @@ const DocsEmbeds = (() => {
     const o = { type: "bar", title: "", head: [], rows: [] };
     const lines = String(src || "").split("\n").map(l => l.trim()).filter(Boolean);
     const data = [];
-    lines.forEach(l => { const m = /^(type|title)\s*:\s*(.*)$/i.exec(l); if (m && !data.length) { if (m[1].toLowerCase() === "type" && /^(bar|line|pie)$/i.test(m[2].trim())) o.type = m[2].trim().toLowerCase(); else if (m[1].toLowerCase() === "title") o.title = m[2].trim(); return; } if (/^\|?\s*:?-{3,}/.test(l)) return; data.push(l); });
+    lines.forEach(l => { const m = /^(type|title)\s*:\s*(?!\s)(.*)$/i.exec(l); if (m && !data.length) { if (m[1].toLowerCase() === "type" && /^(bar|line|pie)$/i.test(m[2].trim())) o.type = m[2].trim().toLowerCase(); else if (m[1].toLowerCase() === "title") o.title = m[2].trim(); return; } if (/^\|?\s*:?-{3,}/.test(l)) return; data.push(l); });
     const split = l => (l.includes("|") ? l.replace(/^\||\|$/g, "").split("|") : l.includes("\t") ? l.split("\t") : l.split(/[,;]/)).map(x => x.trim());
     const rows = data.map(split); if (!rows.length) return o;
     const numeric = r => r.slice(1).some(x => x !== "" && Number.isFinite(+x.replace(/[^\d.eE+-]/g, "")));

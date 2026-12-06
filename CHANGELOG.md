@@ -7,6 +7,72 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Billing for the hosted service (sync server, package p-billing; off unless `TRELLIS_SYNC_BILLING=stripe` with
+  `TRELLIS_SYNC_SAAS=1`; docs/saas.md "Billing"): plans from a strictly validated JSON file
+  (`TRELLIS_SYNC_BILLING_PLANS`, a built-in `free` plan), Stripe Checkout and Customer Portal through a built-in HTTPS
+  client (no dependency; idempotency keys; keys from the environment or `_FILE`, never logged), a signed webhook at
+  `/billing/stripe/webhook` (HMAC check with timestamp tolerance, constant-time compare, secret rotation, replay
+  protection) handling checkout, subscription and invoice events, a grace period after a failed payment, then a downgrade
+  to free with an e-mail; organisation subscriptions follow the member count; deletion cancels the subscription. Per-plan
+  storage, data size, spaces, space members, devices and organisation limits are now enforced per account library. The
+  app's Settings → Sync → Account gains a Plan part (upgrade buttons per plan and interval, "Manage billing"); the admin
+  API gains `/admin/api/billing` (subscriptions, comp a plan, audited). In a cluster the routing proxy sends each webhook
+  to the customer's node.
+- Administration consoles on the server's admin page: Accounts (search, details, comp a plan, schedule or cancel
+  deletion), Billing (mode, plans, subscriptions), Abuse (bans, reports) and Status (post, update and resolve incidents and
+  maintenance), shown only for the features the server has (`GET /admin/api/features`), under the page's strict CSP with
+  every value rendered as text.
+- Hosted service edge (sync server; all off by default; docs/OPERATIONS.md "Hosted service: status page and abuse
+  controls"): a public status page (`TRELLIS_SYNC_STATUS_PAGE=1`; HTML without script in light and dark, JSON and an Atom
+  feed; component states including each cluster node's readiness by id, uptime over 24 hours, 7 and 90 days from
+  per-minute samples, incidents and scheduled maintenance posted by administrators and audited; `TRELLIS_SYNC_STATUS_PATH`
+  to move it); abuse controls (`TRELLIS_SYNC_ABUSE=1`) with sliding-window limits per address and per /24 or /56 network
+  for sign-up, sign-in, password reset, invites, publishing and webhook creation, temporary bans with an admin API,
+  disposable and allow / deny e-mail domain lists, optional proof-of-work challenges solved in the browser instead of a
+  third-party CAPTCHA, and `trellis_abuse_*` metrics; and "Report abuse" on published pages, with reports kept for the
+  operator, who can dismiss them or unpublish the page.
+- Hosted accounts for running Trellis Sync as a service (off unless `TRELLIS_SYNC_SAAS=1`; docs/saas.md): self sign-up
+  with e-mail and passphrase (scrypt) and e-mailed verification and reset links, optional passkey sign-in, HttpOnly
+  `SameSite=Strict` cookie sessions with CSRF checks, one personal library per account with a random id, device
+  credentials registered from the account; organisations with e-mail invitations (signed, expiring, single use), owner /
+  admin / member roles, removal, ownership transfer, seats, a `free` plan and linked shared spaces; the GDPR export (ZIP)
+  and account deletion with a 7-day grace period, then a hard delete of data, index entries, attachments and created
+  spaces; `trellis-sync-server account list | export | delete | cancel-delete` and `/admin/api/accounts`; cluster routing
+  of account requests. In the app, Settings → Sync → Account appears when the page's own server runs hosted accounts.
+  Billing plugs in through `accounts.limitsFor` / `setLimitsProvider` / `seats` / `onEvent`.
+- OmniProject hub (docs/integrations/omniproject.md): a task source `omniproject` that brings in the items assigned to you
+  in Jira, ServiceNow, SAP and OmniProject's other connectors as linked tasks ("Jira via OmniProject", with a link back),
+  keeping only id, title, status, due date and link; the hub's connectors and projects; reminders sent through
+  OmniProject's notification routing, with the Automation Slack webhook as fallback; a signed webhook address that
+  refreshes the source when OmniProject reports a change; Settings → Integrations → OmniProject. Write-back is ready
+  but today's OmniProject refuses changes from API tokens. A spec for a Trellis connector on the OmniProject side:
+  docs/integrations/omniproject-connector-spec.md.
+- Microsoft 365 and Google Workspace for organisations (optional, off until configured; docs/integrations/microsoft-365.md
+  and google-workspace.md): a connection held by the sync server (OAuth with PKCE, tokens kept and refreshed on the server,
+  never returned); Outlook calendar two-way for tasks with due dates; OneDrive, SharePoint and Google Drive file links
+  (task menu → Link a cloud file); starred or labelled Gmail to Inbox tasks; push instead of polling for Microsoft To Do
+  (Graph change notifications) and Google Calendar / Drive (watch channels), renewed before they expire; the daily digest
+  and reminders posted to Microsoft Teams or Google Chat; admin sign-in with Entra ID (single- or multitenant, with the
+  tenant checked) or Google (limited to a Workspace domain with `TRELLIS_SYNC_OIDC_HOSTED_DOMAIN`). Settings →
+  Integrations → Microsoft 365 and Google Workspace.
+- Nextcloud and CalDAV (wave Q): Login Flow v2 sign-in; task lists (VTODO) and one calendar per account sync both ways
+  with ETags and sync tokens; link Nextcloud files to tasks; daily backups to a Nextcloud folder; a Deck source from the
+  same sign-in; reminders and a daily digest in Nextcloud Talk (signed bot) or Matrix; any other CalDAV server such as
+  Open-Xchange. Sign-in presets `TRELLIS_SYNC_OIDC_PRESET` (keycloak, nextcloud, proconnect) and
+  `TRELLIS_SYNC_OIDC_CLAIMS`; `TRELLIS_SYNC_NEXTCLOUD=0` turns it all off. See docs/integrations/nextcloud.md and
+  docs/integrations/opendesk-lasuite.md.
+- Public API `/api/v1` (off unless `TRELLIS_SYNC_PUBLIC_API=1`): personal access tokens with scopes (`tasks:read`,
+  `tasks:write`, `projects:read`, `projects:write`, `tags:read`, `comments:read`, `comments:write`, `webhooks:manage`),
+  expiry and last use (shown in Settings and the admin page); tasks, projects, tags, comments, search and webhooks with
+  cursor pagination, ETags and If-Match, idempotency keys, RFC 9457 problem details, per-token rate limits, a CORS
+  allowlist and audit entries. OpenAPI 3.1 at `/api/v1/openapi.json`; docs/api/README.md.
+- Outgoing webhooks are turned off after repeated failed deliveries (`TRELLIS_SYNC_HOOK_DISABLE_AFTER`, default 3).
+- Government sign-in presets for server administration: GOV.UK One Login (`private_key_jwt`, vectors of trust,
+  userinfo, back-channel logout), EU Login, FranceConnect, and Keycloak-broker presets for BundID / the German eID and
+  SPID / CIE, with eIDAS level-of-assurance mapping and a minimum level (`TRELLIS_SYNC_OIDC_PRESET`,
+  `TRELLIS_SYNC_OIDC_MIN_LOA`). See docs/integrations/government-uk.md and government-eu.md.
+- GOV.UK Notify for e-mail reminders and digests, and text message (SMS) reminders and digests
+  (`TRELLIS_SYNC_NOTIFY_API_KEY_FILE`, `/v1/integrations/govuk-notify`).
 - Sync server warm standby (high availability, step 1): `GET /ready` (and `ready`, `role`, `epoch` in `/v1/health`); a
   second server with `TRELLIS_SYNC_ROLE=standby` (or `trellis-sync-server standby --from URL`) copies the primary through a
   token-protected replication API (`TRELLIS_SYNC_REPLICA_TOKEN`) and reports its lag; `trellis-sync-server promote` or the
@@ -31,6 +97,86 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   - Compose files for ha (`docker-compose.ha.yml`) and cluster (`docker-compose.cluster.yml`).
   - A container release workflow: multi-arch image on GHCR, Trivy gate, cosign keyless signature, SBOM and provenance
     attestations (docs/OPERATIONS.md "Verify the image").
+- Sync server cluster (scaling step 2): `trellis-sync-server proxy` (a routing proxy that sends each request to the node
+  holding its library: tokens and secrets through a hash index the nodes publish, publish links, space joins, pairing,
+  CalDAV / WebDAV; health checks of each node and its standby), `trellis-sync-server control` (the node map, library moves
+  with a short write pause and no data loss, drain, rebalance, the admin page and single sign-on across nodes, leadership
+  by a file lock or a Kubernetes Lease) and `trellis-sync-server cluster …` (init, add-node, move, drain, rebalance,
+  status, history). A server becomes a node with `TRELLIS_NODE_ID`; nothing changes without it. See docs/OPERATIONS.md
+  "Cluster" and docs/SECURITY-MODEL.md §5e.
+- `scripts/loadtest/`: a dependency-free load tester (steady sync, burst after an outage, pairing, attachments, event
+  stream soak; open-loop arrivals; several worker machines with one aggregator) and docs/CAPACITY.md, the capacity model
+  with this machine's measurements.
+- Terraform / OpenTofu (package o-tf, `deploy/terraform/`, provider matrix in its README):
+  - Modules: `trellis-vm-cloudinit` (the hardened Compose setup as cloud-init, roles single / primary / standby,
+    nightly rclone backups, keys-only SSH; for on-prem targets ufw and a virtual IP with `trellis-vip`, which checks
+    for a duplicate address before taking it), `trellis-k8s` (the Helm chart with a write-only Secret, optional
+    Traefik, cert-manager, ClusterIssuer and backup CronJob) and `k3s-cloudinit`.
+  - Examples: AWS (EKS, EC2), Google Cloud (GKE, Compute Engine), Azure (AKS, VMs), Hetzner, OVHcloud, DigitalOcean,
+    Scaleway, STACKIT, IONOS, Open Telekom Cloud, OpenStack / Sovereign Cloud Stack, Proxmox VE, XCP-ng (Xen
+    Orchestra), VMware vSphere and bare metal (cloud-init files applied by hand, from a seed ISO or over SSH; k3s on
+    existing servers; the chart on an existing cluster). Each has single and HA layouts with a promote script, backups,
+    TLS, a state backend example and `terraform test` suites with mock providers (`scripts/tf-check.sh`).
+- `node scripts/test-all.js` (`npm run test:all-tiers`): every test tier the machine can run (unit, smoke shards in
+  parallel, server, build, fuzz, regex lint, typecheck, deploy, containers, k3s, Terraform, load-test smoke, HA chaos)
+  with a summary table, `--only`, `--skip`, `--fast` and a `--json` report; tiers that cannot run are skipped with the
+  reason. docs/testing.md lists the tiers and what CI runs; CI has a manual "All test tiers" run.
+
+### Security
+- App regular expressions no longer backtrack super-linearly (ReDoS) on crafted imports, synced notes, Markdown, e-mail
+  addresses, colours or queries: overlapping runs split or made possessive; `npm run lint:regex` (eslint-plugin-regexp
+  no-super-linear-backtracking over app/ and server/) runs in CI.
+- The document parser (app editor and the server's document conversion) no longer takes quadratic time on runs of `[`,
+  `[[` or `![` (100 KB took 12 s): link text, wiki links and image alt text are found from an index of the brackets,
+  with the same results (checked against the old patterns on 450,000 random inputs).
+- Notes with raw HTML no longer keep forms, buttons, frames or embeds when the Markdown libraries are loaded (the fallback
+  renderer already dropped them); found by the browser fuzzer once it ran with DOMPurify, as users have it.
+- Very deeply nested HTML is shown as text before DOMPurify parses it too (it took seconds per paste before).
+- No regular expression is built from user text any more: LIKE (`%`, `_`) and `*` filters use a linear wildcard matcher
+  (`Filter.wildcard`) instead of `.*` regexes that backtracked polynomially on crafted filters; citation-style locator
+  terms, page ids in backlinks and block ids from links are escaped or compared as text (test regex-safety).
+- Input-sanitisation audit (tests `server/test/input-safety.test.js` ISF-01…09, `app/test/input-safety.test.js` ISA-01…03):
+  - Inbound e-mail (forwarding services and the IMAP watcher), link previews and CalDAV request bodies no longer stall the
+    server: tag-stripping and embed-title patterns that took seconds to hours on a body of repeated `<`, `](`, `<meta `,
+    `<!--` or `<prop-filter ` are linear now, and the text is cut to its kept length before any of them run.
+  - The IMAP client caps what one command's answer may hold in memory (literals and untagged lines), so a mail server that
+    keeps streaming is disconnected instead of running the process out of memory.
+  - The static web app's folder redirect is built from the resolved folder, so `//other.site/..%2Fjs` can't become an
+    off-site redirect.
+  - A malformed `%` escape in a page, context or CalDAV path is a 400, not a server error.
+  - Backup restore refuses a backup whose files (or folders) are symbolic links.
+  - Task sources follow a "next page" link only on the same address as the source, so a hostile self-hosted server can't
+    send your token to another host.
+  - A task title or comment such as `[x](https://a/(https://b/style=…)` no longer nests a link inside another link's address
+    (a shared-space member could cover the screen with an invisible link).
+  - CSV exports (database grid, Mindwtr, Todoist-style, OpenProject) write a cell that starts with `=`, `+`, `-` or `@` with a
+    leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
+
+### Fixed
+- Sync server warm standby: a primary shutting down answers the standby's waiting change-feed request at once; it used to
+  wait the request out and take the whole 20-second shutdown grace to stop.
+- Sync server cluster: attachment deletes (one file, or an orphan clean-up) now wait for a library move's write pause
+  like every other write; one could land after the final copy and be undone on the new node. Drain and node removal
+  first place libraries the node holds but hasn't reported yet, so a node can't be removed with a new library on it; an
+  unreachable node needs `cluster remove-node ID --force`.
+- Windows desktop builds: a `.gitattributes` keeps LF line endings on checkout (the build matches markers and hashes files
+  byte for byte); Linux release builds skip `.rpm` while the version is a pre-release.
+- Desktop: ported to rand 0.10; zbus stays on 5 (6 removed the blocking API the Evolution calendar uses).
+- Shared spaces: a page edited on several devices could stop syncing. A device and the sync server kept pushing it to
+  each other because they wrote its block stamps in a different order, and every sync then ran its full eight rounds and
+  woke the other devices. The stamps are now always written in one order.
+- Live co-editing in shared spaces no longer loses or doubles text under load:
+  - typing queued behind one slow message is no longer dropped as stale while that message is still being sent;
+  - letters typed while the live connection reconnects are sent once it is back;
+  - while the connection is down, typing waits for it (up to a minute) instead of falling back to saving the paragraph, which
+    kept only one device's copy of a paragraph typed in on two devices;
+  - a device that opens the page mid-session no longer adds another person's words a second time when its saved copy
+    already held some of them, and a device giving way to another session no longer re-adds its own words that session
+    already holds.
+- Sync: a request to the Trellis Sync server whose answer stalls halfway now fails after the 30-second limit; it used to
+  wait for ever, holding up every later sync of that space.
+- Installed app (PWA): after an update from the old service worker, a cache the old worker writes again after the clean-up
+  is removed (2 seconds after the update and on every page load).
 
 ### Changed
 - The server image is hardened: `FROM scratch` with only node and its C/C++ runtime (no shell), the base pinned by digest
@@ -39,6 +185,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   **Upgrade note:** a Compose `command:` override is now passed to the server as arguments (drop a leading
   `node src/server.js`); `docker exec … sh` no longer works (docs/OPERATIONS.md "Docker hardening").
 - The image's health check asks `/ready` instead of `/health`, and a stop drains for up to 20 s instead of 5.
+- Sync server: libuv's thread pool defaults to 16 threads (`UV_THREADPOOL_SIZE`; was Node's 4), which cut the p99 of a
+  delta pull under load from 1.4 s to tens of milliseconds in the benchmarks; one shared keep-alive timer for all event
+  streams instead of one per stream; `TRELLIS_SYNC_EVENTS_MAX` sets the open event streams per process (default 1000, as
+  before); `_secrets.json` changes go to an append-only journal once a server holds 5000 secrets or more
+  (`TRELLIS_SYNC_SECRETS_JOURNAL_MIN`); a data directory from an earlier version reads unchanged.
 
 ## [2.0.0-beta.1] - unreleased
 

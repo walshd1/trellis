@@ -15,7 +15,7 @@ Design only. Nothing in the repository was changed. This plan is grounded in `fe
 | Server delta (`delta.js`) | Known nodes, acks, `stablePos`, stale nodes (90 d), node keys (R6-01), bounded node tables (R6-02) | One namespace = one token = one user. |
 | `/v1/events` SSE plus `/v1/presence` (`w10-data.js`) | A push channel and an ephemeral presence map. With E2E on, presence is blanked (CRY-02). | No cursors or selections. Server-config tokens only. |
 | Workspaces plus isolation (`js/projects/workspaces.js`, `js/projects/workspace-isolation.js`, `meta.wsConf.sync="own"`) | A separate provider, credentials, encryption, tombstones and snapshot shape per workspace | Delta sync turns off whenever isolation is used ("with isolation the engine falls back to the provider's snapshot path every time"). |
-| Native: Tauri (reqwest, a loopback `TcpStream` capture server, keyring); Capacitor 6 (no network plugin) | Secure secret storage, guarded HTTP (SUP-04/NAT-01 hardened) | No mDNS, no LAN listener, no socket plugin on mobile. |
+| Native: Tauri (reqwest, a loopback `TcpStream` capture server, keyring); Capacitor 9 (no network plugin) | Secure secret storage, guarded HTTP (SUP-04/NAT-01 hardened) | No mDNS, no LAN listener, no socket plugin on mobile. |
 
 Later (package j-devices, docs/SECURITY-MODEL.md "5d. Devices"): on the sync server each device of a namespace now signs
 in with a credential of its own (`tdv_`, derived from the sync key and a secret device id), can be removed remotely (its

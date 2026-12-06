@@ -88,6 +88,28 @@ const { QuickAdd, Filter } = (() => {
   const nextWd = (from, wd, strict) => { let diff = (wd - from.getDay() + 7) % 7; if (diff === 0 && strict) diff = 7; return addD(from, diff); };
   const startOfWeek = (d, ws) => addD(sod(d), -((d.getDay() - ws + 7) % 7));
   const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  /**
+   * Whole-string wildcard match without building a regular expression: `any` stands for any run of characters, `one` for
+   * one character, case-insensitive. A user's pattern can't change its meaning, and it runs in O(pattern × text) time at
+   * worst (a regex like ^.*a.*a.*a$ backtracks polynomially, a slow-filter denial of service on shared filters).
+   * → {test(text)}, so it drops in where a RegExp was used.
+   * @param {string} pat @param {string} any @param {string} [one]
+   */
+  const wildcard = (pat, any, one) => {
+    const p = String(pat).toLowerCase();
+    return { test(str) {
+      const s = String(str).toLowerCase();
+      let i = 0, j = 0, star = -1, mark = 0;
+      while (j < s.length) {
+        if (i < p.length && p[i] !== any && (p[i] === s[j] || (one && p[i] === one))) { i++; j++; }
+        else if (i < p.length && p[i] === any) { star = i++; mark = j; }
+        else if (star >= 0) { i = star + 1; j = ++mark; }
+        else return false;
+      }
+      while (i < p.length && p[i] === any) i++;
+      return i === p.length;
+    } };
+  };
   /** Levenshtein edit distance between a and b, ignoring case. */
   const lev = (a, b) => {
     a = a.toLowerCase(); b = b.toLowerCase();
@@ -862,7 +884,7 @@ const { QuickAdd, Filter } = (() => {
 
   /* ================= Super Productivity short syntax helpers ================= */
   // Adapted from Super Productivity (MIT, © Johannes Millan): src/app/features/tasks/short-syntax.ts
-  const SP_TIME_RE = /(?:\s|^)t?((?:\d+(?:\.\d+)?[mh]\s*)+)(?:\s*\/((?:\s*\d+(?:\.\d+)?[mh])+)?)?(?=\s|$)/;
+  const SP_TIME_RE = /(?:\s|^)t?((?:\d+(?:\.\d+)?[mh]\s*)+)(?:\/((?:\s*\d+(?:\.\d+)?[mh])+)?)?(?=\s|$)/;
   const SP_WD = "mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun";
   const SP_REPEAT = new RegExp("^(?:(daily|weekly|monthly|yearly|annually)|every\\s+(days?|weeks?|months?|years?|weekdays?|workdays?|" + SP_WD + "|\\d{1,2}(?:st|nd|rd|th))|every\\s+([1-9]\\d{0,2})\\s+(days?|weeks?|months?|years?|" + SP_WD + "))(?=[\\s.,;:!?]|$)", "i");
   const SP_NTH = new RegExp("^(\\d{1,2})(\\s*)(" + SP_WD + ")(?![\\w])", "i");
@@ -1370,8 +1392,8 @@ const { QuickAdd, Filter } = (() => {
       }
       take(/(?<=\s)!(high|medium|med|low|none)(?=\s)/gi, mm => { r.priority = { high: 3, medium: 2, med: 2, low: 1, none: 0 }[mm[1].toLowerCase()]; });
       take(/(?<=\s)#([\p{L}\p{N}_\-/.]+)/gu, mm => addTag(mm[1]));
-      const TM = "(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a|p)?";
-      take(new RegExp(`(?<=\\s)(?:from\\s+)?${TM}\\s*(?:-|–|to|until)\\s*${TM}(?=[\\s,.;]|$)`, "gi"), mm => {
+      const TM = "(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a|p)?", TM1 = "(\\d{1,2})(?:[:.](\\d{2}))?(?:\\s*(am|pm|a|p))?";
+      take(new RegExp(`(?<=\\s)(?:from\\s+)?${TM1}\\s*(?:-|–|to|until)\\s*${TM}(?=[\\s,.;]|$)`, "gi"), mm => {
         const [, h1, m1, a1, h2, m2, a2] = mm;
         if (!a1 && !a2 && !m1 && !m2) return false; // "2-3" stays text
         const to24 = (h, ap) => { h = +h; if (!ap) return h; ap = ap[0].toLowerCase(); return ap === "p" ? (h % 12) + 12 : h % 12; };
@@ -1889,7 +1911,7 @@ const { QuickAdd, Filter } = (() => {
       }
       return makeCmp(field, op, values);
     };
-    const likeRe = v => new RegExp("^" + escRe(v).replace(/%/g, ".*").replace(/_/g, ".") + "$", "i");
+    const likeRe = v => wildcard(v, "%", "_"); // SQL LIKE: % any run, _ one character (no RegExp from user text)
     const cmpNum = (a, op, b) => op === "=" ? a === b : op === "!=" ? a !== b : op === ">" ? a > b : op === ">=" ? a >= b : op === "<" ? a < b : a <= b;
     const makeCmp = (field, op, values) => {
       const nulls = F.includeNulls;
@@ -2347,7 +2369,7 @@ const { QuickAdd, Filter } = (() => {
   function todoistAtom(a, F, errors) {
     let m;
     const dayOf = v => (v ? String(v).slice(0, 10) : null);
-    const pat = v => { const n = norm(v); if (!n.includes("*")) return x => { const y = norm(x); return y === n || y.startsWith(n); }; const re = new RegExp("^" + n.split("*").map(escRe).join(".*") + "$"); return x => re.test(norm(x)); };
+    const pat = v => { const n = norm(v); if (!n.includes("*")) return x => { const y = norm(x); return y === n || y.startsWith(n); }; const re = wildcard(n, "*"); return x => re.test(norm(x)); };
     if (a.startsWith("##") && a.length > 2) {
       const v = a.slice(2).trim(), test = pat(v), ids = new Set();
       Object.keys(F.projects).forEach(id => { if (test(F.projects[id].name)) projectIds(F, id).forEach(x => ids.add(x)); });
@@ -2369,7 +2391,7 @@ const { QuickAdd, Filter } = (() => {
       return ymd(p.date || resolveTimeOnly(p.time, C)) + (p.time ? "T" + p.time : "");
     };
     const cmp = (val, op, b) => { if (!val) return false; val = String(val); const timed = b.length > 10 && val.length > 10; const x = timed ? val.slice(0, 16) : dayOf(val), y = timed ? b : b.slice(0, 10); return op === "before" ? x < y : op === "after" ? x > y : x === y; };
-    if ((m = /^(date|due|deadline|created)\s*(before|after)?\s*:\s*(.+)$/.exec(a))) {
+    if ((m = /^(date|due|deadline|created)\s*(?:(before|after)\s*)?:(?:\s*(?!\s)|\s*(?=\s$))(.+)$/.exec(a))) {
       const field = m[1], op = m[2] || "on", b = bound(m[3]);
       if (field === "due" && op === "on") return null; // "due:" belongs to the Mindwtr dialect
       if (!b) { errors.push(`Couldn't read the date '${m[3].trim()}' in ${field} ${m[2] ? m[2] + ":" : ":"}. Try today, next monday, Nov 20 or -7 days.`); return () => false; }
@@ -2377,7 +2399,7 @@ const { QuickAdd, Filter } = (() => {
       if (field === "deadline") return t => cmp(t.due, op, b);
       return t => cmp(t.due, op, b) || cmp(t.planned, op, b);
     }
-    if ((m = /^assigned\s+to\s*:\s*(.+)$/.exec(a))) {
+    if ((m = /^assigned\s+to\s*:(?:\s*(?!\s)|\s*(?=\s$))(.+)$/.exec(a))) {
       const who = m[1].trim();
       if (who === "me") return t => !t.assignee || lc(t.assignee) === "me";
       if (who === "others" || who === "anyone") return t => !!t.assignee && lc(t.assignee) !== "me";
@@ -2649,7 +2671,7 @@ const { QuickAdd, Filter } = (() => {
 
   // Layers "filter:compile" / "filter:search" (CONTRACT.md section 5; none in Node); calls in this file use the plain functions
   const viaLayers = (n, f) => function () { const L = globalThis.Layers; return L ? L.run(n, f, arguments, this) : f.apply(this, arguments); };
-  const FilterApi = { compile: viaLayers("filter:compile", compileQuery), search: viaLayers("filter:search", compileSearch), isScoped, validate, dialect, normalizeNot, limitOf, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })), setContext: fn => { planeContext = fn || null; }, setTasks: fn => { taskContext = fn || null; }, virtualTags: TW_VT.slice() };
+  const FilterApi = { compile: viaLayers("filter:compile", compileQuery), search: viaLayers("filter:search", compileSearch), isScoped, validate, dialect, normalizeNot, limitOf, dateMath: (v, now, weekStart) => dateMath(v, fctx({ now, weekStart })), wildcard, setContext: fn => { planeContext = fn || null; }, setTasks: fn => { taskContext = fn || null; }, virtualTags: TW_VT.slice() };
   return { QuickAdd: QuickAddApi, Filter: FilterApi };
 })();
 if (typeof module !== "undefined") module.exports = { QuickAdd, Filter };

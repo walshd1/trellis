@@ -219,7 +219,7 @@ const OM = (() => {
 
   /* ================================================================ property formats (one registry: PROP_TYPES) */
   const AF = AFDB;
-  const okMail = v => /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(String(v || "").trim());
+  const okMail = v => /^[^\s@<>"]+@[^\s@<>"][^\s@<>".]*\.[^\s@<>"]+$/.test(String(v || "").trim());
   const telOf = v => String(v || "").replace(/[^\d+*#]/g, "");
   const rawV = (t, f) => ((t && t.cf) || {})[f.id];
   AF.registerType("email", { label: () => LX("w7u.g.w2a", "Email"), icon: "✉", inline: "text", group: true, parse: s => String(s == null ? "" : s).trim() || null,

@@ -140,28 +140,36 @@ const T = async (id, fn, o = {}) => {
      "Sync now" shared that run, and applying its result deleted the new local task. Now the apply keeps it and the late
      caller gets a follow-up sync. Deterministic case with a slowed server, then a 30-run stress across two devices. */
   await T("W10D-05", async ({ h, ok, dev }) => {
-    let delay = 0; let puts = 0, gets = 0;
-    // an upload: a snapshot PUT, or a delta request (POST /v1/delta; js/sync/sync-delta.js): each sync run reaches the server slowed
-    const A = await dev("Laptop", { route: p => p.route(/\/v1\/(data|delta)$/, async r => { const m = r.request().method(); if (m === "PUT" || m === "POST") puts++; if (m === "GET") gets++; if (delay) await sleep(delay); r.continue(); }) });
+    let delay = 0; let puts = 0, gets = 0; let gate = null;
+    // an upload: a snapshot PUT, or a delta request (POST /v1/delta; js/sync/sync-delta.js): each sync run reaches the server slowed,
+    // or held until the test opens the gate
+    const A = await dev("Laptop", { route: p => p.route(/\/v1\/(data|delta)$/, async r => { const m = r.request().method(); if (m === "PUT" || m === "POST") puts++; if (m === "GET") gets++; if (gate) await gate.p; if (delay) await sleep(delay); r.continue(); }) });
     const B = await dev("Phone");
     await A.sync(); await B.sync();
-    delay = 500; puts = 0;
+    const hold = () => { let open; gate = { p: new Promise(res => (open = res)) }; gate.open = () => { gate = null; open(); }; return gate; };
+    const untilServer = async () => { const t0 = Date.now(); while (puts + gets < 1) { if (Date.now() - t0 > 30000) throw new Error("the first sync never reached the server"); await sleep(20); } };
+    // the first sync is held at the server (so it has taken its snapshot, however busy the machine) while the task is created
+    let g = hold(); puts = gets = 0;
+    await A.ev(() => { window.__w10p1 = syncNow("selfhosted-web"); });
+    await untilServer();
+    const same = await A.ev(() => { window.__w10t = createTask({ title: "Created during the sync", status: "inbox" }); window.__w10p2 = syncNow("selfhosted-web"); return window.__w10p1 === window.__w10p2; });
+    g.open();
     const r = await A.ev(async () => {
-      const p1 = syncNow("selfhosted-web");
-      await new Promise(res => setTimeout(res, 150));
-      const t = createTask({ title: "Created during the sync", status: "inbox" });
-      const p2 = syncNow("selfhosted-web");
-      const same = p1 === p2;
-      await Promise.all([p1, p2]);
-      return { same, here: !!(S.tasks[t.id] && !S.tasks[t.id].deletedAt), inflight: !!_syncInFlight };
+      await Promise.all([window.__w10p1, window.__w10p2]); const t = window.__w10t;
+      return { here: !!(S.tasks[t.id] && !S.tasks[t.id].deletedAt), inflight: !!_syncInFlight };
     });
+    r.same = same;
     ok(r.here, "the task created while a sync was in flight is still here after that sync applied its result");
     ok(!r.same && puts >= 2, `the second caller got its own follow-up sync (${puts} uploads)`);
     ok(!r.inflight, "no sync left in flight");
     const srv = await (await h.api("/v1/tasks?query=" + encodeURIComponent("Created during"))).json();
     ok(srv.tasks.length === 1, "the server has it");
     // a caller with nothing new shares the running sync (no extra upload)
-    const shared = await A.ev(async () => { const p1 = syncNow("selfhosted-web"); await new Promise(res => setTimeout(res, 100)); const p2 = syncNow("selfhosted-web"); await Promise.all([p1, p2]); return p1 === p2; });
+    g = hold(); puts = gets = 0;
+    await A.ev(() => { window.__w10p1 = syncNow("selfhosted-web"); });
+    await untilServer();
+    const shared = await A.ev(() => { window.__w10p2 = syncNow("selfhosted-web"); return window.__w10p1 === window.__w10p2; });
+    g.open(); await A.ev(() => Promise.all([window.__w10p1, window.__w10p2]));
     ok(shared, "nothing changed meanwhile: the second caller shares the running sync");
     // stress: random server delay and random moment of the edit, 30 runs, B must see every task
     let missing = []; const titles = [];

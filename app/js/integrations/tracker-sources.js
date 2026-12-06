@@ -310,7 +310,7 @@
     src.sentToServer = true;
     const res = await api("POST", "/v1/integrations/sources/sync", { ids: [src.id] });
     const r = ((res && res.results) || []).find(x => x.id === src.id) || {};
-    if (r.error) { const m = /^([a-z_]+):\s*(.*)$/.exec(String(r.error)); throw { code: m ? m[1] : "tool_error", message: m ? m[2] : String(r.error), viaServer: true }; }
+    if (r.error) { const m = /^([a-z_]+):\s*(?!\s)(.*)$/.exec(String(r.error)); throw { code: m ? m[1] : "tool_error", message: m ? m[2] : String(r.error), viaServer: true }; }
     W.lastServerRun = { id: src.id, at: Date.now() };
     if (typeof syncNow === "function") { const pv = (META().get("sync", {}) || {}).provider; if (pv) { try { await syncNow(pv); } catch (e) { /* the tasks arrive with the next sync */ } } }
     return { created: r.created || 0, updated: r.updated || 0, completed: r.completed || 0, reopened: r.reopened || 0, closedRemote: r.closedRemote || 0, reopenedRemote: r.reopenedRemote || 0, unchanged: r.unchanged || 0, conflicts: r.conflicts || 0, viaServer: true };

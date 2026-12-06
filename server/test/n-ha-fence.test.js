@@ -80,8 +80,10 @@ describe("fencing", () => {
     await oldP.stop();
     const s = await spawnServer({ TRELLIS_SYNC_REPLICA_TOKEN: REPLICA }, { dataDir: oldP.dataDir, args: ["standby", "--from", newP.base] }); cleanup.push(() => s.stop());
     assert.equal((await health(s)).role, "standby");
-    await waitUntil(() => fs.readdirSync(s.dataDir).some(n => n.startsWith("_before-standby-")), 10000, "moved aside");
-    const aside = fs.readdirSync(s.dataDir).find(n => n.startsWith("_before-standby-"));
+    // the folder is made first and the files are moved into it after: wait for the library's data, not just the folder
+    const asideOf = () => fs.readdirSync(s.dataDir).find(n => n.startsWith("_before-standby-") && fs.existsSync(path.join(s.dataDir, n, NS, "data.json")));
+    await waitUntil(asideOf, 10000, "moved aside");
+    const aside = asideOf();
     assert.match(fs.readFileSync(path.join(s.dataDir, aside, NS, "data.json"), "utf8"), /split brain write/, "the split-brain copy is kept for a manual look");
     await waitUntil(() => { try { return fs.readFileSync(path.join(s.dataDir, NS, "data.json"), "utf8") === fs.readFileSync(path.join(newP.dataDir, NS, "data.json"), "utf8"); } catch (e) { return false; } }, 10000, "follows the new primary");
     assert.equal((await health(s, REPLICA)).ha.epoch, 1);

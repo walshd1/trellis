@@ -285,8 +285,8 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     await B.ev(ws => TrellisCollab.loadChat(ws), ws);
     const cnt = await B.ev(() => (NAV_EXTRA.find(x => x.route === "space-chat") || {}).count());
     ok(String(cnt) === "1", "Bob's sidebar counts one unread message: " + cnt);
-    await B.ev(ws => TrellisCollab.pullInbox(ws), ws);
-    const bb = await waitInbox(B, e => e.rt === "space-chat");
+    // pull until the notice is there: on a slow runner Alice's mention notice can reach the server after a single pull
+    let bb = []; for (let i = 0; i < 40 && !bb.some(e => e.rt === "space-chat" && e.k === "mention"); i++) { await B.ev(ws => TrellisCollab.pullInbox(ws), ws); bb = await waitInbox(B, e => e.rt === "space-chat" && e.k === "mention", 300); }
     ok(bb.some(e => e.rt === "space-chat" && e.k === "mention" && e.by === "Alice Archer"), "the chat mention is a notice in Bob's inbox");
     await B.ev(ws => { OrgWs.switchTo(ws); go("space-chat"); }, ws); await B.p.waitForSelector(".spc-msg", { timeout: 5000 }); await B.p.waitForTimeout(200);
     ok(String(await B.ev(() => (NAV_EXTRA.find(x => x.route === "space-chat") || {}).count())) === "", "opening the chat marks it read");

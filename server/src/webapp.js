@@ -39,7 +39,8 @@ function createWebApp(dir) {
     if (full.split(path.sep).some(seg => seg.startsWith(".") && seg.length > 1)) return false;
     let st;
     try { st = await fsp.stat(full); } catch { return false; }
-    if (st.isDirectory()) { res.writeHead(301, { Location: pathname.replace(/\/?$/, "/") }); res.end(); return true; }
+    // the redirect is built from the resolved folder, never the raw path ("//evil.example/..%2Fjs" would answer Location: //evil.example/…)
+    if (st.isDirectory()) { const r = path.relative(root, full); res.writeHead(301, { Location: r ? "/" + r.split(path.sep).map(encodeURIComponent).join("/") + "/" : "/" }); res.end(); return true; }
     if (!st.isFile()) return false;
     const key = `${full}|${st.size}|${st.mtimeMs}`;
     let etag = cache.get(key);

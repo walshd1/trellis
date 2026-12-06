@@ -36,7 +36,7 @@ const SAFE_VALUE = /^[A-Za-z0-9_.:/-]{0,48}$/;
 const HEX_RUN = /[0-9a-fA-F]{16,}/;
 const TOKEN_RUN = /[A-Za-z0-9]{20,}|^t[a-z]{2,4}_[A-Za-z0-9_-]{8,}/; // a random token, or a Trellis-issued secret (log.js PREFIXED)
 const IPV4 = /(^|[^0-9])\d{1,3}(\.\d{1,3}){3}([^0-9]|$)/;
-const IPV6 = /^[0-9a-fA-F:]*:[0-9a-fA-F:]*:[0-9a-fA-F:.]*$/;
+const IPV6 = /^(?=(?:[^:]*:){2})[0-9a-fA-F:.]*$/; // two colons or more, hex digits, colons and dots only (linear: no overlapping runs)
 const DEFAULT_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 1, 2.5, 5, 10];
 
 /** A label value fit for a metric, or "other" (see the header: no ids, addresses, e-mails or free text). */

@@ -80,7 +80,7 @@ Or in Terminal: `xattr -dr com.apple.quarantine /Applications/Trellis.app`.
 ### Linux
 
 Use the `.AppImage` (make it executable, then run it), the `.deb` (`sudo apt install ./Trellis_*.deb`) or
-the `.rpm`. The tray icon needs an AppIndicator-capable desktop (GNOME needs the *AppIndicator* extension).
+the `.rpm` (from version 2.0.0 on: pre-release versions such as 2.0.0-beta.1 can't be packaged as RPM). The tray icon needs an AppIndicator-capable desktop (GNOME needs the *AppIndicator* extension).
 
 ### Android (sideloading)
 
@@ -359,7 +359,7 @@ node scripts/build-web.js icons         # regenerate icons (already committed)
 # Desktop (needs Rust; on Linux: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev)
 cd desktop && npm ci && npx tauri dev   # or: npx tauri build
 
-# Android (needs JDK 17 + Android SDK) / iOS (needs macOS + Xcode + CocoaPods)
+# Android (needs JDK 21 + Android SDK) / iOS (needs macOS + Xcode + CocoaPods)
 cd mobile && npm ci
 node scripts/setup-native.js android && npx cap open android
 node scripts/setup-native.js ios && npx cap open ios

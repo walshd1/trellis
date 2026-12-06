@@ -57,7 +57,7 @@ function splitHeaders(raw) {
   const i = raw.search(/\r?\n\r?\n/);
   const head = i < 0 ? raw : raw.slice(0, i), body = i < 0 ? "" : raw.slice(i).replace(/^\r?\n\r?\n/, "");
   const headers = {};
-  head.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/).forEach(l => { const m = /^([^:\s]+):\s*(.*)$/.exec(l); if (m) { const k = m[1].toLowerCase(); if (!(k in headers)) headers[k] = m[2]; } });
+  head.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/).forEach(l => { const m = /^([^:\s]+):(.*)$/.exec(l); if (m) { const k = m[1].toLowerCase(); if (!(k in headers)) headers[k] = m[2].replace(/^\s+/, ""); } });
   return { headers, body };
 }
 /** Minimal RFC 822 reader: headers plus the first text/plain part (falls back to stripped text/html). */
@@ -85,7 +85,7 @@ function parseRaw(raw) {
     return null;
   };
   const t = textOf(headers, body, 0);
-  const text = !t ? "" : t.kind === "text" ? t.value : t.value.replace(/<(br|\/p|\/div)\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  const text = !t ? "" : t.kind === "text" ? t.value : t.value.replace(/<(br|\/p|\/div)\b[^<>]*>/gi, "\n").replace(/<[^<>]*>/g, "") /* [^<>]: a run of "<" fails at once, linear */.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
   return { subject: decodeWords(headers.subject || ""), from: decodeWords(headers.from || ""), text, messageId: decodeText(bytesOf(headers["message-id"] || ""), "") };
 }
 
@@ -122,7 +122,8 @@ function readInbound(contentType, buf) {
 const inertImages = s => String(s || "").replace(/!\[/g, "!\\[").replace(/<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)/gi, "&lt;")
   // block-editor embeds: [name](url "pdf" | "card" | "video" | "audio" | "file") draw an <object>, a player or fetch a link preview
   // when the task is opened; a link title is dropped so each stays a plain link (any title: kinds added later are covered too)
-  .replace(/(\]\(\S+?)\s+"[^"\n]*"\)/g, "$1)");
+  // (the address part stops at "]" and is bounded: a body of "](" repeated, or one long word, stays linear)
+  .replace(/(\]\([^\s\]"]{1,2048}?)\s+"[^"\n]{0,512}"\)/g, "$1)");
 
 /** Task fields for an inbound email. */
 function emailToTask(mail) {
@@ -133,7 +134,7 @@ function emailToTask(mail) {
   const title = (subject || body.split("\n").find(l => l.trim()) || "").trim().slice(0, 500);
   if (!title) throw new HttpError(400, "the email has no subject or text");
   const from = clean(mail.from).replace(/\s+/g, " ").trim().slice(0, 300);
-  const notes = inertImages([from ? `From: ${from}` : "", body].filter(Boolean).join("\n\n")).slice(0, 20000);
+  const notes = inertImages([from ? `From: ${from}` : "", body.slice(0, 20000)].filter(Boolean).join("\n\n")).slice(0, 20000); // cut before the regexes: a 10 MB body is never scanned
   const captureId = mail.messageId ? crypto.createHash("sha256").update(String(mail.messageId).trim()).digest("hex").slice(0, 32) : null;
   return { title, notes, captureId };
 }

@@ -394,9 +394,8 @@ pub fn api_precheck(method: &str, path: &str, host: Option<&str>, origin: Option
 
 /// A fresh API token: 32 random bytes as 64 hex characters.
 pub fn new_api_token() -> String {
-    use rand::RngCore;
     let mut b = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut b);
+    rand::fill(&mut b[..]); // the thread-local CSPRNG (rand 0.10)
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 

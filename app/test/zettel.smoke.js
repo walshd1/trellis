@@ -167,10 +167,17 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     const t1 = Date.now(); await go("zk-graph"); await wait(100); const took = Date.now() - t1;
     const perf = await ev(() => ({ layout: ZK.perf.layout, draw: ZK.perf.draw, n: ZK.graph().cache.nodes.length, e: ZK.graph().cache.edges.length }));
     ok(perf.n === 1004 && perf.layout < 4000 && perf.draw < 400, "1,000 notes: layout " + Math.round(perf.layout) + " ms, draw " + Math.round(perf.draw) + " ms, " + perf.e + " links (route shown in " + took + " ms)");
-    const z0 = Date.now(); await ev(() => ZK.zoomAt(1.5)); await ev(() => ZK.zoomAt(1 / 1.5)); ok(Date.now() - z0 < 1000, "zooming 1,000 notes stays responsive");
+    // timed inside the page (two redraws), not across two round trips to the browser, which a busy runner stretches
+    const zt = await ev(() => { const t = performance.now(); ZK.zoomAt(1.5); ZK.zoomAt(1 / 1.5); return performance.now() - t; });
+    ok(zt < 1000, "zooming 1,000 notes stays responsive: two redraws in " + Math.round(zt) + " ms");
+    // a graph this large is laid out again in a worker after a quick first layout (zettel.js computeGraph: cache.pending), and
+    // the canvas moves its notes when the worker answers: wait for that, or the click can land after the notes moved (a slow CI
+    // runner opened another note)
+    await p.waitForFunction(() => ZK.graph().cache && !ZK.graph().cache.pending, null, { timeout: 20000 });
+    await ev(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const pos2 = await ev(() => { const g = ZK.graph().cache; return ZK.nodePos(g.nodes[500].p.id); });
     const want = await ev(() => ZK.graph().cache.nodes[500].p.id);
-    await p.mouse.click(pos2.x, pos2.y); await wait(300);
+    await p.mouse.click(pos2.x, pos2.y); await p.waitForFunction(() => /^page-/.test(String(S.route)), null, { timeout: 5000 }).catch(() => {});
     ok(await ev(() => /^page-/.test(String(S.route))) && await ev(w => { const id = String(S.route).slice(5); const g = ZK.graph().cache; const i = g.nodes.findIndex(n => n.p.id === id); const j = g.nodes.findIndex(n => n.p.id === w); return i >= 0 && Math.hypot(g.x[i] - g.x[j], g.y[i] - g.y[j]) * ZK.graph().view.s < 13; }, want), "clicking among 1,000 notes opens the note under the pointer");
     await shot(p, "zk-graph-1000");
   });

@@ -122,7 +122,10 @@ const T = async (id, fn) => {
       for (const w of posts) {
         const b = JSON.parse(w.body); if (!(Object.keys(b).sort().join() === "blob,room" && /^[A-Za-z0-9_-]{43}$/.test(b.room) && /^[A-Za-z0-9_-]+$/.test(b.blob))) throw new Error("a post that is not {room, blob}: " + w.body.slice(0, 80));
         const bytes = Buffer.from(b.blob, "base64url").toString("latin1");
-        for (const s of secrets) if (w.body.includes(s) || bytes.includes(s)) throw new Error("a signalling post shows " + s);
+        // the blob's base64url text is random: a 3-letter word like "sdp" turns up in it by chance (about 1 post in 250), so the
+        // words are looked for in the rest of the post and in the blob's decoded bytes, where plain text would show
+        const outer = w.body.replace(b.blob, "");
+        for (const s of secrets) if (outer.includes(s) || bytes.includes(s)) throw new Error("a signalling post shows " + s);
         rooms.add(b.room); sizes.add(b.blob.length);
       }
       ok(reads.every(w => [...new URL(w.url).searchParams.keys()].every(k => ["rooms", "after", "wait"].includes(k)) && !secrets.some(s => w.url.includes(s))), "every post is {room, blob} only; every read names rooms, a cursor and a wait only");

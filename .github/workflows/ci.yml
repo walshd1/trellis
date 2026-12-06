@@ -7,6 +7,8 @@ name: CI
 on:
   push:
   pull_request:
+  # Manual runs also start the "All test tiers (fast)" job below (node scripts/test-all.js --fast, docs/testing.md).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -84,6 +86,8 @@ jobs:
         run: node scripts/version.js --check
       - name: Type check (files opted in with // @ts-check, app/tsconfig.check.json)
         run: npm run typecheck
+      - name: No super-linear regex backtracking (eslint-plugin-regexp, eslint.regex.config.mjs)
+        run: npm run lint:regex
       - name: Code map is current (docs/CODEMAP.md, scripts/codemap-areas.json)
         run: node scripts/codemap.js --check
       - name: Unit tests (app/test/*.test.js, including the architecture ratchet arch.test.js)
@@ -141,6 +145,8 @@ jobs:
       - run: npm ci
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
+      - name: Install pdfinfo (the PDF export checks open the files they write)
+        run: sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Smoke tests (Playwright), one shard
         run: node scripts/run-tests.js --smoke --shard=${{ matrix.shard }}/6
 
@@ -234,3 +240,30 @@ jobs:
         run: |
           cargo check --locked
           cargo test --locked --lib
+
+  all-tiers:
+    # Manual only (Actions -> CI -> Run workflow): every test tier this runner can run, in one job, with a JSON report.
+    # Tiers it cannot run (no Terraform binary, no image, slow tiers left out by --fast) are reported as skipped.
+    if: github.event_name == 'workflow_dispatch'
+    name: All test tiers (fast, manual)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: node scripts/test-all.js --fast
+        run: node scripts/test-all.js --fast --json=test-all.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: test-all-report
+          path: test-all.json
+          retention-days: 14

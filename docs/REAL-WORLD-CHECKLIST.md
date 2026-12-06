@@ -632,9 +632,9 @@ Make, IFTTT, Slack)*.
   notifications (**no action buttons**), launch at login, `trellis://` links, an optional local capture endpoint, and the
   keychain for secrets. **No auto-updater** (it only checks GitHub for a newer release). **Not code-signed** unless you
   add the signing secrets.
-- Android (Capacitor 6): local notifications with Done / Snooze 10 min / Open, a share target (*text only*), `trellis://`
+- Android (Capacitor 9): local notifications with Done / Snooze 10 min / Open, a share target (*text only*), `trellis://`
   links, and Keystore secrets.
-- iOS (Capacitor 6): local notifications, `trellis://` links, and Keychain. **No share extension**: use the Apple
+- iOS (Capacitor 9): local notifications, `trellis://` links, and Keychain. **No share extension**: use the Apple
   Shortcut in `docs/native.md`.
 - **No home-screen widgets on any platform. No Apple Watch or Wear OS app. No iOS share-sheet extension. No Mac App
   Store, Microsoft Store or Play Store packages.**
@@ -688,7 +688,7 @@ Make, IFTTT, Slack)*.
 
 ### M-01 Android build
 - [ ] **M-01**
-- **Prereqs:** JDK 17 and the Android SDK (Android Studio).
+- **Prereqs:** JDK 21 and the Android SDK (Android Studio).
 - **Steps:**
   ```bash
   npm ci && cd mobile && npm ci

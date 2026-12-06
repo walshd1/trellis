@@ -183,7 +183,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
 
   /* ---------- sessions ---------- */
   const secureReq = req => overTls(req, config) || /^https:/i.test(config.publicUrl || "");
-  const hostOf = req => String((config.trustProxy && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
+  const hostOf = req => String(((config.trustProxy || req.trellisProxied) && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
   const loopback = req => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(hostOf(req));
   const cookieName = secure => (secure ? "__Host-trellis-admin" : "trellis-admin");
   /** Refuse sign-in over plain http to a non-loopback host (unless TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1). */
@@ -222,6 +222,9 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   }
   /** The session the request presents, if live → {h, s, admin, viaCookie}; refreshes its last use (written once a minute). */
   async function current(req) {
+    // a request the control node forwards for one of its administrators (src/cluster/control.js), checked by the node token
+    // (src/cluster/node.js sets req.trellisAdmin only then, and only for the library, device, space and audit routes)
+    if (req.trellisAdmin) { const c = requestContext.getStore(); if (c) c.actor = "admin:" + req.trellisAdmin.id; return { h: "cluster:" + req.trellisAdmin.id, s: { stage: "full", csrf: "", amr: ["cluster"], via: "cluster" }, admin: { id: req.trellisAdmin.id, name: req.trellisAdmin.name, recovery: [] }, viaCookie: false }; }
     const p = presented(req); if (!p) return null;
     const h = sha(p.token); let j = load(); const s = j.sessions[h]; const t = now();
     if (!s || !j.admins[s.adminId]) return null;
@@ -387,7 +390,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /** One library's tokens (no secrets: kind, id, label, dates, scopes) and devices. */
   async function library(ns) {
     const all = await store.loadSecrets(); const tokens = [];
-    for (const e of Object.values(all)) if (e.ns === ns && TOKEN_KINDS.includes(e.kind)) tokens.push({ kind: e.kind, id: e.id, label: e.label || null, createdAt: e.createdAt, scopes: e.scopes || undefined, expiresAt: e.expiresAt || undefined, viaDevice: e.viaDevice ? String(e.viaDevice).split(":")[1] : undefined });
+    for (const e of Object.values(all)) if (e.ns === ns && TOKEN_KINDS.includes(e.kind)) tokens.push({ kind: e.kind, id: e.id, label: e.label || null, createdAt: e.createdAt, scopes: e.scopes || undefined, expiresAt: e.expiresAt || undefined, lastUsedAt: e.lastUsedAt || undefined, viaDevice: e.viaDevice ? String(e.viaDevice).split(":")[1] : undefined });
     const { live } = await devices.entries(ns);
     return { ns, id: ns.slice(0, 12), retired: devices.retired(ns), tokens, devices: (await devices.listAll()).filter(d => d.ns === ns).map(d => Object.assign({}, d, { ns: undefined })), deviceCount: live.length };
   }
@@ -417,6 +420,8 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
       const asset = p === "/admin" ? { type: "text/html; charset=utf-8", body: page.HTML } : p === "/admin/app.js" ? { type: "text/javascript; charset=utf-8", body: page.JS } : { type: "text/css; charset=utf-8", body: page.CSS };
       return send(res, 200, asset.body, { "Content-Type": asset.type, "Content-Security-Policy": page.CSP, "Cache-Control": "no-store" }), true;
     }
+    // wave Q (src/int-gov-oidc.js): the signing key's JWKS and the provider's back-channel logout (no session, no CSRF: server to server)
+    if (oidc && oidc.extraRoute && await oidc.extraRoute(req, res, p, { send, audit, endSessions: match => edit(j => { let n = 0; for (const [h, s] of Object.entries(j.sessions)) if (match(s.idp)) { delete j.sessions[h]; n++; } return n; }) })) return true;
     if (p === "/admin/oidc/start" || p === "/admin/oidc/callback") { await oidcRoute(req, res, url, p, send); return true; }
     if (!p.startsWith("/admin/api/")) throw new HttpError(404, "not found");
     const part = p.split("/").slice(3); // after /admin/api ("part", not "seg": these are not /v1 routes, test/space-authz.test.js)
@@ -697,8 +702,21 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
         return send(res, 200, { ok: true, epoch: r.epoch, role: "primary" }), true;
       }
     }
+    // which optional consoles the page shows (src/admin-page.js): hosted accounts, billing, abuse controls and reports, status page
+    if (part[0] === "features" && part.length === 1 && M === "GET") return send(res, 200, { accounts: !!accounts, billing: !!(accounts && config.billing), abuse: !!config.abuse, reports: !!(config.abuseReports && config.publish !== false), status: !!config.statusPage, statusPath: config.statusPage ? config.statusPath : null }), true;
     if (part[0] === "devices" && part.length === 1 && M === "GET") return send(res, 200, { devices: (await devices.listAll()).map(d => Object.assign(d, { library: d.ns.slice(0, 12) })) }), true;
     if (part[0] === "spaces" && part.length === 1 && M === "GET") return send(res, 200, { enabled: !!spaces, spaces: await spaceList() }), true;
+    // hosted accounts (src/accounts.js, TRELLIS_SYNC_SAAS=1): list, plan, schedule or cancel a deletion; 404 when off
+    if (part[0] === "accounts") {
+      if (!accounts) throw new HttpError(404, "hosted accounts are off on this server");
+      if (part.length === 1 && M === "GET") return send(res, 200, { accounts: await accounts.list({ limit: Number(q.limit) || 200 }) }), true;
+      const ans = /^[A-Za-z0-9_-]{22}$/.test(String(part[1] || "")) ? await accounts.nsOfAccount(part[1]) : null;
+      if (!ans) throw new HttpError(404, "no such account");
+      if (part.length === 2 && M === "GET") { const a = await accounts.loadAccount(ans); return send(res, 200, { id: a.id, email: a.email, createdAt: a.createdAt, plan: a.plan || "free", limits: accounts.limitsFor({ kind: "account", id: a.id, plan: a.plan || "free" }), orgs: a.orgs, deletion: a.deletion || null, devices: (await devices.entries(ans)).live.length }), true; }
+      if (part.length === 3 && part[2] === "delete" && M === "POST") { const b = await body(); if (b.confirm !== true) throw new HttpError(400, "send {confirm: true}", { code: "confirm" }); const a = await accounts.scheduleDelete(ans, { by: "admin" }); return send(res, 202, { ok: true, deletion: a.deletion }), true; }
+      if (part.length === 4 && part[2] === "delete" && part[3] === "cancel" && M === "POST") { await body(); await accounts.cancelDelete(ans); return send(res, 200, { ok: true }), true; }
+      throw new HttpError(404, "not found");
+    }
     if (part[0] === "libraries") {
       if (part.length === 1 && M === "GET") return send(res, 200, { libraries: await libraries() }), true;
       const ns = nsOf(part[1]);
@@ -773,7 +791,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
       return htmlPage(res, e.code === "not_allowed" ? 403 : 400, "Sign-in failed", (e.code ? e.message : "The identity provider could not be reached.") + (e.code ? ` (${e.code})` : ""), clear);
     }
     const key = who.iss + "|" + who.sub;
-    const idp = { amr: who.amr || [], acr: who.acr || null };
+    const idp = Object.assign({ amr: who.amr || [], acr: who.acr || null }, "sid" in who ? { loa: who.loa || null, iss: who.iss, sub: who.sub, sid: who.sid || null } : {}); // wave Q: the session's provider identity, for back-channel logout
     const r = await edit(j => {
       let a = Object.values(j.admins).find(x => (x.oidc || []).includes(key));
       // how the person signed in at the provider: the configured amr / acr lists always; the phishing-resistant default
@@ -803,8 +821,22 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     return true;
   }
   /** Whether the request presents a live full admin session (an administrator's /v1/health shows replication lag). */
+  let accounts = null; // src/accounts.js, handed in by src/app.js when hosted accounts are on
+  /** src/app.js: the hosted-accounts module, for /admin/api/accounts. */
+  const setAccounts = a => { accounts = a || null; };
   async function fullSession(req) { try { const c = await current(req); return !!c && c.s.stage === "full"; } catch (e) { return false; } }
-  return { enrolled, route, startupCheck, setupKeyNs, fullSession };
+  /**
+   * The administrator behind a request with a full session, for routes another module answers (the control node's cluster
+   * API and its forwarding to nodes, src/cluster/control.js) → {id, name}; throws 401 without one. write: also the CSRF and
+   * same-origin checks of a state-changing request.
+   */
+  async function authorize(req, write = false) {
+    const c = await current(req);
+    if (!c || c.s.stage !== "full" || c.s.via === "cluster") throw new HttpError(401, "sign in as an administrator", { code: "admin_required" });
+    if (write) checkWrite(req, c);
+    return { id: c.admin.id, name: c.admin.name };
+  }
+  return { enrolled, route, startupCheck, setupKeyNs, fullSession, authorize, setAccounts };
 }
 
 module.exports = { createAdmin, hashPassword, checkPassword, checkNewPassword, loadDb, saveDb, enrolledIn, hasMfa, totpOn, passkeysOf, prRequired, newAdmin, byName, NAME_RE, FILE };

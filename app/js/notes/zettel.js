@@ -82,9 +82,9 @@ const ZettelCore = (() => {
     const m = /^---\n([\s\S]*?)\n(?:---|\.\.\.)\s*(?:\n|$)/.exec(s); if (!m) return { meta: {}, body: s };
     const meta = {}; let cur = null;
     m[1].split("\n").forEach(ln => {
-      const li = /^\s+-\s+(.*)$/.exec(ln) || /^-\s+(.*)$/.exec(ln);
+      const li = /^\s+-\s+(?!\s)(.*)$/.exec(ln) || /^-\s+(?!\s)(.*)$/.exec(ln);
       if (li && cur) { if (!Array.isArray(meta[cur])) meta[cur] = []; meta[cur].push(unq(li[1])); return; }
-      const kv = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/.exec(ln); if (!kv) return; cur = kv[1].toLowerCase(); const v = kv[2].trim();
+      const kv = /^([A-Za-z_][\w-]*)\s*:\s*(?!\s)(.*)$/.exec(ln); if (!kv) return; cur = kv[1].toLowerCase(); const v = kv[2].trim();
       if (!v) { meta[cur] = []; return; }
       const arr = /^\[(.*)\]$/.exec(v); meta[cur] = arr ? arr[1].split(",").map(unq).filter(Boolean) : unq(v);
     });
@@ -93,9 +93,9 @@ const ZettelCore = (() => {
   /** "202011171000 Title", "Title 20201117100000", "1a2 Title" → {id, title}; otherwise {id: "", title: name}. */
   function parseFileName(name) {
     const n = String(name || "").trim(); let m;
-    if ((m = /^(\d{8,14})(?:\s+[-–—]?\s*(.*))?$/.exec(n))) return { id: m[1], title: (m[2] || "").trim() };
-    if ((m = /^(.*?)\s+(\d{12,14})$/.exec(n))) return { id: m[2], title: m[1].trim() };
-    if ((m = /^(\d{1,6}(?:[a-z]+\d*)+|\d{1,6})\s+(.+)$/.exec(n)) && isLuhmann(m[1])) return { id: m[1], title: m[2].trim() };
+    if ((m = /^(\d{8,14})(?:\s+(?!\s)(?:[-–—]\s*(?!\s))?(.*))?$/.exec(n))) return { id: m[1], title: (m[2] || "").trim() };
+    if ((m = /^(.*?)(?<!\s)\s+(\d{12,14})$/.exec(n))) return { id: m[2], title: m[1].trim() };
+    if ((m = /^(\d{1,6}[a-z][a-z\d]*|\d{1,6})\s+(?!\s)(.+)$/.exec(n)) && isLuhmann(m[1])) return { id: m[1], title: m[2].trim() };
     return { id: "", title: n };
   }
   /** A 14-digit timestamp id written in a note's text (outside code, wiki links and link targets), or "". */
@@ -209,7 +209,7 @@ const Zettel = (() => {
   const takenIds = () => new Set(allRecords().filter(p => p && p.zk && p.zk.id).map(p => String(p.zk.id)));
   const titleOf = p => AFP.titleOf(p);
   /** Markdown → plain text for excerpts and search (comments, link syntax, code and markup removed). */
-  const plain = md => String(md || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\[\[page:[^|\]]*\|?([^\]]*)\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, "$1").replace(/```[\s\S]*?```/g, " ").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s\^[a-z0-9]{4,12}$/gm, "");
+  const plain = md => String(md || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\[\[page:[^|\]]*(?:\|([^\]]*))?\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, "$1").replace(/```[\s\S]*?```/g, " ").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s\^[a-z0-9]{4,12}$/gm, "");
   /** Plain text for previews, with [[ID]] links shown as the linked note's title. */
   const plainR = md => plain(String(md || "").replace(/\[\[([^\]\n]+)\]\]/g, m => { const l = C.parseLinks(m)[0]; const q = l && l.kind === "wiki" && IX ? IX.resolve(l) : null; return q ? (l.alias || (String(q.zk.id) === l.first ? l.rest : "") || titleOf(q)) : m; })); // [[Title with spaces]]: the title, not its last words (w11s)
   const words = md => (window.AFE && AFE.stats ? AFE.stats(md).words : (plain(md).match(/\S+/g) || []).length);

@@ -12,11 +12,14 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { emptySnapshot } = require("./merge");
-const { requestGuard } = require("./security");
-const { noteWrite } = require("./ha-feed"); // replication change feed (package n-ha)
+const { requestGuard, requestContext, safeJsonParse } = require("./security");
+const { noteWrite, noteDelete } = require("./ha-feed"); // replication change feed (package n-ha)
 
 const sha256 = s => crypto.createHash("sha256").update(s).digest("hex");
 const randomSecret = (prefix, bytes = 24) => prefix + crypto.randomBytes(bytes).toString("base64url");
+/** Note on the request's context that it changed stored data (a cluster node then never replays it elsewhere after a move:
+    src/cluster/node.js). */
+const markWrote = () => { const c = requestContext.getStore(); if (c) c.wrote = true; };
 const etagOf = text => `"${sha256(text).slice(0, 32)}"`;
 
 async function atomicWrite(file, data) {
@@ -26,15 +29,29 @@ async function atomicWrite(file, data) {
   try { await fh.writeFile(data); await fh.sync(); } finally { await fh.close(); }
   await fsp.rename(tmp, file);
   noteWrite(file); // a standby pulls it (src/ha-feed.js)
+  for (const h of writeHooks) { try { h(file); } catch (e) { /* a listener never fails a write */ } }
 }
+/* Listeners of atomic writes (a cluster node follows _published.json and _spaces.json: src/cluster/node.js); onWrite(fn) →
+   a function that removes it. */
+const writeHooks = new Set();
+const onWrite = fn => { writeHooks.add(fn); return () => writeHooks.delete(fn); };
 
 class Store {
   /** opts.maxDataBytes: size budget of one namespace's data.json (wave 11, red team SRV2-03); 0 / unset = no budget. */
-  constructor(dataDir, { maxDataBytes = 0 } = {}) {
+  /** opts.secretsJournalMin: entries from which secret changes go to the journal (see "secrets" below; default 5000). */
+  constructor(dataDir, { maxDataBytes = 0, secretsJournalMin = 5000 } = {}) {
     this.dataDir = dataDir;
     this.maxDataBytes = Number(maxDataBytes) > 0 ? Number(maxDataBytes) : 0;
     this.locks = new Map();
     this.secrets = null; // lazy-loaded {hash: entry}
+    this.byNs = new Map(); this.journalLines = 0;
+    this.journalMin = Number.isFinite(Number(secretsJournalMin)) ? Number(secretsJournalMin) : 5000;
+    /* cluster mode (src/cluster/node.js) sets clusterGuard(ns, "read" | "write") (async: waits while ns is frozen for a
+       move, throws once it moved away) and clusterAway(ns) (sync: the error for a namespace this node does not serve, or
+       null); outside a cluster both stay null and nothing changes */
+    this.clusterGuard = null; this.clusterAway = null;
+    /** @type {null | ((ns: string) => Promise<number | null>)} hosted mode: a library's own data.json budget (maxDataOf) */
+    this.maxDataFor = null;
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   }
 
@@ -48,12 +65,18 @@ class Store {
     return run;
   }
 
-  nsDir(ns) { if (!/^[a-f0-9]{64}$/.test(ns)) throw new Error("bad namespace"); return path.join(this.dataDir, ns); }
+  nsDir(ns) {
+    if (!/^[a-f0-9]{64}$/.test(ns)) throw new Error("bad namespace");
+    if (this.clusterAway) { const err = this.clusterAway(ns); if (err) throw err; } // moved away or moving in (cluster mode)
+    return path.join(this.dataDir, ns);
+  }
   dataFile(ns) { return path.join(this.nsDir(ns), "data.json"); }
   attachmentsDir(ns) { return path.join(this.nsDir(ns), "attachments"); }
 
   /** @returns {Promise<{snapshot: object, etag: string, exists: boolean}>} */
-  async read(ns) {
+  read(ns) { return this._guarded(ns, "read", () => this.readRaw(ns)); }
+  /** read without the cluster guard (update holds the namespace lock and has checked it already). */
+  async readRaw(ns) {
     try {
       const text = await fsp.readFile(this.dataFile(ns), "utf8");
       // text: the file as read (not enumerable), for the delta log's diff of what a writer changed (src/delta.js)
@@ -72,14 +95,22 @@ class Store {
     return etagOf(text);
   }
 
+  /** The data.json budget of ns: its own (hosted mode: the account's plan, through maxDataFor = async ns → bytes | null,
+      set by src/accounts.js) when one is given (0 = none), else maxDataBytes. */
+  async maxDataOf(ns) {
+    if (this.maxDataFor) { let b = null; try { b = await this.maxDataFor(ns); } catch (e) { b = null; } if (Number.isFinite(b) && b >= 0) return b; }
+    return this.maxDataBytes;
+  }
+
   /** read -> mutate -> write under the namespace lock. mutate may return {snapshot, result, write:false}.
       A write that would make data.json larger than maxDataBytes (and larger than it already is: a namespace over the
       budget can still shrink) is refused with 507 and nothing is written. This covers every writer: snapshot uploads,
       encrypted envelopes, REST, capture, e-mail in, webhooks, CalDAV, MCP. */
   update(ns, mutate) {
-    return this.withLock("ns:" + ns, async () => {
+    // a move's write pause or a namespace moved away (cluster mode) is checked before the lock (see _guarded)
+    return this._guarded(ns, "write", () => this.withLock("ns:" + ns, async () => {
       await requestGuard(ns); // a shared-space member's request re-checks its membership under the lock (src/spaces.js)
-      const cur = await this.read(ns);
+      const cur = await this.readRaw(ns);
       const out = await mutate(cur);
       if (!out || out.write === false) {
         if (out && out.deltaWrite && this.deltaHook) await this.deltaHook.writeOnly(ns, out.deltaWrite, cur); // the delta log alone (src/delta.js)
@@ -87,9 +118,10 @@ class Store {
       }
       const text = JSON.stringify(out.snapshot);
       const bytes = Buffer.byteLength(text);
-      if (this.maxDataBytes && bytes > this.maxDataBytes && bytes > (cur.bytes || 0)) {
-        const err = new Error(`the synced library would pass this server's limit of ${this.maxDataBytes} bytes per sync space`);
-        err.status = 507; err.extra = { error: err.message, maxDataBytes: this.maxDataBytes };
+      const max = await this.maxDataOf(ns);
+      if (max && bytes > max && bytes > (cur.bytes || 0)) {
+        const err = new Error(`the synced library would pass this server's limit of ${max} bytes per sync space`);
+        err.status = 507; err.extra = { error: err.message, maxDataBytes: max };
         throw err;
       }
       const etag = etagOf(text);
@@ -97,16 +129,77 @@ class Store {
       // not data.json's is reset, so a crash in between makes devices fall back to the snapshot exchange, never miss a change)
       const delta = this.deltaHook ? await this.deltaHook.onWrite(ns, cur, out, etag) : null;
       await atomicWrite(this.dataFile(ns), text);
+      markWrote();
       return Object.assign({}, out, { etag, delta });
-    });
+    }));
   }
 
-  /* ---------- secrets (capture tokens, calendar / MCP / broker path secrets) ---------- */
+  /* ---------- secrets (capture tokens, calendar / MCP / broker path secrets) ----------
+     Kept in memory as {hash: entry} with a per-namespace index (byNs: ns → Set of hashes), so a lookup by namespace or
+     id never walks every entry (package o-scale: a node with many libraries). On disk: DATA_DIR/_secrets.json (the
+     whole map) and, once the map holds TRELLIS_SYNC_SECRETS_JOURNAL_MIN entries or more (default 5000), an append-only
+     journal DATA_DIR/_secrets.journal (one JSON line per change: {h, e} with e null for a removal, fsynced) folded back
+     into _secrets.json when it grows past an eighth of the map (at least 1000 lines). A small server never writes the
+     journal: it rewrites _secrets.json as before, and a data directory from before this change reads unchanged. */
   secretsFile() { return path.join(this.dataDir, "_secrets.json"); }
+  secretsJournal() { return path.join(this.dataDir, "_secrets.journal"); }
   async loadSecrets() {
     if (this.secrets) return this.secrets;
-    try { this.secrets = JSON.parse(await fsp.readFile(this.secretsFile(), "utf8")); } catch (e) { if (e.code !== "ENOENT") throw e; this.secrets = {}; }
-    return this.secrets;
+    let all = {};
+    try { all = safeJsonParse(await fsp.readFile(this.secretsFile(), "utf8"), { maxBytes: 1 << 30, maxNodes: 1e8 }); } catch (e) { if (e.code !== "ENOENT") throw e; all = {}; }
+    let lines = 0;
+    try {
+      const text = await fsp.readFile(this.secretsJournal(), "utf8");
+      for (const line of text.split("\n")) {
+        if (!line.trim()) continue;
+        let j; try { j = safeJsonParse(line, { maxDepth: 8 }); } catch (e) { continue; } // a torn last line (a crash mid-append): skipped
+        if (!j || typeof j.h !== "string" || !/^[a-f0-9]{64}$/.test(j.h)) continue;
+        if (j.e && typeof j.e === "object") all[j.h] = j.e; else delete all[j.h];
+        lines++;
+      }
+    } catch (e) { if (e.code !== "ENOENT") throw e; }
+    const byNs = new Map();
+    for (const [h, e] of Object.entries(all)) { if (!e || typeof e.ns !== "string") continue; let set = byNs.get(e.ns); if (!set) byNs.set(e.ns, set = new Set()); set.add(h); }
+    if (this.secrets) return this.secrets; // another load finished first
+    this.byNs = byNs; this.journalLines = lines; this.secrets = all;
+    return all;
+  }
+  /** Entries of ns (optionally of one kind) as [hash, entry] pairs, from the per-namespace index. */
+  secretsOf(ns, kind = null) {
+    const set = this.byNs && this.byNs.get(ns); if (!set) return [];
+    const out = []; for (const h of set) { const e = this.secrets[h]; if (e && (kind === null || e.kind === kind)) out.push([h, e]); }
+    return out;
+  }
+  /** Apply changes ([hash, entry | null]) to the map and its index, then make them durable (journal or whole file). The
+      caller holds the "secrets" lock. onSecrets (a node in a cluster, src/cluster/node.js) hears every change. */
+  async persistSecrets(changes) {
+    if (!changes.length) return;
+    const all = this.secrets;
+    for (const [h, e] of changes) {
+      const old = all[h];
+      if (old && this.byNs.has(old.ns)) { const s = this.byNs.get(old.ns); s.delete(h); if (!s.size) this.byNs.delete(old.ns); }
+      if (e) { all[h] = e; let s = this.byNs.get(e.ns); if (!s) this.byNs.set(e.ns, s = new Set()); s.add(h); } else delete all[h];
+    }
+    const n = Object.keys(all).length;
+    const min = Number.isFinite(this.journalMin) ? this.journalMin : 5000;
+    if (n >= min || this.journalLines > 0) {
+      const text = changes.map(([h, e]) => JSON.stringify({ h, e: e || null })).join("\n") + "\n";
+      const f = this.secretsJournal();
+      const fh = await fsp.open(f, "a", 0o600);
+      try { await fh.appendFile(text); await fh.sync(); } finally { await fh.close(); }
+      this.journalLines += changes.length;
+      noteWrite(f);
+      if (this.journalLines > Math.max(1000, n / 8) || n < min) await this.compactSecrets();
+    } else await atomicWrite(this.secretsFile(), JSON.stringify(all));
+    markWrote();
+    if (this.onSecrets) { try { this.onSecrets(changes); } catch (e) { /* a listener never fails a write */ } }
+  }
+  /** Fold the journal into _secrets.json (written whole, atomically) and remove it. A crash in between replays the journal
+      over a map that already holds its changes: the same result. */
+  async compactSecrets() {
+    await atomicWrite(this.secretsFile(), JSON.stringify(this.secrets));
+    try { await fsp.unlink(this.secretsJournal()); noteDelete(this.secretsJournal()); } catch (e) { if (e.code !== "ENOENT") throw e; }
+    this.journalLines = 0;
   }
   /** Look up a presented secret. Secrets are stored only as sha256 hashes. */
   async lookupSecret(plain) {
@@ -122,104 +215,109 @@ class Store {
    * when another entry already has it.
    */
   createSecret(ns, kind, { label = null, replace = false, prefix = "ts_", max = 0, extra = null, bytes = 24, secret: given = null } = {}) {
-    return this.withLock("secrets", async () => {
+    return this._guarded(ns, "write", () => this.withLock("secrets", async () => {
       const all = await this.loadSecrets();
-      const mine = Object.entries(all).filter(([, e]) => e.ns === ns && e.kind === kind);
-      if (replace) mine.forEach(([h]) => delete all[h]);
+      const mine = this.secretsOf(ns, kind);
+      const changes = [];
+      if (replace) mine.forEach(([h]) => changes.push([h, null]));
       else if (max && mine.length >= max) { const err = new Error(`limit of ${max} reached`); err.status = 409; throw err; }
       const secret = given || randomSecret(prefix, bytes);
       if (given && all[sha256(given)]) { const err = new Error("that secret is in use"); err.status = 409; throw err; }
       const entry = Object.assign({ id: crypto.randomUUID(), ns, kind, label: label ? String(label).slice(0, 100) : null, createdAt: new Date().toISOString() }, extra || {}); // extra: API token scopes / projects / expiresAt (wave 9)
-      all[sha256(secret)] = entry;
-      await atomicWrite(this.secretsFile(), JSON.stringify(all));
+      changes.push([sha256(secret), entry]);
+      await this.persistSecrets(changes);
       return { secret, entry };
-    });
+    }));
   }
   async listSecrets(ns, kind) {
-    const all = await this.loadSecrets();
-    return Object.values(all).filter(e => e.ns === ns && e.kind === kind).map(({ id, label, createdAt, scopes, projects, expiresAt }) => Object.assign({ id, label, createdAt }, scopes ? { scopes, projects: projects || [], expiresAt: expiresAt || null } : {}));
+    await this.loadSecrets();
+    return this.secretsOf(ns, kind).map(([, e]) => e).map(({ id, label, createdAt, scopes, projects, expiresAt, lastUsedAt }) => Object.assign({ id, label, createdAt }, scopes ? { scopes, projects: projects || [], expiresAt: expiresAt || null } : {}, lastUsedAt ? { lastUsedAt } : {}));
   }
   /** Revoke every secret created through ns's recovery-phrase sign-in (entries tagged viaRecovery = ns by app.js
    * tagRecoverySecrets, whatever their kind or namespace). Returns the number removed. */
-  revokeViaRecovery(ns) {
-    return this.withLock("secrets", async () => {
-      const all = await this.loadSecrets();
-      let n = 0;
-      for (const [h, e] of Object.entries(all)) if (e.viaRecovery === ns) { delete all[h]; n++; }
-      if (n) await atomicWrite(this.secretsFile(), JSON.stringify(all));
-      return n;
-    });
-  }
+  revokeViaRecovery(ns) { return this.revokeWhere(e => e.viaRecovery === ns, ns); }
   /** Revoke every secret whose field `field` equals value (viaDevice = "<ns>:<device id>": what a removed device created,
    * src/devices.js). Returns the number removed. */
-  revokeVia(field, value) {
-    return this.withLock("secrets", async () => {
+  revokeVia(field, value) { return this.revokeWhere(e => e[field] === value, typeof value === "string" && /^[a-f0-9]{64}:/.test(value) ? value.slice(0, 64) : null); }
+  /** Remove every entry pred accepts (a scan of the whole map: removals by tag are rare) → the number removed. */
+  revokeWhere(pred, ns = null) {
+    const run = () => this.withLock("secrets", async () => {
       const all = await this.loadSecrets();
-      let n = 0;
-      for (const [h, e] of Object.entries(all)) if (e[field] === value) { delete all[h]; n++; }
-      if (n) await atomicWrite(this.secretsFile(), JSON.stringify(all));
-      return n;
+      const changes = [];
+      for (const [h, e] of Object.entries(all)) if (pred(e)) changes.push([h, null]);
+      await this.persistSecrets(changes);
+      return changes.length;
     });
+    return ns ? this._guarded(ns, "write", run) : run();
   }
+  /** The hash of ns's secret of kind and id, or undefined. */
+  findSecret(ns, kind, id) { const hit = this.secretsOf(ns, kind).find(([, e]) => e.id === id); return hit ? hit[0] : undefined; }
   /** Merge patch into ns's secret of kind and id (the hash stays) → the updated entry, or null when there is none. */
   updateSecret(ns, kind, id, patch) {
-    return this.withLock("secrets", async () => {
+    return this._guarded(ns, "write", () => this.withLock("secrets", async () => {
       const all = await this.loadSecrets();
-      const h = Object.keys(all).find(k => all[k].ns === ns && all[k].kind === kind && all[k].id === id);
+      const h = this.findSecret(ns, kind, id);
       if (!h) return null;
-      Object.assign(all[h], patch, { ns, kind, id });
-      await atomicWrite(this.secretsFile(), JSON.stringify(all));
-      return Object.assign({}, all[h]);
-    });
+      const e = Object.assign({}, all[h], patch, { ns, kind, id });
+      await this.persistSecrets([[h, e]]);
+      return Object.assign({}, e);
+    }));
   }
   /** Turn ns's secret of kind and id into kind newKind under the same hash, with patch merged in (a removed device's
    * tombstone: its credential keeps answering "removed", never authenticates) → the old entry, or null. */
   retireSecret(ns, kind, id, newKind, patch = {}) {
-    return this.withLock("secrets", async () => {
+    return this._guarded(ns, "write", () => this.withLock("secrets", async () => {
       const all = await this.loadSecrets();
-      const h = Object.keys(all).find(k => all[k].ns === ns && all[k].kind === kind && all[k].id === id);
+      const h = this.findSecret(ns, kind, id);
       if (!h) return null;
       const old = Object.assign({}, all[h]);
-      all[h] = Object.assign({ id, ns, kind: newKind, label: old.label || null, createdAt: old.createdAt }, patch);
-      await atomicWrite(this.secretsFile(), JSON.stringify(all));
+      await this.persistSecrets([[h, Object.assign({ id, ns, kind: newKind, label: old.label || null, createdAt: old.createdAt }, patch)]]);
       return old;
-    });
+    }));
   }
   /** Move ns's secret of kind and id to the hash of a new secret (a device's new credential after a key rotation); the old
    * hash stops working at once. → true, or false when there is no such entry or the new secret is taken. */
   rekeySecret(ns, kind, id, secret) {
-    return this.withLock("secrets", async () => {
+    return this._guarded(ns, "write", () => this.withLock("secrets", async () => {
       const all = await this.loadSecrets();
-      const h = Object.keys(all).find(k => all[k].ns === ns && all[k].kind === kind && all[k].id === id);
+      const h = this.findSecret(ns, kind, id);
       const nh = sha256(secret);
       if (!h || (all[nh] && nh !== h)) return false;
-      const e = all[h]; delete all[h]; all[nh] = Object.assign({}, e, { rekeyedAt: new Date().toISOString() });
-      await atomicWrite(this.secretsFile(), JSON.stringify(all));
+      const e = Object.assign({}, all[h], { rekeyedAt: new Date().toISOString() });
+      await this.persistSecrets(nh === h ? [[h, e]] : [[h, null], [nh, e]]);
       return true;
-    });
+    }));
   }
   /** Drop ns's secrets of kind made (removedAt, else createdAt) before beforeMs, and all but the newest max. → removed. */
   pruneKind(ns, kind, beforeMs, max) {
-    return this.withLock("secrets", async () => {
-      const all = await this.loadSecrets();
+    return this._guarded(ns, "write", () => this.withLock("secrets", async () => {
+      await this.loadSecrets();
       const t = e => Date.parse(e.removedAt || e.createdAt || "") || 0;
-      const mine = Object.entries(all).filter(([, e]) => e.ns === ns && e.kind === kind).sort((a, b) => t(b[1]) - t(a[1]));
-      let n = 0;
-      mine.forEach(([h, e], i) => { if (i >= max || t(e) < beforeMs) { delete all[h]; n++; } });
-      if (n) await atomicWrite(this.secretsFile(), JSON.stringify(all));
-      return n;
-    });
+      const mine = this.secretsOf(ns, kind).sort((a, b) => t(b[1]) - t(a[1]));
+      const changes = [];
+      mine.forEach(([h, e], i) => { if (i >= max || t(e) < beforeMs) changes.push([h, null]); });
+      await this.persistSecrets(changes);
+      return changes.length;
+    }));
   }
   /** Revoke by id, or every secret of the kind when id is null. Returns the number removed. */
   revokeSecret(ns, kind, id = null) {
-    return this.withLock("secrets", async () => {
-      const all = await this.loadSecrets();
-      let n = 0;
-      for (const [h, e] of Object.entries(all)) if (e.ns === ns && e.kind === kind && (id === null || e.id === id)) { delete all[h]; n++; }
-      if (n) await atomicWrite(this.secretsFile(), JSON.stringify(all));
-      return n;
-    });
+    return this._guarded(ns, "write", () => this.withLock("secrets", async () => {
+      await this.loadSecrets();
+      const changes = this.secretsOf(ns, kind).filter(([, e]) => id === null || e.id === id).map(([h]) => [h, null]);
+      await this.persistSecrets(changes);
+      return changes.length;
+    }));
+  }
+  /** Run fn once ns passes the cluster guard (src/cluster/node.js): synchronously when ns is free, so a writer that passed
+      is queued on its lock before a move's freeze takes the same lock (the freeze then waits for it); after a wait the
+      guard is asked again; a refusal (moved away) rejects. Outside a cluster fn runs at once. */
+  _guarded(ns, mode, fn) {
+    if (!this.clusterGuard) return fn();
+    let g;
+    try { g = this.clusterGuard(ns, mode); } catch (e) { return Promise.reject(e); }
+    return g ? Promise.resolve(g).then(() => this._guarded(ns, mode, fn)) : fn();
   }
 }
 
-module.exports = { Store, sha256, etagOf, atomicWrite, randomSecret };
+module.exports = { Store, sha256, etagOf, atomicWrite, randomSecret, markWrote, onWrite };

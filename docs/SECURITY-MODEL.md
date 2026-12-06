@@ -57,6 +57,8 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 6. **Server ↔ outgoing requests to user-supplied URLs** (webhooks, Slack, Web Push, task sources, calendar feeds, link previews,
    plug-in downloads): `server/src/safe-fetch.js` only.
 7. **Server process ↔ disk.** `DATA_DIR` per namespace, path checks, atomic writes, mode 0600/0700.
+8. **Routing proxy ↔ nodes ↔ control node** (cluster mode, §5e). The node token; only over TLS or private addresses; headers
+   the nodes believe are set by the proxy and stripped from clients; internal paths never forwarded.
 
 ## 4. Mitigations
 
@@ -643,6 +645,117 @@ metadata the server keeps. The erase needs the device online. Pairing codes are 
 hold the library token; their migration is deferred (docs/native.md). Tests: `server/test/devices.test.js` DV-01–DV-12,
 `app/test/j-devices.test.js` JDV-01–06, `app/test/j-devices.smoke.js` JDS-01–10.
 
+### 5e. Cluster: routing proxy, nodes and the control node (package o-scale)
+
+Step 2 of docs/SCALING-PLAN.md (operations: docs/OPERATIONS.md "Cluster"). Nothing below applies until `TRELLIS_NODE_ID`
+is set; a single server is unchanged.
+
+| Party | Holds | Trusted with | Must not be able to |
+| --- | --- | --- | --- |
+| Routing proxy | The node token; the node map; the secret index (first 32 hex digits of sha256 of each secret → namespace); pairing request ids and codes in flight | Sending each request to the node that holds its library; the client address it reports | Read library data (it stores none); be reached on internal paths from outside |
+| Node | Its libraries (as today); the node token; the shared key files | Serving its own libraries; publishing hashes of its secrets and slugs | Serve a library the map gives another node (`421`, replayed by the proxy); write a library frozen for a move |
+| Control node | The map, the move queue, administrators and their sessions, its audit log; the node token | Changing the map and running moves; admin actions across nodes (forwarded with the administrator's name) | Read library contents (it holds no library; admin views are forwarded to the node, which audits them) |
+
+**Node token.** One secret (`TRELLIS_PROXY_NODE_TOKEN`, 32–512 characters) authenticates every internal call: the proxy to
+nodes (index, lookups, forwarded requests' client address), nodes and the control node to each other (map, moves, copy,
+pairing hand-over, admin forwarding). Compared in constant time; wrong tokens are counted per address (429 after 20 per 15
+minutes); accepted only over TLS or from a loopback / private address (`TRELLIS_CLUSTER_ALLOW_HTTP=1` for a lab). It is
+masked in logs. A request without it is an ordinary client request: its `X-Trellis-Client-IP`, `X-Forwarded-*`,
+`X-Trellis-Admin-Actor` and epoch headers are ignored or stripped.
+
+**Header trust.** The proxy removes hop-by-hop headers and every client-sent header that nodes believe from the proxy
+(`X-Trellis-Node-Token`, `X-Trellis-Client-IP`, `X-Trellis-Admin-Actor`, `X-Trellis-Admin-Name`, and
+`X-Trellis-Min-Epoch`, since epochs are per node and the proxy picks the member), drops nodes' `X-Trellis-Epoch` on the
+way back, sets `X-Forwarded-For` from the socket address (or from the last `TRELLIS_PROXY_TRUSTED_HOPS`
+entries), and adds `X-Request-Id`. Tests: O-OP-08 (spoofed client address and node token from outside).
+
+**Proxy index.** The index maps secret-hash prefixes to namespaces, never secrets: a copy of it tells an attacker which
+secrets belong to the same library (and how many each library has), not the secrets or the data. Collisions on 128 bits
+are not a concern; a hash that matches is still authenticated by the node. `TRELLIS_PROXY_INDEX=lookup` keeps no index
+(the proxy asks the nodes and caches what they answer). Unknown tokens are bounded per client address
+(`TRELLIS_PROXY_UNKNOWN_MAX`) and the proxy runs at most 64 node lookups at once, so random tokens cannot turn the proxy
+into a lookup amplifier.
+
+**Paths.** `/_cluster/*`, `/cluster/*` and `/v1/replica/*` are never forwarded from outside (404 at the proxy); nodes
+and the control node also refuse them without the node token. Namespaces in move and admin calls are checked against
+`^[a-f0-9]{64}$` and node ids against `^[a-z0-9][a-z0-9-]{0,31}$` before any path is built; a move copies through the
+standby's replication API scoped to that namespace, with its path checks (no `..`, no links). Test: O-CL-04.
+
+**Moves never lose data.** The destination copies while the source stays writable, then the source freezes writes
+(`TRELLIS_CLUSTER_PAUSE_MS`), the last changes are copied and the two copies are compared file by file (sha256) before
+the map flips, and the flip is written to `map.log` (fsynced) before anyone is told. A failure before the flip undoes the
+move on both sides; after it, the move is only finished forward, also by a control node that takes over. Requests that
+reach the old node later get `421` and are replayed by the proxy only when they changed nothing there
+(`X-Trellis-Replayable`). The old copy stays read-only for a day. Tests: O-CL-05 (concurrent writes during a move, no
+lost or duplicated task), O-OP-01 (write pause time-out), O-CT-03 (control hand-over).
+
+**Administration.** Administrators, sessions, passkeys and single sign-on live on the control node (the same code as on
+one server, `src/admin.js`); the nodes' admin APIs answer only forwarded calls that carry the node token and the
+administrator's name, and each node writes them to its own audit chain under that name.
+
+### 5f. Hosted accounts (package p-accounts)
+
+Nothing below applies unless `TRELLIS_SYNC_SAAS=1` (server/src/accounts.js, account-orgs.js, account-gdpr.js; operator
+guide docs/saas.md). A self-hosted server with configured tokens is unchanged.
+
+| Party | Holds | Must not be able to |
+| --- | --- | --- |
+| Visitor (signed out) | nothing | learn whether an address has an account (sign-up and reset answer `202` alike, mails go out in the background, sign-in answers `401` alike); guess a library id (random 256 bits, never derived from the address); flood sign-up, sign-in, reset or mail (per-IP and per-address limits, the shared auth-failure limiter) |
+| Account holder | a session cookie; device credentials of its own library | reach another account's library, devices, sessions, passkeys, export or deletion (every route reads the account from the session, never from the request); reach an organisation it is not a member of (`404`, the same as a made-up id); link a space its library did not create |
+| Organisation admin | members, invitations | invite admins, change roles, delete the organisation or transfer it (owner only) |
+| Server operator | everything on disk | (trusted) — end-to-end encrypted libraries stay unreadable as before |
+
+**Secrets.** Passphrases: scrypt (N=2^15, r=8, p=1, 16-byte salt), never logged or exported. Sessions, link tokens and
+invitations are random 24-byte values with an HMAC tag under the SaaS key (`TRELLIS_SYNC_SAAS_SECRET` or
+`DATA_DIR/_saas.key`), checked before any lookup, stored only as SHA-256 in the secret index, compared in constant time,
+expiring and single-use. Links carry the token in the URL fragment, so it reaches no server log; the app removes it from the
+address at once. Link hosts come from `TRELLIS_SYNC_PUBLIC_URL`, never from the request's `Host` header (except on a
+loopback address), so a forged `Host` can't point a reset link elsewhere.
+
+**Sessions and CSRF.** HttpOnly, `SameSite=Strict`, `Secure` (`__Host-` prefix) over HTTPS; idle 7 days, absolute 30
+days, at most 50 per account; a reset or passphrase change ends the others. State-changing calls need JSON, a same-origin
+`Origin` / `Referer` and the per-session CSRF value (an HMAC of the session token). Bearer tokens never authenticate
+account routes, and session cookies never authenticate `/v1`. Over plain HTTP the routes refuse to answer except on a
+loopback address (`TRELLIS_SYNC_SAAS_ALLOW_HTTP=1` behind a TLS proxy only).
+
+**Passkeys.** Discoverable WebAuthn credentials (src/webauthn.js), user verification required by default; challenges are
+stateless (random ‖ expiry ‖ HMAC), bound to their purpose and session and used once per node.
+
+**Deletion.** A request switches the library off at once (its devices get `401`), then after the grace period the sweep
+deletes the library folder, every secret index entry of it, the spaces it created (members' tokens included), its
+attachments and its organisations' memberships, and writes `account.purge` to the audit log. Backups taken before still
+hold the data until they are rotated (docs/saas.md "Backups").
+
+### 5g. Billing and the administration consoles (package p-billing)
+
+Nothing below applies unless `TRELLIS_SYNC_BILLING=stripe` (with `TRELLIS_SYNC_SAAS=1`); code server/src/billing*.js,
+operator guide docs/saas.md "Billing". Card data never reaches the server: Checkout and the Customer Portal are Stripe's
+pages, and the server keeps only Stripe ids, plan, status and dates (`DATA_DIR/<library>/billing.json`).
+
+| Party | Holds | Must not be able to |
+| --- | --- | --- |
+| Visitor / forger | the webhook URL | change a plan with a made-up or replayed event (HMAC-SHA256 `Stripe-Signature` over `<t>.<raw body>` under the endpoint secret, compared in constant time against every `v1` value and every configured secret; timestamp within the tolerance, default 300 s; each event id acted on once, ids kept 7 days in `DATA_DIR/_billing-events.json`; the other mode's events ignored); learn anything from the answer (`400` with a reason code only) |
+| Account holder | a session | buy for, or open the portal of, someone else: the payer is resolved from the session (the account itself, or an organisation the caller **owns**); `client_reference_id` and metadata are written by the server; a webhook object only acts on a customer this server created (`tbc_<customer>` in the secret index), never on ids in the event's metadata |
+| Organisation admin (not owner) | members | buy, change or cancel the organisation's plan |
+| Someone with the Stripe dashboard | the Stripe account | (trusted for billing) — can change plans through real events, nothing else on the server |
+| Server operator | everything, the keys | (trusted) |
+
+**Keys.** The secret key and webhook secret come only from the environment or a `_FILE` (0600 is the operator's job),
+are checked for their shape at start, are never echoed in errors, never sent to the app or the admin page, and are
+scrubbed from logs by the logger. Requests to Stripe go over HTTPS only (plain HTTP only to a loopback test fake), with an
+idempotency key on every POST so a retry never makes a second customer or session. Stripe's error texts are not passed on
+(`502 provider_error`). A restricted key with the few permissions listed in docs/saas.md limits what a leaked key can do.
+
+**Failure modes.** A webhook that cannot be acted on answers `500` so Stripe sends it again; an unknown customer is
+acknowledged and ignored (in a cluster, an object carrying this server's metadata answers `500` instead, so Stripe retries while the index catches up). Losing the webhook secret means plans stop
+changing, not that they change wrongly. Downgrades never delete data; they refuse growth.
+
+**Administration consoles.** The admin page's Accounts, Billing, Abuse and Status tabs are served by `src/admin-page.js`
+under the page's existing CSP (`script-src 'self'`, no inline script or style, `frame-ancestors 'none'`); the script builds
+every value as a text node (no `innerHTML`; tests PAC-02 and the smoke's markup-in-a-title check). Every action uses the
+admin API with a full administrator session, the CSRF header and JSON, and is audited (`billing.comp`,
+`account.delete-requested`, `abuse.ban`, `status.incident-*`). `GET /admin/api/features` tells the page which tabs exist.
+
 ## 6. Plug-in sandbox
 
 A plug-in runs in `<iframe sandbox="allow-scripts">` without `allow-same-origin`, so it has an opaque origin: no access to the
@@ -671,6 +784,19 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 ## 7. Known residual risks
 
 - **Operations: metrics, traces, containers (package o-ops).** (1) The metrics endpoint shows operational facts to whoever holds its token: request rates per route group, the number of libraries, disk space, the HA role and lag, authentication-failure counts. That helps an attacker time an attack; keep the listener on a private network and the token secret. (2) Without a token the listener only binds to loopback, but anything that runs on the same host (or in the same pod network namespace) can read it. (3) Trace spans go to a collector the operator chooses, in the clear over `http://`; use `https://` beyond a private network. (4) The image ships the Alpine C/C++ runtime without a package manager, so a library fix needs a rebuild: watch the scan and Dependabot. (5) The Compose single-host HA pair protects against a crashed process, not a lost host. (6) The k3s test applies the manifests, not a real ingress controller, Prometheus Operator or multi-node scheduling; the cluster mode was checked by dry run only (its code is a separate package).
+- **Cluster (package o-scale, §5e).** (1) The node token is one shared secret: whoever holds it can read and move any
+  library, place namespaces and forward admin calls under any administrator's name. Keep it in a secret store, send it
+  only over TLS or a private network, and rotate it on every component together if it leaks (a restart of each). (2) The
+  proxy's secret index links secrets to libraries (which hashes belong together), and the proxy sees every request in the
+  clear when it terminates TLS; a compromised proxy is a man in the middle for every library (as a compromised single
+  server would be for its own), though sealed libraries stay sealed. (3) Publish slugs and shared-space ids are unique per
+  node only: if two nodes mint the same slug (very unlikely for generated slugs, possible for chosen aliases), the
+  proxy routes it to whichever index answered first. (4) With the file lock, only the leader writes the control audit log;
+  a follower's refused node tokens are counted but not audited. (5) A library that moved away keeps its read-only copy on
+  the old node for `TRELLIS_CLUSTER_GRACE_MS` (default one day): delete earlier by hand if a move was for legal reasons.
+  (6) An IMAP watcher of a library that moved away keeps polling on the old node until that node restarts: its writes are
+  refused there (the copy is read-only) and its receipts stay unchanged, so the new node imports the same mail. Nothing is
+  lost or doubled; the cost is wasted polling and error lines in the old node's log.
 - **Warm standby (package n-ha).** (1) Fencing has no shared arbiter: during a network partition in which the two servers
   cannot see each other but devices reach both, both can accept writes until someone fences one; client-side merging and
   the restored-server flow limit the damage, and the losing side's files are kept in `_before-standby-<time>/` when it is
@@ -1213,3 +1339,25 @@ account of two-way calendar sync, so it adds no new token store and no new serve
   file that is deleted after recognition.
 - Features → AI off: none of these files load, and nothing is downloaded. Tests: `app/test/h-speech.smoke.js` HSP-01…07,
   `app/test/h-speech.test.js` HS-01…05, `server/test/h-speech-models.test.js` HSM-01…06.
+
+### Package p-edge: public status page, abuse controls, abuse reports
+
+All three are off by default (`TRELLIS_SYNC_STATUS_PAGE`, `TRELLIS_SYNC_ABUSE`, `TRELLIS_SYNC_ABUSE_REPORTS`); off, their
+routes fall through to the server's ordinary 404 and no timer runs. Code: `server/src/edge*.js`; operator guide:
+[OPERATIONS.md, "Hosted service"](OPERATIONS.md#hosted-service-status-page-and-abuse-controls).
+
+- **Status page (public).** Shows component states, uptime and operator text only: no version, address, node URL, tenant,
+  library count or token. Cluster nodes appear by node id. HTML has no script (`default-src 'none'`, the one stylesheet
+  allowed by its hash, `sandbox`); every incident string is HTML- and XML-escaped (tests ST-06). Answers are cacheable
+  (public, 30 s) and count against the per-IP request limit. Incident writes need a full administrator session through
+  `src/admin.js` `authorize` (CSRF header for cookie sessions, JSON only, audited); a library token or no session is 401.
+- **Abuse controls.** Bounded memory (20000 keys per window, 10000 bans, 50000 spent challenges); bans persist in
+  `DATA_DIR/_abuse-bans.json` (0600). Proof-of-work challenges are HMAC-signed (key `DATA_DIR/_abuse.key`, or derived from
+  the node token in a cluster), bound to the client's rate-limit key, expire in 5 minutes and are single use per node (a
+  challenge can be replayed once on each other node within its 5 minutes: residual risk, bounded by the per-node limits).
+  Limits are per node in a cluster. Client addresses come from the server's own trusted-proxy rules (`clientIp`), never
+  from a header the client sets. Metric labels carry kinds and reasons only, never an address or e-mail.
+- **Abuse reports.** The form has no script (`form-action 'self'`), a honeypot, an 8 KB body cap, per-address limits and
+  caps per page and in total. Stored reports keep the reporter's coarse network (/24 or /48) and an optional contact
+  address; the report file is 0600 and only administrators read it (JSON; the details are never rendered as HTML by the
+  server). Unpublishing uses the publish module's own removal (index entry, aliases, form answers and visitor talk go).
