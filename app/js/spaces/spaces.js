@@ -753,7 +753,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   /* ---------- step S8: end-to-end encrypted spaces (spaces-e2e.js with lib/roster.js and identity.js, loaded on
      demand once this device holds or creates one: personal use and plain spaces load none of it) ---------- */
   let e2eP = null;
-  const E2E_LIBS = [["lib/bytes.js", () => typeof TrellisBytes === "object"], ["lib/roster.js", () => typeof TrellisRoster === "object"], ["js/spaces/identity.js", () => typeof TrellisIdentity === "object"], ["lib/peer-proto.js", () => typeof TrellisPeerProto === "object"], ["lib/gc-mark.js", () => typeof TrellisGcMark === "object"], ["js/spaces/spaces-e2e.js", () => typeof TrellisSpacesE2E === "object"]];
+  const E2E_LIBS = [["lib/bytes.js", () => typeof TrellisBytes === "object"], ["lib/roster.js", () => typeof TrellisRoster === "object"], ["js/sync/sync-channels.js", () => typeof TrellisSyncChannels === "object"], ["js/spaces/identity.js", () => typeof TrellisIdentity === "object"], ["lib/peer-proto.js", () => typeof TrellisPeerProto === "object"], ["lib/gc-mark.js", () => typeof TrellisGcMark === "object"], ["js/spaces/spaces-e2e.js", () => typeof TrellisSpacesE2E === "object"]];
   /** Load the end-to-end scripts (E2E_LIBS) in order, skipping those present; one shared load, reset after a failure. */
   function loadE2E() {
     if (E2E_LIBS.every(x => x[1]())) return Promise.resolve(true);

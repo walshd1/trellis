@@ -345,6 +345,22 @@
    "area": "whiteboard",
    "to": "js/whiteboard/edgeless.js"
   },
+  "js/whiteboard/edgeless-geometry.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-geometry.js"
+  },
+  "js/whiteboard/edgeless-render.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-render.js"
+  },
+  "js/whiteboard/edgeless-inspector.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-inspector.js"
+  },
+  "js/whiteboard/edgeless-input.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-input.js"
+  },
   "js/whiteboard/whiteboard.js": {
    "area": "whiteboard",
    "to": "js/whiteboard/whiteboard.js"
@@ -825,6 +841,14 @@
   "js/sync/sync.js": {
    "area": "sync",
    "to": "js/sync/sync.js"
+  },
+  "js/sync/sync-channels.js": {
+   "area": "sync",
+   "to": "js/sync/sync-channels.js"
+  },
+  "js/sync/sync-transports.js": {
+   "area": "sync",
+   "to": "js/sync/sync-transports.js"
   },
   "js/taskwarrior/taskwarrior.js": {
    "area": "taskwarrior",
