@@ -9,6 +9,9 @@
     "pow.*",
     "edg.movedTo",
     "edg.sizeTo",
-    "rsn.*"
+    "rsn.*",
+    "lock.pkPrf",
+    "lock.pkPrfOn",
+    "lock.pkNoPrf"
   ]
 }

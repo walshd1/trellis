@@ -249,7 +249,8 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
         if (!wsTok && !src.token && !src.refreshToken) throw { code: "needs_reauth", message: "no token saved for this source" };
         const p = Object.assign({}, src, wsTok ? { token: wsTok, refreshToken: "" } : {});
         const o = { fetch: fetchImpl, onTokens: tok => { src.token = tok.accessToken; src.refreshToken = tok.refreshToken || src.refreshToken; src.expiresAt = tok.expiresAt || null; } };
-        // remote notes are stored inert for every source, two-way ones too (Microsoft To Do): planSource compares and writes back
+        // remote notes are stored inert for every source, two-way ones too (Microsoft To Do), and only from here (planSource's
+        // create fields and update patches take notes from these items as they are): planSource compares and writes back
         // the inert text, with the remote's own text as raw, and mergeInert puts its image markup back into an edited note
         const items = (await def.fetch(p, o)).map(it => (it && it.notes ? Object.assign({}, it, { notes: inertImages(it.notes).slice(0, 4000), raw: it.notes }) : it));
         const rawOf = new Map(items.filter(it => it && it.raw != null && it.raw !== it.notes).map(it => [String(it.key), it]));
@@ -285,12 +286,10 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
             if (local) applied++;
             if (op.type === "create") {
               const f = Object.assign({}, op.fields); const done = f.status === "done"; delete f.status;
-              if (typeof f.notes === "string") f.notes = inertImages(f.notes); // imported text: remote images and embeds stay text (email-in.js; already so from planSource, kept as a guard)
               const nt = T.createTask(s, Object.assign(f, { projectId: findProject(), status: "next" }), n, { explicitStatus: true, by: def.system });
               nt.ext = op.ext; if (done) T.completeTask(s, nt.id, n); res.created++;
             } else if (op.type === "update" && t) {
-              const patch = typeof op.patch.notes === "string" ? Object.assign({}, op.patch, { notes: inertImages(op.patch.notes) }) : op.patch; // inert already (planSource); inertImages is idempotent
-              if (Object.keys(patch).length) { T.patchTask(s, t.id, patch, n); res.updated++; }
+              if (Object.keys(op.patch).length) { T.patchTask(s, t.id, op.patch, n); res.updated++; }
               t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 });
             } else if (op.type === "complete" && t) { T.completeTask(s, t.id, n); t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); res.completed++; }
             else if (op.type === "reopen" && t) { T.patchTask(s, t.id, { status: "next" }, n); t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); res.reopened++; }

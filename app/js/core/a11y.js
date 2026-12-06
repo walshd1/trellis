@@ -140,28 +140,36 @@ const A11y = (function () {
    * markup: role list named after its heading; each row a listitem with aria-level (outline depth + 1) and its place among
    * its siblings at that level (aria-posinset / aria-setsize); other children with text become listitems, empty ones none.
    * A list (or row) whose markup already has another role is left alone; a list that lost its rows loses the roles. */
+  /** setAttribute only when the value differs (a render keeps most of them). */
+  const setA = (el, a, v) => { if (el.getAttribute(a) !== v) el.setAttribute(a, v); };
   function listify(l) {
     const mine = l.hasAttribute("data-a11y-list");
     if (l.hasAttribute("role") && !mine) return;
     const kids = [...l.children]; const rows = kids.filter(isRow);
     if (!rows.length || rows.some(r => r.hasAttribute("role") && r.getAttribute("role") !== "listitem")) { if (mine) ["role", "data-a11y-list", "aria-label"].forEach(a => l.removeAttribute(a)); return; }
-    l.setAttribute("role", "list"); l.setAttribute("data-a11y-list", "");
-    const name = listName(l); if (name) l.setAttribute("aria-label", name); else l.removeAttribute("aria-label");
+    setA(l, "role", "list"); setA(l, "data-a11y-list", "");
+    const name = listName(l); if (name) setA(l, "aria-label", name); else l.removeAttribute("aria-label");
     const path = [], sets = [];
     for (const k of kids) {
-      if (!isRow(k)) { if (!k.hasAttribute("role") || k.hasAttribute("data-a11y-li")) { k.setAttribute("role", k.textContent.trim() || k.querySelector("button,input,a,select") ? "listitem" : "none"); k.setAttribute("data-a11y-li", ""); } continue; }
+      if (!isRow(k)) { if (!k.hasAttribute("role") || k.hasAttribute("data-a11y-li")) { setA(k, "role", k.textContent.trim() || k.querySelector("button,input,a,select") ? "listitem" : "none"); setA(k, "data-a11y-li", ""); } continue; }
       const lv = Math.max(0, parseInt(k.dataset.depth, 10) || 0) + 1;
       path.length = Math.min(path.length, lv); // a row ends the deeper levels' sibling sets
       if (!path[lv - 1]) { path[lv - 1] = []; sets.push(path[lv - 1]); }
       path[lv - 1].push(k);
-      k.setAttribute("role", "listitem"); k.setAttribute("aria-level", String(lv));
+      setA(k, "role", "listitem"); setA(k, "aria-level", String(lv));
     }
-    sets.forEach(s => s.forEach((r, i) => { r.setAttribute("aria-posinset", String(i + 1)); r.setAttribute("aria-setsize", String(s.length)); }));
+    sets.forEach(s => s.forEach((r, i) => { setA(r, "aria-posinset", String(i + 1)); setA(r, "aria-setsize", String(s.length)); }));
   }
-  /** Run listify on every task list in or around the nodes a render (or a hydrated light row) changed, at most once each. */
+  /** Run listify on every task list in or around the nodes a render (or a hydrated light row) changed, at most once each
+   * (a node inside one already looked at adds nothing: its lists were found there). */
   function listifyIn(nodes) {
-    const todo = new Set();
-    nodes.forEach(n => { if (n.nodeType !== 1) return; const up = n.closest(".list"); if (up) todo.add(up); n.querySelectorAll(".list").forEach(l => todo.add(l)); });
+    const todo = new Set(), seen = new Set();
+    nodes.forEach(n => {
+      if (n.nodeType !== 1) return;
+      for (let a = n; a; a = a.parentElement) if (seen.has(a)) return;
+      seen.add(n);
+      const up = n.closest(".list"); if (up) todo.add(up); n.querySelectorAll(".list").forEach(l => todo.add(l));
+    });
     todo.forEach(l => { if (l.isConnected) listify(l); });
   }
   const vb = document.getElementById("viewBody");

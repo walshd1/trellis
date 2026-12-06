@@ -686,8 +686,8 @@
         const nb = G.resize(Object.assign({}, og), d.k, p.x, p.y, d.keep || ev.shiftKey || (R.types[o.type] && R.types[o.type].keepRatio), 4);
         Object.keys(e).forEach(k => delete e[k]); Object.assign(e, clone(o)); scaleEl(e, nb, og);
       } else {
-        const nb = G.resize(Object.assign({ r: 0 }, d.box), d.k, p.x, p.y, true, 8); const kx = nb.w / (d.box.w || 1), ky = nb.h / (d.box.h || 1);
-        d.ids.forEach(id => { const o = d.orig.get(id), e = st.els.get(id), og = d.og.get(id); Object.keys(e).forEach(k => delete e[k]); Object.assign(e, clone(o)); scaleEl(e, { x: nb.x + (og.x - d.box.x) * kx, y: nb.y + (og.y - d.box.y) * ky, w: og.w * kx, h: og.h * ky }, og); });
+        const nb = G.resize(Object.assign({ r: 0 }, d.box), d.k, p.x, p.y, true, 8);
+        scaleGroup(d.ids, d.box, nb, id => d.og.get(id), id => { const e = st.els.get(id); Object.keys(e).forEach(k => delete e[k]); Object.assign(e, clone(d.orig.get(id))); return e; });
       }
       drawSoon(); return;
     }
@@ -701,6 +701,12 @@
       drawSoon(); return;
     }
     const tool = R.tools[d.tool || st.tool]; if (tool && tool.move) tool.move(p, ev);
+  }
+  /** Scale several elements together from their box to box nb (pointer and keyboard resize of a multi-selection): each
+   * element's geometry ogOf(id) keeps its place and size relative to the box; elOf(id) is the element to change. */
+  function scaleGroup(ids, box, nb, ogOf, elOf) {
+    const kx = nb.w / (box.w || 1), ky = nb.h / (box.h || 1);
+    ids.forEach(id => { const og = ogOf(id); scaleEl(elOf(id), { x: nb.x + (og.x - box.x) * kx, y: nb.y + (og.y - box.y) * ky, w: og.w * kx, h: og.h * ky }, og); });
   }
   /** Pointer up (or cancel): finish the gesture and save it as one undo step (a cancel puts things back). */
   function onUp(ev, cancel) {
@@ -780,8 +786,7 @@
       scaleEl(e, G.resize(og, k, px, py, false, 4), og);
     } else {
       const box = contentBox(ids); if (!box) return;
-      const nb = { x: box.x, y: box.y, w: Math.max(4, box.w + dw), h: Math.max(4, box.h + dh) }; const kx = nb.w / (box.w || 1), ky = nb.h / (box.h || 1);
-      ids.forEach(id => { const og = Object.assign({}, geoOf(id)); scaleEl(st.els.get(id), { x: nb.x + (og.x - box.x) * kx, y: nb.y + (og.y - box.y) * ky, w: og.w * kx, h: og.h * ky }, og); });
+      scaleGroup(ids, box, { x: box.x, y: box.y, w: Math.max(4, box.w + dw), h: Math.max(4, box.h + dh) }, id => Object.assign({}, geoOf(id)), id => st.els.get(id));
     }
     commit("resize"); renderInspector(); sayBox(ids, "sizeTo");
   }

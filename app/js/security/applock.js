@@ -32,6 +32,9 @@ const AppLock = (() => {
   const W = globalThis; const D = document; const H = D.documentElement;
   const C = AppLockCore; // lib/applock.js, loaded first
   const T = (k, v) => L("lock." + k, v);
+  /* passkey (PRF) strings: lazy (locales/lazy.json), the English inline */
+  const PRF_ON = () => LX("lock.pkPrfOn", "The passkey also opens this device's encrypted data.");
+  const NO_PRF = () => LX("lock.pkNoPrf", "The passkey doesn't open the encrypted data yet, so the lock screen asks for the passphrase.");
   const test = { wiped: 0 };
   let locked = false, release = null, obs = null, titleObs = null, parked = [], last = Date.now(), busy = false, mode = "enter", relabel = null;
   const AR = () => W.TrellisAtRest || null; // js/security/atrest.js (encryption at rest), loaded with this file
@@ -195,6 +198,11 @@ const AppLock = (() => {
     if (!(await pkVerify(pk, o)) || !o.out) return false;
     return AR().addPrf(pass, pk.id, o.prf, o.out);
   }
+  /** pkPrf, then say whether the passkey opens the encrypted data now (any failure: it does not). */
+  async function pkPrfSay(pk, pass) {
+    let prf = false; try { prf = await pkPrf(pk, pass); } catch (e) { prf = false; }
+    say(prf ? PRF_ON() : NO_PRF(), !prf);
+  }
   /** The lock screen's "Use passkey": a verified assertion opens the screen; while the data is sealed it must also give the
    * PRF output that opens the data key (never the screen alone). → true when it opened. */
   async function pkUnlock(r) {
@@ -309,7 +317,7 @@ const AppLock = (() => {
       <div class="fl-grid"><label>${esc(T("idle"))}<select class="ctl" data-act-change="lk-idle">${C.IDLE_CHOICES.map(opt).join("")}</select></label></div>
       <label class="switch"><input type="checkbox" data-act-change="lk-hide" ${r.hide ? "checked" : ""}><span>${esc(T("hide"))}</span></label>
       <div class="fl-inline"><button type="button" class="btn" data-act="lk-now">${esc(T("now"))} <span class="muted">Ctrl+Shift+L</span></button></div>
-      ${r.pk ? `<div class="lk-pk" data-lk-pk="on"><p>${esc(T("pkOn"))}</p>${atr ? (AR().prfSalt(r.pk.id) ? `<p class="muted" data-lk-prf="on">${esc(T("pkPrfOn"))}</p>` : `<form data-form="lk-pk-prf" autocomplete="off"><p class="muted">${esc(T("pkNoPrf"))}</p><div class="fl-grid">${pw("c", T("current"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn sm">${esc(T("pkPrf"))}</button></div></form>`) : ""}<div class="fl-inline"><button type="button" class="btn sm" data-act="lk-pk-off">${esc(T("pkRemove"))}</button></div></div>` : pkOk ? `<form data-form="lk-pk-add" class="lk-pk" autocomplete="off"><p class="muted">${esc(T("pkIntro"))}</p><div class="fl-grid">${pw("c", T("current"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn">${esc(T("pkAdd"))}</button></div></form>` : ""}
+      ${r.pk ? `<div class="lk-pk" data-lk-pk="on"><p>${esc(T("pkOn"))}</p>${atr ? (AR().prfSalt(r.pk.id) ? `<p class="muted" data-lk-prf="on">${esc(PRF_ON())}</p>` : `<form data-form="lk-pk-prf" autocomplete="off"><p class="muted">${esc(NO_PRF())}</p><div class="fl-grid">${pw("c", T("current"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn sm">${esc(LX("lock.pkPrf", "Let the passkey open it"))}</button></div></form>`) : ""}<div class="fl-inline"><button type="button" class="btn sm" data-act="lk-pk-off">${esc(T("pkRemove"))}</button></div></div>` : pkOk ? `<form data-form="lk-pk-add" class="lk-pk" autocomplete="off"><p class="muted">${esc(T("pkIntro"))}</p><div class="fl-grid">${pw("c", T("current"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn">${esc(T("pkAdd"))}</button></div></form>` : ""}
       <form data-form="lk-chg" autocomplete="off"><div class="fl-grid">${pw("c", T("current"), "current-password")}${pw("a", T("new"), "new-password")}${pw("b", T("repeat"), "new-password")}</div>
       <div class="fl-field" role="radiogroup" aria-label="${esc(T("title"))}"><label class="switch"><input type="radio" name="k" value="pin" ${r.kind === "pin" ? "checked" : ""}><span>${esc(T("kindPin"))}</span></label><label class="switch"><input type="radio" name="k" value="pass" ${r.kind === "pass" ? "checked" : ""}><span>${esc(T("kindPass"))}</span></label></div>
       ${meter}<div class="fl-inline"><button type="submit" class="btn">${esc(T("change"))}</button></div></form>
@@ -358,14 +366,12 @@ const AppLock = (() => {
       let pk; try { pk = await pkCreate(); } catch (e) { write(r); return say(T("pkErr", { msg: String((e && e.message) || e).slice(0, 120) }), true); }
       write(Object.assign({}, read() || r, { pk }));
       if (!(AR() && AR().on())) return say(T("pkDone"));
-      let prf = false; try { prf = await pkPrf(pk, f.c.value); } catch (e) { prf = false; } // encryption at rest: a wrap of the data key for it
-      say(T(prf ? "pkPrfOn" : "pkNoPrf"), !prf);
+      await pkPrfSay(pk, f.c.value); // encryption at rest: a wrap of the data key for it
     },
     /* encryption at rest: let the passkey open the data key too (the current passphrase opens it for the new wrap) */
     "form:lk-pk-prf": async f => {
       const r = await checkCur(f); if (!r) return; write(r); if (!r.pk || !AR()) return fill();
-      let prf = false; try { prf = await pkPrf(r.pk, f.c.value); } catch (e) { prf = false; }
-      say(T(prf ? "pkPrfOn" : "pkNoPrf"), !prf);
+      await pkPrfSay(r.pk, f.c.value);
     },
     "lk-pk-off": () => { const r = read(); if (!r) return; delete r.pk; try { if (AR()) AR().dropPrf(); } catch (e) { /* */ } write(r); say(T("pkRemoved")); },
   });

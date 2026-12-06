@@ -122,9 +122,10 @@ function readInbound(contentType, buf) {
  *   block-editor embeds, [name](url "pdf" | "card" | "video" | "audio" | "file"), which draw an <object>, a player or fetch a
  *   link preview when the task is opened, lose their link title so each stays a plain link (any title: kinds added later are
  *   covered too). The address part stops at "]" and is bounded: a body of "](" repeated, or one long word, stays linear. */
-const INERT_RE = /!\[|<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)|(\]\([^\s\]"]{1,2048}?)\s+"[^"\n]{0,512}"\)/gi;
+const TAGS_RE = /!\[|<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)/gi; // "![" and the media-tag openers
+const INERT_RE = new RegExp(TAGS_RE.source + /|(\]\([^\s\]"]{1,2048}?)\s+"[^"\n]{0,512}"\)/.source, "gi");
 /** A link's kept part (inside an embed whose title goes) with its own "![" and tag openers made inert as well. */
-const inertBits = s => s.replace(/!\[/g, "!\\[").replace(/<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)/gi, "&lt;");
+const inertBits = s => s.replace(TAGS_RE, m => (m === "![" ? "!\\[" : "&lt;"));
 /** Text split at every place inertImages changes: plain strings, and [original, inert] pairs for each changed place, in
  * order. inertImages joins the inert sides; mergeInert uses the pairs to put the originals back after an edit. */
 function inertPieces(text) {

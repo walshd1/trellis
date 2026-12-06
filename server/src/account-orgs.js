@@ -203,9 +203,11 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
    */
   async function leaveSpaces(o, aid, libNs) {
     if (!spaces || !spaces.removeLibraryMembers || !NS_RE.test(String(libNs || ""))) return;
-    for (const sid of Object.keys(o.spaces)) {
+    const sids = Object.keys(o.spaces);
+    const secrets = sids.length > 1 ? await store.loadSecrets() : undefined; // one scan for every space
+    for (const sid of sids) {
       try {
-        const gone = await spaces.removeLibraryMembers(sid, libNs, "org:" + o.id);
+        const gone = await spaces.removeLibraryMembers(sid, libNs, "org:" + o.id, secrets);
         if (gone.length) audit("org.space-member-remove", { target: "org:" + o.id, member: "account:" + aid, space: sid, members: gone.length, e2e: gone.some(g => g.e2e) || undefined });
       } catch (e) { if (logger) try { logger.warn("org: removing a former member from a space failed", { err: String(e && e.message).slice(0, 200) }); } catch (x) { /* never */ } }
     }

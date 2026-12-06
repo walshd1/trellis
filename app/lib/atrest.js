@@ -68,8 +68,14 @@ const AtRestCore = (() => {
   const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
   /** The well-formed passkey (PRF) wraps of a record, at most 4; anything else is dropped. @param {any} list @returns {any[]} */
   const normWraps = list => (Array.isArray(list) ? list : []).filter(w => w && w.kind === "prf" && typeof w.id === "string" && /^[A-Za-z0-9_-]{16,1400}$/.test(w.id) && [w.salt, w.iv, w.ct].every(x => typeof x === "string" && x.length <= 200 && B64.test(x))).slice(0, 4).map(w => ({ kind: "prf", id: w.id, salt: w.salt, iv: w.iv, ct: w.ct }));
-  /** Unwrap the data key of wrap w with kek k (extractable only for a re-wrap). @param {any} w @param {CryptoKey} k @param {boolean} extractable */
-  const unwrapWith = (w, k, extractable) => subtle().unwrapKey("raw", unb64(w.ct), k, { name: "AES-GCM", iv: unb64(w.iv), additionalData: WRAP_AAD }, { name: "AES-GCM", length: 256 }, extractable, ["encrypt", "decrypt"]);
+  /** Unwrap the data key of wrap w with kek k (extractable only for a re-wrap) and associated data aad (the passphrase
+   * wrap's by default). @param {any} w @param {CryptoKey} k @param {boolean} extractable @param {Uint8Array} [aad] */
+  const unwrapWith = (w, k, extractable, aad = WRAP_AAD) => subtle().unwrapKey("raw", unb64(w.ct), k, { name: "AES-GCM", iv: unb64(w.iv), additionalData: aad }, { name: "AES-GCM", length: 256 }, extractable, ["encrypt", "decrypt"]);
+  /** The data key of normalised record r opened with the passphrase, extractable (to wrap it again); throws
+   * "kdf_unavailable" or "wrong". @param {any} r @param {string} passphrase */
+  async function openExtractable(r, passphrase) {
+    try { return await unwrapWith(r.wrap, await kek(passphrase, r.kdf), true); } catch (e) { throw err(e && e.code === "kdf_unavailable" ? e.code : "wrong"); }
+  }
   /** Wrap data key dk under a new salt for passphrase → {kdf, wrap}. @param {CryptoKey} dk @param {string} passphrase @param {number} [iter] */
   async function wrapNew(dk, passphrase, iter) {
     const kdf = { name: "PBKDF2", hash: "SHA-256", iter: Math.max(MIN_ITER, Math.floor(iter || ITER)), salt: b64(rand(16)) };
@@ -94,8 +100,7 @@ const AtRestCore = (() => {
    * valid (same data key) and are kept. @param {any} rec @param {string} oldP @param {string} newP */
   async function rewrap(rec, oldP, newP) {
     const r = norm(rec); if (!r) throw err("bad_record");
-    let dk; try { dk = await unwrapWith(r.wrap, await kek(oldP, r.kdf), true); } catch (e) { throw err(e && e.code === "kdf_unavailable" ? e.code : "wrong"); }
-    return Object.assign({}, rec, await wrapNew(dk, newP, r.kdf.iter));
+    return Object.assign({}, rec, await wrapNew(await openExtractable(r, oldP), newP, r.kdf.iter));
   }
   /* ---- passkey wraps (WebAuthn PRF extension) */
   const PRF_INFO = TE.encode("trellis-atrest-v1|prf-kek");
@@ -116,7 +121,7 @@ const AtRestCore = (() => {
    * @param {any} rec @param {string} passphrase @param {{id: string, salt: string, out: Uint8Array}} p */
   async function addPrf(rec, passphrase, p) {
     const r = norm(rec); if (!r) throw err("bad_record");
-    let dk; try { dk = await unwrapWith(r.wrap, await kek(passphrase, r.kdf), true); } catch (e) { throw err(e && e.code === "kdf_unavailable" ? e.code : "wrong"); }
+    const dk = await openExtractable(r, passphrase);
     const iv = rand(12);
     const ct = new Uint8Array(await subtle().wrapKey("raw", dk, await prfKek(p.out, p.salt), { name: "AES-GCM", iv, additionalData: prfAad(p.id) }));
     const w = normWraps([{ kind: "prf", id: p.id, salt: p.salt, iv: b64(iv), ct: b64(ct) }]); if (!w.length) throw err("bad_record");
@@ -127,7 +132,7 @@ const AtRestCore = (() => {
     if (!norm(rec)) throw err("bad_record");
     const w = prfWrap(rec, id); if (!w) throw err("no_wrap");
     const k = await prfKek(out, w.salt);
-    try { return await subtle().unwrapKey("raw", unb64(w.ct), k, { name: "AES-GCM", iv: unb64(w.iv), additionalData: prfAad(id) }, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]); } catch (e) { throw err("wrong"); }
+    try { return await unwrapWith(w, k, false, prfAad(id)); } catch (e) { throw err("wrong"); }
   }
   /** rec without passkey wraps (the passkey was removed). @param {any} rec */
   const dropPrf = rec => { const r = Object.assign({}, rec); delete r.wraps; return r; };

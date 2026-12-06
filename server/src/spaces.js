@@ -550,17 +550,29 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       if (!self) {
         if (actor.status !== "active" || !canManage(actor.m.role, roleOf(r))) throw forbidden(A.rankOf(actor.m.role) >= A.RANK.admin ? `a ${actor.m.role} cannot remove a ${roleOf(r)}` : "removing other members needs the admin role", A.rankOf(actor.m.role) >= A.RANK.admin ? "role_not_manageable" : "space_forbidden");
       }
-      const t = now();
-      if (r.status === "pending") { delete sp.pending[mid]; retire(sp, r.m.nodes); }
-      else { r.m.removedAt = t; r.m.removedBy = auth.memberId; retire(sp, []); }
-      SH.dropMember(sp, mid); // round 10: its page shares and project roles go with it
+      removeFrom(sp, r, mid, auth.memberId);
       record(sp, auth.ns, self ? "member.leave" : "member.remove", { by: auth.memberId, member: mid, role: roleOf(r) });
       return { m: Object.assign({}, r.m), status: r.status };
     });
-    await revokeMemberTokens(auth.ns, gone.m);
-    const dropped = service && service.deltaLog && service.deltaLog.dropNodes ? await service.deltaLog.dropNodes(auth.ns, gone.m.nodes || []) : 0;
-    if (live) live.closeMember(auth.ns, mid, self ? "left" : "removed"); // step S6: the member's live streams get `bye` and end here
+    const dropped = await afterRemove(auth.ns, mid, gone.m, self ? "left" : "removed", true);
     return send(res, 200, { ok: true, removed: mid, nodesDropped: dropped });
+  }
+
+  /** Inside update(): take member r (mid) out of sp: a pending one leaves sp.pending, an active one is marked removed
+      (removedAt/removedBy); either way a new space key is due (retire) and its page shares and project roles go (round 10). */
+  function removeFrom(sp, r, mid, by) {
+    if (r.status === "pending") { delete sp.pending[mid]; retire(sp, r.m.nodes); }
+    else { r.m.removedAt = now(); r.m.removedBy = by; retire(sp, []); }
+    SH.dropMember(sp, mid);
+  }
+
+  /** After the commit: revoke the member's token, (dropNodes) take its nodes out of the delta log's known nodes, and end
+      its live streams with `bye` (step S6). → the count of nodes dropped. */
+  async function afterRemove(ns, mid, m, reason, dropNodes) {
+    await revokeMemberTokens(ns, m);
+    const dropped = dropNodes && service && service.deltaLog && service.deltaLog.dropNodes ? await service.deltaLog.dropNodes(ns, m.nodes || []) : 0;
+    if (live) live.closeMember(ns, mid, reason);
+    return dropped;
   }
 
   /**
@@ -570,32 +582,25 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
    * is DELETE …/members/:mid done by the server (removedAt, page shares and project roles dropped, the token revoked, its
    * nodes leave the delta log, live streams end); in an end-to-end encrypted space the token is revoked and live streams
    * end, but the signed roster and a new space key stay the admins' devices' work. → [{memberId, e2e}] (by: the audit's).
+   * secrets: optional, the store.loadSecrets() result, for a caller removing from several spaces (scanned here otherwise).
    */
-  async function removeLibraryMembers(spaceId, libNs, by) {
+  async function removeLibraryMembers(spaceId, libNs, by, secrets) {
     if (!ID_RE.test(String(spaceId)) || !/^[a-f0-9]{64}$/.test(String(libNs))) return [];
     const ns = spaceNs(spaceId); const pre = libNs + ":";
-    const all = await store.loadSecrets();
+    const all = secrets || await store.loadSecrets();
     const mids = [...new Set(Object.values(all).filter(e => e && e.kind === "member" && e.ns === ns && e.spaceId === spaceId && (e.lib === libNs || (typeof e.viaDevice === "string" && e.viaDevice.startsWith(pre)) || e.viaRecovery === libNs)).map(e => e.memberId))];
     if (!mids.length || !(await load(ns))) return [];
     const gone = await update(ns, async sp => {
       const out = [];
       for (const mid of mids) {
         const r = lookup(sp, mid); if (!r || (r.status === "active" && r.m.role === "owner")) continue;
-        if (!sp.e2e) {
-          if (r.status === "pending") { delete sp.pending[mid]; retire(sp, r.m.nodes); }
-          else { r.m.removedAt = now(); r.m.removedBy = by; retire(sp, []); }
-          SH.dropMember(sp, mid);
-        }
+        if (!sp.e2e) removeFrom(sp, r, mid, by);
         record(sp, ns, sp.e2e ? "member.revoke" : "member.remove", { by, member: mid, role: roleOf(r) });
         out.push({ memberId: mid, m: Object.assign({}, r.m), e2e: !!sp.e2e, status: r.status });
       }
       return out;
     });
-    for (const g of gone) {
-      await revokeMemberTokens(ns, g.m);
-      if (!g.e2e && service && service.deltaLog && service.deltaLog.dropNodes) await service.deltaLog.dropNodes(ns, g.m.nodes || []);
-      if (live) live.closeMember(ns, g.memberId, "removed");
-    }
+    for (const g of gone) await afterRemove(ns, g.memberId, g.m, "removed", !g.e2e);
     return gone.map(g => ({ memberId: g.memberId, e2e: g.e2e }));
   }
 

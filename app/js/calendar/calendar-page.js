@@ -47,13 +47,14 @@ function calToolbar() {
 }
 
 /* -- shared item renderers -- */
+/** A calendar item's chip button; opts.tabindex sets its tabindex (the month grid's roving focus). */
 function calChip(i, opts = {}) {
   const t = i.t; const done = i.kind === "done";
   const drag = !i.ghost && !done;
   const time = i.min != null ? `<span class="tc-ct">${esc(calShort(i.min))}</span>` : "";
   const icon = i.kind === "due" ? (i.min == null ? ic("today", "i mini") : "") : i.kind === "start" || i.kind === "block" ? ic("play", "i mini") : "";
   const label = `${i.min != null ? calShort(i.min) + " " : ""}${t.title || I7s("Untitled")}, ${i.ghost ? I7("futureRepeat", "future repeat") + ", " : ""}${calKindLabel(i).toLowerCase()}${i.min != null ? " " + calTime(i.min) : ""}`; // starts with the visible text (WCAG 2.5.3)
-  return `<button type="button" class="tc-chip ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${i.kind === "planned" ? "planned" : ""} ${done ? "done" : ""} ${S.openId === t.id ? "sel" : ""}" data-act="open" data-id="${t.id}" ${drag ? `draggable="true" data-cal-drag="${t.id}" data-from="${i.day}"` : ""} aria-label="${esc(label)}" title="${esc(label)}">${icon}${time}${time ? " " : ""}<span class="tc-cn">${esc(t.title) || "Untitled"}</span></button>`;
+  return `<button ${opts.tabindex != null ? `tabindex="${opts.tabindex}" ` : ""}type="button" class="tc-chip ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${i.kind === "planned" ? "planned" : ""} ${done ? "done" : ""} ${S.openId === t.id ? "sel" : ""}" data-act="open" data-id="${t.id}" ${drag ? `draggable="true" data-cal-drag="${t.id}" data-from="${i.day}"` : ""} aria-label="${esc(label)}" title="${esc(label)}">${icon}${time}${time ? " " : ""}<span class="tc-cn">${esc(t.title) || "Untitled"}</span></button>`;
 }
 /** Calendar items with each task once (a ghost repeat counts separately), its due marker kept over other kinds. */
 function calUniq(list) {
@@ -79,7 +80,7 @@ function calMonthHTML() {
       const other = parseYmd(d).getMonth() !== month;
       h += `<div class="tc-cell ${other ? "other" : ""} ${d === T ? "today" : ""} ${d === sel ? "sel" : ""}" role="gridcell" aria-selected="${d === sel}"${d === T ? ` aria-current="date"` : ""} data-cal-drop="${d}" data-act="tc-day" data-v="${d}">
         <button type="button" class="tc-dn" data-act="tc-day" data-v="${d}" tabindex="${d === sel ? 0 : -1}" aria-label="${esc(calLong(d, { weekday: "long", month: "long", day: "numeric" }))}${items.length ? `, ${items.length} item${items.length > 1 ? "s" : ""}` : ""}" aria-pressed="${d === sel}">${parseYmd(d).getDate()}</button>
-        <div class="tc-chips">${items.slice(0, max).map(x => d === sel ? calChip(x) : calChip(x).replace("<button ", `<button tabindex="-1" `)).join("")}${items.length > max ? `<button type="button" class="tc-more" data-act="tc-day" data-v="${d}"${d === sel ? "" : ` tabindex="-1"`}>+${items.length - max} more</button>` : ""}</div></div>`;
+        <div class="tc-chips">${items.slice(0, max).map(x => calChip(x, d === sel ? {} : { tabindex: -1 })).join("")}${items.length > max ? `<button type="button" class="tc-more" data-act="tc-day" data-v="${d}"${d === sel ? "" : ` tabindex="-1"`}>+${items.length - max} more</button>` : ""}</div></div>`;
     }
     h += `</div>`;
   }
