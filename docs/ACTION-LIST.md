@@ -69,6 +69,9 @@ The repository is public, so GitHub Actions now run (CI, container image, deskto
   page sync loop in shared spaces, the sync client's time limit, the service-worker update and Settings' app-lock
   section). If a job still fails once,
   re-run it before treating it as a regression; a test that fails twice is a real failure.
+- **Nightly fuzzing:** the `fuzz` workflow runs every night (and on demand) against the passkey CBOR decoder, the
+  image-neutralising rules, the account-export ZIP, CalDAV and the Markdown sanitiser. If it fails, download the
+  `fuzz-failures` artifact and replay the input with the seed it names ([testing-fuzz.md](testing-fuzz.md)).
 - **Cross-browser job:** once the `cross-browser (firefox)` and `cross-browser (webkit)` jobs have passed a few runs in a row,
   remove `continue-on-error: true` from them in `.github/workflows/ci.yml` and add them to the required checks.
 - **Releases now carry SBOMs and signed build provenance:** check one with `gh attestation verify <file> --repo
@@ -96,6 +99,9 @@ None of it has had an outside review.
 - **Also include:** `server/src/admin.js`, `server/src/webauthn.js`, `server/src/oidc.js` (administrator sign-in) and the
   replication and fencing code (the `/v1/replica/*` routes, `trellis-sync-server promote`, device failover in
   `app/js/sync/trellis-sync-http.js`).
+- **Give them the fuzzing results:** the fuzzers found and fixed a remote-image bypass in inbound mail and task sources
+  (NET-02) plus smaller ZIP, CBOR and CalDAV bugs ([testing-fuzz.md](testing-fuzz.md)); the corpus is in
+  `scripts/fuzz/corpus/`.
 - **Raise with them:**
   - the Argon2id migration (64 MiB, 3 passes) and its PBKDF2 600,000 fallback where WebAssembly is blocked;
   - the key generations that complete a passphrase change, and their remaining limits. A device that was offline during
