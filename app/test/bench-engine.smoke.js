@@ -49,7 +49,10 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   await go("focus");
   ok("someday project hides its task from Focus", !(await rowIds()).includes(P.mow));
   await go("someday");
-  ok("project shows under Someday projects", (await page.locator("#viewBody").innerText()).includes("Garden"));
+  // poll: under load the Someday view can draw after the first read
+  let sd = false;
+  for (let i = 0; i < 20 && !sd; i++) { sd = await ev(() => { const v = document.querySelector("#viewBody"); return !!v && v.innerText.includes("Garden"); }); if (!sd) { await tick(); await new Promise(r => setTimeout(r, 100)); } }
+  ok("project shows under Someday projects", sd);
   await ev(id => { S.projects[id].status = "waiting"; saveProject(S.projects[id]); }, P.home); await tick();
   await go("next");
   ok("on-hold (waiting) project hides its task", !(await rowIds()).includes(P.fix));
