@@ -4,7 +4,8 @@
  * a fake API server (create, renew, take-over after expiry, resourceVersion conflicts, release), hand-over between two
  * control processes on one data directory (kill -9 and SIGTERM), a proxy following whichever replica leads, and the admin
  * API across nodes (merged lists, a library's routes forwarded to its node, cluster status), with an administrator made
- * with `admin create` on the control data directory. Helpers: test/o-cluster-helpers.js.
+ * with `admin create` on the control data directory, and the admin page's Cluster tab (O-CT-05: features, the tab's weight,
+ * drain and remove calls, audited; the browser side is app/test/o-admin-cluster.smoke.js). Helpers: test/o-cluster-helpers.js.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -163,4 +164,45 @@ test("O-CT-04 administrators on the control node: cluster status, lists merged f
   // a forged actor header through the proxy opens nothing
   const forged = await api(P, "GET", "/admin/api/libraries", { token: null, headers: { "X-Trellis-Admin-Actor": "root", "X-Trellis-Node-Token": NODE_TOKEN.replace(/.$/, "x") } });
   assert.equal(forged.status, 401);
+});
+
+test("O-CT-05 the admin page's Cluster tab: features says cluster on the control node only; the tab's actions (weight, drain, remove) work behind the admin session and CSRF rules and are audited", { timeout: 120000 }, async t => {
+  const controlDir = tmpDir("control-admin-tab");
+  const PW = "correct horse battery staple";
+  const io = { env: {}, out: () => {}, err: () => {}, readSecret: async () => PW };
+  assert.equal(await CLI.main(["admin", "create", "root", "--data-dir", controlDir], io), 0);
+  const c = await H.startCluster({ nodes: 2, controlDir });
+  t.after(() => c.stop());
+  const P = c.proxy.base;
+  for (let i = 0; i < 2; i++) assert.equal((await api(P, "PUT", "/v1/data", { token: c.tokens[i][0], body: snapWith("t" + i, "x") })).status, 200);
+  const adm = (method, p, { body, session, headers = {} } = {}) => api(P, method, "/admin/api/" + p, { token: null, body, headers: Object.assign(session ? { Authorization: "Bearer " + session } : {}, headers) });
+  const l = await adm("POST", "login", { body: { name: "root", password: PW, bearer: true } });
+  const nt = await adm("POST", "totp/new", { session: l.json.token, body: {} });
+  const S = (await adm("POST", "totp/confirm", { session: l.json.token, body: { code: TOTP.totp(TOTP.base32Decode(nt.json.secret), Date.now()) } })).json.token;
+  const f = await adm("GET", "features", { session: S });
+  assert.equal(f.status, 200, f.text); assert.equal(f.json.cluster, true, "the control node's admin page offers the Cluster tab");
+  const nodeF = await api(c.nodes[0].base, "GET", "/admin/api/features", { token: null });
+  assert.equal(nodeF.status, 401, "a node's own admin page needs its own session (and says cluster: false; test/p-admin-console.test.js PAC-01)");
+  const js = await (await fetch(P + "/admin/app.js")).text();
+  assert.ok(js.includes('["cluster", "Cluster"]') && js.includes("cluster/drain") && js.includes("cluster/nodes/"), "the page script has the Cluster tab");
+  assert.match(String((await fetch(P + "/admin")).headers.get("content-security-policy")), /script-src 'self'/, "under the page's CSP");
+  // the tab's writes: no session, no change; a write that is not JSON is refused (the CSRF rule for every admin write)
+  assert.equal((await adm("POST", "cluster/drain", { body: { node: "n2" } })).status, 401);
+  assert.equal((await api(P, "POST", "/admin/api/cluster/drain", { token: null, body: "node=n2", headers: { Authorization: "Bearer " + S, "Content-Type": "application/x-www-form-urlencoded" } })).status, 415);
+  // Weight…, Drain, then Remove, as the tab sends them
+  const w = await adm("POST", "cluster/nodes/n2", { session: S, body: { weight: 2 } });
+  assert.equal(w.status, 200, w.text); assert.equal(w.json.node.weight, 2);
+  const d = await adm("POST", "cluster/drain", { session: S, body: { node: "n2" } });
+  assert.equal(d.status, 200, d.text); assert.equal(d.json.queued, 1);
+  await H.waitMoves(c);
+  const st = (await adm("GET", "cluster/status", { session: S })).json;
+  const n2 = st.nodes.find(n => n.id === "n2");
+  assert.equal(n2.state, "draining"); assert.equal(n2.libraries, 0); assert.equal(st.nodes.find(n => n.id === "n1").libraries, 2);
+  assert.ok(st.recent.some(m => m.to === "n1" && m.phase === "done"), "the move is listed as done");
+  const rm = await adm("DELETE", "cluster/nodes/n2", { session: S, headers: { "Content-Type": "application/json" } });
+  assert.equal(rm.status, 200, rm.text);
+  assert.deepEqual((await adm("GET", "cluster/status", { session: S })).json.nodes.map(n => n.id), ["n1"]);
+  await waitUntil(async () => (await api(P, "GET", "/v1/data", { token: c.tokens[1][0] })).status === 200, 10000, "the moved library is served from n1");
+  const audit = fs.readFileSync(path.join(controlDir, "_audit.log"), "utf8");
+  for (const ev of ["cluster.drain", "cluster.move", "cluster.map"]) assert.match(audit, new RegExp('"event":"' + ev.replace(".", "\\.") + '"[^\\n]*"actor":"admin:'), ev + " is audited under the administrator");
 });

@@ -518,7 +518,10 @@ checks fall back to per-node counting; a passkey sign-in whose challenge came fr
    proxy answers 200 once it has the map and a ready node. Devices notice nothing.
 6. Create the control node's administrator: `trellis-sync-server admin create --data <control data dir>` and sign in at
    `https://<public name>/admin` (the proxy forwards it). The admin page and single sign-on settings now live on the
-   control node; the nodes' own admin pages are not used.
+   control node; the nodes' own admin pages are not used. Its **Cluster** tab shows the leader, the map version and every
+   node's state, health, libraries, load and weight, and does what the `cluster` commands do: set a weight, drain, mark
+   down, make active, remove (asking first), rebalance, move libraries by prefix, add a node, cancel a queued move, and
+   open a node's audit log. Each change is in the control node's audit log under the administrator.
 
 Rollback before any move: point the public name back at node 1 and remove `TRELLIS_NODE_ID`. After moves, move the
 libraries back to n1 first (`cluster move <prefix> n1`).

@@ -657,9 +657,10 @@ function createControl({ cfg, logger = null, app = null }) {
       if (part[0] === "features") {
         const out = { accounts: false, billing: false };
         await Promise.all(map().nodes().map(async n => { try { const r = await toNode(n.id, req, p, who); if (r.status === 200 && r.json) for (const k of Object.keys(r.json)) { if (k === "accounts" || k === "billing") out[k] = out[k] || !!r.json[k]; else if (!(k in out)) out[k] = r.json[k]; } } catch (e) { /* not ready */ } }));
-        // abuse controls, abuse reports and incidents are administered here (the control node's own app: cluster-wide bans)
+        // abuse controls, abuse reports and incidents are administered here (the control node's own app: cluster-wide bans);
+        // cluster: the admin page's Cluster tab (src/admin-page.js), answered by this control node (nodes say false)
         const e = app.edge || {};
-        return send(res, 200, Object.assign(out, { abuse: !!(e.abuse && e.abuse.enabled), reports: !!e.reports, status: !!e.status }));
+        return send(res, 200, Object.assign(out, { abuse: !!(e.abuse && e.abuse.enabled), reports: !!e.reports, status: !!e.status, cluster: true }));
       }
       if (part.length === 2 && part[1] === "subscriptions" && M === "GET") return send(res, 200, await mergeList(req, p + url.search, who, "subscriptions"));
       if (part.length === 1 && M === "GET") { const r = await firstHolder(req, p + url.search, who, null); return send(res, r.status, r.json || {}); } // the plans: the same on every node
@@ -788,6 +789,7 @@ function controlAdminApp(cfg, env, logger) {
   const c = loadConfig(e);
   c.integrationsTickMs = 0;
   c.abuseClusterKey = cfg.nodeToken; // the abuse controls sign proof-of-work challenges as the nodes do (src/edge-abuse.js)
+  c.clusterControl = true; // GET /admin/api/features says cluster: the admin page shows its Cluster tab (src/admin-page.js)
   return createApp(c, { logger });
 }
 

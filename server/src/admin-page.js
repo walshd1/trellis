@@ -24,6 +24,10 @@
  * counters, every payer's subscription, comps; package p-billing), Abuse (statistics, bans: add / lift, reports: dismiss /
  * unpublish) and Status (post an incident or maintenance, update, resolve, delete; package p-edge). They call the same
  * admin API as scripts do and build every node with textContent.
+ * On a control node (features: cluster; package o-scale) the Cluster tab: leader and map version, the nodes with their
+ * state, health, library count, load and weight, and the cluster API's actions (set a weight, drain, mark down, make
+ * active, remove, a node's audit log, rebalance, move libraries by prefix, add a node, cancel a queued move), the
+ * destructive ones after a confirmation; the control node audits each under the administrator.
  */
 
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
@@ -194,14 +198,16 @@ const JS = `"use strict";
 
   /* ---------- the console ---------- */
   const TABS = [["audit", "Audit log"], ["libraries", "Libraries"], ["devices", "Devices"], ["spaces", "Spaces"], ["sessions", "Sessions"], ["ha", "Availability"], ["account", "Account"]];
-  let feats = null; // GET features: which optional consoles this server has (hosted accounts, billing, abuse, status page)
-  /** The tabs this server offers: the fixed ones plus Accounts, Billing, Abuse and Status when their feature is on. */
+  let feats = null; // GET features: which optional consoles this server has (hosted accounts, billing, abuse, status page, cluster)
+  /** The tabs this server offers: the fixed ones plus Accounts, Billing, Abuse, Status and (on a control node) Cluster when
+   * their feature is on. */
   function tabsOf() {
     const f = feats || {}; const out = TABS.slice(0, -1);
     if (f.accounts) out.push(["accounts", "Accounts"]);
     if (f.billing) out.push(["billing", "Billing"]);
     if (f.abuse || f.reports) out.push(["abuse", "Abuse"]);
     if (f.status) out.push(["status", "Status"]);
+    if (f.cluster) out.push(["cluster", "Cluster"]);
     return out.concat([TABS[TABS.length - 1]]);
   }
   function consoleView(s) {
@@ -212,7 +218,7 @@ const JS = `"use strict";
     const nav = el("nav", { role: "tablist" }, tabsOf().filter(([k]) => !limited || k === "account").map(([k, label]) => el("button", { type: "button", class: "ghost", role: "tab", "aria-selected": String(k === tab), "data-tab": k, onclick: () => { tab = k; consoleView(s); } }, label)));
     const banner = limited ? el("div", { class: "banner", role: "alert", "data-test": "recovery-banner" }, "You signed in with a recovery code, bypassing the passkey this server requires. This was recorded in the audit log. Only your Account settings work now: add a new passkey or security key (or remove the lost one), then sign in with it to open the console.") : null;
     show(banner, nav, body);
-    const run = { audit: auditTab, libraries: librariesTab, devices: devicesTab, spaces: spacesTab, sessions: sessionsTab, ha: haTab, account: accountTab, accounts: accountsTab, billing: billingTab, abuse: abuseTab, status: statusTab }[tab] || auditTab;
+    const run = { audit: auditTab, libraries: librariesTab, devices: devicesTab, spaces: spacesTab, sessions: sessionsTab, ha: haTab, account: accountTab, accounts: accountsTab, billing: billingTab, abuse: abuseTab, status: statusTab, cluster: clusterTab }[tab] || auditTab;
     run(body, s).catch(e => { if (e.status === 401 || e.code === "mfa_required" || e.code === "enrol_required") return start(); body.replaceChildren(el("p", { class: "err" }, e.message)); });
   }
   const when = t => t ? new Date(t).toLocaleString() : "";
@@ -427,6 +433,76 @@ const JS = `"use strict";
     body.replaceChildren(feats.statusPath ? el("p", { class: "mute" }, "Public page: ", el("a", { href: feats.statusPath, target: "_blank", rel: "noopener" }, feats.statusPath)) : null,
       el("h2", {}, "Post an incident or maintenance"), el("div", { class: "row" }, kind, impact, status), el("div", { class: "row" }, title, msg), el("div", { class: "row" }, el("label", {}, "Starts (maintenance)", startsAt), el("label", {}, "Ends", endsAt)), el("div", { class: "row" }, comps), post, out,
       el("h2", {}, "Incidents and maintenance"), rows.length ? table(["Kind", "Title", "Impact", "Status", "Components", "Posted", "Latest update", ""], rows) : el("p", { class: "mute" }, "Nothing posted."));
+  }
+
+  /* ---------- the Cluster tab (control node; package o-scale): the API under /admin/api/cluster, as the CLI uses it ---------- */
+  /** A node's health from the control node's checks: ready (primary or standby member), split (two primaries), or not ready. */
+  const healthText = h => !h ? "not checked yet" : h.ready ? "ready" + (h.member === "standby" ? " (standby serving)" : "") + (h.split ? ", two primaries" : "") : "not ready";
+  /** The Cluster tab, shown on a control node (GET features: cluster): the leader and map version, every node with its state,
+   * health, library count and load, and the actions the cluster API offers: set a weight, drain, mark down, make active
+   * again, remove (an unreachable node only with a second confirmation, ?force=1), a node's audit log; rebalance, move
+   * libraries by prefix, add a node, the move queue (cancel a queued move) and recent moves. Destructive actions ask first;
+   * every write sends the CSRF header (api()) and the control node audits it under this administrator. msg: a result line
+   * kept across the redraw after an action. */
+  async function clusterTab(body, s, msg) {
+    const st = await api("GET", "cluster/status");
+    const out = el("p", { "data-test": "cl-out", role: "status", class: msg ? msg[0] : null }, msg ? msg[1] : "");
+    const detail = el("div", { "data-test": "cl-detail" });
+    const redraw = (ok, text) => clusterTab(body, s, [ok ? "ok" : "err", text]);
+    /** A button that confirms (when question is set), runs fn and redraws with its result line, or shows its error. */
+    const btn = (label, cls, test, question, fn) => act(label, cls, async () => { if (question && !confirm(question)) return; redraw(true, await fn()); }, out, test);
+    const others = st.nodes.map(n => n.id);
+    const rows = st.nodes.map(n => {
+      const acts = [btn("Weight…", "ghost", "cl-weight", null, async () => {
+        const w = prompt("Weight of " + n.id + " (its share of libraries; 0 takes none)", String(n.weight)); if (w === null) return "Weight unchanged.";
+        await api("POST", "cluster/nodes/" + n.id, { weight: Number(w) }); return "Weight of " + n.id + " set to " + Number(w) + ".";
+      })];
+      if (n.state === "active") acts.push(btn("Drain", "danger", "cl-drain", "Drain " + n.id + "? It takes no new libraries and every library on it (" + n.libraries + ") is moved to the other active nodes, one at a time.", async () => {
+        const r = await api("POST", "cluster/drain", { node: n.id }); return "Draining " + n.id + ": " + (r.queued || 0) + " move(s) queued.";
+      }));
+      else acts.push(btn("Make active", "ghost", "cl-activate", null, async () => { await api("POST", "cluster/nodes/" + n.id, { state: "active" }); return n.id + " takes new libraries again."; }));
+      if (n.state !== "down") acts.push(btn("Mark down", "danger", "cl-down", "Mark " + n.id + " down? Its libraries answer 503 until it is active again or they are restored elsewhere.", async () => { await api("POST", "cluster/nodes/" + n.id, { state: "down" }); return n.id + " is marked down."; }));
+      acts.push(btn("Remove", "danger", "cl-remove", "Remove " + n.id + " from the cluster? Only an empty node can be removed: drain it first.", async () => {
+        try { await api("DELETE", "cluster/nodes/" + n.id, {}); }
+        catch (e) {
+          if (e.code !== "node_unreachable") throw e;
+          if (!confirm(e.message + " Remove it anyway? Do this only if it is gone for good: its libraries must come back from backups.")) return n.id + " was not removed.";
+          await api("DELETE", "cluster/nodes/" + n.id + "?force=1", {});
+        }
+        return n.id + " was removed.";
+      }));
+      acts.push(act("Audit log", "ghost", async () => {
+        const r = await api("GET", "cluster/nodes/" + n.id + "/audit");
+        detail.replaceChildren(el("h2", {}, "Audit log of ", el("code", {}, n.id)), table(["#", "Time", "Action", "Actor", "Target", "Result"], (r.entries || []).map(e => el("tr", { "data-test": "cl-audit-row" }, el("td", {}, e.seq || ""), el("td", {}, when(e.t)), el("td", {}, e.event), el("td", {}, e.actor || ""), el("td", {}, e.target || e.kind || ""), el("td", { class: e.result === "fail" ? "err" : "" }, e.result || "")))));
+      }, out, "cl-audit"));
+      return el("tr", { "data-test": "cl-node", "data-node": n.id }, el("td", {}, el("code", {}, n.id)), el("td", {}, n.url, n.standby ? el("div", { class: "mute" }, "standby " + n.standby) : null),
+        el("td", { "data-test": "cl-state", class: n.state === "active" ? "ok" : "err" }, n.state + (n.dedicated ? " (dedicated)" : "")), el("td", { "data-test": "cl-health", class: n.health && n.health.ready ? "" : "err" }, healthText(n.health)),
+        el("td", { "data-test": "cl-libraries" }, n.libraries), el("td", {}, n.load < 0 ? "full" : n.load), el("td", { "data-test": "cl-weight-v" }, n.weight), el("td", {}, el("div", { class: "row" }, acts)));
+    });
+    const moveRow = (m, cancel) => el("tr", { "data-test": "cl-move" }, el("td", {}, el("code", {}, m.id)), el("td", {}, el("code", {}, m.ns)), el("td", {}, m.from + " → " + m.to), el("td", {}, m.phase), el("td", {}, m.reason || ""), el("td", { class: m.error ? "err" : "" }, m.error || ""), el("td", {}, when(m.endedAt || m.startedAt || m.createdAt)),
+      el("td", {}, cancel && m.phase === "queued" ? btn("Cancel", "ghost", "cl-cancel", "Cancel the queued move " + m.id + "?", async () => { await api("POST", "cluster/moves/" + m.id + "/cancel", {}); return "Move " + m.id + " cancelled."; }) : ""));
+    const maxMoves = el("input", { "aria-label": "Most moves", type: "number", min: "1", max: "1000", value: "10", "data-test": "cl-max-moves" });
+    const prefix = el("input", { "aria-label": "Library id prefix", placeholder: "library id prefix (hex)", autocomplete: "off", "data-test": "cl-move-prefix" });
+    const to = el("select", { "aria-label": "To node", "data-test": "cl-move-to" }, others.map(id => el("option", { value: id }, id)));
+    const nid = el("input", { "aria-label": "Node id", placeholder: "node id", autocomplete: "off", "data-test": "cl-add-id" });
+    const nurl = el("input", { "aria-label": "Node address", placeholder: "https://node.example", autocomplete: "off", "data-test": "cl-add-url" });
+    const nweight = el("input", { "aria-label": "Weight", type: "number", min: "0", value: "1" });
+    body.replaceChildren(
+      el("p", { class: "mute" }, (st.leader ? "This control node (" + st.control + ") is the leader" : "This control node is not the leader") + ", map version " + st.version + (st.updatedAt ? ", changed " + when(st.updatedAt) : "") + ". Every change here is in the audit log. See docs/OPERATIONS.md, Cluster."),
+      out,
+      el("h2", {}, "Nodes"), table(["Node", "Address", "State", "Health", "Libraries", "Load", "Weight", ""], rows),
+      el("h2", {}, "Rebalance"), el("div", { class: "row" }, el("label", {}, "Most moves", maxMoves), btn("Rebalance", null, "cl-rebalance", "Move libraries from the most to the least loaded nodes (at most the number given)?", async () => {
+        const r = await api("POST", "cluster/rebalance", { maxMoves: Number(maxMoves.value) || 10 }); return "Rebalance: " + (r.planned || []).length + " move(s) planned.";
+      })),
+      el("h2", {}, "Move libraries"), el("div", { class: "row" }, prefix, to, btn("Move", null, "cl-move-go", null, async () => {
+        if (!confirm("Move every library whose id starts with " + prefix.value + " to " + to.value + "?")) return "Nothing moved.";
+        const r = await api("POST", "cluster/moves", { prefix: prefix.value, to: to.value }); return r.queued.length + " of " + r.matched + " matching libraries queued to move.";
+      })),
+      el("h2", {}, "Add a node"), el("div", { class: "row" }, nid, nurl, el("label", {}, "Weight", nweight), btn("Add node", null, "cl-add", null, async () => {
+        await api("POST", "cluster/nodes", { id: nid.value.trim(), url: nurl.value.trim(), weight: Number(nweight.value) }); return "Node " + nid.value.trim() + " added.";
+      })),
+      el("h2", {}, "Moves"), st.queue.length || st.recent.length ? table(["Move", "Library", "From → to", "Phase", "Why", "Error", "When", ""], st.queue.map(m => moveRow(m, true)).concat(st.recent.map(m => moveRow(m, false)))) : el("p", { class: "mute" }, "No moves queued or finished yet."),
+      detail);
   }
   start();
 })();
