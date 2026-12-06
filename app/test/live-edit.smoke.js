@@ -16,7 +16,7 @@
          own typing the other session already holds is not carried over twice
    LE-05 one op message takes longer than the stale limit (4 s) to be taken: the session is not dropped meanwhile and the
          typing queued behind it reaches the other device; letters typed while the live stream reconnects are sent once it
-         is back
+         is back; typing held while the stream is down for longer than the stale limit arrives and nothing is lost
    Run: node app/test/live-edit.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -238,6 +238,17 @@ async function team(dev, roles) {
     await B.ev(() => { TrellisLive.isLive = window.__isLive; });
     const r2 = await converged(devs, pid, 1, 3000);
     ok(r2.text === "Look: a The quick brown fox jumps slow and steady", "letters typed while the stream was reconnecting are sent once it is back: " + JSON.stringify(r2.text));
+    // A's stream is down for 7 s (longer than the 4 s stale limit) while A and B both type in the paragraph: A's ops wait for the
+    // stream instead of the session being dropped (the save path would then keep one device's copy), and both words survive
+    const stale0 = await A.ev(() => TrellisLiveEdit.T.drops.stale || 0);
+    await caret(A, pid, 1, -1); await type(A, "!", 50); await converged(devs, pid, 1, 15000);
+    await A.ev(() => { window.__lv = { isLive: TrellisLive.isLive, send: TrellisLive.send }; TrellisLive.isLive = () => false; TrellisLive.send = () => Promise.resolve(false); });
+    await Promise.all([type(A, " ok", 50), (async () => { await caret(B, pid, 1, 0); await type(B, "Hi ", 50); })()]);
+    await A.p.waitForTimeout(7000);
+    await A.ev(() => { TrellisLive.isLive = window.__lv.isLive; TrellisLive.send = window.__lv.send; });
+    const r3 = await converged(devs, pid, 1, 25000);
+    ok(r3.text === "Hi Look: a The quick brown fox jumps slow and steady! ok", "typing held while the stream was down for 7 s arrives, and nothing is lost: " + JSON.stringify(r3.text));
+    ok((await A.ev(() => TrellisLiveEdit.T.drops.stale || 0)) === stale0, "the session waited for the stream instead of being dropped as stale");
   });
 
   await browser.close();

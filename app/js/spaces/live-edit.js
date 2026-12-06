@@ -43,7 +43,7 @@ const TrellisLiveEdit = (() => {
   const A = W.AFE;
   if (!LV || !SQ || !SPX || !A || !(A.registerLive instanceof Function) || !(A.state instanceof Function)) return null;
   const CF = typeof TrellisCrdtFields === "object" ? TrellisCrdtFields : null;
-  const IDLE_MS = 6000, FLUSH_MS = 50, ASK_MS = 3000, STALE_MS = 4000, SEND_MS = 15000, MAX_SESSIONS = 64, MAX_LOG = 5000, MAX_MSG = 3300, PIECE_BYTES = 3000, MAX_PIECES = 64;
+  const IDLE_MS = 6000, FLUSH_MS = 50, ASK_MS = 3000, STALE_MS = 4000, SEND_MS = 15000, OFFLINE_MS = 60000, MAX_SESSIONS = 64, MAX_LOG = 5000, MAX_MSG = 3300, PIECE_BYTES = 3000, MAX_PIECES = 64;
   const EL_RE = /^(P|H[1-6]|LI)$/, BASE_RE = /^[0-9a-z]{1,64}$/, BLOCK_RE = /^o\d{1,5}$/, NONCE_RE = /^[a-z0-9]{1,16}$/, ZW = /​/g;
   const fnv = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
   const hash = s => (CF && CF.hash instanceof Function ? CF.hash(s) : fnv(s));
@@ -269,7 +269,12 @@ const TrellisLiveEdit = (() => {
       // stale ops are not sent; the block is on the save path. A batch still on its way is not stale (a slow server or a busy
       // device took more than STALE_MS for one POST, and the ops queued behind it were dropped while it was still being
       // taken: the others never got them, LE-03), unless the POST itself hangs past SEND_MS
-      if (S.sending ? now() - S.sentAt > SEND_MS : now() - S.outAt > STALE_MS) { drop(S, "stale"); continue; }
+      // While the space's live stream is down the ops wait for it (up to OFFLINE_MS) instead: dropped after 4 s, the block went
+      // to the save path, which keeps one device's copy of a block typed in on two devices (LE-03 under load lost "!" or
+      // "(late) "); sent once the stream is back, the others take them (a gap: they ask and merge the state, joinMerge)
+      // (the 4 s count again from the stream's return, or the ops would be dropped at once when it came back)
+      const up = LV.isLive(S.ws); if (!up) S.downAt = now();
+      if (S.sending ? now() - S.sentAt > SEND_MS : !up ? now() - S.outAt > OFFLINE_MS : now() - Math.max(S.outAt, S.downAt || 0) > STALE_MS) { drop(S, "stale"); continue; }
       if (S.sending || S.retryAt > now()) { more = true; continue; }
       const batch = []; let size = 300;
       for (const op of S.out) { const n = utf8(JSON.stringify(op)) + 1; if (batch.length && (size + n > MAX_MSG || batch.length >= 200)) break; batch.push(op); size += n; }
