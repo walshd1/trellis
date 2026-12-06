@@ -322,7 +322,8 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     ok((await B.p.inputValue('select[data-act-change="spc-ntf"]')) === "mentions", "chat notifications default to mentions only");
     await B.p.selectOption('select[data-act-change="spc-ntf"]', "all"); await B.ev(() => { TrellisCollab.T.announced = 0; go("next"); });
     await A.ev(() => go("space-chat")); await A.p.waitForSelector("#spc-text"); await A.p.fill("#spc-text", "Status update"); await A.p.click('form[data-form="spc-send"] button.primary'); await A.p.waitForTimeout(300);
-    await B.ev(ws => TrellisCollab.loadChat(ws), ws);
+    // the message may not have reached the space yet on a loaded runner (a fixed 300 ms once fell short): load until announced
+    await B.p.waitForFunction(ws => TrellisCollab.loadChat(ws).then(() => TrellisCollab.T.announced > 0, () => false), ws, { timeout: 10000, polling: 500 }).catch(() => {});
     ok((await B.ev(() => TrellisCollab.T.announced)) === 1, "with Every message, a new message from someone else is announced");
     await B.ev(() => go("space-chat")); await B.p.waitForSelector('select[data-act-change="spc-ntf"]'); await B.p.selectOption('select[data-act-change="spc-ntf"]', "none"); await B.ev(() => go("next"));
     await A.p.fill("#spc-text", "Ping @Bob Baker"); await A.p.click('form[data-form="spc-send"] button.primary'); await A.p.waitForTimeout(500);
