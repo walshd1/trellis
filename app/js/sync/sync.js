@@ -18,7 +18,7 @@
  *   {list() → [{id,name,modifiedTime}], read(id) → text, write(name, text, prevId?) → newId, remove(id)}.
  *   A "server" provider (e.g. Trellis Sync Server) pulls, merges and pushes itself and resolves {merged | remoteSnapshot, stats}.
  * Lazily loaded parts (not start-up code): js/sync/sync-channels.js (envelope v4 and the Keyring's channel handles, loaded
- *   with the direct-sync and shared-space code) and js/sync/sync-transports.js (the Google Drive and WebDAV transports,
+ *   with the direct-sync and shared-space code through useChannels()) and js/sync/sync-transports.js (the Google Drive and WebDAV transports,
  *   loaded on the first sync with either provider); in Node this file requires both.
  * Loads at start-up (index.html; TrellisSync; Node: module.exports). Tests: test/sync.test.js, test/crdt-converge.test.js, test/envelope4.test.js, test/sync-channels.test.js, test/wave11-sec.test.js, test/sync-split.test.js. */
 "use strict";
@@ -200,11 +200,8 @@ const TrellisSync = (() => {
   }
   /* ---------- envelope v4 (signed sealed batches on a channel) ----------
      The envelope, its seal and open, and the Keyring's channel handles live in js/sync/sync-channels.js (loaded with the
-     direct-sync and shared-space code; required in Node), built over this file's crypto by channels() below. The id
-     patterns, the signature check and the signature hash stay here: js/spaces/spaces-e2e.js uses verifySig / sigHash. */
-  const KID_RE = /^[a-z2-7]{26}$/, CH_RE = /^(p2p|space):[A-Za-z0-9_-]{1,64}$/;
-  const isFn = f => f instanceof Function;
-  const ownKey = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k); // node ids such as "constructor" are valid
+     direct-sync and shared-space code through useChannels(); required in Node), built over this file's crypto by channels()
+     below. The signature check and the signature hash stay here: js/spaces/spaces-e2e.js uses verifySig / sigHash. */
   /** SHA-256 of a signature's text, base64 (a batch's identity in a hash chain, R13-06). */
   async function sigHash(sig) { return toB64(new Uint8Array(await subtle().digest("SHA-256", new TextEncoder().encode(String(sig))))); }
   const pub4 = new Map();
@@ -499,7 +496,7 @@ const TrellisSync = (() => {
       commitBatch(env) { cfg.bseen = Object.assign({}, cfg.bseen, { [env.node]: env.seq }); cfg.bseenIv = Object.assign({}, cfg.bseenIv, { [env.node]: env.iv }); changed(); },
       /* ---------- channels and envelope v4 (js/sync/sync-channels.js; CONTRACT.md "Envelope v4") ---------- */
       /** The handle of channel id (js/sync/sync-channels.js channel): {id, setKey, hasKey, epochs, forget, state, anchor, seal,
-          accepted, pending, open, commit, peek}. Throws not_loaded in a page that has not loaded sync-channels.js. */
+          accepted, pending, open, commit, peek}. Throws not_loaded (and starts loading it) in a page without sync-channels.js. */
       channel(id) { return channels().channel({ cfg: () => cfg, chKeys, changed }, id); },
       /** Envelope v4 on channel ch: shorthands for channel(ch).seal / .accepted / .open / .commit. */
       sealBatch4(ch, text, m, signer) { return kr.channel(ch).seal(text, m, signer); },
@@ -665,25 +662,28 @@ const TrellisSync = (() => {
      Each is a classic script with one global (TrellisSyncChannels, TrellisSyncTransports) whose make(I) builds its
      functions over this file's internals I; in Node this file requires them. Their functions show on TrellisSync through
      getters (undefined in a page until the file has loaded). */
-  const INTERNALS = { ENC_FORMAT, NODE_RE, KID_RE, CH_RE, isEnvelope, tooLarge, subtle, randBytes, toB64, fromB64, SJ, pruneDeep, maxSyncBytes, sigHash, verifySig, PLAIN_REJECTED, isFn, ownKey,
+  const INTERNALS = { ENC_FORMAT, NODE_RE, isEnvelope, tooLarge, subtle, randBytes, toB64, fromB64, SJ, pruneDeep, maxSyncBytes, sigHash, verifySig, PLAIN_REJECTED,
     FORMAT, FOLDER, isSyncFile, readCapped };
   const inNode = typeof module === "object" && !!module; // CommonJS (the page has no module)
-  let CHM = null, TXM = null;
-  /** A lazily loaded part's module object: its page global (glob()), else require(file) in Node, else null. */
-  const lazyPart = (glob, file) => glob() || (inNode ? require(file) : null);
-  /** sync-channels.js built over INTERNALS, or null while a page has not loaded it. */
-  const chMod = () => { if (!CHM) { const m = lazyPart(() => typeof TrellisSyncChannels === "object" && TrellisSyncChannels, "./sync-channels.js"); if (m) CHM = m.make(INTERNALS); } return CHM; };
-  /** chMod(), or throw not_loaded (a page loads sync-channels.js with the direct-sync and shared-space code). */
-  const channels = () => chMod() || (() => { throw { code: "not_loaded", message: "Trellis hasn't loaded its sync channel code yet." }; })();
-  /** sync-transports.js built over INTERNALS, or null while a page has not loaded it. */
-  const txMod = () => { if (!TXM) { const m = lazyPart(() => typeof TrellisSyncTransports === "object" && TrellisSyncTransports, "./sync-transports.js"); if (m) TXM = m.make(INTERNALS); } return TXM; };
-  /** Load js/sync/sync-transports.js once (lzSrc in the page) → Promise of its functions {DriveConnectorTransport,
-   *  WebDavTransport, WebDavRelay, decodeContent, extractFiles, extractId, b64ToText}. */
-  async function useTransports() {
-    if (!txMod() && !inNode) { try { await lzSrc("js/sync/sync-transports.js"); } catch (e) { throw { code: "server_unavailable", message: "Trellis couldn't load its sync code. Check the connection and try again." }; } }
-    const m = txMod(); if (!m) throw { code: "not_loaded", message: "Trellis couldn't load its sync code. Check the connection and try again." };
-    return m;
+  /** The lazily loaded part src ("js/sync/<name>.js", spelled out for scripts/codemap.js; page global: glob()) → [mod() → its
+   *  functions built over INTERNALS, or null while a page has not loaded it (Node requires it); use() → Promise of mod(),
+   *  loading the file once in a page (lzSrc)]. */
+  function lazyPart(src, glob) {
+    let M = null;
+    const mod = () => { if (!M) { const m = glob() || (inNode ? require(src.replace("js/sync/", "./")) : null); if (m) M = m.make(INTERNALS); } return M; };
+    async function use() {
+      if (!mod() && !inNode) { try { await lzSrc(src); } catch (e) { /* reported below */ } }
+      const m = mod(); if (!m) throw { code: "server_unavailable", message: "Trellis couldn't load its sync code. Check the connection and try again." };
+      return m;
+    }
+    return [mod, use];
   }
+  /** useChannels() → Promise of {encryptBatch4, decryptBatch4, channel}: the direct-sync and shared-space loaders wait on it. */
+  const [chMod, useChannels] = lazyPart("js/sync/sync-channels.js", () => typeof TrellisSyncChannels === "object" && TrellisSyncChannels);
+  /** useTransports() → Promise of {DriveConnectorTransport, WebDavTransport, WebDavRelay, decodeContent, extractFiles, extractId, b64ToText}. */
+  const [txMod, useTransports] = lazyPart("js/sync/sync-transports.js", () => typeof TrellisSyncTransports === "object" && TrellisSyncTransports);
+  /** chMod(), or throw not_loaded after starting the load (useChannels), so a later call finds it. */
+  function channels() { const m = chMod(); if (m) return m; useChannels().catch(() => {}); throw { code: "not_loaded", message: "Trellis hasn't loaded its sync channel code yet." }; }
 
   /* ---------- provider registry ---------- */
   const providers = [];
@@ -702,16 +702,16 @@ const TrellisSync = (() => {
     return { merged, stats: Object.assign({ conflicts: 0 }, diffStats(local, merged), stats || {}), devices: r.devices || [], skipped: r.skipped || [], delta: r.delta || null };
   }
 
-  return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
+  const api = { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
     pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
     runFileSync, runServerSync, runProvider, MemoryTransport,
-    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_NEW, ENC_ITER_MAX, ENC_V, kdfOf, encryptBatch, openBatch, verifySig, sigHash, runEncSnapshot, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, FolderTransport, useTransports,
-    providers, registerSyncProvider,
-    get encryptBatch4() { const m = chMod(); return m ? m.encryptBatch4 : undefined; }, get decryptBatch4() { const m = chMod(); return m ? m.decryptBatch4 : undefined; },
-    get DriveConnectorTransport() { const m = txMod(); return m ? m.DriveConnectorTransport : undefined; }, get WebDavTransport() { const m = txMod(); return m ? m.WebDavTransport : undefined; },
-    get WebDavRelay() { const m = txMod(); return m ? m.WebDavRelay : undefined; }, get decodeContent() { const m = txMod(); return m ? m.decodeContent : undefined; },
-    get extractFiles() { const m = txMod(); return m ? m.extractFiles : undefined; }, get extractId() { const m = txMod(); return m ? m.extractId : undefined; },
-    get b64ToText() { const m = txMod(); return m ? m.b64ToText : undefined; } };
+    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_NEW, ENC_ITER_MAX, ENC_V, kdfOf, encryptBatch, openBatch, verifySig, sigHash, runEncSnapshot, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, FolderTransport, useTransports, useChannels,
+    providers, registerSyncProvider };
+  // the lazy parts' functions under their old names (undefined in a page until the file has loaded)
+  const lazyGetters = (mod, names) => names.forEach(k => Object.defineProperty(api, k, { enumerable: true, configurable: true, get: () => { const m = mod(); return m ? m[k] : undefined; } }));
+  lazyGetters(chMod, ["encryptBatch4", "decryptBatch4"]);
+  lazyGetters(txMod, ["DriveConnectorTransport", "WebDavTransport", "WebDavRelay", "decodeContent", "extractFiles", "extractId", "b64ToText"]);
+  return api;
 })();
 const SYNC_PROVIDERS = TrellisSync.providers;
 const registerSyncProvider = TrellisSync.registerSyncProvider;

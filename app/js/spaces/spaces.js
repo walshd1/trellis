@@ -747,17 +747,18 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   const loadCollab = () => (COL ? Promise.resolve(COL) : lzJS("spaces/collab").then(() => COL));
   /** js/spaces/share-ui.js: "Shared with me", the page viewer and editor, People with access, project roles (round 10). */
   const loadShare = () => (W.TrellisShareUI ? Promise.resolve(W.TrellisShareUI) : lzJS("spaces/share-ui").then(() => W.TrellisShareUI));
-  const autoCollab = () => { if (!T.test.noCollab && list().some(s => s.status === "active")) loadCollab().catch(() => {}); };
+  const autoCollab = () => { if (!T.test.noCollab && list().some(s => s.status === "active")) loadCollab().then(C => C.linkAll()).catch(() => {}); }; // (collab.js linkLibrary: on join and open)
   const col = (f, d) => (...a) => (COL ? COL[f](...a) : d === 1 ? a[0] : d);
 
   /* ---------- step S8: end-to-end encrypted spaces (spaces-e2e.js with lib/roster.js and identity.js, loaded on
      demand once this device holds or creates one: personal use and plain spaces load none of it) ---------- */
   let e2eP = null;
-  const E2E_LIBS = [["lib/bytes.js", () => typeof TrellisBytes === "object"], ["lib/roster.js", () => typeof TrellisRoster === "object"], ["js/sync/sync-channels.js", () => typeof TrellisSyncChannels === "object"], ["js/spaces/identity.js", () => typeof TrellisIdentity === "object"], ["lib/peer-proto.js", () => typeof TrellisPeerProto === "object"], ["lib/gc-mark.js", () => typeof TrellisGcMark === "object"], ["js/spaces/spaces-e2e.js", () => typeof TrellisSpacesE2E === "object"]];
-  /** Load the end-to-end scripts (E2E_LIBS) in order, skipping those present; one shared load, reset after a failure. */
+  const E2E_LIBS = [["lib/bytes.js", () => typeof TrellisBytes === "object"], ["lib/roster.js", () => typeof TrellisRoster === "object"], ["js/spaces/identity.js", () => typeof TrellisIdentity === "object"], ["lib/peer-proto.js", () => typeof TrellisPeerProto === "object"], ["lib/gc-mark.js", () => typeof TrellisGcMark === "object"], ["js/spaces/spaces-e2e.js", () => typeof TrellisSpacesE2E === "object"]];
+  /** Load the end-to-end scripts (E2E_LIBS) in order after js/sync/sync-channels.js (TrellisSync.useChannels), skipping those
+   * present; one shared load, reset after a failure. */
   function loadE2E() {
-    if (E2E_LIBS.every(x => x[1]())) return Promise.resolve(true);
-    if (!e2eP) e2eP = E2E_LIBS.reduce((p, [src, has]) => p.then(() => (has() ? null : new Promise((res, rej) => { const el = W.document.createElement("script"); el.src = src; el.async = true; el.onload = res; el.onerror = () => rej(new Error(src)); W.document.head.appendChild(el); }))), Promise.resolve())
+    if (E2E_LIBS.every(x => x[1]())) return TrellisSync.useChannels().then(() => true);
+    if (!e2eP) e2eP = E2E_LIBS.reduce((p, [src, has]) => p.then(() => (has() ? null : new Promise((res, rej) => { const el = W.document.createElement("script"); el.src = src; el.async = true; el.onload = res; el.onerror = () => rej(new Error(src)); W.document.head.appendChild(el); }))), TrellisSync.useChannels())
       .then(() => { if (!E2E_LIBS.every(x => x[1]())) throw new Error("spaces-e2e"); return true; }).catch(e => { e2eP = null; throw e; });
     return e2eP;
   }

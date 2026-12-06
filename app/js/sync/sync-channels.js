@@ -1,8 +1,9 @@
 /* Trellis sync channels — sync-channels.js: envelope v4 (signed sealed batches on a channel) and the Keyring's channel
  * handles, split out of js/sync/sync.js so they are not start-up code (only direct sync and end-to-end shared spaces use them).
- * Loads lazily (lazy, loaded by js/spaces/p2p.js and js/spaces/spaces.js with their own libraries, before any code that opens a
- * channel); Node: required by js/sync/sync.js. One global, TrellisSyncChannels = {make(I)}: js/sync/sync.js calls make with its
- * crypto internals I (AES-GCM, base64, the id patterns, verifySig, sigHash, the size cap) and shows the result as
+ * Loads lazily (lazy, loaded by js/sync/sync.js useChannels(), lzSrc, which js/spaces/p2p.js and js/spaces/spaces.js wait on
+ * before any code that opens a channel; Keyring channel(id) starts the load too); Node: required by js/sync/sync.js. One
+ * global, TrellisSyncChannels = {make(I)}: js/sync/sync.js calls make with its crypto internals I (AES-GCM, base64,
+ * verifySig, sigHash, the size cap) and shows the result as
  * TrellisSync.encryptBatch4 / decryptBatch4 and Keyring channel(id). No ACT, hooks or settings.
  *
  * Envelope v4 (docs/P2P-MULTIUSER-PLAN.md "F-B"; CONTRACT.md "Envelope v4"):
@@ -21,9 +22,12 @@
  * test/p2p.smoke.js, test/sync-split.test.js. */
 "use strict";
 const TrellisSyncChannels = (() => {
+  const KID_RE = /^[a-z2-7]{26}$/, CH_RE = /^(p2p|space):[A-Za-z0-9_-]{1,64}$/; // an identity fingerprint, a channel id
+  const isFn = f => f instanceof Function;
+  const ownKey = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k); // node ids such as "constructor" are valid
   /** The v4 envelope functions and the channel handle factory over js/sync/sync.js's internals I. */
   function make(I) {
-    const { ENC_FORMAT, NODE_RE, KID_RE, CH_RE, isEnvelope, tooLarge, subtle, randBytes, toB64, fromB64, SJ, pruneDeep, maxSyncBytes, sigHash, verifySig, PLAIN_REJECTED, isFn, ownKey } = I;
+    const { ENC_FORMAT, NODE_RE, isEnvelope, tooLarge, subtle, randBytes, toB64, fromB64, SJ, pruneDeep, maxSyncBytes, sigHash, verifySig, PLAIN_REJECTED } = I;
     const PT4 = "TRELLIS-ENC4\n";
     const IV_RE = /^[A-Za-z0-9+/]{16}$/, SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/;
     const ENV4_KEYS = ["format", "v", "ch", "epoch", "iv", "data", "node", "seq", "kid", "sig"];
