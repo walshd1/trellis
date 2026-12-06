@@ -46,6 +46,10 @@ items block a trustworthy beta; the rest can run alongside it.
   deletion ([saas.md](saas.md)); plans with per-plan limits and Stripe billing; admin console pages for accounts,
   billing, abuse and the status page; abuse controls (limits, bans, e-mail domain lists, proof of work instead of a
   CAPTCHA, abuse reports on published pages) and a public status page. All off by default.
+- **Live co-editing under load:** the live editing of shared pages was stress-tested with three devices at four to six
+  times CPU slowdown. Four ways it could lose or double text are fixed: typing held behind a slow message, letters typed
+  while the live connection reconnects, typing while the connection is down, and a late joiner's saved copy. Each has a
+  regression test (`live-edit`, LE-03 to LE-05).
 - **Availability:** an optional warm standby with replication, promotion, fencing and automatic device failover
   (step 9 below), and a `/ready` check for load balancers and monitoring.
 - **Operations:** [OPERATIONS.md](OPERATIONS.md) covers hosting, proxies, backups, updates, monitoring and hardening.
@@ -58,9 +62,10 @@ items block a trustworthy beta; the rest can run alongside it.
 ### 1. Keep CI green and protect `main`
 The repository is public, so GitHub Actions now run (CI, container image, desktop and mobile releases).
 - **Protect `main`:** Settings → Branches → add a rule for `main` requiring the `CI` checks and a pull request.
-- **Watch the timing-sensitive tests:** a few browser checks (JDS-11, W10D-05, W5B-S09, a k-backup check) and one
-  replication test have failed once on GitHub's slower machines and passed on re-run and locally. Re-run a failed job
-  once before treating it as a regression; a test that fails twice is a real failure.
+- **Watch the timing-sensitive tests:** every browser and server check that failed now and then on GitHub's slower
+  machines has been fixed: each now waits for its real condition, and four of them led to app fixes (live co-editing, the
+  sync client's time limit, the service-worker update and Settings' app-lock section). If a job still fails once,
+  re-run it before treating it as a regression; a test that fails twice is a real failure.
 - **Dependabot:** DOMPurify, hash-wasm, marked and SortableJS are pinned by version and SHA-384 in the app, and
   TypeScript 7 has no API the web build can use yet, so Dependabot ignores their major (or all) updates
   (`.github/dependabot.yml`). Upgrade them by hand together with their pins.

@@ -162,6 +162,18 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Windows desktop builds: a `.gitattributes` keeps LF line endings on checkout (the build matches markers and hashes files
   byte for byte); Linux release builds skip `.rpm` while the version is a pre-release.
 - Desktop: ported to rand 0.10; zbus stays on 5 (6 removed the blocking API the Evolution calendar uses).
+- Live co-editing in shared spaces no longer loses or doubles text under load:
+  - typing queued behind one slow message is no longer dropped as stale while that message is still being sent;
+  - letters typed while the live connection reconnects are sent once it is back;
+  - while the connection is down, typing waits for it (up to a minute) instead of falling back to saving the paragraph, which
+    kept only one device's copy of a paragraph typed in on two devices;
+  - a device that opens the page mid-session no longer adds another person's words a second time when its saved copy
+    already held some of them, and a device giving way to another session no longer re-adds its own words that session
+    already holds.
+- Sync: a request to the Trellis Sync server whose answer stalls halfway now fails after the 30-second limit; it used to
+  wait for ever, holding up every later sync of that space.
+- Installed app (PWA): after an update from the old service worker, a cache the old worker writes again after the clean-up
+  is removed (2 seconds after the update and on every page load).
 
 ### Changed
 - The server image is hardened: `FROM scratch` with only node and its C/C++ runtime (no shell), the base pinned by digest
