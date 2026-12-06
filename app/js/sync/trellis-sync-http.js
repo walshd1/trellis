@@ -61,13 +61,20 @@ const TrellisSyncHttp = (() => {
       if (body !== undefined) h["Content-Type"] = "application/json";
       const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
       const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
-      let res;
+      let res, text;
+      // the time limit covers reading the answer too: it used to end once the headers came, so an answer that stalled halfway
+      // kept the request (and every sync queued behind it) waiting for ever
       try {
-        res = await doFetch(base + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl ? ctl.signal : undefined, cache: "no-store" });
-      } catch (e) {
-        throw httpError(`Trellis Sync server unreachable: ${e && e.message ? e.message : e}`, 0);
+        try {
+          res = await doFetch(base + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl ? ctl.signal : undefined, cache: "no-store" });
+        } catch (e) {
+          throw httpError(`Trellis Sync server unreachable: ${e && e.message ? e.message : e}`, 0);
+        }
+        try { text = await readText(res, maxBytes > 0 ? maxBytes : DEFAULT_MAX); } catch (e) {
+          if (e && e.status) throw e; // too large
+          throw httpError(`Trellis Sync server unreachable: ${e && e.message ? e.message : e}`, 0);
+        }
       } finally { if (timer) clearTimeout(timer); }
-      const text = await readText(res, maxBytes > 0 ? maxBytes : DEFAULT_MAX);
       let json = null;
       json = text ? SJ.or(text, null, { maxDepth: 1024 }) : null;
       if (!res.ok && res.status !== 304) throw httpError((json && json.error) || `HTTP ${res.status}`, res.status, json);

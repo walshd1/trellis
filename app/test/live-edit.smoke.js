@@ -50,7 +50,7 @@ async function device(h, name, token) {
   await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); S.settings.myName = nm; saveSettings(); TrellisSpaces.test.debounceMs = 300; }, [h.base, token, name]);
   return { p, ctx, name, token, ev: (f, a) => p.evaluate(f, a) };
 }
-const spSync = async (D, ws) => { const r = await D.ev(ws => TrellisSpaces.sync(ws).then(x => x, e => ({ err: String((e && (e.message || e.code)) || e) })), ws); if (r && r.err) throw new Error(D.name + ": space sync failed: " + r.err); return r; };
+const spSync = async (D, ws) => { const r = await D.ev(ws => Promise.race([TrellisSpaces.sync(ws).then(x => x, e => ({ err: String((e && (e.message || e.code)) || e) })), new Promise(res => setTimeout(() => res({ err: "did not finish in 90 s" }), 90000))]), ws); if (r && r.err) throw new Error(D.name + ": space sync failed: " + r.err); return r; };
 const inviteLink = (D, ws, role) => D.ev(([ws, role]) => TrellisSpaces.api(ws, "POST", TrellisSpaces.spacePath(ws, "/invites"), { role, mode: "link", expiresIn: 3600, maxUses: 1 }).then(x => TrellisSpaces.linkOf(TrellisSpaces.get(ws).host, TrellisSpaces.get(ws).spaceId, x.secret)), [ws, role]);
 async function join(D, link, ws) {
   await D.ev(link => TrellisSpaces.join(link, {}), link);
