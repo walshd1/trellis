@@ -188,11 +188,12 @@ function createApp(config, opts = {}) {
   /**
    * The hosted-service abuse check (src/edge-abuse.js; TRELLIS_SYNC_ABUSE=1, else it allows) for publishing an item and
    * creating a webhook: the check sign-ups pass (limits per address, network and library, bans), without a proof of work
-   * (API clients and the app's publish dialog can't solve one). Throws the refusal (403 banned, else 429; Retry-After).
+   * (API clients and the app's publish dialog can't solve one); in a cluster the control node decides (abuse.decide).
+   * Rejects with the refusal (403 banned, else 429; Retry-After).
    */
-  function abuseGate(kind, ns) {
+  async function abuseGate(kind, ns) {
     const c = requestContext.getStore();
-    const v = edge.abuse.check(kind, { ip: (c && c.ip) || "unknown", ns, noPow: true });
+    const v = await edge.abuse.decide(kind, { ip: (c && c.ip) || "unknown", ns, noPow: true }); // cluster-wide when a control node decides
     if (v.action === "allow") return;
     const err = new HttpError(v.reason === "banned" ? 403 : 429, v.reason === "banned" ? "requests from here are blocked for a while" : "too many attempts; try again later", { code: v.reason });
     if (v.retryAfterMs) err.headers = { "Retry-After": String(Math.max(1, Math.ceil(v.retryAfterMs / 1000))) };
@@ -744,7 +745,7 @@ function createApp(config, opts = {}) {
 
     // ---- publish to the web (src/publish.js): the device uploads a plain copy of one item ----
     if (seg[0] === "publish") {
-      if (seg.length === 1 && M === "POST") abuseGate("publish", ns); // a new published item (TRELLIS_SYNC_ABUSE)
+      if (seg.length === 1 && M === "POST") await abuseGate("publish", ns); // a new published item (TRELLIS_SYNC_ABUSE)
       const own = M !== "GET" ? (await store.read(ns)).snapshot : null;
       const personal = auth.kind !== "member";
       // a server token publishing a shared space's item (R3 fix): the item is not in the caller's library but in a space here
