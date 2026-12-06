@@ -12,7 +12,8 @@
          answer), types into it too, and everyone converges; a saved copy holding others' typing is not added twice; a
          viewer's token cannot send ops
    LE-04 two sessions for one block (one member typed from an older copy of the paragraph): one device gives way, carrying
-         its typing and its copy's text over; both converge with nothing dropped and keep typing in the one session
+         its typing and its copy's text over; both converge with nothing dropped and keep typing in the one session; its
+         own typing the other session already holds is not carried over twice
    LE-05 one op message takes longer than the stale limit (4 s) to be taken: the session is not dropped meanwhile and the
          typing queued behind it reaches the other device; letters typed while the live stream reconnects are sent once it
          is back
@@ -192,6 +193,15 @@ async function team(dev, roles) {
   await T("LE-04", async ({ ok, dev }) => {
     const { devs, ws, pid } = await team(dev, ["editor"]); const [A, B] = devs;
     for (const D of devs) { await ready(D, ws); await openPage(D, ws, pid); }
+    // giving way, this device's own typing that the other session already holds (a save of it became part of that session's
+    // base text) is not added a second time (seen under load: "Now Now (late) …")
+    const carried = await A.ev(() => {
+      const SQ = TrellisSeqText, base = "The quick brown fox jumps";
+      const mine = SQ.create("sb", base); mine.insertAfter(null, "Now "); mine.apply(SQ.create("sa", base).insertAfter(["0", base.length - 1], " and keeps on running"));
+      const them = SQ.create("sc", "Now The quick brown fox jumps and keeps"); them.insertAfter(["0", 3], "(late) ");
+      TrellisLiveEdit.test.carryOver(mine, them, "sb"); return them.text();
+    });
+    ok(carried === "Now (late) The quick brown fox jumps and keeps", "own typing the other session already holds is not carried over twice: " + JSON.stringify(carried));
     // Bob's screen holds an older copy of the paragraph (as if a save had not reached him): his session starts from other
     // text than Alice's, so the two devices hold two sessions for one block
     await B.ev(pid => { const ed = document.querySelector(`#viewBody .afp-seg[data-afp-doc="${pid}"] .afe-ed`); const t = document.createTreeWalker(TrellisLive.blocks(ed)[1], NodeFilter.SHOW_TEXT).nextNode(); t.nodeValue += " (his copy)"; }, pid);

@@ -363,15 +363,26 @@ const TrellisLiveEdit = (() => {
     if (doc.text().includes(d.ins)) return none;
     return { from: d.pos, to: d.pos + d.ins.length };
   }
+  /** The text of session doc `mineDoc` (this device's site `site`) carried into `themDoc`, another session of the same block
+   * (joinMerge ops, applied to themDoc). Only this device's typing and the block's base text are carried: the others' typing in
+   * `mineDoc` is carried by its authors. */
+  function carryOver(mineDoc, themDoc, site) {
+    // characters this device typed and the block's base text: the others' typing in `mine` is carried by its authors
+    const sites = []; mineDoc.runs().forEach(r => { if (!r.d) for (let k = 0; k < r.n; k++) sites.push(r.s); });
+    // a stretch of this device's typing that `them` already holds (a save of it became part of their base text) is lined up
+    // like any other text, not carried whole: carried whole it was added a second time (LE-03 under load: "Now Now (late) …")
+    const txt = mineDoc.text(), theirs = themDoc.text(), held = new Uint8Array(sites.length);
+    for (let i = 0; i < sites.length;) { if (sites[i] !== site) { i++; continue; } let j = i; while (j < sites.length && sites[j] === site) j++; if (theirs.includes(txt.slice(i, j))) held.fill(1, i, j); i = j; }
+    // own: this device's typing is not in `them` (another session): never lined up letter by letter with what the others typed
+    // there (round 10, FULL-PLANE bug 3), so each word arrives whole
+    const res = SQ.joinMerge(themDoc, mineDoc.text(), { allow: i => sites[i] === site || sites[i] === "0", own: i => sites[i] === site && !held[i], chunk: WIRE_INSERT });
+    return res;
+  }
   /** This device's session `mine` comes second to `them` for the same block: carry its text over and continue in `them`. */
   function giveWay(mine, them) {
     if (!them.doc) { ask(them, true); return; }
     reconcile(mine); if (!mine.el) return;
-    // characters this device typed and the block's base text: the others' typing in `mine` is carried by its authors
-    const sites = []; mine.doc.runs().forEach(r => { if (!r.d) for (let k = 0; k < r.n; k++) sites.push(r.s); });
-    // own: this device's typing is not in `them` (another session): never lined up letter by letter with what the others typed
-    // there (round 10, FULL-PLANE bug 3), so each word arrives whole
-    const res = SQ.joinMerge(them.doc, mine.doc.text(), { allow: i => sites[i] === mine.site || sites[i] === "0", own: i => sites[i] === mine.site, chunk: WIRE_INSERT });
+    const res = carryOver(mine.doc, them.doc, mine.site);
     if (!res.ok) return; // too large to line up: both stay; the block's saves decide (the per-block merge)
     const ed = mine.ed, el = mine.el;
     drop(mine, "yield"); T.yielded++;
@@ -499,7 +510,7 @@ const TrellisLiveEdit = (() => {
   const API = {
     sessions: () => [...T.sessions.values()].map(S => ({ key: S.key, block: S.block, base: S.base, bound: !!S.el, text: S.doc ? S.doc.text() : null, out: S.out.length, site: S.site })),
     session: el => { const S = T.byEl.get(el); return S ? { key: S.key, text: S.doc ? S.doc.text() : null } : null; },
-    T, test: Object.assign(T.test, { ownSpan }),
+    T, test: Object.assign(T.test, { ownSpan, carryOver }),
   };
   return API;
 })();
