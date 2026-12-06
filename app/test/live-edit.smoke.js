@@ -147,19 +147,24 @@ async function team(dev, roles) {
     const { devs, ws, pid } = await team(dev, ["editor", "editor"]); const [A, B, C] = devs;
     for (const D of [A, B]) { await ready(D, ws); await openPage(D, ws, pid); }
     await caret(A, pid, 1, -1); await caret(B, pid, 1, 0);
-    const typing = Promise.all([type(A, " and keeps on running far away", 60), type(B, "Now ", 60)]);
-    // C opens the page in the middle of it: once A and B have each sent two messages, so C comes in after the first ones (a
-    // gap it fills by asking; a fixed 700 ms wait could let C's stream come up before a slow device sent anything at all)
-    for (const D of [A, B]) await D.p.waitForFunction(() => TrellisLiveEdit.T.sent >= 2, null, { timeout: 20000 });
-    await ready(C, ws); await openPage(C, ws, pid);
-    await typing;
+    // C opens the page in the middle of it: A keeps typing (dots once its words are done) until C's page is open, then types a
+    // few more letters, so C gets ops of a session that began before it came (a gap it fills by asking for the state). A fixed
+    // wait let a slow machine open C's page after the typing had ended, when the save path alone brings the text
+    let typedA = "", cIn = false;
+    const typeA = async str => { for (const ch of str) { await A.p.keyboard.type(ch); typedA += ch; await A.p.waitForTimeout(60); } };
+    const typingA = (async () => { await typeA(" and keeps on running far away"); while (!cIn) { await typeA("."); await A.p.waitForTimeout(100); } await typeA(" ok"); })();
+    const typingB = type(B, "Now ", 60);
+    await A.p.waitForFunction(() => TrellisLiveEdit.T.sent >= 2, null, { timeout: 20000 });
+    await ready(C, ws); await openPage(C, ws, pid); cIn = true;
+    await Promise.all([typingA, typingB]);
     let r = await converged([A, B, C], pid, 1);
-    ok(r.text === "Now The quick brown fox jumps and keeps on running far away", "a member who opened the page mid-session shows the session's text: " + JSON.stringify(r.text));
+    const want = "Now The quick brown fox jumps" + typedA;
+    ok(r.text === want, "a member who opened the page mid-session shows the session's text: " + JSON.stringify(r.text));
     ok(await C.p.waitForFunction(() => TrellisLiveEdit.T.snapshots > 0, null, { timeout: 10000 }).then(() => true, () => false), "it asked the others for the session's state and merged their answer");
     await caret(C, pid, 1, 4);
     await Promise.all([type(C, "(late) ", 40), type(A, "!", 40)]);
     r = await converged([A, B, C], pid, 1);
-    ok(r.text === "Now (late) The quick brown fox jumps and keeps on running far away!", "and types into it with the others: " + JSON.stringify(r.text));
+    ok(r.text === "Now (late) The quick brown fox jumps" + typedA + "!", "and types into it with the others: " + JSON.stringify(r.text));
     await settle([A, B, C], ws);
     const bodies = await Promise.all([A, B, C].map(D => storedBody(D, pid)));
     ok(bodies.every(b => b === bodies[0]) && bodies[0].includes(r.text), "every store holds it");
