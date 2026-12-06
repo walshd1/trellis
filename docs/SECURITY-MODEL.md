@@ -143,7 +143,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 
 `app/js/security/applock.js`, `app/lib/applock.js`; formats in app/CONTRACT.md "App lock"; tests LK-01…13, LKU-01…04, W13N-03b,
 W10I-U01b, server PRE-03. Opt-in encryption at rest: `app/js/security/atrest.js`, `app/lib/atrest.js`; app/CONTRACT.md "Encryption
-at rest"; tests AR5-01…10, ARU-01…06 (below, "Encrypted at rest").
+at rest"; tests AR5-01…12, ARU-01…08 (below, "Encrypted at rest").
 
 What it is: a **privacy screen** by default (owner decision). While the page is locked nothing of the library is
 drawn or left in the DOM, the window title is neutral, notifications carry no task text, and the app's shortcuts do nothing; it
@@ -157,7 +157,7 @@ it is locked.
 | Shoulder-surfing of the window title, the screen or a notification while the app is locked | Developer tools, extensions or other scripts on the same origin: they can read the data or simply delete the lock record from localStorage |
 | Guessing the PIN through the lock screen: three free attempts, then 15 s doubling per attempt up to one hour, and the counter survives a reload | Offline guessing: a 4–6 digit PIN is a tiny search space; the PBKDF2-SHA256 hash (600,000 iterations, 16-byte salt) only slows each guess. A passphrase is much stronger |
 | Notification previews: in-page notifications, reminders the native shells schedule, and Web Push from the sync server (private previews, and the service worker's own check of the lock) | OS reminders scheduled before the lock was set until they are rescheduled; a push sent by a sync server that ignores the private-previews preference to a browser whose service worker could not read the lock flag (no IndexedDB in the worker) |
-| **Encrypted at rest** (opt-in, passphrase locks only): a copy of the browser profile or disk, a stolen powered-off device, a backup of the profile folder: tasks, projects, pages, settings, the op log, automatic backups, page history and large attachments are AES-256-GCM ciphertext under a data key that only the passphrase unwraps | Script running in the unlocked page (it sees the plaintext); a weak passphrase (offline guessing costs one PBKDF2-SHA256 run of 600,000 iterations per guess); what stays plain (record ids and counts, sizes, device meta outside the vault, the AI chat history, folder backups; see below); a device taken while unlocked |
+| **Encrypted at rest** (opt-in, passphrase locks only): a copy of the browser profile or disk, a stolen powered-off device, a backup of the profile folder: tasks, projects, pages, settings, the op log, automatic backups, page history and large attachments are AES-256-GCM ciphertext under a data key that only the passphrase unwraps (or the lock's passkey, through its WebAuthn PRF output, once the passphrase has enrolled it) | Script running in the unlocked page (it sees the plaintext); a weak passphrase (offline guessing costs one PBKDF2-SHA256 run of 600,000 iterations per guess); what stays plain (record ids and counts, sizes, device meta outside the vault, the AI chat history, folder backups; see below); a device taken while unlocked |
 
 Decisions:
 - **The PIN does not gate decryption.** The existing at-rest encryption protects other things: the sync passphrase (section 5)
@@ -209,19 +209,32 @@ Decisions:
   unlock); the AI chat history, slip-box and Obsidian-watch databases (not yet routed through the seam); a folder backup and
   downloaded backups or exports (the user chose where they go); a live Markdown folder; the names (never values) in
   `trellis-vault-native`. In the desktop and mobile apps the same applies to their local IndexedDB backend.
-  **Passkey or biometrics with encryption at rest (deferred):** while the data is sealed, passkey and biometric unlock are
-  hidden. Plan: a WebAuthn PRF output (HKDF to a KEK) wraps a second copy of the data key in the wrap record (`wraps: [...]`);
-  unlocking with the passkey then unwraps it, never skipping the derivation; the passphrase wrap stays as the fallback.
+  **Passkey unlock with encryption at rest** (tests ARU-07, ARU-08, AR5-11, AR5-12): the lock's passkey can open the sealed
+  data only through a key it derives, never by skipping the derivation. Enrolment needs the current passphrase (Settings →
+  App lock: adding a passkey while encryption is on, or "Let the passkey open it" for a passkey added before): the page makes
+  a fresh 32-byte PRF input, asks for an assertion that evaluates the WebAuthn PRF extension (`prf.eval.first`), opens the
+  data key with the passphrase and wraps the same key a second time under `HKDF-SHA256(PRF output, salt = the PRF input,
+  info "trellis-atrest-v1|prf-kek")` (AES-GCM key wrap, associated data bound to the credential id). The wrap record keeps
+  it next to the passphrase wrap: `wraps: [{kind: "prf", id, salt, iv, ct}]`, no PRF output or other secret. "Use passkey" on
+  the sealed lock screen asks for an assertion with the stored PRF input, checks it as below, derives the KEK from the
+  output and unwraps the data key; a damaged wrap, another authenticator, a cancelled or unverified assertion opens nothing.
+  The passphrase wrap stays as the fallback. Consistency: a new passphrase re-wraps the same data key, so the passkey wrap
+  stays valid and is kept; removing the passkey removes its wrap; turning encryption off deletes the record and every wrap
+  (turning it on again makes a new data key, so the passkey is enrolled again). Where the browser or authenticator gives no
+  PRF output, the passkey is still added for the screen, no wrap is written, and "Use passkey" stays hidden while the data
+  is sealed (Settings says so). Residual: anyone holding the device and passing its user verification (fingerprint, face or
+  device PIN) opens the data, as the passphrase does; the PRF secret lives in the authenticator, so offline guessing of
+  the wrap is not possible. Biometrics in the native shells (no plugin ships) stay hidden while the data is sealed.
 - **Passkey unlock** (round 10, FULL-MINDWTR 302; tests R10C-06, LKU-05). Where the browser has a user-verifying platform
   authenticator (Touch ID / Face ID, Windows Hello, an Android screen lock; a secure page: https or localhost), Settings can add a
   WebAuthn passkey next to the PIN or passphrase, after the current one is typed (adding a way in is a change to the lock). The
   lock record keeps the credential id and its public key (SPKI, ES256 or RS256), never a secret. "Use passkey" on the lock screen
   asks the authenticator with `userVerification: "required"` and a fresh 32-byte challenge, and the page checks the assertion
   itself: client data type, challenge and origin, the RP id hash, the user-present and user-verified flags, and the signature over
-  authenticatorData ‖ SHA-256(clientDataJSON) with the stored key. **The passkey only gates the screen**, exactly as the PIN does:
-  there is no at-rest key for it to unwrap (see the first decision above), so no PRF-extension key wrap is used; with
-  encryption at rest on, passkey unlock is hidden until a PRF-derived key wrapping the data key is built (plan above), never by
-  skipping the derivation. The PIN or passphrase keeps working (a lost device authenticator does not lock anyone out); "Forgot it?" is
+  authenticatorData ‖ SHA-256(clientDataJSON) with the stored key. **Without encryption at rest the passkey only gates the
+  screen**, exactly as the PIN does: there is no at-rest key for it to unwrap (see the first decision above). With encryption
+  at rest on, it also has to unwrap the data key through its PRF output ("Passkey unlock with encryption at rest" above),
+  and without such a wrap it is hidden while the data is sealed. The PIN or passphrase keeps working (a lost device authenticator does not lock anyone out); "Forgot it?" is
   unchanged; removing the lock removes the passkey. Same residual as the PIN: anything that can run script on the origin or edit
   its storage can delete the record, and a passkey adds no protection against that; the authenticator's own attempt limits apply
   to it instead of the PIN back-off.

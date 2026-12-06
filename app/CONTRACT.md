@@ -4411,8 +4411,12 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
 - **Passkey** (round 10): with a user-verifying platform authenticator on a secure page, Settings → App lock offers "Add a
   passkey" (form `lk-pk-add`, current secret required) and "Remove the passkey" (`lk-pk-off`); the record gains `pk: {id,
   spki, alg}` (lib/applock.js `norm` keeps only a well-formed one). The lock screen shows "Use passkey" (`#lkPk`); the
-  assertion is verified in the page against `pk` (`AppLock.pkVerify`); success resets the counter like a right PIN. It gates
-  the screen only (docs/SECURITY-MODEL.md "Passkey unlock"). Strings `lock.pk*`.
+  assertion is verified in the page against `pk` (`AppLock.pkVerify`); success resets the counter like a right PIN. Without
+  encryption at rest it gates the screen only (docs/SECURITY-MODEL.md "Passkey unlock"). With encryption at rest on, adding a
+  passkey also enrols its PRF wrap of the data key, and a passkey added earlier shows `lock.pkNoPrf` with form `lk-pk-prf`
+  (current passphrase, "Let the passkey open it"); once wrapped the section says `lock.pkPrfOn` (`[data-lk-prf="on"]`).
+  While the data is sealed, `#lkPk` is shown only when the passkey has a wrap, and it must open the data key
+  (`TrellisAtRest.unlockPrf`); see "Encryption at rest" → Passkey. "Remove the passkey" also removes its wrap. Strings `lock.pk*`.
 - On its own it does not encrypt anything (a privacy screen; the Settings section says so): see docs/SECURITY-MODEL.md
   "App lock". The opt-in "Encryption at rest" below does, for passphrase locks.
 API: `AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), html(), rec(), locked(), wipe()}`;
@@ -4440,7 +4444,17 @@ sandbox.
   `init()` waits for the key, so `S.ready` stays false until unlock: nothing renders, syncs, reminds or backs up before.
 - **Unlock.** The lock screen's passphrase derives the KEK, opens the data key (`TrellisAtRest.unlock`; a wrong passphrase is a
   wrong attempt with the lock's back-off), then the records open in slices of 1000. Records that fail to open are dropped
-  (counted in `stats.dropped`). Passkey and biometrics are hidden while the data is sealed (they cannot give the passphrase).
+  (counted in `stats.dropped`). Biometrics are hidden while the data is sealed; the passkey is shown only with a wrap (next).
+- **Passkey.** The wrap record may carry `wraps: [{kind: "prf", id (the lock passkey's credential id, base64url), salt (the
+  32-byte PRF input, base64), iv, ct}]` (at most 4; `norm` drops malformed ones): the same data key wrapped (AES-GCM, AAD
+  `trellis-atrest-v1|data-key|prf|<id>`) under `HKDF-SHA256(PRF output, salt, info "trellis-atrest-v1|prf-kek")`, PRF outputs
+  shorter than 32 bytes refused. `AtRestCore.prfSalt()`, `addPrf(rec, passphrase, {id, salt, out})` (the passphrase must open
+  the data key; replaces the wrap for that id), `unlockPrf(rec, id, out)` → non-extractable data key (codes `no_wrap`,
+  `wrong`), `prfWrap(rec, id)`, `dropPrf(rec)`; `rewrap` keeps `wraps` (same data key). Page side: `TrellisAtRest.prfSalt(id)`
+  ("" without a wrap), `newPrfSalt()`, `addPrf(pass, id, salt, out)`, `dropPrf()`, `unlockPrf(id, out)` (resolves the waiting
+  start like `unlock`); like a re-wrap, a wrap change is a write of the record, so other tabs reload.
+  js/security/applock.js asks the authenticator: `pkVerify(pk, {prf})` adds `extensions.prf.eval.first` and returns the
+  output in `o.out` after the assertion verified; `pkCreate` asks for `extensions.prf`. Tests ARU-07, ARU-08, AR5-11, AR5-12.
 - **Lock.** `AppLock.lock()` with the key in memory flushes every write (store and vault) and reloads: the key and plaintext leave
   memory. Lock when hidden therefore reloads on every hide.
 - **Sync, reminders, push.** Before unlock, sync is refused (`Hooks "sync:before"` → `{code: "locked"}`, `atrest.syncLocked`) and
@@ -4464,10 +4478,12 @@ sandbox.
 - **Several tabs.** Turning it on or off reloads every other tab (BroadcastChannel `trellis-atrest` and the `storage` event on
   the record); their storage is frozen first (`TrellisStorage.freeze`) so they write nothing back.
 
-API: `TrellisAtRest = {boot(o), unlock(pass), waiting(), on(), active(), enable(pass), disable(pass), rewrap(old, new), drop(),
+API: `TrellisAtRest = {boot(o), unlock(pass), waiting(), on(), active(), enable(pass), disable(pass), rewrap(old, new), prfSalt(id),
+newPrfSalt(), addPrf(pass, id, salt, out), dropPrf(), unlockPrf(id, out), drop(),
 sealText(aad, s), openText(aad, s), sealBytes(aad, u8), openBytes(aad, u8), html(lockRec), available(), erasePlain(key), stats}`;
 `AtRestCore = {KEY, DB, ITER, MIN_ITER, PREFIX, KDFS, create(pass, {iter}), unlock(rec, pass), rewrap(rec, old, new), norm(rec),
-seal(key, aad, text), open(key, aad, s), sealBytes, openBytes, isSealed(s)}`. Tests: test/l-atrest.test.js (ARU-xx),
+seal(key, aad, text), open(key, aad, s), sealBytes, openBytes, isSealed(s), prfSalt(), addPrf(rec, pass, {id, salt, out}),
+unlockPrf(rec, id, out), prfWrap(rec, id), dropPrf(rec)}`. Tests: test/l-atrest.test.js (ARU-xx),
 test/l-atrest.smoke.js (AR4-xx keys remembered on the device, AR5-xx encryption at rest). Unlock timing (10,000 tasks, headless
 Chromium): passphrase derivation about 85 ms, opening the records about 0.75 s, unlock to ready about 1.5 s.
 
