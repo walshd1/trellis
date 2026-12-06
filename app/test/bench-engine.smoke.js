@@ -123,7 +123,10 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   ok("hide done subtasks saved per device", await ev(() => lpGet("hideDoneSub", false) === true));
   ids = await rowIds();
   ok("done subtask hidden, open ones stay", !ids.includes(Q.book) && ids.includes(Q.pack), ids);
-  ok("parent badge still counts all subtasks", (await row(Q.trip).locator(".m-sub").innerText()).trim() === "1/2");
+  // read the badge from the page (no locator wait) and poll: under load the list can redraw once more after the hide
+  let badge = "";
+  for (let i = 0; i < 20 && badge !== "1/2"; i++) { badge = await ev(id => { const b = document.querySelector(`#viewBody .row[data-id="${id}"] .m-sub`); return b ? b.innerText.trim() : "(no badge)"; }, Q.trip); if (badge !== "1/2") { await tick(); await new Promise(r => setTimeout(r, 100)); } }
+  ok("parent badge still counts all subtasks", badge === "1/2", badge);
   await ev(() => { lpSet("hideDoneSub", null); S.search = ""; $("#search").value = ""; headKey = null; reopenTask(Object.values(S.tasks).find(t => t.title === "Book flights").id); }); await go("next");
   // auto-complete parent (setting)
   await go("settings");
