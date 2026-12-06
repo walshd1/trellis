@@ -315,8 +315,6 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
   node's accounts and subscriptions only; an organisation plan raises seats but members' own libraries follow their own
   plan; open invitations aren't billed as seats; no tax calculation beyond what you set up in Stripe; withdrawing an
   account deletion leaves the subscription ending at the period's end until the person resumes it in the portal.
-- **One test depends on load:** the Upcoming drag test (GPL-02) can fail when the machine is very busy and passes when
-  run alone. It is a timing problem in the test, not in the app. (The two replication tests that raced are fixed.)
 
 ## Coming next
 
