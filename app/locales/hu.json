@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Megszakítva.",
   "pow.failed": "Az ellenőrzést nem sikerült befejezni. Próbáld újra.",
   "pow.unavailable": "A szerver nem küldött ellenőrzést ({status}).",
-  "pow.working": "Annak ellenőrzése, hogy ez az eszköz nem automatizált kliens…"
+  "pow.working": "Annak ellenőrzése, hogy ez az eszköz nem automatizált kliens…",
+  "rsn.text": "A szinkronizálás leállt: a szerver példánya régebbi annál, amelyet ez az eszköz már látott. Ha a szinkronizálási szervert biztonsági mentésből állították vissza, használhatod a példányát.",
+  "rsn.review": "Áttekintés…",
+  "rsn.hide": "Most nem"
 }

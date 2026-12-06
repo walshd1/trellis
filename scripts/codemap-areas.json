@@ -1473,6 +1473,11 @@
    "to": "js/sync/devices.js",
    "note": "j-devices: per-device credentials, removal and pairing (start-up stub; the rest is the devices Lazy group)."
   },
+  "js/sync/restored-notice.js": {
+   "area": "sync",
+   "to": "js/sync/restored-notice.js",
+   "note": "The restored-server banner for automatic syncs (loaded by syncNow on a rollback refusal)."
+  },
   "js/sync/devices-ui.js": {
    "area": "sync",
    "to": "js/sync/devices-ui.js",

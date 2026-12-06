@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Cancelado.",
   "pow.failed": "No se pudo completar la comprobación. Inténtalo de nuevo.",
   "pow.unavailable": "El servidor no envió ninguna comprobación ({status}).",
-  "pow.working": "Comprobando que este dispositivo no es un cliente automatizado…"
+  "pow.working": "Comprobando que este dispositivo no es un cliente automatizado…",
+  "rsn.text": "La sincronización se detuvo: la copia del servidor es más antigua que una que este dispositivo ya vio. Si el servidor de sincronización se restauró desde una copia de seguridad, puedes usar su copia.",
+  "rsn.review": "Revisar…",
+  "rsn.hide": "Ahora no"
 }

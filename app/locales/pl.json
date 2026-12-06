@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Anulowano.",
   "pow.failed": "Nie udało się dokończyć sprawdzania. Spróbuj ponownie.",
   "pow.unavailable": "Serwer nie wysłał sprawdzenia ({status}).",
-  "pow.working": "Sprawdzanie, czy to urządzenie nie jest automatycznym klientem…"
+  "pow.working": "Sprawdzanie, czy to urządzenie nie jest automatycznym klientem…",
+  "rsn.text": "Synchronizacja zatrzymana: kopia na serwerze jest starsza niż ta, którą to urządzenie już widziało. Jeśli serwer synchronizacji przywrócono z kopii zapasowej, możesz użyć jego kopii.",
+  "rsn.review": "Sprawdź…",
+  "rsn.hide": "Nie teraz"
 }

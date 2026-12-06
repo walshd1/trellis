@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Đã hủy.",
   "pow.failed": "Không hoàn tất được bước kiểm tra. Hãy thử lại.",
   "pow.unavailable": "Máy chủ không gửi bước kiểm tra ({status}).",
-  "pow.working": "Đang kiểm tra rằng thiết bị này không phải là ứng dụng khách tự động…"
+  "pow.working": "Đang kiểm tra rằng thiết bị này không phải là ứng dụng khách tự động…",
+  "rsn.text": "Đồng bộ đã dừng: bản sao trên máy chủ cũ hơn một bản mà thiết bị này đã thấy. Nếu máy chủ đồng bộ được khôi phục từ bản sao lưu, bạn có thể dùng bản sao của nó.",
+  "rsn.review": "Xem lại…",
+  "rsn.hide": "Để sau"
 }

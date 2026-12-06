@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Avbrutet.",
   "pow.failed": "Kontrollen kunde inte slutföras. Försök igen.",
   "pow.unavailable": "Servern skickade ingen kontroll ({status}).",
-  "pow.working": "Kontrollerar att den här enheten inte är en automatiserad klient…"
+  "pow.working": "Kontrollerar att den här enheten inte är en automatiserad klient…",
+  "rsn.text": "Synkroniseringen stoppades: serverns kopia är äldre än en som den här enheten redan har sett. Om synkservern återställdes från en säkerhetskopia kan du använda dess kopia.",
+  "rsn.review": "Granska…",
+  "rsn.hide": "Inte nu"
 }

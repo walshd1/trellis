@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Geannuleerd.",
   "pow.failed": "De controle kon niet worden afgerond. Probeer het opnieuw.",
   "pow.unavailable": "De server stuurde geen controle ({status}).",
-  "pow.working": "Controleren dat dit apparaat geen geautomatiseerde client is…"
+  "pow.working": "Controleren dat dit apparaat geen geautomatiseerde client is…",
+  "rsn.text": "Synchronisatie gestopt: de kopie op de server is ouder dan een kopie die dit apparaat al heeft gezien. Als de synchronisatieserver uit een back-up is hersteld, kun je de kopie ervan gebruiken.",
+  "rsn.review": "Bekijken…",
+  "rsn.hide": "Niet nu"
 }

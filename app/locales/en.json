@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Cancelled.",
   "pow.failed": "Could not finish the check. Try again.",
   "pow.unavailable": "The server did not send a check ({status}).",
-  "pow.working": "Checking this device is not an automated client…"
+  "pow.working": "Checking this device is not an automated client…",
+  "rsn.text": "Sync stopped: the server's copy is older than one this device has seen. If the sync server was restored from a backup, you can use its copy.",
+  "rsn.review": "Review…",
+  "rsn.hide": "Not now"
 }

@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Abgebrochen.",
   "pow.failed": "Die Prüfung konnte nicht abgeschlossen werden. Versuche es erneut.",
   "pow.unavailable": "Der Server hat keine Prüfung gesendet ({status}).",
-  "pow.working": "Es wird geprüft, dass dieses Gerät kein automatisierter Client ist…"
+  "pow.working": "Es wird geprüft, dass dieses Gerät kein automatisierter Client ist…",
+  "rsn.text": "Synchronisierung angehalten: Die Kopie auf dem Server ist älter als eine, die dieses Gerät schon gesehen hat. Wenn der Sync-Server aus einer Sicherung wiederhergestellt wurde, kannst du seine Kopie verwenden.",
+  "rsn.review": "Prüfen…",
+  "rsn.hide": "Nicht jetzt"
 }

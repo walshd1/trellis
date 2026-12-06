@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Dibatalkan.",
   "pow.failed": "Pemeriksaan tidak dapat diselesaikan. Coba lagi.",
   "pow.unavailable": "Server tidak mengirim pemeriksaan ({status}).",
-  "pow.working": "Memeriksa bahwa perangkat ini bukan klien otomatis…"
+  "pow.working": "Memeriksa bahwa perangkat ini bukan klien otomatis…",
+  "rsn.text": "Sinkronisasi berhenti: salinan di server lebih lama daripada salinan yang pernah dilihat perangkat ini. Jika server sinkronisasi dipulihkan dari cadangan, Anda dapat menggunakan salinannya.",
+  "rsn.review": "Tinjau…",
+  "rsn.hide": "Nanti saja"
 }

@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Zrušeno.",
   "pow.failed": "Kontrolu se nepodařilo dokončit. Zkuste to znovu.",
   "pow.unavailable": "Server neposlal kontrolu ({status}).",
-  "pow.working": "Ověřování, že toto zařízení není automatizovaný klient…"
+  "pow.working": "Ověřování, že toto zařízení není automatizovaný klient…",
+  "rsn.text": "Synchronizace se zastavila: kopie na serveru je starší než ta, kterou toto zařízení už vidělo. Pokud byl synchronizační server obnoven ze zálohy, můžete použít jeho kopii.",
+  "rsn.review": "Zkontrolovat…",
+  "rsn.hide": "Teď ne"
 }

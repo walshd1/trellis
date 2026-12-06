@@ -1272,8 +1272,10 @@ function syncNow(providerId) {
   if (Hooks.ask("sync:before", c)) {
     SYNC_HOOKS.start.forEach(fn => { try { fn(providerId); } catch (e) { console.error(e); } });
     c.result = Store.withOrigin("sync", () => syncNowRun(providerId));
-    // the sync location holds sealed data and encryption is off here: Settings → Sync asks for the passphrase or phrase
-    if (c.result) Promise.resolve(c.result).then(() => SyncEnc.markRemoteSealed(false), e => { if (e && e.code === "needs_passphrase" && e.encryptedOff) SyncEnc.markRemoteSealed(true); });
+    // the sync location holds sealed data and encryption is off here: Settings → Sync asks for the passphrase or phrase;
+    // the server's copy is older than one seen (rollback: restored from a backup?): js/sync/restored-notice.js says so, for
+    // automatic syncs too (once per restore, a banner that does not take the focus; a failed load of it is ignored: Boolean)
+    if (c.result) Promise.resolve(c.result).then(() => SyncEnc.markRemoteSealed(false), e => { if (e?.code === "needs_passphrase" && e.encryptedOff) SyncEnc.markRemoteSealed(true); if (e?.code === "rollback") lzJS("sync/restored-notice").then(() => RestoredNotice.raise(), Boolean); });
   }
   Hooks.emit("sync:after", c);
   return c.result;

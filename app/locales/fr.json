@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Annulé.",
   "pow.failed": "La vérification n’a pas pu aboutir. Réessayez.",
   "pow.unavailable": "Le serveur n’a pas envoyé de vérification ({status}).",
-  "pow.working": "Vérification que cet appareil n’est pas un client automatisé…"
+  "pow.working": "Vérification que cet appareil n’est pas un client automatisé…",
+  "rsn.text": "Synchronisation arrêtée : la copie du serveur est plus ancienne qu'une copie déjà vue par cet appareil. Si le serveur de synchronisation a été restauré depuis une sauvegarde, vous pouvez utiliser sa copie.",
+  "rsn.review": "Examiner…",
+  "rsn.hide": "Plus tard"
 }

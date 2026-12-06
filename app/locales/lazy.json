@@ -8,6 +8,7 @@
     "acct.*",
     "pow.*",
     "edg.movedTo",
-    "edg.sizeTo"
+    "edg.sizeTo",
+    "rsn.*"
   ]
 }

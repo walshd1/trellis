@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Anulat.",
   "pow.failed": "Verificarea nu a putut fi finalizată. Încearcă din nou.",
   "pow.unavailable": "Serverul nu a trimis o verificare ({status}).",
-  "pow.working": "Se verifică faptul că acest dispozitiv nu este un client automat…"
+  "pow.working": "Se verifică faptul că acest dispozitiv nu este un client automat…",
+  "rsn.text": "Sincronizarea s-a oprit: copia de pe server este mai veche decât una pe care acest dispozitiv a văzut-o deja. Dacă serverul de sincronizare a fost restaurat dintr-o copie de rezervă, poți folosi copia lui.",
+  "rsn.review": "Verifică…",
+  "rsn.hide": "Nu acum"
 }

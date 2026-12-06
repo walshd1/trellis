@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Annulleret.",
   "pow.failed": "Kontrollen kunne ikke gennemføres. Prøv igen.",
   "pow.unavailable": "Serveren sendte ingen kontrol ({status}).",
-  "pow.working": "Kontrollerer, at denne enhed ikke er en automatiseret klient…"
+  "pow.working": "Kontrollerer, at denne enhed ikke er en automatiseret klient…",
+  "rsn.text": "Synkroniseringen stoppede: serverens kopi er ældre end en, denne enhed allerede har set. Hvis synkroniseringsserveren blev gendannet fra en sikkerhedskopi, kan du bruge dens kopi.",
+  "rsn.review": "Gennemse…",
+  "rsn.hide": "Ikke nu"
 }

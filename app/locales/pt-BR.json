@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Cancelado.",
   "pow.failed": "Não foi possível concluir a verificação. Tente de novo.",
   "pow.unavailable": "O servidor não enviou uma verificação ({status}).",
-  "pow.working": "Verificando se este dispositivo não é um cliente automatizado…"
+  "pow.working": "Verificando se este dispositivo não é um cliente automatizado…",
+  "rsn.text": "A sincronização parou: a cópia do servidor é mais antiga do que uma que este dispositivo já viu. Se o servidor de sincronização foi restaurado de um backup, você pode usar a cópia dele.",
+  "rsn.review": "Revisar…",
+  "rsn.hide": "Agora não"
 }

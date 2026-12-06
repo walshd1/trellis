@@ -9303,5 +9303,8 @@
   "pow.cancelled": "İptal edildi.",
   "pow.failed": "Denetim tamamlanamadı. Yeniden deneyin.",
   "pow.unavailable": "Sunucu bir denetim göndermedi ({status}).",
-  "pow.working": "Bu cihazın otomatik bir istemci olmadığı denetleniyor…"
+  "pow.working": "Bu cihazın otomatik bir istemci olmadığı denetleniyor…",
+  "rsn.text": "Eşitleme durdu: sunucudaki kopya, bu cihazın daha önce gördüğü bir kopyadan daha eski. Eşitleme sunucusu bir yedekten geri yüklendiyse onun kopyasını kullanabilirsiniz.",
+  "rsn.review": "İncele…",
+  "rsn.hide": "Şimdi değil"
 }

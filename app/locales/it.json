@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Annullato.",
   "pow.failed": "Impossibile completare il controllo. Riprova.",
   "pow.unavailable": "Il server non ha inviato un controllo ({status}).",
-  "pow.working": "Verifica che questo dispositivo non sia un client automatico…"
+  "pow.working": "Verifica che questo dispositivo non sia un client automatico…",
+  "rsn.text": "Sincronizzazione interrotta: la copia del server è più vecchia di una già vista da questo dispositivo. Se il server di sincronizzazione è stato ripristinato da un backup, puoi usare la sua copia.",
+  "rsn.review": "Controlla…",
+  "rsn.hide": "Non ora"
 }

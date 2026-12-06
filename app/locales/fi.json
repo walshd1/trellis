@@ -9303,5 +9303,8 @@
   "pow.cancelled": "Peruttu.",
   "pow.failed": "Tarkistusta ei saatu valmiiksi. Yritä uudelleen.",
   "pow.unavailable": "Palvelin ei lähettänyt tarkistusta ({status}).",
-  "pow.working": "Tarkistetaan, ettei tämä laite ole automaattinen asiakasohjelma…"
+  "pow.working": "Tarkistetaan, ettei tämä laite ole automaattinen asiakasohjelma…",
+  "rsn.text": "Synkronointi pysähtyi: palvelimen kopio on vanhempi kuin kopio, jonka tämä laite on jo nähnyt. Jos synkronointipalvelin palautettiin varmuuskopiosta, voit käyttää sen kopiota.",
+  "rsn.review": "Tarkista…",
+  "rsn.hide": "Ei nyt"
 }
