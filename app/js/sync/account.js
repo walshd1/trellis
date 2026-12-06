@@ -96,7 +96,7 @@ const TrellisAccount = (() => {
     return st.info || null;
   }
   // a new sync server address may be an account server on another origin: ask again (only while none was found)
-  { const prev = ACT["w5d-srv"]; if (prev) ACT["w5d-srv"] = el => { const out = prev(el); if (el && el.dataset && el.dataset.k === "url" && !st.info) setTimeout(() => { probing = null; probe().then(() => refresh()).catch(() => {}); }, 0); return out; }; }
+  Hooks.on("w5dServer:url", () => { if (!st.info) setTimeout(() => { probing = null; probe().then(() => refresh()).catch(() => {}); }, 0); });
   /** Read the signed-in account (and its devices and organisations) → me | null. */
   async function loadMe() {
     const r = await api("GET", "/me");

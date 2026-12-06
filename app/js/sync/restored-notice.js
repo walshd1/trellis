@@ -7,8 +7,7 @@
  * succeeded since (lastSyncAt > at), and dismissing it (or confirming) hides it for that restore.
  * Registers: RestoredNotice (raise, visible); AFTER (the banner); ACT rsn-hide. Tests: test/restored-notice.smoke.js. */
 "use strict";
-(() => {
-  if (window.RestoredNotice) return;
+const RestoredNotice = (() => {
   const META = () => TrellisStorage.meta;
   const cfg = () => META().get("sync", {}) || {};
   /** The notice state for the current restore ({at, hidden}), or null when there is none or a sync has succeeded since it
@@ -41,6 +40,6 @@
   function hide() { const n = current(); if (n) META().patch("sync", { restoredNotice: Object.assign({}, n, { hidden: true }) }); place(); }
   AFTER.push(place);
   ACT["rsn-hide"] = hide;
-  window.RestoredNotice = { raise, visible, hide };
   addStyle(`.rsn-banner{display:flex;align-items:center;gap:8px;justify-content:space-between}.rsn-banner>span:first-child{min-width:0;overflow-wrap:anywhere}.rsn-btns{display:flex;gap:6px;align-items:center;flex:none}`);
+  return { raise, visible, hide };
 })();

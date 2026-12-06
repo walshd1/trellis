@@ -389,7 +389,8 @@ function helpers(p, ctx, ok) {
       await p.selectOption("#viewBody .edg-insp select[data-k=mm-layout]", lay);
       ok((await els(id)).find(e => e.type === "mindmap").layout === lay, "layout: " + lay);
     }
-    const sides = await ev(r => { const s = Edgeless.state; return [...s.els.values()].filter(e => e.type === "mmnode" && e.parent === r).map(e => Math.sign(s.geo.get(e.id).x - s.geo.get(r).x)); }, root.id);
+    // the geometry is redrawn on the next frame: wait for it (a busy CI machine read the old layout)
+    const sides = await p.waitForFunction(r => { const s = Edgeless.state; const v = [...s.els.values()].filter(e => e.type === "mmnode" && e.parent === r).map(e => Math.sign(s.geo.get(e.id).x - s.geo.get(r).x)); return v.includes(1) && v.includes(-1) ? v : false; }, root.id, { timeout: 8000 }).then(h => h.jsonValue(), () => []);
     ok(sides.includes(1) && sides.includes(-1), "radial / balanced use both sides");
     await p.selectOption("#viewBody .edg-insp select[data-k=mm-layout]", "right");
     await p.selectOption("#viewBody .edg-insp select[data-k=mm-style]", "1"); ok((await els(id)).find(e => e.type === "mindmap").ms === 1, "style: colourful");
