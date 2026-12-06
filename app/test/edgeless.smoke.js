@@ -394,7 +394,8 @@ function helpers(p, ctx, ok) {
     ok(sides.includes(1) && sides.includes(-1), "radial / balanced use both sides");
     await p.selectOption("#viewBody .edg-insp select[data-k=mm-layout]", "right");
     await p.selectOption("#viewBody .edg-insp select[data-k=mm-style]", "1"); ok((await els(id)).find(e => e.type === "mindmap").ms === 1, "style: colourful");
-    // drag Nuts onto Gear: re-parented
+    // drag Nuts onto Gear: re-parented (after the "right" layout is drawn: two frames, so the geometry is current)
+    await ev(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const geo = await ev(() => { const s = Edgeless.state; const o = {}; s.els.forEach((e, i) => { if (s.geo.has(i)) o[e.text || i] = s.geo.get(i); }); return o; });
     const c = q => scr(q.x + q.w / 2, q.y + q.h / 2);
     await drag(await c(geo.Nuts), await c(geo.Gear), { steps: 10 });
