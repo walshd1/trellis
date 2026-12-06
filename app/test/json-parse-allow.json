@@ -5,6 +5,7 @@
     "app/lib/roster.js": "signed roster ops: keys such as \"constructor\" are legal node names and must survive for the signature; depth checked before parsing, strict shapes, Map state (R4-01, R15)",
     "app/js/i18n/languages.js": "Node only: the repository's own locales/*.json",
     "app/js/sync/sync.js": "codec.encode output (our own) and clones",
+    "app/js/sync/sync-channels.js": "a clone of a channel's own state (split out of js/sync/sync.js)",
     "server/src/store.js": "the server's own files in DATA_DIR (snapshot it wrote after the merge, its secrets file)",
     "server/src/security.js": "fallback when vendor/sync-merge.js is missing",
     "server/src/mcp-stdio.js": "the local MCP config file the user wrote"
@@ -44,7 +45,8 @@
     "app/js/sync/crdt.js": 2,
     "app/js/sync/edit-merge.js": 1,
     "app/js/sync/sync-delta.js": 5,
-    "app/js/sync/sync.js": 4,
+    "app/js/sync/sync-channels.js": 1,
+    "app/js/sync/sync.js": 3,
     "app/js/tasks/repeat-modes.js": 1,
     "app/js/tasks/template-gallery-categories.js": 1,
     "app/js/tasks/template-gallery.js": 1,

@@ -205,6 +205,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- The app starts with about 60 KB less code: the Google Drive and WebDAV sync transports load on the first sync with
+  either provider, the signed sync channels of direct sync and shared spaces load with that feature, and about 600
+  interface strings of screens that already load on first use moved out of the start-up English catalogue (they stay
+  translated in every language). The whiteboard's canvas core is split into geometry, drawing, inspector and input
+  files that load together as before. No change in behaviour.
 - The server image is hardened: `FROM scratch` with only node and its C/C++ runtime (no shell), the base pinned by digest
   (`NODE_IMAGE` build argument for mirrors), UID 1000, an `ENTRYPOINT`, a Node health check on `/ready` that counts a
   standby as healthy. Compose runs it read-only with no capabilities, `no-new-privileges`, limits and an init.
