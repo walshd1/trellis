@@ -9,7 +9,8 @@
    LE-02 two members, one typing at the start and the other at the end of the same paragraph at once: both words land where
          they were typed, identical on both screens and in both stores
    LE-03 a member who opens the page while the others are typing (a late joiner) gets the session's text (sync request and
-         answer), types into it too, and everyone converges; a viewer's token cannot send ops
+         answer), types into it too, and everyone converges; a saved copy holding others' typing is not added twice; a
+         viewer's token cannot send ops
    LE-04 two sessions for one block (one member typed from an older copy of the paragraph): one device gives way, carrying
          its typing and its copy's text over; both converge with nothing dropped and keep typing in the one session
    Run: node app/test/live-edit.smoke.js */
@@ -146,6 +147,16 @@ async function team(dev, roles) {
   await T("LE-03", async ({ ok, dev, h }) => {
     const { devs, ws, pid } = await team(dev, ["editor", "editor"]); const [A, B, C] = devs;
     for (const D of [A, B]) { await ready(D, ws); await openPage(D, ws, pid); }
+    // the late joiner's saved copy holds part of A's typing; B typed at the start of the paragraph meanwhile. Taking the copy in
+    // must not treat A's words as the joiner's own and add them a second time (seen under load: "… far away! and keeps on running f")
+    const dup = await A.ev(() => {
+      const SQ = TrellisSeqText, base = "The quick brown fox jumps"; const doc = SQ.create("sa", base);
+      doc.insertAfter(["0", base.length - 1], " and keeps on running far away"); doc.insertAfter(null, "Now ");
+      const copy = base + " and keeps on running f", own = TrellisLiveEdit.test.ownSpan(doc, copy);
+      SQ.joinMerge(doc, copy, { minShare: 0.5, own: i => i >= own.from && i < own.to });
+      return { own, text: doc.text() };
+    });
+    ok(dup.own.to === 0 && dup.text === "Now The quick brown fox jumps and keeps on running far away", "a saved copy holding others' typing is not taken for the joiner's own: " + JSON.stringify(dup));
     await caret(A, pid, 1, -1); await caret(B, pid, 1, 0);
     // C opens the page in the middle of it: A keeps typing (dots once its words are done) until C's page is open, then types a
     // few more letters, so C gets ops of a session that began before it came (a gap it fills by asking for the state). A fixed

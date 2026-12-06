@@ -349,14 +349,18 @@ const TrellisLiveEdit = (() => {
   /**
    * The stretch of text (the block's copy, not in the session yet) that this device typed itself: {from, to} indices of text.
    * Taken only when the copy is the session's base text (its "0" characters, removed ones included) with one stretch typed
-   * in at one spot (nothing of the base removed) that the session does not already show there; anything else (a copy with
+   * in at one spot (nothing of the base removed) that the session does not already hold anywhere; anything else (a copy with
    * other people's saved edits, several changes) gives an empty span and the plain line-up of joinMerge.
    */
   function ownSpan(doc, text) {
     const none = { from: 0, to: 0 };
     let base = ""; for (const r of doc.runs()) if (r.s === SQ.BASE) base += r.t;
     const d = SQ.diff(base, text); if (d.del > 0 || !d.ins) return none;
-    if (doc.text().slice(d.pos, d.pos + d.ins.length) === d.ins) return none; // the session holds it already (a save of it)
+    // the session holds it already: a save of someone's typing that reached this device before its page opened. Looked for
+    // anywhere in the session's text, not at the base position: typing before that spot (another member's, at the start of
+    // the paragraph) moves it along, and the saved copy then passed for this device's own typing and was added a second time
+    // (LE-03: "… far away! and keeps on running f")
+    if (doc.text().includes(d.ins)) return none;
     return { from: d.pos, to: d.pos + d.ins.length };
   }
   /** This device's session `mine` comes second to `them` for the same block: carry its text over and continue in `them`. */
@@ -491,7 +495,7 @@ const TrellisLiveEdit = (() => {
   const API = {
     sessions: () => [...T.sessions.values()].map(S => ({ key: S.key, block: S.block, base: S.base, bound: !!S.el, text: S.doc ? S.doc.text() : null, out: S.out.length, site: S.site })),
     session: el => { const S = T.byEl.get(el); return S ? { key: S.key, text: S.doc ? S.doc.text() : null } : null; },
-    T, test: T.test,
+    T, test: Object.assign(T.test, { ownSpan }),
   };
   return API;
 })();
