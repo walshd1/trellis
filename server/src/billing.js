@@ -167,7 +167,10 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
   /** Mail the payer (the account, or the organisation's owner) through the accounts module's mailer. */
   function mailTo(subject, subj, text, kind) {
     if (!subject.email || !accounts.sendMail) return;
-    accounts.sendMail(subject.email, `${brand()}: ${subj}`, text + `\n\nManage your plan in ${brand()}: Settings → Sync → Account → Plan.\n`, "billing-" + kind);
+    // the link opens the listed app origin the payer last signed in from, else the public URL (accounts.mailBaseFor)
+    Promise.resolve(accounts.mailBaseFor ? accounts.mailBaseFor(subject) : "").catch(() => "").then(base => {
+      accounts.sendMail(subject.email, `${brand()}: ${subj}`, text + `\n\nManage your plan in ${brand()}${base ? ` (${base}/)` : ""}: Settings → Sync → Account → Plan.\n`, "billing-" + kind);
+    });
   }
   const what = s => (s.kind === "org" ? `the organisation "${s.name}"` : "your account");
 

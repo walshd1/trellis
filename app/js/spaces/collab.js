@@ -25,6 +25,9 @@
  *   - Chat (Anytype 100): route space-chat, one chat per space: messages, replies, reactions, @mentions, a link to an item
  *     of the space ("Discuss in chat" in the task drawer), edit and delete own (admins delete any), unread counts.
  *     Viewers read; commenters and up post. End-to-end spaces seal every operation (spaces-e2e.js box "chat") and every attachment (sealFile, wave G).
+ *   - Library tie (hosted organisations): a space on this device's own sync server that was joined with only the invite
+ *     link is tied once to this device's library (linkLibrary: POST /v1/spaces/:id/link), so an organisation that
+ *     removes the person removes this membership too (server test p-accounts-org-spaces.test.js POS-05).
  * Everything other members send is shown with textContent-safe esc() only (no markup of theirs is rendered).
  * Loaded lazily (loaded by js/spaces/spaces.js). ACT: form:spc-share, spc-asg, spc-asg-me, spc-ntf, spc-space, form:spc-send,
  * spc-reply, spc-reply-x, spc-ref-x, spc-react-pick …. Registers: ROUTES, AFTER, NAV_EXTRA, DRAWER_SECTIONS, ROW_META,
@@ -638,7 +641,19 @@
    * screen, and keep the push registration up to date. */
   function tick() {
     if (document.hidden && !T.test.always) return;
-    active().forEach(s => { pullInbox(s.wsId); if (T.chat.has(s.wsId) || onChat()) loadChat(s.wsId); registerPush(s.wsId).catch(() => {}); });
+    active().forEach(s => { pullInbox(s.wsId); if (T.chat.has(s.wsId) || onChat()) loadChat(s.wsId); registerPush(s.wsId).catch(() => {}); linkLibrary(s).catch(() => {}); });
+  }
+  /**
+   * Tie this membership to this device's own library on the same server (server/src/spaces.js linkLibrary: POST
+   * /v1/spaces/:id/link with the library's credential and the member token), for a space joined with only the invite link
+   * (before this device synced with an account there): a hosted organisation that removes the person then removes this
+   * membership too. Once per space: an answer that won't change (tied, tied elsewhere, unknown, an older server) is kept.
+   */
+  async function linkLibrary(s) {
+    const sv = meta().get("w5dServer", {}) || {}; const tok = W.TrellisVault ? W.TrellisVault.peek("space:" + s.wsId) : null;
+    if (cm(s.wsId).lib || !tok || !sv.token || X.cleanBase(sv.url) !== s.host) return;
+    const r = await fetch(s.host + X.spacePath(s.wsId, "/link"), { method: "POST", cache: "no-store", headers: { Authorization: "Bearer " + sv.token, "Content-Type": "application/json" }, body: JSON.stringify({ memberToken: tok }) });
+    if ([200, 403, 404, 409].includes(r.status)) cmSet(s.wsId, { lib: r.status === 200 || r.status === 409 ? "tied" : "no" });
   }
   if (!X.test.noTimers) { setInterval(tick, T.test.pollMs); setTimeout(tick, 500); }
 

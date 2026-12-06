@@ -7542,6 +7542,7 @@
   "sp.autoT": "Let in by this device through a link",
   "sp.e2eNewerWarn": "Other members' devices use a newer space key that this device was not given, so it stopped writing to the space. The server may be showing this device an old member list.",
   "sp.e2eStaleWarn": "A member's device wrote under the space's previous key without having seen the latest change to the member list: someone removed may be able to read what it wrote. If this keeps happening, the server may be showing that member an old member list.",
+  "sp.e2eRekey": "The organisation removed someone from this space. The server no longer gives them anything; the space key changes as soon as an owner's or admin's device opens the space, and until then new changes are sealed under the old key.",
   "sp.e2eUpdateWarn": "Another member uses a newer version of Trellis: update the app to keep this space's member list current.",
   "sp.e2eJsNote": "This holds only as long as the app itself is genuine: a server that also serves you the Trellis app could serve a changed one.",
   "sp.err": "last sync failed",

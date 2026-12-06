@@ -12,6 +12,7 @@
     "rsn.*",
     "lock.pkPrf",
     "lock.pkPrfOn",
-    "lock.pkNoPrf"
+    "lock.pkNoPrf",
+    "sp.e2eRekey"
   ]
 }

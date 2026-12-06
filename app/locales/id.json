@@ -7542,6 +7542,7 @@
   "sp.autoT": "Dibiarkan masuk oleh perangkat ini lewat tautan",
   "sp.e2eNewerWarn": "Perangkat anggota lain memakai kunci ruang yang lebih baru yang tidak diberikan ke perangkat ini, jadi perangkat ini berhenti menulis ke ruang. Server mungkin menampilkan daftar anggota lama ke perangkat ini.",
   "sp.e2eStaleWarn": "Perangkat seorang anggota menulis dengan kunci ruang sebelumnya tanpa melihat perubahan terbaru pada daftar anggota: seseorang yang dihapus mungkin bisa membaca tulisannya. Jika terus terjadi, server mungkin menampilkan daftar anggota lama ke anggota itu.",
+  "sp.e2eRekey": "Organisasi telah mengeluarkan seseorang dari ruang ini. Server tidak lagi memberinya apa pun; kunci ruang berganti segera setelah perangkat pemilik atau admin membuka ruang ini, dan sampai saat itu perubahan baru disegel dengan kunci lama.",
   "sp.e2eUpdateWarn": "Anggota lain memakai versi Trellis yang lebih baru: perbarui aplikasi agar daftar anggota ruang ini tetap terkini.",
   "sp.e2eJsNote": "Ini hanya berlaku selama aplikasinya sendiri asli: server yang juga menyajikan aplikasi Trellis kepada Anda bisa menyajikan versi yang diubah.",
   "sp.err": "sinkronisasi terakhir gagal",

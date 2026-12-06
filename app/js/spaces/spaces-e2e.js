@@ -418,6 +418,13 @@ const TrellisSpacesE2E = (() => {
           const auto = (M("autoAdded", []) || []).slice(-19); auto.push({ kid: m.kid, name: String(m.name || "").slice(0, 80), role: rec.role, at: now() }); MS("autoAdded", auto);
         } catch (e) { done.push({ fail: m.kid, code: e && e.code }); }
       }
+      // members a hosted organisation took out (the server revoked their tokens; view.rekey, server/src/space-e2e.js): the
+      // signed removal and a new key, now (the server holds no key, so only a device can); one this device's role can't
+      // remove (an admin) waits for the owner's device
+      for (const kid of (view && view.rekey && Array.isArray(view.rekey.kids) ? view.rekey.kids : []).slice(0, 50)) {
+        if (!KID_RE.test(String(kid)) || !s.isActive(kid) || !can(s.role(kid))) continue;
+        try { await remove(kid); done.push({ remove: kid }, { rotate: roster.epoch }); } catch (e) { done.push({ fail: kid, code: e && e.code }); }
+      }
       // a removal after the last rotation (the order): rotate
       const s2 = roster; let lastRm = -1, lastRot = -1;
       s2.order.forEach((id, i) => { if (!s2.applied.has(id)) return; const op = env.rosterOps && env.rosterOps.ops().find(o => o.id === id); if (!op) return; if (op.op.type === "remove") lastRm = i; if (op.op.type === "rotate") lastRot = i; });

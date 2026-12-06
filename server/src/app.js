@@ -996,6 +996,9 @@ function createApp(config, opts = {}) {
         const a = await authenticate(req).catch(() => null); const c = requestContext.getStore();
         if (a && a.kind === "full" && !a.removed && a.ns && c) { c.lib = a.ns; if (a.via === "device") c.viaDevice = a.ns + ":" + a.deviceId; }
       }
+      // hosted accounts: a live account session (the cookie on this origin, or a listed app origin's bearer) ties it to the
+      // account's library the same way, for someone joining with only the invite link (src/accounts.js sessionOfRequest)
+      { const c = requestContext.getStore(); if (accounts && c && !c.lib && !throttled()) { const s = await accounts.sessionOfRequest(req); if (s) c.lib = s.ns; } }
       return spaces.join(req, res, { ip, throttled, authFailed, readJson, send });
     }
     // a new device's pairing request (src/devices.js): it holds no credential yet; the pairing secret and the approval guard it

@@ -7542,6 +7542,7 @@
   "sp.autoT": "Ammessi da questo dispositivo tramite un link",
   "sp.e2eNewerWarn": "I dispositivi di altri membri usano una chiave dello spazio più recente che questo dispositivo non ha ricevuto, quindi ha smesso di scrivere nello spazio. Il server potrebbe mostrare a questo dispositivo un vecchio elenco dei membri.",
   "sp.e2eStaleWarn": "Il dispositivo di un membro ha scritto con la chiave precedente dello spazio senza aver visto l'ultima modifica all'elenco dei membri: una persona rimossa potrebbe leggere ciò che ha scritto. Se succede di nuovo, il server potrebbe mostrare a quel membro un vecchio elenco dei membri.",
+  "sp.e2eRekey": "L'organizzazione ha rimosso qualcuno da questo spazio. Il server non gli fornisce più nulla; la chiave dello spazio cambia non appena il dispositivo di un proprietario o di un amministratore apre lo spazio e, fino ad allora, le nuove modifiche vengono sigillate con la vecchia chiave.",
   "sp.e2eUpdateWarn": "Un altro membro usa una versione più recente di Trellis: aggiorna l'app per mantenere aggiornato l'elenco dei membri di questo spazio.",
   "sp.e2eJsNote": "Vale solo finché l'app stessa è autentica: un server che ti fornisce anche l'app Trellis potrebbe fornirne una modificata.",
   "sp.err": "ultima sincronizzazione non riuscita",

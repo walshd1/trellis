@@ -7542,6 +7542,7 @@
   "sp.autoT": "Insläppta av den här enheten via en länk",
   "sp.e2eNewerWarn": "Andra medlemmars enheter använder en nyare nyckel för utrymmet som den här enheten inte har fått, så den slutade skriva i utrymmet. Servern kanske visar den här enheten en gammal medlemslista.",
   "sp.e2eStaleWarn": "En medlems enhet skrev med utrymmets förra nyckel utan att ha sett den senaste ändringen i medlemslistan: någon som tagits bort kan kanske läsa det den skrev. Om det fortsätter kanske servern visar den medlemmen en gammal medlemslista.",
+  "sp.e2eRekey": "Organisationen har tagit bort någon från det här utrymmet. Servern ger inte längre personen något; utrymmets nyckel byts så snart en ägares eller administratörs enhet öppnar utrymmet, och fram till dess förseglas nya ändringar med den gamla nyckeln.",
   "sp.e2eUpdateWarn": "En annan medlem använder en nyare version av Trellis: uppdatera appen så att det här utrymmets medlemslista hålls aktuell.",
   "sp.e2eJsNote": "Detta gäller bara så länge själva appen är äkta: en server som också levererar Trellis-appen till dig skulle kunna leverera en ändrad.",
   "sp.err": "senaste synkroniseringen misslyckades",

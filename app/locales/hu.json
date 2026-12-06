@@ -7542,6 +7542,7 @@
   "sp.autoT": "Ez az eszköz engedte be hivatkozással",
   "sp.e2eNewerWarn": "Más tagok eszközei a tér egy újabb kulcsát használják, amelyet ez az eszköz nem kapott meg, ezért leállt a térbe írással. Lehet, hogy a szerver régi taglistát mutat ennek az eszköznek.",
   "sp.e2eStaleWarn": "Egy tag eszköze a tér előző kulcsával írt, anélkül hogy látta volna a taglista legutóbbi változását: egy eltávolított személy talán elolvashatja, amit írt. Ha ez ismétlődik, lehet, hogy a szerver régi taglistát mutat annak a tagnak.",
+  "sp.e2eRekey": "A szervezet eltávolított valakit ebből a térből. A szerver már semmit sem ad neki; a tér kulcsa lecserélődik, amint egy tulajdonos vagy adminisztrátor eszköze megnyitja a teret, addig az új változásokat a régi kulcs pecsételi.",
   "sp.e2eUpdateWarn": "Egy másik tag a Trellis újabb verzióját használja: frissítsd az alkalmazást, hogy a tér taglistája naprakész maradjon.",
   "sp.e2eJsNote": "Ez csak addig igaz, amíg maga az alkalmazás hiteles: egy szerver, amely a Trellis alkalmazást is kiszolgálja neked, módosított változatot is adhat.",
   "sp.err": "az utolsó szinkronizálás sikertelen",
