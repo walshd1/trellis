@@ -471,7 +471,8 @@ const TrellisLiveEdit = (() => {
   LV.onOp(onOp);
   LV.onSync(onSync);
   // the stream came back: ops may have been missed meanwhile; every session this device shows asks for the state
-  LV.onHello(ws => { for (const S of T.sessions.values()) if (S.ws === ws && S.el) { S.askAt = 0; ask(S, true); } });
+  // and typing made while it was down is sent (reconcile)
+  LV.onHello(ws => { for (const S of [...T.sessions.values()]) if (S.ws === ws && S.el) { if (S.doc) reconcile(S); S.askAt = 0; ask(S, true); } });
   // the text of a block right before an edit, so the edit's session starts from it
   W.document.addEventListener("beforeinput", e => {
     const ed = LV.edOf(e.target); if (!ed || !ctxFor(ed)) return;
@@ -486,7 +487,10 @@ const TrellisLiveEdit = (() => {
   setInterval(() => {
     const t = now();
     for (const S of [...T.sessions.values()]) {
-      if (S.el && !S.el.isConnected && S.doc) reconcile(S);
+      // typing the change hook did not turn into ops (the live stream was reconnecting, so the editor was not live for a
+      // moment: LE-03 lost a late joiner's last letters) is taken now, before the session can end as idle; a block whose node
+      // was replaced is bound again (rebind)
+      if (S.el && S.doc && !(T.composing && S.el.contains(T.composing))) reconcile(S);
       if (t - S.at > IDLE_MS && !S.out.length && !S.sending && !S.answering) drop(S, "idle");
     }
     for (const [k, a] of T.asm) if (t - a.at > 10000) T.asm.delete(k);

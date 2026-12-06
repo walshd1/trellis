@@ -14,7 +14,8 @@
    LE-04 two sessions for one block (one member typed from an older copy of the paragraph): one device gives way, carrying
          its typing and its copy's text over; both converge with nothing dropped and keep typing in the one session
    LE-05 one op message takes longer than the stale limit (4 s) to be taken: the session is not dropped meanwhile and the
-         typing queued behind it reaches the other device
+         typing queued behind it reaches the other device; letters typed while the live stream reconnects are sent once it
+         is back
    Run: node app/test/live-edit.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -218,6 +219,15 @@ async function team(dev, roles) {
     const r = await converged(devs, pid, 1, 20000);
     ok(r.text === "The quick brown fox jumps slow and steady", "typing queued behind a slow message reaches the other device: " + JSON.stringify(r.text));
     ok(!(await A.ev(() => TrellisLiveEdit.T.drops.stale)), "the session was not dropped as stale while its message was still being taken");
+    // B types into the session while its live stream is reconnecting (the editor is not live for a moment, so the change hook
+    // makes no ops): those letters still reach A through the session, within a few seconds, not only by the later save
+    await caret(B, pid, 1, 0); await type(B, "Look: ", 50);
+    await converged(devs, pid, 1, 15000);
+    await B.ev(() => { window.__isLive = TrellisLive.isLive; TrellisLive.isLive = () => false; });
+    await type(B, "a ", 50);
+    await B.ev(() => { TrellisLive.isLive = window.__isLive; });
+    const r2 = await converged(devs, pid, 1, 3000);
+    ok(r2.text === "Look: a The quick brown fox jumps slow and steady", "letters typed while the stream was reconnecting are sent once it is back: " + JSON.stringify(r2.text));
   });
 
   await browser.close();
