@@ -193,6 +193,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
 
 ### Fixed
+- Sync server: the built-in web app is served again when its folder sits under a hidden directory (for example
+  `~/.local/share/trellis/web`). Dot-files and dot-folders inside the web folder stay hidden, as before.
 - The web build no longer depends on directory order: the service worker's file lists are sorted, so builds on different
   file systems or checkouts of the same commit are byte-identical.
 - Task sources: Microsoft To Do notes in two-way sync are now stored with remote images and embeds inert, so no

@@ -36,7 +36,8 @@ function createWebApp(dir) {
     if (rel.endsWith("/")) rel += "index.html";
     const full = path.resolve(root, "." + rel);
     if (full !== root && !full.startsWith(root + path.sep)) return false;
-    if (full.split(path.sep).some(seg => seg.startsWith(".") && seg.length > 1)) return false;
+    // dot-files and dot-folders inside the web folder stay hidden; the folder's own path may have them (~/.local/share/…)
+    if (path.relative(root, full).split(path.sep).some(seg => seg.startsWith(".") && seg.length > 1)) return false;
     let st;
     try { st = await fsp.stat(full); } catch { return false; }
     // the redirect is built from the resolved folder, never the raw path ("//evil.example/..%2Fjs" would answer Location: //evil.example/…)
