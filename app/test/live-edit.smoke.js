@@ -148,12 +148,14 @@ async function team(dev, roles) {
     for (const D of [A, B]) { await ready(D, ws); await openPage(D, ws, pid); }
     await caret(A, pid, 1, -1); await caret(B, pid, 1, 0);
     const typing = Promise.all([type(A, " and keeps on running far away", 60), type(B, "Now ", 60)]);
-    await A.p.waitForTimeout(700);
-    await ready(C, ws); await openPage(C, ws, pid); // C opens the page in the middle of it
+    // C opens the page in the middle of it: once A and B have each sent two messages, so C comes in after the first ones (a
+    // gap it fills by asking; a fixed 700 ms wait could let C's stream come up before a slow device sent anything at all)
+    for (const D of [A, B]) await D.p.waitForFunction(() => TrellisLiveEdit.T.sent >= 2, null, { timeout: 20000 });
+    await ready(C, ws); await openPage(C, ws, pid);
     await typing;
     let r = await converged([A, B, C], pid, 1);
     ok(r.text === "Now The quick brown fox jumps and keeps on running far away", "a member who opened the page mid-session shows the session's text: " + JSON.stringify(r.text));
-    ok((await C.ev(() => TrellisLiveEdit.T.snapshots)) > 0, "it asked the others for the session's state and merged their answer");
+    ok(await C.p.waitForFunction(() => TrellisLiveEdit.T.snapshots > 0, null, { timeout: 10000 }).then(() => true, () => false), "it asked the others for the session's state and merged their answer");
     await caret(C, pid, 1, 4);
     await Promise.all([type(C, "(late) ", 40), type(A, "!", 40)]);
     r = await converged([A, B, C], pid, 1);

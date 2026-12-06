@@ -58,12 +58,12 @@ function pocDiagram(nodes) {
 /* A stand-in for Mermaid whose layout costs ~4 ms per edge on the main thread (the real one is super-linear), and that
    records what it was asked to render, the initialise options and how many renders overlapped. */
 const FAKE_MERMAID = () => {
-  window.__mmd = { calls: [], init: null, active: 0, maxActive: 0 };
+  window.__mmd = { calls: [], init: null, active: 0, maxActive: 0, maxLayout: 0 };
   window.mermaid = {
     initialize(o) { window.__mmd.init = o; },
     async render(id, src) {
       const M = window.__mmd; M.calls.push(src); M.active++; M.maxActive = Math.max(M.maxActive, M.active);
-      const edges = (src.match(/-->/g) || []).length; const t0 = performance.now(); while (performance.now() - t0 < edges * 4) { /* layout */ }
+      const edges = (src.match(/-->/g) || []).length; const t0 = performance.now(); while (performance.now() - t0 < edges * 4) { /* layout */ } M.maxLayout = Math.max(M.maxLayout, performance.now() - t0);
       await new Promise(r => setTimeout(r, 30)); M.active--;
       return { svg: `<svg data-edges="${edges}"></svg>` };
     }
@@ -103,7 +103,10 @@ const FAKE_MERMAID = () => {
     const gap = await ev(() => { clearInterval(window.__tick); return Math.round(window.__gap); });
     const M = await ev(() => window.__mmd);
     ok(!M.calls.some(s => s.length > 4000 || (s.match(/-->/g) || []).length > 100) && M.calls.length === 3, "opening the note never hands the PoC diagram to Mermaid (" + M.calls.length + " small renders)");
-    ok(gap < 400, "the page never stalls for long while the diagrams render: longest stall " + gap + " ms (the PoC diagram alone would stall ~1.8 s here, 17 s with the real Mermaid)");
+    ok(M.maxLayout < 100, "no diagram layout blocks the page for long: longest " + Math.round(M.maxLayout) + " ms (the PoC diagram's would be " + 459 * 4 + " ms, 17 s with the real Mermaid)");
+    // the whole page's longest stall also counts the drawer's own drawing, which a CPU-starved machine slows (up to ~700 ms seen
+    // at 6x throttling): the bound sits below the PoC layout's 1.8 s, which the fake Mermaid spends in real time whatever the CPU
+    ok(gap < 1200, "the page never stalls for long while the diagrams render: longest stall " + gap + " ms (the PoC diagram alone would stall at least 1.8 s here)");
     ok(M.maxActive === 1, "diagrams render one at a time");
     ok(M.init && M.init.securityLevel === "strict" && M.init.maxEdges <= 300 && M.init.maxTextSize <= 50000 && M.init.startOnLoad === false, "Mermaid initialised with a hard ceiling: " + JSON.stringify({ maxEdges: M.init.maxEdges, maxTextSize: M.init.maxTextSize }));
     const big = p.locator("#d-notes-preview .afe-mermaid[data-state=big]");

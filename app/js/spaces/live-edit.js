@@ -43,14 +43,14 @@ const TrellisLiveEdit = (() => {
   const A = W.AFE;
   if (!LV || !SQ || !SPX || !A || !(A.registerLive instanceof Function) || !(A.state instanceof Function)) return null;
   const CF = typeof TrellisCrdtFields === "object" ? TrellisCrdtFields : null;
-  const IDLE_MS = 6000, FLUSH_MS = 50, ASK_MS = 3000, STALE_MS = 4000, MAX_SESSIONS = 64, MAX_LOG = 5000, MAX_MSG = 3300, PIECE_BYTES = 3000, MAX_PIECES = 64;
+  const IDLE_MS = 6000, FLUSH_MS = 50, ASK_MS = 3000, STALE_MS = 4000, SEND_MS = 15000, MAX_SESSIONS = 64, MAX_LOG = 5000, MAX_MSG = 3300, PIECE_BYTES = 3000, MAX_PIECES = 64;
   const EL_RE = /^(P|H[1-6]|LI)$/, BASE_RE = /^[0-9a-z]{1,64}$/, BLOCK_RE = /^o\d{1,5}$/, NONCE_RE = /^[a-z0-9]{1,16}$/, ZW = /​/g;
   const fnv = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
   const hash = s => (CF && CF.hash instanceof Function ? CF.hash(s) : fnv(s));
   const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
   const now = () => Date.now();
   const rnd = () => Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, "") || "x";
-  const T = { sessions: new Map(), byEl: new Map(), pre: new WeakMap(), asm: new Map(), applying: false, composing: null, siteSeq: 0, sent: 0, recv: 0, adopted: 0, yielded: 0, snapshots: 0, test: {} };
+  const T = { sessions: new Map(), byEl: new Map(), pre: new WeakMap(), asm: new Map(), applying: false, composing: null, siteSeq: 0, sent: 0, recv: 0, adopted: 0, yielded: 0, snapshots: 0, drops: {}, test: {} };
 
   /* ======================================================================
      1. BLOCK TEXT (the block's own text nodes: no nested list items, no atoms, no zero-width spaces)
@@ -123,7 +123,7 @@ const TrellisLiveEdit = (() => {
    * when MAX_SESSIONS are open (null when all are bound). */
   function newSession(c, block, base) {
     if (T.sessions.size >= MAX_SESSIONS) { const old = [...T.sessions.values()].filter(x => !x.el).sort((a, b) => a.at - b.at)[0]; if (!old) return null; drop(old, "full"); }
-    const S = { key: keyOf(c.ws, c.rec, c.field, c.seg, block, base), ws: c.ws, rec: c.rec, field: c.field, seg: c.seg, block, base, ord: +block.slice(1), site: newSite(), doc: null, el: null, ed: null, tag: null, out: [], outAt: 0, log: [], q: 0, seen: new Map(), at: now(), askAt: 0, sending: false, retryAt: 0 };
+    const S = { key: keyOf(c.ws, c.rec, c.field, c.seg, block, base), ws: c.ws, rec: c.rec, field: c.field, seg: c.seg, block, base, ord: +block.slice(1), site: newSite(), doc: null, el: null, ed: null, tag: null, out: [], outAt: 0, log: [], q: 0, seen: new Map(), at: now(), askAt: 0, sending: false, sentAt: 0, retryAt: 0 };
     T.sessions.set(S.key, S); return S;
   }
   /** Attach session S to block element el of editor ed (and index it by element). */
@@ -136,7 +136,7 @@ const TrellisLiveEdit = (() => {
   function drop(S, why) {
     if (T.sessions.get(S.key) === S) T.sessions.delete(S.key);
     const had = !!S.el; if (S.el && T.byEl.get(S.el) === S) T.byEl.delete(S.el);
-    S.el = null; S.dropped = why;
+    S.el = null; S.dropped = why; T.drops[why] = (T.drops[why] || 0) + 1;
     // the block is on the normal save path again: a stored change held back for it can be shown now
     if (had && why !== "yield" && typeof EditMerge === "object" && EditMerge.refresh instanceof Function) setTimeout(() => { try { EditMerge.refresh(S.rec.coll, S.rec.id); } catch (e) { console.error(e); } }, 0);
   }
@@ -266,11 +266,14 @@ const TrellisLiveEdit = (() => {
     flushTimer = null; let more = false;
     for (const S of T.sessions.values()) {
       if (!S.out.length) continue;
-      if (now() - S.outAt > STALE_MS) { drop(S, "stale"); continue; } // stale ops are not sent; the block is on the save path
+      // stale ops are not sent; the block is on the save path. A batch still on its way is not stale (a slow server or a busy
+      // device took more than STALE_MS for one POST, and the ops queued behind it were dropped while it was still being
+      // taken: the others never got them, LE-03), unless the POST itself hangs past SEND_MS
+      if (S.sending ? now() - S.sentAt > SEND_MS : now() - S.outAt > STALE_MS) { drop(S, "stale"); continue; }
       if (S.sending || S.retryAt > now()) { more = true; continue; }
       const batch = []; let size = 300;
       for (const op of S.out) { const n = utf8(JSON.stringify(op)) + 1; if (batch.length && (size + n > MAX_MSG || batch.length >= 200)) break; batch.push(op); size += n; }
-      S.sending = true;
+      S.sending = true; S.sentAt = now();
       LV.send(S.ws, { kind: "op", rec: S.rec, field: S.field, seg: S.seg, block: S.block, base: S.base, q: S.q + 1, ops: batch }).then(ok => {
         S.sending = false;
         if (ok) { S.q++; S.out.splice(0, batch.length); S.outAt = now(); T.sent++; } else S.retryAt = now() + 300;

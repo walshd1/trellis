@@ -221,7 +221,10 @@ async function main() {
         const rt = await C.evaluate(rc => caches.open(rc).then(c => c.keys()).then(ks => ks.map(r => new URL(r.url).pathname)), runtimeCache);
         ok(rt.includes("/js/taskwarrior/reports-ui.js") && !rt.some(x => /^\/locales\//.test(x)), "unchanged lazily loaded files move over from the old precache (other languages do not): " + rt.length + " files");
       }
-      ok((await C.apiCached()).length === 0, "the poisoned /v1/data entry is gone");
+      // the replaced worker can finish a cache write after the cleanup, which creates its cache anew; the new worker deletes
+      // such a cache again 2 s after it activates (sw.js sweepStale)
+      let left = await C.apiCached(); for (let i = 0; i < 50 && left.length; i++) { await C.waitForTimeout(200); left = await C.apiCached(); }
+      ok(left.length === 0, "the poisoned /v1/data entry is gone: " + JSON.stringify(left));
       ok(await restSeen(), "GET /v1/data answers the server's current snapshot");
       await C.reloadApp();
       ok(await C.sync() === "ok" && await C.has("REST before update") && await C.has("C1"), "C syncs correctly again and keeps its own task");
