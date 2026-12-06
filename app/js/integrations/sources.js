@@ -250,12 +250,14 @@ const GX = (() => {
     return id;
   }
   /** names: {plans: {id: title}, buckets: {id: name}}; me: the signed-in user's id (ref.mine: assigned to me). The plan and
-   *  bucket ids and names ride on ref, so imported tasks can show them (js/integrations/microsoft-planner.js, MS To Do 48). */
-  function normalizePlanner(list, names = {}, me = "", nt = {}) {
+   *  bucket ids and names ride on ref, so imported tasks can show them (js/integrations/microsoft-planner.js, MS To Do 48).
+   *  nt: {id: notes}; dt: {id: the details' ETag} (ref.detailsEtag: a notes write needs no read first, plannerNote). */
+  function normalizePlanner(list, names = {}, me = "", nt = {}, dt = {}) {
     const pl = names.plans || {}, bk = names.buckets || {};
     return (Array.isArray(list) ? list : []).filter(t => t && t.id).map(t => {
       const who = Object.keys(t.assignments || {});
-      const ref = { id: t.id, etag: t["@odata.etag"] || "", nt: 1 }; // nt: notes are read (itemSig counts them; planSource)
+      const ref = { id: t.id, etag: t["@odata.etag"] || "" };
+      if (dt[t.id]) ref.detailsEtag = dt[t.id];
       if (t.planId) { ref.planId = t.planId; if (pl[t.planId]) ref.plan = String(pl[t.planId]).slice(0, 120); }
       if (t.bucketId) { ref.bucketId = t.bucketId; if (bk[t.bucketId]) ref.bucket = String(bk[t.bucketId]).slice(0, 120); }
       ref.mine = me ? who.includes(me) : who.length > 0 ? true : false;
@@ -270,19 +272,37 @@ const GX = (() => {
      own ETag). PT: a task's URL (sub "/details"); pW: JSON write headers with If-Match. */
   const PT = (p, id, sub = "") => `${GRAPH(p)}/planner/tasks/${encodeURIComponent(id)}${sub}`;
   const pW = (tok, etag) => Object.assign({ "If-Match": etag || "*" }, jh(tok));
-  /** The notes of Planner tasks: each one's details description where Planner says it has one, 8 reads at a time → {id: text}. */
-  async function plannerNotes(p, o, tok, list) {
-    const out = {}, want = list.filter(t => t.hasDescription !== false);
-    for (let i = 0; i < want.length; i += 8) await Promise.all(want.slice(i, i + 8).map(async t => { const r = await http(o.fetch, PT(p, t.id, "/details"), { headers: bearer(tok), okStatus: [404] }); out[t.id] = (r.ok && r.json && r.json.description) || ""; }));
-    return out;
+  /** Run fn over items with at most n in flight (a rolling pool: the next starts as soon as one ends); the first failure
+   *  stops new starts and rejects once the ones in flight have ended. */
+  async function pool(items, n, fn) {
+    let next = 0, failed = null;
+    const worker = async () => { while (!failed && next < items.length) { const x = items[next++]; try { await fn(x); } catch (e) { failed = failed || { e }; } } };
+    await Promise.all(Array.from({ length: Math.min(n, items.length) }, worker));
+    if (failed) throw failed.e;
   }
-  /** Write a Planner task's notes: its details' ETag first, then PATCH the description; a 412 (changed since) reads the ETag again once. */
-  async function plannerNote(p, o, tok, id, text) {
-    for (let i = 0; ; i++) {
-      const d = await http(o.fetch, PT(p, id, "/details"), { headers: bearer(tok) });
-      try { return await http(o.fetch, PT(p, id, "/details"), { method: "PATCH", headers: pW(tok, d.json && d.json["@odata.etag"]), body: JSON.stringify({ description: String(text || "") }) }); }
-      catch (e) { if (e.status !== 412 || i) throw e; }
-    }
+  /** Promise.allSettled, then the first rejection (so a retry never overlaps a request still in flight). */
+  async function settle(ps) { const r = await Promise.allSettled(ps); const bad = r.find(x => x.status === "rejected"); if (bad) throw bad.reason; return r.map(x => x.value); }
+  /** The notes of Planner tasks: each one's details description where Planner says it has one, 8 reads in flight →
+   *  {notes: {id: text}, etags: {id: the details' ETag}}. Every listed task's details are read on every sync: a details
+   *  edit leaves the task's own ETag as it was, so nothing cheaper shows that a note changed. */
+  async function plannerNotes(p, o, tok, list) {
+    const notes = {}, etags = {};
+    await pool(list.filter(t => t.hasDescription !== false), 8, async t => {
+      const r = await http(o.fetch, PT(p, t.id, "/details"), { headers: bearer(tok), okStatus: [404] });
+      notes[t.id] = (r.ok && r.json && r.json.description) || "";
+      if (r.ok && r.json && r.json["@odata.etag"]) etags[t.id] = r.json["@odata.etag"];
+    });
+    return { notes, etags };
+  }
+  /** Write a Planner task's notes: PATCH the details' description with their ETag (etag: the one read with the notes, else
+   *  read first). A 412 (changed since) reads the ETag and tries once more: two attempts in all. */
+  async function plannerNote(p, o, tok, id, text, etag) {
+    const attempt = async e => {
+      if (!e) { const d = await http(o.fetch, PT(p, id, "/details"), { headers: bearer(tok) }); e = d.json && d.json["@odata.etag"]; }
+      return http(o.fetch, PT(p, id, "/details"), { method: "PATCH", headers: pW(tok, e), body: JSON.stringify({ description: String(text || "") }) });
+    };
+    try { return await attempt(etag); } catch (e) { if (e.status !== 412) throw e; }
+    return attempt(null);
   }
   /** Plan titles and bucket names for the plans in `list` (GET /me/planner/plans, /planner/plans/{id}/buckets), cached
    *  for 10 minutes per Graph base + token; failures just leave the names out. */
@@ -331,8 +351,7 @@ const GX = (() => {
     mstodo: {
       label: "Microsoft To Do", system: "mstodo", graph: true,
       async fetch(p, o) {
-        const a = graphAuth(p, o);
-        return a.with(async tok => {
+        return gw(p, o, async tok => {
           const lists = await pages(o.fetch, `${GRAPH(p)}/me/todo/lists`, bearer(tok), VAL);
           const out = [];
           for (const l of lists) out.push(...normalizeTodo(await pages(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(l.id)}/tasks?$top=100&$expand=checklistItems`, bearer(tok), VAL), l.displayName, l.id, l.wellknownListName === "defaultList" || /^tasks$/i.test(l.displayName || "")));
@@ -344,13 +363,11 @@ const GX = (() => {
       // Two-way (MS To Do 47): Trellis edits, new tasks in the source's project and deletions are written to To Do.
       push: true,
       async update(p, item, fields, o) {
-        const a = graphAuth(p, o);
-        const r = await a.with(tok => http(o.fetch, TT(p, item), { method: "PATCH", headers: jh(tok), body: JSON.stringify(todoBody(fields)) }));
+        const r = await gw(p, o, tok => http(o.fetch, TT(p, item), { method: "PATCH", headers: jh(tok), body: JSON.stringify(todoBody(fields)) }));
         return { updatedAt: msOf(r.json && r.json.lastModifiedDateTime) || 0 };
       },
       async create(p, fields, o, hint = {}) {
-        const a = graphAuth(p, o);
-        return a.with(async tok => {
+        return gw(p, o, async tok => {
           let listId = hint.listId || null, listName = hint.list || "";
           if (!listId) {
             const lists = await pages(o.fetch, `${GRAPH(p)}/me/todo/lists`, bearer(tok), VAL);
@@ -368,8 +385,7 @@ const GX = (() => {
     outlookMail: {
       label: "Flagged email (Outlook)", system: "outlook-mail", graph: true,
       async fetch(p, o) {
-        const a = graphAuth(p, o);
-        return a.with(async tok => normalizeMail(await pages(o.fetch, `${GRAPH(p)}/me/messages?$filter=${encodeURIComponent("flag/flagStatus ne 'notFlagged'")}&$select=id,subject,bodyPreview,webLink,flag,lastModifiedDateTime&$top=50`, bearer(tok), VAL, 4)));
+        return gw(p, o, async tok => normalizeMail(await pages(o.fetch, `${GRAPH(p)}/me/messages?$filter=${encodeURIComponent("flag/flagStatus ne 'notFlagged'")}&$select=id,subject,bodyPreview,webLink,flag,lastModifiedDateTime&$top=50`, bearer(tok), VAL, 4)));
       },
       async close(p, item, o) { await gw(p, o, tok => http(o.fetch, `${GRAPH(p)}/me/messages/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: jh(tok), body: JSON.stringify({ flag: { flagStatus: "complete" } }) })); },
       async reopen(p, item, o) { await gw(p, o, tok => http(o.fetch, `${GRAPH(p)}/me/messages/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: jh(tok), body: JSON.stringify({ flag: { flagStatus: "flagged" } }) })); },
@@ -378,19 +394,20 @@ const GX = (() => {
       label: "Microsoft Planner", system: "planner", graph: true,
       // GET /me/planner/tasks lists only tasks assigned to the signed-in user (Graph docs), so with a default plan the
       // plan's own tasks (/planner/plans/{id}/tasks) are read too (w7d: MS To Do 48) and merged by id.
+      // My tasks, the plan's tasks and my id are read together; then the plan / bucket names and every task's notes together.
       async fetch(p, o) {
-        const a = graphAuth(p, o);
-        return a.with(async tok => {
-          const mine = await pages(o.fetch, `${GRAPH(p)}/me/planner/tasks`, bearer(tok), VAL);
-          let plan = [];
-          if (p.planId) { try { plan = await pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(p.planId)}/tasks`, bearer(tok), VAL); } catch (e) { plan = []; } }
+        return gw(p, o, async tok => {
+          const [mine, plan, me] = await Promise.all([
+            pages(o.fetch, `${GRAPH(p)}/me/planner/tasks`, bearer(tok), VAL),
+            p.planId ? pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(p.planId)}/tasks`, bearer(tok), VAL).catch(() => []) : [],
+            plannerMe(p, tok, o).catch(() => ""),
+          ]);
           // from the plan: tasks assigned to me, and unassigned tasks only when the source opts in (p.includeUnassigned,
           // Settings → Integrations → Microsoft Planner: new tasks); never other people's work (w9d: MS To Do 48 / 11)
-          const me = await plannerMe(p, tok, o).catch(() => "");
           const seen = new Set(mine.map(t => t && t.id));
           const all = mine.concat(plan.filter(t => t && t.id && !seen.has(t.id) && (() => { const ks = Object.keys(t.assignments || {}); return ks.length ? !!(me && ks.includes(me)) : !!p.includeUnassigned; })()));
-          const names = await plannerNames(p, tok, o, all).catch(() => ({}));
-          return normalizePlanner(all, names, me, await plannerNotes(p, o, tok, all));
+          const [names, details] = await Promise.all([plannerNames(p, tok, o, all).catch(() => ({})), plannerNotes(p, o, tok, all)]);
+          return normalizePlanner(all, names, me, details.notes, details.etags);
         });
       },
       async close(p, item, o) { await gw(p, o, tok => http(o.fetch, PT(p, item.ref.id), { method: "PATCH", headers: pW(tok, item.ref.etag), body: JSON.stringify({ percentComplete: 100 }) })); },
@@ -400,37 +417,57 @@ const GX = (() => {
       // is fully two-way: tasks created in the source's project are created in Planner, deleted ones are deleted there.
       push: "edit",
       pushFor: p => (p && p.planId ? true : "edit"),
+      // Planner tasks carry no change time, so the notes are part of the item's signature (itemSig, planSource).
+      sigNotes: true,
+      // The task (If-Match its ETag) and its details (If-Match the details' ETag read with the notes) are written together;
+      // a step that went through is not sent again when the account's token is refreshed and the call retried.
       async update(p, item, fields, o) {
-        const a = graphAuth(p, o); const body = {};
+        const body = {}, done = {};
         if ("title" in fields) body.title = fields.title;
         if ("due" in fields) body.dueDateTime = fields.due ? String(fields.due).slice(0, 10) + "T00:00:00Z" : null;
         if ("priority" in fields) body.priority = fields.priority >= 4 ? 1 : fields.priority === 3 ? 3 : fields.priority === 1 ? 9 : 5;
-        if (Object.keys(body).length) await a.with(tok => http(o.fetch, PT(p, item.ref.id), { method: "PATCH", headers: pW(tok, item.ref.etag), body: JSON.stringify(body) }));
-        if ("notes" in fields) await a.with(tok => plannerNote(p, o, tok, item.ref.id, fields.notes)); // the task's details
+        await gw(p, o, tok => settle([
+          Object.keys(body).length && !done.task ? http(o.fetch, PT(p, item.ref.id), { method: "PATCH", headers: pW(tok, item.ref.etag), body: JSON.stringify(body) }).then(() => { done.task = true; }) : null,
+          "notes" in fields && !done.notes ? plannerNote(p, o, tok, item.ref.id, fields.notes, item.ref.detailsEtag).then(() => { done.notes = true; }) : null, // the task's details
+        ]));
         return { updatedAt: 0 };
       },
       async create(p, fields, o) {
         if (!p.planId) throw { code: "selection_required", message: "Pick a Planner plan for new tasks first (Settings → Integrations)." };
-        const a = graphAuth(p, o); const body = { planId: p.planId, title: String(fields.title || "Untitled").slice(0, 255) };
+        const body = { planId: p.planId, title: String(fields.title || "Untitled").slice(0, 255) };
         if (p.bucketId) body.bucketId = p.bucketId;
         if (fields.due) body.dueDateTime = String(fields.due).slice(0, 10) + "T00:00:00Z";
         if (fields.priority) body.priority = fields.priority >= 4 ? 1 : fields.priority === 3 ? 3 : fields.priority === 1 ? 9 : 5;
-        // Assign the new task to the signed-in user (as Planner does for "Assigned to me" tasks), so it stays in
-        // /me/planner/tasks and later completions/deletions reach Planner (w7d: MS To Do 48).
-        const me = await a.with(tok => plannerMe(p, tok, o)).catch(() => "");
-        if (me) body.assignments = { [me]: { "@odata.type": "#microsoft.graph.plannerAssignment", orderHint: " !" } };
-        const r = await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks`, { method: "POST", headers: jh(tok), body: JSON.stringify(body) }));
-        if (!r.json || !r.json.id) throw { code: "tool_error", message: "Planner didn't return the new task." };
-        if (fields.notes) await a.with(tok => plannerNote(p, o, tok, r.json.id, fields.notes));
-        return normalizePlanner([r.json], {}, "", { [r.json.id]: fields.notes })[0];
+        let made = null; // the new task, once POSTed: a retry after a token refresh never creates it twice
+        return gw(p, o, async tok => {
+          if (!made) {
+            // Assign the new task to the signed-in user (as Planner does for "Assigned to me" tasks), so it stays in
+            // /me/planner/tasks and later completions/deletions reach Planner (w7d: MS To Do 48).
+            const me = await plannerMe(p, tok, o).catch(() => "");
+            if (me) body.assignments = { [me]: { "@odata.type": "#microsoft.graph.plannerAssignment", orderHint: " !" } };
+            const r = await http(o.fetch, `${GRAPH(p)}/planner/tasks`, { method: "POST", headers: jh(tok), body: JSON.stringify(body) });
+            if (!r.json || !r.json.id) throw { code: "tool_error", message: "Planner didn't return the new task." };
+            made = r.json;
+          }
+          if (fields.notes) await plannerNote(p, o, tok, made.id, fields.notes);
+          return normalizePlanner([made], {}, "", { [made.id]: fields.notes })[0];
+        });
       },
-      async remove(p, item, o) { await gw(p, o, tok => http(o.fetch, PT(p, item.ref.id), { method: "DELETE", headers: Object.assign({ "If-Match": item.ref.etag || "*" }, bearer(tok)), okStatus: [404] })); },
+      async remove(p, item, o) { await gw(p, o, tok => http(o.fetch, PT(p, item.ref.id), { method: "DELETE", headers: pW(tok, item.ref.etag), okStatus: [404] })); },
       /** Plans the user can see (GET /me/planner/plans) and a plan's buckets, for the default plan/bucket setting. */
       async plans(p, o) { return gw(p, o, async tok => (await pages(o.fetch, `${GRAPH(p)}/me/planner/plans`, bearer(tok), VAL)).map(x => ({ id: x.id, title: x.title || "Plan" }))); },
       async buckets(p, planId, o) { return gw(p, o, async tok => (await pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(planId)}/buckets`, bearer(tok), VAL)).map(x => ({ id: x.id, name: x.name || "Bucket" }))); },
     },
   };
-  const itemSig = it => fnv(JSON.stringify([it.title, it.due || null, it.state].concat(it.ref && it.ref.nt ? [it.notes || ""] : []))); // (Planner: notes too, no change time)
+  /** An item's content signature: title, due date and state; with sigNotes (a source that declares it, such as Planner, whose
+   *  tasks carry no change time) the notes too, marked NOTES_SIG so a signature from before a source signed its notes shows. */
+  const NOTES_SIG = "n:";
+  const itemSig = (it, sigNotes) => (sigNotes ? NOTES_SIG + fnv(JSON.stringify([it.title, it.due || null, it.state, it.notes || ""])) : fnv(JSON.stringify([it.title, it.due || null, it.state])));
+  /** Whether a source of this system signs its notes (SOURCES[…].sigNotes). */
+  const sigNotesOf = system => Object.keys(SOURCES).some(k => SOURCES[k].system === system && SOURCES[k].sigNotes);
+  /** Migration for a source that started signing its notes: a link stored before then (its signature has no notes) meets the
+   *  remote notes for the first time, so a task's own notes stay rather than being replaced by them. */
+  const firstNotesRead = (sigNotes, prev) => !!sigNotes && !String((prev && prev.sig) || "").startsWith(NOTES_SIG);
   /** Fields of a new task for a source item. */
   function sourceFields(it, system) {
     const f = { title: String(it.title || "Untitled").slice(0, 500), notes: it.notes || "", status: "next", tags: [...new Set((it.labels || []).map(l => String(l).toLowerCase().replace(/^[#@]/, "").replace(/\s+/g, "-")).filter(Boolean))].slice(0, 20) };
@@ -465,7 +502,7 @@ const GX = (() => {
   /** The project name for a source item of its own remote list (Microsoft To Do: each list but the default "Tasks" list,
    *  when the source names no project of its own); null = the source's project. */
   const listProjectName = (src, item) => (src && src.type === "mstodo" && !src.projectName && item && item.list && !item.defaultList ? String(item.list) : null);
-  /** The sync plan between a source's items and the tasks linked to it (t.ext): create, update, close, reopen or push back, with conflicts counted; opts {system, now, writeBack, push}. → {ops, unchanged, conflicts}
+  /** The sync plan between a source's items and the tasks linked to it (t.ext): create, update, close, reopen or push back, with conflicts counted; opts {system, now, writeBack, push, sigNotes (default: the source's own SOURCES[…].sigNotes)}. → {ops, unchanged, conflicts}
    *  Items may carry notes made inert by the caller and the remote's own text as raw, with opts.restore(raw, edited) (the
    *  sync server, src/integrations.js and src/email-in.js): notes are compared and written back as such (pushDiff), so an
    *  unchanged note is never written and an edited one keeps the remote's own image markup. */
@@ -473,11 +510,12 @@ const GX = (() => {
     const system = opts.system; const now = opts.now || Date.now(); const ops = []; let unchanged = 0, conflicts = 0;
     // opts.push: the source writes Trellis changes back (true = edits, new tasks and deletions; "edit" = edits only); needs writeBack.
     const push = opts.writeBack ? opts.push || false : false;
+    const sigNotes = opts.sigNotes != null ? !!opts.sigNotes : sigNotesOf(system); // notes in the signature (itemSig)
     const byKey = new Map(); (tasks || []).forEach(t => { if (t && t.ext && t.ext.system === system && t.ext.id != null && (!t.deletedAt || !byKey.has(String(t.ext.id)))) byKey.set(String(t.ext.id), t); });
     const seen = new Set();
     for (const it of items || []) {
       const t = byKey.get(String(it.key)); seen.add(String(it.key));
-      const ext = { system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: itemSig(it), state: it.state, syncedAt: now, ref: it.ref || null, source: opts.sourceId || null };
+      const ext = { system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: itemSig(it, sigNotes), state: it.state, syncedAt: now, ref: it.ref || null, source: opts.sourceId || null };
       if (!t) { if (it.state === "open" || opts.includeClosed) ops.push({ type: "create", item: it, fields: Object.assign(sourceFields(it, system), it.state === "closed" ? { status: "done" } : {}), ext }); continue; }
       if (t.deletedAt) { // deleted in Trellis: never re-imported; a two-way source deletes it there too
         if (push === true && !(t.ext && t.ext.removed)) ops.push({ type: "delete-remote", id: t.id, item: it, ext: Object.assign({}, ext, { removed: true }) }); else unchanged++;
@@ -493,7 +531,7 @@ const GX = (() => {
         const nf = sourceFields(it, system);
         if (nf.title !== t.title) patch.title = nf.title;
         if ((it.due || null) !== (t.due || null) && (it.due || prev.due)) patch.due = it.due || null;
-        if (it.notes && nf.notes !== t.notes && !localChanged && !(it.ref && it.ref.nt && !(prev.ref && prev.ref.nt) && t.notes)) patch.notes = nf.notes; // (first read of Planner notes: own notes stay)
+        if (it.notes && nf.notes !== t.notes && !localChanged && !(firstNotesRead(sigNotes, prev) && t.notes)) patch.notes = nf.notes;
       }
       const done = isDone(t);
       let stateOp = null;

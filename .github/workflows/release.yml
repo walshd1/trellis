@@ -361,9 +361,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/release"
           export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
-          node scripts/sbom.js --out "$RUNNER_TEMP/release/trellis-$TAG-sbom.cdx.json"
-          node scripts/sbom.js --part web --out "$RUNNER_TEMP/release/trellis-web-$TAG-sbom.cdx.json"
-          node scripts/sbom.js --part server --out "$RUNNER_TEMP/release/trellis-sync-server-$TAG-sbom.cdx.json"
+          node scripts/sbom.js --all --out "$RUNNER_TEMP/release/trellis-$TAG-sbom.cdx.json" \
+            --out-web "$RUNNER_TEMP/release/trellis-web-$TAG-sbom.cdx.json" --out-server "$RUNNER_TEMP/release/trellis-sync-server-$TAG-sbom.cdx.json"
       - name: Download the draft release's assets
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release" --clobber

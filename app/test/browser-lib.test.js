@@ -3,8 +3,9 @@
  *   BRL-02 a child process with no TRELLIS_BROWSER resolves Playwright's chromium BrowserType (without launching it).
  *   BRL-03 every suite of CROSS_BROWSER exists, takes its browser from browser-lib.js (directly or through docs-lib.js)
  *          and uses no Chromium-only API (CDP sessions, clipboard permissions, Chromium launch flags).
- *   BRL-04 .github/workflows/ci.yml's "cross-browser" job runs exactly CROSS_BROWSER for firefox and webkit, may fail
- *          without failing CI (continue-on-error) and leaves the Chromium smoke shards alone.
+ *   BRL-04 .github/workflows/ci.yml's "cross-browser" job runs CROSS_BROWSER (scripts/run-tests.js --cross-browser) for
+ *          firefox and webkit, may fail without failing CI (continue-on-error) and leaves the Chromium smoke shards alone.
+ *   BRL-05 scripts/run-tests.js --cross-browser selects exactly CROSS_BROWSER (it reads the list; no copy to drift).
  * Run: node app/test/browser-lib.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -23,12 +24,13 @@ ok("BRL-01 TRELLIS_BROWSER: default chromium, firefox and webkit accepted, anyth
   assert.strictEqual(BL.select({ TRELLIS_BROWSER: "Firefox" }), "firefox");
   assert.strictEqual(BL.select({ TRELLIS_BROWSER: "webkit" }), "webkit");
   assert.throws(() => BL.select({ TRELLIS_BROWSER: "edge" }), /not one of chromium, firefox, webkit/);
-  if (!process.env.TRELLIS_BROWSER) { assert.strictEqual(BL.name, "chromium"); assert.strictEqual(BL.isChromium, true); }
+  if (!process.env.TRELLIS_BROWSER) { assert.strictEqual(BL.name, "chromium"); assert.strictEqual(BL.browserType.name, "chromium"); }
+  assert.deepStrictEqual(Object.keys(BL).sort(), ["CROSS_BROWSER", "ENGINES", "browserType", "name", "select"], "one launcher export (no `chromium` alias that may launch another engine)");
 });
 
 ok("BRL-02 a fresh process without TRELLIS_BROWSER gets Playwright's chromium", () => {
   const env = Object.assign({}, process.env); delete env.TRELLIS_BROWSER;
-  const code = `const B = require(${JSON.stringify(path.join(__dirname, "browser-lib.js"))}); let t = null; try { t = require("playwright").chromium.name(); } catch (e) {} console.log(JSON.stringify({ name: B.chromium.name, pw: t }));`;
+  const code = `const B = require(${JSON.stringify(path.join(__dirname, "browser-lib.js"))}); let t = null; try { t = require("playwright").chromium.name(); } catch (e) {} console.log(JSON.stringify({ name: B.browserType.name, pw: t }));`;
   const r = spawnSync(process.execPath, ["-e", code], { env, encoding: "utf8" });
   assert.strictEqual(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout.trim().split("\n").pop());
@@ -63,15 +65,19 @@ ok("BRL-04 ci.yml cross-browser job: firefox + webkit, exactly the subset, conti
   assert.match(job, /browser: \[firefox, webkit\]/);
   assert.match(job, /npx playwright install --with-deps \$\{\{ matrix\.browser \}\}/);
   assert.match(job, /TRELLIS_BROWSER: \$\{\{ matrix\.browser \}\}/);
-  const m = /--match='\^\(([^)]+)\)\\\.smoke\\\.js\$'/.exec(job);
-  assert.ok(m, "the job runs scripts/run-tests.js --smoke --match=<the subset>");
-  assert.deepStrictEqual(m[1].split("|").map(s => s + ".smoke.js").sort(), BL.CROSS_BROWSER.slice().sort());
+  assert.match(job, /node scripts\/run-tests\.js --smoke --cross-browser\b/, "the job runs the subset from browser-lib.js");
+  assert.ok(!/--match=/.test(job), "no hand-written copy of the subset in ci.yml");
   const smoke = (/\n  smoke:\n([\s\S]*?)(?=\n  [a-z][\w-]*:\n)/.exec(ci) || [])[1];
   assert.ok(smoke && !/TRELLIS_BROWSER/.test(smoke) && /install --with-deps chromium/.test(smoke), "the Chromium shards set no engine");
 });
 
-(async () => {
-  // onlyChromium runs the guarded step under Chromium (the default) and returns its result
-  if (BL.isChromium) { assert.strictEqual(await BL.onlyChromium("a CDP step", () => 7), 7); n++; console.log("  ok - BRL-01 onlyChromium runs the step under Chromium"); }
-  console.log(`browser-lib.test.js: ${n} checks passed`);
-})().catch(e => { console.error(e); process.exit(1); });
+ok("BRL-05 scripts/run-tests.js --cross-browser picks exactly CROSS_BROWSER", () => {
+  // run the runner in a child with spawnSync and the vendor fill stubbed out: it records the suites it would run
+  const code = `process.argv.push("--smoke", "--cross-browser"); const cp = require("node:child_process"); const ran = []; cp.spawnSync = (n, a) => { ran.push(require("node:path").basename(a[0])); return { status: 0, stdout: "", stderr: "" }; }; require(${JSON.stringify(path.join(ROOT, "scripts", "build-web.js"))}).ensureVendor = async () => {}; process.exit = c => { console.log(JSON.stringify(ran)); process.reallyExit(c); }; require(${JSON.stringify(path.join(ROOT, "scripts", "run-tests.js"))});`;
+  const r = spawnSync(process.execPath, ["-e", code], { encoding: "utf8", timeout: 60000 });
+  assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+  const ran = JSON.parse(r.stdout.trim().split("\n").pop());
+  assert.deepStrictEqual(ran.slice().sort(), BL.CROSS_BROWSER.slice().sort());
+});
+
+console.log(`browser-lib.test.js: ${n} checks passed`);

@@ -47,27 +47,28 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Install the outside ZIP readers (account-zip cross-checks with unzip -t and zipinfo)
         run: sudo apt-get install -y --no-install-recommends unzip
+      - name: Seed (one for both steps, printed so any find replays with --seed and --only)
+        id: seed
+        env:
+          FUZZ_SEED: ${{ github.event.inputs.seed }}
+        run: |
+          seed="${FUZZ_SEED:-$(date +%s)}"
+          echo "seed $seed"
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
       - name: Node targets
         env:
           FUZZ_SECONDS: ${{ github.event.inputs.seconds || '35' }}
-          FUZZ_SEED: ${{ github.event.inputs.seed }}
+          FUZZ_SEED: ${{ steps.seed.outputs.seed }}
           FUZZ_TARGETS: ${{ github.event.inputs.targets }}
           FUZZ_OUT: fuzz-out
-        run: |
-          if [ -z "$FUZZ_SEED" ]; then export FUZZ_SEED=$(date +%s); fi
-          if [ -z "$FUZZ_TARGETS" ]; then unset FUZZ_TARGETS; fi
-          echo "seed $FUZZ_SEED"
-          node scripts/fuzz/run.js --no-browser --timeout=20000 --slow=10000
-      - name: Browser targets (sanitizer, settings-file)
+        run: node scripts/fuzz/run.js --no-browser --timeout=20000 --slow=10000
+      - name: Browser targets (scripts/fuzz/run.js BROWSER)
         if: ${{ always() && (github.event.inputs.targets == '' || github.event.inputs.targets == null) }}
         env:
           FUZZ_SECONDS: "90"
-          FUZZ_SEED: ${{ github.event.inputs.seed }}
+          FUZZ_SEED: ${{ steps.seed.outputs.seed }}
           FUZZ_OUT: fuzz-out
-        run: |
-          if [ -z "$FUZZ_SEED" ]; then export FUZZ_SEED=$(date +%s); fi
-          echo "seed $FUZZ_SEED"
-          node scripts/fuzz/run.js --target=sanitizer,settings-file --timeout=60000 --slow=0
+        run: node scripts/fuzz/run.js --browser-only --timeout=60000 --slow=0
       - name: Upload the failing inputs
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

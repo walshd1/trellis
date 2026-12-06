@@ -24,7 +24,7 @@ FUZZ_SEED=7 FUZZ_SECONDS=30 FUZZ_TARGETS=cbor,inert node scripts/fuzz/run.js   #
 
 Options: `--timeout=ms` (a hang; default 5 000), `--slow=ms` (an input slower than this is reported as Slow; default
 2 500, off in CI mode), `--seconds=s` (a time budget per target: chunks of the target's CI count are run, numbered on
-from 0, until the time is up; any of them replays with `--seed` and `--only`), `--no-browser` (leave out the browser
+from 0, until the time is up; any of them replays with `--seed` and `--only`), `--browser-only` (only the browser targets; with `--no-browser` they cover every target once), `--no-browser` (leave out the browser
 targets when no `--target` is given), `--out=dir` (also write every failure to `dir/<target>-<iteration>.json` with its
 input, signature, stack and reproduce line). The environment can give the same settings, the command line winning:
 `FUZZ_SEED`, `FUZZ_ITERATIONS`, `FUZZ_SECONDS`, `FUZZ_TARGETS` (comma-separated), `FUZZ_TIMEOUT`, `FUZZ_OUT`. The CI-mode

@@ -471,6 +471,24 @@ function workerRun(fn, n, edges, o) {
       assert.notEqual(web.serialNumber, srv.serialNumber);
       assert.throws(() => SB.build("desktop"), /unknown --part/);
     });
+    t("SBOM --all: one run writes the three documents of the per-part runs; ci.yml and release.yml run it once", () => {
+      const SB = require("./sbom.js"), { spawnSync } = require("node:child_process");
+      const dir = fs.mkdtempSync(path.join(tmp, "sbom-")), f = n => path.join(dir, n);
+      const env = Object.assign({}, process.env, { SOURCE_DATE_EPOCH: "1700000000" });
+      const run = a => { const r = spawnSync(process.execPath, [path.join(__dirname, "sbom.js"), ...a], { encoding: "utf8", env }); assert.equal(r.status, 0, r.stderr); };
+      run(["--all", "--out", f("a.json"), "--out-web", f("w.json"), "--out-server", f("s.json")]);
+      run(["--out", f("a1.json")]); run(["--part", "web", "--out", f("w1.json")]); run(["--part", "server", "--out", f("s1.json")]);
+      for (const [x, y] of [["a.json", "a1.json"], ["w.json", "w1.json"], ["s.json", "s1.json"]]) assert.equal(fs.readFileSync(f(x), "utf8"), fs.readFileSync(f(y), "utf8"), x);
+      assert.notEqual(spawnSync(process.execPath, [path.join(__dirname, "sbom.js"), "--all", "--out", "-"], { encoding: "utf8", env }).status, 0, "--all never writes to stdout");
+      for (const wf of ["ci.yml", "release.yml"]) {
+        const y = fs.readFileSync(path.join(ROOT, ".github", "workflows", wf), "utf8");
+        assert.equal((y.match(/node scripts\/sbom\.js\b/g) || []).length, 1, wf + ": one sbom.js run");
+        assert.match(y, /node scripts\/sbom\.js --all\b/, wf);
+      }
+      const { ARGON } = require(path.join(ROOT, "server", "scripts", "vendor.js"));
+      const argon = SB.serverVendorComponents();
+      assert.deepStrictEqual(argon.map(c => c.properties.find(p => p.name === "trellis:file").value), [`server/vendor/${ARGON.file}`], "the server's own vendor list (ARGON)");
+    });
     t("reproducible build: the PWA's file lists do not depend on directory order", () => {
       const dir = fs.mkdtempSync(path.join(tmp, "order-"));
       for (const f of ["index.html", "b.js", "a/z.js", "a/b.json", "css/x.css", "locales/de.json", "locales/en.json", "Z.txt"]) {

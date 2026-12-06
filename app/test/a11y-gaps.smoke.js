@@ -8,7 +8,7 @@
               them, and the live region says the new position or size (js/whiteboard/edgeless.js).
    Run: NODE_PATH=/path/to/node_modules node app/test/a11y-gaps.smoke.js   (ONLY=A11YG-02 runs one) */
 "use strict";
-const { chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -34,7 +34,7 @@ const T = async (id, fn) => {
 };
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
 
   await T("A11YG-01", async ({ ok, ev, wait }) => {
     const ids = await ev(() => {

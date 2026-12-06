@@ -210,6 +210,8 @@ describe("server-side task sources", () => {
     now = new Date(2026, 10, 16, 11, 45); await h.api("POST", "/v1/integrations/sources/sync", { body: { ids: ["plan2"] } });
     assert.deepEqual(patches("P2").map(b => Object.keys(b).sort()), [["title"]], "the task gets the title: " + JSON.stringify(patches("P2")));
     assert.equal(api.details.P2.description, "Mine ![x](https://track.example/mine.gif)", "the note goes to the task's details");
+    const after = (await tasks()).find(t => t.id === pt.id);
+    assert.ok(/^n:/.test(after.ext.sig), "a pushed Planner item's signature includes its notes (GX.itemSig sigNotes): " + after.ext.sig);
   });
 
   test("SRC-07 a two-way note still stored raw (from before) is made inert on the next sync, without a write to To Do; mergeInert keeps edits elsewhere", async () => {
@@ -270,7 +272,7 @@ describe("server-side task sources", () => {
     // a task linked before notes were read, with notes of its own: the first read keeps them
     const ns = require("node:crypto").createHash("sha256").update(require("./helpers").TOKEN_A).digest("hex");
     const id4 = (await P("P4")).id;
-    await h.app.service.mutate(ns, (s, n) => { require("../src/trellis").patchTask(s, id4, { notes: "My own" }, n); const t = s.tasks[id4]; const ref = Object.assign({}, t.ext.ref); delete ref.nt; t.ext = Object.assign({}, t.ext, { ref, syncedAt: (t.updatedAt || 0) + 1 }); return {}; });
+    await h.app.service.mutate(ns, (s, n) => { require("../src/trellis").patchTask(s, id4, { notes: "My own" }, n); const t = s.tasks[id4]; const ref = Object.assign({}, t.ext.ref); delete ref.nt; t.ext = Object.assign({}, t.ext, { ref, sig: String(t.ext.sig).replace(/^n:/, ""), syncedAt: (t.updatedAt || 0) + 1 }); return {}; }); // a link from before notes were signed (no "n:" signature; older builds: no ref.nt)
     api.details.P4.description = "Theirs"; api.planner.find(t => t.id === "P4").hasDescription = true;
     await run(40);
     assert.equal((await P("P4")).notes, "My own", "not overwritten by the first read");

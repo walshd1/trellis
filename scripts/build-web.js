@@ -718,11 +718,11 @@ function stripScripts(out) {
   }
   return r;
 }
-/** Every file under dir as a "/"-separated path relative to base, sorted by code unit: directory order differs between
+/** Every file under dir as a "/"-separated path relative to it, sorted by code unit: directory order differs between
  *  file systems and checkouts, and sw.js lists these paths, so sorting keeps the build reproducible (docs/RELEASING.md). */
-function listFiles(dir, base = dir) {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? listFiles(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name)).split(path.sep).join("/")])
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+function listFiles(dir) {
+  const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.relative(dir, path.join(d, e.name)).split(path.sep).join("/")]);
+  return walk(dir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)); // once, over the whole list
 }
 
 module.exports = { APP_FILES, SW_IMPORTS, FILE_TYPES, SCREENSHOTS, WIDGET_TEMPLATES, renderScreenshot, build, buildHTML, stripScripts, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };

@@ -14,6 +14,8 @@
  *   --seconds=s                            a time budget per target: keep running chunks of iterations (numbered on from
  *                                          0, so any of them replays with --seed and --only) until s seconds have gone by
  *   --no-browser                           leave out the browser targets (sanitizer, settings-file) when no --target is given
+ *   --browser-only                         only the browser targets (the nightly workflow's second step) when no --target is given
+ *   --list                                 print the target names (those the other options pick) and stop
  *   --out=dir                              also write every failure (input, signature, reproduce line) to dir/<target>-<iter>.json
  *                                          (the nightly workflow uploads that directory)
  * The environment can set the same things (the command line wins): FUZZ_SEED, FUZZ_ITERATIONS, FUZZ_SECONDS, FUZZ_TARGETS
@@ -39,19 +41,20 @@ const SLOW = args.slow != null ? +args.slow : CI ? 0 : 2500; // CI: hangs only (
 const CORPUS = path.join(__dirname, "corpus");
 const BROWSER = new Set(["sanitizer", "settings-file"]);
 
-/** Iterations for a target in this mode. */
 const SECONDS = args.seconds != null ? +args.seconds : 0;
 const OUT = args.out ? path.resolve(String(args.out)) : null;
+/** The command that replays a failure: its fixture, or its seed and iteration. */
+const reproduce = (name, f) => (f.file ? `node scripts/fuzz/run.js --target=${name} --fixtures-only` : `node scripts/fuzz/run.js --target=${name} --seed=${SEED} --only=${f.iter}`);
 /** Write one failure to the --out directory (the nightly workflow's artifact) → its path. */
 function dump(name, f) {
   fs.mkdirSync(OUT, { recursive: true });
   const file = path.join(OUT, `${name}-${f.file ? path.basename(f.file, ".json") : f.iter}.json`);
-  fs.writeFileSync(file, JSON.stringify({ target: name, seed: SEED, iter: f.iter, fixture: f.file || null, sig: f.fail.sig, message: f.fail.message, stack: f.fail.stack || "", reproduce: f.file ? `node scripts/fuzz/run.js --target=${name} --fixtures-only` : `node scripts/fuzz/run.js --target=${name} --seed=${SEED} --only=${f.iter}`, input: f.input }, null, 1) + "\n");
+  fs.writeFileSync(file, JSON.stringify({ target: name, seed: SEED, iter: f.iter, fixture: f.file || null, sig: f.fail.sig, message: f.fail.message, stack: f.fail.stack || "", reproduce: reproduce(name, f), input: f.input }, null, 1) + "\n");
   return file;
 }
 /** Fresh iterations of a target: a fixed count, or (--seconds) chunks of its CI count until the time budget is spent. */
 async function fresh(name, t, run) {
-  const n = SECONDS ? (args.iterations != null ? +args.iterations : t.ci || 200) : itersFor(t);
+  const n = itersFor(t, SECONDS ? "ci" : null);
   if (!SECONDS) return run(name, { from: 0, to: n });
   const t0 = Date.now(), all = { ran: 0, fails: [] }, seen = new Set();
   for (let from = 0; Date.now() - t0 < SECONDS * 1000; from += n) {
@@ -61,7 +64,8 @@ async function fresh(name, t, run) {
   }
   return all;
 }
-const itersFor = t => (args.iterations != null ? +args.iterations : CI ? (t.ci || 200) : LONG ? 20000 : 2000);
+/** Iterations for a target in this mode (or in the mode named: "ci", the chunk size of a --seconds run). */
+const itersFor = (t, mode) => (args.iterations != null ? +args.iterations : CI || mode === "ci" ? (t.ci || 200) : LONG ? 20000 : 2000);
 
 /** The regression fixtures of a target: [{file, input}]. */
 function fixturesOf(name) {
@@ -135,8 +139,8 @@ async function runMain(name, { from, to, fixtures }) {
 
 (async () => {
   const noBrowser = (CI && !args.browser) || args["no-browser"]; // --no-browser: every Node target (the nightly job runs the browser ones on their own)
-  const names = args.target ? String(args.target).split(",") : E.TARGETS.filter(n => !(noBrowser && BROWSER.has(n)));
-  if (args.list) { console.log(E.TARGETS.join("\n")); return; }
+  const names = args.target ? String(args.target).split(",") : E.TARGETS.filter(n => (args["browser-only"] ? BROWSER.has(n) : !(noBrowser && BROWSER.has(n))));
+  if (args.list) { console.log(names.join("\n")); return; } // every target, or the ones --target / --no-browser / --browser-only pick
   if (args.only != null) { // reproduce one input
     const t = E.loadTarget(names[0]); const input = E.makeInput(t, SEED, +args.only);
     console.log(JSON.stringify(E.encode(input)).slice(0, 4000));
@@ -159,7 +163,7 @@ async function runMain(name, { from, to, fixtures }) {
       console.log(`      ${f.file ? "fixture " + f.file : "iteration " + f.iter}: ${f.fail.sig}\n        ${String(f.fail.message).slice(0, 300)}`);
       if (f.fail.stack) console.log("        " + f.fail.stack.split("\n").slice(1, 4).map(s => s.trim()).join("\n        "));
       if (args.save && !f.file && f.input !== undefined) console.log("        saved " + path.relative(process.cwd(), save(name, f.fail, f.input, f.iter)));
-      else if (!f.file) console.log(`        reproduce: node scripts/fuzz/run.js --target=${name} --seed=${SEED} --only=${f.iter}`);
+      else if (!f.file) console.log(`        reproduce: ${reproduce(name, f)}`);
       if (OUT) console.log("        written to " + dump(name, f));
     }
   }

@@ -9,6 +9,30 @@ const assert = require("node:assert");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
+// the inert target reads the editor's line shapes out of js/notes/editor-core.js (no copy to drift) and stops when they are gone
+{
+  const fs = require("node:fs");
+  const { EMBED_RE, IMGLINE_RE, regexLiteral } = require("../../scripts/fuzz/targets/inert.js").lineShapes;
+  const core = fs.readFileSync(path.join(__dirname, "..", "js", "notes", "editor-core.js"), "utf8");
+  for (const [name, re] of [["EMBED_RE", EMBED_RE], ["IMGLINE_RE", IMGLINE_RE]]) assert.ok(core.includes(`const ${name} = /${re.source}/${re.flags};`), name + " is the editor's own");
+  assert.ok(EMBED_RE.test('[f](https://t.example/f.pdf "pdf")') && !EMBED_RE.test("[f](https://t.example/f.pdf)"));
+  assert.ok(IMGLINE_RE.test("![a](https://t.example/p.gif)") && IMGLINE_RE.test('  ![a](b "t")  ') && !IMGLINE_RE.test("x ![a](b)"));
+  assert.throws(() => regexLiteral("const OTHER = /x/;", "EMBED_RE", "editor-core.js"), /expected one regex literal `const EMBED_RE = \/…\/`.*found 0/);
+  assert.throws(() => regexLiteral("const EMBED_RE = new RegExp('x');", "EMBED_RE", "editor-core.js"), /found 0/);
+}
+
+// the nightly workflow's two steps (--no-browser, --browser-only) cover every target once, with no list copied into fuzz.yml
+{
+  const list = (...a) => { const x = spawnSync(process.execPath, [path.join(__dirname, "..", "..", "scripts", "fuzz", "run.js"), "--list", ...a], { encoding: "utf8", env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("FUZZ_"))) }); assert.strictEqual(x.status, 0, x.stderr); return x.stdout.trim().split("\n"); };
+  const all = list(), node = list("--no-browser"), browser = list("--browser-only");
+  assert.ok(browser.length > 0 && browser.includes("sanitizer"), "the browser targets: " + browser);
+  assert.deepStrictEqual(node.concat(browser).sort(), all.slice().sort(), "together, every target once");
+  const yml = require("node:fs").readFileSync(path.join(__dirname, "..", "..", ".github", "workflows", "fuzz.yml"), "utf8");
+  assert.match(yml, /run\.js --no-browser\b/); assert.match(yml, /run\.js --browser-only\b/);
+  assert.ok(!/--target=/.test(yml), "fuzz.yml names no targets of its own");
+  assert.strictEqual((yml.match(/date \+%s/g) || []).length, 1, "one seed for both steps");
+}
+
 const t0 = Date.now();
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("FUZZ_"))); // the CI run is always the same run
 const r = spawnSync(process.execPath, [path.join(__dirname, "..", "..", "scripts", "fuzz", "run.js"), "--ci"], { encoding: "utf8", timeout: 170000, env });

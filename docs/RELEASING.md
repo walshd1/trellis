@@ -91,6 +91,7 @@ otherwise. More on the image (cosign signature, SBOM attestation): [OPERATIONS.m
   (with their SHA-384 pins), the files the app loads from a CDN on first use (KaTeX, fonts), every npm package of the root,
   desktop and mobile lockfiles, every crate of `desktop/src-tauri/Cargo.lock`, and the sync server (no dependencies). The
   Gradle and CocoaPods libraries of the generated mobile projects are not listed. Per deliverable:
+  `node scripts/sbom.js --all` writes all three in one run (CI and releases use it);
   `node scripts/sbom.js --part web` (`dist/sbom-web.cdx.json`: the web app's vendored DOMPurify, marked, SortableJS,
   hash-wasm and the other pinned libraries, and its CDN-loaded files) and `--part server`
   (`dist/sbom-server.cdx.json`: the sync server package, the third-party files of `server/vendor` hashed from disk with

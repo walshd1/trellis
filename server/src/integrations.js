@@ -300,8 +300,8 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
         }
         for (const op of writeBacks) {
           let ext = op.ext;
-          if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); ext = Object.assign({}, op.ext, { sig: GX.itemSig(Object.assign({}, op.item, op.fields)), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) }); }
-          else if (op.type === "create-remote") { const it = await def.create(p, op.fields, o, op.hint); ext = { system: def.system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: GX.itemSig(it), state: it.state, ref: it.ref || null, source: src.id }; }
+          if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); ext = Object.assign({}, op.ext, { sig: GX.itemSig(Object.assign({}, op.item, op.fields), def.sigNotes), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) }); }
+          else if (op.type === "create-remote") { const it = await def.create(p, op.fields, o, op.hint); ext = { system: def.system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: GX.itemSig(it, def.sigNotes), state: it.state, ref: it.ref || null, source: src.id }; }
           else if (op.type === "delete-remote") await def.remove(p, op.item, o);
           else await def[op.type === "close-remote" ? "close" : "reopen"](p, op.item, o);
           await service.mutate(ns, (s, n) => { const t = s.tasks[op.id]; if (t) { t.ext = Object.assign({}, t.ext, ext, { syncedAt: n.getTime() + 1 }); t.updatedAt = Math.max(t.updatedAt || 0, n.getTime() + 1); } return {}; });

@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Runs every app/test/*.test.js (Node unit tests) and app/test/*.smoke.js (Playwright smoke tests).
-// Usage: node scripts/run-tests.js [--unit|--smoke] [--shard=K/N] [--match=<regex>]
+// Usage: node scripts/run-tests.js [--unit|--smoke] [--shard=K/N] [--match=<regex>] [--cross-browser]
 //   --match: only suites whose file name matches the regular expression, e.g. --match='^(wave9-pages|perf-w11p)\.'
+//   --cross-browser: only the smoke suites of app/test/browser-lib.js CROSS_BROWSER (CI job "cross-browser"; the engine
+//   comes from TRELLIS_BROWSER); a listed suite that does not exist stops the run.
 const { readdirSync } = require("node:fs");
 const { join } = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -13,10 +15,14 @@ const shardArg = (process.argv.find(a => a.startsWith("--shard=")) || "").slice(
 const [shardK, shardN] = shardArg ? shardArg.split("/").map(Number) : [1, 1];
 const matchArg = process.argv.find(a => a.startsWith("--match="));
 const match = matchArg ? new RegExp(matchArg.slice(8)) : null;
-const files = readdirSync(dir).filter(f => (only !== "--smoke" && f.endsWith(".test.js")) || (only !== "--unit" && f.endsWith(".smoke.js"))).sort()
+const cross = process.argv.includes("--cross-browser") ? require(join(dir, "browser-lib.js")).CROSS_BROWSER : null;
+const all = readdirSync(dir);
+if (cross) { const gone = cross.filter(f => !all.includes(f)); if (gone.length) { console.log("CROSS_BROWSER names missing suites: " + gone.join(", ")); process.exit(1); } }
+const files = all.filter(f => (only !== "--smoke" && f.endsWith(".test.js")) || (only !== "--unit" && f.endsWith(".smoke.js"))).sort()
   .filter(f => !match || match.test(f))
+  .filter(f => !cross || cross.includes(f))
   .filter((f, i) => !(shardN > 1) || i % shardN === shardK - 1);
-if (match && !files.length) { console.log("No suites match " + match); process.exit(1); }
+if ((match || cross) && !files.length) { console.log("No suites match " + (match || "--cross-browser")); process.exit(1); }
 // The smoke suites test the pinned libraries in app/vendor (DOMPurify, marked, Mermaid …): fill it once first, as the build
 // does (node_modules copy or SRI-checked download), so a suite never depends on an earlier suite in its shard having made
 // it. Best effort: a suite that needs a missing file says so itself.

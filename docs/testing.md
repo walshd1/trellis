@@ -73,13 +73,13 @@ else stops the suite) switches the suites that take their browser from `app/test
 subset listed there as `CROSS_BROWSER` (shell, ui-layout, calendar-reload, ui-calendar, docs-editor, delta-sync,
 crdt-sync, edgeless-sync, k-a11y, a11y-gaps: core render, the editor, sync, accessibility, the calendar and the
 whiteboard) and every suite built on `app/test/docs-lib.js`. Suites that need Chromium-only features (CDP sessions such
-as touch input or CPU throttling, clipboard permissions, Chromium launch flags) stay Chromium-only; `onlyChromium()` in
-browser-lib.js guards such a step when a cross-browser suite needs one. `app/test/browser-lib.test.js` checks that the
-subset avoids those APIs and matches the CI job.
+as touch input or CPU throttling, clipboard permissions, Chromium launch flags) stay Chromium-only (such suites keep
+Playwright's own `chromium`; cross-browser ones import `browserType`). `app/test/browser-lib.test.js` checks that the
+subset avoids those APIs and that `run-tests.js --cross-browser` (the CI job) runs exactly that list.
 
 ```sh
 npx playwright install firefox webkit     # once
-TRELLIS_BROWSER=firefox node scripts/run-tests.js --smoke --match='^(shell|ui-layout|calendar-reload|ui-calendar|docs-editor|delta-sync|crdt-sync|edgeless-sync|k-a11y|a11y-gaps)\.smoke\.js$'
+TRELLIS_BROWSER=firefox node scripts/run-tests.js --smoke --cross-browser
 ```
 
 The `cross-browser` CI job (matrix: firefox, webkit) runs that command on a GitHub runner. It is marked

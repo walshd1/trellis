@@ -8,19 +8,31 @@
  * raw MIME message (multipart, HTML parts, quoted-printable, base64, encoded words) or a JSON / form webhook body.
  * Properties: inertImages(s), rendered with marked (the app's renderer), has no <img> / <image> / <video> / <audio> /
  * <source> / <picture> / <object> / <embed> / <iframe> / <link> tag; no line of it is a block-editor embed or image line
- * (the app's own EMBED_RE / IMGLINE_RE, js/notes/editor-core.js); so is a second pass; it stays linear (a time bound per kB);
+ * (the app's own EMBED_RE / IMGLINE_RE, read from js/notes/editor-core.js at load); so is a second pass; it stays linear (a time bound per kB);
  * mergeInert(s, inertImages(s)) gives s back; the mail path only refuses with an HttpError (400 / 415) and its notes hold
  * the same properties.
  * Node only (scripts/fuzz, docs/testing-fuzz.md). Tests: app/test/fuzz.test.js. */
 "use strict";
+const fs = require("node:fs");
+const path = require("node:path");
 const { marked } = require("marked");
 const EI = require("../../../server/src/email-in.js");
 const { HttpError } = require("../../../server/src/http-util.js");
 const { assert } = require("../lib/check.js");
 
-// the app's block-editor line shapes (js/notes/editor-core.js), copied: a line matching either one draws a remote load
-const EMBED_RE = /^\s*\[([^\]\n]*)\]\((\S+)\s+"(file|video|audio|pdf|card)"\)\s*$/;
-const IMGLINE_RE = /^\s*!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)\s*$/;
+// the app's block-editor line shapes, read out of js/notes/editor-core.js (`const EMBED_RE = /…/;`) so this check follows the
+// editor: a line matching either one draws a remote load. A name that is missing or no longer a regex literal stops the target.
+const EDITOR_CORE = path.join(__dirname, "..", "..", "..", "app", "js", "notes", "editor-core.js");
+/** The regular expression literal assigned to `const <name>` in a source text (exactly one such line) → RegExp; throws otherwise. */
+function regexLiteral(src, name, file = EDITOR_CORE) {
+  const re = new RegExp(String.raw`^\s*const ${name} = \/((?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\[\n])+)\/([dgimsuvy]*);`, "gm");
+  const found = [...src.matchAll(re)];
+  if (found.length !== 1) throw new Error(`fuzz target inert: expected one regex literal \`const ${name} = /…/\` in ${path.relative(process.cwd(), file)}, found ${found.length}; update scripts/fuzz/targets/inert.js`);
+  return new RegExp(found[0][1], found[0][2]);
+}
+const EDITOR_SRC = fs.readFileSync(EDITOR_CORE, "utf8");
+const EMBED_RE = regexLiteral(EDITOR_SRC, "EMBED_RE");
+const IMGLINE_RE = regexLiteral(EDITOR_SRC, "IMGLINE_RE");
 const MEDIA = /<(img|image|video|audio|source|picture|object|embed|iframe|link)\b/i;
 
 const URLS = ["https://t.example/p.gif", "http://t.example/a\"b", "https://t.example/a]b", "https://t.example/" + "a".repeat(2100), "//t.example/x", "https://t.example/(x)", "https://t.example/é", "<https://t.example/x>", "attachment:abc"];
@@ -93,6 +105,7 @@ function timedInert(s, where) {
 }
 
 module.exports = {
+  lineShapes: { EMBED_RE, IMGLINE_RE, regexLiteral }, // app/test/fuzz.test.js
   ci: 400,
   corpus: () => ["![x](https://t.example/p.gif)", "<img src=https://t.example/p.gif>", "[f](https://t.example/f.pdf \"pdf\")", "[c](https://t.example/ \"card\")"],
   generate(rng, corpus, M, iter) {

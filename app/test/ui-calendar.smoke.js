@@ -1,5 +1,5 @@
 /* Smoke test for js/calendar/calendar.js — run: node test/ui-calendar.smoke.js [--shots] */
-const { chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert");
@@ -70,7 +70,7 @@ const seed = () => {
 
 (async () => {
   const file = buildHarness();
-  const browser = await chromium.launch();
+  const browser = await browserType.launch();
   const errors = [];
   const results = [];
   const ok = (name, cond, extra) => { results.push(name); assert.ok(cond, name + (extra ? ": " + extra : "")); };

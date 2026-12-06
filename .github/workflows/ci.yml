@@ -127,10 +127,7 @@ jobs:
       - name: Platform smoke against the built PWA
         run: node app/test/platform.smoke.js
       - name: Software bill of materials (CycloneDX; everything, the web app, the sync server)
-        run: |
-          node scripts/sbom.js
-          node scripts/sbom.js --part web
-          node scripts/sbom.js --part server
+        run: node scripts/sbom.js --all
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-pwa
@@ -192,7 +189,7 @@ jobs:
       - name: Cross-browser smoke subset
         env:
           TRELLIS_BROWSER: ${{ matrix.browser }}
-        run: node scripts/run-tests.js --smoke --match='^(shell|ui-layout|calendar-reload|ui-calendar|docs-editor|delta-sync|crdt-sync|edgeless-sync|k-a11y|a11y-gaps)\.smoke\.js$'
+        run: node scripts/run-tests.js --smoke --cross-browser
 
   secrets-scan:
     name: Secrets scan

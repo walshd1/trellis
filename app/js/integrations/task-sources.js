@@ -38,8 +38,8 @@
       else if (op.type === "complete") { completeTask(op.id); stamp(op.id, op.ext); r.completed++; }
       else if (op.type === "reopen") { reopenTask(op.id); stamp(op.id, op.ext); r.reopened++; }
       else if (op.type === "close-remote" || op.type === "reopen-remote") { await def[op.type === "close-remote" ? "close" : "reopen"](p, op.item, o); stamp(op.id, op.ext); r[op.type === "close-remote" ? "closedRemote" : "reopenedRemote"]++; }
-      else if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); const it2 = Object.assign({}, op.item, op.fields); stamp(op.id, Object.assign({}, op.ext, { sig: GX.itemSig(it2), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) })); r.pushed++; }
-      else if (op.type === "create-remote") { const it = await def.create(p, op.fields, o, op.hint); stamp(op.id, { system: def.system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: GX.itemSig(it), state: it.state, ref: it.ref || null, source: src.id }); r.createdRemote++; }
+      else if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); const it2 = Object.assign({}, op.item, op.fields); stamp(op.id, Object.assign({}, op.ext, { sig: GX.itemSig(it2, def.sigNotes), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) })); r.pushed++; }
+      else if (op.type === "create-remote") { const it = await def.create(p, op.fields, o, op.hint); stamp(op.id, { system: def.system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: GX.itemSig(it, def.sigNotes), state: it.state, ref: it.ref || null, source: src.id }); r.createdRemote++; }
       else if (op.type === "delete-remote") { await def.remove(p, op.item, o); const t = S.tasks[op.id]; if (t) { t.ext = Object.assign({}, t.ext, op.ext); if (typeof persistTask === "function") persistTask(t); else saveTask(t); } r.deletedRemote++; }
     }
     return r;

@@ -5,7 +5,7 @@
           stroke-point floods) with 400, and a forged board that reaches a device anyway draws only its valid elements.
    Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/edgeless-sync.smoke.js */
 "use strict";
-const { chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -54,7 +54,7 @@ const T = async (id, fn) => {
 };
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
 
   await T("EDG-S1", async ({ h, ok, dev }) => {
     const A = await dev("A"), B = await dev("B");
