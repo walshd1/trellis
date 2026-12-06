@@ -94,6 +94,7 @@ const GX = (() => {
     };
   }
   const bearer = tok => ({ Authorization: "Bearer " + tok });
+  const jh = tok => Object.assign({ "Content-Type": "application/json" }, bearer(tok)); // JSON body + bearer
 
   /* ---------------- Dropbox (API v2) file transport ---------------- */
   /** Dropbox-API-Arg must be ASCII: escape everything outside 0x20–0x7e as \uXXXX. */
@@ -108,12 +109,12 @@ const GX = (() => {
       async list() {
         return auth.with(async tok => {
           const out = []; let r;
-          try { r = await http(f, `${api}/2/files/list_folder`, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify({ path: folder, limit: 2000 }) }); }
+          try { r = await http(f, `${api}/2/files/list_folder`, { method: "POST", headers: jh(tok), body: JSON.stringify({ path: folder, limit: 2000 }) }); }
           catch (e) { if (e && e.status === 409 && /not_found/.test(JSON.stringify(e.json || e.message))) return []; throw e; }
           for (let page = 0; page < 20; page++) {
             for (const x of (r.json && r.json.entries) || []) if (x[".tag"] === "file" && isSync(x.name)) out.push({ id: x.id || x.path_lower, name: x.name, modifiedTime: x.server_modified || "" });
             if (!(r.json && r.json.has_more)) break;
-            r = await http(f, `${api}/2/files/list_folder/continue`, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify({ cursor: r.json.cursor }) });
+            r = await http(f, `${api}/2/files/list_folder/continue`, { method: "POST", headers: jh(tok), body: JSON.stringify({ cursor: r.json.cursor }) });
           }
           return out;
         });
@@ -125,7 +126,7 @@ const GX = (() => {
           return (r.json && (r.json.id || r.json.path_lower)) || `${folder}/${name}`;
         });
       },
-      async remove(id) { return auth.with(async tok => { await http(f, `${api}/2/files/delete_v2`, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify({ path: id }), okStatus: [409] }); }); },
+      async remove(id) { return auth.with(async tok => { await http(f, `${api}/2/files/delete_v2`, { method: "POST", headers: jh(tok), body: JSON.stringify({ path: id }), okStatus: [409] }); }); },
     };
   }
 
@@ -162,7 +163,7 @@ const GX = (() => {
       },
       async write(name, text) {
         return auth.with(async tok => {
-          const r = await http(f, `${base}/me/drive/special/approot:/${encPath(folder + "/" + name)}:/content`, { method: "PUT", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: text });
+          const r = await http(f, `${base}/me/drive/special/approot:/${encPath(folder + "/" + name)}:/content`, { method: "PUT", headers: jh(tok), body: text });
           if (!r.json || !r.json.id) throw { code: "tool_error", message: "OneDrive didn't return the file id." };
           return r.json.id;
         });
@@ -192,6 +193,8 @@ const GX = (() => {
   const GH = p => (p.baseUrl || "https://api.github.com").replace(/\/+$/, "");
   const GL = p => (p.baseUrl || "https://gitlab.com").replace(/\/+$/, "").replace(/\/api\/v4$/, "");
   const GRAPH = p => (p.graphBase || p.baseUrl || "https://graph.microsoft.com/v1.0").replace(/\/+$/, "");
+  const VAL = j => (j && j.value) || []; // a Graph list's items
+  const TT = (p, item) => `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(item.ref.listId)}/tasks/${encodeURIComponent(item.ref.id)}`; // a To Do task
   const ghHeaders = tok => ({ Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", Authorization: "Bearer " + tok });
   const glHeaders = tok => ({ "PRIVATE-TOKEN": tok });
   /** GitHub issues (pull requests left out) as source items {key, title, notes, url, state, updatedAt, due, labels, list, ref}. */
@@ -238,7 +241,7 @@ const GX = (() => {
     try { const r = await http(o.fetch, `${GRAPH(p)}/me?$select=id`, { headers: bearer(tok) }); id = (r.json && r.json.id) || ""; } catch (e) { id = ""; }
     if (!id) {
       try {
-        const list = await pages(o.fetch, `${GRAPH(p)}/me/planner/tasks`, bearer(tok), j => (j && j.value) || [], 2);
+        const list = await pages(o.fetch, `${GRAPH(p)}/me/planner/tasks`, bearer(tok), VAL, 2);
         let common = null;
         for (const t of list) { const ks = Object.keys((t && t.assignments) || {}); if (!ks.length) continue; common = common ? common.filter(x => ks.includes(x)) : ks; }
         if (common && common.length === 1) id = common[0];
@@ -249,20 +252,38 @@ const GX = (() => {
   }
   /** names: {plans: {id: title}, buckets: {id: name}}; me: the signed-in user's id (ref.mine: assigned to me). The plan and
    *  bucket ids and names ride on ref, so imported tasks can show them (js/integrations/microsoft-planner.js, MS To Do 48). */
-  function normalizePlanner(list, names = {}, me = "") {
+  function normalizePlanner(list, names = {}, me = "", nt = {}) {
     const pl = names.plans || {}, bk = names.buckets || {};
     return (Array.isArray(list) ? list : []).filter(t => t && t.id).map(t => {
       const who = Object.keys(t.assignments || {});
-      const ref = { id: t.id, etag: t["@odata.etag"] || "" };
+      const ref = { id: t.id, etag: t["@odata.etag"] || "", nt: 1 }; // nt: notes are read (itemSig counts them; planSource)
       if (t.planId) { ref.planId = t.planId; if (pl[t.planId]) ref.plan = String(pl[t.planId]).slice(0, 120); }
       if (t.bucketId) { ref.bucketId = t.bucketId; if (bk[t.bucketId]) ref.bucket = String(bk[t.bucketId]).slice(0, 120); }
       ref.mine = me ? who.includes(me) : who.length > 0 ? true : false;
       if (!who.length) ref.unassigned = true;
       return {
-        key: t.id, title: t.title || "Planner task", notes: "", url: "", state: t.percentComplete === 100 ? "closed" : "open", updatedAt: msOf(t.completedDateTime || t.createdDateTime),
+        key: t.id, title: t.title || "Planner task", notes: trimNotes(nt[t.id]), url: "", state: t.percentComplete === 100 ? "closed" : "open", updatedAt: msOf(t.completedDateTime || t.createdDateTime),
         due: t.dueDateTime ? wall(t.dueDateTime).slice(0, 10) : null, labels: [], priority: t.priority != null && t.priority <= 1 ? 4 : t.priority <= 4 ? 3 : 0, list: ref.plan || "Planner", ref,
       };
     });
+  }
+  /* Planner notes are a task's details' description (GET / PATCH /planner/tasks/{id}/details; a PATCH needs the details'
+     own ETag). PT: a task's URL (sub "/details"); pW: JSON write headers with If-Match. */
+  const PT = (p, id, sub = "") => `${GRAPH(p)}/planner/tasks/${encodeURIComponent(id)}${sub}`;
+  const pW = (tok, etag) => Object.assign({ "If-Match": etag || "*" }, jh(tok));
+  /** The notes of Planner tasks: each one's details description where Planner says it has one, 8 reads at a time → {id: text}. */
+  async function plannerNotes(p, o, tok, list) {
+    const out = {}, want = list.filter(t => t.hasDescription !== false);
+    for (let i = 0; i < want.length; i += 8) await Promise.all(want.slice(i, i + 8).map(async t => { const r = await http(o.fetch, PT(p, t.id, "/details"), { headers: bearer(tok), okStatus: [404] }); out[t.id] = (r.ok && r.json && r.json.description) || ""; }));
+    return out;
+  }
+  /** Write a Planner task's notes: its details' ETag first, then PATCH the description; a 412 (changed since) reads the ETag again once. */
+  async function plannerNote(p, o, tok, id, text) {
+    for (let i = 0; ; i++) {
+      const d = await http(o.fetch, PT(p, id, "/details"), { headers: bearer(tok) });
+      try { return await http(o.fetch, PT(p, id, "/details"), { method: "PATCH", headers: pW(tok, d.json && d.json["@odata.etag"]), body: JSON.stringify({ description: String(text || "") }) }); }
+      catch (e) { if (e.status !== 412 || i) throw e; }
+    }
   }
   /** Plan titles and bucket names for the plans in `list` (GET /me/planner/plans, /planner/plans/{id}/buckets), cached
    *  for 10 minutes per Graph base + token; failures just leave the names out. */
@@ -273,11 +294,11 @@ const GX = (() => {
     let c = plannerNameCache[k]; if (!c || now - c.at > 600000) c = plannerNameCache[k] = { at: now, plans: {}, buckets: {}, loaded: {}, listed: false };
     const ids = [...new Set((list || []).map(t => t && t.planId).filter(Boolean))].slice(0, 20);
     if (!ids.length) return c;
-    if (!c.listed) { c.listed = true; try { (await pages(o.fetch, `${GRAPH(p)}/me/planner/plans`, bearer(tok), j => (j && j.value) || [], 2)).forEach(x => { if (x && x.id) c.plans[x.id] = x.title || ""; }); } catch (e) { /* names are optional */ } }
+    if (!c.listed) { c.listed = true; try { (await pages(o.fetch, `${GRAPH(p)}/me/planner/plans`, bearer(tok), VAL, 2)).forEach(x => { if (x && x.id) c.plans[x.id] = x.title || ""; }); } catch (e) { /* names are optional */ } }
     for (const id of ids) {
       if (c.loaded[id]) continue; c.loaded[id] = true;
       if (!c.plans[id]) { try { const r = await http(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(id)}?$select=id,title`, { headers: bearer(tok) }); if (r.json && r.json.title) c.plans[id] = r.json.title; } catch (e) { /* */ } }
-      try { (await pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(id)}/buckets`, bearer(tok), j => (j && j.value) || [], 2)).forEach(b => { if (b && b.id) c.buckets[b.id] = b.name || ""; }); } catch (e) { /* */ }
+      try { (await pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(id)}/buckets`, bearer(tok), VAL, 2)).forEach(b => { if (b && b.id) c.buckets[b.id] = b.name || ""; }); } catch (e) { /* */ }
     }
     return c;
   }
@@ -294,6 +315,7 @@ const GX = (() => {
   }
   /** A Microsoft Graph token helper for an account (makeAuth: refreshes and reports new tokens). */
   const graphAuth = (p, o) => o.auth || makeAuth({ accessToken: p.token, refreshToken: p.refreshToken, clientId: p.clientId, tenant: p.tenant, expiresAt: p.expiresAt }, { fetch: o.fetch, provider: "microsoft", onUpdate: o.onTokens });
+  const gw = (p, o, fn) => graphAuth(p, o).with(fn); // a Graph call with the account's token
   const SOURCES = {
     github: {
       label: "GitHub issues", system: "github", needsToken: true,
@@ -312,19 +334,19 @@ const GX = (() => {
       async fetch(p, o) {
         const a = graphAuth(p, o);
         return a.with(async tok => {
-          const lists = await pages(o.fetch, `${GRAPH(p)}/me/todo/lists`, bearer(tok), j => (j && j.value) || []);
+          const lists = await pages(o.fetch, `${GRAPH(p)}/me/todo/lists`, bearer(tok), VAL);
           const out = [];
-          for (const l of lists) out.push(...normalizeTodo(await pages(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(l.id)}/tasks?$top=100&$expand=checklistItems`, bearer(tok), j => (j && j.value) || []), l.displayName, l.id, l.wellknownListName === "defaultList" || /^tasks$/i.test(l.displayName || "")));
+          for (const l of lists) out.push(...normalizeTodo(await pages(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(l.id)}/tasks?$top=100&$expand=checklistItems`, bearer(tok), VAL), l.displayName, l.id, l.wellknownListName === "defaultList" || /^tasks$/i.test(l.displayName || "")));
           return out;
         });
       },
-      async close(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(item.ref.listId)}/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify({ status: "completed" }) })); },
-      async reopen(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(item.ref.listId)}/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify({ status: "notStarted" }) })); },
+      async close(p, item, o) { await gw(p, o, tok => http(o.fetch, TT(p, item), { method: "PATCH", headers: jh(tok), body: JSON.stringify({ status: "completed" }) })); },
+      async reopen(p, item, o) { await gw(p, o, tok => http(o.fetch, TT(p, item), { method: "PATCH", headers: jh(tok), body: JSON.stringify({ status: "notStarted" }) })); },
       // Two-way (MS To Do 47): Trellis edits, new tasks in the source's project and deletions are written to To Do.
       push: true,
       async update(p, item, fields, o) {
         const a = graphAuth(p, o);
-        const r = await a.with(tok => http(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(item.ref.listId)}/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify(todoBody(fields)) }));
+        const r = await a.with(tok => http(o.fetch, TT(p, item), { method: "PATCH", headers: jh(tok), body: JSON.stringify(todoBody(fields)) }));
         return { updatedAt: msOf(r.json && r.json.lastModifiedDateTime) || 0 };
       },
       async create(p, fields, o, hint = {}) {
@@ -332,26 +354,26 @@ const GX = (() => {
         return a.with(async tok => {
           let listId = hint.listId || null, listName = hint.list || "";
           if (!listId) {
-            const lists = await pages(o.fetch, `${GRAPH(p)}/me/todo/lists`, bearer(tok), j => (j && j.value) || []);
+            const lists = await pages(o.fetch, `${GRAPH(p)}/me/todo/lists`, bearer(tok), VAL);
             const l = lists.find(x => x.wellknownListName === "defaultList") || lists[0];
             if (!l) throw { code: "not_found", message: "Microsoft To Do has no task list." };
             listId = l.id; listName = l.displayName || "";
           }
-          const r = await http(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(listId)}/tasks`, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify(todoBody(fields, true)) });
+          const r = await http(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(listId)}/tasks`, { method: "POST", headers: jh(tok), body: JSON.stringify(todoBody(fields, true)) });
           if (!r.json || !r.json.id) throw { code: "tool_error", message: "To Do didn't return the new task." };
           return normalizeTodo([r.json], listName, listId, !hint.listId)[0];
         });
       },
-      async remove(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(item.ref.listId)}/tasks/${encodeURIComponent(item.ref.id)}`, { method: "DELETE", headers: bearer(tok), okStatus: [404] })); },
+      async remove(p, item, o) { await gw(p, o, tok => http(o.fetch, TT(p, item), { method: "DELETE", headers: bearer(tok), okStatus: [404] })); },
     },
     outlookMail: {
       label: "Flagged email (Outlook)", system: "outlook-mail", graph: true,
       async fetch(p, o) {
         const a = graphAuth(p, o);
-        return a.with(async tok => normalizeMail(await pages(o.fetch, `${GRAPH(p)}/me/messages?$filter=${encodeURIComponent("flag/flagStatus ne 'notFlagged'")}&$select=id,subject,bodyPreview,webLink,flag,lastModifiedDateTime&$top=50`, bearer(tok), j => (j && j.value) || [], 4)));
+        return a.with(async tok => normalizeMail(await pages(o.fetch, `${GRAPH(p)}/me/messages?$filter=${encodeURIComponent("flag/flagStatus ne 'notFlagged'")}&$select=id,subject,bodyPreview,webLink,flag,lastModifiedDateTime&$top=50`, bearer(tok), VAL, 4)));
       },
-      async close(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/me/messages/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify({ flag: { flagStatus: "complete" } }) })); },
-      async reopen(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/me/messages/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify({ flag: { flagStatus: "flagged" } }) })); },
+      async close(p, item, o) { await gw(p, o, tok => http(o.fetch, `${GRAPH(p)}/me/messages/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: jh(tok), body: JSON.stringify({ flag: { flagStatus: "complete" } }) })); },
+      async reopen(p, item, o) { await gw(p, o, tok => http(o.fetch, `${GRAPH(p)}/me/messages/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: jh(tok), body: JSON.stringify({ flag: { flagStatus: "flagged" } }) })); },
     },
     planner: {
       label: "Microsoft Planner", system: "planner", graph: true,
@@ -360,20 +382,20 @@ const GX = (() => {
       async fetch(p, o) {
         const a = graphAuth(p, o);
         return a.with(async tok => {
-          const mine = await pages(o.fetch, `${GRAPH(p)}/me/planner/tasks`, bearer(tok), j => (j && j.value) || []);
+          const mine = await pages(o.fetch, `${GRAPH(p)}/me/planner/tasks`, bearer(tok), VAL);
           let plan = [];
-          if (p.planId) { try { plan = await pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(p.planId)}/tasks`, bearer(tok), j => (j && j.value) || []); } catch (e) { plan = []; } }
+          if (p.planId) { try { plan = await pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(p.planId)}/tasks`, bearer(tok), VAL); } catch (e) { plan = []; } }
           // from the plan: tasks assigned to me, and unassigned tasks only when the source opts in (p.includeUnassigned,
           // Settings → Integrations → Microsoft Planner: new tasks); never other people's work (w9d: MS To Do 48 / 11)
           const me = await plannerMe(p, tok, o).catch(() => "");
           const seen = new Set(mine.map(t => t && t.id));
           const all = mine.concat(plan.filter(t => t && t.id && !seen.has(t.id) && (() => { const ks = Object.keys(t.assignments || {}); return ks.length ? !!(me && ks.includes(me)) : !!p.includeUnassigned; })()));
           const names = await plannerNames(p, tok, o, all).catch(() => ({}));
-          return normalizePlanner(all, names, me);
+          return normalizePlanner(all, names, me, await plannerNotes(p, o, tok, all));
         });
       },
-      async close(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify({ percentComplete: 100 }) })); },
-      async reopen(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify({ percentComplete: 0 }) })); },
+      async close(p, item, o) { await gw(p, o, tok => http(o.fetch, PT(p, item.ref.id), { method: "PATCH", headers: pW(tok, item.ref.etag), body: JSON.stringify({ percentComplete: 100 }) })); },
+      async reopen(p, item, o) { await gw(p, o, tok => http(o.fetch, PT(p, item.ref.id), { method: "PATCH", headers: pW(tok, item.ref.etag), body: JSON.stringify({ percentComplete: 0 }) })); },
       // Planner (MS To Do 48): title, due-date and priority edits are written back (If-Match ETag). With a default plan
       // (and bucket) picked for the source (src.planId / src.bucketId, Settings → Integrations, js/integrations/planner-plan-bucket.js) the sync
       // is fully two-way: tasks created in the source's project are created in Planner, deleted ones are deleted there.
@@ -384,8 +406,8 @@ const GX = (() => {
         if ("title" in fields) body.title = fields.title;
         if ("due" in fields) body.dueDateTime = fields.due ? String(fields.due).slice(0, 10) + "T00:00:00Z" : null;
         if ("priority" in fields) body.priority = fields.priority >= 4 ? 1 : fields.priority === 3 ? 3 : fields.priority === 1 ? 9 : 5;
-        if (!Object.keys(body).length) return { updatedAt: 0 }; // notes live in Planner's task details: not written
-        await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json", "If-Match": item.ref.etag || "*" }, bearer(tok)), body: JSON.stringify(body) }));
+        if (Object.keys(body).length) await a.with(tok => http(o.fetch, PT(p, item.ref.id), { method: "PATCH", headers: pW(tok, item.ref.etag), body: JSON.stringify(body) }));
+        if ("notes" in fields) await a.with(tok => plannerNote(p, o, tok, item.ref.id, fields.notes)); // the task's details
         return { updatedAt: 0 };
       },
       async create(p, fields, o) {
@@ -398,17 +420,18 @@ const GX = (() => {
         // /me/planner/tasks and later completions/deletions reach Planner (w7d: MS To Do 48).
         const me = await a.with(tok => plannerMe(p, tok, o)).catch(() => "");
         if (me) body.assignments = { [me]: { "@odata.type": "#microsoft.graph.plannerAssignment", orderHint: " !" } };
-        const r = await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks`, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, bearer(tok)), body: JSON.stringify(body) }));
+        const r = await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks`, { method: "POST", headers: jh(tok), body: JSON.stringify(body) }));
         if (!r.json || !r.json.id) throw { code: "tool_error", message: "Planner didn't return the new task." };
-        return normalizePlanner([r.json])[0];
+        if (fields.notes) await a.with(tok => plannerNote(p, o, tok, r.json.id, fields.notes));
+        return normalizePlanner([r.json], {}, "", { [r.json.id]: fields.notes })[0];
       },
-      async remove(p, item, o) { const a = graphAuth(p, o); await a.with(tok => http(o.fetch, `${GRAPH(p)}/planner/tasks/${encodeURIComponent(item.ref.id)}`, { method: "DELETE", headers: Object.assign({ "If-Match": item.ref.etag || "*" }, bearer(tok)), okStatus: [404] })); },
+      async remove(p, item, o) { await gw(p, o, tok => http(o.fetch, PT(p, item.ref.id), { method: "DELETE", headers: Object.assign({ "If-Match": item.ref.etag || "*" }, bearer(tok)), okStatus: [404] })); },
       /** Plans the user can see (GET /me/planner/plans) and a plan's buckets, for the default plan/bucket setting. */
-      async plans(p, o) { const a = graphAuth(p, o); return a.with(async tok => (await pages(o.fetch, `${GRAPH(p)}/me/planner/plans`, bearer(tok), j => (j && j.value) || [])).map(x => ({ id: x.id, title: x.title || "Plan" }))); },
-      async buckets(p, planId, o) { const a = graphAuth(p, o); return a.with(async tok => (await pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(planId)}/buckets`, bearer(tok), j => (j && j.value) || [])).map(x => ({ id: x.id, name: x.name || "Bucket" }))); },
+      async plans(p, o) { return gw(p, o, async tok => (await pages(o.fetch, `${GRAPH(p)}/me/planner/plans`, bearer(tok), VAL)).map(x => ({ id: x.id, title: x.title || "Plan" }))); },
+      async buckets(p, planId, o) { return gw(p, o, async tok => (await pages(o.fetch, `${GRAPH(p)}/planner/plans/${encodeURIComponent(planId)}/buckets`, bearer(tok), VAL)).map(x => ({ id: x.id, name: x.name || "Bucket" }))); },
     },
   };
-  const itemSig = it => fnv(JSON.stringify([it.title, it.due || null, it.state]));
+  const itemSig = it => fnv(JSON.stringify([it.title, it.due || null, it.state].concat(it.ref && it.ref.nt ? [it.notes || ""] : []))); // (Planner: notes too, no change time)
   /** Fields of a new task for a source item. */
   function sourceFields(it, system) {
     const f = { title: String(it.title || "Untitled").slice(0, 500), notes: it.notes || "", status: "next", tags: [...new Set((it.labels || []).map(l => String(l).toLowerCase().replace(/^[#@]/, "").replace(/\s+/g, "-")).filter(Boolean))].slice(0, 20) };
@@ -436,7 +459,7 @@ const GX = (() => {
     const a = pushFields(t), out = {};
     if (a.title !== String(it.title || "")) out.title = a.title;
     if ((a.due || null) !== (it.due ? String(it.due).slice(0, 10) : null)) out.due = a.due;
-    if (kind === true && a.notes !== String(it.notes || "")) out.notes = R ? R(it.raw, a.notes) : a.notes;
+    if (kind && a.notes !== String(it.notes || "")) out.notes = R ? R(it.raw, a.notes) : a.notes;
     if (kind === true ? IMP_OUT(a.priority) !== IMP_OUT(it.priority || 0) : (a.priority >= 3) !== ((it.priority || 0) >= 3)) out.priority = a.priority;
     return out;
   }
@@ -471,7 +494,7 @@ const GX = (() => {
         const nf = sourceFields(it, system);
         if (nf.title !== t.title) patch.title = nf.title;
         if ((it.due || null) !== (t.due || null) && (it.due || prev.due)) patch.due = it.due || null;
-        if (it.notes && nf.notes !== t.notes && !localChanged) patch.notes = nf.notes;
+        if (it.notes && nf.notes !== t.notes && !localChanged && !(it.ref && it.ref.nt && !(prev.ref && prev.ref.nt) && t.notes)) patch.notes = nf.notes; // (first read of Planner notes: own notes stay)
       }
       const done = isDone(t);
       let stateOp = null;
@@ -707,7 +730,7 @@ const GX = (() => {
     };
     const H = tok => Object.assign({ Prefer: `outlook.timezone="${tz}", outlook.body-content-type="text"` }, bearer(tok));
     return {
-      async list(lo, hi) { return auth.with(async tok => (await pages(f, `${root}/calendarView?startDateTime=${lo}T00:00:00&endDateTime=${hi}T23:59:59&$top=200&$select=id,subject,body,start,end,isAllDay,lastModifiedDateTime,isCancelled,webLink`, H(tok), j => (j && j.value) || [], 20)).map(norm).filter(Boolean)); },
+      async list(lo, hi) { return auth.with(async tok => (await pages(f, `${root}/calendarView?startDateTime=${lo}T00:00:00&endDateTime=${hi}T23:59:59&$top=200&$select=id,subject,body,start,end,isAllDay,lastModifiedDateTime,isCancelled,webLink`, H(tok), VAL, 20)).map(norm).filter(Boolean)); },
       async create(b) { return auth.with(async tok => { const r = await http(f, `${root}/events`, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, H(tok)), body: JSON.stringify(payload(b)) }); return { id: r.json.id, updated: msOf(r.json.lastModifiedDateTime) }; }); },
       async update(id, b) { return auth.with(async tok => { const r = await http(f, `${base.replace(/\/+$/, "")}/me/events/${encodeURIComponent(id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, H(tok)), body: JSON.stringify(payload(b)) }); return { id, updated: msOf(r.json && r.json.lastModifiedDateTime) }; }); },
       async remove(id) { return auth.with(async tok => { await http(f, `${base.replace(/\/+$/, "")}/me/events/${encodeURIComponent(id)}`, { method: "DELETE", headers: H(tok), okStatus: [404] }); }); },
