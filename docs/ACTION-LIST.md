@@ -69,6 +69,10 @@ The repository is public, so GitHub Actions now run (CI, container image, deskto
   page sync loop in shared spaces, the sync client's time limit, the service-worker update and Settings' app-lock
   section). If a job still fails once,
   re-run it before treating it as a regression; a test that fails twice is a real failure.
+- **Cross-browser job:** once the `cross-browser (firefox)` and `cross-browser (webkit)` jobs have passed a few runs in a row,
+  remove `continue-on-error: true` from them in `.github/workflows/ci.yml` and add them to the required checks.
+- **Releases now carry SBOMs and signed build provenance:** check one with `gh attestation verify <file> --repo
+  walshd1/trellis` after the first tag ([RELEASING.md](RELEASING.md)).
 - **Dependabot:** DOMPurify, hash-wasm, marked and SortableJS are pinned by version and SHA-384 in the app, and
   TypeScript 7 has no API the web build can use yet, so Dependabot ignores their major (or all) updates
   (`.github/dependabot.yml`). Upgrade them by hand together with their pins.
@@ -289,7 +293,9 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
 
 ## Known gaps that are not blocking
 
-- **Only Chromium is tested automatically.** Firefox and Safari need the manual checks in
+- **Firefox and WebKit run a 10-suite subset only, and may still fail.** The `cross-browser` CI job runs core render, editor,
+  sync, accessibility, calendar and whiteboard suites in both engines, but it is allowed to fail until it has run green
+  (step 1). The rest of the suites are Chromium-only; Safari on macOS and iOS still needs the manual checks in
   [ACCESSIBILITY.md](ACCESSIBILITY.md) and [REAL-WORLD-CHECKLIST.md](REAL-WORLD-CHECKLIST.md).
 - **The sync server cluster is measured on one machine only.** The capacity model's per-node and per-proxy numbers come
   from a 4-core test machine and must be checked on real infrastructure with scripts/loadtest before a large deployment
