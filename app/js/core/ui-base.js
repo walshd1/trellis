@@ -538,12 +538,16 @@ function compactMeta(t, o = {}) {
   return meta;
 }
 /** A task row's list semantics: role listitem, aria-level (depth + 1) and its place among the rows of its level (i of n); "" without n (a row outside a list). */
-const liA = (d, i, n) => n ? ` role="listitem" aria-level="${-~d}" aria-posinset="${i}" aria-setsize="${n}"` : "";
+const liA = (d, i, n) => n ? ` role="listitem" aria-level="${(d || 0) + 1}" aria-posinset="${i}" aria-setsize="${n}"` : "";
+/** Number items per level for their list semantics: each item's [level (dep(x), capped at 6), place, its level's set]; a
+ * shallower item ends the deeper levels' sets, so a set's length is its size once all are placed (js/tasks/outline.js
+ * nestedRowsHTML, js/core/a11y.js relist). */
+const liLevels = (a, dep, p = []) => a.map(x => { const d = Math.min(+dep(x) || 0, 6); p.length = d + 1; const s = p[d] ||= []; return [d, s.push(x), s]; });
 /** A task list's accessible name from its heading's html, for an attribute: its text (tags dropped) without the count
  * badge (.n), on one line. */
 const nameOf = h => String(h).replace(/<span class="n">[^<]*<\/span>|<[^>]*>/g, " ").replace(/\s+/g, " ").trim().replace(/"/g, "&quot;");
-/** A task list's opening tag (.list plus cls, then attributes at): role list named after its heading's html, else after
- * the page's title (its h1); name false: a plain .list (no task rows in it). */
+/** A task list's opening tag (.list plus cls, then attributes at). name: its heading's html (role list named after it);
+ * 0, "" or left out: role list named after the page's title (its h1); false: a plain .list (no task rows in it). */
 const listOpen = (name, cls, at = "") => { const n = nameOf(name || viewTitle); return `<div class="list${cls ? " " + cls : ""}"${at}${name === false ? "" : ` role="list"${n ? ` aria-label="${n}"` : ""}`}>`; };
 /** A flat task list (no nesting): listOpen(name, cls), then each task's row with opts f(t, i) and its place in the list. */
 const rowsList = (name, ts, f, cls) => listOpen(name, cls) + ts.map((t, i) => rowHTML(t, { ...f && f(t, i), ps: i + 1, sz: ts.length })).join("") + "</div>";
@@ -742,7 +746,7 @@ BODY.myday = () => {
   const sugg = areaFiltered(all()).filter(t => isOpen(t) && VS(t, "myDay") !== T && (t.status === "next" || t.status === "inbox") && ((t.due && dateOf(t.due) <= addDays(T, 1)) || t.starred || t.priority >= 4)).sort(byDefault).slice(0, 6);
   let h = open.length ? listHTML(open) : emptyHTML("sun", I7("planDay", "Plan your day"), I7("planDaySub", "Add a few tasks you want to finish today. My Day starts fresh every morning."));
   h += doneToggle("myday", done);
-  if (sugg.length) h += `<div class="group"><div class="group-h">Suggestions<span class="n">${sugg.length}</span></div>${listHTML(sugg, t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }), "Suggestions")}</div>`;
+  h += groupHTML("Suggestions", sugg, { rowOpts: t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }) });
   return h + onboarding();
 };
 BODY.today = () => {

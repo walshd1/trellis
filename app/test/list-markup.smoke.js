@@ -6,7 +6,13 @@
            their place per level, flat lists numbered too; all of it without js/core/a11y.js;
      LM-02 a windowed list (600 tasks): light placeholder rows and full rows carry role listitem and the right
            posinset / setsize, and rows filled in on scroll keep them;
-     LM-03 rows moved after a render (pinned first, js/tasks/row-order.js) are numbered again by js/core/a11y.js's AFTER step.
+     LM-03 rows moved after a render (pinned first, js/tasks/row-order.js) are numbered again by js/core/a11y.js's AFTER step;
+     LM-04 lists named after a translated heading carry the translation in their markup (German: My Day's Suggestions,
+           Focus's Upcoming, a project's untitled section / No section / References, a timeline's Without dates), not the
+           English literal (the literal translator, js/i18n/languages.js, only patches the page afterwards);
+     LM-05 rows moved into the Pinned group (js/tasks/pinned-group.js) and the backlog (js/tasks/cross-tool-extras.js) are
+           numbered again in the lists they left and joined, the outline's level cap (6) is the one relist uses, and a
+           render that changes no place writes no list attribute.
    Run: NODE_PATH=/path/to/node_modules node app/test/list-markup.smoke.js   (ONLY=LM-02 runs one) */
 "use strict";
 const { chromium } = require("playwright");
@@ -95,6 +101,69 @@ const misnumbered = () => [...document.querySelectorAll("#viewBody .list[role=li
     ok(r.first, "the pinned row moved to the top of its list (js/tasks/row-order.js)");
     ok(r.pos === "1" && r.set === "3", "and it is numbered again as item 1 of 3: " + J(r));
     ok((await ev(misnumbered)).length === 0, "every row of the list has its new place");
+  });
+
+  await T("LM-04", async ({ ok, ev }) => {
+    const r = await ev(async () => {
+      S.settings.language = "de"; saveSettings(); if (I18nX.preload) await I18nX.preload(); render();
+      const names = h => (h.match(/<div class="list[^"]*"[^>]*>/g) || []).map(x => (/aria-label="([^"]*)"/.exec(x) || [])[1]);
+      const pr = createProject({ name: "P" }); pr.sections = [{ id: "s1", title: "" }]; saveProject(pr);
+      createTask({ title: "A", status: "next", projectId: pr.id }); const b = createTask({ title: "B", status: "next", projectId: pr.id }); b.sectionId = "s1"; saveTask(b);
+      createTask({ title: "R", status: "reference", projectId: pr.id }); createTask({ title: "U", status: "next", start: addDays(today(), 3) }); createTask({ title: "S", status: "next", starred: true });
+      const ts = all().filter(t => t.projectId === pr.id);
+      return { lang: I18n.lang, myday: names(BODY.myday()), focus: names(BODY.focus()), list: names(projectViewHTML({ kind: "project", id: pr.id }, { id: "v1", kind: "list" }, ts)),
+        gantt: names(projectViewHTML({ kind: "project", id: pr.id }, { id: "v2", kind: "gantt", showUndated: true }, ts)),
+        want: { sugg: I18n.t("spv.acLabel"), up: I18n.t("nav.upcoming"), untitled: I18n.t("plan.untitledSection"), none: I18n.t("projects.noSection"), refs: I18n.t("w11s.refs"), undated: I18n.t("ix.withoutDates") } };
+    });
+    const w = r.want;
+    ok(r.lang === "de" && w.sugg !== "Suggestions" && w.up !== "Upcoming", "the German catalogue is loaded: " + J(w));
+    ok(r.myday.includes(w.sugg) && !r.myday.includes("Suggestions"), "My Day's Suggestions list is named in German: " + J(r.myday));
+    ok(r.focus.includes(w.up) && !r.focus.includes("Upcoming"), "Focus's Upcoming list is named in German: " + J(r.focus));
+    ok(r.list.includes(w.untitled) && r.list.includes(w.none) && r.list.includes(w.refs), "a project's section and References lists are named in German: " + J(r.list));
+    ok(r.gantt.includes(w.undated), "the timeline's Without dates list is named in German: " + J(r.gantt));
+  });
+
+  await T("LM-05", async ({ ok, ev, wait }) => {
+    await ev(() => Lazy.load("a11y"));
+    const ids = await ev(() => {
+      const mk = (title, o) => createTask(Object.assign({ title, status: "next" }, o)).id;
+      const T = today(), r = { due: [mk("Due 1", { due: T }), mk("Due 2", { due: T }), mk("Due 3", { due: T })], next: [mk("Next 1"), mk("Next 2")] };
+      updateTask(r.due[1], { pinned: true }); updateTask(r.next[1], { pinned: true }); go("focus"); return r;
+    });
+    await wait(400);
+    const pg = await ev(ids => {
+      const g = document.querySelector("#viewBody .w5u-pinned"); const list = g && g.querySelector(".list");
+      const rows = list ? [...list.querySelectorAll(".row[data-id]")] : [];
+      const today = document.querySelector(`#viewBody .row[data-id="${ids.due[2]}"]`);
+      return { pinned: rows.map(x => [x.getAttribute("aria-posinset"), x.getAttribute("aria-setsize")].join("/")), left: today && [today.getAttribute("aria-posinset"), today.getAttribute("aria-setsize")].join("/") };
+    }, ids);
+    ok(pg.pinned.join() === "1/2,2/2", "the Pinned group's rows are items 1 and 2 of 2: " + J(pg.pinned));
+    ok(pg.left === "2/2", "the last row left behind in Today is item 2 of 2 (was 3 of 3): " + J(pg.left));
+    ok((await ev(misnumbered)).length === 0, "every list on the page has its rows' new places");
+    const quiet = await ev(async () => {
+      const recs = []; const mo = new MutationObserver(m => recs.push(...m)); mo.observe(document.getElementById("viewBody"), { attributes: true, subtree: true, attributeFilter: ["aria-posinset", "aria-setsize"] });
+      A11y.relist(); await new Promise(r => setTimeout(r, 0)); mo.disconnect(); return recs.length;
+    });
+    ok(quiet === 0, "relist again with nothing moved writes no aria-posinset / aria-setsize: " + quiet);
+    const bl = await ev(async () => {
+      const pr = createProject({ name: "BL" }); const mk = (title, o) => createTask(Object.assign({ title, status: "next", projectId: pr.id }, o)).id;
+      const a = mk("Keep 1"), b = mk("Shelve"), c = mk("Keep 2"); updateTask(b, { backlog: true });
+      S.ui.blOpen = { [pr.id]: true }; go("project-" + pr.id); await new Promise(r => setTimeout(r, 400));
+      const at = id => { const x = document.querySelector(`#viewBody .row[data-id="${id}"]`); return x && [x.getAttribute("aria-posinset"), x.getAttribute("aria-setsize"), !!x.closest(".bl-list")].join("/"); };
+      return [at(a), at(b), at(c)];
+    });
+    ok(bl[1] === "1/1/true" && bl[2] === "2/2/false", "the backlog row is item 1 of 1 in the backlog, the list it left counts 2: " + J(bl));
+    ok((await ev(misnumbered)).length === 0, "and every list has the right places");
+    const deep = await ev(() => {
+      let up = createTask({ title: "L0", status: "next" }).id; const ids = [up];
+      for (let i = 1; i <= 8; i++) { const k = createTask({ title: "L" + i, status: "next" }).id; makeSubtask(k, up); ids.push(up = k); }
+      const div = document.createElement("div"); div.innerHTML = listHTML(ids.map(id => S.tasks[id]), 0, "Deep");
+      const before = [...div.querySelectorAll(".row")].map(x => x.getAttribute("aria-level") + ":" + x.getAttribute("aria-posinset") + "/" + x.getAttribute("aria-setsize"));
+      document.getElementById("viewBody").appendChild(div); A11y.relist();
+      const after = [...div.querySelectorAll(".row")].map(x => x.getAttribute("aria-level") + ":" + x.getAttribute("aria-posinset") + "/" + x.getAttribute("aria-setsize")); div.remove();
+      return { before, after };
+    });
+    ok(deep.before.join() === deep.after.join() && deep.before.slice(6).every(x => x.startsWith("7:")), "rows nested past level 7 share level 7 in the markup, and relist numbers them the same way: " + J(deep.before));
   });
 
   await browser.close();

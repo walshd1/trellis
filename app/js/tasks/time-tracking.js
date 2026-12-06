@@ -706,7 +706,7 @@ BODY.myday = () => {
   if (sec.tomorrow.length) h += `<button class="more-toggle" data-act="sp-md-tomorrow">${ic("plus")}${esc(I7("addTomorrow", "{count, plural, one {Add # task planned for tomorrow} other {Add # tasks planned for tomorrow}}", { count: sec.tomorrow.length }))}</button>`;
   if (sec.done.length) h += groupHTML("Completed", sec.done.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)), { key: "md-done", collapsed: true });
   const sugg = areaFiltered(all()).filter(t => isOpen(t) && VS(t, "myDay") !== T && (t.status === "next" || t.status === "inbox") && !sec.fromPrev.includes(t) && !sec.tomorrow.includes(t) && !planned(t) && base.some(x => x.id === t.id) && (t.starred || t.priority >= 4 || (t.due && dateOf(t.due) === T))).sort(byDefault).slice(0, 6);
-  if (sugg.length) h += `<div class="group"><div class="group-h">Suggestions<span class="n">${sugg.length}</span></div>${listHTML(sugg, t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }), "Suggestions")}</div>`;
+  h += groupHTML("Suggestions", sugg, { rowOpts: t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }) });
   return h + onboarding();
 };
 const spAddToDay = list => list.forEach(t => updateTask(t.id, Object.assign({ myDay: today() }, t.status === "inbox" ? { status: "next" } : {})));

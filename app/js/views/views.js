@@ -205,7 +205,8 @@ const focusBody = () => {
     else { h += `<div class="group"><div class="group-h">Next Actions<span class="n">${nx.length}</span></div></div>`; groupBy(nx, how).forEach(x => { h += groupHTML(esc(x.label), x.items, { key: `f-next-${how}-${x.key}` }); }); }
     h += groupHTML("Review due", sec.reviewDue, { key: "f-review", rowOpts: t => ({ showStatus: true, actions: `<button class="btn sm" data-act="mark-reviewed" data-id="${t.id}">${esc(I7s("Reviewed"))}</button><button class="btn sm" data-act="review-week" data-id="${t.id}">${esc(I7s("+1 week"))}</button>` }) });
     const up = sec.upcoming.filter(x => rng === "any" || inFocusRange(x.task));
-    if (up.length) h += `<div class="group"><div class="group-h">Upcoming<span class="n">${up.length}</span></div>${rowsList("Upcoming", up.map(x => x.task), (t, i) => ({ extra: `Appears ${fmtDate(up[i].day)}` }))}</div>`;
+    const un = esc(L("nav.upcoming"));
+    if (up.length) h += `<div class="group"><div class="group-h">${un}<span class="n">${up.length}</span></div>${rowsList(un, up.map(x => x.task), (t, i) => ({ extra: `Appears ${fmtDate(up[i].day)}` }))}</div>`;
   }
   if (!sec.focus.length && !sec.today.length && !sec.next.length && !only) h += emptyHTML("focus", "Nothing available right now", activeFilterCount("focus") ? I7s("Clear a filter to see more.") : I7s("Process your inbox or add next actions to your projects."));
   return h + onboarding();

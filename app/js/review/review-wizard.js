@@ -324,7 +324,7 @@
     const star = t => `<div class="fl-acts">${b("dv-focus", VS(t, "focused") ? I7s("Remove from focus") : "Focus", { id: t.id, cls: VS(t, "focused") ? "primary" : "", icon: "focus" })}</div>`;
     let h = `<p class="muted">${esc(I7("pickUpTo", "Pick up to {n} tasks for Today's Focus.", { n: lim }))} <b>${esc(I7("nOfM", "{n} of {total}", { n: f.focus.length, total: lim }))}</b> ${esc(I7("chosen", "chosen."))}</p>`;
     if (f.focus.length) h += groupHTML("Today's Focus", f.focus, { rowOpts: t => ({ actions: star(t) }) });
-    h += f.cand.length ? `<div class="group"><div class="group-h">${esc(I7s("Candidates"))}<span class="n">${f.cand.length}</span></div>${listHTML(f.cand, t => ({ actions: star(t) }), esc(I7s("Candidates")))}</div>` : `<p class="muted">${esc(I7s("No available next actions right now."))}</p>`;
+    h += f.cand.length ? groupHTML("Candidates", f.cand, { rowOpts: t => ({ actions: star(t) }) }) : `<p class="muted">${esc(I7s("No available next actions right now."))}</p>`;
     return h;
   }
   /** Add a task to Today's Focus from the daily review, or remove it; toasts when Focus is full. */

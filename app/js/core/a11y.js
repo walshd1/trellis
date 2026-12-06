@@ -129,14 +129,17 @@ const A11y = (function () {
   addStyle(".a11y-sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}");
   /* ---------- 6. task lists: list semantics are in the markup; scripts that move rows between lists renumber them ---------- */
   /** After each body render, once the start-up AFTER entries that move task rows between lists have run
-   * (js/tasks/pinned-group.js, the backlog in js/tasks/cross-tool-extras.js, pinned-first in js/tasks/row-order.js): each task list in #viewBody numbers its rows (.row[data-id]) again (aria-posinset /
-   * aria-setsize per level, from data-depth), and one left without rows stops being a list. */
+   * (js/tasks/pinned-group.js, the backlog in js/tasks/cross-tool-extras.js, pinned-first in js/tasks/row-order.js) and
+   * others have taken rows out (limit:N, js/taskwarrior/virtual-tags-and-timers.js): each task list in #viewBody numbers
+   * its rows (.row[data-id]) again (aria-posinset / aria-setsize per level from data-depth, js/core/ui-base.js liLevels;
+   * an attribute is set only when it changes), and one left without rows stops being a list. A pass over every list,
+   * not calls from the movers: those load at start-up, whose code budget is full, and the removers are not all known. */
+  const at = (k, a, v) => k.getAttribute(a) !== (v += "") && k.setAttribute(a, v);
   const relist = () => document.querySelectorAll("#viewBody .list[role=list]").forEach(l => {
-    const p = [], rs = [...l.children].filter(k => k.matches(".row[data-id]"));
-    rs.forEach(k => { const d = +k.dataset.depth || 0; p.length = Math.min(p.length, d + 1); k.setAttribute("aria-posinset", (k._ls = p[d] = p[d] || []).push(k)); });
-    rs.forEach(k => k.setAttribute("aria-setsize", k._ls.length));
+    const rs = [...l.children].filter(k => k.matches(".row[data-id]"));
+    liLevels(rs, k => k.dataset.depth).forEach(([, i, s], j) => { at(rs[j], "aria-posinset", i); at(rs[j], "aria-setsize", s.length); });
     if (!rs.length) l.removeAttribute("role");
   });
   AFTER.push(relist); relist(); // pushed after theirs (this group loads later); relist() for the rows moved before it loaded
-  return { announce, focusables, anchor, restore };
+  return { announce, focusables, anchor, restore, relist };
 })();

@@ -49,12 +49,11 @@ function nestedRowsHTML(ts, o) {
   ts = Pipes.run("rows:nested", ts, o); // reorder before nesting (js/tasks/starred-top.js)
   const rows = Engine.nestTasks(ts, S.tasks, { collapsed: subCollapsed(), hideDone: hideDoneSub() });
   const anyKids = rows.some(r => r.kids);
-  const p = []; // each row's sibling set at its (capped) level; a row ends the deeper levels' sets
-  rows.forEach(r => { const d = r.d = Math.min(r.depth, 6); p.length = d + 1; r.ps = (r.s = p[d] ||= []).push(r); });
-  return rows.map(r => {
+  const lv = liLevels(rows, r => r.depth); // each row's (capped) level and place among its siblings (js/core/ui-base.js)
+  return rows.map((r, j) => {
     const t = r.task; const base = (typeof o === "function" ? o(t) : o) || {};
-    const x = { ps: r.ps, sz: r.s.length };
-    if (r.d) x.depth = r.d;
+    const [d, ps, s] = lv[j], x = { ps, sz: s.length };
+    if (d) x.depth = d;
     if (r.kids) x.twisty = `<button type="button" class="sub-twist ${r.collapsed ? "" : "open"}" data-act="sub-twist" data-id="${t.id}" aria-expanded="${!r.collapsed}" aria-label="${esc(r.collapsed ? OL("sub.expand", "Show subtasks") : OL("sub.collapse", "Hide subtasks"))}" title="${esc(r.collapsed ? OL("sub.expand", "Show subtasks") : OL("sub.collapse", "Hide subtasks"))}">${ic("arrowr")}</button>`;
     else if (anyKids) x.twisty = `<span class="sub-twist-sp" aria-hidden="true"></span>`;
     if (r.crumb && r.crumb.length) x.crumb = `<span class="sub-crumb">${r.crumb.map(c => esc(c || OL("sub.untitled", "Untitled"))).join(" › ")} › </span>`;

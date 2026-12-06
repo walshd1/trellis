@@ -382,6 +382,7 @@
       const key = g.sec ? "sec-" + g.sec.id : "sec-none-" + p.id;
       const collapsed = S.ui.expanded[key] === false;
       const onlyLoose = isP ? !(p.sections || []).length : true;
+      const secLbl = g.sec ? esc(g.sec.title || g.sec.name || PT("plan.untitledSection", "Untitled section")) : esc(PT("projects.noSection", "No section"));
       let head = "";
       if (!onlyLoose) {
         const renaming = g.sec && u.rename === "sec:" + g.sec.id;
@@ -392,18 +393,18 @@
         const flowTag = g.sec && p.flow === "per-section" ? `<button class="chip btnchip pj-secflow" data-act="pj-sec-flow" data-v="${esc(g.sec.id)}" ${R.ro ? "disabled" : ""} title="${esc(I7("secFlowMode", "Section flow mode"))}">${g.sec.flow === "sequential" ? I7("sequential", "Sequential") : "Parallel"}</button>` : "";
         const addBtn = !R.ro ? `<button class="icon-btn sm pj-secadd" data-act="pj-sec-add" data-v="${esc(g.id)}" aria-label="${esc(PT("projects.addToSection", "Add a task to {section}", { section: g.sec ? (g.sec.title || g.sec.name || "") : PT("projects.noSection", "No section") }))}" title="${esc(PT("projects.addTask", "Add task"))}">${ic("plus")}</button>` : "";
         const tools = g.sec && !R.ro ? `<span class="pj-sectools">${addBtn}${moves}${u.confirm === "secdel:" + g.sec.id ? `<button class="btn danger sm" data-act="pj-sec-del" data-v="${esc(g.sec.id)}">${esc(I7("delSecBtn", "Delete section"))}</button><button class="btn sm" data-act="pj-back">${esc(I7("keep", "Keep"))}</button>` : `${typeof secNoteBtnHTML === "function" ? secNoteBtnHTML(p, g.sec) : ""}<button class="icon-btn sm" data-act="pj-sec-rename" data-v="${esc(g.sec.id)}" aria-label="${esc(I7("renameSec", "Rename section"))}" title="Rename">${ic("edit")}</button><button class="icon-btn sm" data-act="pj-sec-del-ask" data-v="${esc(g.sec.id)}" aria-label="${esc(I7("delSecA", "Delete section"))}" title="${esc(I7("delSecT", "Delete section (tasks move to No section)"))}">${ic("trash")}</button>`}</span>` : "";
-        head = `<div class="group-h pj-sec-h" ${g.sec ? `data-sec-head="${esc(g.sec.id)}"` : ""}>${order}<button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse section">${ic("arrowr")}</button>${renaming ? `<form data-form="pj-sec-name" data-v="${esc(g.sec.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(g.sec.title || g.sec.name || "")}" aria-label="Section name"></form>` : `<span>${g.sec ? esc(g.sec.title || g.sec.name || "Untitled section") : "No section"}</span>`}<span class="n">${g.items.length}</span>${flowTag}${tools || (addBtn ? `<span class="pj-sectools">${addBtn}</span>` : "")}</div>`;
+        head = `<div class="group-h pj-sec-h" ${g.sec ? `data-sec-head="${esc(g.sec.id)}"` : ""}>${order}<button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse section">${ic("arrowr")}</button>${renaming ? `<form data-form="pj-sec-name" data-v="${esc(g.sec.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(g.sec.title || g.sec.name || "")}" aria-label="Section name"></form>` : `<span>${secLbl}</span>`}<span class="n">${g.items.length}</span>${flowTag}${tools || (addBtn ? `<span class="pj-sectools">${addBtn}</span>` : "")}</div>`;
       }
       const adding = !R.ro && isP && u.secAdd === (g.id || "__none") ? `<form class="pj-secaddform" data-form="pj-sec-add" data-v="${esc(g.id)}"><input class="ctl sm" name="t" placeholder="${esc(PT("projects.secAddPh", "Add a task to this section, then press Enter"))}" aria-label="${esc(PT("projects.addTask", "Add task"))}" autocomplete="off"></form>` : "";
-      h += `<div class="group pj-sec">${head}${g.sec && g.sec.notes && typeof secNotesHTML === "function" ? secNotesHTML(g.sec) : ""}${adding}${collapsed ? "" : `${listOpen(g.items.length > 0 && head && (g.sec ? esc(g.sec.title || g.sec.name || "Untitled section") : "No section"), "pj-sec-list", ` data-sec="${esc(g.id)}"`)}${nestedRowsHTML(g.items, rowOpts)}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? I7("dropHere", "Drop tasks here") : I7("noTasks", "No tasks")}</p>` : ""}</div>`}</div>`;
+      h += `<div class="group pj-sec">${head}${g.sec && g.sec.notes && typeof secNotesHTML === "function" ? secNotesHTML(g.sec) : ""}${adding}${collapsed ? "" : `${listOpen(g.items.length > 0 && head && secLbl, "pj-sec-list", ` data-sec="${esc(g.id)}"`)}${nestedRowsHTML(g.items, rowOpts)}${!g.items.length && !onlyLoose ? `<p class="muted pj-drop-empty">${canDrag ? I7("dropHere", "Drop tasks here") : I7("noTasks", "No tasks")}</p>` : ""}</div>`}</div>`;
     });
     h += `</div>`; }
     const totalShown = groups.reduce((n, g) => n + g.items.length, 0);
     if (!totalShown && !refs.length && !cols) h += isP ? emptyHTML("list", R.ro ? "Nothing here" : "No tasks yet", R.ro ? "This project has no open tasks." : "Add the first next action above.") : emptyHTML("filter", "No matching tasks", "Nothing matches this filter right now.");
     if (isP && !R.ro) h += `<form class="inline-add" data-form="pj-add-sec"><input class="ctl" name="name" placeholder="${esc(I7("addSecPh", "+ Add section"))}" aria-label="${esc(I7("addSec", "Add section"))}"></form>`;
     if (refs.length) {
-      const key = "refs-" + view.id, collapsed = S.ui.expanded[key] === false;
-      h += `<div class="group pj-refs"><div class="group-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse references">${ic("arrowr")}</button>${ic("ref")} References<span class="n">${refs.length}</span></div>${collapsed ? "" : listHTML(refs, { noProject: isP }, "References")}</div>`;
+      const key = "refs-" + view.id, collapsed = S.ui.expanded[key] === false, rn = esc(PT("w11s.refs", "References"));
+      h += `<div class="group pj-refs"><div class="group-h"><button class="twisty ${collapsed ? "" : "open"}" data-act="pj-twist" data-v="${esc(key)}" aria-label="Collapse references">${ic("arrowr")}</button>${ic("ref")} ${rn}<span class="n">${refs.length}</span></div>${collapsed ? "" : listHTML(refs, { noProject: isP }, rn)}</div>`;
     }
     h += doneToggle("pv-" + view.id, hiddenDone, { noProject: isP });
     return h;
@@ -679,7 +680,8 @@
       <div class="g-body" style="--dw:${DW}px">${body || `<div class="g-row"><div class="g-name muted">No dated tasks</div><div class="g-track" style="width:${W}px"></div></div>`}
         <svg class="g-arrows" width="${W}" height="${Math.max(1, rows.length) * RH}" aria-hidden="true"><defs><marker id="gah-${esc(v.id)}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" class="g-ah"/></marker></defs>${paths}</svg>
         ${todayI >= 0 && todayI < n ? `<div class="g-today" style="left:calc(var(--gn) + ${todayI * DW + DW / 2}px)" title="Today"></div>` : ""}</div></div></div>`;
-    if (v.showUndated) h += `<div class="group"><div class="group-h">Without dates<span class="n">${undated.length}</span></div>${undated.length ? listHTML(undated.sort(byDefault), { noProject: R.kind === "project" }, "Without dates") : `<p class="muted">Every task here has a date.</p>`}</div>`;
+    const wd = esc(PT("ix.withoutDates", "Without dates"));
+    if (v.showUndated) h += `<div class="group"><div class="group-h">${wd}<span class="n">${undated.length}</span></div>${undated.length ? listHTML(undated.sort(byDefault), { noProject: R.kind === "project" }, wd) : `<p class="muted">Every task here has a date.</p>`}</div>`;
     if (R.kind === "project" && !R.ro) h += `<form class="inline-add" data-form="pj-add-gantt"><input class="ctl" name="t" placeholder="+ Add a task starting today" aria-label="Add a task to the timeline"></form>`;
     return h;
   }
