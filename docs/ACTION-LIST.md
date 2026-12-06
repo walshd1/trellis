@@ -47,9 +47,11 @@ items block a trustworthy beta; the rest can run alongside it.
   billing, abuse and the status page; abuse controls (limits, bans, e-mail domain lists, proof of work instead of a
   CAPTCHA, abuse reports on published pages) and a public status page. All off by default.
 - **Live co-editing under load:** the live editing of shared pages was stress-tested with three devices at four to six
-  times CPU slowdown. Four ways it could lose or double text are fixed: typing held behind a slow message, letters typed
-  while the live connection reconnects, typing while the connection is down, and a late joiner's saved copy. Each has a
-  regression test (`live-edit`, LE-03 to LE-05).
+  times CPU slowdown. Six ways it could lose or double text are fixed: typing held behind a slow message, letters typed
+  while the live connection reconnects, typing while the connection is down, a late joiner's saved copy, words carried
+  over when one device gives way to another, and an editor the page redraws mid-session. Each has a regression test
+  (`live-edit`, LE-03 to LE-06). The same runs found a sync loop: a page edited on several devices could keep the
+  device and the server pushing it to each other for ever. That is fixed too (`sync-merge`, SM-11).
 - **Availability:** an optional warm standby with replication, promotion, fencing and automatic device failover
   (step 9 below), and a `/ready` check for load balancers and monitoring.
 - **Operations:** [OPERATIONS.md](OPERATIONS.md) covers hosting, proxies, backups, updates, monitoring and hardening.
@@ -63,8 +65,9 @@ items block a trustworthy beta; the rest can run alongside it.
 The repository is public, so GitHub Actions now run (CI, container image, desktop and mobile releases).
 - **Protect `main`:** Settings → Branches → add a rule for `main` requiring the `CI` checks and a pull request.
 - **Watch the timing-sensitive tests:** every browser and server check that failed now and then on GitHub's slower
-  machines has been fixed: each now waits for its real condition, and four of them led to app fixes (live co-editing, the
-  sync client's time limit, the service-worker update and Settings' app-lock section). If a job still fails once,
+  machines has been fixed: each now waits for its real condition, and five of them led to app fixes (live co-editing, the
+  page sync loop in shared spaces, the sync client's time limit, the service-worker update and Settings' app-lock
+  section). If a job still fails once,
   re-run it before treating it as a regression; a test that fails twice is a real failure.
 - **Dependabot:** DOMPurify, hash-wasm, marked and SortableJS are pinned by version and SHA-384 in the app, and
   TypeScript 7 has no API the web build can use yet, so Dependabot ignores their major (or all) updates
