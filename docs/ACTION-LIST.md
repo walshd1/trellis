@@ -99,7 +99,9 @@ None of it has had an outside review.
     "Forget old keys".
   - the passkey verification (a small CBOR decoder and the WebAuthn checks, written without a library) and the
     break-glass rule that lets a recovery code replace an administrator's passkeys;
-  - split brain: with no arbiter, a network partition can let both servers of a standby pair take writes for a while;
+  - split brain: the optional witness (`trellis-sync-server witness`, `TRELLIS_SYNC_WITNESS_URL`) gives only the lease
+    holder writes; without a witness, a network partition can still let both servers of a standby pair take writes for a
+    while. Ask them to check the lease rules (80 % of the lease on the holder's monotonic clock, epochs only rise);
   - these are described in SECURITY-MODEL.md sections 4, 5 and 7.
 - **Before the Argon2id release reaches testers:** update every device. Earlier versions can't open the migrated library.
   They say so and don't overwrite it.
@@ -163,6 +165,10 @@ set it up. The full runbook is in [OPERATIONS.md](OPERATIONS.md#high-availabilit
 - Practise the promote runbook once: stop the primary, run `trellis-sync-server promote --data <dir>` on the standby, sync a
   device, then rebuild the old primary with `trellis-sync-server standby --from https://<new-primary>`.
 - Monitor `/ready` on both servers (exactly one answers 200) and the standby's lag.
+- Recommended: run a witness on a third small host (`trellis-sync-server witness`, its own token) and set
+  `TRELLIS_SYNC_WITNESS_URL` and the witness token on both servers. Then only the server holding the write lease takes
+  writes, so a network split can't give you two primaries. While the witness is down, writes pause and reads go on
+  ([OPERATIONS.md](OPERATIONS.md#witness-write-lease)).
 
 ### 10. Containers, Kubernetes and monitoring (when you deploy that way)
 The image, Compose files, Helm chart, metrics, alerts and runbooks are built and were tested here (Docker and a real k3s).
@@ -296,7 +302,6 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
     the account, so a space admin removes them by hand;
   - in end-to-end encrypted spaces the admins' devices finish the re-key after a member is removed;
   - account e-mail links open the server's public address, not the app's origin;
-  - shared limits live in the control leader's memory, so a control fail-over starts them afresh (bans persist);
   - native shells sign in to hosted accounts with the passphrase, because a passkey can't be bound to a native scheme.
 - **Microsoft Planner notes** are not read or written; only titles sync.
 
