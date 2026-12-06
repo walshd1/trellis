@@ -25,7 +25,7 @@
  * - control(path, body) → {status, json}: one call to the control node (the abuse controls use POST /cluster/abuse).
  *
  * API: createPeer({config, store, mapc, logger}) → {me, on(name, fn), handle(name, body), call(node, name, body, opts),
- * locate(secret), nodeOf(ns), control(path, body, opts), limiter(name, local), stats()}. Tests: test/p-accounts-cluster.test.js,
+ * locate(secret), nodeOf(ns), control(path, body, opts), limiter(name, local), warnControl(what, err)}. Tests: test/p-accounts-cluster.test.js,
  * test/o-cluster-unit.test.js.
  */
 const crypto = require("node:crypto");
@@ -43,12 +43,21 @@ function createPeer({ config, store, mapc, logger = null }) {
   const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* never */ } };
   const handlers = new Map();
   const where = new Map(); // sha256(secret) → {node, until}
-  const st = { calls: 0, callFailures: 0, controlFailures: 0, fallbacks: 0 };
   let warned = 0;
-  /** Log a control-node failure at most once a minute (the fallback is per node, which operators should know). */
-  function warnControl(what, e) { st.controlFailures++; const t = Date.now(); if (t - warned > 60000) { warned = t; log("warn", "control node not reachable for " + what + "; counting on this node only", { err: String(e && e.message).slice(0, 200) }); } }
+  /** Log a control-node failure at most once a minute (the fallback is per node, which operators should know); the abuse
+   * controls use it too (src/edge-abuse.js). */
+  function warnControl(what, e) { const t = Date.now(); if (t - warned > 60000) { warned = t; log("warn", "control node not reachable for " + what + "; counting on this node only", { err: String(e && e.message).slice(0, 200) }); } }
 
   const nodes = () => (mapc && mapc.ready() ? mapc.map.nodes() : []);
+  /** net.request(base + p, opts) on node n's address, then its standby when the first is unreachable → the answer; throws
+   * the last error when neither answers. */
+  async function requestNode(n, p, opts) {
+    let last = null;
+    for (const base of [n.url, n.standby].filter(Boolean)) {
+      try { return await net.request(base + p, opts); } catch (e) { last = e; }
+    }
+    throw last || new Error("node " + n.id + " has no address");
+  }
   /**
    * Call handler `name` on node `node` (an id of the map): POST /_cluster/peer/<name> with the node token → {status, json}.
    * Tries the node's address, then its standby when the first is unreachable; throws a 503 error (code node_down) when
@@ -57,13 +66,8 @@ function createPeer({ config, store, mapc, logger = null }) {
   async function call(node, name, body, { timeoutMs = 5000 } = {}) {
     const n = mapc && mapc.map.node(node);
     if (!n) throw peerError("node " + String(node).slice(0, 32) + " is not in the node map");
-    let last = null;
-    for (const base of [n.url, n.standby].filter(Boolean)) {
-      try { st.calls++; return await net.request(base + "/_cluster/peer/" + name, { token, body: body || {}, timeoutMs }); }
-      catch (e) { last = e; }
-    }
-    st.callFailures++;
-    throw peerError("node " + node + " did not answer (" + String(last && last.code || "unreachable") + ")");
+    try { return await requestNode(n, "/_cluster/peer/" + name, { token, body: body || {}, timeoutMs }); }
+    catch (e) { throw peerError("node " + node + " did not answer (" + String(e && e.code || "unreachable") + ")"); }
   }
   /**
    * The node whose secret index holds sha256(secret) → node id | null: this node's own index first, then every other node
@@ -77,10 +81,8 @@ function createPeer({ config, store, mapc, logger = null }) {
     if (local) node = me;
     else {
       const answers = await Promise.all(nodes().filter(n => n.id !== me).map(async n => {
-        for (const base of [n.url, n.standby].filter(Boolean)) {
-          try { const r = await net.request(base + "/_cluster/lookup?h=" + h, { token, timeoutMs: 3000 }); return r.status === 200 && r.json && r.json.kind === "secret" && r.json.here ? n.id : null; } catch (e) { /* the standby */ }
-        }
-        return null;
+        const r = await requestNode(n, "/_cluster/lookup?h=" + h, { token, timeoutMs: 3000 }).catch(() => null);
+        return r && r.status === 200 && r.json && r.json.kind === "secret" && r.json.here ? n.id : null;
       }));
       node = answers.find(Boolean) || null;
     }
@@ -94,7 +96,8 @@ function createPeer({ config, store, mapc, logger = null }) {
     const listed = mapc && mapc.ready() ? mapc.map.lookup(ns) : null;
     if (listed) return listed;
     for (const n of nodes()) {
-      try { const r = await net.request(n.url + "/_cluster/lookup?h=" + ns, { token, timeoutMs: 3000 }); if (r.status === 200 && r.json && r.json.kind === "library" && r.json.here) return n.id; } catch (e) { /* next */ }
+      const r = await requestNode(n, "/_cluster/lookup?h=" + ns, { token, timeoutMs: 3000 }).catch(() => null); // its standby when it is down
+      if (r && r.status === 200 && r.json && r.json.kind === "library" && r.json.here) return n.id;
     }
     return null;
   }
@@ -124,7 +127,7 @@ function createPeer({ config, store, mapc, logger = null }) {
         note(k, x.retryAfterMs);
         return x.n;
       } catch (e) {
-        st.fallbacks++; warnControl("the " + name + " limit", e);
+        warnControl("the " + name + " limit", e);
         note(k, local.retryAfterMs(k));
         return local.count(k);
       }
@@ -141,7 +144,7 @@ function createPeer({ config, store, mapc, logger = null }) {
   }
 
   return {
-    me, call, locate, nodeOf, control, limiter,
+    me, call, locate, nodeOf, control, limiter, warnControl,
     /** Register the handler of POST /_cluster/peer/<name>: fn(body) → a JSON-able result (an HttpError answers its status). */
     on(name, fn) { if (!NAME_RE.test(name) || typeof fn !== "function") throw new Error("bad peer handler"); handlers.set(name, fn); },
     /** Answer a peer call (src/cluster/node.js internal API) → the handler's result; a 404 error when nobody registered it. */
@@ -150,9 +153,7 @@ function createPeer({ config, store, mapc, logger = null }) {
       if (!fn) throw Object.assign(new Error("no such peer call"), { status: 404, extra: { code: "no_handler" } });
       return fn(body && typeof body === "object" && !Array.isArray(body) ? body : {});
     },
-    /** Counters for tests and the logs: {calls, callFailures, controlFailures, fallbacks}. */
-    stats: () => Object.assign({}, st),
   };
 }
 
-module.exports = { createPeer, peerError };
+module.exports = { createPeer };

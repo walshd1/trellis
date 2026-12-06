@@ -105,7 +105,9 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     const local = createLimiter(ms, max, now, { maxKeys: 20000 });
     if (!name || !config.cluster) return local;
     let shared = null; const use = () => shared || (peer ? (shared = peer.limiter("saas-" + name, local)) : local);
-    return { max, windowMs: ms, maxKeys: local.maxKeys, count: k => use().count(k), hit: k => use().hit(k), over: k => use().over(k), exceeded: k => use().exceeded(k), reset: k => use().reset(k), retryAfterMs: k => use().retryAfterMs(k) };
+    const out = { max, windowMs: ms, maxKeys: local.maxKeys };
+    for (const m of ["count", "hit", "over", "exceeded", "reset", "retryAfterMs"]) out[m] = k => use()[m](k);
+    return out;
   };
   const L = {
     signupIp: lim(HOUR, config.saasSignupMax == null ? 5 : config.saasSignupMax, "signup-ip"),
@@ -229,15 +231,19 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     try { out.add(new URL(publicBase(req)).origin.toLowerCase()); } catch (e) { /* none */ }
     return out;
   }
+  const appOriginOf = new WeakMap(); // req → appOrigin(req): asked several times per request
   /** The request's Origin when it is a listed app origin other than this server's own → it, else null. */
   function appOrigin(req) {
     if (!appOrigins.size) return null;
+    if (appOriginOf.has(req)) return appOriginOf.get(req);
     const o = String(req.headers.origin || "").trim().toLowerCase();
-    return o && appOrigins.has(o) && !ownOrigins(req).has(o) ? o : null;
+    const out = o && appOrigins.has(o) && !ownOrigins(req).has(o) ? o : null;
+    appOriginOf.set(req, out);
+    return out;
   }
   /** The session token a request presents: from a listed app origin only "Authorization: Bearer tas_…", else the cookie. */
   function presented(req) {
-    if (appOrigin(req)) { const m = /^Bearer\s+(tas_[A-Za-z0-9_.-]{40,80})\s*$/.exec(String(req.headers.authorization || "")); return m ? m[1] : null; }
+    if (appOrigin(req)) { const m = U.SESSION_BEARER_RE.exec(String(req.headers.authorization || "")); return m ? m[1] : null; }
     for (const part of String(req.headers.cookie || "").slice(0, 8192).split(";")) { const m = COOKIE_RE.exec(part); if (m) return m[2]; }
     return null;
   }
@@ -301,8 +307,9 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   const needSession = async req => { const s = await current(req); if (!s) throw new HttpError(401, "sign in first", { code: "signed_out" }); return s; };
   /** Answer with a new session: a cookie, or for a listed app origin the token in the body ("session"; no cookie). */
   function sendSession(req, res, send, status, out, s) {
-    if (appOrigin(req)) return send(res, status, Object.assign({ csrf: csrfOf(s.token), expiresAt: iso(s.entry.exp), session: s.token }, out), { "Cache-Control": "no-store" });
-    return send(res, status, Object.assign({ csrf: csrfOf(s.token), expiresAt: iso(s.entry.exp) }, out), { "Cache-Control": "no-store", "Set-Cookie": cookie(req, s.token, (s.entry.exp - now()) / 1000) });
+    const bearer = !!appOrigin(req);
+    return send(res, status, Object.assign({ csrf: csrfOf(s.token), expiresAt: iso(s.entry.exp) }, bearer ? { session: s.token } : {}, out),
+      Object.assign({ "Cache-Control": "no-store" }, bearer ? {} : { "Set-Cookie": cookie(req, s.token, (s.entry.exp - now()) / 1000) }));
   }
   /** Confirm a sensitive change with the passphrase (b.passphrase) → throws 401 / 429. */
   async function stepUp(sess, b) {
@@ -388,8 +395,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   /** The hosted-service abuse controls (src/edge-abuse.js, TRELLIS_SYNC_ABUSE=1): true when they refused and answered. */
   const refused = async (kind, req, res, send, ctx) => {
     if (!abuse) return false;
-    const c = Object.assign({ ip: clientIp(req), pow: String(req.headers["x-trellis-pow"] || "").slice(0, 400) || undefined }, ctx);
-    const v = abuse.decide ? await abuse.decide(kind, c) : abuse.check(kind, c);
+    const v = await abuse.decide(kind, Object.assign({ ip: clientIp(req), pow: String(req.headers["x-trellis-pow"] || "").slice(0, 400) || undefined }, ctx));
     if (v.action === "allow") return false;
     abuse.respond(res, send, v); return true;
   };
@@ -448,13 +454,20 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   }
 
   /* ---------- sign-in ---------- */
+  /** The sign-in throttle of an address: true when it answered 429 (the address's sign-in limit, or its failed auths).
+   * ipOver: L.signinIp.over(ip), when the caller already asked. */
+  async function signinThrottled(res, send, ip, ipOver) {
+    if (ipOver === undefined) ipOver = await L.signinIp.over(ip);
+    if ((authFails && authFails.over(ip)) || ipOver) { tooMany(res, send, ipOver ? L.signinIp : authFails, ip, "throttled"); return true; }
+    return false;
+  }
   async function signin(req, res, b, send) {
     const ip = ipKey(clientIp(req));
-    const ipOver = await L.signinIp.over(ip);
-    if ((authFails && authFails.over(ip)) || ipOver) return tooMany(res, send, ipOver ? L.signinIp : authFails, ip, "throttled");
     const email = U.parseEmail(b.email) || "";
     const ek = "e:" + U.sha256(email || String(b.email || "").slice(0, 300));
-    if (await L.signinEmail.over(ek)) return tooMany(res, send, L.signinEmail, ek, "locked");
+    const [ipOver, emailOver] = await Promise.all([L.signinIp.over(ip), L.signinEmail.over(ek)]); // both read-only counts
+    if (await signinThrottled(res, send, ip, ipOver)) return;
+    if (emailOver) return tooMany(res, send, L.signinEmail, ek, "locked");
     if (await refused("signin", req, res, send, { email })) return;
     const hit = email ? await findByEmail(email) : null;
     const a = hit ? await loadAccount(hit.ns) : null;
@@ -471,8 +484,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   }
   async function passkeySignin(req, res, b, send) {
     const ip = ipKey(clientIp(req));
-    const ipOver = await L.signinIp.over(ip);
-    if ((authFails && authFails.over(ip)) || ipOver) return tooMany(res, send, ipOver ? L.signinIp : authFails, ip, "throttled");
+    if (await signinThrottled(res, send, ip)) return;
     const cred = b.credential && typeof b.credential === "object" ? b.credential : {};
     const fail = reason => { L.signinIp.hit(ip); if (authFails) authFails.hit(ip); audit("account.signin", { result: "fail", how: "passkey", reason }); return new HttpError(401, "that passkey could not sign you in", { code: "bad_passkey" }); };
     const ch = await takeChallenge(cred, "get", "");
@@ -584,7 +596,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   const stop = () => { if (timer) clearInterval(timer); timer = null; };
 
   /* ---------- organisations (src/account-orgs.js) ---------- */
-  const orgs = createOrgs({ store, config, clock, audit, logger, spaces, key, loadAccount: anyLoadAccount, editAccount: anyEditAccount, findByEmail, limitsFor, sendMail, brand, linkBase, emit, lim, refused, beforeDelete: runBeforeDelete, remote: remoteOrg });
+  const orgs = createOrgs({ store, config, clock, audit, logger, spaces, key, editAccount: anyEditAccount, findByEmail, limitsFor, sendMail, brand, linkBase, emit, lim, refused, beforeDelete: runBeforeDelete, remote: remoteOrg });
   orgs.setStepUp(stepUp);
 
   /* ---------- devices of an account (src/devices.js) ---------- */
@@ -647,13 +659,6 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     const node = await peer.nodeOf(ns);
     if (!node || node === nodeId) throw new HttpError(404, "no such account");
     return node;
-  }
-  /** loadAccount for the organisation code: this node's account.json, else (a cluster) the holder's view of it (peerView). */
-  async function anyLoadAccount(ns) {
-    if (!peer || !NS_RE.test(String(ns)) || accountHere(ns)) return loadAccount(ns);
-    const node = await accountNode(ns).catch(() => null); if (!node) return null;
-    const r = await peer.call(node, "saas-account", { op: "get", ns }).catch(() => null);
-    return r && r.status === 200 && r.json && ID_RE.test(String(r.json.id)) ? Object.assign({ v: 1, passkeys: [] }, r.json) : null;
   }
   /**
    * editAccount for the organisation code. On this node: editAccount. Elsewhere (a cluster): fn runs on a copy of the holder's

@@ -66,6 +66,10 @@ const ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const STRIPE_ID = /^[a-z]{2,8}_[A-Za-z0-9]{6,120}$/;
 const ACTIVE = new Set(["active", "trialing"]);
 const GRACE = new Set(["past_due", "unpaid"]);
+/** A subscription status that still bills (active, trialing, or in its grace period). */
+const live = st => ACTIVE.has(st) || GRACE.has(st);
+/** An organisation's subscription quantity: its seats in use, at least 1. */
+const seatQty = s => Math.max(1, s.seats || 1);
 const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 const NO_LIMIT_AT_ZERO = new Set(["maxDataBytes", "maxDevices"]); // 0 means "no limit" for these (store.js, accounts.js)
 /**
@@ -194,7 +198,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
   const view = (b, plan) => ({ plan, status: b ? b.status : null, interval: b ? b.interval : null, currentPeriodEnd: b ? iso(b.currentPeriodEnd) : null, cancelAtPeriodEnd: !!(b && b.cancelAtPeriodEnd), graceUntil: b && b.graceUntil && GRACE.has(b.status) ? iso(b.graceUntil) : null, comp: !!(b && b.comp), portal: !!(b && b.customer) });
   /** Where Checkout and the portal send people back: the app's own https origin when it is a listed app origin
    * (TRELLIS_SYNC_SAAS_APP_ORIGINS), else TRELLIS_SYNC_BILLING_RETURN_URL, else the public URL. */
-  const returnBase = req => { const o = accounts.appOrigin ? accounts.appOrigin(req) : null; return (o && /^https:\/\//.test(o) ? o : String(B.returnUrl || publicBase(req) || "").replace(/\/+$/, "")) + "/"; };
+  const returnBase = req => { const o = accounts.appOrigin(req); return (o && /^https:\/\//.test(o) ? o : String(B.returnUrl || publicBase(req) || "").replace(/\/+$/, "")) + "/"; };
   /** The payer a request names: body.org (an organisation the caller owns) or the caller's account. */
   async function payerOf(sess, orgId) {
     if (orgId === undefined || orgId === null || orgId === "") return subjectOf("account", sess.account.id, sess.ns);
@@ -230,12 +234,12 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
       if (!p || p.id === FREE || !own(p.prices, interval)) throw new HttpError(400, "unknown plan or billing interval", { code: "bad_plan" });
       if (p.for !== subject.kind) throw new HttpError(400, p.for === "org" ? "this plan is for organisations" : "this plan is for personal accounts", { code: "plan_kind" });
       const cur = await read(subject.ns);
-      if (cur && cur.subscription && (ACTIVE.has(cur.status) || GRACE.has(cur.status))) throw new HttpError(409, "there is a subscription already: change it in the billing portal", { code: "subscribed" });
+      if (cur && cur.subscription && live(cur.status)) throw new HttpError(409, "there is a subscription already: change it in the billing portal", { code: "subscribed" });
       const customer = await ensureCustomer(subject);
       const base = returnBase(req);
       const meta = { trellis_kind: subject.kind, trellis_id: subject.id, trellis_plan: p.id };
       const cs = await stripe.post(V1 + "/checkout/sessions", { mode: "subscription", customer, client_reference_id: subject.kind + ":" + subject.id,
-        line_items: [{ price: p.prices[interval], quantity: subject.kind === "org" ? Math.max(1, subject.seats || 1) : 1 }],
+        line_items: [{ price: p.prices[interval], quantity: subject.kind === "org" ? seatQty(subject) : 1 }],
         success_url: base + "#trellis-billing=done", cancel_url: base + "#trellis-billing=cancel", metadata: meta, subscription_data: { metadata: meta },
         ...(B.automaticTax ? { automatic_tax: { enabled: true }, customer_update: { address: "auto", name: "auto" }, billing_address_collection: "required", tax_id_collection: { enabled: true } } : {}) });
       audit("billing.checkout", { target: subject.kind + ":" + subject.id, plan: p.id, interval });
@@ -356,7 +360,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
     const b = await edit(s.ns, s, x => {
       if (x.subscription && x.subscription !== sub) {
         // another subscription of the same customer: adopt a live one; an old one ending changes nothing
-        if (!(ACTIVE.has(status) || GRACE.has(status)) || (ACTIVE.has(x.status) && x.lastSubEventAt > at)) { stale = true; return; }
+        if (!live(status) || (ACTIVE.has(x.status) && x.lastSubEventAt > at)) { stale = true; return; }
         x.lastSubEventAt = 0;
       }
       if (x.subscription === sub && at < (x.lastSubEventAt || 0)) { stale = true; return; }
@@ -366,7 +370,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
       const cpe = Number(o.current_period_end || (item && item.current_period_end)) || 0; x.currentPeriodEnd = cpe ? cpe * 1000 : null;
       x.cancelAtPeriodEnd = o.cancel_at_period_end === true;
       if (!x.cancelAtPeriodEnd) x.cancelReason = null;
-      taxOff = !!(B.automaticTax && (ACTIVE.has(status) || GRACE.has(status)) && o.automatic_tax && o.automatic_tax.enabled === false && !x.taxEnabledAt);
+      taxOff = !!(B.automaticTax && live(status) && o.automatic_tax && o.automatic_tax.enabled === false && !x.taxEnabledAt);
       if (ACTIVE.has(status)) { x.pastDueSince = x.graceUntil = x.downgradedAt = null; }
       else if (GRACE.has(status)) { if (!x.graceUntil) { x.pastDueSince = now(); x.graceUntil = now() + graceMs; startedGrace = true; } }
       else if (status === "canceled" || status === "incomplete_expired") { ended = true; x.pastDueSince = x.graceUntil = null; }
@@ -425,42 +429,36 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
   }
 
   /* ---------- seats: an organisation's subscription quantity follows its seats (members and open invitations) ---------- */
-  const seatRuns = new Map(); // org id → promise (one sync at a time per organisation)
   /** Make org id's subscription item quantity equal its seats in use: members plus open invitations (at least 1) → the
    * quantity, or null when nothing to do. An invitation that expires unanswered drops out at the next hourly sweep. */
   function syncSeats(id) {
-    const prev = seatRuns.get(id) || Promise.resolve();
-    const run = prev.then(async () => {
-      const s = await subjectOf("org", id); if (!s) return null;
-      const b = await read(s.ns);
-      if (!b || !b.subscription || !b.itemId || !(ACTIVE.has(b.status) || GRACE.has(b.status))) return null;
-      const want = Math.max(1, s.seats || 1);
-      if (b.quantity === want) return want;
-      await stripe.post(V1 + "/subscription_items/" + b.itemId, { quantity: want, proration_behavior: "create_prorations" });
-      await edit(s.ns, s, x => { x.quantity = want; x.seatError = null; note(x, "seats", { quantity: want }); });
-      audit("billing.seats", { target: "org:" + id, quantity: want, actor: "server" });
-      return want;
-    }).catch(async e => {
-      log("warn", "billing: seat update failed (retried by the sweep)", { err: String(e && e.message).slice(0, 200) });
-      const s = await subjectOf("org", id).catch(() => null);
-      if (s) await edit(s.ns, s, x => { x.seatError = iso(now()); }).catch(() => {});
-      return null;
+    return store.withLock("billing-seats:" + id, async () => { // one sync at a time per organisation
+      try {
+        const s = await subjectOf("org", id); if (!s) return null;
+        const b = await read(s.ns);
+        if (!b || !b.subscription || !b.itemId || !live(b.status)) return null;
+        const want = seatQty(s);
+        if (b.quantity === want) return want;
+        await stripe.post(V1 + "/subscription_items/" + b.itemId, { quantity: want, proration_behavior: "create_prorations" });
+        await edit(s.ns, s, x => { x.quantity = want; x.seatError = null; note(x, "seats", { quantity: want }); });
+        audit("billing.seats", { target: "org:" + id, quantity: want, actor: "server" });
+        return want;
+      } catch (e) {
+        log("warn", "billing: seat update failed (retried by the sweep)", { err: String(e && e.message).slice(0, 200) });
+        const s = await subjectOf("org", id).catch(() => null);
+        if (s) await edit(s.ns, s, x => { x.seatError = iso(now()); }).catch(() => {});
+        return null;
+      }
     });
-    seatRuns.set(id, run); run.then(() => { if (seatRuns.get(id) === run) seatRuns.delete(id); });
-    return run;
   }
   const offEvents = accounts.onEvent((type, data) => {
     if (type === "org.seats" && data && ID_RE.test(String(data.id))) syncSeats(data.id);
     if (type === "account.delete-requested" && data && ID_RE.test(String(data.id))) inOrder(data.id, () => cancelAtEnd(data.id)).catch(e => log("warn", "billing: cancelling at period end failed", { err: String(e && e.message).slice(0, 200) }));
     if (type === "account.delete-cancelled" && data && ID_RE.test(String(data.id))) inOrder(data.id, () => resumeAfterCancel(data.id)).catch(e => log("warn", "billing: resuming the subscription failed", { err: String(e && e.message).slice(0, 200) }));
   });
-  const delRuns = new Map(); // account id → the last deletion-related Stripe call (a request and its withdrawal stay in order)
-  /** Run fn after the previous deletion-related call of account id (one at a time per account) → fn's promise. */
-  function inOrder(id, fn) {
-    const run = (delRuns.get(id) || Promise.resolve()).then(fn);
-    const tail = run.catch(() => {}); delRuns.set(id, tail); tail.then(() => { if (delRuns.get(id) === tail) delRuns.delete(id); });
-    return run;
-  }
+  /** Run fn after the previous deletion-related call of account id (one at a time per account, so a request and its
+   * withdrawal stay in order) → fn's promise. */
+  const inOrder = (id, fn) => store.withLock("billing-del:" + id, fn);
   /** An account asked to be deleted: its subscription ends with the paid period (no renewal). */
   async function cancelAtEnd(id) {
     const s = await subjectOf("account", id); if (!s) return;
@@ -477,7 +475,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
   async function resumeAfterCancel(id) {
     const s = await subjectOf("account", id); if (!s) return;
     const b = await read(s.ns);
-    if (!b || !b.subscription || !b.cancelAtPeriodEnd || b.cancelReason !== "delete-requested" || !(ACTIVE.has(b.status) || GRACE.has(b.status))) return;
+    if (!b || !b.subscription || !b.cancelAtPeriodEnd || b.cancelReason !== "delete-requested" || !live(b.status)) return;
     await stripe.post(V1 + "/subscriptions/" + b.subscription, { cancel_at_period_end: false });
     await edit(s.ns, s, x => { x.cancelAtPeriodEnd = false; x.cancelReason = null; note(x, "resumed", { reason: "delete-cancelled" }); });
     audit("billing.resume", { target: "account:" + id, reason: "delete-cancelled", actor: "server" });
@@ -500,7 +498,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
         if (b.graceUntil && b.graceUntil <= t && !b.downgradedAt && GRACE.has(b.status)) {
           const nb = await edit(s.ns, s, x => { x.downgradedAt = t; note(x, "grace-ended"); });
           if (await apply(s, nb, "grace-ended")) { downgraded++; mailTo(s, "moved to the free plan", `The payment for ${what(s)} is still missing, so ${s.kind === "org" ? "the organisation is" : "you are"} on the free plan now. Your data stays. Pay the open invoice in the billing portal to get your plan back.`, "downgraded"); audit("billing.downgrade", { target: s.kind + ":" + s.id, reason: "grace-ended", actor: "server" }); }
-        } else if (b.kind === "org" && b.subscription && b.itemId && b.quantity !== Math.max(1, s.seats || 1)) { if (await syncSeats(b.id)) seats++; }
+        } else if (b.kind === "org" && b.subscription && b.itemId && b.quantity !== seatQty(s)) { if (await syncSeats(b.id)) seats++; }
       } catch (err) { log("warn", "billing sweep: one payer failed", { err: String(err && err.message).slice(0, 200) }); }
     }
     return { downgraded, seats };

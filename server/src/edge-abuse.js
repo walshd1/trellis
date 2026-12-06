@@ -55,13 +55,16 @@
  * API: createAbuse({config, dataDir, clock, audit, logger}) → {enabled, check, decide (async), attachPeer(peer), report,
  * respond, challenge(kind, ip),
  * verifyPow(kind, ip, solution), ban(key, minutes, reason, by), unban(key), bans(), banned(key), stats(), emailVerdict(email),
- * subnetKey(ip), KINDS}; plus the pure helpers subnetKey, expandIPv6, createSlidingWindow, solvePow (tests), BUILTIN_DISPOSABLE.
+ * subnetKey(ip), KINDS}; plus refusal(v) / refusalError(v) (the standard 401 / 403 / 429 answer of a verdict), wireCtx(ctx)
+ * (the capped ctx sent to the control node) and the pure helpers subnetKey, expandIPv6, createSlidingWindow, solvePow (tests),
+ * BUILTIN_DISPOSABLE.
  * Tests: server/test/p-abuse.test.js, p-abuse-pow.test.js.
  */
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { ipKey, safeJsonParse } = require("./security");
+const { HttpError } = require("./http-util");
 const HAF = require("./ha-feed");
 
 const KINDS = ["signup", "signin", "reset", "invite", "publish", "webhook", "report"];
@@ -152,6 +155,33 @@ function parseEmail(e) {
   return { address: s, domain };
 }
 /** domain and every parent of it ("a.b.example.com" → that, "b.example.com", "example.com"). */
+const REFUSAL_MSG = { banned: "requests from here are blocked for a while", rate_ip: "too many attempts from this address; try again later", rate_net: "too many attempts from this network; try again later", rate_subject: "too many attempts for this account; try again later", backoff: "wait a moment before trying again", pow_required: "solve the challenge and send it again", pow_invalid: "the challenge answer was not accepted; solve the new one", disposable_email: "use a permanent e-mail address", email_domain_denied: "this e-mail domain is not accepted here", email_domain_not_allowed: "this e-mail domain is not accepted here", email_invalid: "that is not an e-mail address" };
+/**
+ * The standard refusal of a delay / deny verdict → {status, body: {error, code[, challenge]}, headers}: 429 for limits and
+ * pauses, 403 for bans and e-mail rules, 401 with a challenge (pow_required / pow_invalid); Retry-After when it has one.
+ */
+function refusal(v) {
+  const status = v.challenge ? 401 : v.reason === "banned" || v.reason.startsWith("email") || v.reason === "disposable_email" ? 403 : 429;
+  const body = Object.assign({ error: REFUSAL_MSG[v.reason] || "refused", code: v.reason }, v.challenge ? { challenge: v.challenge } : {});
+  const headers = Object.assign({ "Cache-Control": "no-store" }, v.retryAfterMs ? { "Retry-After": String(Math.max(1, Math.ceil(v.retryAfterMs / 1000))) } : {});
+  return { status, body, headers };
+}
+/** refusal(v) as an HttpError to throw (code = the reason, its headers on err.headers). */
+function refusalError(v) {
+  const r = refusal(v);
+  const err = new HttpError(r.status, r.body.error, { code: v.reason });
+  err.headers = r.headers;
+  return err;
+}
+/**
+ * The fields of an abuse-check ctx that cross the wire to the control node, type-checked and capped (ip 64, email 254,
+ * ns 128, pow 400); used by decide / report here and by the control node's /cluster/abuse (src/cluster/control.js).
+ */
+function wireCtx(ctx) {
+  const c = ctx && typeof ctx === "object" ? ctx : {};
+  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : undefined);
+  return { ip: str(c.ip, 64), email: str(c.email, 254), ns: str(c.ns, 128), pow: str(c.pow, 400), noPow: c.noPow === true, outcome: typeof c.outcome === "string" ? c.outcome : undefined };
+}
 const parents = d => { const l = d.split("."); const out = []; for (let i = 0; i < l.length - 1; i++) out.push(l.slice(i).join(".")); return out; };
 /** A disposable-domain file → a Set (one domain per line, # comments, bounded). */
 function readDomainFile(file, logger) {
@@ -356,10 +386,8 @@ function createAbuse({ config, dataDir, clock = () => new Date(), audit = () => 
 
   /* ---- a cluster: the control node decides (see the header) ---- */
   let peer = null;
-  const wire = ctx => ({ ip: typeof ctx.ip === "string" ? ctx.ip.slice(0, 64) : undefined, email: typeof ctx.email === "string" ? ctx.email.slice(0, 254) : undefined, ns: typeof ctx.ns === "string" ? ctx.ns.slice(0, 128) : undefined, pow: typeof ctx.pow === "string" ? ctx.pow.slice(0, 400) : undefined, noPow: ctx.noPow === true, outcome: typeof ctx.outcome === "string" ? ctx.outcome : undefined });
-  let warnedAt = 0;
-  /** Note a fallback to this node's own windows (logged at most once a minute). */
-  function fellBack(e) { const t = now(); counters.fallbacks++; if (t - warnedAt > MIN) { warnedAt = t; if (logger) logger.warn("abuse controls: the control node did not decide; this node counts on its own", { err: String(e && e.message).slice(0, 200) }); } }
+  /** Note a fallback to this node's own windows (logged by the peer at most once a minute). */
+  function fellBack(e) { counters.fallbacks++; if (peer) peer.warnControl("the abuse controls", e); }
   /**
    * The verdict for kind, cluster-wide when a peer is attached (the control node's abuse controls decide; see the header),
    * else, or when the control node can't be asked, this node's check(). Same ctx and answer as check(); never rejects.
@@ -368,7 +396,7 @@ function createAbuse({ config, dataDir, clock = () => new Date(), audit = () => 
     if (!enabled || !peer) return check(kind, ctx);
     if (!KINDS.includes(kind)) throw new Error("abuse.decide: unknown kind " + String(kind).slice(0, 20));
     try {
-      const r = await peer.control("/cluster/abuse", { op: "check", kind, ctx: wire(ctx || {}) });
+      const r = await peer.control("/cluster/abuse", { op: "check", kind, ctx: wireCtx(ctx) });
       const v = r.json;
       if (r.status !== 200 || !v || !["allow", "delay", "deny"].includes(v.action) || typeof v.reason !== "string") throw new Error("the control node answered " + r.status);
       count(counters.checks, kind + "|" + v.action); if (v.action !== "allow") count(counters.denied, v.reason);
@@ -380,7 +408,7 @@ function createAbuse({ config, dataDir, clock = () => new Date(), audit = () => 
    * With a peer attached the control node is told (and this node only when it can't be). */
   function report(kind, ctx = {}) {
     if (!enabled || !KINDS.includes(kind)) return;
-    if (peer) { peer.control("/cluster/abuse", { op: "report", kind, ctx: wire(ctx || {}) }).then(r => { if (r.status !== 200) throw new Error("the control node answered " + r.status); }).catch(e => { fellBack(e); reportLocal(kind, ctx); }); return; }
+    if (peer) { peer.control("/cluster/abuse", { op: "report", kind, ctx: wireCtx(ctx) }).then(r => { if (r.status !== 200) throw new Error("the control node answered " + r.status); }).catch(e => { fellBack(e); reportLocal(kind, ctx); }); return; }
     reportLocal(kind, ctx);
   }
   /** report() on this node's own windows. */
@@ -396,13 +424,8 @@ function createAbuse({ config, dataDir, clock = () => new Date(), audit = () => 
     if (outcome === "abuse" && abuses.hit(ipk) >= ABUSE_STRIKES && !banned("ip:" + ipk)) { ban("ip:" + ipk, banMs / MIN, "abuse reported (" + kind + ")", "auto"); abuses.reset(ipk); }
   }
 
-  /** The standard answer of a refusal: 429 for limits and pauses, 403 for bans and e-mail rules, 401 pow_required. */
-  function respond(res, send, v) {
-    const retry = v.retryAfterMs ? { "Retry-After": String(Math.max(1, Math.ceil(v.retryAfterMs / 1000))) } : {};
-    const status = v.challenge ? 401 : v.reason === "banned" || v.reason.startsWith("email") || v.reason === "disposable_email" ? 403 : 429;
-    const msg = { banned: "requests from here are blocked for a while", rate_ip: "too many attempts from this address; try again later", rate_net: "too many attempts from this network; try again later", rate_subject: "too many attempts for this account; try again later", backoff: "wait a moment before trying again", pow_required: "solve the challenge and send it again", pow_invalid: "the challenge answer was not accepted; solve the new one", disposable_email: "use a permanent e-mail address", email_domain_denied: "this e-mail domain is not accepted here", email_domain_not_allowed: "this e-mail domain is not accepted here", email_invalid: "that is not an e-mail address" }[v.reason] || "refused";
-    return send(res, status, Object.assign({ error: msg, code: v.reason }, v.challenge ? { challenge: v.challenge } : {}), Object.assign({ "Cache-Control": "no-store" }, retry));
-  }
+  /** The standard answer of a refusal (see refusal()). */
+  function respond(res, send, v) { const r = refusal(v); return send(res, r.status, r.body, r.headers); }
 
   /** Numbers for the metrics and the admin page. */
   function stats() {
@@ -415,4 +438,4 @@ function createAbuse({ config, dataDir, clock = () => new Date(), audit = () => 
   return { enabled, check, decide, attachPeer: p => { peer = p || null; }, report, respond, challenge, verifyPow, ban, unban, bans: listBans, banned: k => !!banned(k), stats, emailVerdict, subnetKey, flush: saveNow, KINDS, REASONS };
 }
 
-module.exports = { createAbuse, subnetKey, expandIPv6, createSlidingWindow, parseEmail, solvePow, zeroBits, BUILTIN_DISPOSABLE, KINDS, REASONS, DEFAULT_LIMITS };
+module.exports = { createAbuse, refusal, refusalError, wireCtx, subnetKey, expandIPv6, createSlidingWindow, parseEmail, solvePow, zeroBits, BUILTIN_DISPOSABLE, KINDS, REASONS, DEFAULT_LIMITS };

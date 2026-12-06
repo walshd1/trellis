@@ -50,6 +50,7 @@ const GQ = { ...require("./int-gov-oidc"), ...require("./int-gov-notify"), ...re
 const { createHa } = require("./ha"); // warm standby: roles, readiness, the replica API, promotion, fencing (package n-ha)
 const OBS = require("./obs"); // request ids, request observer (package o-ops; metrics: src/node-metrics.js)
 const { createEdge } = require("./edge"); // package p-edge: public status page, abuse controls, abuse reports (all off by default)
+const { refusalError } = require("./edge-abuse"); // the standard refusal of an abuse verdict
 const { createLive } = require("./live"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
 const VERSION = require("../package.json").version;
@@ -189,15 +190,12 @@ function createApp(config, opts = {}) {
    * The hosted-service abuse check (src/edge-abuse.js; TRELLIS_SYNC_ABUSE=1, else it allows) for publishing an item and
    * creating a webhook: the check sign-ups pass (limits per address, network and library, bans), without a proof of work
    * (API clients and the app's publish dialog can't solve one); in a cluster the control node decides (abuse.decide).
-   * Rejects with the refusal (403 banned, else 429; Retry-After).
+   * Rejects with the standard refusal (src/edge-abuse.js refusalError: 403 banned, else 429; Retry-After).
    */
   async function abuseGate(kind, ns) {
     const c = requestContext.getStore();
     const v = await edge.abuse.decide(kind, { ip: (c && c.ip) || "unknown", ns, noPow: true }); // cluster-wide when a control node decides
-    if (v.action === "allow") return;
-    const err = new HttpError(v.reason === "banned" ? 403 : 429, v.reason === "banned" ? "requests from here are blocked for a while" : "too many attempts; try again later", { code: v.reason });
-    if (v.retryAfterMs) err.headers = { "Retry-After": String(Math.max(1, Math.ceil(v.retryAfterMs / 1000))) };
-    throw err;
+    if (v.action !== "allow") throw refusalError(v);
   }
   w10i.setAbuseGate(ns => abuseGate("webhook", ns)); // new outgoing and incoming webhooks (/v1/hooks, /api/v1/webhooks)
   // hosted accounts (src/accounts.js; TRELLIS_SYNC_SAAS=1): sign-up, sessions, organisations, export and deletion; null when off

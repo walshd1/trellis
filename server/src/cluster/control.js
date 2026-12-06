@@ -63,6 +63,7 @@ const net = require("./net");
 const { createHealth } = require("./health");
 const { createFileLock, createLeaseLock } = require("./lock");
 const { safeJsonParse, createLimiter, ipKey } = require("../security");
+const { wireCtx } = require("../edge-abuse");
 
 const MOVE_KEEP = 200;
 const SNAPSHOT_EVERY = 5000;
@@ -504,10 +505,9 @@ function createControl({ cfg, logger = null, app = null }) {
     if (!ab || !ab.enabled) throw Object.assign(new Error("the abuse controls are off on the control node"), { status: 404, code: "abuse_off" });
     const kind = String(b && b.kind || "");
     if (!ab.KINDS.includes(kind)) throw Object.assign(new Error("unknown kind"), { status: 400 });
-    const c = b && b.ctx && typeof b.ctx === "object" ? b.ctx : {};
-    const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : undefined);
-    const ctx = { ip: str(c.ip, 64) || "unknown", email: str(c.email, 254), ns: str(c.ns, 128), pow: str(c.pow, 400), noPow: c.noPow === true };
-    if (b.op === "report") { ab.report(kind, Object.assign(ctx, { outcome: ["ok", "fail", "abuse"].includes(c.outcome) ? c.outcome : undefined })); return { ok: true }; }
+    const { outcome, ...ctx } = wireCtx(b && b.ctx); // the same caps as the nodes send (src/edge-abuse.js)
+    ctx.ip = ctx.ip || "unknown";
+    if (b.op === "report") { ab.report(kind, Object.assign(ctx, { outcome: ["ok", "fail", "abuse"].includes(outcome) ? outcome : undefined })); return { ok: true }; }
     if (b.op === "check") return ab.check(kind, ctx);
     throw Object.assign(new Error("op must be check or report"), { status: 400 });
   }
@@ -652,6 +652,10 @@ function createControl({ cfg, logger = null, app = null }) {
     const write = M !== "GET" && M !== "HEAD";
     const who = await app.admin.authorize(req, write);
     if (!isMine()) return notLeader(res);
+    /** Forward this request (its raw body on a write) to the first node that holds what it names ("first"), or to node id. */
+    const forward = async (mode, id) => { const raw = write ? await rawBody(req) : null; return mode === "first" ? firstHolder(req, p + url.search, who, raw) : toNode(id, req, p + url.search, who, raw); };
+    /** Answer with a node's answer (its JSON, else `fallback`). */
+    const relay = (r, fallback = { error: "node answered " + r.status }) => send(res, r.status, r.json || fallback);
     if (ADMIN_SAAS.test(p)) { // hosted accounts live on the nodes: billing views and the feature list come from them
       const part = p.split("/").slice(3);
       if (part[0] === "features") {
@@ -663,11 +667,8 @@ function createControl({ cfg, logger = null, app = null }) {
         return send(res, 200, Object.assign(out, { abuse: !!(e.abuse && e.abuse.enabled), reports: !!e.reports, status: !!e.status, cluster: true }));
       }
       if (part.length === 2 && part[1] === "subscriptions" && M === "GET") return send(res, 200, await mergeList(req, p + url.search, who, "subscriptions"));
-      if (part.length === 1 && M === "GET") { const r = await firstHolder(req, p + url.search, who, null); return send(res, r.status, r.json || {}); } // the plans: the same on every node
-      if (part.length === 4 && (part[1] === "accounts" || part[1] === "orgs") && part[3] === "plan" && write) {
-        const r = await firstHolder(req, p + url.search, who, await rawBody(req));
-        return send(res, r.status, r.json || { error: "node answered " + r.status });
-      }
+      if (part.length === 1 && M === "GET") return relay(await forward("first"), {}); // the plans: the same on every node
+      if (part.length === 4 && (part[1] === "accounts" || part[1] === "orgs") && part[3] === "plan" && write) return relay(await forward("first"));
       return send(res, 404, { error: "not found" });
     }
     if (ADMIN_NODE.test(p)) {
@@ -679,16 +680,14 @@ function createControl({ cfg, logger = null, app = null }) {
       }
       if (part[0] === "accounts" && part[1]) { // one account's routes: whichever node holds it
         if (!/^[A-Za-z0-9_-]{22}$/.test(part[1])) return send(res, 404, { error: "no such account" });
-        const r = await firstHolder(req, p + url.search, who, write ? await rawBody(req) : null);
+        const r = await forward("first");
         return send(res, r.status, Object.assign(r.status === 200 && r.json && !Array.isArray(r.json) ? { node: r.node } : {}, r.json || { error: "node answered " + r.status }));
       }
       if (part[0] === "libraries" && part[1]) { // one library's routes: its node
         const key = String(part[1]).toLowerCase();
         const hits = /^[a-f0-9]{12,64}$/.test(key) ? map().entries().filter(([ns]) => ns.startsWith(key)).slice(0, 2) : [];
         if (hits.length !== 1) return send(res, 404, { error: hits.length ? "ambiguous library id" : "no such library" });
-        const raw = write ? await rawBody(req) : null;
-        const r = await toNode(hits[0][1], req, p + url.search, who, raw);
-        return send(res, r.status, r.json || { error: "node answered " + r.status });
+        return relay(await forward("node", hits[0][1]));
       }
       return send(res, 404, { error: "not found" });
     }

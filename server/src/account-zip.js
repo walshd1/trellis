@@ -121,7 +121,7 @@ function zipWriter(out, { zip64 = "auto" } = {}) {
     tail.push(end);
     await write(Buffer.concat(tail));
   }
-  return { add, addFile, addChunks, finish, get count() { return central.length; }, get bytes() { return offset; } };
+  return { add, addFile, addChunks, finish, get count() { return central.length; } };
 }
 
 /**
