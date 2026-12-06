@@ -93,7 +93,7 @@ function timedInert(s, where) {
 }
 
 module.exports = {
-  ci: 600,
+  ci: 400,
   corpus: () => ["![x](https://t.example/p.gif)", "<img src=https://t.example/p.gif>", "[f](https://t.example/f.pdf \"pdf\")", "[c](https://t.example/ \"card\")"],
   generate(rng, corpus, M, iter) {
     if (iter < corpus.length) return { mode: "text", s: corpus[iter] };

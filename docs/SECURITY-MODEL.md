@@ -896,8 +896,10 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   images as "Image from <host> (not loaded). Load it" buttons and without remote audio / video, the mechanism shared spaces
   use (`app/js/security/client-hardening.js` `RTC.hold`, also in the rich-text editor); nothing is requested before the click.
   Notes the sync server pulls from a one-way task source, and the notes of incoming webhooks, capture and form answers, pass
-  email-in's `inertImages` (`server/src/integrations.js`, `w10-int.js` `hookIn`, `service.js`). Every later render of the
-  block editor (an edit, a synced change, a re-rendered block) keeps a held image held.
+  email-in's `inertImages` (`server/src/integrations.js`, `w10-int.js` `hookIn`, `service.js`).
+  `inertImages` writes `![` as `\!\[` (both escaped: marked unescapes `\[` inside a link label) and drops the title of
+  every line shaped like a block-editor embed, whatever its address holds; the fuzz target `inert` checks the rendered
+  result (docs/testing-fuzz.md). Every later render of the block editor (an edit, a synced change, a re-rendered block) keeps a held image held.
   Residual: a two-way source's notes are stored as they are (rewriting them would write back to the tracker); the app holds
   their images.
 - **Refresh tokens in the secure store** (owner decision, round 20). Dropbox and Microsoft tokens were already sealed in the

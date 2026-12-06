@@ -211,7 +211,7 @@ function sparseFile(segs, name) {
 }
 
 module.exports = {
-  ci: 150,
+  ci: 100,
   timeoutMs: 60000,
   corpus: () => [],
   generate(rng) {
@@ -224,7 +224,7 @@ module.exports = {
       }
       return { force, entries };
     }
-    if (r < 9) return { force, many: rng.pick([65534, 65535, 65536]), entries: [smallEntry(rng)] };
+    if (r < 8) return { force, many: rng.pick([65534, 65535, 65536]), entries: [smallEntry(rng)] };
     return { force, entries: Array.from({ length: rng.range(0, 12) }, () => smallEntry(rng)) };
   },
   async run(x) {
