@@ -1,5 +1,5 @@
 /* Smoke test for js/calendar/calendar.js — run: node test/ui-calendar.smoke.js [--shots] */
-const { chromium } = require("playwright");
+const { chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert");

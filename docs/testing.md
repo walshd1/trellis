@@ -53,7 +53,8 @@ smoke run).
 | Tier | CI on every push (`.github/workflows/ci.yml`) | Owner, before a release or after deploy changes |
 |---|---|---|
 | unit, typecheck | `app-unit` job | yes (fast) |
-| smoke | `smoke` job, 6 shards | yes, or rely on CI |
+| smoke | `smoke` job, 6 shards (Chromium) | yes, or rely on CI |
+| smoke in Firefox and WebKit | `cross-browser` job: a curated subset, allowed to fail for now (see below) | optional: `TRELLIS_BROWSER=firefox` |
 | server | `server` job (all of `server/test`, `n-ha*` included) | yes (fast) |
 | build | `build` job (plus the PWA build and platform smoke) | yes |
 | fuzz | through `app/test/fuzz.test.js` in the unit run | `node scripts/fuzz/run.js --long` now and then |
@@ -64,6 +65,27 @@ smoke run).
 | terraform | no (needs the providers) | yes, after changes under `deploy/terraform` |
 | loadtest | no | the smoke run here; real numbers with `scripts/loadtest/bench.js` (docs/CAPACITY.md) |
 | chaos-ha | inside the `server` job | yes (also its own tier here) |
+
+### Firefox and WebKit
+
+The smoke suites run in Chromium. `TRELLIS_BROWSER=firefox` or `TRELLIS_BROWSER=webkit` (default `chromium`; anything
+else stops the suite) switches the suites that take their browser from `app/test/browser-lib.js`: the cross-browser
+subset listed there as `CROSS_BROWSER` (shell, ui-layout, calendar-reload, ui-calendar, docs-editor, delta-sync,
+crdt-sync, edgeless-sync, k-a11y, a11y-gaps: core render, the editor, sync, accessibility, the calendar and the
+whiteboard) and every suite built on `app/test/docs-lib.js`. Suites that need Chromium-only features (CDP sessions such
+as touch input or CPU throttling, clipboard permissions, Chromium launch flags) stay Chromium-only; `onlyChromium()` in
+browser-lib.js guards such a step when a cross-browser suite needs one. `app/test/browser-lib.test.js` checks that the
+subset avoids those APIs and matches the CI job.
+
+```sh
+npx playwright install firefox webkit     # once
+TRELLIS_BROWSER=firefox node scripts/run-tests.js --smoke --match='^(shell|ui-layout|calendar-reload|ui-calendar|docs-editor|delta-sync|crdt-sync|edgeless-sync|k-a11y|a11y-gaps)\.smoke\.js$'
+```
+
+The `cross-browser` CI job (matrix: firefox, webkit) runs that command on a GitHub runner. It is marked
+`continue-on-error: true`: the subset has passed in Chromium but has not yet been seen running in Firefox and WebKit, so
+its first results may show engine differences (or test assumptions) to fix. Once it is green, drop `continue-on-error`
+so it gates merges like the Chromium shards.
 
 A manual workflow, **CI → Run workflow** (`workflow_dispatch`), runs `node scripts/test-all.js --fast` on a GitHub
 runner and uploads the JSON report: a quick check that every tier the runner can do still passes, without waiting for

@@ -83,6 +83,9 @@ cosign verify-attestation --type spdxjson $IMAGE@$DIGEST \
 gh attestation verify oci://$IMAGE@$DIGEST --repo walshd1/trellis
 ```
 
+The same SPDX SBOM is attached to the GitHub Release as `trellis-sync-server-image-<tag>-sbom.spdx.json`, with its own
+provenance attestation (`gh attestation verify <file> --repo walshd1/trellis`; [RELEASING.md](RELEASING.md#verifying-a-download)).
+
 Then set `TRELLIS_IMAGE=$IMAGE@$DIGEST` in `.env` (Compose) or `image.digest` (Helm).
 
 ### Kubernetes (Helm chart)

@@ -2,7 +2,7 @@
    and keyboard, pinned clock, every outside host blocked; optionally the real sync server (node server/src/server.js) that
    also serves the app, and several devices (contexts) on it. Not a test file itself. */
 "use strict";
-const { chromium } = require("playwright");
+const { chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
