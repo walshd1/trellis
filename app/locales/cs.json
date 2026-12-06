@@ -6630,6 +6630,8 @@
   "edg.save": "Uložit",
   "edg.saveTpl": "Uložit jako šablonu",
   "edg.selOne": "Vybráno: {what}",
+  "edg.movedTo": "Přesunuto na {x}, {y}",
+  "edg.sizeTo": "Velikost {w} × {h}",
   "edg.shape.diamond": "Kosočtverec",
   "edg.shape.ellipse": "Elipsa",
   "edg.shape.rect": "Obdélník",

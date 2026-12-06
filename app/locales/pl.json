@@ -6630,6 +6630,8 @@
   "edg.save": "Zapisz",
   "edg.saveTpl": "Zapisz jako szablon",
   "edg.selOne": "Zaznaczono: {what}",
+  "edg.movedTo": "Przeniesiono do {x}, {y}",
+  "edg.sizeTo": "Rozmiar {w} na {h}",
   "edg.shape.diamond": "Romb",
   "edg.shape.ellipse": "Elipsa",
   "edg.shape.rect": "Prostokąt",

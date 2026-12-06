@@ -6630,6 +6630,8 @@
   "edg.save": "حفظ",
   "edg.saveTpl": "حفظ كقالب",
   "edg.selOne": "تم تحديد {what}",
+  "edg.movedTo": "نُقل إلى {x}، {y}",
+  "edg.sizeTo": "الحجم {w} في {h}",
   "edg.shape.diamond": "معيّن",
   "edg.shape.ellipse": "قطع ناقص",
   "edg.shape.rect": "مستطيل",

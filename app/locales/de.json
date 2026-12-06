@@ -6630,6 +6630,8 @@
   "edg.save": "Speichern",
   "edg.saveTpl": "Als Vorlage speichern",
   "edg.selOne": "Ausgewählt: {what}",
+  "edg.movedTo": "Verschoben nach {x}, {y}",
+  "edg.sizeTo": "Größe {w} mal {h}",
   "edg.shape.diamond": "Raute",
   "edg.shape.ellipse": "Ellipse",
   "edg.shape.rect": "Rechteck",

@@ -6630,6 +6630,8 @@
   "edg.save": "Запазване",
   "edg.saveTpl": "Запазване като шаблон",
   "edg.selOne": "Избрано: {what}",
+  "edg.movedTo": "Преместено на {x}, {y}",
+  "edg.sizeTo": "Размер {w} на {h}",
   "edg.shape.diamond": "Ромб",
   "edg.shape.ellipse": "Елипса",
   "edg.shape.rect": "Правоъгълник",

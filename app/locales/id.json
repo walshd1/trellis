@@ -6630,6 +6630,8 @@
   "edg.save": "Simpan",
   "edg.saveTpl": "Simpan sebagai templat",
   "edg.selOne": "Dipilih: {what}",
+  "edg.movedTo": "Dipindahkan ke {x}, {y}",
+  "edg.sizeTo": "Ukuran {w} kali {h}",
   "edg.shape.diamond": "Belah ketupat",
   "edg.shape.ellipse": "Elips",
   "edg.shape.rect": "Persegi panjang",

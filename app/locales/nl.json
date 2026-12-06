@@ -6630,6 +6630,8 @@
   "edg.save": "Opslaan",
   "edg.saveTpl": "Opslaan als sjabloon",
   "edg.selOne": "Geselecteerd: {what}",
+  "edg.movedTo": "Verplaatst naar {x}, {y}",
+  "edg.sizeTo": "Grootte {w} bij {h}",
   "edg.shape.diamond": "Ruit",
   "edg.shape.ellipse": "Ellips",
   "edg.shape.rect": "Rechthoek",

@@ -6630,6 +6630,8 @@
   "edg.save": "儲存",
   "edg.saveTpl": "另存為範本",
   "edg.selOne": "已選取 {what}",
+  "edg.movedTo": "已移動到 {x}, {y}",
+  "edg.sizeTo": "尺寸 {w} × {h}",
   "edg.shape.diamond": "菱形",
   "edg.shape.ellipse": "橢圓",
   "edg.shape.rect": "矩形",

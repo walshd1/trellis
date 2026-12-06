@@ -6630,6 +6630,8 @@
   "edg.save": "Spara",
   "edg.saveTpl": "Spara som mall",
   "edg.selOne": "Markerat: {what}",
+  "edg.movedTo": "Flyttad till {x}, {y}",
+  "edg.sizeTo": "Storlek {w} gånger {h}",
   "edg.shape.diamond": "Romb",
   "edg.shape.ellipse": "Ellips",
   "edg.shape.rect": "Rektangel",

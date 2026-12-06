@@ -6,6 +6,8 @@
     "qnc.*",
     "w10i.omniTitle",
     "acct.*",
-    "pow.*"
+    "pow.*",
+    "edg.movedTo",
+    "edg.sizeTo"
   ]
 }

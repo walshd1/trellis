@@ -758,7 +758,33 @@
     endEdit(true); st.tool = name; renderChrome(); hover({ target: st.svg, clientX: -1, clientY: -1 }); announce(R.tools[name].label());
   }
   R.setTool = setTool; entryLayers(R, "edg:")("setTool"); // Layers "edg:setTool"; this file calls the plain function
-  function nudge(dx, dy) { const ids = moveSet(); if (!ids.size) return; ids.forEach(id => moveEl(st.els.get(id), dx, dy)); commit("nudge"); }
+  /** Arrow keys (Shift: 10 units): move the selection and what moves with it, then say its new top-left corner in the live region. */
+  function nudge(dx, dy) { const ids = moveSet(); if (!ids.size) return; ids.forEach(id => moveEl(st.els.get(id), dx, dy)); commit("nudge"); sayBox([...ids], "movedTo"); }
+  /** Say the selection's box after a keyboard move ("movedTo": its top-left corner) or resize ("sizeTo": its width and
+   * height) in the board's polite live region, in whole world units. */
+  function sayBox(ids, what) {
+    st.geo = resolve(); const one = ids.length === 1 && what === "sizeTo" ? geoOf(ids[0]) : null; const b = one || contentBox(ids.filter(id => st.geo.has(id))); if (!b) return;
+    const r = Math.round;
+    announce(what === "movedTo" ? IT("movedTo", "Moved to {x}, {y}", { x: r(b.x), y: r(b.y) }) : IT("sizeTo", "Size {w} by {h}", { w: r(b.w), h: r(b.h) }));
+  }
+  /** Alt + arrow keys (Shift: 10 units): resize the selection from the keyboard. Right / Down widen / heighten it, Left / Up
+   * narrow it, keeping its top-left corner (one element: through its se, e or s handle, rotated with it; a keepRatio type
+   * keeps its proportions; several: their box, scaled together). Elements without resize handles are left as they are. */
+  function resizeBy(dw, dh) {
+    const ids = [...st.sel].filter(id => st.els.has(id) && st.geo.has(id)); const hd = handlesFor(ids); if (!hd) return;
+    if (ids.length === 1) {
+      const e = st.els.get(ids[0]), og = Object.assign({}, geoOf(ids[0])), t = R.types[e.type]; const keys = hd.handles.map(x => x.k);
+      const k = ["se", "e", "s"].find(x => keys.includes(x)); if (!k) return;
+      if (t && t.keepRatio && og.w > 0 && og.h > 0) { if (dw) dh = dw * og.h / og.w; else dw = dh * og.w / og.h; }
+      const h = G.HANDLES[k]; const [px, py] = G.rotate(og.x + og.w * h[0] + (h[0] === 1 ? dw : 0), og.y + og.h * h[1] + (h[1] === 1 ? dh : 0), og.x + og.w / 2, og.y + og.h / 2, og.r || 0);
+      scaleEl(e, G.resize(og, k, px, py, false, 4), og);
+    } else {
+      const box = contentBox(ids); if (!box) return;
+      const nb = { x: box.x, y: box.y, w: Math.max(4, box.w + dw), h: Math.max(4, box.h + dh) }; const kx = nb.w / (box.w || 1), ky = nb.h / (box.h || 1);
+      ids.forEach(id => { const og = Object.assign({}, geoOf(id)); scaleEl(st.els.get(id), { x: nb.x + (og.x - box.x) * kx, y: nb.y + (og.y - box.y) * ky, w: og.w * kx, h: og.h * ky }, og); });
+    }
+    commit("resize"); renderInspector(); sayBox(ids, "sizeTo");
+  }
   /** Tab / Shift+Tab: select the next or previous element in stacking order and bring it into view. */
   function cycle(dir) {
     const list = M.sortByZ([...st.els.values()]).filter(e => st.geo.has(e.id) && !(R.types[e.type] && R.types[e.type].selectable && !R.types[e.type].selectable(e)));
@@ -767,7 +793,7 @@
     const b = bboxOf(list[i].id); const a = toScreen(b.x, b.y), z = toScreen(b.x + b.w, b.y + b.h);
     if (a.x < 0 || a.y < 0 || z.x > vw() || z.y > vh()) setView({ s: st.view.s, tx: vw() / 2 - (b.x + b.w / 2) * st.view.s, ty: vh() / 2 - (b.y + b.h / 2) * st.view.s });
   }
-  /** The board's keys while it has focus and nothing is being typed (tools, undo / redo, select all, duplicate, delete, arrows, zoom, Space to pan; plug-in keys first): Edgeless._.on.keydown, which js/whiteboard/whiteboard.js calls from its start-up window listener. @param {KeyboardEvent} ev */
+  /** The board's keys while it has focus and nothing is being typed (tools, undo / redo, select all, duplicate, delete, arrows to move, Alt + arrows to resize, zoom, Space to pan; plug-in keys first): Edgeless._.on.keydown, which js/whiteboard/whiteboard.js calls from its start-up window listener. @param {KeyboardEvent} ev */
   function onKey(ev) {
     if (!st || !st.host.isConnected) return;
     const ae = document.activeElement; if (!ae || !st.host.contains(ae) || typing(ev.target) || typing(ae)) return;
@@ -787,6 +813,7 @@
       if (k === "0") return run(() => zoomBy(1 / st.view.s));
       return;
     }
+    if (ev.altKey && !mod && k.startsWith("Arrow") && st.sel.size && !ro()) { const n = ev.shiftKey ? 10 : 1; return run(() => resizeBy(k === "ArrowRight" ? n : k === "ArrowLeft" ? -n : 0, k === "ArrowDown" ? n : k === "ArrowUp" ? -n : 0)); }
     if (ev.altKey) return;
     if (k === "Escape") return run(() => { if (st.drag) cancelDrag(); else if (st.tool !== "select") setTool("select"); else if (st.sel.size) { st.sel.clear(); st.enteredGroup = false; onSelect(); } else st.host.blur(); });
     if ((k === "Delete" || k === "Backspace") && st.sel.size) return run(() => remove([...st.sel]));

@@ -6630,6 +6630,8 @@
   "edg.save": "שמירה",
   "edg.saveTpl": "שמירה כתבנית",
   "edg.selOne": "נבחר: {what}",
+  "edg.movedTo": "הועבר אל {x}, {y}",
+  "edg.sizeTo": "גודל {w} על {h}",
   "edg.shape.diamond": "מעוין",
   "edg.shape.ellipse": "אליפסה",
   "edg.shape.rect": "מלבן",

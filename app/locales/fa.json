@@ -6630,6 +6630,8 @@
   "edg.save": "ذخیره",
   "edg.saveTpl": "ذخیره به‌عنوان الگو",
   "edg.selOne": "انتخاب شد: {what}",
+  "edg.movedTo": "به {x}، {y} منتقل شد",
+  "edg.sizeTo": "اندازه {w} در {h}",
   "edg.shape.diamond": "لوزی",
   "edg.shape.ellipse": "بیضی",
   "edg.shape.rect": "مستطیل",

@@ -6630,6 +6630,8 @@
   "edg.save": "บันทึก",
   "edg.saveTpl": "บันทึกเป็นเทมเพลต",
   "edg.selOne": "เลือก {what} แล้ว",
+  "edg.movedTo": "ย้ายไปที่ {x}, {y}",
+  "edg.sizeTo": "ขนาด {w} x {h}",
   "edg.shape.diamond": "ข้าวหลามตัด",
   "edg.shape.ellipse": "วงรี",
   "edg.shape.rect": "สี่เหลี่ยมผืนผ้า",

@@ -6630,6 +6630,8 @@
   "edg.save": "Guardar",
   "edg.saveTpl": "Guardar como plantilla",
   "edg.selOne": "Seleccionado: {what}",
+  "edg.movedTo": "Movido a {x}, {y}",
+  "edg.sizeTo": "Tamaño {w} por {h}",
   "edg.shape.diamond": "Rombo",
   "edg.shape.ellipse": "Elipse",
   "edg.shape.rect": "Rectángulo",

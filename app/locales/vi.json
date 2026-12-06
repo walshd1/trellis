@@ -6630,6 +6630,8 @@
   "edg.save": "Lưu",
   "edg.saveTpl": "Lưu thành mẫu",
   "edg.selOne": "Đã chọn {what}",
+  "edg.movedTo": "Đã di chuyển đến {x}, {y}",
+  "edg.sizeTo": "Kích thước {w} x {h}",
   "edg.shape.diamond": "Hình thoi",
   "edg.shape.ellipse": "Hình elip",
   "edg.shape.rect": "Hình chữ nhật",

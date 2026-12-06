@@ -6630,6 +6630,8 @@
   "edg.save": "Salva",
   "edg.saveTpl": "Salva come modello",
   "edg.selOne": "Selezionato: {what}",
+  "edg.movedTo": "Spostato in {x}, {y}",
+  "edg.sizeTo": "Dimensioni {w} per {h}",
   "edg.shape.diamond": "Rombo",
   "edg.shape.ellipse": "Ellisse",
   "edg.shape.rect": "Rettangolo",

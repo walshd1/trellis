@@ -6630,6 +6630,8 @@
   "edg.save": "저장",
   "edg.saveTpl": "템플릿으로 저장",
   "edg.selOne": "{what} 선택됨",
+  "edg.movedTo": "{x}, {y}(으)로 이동함",
+  "edg.sizeTo": "크기 {w} × {h}",
   "edg.shape.diamond": "마름모",
   "edg.shape.ellipse": "타원",
   "edg.shape.rect": "직사각형",

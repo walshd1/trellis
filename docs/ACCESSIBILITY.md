@@ -36,6 +36,14 @@ axe runs on:
 | KA11Y-08 | Each page has one `main` landmark and a level-1 heading. Toasts are a polite live region. Sync status changes are announced through a polite status region (`#a11yLive`). Settings switches are named checkboxes whose state is the checked state. The drawer offers named Kanban column and status pickers, so a card can be moved without dragging. Dialogs are named after their heading. |
 | KA11Y-09 | With reduced motion on, no transition or animation runs. At 200 % zoom (640 CSS px wide) and 400 % zoom (320 px), the page doesn't scroll sideways. |
 
+**Lists, the calendar grid and the whiteboard** (`node app/test/a11y-gaps.smoke.js`)
+
+| Id | What it covers |
+| --- | --- |
+| A11YG-01 | Task lists are ARIA lists named after their group or page heading. Every task row is a listitem; subtasks carry `aria-level`, and `aria-posinset` / `aria-setsize` count the siblings at each level. The roles come back after a re-render. |
+| A11YG-02 | The calendar month view is an ARIA grid: 7 column headers, 42 gridcells, one `aria-selected` day, `aria-current="date"` on today and a single Tab stop. Arrows, Home / End, Ctrl+Home / End, PageUp / PageDown and Shift+PageUp / PageDown move between days, and Enter keeps the focus on the day. |
+| A11YG-03 | Tab reaches whiteboard shapes. Arrow keys move the selected shape (Shift: 10 units), and Alt + arrow keys resize it (Shift: 10 units). The live region announces the new position or size, and a keyboard resize is one undo step. |
+
 **Contrast**: axe's color-contrast rule runs in every scenario above, including the dark theme and every preset.
 
 Useful switches:
@@ -86,18 +94,22 @@ The 3602 nodes before the audit broke down as:
   - Arrow keys, Home and End move between tabs.
   - Inputs, the quick add bar and the search field show a visible focus ring.
 - **Status messages (4.1.3).** Sync status changes are announced politely.
+- **Task lists (1.3.1).** Each task list in the main view is a `list`, named after its group heading (or the page heading), and each task row is a `listitem`. Subtasks get `aria-level` (depth + 1). `aria-posinset` / `aria-setsize` count the siblings at each level, so a screen reader says "item 2 of 3, level 2". js/core/a11y.js adds the roles to the rendered markup, and a MutationObserver keeps them after re-renders and when windowed rows load. The `.list` / `.row[data-id]` markup is unchanged. A list whose markup sets its own role (for example the calendar event lists) is left alone.
+- **Calendar month grid (2.1.1, 4.1.2).** The month view is a `grid` with `row`s, weekday `columnheader`s and `gridcell`s. The selected day is `aria-selected="true"`, and today has `aria-current="date"`. The grid has one Tab stop (roving tabindex): only the selected day's button and its chips are in the Tab order. Left / Right move a day (mirrored in right-to-left languages), Up / Down a week, Home / End to the start or end of the week (with Ctrl: of the month), PageUp / PageDown a month (with Shift: a year). Selection follows focus, so the day's list below the grid updates, and the grid moves into another month when you go past its edge.
+- **Whiteboard shapes (2.1.1, 2.5.7).** With the board focused, Tab and Shift+Tab select the next or previous element and announce it. Arrow keys move the selection (Shift: 10 units). Alt + arrow keys resize it from its top-left corner: Right / Down make it bigger, Left / Up smaller (Shift: 10 units). Images keep their proportions. The board's polite live region says "Moved to x, y" or "Size w by h". Esc clears the selection, and a second Esc leaves the board.
 
-The behaviour lives in js/core/a11y.js, in the Lazy group "a11y". It loads when the browser is first idle after start-up, so start-up weight didn't grow. The CSS and markup fixes are in place where each thing is drawn.
+The behaviour lives in js/core/a11y.js, in the Lazy group "a11y". It loads when the browser is first idle after start-up, so start-up weight didn't grow. The calendar grid keys are in js/calendar/calendar-page.js and the whiteboard keys in js/whiteboard/edgeless.js. Both are lazy too. The CSS and markup fixes are in place where each thing is drawn.
 
 ## Known gaps
 
-- **Task rows have no list semantics.** They are `div`s, not `listitem`s in a `list`, so screen readers don't say "item 3 of 12".
+- **For a moment after start-up, before the browser is first idle,** task lists have no list roles yet (as with the dialog focus trap below).
 - **Tab on a focused task row indents it in outline mode.** It also does this in the views that share the outline keys. Press Esc first to leave the list, then Tab moves on. This follows the outliner convention, but a screen-reader user may not expect it.
 - **For a moment after start-up, before the browser is first idle,** dialogs work without the focus trap and focus return.
 - **Non-text contrast (1.4.11)** of icons, borders and focus rings isn't checked automatically; axe has no rule for it.
-- **Calendar month cells** with many events show "+n more" chips. These are reachable by keyboard, but the grid isn't an ARIA grid, so arrow keys don't move between days.
-- **Drag and drop** (board cards, calendar events, whiteboard) has keyboard alternatives for tasks (the drawer's column, status and date pickers). It has none for whiteboard shapes.
-- **The whiteboard canvas, PDF viewer and graph view** are only tested for their surrounding chrome, not their content.
+- **Calendar month cells** with many events show "+n more" chips. Only the selected day's chips are in the Tab order. Move to a day with the arrow keys, then Tab to its chips, or use the day's list below the grid.
+- **Drag and drop** (board cards, calendar events) has keyboard alternatives for tasks (the drawer's column, status and date pickers). Whiteboard shapes move and resize with the keyboard, but connectors, which have no resize handles, can't be resized that way, and rotating needs a pointer.
+- **Tab on the whiteboard** cycles through its elements rather than leaving the board. Press Esc (twice if something is selected) to leave it, then Tab moves on.
+- **The PDF viewer and graph view** are only tested for their surrounding chrome, not their content. The whiteboard's content is checked only for the keyboard (A11YG-03), not with axe.
 - **Only Chromium runs in the tests.** Firefox and Safari focus handling isn't tested automatically.
 
 ## Manual screen-reader checklist
@@ -108,7 +120,9 @@ Run this before a release, on a build with the example data loaded ("Load exampl
 
 - [ ] On load, NVDA reads the page title. `D` jumps between landmarks (navigation, main) and `H` between headings. Each page has one level-1 heading.
 - [ ] The first Tab says "Skip to main content". Enter moves to the task list.
-- [ ] In browse mode, task rows read their title, due date and tags. In focus mode, j / k move between rows and NVDA reads each one.
+- [ ] In browse mode, task rows read their title, due date and tags. `L` jumps to the task list, and NVDA reads its name and item count ("Inbox, list, 12 items"). A subtask reads its level. In focus mode, j / k move between rows and NVDA reads each one.
+- [ ] Calendar → Month: Tab reaches the grid once. NVDA reads the selected day, and arrow keys, Home / End and PageUp / PageDown move between days. Today reads as "current date".
+- [ ] On a whiteboard, Tab selects a shape and NVDA reads "Selected …". Arrow keys move it and Alt + arrow keys resize it, and NVDA reads the new position or size.
 - [ ] `e` completes the focused task, and NVDA announces the toast ("Completed …").
 - [ ] Enter opens the drawer. Focus lands in it, and Esc closes it and returns to the same row.
 - [ ] Add task (`a`, `o` or `q`) moves focus to the named quick-add field. A dialog (Settings, keyboard help `?`) announces its name, Tab stays inside it, and Esc returns focus to where you were.

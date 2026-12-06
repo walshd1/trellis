@@ -6630,6 +6630,8 @@
   "edg.save": "Save",
   "edg.saveTpl": "Save as template",
   "edg.selOne": "Selected {what}",
+  "edg.movedTo": "Moved to {x}, {y}",
+  "edg.sizeTo": "Size {w} by {h}",
   "edg.shape.diamond": "Diamond",
   "edg.shape.ellipse": "Ellipse",
   "edg.shape.rect": "Rectangle",

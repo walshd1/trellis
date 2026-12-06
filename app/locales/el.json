@@ -6630,6 +6630,8 @@
   "edg.save": "Αποθήκευση",
   "edg.saveTpl": "Αποθήκευση ως πρότυπο",
   "edg.selOne": "Επιλέχθηκε: {what}",
+  "edg.movedTo": "Μετακινήθηκε στο {x}, {y}",
+  "edg.sizeTo": "Μέγεθος {w} επί {h}",
   "edg.shape.diamond": "Ρόμβος",
   "edg.shape.ellipse": "Έλλειψη",
   "edg.shape.rect": "Ορθογώνιο",

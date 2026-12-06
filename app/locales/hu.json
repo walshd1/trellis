@@ -6630,6 +6630,8 @@
   "edg.save": "Mentés",
   "edg.saveTpl": "Mentés sablonként",
   "edg.selOne": "Kijelölve: {what}",
+  "edg.movedTo": "Áthelyezve ide: {x}, {y}",
+  "edg.sizeTo": "Méret: {w} × {h}",
   "edg.shape.diamond": "Rombusz",
   "edg.shape.ellipse": "Ellipszis",
   "edg.shape.rect": "Téglalap",

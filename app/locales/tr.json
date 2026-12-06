@@ -6630,6 +6630,8 @@
   "edg.save": "Kaydet",
   "edg.saveTpl": "Şablon olarak kaydet",
   "edg.selOne": "Seçildi: {what}",
+  "edg.movedTo": "{x}, {y} konumuna taşındı",
+  "edg.sizeTo": "Boyut {w} x {h}",
   "edg.shape.diamond": "Eşkenar dörtgen",
   "edg.shape.ellipse": "Elips",
   "edg.shape.rect": "Dikdörtgen",

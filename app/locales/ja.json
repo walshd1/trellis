@@ -6630,6 +6630,8 @@
   "edg.save": "保存",
   "edg.saveTpl": "テンプレートとして保存",
   "edg.selOne": "{what} を選択",
+  "edg.movedTo": "{x}, {y} に移動しました",
+  "edg.sizeTo": "サイズ {w} × {h}",
   "edg.shape.diamond": "ひし形",
   "edg.shape.ellipse": "楕円",
   "edg.shape.rect": "長方形",

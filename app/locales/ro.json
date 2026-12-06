@@ -6630,6 +6630,8 @@
   "edg.save": "Salvează",
   "edg.saveTpl": "Salvează ca șablon",
   "edg.selOne": "Selectat: {what}",
+  "edg.movedTo": "Mutat la {x}, {y}",
+  "edg.sizeTo": "Dimensiune {w} pe {h}",
   "edg.shape.diamond": "Romb",
   "edg.shape.ellipse": "Elipsă",
   "edg.shape.rect": "Dreptunghi",

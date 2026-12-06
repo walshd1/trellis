@@ -6630,6 +6630,8 @@
   "edg.save": "Gem",
   "edg.saveTpl": "Gem som skabelon",
   "edg.selOne": "Markeret: {what}",
+  "edg.movedTo": "Flyttet til {x}, {y}",
+  "edg.sizeTo": "Størrelse {w} gange {h}",
   "edg.shape.diamond": "Rombe",
   "edg.shape.ellipse": "Ellipse",
   "edg.shape.rect": "Rektangel",

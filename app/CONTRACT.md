@@ -3540,8 +3540,8 @@ docs/benchmarks/FULL-AFFINE.md); none of its code (blocksuite, the editor) is us
 - **UI.** Route `page-<id>` of an edgeless page (`ROUTES.unshift`, kind `edg-page`), `page-<id>~<elementId>` opens any page's
   board focused on an element, `edgeless` lists the boards ("New whiteboard"; sidebar More and palette). The page tool row
   gets a Page / Edgeless switch. Keys while the board has focus (`[data-keys-own]` keeps js/settings/key-presets.js, js/settings/key-rebinding.js and the
-  pane navigation away): V H S C P Shift+P E T N F M, Delete, Enter (edit), Tab (cycle; mind map: child), arrows (nudge;
-  mind map: move), Ctrl+A / C / X / V / D / Z / Shift+Z / Y / G / Shift+G / Shift+L, ] [ Ctrl+] Ctrl+[, Shift+1 / Shift+2,
+  pane navigation away): V H S C P Shift+P E T N F M, Delete, Enter (edit), Tab (cycle; mind map: child), arrows (nudge,
+  Shift: 10; mind map: move), Alt+arrows (resize, Shift: 10; the new position or size is announced), Ctrl+A / C / X / V / D / Z / Shift+Z / Y / G / Shift+G / Shift+L, ] [ Ctrl+] Ctrl+[, Shift+1 / Shift+2,
   Ctrl+= / - / 0, space-drag, F5 / Alt+P (present). Per device: localStorage `edg-view-v1` (view per page), `edg-grid-v1`,
   `edg-mini-v1`, `edg-style-v1` (last style per tool). Synced: `settings.edgTemplates = [{id, name, els, updatedAt}]` (≤ 30
   of ≤ 300 elements; checked with the schema when used).

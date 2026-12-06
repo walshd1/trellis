@@ -6630,6 +6630,8 @@
   "edg.save": "Tallenna",
   "edg.saveTpl": "Tallenna mallina",
   "edg.selOne": "Valittu: {what}",
+  "edg.movedTo": "Siirretty kohtaan {x}, {y}",
+  "edg.sizeTo": "Koko {w} × {h}",
   "edg.shape.diamond": "Vinoneliö",
   "edg.shape.ellipse": "Ellipsi",
   "edg.shape.rect": "Suorakulmio",

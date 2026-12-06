@@ -1,12 +1,13 @@
 /* Trellis calendar page: the Month / Week / Day / Schedule grids, the toolbar, the "Plan next actions" panel, capacity and
-   "Flow my day", drag, resize and keyboard moves on the time grid, and the calendar's styles.
+   "Flow my day", drag, resize and keyboard moves on the time grid, the month grid's keyboard (an ARIA grid: arrows, Home / End,
+   PageUp / PageDown, roving tabindex), and the calendar's styles.
    Clean-room implementation from Mindwtr's user documentation (behaviour only).
    Loads lazily (lazy, loaded by js/calendar/calendar.js Lazy.group("calendar")), not at start-up: when the browser is idle,
    or the first time the calendar route is drawn (its BODY stub shows "Loading…" and draws again). State, items, mutations,
    the route and the tc-mode / tc-day / tc-nav handlers stay in js/calendar/calendar.js.
    ACT handlers: tc-plan-more, tc-days, tc-done, tc-starts, tc-panel, tc-sched, tc-flow, tc-pin. Registers: BODY calendar,
      Layer points: body:calendar. Stored: layout calStarts, localStorage trellis-tc-days. Strings: w12u.*.
-   Tests: ui-calendar.smoke.js, ui-sp.smoke.js, w13-wave-e.smoke.js, d-calendar.smoke.js. */
+   Tests: ui-calendar.smoke.js, ui-sp.smoke.js, w13-wave-e.smoke.js, d-calendar.smoke.js, a11y-gaps.smoke.js A11YG-02. */
 "use strict";
 
 const calPrio = t => t.priority ? prioClass(t.priority) : "p0";
@@ -76,9 +77,9 @@ function calMonthHTML() {
       const d = addDays(start, w * 7 + i);
       const items = calUniq(by[d] || []).sort(calSort);
       const other = parseYmd(d).getMonth() !== month;
-      h += `<div class="tc-cell ${other ? "other" : ""} ${d === T ? "today" : ""} ${d === sel ? "sel" : ""}" role="gridcell" data-cal-drop="${d}" data-act="tc-day" data-v="${d}">
-        <button type="button" class="tc-dn" data-act="tc-day" data-v="${d}" aria-label="${esc(calLong(d, { weekday: "long", month: "long", day: "numeric" }))}${items.length ? `, ${items.length} item${items.length > 1 ? "s" : ""}` : ""}" aria-pressed="${d === sel}">${parseYmd(d).getDate()}</button>
-        <div class="tc-chips">${items.slice(0, max).map(x => calChip(x)).join("")}${items.length > max ? `<button type="button" class="tc-more" data-act="tc-day" data-v="${d}">+${items.length - max} more</button>` : ""}</div></div>`;
+      h += `<div class="tc-cell ${other ? "other" : ""} ${d === T ? "today" : ""} ${d === sel ? "sel" : ""}" role="gridcell" aria-selected="${d === sel}"${d === T ? ` aria-current="date"` : ""} data-cal-drop="${d}" data-act="tc-day" data-v="${d}">
+        <button type="button" class="tc-dn" data-act="tc-day" data-v="${d}" tabindex="${d === sel ? 0 : -1}" aria-label="${esc(calLong(d, { weekday: "long", month: "long", day: "numeric" }))}${items.length ? `, ${items.length} item${items.length > 1 ? "s" : ""}` : ""}" aria-pressed="${d === sel}">${parseYmd(d).getDate()}</button>
+        <div class="tc-chips">${items.slice(0, max).map(x => d === sel ? calChip(x) : calChip(x).replace("<button ", `<button tabindex="-1" `)).join("")}${items.length > max ? `<button type="button" class="tc-more" data-act="tc-day" data-v="${d}"${d === sel ? "" : ` tabindex="-1"`}>+${items.length - max} more</button>` : ""}</div></div>`;
     }
     h += `</div>`;
   }
@@ -339,12 +340,41 @@ function calBindKeys(root) {
     S.ui.calRefocus = id;
   });
 }
-/** Bind the drawn calendar once (pointer drag and resize, drag and drop, Alt + arrow keys), restore its scroll and the refocused block (the AFTER stub in calendar.js calls it). */
+/** The day the month grid's keyboard moves to from day d (WAI-ARIA grid pattern): Left / Right a day (mirrored when rtl),
+ * Up / Down a week, Home / End the first / last day of that week (with Ctrl: of the month), PageUp / PageDown a month
+ * (with Shift: a year). Returns null for any other key. */
+function calGridKey(d, key, o = {}) {
+  const k = o.rtl && (key === "ArrowLeft" || key === "ArrowRight") ? (key === "ArrowLeft" ? "ArrowRight" : "ArrowLeft") : key;
+  if (k === "ArrowLeft" || k === "ArrowRight") return addDays(d, k === "ArrowRight" ? 1 : -1);
+  if (k === "ArrowUp" || k === "ArrowDown") return addDays(d, k === "ArrowDown" ? 7 : -7);
+  if (k === "Home" || k === "End") {
+    if (o.ctrl) { const a = d.slice(0, 8) + "01"; return k === "Home" ? a : addDays(addMonths(a, 1), -1); }
+    const ws = calStartOfWeek(d); return k === "Home" ? ws : addDays(ws, 6);
+  }
+  if (k === "PageUp" || k === "PageDown") return addMonths(d, (k === "PageDown" ? 1 : -1) * (o.shift ? 12 : 1));
+  return null;
+}
+/** The month grid's keyboard (roving tabindex on the day buttons): the keys of calGridKey select the new day (the grid
+ * follows into another month when needed) and calPageAfter moves the focus to that day's button after the render; Enter
+ * and Space select the focused day as a click does and keep the focus on it. */
+function calBindGridKeys(root) {
+  root.addEventListener("keydown", e => {
+    const dn = e.target.closest && e.target.closest(".tc-month .tc-dn[data-v]"); if (!dn || e.altKey || e.metaKey) return;
+    if ((e.key === "Enter" || e.key === " ") && !e.ctrlKey) { S.ui.calFocusDay = dn.dataset.v; return; } // the click redraws: keep the focus on the day
+    if (e.ctrlKey && e.key !== "Home" && e.key !== "End") return;
+    const nd = calGridKey(dn.dataset.v, e.key, { rtl: getComputedStyle(root).direction === "rtl", ctrl: e.ctrlKey, shift: e.shiftKey }); if (!nd) return;
+    e.preventDefault(); e.stopPropagation();
+    S.ui.calDay = nd; S.ui.calFocusDay = nd; scheduleRender();
+  });
+}
+/** Bind the drawn calendar once (pointer drag and resize, drag and drop, Alt + arrow keys, the month grid's arrow keys), move the focus to the day the grid keyboard chose, restore its scroll and the refocused block (the AFTER stub in calendar.js calls it). */
 function calPageAfter(meta) {
   if (meta.kind !== "calendar") return;
-  const root = $("#viewBody .tcal"); if (!root || root.dataset.bound) return;
+  const root = $("#viewBody .tcal"); if (!root) return;
+  if (S.ui.calFocusDay) { const b = root.querySelector(`.tc-month .tc-dn[data-v="${S.ui.calFocusDay}"]`); S.ui.calFocusDay = null; if (b) b.focus(); }
+  if (root.dataset.bound) return;
   root.dataset.bound = "1";
-  calBindPointer(root); calBindDnD(root); calBindKeys(root);
+  calBindPointer(root); calBindDnD(root); calBindKeys(root); calBindGridKeys(root);
   const sc = $("#calScroll");
   if (sc) {
     sc.scrollTop = S.ui.calScrollTop != null ? S.ui.calScrollTop : 6 * CAL_HOUR;

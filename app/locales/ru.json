@@ -6630,6 +6630,8 @@
   "edg.save": "Сохранить",
   "edg.saveTpl": "Сохранить как шаблон",
   "edg.selOne": "Выделено: {what}",
+  "edg.movedTo": "Перемещено в {x}, {y}",
+  "edg.sizeTo": "Размер {w} на {h}",
   "edg.shape.diamond": "Ромб",
   "edg.shape.ellipse": "Эллипс",
   "edg.shape.rect": "Прямоугольник",

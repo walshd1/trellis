@@ -6630,6 +6630,8 @@
   "edg.save": "सहेजें",
   "edg.saveTpl": "टेम्पलेट के रूप में सहेजें",
   "edg.selOne": "चुना गया: {what}",
+  "edg.movedTo": "{x}, {y} पर ले जाया गया",
+  "edg.sizeTo": "आकार {w} गुणा {h}",
   "edg.shape.diamond": "हीरा",
   "edg.shape.ellipse": "दीर्घवृत्त",
   "edg.shape.rect": "आयत",

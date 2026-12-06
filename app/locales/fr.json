@@ -6630,6 +6630,8 @@
   "edg.save": "Enregistrer",
   "edg.saveTpl": "Enregistrer comme modèle",
   "edg.selOne": "Sélectionné : {what}",
+  "edg.movedTo": "Déplacé en {x}, {y}",
+  "edg.sizeTo": "Taille {w} sur {h}",
   "edg.shape.diamond": "Losange",
   "edg.shape.ellipse": "Ellipse",
   "edg.shape.rect": "Rectangle",
