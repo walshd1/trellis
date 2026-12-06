@@ -136,12 +136,12 @@ const A11y = (function () {
     const g = l.closest(".group, section"); const h = g && g.querySelector(":scope > .group-h, :scope > h2, :scope > h3");
     return (h && headText(h)) || (($1("#view h1") || $1("main h1") || { textContent: "" }).textContent || "").replace(/\s+/g, " ").trim();
   }
+  /** setAttribute only when the value differs (a render keeps most of them). */
+  const setA = (el, a, v) => { if (el.getAttribute(a) !== v) el.setAttribute(a, v); };
   /** Give a task list (a .list whose own children include task rows, .row[data-id]) list semantics without changing its
    * markup: role list named after its heading; each row a listitem with aria-level (outline depth + 1) and its place among
    * its siblings at that level (aria-posinset / aria-setsize); other children with text become listitems, empty ones none.
    * A list (or row) whose markup already has another role is left alone; a list that lost its rows loses the roles. */
-  /** setAttribute only when the value differs (a render keeps most of them). */
-  const setA = (el, a, v) => { if (el.getAttribute(a) !== v) el.setAttribute(a, v); };
   function listify(l) {
     const mine = l.hasAttribute("data-a11y-list");
     if (l.hasAttribute("role") && !mine) return;

@@ -34,8 +34,9 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     ok(await p2.evaluate(() => S.route === "calendar-week-2026-11-23" && calMode() === "week" && calDay() === "2026-11-23"), "new tab opens Calendar week of Nov 23");
     await p2.goto(APP + "#calendar-schedule-2027-01-04"); await p2.waitForTimeout(400);
     ok(await p2.evaluate(() => calMode() === "schedule" && calDay() === "2027-01-04"), "schedule view URL");
-    await p2.goto(APP + "#tomorrow"); await p2.reload(); await p2.waitForFunction(() => typeof S !== "undefined" && S.ready); await p2.waitForTimeout(400);
-    ok(await p2.evaluate(() => S.route === "tomorrow" && /Tomorrow/.test(document.querySelector("#viewHead").textContent)), "reloading #tomorrow (a route from a later script) stays there");
+    await p2.goto(APP + "#tomorrow"); await p2.reload(); await p2.waitForFunction(() => typeof S !== "undefined" && S.ready);
+    // the route comes from a later script: wait for it rather than a fixed pause (CI once read the view too early)
+    ok(await p2.waitForFunction(() => S.route === "tomorrow" && /Tomorrow/.test(document.querySelector("#viewHead").textContent), null, { timeout: 8000 }).then(() => true, () => false), "reloading #tomorrow (a route from a later script) stays there");
     void p; void ev;
   });
 
