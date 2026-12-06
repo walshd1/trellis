@@ -499,6 +499,14 @@ and WebDAV by their Basic credentials; `/admin` to the control node. Internal pa
 Per-address limits on failed sign-ins and unknown tokens are kept at the proxy (`TRELLIS_PROXY_AUTH_FAIL_MAX`,
 `TRELLIS_PROXY_UNKNOWN_MAX`); the nodes keep their own per-library limits.
 
+Hosted accounts ([saas.md "Cluster"](saas.md#cluster)) add calls between the members, all with the node token on paths the
+proxy never forwards: nodes ask each other at `POST /_cluster/peer/<name>` (a session or passkey challenge held by
+another node, an organisation's member on another node) and the control node at `POST /cluster/counters` (shared
+sign-up, sign-in and other account limits) and `POST /cluster/abuse` (the abuse controls, below). The control node's admin
+page merges the accounts and subscriptions of every node. When the control node can't be asked, account limits and abuse
+checks fall back to per-node counting; a passkey sign-in whose challenge came from an unreachable node is refused
+(trying again fetches a new challenge).
+
 ### Setup and migration from one server
 
 1. Pick the node token and set it on every component. Keep the existing server's environment as it is.
@@ -812,10 +820,16 @@ hosted deployment calls (`app.edge.abuse.check(kind, {ip, email, ns, pow})` → 
   `trellis_abuse_bans`, `trellis_abuse_bans_total`, `trellis_abuse_pow_total{result}`. A rising `rate_net` or `banned`
   count is the sign of a wave; `GET /admin/api/abuse/stats` shows the same numbers.
 
-**Cluster:** limits, sign-in pauses and the used-challenge list are per node (memory), so a client spread over several
-nodes gets each node's budget; bans are per node too (each node's data directory). Challenges are signed with a key derived
-from the node token, so any node accepts a challenge another node issued. Put a global limit at the routing proxy or load
-balancer if you need a hard cap.
+**Cluster:** set `TRELLIS_SYNC_ABUSE=1` and the same `TRELLIS_SYNC_ABUSE_*` values on the control node as on the nodes.
+The nodes then ask the control node (`POST /cluster/abuse`, with the node token) and its abuse controls decide for all of
+them: limits, sign-in pauses, bans (kept in the control node's data directory and administered on its admin page, which
+the proxy serves at `/admin`) and spent proof-of-work answers hold cluster-wide. Challenges are signed with a key derived
+from the node token, so the control node and every node accept them. **Fail safe:** when the control node does not answer
+within 2 s (no leader, down) or its abuse controls are off, each node decides with its own memory (per-node budgets, as on
+one server) and logs `abuse controls: the control node did not decide` at most once a minute (the node's abuse stats
+count them as `fallbacks`). Counts live in the leader's memory: a control fail-over starts
+them afresh (bans persist). The hosted accounts' own limits (sign-up, sign-in, reset, step-up, invitations, mail per
+address) are counted on the control node the same way (`POST /cluster/counters`), with the same fallback.
 
 ### Abuse reports on published pages
 

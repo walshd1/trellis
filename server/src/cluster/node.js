@@ -8,7 +8,7 @@
  * loopback / private address unless TRELLIS_CLUSTER_ALLOW_HTTP=1: net.plainHttpOk) came from a routing proxy or the control
  * node: its X-Trellis-Client-IP (validated) becomes the client address for rate limits and the audit log, its
  * X-Request-Id is echoed, its X-Forwarded-Proto / -Host are believed, and the control node's X-Trellis-Admin-Actor opens
- * the library, device, space and audit routes of the admin API (src/admin.js current). A wrong token is refused (403
+ * the library, device, space, audit, hosted-account, billing and feature routes of the admin API (src/admin.js current). A wrong token is refused (403
  * bad_node_token) and counted; without the header those client headers are removed before anything reads them.
  *
  * Ownership and moves. DATA_DIR/_cluster.json (replicated to the node's standby) keeps {away: {ns: {to, move, at,
@@ -47,9 +47,11 @@
  * published slug's) → namespace, from _secrets.json and _published.json, as GET /_cluster/index (NDJSON: everything) and
  * GET /_cluster/index/changes?since=&instance=&wait= (long poll); GET /_cluster/lookup?h=<sha256> answers one hash
  * (secret, library here or not, or unknown). Pairing requests hand over between nodes: /_cluster/pair/export, /import.
+ * Hosted accounts and abuse controls across nodes (src/cluster/peer.js): POST /_cluster/peer/<name> answers the handlers
+ * other modules register on `peer` (sessions, organisations, passkey challenges held here).
  *
  * API: createClusterNode({config, store, logger, clock, nsSet, devices, w10d, live, ha, audit, spaces}) → {preRoute(req,
- * res) → handled?, gate(ns) → Promise, stats(), stop(), state(), index}. stats(): {node_libraries,
+ * res) → handled?, gate(ns) → Promise, stats(), stop(), state(), index, peer}. stats(): {node_libraries,
  * node_index_publish_failures_total}. Tests: test/o-cluster*.test.js.
  */
 const fs = require("node:fs");
@@ -63,13 +65,14 @@ const HAF = require("../ha-feed");
 const net = require("./net");
 const { createMapClient } = require("./map-client");
 const { createNsPuller } = require("./move-pull");
+const { createPeer } = require("./peer");
 
 const NS_RE = /^[a-f0-9]{64}$/;
 const MOVE_RE = /^[A-Za-z0-9_-]{8,40}$/;
 const SPACE_ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const KEY_FILES = ["_w10i.key", "_imap.key", "_publish.key", "_vapid.json"];
 const INDEX_RING = 50000;
-const ADMIN_FWD = /^\/admin\/api\/(libraries|devices|spaces|audit)(\/|$)/;
+const ADMIN_FWD = /^\/admin\/api\/(libraries|devices|spaces|audit|accounts|billing|features)(\/|$)/;
 
 /** An error the store guard throws (status, code, headers). */
 function clusterError(status, code, message, headers = {}) {
@@ -107,6 +110,8 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
   const owned = new Map(); // ns → the map version from which this node serves it (a move's activate)
   const mapc = C.controlUrl ? createMapClient({ source: "control", controlUrls: [C.controlUrl], token, pollMs: C.mapPollMs, logger }) : null;
   if (mapc) mapc.start().then(() => reportLocal(), e => log("warn", "node map not loaded", { err: String(e.message) }));
+  // calls to the other members for the hosted service (src/cluster/peer.js): sessions, organisations, challenges, limits
+  const peer = createPeer({ config, store, mapc, logger });
   /** Report the namespaces held here that the map does not list yet (a server that joined, a restart): placed on this node. */
   async function reportLocal() {
     if (!mapc || !mapc.ready()) return;
@@ -536,6 +541,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
       const r = devices.exportPair({ id: typeof b.id === "string" ? b.id : null, code: typeof b.code === "string" && /^\d{8}$/.test(b.code) ? b.code : "-" });
       return send(res, r ? 200 : 404, r ? { record: r } : { error: "no such pairing request" });
     }
+    if (M === "POST" && p.startsWith("/_cluster/peer/")) return send(res, 200, await peer.handle(p.slice("/_cluster/peer/".length), await body(req)));
     if (p === "/_cluster/pair/import" && M === "POST") { const b = await body(req); return send(res, devices && devices.importPair(b.record) ? 200 : 409, { ok: true }); }
     if (p === "/_cluster/pair/has" && M === "GET") { return send(res, 200, { here: !!(devices && devices._pairs.has(String(q.get("id") || ""))) }); }
     if (M === "POST" && p.startsWith("/_cluster/move/")) {
@@ -602,7 +608,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
     gate: ns => store._guarded(ns, "read", () => null),
     state: () => structuredClone(state),
     frozen: () => [...frozen.keys()],
-    index,
+    index, peer,
     map: () => (mapc ? mapc.map : null),
     cleanup,
     /** The node's numbers for the metrics layer (docs/OPERATIONS.md "Cluster"): {node_libraries, node_index_publish_failures_total}. */

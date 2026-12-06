@@ -14,8 +14,15 @@
  * Shared spaces: an owner or admin links a space their own library created (src/spaces.js; the space itself keeps its
  * own members and invites); the organisation lists its linked spaces to its members.
  *
+ * Cluster (src/accounts.js "Cluster"): an organisation lives on one node, its members' accounts may live on others.
+ * ctx.loadAccount / ctx.editAccount reach a member's account wherever it is; ctx.remote(id, op, args) asks the node of an
+ * organisation that is not here (→ its answer, null when it says 404, undefined when the organisation is not elsewhere), and
+ * peerOp(body) answers those questions here: summary (the account screen's list, ownership), drop (leave or a purge) and
+ * export (a GDPR export), each only about the member the caller names.
+ *
  * API: createOrgs(ctx) → {route, ownedBy(account), dropMember(orgId, account, {purge}), seats(org), sweep(t), load(id),
- * exportFor(account), setPlan(id, plan, meta)}. ctx.beforeDelete(kind, {id, ns}) is awaited before an organisation goes.
+ * exportFor(account), setPlan(id, plan, meta), peerOp(body)}. ctx.beforeDelete(kind, {id, ns}) is awaited before an
+ * organisation goes.
  */
 const fsp = require("node:fs/promises");
 const fs = require("node:fs");
@@ -35,11 +42,11 @@ const rid = (n = 16) => crypto.randomBytes(n).toString("base64url");
 const cleanName = v => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, "").trim().slice(0, 100) : "");
 const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
-function createOrgs({ store, config, clock = () => new Date(), audit = () => {}, logger = null, spaces = null, key, loadAccount, editAccount, limitsFor, sendMail, brand, linkBase, emit = () => {}, lim, refused = () => false, beforeDelete = async () => {} }) {
+function createOrgs({ store, config, clock = () => new Date(), audit = () => {}, logger = null, spaces = null, key, loadAccount, editAccount, limitsFor, sendMail, brand, linkBase, emit = () => {}, lim, refused = async () => false, beforeDelete = async () => {}, remote = async () => undefined }) {
   const now = () => clock().getTime();
   const iso = t => new Date(t == null ? now() : t).toISOString();
   const file = ns => path.join(store.nsDir(ns), "org.json");
-  const inviteRate = lim(DAY, config.saasInviteMax == null ? 50 : config.saasInviteMax); // invites per account per day
+  const inviteRate = lim(DAY, config.saasInviteMax == null ? 50 : config.saasInviteMax, "invite"); // invites per account per day (cluster-wide)
 
   async function nsOf(id) {
     if (!ID_RE.test(String(id || ""))) return null;
@@ -123,8 +130,8 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
     const role = b.role === undefined ? "member" : b.role;
     if (!["admin", "member"].includes(role)) throw new HttpError(400, "`role` must be admin or member", { code: "bad_role" });
     if (role === "admin" && me.role !== "owner") throw new HttpError(403, "only the owner invites admins", { code: "org_forbidden" });
-    if (inviteRate.exceeded("acct:" + sess.account.id)) throw new HttpError(429, "too many invites today; try again tomorrow", { code: "rate_limited" });
-    if (refused("invite", req, res, send, { email, ns: sess.ns, noPow: true })) return;
+    if (await inviteRate.exceeded("acct:" + sess.account.id)) throw new HttpError(429, "too many invites today; try again tomorrow", { code: "rate_limited" });
+    if (await refused("invite", req, res, send, { email, ns: sess.ns, noPow: true })) return;
     const base = linkBase(req);
     const token = U.signToken(key, "toi_"); const inviteId = rid(12);
     const out = await edit(ns, o => {
@@ -169,7 +176,7 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
    * still owns). */
   async function dropMember(id, a, { purge = false } = {}) {
     const hit = await load(id);
-    if (!hit) return false;
+    if (!hit) { const r = await remote(id, "drop", { accountId: a.id, purge }); return !!(r && r.ok); }
     if (hit.org.ownerId === a.id) { if (purge) await destroy(hit.ns, hit.org, "server"); return purge; }
     const o = await edit(hit.ns, x => { delete x.members[a.id]; for (const [sid, s] of Object.entries(x.spaces)) if (s.linkedBy === a.id) delete x.spaces[sid]; return x; });
     emit("org.seats", { id: o.id, seats: seats(o) });
@@ -179,7 +186,11 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
   async function route(req, res, { part, M, sess, body, send }) {
     if (part.length === 1 && M === "GET") {
       const out = [];
-      for (const [id] of Object.entries(sess.account.orgs)) { const hit = await load(id).catch(() => null); if (hit && own(hit.org.members, sess.account.id)) out.push({ id, name: hit.org.name, role: hit.org.members[sess.account.id].role, plan: hit.org.plan || "free", seats: seats(hit.org) }); }
+      for (const [id] of Object.entries(sess.account.orgs)) {
+        const hit = await load(id).catch(() => null);
+        if (hit && own(hit.org.members, sess.account.id)) out.push(summary(hit, sess.account.id));
+        else if (!hit) { const r = await remote(id, "summary", { accountId: sess.account.id }).catch(() => null); if (r && r.id === id) out.push({ id, name: r.name, role: r.role, plan: r.plan, seats: r.seats }); }
+      }
       return send(res, 200, { orgs: out });
     }
     if (part.length === 1 && M === "POST") return create(sess, await body(4096), send, res);
@@ -275,8 +286,34 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
   /** Organisations account a owns → [{id, name}]. */
   async function ownedBy(a) {
     const out = [];
-    for (const [id, role] of Object.entries(a.orgs || {})) { if (role !== "owner") continue; const hit = await load(id).catch(() => null); if (hit && hit.org.ownerId === a.id) out.push({ id, name: hit.org.name }); }
+    for (const [id, role] of Object.entries(a.orgs || {})) {
+      if (role !== "owner") continue;
+      const hit = await load(id).catch(() => null);
+      if (hit && hit.org.ownerId === a.id) out.push({ id, name: hit.org.name });
+      else if (!hit) { const r = await remote(id, "summary", { accountId: a.id }); if (r && r.ownerId === a.id) out.push({ id, name: r.name }); } // its node unreachable: throws (no deletion past an unknown owner)
+    }
     return out;
+  }
+  /** What the account screen lists about an organisation for one member. */
+  const summary = (hit, aid) => ({ id: hit.org.id, name: hit.org.name, role: hit.org.members[aid].role, plan: hit.org.plan || "free", seats: seats(hit.org) });
+  /** One organisation's part of a member's export: name, role, and for its owner the record (members without their libraries). */
+  function exportEntry(hit, aid) {
+    const m = hit.org.members[aid];
+    return Object.assign({ id: hit.org.id, name: hit.org.name, role: m.role, joinedAt: m.joinedAt }, m.role === "owner" ? { record: Object.assign({}, hit.org, { members: Object.fromEntries(Object.entries(hit.org.members).map(([k, v]) => [k, { role: v.role, email: v.email, joinedAt: v.joinedAt }])) }) } : {});
+  }
+  /**
+   * A question from a member's node about an organisation held here (see the header): {op: summary | export | drop, id,
+   * accountId, purge?} → summary(…) plus ownerId, exportEntry(…), or {ok}. 404 when the organisation is not here or the
+   * account is not a member (drop: an owner leaves only by a purge, which deletes the organisation).
+   */
+  async function peerOp(b) {
+    const hit = await load(String(b.id || ""));
+    const aid = String(b.accountId || "");
+    if (!hit || !ID_RE.test(aid) || !own(hit.org.members, aid)) throw notFound();
+    if (b.op === "summary") return Object.assign(summary(hit, aid), { ownerId: hit.org.ownerId });
+    if (b.op === "export") return exportEntry(hit, aid);
+    if (b.op === "drop") return { ok: await dropMember(hit.org.id, { id: aid }, { purge: b.purge === true }) };
+    throw new HttpError(400, "unknown op");
   }
   /** Drop expired invites (org.json entries go when the organisation is next written; the index entries now). */
   async function sweep(t = now()) { await store.revokeWhere(e => e && e.kind === "org-invite" && !(e.expiresAt > t)); }
@@ -284,9 +321,10 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
   async function exportFor(a) {
     const out = [];
     for (const id of Object.keys(a.orgs || {})) {
-      const hit = await load(id).catch(() => null); if (!hit || !own(hit.org.members, a.id)) continue;
-      const m = hit.org.members[a.id];
-      out.push(Object.assign({ id, name: hit.org.name, role: m.role, joinedAt: m.joinedAt }, m.role === "owner" ? { record: Object.assign({}, hit.org, { members: Object.fromEntries(Object.entries(hit.org.members).map(([k, v]) => [k, { role: v.role, email: v.email, joinedAt: v.joinedAt }])) }) } : {}));
+      const hit = await load(id).catch(() => null);
+      if (!hit) { const r = await remote(id, "export", { accountId: a.id }).catch(() => null); if (r && r.id === id) out.push(r); continue; }
+      if (!own(hit.org.members, a.id)) continue;
+      out.push(exportEntry(hit, a.id));
     }
     return out;
   }
@@ -298,7 +336,7 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
     if (from !== plan) { audit("org.plan", Object.assign({ target: "org:" + id, from, plan }, meta)); emit("org.plan", { id, plan, from }); }
     return plan;
   }
-  return { route, ownedBy, dropMember, setPlan, nsOf, seats: async org => { const o = typeof org === "string" ? ((await load(org)) || {}).org : org; return o ? seats(o) : null; }, load, sweep, exportFor, setStepUp: fn => { stepUp = fn; }, ROLES };
+  return { route, ownedBy, dropMember, setPlan, nsOf, seats: async org => { const o = typeof org === "string" ? ((await load(org)) || {}).org : org; return o ? seats(o) : null; }, load, sweep, exportFor, peerOp, setStepUp: fn => { stepUp = fn; }, ROLES };
 }
 
 module.exports = { createOrgs };

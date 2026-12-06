@@ -62,7 +62,9 @@ TRELLIS_SYNC_WEB_DIR=/srv/trellis/web                # serve the app from the sa
 - **Abuse controls**: with `TRELLIS_SYNC_ABUSE=1` (docs/OPERATIONS.md "Hosted service: status page and abuse controls")
   sign-up, sign-in, reset requests and invitations also pass the shared check: limits per address and network, bans,
   disposable and allow / deny e-mail domain lists, back-off after failed sign-ins (reported to it), and with
-  `TRELLIS_SYNC_ABUSE_POW` a proof of work the app's account screen solves by itself. Tests: p-accounts-abuse.test.js.
+  `TRELLIS_SYNC_ABUSE_POW` a proof of work the app's account screen solves by itself. In a cluster set the same variables on
+  the control node, which then decides for all nodes ([Cluster](#cluster)). Tests: p-accounts-abuse.test.js,
+  p-saas-cluster.test.js.
 
 ### Cluster
 
@@ -70,9 +72,28 @@ Every node runs with the same `TRELLIS_SYNC_SAAS_SECRET`. New libraries, session
 e-mail lookup key are ordinary entries of the node's secret index, so the routing proxy finds the node that holds an
 account by its session cookie, the token in a link, a passkey's user handle, the organisation id in the path or the
 e-mail address (unknown addresses go to the node the address hashes to, so concurrent sign-ups of one address meet on
-one node). New libraries join the control node's map like libraries added by token. Limitations: an organisation lives on
-the node of the account that created it, and members on other nodes can't accept its invitations yet; a passkey challenge
-is single-use per node.
+one node). New libraries join the control node's map like libraries added by token.
+
+The nodes talk to each other with the node token where an account and what it touches live apart
+(`server/src/cluster/peer.js`; nothing new is reachable from outside):
+
+- **Organisations.** An organisation lives on the node of the account that created it; members can live anywhere. A
+  request about an organisation (its id in the path, or an invitation token) reaches the organisation's node, which asks
+  the caller's node to check the session cookie (and the passphrase for a step-up) and to record the member's role in
+  their account. The member's own node asks the organisation's node for the account screen's list, the export, the
+  "you own organisations" check before a deletion, and leaving or deleting at a purge. So invitations work for an account
+  on any node.
+- **Passkeys.** A challenge names the node that issued it (inside its signature); the node that verifies it asks that
+  node to spend it, so a challenge works once in the whole cluster, also when the account's library moved in between. If
+  the issuing node can't be asked, the sign-in is refused; trying again fetches a new challenge.
+- **Limits.** The sign-up, sign-in, reset, step-up, invitation and mail limits are counted on the control node, so a
+  client spread over the nodes gets one budget. With `TRELLIS_SYNC_ABUSE=1` set **on the control node too** (with the same
+  `TRELLIS_SYNC_ABUSE_*` values as the nodes), the control node's abuse controls decide for every node: limits, sign-in
+  pauses, bans (administered on the control node's admin page) and spent proof-of-work answers are cluster-wide. If the
+  control node does not answer within 2 s, each node counts on its own (the per-node limits, never none) and logs it once a
+  minute; a control fail-over starts the shared counts afresh.
+- **Administration.** The admin page on the control node lists the accounts and subscriptions of every node (each row
+  names its node) and sends an account's or organisation's actions (details, deletion, comps) to the node holding it.
 
 ## Operator commands
 
@@ -187,7 +208,8 @@ leave it unset in production.
   change of plan. The keys are never logged.
 - **Cluster.** Set the billing variables on every node (not the control process). The routing proxy sends each webhook
   to the node holding its customer (`tbc_<customer>` in the cluster index). The admin page's Billing and Accounts
-  tabs show the control node's view, like the accounts admin API.
+  tabs (on the control node) merge every node's accounts and subscriptions, and comps and deletions go to the node
+  holding the account or organisation.
 
 ### Hook points
 

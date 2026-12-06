@@ -24,10 +24,16 @@
  *   sum of library weights / node weight), node add / set / remove, library weights, `cluster init`.
  * - administrators: the admin page, accounts, sessions, single sign-on and the control node's own audit log, by an embedded
  *   sync app on DATA_DIR that holds no library (src/admin.js unchanged; bootstrap with `trellis-sync-server admin create`
- *   on the control data directory). /admin/api/libraries|devices|spaces are answered across the nodes: lists are merged
- *   from every ready node, a library's own routes are forwarded to its node with the node token and
- *   X-Trellis-Admin-Actor (the node audits them under that administrator). /admin/api/cluster/… (status, history, moves,
- *   drain, rebalance, nodes, a node's audit log) need a full admin session (and CSRF on writes).
+ *   on the control data directory). /admin/api/libraries|devices|spaces|accounts and /admin/api/billing/subscriptions are
+ *   answered across the nodes: lists are merged from every ready node (each row names its node), a library's own routes
+ *   are forwarded to its node with the node token and X-Trellis-Admin-Actor (the node audits them under that
+ *   administrator), and an account's or organisation's routes (/admin/api/accounts/:id/…, /admin/api/billing/{accounts|
+ *   orgs}/:id/plan) go to the node that does not answer 404. /admin/api/features takes the hosted-account and billing
+ *   switches from the nodes. /admin/api/cluster/… (status, history, moves, drain, rebalance, nodes, a node's audit log)
+ *   need a full admin session (and CSRF on writes).
+ * - the hosted service's shared state (src/cluster/peer.js; docs/saas.md "Cluster"): POST /cluster/counters (fixed-window
+ *   counts the nodes share for the account limits, in the leader's memory) and POST /cluster/abuse (the embedded app's
+ *   abuse controls decide for every node; 404 abuse_off unless TRELLIS_SYNC_ABUSE=1 here too).
  *
  * Leadership: a lock (src/cluster/lock.js: file, or a Kubernetes Lease) renewed every ttl/3. Only the holder answers
  * /cluster/* and /admin (others: 503 not_leader, /ready 503), so proxies and nodes reach the leader through a Service
@@ -460,6 +466,52 @@ function createControl({ cfg, logger = null, app = null }) {
     }
   }
 
+  /* ---------- shared counters and abuse checks for the hosted service (src/cluster/peer.js) ---------- */
+  const counters = new Map(); // key|windowMs → {start, n}: fixed windows, the leader's memory only
+  const COUNTER_KEY = /^[a-z][a-z0-9-]{0,40}:[a-f0-9]{40}$/;
+  /**
+   * POST /cluster/counters {ops: [{op: "hit" | "count" | "reset", key, windowMs}]} → {results: [{n, retryAfterMs}]}: the
+   * fixed-window counts nodes share for the sign-up, sign-in, reset, step-up, invite and mail limits (src/accounts.js).
+   * Keys are opaque hashes; at most 20 operations per call and 200000 keys (expired windows are dropped first, then the oldest).
+   */
+  function counterOps(b) {
+    const ops = Array.isArray(b && b.ops) ? b.ops : null;
+    if (!ops || !ops.length || ops.length > 20) throw Object.assign(new Error("ops must list 1 to 20 operations"), { status: 400 });
+    const t = Date.now();
+    return { results: ops.map(o => {
+      const key = String(o && o.key || ""); const w = Number(o && o.windowMs);
+      if (!COUNTER_KEY.test(key) || !Number.isSafeInteger(w) || w < 1000 || w > 30 * 86400e3 || !["hit", "count", "reset"].includes(o.op)) throw Object.assign(new Error("bad counter operation"), { status: 400 });
+      const id = key + "|" + w; let e = counters.get(id);
+      if (e && t - e.start >= w) { counters.delete(id); e = null; }
+      if (o.op === "reset") { counters.delete(id); return { n: 0, retryAfterMs: 0 }; }
+      if (o.op === "hit") {
+        if (!e) {
+          e = { start: t, n: 0 }; counters.set(id, e);
+          if (counters.size > 200000) { for (const [k, v] of counters) if (t - v.start >= Number(k.split("|")[1])) counters.delete(k); for (const k of counters.keys()) { if (counters.size <= 200000) break; counters.delete(k); } }
+        }
+        e.n++;
+      }
+      return { n: e ? e.n : 0, retryAfterMs: e ? Math.max(0, w - (t - e.start)) : 0 };
+    }) };
+  }
+  /**
+   * POST /cluster/abuse {op: "check" | "report", kind, ctx: {ip, email, ns, pow, noPow, outcome}}: the abuse controls of the
+   * control node's embedded app (src/edge-abuse.js, TRELLIS_SYNC_ABUSE* set on the control node) decide for every node, so
+   * limits, sign-in pauses, bans and spent proof-of-work answers hold cluster-wide. 404 abuse_off when they are off here.
+   */
+  function abuseOp(b) {
+    const ab = app && app.edge && app.edge.abuse;
+    if (!ab || !ab.enabled) throw Object.assign(new Error("the abuse controls are off on the control node"), { status: 404, code: "abuse_off" });
+    const kind = String(b && b.kind || "");
+    if (!ab.KINDS.includes(kind)) throw Object.assign(new Error("unknown kind"), { status: 400 });
+    const c = b && b.ctx && typeof b.ctx === "object" ? b.ctx : {};
+    const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : undefined);
+    const ctx = { ip: str(c.ip, 64) || "unknown", email: str(c.email, 254), ns: str(c.ns, 128), pow: str(c.pow, 400), noPow: c.noPow === true };
+    if (b.op === "report") { ab.report(kind, Object.assign(ctx, { outcome: ["ok", "fail", "abuse"].includes(c.outcome) ? c.outcome : undefined })); return { ok: true }; }
+    if (b.op === "check") return ab.check(kind, ctx);
+    throw Object.assign(new Error("op must be check or report"), { status: 400 });
+  }
+
   /* ---------- HTTP ---------- */
   const send = (res, status, obj, headers = {}) => { const b = Buffer.from(JSON.stringify(obj)); res.writeHead(status, Object.assign({ "Content-Type": "application/json; charset=utf-8", "Content-Length": String(b.length), "Cache-Control": "no-store" }, headers)); res.end(b); };
   const readBody = (req, max = 1024 * 1024) => new Promise((resolve, reject) => {
@@ -506,6 +558,8 @@ function createControl({ cfg, logger = null, app = null }) {
       return ops ? send(res, 200, { version: map().version, ops: ops.slice(0, 20000) }) : send(res, 200, { map: map().toJSON() });
     }
     if (p === "/cluster/place" && M === "POST") return send(res, 200, place(await readBody(req)));
+    if (p === "/cluster/counters" && M === "POST") return send(res, 200, counterOps(await readBody(req, 64 * 1024)));
+    if (p === "/cluster/abuse" && M === "POST") return send(res, 200, abuseOp(await readBody(req, 64 * 1024)));
     if (p === "/cluster/status" && M === "GET") return send(res, 200, statusView());
     if (p === "/cluster/history" && M === "GET") return send(res, 200, { version: map().version, history: map().history(Math.min(1000, Number(q.get("n")) || 100)).map(o => Object.assign({}, o, o.ns ? { ns: o.ns.slice(0, 12) } : {})) });
     if (p === "/cluster/init" && M === "POST") return send(res, 200, await init(await readBody(req), actor));
@@ -563,26 +617,69 @@ function createControl({ cfg, logger = null, app = null }) {
   }
 
   /* ---------- admin across nodes ---------- */
-  const ADMIN_NODE = /^\/admin\/api\/(libraries|devices|spaces)(\/|$)/;
+  const ADMIN_NODE = /^\/admin\/api\/(libraries|devices|spaces|accounts)(\/|$)/;
+  const ADMIN_SAAS = /^\/admin\/api\/(billing(\/|$)|features$)/; // hosted accounts' billing views and the console's feature list
   /** Forward a request to a node's admin API as this administrator (body streamed through, ≤ 1 MB). */
   async function toNode(id, req, p, who, raw) {
     const base = health.base(id); if (!base) return { status: 503, json: { error: "node " + id + " is not ready", code: "node_down" } };
     return net.request(base + p, { method: req.method, body: raw && raw.length ? raw : undefined, headers: { [net.NODE_HEADER]: cfg.nodeToken, "X-Trellis-Admin-Actor": who.id, "X-Trellis-Admin-Name": who.name, "Content-Type": "application/json", "X-Trellis-Client-IP": req.trellisClientIp || req.socket.remoteAddress || "" }, timeoutMs: 30000 });
   }
   const rawBody = (req, max = 1024 * 1024) => new Promise((resolve, reject) => { const c = []; let n = 0; req.on("data", d => { n += d.length; if (n > max) { reject(Object.assign(new Error("body too large"), { status: 413 })); req.destroy(); return; } c.push(d); }); req.on("end", () => resolve(Buffer.concat(c))); req.on("error", reject); });
+  /** A list merged from every node of the map: each item of answer[field] gains {node}; out.nodes says what each answered. */
+  async function mergeList(req, p, who, field) {
+    const out = { [field]: [], nodes: {} };
+    await Promise.all(map().nodes().map(async n => {
+      try { const r = await toNode(n.id, req, p, who); out.nodes[n.id] = r.status; if (r.status === 200 && r.json) { for (const x of r.json[field] || []) out[field].push(Object.assign({ node: n.id }, x)); if (field === "spaces") out.enabled = out.enabled || !!r.json.enabled; } } catch (e) { out.nodes[n.id] = 0; }
+    }));
+    return out;
+  }
+  /**
+   * One account's or organisation's admin route (/admin/api/accounts/:id/…, /admin/api/billing/{accounts|orgs}/:id/plan):
+   * the control node does not know which node holds the id, so the nodes are asked one after another and the first answer
+   * that is not a 404 is the holder's (the others change nothing: they find no such id). → that answer with {node}, or 404.
+   */
+  async function firstHolder(req, p, who, raw) {
+    let last = null;
+    for (const n of map().nodes()) {
+      let r; try { r = await toNode(n.id, req, p, who, raw); } catch (e) { last = { status: 502, json: { error: "node " + n.id + " did not answer", code: "node_down" } }; continue; }
+      if (r.status !== 404 && r.status !== 421) return Object.assign(r, { node: n.id }); // 421: a copy that moved away
+      if (!last) last = r;
+    }
+    return last && last.status !== 404 ? last : { status: 404, json: (last && last.json) || { error: "not found" } };
+  }
   async function adminCluster(req, res, url) {
     const p = url.pathname; const M = req.method;
     const write = M !== "GET" && M !== "HEAD";
     const who = await app.admin.authorize(req, write);
     if (!isMine()) return notLeader(res);
+    if (ADMIN_SAAS.test(p)) { // hosted accounts live on the nodes: billing views and the feature list come from them
+      const part = p.split("/").slice(3);
+      if (part[0] === "features") {
+        const out = { accounts: false, billing: false };
+        await Promise.all(map().nodes().map(async n => { try { const r = await toNode(n.id, req, p, who); if (r.status === 200 && r.json) for (const k of Object.keys(r.json)) { if (k === "accounts" || k === "billing") out[k] = out[k] || !!r.json[k]; else if (!(k in out)) out[k] = r.json[k]; } } catch (e) { /* not ready */ } }));
+        // abuse controls, abuse reports and incidents are administered here (the control node's own app: cluster-wide bans)
+        const e = app.edge || {};
+        return send(res, 200, Object.assign(out, { abuse: !!(e.abuse && e.abuse.enabled), reports: !!e.reports, status: !!e.status }));
+      }
+      if (part.length === 2 && part[1] === "subscriptions" && M === "GET") return send(res, 200, await mergeList(req, p + url.search, who, "subscriptions"));
+      if (part.length === 1 && M === "GET") { const r = await firstHolder(req, p + url.search, who, null); return send(res, r.status, r.json || {}); } // the plans: the same on every node
+      if (part.length === 4 && (part[1] === "accounts" || part[1] === "orgs") && part[3] === "plan" && write) {
+        const r = await firstHolder(req, p + url.search, who, await rawBody(req));
+        return send(res, r.status, r.json || { error: "node answered " + r.status });
+      }
+      return send(res, 404, { error: "not found" });
+    }
     if (ADMIN_NODE.test(p)) {
       const part = p.split("/").slice(3);
       if (part.length === 1 && M === "GET") { // a list: merged from every node
-        const out = { [part[0]]: [], nodes: {} };
-        await Promise.all(map().nodes().map(async n => {
-          try { const r = await toNode(n.id, req, p + url.search, who); out.nodes[n.id] = r.status; if (r.status === 200 && r.json) { for (const x of r.json[part[0]] || []) out[part[0]].push(Object.assign({ node: n.id }, x)); if (part[0] === "spaces") out.enabled = out.enabled || !!r.json.enabled; } } catch (e) { out.nodes[n.id] = 0; }
-        }));
+        const out = await mergeList(req, p + url.search, who, part[0]);
+        if (part[0] === "accounts") { out.accounts.sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt))); out.accounts = out.accounts.slice(0, Math.min(1000, Number(url.searchParams.get("limit")) || 200)); }
         return send(res, 200, out);
+      }
+      if (part[0] === "accounts" && part[1]) { // one account's routes: whichever node holds it
+        if (!/^[A-Za-z0-9_-]{22}$/.test(part[1])) return send(res, 404, { error: "no such account" });
+        const r = await firstHolder(req, p + url.search, who, write ? await rawBody(req) : null);
+        return send(res, r.status, Object.assign(r.status === 200 && r.json && !Array.isArray(r.json) ? { node: r.node } : {}, r.json || { error: "node answered " + r.status }));
       }
       if (part[0] === "libraries" && part[1]) { // one library's routes: its node
         const key = String(part[1]).toLowerCase();
@@ -625,7 +722,7 @@ function createControl({ cfg, logger = null, app = null }) {
       } else { delete req.headers["x-trellis-client-ip"]; }
       delete req.headers["x-trellis-admin-actor"]; delete req.headers["x-trellis-admin-name"];
       if (!st.leader) return notLeader(res);
-      if (p.startsWith("/admin/api/cluster") || ADMIN_NODE.test(p)) return adminCluster(req, res, url);
+      if (p.startsWith("/admin/api/cluster") || ADMIN_NODE.test(p) || ADMIN_SAAS.test(p)) return adminCluster(req, res, url);
       return appHandler(req, res);
     }
     return send(res, 404, { error: "not found" });
@@ -690,6 +787,7 @@ function controlAdminApp(cfg, env, logger) {
   });
   const c = loadConfig(e);
   c.integrationsTickMs = 0;
+  c.abuseClusterKey = cfg.nodeToken; // the abuse controls sign proof-of-work challenges as the nodes do (src/edge-abuse.js)
   return createApp(c, { logger });
 }
 

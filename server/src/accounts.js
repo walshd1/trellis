@@ -37,9 +37,20 @@
  * While a limits provider is set, the plan's storageQuotaBytes, maxDataBytes, spacesMax and spaceMaxMembers are enforced
  * per account library (quota.setBudgetFor, store.maxDataFor, spaces.setNsLimits; a plan cache of 60 s per library).
  *
+ * Cluster (src/cluster/peer.js, attachPeer(peer); docs/saas.md "Cluster"). An account lives on one node, an organisation
+ * on the node of the account that created it. A request about an organisation reaches the organisation's node (the proxy
+ * routes by its id or the invite token) even when the caller's session lives on another node: the session is then checked
+ * by its own node (peer call saas-session; the step-up passphrase too: saas-stepup), and the organisation code reads and
+ * changes the member's account.json there (saas-account: only its organisation roles). The other way round, a member's node
+ * asks the organisation's node for what the account screen, the export, a deletion and a purge need (saas-org). Passkey
+ * challenges name the node that issued them (inside the signed challenge); another node that verifies one asks the issuer
+ * to spend it (saas-challenge), so a challenge works once in the whole cluster (refused when the issuer can't be asked).
+ * The sign-up, sign-in, reset, step-up, invite and mail limits are counted on the control node (peer.limiter; fail safe:
+ * per node when it can't be asked), and the abuse controls decide there too (src/edge-abuse.js decide).
+ *
  * API: createAccounts(ctx) → {enabled, ready, route(req, res, url, io), health(), limitsFor, setLimitsProvider, seats,
  * onEvent, sweep(now), start(), stop(), findByEmail(email), exportTo(ns, out), purge(ns), scheduleDelete(ns), list(),
- * adminRoute(...)}. Tests: test/p-accounts*.test.js.
+ * attachPeer(peer), adminRoute(...)}. Tests: test/p-accounts*.test.js, test/p-saas-cluster.test.js.
  */
 const fsp = require("node:fs/promises");
 const fs = require("node:fs");
@@ -77,14 +88,26 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   const iso = t => new Date(t == null ? now() : t).toISOString();
   const key = saasKey(config);
   const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* never */ } };
-  const lim = (ms, max) => createLimiter(ms, max, now, { maxKeys: 20000 });
+  let peer = null; // src/cluster/peer.js in a cluster (attachPeer), else null
+  const nodeId = config.cluster ? config.cluster.nodeId : "";
+  /**
+   * A limiter of the account routes (security.createLimiter semantics). In a cluster, once the peer is attached, it is
+   * counted on the control node under `name` (src/cluster/peer.js limiter; per node when the control node can't be asked);
+   * its methods may then return promises, so every caller awaits them.
+   */
+  const lim = (ms, max, name) => {
+    const local = createLimiter(ms, max, now, { maxKeys: 20000 });
+    if (!name || !config.cluster) return local;
+    let shared = null; const use = () => shared || (peer ? (shared = peer.limiter("saas-" + name, local)) : local);
+    return { max, windowMs: ms, maxKeys: local.maxKeys, count: k => use().count(k), hit: k => use().hit(k), over: k => use().over(k), exceeded: k => use().exceeded(k), reset: k => use().reset(k), retryAfterMs: k => use().retryAfterMs(k) };
+  };
   const L = {
-    signupIp: lim(HOUR, config.saasSignupMax == null ? 5 : config.saasSignupMax),
-    signinIp: lim(15 * MIN, config.saasSigninMax == null ? 20 : config.saasSigninMax),
-    signinEmail: lim(15 * MIN, 10),
-    resetIp: lim(HOUR, config.saasResetMax == null ? 5 : config.saasResetMax),
-    mailTo: lim(HOUR, 5), // mails of any kind to one address (sign-up repeats, resets, invites): past it, silently not sent
-    stepUp: lim(15 * MIN, 10),
+    signupIp: lim(HOUR, config.saasSignupMax == null ? 5 : config.saasSignupMax, "signup-ip"),
+    signinIp: lim(15 * MIN, config.saasSigninMax == null ? 20 : config.saasSigninMax, "signin-ip"),
+    signinEmail: lim(15 * MIN, 10, "signin-email"),
+    resetIp: lim(HOUR, config.saasResetMax == null ? 5 : config.saasResetMax, "reset-ip"),
+    mailTo: lim(HOUR, 5, "mail-to"), // mails of any kind to one address (sign-up repeats, resets, invites): past it, silently not sent
+    stepUp: lim(15 * MIN, 10, "step-up"),
   };
   const graceMs = (config.saasDeleteGraceDays == null ? 7 : config.saasDeleteGraceDays) * DAY;
   const listeners = new Set();
@@ -206,10 +229,12 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   const outbox = []; // the last mails' metadata (tests, the admin page): never the links
   /** Send a mail without making the request wait (the answer never depends on it: no enumeration by timing). */
   function sendMail(to, subject, text, kind) {
-    if (L.mailTo.exceeded("to:" + U.sha256(to))) { log("info", "account mail not sent: too many to this address", { kind }); return; }
-    outbox.push({ kind, at: iso() }); if (outbox.length > 100) outbox.shift();
-    if (!mail) { log("warn", "account mail not sent: no mailer (TRELLIS_SYNC_SMTP_HOST or GOV.UK Notify)", { kind }); return; }
-    Promise.resolve().then(() => mail(to, subject, text, "account-" + kind)).catch(e => log("warn", "account mail failed", { kind, err: String(e && e.message).slice(0, 200) }));
+    Promise.resolve(L.mailTo.exceeded("to:" + U.sha256(to))).then(over => {
+      if (over) { log("info", "account mail not sent: too many to this address", { kind }); return; }
+      outbox.push({ kind, at: iso() }); if (outbox.length > 100) outbox.shift();
+      if (!mail) { log("warn", "account mail not sent: no mailer (TRELLIS_SYNC_SMTP_HOST or GOV.UK Notify)", { kind }); return; }
+      return mail(to, subject, text, "account-" + kind);
+    }).catch(e => log("warn", "account mail failed", { kind, err: String(e && e.message).slice(0, 200) }));
   }
   const brand = () => config.saasName || "Trellis";
 
@@ -221,8 +246,9 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     return { token, entry };
   }
   /** The session a request presents, if live → {ns, account, entry, token, csrf} | null. */
-  async function current(req) {
-    const token = presented(req);
+  const current = req => sessionOf(presented(req));
+  /** The live session of a tas_ token held on this node → {ns, account, entry, token, csrf} | null (expired ones are dropped). */
+  async function sessionOf(token) {
     if (!token || !U.checkToken(key, token, "tas_")) return null;
     const e = await store.lookupSecret(token);
     if (!e || e.kind !== "account-session") return null;
@@ -240,9 +266,10 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   }
   /** Confirm a sensitive change with the passphrase (b.passphrase) → throws 401 / 429. */
   async function stepUp(sess, b) {
+    if (sess.remote) return remoteStepUp(sess, b);
     const k = "acct:" + sess.account.id;
-    if (L.stepUp.over(k)) throw new HttpError(429, "too many wrong passphrases; try again later", { code: "locked" });
-    if (!await U.checkPassphrase(String(b.passphrase || "").slice(0, U.PW_MAX), sess.account.pw)) { L.stepUp.hit(k); audit("account.stepup", { result: "fail", target: "account:" + sess.account.id }); throw new HttpError(401, "wrong passphrase", { code: "bad_passphrase" }); }
+    if (await L.stepUp.over(k)) throw new HttpError(429, "too many wrong passphrases; try again later", { code: "locked" });
+    if (!await U.checkPassphrase(String(b.passphrase || "").slice(0, U.PW_MAX), sess.account.pw)) { await L.stepUp.hit(k); audit("account.stepup", { result: "fail", target: "account:" + sess.account.id }); throw new HttpError(401, "wrong passphrase", { code: "bad_passphrase" }); }
   }
   const tooMany = (res, send, lm, k, code = "rate_limited") => send(res, 429, { error: "too many attempts; try again later", code }, { "Retry-After": String(Math.max(1, Math.ceil(lm.retryAfterMs(k) / 1000))) });
 
@@ -263,34 +290,59 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     try { out.add(new URL(publicBase(req)).origin); } catch (e) { /* none */ }
     return [...out];
   }
-  /** A challenge: rand ‖ expiry ‖ HMAC(purpose, bind): any node with the SaaS key checks it; used ones are remembered. */
+  /**
+   * A challenge: rand ‖ expiry ‖ HMAC(purpose, bind[, node]) ‖ node: any node with the SaaS key checks it; in a cluster it
+   * also names the node that issued it (bound by the HMAC), which remembers it once used (see the header).
+   */
   function newChallenge(purpose, bind) {
     const r = crypto.randomBytes(16), exp = Buffer.alloc(8); exp.writeBigUInt64BE(BigInt(now() + CHALLENGE_TTL));
-    const tag = crypto.createHmac("sha256", key).update(Buffer.concat([r, exp, Buffer.from("|" + purpose + "|" + bind)])).digest().subarray(0, 16);
-    return Buffer.concat([r, exp, tag]).toString("base64url");
+    const tag = crypto.createHmac("sha256", key).update(Buffer.concat([r, exp, Buffer.from("|" + purpose + "|" + bind + (nodeId ? "|" + nodeId : ""))])).digest().subarray(0, 16);
+    return Buffer.concat([r, exp, tag, Buffer.from(nodeId, "utf8")]).toString("base64url");
   }
   const usedChallenges = new Map();
-  /** The challenge inside a credential's clientDataJSON, when it is ours, live, unused and for purpose / bind → it, else null. */
-  function takeChallenge(cred, purpose, bind) {
-    let cd = null;
-    try { cd = safeJsonParse(Buffer.from(String(cred && cred.response && cred.response.clientDataJSON || "").slice(0, 4096), "base64url").toString("utf8"), { maxDepth: 4 }); } catch (e) { cd = null; }
-    const ch = cd && typeof cd.challenge === "string" ? cd.challenge : "";
-    if (!/^[A-Za-z0-9_-]{54}$/.test(ch)) return null;
-    const b = Buffer.from(ch, "base64url"); if (b.length !== 40) return null;
-    const want = crypto.createHmac("sha256", key).update(Buffer.concat([b.subarray(0, 24), Buffer.from("|" + purpose + "|" + bind)])).digest().subarray(0, 16);
-    if (!crypto.timingSafeEqual(want, b.subarray(24))) return null;
-    const exp = Number(b.readBigUInt64BE(16)); const t = now();
-    if (exp <= t || usedChallenges.has(ch)) return null;
+  /**
+   * A challenge string checked for purpose / bind: ours (HMAC), well formed and not expired → {ch, exp, node} (node: the
+   * issuing node's id, "" outside a cluster), else null. Says nothing about whether it was used (spendChallenge).
+   */
+  function parseChallenge(ch, purpose, bind) {
+    if (typeof ch !== "string" || !/^[A-Za-z0-9_-]{54,96}$/.test(ch)) return null;
+    const b = Buffer.from(ch, "base64url"); if (b.length < 40 || b.length > 72) return null;
+    const node = b.subarray(40).toString("utf8");
+    if (node && !/^[a-z0-9][a-z0-9-]{0,31}$/.test(node)) return null;
+    const want = crypto.createHmac("sha256", key).update(Buffer.concat([b.subarray(0, 24), Buffer.from("|" + purpose + "|" + bind + (node ? "|" + node : ""))])).digest().subarray(0, 16);
+    if (!crypto.timingSafeEqual(want, b.subarray(24, 40))) return null;
+    const exp = Number(b.readBigUInt64BE(16));
+    return exp > now() ? { ch, exp, node } : null;
+  }
+  /** Remember a challenge as used on this node → false when it was used already. */
+  function spendChallenge(ch, exp) {
+    const t = now();
+    if (usedChallenges.has(ch)) return false;
     for (const [k, v] of usedChallenges) if (v <= t) usedChallenges.delete(k);
     if (usedChallenges.size > 10000) usedChallenges.delete(usedChallenges.keys().next().value);
     usedChallenges.set(ch, exp);
-    return ch;
+    return true;
+  }
+  /**
+   * The challenge inside a credential's clientDataJSON, when it is ours, live, unused and for purpose / bind → it, else null.
+   * One another node issued is spent there (peer call saas-challenge); when that node can't be asked the answer is null.
+   */
+  async function takeChallenge(cred, purpose, bind) {
+    let cd = null;
+    try { cd = safeJsonParse(Buffer.from(String(cred && cred.response && cred.response.clientDataJSON || "").slice(0, 4096), "base64url").toString("utf8"), { maxDepth: 4 }); } catch (e) { cd = null; }
+    const c = parseChallenge(cd && cd.challenge, purpose, bind);
+    if (!c) return null;
+    if (c.node === nodeId) return spendChallenge(c.ch, c.exp) ? c.ch : null;
+    if (!peer) return null;
+    try { const r = await peer.call(c.node, "saas-challenge", { ch: c.ch, purpose, bind }); return r.status === 200 && r.json && r.json.ok === true ? c.ch : null; }
+    catch (e) { log("warn", "passkey challenge refused: its node can't be asked", { node: c.node }); return null; }
   }
   const requireUv = () => config.saasPasskeyUv !== "preferred";
   /** The hosted-service abuse controls (src/edge-abuse.js, TRELLIS_SYNC_ABUSE=1): true when they refused and answered. */
-  const refused = (kind, req, res, send, ctx) => {
+  const refused = async (kind, req, res, send, ctx) => {
     if (!abuse) return false;
-    const v = abuse.check(kind, Object.assign({ ip: clientIp(req), pow: String(req.headers["x-trellis-pow"] || "").slice(0, 400) || undefined }, ctx));
+    const c = Object.assign({ ip: clientIp(req), pow: String(req.headers["x-trellis-pow"] || "").slice(0, 400) || undefined }, ctx);
+    const v = abuse.decide ? await abuse.decide(kind, c) : abuse.check(kind, c);
     if (v.action === "allow") return false;
     abuse.respond(res, send, v); return true;
   };
@@ -300,10 +352,10 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   async function signup(req, res, b, send) {
     if (config.saasSignup === false) throw new HttpError(403, "sign-up is closed on this server", { code: "signup_closed" });
     const ip = ipKey(clientIp(req));
-    if (L.signupIp.exceeded(ip)) return tooMany(res, send, L.signupIp, ip);
+    if (await L.signupIp.exceeded(ip)) return tooMany(res, send, L.signupIp, ip);
     const email = U.parseEmail(b.email);
     if (!email) throw new HttpError(400, "enter a valid e-mail address", { code: "bad_email" });
-    if (refused("signup", req, res, send, { email })) return;
+    if (await refused("signup", req, res, send, { email })) return;
     const bad = U.passphraseProblem(b.passphrase); if (bad) throw new HttpError(400, bad, { code: "weak_passphrase" });
     const base = linkBase(req);
     const pw = await U.hashPassphrase(b.passphrase);
@@ -351,16 +403,17 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   /* ---------- sign-in ---------- */
   async function signin(req, res, b, send) {
     const ip = ipKey(clientIp(req));
-    if ((authFails && authFails.over(ip)) || L.signinIp.over(ip)) return tooMany(res, send, L.signinIp.over(ip) ? L.signinIp : authFails, ip, "throttled");
+    const ipOver = await L.signinIp.over(ip);
+    if ((authFails && authFails.over(ip)) || ipOver) return tooMany(res, send, ipOver ? L.signinIp : authFails, ip, "throttled");
     const email = U.parseEmail(b.email) || "";
     const ek = "e:" + U.sha256(email || String(b.email || "").slice(0, 300));
-    if (L.signinEmail.over(ek)) return tooMany(res, send, L.signinEmail, ek, "locked");
-    if (refused("signin", req, res, send, { email })) return;
+    if (await L.signinEmail.over(ek)) return tooMany(res, send, L.signinEmail, ek, "locked");
+    if (await refused("signin", req, res, send, { email })) return;
     const hit = email ? await findByEmail(email) : null;
     const a = hit ? await loadAccount(hit.ns) : null;
     const ok = await U.checkPassphrase(String(b.passphrase || "").slice(0, U.PW_MAX), a && a.pw);
     if (!a || !ok) {
-      L.signinIp.hit(ip); L.signinEmail.hit(ek); if (authFails) authFails.hit(ip); reportAbuse("signin", req, { email, outcome: "fail" });
+      await Promise.all([L.signinIp.hit(ip), L.signinEmail.hit(ek)]); if (authFails) authFails.hit(ip); reportAbuse("signin", req, { email, outcome: "fail" });
       audit("account.signin", { result: "fail", reason: "credentials", target: a ? "account:" + a.id : "unknown" });
       throw new HttpError(401, "wrong e-mail address or passphrase", { code: "bad_login" });
     }
@@ -371,10 +424,11 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   }
   async function passkeySignin(req, res, b, send) {
     const ip = ipKey(clientIp(req));
-    if ((authFails && authFails.over(ip)) || L.signinIp.over(ip)) return tooMany(res, send, L.signinIp.over(ip) ? L.signinIp : authFails, ip, "throttled");
+    const ipOver = await L.signinIp.over(ip);
+    if ((authFails && authFails.over(ip)) || ipOver) return tooMany(res, send, ipOver ? L.signinIp : authFails, ip, "throttled");
     const cred = b.credential && typeof b.credential === "object" ? b.credential : {};
     const fail = reason => { L.signinIp.hit(ip); if (authFails) authFails.hit(ip); audit("account.signin", { result: "fail", how: "passkey", reason }); return new HttpError(401, "that passkey could not sign you in", { code: "bad_passkey" }); };
-    const ch = takeChallenge(cred, "get", "");
+    const ch = await takeChallenge(cred, "get", "");
     if (!ch) throw fail("challenge");
     const handle = String(cred.response && cred.response.userHandle || "");
     const e = /^[A-Za-z0-9_-]{22}$/.test(handle) ? await store.lookupSecret("tpu_" + handle) : null;
@@ -397,10 +451,10 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   /* ---------- passphrase reset ---------- */
   async function resetRequest(req, res, b, send) {
     const ip = ipKey(clientIp(req));
-    if (L.resetIp.exceeded(ip)) return tooMany(res, send, L.resetIp, ip);
+    if (await L.resetIp.exceeded(ip)) return tooMany(res, send, L.resetIp, ip);
     const email = U.parseEmail(b.email);
     if (!email) throw new HttpError(400, "enter a valid e-mail address", { code: "bad_email" });
-    if (refused("reset", req, res, send, { email })) return;
+    if (await refused("reset", req, res, send, { email })) return;
     const base = linkBase(req);
     const hit = await findByEmail(email);
     if (hit) {
@@ -482,7 +536,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   const stop = () => { if (timer) clearInterval(timer); timer = null; };
 
   /* ---------- organisations (src/account-orgs.js) ---------- */
-  const orgs = createOrgs({ store, config, clock, audit, logger, spaces, key, loadAccount, editAccount, findByEmail, limitsFor, sendMail, brand, linkBase, emit, lim, refused, beforeDelete: runBeforeDelete });
+  const orgs = createOrgs({ store, config, clock, audit, logger, spaces, key, loadAccount: anyLoadAccount, editAccount: anyEditAccount, findByEmail, limitsFor, sendMail, brand, linkBase, emit, lim, refused, beforeDelete: runBeforeDelete, remote: remoteOrg });
   orgs.setStepUp(stepUp);
 
   /* ---------- devices of an account (src/devices.js) ---------- */
@@ -511,6 +565,108 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     throw new HttpError(405, "method not allowed");
   }
 
+  /* ---------- a cluster: sessions, accounts and organisations on other nodes (see the header) ---------- */
+  const ROLE_OK = r => typeof r === "string" && orgs.ROLES.includes(r);
+  /** The fields of an account another node may read for the organisation code: never the passphrase hash or passkeys. */
+  const peerView = a => ({ id: a.id, email: a.email, plan: a.plan || "free", orgs: Object.assign({}, a.orgs), deletion: a.deletion ? { requestedAt: a.deletion.requestedAt, purgeAt: a.deletion.purgeAt } : null });
+  /** Throw a peer's error answer as this request's (its status and code; 503 when the other node failed). */
+  const peerFail = r => { throw new HttpError(r.status >= 400 && r.status < 500 ? r.status : 503, (r.json && r.json.error) || "the node holding this account did not answer", { code: (r.json && r.json.code) || "node_down" }); };
+  /**
+   * The session of a request whose tas_ cookie this node does not hold (an organisation's node): its node is found in the
+   * cluster's secret index and checks it (saas-session) → a session marked {remote: node} (no passphrase hash), or null.
+   */
+  async function remoteSession(req) {
+    const token = presented(req);
+    if (!peer || !token || !U.checkToken(key, token, "tas_")) return null;
+    const node = await peer.locate(token).catch(() => null);
+    if (!node || node === nodeId) return null;
+    const r = await peer.call(node, "saas-session", { token });
+    if (r.status !== 200 || !r.json || !r.json.account) return null;
+    const j = r.json, a = j.account;
+    if (!NS_RE.test(String(j.ns)) || !ID_RE.test(String(a.id)) || !U.parseEmail(a.email) || !j.entry || typeof j.entry.id !== "string") return null;
+    const c = requestContext.getStore(); if (c) c.actor = "account:" + a.id;
+    return { ns: j.ns, account: { v: 1, id: a.id, email: U.parseEmail(a.email), plan: String(a.plan || "free"), orgs: a.orgs && typeof a.orgs === "object" ? a.orgs : {}, passkeys: [], deletion: a.deletion || null }, entry: { id: j.entry.id, exp: Number(j.entry.exp) || 0 }, token, csrf: csrfOf(token), remote: node };
+  }
+  /** stepUp() for a session held by another node: that node checks the passphrase under its own limit (saas-stepup). */
+  async function remoteStepUp(sess, b) {
+    const r = await peer.call(sess.remote, "saas-stepup", { ns: sess.ns, accountId: sess.account.id, passphrase: String(b.passphrase || "").slice(0, U.PW_MAX) });
+    if (r.status !== 200 || !r.json || r.json.ok !== true) peerFail(r);
+  }
+  /** Whether ns's account.json is on this node (outside a cluster: always answered by loadAccount alone). */
+  const accountHere = ns => fs.existsSync(acctFile(ns));
+  /** The node holding account library ns, for the organisation code → node id; 404 when no node holds it. */
+  async function accountNode(ns) {
+    const node = await peer.nodeOf(ns);
+    if (!node || node === nodeId) throw new HttpError(404, "no such account");
+    return node;
+  }
+  /** loadAccount for the organisation code: this node's account.json, else (a cluster) the holder's view of it (peerView). */
+  async function anyLoadAccount(ns) {
+    if (!peer || !NS_RE.test(String(ns)) || accountHere(ns)) return loadAccount(ns);
+    const node = await accountNode(ns).catch(() => null); if (!node) return null;
+    const r = await peer.call(node, "saas-account", { op: "get", ns }).catch(() => null);
+    return r && r.status === 200 && r.json && ID_RE.test(String(r.json.id)) ? Object.assign({ v: 1, passkeys: [] }, r.json) : null;
+  }
+  /**
+   * editAccount for the organisation code. On this node: editAccount. Elsewhere (a cluster): fn runs on a copy of the holder's
+   * view and only the change to its organisation roles is sent back (saas-account op orgs, applied under the holder's lock,
+   * refused there when the account id changed). → fn's answer, or the edited copy.
+   */
+  async function anyEditAccount(ns, fn) {
+    if (!peer || !NS_RE.test(String(ns)) || accountHere(ns)) return editAccount(ns, fn);
+    const node = await accountNode(ns);
+    const g = await peer.call(node, "saas-account", { op: "get", ns });
+    if (g.status !== 200 || !g.json) peerFail(g);
+    const a = Object.assign({ v: 1, passkeys: [] }, g.json, { orgs: Object.assign({}, g.json.orgs) });
+    const before = Object.assign({}, a.orgs);
+    const out = await fn(a);
+    const set = {}, del = [];
+    for (const [id, role] of Object.entries(a.orgs || {})) if (before[id] !== role) set[id] = role;
+    for (const id of Object.keys(before)) if (!a.orgs || !Object.prototype.hasOwnProperty.call(a.orgs, id)) del.push(id);
+    if (Object.keys(set).length || del.length) { const r = await peer.call(node, "saas-account", { op: "orgs", ns, accountId: g.json.id, set, del }); if (r.status !== 200) peerFail(r); }
+    return out === undefined ? a : out;
+  }
+  /** Ask an organisation's own node (found by "tor_" + id in the secret index) for op → its answer, null (404), or undefined
+   * when the organisation is not elsewhere (this node, or no cluster). Other failures throw 503. */
+  async function remoteOrg(id, op, args) {
+    if (!peer || !ID_RE.test(String(id))) return undefined;
+    const node = await peer.locate("tor_" + id).catch(() => null);
+    if (!node || node === nodeId) return undefined;
+    const r = await peer.call(node, "saas-org", Object.assign({}, args, { op, id }));
+    if (r.status === 404) return null;
+    if (r.status !== 200) peerFail(r);
+    return r.json;
+  }
+  /** Register this node's answers to the other nodes' calls (see the header) and count limits cluster-wide (src/app.js). */
+  function attachPeer(p) {
+    peer = p || null; if (!peer) return;
+    peer.on("saas-session", async b => {
+      const s = await sessionOf(typeof b.token === "string" ? b.token.slice(0, 120) : "");
+      if (!s) throw new HttpError(404, "no such session", { code: "signed_out" });
+      return { ns: s.ns, account: peerView(s.account), entry: { id: s.entry.id, exp: s.entry.exp } };
+    });
+    peer.on("saas-stepup", async b => {
+      const a = NS_RE.test(String(b.ns)) ? await loadAccount(b.ns) : null;
+      if (!a || a.id !== b.accountId) throw new HttpError(404, "no such account");
+      await stepUp({ account: a }, { passphrase: b.passphrase });
+      return { ok: true };
+    });
+    peer.on("saas-account", async b => {
+      if (!NS_RE.test(String(b.ns)) || !accountHere(b.ns)) throw new HttpError(404, "no such account");
+      if (b.op === "get") { const a = await loadAccount(b.ns); if (!a) throw new HttpError(404, "no such account"); return peerView(a); }
+      if (b.op !== "orgs") throw new HttpError(400, "unknown op");
+      const set = b.set && typeof b.set === "object" ? b.set : {}; const del = Array.isArray(b.del) ? b.del : [];
+      if (Object.keys(set).length + del.length > 100 || !Object.entries(set).every(([id, r]) => ID_RE.test(id) && ROLE_OK(r)) || !del.every(id => ID_RE.test(String(id)))) throw new HttpError(400, "bad organisation roles");
+      const a = await editAccount(b.ns, x => { if (x.id !== b.accountId) throw new HttpError(409, "the account changed", { code: "account_changed" }); Object.assign(x.orgs, set); for (const id of del) delete x.orgs[id]; });
+      return peerView(a);
+    });
+    peer.on("saas-org", b => orgs.peerOp(b));
+    peer.on("saas-challenge", async b => {
+      const c = parseChallenge(b.ch, String(b.purpose || ""), String(b.bind || ""));
+      return { ok: !!c && c.node === nodeId && spendChallenge(c.ch, c.exp) };
+    });
+  }
+
   /* ---------- routes ---------- */
   /** /account/api/… → handled (true) or not ours (false). io: {readJson, send}. */
   async function route(req, res, url, { readJson, send }) {
@@ -534,7 +690,8 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     if (M === "POST" && part.length === 1 && part[0] === "reset-request") return await resetRequest(req, res, await pub(), send), true;
     if (M === "POST" && part.length === 1 && part[0] === "reset") return await reset(req, res, await pub(), send), true;
     // ---- signed in ----
-    const sess = await current(req);
+    // an organisation's routes reach its node, which may not hold the caller's session (a cluster: see the header)
+    const sess = (await current(req)) || (part[0] === "orgs" ? await remoteSession(req) : null);
     if (part[0] === "signout" && part.length === 1 && M === "POST") {
       if (sess) { checkWrite(req, sess); await store.revokeSecret(sess.ns, "account-session", sess.entry.id); audit("account.signout", { target: "account:" + sess.account.id }); }
       return send(res, 200, { ok: true }, { "Set-Cookie": cookie(req, "", 0) }), true;
@@ -571,7 +728,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
       }
       if (part.length === 1 && M === "POST") {
         const b = await body(16384); const cred = b.credential && typeof b.credential === "object" ? b.credential : {};
-        const ch = takeChallenge(cred, "create", sess.entry.id);
+        const ch = await takeChallenge(cred, "create", sess.entry.id);
         if (!ch) throw new HttpError(400, "start again: the challenge expired or was used", { code: "challenge" });
         let v; try { v = WA.verifyRegistration({ attestationObject: cred.response && cred.response.attestationObject, clientDataJSON: cred.response && cred.response.clientDataJSON, id: cred.rawId || cred.id, challenge: ch, origins: originsOf(req), rpId: rpIdOf(req), requireUv: requireUv() }); }
         catch (e) { if (!(e instanceof WA.WebAuthnError)) throw e; throw new HttpError(400, "that passkey could not be added: " + e.message, { code: "passkey_" + e.code }); }
@@ -636,6 +793,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     await ready; const all = await store.loadSecrets(); const out = [];
     for (const e of Object.values(all)) {
       if (!e || e.kind !== "saas-library") continue;
+      if (config.nsActive && !config.nsActive(e.ns)) continue; // a cluster: a copy that moved to another node (listed there)
       const a = await loadAccount(e.ns).catch(() => null); if (!a) continue;
       out.push({ id: a.id, email: a.email, createdAt: a.createdAt, plan: a.plan || "free", orgs: Object.keys(a.orgs).length, deletion: a.deletion ? a.deletion.purgeAt : null });
       if (out.length >= Math.min(1000, limit)) break;
@@ -643,11 +801,11 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     return out.sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt)));
   }
   /** The library of an account id (a scan of the anchors: an administrator's action, rare) → ns | null. */
-  async function nsOfAccount(id) { await ready; const all = await store.loadSecrets(); const e = Object.values(all).find(x => x && x.kind === "saas-library" && x.accountId === id); return e ? e.ns : null; }
+  async function nsOfAccount(id) { await ready; const all = await store.loadSecrets(); const e = Object.values(all).find(x => x && x.kind === "saas-library" && x.accountId === id && !(config.nsActive && !config.nsActive(x.ns))); return e ? e.ns : null; }
 
   return { enabled: true, ready, route, health, limitsFor, setLimitsProvider, seats: org => orgs.seats(org), onEvent: fn => { listeners.add(fn); return () => listeners.delete(fn); },
     onBeforeDelete: fn => { beforeDelete.add(fn); return () => beforeDelete.delete(fn); }, extend: (name, x) => { if (/^[a-z][a-z0-9-]{0,30}$/.test(name) && !["orgs", "me", "info", "devices"].includes(name)) ext[name] = x; },
-    setPlan, nsLimits, sendMail, brand,
+    setPlan, nsLimits, sendMail, brand, attachPeer,
     sweep, start, stop, findByEmail, loadAccount, scheduleDelete, cancelDelete, purge, list, nsOfAccount, orgs, outbox, current,
     exportTo: async (ns, out) => G.exportZip({ store, config, ns, account: await loadAccount(ns), devices, orgs, out }) };
 }

@@ -1052,6 +1052,8 @@ function createApp(config, opts = {}) {
   // a node in a cluster (package o-scale, src/cluster/node.js): the node token on proxied requests, the internal
   // /_cluster/ API, the move guard, the index feed the proxies follow; null outside a cluster
   const cluster = config.cluster ? require("./cluster/node").createClusterNode({ config, store, logger, clock, nsSet, devices, w10d, live, ha, audit, spaces, admin }) : null;
+  // hosted accounts and abuse controls across the cluster (src/cluster/peer.js): sessions, organisations, challenges, limits
+  if (cluster) { if (accounts) accounts.attachPeer(cluster.peer); if (edge.abuse.enabled) edge.abuse.attachPeer(cluster.peer); }
   const server = http.createServer((req, res) => {
     const t0 = Date.now();
     res.req = req;

@@ -223,7 +223,8 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /** The session the request presents, if live → {h, s, admin, viaCookie}; refreshes its last use (written once a minute). */
   async function current(req) {
     // a request the control node forwards for one of its administrators (src/cluster/control.js), checked by the node token
-    // (src/cluster/node.js sets req.trellisAdmin only then, and only for the library, device, space and audit routes)
+    // (src/cluster/node.js sets req.trellisAdmin only then, and only for the library, device, space, audit, account, billing and
+    // feature routes)
     if (req.trellisAdmin) { const c = requestContext.getStore(); if (c) c.actor = "admin:" + req.trellisAdmin.id; return { h: "cluster:" + req.trellisAdmin.id, s: { stage: "full", csrf: "", amr: ["cluster"], via: "cluster" }, admin: { id: req.trellisAdmin.id, name: req.trellisAdmin.name, recovery: [] }, viaCookie: false }; }
     const p = presented(req); if (!p) return null;
     const h = sha(p.token); let j = load(); const s = j.sessions[h]; const t = now();
@@ -830,9 +831,11 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
    * API and its forwarding to nodes, src/cluster/control.js) → {id, name}; throws 401 without one. write: also the CSRF and
    * same-origin checks of a state-changing request.
    */
-  async function authorize(req, write = false) {
+  /** A full administrator session for a route outside this file (write: CSRF rules too) → {id, name}; 401 otherwise. A
+   * session the control node forwards (via "cluster") counts only where the route opts in with {cluster: true} (billing). */
+  async function authorize(req, write = false, { cluster = false } = {}) {
     const c = await current(req);
-    if (!c || c.s.stage !== "full" || c.s.via === "cluster") throw new HttpError(401, "sign in as an administrator", { code: "admin_required" });
+    if (!c || c.s.stage !== "full" || (c.s.via === "cluster" && !cluster)) throw new HttpError(401, "sign in as an administrator", { code: "admin_required" });
     if (write) checkWrite(req, c);
     return { id: c.admin.id, name: c.admin.name };
   }

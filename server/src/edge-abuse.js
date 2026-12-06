@@ -21,8 +21,14 @@
  * an attempt. Defaults (address / network per window): signup 5/20 per hour, signin 20/100 per 10 minutes, reset 5/20 per
  * hour, invite 30/100 per hour, publish 30/100 per hour, webhook 20/60 per hour, report 5/20 per hour; overrides with
  * TRELLIS_SYNC_ABUSE_LIMITS. Sign-in failures reported for an e-mail address add a growing pause (2 s doubling to 60 s)
- * after the third. Every map is bounded (at most 20000 keys per limiter, oldest dropped) and in memory: in a cluster each
- * node counts on its own (a client that reaches several nodes gets each node's budget).
+ * after the third. Every map is bounded (at most 20000 keys per limiter, oldest dropped) and in memory.
+ *
+ * Cluster (src/cluster/peer.js, attached with attachPeer): decide(kind, ctx) and report() ask the control node
+ * (POST /cluster/abuse), whose embedded app runs these same controls with the TRELLIS_SYNC_ABUSE* settings of the control
+ * process, so limits, pauses, bans, spent proof-of-work answers and the challenge difficulty hold for the whole cluster.
+ * Fail safe: when the control node does not answer within 2 s, or its abuse controls are off, this node decides with its
+ * own windows (per-node budgets, as without a cluster) and logs it once a minute. check() stays synchronous and per node
+ * (callers that cannot wait, such as the report form).
  *
  * Bans. 20 refusals (or 30 reported failures, or 4 reported abuses) from one address within an hour ban it for
  * TRELLIS_SYNC_ABUSE_BAN_MINUTES (default 60). Administrators list, add and lift bans (/admin/api/abuse/bans). Keys:
@@ -36,8 +42,8 @@
  *
  * Proof of work (TRELLIS_SYNC_ABUSE_POW=load | always; for TRELLIS_SYNC_ABUSE_POW_KINDS): a privacy-friendly stand-in for
  * a CAPTCHA. The server issues a signed challenge "v1.<kind>.<bits>.<expires>.<nonce>.<address tag>.<mac>" (HMAC-SHA-256
- * under DATA_DIR/_abuse.key, or in a cluster under a key derived from the node token so every node accepts it; bound to
- * the client address; 5 minutes; single use per node). The client finds a decimal counter so that
+ * under DATA_DIR/_abuse.key, or in a cluster under a key derived from the node token so every node and the control node
+ * accept it; bound to the client address; 5 minutes; single use, cluster-wide when the control node decides). The client finds a decimal counter so that
  * SHA-256("<challenge>:<counter>") starts with <bits> zero bits (app/js/security/pow-solve.js, SubtleCrypto) and sends
  * "<challenge>:<counter>". Difficulty: TRELLIS_SYNC_ABUSE_POW_BITS (default 16), +1 bit per doubling of the challenges
  * issued in the last minute past 30 (at most +6), +2 for an address half-way to its limit. In "load" mode a challenge is
@@ -46,7 +52,8 @@
  * Audit entries: abuse.ban, abuse.unban (src/audit-log.js). Metrics (src/edge.js registerMetrics): trellis_abuse_checks_total
  * {kind, action}, trellis_abuse_denied_total{reason}, trellis_abuse_bans, trellis_abuse_pow_total{result}.
  *
- * API: createAbuse({config, dataDir, clock, audit, logger}) → {enabled, check, report, respond, challenge(kind, ip),
+ * API: createAbuse({config, dataDir, clock, audit, logger}) → {enabled, check, decide (async), attachPeer(peer), report,
+ * respond, challenge(kind, ip),
  * verifyPow(kind, ip, solution), ban(key, minutes, reason, by), unban(key), bans(), banned(key), stats(), emailVerdict(email),
  * subnetKey(ip), KINDS}; plus the pure helpers subnetKey, expandIPv6, createSlidingWindow, solvePow (tests), BUILTIN_DISPOSABLE.
  * Tests: server/test/p-abuse.test.js, p-abuse-pow.test.js.
@@ -192,7 +199,7 @@ function createAbuse({ config, dataDir, clock = () => new Date(), audit = () => 
   const powPerIp = createSlidingWindow(30, MIN, now);
   const spent = new Map(); // mac → expiry
   const bans = new Map(); // key → {until, reason, at, by}
-  const counters = { checks: {}, denied: {}, pow: { issued: 0, solved: 0, failed: 0 }, bansTotal: 0 };
+  const counters = { checks: {}, denied: {}, pow: { issued: 0, solved: 0, failed: 0 }, bansTotal: 0, fallbacks: 0 };
   const deny = new Set(config.abuseEmailDeny || []), allow = new Set(config.abuseEmailAllow || []);
   const disposable = new Set(BUILTIN_DISPOSABLE);
   if (enabled) for (const d of readDomainFile(config.abuseDisposableFile, logger)) disposable.add(d);
@@ -204,7 +211,9 @@ function createAbuse({ config, dataDir, clock = () => new Date(), audit = () => 
   let key = null;
   function powKey() {
     if (key) return key;
-    if (config.cluster && config.cluster.nodeToken) return (key = crypto.createHmac("sha256", config.cluster.nodeToken).update("trellis-abuse-pow-v1").digest());
+    // a cluster: the node token (config.abuseClusterKey on the control node's embedded app, src/cluster/control.js)
+    const ct = (config.cluster && config.cluster.nodeToken) || config.abuseClusterKey;
+    if (ct) return (key = crypto.createHmac("sha256", ct).update("trellis-abuse-pow-v1").digest());
     try { key = Buffer.from(fs.readFileSync(keyFile, "utf8").trim(), "hex"); if (key.length < 32) throw new Error("short"); }
     catch (e) { key = crypto.randomBytes(32); try { fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 }); fs.writeFileSync(keyFile, key.toString("hex"), { mode: 0o600 }); HAF.noteWrite(keyFile); } catch (x) { /* this process only */ } }
     return key;
@@ -345,9 +354,37 @@ function createAbuse({ config, dataDir, clock = () => new Date(), audit = () => 
     return verdict(kind, ipk, { action: "allow", reason: "ok" });
   }
 
-  /** Tell how an attempt went: "fail" counts toward the sign-in pause and the address's ban, "abuse" more so, "ok" clears. */
+  /* ---- a cluster: the control node decides (see the header) ---- */
+  let peer = null;
+  const wire = ctx => ({ ip: typeof ctx.ip === "string" ? ctx.ip.slice(0, 64) : undefined, email: typeof ctx.email === "string" ? ctx.email.slice(0, 254) : undefined, ns: typeof ctx.ns === "string" ? ctx.ns.slice(0, 128) : undefined, pow: typeof ctx.pow === "string" ? ctx.pow.slice(0, 400) : undefined, noPow: ctx.noPow === true, outcome: typeof ctx.outcome === "string" ? ctx.outcome : undefined });
+  let warnedAt = 0;
+  /** Note a fallback to this node's own windows (logged at most once a minute). */
+  function fellBack(e) { const t = now(); counters.fallbacks++; if (t - warnedAt > MIN) { warnedAt = t; if (logger) logger.warn("abuse controls: the control node did not decide; this node counts on its own", { err: String(e && e.message).slice(0, 200) }); } }
+  /**
+   * The verdict for kind, cluster-wide when a peer is attached (the control node's abuse controls decide; see the header),
+   * else, or when the control node can't be asked, this node's check(). Same ctx and answer as check(); never rejects.
+   */
+  async function decide(kind, ctx = {}) {
+    if (!enabled || !peer) return check(kind, ctx);
+    if (!KINDS.includes(kind)) throw new Error("abuse.decide: unknown kind " + String(kind).slice(0, 20));
+    try {
+      const r = await peer.control("/cluster/abuse", { op: "check", kind, ctx: wire(ctx || {}) });
+      const v = r.json;
+      if (r.status !== 200 || !v || !["allow", "delay", "deny"].includes(v.action) || typeof v.reason !== "string") throw new Error("the control node answered " + r.status);
+      count(counters.checks, kind + "|" + v.action); if (v.action !== "allow") count(counters.denied, v.reason);
+      return { action: v.action, reason: v.reason.slice(0, 40), retryAfterMs: Number.isFinite(v.retryAfterMs) ? v.retryAfterMs : undefined, challenge: v.challenge && typeof v.challenge === "object" ? v.challenge : undefined };
+    } catch (e) { fellBack(e); return check(kind, ctx); }
+  }
+
+  /** Tell how an attempt went: "fail" counts toward the sign-in pause and the address's ban, "abuse" more so, "ok" clears.
+   * With a peer attached the control node is told (and this node only when it can't be). */
   function report(kind, ctx = {}) {
     if (!enabled || !KINDS.includes(kind)) return;
+    if (peer) { peer.control("/cluster/abuse", { op: "report", kind, ctx: wire(ctx || {}) }).then(r => { if (r.status !== 200) throw new Error("the control node answered " + r.status); }).catch(e => { fellBack(e); reportLocal(kind, ctx); }); return; }
+    reportLocal(kind, ctx);
+  }
+  /** report() on this node's own windows. */
+  function reportLocal(kind, ctx = {}) {
     const ipk = ipKey(String((ctx && ctx.ip) || "unknown").slice(0, 64));
     const email = ctx && typeof ctx.email === "string" ? ctx.email.trim().toLowerCase().slice(0, 254) : "";
     const outcome = ctx && ctx.outcome;
@@ -370,12 +407,12 @@ function createAbuse({ config, dataDir, clock = () => new Date(), audit = () => 
   /** Numbers for the metrics and the admin page. */
   function stats() {
     pruneBans();
-    return { enabled, checks: Object.assign({}, counters.checks), denied: Object.assign({}, counters.denied), pow: Object.assign({}, counters.pow), bans: bans.size, bansTotal: counters.bansTotal, powMode: config.abusePow || "off", disposableDomains: disposable.size };
+    return { enabled, checks: Object.assign({}, counters.checks), denied: Object.assign({}, counters.denied), pow: Object.assign({}, counters.pow), bans: bans.size, bansTotal: counters.bansTotal, fallbacks: counters.fallbacks, powMode: config.abusePow || "off", disposableDomains: disposable.size };
   }
   /** Every live ban, soonest expiry first. */
   function listBans() { pruneBans(); return [...bans].map(([k, b]) => ({ key: k, kind: k.split(":")[0], until: new Date(b.until).toISOString(), at: new Date(b.at).toISOString(), reason: b.reason, by: b.by })).sort((a, b) => a.until.localeCompare(b.until)); }
 
-  return { enabled, check, report, respond, challenge, verifyPow, ban, unban, bans: listBans, banned: k => !!banned(k), stats, emailVerdict, subnetKey, flush: saveNow, KINDS, REASONS };
+  return { enabled, check, decide, attachPeer: p => { peer = p || null; }, report, respond, challenge, verifyPow, ban, unban, bans: listBans, banned: k => !!banned(k), stats, emailVerdict, subnetKey, flush: saveNow, KINDS, REASONS };
 }
 
 module.exports = { createAbuse, subnetKey, expandIPv6, createSlidingWindow, parseEmail, solvePow, zeroBits, BUILTIN_DISPOSABLE, KINDS, REASONS, DEFAULT_LIMITS };

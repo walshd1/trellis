@@ -442,12 +442,13 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
     if (!admin) throw new HttpError(404, "not found");
     res.setHeader("Cache-Control", "no-store");
     const part = p.split("/").slice(4); const M = req.method;
-    if (!part.length && M === "GET") { await admin.authorize(req, false); return send(res, 200, { enabled: true, provider: "stripe", liveMode: B.liveMode, graceDays: B.graceDays, plans: plans.list.map(x => Object.assign(publicPlan(x), { prices: x.prices })), webhook: { path: "/billing/stripe/webhook", counters } }), true; }
+    if (!part.length && M === "GET") { await admin.authorize(req, false, { cluster: true }); return send(res, 200, { enabled: true, provider: "stripe", liveMode: B.liveMode, graceDays: B.graceDays, plans: plans.list.map(x => Object.assign(publicPlan(x), { prices: x.prices })), webhook: { path: "/billing/stripe/webhook", counters } }), true; }
     if (part[0] === "subscriptions" && part.length === 1 && M === "GET") {
-      await admin.authorize(req, false);
+      await admin.authorize(req, false, { cluster: true });
       const all = await store.loadSecrets(); const out = [];
       for (const e of Object.values(all)) {
         if (!e || e.kind !== "billing") continue;
+        if (config.nsActive && !config.nsActive(e.ns)) continue; // a cluster: a copy that moved to another node (listed there)
         const b = await read(e.ns).catch(() => null); if (!b) continue;
         const s = await subjectOf(b.kind, b.id, b.kind === "account" ? e.ns : null).catch(() => null);
         out.push({ kind: b.kind, id: b.id, name: s ? s.name : null, plan: s ? s.plan : null, planBilled: b.plan, status: b.status, interval: b.interval, quantity: b.quantity, currentPeriodEnd: iso(b.currentPeriodEnd), cancelAtPeriodEnd: !!b.cancelAtPeriodEnd, graceUntil: iso(b.graceUntil), comp: b.comp, customer: b.customer, seatError: b.seatError || null, updatedAt: b.updatedAt });
@@ -456,7 +457,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
       return send(res, 200, { subscriptions: out }), true;
     }
     if ((part[0] === "accounts" || part[0] === "orgs") && part.length === 3 && part[2] === "plan" && M === "POST") {
-      const me = await admin.authorize(req, true);
+      const me = await admin.authorize(req, true, { cluster: true });
       const b = await readJson(req, 4096);
       const kind = part[0] === "orgs" ? "org" : "account";
       if (!ID_RE.test(part[1])) throw new HttpError(404, "no such " + kind);

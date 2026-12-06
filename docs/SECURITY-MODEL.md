@@ -691,7 +691,20 @@ lost or duplicated task), O-OP-01 (write pause time-out), O-CT-03 (control hand-
 
 **Administration.** Administrators, sessions, passkeys and single sign-on live on the control node (the same code as on
 one server, `src/admin.js`); the nodes' admin APIs answer only forwarded calls that carry the node token and the
-administrator's name, and each node writes them to its own audit chain under that name.
+administrator's name, and each node writes them to its own audit chain under that name. Forwarded calls open the library,
+device, space, audit, hosted-account, billing and feature routes only; plug-in routes accept them only when they opt in
+(`authorize(req, write, {cluster: true})`: billing), so the nodes' abuse and status consoles stay closed to them.
+
+**Hosted service across nodes** (src/cluster/peer.js). Nodes call each other at `POST /_cluster/peer/<name>` and the
+control node at `/cluster/counters` and `/cluster/abuse`, always with the node token and only at addresses from the node
+map or `TRELLIS_NODE_CONTROL_URL`; the proxy never forwards these paths. A node trusts what another node says about an
+account it holds, as it trusts the node token today: an organisation's node asks the caller's node to check a session
+cookie (`saas-session`: the session token travels between nodes like the cookie it came in, the answer carries the
+account's id, address, plan, organisation roles and deletion state, never the passphrase hash or passkeys) and the step-up
+passphrase (`saas-stepup`, under that node's own limit); it changes a member's account only in its organisation roles
+(`saas-account`, under the holder's lock, refused when the account id changed). Shared counters reach the control node as
+`<name>:<sha256 prefix>` keys, never an address or e-mail in clear; the abuse controls' checks carry the client address and
+e-mail to the control node, which holds the node token anyway.
 
 ### 5f. Hosted accounts (package p-accounts)
 
@@ -719,7 +732,16 @@ account routes, and session cookies never authenticate `/v1`. Over plain HTTP th
 loopback address (`TRELLIS_SYNC_SAAS_ALLOW_HTTP=1` behind a TLS proxy only).
 
 **Passkeys.** Discoverable WebAuthn credentials (src/webauthn.js), user verification required by default; challenges are
-stateless (random ‖ expiry ‖ HMAC), bound to their purpose and session and used once per node.
+stateless (random ‖ expiry ‖ HMAC ‖ issuing node), bound to their purpose and session and used once. In a cluster the
+HMAC also covers the issuing node's id, and a node verifying a challenge another node issued asks that node to spend it
+(`saas-challenge`), so a challenge works once in the whole cluster, also after the account's library moved; when the
+issuer can't be asked the sign-in is refused (fail closed: trying again fetches a new challenge). A restart or a fail-over
+to a standby forgets the issuer's used list (challenges live 3 minutes), as on one server.
+
+**Limits across a cluster.** The sign-up, sign-in, reset, step-up, invitation and per-address mail limits are counted on
+the control node (fixed windows in the leader's memory) and the abuse controls decide there, so a client spread over
+several nodes gets one budget. Fail safe: when the control node does not answer within 2 s each node counts on its own
+again (the per-node budgets of before, never no limit); a control fail-over starts the shared windows afresh.
 
 **Deletion.** A request switches the library off at once (its devices get `401`), then after the grace period the sweep
 deletes the library folder, every secret index entry of it, the spaces it created (members' tokens included), its
@@ -1353,9 +1375,10 @@ routes fall through to the server's ordinary 404 and no timer runs. Code: `serve
   `src/admin.js` `authorize` (CSRF header for cookie sessions, JSON only, audited); a library token or no session is 401.
 - **Abuse controls.** Bounded memory (20000 keys per window, 10000 bans, 50000 spent challenges); bans persist in
   `DATA_DIR/_abuse-bans.json` (0600). Proof-of-work challenges are HMAC-signed (key `DATA_DIR/_abuse.key`, or derived from
-  the node token in a cluster), bound to the client's rate-limit key, expire in 5 minutes and are single use per node (a
-  challenge can be replayed once on each other node within its 5 minutes: residual risk, bounded by the per-node limits).
-  Limits are per node in a cluster. Client addresses come from the server's own trusted-proxy rules (`clientIp`), never
+  the node token in a cluster), bound to the client's rate-limit key, expire in 5 minutes and are single use. In a cluster the
+  control node's abuse controls decide for every node (`POST /cluster/abuse`, with the node token), so limits, bans and
+  spent challenges hold cluster-wide; when it can't be asked, or its abuse controls are off, each node decides on its own
+  (per-node limits; a challenge could then be replayed once on each other node within its 5 minutes). Client addresses come from the server's own trusted-proxy rules (`clientIp`), never
   from a header the client sets. Metric labels carry kinds and reasons only, never an address or e-mail.
 - **Abuse reports.** The form has no script (`form-action 'self'`), a honeypot, an 8 KB body cap, per-address limits and
   caps per page and in total. Stored reports keep the reporter's coarse network (/24 or /48) and an optional contact
