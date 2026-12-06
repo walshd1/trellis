@@ -116,14 +116,41 @@ function readInbound(contentType, buf) {
   };
 }
 
-/** NET-02: mail text → notes text whose images stay text. The app renders notes as Markdown with HTML, and loads note images
- * as soon as a task is opened, so a sender's ![…](https://…) or <img src=…> would be a read receipt (tracking pixel) with the
- * reader's IP address. "![" becomes "!\[" and "<img" / "<image" become "&lt;img": rendered, they read as written. */
-const inertImages = s => String(s || "").replace(/!\[/g, "!\\[").replace(/<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)/gi, "&lt;")
-  // block-editor embeds: [name](url "pdf" | "card" | "video" | "audio" | "file") draw an <object>, a player or fetch a link preview
-  // when the task is opened; a link title is dropped so each stays a plain link (any title: kinds added later are covered too)
-  // (the address part stops at "]" and is bounded: a body of "](" repeated, or one long word, stays linear)
-  .replace(/(\]\([^\s\]"]{1,2048}?)\s+"[^"\n]{0,512}"\)/g, "$1)");
+/* NET-02: what makes text inert. The app renders notes as Markdown with HTML, and loads note images as soon as a task is opened,
+ * so a sender's ![…](https://…) or <img src=…> would be a read receipt (tracking pixel) with the reader's IP address:
+ *   "![" becomes "!\[", "<img" / "<image" / "<iframe" … become "&lt;img" … (rendered, they read as written), and
+ *   block-editor embeds, [name](url "pdf" | "card" | "video" | "audio" | "file"), which draw an <object>, a player or fetch a
+ *   link preview when the task is opened, lose their link title so each stays a plain link (any title: kinds added later are
+ *   covered too). The address part stops at "]" and is bounded: a body of "](" repeated, or one long word, stays linear. */
+const INERT_RE = /!\[|<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)|(\]\([^\s\]"]{1,2048}?)\s+"[^"\n]{0,512}"\)/gi;
+/** A link's kept part (inside an embed whose title goes) with its own "![" and tag openers made inert as well. */
+const inertBits = s => s.replace(/!\[/g, "!\\[").replace(/<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)/gi, "&lt;");
+/** Text split at every place inertImages changes: plain strings, and [original, inert] pairs for each changed place, in
+ * order. inertImages joins the inert sides; mergeInert uses the pairs to put the originals back after an edit. */
+function inertPieces(text) {
+  const s = String(text || ""), out = []; let last = 0;
+  s.replace(INERT_RE, (m, keep, off) => { out.push(s.slice(last, off), [m, m === "![" ? "!\\[" : m[0] === "<" ? "&lt;" : inertBits(keep) + ")"]); last = off + m.length; return m; });
+  out.push(s.slice(last));
+  return out;
+}
+/** Text from another system → notes whose remote images and embeds stay text (NET-02, above); the same result as replacing
+ * "![", the tag openers and then the embed titles one after the other, in one linear pass. */
+const inertImages = s => inertPieces(s).map(p => (typeof p === "string" ? p : p[1])).join("");
+/** A two-way source's note edited in Trellis → the text to write back: the edited text (as stored, inert) with each inert
+ * place of the remote's raw text that the edit kept turned back into its original markup, in order, so writing it back
+ * does not rewrite the remote's images or embed titles where the person did not touch them. Unless the edit adds image
+ * markup of its own, inertImages(result) is the edited text again, so the next sync sees no change. Places the edit
+ * removed stay removed. */
+function mergeInert(raw, edited) {
+  let out = "", rest = String(edited || "");
+  for (const p of inertPieces(raw)) {
+    // unedited stretches are consumed where they stand, so a place is matched at its own position when the edit was elsewhere
+    if (typeof p === "string") { if (rest.startsWith(p)) { out += p; rest = rest.slice(p.length); } continue; }
+    const i = rest.startsWith(p[1]) ? 0 : rest.indexOf(p[1]); if (i < 0) continue;
+    out += rest.slice(0, i) + p[0]; rest = rest.slice(i + p[1].length);
+  }
+  return out + rest;
+}
 
 /** Task fields for an inbound email. */
 function emailToTask(mail) {
@@ -139,4 +166,4 @@ function emailToTask(mail) {
   return { title, notes, captureId };
 }
 
-module.exports = { readInbound, emailToTask, parseRaw, decodeWords, decodeText, decodeBody, inertImages };
+module.exports = { readInbound, emailToTask, parseRaw, decodeWords, decodeText, decodeBody, inertImages, mergeInert };

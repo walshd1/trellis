@@ -5,6 +5,9 @@ const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const { startApp } = require("./helpers");
+const { inertImages, mergeInert } = require("../src/email-in");
+// a To Do note planted with a tracking pixel, a raw <img> and a block-editor embed (title "pdf")
+const TWO_WAY_NOTE = 'Logo ![l](https://img.example/l.png) and <img src="https://track.example/t.gif"> and [doc](https://x.example/a.pdf "pdf")';
 
 function fakeApi() {
   const calls = [];
@@ -27,9 +30,12 @@ function fakeApi() {
       if (u.pathname === "/graph/me/todo/lists") return json(200, { value: [{ id: "L1", displayName: "Tasks" }] });
       if (u.pathname === "/graph/me/todo/lists/L1/tasks" && req.method === "GET") return json(200, { value: todo });
       if (u.pathname === "/graph/me/todo/lists/L1/tasks/T1" && req.method === "PATCH") { todo[0].status = JSON.parse(body).status; todo[0].lastModifiedDateTime = "2026-11-16T09:30:00Z"; return json(200, todo[0]); }
+      { const m = /^\/graph\/me\/todo\/lists\/L1\/tasks\/([^/]+)$/.exec(u.pathname); const t = m && todo.find(x => x.id === m[1]);
+        if (t && req.method === "PATCH") { const b = JSON.parse(body); Object.assign(t, b); t.lastModifiedDateTime = new Date(Date.parse(t.lastModifiedDateTime) + 60000).toISOString(); return json(200, t); } }
       if (u.pathname === "/graph/me/messages" && req.method === "GET") return json(200, { value: mail });
       if (u.pathname === "/graph/me/messages/M1" && req.method === "PATCH") { mail[0].flag = JSON.parse(body).flag; mail[0].lastModifiedDateTime = "2026-11-16T09:30:00Z"; return json(200, mail[0]); }
       if (u.pathname === "/graph/me/planner/tasks") return json(200, { value: planner });
+      if (/^\/graph\/planner\/tasks\/P[2-9]$/.test(u.pathname) && req.method === "PATCH") { const t = planner.find(x => "/graph/planner/tasks/" + x.id === u.pathname); if (!t) return json(404, {}); Object.assign(t, JSON.parse(body)); return json(204, {}); }
       if (u.pathname === "/graph/planner/tasks/P1" && req.method === "PATCH") { if (req.headers["if-match"] !== 'W/"abc"') return json(412, {}); planner[0].percentComplete = JSON.parse(body).percentComplete; return json(204, {}); }
       json(404, { message: "not found " + u.pathname });
     });
@@ -132,10 +138,10 @@ describe("server-side task sources", () => {
     assert.equal((await h.api("PATCH", "/v1/integrations", { body: { sources: [{ type: "no-such-tracker" }] } })).status, 400); // w10i: jira, w12u: trello are real source types now (test/wave10-sources.test.js, test/w12-sources.test.js)
   });
 
-  test("SRC-05 imported text from a one-way source keeps remote images and embeds inert (email-in inertImages); a two-way source's notes are left as they are", async () => {
+  test("SRC-05 imported text keeps remote images and embeds inert (email-in inertImages), from one-way and two-way sources alike", async () => {
     api.mail.push({ id: "M2", subject: "Newsletter", bodyPreview: "Hi ![pixel](https://track.example/p.gif) <img src=\"https://track.example/q.gif\"> <iframe src=\"https://x.example\"></iframe>", webLink: "https://outlook.example/M2", flag: { flagStatus: "flagged" }, lastModifiedDateTime: "2026-11-16T10:00:00Z" });
     api.gl.push({ iid: 13, project_id: 55, title: "Screenshot", description: "See ![shot](https://img.example/s.png)", state: "opened", web_url: "https://gitlab.example/g/p/-/issues/13", updated_at: "2026-11-16T10:00:00Z", labels: [], references: { full: "g/p#13" } });
-    api.todo.push({ id: "T2", title: "Two-way", status: "notStarted", importance: "normal", lastModifiedDateTime: "2026-11-16T10:00:00Z", body: { content: "Logo ![l](https://img.example/l.png)", contentType: "text" } });
+    api.todo.push({ id: "T2", title: "Two-way", status: "notStarted", importance: "normal", lastModifiedDateTime: "2026-11-16T10:00:00Z", body: { content: TWO_WAY_NOTE, contentType: "text" } });
     now = new Date(2026, 10, 16, 10, 5);
     const r = await h.api("PATCH", "/v1/integrations", { body: { sources: [
       { id: "mail", type: "outlookMail", baseUrl: `${api.base}/graph`, token: "ms" },
@@ -151,6 +157,62 @@ describe("server-side task sources", () => {
     const gl = list.find(t => /Screenshot/.test(t.title));
     assert.ok(gl && /!\\\[shot\]/.test(gl.notes), "a GitLab image stays text: " + (gl && gl.notes));
     const two = list.find(t => t.title === "Two-way");
-    assert.ok(two && two.notes.includes("![l](https://img.example/l.png)"), "a two-way source's notes are not rewritten (they would be written back); the app holds its images until clicked");
+    assert.ok(two && two.notes.includes("https://track.example/t.gif") && two.notes.includes("Logo"), "a two-way note's text is kept: " + (two && two.notes));
+    assert.ok(!/!\[|<img|"pdf"/i.test(two.notes), "a two-way source's pixel and embed are inert too (nothing loads when the task is shown): " + two.notes);
+    assert.equal(two.notes, inertImages(TWO_WAY_NOTE));
+  });
+
+  test("SRC-06 two-way To Do round trip: an unchanged inert note is never written back; an edit merges back with the remote's own image markup; Planner writes no notes", async () => {
+    const patches = id => api.calls.filter(c => c.method === "PATCH" && c.path.endsWith("/tasks/" + id)).map(c => JSON.parse(c.body));
+    const two = () => tasks().then(l => l.find(t => t.ext && t.ext.system === "mstodo" && t.ext.id === "T2"));
+    const run = async (min) => { now = new Date(2026, 10, 16, 11, min); return (await h.api("POST", "/v1/integrations/sources/sync", { body: { ids: ["todo"] } })).json.results[0]; };
+    await run(0);
+    assert.equal(patches("T2").length, 0, "syncing again changes nothing on To Do");
+    // a title edit in Trellis: the title goes back, the (unchanged, inert) note does not
+    now = new Date(2026, 10, 16, 11, 5); await h.api("PATCH", `/v1/tasks/${(await two()).id}`, { body: { title: "Two-way renamed" } });
+    const r1 = await run(10);
+    assert.equal(r1.pushed, 1);
+    assert.deepEqual(patches("T2").map(b => Object.keys(b).sort()), [["title"]], "only the title is written: " + JSON.stringify(patches("T2")));
+    assert.equal(api.todo.find(t => t.id === "T2").body.content, TWO_WAY_NOTE, "the remote note keeps its images");
+    // a note edit in Trellis: the remote's image markup is put back where the edit did not touch it
+    const edited = (await two()).notes + "\nCall Ann first.";
+    now = new Date(2026, 10, 16, 11, 15); await h.api("PATCH", `/v1/tasks/${(await two()).id}`, { body: { notes: edited } });
+    await run(20);
+    const wrote = patches("T2").pop();
+    assert.equal(wrote.body.content, TWO_WAY_NOTE + "\nCall Ann first.", "the edit merges back without rewriting the remote's markup");
+    // and the next syncs are quiet: the stored note stays inert and nothing more is written
+    const n = patches("T2").length; await run(25); await run(30);
+    assert.equal(patches("T2").length, n, "no rewrite loop");
+    assert.equal((await two()).notes, edited);
+    assert.ok(!/!\[|<img/i.test(edited));
+    // Planner, fully two-way with a default plan: a title edit writes the title only (Planner notes are not read or written)
+    api.planner.push({ id: "P2", title: "Plan item", percentComplete: 0, planId: "PL1", createdDateTime: "2026-11-16T07:00:00Z", "@odata.etag": 'W/"p2"' });
+    await h.api("PATCH", "/v1/integrations", { body: { sources: [{ id: "plan2", type: "planner", baseUrl: `${api.base}/graph`, token: "ms", writeBack: true, planId: "PL1" }] } });
+    now = new Date(2026, 10, 16, 11, 35); await h.api("POST", "/v1/integrations/sources/sync", { body: { ids: ["plan2"] } });
+    const pt = (await tasks()).find(t => t.ext && t.ext.system === "planner" && t.ext.id === "P2");
+    now = new Date(2026, 10, 16, 11, 40); await h.api("PATCH", `/v1/tasks/${pt.id}`, { body: { title: "Plan item renamed", notes: "Mine ![x](https://track.example/mine.gif)" } });
+    now = new Date(2026, 10, 16, 11, 45); await h.api("POST", "/v1/integrations/sources/sync", { body: { ids: ["plan2"] } });
+    assert.deepEqual(patches("P2").map(b => Object.keys(b).sort()), [["title"]], "Planner gets the title, never a note: " + JSON.stringify(patches("P2")));
+  });
+
+  test("SRC-07 a two-way note still stored raw (from before) is made inert on the next sync, without a write to To Do; mergeInert keeps edits elsewhere", async () => {
+    const ns = require("node:crypto").createHash("sha256").update(require("./helpers").TOKEN_A).digest("hex");
+    const T2 = () => tasks().then(l => l.find(t => t.ext && t.ext.system === "mstodo" && t.ext.id === "T2"));
+    const id = (await T2()).id;
+    const raw = api.todo.find(t => t.id === "T2").body.content;
+    // as an older server stored it: the remote's raw text, synced (not edited here since)
+    await h.api("PATCH", "/v1/integrations", { body: { sources: [{ id: "todo", type: "mstodo", baseUrl: `${api.base}/graph`, token: "ms", writeBack: true }] } }); // SRC-06 left only the Planner source
+    await h.app.service.mutate(ns, (s, n) => { require("../src/trellis").patchTask(s, id, { notes: raw }, n); const t = s.tasks[id]; t.ext = Object.assign({}, t.ext, { syncedAt: (t.updatedAt || 0) + 1 }); return {}; });
+    assert.equal((await T2()).notes, raw);
+    const before = api.calls.filter(c => c.method === "PATCH" && c.path.endsWith("/tasks/T2")).length;
+    now = new Date(2026, 10, 16, 12, 0); await h.api("POST", "/v1/integrations/sources/sync", { body: { ids: ["todo"] } });
+    assert.equal((await T2()).notes, inertImages(raw), "made inert");
+    now = new Date(2026, 10, 16, 12, 5); await h.api("POST", "/v1/integrations/sources/sync", { body: { ids: ["todo"] } });
+    assert.equal(api.calls.filter(c => c.method === "PATCH" && c.path.endsWith("/tasks/T2")).length, before, "nothing written to To Do");
+    const r = 'A ![a](https://t.example/a.gif) mid [doc](https://x.example/d.pdf "pdf") end <img src="https://t.example/b.gif">';
+    const ed = inertImages(r).replace("mid", "middle").replace(" end", "");
+    assert.equal(mergeInert(r, ed), 'A ![a](https://t.example/a.gif) middle [doc](https://x.example/d.pdf "pdf") <img src="https://t.example/b.gif">');
+    assert.equal(mergeInert(r, inertImages(r)), r, "an unedited note gives the remote text back exactly");
+    assert.equal(mergeInert(r, "A middle"), "A middle", "markup the edit removed stays removed");
   });
 });

@@ -427,19 +427,26 @@ const GX = (() => {
    */
   /** The fields a two-way source compares and pushes: title, notes, due (date), priority (as the service's importance). */
   const pushFields = t => ({ title: String(t.title || "Untitled").slice(0, 500), notes: String(t.notes || "").replace(/\r\n/g, "\n").trim().slice(0, 4000), due: t.due ? String(t.due).slice(0, 10) : null, priority: t.priority || 0 });
-  /** The fields of a Trellis task that differ from its source item (title, notes, due, done), as the patch to write back. */
-  function pushDiff(t, it, kind) {
+  /** The fields of a Trellis task that differ from its source item (title, notes, due, done), as the patch to write back.
+   *  Notes compare with the item's notes as given (the sync server passes them inert, the remote's own text as it.raw); a
+   *  changed note goes back through
+   *  R(raw remote text, edited text) when given, which puts the remote's own image markup back where it was not edited (an
+   *  item without raw text passes undefined, and R then returns the edit as it is). */
+  function pushDiff(t, it, kind, R) {
     const a = pushFields(t), out = {};
     if (a.title !== String(it.title || "")) out.title = a.title;
     if ((a.due || null) !== (it.due ? String(it.due).slice(0, 10) : null)) out.due = a.due;
-    if (kind === true && a.notes !== String(it.notes || "")) out.notes = a.notes;
+    if (kind === true && a.notes !== String(it.notes || "")) out.notes = R ? R(it.raw, a.notes) : a.notes;
     if (kind === true ? IMP_OUT(a.priority) !== IMP_OUT(it.priority || 0) : (a.priority >= 3) !== ((it.priority || 0) >= 3)) out.priority = a.priority;
     return out;
   }
   /** The project name for a source item of its own remote list (Microsoft To Do: each list but the default "Tasks" list,
    *  when the source names no project of its own); null = the source's project. */
   const listProjectName = (src, item) => (src && src.type === "mstodo" && !src.projectName && item && item.list && !item.defaultList ? String(item.list) : null);
-  /** The sync plan between a source's items and the tasks linked to it (t.ext): create, update, close, reopen or push back, with conflicts counted; opts {system, now, writeBack, push}. → {ops, unchanged, conflicts} */
+  /** The sync plan between a source's items and the tasks linked to it (t.ext): create, update, close, reopen or push back, with conflicts counted; opts {system, now, writeBack, push}. → {ops, unchanged, conflicts}
+   *  Items may carry notes made inert by the caller and the remote's own text as raw, with opts.restore(raw, edited) (the
+   *  sync server, src/integrations.js and src/email-in.js): notes are compared and written back as such (pushDiff), so an
+   *  unchanged note is never written and an edited one keeps the remote's own image markup. */
   function planSource(items, tasks, opts = {}) {
     const system = opts.system; const now = opts.now || Date.now(); const ops = []; let unchanged = 0, conflicts = 0;
     // opts.push: the source writes Trellis changes back (true = edits, new tasks and deletions; "edit" = edits only); needs writeBack.
@@ -480,7 +487,7 @@ const GX = (() => {
       }
       if (Object.keys(patch).length) ops.push({ type: "update", id: t.id, patch, ext });
       // Edited in Trellis since the last sync and newer than the remote change → write the edit there.
-      const pushed = push && localChanged && !remoteWins ? pushDiff(t, it, push) : {};
+      const pushed = push && localChanged && !remoteWins ? pushDiff(t, it, push, opts.restore) : {};
       if (Object.keys(pushed).length) ops.push({ type: "update-remote", id: t.id, item: it, fields: pushed, ext });
       if (stateOp === "complete" || stateOp === "reopen") ops.push({ type: stateOp, id: t.id, ext });
       if (stateOp === "close-remote" || stateOp === "reopen-remote") ops.push({ type: stateOp, id: t.id, item: it, ext: Object.assign({}, ext, { state: stateOp === "close-remote" ? "closed" : "open" }) });

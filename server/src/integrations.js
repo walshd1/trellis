@@ -13,7 +13,7 @@ const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { sendMail } = require("./smtp");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
-const { inertImages } = require("./email-in");
+const { inertImages, mergeInert } = require("./email-in");
 const T = require("./trellis");
 const { HttpError } = T;
 let GX = null;
@@ -249,7 +249,10 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
         if (!wsTok && !src.token && !src.refreshToken) throw { code: "needs_reauth", message: "no token saved for this source" };
         const p = Object.assign({}, src, wsTok ? { token: wsTok, refreshToken: "" } : {});
         const o = { fetch: fetchImpl, onTokens: tok => { src.token = tok.accessToken; src.refreshToken = tok.refreshToken || src.refreshToken; src.expiresAt = tok.expiresAt || null; } };
-        const items = await def.fetch(p, o);
+        // remote notes are stored inert for every source, two-way ones too (Microsoft To Do): planSource compares and writes back
+        // the inert text, with the remote's own text as raw, and mergeInert puts its image markup back into an edited note
+        const items = (await def.fetch(p, o)).map(it => (it && it.notes ? Object.assign({}, it, { notes: inertImages(it.notes).slice(0, 4000), raw: it.notes }) : it));
+        const rawOf = new Map(items.filter(it => it && it.raw != null && it.raw !== it.notes).map(it => [String(it.key), it]));
         const writeBacks = []; const wbSeen = new Set();
         /* Round 3 (bug 5): a pull commits in writes of at most SOURCE_CHUNK task changes, each checked by the before-write
            hook on its own (one request may change at most 500 tasks while a hook is set), so a first pull of thousands of
@@ -267,7 +270,13 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
           };
           const dpush = typeof def.pushFor === "function" ? def.pushFor(src) : def.push; // Planner: fully two-way once a default plan is set
           const pushOn = !!(src.writeBack && dpush); // two-way sources (Microsoft To Do, Planner)
-          const plan = GX.planSource(items, Object.values(s.tasks || {}), { system: def.system, now: n.getTime(), writeBack: src.writeBack, sourceId: src.id, push: pushOn ? dpush : false, projectId: pushOn && dpush === true ? findProject() : null });
+          // a note still stored as the remote's raw text (from before notes were made inert, or a two-way source then) is made
+          // inert now, unless it was edited here since the last sync
+          if (first) for (const t of Object.values(s.tasks || {})) {
+            const it = t && !t.deletedAt && t.ext && t.ext.system === def.system && rawOf.get(String(t.ext.id));
+            if (it && t.notes === it.raw && (t.updatedAt || 0) <= (t.ext.syncedAt || 0)) { T.patchTask(s, t.id, { notes: it.notes }, n); t.ext = Object.assign({}, t.ext, { syncedAt: n.getTime() + 1 }); }
+          }
+          const plan = GX.planSource(items, Object.values(s.tasks || {}), { system: def.system, now: n.getTime(), writeBack: src.writeBack, sourceId: src.id, push: pushOn ? dpush : false, projectId: pushOn && dpush === true ? findProject() : null, restore: mergeInert });
           if (first) { res.unchanged = plan.unchanged; res.conflicts = plan.conflicts; first = false; }
           for (const op of plan.ops) {
             const t = op.id && s.tasks[op.id];
@@ -276,11 +285,11 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
             if (local) applied++;
             if (op.type === "create") {
               const f = Object.assign({}, op.fields); const done = f.status === "done"; delete f.status;
-              if (!pushOn && typeof f.notes === "string") f.notes = inertImages(f.notes); // imported text: remote images and embeds stay text (email-in.js)
+              if (typeof f.notes === "string") f.notes = inertImages(f.notes); // imported text: remote images and embeds stay text (email-in.js; already so from planSource, kept as a guard)
               const nt = T.createTask(s, Object.assign(f, { projectId: findProject(), status: "next" }), n, { explicitStatus: true, by: def.system });
               nt.ext = op.ext; if (done) T.completeTask(s, nt.id, n); res.created++;
             } else if (op.type === "update" && t) {
-              const patch = !pushOn && typeof op.patch.notes === "string" ? Object.assign({}, op.patch, { notes: inertImages(op.patch.notes) }) : op.patch; // a two-way source would write the change back
+              const patch = typeof op.patch.notes === "string" ? Object.assign({}, op.patch, { notes: inertImages(op.patch.notes) }) : op.patch; // inert already (planSource); inertImages is idempotent
               if (Object.keys(patch).length) { T.patchTask(s, t.id, patch, n); res.updated++; }
               t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 });
             } else if (op.type === "complete" && t) { T.completeTask(s, t.id, n); t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); res.completed++; }
