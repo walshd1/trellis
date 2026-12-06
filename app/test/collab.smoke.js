@@ -21,6 +21,9 @@
    COLL-06 end-to-end space: chat messages and mention notices are sealed boxes on the server (no text, no item id, no
            excerpt in chat.json / inbox.json), and the members' devices open them.
    COLL-08 (round-11 FULL-APPFLOWY N2) a page-mention notice carries the page title: Notifications read it before the page syncs.
+   COLL-09 the library tie (linkLibrary) takes the server and credential from W6D.syncServer() (the apps keep none in
+           w5dServer), runs on join / open / after a sync and never from the poll: a 401 is not retried with the same
+           credential, a 5xx or network failure backs off, and a 200 ties the membership on the server.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/collab.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -422,6 +425,42 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     await B.ev(() => go("inbox-notifications")); await B.p.waitForSelector(".plw-n-main", { timeout: 5000 });
     const line = await B.p.textContent(`.plw-n-main[data-v="${hit.id}"]`);
     ok(/Meeting/.test(line) && !/deleted item/i.test(line), "Notifications show the page title: " + line);
+  });
+
+  /* COLL-09: the library tie. Bob's device keeps no w5dServer (as the desktop and mobile apps, whose credential is in
+     TrellisPlatform secrets): W6D.syncServer() gives it. The poll (tick) never posts /link; a 401 is kept for that
+     credential, a 500 and a network failure back off; once the backoff is over the next trigger ties it (200). */
+  await T("COLL-09", async ({ h, ok, dev }) => {
+    const A = await dev("Alice Archer", TOKEN_A), B = await dev("Bob Baker", TOKEN_B);
+    const ws = await team(A, [[B, "editor"]], "Tied team");
+    await collab(B);
+    const sid = ws.slice(2); const posts = []; let answer = 401;
+    await B.p.route(new RegExp("/v1/spaces/" + sid + "/link$"), r => { posts.push(r.request().headers().authorization || ""); if (answer === "net") return r.abort(); if (answer) return r.fulfill({ status: answer, contentType: "application/json", body: "{}" }); return r.continue(); });
+    await B.ev(([ws, base, tok]) => {
+      TrellisStorage.meta.set("w5dServer", {}); TrellisStorage.meta.set("ws:" + ws + ":collab", {}); if (TrellisCollab.T.link) TrellisCollab.T.link.clear();
+      W6D.syncServer = async () => ({ base, token: tok }); TrellisCollab.test.linkMs = 1500;
+    }, [ws, h.base, TOKEN_B]);
+    const linkAll = () => B.ev(() => { TrellisCollab.linkAll && TrellisCollab.linkAll(); });
+    const ticks = async k => { for (let i = 0; i < k; i++) { await B.ev(() => TrellisCollab.T.tick && TrellisCollab.T.tick()); await B.p.waitForTimeout(60); } };
+    const lib = () => B.ev(ws => (TrellisStorage.meta.get("ws:" + ws + ":collab", {}) || {}).lib || null, ws);
+    await linkAll(); await B.p.waitForTimeout(300);
+    ok(posts.length === 1 && posts[0] === "Bearer " + TOKEN_B, "linkLibrary posts with W6D.syncServer()'s credential although w5dServer is empty: " + JSON.stringify(posts));
+    await ticks(3); await linkAll(); await B.ev(() => syncNow("selfhosted-web").catch(() => null)); await B.p.waitForTimeout(300);
+    ok(posts.length === 1 && !(await lib()), "after a 401 neither the poll nor a later trigger posts again with that credential: " + posts.length);
+    answer = 500; await B.ev(tok => { W6D.syncServer = async () => ({ base: location.origin, token: tok + "-new" }); }, TOKEN_B);
+    await linkAll(); await B.p.waitForTimeout(150);
+    ok(posts.length === 2, "a new credential is tried: " + posts.length);
+    await ticks(3); await linkAll(); await B.p.waitForTimeout(100);
+    ok(posts.length === 2, "a 500 backs off: no post from the poll or a trigger within the backoff: " + posts.length);
+    answer = "net"; await B.p.waitForTimeout(1700); await linkAll(); await B.p.waitForTimeout(150);
+    ok(posts.length === 3, "after the backoff the next trigger retries: " + posts.length);
+    await linkAll(); await ticks(2);
+    ok(posts.length === 3 && (await B.ev(ws => TrellisCollab.T.link.get(ws).n, ws)) === 2, "a network failure backs off longer (failure 2)");
+    answer = 0; await B.ev(tok => { W6D.syncServer = async () => ({ base: location.origin, token: tok }); }, TOKEN_B);
+    await B.p.waitForTimeout(3200); await linkAll(); await B.p.waitForTimeout(400);
+    ok(posts.length === 4 && (await lib()) === "tied", "then the server's 200 ties it: " + posts.length + " " + (await lib()));
+    await linkAll(); await ticks(2);
+    ok(posts.length === 4, "a tied membership is not posted again");
   });
 
   await browser.close();

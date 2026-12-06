@@ -6,9 +6,13 @@
  *   SSP-02 a page (no CommonJS) runs sync.js without them: the getters read undefined, channel(id) throws not_loaded,
  *          and once the scripts ran (or useTransports() loaded sync-transports.js through lzSrc) they work there too
  *   SSP-03 the moved code is not start-up code: sync.js no longer contains it, index.html does not load the new files,
- *          and the loaders of direct sync and shared spaces load sync-channels.js before the code that opens a channel
+ *          and the loaders of direct sync and shared spaces wait on TrellisSync.useChannels() (not a pre-listed
+ *          sync-channels.js) before the code that opens a channel
  *   SSP-04 every exact key of locales/lazy.json is out of the embedded catalogue, in locales/en.json, never quoted by a
- *          start-up script, and its English is inline in the code (LX fallbacks) */
+ *          start-up script, and its English is inline in the code (LX fallbacks)
+ *   SSP-05 a page loads sync-channels.js on demand: useChannels() loads it once through lzSrc, and Keyring channel(id)
+ *          without it throws not_loaded but starts that load, so the next call works (no loader has to pre-list it)
+ *   SSP-06 a lazy part that cannot load fails with one error code (server_unavailable), whether lzSrc rejects or not */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -79,8 +83,10 @@ test("SSP-03 the moved code is lazy: not in sync.js, not in index.html, loaded b
   assert.ok(startup.includes("js/sync/sync.js"));
   for (const f of ["js/sync/sync-channels.js", "js/sync/sync-transports.js"]) assert.ok(!startup.includes(f) && !read("index.html").includes(f), f + " is not start-up code");
   const p2p = read("js/spaces/p2p.js"), sp = read("js/spaces/spaces.js");
-  assert.ok(p2p.indexOf('"js/sync/sync-channels.js"') > 0 && p2p.indexOf('"js/sync/sync-channels.js"') < p2p.indexOf('"js/spaces/peer-sync.js"') && p2p.indexOf('"js/sync/sync-channels.js"') < p2p.indexOf('"js/spaces/p2p-app.js"'), "p2p.js loads sync-channels.js first");
-  assert.ok(sp.indexOf('"js/sync/sync-channels.js"') > 0 && sp.indexOf('"js/sync/sync-channels.js"') < sp.indexOf('"js/spaces/spaces-e2e.js"'), "spaces.js loads sync-channels.js before spaces-e2e.js");
+  for (const [f, src] of [["p2p.js", p2p], ["spaces.js", sp]]) assert.ok(!src.includes('"js/sync/sync-channels.js"'), f + " no longer pre-lists sync-channels.js");
+  assert.ok(/libs\(\)\.then\(\(\) => TrellisSync\.useChannels\(\)\)\.then\(\(\) => TrellisP2PApp\.start\(\)\)/.test(p2p), "p2p.js waits on useChannels() before starting the app");
+  const le = sp.slice(sp.indexOf("function loadE2E()"), sp.indexOf("let E2A"));
+  assert.ok((le.match(/TrellisSync\.useChannels\(\)/g) || []).length === 2, "spaces.js loadE2E waits on useChannels() on both paths");
 });
 
 test("SSP-04 lazy strings: out of the embedded catalogue, in en.json, not quoted at start-up, English inline", () => {
@@ -97,6 +103,32 @@ test("SSP-04 lazy strings: out of the embedded catalogue, in en.json, not quoted
     assert.strictEqual(typeof en[k], "string", k + " is in locales/en.json");
     assert.ok(!startup.includes('"' + k + '"') && !startup.includes("'" + k + "'"), k + " is quoted by a start-up script");
     assert.ok(src.includes(en[k]) || src.includes(JSON.stringify(en[k]).slice(1, -1)), k + ": its English is inline in the code");
+  }
+});
+
+test("SSP-05 page: sync-channels.js loads on demand (useChannels, or a channel(id) call starts it)", async () => {
+  const ctx = pageContext(); const TS = vm.runInContext("TrellisSync", ctx);
+  const asked = [];
+  ctx.lzSrc = async src => { asked.push(src); vm.runInContext(read(src), ctx, { filename: src }); };
+  vm.runInContext("var lzSrc = globalThis.lzSrc;", ctx);
+  assert.throws(() => TS.Keyring().channel("p2p:g1"), e => e && e.code === "not_loaded");
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepStrictEqual(asked, ["js/sync/sync-channels.js"], "the failed call started the load");
+  assert.strictEqual(typeof TS.Keyring().channel("p2p:g1").seal, "function", "the next call works");
+  const m = await TS.useChannels(); assert.strictEqual(m.encryptBatch4, TS.encryptBatch4); assert.strictEqual(asked.length, 1, "loaded once");
+  const ctx2 = pageContext(); const TS2 = vm.runInContext("TrellisSync", ctx2); const asked2 = [];
+  ctx2.lzSrc = async src => { asked2.push(src); vm.runInContext(read(src), ctx2, { filename: src }); };
+  vm.runInContext("var lzSrc = globalThis.lzSrc;", ctx2);
+  await TS2.useChannels();
+  assert.deepStrictEqual(asked2, ["js/sync/sync-channels.js"]);
+  assert.strictEqual(typeof TS2.Keyring().channel("space:s1").seal, "function", "useChannels() alone readies channel(id)");
+});
+
+test("SSP-06 a lazy part that cannot load: one error code", async () => {
+  for (const lz of ["async () => { throw new Error('offline'); }", "async () => {}"]) {
+    const ctx = pageContext(); const TS = vm.runInContext("TrellisSync", ctx);
+    vm.runInContext("var lzSrc = " + lz + ";", ctx);
+    for (const use of ["useTransports", "useChannels"]) await assert.rejects(TS[use](), e => e && e.code === "server_unavailable", use + " with lzSrc " + lz);
   }
 });
 
