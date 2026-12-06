@@ -13,18 +13,23 @@
  *       "limits": {"storageQuotaBytes": n, "maxDataBytes": n, "maxDevices": n, "spacesMax": n, "spaceMaxMembers": n,
  *                  "orgsMax": n, "seats": n}    whole numbers ≥ 0 (storageQuotaBytes ≥ 1); a missing one keeps the server's
  *       "description": "…"                      shown in the app, at most 200 characters
+ *       "memberLimits": {"storageQuotaBytes": n, "maxDataBytes": n, "maxDevices": n, "spacesMax": n, "spaceMaxMembers": n}
+ *                                               org plans only: what each member's own library gets at least while the
+ *                                               organisation is on this plan (per key the more generous value wins)
  *     }, …}}
  * The built-in "free" plan has the server's limits (no prices); the file may list "free" to set its limits and name.
  * A price id may appear in one plan only (a webhook maps a price back to its plan).
  *
  * API: parsePlans(text, source) → {list: [plan], byId: {id: plan}, byPrice: {priceId: {plan, interval}}}; loadPlans(file);
- * LIMIT_KEYS; FREE. A plan: {id, name, for, prices: {interval: priceId}, limits: {…}, description}.
+ * LIMIT_KEYS; MEMBER_KEYS; FREE. A plan: {id, name, for, prices: {interval: priceId}, limits: {…}, description,
+ * memberLimits: {…} | null}.
  */
 const fs = require("node:fs");
 const { safeJsonParse } = require("./security");
 
 const LIMIT_KEYS = ["storageQuotaBytes", "maxDataBytes", "maxDevices", "spacesMax", "spaceMaxMembers", "orgsMax", "seats"];
-const PLAN_KEYS = ["name", "for", "prices", "limits", "description"];
+const PLAN_KEYS = ["name", "for", "prices", "limits", "description", "memberLimits"];
+const MEMBER_KEYS = ["storageQuotaBytes", "maxDataBytes", "maxDevices", "spacesMax", "spaceMaxMembers"]; // an org plan's memberLimits
 const INTERVALS = ["month", "year"];
 const ID_RE = /^[a-z][a-z0-9_-]{0,31}$/;
 const PRICE_RE = /^price_[A-Za-z0-9]{1,100}$/;
@@ -63,7 +68,18 @@ function checkPlan(id, raw, where) {
       limits[k] = v;
     }
   }
-  return { id, name: raw.name.trim(), for: kind, prices, limits, description: raw.description ? raw.description.trim() : "" };
+  let memberLimits = null;
+  if (raw.memberLimits !== undefined) {
+    if (kind !== "org") throw bad('"memberLimits" is for organisation plans ("for": "org") only');
+    if (!isObj(raw.memberLimits)) throw bad('"memberLimits" must be an object');
+    memberLimits = {};
+    for (const [k, v] of Object.entries(raw.memberLimits)) {
+      if (!MEMBER_KEYS.includes(k)) throw bad(`unknown member limit "${String(k).slice(0, 40)}" (allowed: ${MEMBER_KEYS.join(", ")})`);
+      if (!Number.isSafeInteger(v) || v < 0 || (k === "storageQuotaBytes" && v < 1)) throw bad(`memberLimits.${k} must be a whole number ≥ ${k === "storageQuotaBytes" ? 1 : 0}`);
+      memberLimits[k] = v;
+    }
+  }
+  return { id, name: raw.name.trim(), for: kind, prices, limits, description: raw.description ? raw.description.trim() : "", memberLimits };
 }
 
 /** Parse and validate a plans file's text → {list, byId, byPrice}; throws Error(message naming the file and the problem). */
@@ -75,7 +91,7 @@ function parsePlans(src, where = "TRELLIS_SYNC_BILLING_PLANS") {
   const ids = Object.keys(j.plans);
   if (ids.length > MAX_PLANS) throw new Error(`${where}: at most ${MAX_PLANS} plans`);
   const byId = Object.create(null), byPrice = Object.create(null), list = [];
-  if (!own(j.plans, FREE)) { const free = { id: FREE, name: "Free", for: "account", prices: {}, limits: {}, description: "" }; byId[FREE] = free; list.push(free); }
+  if (!own(j.plans, FREE)) { const free = { id: FREE, name: "Free", for: "account", prices: {}, limits: {}, description: "", memberLimits: null }; byId[FREE] = free; list.push(free); }
   for (const id of ids) {
     if (!ID_RE.test(id)) throw new Error(`${where}: plan id "${id.slice(0, 40)}" must be a-z first, then a-z 0-9 _ - (at most 32)`);
     const p = checkPlan(id, j.plans[id], where);
@@ -96,4 +112,4 @@ function loadPlans(file) {
   return parsePlans(src, "TRELLIS_SYNC_BILLING_PLANS (" + file + ")");
 }
 
-module.exports = { parsePlans, loadPlans, LIMIT_KEYS, FREE, INTERVALS };
+module.exports = { parsePlans, loadPlans, LIMIT_KEYS, MEMBER_KEYS, FREE, INTERVALS };

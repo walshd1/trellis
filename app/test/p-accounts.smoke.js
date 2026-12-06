@@ -7,6 +7,8 @@
    PAS-04 "Sync this device with my account" registers a device credential of its own and turns on the server provider.
    PAS-05 an organisation: create it, open it, invite by e-mail (the invite mail arrives).
    PAS-06 sign out and sign in again with the passphrase; a wrong one says so without telling whether the address exists.
+   PAS-07 the app on another origin (a plain static server, listed in TRELLIS_SYNC_SAAS_APP_ORIGINS) with the sync server
+          set in Settings: the Account section appears, sign-in works with a bearer session in sessionStorage, no cookie.
    Run: node app/test/p-accounts.smoke.js */
 "use strict";
 const { chromium } = require("playwright");
@@ -22,7 +24,7 @@ let id = "PAS-00"; const ok = (c, m) => { n++; if (!c) throw new Error("check fa
   browser = await chromium.launch();
   const link = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pas-")), "app");
   fs.symlinkSync(APP_DIR, link, "dir");
-  let h = null, ctx = null; const errs = [];
+  let h = null, ctx = null, statics = null; const errs = [];
   try {
     // ---------------------------------------------------------------- PAS-01 off without a hosted server
     id = "PAS-01";
@@ -34,7 +36,17 @@ let id = "PAS-00"; const ok = (c, m) => { n++; if (!c) throw new Error("check fa
       ok(r.info === null && r.calls === 0 && !r.sec, "no Account section and no request on a file:// page");
       await c0.close();
     }
-    h = await startSaas({ TRELLIS_SYNC_WEB_DIR: link, TRELLIS_SYNC_SPACES: "1" });
+    // a plain static server for the app on another origin (PAS-07)
+    statics = require("http").createServer((req, res) => {
+      const rel = decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
+      const f = path.join(APP_DIR, rel);
+      if (!f.startsWith(APP_DIR + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404); return res.end(); }
+      const ty = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".webmanifest": "application/manifest+json" }[path.extname(f)] || "application/octet-stream";
+      res.writeHead(200, { "Content-Type": ty }); fs.createReadStream(f).pipe(res);
+    });
+    await new Promise(ok2 => statics.listen(0, "127.0.0.1", ok2));
+    const appOrigin = "http://127.0.0.1:" + statics.address().port;
+    h = await startSaas({ TRELLIS_SYNC_WEB_DIR: link, TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_SAAS_APP_ORIGINS: appOrigin });
     const base = h.base.replace("127.0.0.1", "localhost");
     ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
     const p = await ctx.newPage();
@@ -112,12 +124,39 @@ let id = "PAS-00"; const ok = (c, m) => { n++; if (!c) throw new Error("check fa
     await p.click(sec('form[data-form="acct-signin"] button.primary'));
     await p.waitForFunction(() => !!TrellisAccount.me(), null, { timeout: 10000 });
     ok(true, "signed in again");
+
+    // ---------------------------------------------------------------- PAS-07 the app on another origin
+    id = "PAS-07";
+    {
+      const c2 = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" }); const q = await c2.newPage();
+      q.on("pageerror", e => errs.push(String(e && e.message)));
+      await q.goto(appOrigin + "/");
+      await q.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
+      const before = await q.evaluate(async (srv) => { await Lazy.load("acct"); const i = await TrellisAccount.probe(); TrellisStorage.meta.set("w5dServer", { url: srv }); return i; }, h.base);
+      ok(before === null, "no account server on the app's own origin and none set yet");
+      await q.reload();
+      await q.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
+      await q.evaluate(async () => { await Lazy.load("acct"); await TrellisAccount.probe(); });
+      ok(await q.evaluate(() => !!(TrellisAccount.info() && TrellisAccount.info().bearer)), "the configured sync server answers as the account server");
+      await q.evaluate(() => openSettingsAt("acct")); await q.waitForSelector(sec('form[data-form="acct-signin"]'), { timeout: 10000 });
+      await q.fill(sec('form[data-form="acct-signin"] input[name="email"]'), "smoke@example.org");
+      await q.fill(sec('form[data-form="acct-signin"] input[name="passphrase"]'), PASS);
+      await q.click(sec('form[data-form="acct-signin"] button.primary'));
+      await q.waitForFunction(() => TrellisAccount.me() && TrellisAccount.me().email === "smoke@example.org", null, { timeout: 15000 });
+      const kept = await q.evaluate(srv => sessionStorage.getItem("trellis-acct:" + srv) || "", h.base);
+      ok(/^tas_/.test(kept) && (await c2.cookies()).length === 0, "a bearer session in sessionStorage, no cookie");
+      await q.click(sec('[data-act="acct-signout"]'));
+      await q.waitForSelector(sec('form[data-form="acct-signin"]'), { timeout: 10000 });
+      ok(await q.evaluate(srv => !sessionStorage.getItem("trellis-acct:" + srv), h.base), "signing out forgets the token");
+      await c2.close();
+    }
     if (errs.length) throw new Error("page errors: " + errs.join(" | "));
   } catch (e) {
     fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + (e.stack || e.message));
   } finally {
     if (ctx) await ctx.close().catch(() => {});
     if (h) await h.close();
+    if (statics) statics.close();
     fs.rmSync(path.dirname(link), { recursive: true, force: true });
   }
   await browser.close();

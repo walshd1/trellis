@@ -9,7 +9,8 @@
  * devices.json, secrets.json (what kinds of tokens exist, never their values or hashes), library/… (every file of the
  * library's folder: data.json as stored, possibly end-to-end encrypted, attachments, blobs, device activity, integration
  * settings), spaces/<id>/… (the shared spaces the library created), orgs.json (memberships; the record of organisations
- * the account owns), audit.json (the audit log's entries about the account or its library).
+ * the account owns), audit.json (the audit log's entries about the account or its library). The ZIP is written as a
+ * stream and switches to ZIP64 where it must (an entry or the archive past 4 GiB, 65535 entries or more; src/account-zip.js).
  *
  * The deletion: every secret of the library (device credentials, API and capture tokens, sessions, the e-mail lookup, the
  * anchor) and every secret a device of it created elsewhere (viaDevice / viaRecovery tags), the shared spaces it created
@@ -26,7 +27,7 @@ const HAF = require("./ha-feed");
 
 const NS_RE = /^[a-f0-9]{64}$/;
 const SPACE_ID_RE = /^[A-Za-z0-9_-]{22}$/;
-const FILES_MAX = 60000;
+const FILES_MAX = 500000; // per folder walked; the ZIP itself takes up to a million entries (ZIP64)
 
 async function readJsonFile(f, d) { try { return safeJsonParse(await fsp.readFile(f, "utf8")) || d; } catch (e) { return d; } }
 /** Every file under dir (relative, forward slashes), depth first, never following links. */
@@ -62,14 +63,14 @@ async function exportZip({ store, config, ns, account, devices = null, orgs = nu
   await z.add("devices.json", json({ devices: devs.live.map(e => ({ id: e.id, name: e.label, platform: e.platform, how: e.how, createdAt: e.createdAt, lastSeenAt: e.lastSeenAt || null, network: e.lastIp || null })), removed: devs.dead.map(e => ({ id: e.id, name: e.label, removedAt: e.removedAt || null })) }));
   await z.add("secrets.json", json(mine.filter(([, e]) => !["account-session", "device", "device-removed"].includes(e.kind)).map(([, e]) => ({ kind: e.kind, id: e.id, label: e.label || null, createdAt: e.createdAt, scopes: e.scopes, expiresAt: e.expiresAt || undefined }))));
   const dir = store.nsDir(ns);
+  // files are streamed (two passes over one open handle, src/account-zip.js), never read whole: ZIP64 past 4 GiB
   for (const f of await walk(dir)) {
     if (f === "account.json" || f.endsWith(".tmp")) continue;
-    let buf; try { buf = await fsp.readFile(path.join(dir, f)); } catch (e) { continue; }
-    await z.add("library/" + f, buf);
+    await z.addFile("library/" + f, path.join(dir, f));
   }
   for (const id of await spacesOf(config.dataDir, ns)) {
     const sdir = path.join(config.dataDir, spaceNs(id));
-    for (const f of await walk(sdir)) { if (f.endsWith(".tmp")) continue; let buf; try { buf = await fsp.readFile(path.join(sdir, f)); } catch (e) { continue; } await z.add(`spaces/${id}/${f}`, buf); }
+    for (const f of await walk(sdir)) { if (f.endsWith(".tmp")) continue; await z.addFile(`spaces/${id}/${f}`, path.join(sdir, f)); }
   }
   await z.add("orgs.json", json(orgs && account ? await orgs.exportFor(account) : []));
   const seen = new Set(); const entries = [];

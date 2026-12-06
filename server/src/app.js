@@ -87,7 +87,10 @@ const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: 
  * DELETE /v1/recovery (or replacing the sign-in) revokes it too (store.revokeViaRecovery): a device that signed in with
  * the words keeps nothing once the phrase sign-in is off. Likewise a secret created with a device credential carries
  * viaDevice = "<ns>:<device id>" and goes when that device is removed (src/devices.js; the phrase sign-in a device
- * registered included). Device entries themselves are never tagged. The request is read from requestContext (set in route). */
+ * registered included). Device entries themselves are never tagged. A shared-space member token made by a request that
+ * presented a library's full token (POST /v1/spaces, or POST /v1/join with the optional Authorization) carries lib = that
+ * library's ns, so a hosted organisation can take the person out of its spaces when they leave it (spaces
+ * removeLibraryMembers). The request is read from requestContext (set in route). */
 function tagRecoverySecrets(store) {
   const c0 = store.createSecret.bind(store);
   store.createSecret = function (ns, kind, opts = {}) {
@@ -95,6 +98,7 @@ function tagRecoverySecrets(store) {
     const tag = {};
     if (via && kind !== "recovery" && kind !== "device") tag.viaRecovery = via;
     if (dev && kind !== "device") tag.viaDevice = dev;
+    if (kind === "member" && c && c.lib) tag.lib = c.lib; // the library a member token was made for (hosted organisations)
     return c0(ns, kind, Object.keys(tag).length ? Object.assign({}, opts, { extra: Object.assign({}, opts.extra || {}, tag) }) : opts);
   };
   return store;
@@ -181,6 +185,20 @@ function createApp(config, opts = {}) {
   // package p-edge (src/edge.js): status page, abuse controls (app.edge.abuse for the accounts code), abuse reports
   const edge = createEdge({ config, store, audit, logger, clock, admin, ha, publish, clientIp, publicBase, isDraining: () => draining, nodeMap: config.cluster ? () => (cluster ? cluster.map() : null) : null });
   edge.start();
+  /**
+   * The hosted-service abuse check (src/edge-abuse.js; TRELLIS_SYNC_ABUSE=1, else it allows) for publishing an item and
+   * creating a webhook: the check sign-ups pass (limits per address, network and library, bans), without a proof of work
+   * (API clients and the app's publish dialog can't solve one). Throws the refusal (403 banned, else 429; Retry-After).
+   */
+  function abuseGate(kind, ns) {
+    const c = requestContext.getStore();
+    const v = edge.abuse.check(kind, { ip: (c && c.ip) || "unknown", ns, noPow: true });
+    if (v.action === "allow") return;
+    const err = new HttpError(v.reason === "banned" ? 403 : 429, v.reason === "banned" ? "requests from here are blocked for a while" : "too many attempts; try again later", { code: v.reason });
+    if (v.retryAfterMs) err.headers = { "Retry-After": String(Math.max(1, Math.ceil(v.retryAfterMs / 1000))) };
+    throw err;
+  }
+  w10i.setAbuseGate(ns => abuseGate("webhook", ns)); // new outgoing and incoming webhooks (/v1/hooks, /api/v1/webhooks)
   // hosted accounts (src/accounts.js; TRELLIS_SYNC_SAAS=1): sign-up, sessions, organisations, export and deletion; null when off
   const accountMail = opts.accountMail || ((to, subject, text, kind) => (govNotify.enabled && govNotify.emailOn() ? govNotify.sendEmail(to, subject, text, kind) : config.smtp && config.smtp.host ? require("./smtp").sendMail(Object.assign({}, config.smtp, { to, subject, text })) : Promise.reject(new Error("no mailer configured"))));
   const accounts = config.saas ? require("./accounts").createAccounts({ store, config, clock, audit, logger, nsSet, devices, spaces, quota, service, w10d, live, ha, publicBase, clientIp, authFails, abuse: edge.abuse, mail: config.smtp || govNotify.enabled || opts.accountMail ? accountMail : null }) : null;
@@ -726,6 +744,7 @@ function createApp(config, opts = {}) {
 
     // ---- publish to the web (src/publish.js): the device uploads a plain copy of one item ----
     if (seg[0] === "publish") {
+      if (seg.length === 1 && M === "POST") abuseGate("publish", ns); // a new published item (TRELLIS_SYNC_ABUSE)
       const own = M !== "GET" ? (await store.read(ns)).snapshot : null;
       const personal = auth.kind !== "member";
       // a server token publishing a shared space's item (R3 fix): the item is not in the caller's library but in a space here
@@ -971,7 +990,15 @@ function createApp(config, opts = {}) {
     }
 
     // shared spaces: joining with an invite secret (public, rate-limited; off: an ordinary unauthenticated /v1 request)
-    if (spaces && (p === "/v1/join" || p === "/v1/join/")) return spaces.join(req, res, { ip, throttled, authFailed, readJson, send });
+    if (spaces && (p === "/v1/join" || p === "/v1/join/")) {
+      // an optional Authorization with the joiner's own library token on this server ties the new member token to that
+      // library (tag lib / viaDevice): a hosted organisation removes it with the person. Not needed, never a failed attempt.
+      if (req.headers.authorization && !throttled()) {
+        const a = await authenticate(req).catch(() => null); const c = requestContext.getStore();
+        if (a && a.kind === "full" && !a.removed && a.ns && c) { c.lib = a.ns; if (a.via === "device") c.viaDevice = a.ns + ":" + a.deviceId; }
+      }
+      return spaces.join(req, res, { ip, throttled, authFailed, readJson, send });
+    }
     // a new device's pairing request (src/devices.js): it holds no credential yet; the pairing secret and the approval guard it
     if (p.startsWith("/v1/devices/pair-request") && await devices.publicRoute(req, res, p, { ip: clientIp(req), throttled, authFailed, readJson, send })) return;
 
@@ -986,6 +1013,7 @@ function createApp(config, opts = {}) {
       { const c = requestContext.getStore(); if (c) c.actor = actorOf(auth); } // who the audit log names (src/audit-log.js)
       if (auth.via === "recovery") { const c = requestContext.getStore(); if (c) c.viaRecovery = auth.ns; } // tagRecoverySecrets
       if (auth.via === "device") { const c = requestContext.getStore(); if (c) { c.viaDevice = auth.ns + ":" + auth.deviceId; c.deviceId = auth.deviceId; } } // tagRecoverySecrets, push subscriptions
+      if (auth.kind === "full") { const c = requestContext.getStore(); if (c) c.lib = auth.ns; } // tagRecoverySecrets: a space creator's member token
       if (liveMsg && auth.kind !== "member" && requests.exceeded(ip)) return tooMany(res);
       { const st = ha.minEpoch(req); if (st) return send(res, 409, st, { "Cache-Control": "no-store" }); } // a device saw a newer server (n-ha)
       if (!(liveMsg && auth.kind === "member") && perToken.exceeded(tokenKey(auth))) return tooMany(res, "too many requests for this token; try again later");

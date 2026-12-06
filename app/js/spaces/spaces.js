@@ -194,7 +194,8 @@ const TrellisSpaces = (() => {
     if (get(wsId)) { meta().set("ws:" + wsId + ":hlcNode", TrellisHLC.newNode()); TrellisCrdt.forgetWs(wsId); meta().set("ws:" + wsId + ":deltaSync", undefined); }
     const node = TrellisCrdt.wsNode(wsId);
     const extra = j.genesis ? await e2eJoin(wsId, j, node) : {}; // step S8: this device's public keys (and a link invite's proof)
-    const r = await call(j.host, "POST", "/v1/join", { body: Object.assign({ spaceId: j.spaceId, secret: j.secret, name: String(opts.name || myName()).slice(0, 80), node }, extra) });
+    const sv = meta().get("w5dServer", {}) || {}; // on our own server, our token ties the membership to our library
+    const r = await call(j.host, "POST", "/v1/join", { token: cleanBase(sv.url) === j.host ? sv.token : null, body: Object.assign({ spaceId: j.spaceId, secret: j.secret, name: String(opts.name || myName()).slice(0, 80), node }, extra) });
     await W.TrellisVault.set(vaultKey(wsId), r.token);
     const c = Object.assign({}, conf(), { on: true }); c.list = Object.assign({}, listMap()); c.list[wsId] = Object.assign({ host: j.host, spaceId: j.spaceId, name: r.name || "", memberId: r.memberId, role: r.role, status: r.status, node, joinedAt: Date.now() }, j.genesis ? { e2e: true, genesis: j.genesis } : {}); saveConf(c);
     if (r.role !== "guest") ensureEntry(wsId, r.name, j.host, j.spaceId); // a guest's pages show under "Shared with me" only

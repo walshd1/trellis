@@ -8,11 +8,20 @@
  * onBeforeDelete (a purged account or a deleted organisation cancels its subscription). Node built-ins only.
  *
  * Who pays: an account (plans "for": "account") or an organisation (plans "for": "org", bought by its owner; the quantity
- * of the subscription item follows the members: org.seats events update it, the hourly sweep retries a failed update).
+ * of the subscription item follows the seats in use, members plus open invitations: org.seats events update it, the
+ * hourly sweep retries a failed update and drops invitations that expired). An organisation plan may also give its
+ * members' own libraries more room (the plan's memberLimits; the more generous value per limit wins).
+ *
+ * Account deletion: a request sets the subscription to end with the paid period (cancel_at_period_end, remembered as
+ * cancelReason "delete-requested"); withdrawing the request resumes it (cancel_at_period_end false) when the server set
+ * it, never when the person had cancelled in the portal. Tax: with TRELLIS_SYNC_BILLING_AUTOMATIC_TAX=1 Checkout turns on
+ * Stripe Tax (automatic_tax, the address and tax id collected and saved on the customer), and a live subscription that
+ * still runs without it is switched on once; otherwise Stripe computes no tax unless the dashboard does.
  *
  * State lives with the payer's namespace (the account's library or the organisation's folder), so a cluster move carries
  * it: DATA_DIR/<ns>/billing.json {v: 1, kind, id, customer, subscription, status, plan, interval, priceId, itemId,
- * quantity, currentPeriodEnd, cancelAtPeriodEnd, pastDueSince, graceUntil, downgradedAt, comp: {plan, by, at, note} | null,
+ * quantity, currentPeriodEnd, cancelAtPeriodEnd, cancelReason, taxEnabledAt, pastDueSince, graceUntil, downgradedAt,
+ * comp: {plan, by, at, note} | null,
  * lastSubEventAt, updatedAt, log: [last 20 changes]}, mode 0600, under the lock "billing:<ns>". The secret index holds
  * "billing" (an anchor: the admin list) and "billing-customer" (secret "tbc_" + the Stripe customer id: webhooks find
  * the payer, and the cluster's routing proxy finds its node the same way). A purge removes all of it with the namespace.
@@ -58,6 +67,17 @@ const STRIPE_ID = /^[a-z]{2,8}_[A-Za-z0-9]{6,120}$/;
 const ACTIVE = new Set(["active", "trialing"]);
 const GRACE = new Set(["past_due", "unpaid"]);
 const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+const NO_LIMIT_AT_ZERO = new Set(["maxDataBytes", "maxDevices"]); // 0 means "no limit" for these (store.js, accounts.js)
+/**
+ * The more generous of two values of limit k (an organisation plan's memberLimits against the member's own): undefined
+ * takes the other; null (no budget at all) and, for maxDataBytes / maxDevices, 0 (no limit) win; else the larger number.
+ */
+function moreGenerous(k, a, b) {
+  if (a === undefined) return b;
+  if (a === null || b === null) return null;
+  if (NO_LIMIT_AT_ZERO.has(k) && (a === 0 || b === 0)) return 0;
+  return Math.max(a, b);
+}
 const sid = v => (typeof v === "string" && STRIPE_ID.test(v) ? v : v && typeof v === "object" && typeof v.id === "string" && STRIPE_ID.test(v.id) ? v.id : null);
 
 function createBilling({ config, accounts, store, audit = () => {}, logger = null, clock = () => new Date(), admin = null, publicBase = () => config.publicUrl || "", retryDelayMs = 300 }) {
@@ -71,11 +91,22 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
 
   /* ---------- plans → limits (the accounts module's limits provider) ---------- */
   const planOf = id => (own(plans.byId, id) ? plans.byId[id] : plans.byId[FREE]);
-  /** The plan's limits for subject {kind, plan}: a plan for the other kind of payer counts as free. */
-  function limitsProvider(subject) {
+  /**
+   * The plan's limits for subject {kind, plan, orgPlans?} (base: the server's): a plan for the other kind of payer counts
+   * as free. An account's library also gets, per key, the more generous of its own plan's limit and the memberLimits of
+   * each organisation plan in force of the organisations the person belongs to (subject.orgPlans, from src/accounts.js).
+   */
+  function limitsProvider(subject, base) {
     let p = planOf(subject.plan);
     if (p.id !== FREE && p.for !== subject.kind) p = plans.byId[FREE];
-    return Object.assign({}, p.limits);
+    const out = Object.assign({}, p.limits);
+    if (subject.kind !== "account" || !Array.isArray(subject.orgPlans)) return out;
+    for (const id of subject.orgPlans) {
+      const op = own(plans.byId, id) ? plans.byId[id] : null;
+      if (!op || op.for !== "org" || !op.memberLimits) continue;
+      for (const [k, v] of Object.entries(op.memberLimits)) out[k] = moreGenerous(k, own(out, k) ? out[k] : base ? base[k] : undefined, v);
+    }
+    return out;
   }
   accounts.setLimitsProvider(limitsProvider);
 
@@ -114,7 +145,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
     if (kind === "org") {
       const hit = await accounts.orgs.load(id).catch(() => null); if (!hit) return null;
       const o = hit.org, ownerM = own(o.members, o.ownerId) ? o.members[o.ownerId] : null;
-      return { kind, id, ns: hit.ns, email: ownerM ? ownerM.email : null, name: o.name, plan: o.plan || FREE, ownerId: o.ownerId, members: Object.keys(o.members).length };
+      return { kind, id, ns: hit.ns, email: ownerM ? ownerM.email : null, name: o.name, plan: o.plan || FREE, ownerId: o.ownerId, members: Object.keys(o.members).length, seats: ((await accounts.orgs.seats(o)) || {}).used || Object.keys(o.members).length };
     }
     const ns = ns0 || await accounts.nsOfAccount(id); if (!ns) return null;
     const a = await accounts.loadAccount(ns); if (!a || a.id !== id) return null;
@@ -161,7 +192,9 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
   /* ---------- the app's routes (/account/api/billing/…, signed in; src/accounts.js checks the session and CSRF) ---------- */
   const publicPlan = p => ({ id: p.id, name: p.name, for: p.for, description: p.description, intervals: Object.keys(p.prices), limits: accounts.limitsFor({ kind: p.for, id: "", plan: p.id }) });
   const view = (b, plan) => ({ plan, status: b ? b.status : null, interval: b ? b.interval : null, currentPeriodEnd: b ? iso(b.currentPeriodEnd) : null, cancelAtPeriodEnd: !!(b && b.cancelAtPeriodEnd), graceUntil: b && b.graceUntil && GRACE.has(b.status) ? iso(b.graceUntil) : null, comp: !!(b && b.comp), portal: !!(b && b.customer) });
-  const returnBase = req => String(B.returnUrl || publicBase(req) || "").replace(/\/+$/, "") + "/";
+  /** Where Checkout and the portal send people back: the app's own https origin when it is a listed app origin
+   * (TRELLIS_SYNC_SAAS_APP_ORIGINS), else TRELLIS_SYNC_BILLING_RETURN_URL, else the public URL. */
+  const returnBase = req => { const o = accounts.appOrigin ? accounts.appOrigin(req) : null; return (o && /^https:\/\//.test(o) ? o : String(B.returnUrl || publicBase(req) || "").replace(/\/+$/, "")) + "/"; };
   /** The payer a request names: body.org (an organisation the caller owns) or the caller's account. */
   async function payerOf(sess, orgId) {
     if (orgId === undefined || orgId === null || orgId === "") return subjectOf("account", sess.account.id, sess.ns);
@@ -183,7 +216,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
       for (const [id, role] of Object.entries(sess.account.orgs || {})) {
         if (role !== "owner") continue;
         const s = await subjectOf("org", id).catch(() => null); if (!s || s.ownerId !== sess.account.id) continue;
-        const b = await read(s.ns); orgs.push(Object.assign({ id, name: s.name, members: s.members }, view(b, s.plan)));
+        const b = await read(s.ns); orgs.push(Object.assign({ id, name: s.name, members: s.members, seats: s.seats }, view(b, s.plan)));
       }
       return send(res, 200, { enabled: true, testMode: !B.liveMode, plans: plans.list.map(publicPlan), account: view(mine, sess.account.plan || FREE), orgs }, { "Cache-Control": "no-store" });
     }
@@ -202,8 +235,9 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
       const base = returnBase(req);
       const meta = { trellis_kind: subject.kind, trellis_id: subject.id, trellis_plan: p.id };
       const cs = await stripe.post(V1 + "/checkout/sessions", { mode: "subscription", customer, client_reference_id: subject.kind + ":" + subject.id,
-        line_items: [{ price: p.prices[interval], quantity: subject.kind === "org" ? Math.max(1, subject.members || 1) : 1 }],
-        success_url: base + "#trellis-billing=done", cancel_url: base + "#trellis-billing=cancel", metadata: meta, subscription_data: { metadata: meta } });
+        line_items: [{ price: p.prices[interval], quantity: subject.kind === "org" ? Math.max(1, subject.seats || 1) : 1 }],
+        success_url: base + "#trellis-billing=done", cancel_url: base + "#trellis-billing=cancel", metadata: meta, subscription_data: { metadata: meta },
+        ...(B.automaticTax ? { automatic_tax: { enabled: true }, customer_update: { address: "auto", name: "auto" }, billing_address_collection: "required", tax_id_collection: { enabled: true } } : {}) });
       audit("billing.checkout", { target: subject.kind + ":" + subject.id, plan: p.id, interval });
       return send(res, 200, { url: safeUrl(cs.url) }, { "Cache-Control": "no-store" });
     }
@@ -318,7 +352,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
     if (price && !mapped) log("error", "billing: a subscription uses a price that is in no plan (TRELLIS_SYNC_BILLING_PLANS)", { price: price.slice(0, 40) });
     const status = type === "customer.subscription.deleted" ? "canceled" : String(o.status || "");
     const before = (await read(s.ns)) || {};
-    let stale = false, startedGrace = false, ended = false;
+    let stale = false, startedGrace = false, ended = false, taxOff = false;
     const b = await edit(s.ns, s, x => {
       if (x.subscription && x.subscription !== sub) {
         // another subscription of the same customer: adopt a live one; an old one ending changes nothing
@@ -331,6 +365,8 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
       x.itemId = item ? sid(item.id) : null; x.quantity = item && Number.isInteger(item.quantity) ? item.quantity : null;
       const cpe = Number(o.current_period_end || (item && item.current_period_end)) || 0; x.currentPeriodEnd = cpe ? cpe * 1000 : null;
       x.cancelAtPeriodEnd = o.cancel_at_period_end === true;
+      if (!x.cancelAtPeriodEnd) x.cancelReason = null;
+      taxOff = !!(B.automaticTax && (ACTIVE.has(status) || GRACE.has(status)) && o.automatic_tax && o.automatic_tax.enabled === false && !x.taxEnabledAt);
       if (ACTIVE.has(status)) { x.pastDueSince = x.graceUntil = x.downgradedAt = null; }
       else if (GRACE.has(status)) { if (!x.graceUntil) { x.pastDueSince = now(); x.graceUntil = now() + graceMs; startedGrace = true; } }
       else if (status === "canceled" || status === "incomplete_expired") { ended = true; x.pastDueSince = x.graceUntil = null; }
@@ -338,9 +374,25 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
     });
     if (stale) return { ignored: "stale" };
     await apply(s, b, type);
+    if (taxOff) await enableTax(s, sub);
     if (startedGrace) graceMail(s, b);
     if (ended && before.status !== "canceled") mailTo(s, "your subscription ended", `The subscription of ${what(s)} has ended, so it is on the free plan now. Your data stays; what is over the free plan's limits can be read and deleted but not grown.`, "ended");
     return { handled: true };
+  }
+  /**
+   * TRELLIS_SYNC_BILLING_AUTOMATIC_TAX: turn Stripe Tax on for a live subscription that runs without it (made before the
+   * setting, or in the dashboard). Tried once per subscription (taxEnabledAt); a refusal (no customer address yet) is
+   * logged and never fails the webhook. Audited billing.tax.
+   */
+  async function enableTax(s, sub) {
+    try {
+      await stripe.post(V1 + "/subscriptions/" + sub, { automatic_tax: { enabled: true } });
+      await edit(s.ns, s, x => { x.taxEnabledAt = iso(now()); note(x, "automatic-tax"); });
+      audit("billing.tax", { target: s.kind + ":" + s.id, automaticTax: true, actor: "server" });
+    } catch (e) {
+      log("warn", "billing: turning on automatic tax failed", { status: e && e.status, code: e && e.code });
+      await edit(s.ns, s, x => { x.taxEnabledAt = "failed:" + iso(now()); }).catch(() => {});
+    }
   }
   /** The mail when a payment failed and the grace period started. */
   function graceMail(s, b) {
@@ -372,16 +424,17 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
     return { handled: true };
   }
 
-  /* ---------- seats: an organisation's subscription quantity follows its members ---------- */
+  /* ---------- seats: an organisation's subscription quantity follows its seats (members and open invitations) ---------- */
   const seatRuns = new Map(); // org id → promise (one sync at a time per organisation)
-  /** Make org id's subscription item quantity equal its members (at least 1) → the quantity, or null when nothing to do. */
+  /** Make org id's subscription item quantity equal its seats in use: members plus open invitations (at least 1) → the
+   * quantity, or null when nothing to do. An invitation that expires unanswered drops out at the next hourly sweep. */
   function syncSeats(id) {
     const prev = seatRuns.get(id) || Promise.resolve();
     const run = prev.then(async () => {
       const s = await subjectOf("org", id); if (!s) return null;
       const b = await read(s.ns);
       if (!b || !b.subscription || !b.itemId || !(ACTIVE.has(b.status) || GRACE.has(b.status))) return null;
-      const want = Math.max(1, s.members);
+      const want = Math.max(1, s.seats || 1);
       if (b.quantity === want) return want;
       await stripe.post(V1 + "/subscription_items/" + b.itemId, { quantity: want, proration_behavior: "create_prorations" });
       await edit(s.ns, s, x => { x.quantity = want; x.seatError = null; note(x, "seats", { quantity: want }); });
@@ -398,15 +451,36 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
   }
   const offEvents = accounts.onEvent((type, data) => {
     if (type === "org.seats" && data && ID_RE.test(String(data.id))) syncSeats(data.id);
-    if (type === "account.delete-requested" && data && ID_RE.test(String(data.id))) cancelAtEnd(data.id).catch(e => log("warn", "billing: cancelling at period end failed", { err: String(e && e.message).slice(0, 200) }));
+    if (type === "account.delete-requested" && data && ID_RE.test(String(data.id))) inOrder(data.id, () => cancelAtEnd(data.id)).catch(e => log("warn", "billing: cancelling at period end failed", { err: String(e && e.message).slice(0, 200) }));
+    if (type === "account.delete-cancelled" && data && ID_RE.test(String(data.id))) inOrder(data.id, () => resumeAfterCancel(data.id)).catch(e => log("warn", "billing: resuming the subscription failed", { err: String(e && e.message).slice(0, 200) }));
   });
+  const delRuns = new Map(); // account id → the last deletion-related Stripe call (a request and its withdrawal stay in order)
+  /** Run fn after the previous deletion-related call of account id (one at a time per account) → fn's promise. */
+  function inOrder(id, fn) {
+    const run = (delRuns.get(id) || Promise.resolve()).then(fn);
+    const tail = run.catch(() => {}); delRuns.set(id, tail); tail.then(() => { if (delRuns.get(id) === tail) delRuns.delete(id); });
+    return run;
+  }
   /** An account asked to be deleted: its subscription ends with the paid period (no renewal). */
   async function cancelAtEnd(id) {
     const s = await subjectOf("account", id); if (!s) return;
     const b = await read(s.ns); if (!b || !b.subscription || b.status === "canceled" || b.cancelAtPeriodEnd) return;
     await stripe.post(V1 + "/subscriptions/" + b.subscription, { cancel_at_period_end: true });
-    await edit(s.ns, s, x => { x.cancelAtPeriodEnd = true; note(x, "cancel-at-period-end", { reason: "delete-requested" }); });
+    await edit(s.ns, s, x => { x.cancelAtPeriodEnd = true; x.cancelReason = "delete-requested"; note(x, "cancel-at-period-end", { reason: "delete-requested" }); });
     audit("billing.cancel", { target: "account:" + id, when: "period_end", reason: "delete-requested", actor: "server" });
+  }
+  /**
+   * An account withdrew its deletion request: when the server had set its subscription to end at the period's end for
+   * that request (cancelReason "delete-requested"), it renews again (Stripe cancel_at_period_end=false; audited
+   * billing.resume). A cancellation the person made in the portal, or a subscription that already ended, is left alone.
+   */
+  async function resumeAfterCancel(id) {
+    const s = await subjectOf("account", id); if (!s) return;
+    const b = await read(s.ns);
+    if (!b || !b.subscription || !b.cancelAtPeriodEnd || b.cancelReason !== "delete-requested" || !(ACTIVE.has(b.status) || GRACE.has(b.status))) return;
+    await stripe.post(V1 + "/subscriptions/" + b.subscription, { cancel_at_period_end: false });
+    await edit(s.ns, s, x => { x.cancelAtPeriodEnd = false; x.cancelReason = null; note(x, "resumed", { reason: "delete-cancelled" }); });
+    audit("billing.resume", { target: "account:" + id, reason: "delete-cancelled", actor: "server" });
   }
   const offDelete = accounts.onBeforeDelete(async (kind, { id, ns }) => {
     const b = await read(ns); if (!b || !b.subscription || b.status === "canceled" || b.status === "incomplete_expired") return;
@@ -426,7 +500,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
         if (b.graceUntil && b.graceUntil <= t && !b.downgradedAt && GRACE.has(b.status)) {
           const nb = await edit(s.ns, s, x => { x.downgradedAt = t; note(x, "grace-ended"); });
           if (await apply(s, nb, "grace-ended")) { downgraded++; mailTo(s, "moved to the free plan", `The payment for ${what(s)} is still missing, so ${s.kind === "org" ? "the organisation is" : "you are"} on the free plan now. Your data stays. Pay the open invoice in the billing portal to get your plan back.`, "downgraded"); audit("billing.downgrade", { target: s.kind + ":" + s.id, reason: "grace-ended", actor: "server" }); }
-        } else if (b.kind === "org" && b.subscription && b.itemId && b.quantity !== Math.max(1, s.members || 1)) { if (await syncSeats(b.id)) seats++; }
+        } else if (b.kind === "org" && b.subscription && b.itemId && b.quantity !== Math.max(1, s.seats || 1)) { if (await syncSeats(b.id)) seats++; }
       } catch (err) { log("warn", "billing sweep: one payer failed", { err: String(err && err.message).slice(0, 200) }); }
     }
     return { downgraded, seats };
@@ -442,7 +516,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
     if (!admin) throw new HttpError(404, "not found");
     res.setHeader("Cache-Control", "no-store");
     const part = p.split("/").slice(4); const M = req.method;
-    if (!part.length && M === "GET") { await admin.authorize(req, false, { cluster: true }); return send(res, 200, { enabled: true, provider: "stripe", liveMode: B.liveMode, graceDays: B.graceDays, plans: plans.list.map(x => Object.assign(publicPlan(x), { prices: x.prices })), webhook: { path: "/billing/stripe/webhook", counters } }), true; }
+    if (!part.length && M === "GET") { await admin.authorize(req, false, { cluster: true }); return send(res, 200, { enabled: true, provider: "stripe", liveMode: B.liveMode, graceDays: B.graceDays, automaticTax: !!B.automaticTax, plans: plans.list.map(x => Object.assign(publicPlan(x), { prices: x.prices })), webhook: { path: "/billing/stripe/webhook", counters } }), true; }
     if (part[0] === "subscriptions" && part.length === 1 && M === "GET") {
       await admin.authorize(req, false, { cluster: true });
       const all = await store.loadSecrets(); const out = [];

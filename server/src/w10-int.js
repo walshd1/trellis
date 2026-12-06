@@ -25,8 +25,9 @@
  *     an error status, a refused address) refuses the whole write (HTTP 503, nothing stored): nothing passes unchecked,
  *     and the account's write lock is never held longer than the deadline. The address passes the same SSRF guard as
  *     webhooks (checkTarget, SSRF-safe fetch on every call).
- * Routes (full tokens only): /v1/push…, /v1/hooks…, /v1/hooks/before, /v1/plugins/fetch. Public: POST /push/action/<token>, POST /hooks/in/<secret>,
- * POST /slack/in/<secret>.
+ * Routes (full tokens only): /v1/push…, /v1/hooks…, /v1/hooks/before, /v1/plugins/fetch. Creating a webhook (outgoing or
+ * incoming) first passes the hosted-service abuse check when src/app.js set one (setAbuseGate; TRELLIS_SYNC_ABUSE=1).
+ * Public: POST /push/action/<token>, POST /hooks/in/<secret>, POST /slack/in/<secret>.
  */
 const fs = require("node:fs");
 const { safeJsonParse, requestContext } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON); the request context (the subscribing device)
@@ -323,6 +324,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     return Object.assign({ events: EVENTS, outgoing: c.hooks.out.map(h => ({ id: h.id, url: h.url, events: h.events || EVENTS, active: h.active !== false, label: h.label || null, lastAt: h.lastAt || null, lastStatus: h.lastStatus || null, lastError: h.lastError || null })),
       queued: c.hooks.queue.length, incoming, slack: { configured: !!c.slack.url, digest: !!c.slack.digest, time: c.slack.time, lastDigest: c.slack.lastDigest || null, lastError: c.slack.lastError || null, reminders: !!c.slack.reminders, capture: !!c.slack.signingSecret }, deliveries: c.hooks.log.slice(0, 20) }, extra);
   }
+  let abuseGate = null; // fn(ns), throws the refusal: set by src/app.js (setAbuseGate) when the abuse controls exist
   async function patchHooks(ns, body) {
     if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
     const secrets = {};
@@ -333,6 +335,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
         const next = [];
         for (const h of body.outgoing) {
           const prev = cc.hooks.out.find(x => h && x.id === h.id) || null;
+          if (!prev && abuseGate) abuseGate(ns); // a new webhook: the hosted-service abuse check (src/app.js, TRELLIS_SYNC_ABUSE)
           const url = h && h.url ? await checkTarget(h.url) : prev && prev.url;
           if (!url) throw new HttpError(400, "each webhook needs a url");
           const events = Array.isArray(h.events) ? h.events.filter(e => EVENTS.includes(e)) : prev ? prev.events : EVENTS;
@@ -641,6 +644,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       if (seg[1] === "before" && seg.length === 2 && M === "DELETE") return send(res, 200, await patchBefore(ns, { url: null }));
       if (seg[1] === "incoming" && seg.length === 2 && M === "POST") {
         const b = await readJson(req, config.maxJsonBody);
+        if (abuseGate) abuseGate(ns); // a new incoming webhook: the same abuse check as a new outgoing one
         const { secret, entry } = await store.createSecret(ns, "hookin", { label: b.label || null, prefix: "thin_", max: 10 }).catch(e => { if (e.status === 409) throw new HttpError(409, "at most 10 incoming webhooks"); throw e; });
         return send(res, 201, { id: entry.id, label: entry.label, url: `${base}/hooks/in/${secret}`, createdAt: entry.createdAt });
       }
@@ -733,7 +737,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
 
   /** Clear a webhook's failure streak (turned on again through /api/v1/webhooks). */
   const resetFailures = (ns, id) => update(ns, cc => { const h = cc.hooks.out.find(x => x.id === id); if (h) { h.failStreak = 0; delete h.disabledAt; delete h.disabledReason; } });
-  return { patchHooks, testHook, resetFailures, route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, pushNotice, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
+  return { setAbuseGate: fn => { abuseGate = typeof fn === "function" ? fn : null; }, patchHooks, testHook, resetFailures, route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, pushNotice, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
 }
 
 module.exports = { createW10Int, EVENTS };

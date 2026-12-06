@@ -12,7 +12,9 @@
  * member. Every route checks the caller's membership server-side and answers 404 to anyone else (an organisation's
  * existence is not revealed). Seats: members plus open invites, limited by limitsFor({kind: "org"}).seats (0 = no limit).
  * Shared spaces: an owner or admin links a space their own library created (src/spaces.js; the space itself keeps its
- * own members and invites); the organisation lists its linked spaces to its members.
+ * own members and invites); the organisation lists its linked spaces to its members. A member who leaves or is removed
+ * (or whose account is purged) also leaves those spaces: every member token their library made there (POST /v1/join with
+ * the library's token, tagged by src/app.js) goes through src/spaces.js removeLibraryMembers, audited org.space-member-remove.
  *
  * Cluster (src/accounts.js "Cluster"): an organisation lives on one node, its members' accounts may live on others.
  * ctx.loadAccount / ctx.editAccount reach a member's account wherever it is; ctx.remote(id, op, args) asks the node of an
@@ -146,6 +148,7 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
     await store.createSecret(ns, "org-invite", { secret: token, extra: { orgId: out.org.id, inviteId, expiresAt: now() + INVITE_TTL } });
     sendMail(email, `${brand()}: you are invited to ${out.org.name}`, `${sess.account.email} invited you to the organisation "${out.org.name}" on ${brand()} as ${role === "admin" ? "an admin" : "a member"}.\n\nAccept (the link works once, for 7 days; sign in or create an account with this address first):\n\n${base}/#trellis-invite=${token}\n\nIf you don't want to join, ignore this message.\n`, "invite");
     audit("org.invite", { target: "org:" + out.org.id, invite: inviteId, role, by: "account:" + sess.account.id });
+    emit("org.seats", { id: out.org.id, seats: seats(out.org) }); // an open invitation is a seat (billing follows)
     return send(res, 201, { ok: true, invite: { id: inviteId, email, role, expiresAt: iso(out.org.invites[inviteId].expiresAt) } });
   }
 
@@ -178,9 +181,28 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
     const hit = await load(id);
     if (!hit) { const r = await remote(id, "drop", { accountId: a.id, purge }); return !!(r && r.ok); }
     if (hit.org.ownerId === a.id) { if (purge) await destroy(hit.ns, hit.org, "server"); return purge; }
+    const libNs = own(hit.org.members, a.id) ? hit.org.members[a.id].ns : null;
     const o = await edit(hit.ns, x => { delete x.members[a.id]; for (const [sid, s] of Object.entries(x.spaces)) if (s.linkedBy === a.id) delete x.spaces[sid]; return x; });
+    await leaveSpaces(o, a.id, libNs);
     emit("org.seats", { id: o.id, seats: seats(o) });
     return true;
+  }
+  /**
+   * Take a former member (account aid, library libNs) out of the shared spaces still linked to organisation o: every
+   * member token their library made there goes (src/spaces.js removeLibraryMembers; plain spaces also mark the member
+   * removed, end-to-end encrypted ones keep the signed roster for the admins' devices). Audited org.space-member-remove
+   * per space with the count; a failure is logged and never stops the removal from the organisation itself.
+   */
+  async function leaveSpaces(o, aid, libNs) {
+    if (!spaces || !spaces.removeLibraryMembers || !NS_RE.test(String(libNs || ""))) return 0;
+    let n = 0;
+    for (const sid of Object.keys(o.spaces)) {
+      try {
+        const gone = await spaces.removeLibraryMembers(sid, libNs, "org:" + o.id);
+        if (gone.length) { n += gone.length; audit("org.space-member-remove", { target: "org:" + o.id, member: "account:" + aid, space: sid, members: gone.length, e2e: gone.some(g => g.e2e) || undefined }); }
+      } catch (e) { if (logger) try { logger.warn("org: removing a former member from a space failed", { err: String(e && e.message).slice(0, 200) }); } catch (x) { /* never */ } }
+    }
+    return n;
   }
 
   async function route(req, res, { part, M, sess, body, send }) {
@@ -215,9 +237,10 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
     if (sub[0] === "invites" && sub.length === 1 && M === "GET") { need(hit.me, "owner", "admin"); return send(res, 200, { invites: (await view(hit, sess)).invites }); }
     if (sub[0] === "invites" && sub.length === 2 && M === "DELETE") {
       need(hit.me, "owner", "admin"); await body(1024); const iid = String(sub[1]).slice(0, 32);
-      await edit(hit.ns, x => { if (!own(x.invites, iid)) throw new HttpError(404, "no such invite"); delete x.invites[iid]; });
+      const o2 = await edit(hit.ns, x => { if (!own(x.invites, iid)) throw new HttpError(404, "no such invite"); delete x.invites[iid]; return x; });
       await store.revokeWhere(e => e && e.ns === hit.ns && e.kind === "org-invite" && e.inviteId === iid);
       audit("org.invite-revoke", { target: "org:" + hit.org.id, invite: iid });
+      emit("org.seats", { id: o2.id, seats: seats(o2) }); // an open invitation is a seat (billing follows)
       return send(res, 200, { ok: true });
     }
     if (sub[0] === "members" && sub.length === 2 && ID_RE.test(sub[1])) {

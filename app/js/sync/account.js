@@ -5,6 +5,11 @@
  * page's own origin GET /account/api/info once and, only when that says {saas: true}, adds Settings → Sync → Account and
  * acts on the links of the account e-mails (#trellis-verify=, #trellis-reset=, #trellis-invite=; the address is cleaned
  * at once). Everything goes to the same origin with the HttpOnly session cookie and the CSRF header the server hands out.
+ * When the page's own origin is no such server (the app served elsewhere, or a native shell), it asks the sync server set
+ * in Settings (META w5dServer.url) instead; that server answers only if it lists this app's origin in
+ * TRELLIS_SYNC_SAAS_APP_ORIGINS ({bearer: true}). Then the session is a bearer token the server hands back on sign-in,
+ * kept in sessionStorage for that server ("trellis-acct:" + address; gone when the tab closes or on sign-out) and sent as
+ * "Authorization: Bearer" with the same CSRF header, never with cookies; passkeys only where info says {passkeys: true}.
  *  - Signed out: sign in (e-mail and passphrase, or a passkey), create an account (a verification link by e-mail; opening it
  *    asks for the passphrase again), forgot passphrase (a reset link).
  *  - Signed in: "Sync this device with my account" registers a device credential of its own (lib/device-auth.js through the
@@ -22,25 +27,36 @@
 "use strict";
 const TrellisAccount = (() => {
   const T = LXP("acct.");
-  const st = { info: null, me: null, loaded: false, busy: false, msg: null, devices: null, orgs: null, csrf: "", view: "signin", org: null };
+  const st = { base: "", info: null, me: null, loaded: false, busy: false, msg: null, devices: null, orgs: null, csrf: "", view: "signin", org: null };
   const test = { calls: 0, go: url => location.assign(url) };
   const web = /^https?:$/.test(location.protocol) && !(window.__TAURI__ || (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()));
   const M = () => TrellisStorage.meta;
   const refresh = () => { try { if (window.refreshSettings && /^settings/.test(String(S.route || ""))) window.refreshSettings(); } catch (e) { /* not on Settings */ } };
   const say = (msg, kind) => { st.msg = msg ? { msg: String(msg), kind: kind || "ok" } : null; refresh(); };
 
-  /** One account API call (same origin, cookie, CSRF) → {status, json, blob}. */
+  /**
+   * The bearer session for the account server on another origin (st.base), kept in sessionStorage under "trellis-acct:" +
+   * address: tok() reads it, tok(v) stores it, tok(null) forgets it. Storage that throws (private mode) just keeps nothing.
+   */
+  function tok(v) {
+    const k = "trellis-acct:" + st.base;
+    try { if (v === undefined) return sessionStorage.getItem(k) || ""; if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (e) { /* no storage */ }
+    return v || "";
+  }
+  /** One account API call (same origin with the cookie, or st.base with the bearer token; CSRF) → {status, json, blob}. */
   async function api(method, p, body, o = {}) {
     test.calls++;
     const h = { Accept: o.blob ? "application/zip" : "application/json" };
     if (body !== undefined) h["Content-Type"] = "application/json";
     if (st.csrf) h["X-Trellis-CSRF"] = st.csrf;
     if (o.pow) h["X-Trellis-Pow"] = o.pow;
-    let r; try { r = await fetch("/account/api" + p, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), credentials: "same-origin", cache: "no-store" }); }
+    const b = st.base, t = b && tok(); if (t) h.Authorization = "Bearer " + t;
+    let r; try { r = await fetch(b + "/account/api" + p, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), credentials: b ? "omit" : "same-origin", cache: "no-store" }); }
     catch (e) { return { status: 0, json: { error: T("offline", "The server can't be reached. Check your connection.") } }; }
     if (o.blob && r.ok) return { status: r.status, blob: await r.blob() };
     const json = SafeJSON.or(await r.text(), null, { maxBytes: 1048576, maxDepth: 8 }) || {};
     if (typeof json.csrf === "string") st.csrf = json.csrf;
+    if (b && typeof json.session === "string" && /^tas_/.test(json.session)) tok(json.session);
     // the server's abuse controls (TRELLIS_SYNC_ABUSE_POW) asked for a proof of work: solve it here (no third party) and send once more
     if (r.status === 401 && !o.pow && json.challenge && /^pow_(required|invalid)$/.test(json.code || "")) {
       try { await lzJS("security/pow-solve"); say(TrellisPow.label(), "ok"); return await api(method, p, body, Object.assign({}, o, { pow: await TrellisPow.solve(json.challenge.challenge, json.challenge.bits) })); }
@@ -52,19 +68,35 @@ const TrellisAccount = (() => {
   /** Ask the page's own server whether it runs hosted accounts (once) → info | null. */
   let probing = null;
   const probe = () => (probing = probing || probe1().catch(e => { probing = null; throw e; }));
-  /** probe() once: GET /account/api/info; in hosted mode add the Settings section, read the account, act on a link → info | null. */
+  /** The sync server set in Settings (META w5dServer.url) when it can be another origin's account server: https, or http
+   * on a loopback host; not this page's own origin → its address without a trailing slash, else "". */
+  const remote = () => {
+    const u = String((M().get("w5dServer", {}) || {}).url || "").trim().replace(/\/+$/, "");
+    let x; try { x = new URL(u); } catch (e) { return ""; }
+    const ok = x.protocol === "https:" || (x.protocol === "http:" && /^(localhost|[a-z0-9-]+\.localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(x.hostname));
+    return ok && !x.pathname.replace(/\/+$/, "") && x.origin !== location.origin ? x.origin : "";
+  };
+  let shown = false;
+  /** probe() once: GET /account/api/info on this page's origin, else on the configured sync server (bearer sessions); in
+   * hosted mode add the Settings section (once), read the account, act on a link → info | null. */
   async function probe1() {
-    if (!web) return null;
-    const r = await api("GET", "/info");
-    st.info = r.status === 200 && r.json && r.json.saas === true ? r.json : false;
+    let info = false;
+    if (web) { st.base = ""; const r = await api("GET", "/info"); if (r.status === 200 && r.json && r.json.saas === true) info = r.json; }
+    const far = !info && remote();
+    if (far) { st.base = far; const r = await api("GET", "/info"); if (r.status === 200 && r.json && r.json.saas === true && r.json.bearer === true) info = r.json; else st.base = ""; }
+    st.info = info;
     if (st.info) {
-      SETTINGS_SECTIONS.push({ id: "acct", title: () => T("title", "Account"), html: sectionHTML });
-      try { SETTINGS_CATEGORY_OF.acct = "sync"; } catch (e) { /* older settings layout */ }
+      if (!shown) {
+        shown = true; SETTINGS_SECTIONS.push({ id: "acct", title: () => T("title", "Account"), html: sectionHTML });
+        try { SETTINGS_CATEGORY_OF.acct = "sync"; } catch (e) { /* older settings layout */ }
+        window.addEventListener("hashchange", e => { try { hash(new URL(e.newURL).hash); } catch (x) { /* not a URL */ } });
+      }
       await loadMe(); hash((Lazy.list().find(g => g.id === "acct") || {}).h || location.hash);
-      window.addEventListener("hashchange", e => { try { hash(new URL(e.newURL).hash); } catch (x) { /* not a URL */ } });
     }
     return st.info || null;
   }
+  // a new sync server address may be an account server on another origin: ask again (only while none was found)
+  { const prev = ACT["w5d-srv"]; if (prev) ACT["w5d-srv"] = el => { const out = prev(el); if (el && el.dataset && el.dataset.k === "url" && !st.info) setTimeout(() => { probing = null; probe().then(() => refresh()).catch(() => {}); }, 0); return out; }; }
   /** Read the signed-in account (and its devices and organisations) → me | null. */
   async function loadMe() {
     const r = await api("GET", "/me");
@@ -146,7 +178,7 @@ const TrellisAccount = (() => {
   /* ---------- passkeys (WebAuthn) ---------- */
   const b64u = buf => { const a = new Uint8Array(buf); let s = ""; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
   const unb64u = s => Uint8Array.from(atob(String(s).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(s).length + 3) % 4)), c => c.charCodeAt(0));
-  const pkOk = () => !!(window.PublicKeyCredential && navigator.credentials);
+  const pkOk = () => !!(window.PublicKeyCredential && navigator.credentials) && !(st.info && st.info.passkeys === false);
   ACT["acct-pk-signin"] = async () => {
     if (!pkOk()) return say(T("noPk", "This browser can't use passkeys."), "err");
     const o = await api("POST", "/signin/passkey/options", {});
@@ -174,7 +206,7 @@ const TrellisAccount = (() => {
 
   /* ---------- this device, the account's devices ---------- */
   /** Whether this device already syncs with this server through a credential of its own. */
-  const syncing = () => { const c = M().get("w5dServer", {}) || {}; return !!(c.deviceId && c.token && String(c.url || "").replace(/\/+$/, "") === location.origin && (M().get("sync", {}) || {}).provider === "selfhosted-web"); };
+  const syncing = () => { const c = M().get("w5dServer", {}) || {}; return !!(c.deviceId && c.token && String(c.url || "").replace(/\/+$/, "") === (st.base || location.origin) && (M().get("sync", {}) || {}).provider === "selfhosted-web"); };
   ACT["acct-use"] = async () => {
     if (st.busy) return; st.busy = true; say(T("adding", "Adding this device…"));
     try {
@@ -186,14 +218,14 @@ const TrellisAccount = (() => {
       const name = String(M().get("deviceName", "") || defaultDeviceName() || "Browser").slice(0, 80);
       const r = await api("POST", "/devices", { id, credential: cred, name, platform: "web" });
       if (r.status !== 201) throw new Error(errOf(r));
-      M().set("w5dServer", Object.assign({}, M().get("w5dServer", {}) || {}, { url: location.origin, token: cred, deviceId: id, devGuid: guid, devCred: null, removed: null, rekey: null, actSince: new Date().toISOString() }));
+      M().set("w5dServer", Object.assign({}, M().get("w5dServer", {}) || {}, { url: st.base || location.origin, token: cred, deviceId: id, devGuid: guid, devCred: null, removed: null, rekey: null, actSince: new Date().toISOString() }));
       M().patch("sync", { provider: "selfhosted-web" });
       st.busy = false; say(T("added", "This device syncs with your account now.")); loadMe();
       PX.syncConsent = true; pxRunSync(false);
     } catch (e) { st.busy = false; say((e && e.message) || String(e), "err"); }
   };
   ACT["acct-dev-rm"] = async el => { if (!confirm(T("devRmQ", "Remove this device from your account? It stops syncing."))) return; const r = await api("DELETE", "/devices/" + encodeURIComponent(el.dataset.v), {}); if (r.status !== 200) return say(errOf(r), "err"); loadMe(); };
-  ACT["acct-signout"] = async () => { await api("POST", "/signout", {}); st.me = null; st.csrf = ""; st.devices = st.orgs = null; st.view = "signin"; say(T("signedOut", "Signed out. This device keeps syncing until you remove it.")); };
+  ACT["acct-signout"] = async () => { await api("POST", "/signout", {}); if (st.base) tok(null); st.me = null; st.csrf = ""; st.devices = st.orgs = null; st.view = "signin"; say(T("signedOut", "Signed out. This device keeps syncing until you remove it.")); };
 
   /* ---------- passphrase, export, deletion (each asks for the passphrase) ---------- */
   const STEP = {

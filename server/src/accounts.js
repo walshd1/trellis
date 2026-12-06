@@ -22,14 +22,20 @@
  * "account-signup" (tav_… links; ns = the library the verification will create, {email, pw, expiresAt}).
  *
  * Security (docs/SECURITY-MODEL.md §5f): sessions are HttpOnly SameSite=Strict cookies (__Host-trellis-acct over https);
- * every state-changing request is JSON, same origin, and carries X-Trellis-CSRF (an HMAC of the session token); sign-up,
+ * every state-changing request is JSON, same origin, and carries X-Trellis-CSRF (an HMAC of the session token). The app on
+ * another origin (a page elsewhere or a native shell) works only for the exact origins in TRELLIS_SYNC_SAAS_APP_ORIGINS:
+ * for those the routes answer CORS without credentials, a sign-in hands the session token back in the body ("session")
+ * instead of a cookie, and the requests authenticate with "Authorization: Bearer tas_…" plus the same CSRF header; cookies
+ * are ignored for them and a bearer is ignored from anywhere else, so no page can ride an ambient credential. Passkeys
+ * from such an origin need its host to be the relying-party id or below it (TRELLIS_SYNC_SAAS_RP_ID); sign-up,
  * sign-in, reset and invites are rate limited per address and per e-mail; answers never tell whether an address has an
  * account (sign-up and reset always answer 202 and mail the address either way; a wrong address and a wrong passphrase get
  * the same 401 after the same scrypt work); tokens are signed (HMAC under the SaaS key), stored only as sha256, single use
  * and expiring; links use TRELLIS_SYNC_PUBLIC_URL, never the request's Host header (except on a loopback host).
  *
  * Billing hook points (another package plugs billing in): limitsFor(subject) → the limits for {kind: "account" | "org",
- * id, plan} (default: the quota.js and config limits); setLimitsProvider(fn(subject, base) → partial limits | null);
+ * id, plan, orgPlans?} (orgPlans: the plans of an account's organisations, for an org plan's memberLimits; default: the
+ * quota.js and config limits); setLimitsProvider(fn(subject, base) → partial limits | null);
  * seats(org) → {used, limit}; account.plan / org.plan default "free"; onEvent(fn) hears account and org events;
  * setPlan({kind, id | ns}, plan, meta) changes a plan (audited account.plan / org.plan, event account.plan / org.plan);
  * onBeforeDelete(async fn(kind, {id, ns})) runs before an account is purged or an organisation deleted; extend(name,
@@ -111,7 +117,10 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   };
   const graceMs = (config.saasDeleteGraceDays == null ? 7 : config.saasDeleteGraceDays) * DAY;
   const listeners = new Set();
-  const emit = (event, data) => { for (const fn of listeners) { try { fn(event, data); } catch (e) { /* a listener never fails a request */ } } };
+  const emit = (event, data) => {
+    if (/^org\.(plan|seats|deleted)$/.test(event)) planCache.clear(); // members' libraries may follow an organisation plan
+    for (const fn of listeners) { try { fn(event, data); } catch (e) { /* a listener never fails a request */ } }
+  };
   const beforeDelete = new Set(); // async fn(kind, {id, ns}): billing cancels a subscription before the data goes
   /** Run the before-delete hooks (awaited; a failing hook is logged and never stops the deletion). */
   async function runBeforeDelete(kind, info) { for (const fn of beforeDelete) { try { await fn(kind, info); } catch (e) { log("warn", "before-delete hook failed", { kind, err: String(e && e.message).slice(0, 200) }); } } }
@@ -165,16 +174,28 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     const hit = planCache.get(ns); const t = now();
     if (hit && t - hit.at < PLAN_TTL) return hit.a;
     const a = NS_RE.test(String(ns)) ? await loadAccount(ns).catch(() => null) : null;
-    const v = a && !a.deletion ? { id: a.id, plan: a.plan || "free" } : null;
+    const v = a && !a.deletion ? { id: a.id, plan: a.plan || "free", orgPlans: await orgPlansOf(a) } : null;
     if (planCache.size > 50000) planCache.clear();
     planCache.set(ns, { at: t, a: v });
     return v;
   }
+  /**
+   * The plans in force of the organisations account a belongs to (only while a limits provider is set): a billing plan
+   * for organisations may raise its members' own library limits (memberLimits, src/billing.js) → [plan id].
+   */
+  async function orgPlansOf(a) {
+    if (!limitsProvider || !a || !a.orgs) return [];
+    const out = [];
+    for (const id of Object.keys(a.orgs).slice(0, 50)) { const hit = await orgs.load(id).catch(() => null); if (hit && Object.prototype.hasOwnProperty.call(hit.org.members, a.id)) out.push(hit.org.plan || "free"); }
+    return out;
+  }
+  /** The limits subject of account a: its id and plan, and its organisations' plans (orgPlansOf). */
+  const acctSubject = async a => ({ kind: "account", id: a.id, plan: a.plan || "free", orgPlans: await orgPlansOf(a) });
   /** Per-library limits (hosted mode with a limits provider): the account's plan's, else null (the server-wide ones). */
   async function nsLimits(ns) {
     if (!limitsProvider) return null;
     const a = await planOfNs(ns); if (!a) return null;
-    return limitsFor({ kind: "account", id: a.id, plan: a.plan });
+    return limitsFor({ kind: "account", id: a.id, plan: a.plan, orgPlans: a.orgPlans });
   }
   const baseLimits = () => ({ storageQuotaBytes: quota ? quota.budget() : null, maxDataBytes: config.maxDataBytes || 0, maxDevices: config.maxDevices || 100, spacesMax: config.spacesMax == null ? 20 : config.spacesMax, spaceMaxMembers: config.spaceMaxMembers == null ? 50 : config.spaceMaxMembers, orgsMax: config.saasOrgsMax == null ? 5 : config.saasOrgsMax, seats: config.saasOrgSeats || 0 });
   /** The limits for subject {kind: "account" | "org", id, plan}: the server's defaults, then what a billing provider says. */
@@ -200,12 +221,29 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   const cookieName = req => (secureReq(req) ? "__Host-trellis-acct" : "trellis-acct");
   const cookie = (req, token, maxAge) => `${cookieName(req)}=${token}; Path=/; HttpOnly; SameSite=Strict${secureReq(req) ? "; Secure" : ""}; Max-Age=${Math.max(0, Math.floor(maxAge))}`;
   const csrfOf = token => U.mac(key, "csrf", token).slice(0, 32);
+  /* the app on other origins (TRELLIS_SYNC_SAAS_APP_ORIGINS; see the header): bearer sessions, CORS without credentials */
+  const appOrigins = new Set(config.saasAppOrigins || []);
+  /** This server's own origins: the public URL's and the request's scheme and host. */
+  function ownOrigins(req) {
+    const out = new Set([(secureReq(req) ? "https://" : "http://") + hostOf(req)]);
+    try { out.add(new URL(publicBase(req)).origin.toLowerCase()); } catch (e) { /* none */ }
+    return out;
+  }
+  /** The request's Origin when it is a listed app origin other than this server's own → it, else null. */
+  function appOrigin(req) {
+    if (!appOrigins.size) return null;
+    const o = String(req.headers.origin || "").trim().toLowerCase();
+    return o && appOrigins.has(o) && !ownOrigins(req).has(o) ? o : null;
+  }
+  /** The session token a request presents: from a listed app origin only "Authorization: Bearer tas_…", else the cookie. */
   function presented(req) {
+    if (appOrigin(req)) { const m = /^Bearer\s+(tas_[A-Za-z0-9_.-]{40,80})\s*$/.exec(String(req.headers.authorization || "")); return m ? m[1] : null; }
     for (const part of String(req.headers.cookie || "").slice(0, 8192).split(";")) { const m = COOKIE_RE.exec(part); if (m) return m[2]; }
     return null;
   }
   function sameOrigin(req) {
     const o = req.headers.origin; if (!o) return;
+    if (appOrigin(req)) return; // a listed app origin (bearer sessions only, see presented)
     let a, b; try { a = new URL(o).host.toLowerCase(); b = new URL(publicBase(req)).host.toLowerCase(); } catch (e) { a = "x"; b = "y"; }
     if (a !== b && a !== hostOf(req)) throw new HttpError(403, "cross-origin request refused", { code: "csrf" });
   }
@@ -261,7 +299,9 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     return { ns: e.ns, account: a, entry: e, token, csrf: csrfOf(token) };
   }
   const needSession = async req => { const s = await current(req); if (!s) throw new HttpError(401, "sign in first", { code: "signed_out" }); return s; };
+  /** Answer with a new session: a cookie, or for a listed app origin the token in the body ("session"; no cookie). */
   function sendSession(req, res, send, status, out, s) {
+    if (appOrigin(req)) return send(res, status, Object.assign({ csrf: csrfOf(s.token), expiresAt: iso(s.entry.exp), session: s.token }, out), { "Cache-Control": "no-store" });
     return send(res, status, Object.assign({ csrf: csrfOf(s.token), expiresAt: iso(s.entry.exp) }, out), { "Cache-Control": "no-store", "Set-Cookie": cookie(req, s.token, (s.entry.exp - now()) / 1000) });
   }
   /** Confirm a sensitive change with the passphrase (b.passphrase) → throws 401 / 429. */
@@ -277,19 +317,26 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   async function view(sess) {
     const a = sess.account;
     const sessions = (await store.listSecrets(sess.ns, "account-session")).length;
-    return { id: a.id, email: a.email, createdAt: a.createdAt, verifiedAt: a.verifiedAt, plan: a.plan || "free", limits: limitsFor({ kind: "account", id: a.id, plan: a.plan || "free" }),
+    return { id: a.id, email: a.email, createdAt: a.createdAt, verifiedAt: a.verifiedAt, plan: a.plan || "free", limits: limitsFor(await acctSubject(a)),
       passkeys: a.passkeys.map(pk => ({ id: pk.id, name: pk.name, createdAt: pk.createdAt, lastUsedAt: pk.lastUsedAt || null })), sessions,
       orgs: Object.entries(a.orgs).map(([id, role]) => ({ id, role })), deletion: a.deletion ? { requestedAt: a.deletion.requestedAt, purgeAt: a.deletion.purgeAt } : null };
   }
 
   /* ---------- passkeys (src/webauthn.js), with stateless signed challenges ---------- */
   const rpIdOf = req => config.saasRpId || hostOf(req).replace(/:\d+$/, "");
+  /**
+   * The origins a passkey ceremony may come from: TRELLIS_SYNC_SAAS_ORIGIN when set; else this server's own and the listed
+   * app origins that the relying-party id covers (https, or http on a loopback host; host = the id or below it). A native
+   * shell's own scheme is never one: WebAuthn ties a passkey to a web origin under the relying-party id.
+   */
   function originsOf(req) {
     if (config.saasOrigins && config.saasOrigins.length) return config.saasOrigins;
-    const out = new Set([(secureReq(req) ? "https://" : "http://") + hostOf(req)]);
-    try { out.add(new URL(publicBase(req)).origin); } catch (e) { /* none */ }
+    const out = ownOrigins(req); const rp = rpIdOf(req);
+    for (const o of appOrigins) { let u; try { u = new URL(o); } catch (e) { continue; } if ((u.protocol === "https:" || u.protocol === "http:") && (u.hostname === rp || u.hostname.endsWith("." + rp))) out.add(o); }
     return [...out];
   }
+  /** Whether passkeys can work for this request's page: always on this server's origin; a listed app origin only when covered. */
+  const passkeysHere = req => { const o = appOrigin(req); return !o || originsOf(req).includes(o); };
   /**
    * A challenge: rand ‖ expiry ‖ HMAC(purpose, bind[, node]) ‖ node: any node with the SaaS key checks it; in a cluster it
    * also names the node that issued it (bound by the HMAC), which remembers it once used (see the header).
@@ -509,6 +556,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     const anchor = store.secretsOf(ns, "saas-library")[0];
     if (anchor) await store.updateSecret(ns, "saas-library", anchor[1].id, { pendingDelete: null }); else joinLib(ns);
     audit("account.delete-cancelled", { target: "account:" + a.id });
+    emit("account.delete-cancelled", { id: a.id }); // billing resumes a subscription the request had set to end
     return a;
   }
   /** Delete ns for good now (data, secrets, attachments and blobs, the spaces it created, index entries). */
@@ -550,7 +598,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
       if (sess.account.deletion) throw new HttpError(409, "this account is being deleted; cancel that first", { code: "deleting" });
       const b = await body(4096);
       const { live: list } = await devices.entries(ns);
-      const max = limitsFor({ kind: "account", id: sess.account.id, plan: sess.account.plan || "free" }).maxDevices;
+      const max = limitsFor(await acctSubject(sess.account)).maxDevices;
       if (max && list.length >= max) throw new HttpError(409, `this plan allows ${max} devices; remove one first`, { code: "devices_max" });
       const out = await devices.register(ns, { id: b.id, credential: b.credential, name: b.name, platform: b.platform, how: "account", byName: "your account" });
       return send(res, out.created ? 201 : 200, { ok: true, device: { id: out.entry.id, name: out.entry.label || "" } }, { "Cache-Control": "no-store" });
@@ -674,16 +722,21 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     if (p !== "/account/api" && !p.startsWith("/account/api/")) return false;
     await ready;
     res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Vary", "Origin");
+    const xo = appOrigin(req);
+    if (xo) { res.setHeader("Access-Control-Allow-Origin", xo); res.setHeader("Access-Control-Expose-Headers", "Content-Disposition, Retry-After"); } // never Allow-Credentials
+    if (req.method === "OPTIONS") return send(res, 204, null, xo ? { "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE", "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Trellis-CSRF, X-Trellis-Pow", "Access-Control-Max-Age": "600" } : {}), true;
     const M = req.method; const part = p.split("/").slice(3);
     if (part.join("/").length > 300 || part.length > 6) throw new HttpError(404, "not found");
     const pub = async (limit = 8192) => { needTransport(req); checkWrite(req, null); return readJson(req, limit); };
     // ---- public ----
-    if (part[0] === "info" && part.length === 1) return send(res, 200, health()), true;
+    if (part[0] === "info" && part.length === 1) return send(res, 200, Object.assign(health(), xo ? { bearer: true, passkeys: passkeysHere(req) } : {})), true;
     if (M === "POST" && part.length === 1 && part[0] === "signup") return await signup(req, res, await pub(), send), true;
     if (M === "POST" && part.length === 1 && part[0] === "verify") return await verify(req, res, await pub(), send), true;
     if (M === "POST" && part.length === 1 && part[0] === "signin") return await signin(req, res, await pub(), send), true;
     if (M === "POST" && part[0] === "signin" && part[1] === "passkey" && part.length === 3 && part[2] === "options") {
       await pub(1024);
+      if (!passkeysHere(req)) throw new HttpError(403, "passkeys can't be used from this app's address", { code: "passkeys_origin" });
       return send(res, 200, { publicKey: { challenge: newChallenge("get", ""), rpId: rpIdOf(req), timeout: 120000, userVerification: config.saasPasskeyUv || "required", allowCredentials: [] } }), true;
     }
     if (M === "POST" && part[0] === "signin" && part[1] === "passkey" && part.length === 2) return await passkeySignin(req, res, await pub(16384), send), true;
@@ -720,6 +773,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     if (part[0] === "passkeys") {
       if (part.length === 2 && part[1] === "options" && M === "POST") {
         const b = await body(); await stepUp(sess, b);
+        if (!passkeysHere(req)) throw new HttpError(403, "passkeys can't be added from this app's address", { code: "passkeys_origin" });
         const a = await editAccount(sess.ns, x => { if (!x.webauthnUser) x.webauthnUser = rid(16); return Object.assign({}, x); });
         if (a.passkeys.length >= PASSKEYS_MAX) throw new HttpError(409, `at most ${PASSKEYS_MAX} passkeys`, { code: "passkeys_max" });
         return send(res, 200, { publicKey: { rp: { id: rpIdOf(req), name: brand() }, user: { id: a.webauthnUser, name: a.email, displayName: a.email }, challenge: newChallenge("create", sess.entry.id),
@@ -805,7 +859,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
 
   return { enabled: true, ready, route, health, limitsFor, setLimitsProvider, seats: org => orgs.seats(org), onEvent: fn => { listeners.add(fn); return () => listeners.delete(fn); },
     onBeforeDelete: fn => { beforeDelete.add(fn); return () => beforeDelete.delete(fn); }, extend: (name, x) => { if (/^[a-z][a-z0-9-]{0,30}$/.test(name) && !["orgs", "me", "info", "devices"].includes(name)) ext[name] = x; },
-    setPlan, nsLimits, sendMail, brand, attachPeer,
+    setPlan, nsLimits, sendMail, brand, attachPeer, appOrigin,
     sweep, start, stop, findByEmail, loadAccount, scheduleDelete, cancelDelete, purge, list, nsOfAccount, orgs, outbox, current,
     exportTo: async (ns, out) => G.exportZip({ store, config, ns, account: await loadAccount(ns), devices, orgs, out }) };
 }

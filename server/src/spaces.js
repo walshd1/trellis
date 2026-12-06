@@ -563,6 +563,42 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     return send(res, 200, { ok: true, removed: mid, nodesDropped: dropped });
   }
 
+  /**
+   * Remove from space spaceId every member (active or pending) whose member token was made by library libNs: tagged lib
+   * by src/app.js on POST /v1/join with that library's token or device credential (or viaDevice / viaRecovery). Hosted
+   * organisations call it when a member leaves or is removed (src/account-orgs.js). The owner stays. In a plain space this
+   * is DELETE …/members/:mid done by the server (removedAt, page shares and project roles dropped, the token revoked, its
+   * nodes leave the delta log, live streams end); in an end-to-end encrypted space the token is revoked and live streams
+   * end, but the signed roster and a new space key stay the admins' devices' work. → [{memberId, e2e}] (by: the audit's).
+   */
+  async function removeLibraryMembers(spaceId, libNs, by) {
+    if (!ID_RE.test(String(spaceId)) || !/^[a-f0-9]{64}$/.test(String(libNs))) return [];
+    const ns = spaceNs(spaceId); const pre = libNs + ":";
+    const all = await store.loadSecrets();
+    const mids = [...new Set(Object.values(all).filter(e => e && e.kind === "member" && e.ns === ns && e.spaceId === spaceId && (e.lib === libNs || (typeof e.viaDevice === "string" && e.viaDevice.startsWith(pre)) || e.viaRecovery === libNs)).map(e => e.memberId))];
+    if (!mids.length || !(await load(ns))) return [];
+    const gone = await update(ns, async sp => {
+      const out = [];
+      for (const mid of mids) {
+        const r = lookup(sp, mid); if (!r || (r.status === "active" && r.m.role === "owner")) continue;
+        if (!sp.e2e) {
+          if (r.status === "pending") { delete sp.pending[mid]; retire(sp, r.m.nodes); }
+          else { r.m.removedAt = now(); r.m.removedBy = by; retire(sp, []); }
+          SH.dropMember(sp, mid);
+        }
+        record(sp, ns, sp.e2e ? "member.revoke" : "member.remove", { by, member: mid, role: roleOf(r) });
+        out.push({ memberId: mid, m: Object.assign({}, r.m), e2e: !!sp.e2e, status: r.status });
+      }
+      return out;
+    });
+    for (const g of gone) {
+      await revokeMemberTokens(ns, g.m);
+      if (!g.e2e && service && service.deltaLog && service.deltaLog.dropNodes) await service.deltaLog.dropNodes(ns, g.m.nodes || []);
+      if (live) live.closeMember(ns, g.memberId, "removed");
+    }
+    return gone.map(g => ({ memberId: g.memberId, e2e: g.e2e }));
+  }
+
   /** POST /v1/spaces/:id/transfer (owner): {to: an active member, not a guest} becomes the owner, the owner becomes an admin. */
   async function transfer(req, res, auth, readJson, send) {
     const body = await readJson(req, 16 * 1024);
@@ -747,7 +783,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   }
   /** Drop a space's cached metadata (its folder was removed by an account's deletion, src/account-gdpr.js). */
   const forget = ns => { cache.delete(ns); wsOf.delete(ns); refIds.delete(ns); };
-  return { enabled: true, forget, blindTo, hiddenOf, setLive, setPush, setNsLimits, limitsOf, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
+  return { enabled: true, forget, blindTo, hiddenOf, setLive, setPush, setNsLimits, limitsOf, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, removeLibraryMembers, lookup };
 }
 
 module.exports = { createSpaces, spaceNs, ID_RE, MID_RE, NODE_RE };

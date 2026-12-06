@@ -249,6 +249,7 @@ function loadConfig(env = process.env) {
     saasOrgSeats: int(env.TRELLIS_SYNC_SAAS_ORG_SEATS, 0),
     saasRpId: (env.TRELLIS_SYNC_SAAS_RP_ID || "").trim().toLowerCase(),
     saasOrigins: list(env.TRELLIS_SYNC_SAAS_ORIGIN),
+    saasAppOrigins: require("./account-util").appOrigins(env.TRELLIS_SYNC_SAAS_APP_ORIGINS), // the app on other origins (bearer sessions)
     saasPasskeyUv: env.TRELLIS_SYNC_SAAS_PASSKEY_UV === "preferred" ? "preferred" : "required",
     spaceCreators: list(env.TRELLIS_SYNC_SPACE_CREATORS).map(h => h.toLowerCase()).filter(h => /^[a-f0-9]{64}$/.test(h)),
     spacesMax: int(env.TRELLIS_SYNC_SPACES_MAX, 20),

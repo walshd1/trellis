@@ -16,6 +16,8 @@
  *   TRELLIS_SYNC_BILLING_WEBHOOK_TOLERANCE            seconds a webhook's signed timestamp may be off (default 300)
  *   TRELLIS_SYNC_BILLING_RETURN_URL                   where Checkout and the portal send people back (default
  *                                                     TRELLIS_SYNC_PUBLIC_URL + "/")
+ *   TRELLIS_SYNC_BILLING_AUTOMATIC_TAX                1: Stripe Tax on Checkout and subscriptions (automatic_tax; the
+ *                                                     billing address and tax ids are collected); default off
  */
 const fs = require("node:fs");
 const { loadPlans } = require("./billing-plans");
@@ -49,7 +51,8 @@ function billingConfig(env) {
   if (ret) { let r; try { r = new URL(ret); } catch (e) { throw new Error("TRELLIS_SYNC_BILLING_RETURN_URL is not a valid address"); } if (!/^https?:$/.test(r.protocol)) throw new Error("TRELLIS_SYNC_BILLING_RETURN_URL must be http(s)"); }
   // the live/test mode of the key is reported (never the key): the admin page warns when a test key runs
   return { billing: { provider: "stripe", plans, stripeKey, webhookSecrets, stripeApi: api, liveMode: /_live_/.test(stripeKey),
-    graceDays: num(env.TRELLIS_SYNC_BILLING_GRACE_DAYS, 7, 0, 90), toleranceSec: num(env.TRELLIS_SYNC_BILLING_WEBHOOK_TOLERANCE, 300, 30, 3600), returnUrl: ret } };
+    graceDays: num(env.TRELLIS_SYNC_BILLING_GRACE_DAYS, 7, 0, 90), toleranceSec: num(env.TRELLIS_SYNC_BILLING_WEBHOOK_TOLERANCE, 300, 30, 3600), returnUrl: ret,
+    automaticTax: /^(1|true|yes|on)$/i.test(String(env.TRELLIS_SYNC_BILLING_AUTOMATIC_TAX || "").trim()) } };
 }
 
 module.exports = { billingConfig, secretOf };

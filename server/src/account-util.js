@@ -3,11 +3,10 @@
  * Small helpers of the hosted (SaaS) mode (src/accounts.js, src/account-orgs.js, src/account-gdpr.js, the routing proxy
  * src/cluster/proxy.js): e-mail parsing in linear time, the e-mail lookup key, signed single-use tokens, passphrase hashing
  * (scrypt, the same format and cost as the administrators' passwords in src/admin.js, but asynchronous so a sign-in never
- * blocks the event loop), and a minimal ZIP writer (stored entries) for the self-service export. Node built-ins only.
- * Tests: test/p-accounts.test.js.
+ * blocks the event loop), and the ZIP writer of the self-service export (src/account-zip.js, re-exported here: stored entries,
+ * ZIP64 past 4 GiB or 65535 entries). Node built-ins only. Tests: test/p-accounts.test.js, test/p-accounts-zip64.test.js.
  */
 const crypto = require("node:crypto");
-const zlib = require("node:zlib");
 
 const EMAIL_MAX = 254, LOCAL_MAX = 64, LABEL_MAX = 63;
 const PW_MIN = 10, PW_MAX = 1024;
@@ -101,50 +100,28 @@ async function checkPassphrase(pw, stored) {
 /** A new passphrase's length check → an error message, or "". */
 const passphraseProblem = pw => (typeof pw !== "string" || pw.length < PW_MIN || pw.length > PW_MAX ? `the passphrase must be ${PW_MIN} to ${PW_MAX} characters` : "");
 
-/* ---------- a minimal ZIP writer (stored, no compression; files under 4 GB, fewer than 65535 entries) ---------- */
-/** A ZIP writer onto a writable stream: add(name, Buffer) (awaits back-pressure), finish(). Names are forward-slash paths. */
-function zipWriter(out) {
-  const central = []; let offset = 0;
-  const write = buf => new Promise((resolve, reject) => { offset += buf.length; if (out.write(buf)) resolve(); else { out.once("drain", resolve); out.once("error", reject); } });
-  const dosTime = d => ({ time: (d.getUTCHours() << 11) | (d.getUTCMinutes() << 5) | Math.floor(d.getUTCSeconds() / 2), date: ((d.getUTCFullYear() - 1980) << 9) | ((d.getUTCMonth() + 1) << 5) | d.getUTCDate() });
-  async function add(name, data, when = new Date()) {
-    if (central.length >= 65534) throw new Error("too many files for one export");
-    const nameBuf = Buffer.from(String(name).replace(/^\/+/, ""), "utf8");
-    const body = Buffer.isBuffer(data) ? data : Buffer.from(String(data), "utf8");
-    if (body.length >= 0xffffffff || offset >= 0xffffffff - body.length - 1024) throw new Error("the export is larger than 4 GB");
-    const crc = zlib.crc32(body) >>> 0; const { time, date } = dosTime(when);
-    const h = Buffer.alloc(30);
-    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(0, 8);
-    h.writeUInt16LE(time, 10); h.writeUInt16LE(date, 12); h.writeUInt32LE(crc, 14); h.writeUInt32LE(body.length, 18); h.writeUInt32LE(body.length, 22);
-    h.writeUInt16LE(nameBuf.length, 26); h.writeUInt16LE(0, 28);
-    central.push({ nameBuf, crc, size: body.length, offset, time, date });
-    await write(Buffer.concat([h, nameBuf])); await write(body);
-  }
-  async function finish() {
-    const start = offset; const parts = [];
-    for (const e of central) {
-      const c = Buffer.alloc(46);
-      c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(0, 10);
-      c.writeUInt16LE(e.time, 12); c.writeUInt16LE(e.date, 14); c.writeUInt32LE(e.crc, 16); c.writeUInt32LE(e.size, 20); c.writeUInt32LE(e.size, 24);
-      c.writeUInt16LE(e.nameBuf.length, 28); c.writeUInt32LE(e.offset, 42);
-      parts.push(c, e.nameBuf);
-    }
-    const cd = Buffer.concat(parts);
-    const end = Buffer.alloc(22);
-    end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length, 8); end.writeUInt16LE(central.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(start, 16);
-    await write(Buffer.concat([cd, end]));
-  }
-  return { add, finish, get count() { return central.length; } };
-}
-/** Read a stored ZIP (what zipWriter makes) → [{name, data}] (tests, the operator CLI's self-check). */
-function readZip(buf) {
-  const out = []; let i = 0;
-  while (i + 30 <= buf.length && buf.readUInt32LE(i) === 0x04034b50) {
-    const size = buf.readUInt32LE(i + 18), n = buf.readUInt16LE(i + 26), x = buf.readUInt16LE(i + 28);
-    const name = buf.subarray(i + 30, i + 30 + n).toString("utf8"); const s = i + 30 + n + x;
-    out.push({ name, data: buf.subarray(s, s + size) }); i = s + size;
+/* ---------- the app on other origins (TRELLIS_SYNC_SAAS_APP_ORIGINS, src/accounts.js) ---------- */
+const BAD_SCHEMES = new Set(["file", "data", "javascript", "blob", "about", "ws", "wss", "ftp", "null"]);
+/**
+ * Parse TRELLIS_SYNC_SAAS_APP_ORIGINS: comma-separated exact origins (scheme://host[:port], no path) of app pages that may
+ * use the account API with bearer sessions → [origin] (lower case). https:// any host; http:// only a loopback host
+ * (localhost, *.localhost, 127.x, [::1]: a desktop shell); a native shell's own scheme (capacitor://localhost,
+ * tauri://localhost …). "*", "null", paths and file:, data:, javascript:, blob:, ws: are refused: throws a readable Error.
+ */
+function appOrigins(raw) {
+  const out = [];
+  for (const part of String(raw || "").split(/[,\n]/).map(s => s.trim()).filter(Boolean)) {
+    const o = part.toLowerCase().replace(/\/+$/, "");
+    const m = /^([a-z][a-z0-9+.-]{0,30}):\/\/([a-z0-9.-]{1,253}|\[[0-9a-f:.]{2,45}\])(:\d{1,5})?$/.exec(o);
+    if (!m || BAD_SCHEMES.has(m[1])) throw new Error(`TRELLIS_SYNC_SAAS_APP_ORIGINS: "${part.slice(0, 60)}" is not an origin like https://app.example.com (no "*", path or file:/data: scheme)`);
+    const loop = /^(localhost|[a-z0-9-]+\.localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(m[2]);
+    if (m[1] === "http" && !loop) throw new Error(`TRELLIS_SYNC_SAAS_APP_ORIGINS: "${part.slice(0, 60)}": plain http only for a loopback host; use https`);
+    if (!out.includes(o)) out.push(o);
   }
   return out;
 }
 
-module.exports = { parseEmail, emailKey, signToken, checkToken, mac, hashPassphrase, checkPassphrase, passphraseProblem, zipWriter, readZip, sha256, PW_MIN, PW_MAX, EMAIL_MAX };
+/* ---------- the export's ZIP writer and reader (src/account-zip.js: stored entries, ZIP64 when needed) ---------- */
+const { zipWriter, readZip } = require("./account-zip");
+
+module.exports = { appOrigins, parseEmail, emailKey, signToken, checkToken, mac, hashPassphrase, checkPassphrase, passphraseProblem, zipWriter, readZip, sha256, PW_MIN, PW_MAX, EMAIL_MAX };
