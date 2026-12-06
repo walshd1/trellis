@@ -109,6 +109,21 @@ describe("the witness's rules", () => {
 });
 
 describe("clock-skew safety", () => {
+  test("wrong tokens count per network (an IPv6 /64 shares one budget); the answers are no-store; an unreachable witness reads as unreachable", async () => {
+    const w = createWitness({ token: WTOKEN, dataDir: tmp("w-net"), allowHttp: true });
+    const call = async (ip, auth) => {
+      const res = { status: 0, headers: {}, headersSent: false, writeHead(s, h) { this.status = s; this.headers = h; this.headersSent = true; }, end() {} };
+      const req = { url: "/witness/status", method: "GET", headers: { authorization: auth }, socket: { remoteAddress: ip, encrypted: false } };
+      await w.handle(req, res); return res;
+    };
+    for (let i = 0; i < 20; i++) assert.equal((await call(`2001:db8:1:2::${(i + 1).toString(16)}`, "Bearer " + "x".repeat(40))).status, 401);
+    const r = await call("2001:db8:1:2::ffff", "Bearer " + WTOKEN);
+    assert.equal(r.status, 429, "a new address in the same /64 is still over the limit");
+    const ok = await call("2001:db8:9:9::1", "Bearer " + WTOKEN);
+    assert.equal(ok.status, 200); assert.equal(ok.headers["Cache-Control"], "no-store");
+    const c = createLeaseClient({ url: "http://127.0.0.1:9", token: WTOKEN, ttlMs: 2000, holder: "holder-one-aaaa" });
+    await assert.rejects(c.acquire({ minEpoch: 0 })); assert.match(c.state().lastError, /unreachable|timeout/);
+  });
   test("the holder's lease ends before the witness's, with a holder clock 12 % slow, a witness clock 5 % fast and 200 ms of network delay", async () => {
     let real = 0; const TTL = 10000, DELAY = 200;
     const w = createWitness({ token: WTOKEN, dataDir: tmp("skew"), now: () => real * 1.05 + 5000 }); // the witness's own clock: 5 % fast and offset
@@ -222,6 +237,21 @@ describe("lease expiry and recovery on one primary", () => {
     assert.equal(P.ha.lease, null); assert.equal(P.ha.writable(), true);
     const h = await P.get("/v1/health"); assert.equal(h.json.lease, undefined);
     assert.equal((await P.put("n1", "x")).status, 200);
+  });
+});
+
+describe("a primary's start with a silent peer", () => {
+  test("the lease is asked for at once, not after the peer check's 5 s time-out", async () => {
+    const http = require("node:http"); const w = await startWitness(); let firstLeaseAt = 0;
+    const held = new Set(); const hang = net.createServer(c => { held.add(c); c.on("error", () => {}); }); // accepts and never answers
+    await new Promise(r => hang.listen(0, "127.0.0.1", r));
+    cleanup.push(() => new Promise(r => { for (const c of held) c.destroy(); hang.close(() => r()); }));
+    const proxy = http.createServer((req, res) => { if (!firstLeaseAt) firstLeaseAt = Date.now(); req.pipe(http.request({ port: w.port, host: "127.0.0.1", path: req.url, method: req.method, headers: req.headers }, up => { res.writeHead(up.statusCode, up.headers); up.pipe(res); })); });
+    await new Promise(r => proxy.listen(0, "127.0.0.1", r)); cleanup.push(() => new Promise(r => { proxy.close(() => r()); proxy.closeAllConnections(); }));
+    const t0 = Date.now();
+    const P = await server({ TRELLIS_SYNC_WITNESS_URL: `http://127.0.0.1:${proxy.address().port}`, TRELLIS_SYNC_WITNESS_TOKEN: WTOKEN, TRELLIS_SYNC_REPLICA_ALLOW_HTTP: "1", TRELLIS_SYNC_PEER: `http://127.0.0.1:${hang.address().port}` }, "holder-start-pppp");
+    assert.ok(firstLeaseAt && firstLeaseAt - t0 < 2000, `the lease was asked for after ${firstLeaseAt - t0} ms`);
+    assert.equal(P.ha.writable(), true);
   });
 });
 

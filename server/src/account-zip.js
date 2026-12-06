@@ -26,9 +26,10 @@ const DOS_MIN = Date.UTC(1980, 0, 1), DOS_MAX = Date.UTC(2107, 11, 31, 23, 59, 5
 /** The DOS date and time fields of a Date (UTC; the format has no zone and two-second steps). The format covers 1980-2107:
  * a time outside it (a file dated in the far future, an invalid Date) is clamped to the nearest end, or 1980 when invalid;
  * a year past 2107 once overflowed the 16-bit field and threw a RangeError mid-export (fuzz target account-zip). */
-const dosTime = when => { const ms = +when; return dosFields(new Date(Number.isFinite(ms) ? Math.min(DOS_MAX, Math.max(DOS_MIN, ms)) : DOS_MIN)); };
-/** The DOS time and date fields of a Date already inside the DOS range. */
-const dosFields = d => ({ time: (d.getUTCHours() << 11) | (d.getUTCMinutes() << 5) | Math.floor(d.getUTCSeconds() / 2), date: ((d.getUTCFullYear() - 1980) << 9) | ((d.getUTCMonth() + 1) << 5) | d.getUTCDate() });
+function dosTime(when) {
+  const ms = +when; const d = new Date(Number.isFinite(ms) ? Math.min(DOS_MAX, Math.max(DOS_MIN, ms)) : DOS_MIN);
+  return { time: (d.getUTCHours() << 11) | (d.getUTCMinutes() << 5) | Math.floor(d.getUTCSeconds() / 2), date: ((d.getUTCFullYear() - 1980) << 9) | ((d.getUTCMonth() + 1) << 5) | d.getUTCDate() };
+}
 /** A ZIP64 extended-information extra field (header id 0x0001) holding the given 64-bit values in order. */
 function zip64Extra(values) {
   const b = Buffer.alloc(4 + 8 * values.length);
@@ -72,7 +73,7 @@ function zipWriter(out, { zip64 = "auto" } = {}) {
     if (!Number.isSafeInteger(size) || size < 0) throw new Error("bad entry size");
     const nameBuf = Buffer.from(String(name).replace(/^\/+/, ""), "utf8");
     if (nameBuf.length > U16) throw new Error("file name too long");
-    const big = force || size >= U32 || offset >= U32;
+    const big = force || size >= U32 || offset >= U32; // the local header and the central record (finish) must agree: kept as e.big
     const extra = big ? zip64Extra([size, size]) : Buffer.alloc(0);
     const { time, date } = dosTime(when);
     const h = Buffer.alloc(30);
@@ -80,7 +81,7 @@ function zipWriter(out, { zip64 = "auto" } = {}) {
     h.writeUInt16LE(time, 10); h.writeUInt16LE(date, 12); h.writeUInt32LE(crc >>> 0, 14);
     h.writeUInt32LE(big ? U32 : size, 18); h.writeUInt32LE(big ? U32 : size, 22);
     h.writeUInt16LE(nameBuf.length, 26); h.writeUInt16LE(extra.length, 28);
-    central.push({ nameBuf, crc: crc >>> 0, size, offset, time, date });
+    central.push({ nameBuf, crc: crc >>> 0, size, offset, time, date, big });
     await write(Buffer.concat([h, nameBuf, extra]));
     let n = 0;
     for await (const c of chunks) { n += c.length; if (n > size) throw new Error("a file grew while it was exported"); await write(c); }
@@ -108,7 +109,7 @@ function zipWriter(out, { zip64 = "auto" } = {}) {
   async function finish() {
     const start = offset; const parts = [];
     for (const e of central) {
-      const bigSize = force || e.size >= U32 || e.offset >= U32, bigOff = force || e.offset >= U32;
+      const bigSize = e.big, bigOff = force || e.offset >= U32;
       const vals = (bigSize ? [e.size, e.size] : []).concat(bigOff ? [e.offset] : []);
       const extra = vals.length ? zip64Extra(vals) : Buffer.alloc(0);
       const ver = vals.length ? 45 : 20;

@@ -55,7 +55,7 @@
  * flipped yet), end long polls, release the lock, exit 0.
  *
  * API: controlConfig(env) → cfg; createControl({cfg, logger, app}) → {server, start(), stop(), stats(), isLeader(), map(),
- * handle(req, res), saveLimits(), loadLimits(), limitsSnapshot()}. stats(): {control_is_leader, control_lease_renew_failures_total, control_nodes: {state: n},
+ * handle(req, res)}. stats(): {control_is_leader, control_lease_renew_failures_total, control_nodes: {state: n},
  * control_admin_sessions}. Tests: test/o-cluster-control.test.js, test/o-cluster.test.js, test/o-cluster-breaker.test.js (the
  * shared limits across a leader change).
  */
@@ -69,6 +69,7 @@ const net = require("./net");
 const { createHealth } = require("./health");
 const { createFileLock, createLeaseLock } = require("./lock");
 const { safeJsonParse, createLimiter, ipKey } = require("../security");
+const { writeDurable } = require("../durable-file");
 const { wireCtx } = require("../edge-abuse");
 
 const MOVE_KEEP = 200;
@@ -101,14 +102,6 @@ function controlConfig(env = process.env) {
   };
 }
 
-/** Write a file atomically (temporary file, fsync, rename; mode 0600). */
-function writeAtomic(file, text) {
-  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-  const fd = fs.openSync(tmp, "w", 0o600);
-  try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-  fs.renameSync(tmp, file);
-}
-
 /** The persisted map (see the header): load, commit(op), replace(snapshot), waiters for long polls. */
 function createMapStore(dir, logger) {
   const snapF = path.join(dir, "map.json"), logF = path.join(dir, "map.log");
@@ -130,7 +123,7 @@ function createMapStore(dir, logger) {
     }
   }
   /** Fold the log into a new snapshot. */
-  function compact() { writeAtomic(snapF, JSON.stringify(map.toJSON())); writeAtomic(logF, ""); lines = 0; }
+  function compact() { writeDurable(snapF, JSON.stringify(map.toJSON())); writeDurable(logF, ""); lines = 0; }
   const wake = () => { for (const w of [...waiters]) w(); };
   load();
   return {
@@ -168,7 +161,7 @@ function createControl({ cfg, logger = null, app = null }) {
   const movesF = path.join(cfg.dataDir, "moves.json");
   let moves = { v: 1, queue: [], done: [] };
   const loadMoves = () => { try { const j = safeJsonParse(fs.readFileSync(movesF, "utf8")); if (j && Array.isArray(j.queue)) moves = { v: 1, queue: j.queue, done: Array.isArray(j.done) ? j.done : [] }; } catch (e) { /* none yet */ } };
-  const saveMoves = () => writeAtomic(movesF, JSON.stringify(moves));
+  const saveMoves = () => writeDurable(movesF, JSON.stringify(moves));
   loadMoves();
   let lastRebalance = 0;
 
@@ -456,10 +449,10 @@ function createControl({ cfg, logger = null, app = null }) {
     if (r.status !== 200 || !r.json || !r.json.map) return;
     if (r.json.map.version !== map().version) store.replace(r.json.map);
     if (r.json.moves && Array.isArray(r.json.moves.queue)) { moves = { v: 1, queue: r.json.moves.queue, done: r.json.moves.done || [] }; saveMoves(); }
-    if (r.json.limits && typeof r.json.limits === "object") { try { writeAtomic(limitsF, JSON.stringify(r.json.limits)); } catch (e) { log("warn", "could not keep the mirrored limits", { err: String(e.message) }); } }
+    if (r.json.limits && typeof r.json.limits === "object" && !Array.isArray(r.json.limits)) { try { writeLimits(r.json.limits); } catch (e) { log("warn", "could not keep the mirrored limits", { err: String(e.message) }); } }
     if (typeof r.json.admin === "string" && r.json.admin) {
       const f = path.join(cfg.dataDir, "_admin.json"); let cur = null; try { cur = fs.readFileSync(f, "utf8"); } catch (e) { cur = null; }
-      if (cur !== r.json.admin && safeJsonParse(r.json.admin)) writeAtomic(f, r.json.admin);
+      if (cur !== r.json.admin && safeJsonParse(r.json.admin)) writeDurable(f, r.json.admin);
     }
   }
   async function leadTick() {
@@ -507,18 +500,26 @@ function createControl({ cfg, logger = null, app = null }) {
   /* ---------- the shared counts across a leader change (see the header) ---------- */
   const limitsF = path.join(cfg.dataDir, LIMITS_FILE);
   const abuseOf = () => (app && app.edge && app.edge.abuse && app.edge.abuse.enabled && app.edge.abuse.exportState ? app.edge.abuse : null);
+  /** A counter id "key|windowMs" → [key, windowMs]. */
+  const splitKey = id => { const i = id.lastIndexOf("|"); return [id.slice(0, i), Number(id.slice(i + 1))]; };
   /** The live counters and the abuse controls' state → the snapshot object (bounded; expired windows dropped). */
   function limitsSnapshot() {
     const t = Date.now(); const live = [];
-    for (const [id, e] of counters) if (t - e.start < Number(id.slice(id.lastIndexOf("|") + 1))) live.push([id, e.start, e.n]);
+    for (const [id, e] of counters) if (t - e.start < splitKey(id)[1]) live.push([id, e.start, e.n]);
     const ab = abuseOf();
-    return { v: 1, at: t, counters: live.length > LIMITS_MAX ? live.slice(live.length - LIMITS_MAX) : live, abuse: ab ? ab.exportState() : null };
+    return { v: 1, at: t, counters: live.slice(-LIMITS_MAX), abuse: ab ? ab.exportState() : null };
   }
   let limitsWritten = "";
+  /** Write snap to the snapshot file unless its content (everything but its time, `at`) is what was last written. */
+  function writeLimits(snap) {
+    const { at, ...body } = snap; const text = JSON.stringify(body);
+    if (text === limitsWritten) return;
+    writeDurable(limitsF, `{"at":${Number(at) || 0},${text.slice(1)}`); limitsWritten = text;
+  }
   /** Write the snapshot (the leader only; skipped when nothing changed since the last write). */
   function saveLimits() {
     if (!st.leader) return;
-    try { const text = JSON.stringify(limitsSnapshot()); if (text !== limitsWritten) { writeAtomic(limitsF, text); limitsWritten = text; } }
+    try { writeLimits(limitsSnapshot()); }
     catch (e) { log("warn", "could not save the shared limits", { err: String(e.message).slice(0, 200) }); }
   }
   /** Start from the last snapshot (a new leader): live counters replace this process's, the abuse state is imported. */
@@ -528,7 +529,7 @@ function createControl({ cfg, logger = null, app = null }) {
     const t = Date.now(); counters.clear(); let n = 0;
     for (const c of Array.isArray(j.counters) ? j.counters.slice(-LIMITS_MAX) : []) {
       if (!Array.isArray(c) || typeof c[0] !== "string" || !Number.isFinite(c[1]) || !Number.isSafeInteger(c[2])) continue;
-      const [key, w] = [c[0].slice(0, c[0].lastIndexOf("|")), Number(c[0].slice(c[0].lastIndexOf("|") + 1))];
+      const [key, w] = splitKey(c[0]);
       if (!COUNTER_KEY.test(key) || !Number.isSafeInteger(w) || t - c[1] >= w || c[1] > t + 60000) continue;
       counters.set(c[0], { start: c[1], n: c[2] }); n++;
     }
@@ -782,7 +783,7 @@ function createControl({ cfg, logger = null, app = null }) {
   server.requestTimeout = 120000;
 
   return {
-    server, handle, map, isLeader: () => st.leader, health, saveLimits, loadLimits, limitsSnapshot,
+    server, handle, map, isLeader: () => st.leader, health,
     /** Listen, start the health checks and the leadership loop (the first lock attempt is awaited). */
     async start() {
       await new Promise((r, j) => { server.once("error", j); server.listen(cfg.port, cfg.host, () => { server.off("error", j); r(); }); });
@@ -804,7 +805,7 @@ function createControl({ cfg, logger = null, app = null }) {
       if (current) { st.leader = false; await current.catch(() => {}); } // a move still running: its next step sees no leadership and aborts
       for (const s of conns) { try { s.end(); } catch (e) { /* */ } }
       setTimeout(() => { for (const s of conns) s.destroy(); }, Math.max(0, deadline - Date.now())).unref();
-      if (st.leader && cfg.limitsSnapshotMs > 0) saveLimits(); // the next leader starts from these counts
+      if (cfg.limitsSnapshotMs > 0) saveLimits(); // the next leader starts from these counts
       if (st.leader) { st.leader = false; await lock.release().catch(e => log("warn", "lock release failed", { err: String(e.message) })); }
     },
     /** The control node's numbers for the metrics layer (docs/OPERATIONS.md "Cluster"). */

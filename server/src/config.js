@@ -333,8 +333,9 @@ function haConfig(env) {
 function witnessClientConfig(env, allowHttp = bool(env.TRELLIS_SYNC_REPLICA_ALLOW_HTTP)) {
   const witnessUrl = haUrl(env.TRELLIS_SYNC_WITNESS_URL, "TRELLIS_SYNC_WITNESS_URL", allowHttp);
   const witnessToken = String(env.TRELLIS_SYNC_WITNESS_TOKEN || "").trim();
-  if (witnessUrl && (witnessToken.length < 32 || witnessToken.length > 512 || /\s/.test(witnessToken))) throw new Error("TRELLIS_SYNC_WITNESS_URL needs TRELLIS_SYNC_WITNESS_TOKEN: 32 to 512 characters without spaces");
-  const witnessLeaseMs = Math.min(120000, Math.max(1000, int(env.TRELLIS_SYNC_WITNESS_LEASE_MS, 10000))); // the write lease's length; renewed every third of it
+  const W = require("./witness");
+  if (witnessUrl && !W.witnessTokenOk(witnessToken)) throw new Error("TRELLIS_SYNC_WITNESS_URL needs TRELLIS_SYNC_WITNESS_TOKEN: 32 to 512 characters without spaces");
+  const witnessLeaseMs = W.clampTtl(int(env.TRELLIS_SYNC_WITNESS_LEASE_MS, 10000)); // the write lease's length; renewed every third of it
   return { witnessUrl, witnessToken: witnessUrl ? witnessToken : "", witnessLeaseMs };
 }
 

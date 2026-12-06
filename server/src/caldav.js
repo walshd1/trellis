@@ -103,9 +103,11 @@ function icsToFields(text, nowMs) {
     const m = I.durationMin(P("DURATION").value);
     // a duration that runs the time past year 9999 (or out of Date range: "P99999999999999999999W") gives no due date rather
     // than "NaN-NaN-NaN" (fuzz target ical)
-    const d = m === null || start.length <= 10 ? null : new Date(2000, 0, 1);
-    if (d) { d.setFullYear(+start.slice(0, 4), +start.slice(5, 7) - 1, +start.slice(8, 10)); d.setHours(+start.slice(11, 13), +start.slice(14, 16) + m); }
-    if (d && d.getFullYear() >= 0 && d.getFullYear() <= 9999) { due = `${String(d.getFullYear()).padStart(4, "0")}-${I.pad(d.getMonth() + 1)}-${I.pad(d.getDate())}T${I.pad(d.getHours())}:${I.pad(d.getMinutes())}`; }
+    if (m !== null && start.length > 10) {
+      const d = new Date(2000, 0, 1);
+      d.setFullYear(+start.slice(0, 4), +start.slice(5, 7) - 1, +start.slice(8, 10)); d.setHours(+start.slice(11, 13), +start.slice(14, 16) + m);
+      if (d.getFullYear() >= 0 && d.getFullYear() <= 9999) due = I.localStr(d);
+    }
   }
   f.start = start; f.due = due;
   const status = (P("STATUS") ? P("STATUS").value : "").trim().toUpperCase();

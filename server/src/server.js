@@ -24,7 +24,7 @@ if (process.argv[2] === "promote") {
 // trellis-sync-server witness: the lease arbiter of a primary / standby pair (src/witness.js; package n-ha)
 if (process.argv[2] === "witness") {
   let logger;
-  try { logger = require("./log").createLogger(process.env.TRELLIS_SYNC_LOG_LEVEL || "info", undefined, { secrets: [String(process.env.TRELLIS_SYNC_WITNESS_TOKEN || "")].filter(s => s.length >= 16) }); require("./witness").witnessConfig(process.env); }
+  try { logger = require("./log").createLogger(process.env.TRELLIS_SYNC_LOG_LEVEL || "info", undefined, { secrets: [String(process.env.TRELLIS_SYNC_WITNESS_TOKEN || "")].filter(s => s.length >= 16) }); }
   catch (e) { console.error(`trellis-sync: ${e.message}`); process.exit(1); }
   require("./witness").runWitness(process.env, logger).catch(e => { console.error(`trellis-sync: ${e && e.message}`); process.exit(1); });
   return;
@@ -116,7 +116,7 @@ async function boot() {
   await a.ha.start({ onPromoted: () => restart("promoted"), onFenced: () => stopJobs(a), onLease: held => { stopJobs(a); if (held && app === a && !restarting) startJobs(a); } });
   if (a.ha.writable()) startJobs(a);
   else if (a.ha.role() === "primary") logger.warn("no write lease from the witness yet: writes and background jobs wait for it", { epoch: a.ha.epoch() });
-  else if (a.ha.role() !== "primary") logger.warn(a.ha.role() === "fenced" ? "this server is fenced (another server took over): it serves no clients until it is re-seeded as a standby or promoted" : "standby: serving no clients, replicating from the primary", { role: a.ha.role(), epoch: a.ha.epoch() });
+  else logger.warn(a.ha.role() === "fenced" ? "this server is fenced (another server took over): it serves no clients until it is re-seeded as a standby or promoted" : "standby: serving no clients, replicating from the primary", { role: a.ha.role(), epoch: a.ha.epoch() });
   await new Promise(r => a.server.listen(config.port, config.host, r));
   // DATA_DIR/_server.lock names this process while it serves, so `restore` refuses to write under a running server (src/backup.js)
   try { fs.mkdirSync(config.dataDir, { recursive: true, mode: 0o700 }); fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, port: config.port, startedAt: new Date().toISOString() }), { mode: 0o600 }); } catch (e) { logger.warn("could not write the server lock file", { err: String(e) }); }

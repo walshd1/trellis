@@ -140,6 +140,18 @@ describe("shared limits across a control leader change", () => {
     assert.equal((await hit(B)).json.results[0].n, 8);
     assert.equal((await check(B)).json.reason, "rate_ip");
   });
+  test("an idle leader does not rewrite the snapshot every interval; a change is written with a fresh time", async () => {
+    const dir = tmp("idle"); const f = path.join(dir, "_shared-limits.json");
+    const A = await control(dir);
+    await hit(A); await sleep(300);
+    const before = fs.statSync(f).ino; const at0 = JSON.parse(fs.readFileSync(f, "utf8")).at;
+    await sleep(500); // five snapshot intervals with nothing new
+    assert.equal(fs.statSync(f).ino, before, "the unchanged snapshot is not rewritten (each write renames a new file in)");
+    await hit(A); await sleep(300);
+    const snap = JSON.parse(fs.readFileSync(f, "utf8"));
+    assert.notEqual(fs.statSync(f).ino, before, "a new count is written");
+    assert.ok(snap.at > at0 && snap.counters.some(c => c[0].startsWith(KEY) && c[2] === 2));
+  });
   test("expired windows are dropped from the snapshot; the Lease mirror carries the counts", async () => {
     const A = await control(tmp("mirror"));
     await hit(A);

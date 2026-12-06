@@ -19,7 +19,7 @@
  * The epoch only grows. The state ({epoch, holder, ttlMs, released}) is written atomically when holder or epoch changes;
  * after a witness restart the last holder's lease counts as live for one more ttl (the witness forgot when it was renewed).
  * Expiry is measured on the witness's monotonic clock from the moment it handles the request. ttlMs is clamped to 1 s – 2 min.
- * Wrong tokens count per address (20 per 15 minutes, then 429); plain http only from a loopback address, over TLS, or
+ * Wrong tokens count per address, an IPv6 one by its /64 (20 per 15 minutes, then 429); plain http only from a loopback address, over TLS, or
  * with TRELLIS_SYNC_REPLICA_ALLOW_HTTP=1. GET /health → {ok, component: "witness"}; GET /witness/status (token) →
  * the lease (holder shortened to 8 characters).
  *
@@ -36,9 +36,12 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
-const crypto = require("node:crypto");
 const { performance } = require("node:perf_hooks");
-const { safeJsonParse, safeEqual, createLimiter } = require("./security");
+const { safeJsonParse, createLimiter, ipKey } = require("./security");
+const { readJson, send: sendRaw } = require("./http-util");
+const net = require("./cluster/net");
+const { bearerOf, nodeTokenOk } = net;
+const { writeDurable } = require("./durable-file");
 
 const STATE_FILE = "witness.json";
 const MIN_TTL = 1000, MAX_TTL = 120000;
@@ -46,22 +49,23 @@ const HOLDER_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const HOLDER_FRACTION = 0.8;
 const LOOPBACK = /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/;
 const mono = () => performance.now();
+/** A lease length clamped to MIN_TTL – MAX_TTL (fallback when not a number). */
+const clampTtl = (ms, fallback = 10000) => Math.min(MAX_TTL, Math.max(MIN_TTL, Math.floor(Number(ms)) || fallback));
+/** Whether a witness token is usable: 32 to 512 characters without spaces. */
+const witnessTokenOk = t => typeof t === "string" && t.length >= 32 && t.length <= 512 && !/\s/.test(t);
+/** What a refused promotion says, by code (the running server's 409 / 503 and the offline CLI). */
+const PROMOTE_REFUSED = {
+  lease_held: "the witness says the current primary still holds the write lease; stop it (or wait until its lease runs out) and try again",
+  witness_unreachable: "the witness could not be reached, so nothing was promoted; try again",
+};
 
 /** The witness process's settings from the environment (throws on a fatal misconfiguration). */
 function witnessConfig(env = process.env) {
   const token = String(env.TRELLIS_SYNC_WITNESS_TOKEN || "").trim();
-  if (token.length < 32 || token.length > 512 || /\s/.test(token)) throw new Error("TRELLIS_SYNC_WITNESS_TOKEN must be 32 to 512 characters without spaces");
+  if (!witnessTokenOk(token)) throw new Error("TRELLIS_SYNC_WITNESS_TOKEN must be 32 to 512 characters without spaces");
   const port = Number(env.TRELLIS_WITNESS_PORT || 8789);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("TRELLIS_WITNESS_PORT must be a port number");
   return { token, port, host: env.TRELLIS_WITNESS_HOST || "0.0.0.0", dataDir: path.resolve(env.TRELLIS_WITNESS_DATA_DIR || "./witness-data"), allowHttp: env.TRELLIS_SYNC_REPLICA_ALLOW_HTTP === "1" };
-}
-
-/** Write a file atomically and durably (temporary file, fsync, rename; mode 0600). */
-function writeAtomic(file, text) {
-  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-  const fd = fs.openSync(tmp, "w", 0o600);
-  try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-  fs.renameSync(tmp, file);
 }
 
 /** The witness (see the header). now() is a monotonic clock in ms (injectable for tests). */
@@ -75,18 +79,18 @@ function createWitness({ token, dataDir, allowHttp = false, now = mono, logger =
     const j = safeJsonParse(fs.readFileSync(file, "utf8"));
     if (j && Number.isSafeInteger(j.epoch) && j.epoch >= 0) W.epoch = j.epoch;
     if (j && typeof j.holder === "string" && HOLDER_RE.test(j.holder)) W.holder = j.holder;
-    if (j && Number.isSafeInteger(j.ttlMs)) W.ttlMs = Math.min(MAX_TTL, Math.max(MIN_TTL, j.ttlMs));
+    if (j && Number.isSafeInteger(j.ttlMs)) W.ttlMs = clampTtl(j.ttlMs);
     // the last holder's lease may still run: count it as live for one more ttl unless it was released
     if (W.holder && !j.released) W.expiresAt = now() + W.ttlMs;
   } catch (e) { if (e.code !== "ENOENT") log("warn", "witness.json unreadable; starting empty", { err: String(e.message).slice(0, 200) }); }
-  const save = () => writeAtomic(file, JSON.stringify({ v: 1, epoch: W.epoch, holder: W.holder, ttlMs: W.ttlMs, released: W.expiresAt === 0 }));
+  const save = () => writeDurable(file, JSON.stringify({ v: 1, epoch: W.epoch, holder: W.holder, ttlMs: W.ttlMs, released: W.expiresAt === 0 }));
   const fails = createLimiter(15 * 60 * 1000, 20);
 
   /** One lease operation (see the header) → the answer body. Throws a 400 error on a malformed request. */
   function decide(b) {
     const op = b && b.op, holder = String(b && b.holder || ""), epoch = Number(b && b.epoch);
     if (!["acquire", "renew", "release"].includes(op) || !HOLDER_RE.test(holder) || !Number.isSafeInteger(epoch) || epoch < 0) throw Object.assign(new Error("send {op: acquire | renew | release, holder, epoch}"), { status: 400 });
-    const ttl = Math.min(MAX_TTL, Math.max(MIN_TTL, Math.floor(Number(b.ttlMs) || 10000)));
+    const ttl = clampTtl(b.ttlMs);
     const t = now(); const live = !!W.holder && W.expiresAt > t; const mine = W.holder === holder;
     const deny = code => Object.assign({ granted: false, code, epoch: W.epoch }, code === "held" ? { retryAfterMs: Math.max(0, Math.ceil(W.expiresAt - t)) } : {});
     const grant = (e, why) => {
@@ -110,13 +114,7 @@ function createWitness({ token, dataDir, allowHttp = false, now = mono, logger =
     return grant(epoch, mine ? null : "acquire");
   }
 
-  const send = (res, status, obj, headers = {}) => { const body = Buffer.from(JSON.stringify(obj)); res.writeHead(status, Object.assign({ "Content-Type": "application/json; charset=utf-8", "Content-Length": String(body.length), "Cache-Control": "no-store" }, headers)); res.end(body); };
-  const readBody = req => new Promise((resolve, reject) => {
-    const chunks = []; let size = 0;
-    req.on("data", c => { size += c.length; if (size > 4096) { reject(Object.assign(new Error("body too large"), { status: 413 })); req.destroy(); return; } chunks.push(c); });
-    req.on("end", () => { try { resolve(safeJsonParse(Buffer.concat(chunks).toString("utf8") || "{}", { maxDepth: 4 }) || {}); } catch (e) { reject(Object.assign(new Error("invalid JSON"), { status: 400 })); } });
-    req.on("error", reject);
-  });
+  const send = (res, status, obj, headers = {}) => sendRaw(res, status, obj, Object.assign({ "Cache-Control": "no-store" }, headers));
   /** The request handler: /health, /witness/lease, /witness/status (see the header). */
   async function handle(req, res) {
     const p = new URL(req.url || "/", "http://witness").pathname;
@@ -124,11 +122,10 @@ function createWitness({ token, dataDir, allowHttp = false, now = mono, logger =
     if (p !== "/witness/lease" && p !== "/witness/status") return send(res, 404, { error: "not found" });
     const ip = String(req.socket.remoteAddress || "unknown");
     if (!req.socket.encrypted && !allowHttp && !LOOPBACK.test(ip)) return send(res, 403, { error: "the witness needs https (or a loopback address, or TRELLIS_SYNC_REPLICA_ALLOW_HTTP=1 on a trusted network)", code: "https_required" });
-    if (fails.over(ip)) return send(res, 429, { error: "too many wrong witness tokens" }, { "Retry-After": "60" });
-    const m = /^Bearer\s+(\S{32,512})\s*$/.exec(req.headers.authorization || "");
-    if (!m || !safeEqual(m[1], token)) { fails.hit(ip); log("warn", "witness: wrong or missing token", { ip }); return send(res, 401, { error: "missing or invalid witness token" }, { "WWW-Authenticate": 'Bearer realm="trellis-witness"' }); }
+    if (fails.over(ipKey(ip))) return send(res, 429, { error: "too many wrong witness tokens" }, { "Retry-After": "60" });
+    if (!nodeTokenOk(bearerOf(req), token)) { fails.hit(ipKey(ip)); log("warn", "witness: wrong or missing token", { ip }); return send(res, 401, { error: "missing or invalid witness token" }, { "WWW-Authenticate": 'Bearer realm="trellis-witness"' }); }
     if (p === "/witness/status" && req.method === "GET") return send(res, 200, state());
-    if (p === "/witness/lease" && req.method === "POST") return send(res, 200, decide(await readBody(req)));
+    if (p === "/witness/lease" && req.method === "POST") return send(res, 200, decide(await readJson(req, 4096)));
     return send(res, 405, { error: "method not allowed" });
   }
   /** The lease as the status route shows it. */
@@ -148,13 +145,12 @@ function createWitness({ token, dataDir, allowHttp = false, now = mono, logger =
  */
 function createLeaseClient({ url, token, ttlMs = 10000, holder, now = mono, request = null, timeoutMs = 0 }) {
   if (!HOLDER_RE.test(String(holder || ""))) throw new Error("bad lease holder id");
-  const ttl = Math.min(MAX_TTL, Math.max(MIN_TTL, ttlMs));
+  const ttl = clampTtl(ttlMs);
   const to = timeoutMs > 0 ? timeoutMs : Math.max(500, Math.min(5000, Math.floor(ttl / 2)));
   const ask = request || (async body => {
-    const r = await fetch(url.replace(/\/+$/, "") + "/witness/lease", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(to) });
-    const j = await r.json().catch(() => null);
-    if (r.status !== 200 || !j || typeof j !== "object") throw new Error("the witness answered " + r.status);
-    return j;
+    const r = await net.request(url.replace(/\/+$/, "") + "/witness/lease", { method: "POST", token, body, timeoutMs: to, maxBytes: 64 * 1024 });
+    if (r.status !== 200 || !r.json || typeof r.json !== "object" || Array.isArray(r.json)) throw new Error("the witness answered " + r.status);
+    return r.json;
   });
   const st = { epoch: null, validUntil: 0, lastOkAt: null, lastError: null, lastCode: null, released: false };
   /** Send one operation; a grant extends the lease from the send time, a denial ends it, a failure leaves it alone. */
@@ -162,7 +158,7 @@ function createLeaseClient({ url, token, ttlMs = 10000, holder, now = mono, requ
     const sent = now();
     let r;
     try { r = await ask(Object.assign({ holder, ttlMs: ttl }, body)); }
-    catch (e) { st.lastError = String(e && (e.name === "TimeoutError" ? "timeout" : e.message) || "unreachable").slice(0, 120); throw e; }
+    catch (e) { st.lastError = String(e && (e.code === "timeout" ? "timeout" : e.message) || "unreachable").slice(0, 120); throw e; }
     st.lastError = null; st.lastOkAt = Date.now(); st.lastCode = r.granted ? null : String(r.code || "denied").slice(0, 20);
     if (r.granted === true && Number.isSafeInteger(r.epoch) && !st.released) {
       const granted = Math.min(ttl, Number.isSafeInteger(r.ttlMs) ? r.ttlMs : ttl);
@@ -194,4 +190,4 @@ async function runWitness(env, logger) {
   return w;
 }
 
-module.exports = { createWitness, createLeaseClient, witnessConfig, runWitness, HOLDER_FRACTION, STATE_FILE };
+module.exports = { createWitness, createLeaseClient, witnessConfig, runWitness, clampTtl, witnessTokenOk, HOLDER_FRACTION, PROMOTE_REFUSED };

@@ -94,9 +94,9 @@ function toTrellis(p) {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(String(p.value || "").trim());
   if (!m) return null;
   const date = `${m[1]}-${m[2]}-${m[3]}`;
-  if (!realFields(+m[1], +m[2], +m[3])) return null;
-  if (!m[4] || p.params.VALUE === "DATE") return date;
-  if (!realFields(+m[1], +m[2], +m[3], +m[4], +m[5], +(m[6] || 0))) return null;
+  const dateOnly = !m[4] || p.params.VALUE === "DATE"; // a VALUE=DATE value ignores any time part
+  if (!realFields(+m[1], +m[2], +m[3], ...(dateOnly ? [] : [+m[4], +m[5], +(m[6] || 0)]))) return null;
+  if (dateOnly) return date;
   if (m[7]) return localStr(new Date(utcMs(+m[1], +m[2], +m[3], +m[4], +m[5], +(m[6] || 0))));
   const tz = p.params.TZID;
   if (tz) { const ms = zonedToUtc(+m[1], +m[2], +m[3], +m[4], +m[5], tz.replace(/^\//, "")); if (ms !== null) return localStr(new Date(ms)); }
@@ -127,4 +127,4 @@ function minToDuration(min) {
   return `${neg ? "-" : ""}P${d ? d + "D" : ""}${h || mi ? "T" + (h ? h + "H" : "") + (mi ? mi + "M" : "") : ""}`;
 }
 
-module.exports = { realWhen, MAX_LINES, MAX_DEPTH, MAX_COMPONENTS, escText, unescText, fold, parse, parseLine, find, prop, props, toTrellis, fromTrellis, utcStamp, parseUtc, durationMin, minToDuration, zonedToUtc, zoneOffset, pad };
+module.exports = { realWhen, localStr, MAX_LINES, MAX_DEPTH, MAX_COMPONENTS, escText, unescText, fold, parse, parseLine, find, prop, props, toTrellis, fromTrellis, utcStamp, parseUtc, durationMin, minToDuration, zonedToUtc, zoneOffset, pad };

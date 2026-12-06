@@ -600,16 +600,17 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
         // e2e: a pending member never held the key and is not in the roster, so it simply goes; an active one is marked
         // revoked and the space due a new key (rekeyFrom: the epoch it may still hold) until an admin's device signs the
         // removal and the rotation (src/space-e2e.js viewKeys "rekey", js/spaces/spaces-e2e.js maintain)
-        if (!sp.e2e || r.status === "pending") removeFrom(sp, r, mid, by);
-        else { r.m.revokedAt = now(); r.m.revokedBy = by; sp.rekeyFrom = Number(sp.keyEpoch) || 1; }
-        record(sp, ns, sp.e2e && r.status === "active" ? "member.revoke" : "member.remove", { by, member: mid, role: roleOf(r) });
-        out.push({ memberId: mid, m: Object.assign({}, r.m), e2e: !!sp.e2e, status: r.status });
+        const revoke = !!sp.e2e && r.status === "active";
+        if (revoke) { r.m.revokedAt = now(); r.m.revokedBy = by; sp.rekeyFrom = Number(sp.keyEpoch) || 1; }
+        else removeFrom(sp, r, mid, by);
+        record(sp, ns, revoke ? "member.revoke" : "member.remove", { by, member: mid, role: roleOf(r) });
+        out.push({ memberId: mid, m: Object.assign({}, r.m), e2e: !!sp.e2e, revoke });
       }
       return out;
     });
     for (const g of gone) {
-      await afterRemove(ns, g.memberId, g.m, "removed", !g.e2e || g.status === "pending");
-      if (g.e2e && g.status === "active" && live) live.memberEvent(ns, g.memberId, "revoked"); // admins' devices read the space again now
+      await afterRemove(ns, g.memberId, g.m, "removed", !g.revoke);
+      if (g.revoke && live) live.memberEvent(ns, g.memberId, "revoked"); // admins' devices read the space again now
     }
     return gone.map(g => ({ memberId: g.memberId, e2e: g.e2e }));
   }

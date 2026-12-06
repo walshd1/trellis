@@ -102,8 +102,9 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
   const commentsFile = ns => path.join(store.nsDir(ns), "comments.json");
   /** The kids of members a hosted organisation revoked (revokedAt) that the roster still holds as active. */
   const revokedKids = sp => Object.values(sp.members || {}).filter(m => m && m.revokedAt && !m.removedAt && m.kid).map(m => m.kid);
-  /** Whether an e2e space is due a new key: a revoked member is still in the roster, or no rotation since (rekeyFrom). */
-  const rekeyDue = sp => !!sp.rekeyFrom && (revokedKids(sp).length > 0 || (Number(sp.keyEpoch) || 1) <= sp.rekeyFrom);
+  /** Whether an e2e space is due a new key: a revoked member is still in the roster, or no rotation since (rekeyFrom).
+   * kids: revokedKids(sp) when the caller already has them. */
+  const rekeyDue = (sp, kids = null) => !!sp.rekeyFrom && ((kids || revokedKids(sp)).length > 0 || (Number(sp.keyEpoch) || 1) <= sp.rekeyFrom);
   const built = new Map(); // ns -> {n, genesis, state}: the computed roster of the stored ops (rebuilt after a change)
   /* Red team R16-08: the roster instance of each space's stored ops, verified once (a POST verifies only its new ops; one
      that is refused drops the instance, rebuilt on the next POST), and each member's roster POSTs in the last minute. */
@@ -364,7 +365,8 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
     out.members = out.members.map(x => Object.assign(x, keys(sp.members[x.id])));
     // a hosted organisation took members out (src/spaces.js removeLibraryMembers): their tokens are revoked, but the signed
     // removal and the new key are an owner's or admin's device's work. kids: the revoked members still in the roster.
-    if (rekeyDue(sp)) out.rekey = { kids: revokedKids(sp), since: sp.rekeyFrom || null, epoch: Number(sp.keyEpoch) || 1 };
+    const kids = sp.rekeyFrom ? revokedKids(sp) : null;
+    if (kids && rekeyDue(sp, kids)) out.rekey = { kids, since: sp.rekeyFrom || null, epoch: Number(sp.keyEpoch) || 1 };
     if (admin && Array.isArray(out.pending)) out.pending = out.pending.map(x => Object.assign(x, keys(sp.pending[x.id]), { nodes: (sp.pending[x.id].nodes || []).slice(0, 8) }));
     return out;
   }
