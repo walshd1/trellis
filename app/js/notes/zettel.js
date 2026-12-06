@@ -235,7 +235,6 @@ const Zettel = (() => {
     return IX;
   }
   W.index = function () { return Layers.run("zk:index", index, arguments, this); }; W.ixCool = () => { IXhot = false; }; // page writes end the reuse
-  const byZkId = id => index().byZk.get(String(id)) || null;
   const nextTopLuhmann = taken => { let max = 0; taken.forEach(id => { if (/^\d+$/.test(id) && id.length < 7) max = Math.max(max, +id); }); return String(max + 1); };
   /** A new note id in the configured style (timestamp, Luhmann branch / continuation of o.from, or counter), unused in the slip box. @param {{from?: string, rel?: string}} [o] @param {Set<string>} [taken] */
   function newId(o = {}, taken = takenIds()) {
@@ -880,7 +879,7 @@ const Zettel = (() => {
     const outN = ix.out.get(p.id).size, inN = ix.inn.get(p.id).size;
     if (!outN && !inN) h += `<p class="zk-orphan">${esc(IT("orphanNote", "This note is an orphan: link it to a related note."))}</p>`;
     const ts = noteTasks(p.id);
-    h += `<div class="zk-sub"><h3>${esc(IT("openTasks", "Open tasks"))} <span class="muted">${ts.length}</span></h3>${ts.length ? `<div class="list">${ts.map(x => (typeof rowHTML === "function" ? rowHTML(x) : `<div class="row" data-act="open" data-id="${esc(x.id)}">${esc(x.title)}</div>`)).join("")}</div>` : `<p class="muted zk-small">${esc(IT("noTasks", "No open tasks from this note."))}</p>`}</div>`;
+    h += `<div class="zk-sub"><h3>${esc(IT("openTasks", "Open tasks"))} <span class="muted">${ts.length}</span></h3>${ts.length ? rowsList(esc(IT("openTasks", "Open tasks")), ts) : `<p class="muted zk-small">${esc(IT("noTasks", "No open tasks from this note."))}</p>`}</div>`;
     return h + extra(W.panelEnd, p) + `</section>`;
   }
   if (BODY["afp-page"]) Layers.add("body:afp-page", (args, inner) => {

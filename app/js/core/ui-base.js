@@ -227,7 +227,7 @@ const finePointer = () => typeof matchMedia === "function" && matchMedia("(point
 const isPhone = () => typeof matchMedia === "function" && matchMedia("(max-width: 700px)").matches;
 
 /* ---------- render loop ---------- */
-let rq = false, bodyDeferred = false, headKey = null, renderOff = 0;
+let rq = false, bodyDeferred = false, headKey = null, renderOff = 0, viewTitle = ""; // viewTitle: the page title the body was last drawn with (listOpen)
 /** The next renderBody redraws the header (its cache key no longer matches). */
 const invalidateHeader = () => { headKey = null; };
 /** Runs fn() with renderBody and refreshSettings doing nothing (calls dropped, not deferred; render itself still runs). */
@@ -502,7 +502,7 @@ const detailsOn = (view = curView()) => lpGet("details:" + view, true) !== false
 function rowHTML(t, o = {}) { const o0 = arguments[1]; return RenderPass.outer("row", () => { // render-perf's windowing layer (o0: the opts as passed)
   const full = o.details !== undefined ? o.details : detailsOn();
   const meta = full ? rowMeta(t, o) : compactMeta(t, o); const done = isDoneStatus(t);
-  return Pipes.run("row:html", `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}"${o.depth ? ` data-depth="${o.depth}"` : ""} ${t.color || o.depth ? `style="${t.color ? `--tc:${esc(t.color)};` : ""}${o.depth ? `--depth:${o.depth}` : ""}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${t.id}"` : finePointer() ? `draggable="true" data-task-drag="${t.id}"` : ""}>
+  return Pipes.run("row:html", `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}"${o.depth ? ` data-depth="${o.depth}"` : ""}${liA(o.depth, o.ps, o.sz)} ${t.color || o.depth ? `style="${t.color ? `--tc:${esc(t.color)};` : ""}${o.depth ? `--depth:${o.depth}` : ""}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${t.id}"` : finePointer() ? `draggable="true" data-task-drag="${t.id}"` : ""}>
     ${S.sel.size ? `<input type="checkbox" class="pick" data-act="pick" data-id="${t.id}" ${S.sel.has(t.id) ? "checked" : ""} aria-label="${esc(I7("selectTask", "Select task"))}">` : ""}${o.twisty || ""}
     <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${done ? "Mark not done" : "Complete"}">${ic("check")}</button>
     <div class="row-main ${full ? "" : "compact"}"><div class="row-title">${o.crumb || ""}${t.color ? `<span class="tdot"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}${o.later ? ` <span class="later-tag">Later in sequence</span>` : ""}</div>${full && t.notes ? notesLineHTML(t.notes) : ""}${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>
@@ -537,13 +537,26 @@ function compactMeta(t, o = {}) {
   if (o.extra) meta.push(o.extra);
   return meta;
 }
-const listHTML = (ts, o) => `<div class="list">${typeof nestedRowsHTML === "function" ? nestedRowsHTML(ts, o) : ts.map(t => rowHTML(t, typeof o === "function" ? o(t) : o)).join("")}</div>`; // nestedRowsHTML: subtasks under parents (js/tasks/outline.js)
+/** A task row's list semantics: role listitem, aria-level (depth + 1) and its place among the rows of its level (i of n); "" without n (a row outside a list). */
+const liA = (d, i, n) => n ? ` role="listitem" aria-level="${-~d}" aria-posinset="${i}" aria-setsize="${n}"` : "";
+/** A task list's accessible name from its heading's html, for an attribute: its text (tags dropped) without the count
+ * badge (.n), on one line. */
+const nameOf = h => String(h).replace(/<span class="n">[^<]*<\/span>|<[^>]*>/g, " ").replace(/\s+/g, " ").trim().replace(/"/g, "&quot;");
+/** A task list's opening tag (.list plus cls, then attributes at): role list named after its heading's html, else after
+ * the page's title (its h1); name false: a plain .list (no task rows in it). */
+const listOpen = (name, cls, at = "") => { const n = nameOf(name || viewTitle); return `<div class="list${cls ? " " + cls : ""}"${at}${name === false ? "" : ` role="list"${n ? ` aria-label="${n}"` : ""}`}>`; };
+/** A flat task list (no nesting): listOpen(name, cls), then each task's row with opts f(t, i) and its place in the list. */
+const rowsList = (name, ts, f, cls) => listOpen(name, cls) + ts.map((t, i) => rowHTML(t, { ...f && f(t, i), ps: i + 1, sz: ts.length })).join("") + "</div>";
+/** A flat list of a view's own task rows: listOpen(name, cls), then f(item) for each item (html that starts with the
+ * row's "<div"), which gets the row's list semantics and place (liA). */
+const flatList = (name, a, f, cls) => listOpen(name, cls) + a.map((x, i) => f(x).replace("<div", "<div" + liA(0, i + 1, a.length))).join("") + "</div>";
+const listHTML = (ts, o, name) => listOpen(name) + nestedRowsHTML(ts, o) + "</div>"; // nestedRowsHTML: subtasks under parents (js/tasks/outline.js)
 /** A list group with its title and rows (a twisty when it has a key; collapsed by S.ui.expanded or o.collapsed); empty
  * for no tasks unless o.always. */
 function groupHTML(title, ts, o = {}) {
   if (!ts.length && !o.always) return "";
   const key = o.key; const collapsed = key && S.ui.expanded[key] === false || (key && o.collapsed && S.ui.expanded[key] !== true);
-  return `<div class="group"><div class="group-h ${o.cls || ""}">${key ? `<button class="twisty ${collapsed ? "" : "open"}" data-act="twist" data-v="${esc(key)}" data-default="${o.collapsed ? "closed" : "open"}" aria-label="${esc(LX("ix.toggleGroup", "Toggle group"))}">${ic("arrowr")}</button>` : ""}${I7h(title)}<span class="n">${ts.length}</span>${o.right || ""}</div>${collapsed ? "" : ts.length ? listHTML(ts, o.rowOpts || o) : (o.emptyText ? `<p class="muted pad">${I7h(o.emptyText)}</p>` : "")}</div>`;
+  return `<div class="group"><div class="group-h ${o.cls || ""}">${key ? `<button class="twisty ${collapsed ? "" : "open"}" data-act="twist" data-v="${esc(key)}" data-default="${o.collapsed ? "closed" : "open"}" aria-label="${esc(LX("ix.toggleGroup", "Toggle group"))}">${ic("arrowr")}</button>` : ""}${I7h(title)}<span class="n">${ts.length}</span>${o.right || ""}</div>${collapsed ? "" : ts.length ? listHTML(ts, o.rowOpts || o, I7h(title)) : (o.emptyText ? `<p class="muted pad">${I7h(o.emptyText)}</p>` : "")}</div>`;
 }
 /** The Show / Hide completed (count) button for list key; empty when nothing is done. */
 function doneToggle(key, done, o) {
@@ -684,7 +697,7 @@ function renderBody() { return RenderPass.outer("body", () => RenderPass.pass(()
   if (renderOff || isLocked()) return; // withoutRender (js/core/render-perf.js's body layer checks it first, before the pass)
   bodyDeferred = false;
   const vb = $("#viewBody");
-  const m = routeMeta(S.search ? "search" : S.route);
+  const m = routeMeta(S.search ? "search" : S.route); viewTitle = esc(m && m.title || "");
   if (headKeyOf(m) !== headKey) renderHead(m);
   if (!S.ready) { vb.innerHTML = S.loadError ? `<div class="banner">Couldn't reach your saved tasks. Check your connection, then reopen this page.</div>` : `<div class="empty"><p>Opening your lists…</p></div>`; return; }
   // Routes registered by scripts that load after main.js (e.g. #calendar-week-<date>, #tomorrow) are unknown while the page
@@ -729,7 +742,7 @@ BODY.myday = () => {
   const sugg = areaFiltered(all()).filter(t => isOpen(t) && VS(t, "myDay") !== T && (t.status === "next" || t.status === "inbox") && ((t.due && dateOf(t.due) <= addDays(T, 1)) || t.starred || t.priority >= 4)).sort(byDefault).slice(0, 6);
   let h = open.length ? listHTML(open) : emptyHTML("sun", I7("planDay", "Plan your day"), I7("planDaySub", "Add a few tasks you want to finish today. My Day starts fresh every morning."));
   h += doneToggle("myday", done);
-  if (sugg.length) h += `<div class="group"><div class="group-h">Suggestions<span class="n">${sugg.length}</span></div>${listHTML(sugg, t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }))}</div>`;
+  if (sugg.length) h += `<div class="group"><div class="group-h">Suggestions<span class="n">${sugg.length}</span></div>${listHTML(sugg, t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }), "Suggestions")}</div>`;
   return h + onboarding();
 };
 BODY.today = () => {
@@ -819,8 +832,6 @@ function activeFilterCountBase(scope) {
 }
 /** A key of a scope's filter state (without the words) and open popover, for redrawing the header only when it changed. */
 const filterKey = scope => JSON.stringify([Object.assign({}, filterState(scope), { q: undefined }), S.ui.fpop === scope, scope === "focus" ? [S.ui.focusRange, S.ui.focusSaved, (S.settings.focusFilters || []).length] : 0]);
-/** Old inline chip rows (kept for other modules that still call it). */
-function contextChips() { return `<div class="filters" data-fscope="next">${filterBodyHTML("next")}</div>`; }
 /** The filter popover of a scope: context and tag chips (in / out), any / all, energy, time, project, area, priority
  * and due choices (Focus scopes also its saved filters). */
 function filterBodyHTML(scope) {

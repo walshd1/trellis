@@ -1,7 +1,10 @@
 # Accessibility
 
 Trellis aims to meet WCAG 2.2 level AA. This page lists what is tested automatically, what the k-a11y audit fixed, the
-gaps we know about, and a checklist for a manual pass with a screen reader.
+gaps we know about, and a checklist for a manual pass with a screen reader. For a criterion-by-criterion self-assessment
+against WCAG 2.2 AA (supported, partially supported or not applicable, with the test that covers each one), see
+[ACCESSIBILITY-CONFORMANCE.md](ACCESSIBILITY-CONFORMANCE.md). It is a self-assessment, not an audit: the manual
+screen-reader pass below and an outside audit are still to come.
 
 ## What is tested
 
@@ -40,9 +43,17 @@ axe runs on:
 
 | Id | What it covers |
 | --- | --- |
-| A11YG-01 | Task lists are ARIA lists named after their group or page heading. Every task row is a listitem; subtasks carry `aria-level`, and `aria-posinset` / `aria-setsize` count the siblings at each level. The roles come back after a re-render. |
+| A11YG-01 | Task lists are ARIA lists named after their group or page heading. Every task row is a listitem; subtasks carry `aria-level`, and `aria-posinset` / `aria-setsize` count the siblings at each level. The roles are there again after a re-render (they are part of the rendered markup). |
 | A11YG-02 | The calendar month view is an ARIA grid: 7 column headers, 42 gridcells, one `aria-selected` day, `aria-current="date"` on today and a single Tab stop. Arrows, Home / End, Ctrl+Home / End, PageUp / PageDown and Shift+PageUp / PageDown move between days, and Enter keeps the focus on the day. |
 | A11YG-03 | Tab reaches whiteboard shapes. Arrow keys move the selected shape (Shift: 10 units), and Alt + arrow keys resize it (Shift: 10 units). The live region announces the new position or size, and a keyboard resize is one undo step. |
+
+**List markup** (`node app/test/list-markup.smoke.js`)
+
+| Id | What it covers |
+| --- | --- |
+| LM-01 | The list helpers' html (`listHTML`, `rowsList`, `flatList`, `listOpen`, `liA` in js/core/ui-base.js): the list name is the heading's text without icons or the count badge (else the page title), rows carry their level and place, all without js/core/a11y.js. |
+| LM-02 | A windowed list of 600 tasks: placeholder rows and full rows carry `role="listitem"` and the right `aria-posinset` / `aria-setsize`, before and after they fill in. |
+| LM-03 | A row moved after the render (pinned first) is numbered again by js/core/a11y.js. |
 
 **Contrast**: axe's color-contrast rule runs in every scenario above, including the dark theme and every preset.
 
@@ -94,7 +105,7 @@ The 3602 nodes before the audit broke down as:
   - Arrow keys, Home and End move between tabs.
   - Inputs, the quick add bar and the search field show a visible focus ring.
 - **Status messages (4.1.3).** Sync status changes are announced politely.
-- **Task lists (1.3.1).** Each task list in the main view is a `list`, named after its group heading (or the page heading), and each task row is a `listitem`. Subtasks get `aria-level` (depth + 1). `aria-posinset` / `aria-setsize` count the siblings at each level, so a screen reader says "item 2 of 3, level 2". js/core/a11y.js adds the roles to the rendered markup, and a MutationObserver keeps them after re-renders and when windowed rows load. The `.list` / `.row[data-id]` markup is unchanged. A list whose markup sets its own role (for example the calendar event lists) is left alone.
+- **Task lists (1.3.1).** Each task list in the main view is a `list`, named after its group heading (or the page heading), and each task row is a `listitem`. Subtasks get `aria-level` (depth + 1). `aria-posinset` / `aria-setsize` count the siblings at each level, so a screen reader says "item 2 of 3, level 2". The roles are written into the markup when the list is drawn: the row template (`rowHTML` in js/core/ui-base.js, through `liA`) emits `role="listitem"`, `aria-level`, `aria-posinset` and `aria-setsize`; the nested-rows builder (`nestedRowsHTML` in js/tasks/outline.js) works out each row's place among its siblings; `listOpen` / `listHTML` / `rowsList` (js/core/ui-base.js) open the list with `role="list"` and its name. Windowed rows (js/core/render-perf.js) carry the same attributes as placeholders and after they load. Three start-up `AFTER` steps move rows after a render (the Pinned group, the project backlog and pinned-first ordering); js/core/a11y.js pushes its own `AFTER` step, which runs after theirs and numbers the rows again. A list whose markup sets its own role (for example the calendar event lists), or whose rows are buttons, is left as it is.
 - **Calendar month grid (2.1.1, 4.1.2).** The month view is a `grid` with `row`s, weekday `columnheader`s and `gridcell`s. The selected day is `aria-selected="true"`, and today has `aria-current="date"`. The grid has one Tab stop (roving tabindex): only the selected day's button and its chips are in the Tab order. Left / Right move a day (mirrored in right-to-left languages), Up / Down a week, Home / End to the start or end of the week (with Ctrl: of the month), PageUp / PageDown a month (with Shift: a year). Selection follows focus, so the day's list below the grid updates, and the grid moves into another month when you go past its edge.
 - **Whiteboard shapes (2.1.1, 2.5.7).** With the board focused, Tab and Shift+Tab select the next or previous element and announce it. Arrow keys move the selection (Shift: 10 units). Alt + arrow keys resize it from its top-left corner: Right / Down make it bigger, Left / Up smaller (Shift: 10 units). Images keep their proportions. The board's polite live region says "Moved to x, y" or "Size w by h". Esc clears the selection, and a second Esc leaves the board.
 
@@ -102,7 +113,7 @@ The behaviour lives in js/core/a11y.js, in the Lazy group "a11y". It loads when 
 
 ## Known gaps
 
-- **For a moment after start-up, before the browser is first idle,** task lists have no list roles yet (as with the dialog focus trap below).
+- **For a moment after start-up, before the browser is first idle,** rows moved into the Pinned group or the project backlog keep the place numbers they had in their first list, until js/core/a11y.js loads and numbers them again. The list roles themselves are in the markup from the first render.
 - **Tab on a focused task row indents it in outline mode.** It also does this in the views that share the outline keys. Press Esc first to leave the list, then Tab moves on. This follows the outliner convention, but a screen-reader user may not expect it.
 - **For a moment after start-up, before the browser is first idle,** dialogs work without the focus trap and focus return.
 - **Non-text contrast (1.4.11)** of icons, borders and focus rings isn't checked automatically; axe has no rule for it.
@@ -161,6 +172,7 @@ Run this before a release, on a build with the example data loaded ("Load exampl
 ## Adding to it
 
 - New UI should pass `node app/test/k-a11y.smoke.js`.
+- Build task lists with `listHTML(tasks, opts, name)` (nested subtasks) or `rowsList(name, tasks, opts)` (flat), or open one with `listOpen(name)` and give each row `liA(depth, place, count)` (js/core/ui-base.js), so the list semantics are in the markup. A start-up `AFTER` step that moves rows between lists needs nothing more: js/core/a11y.js renumbers them after it. A lazy one must renumber them itself.
 - Give every control a visible label, or an `aria-label` that starts with the visible text.
 - Make coloured text with `inkColor()` / `tagInk()`, never raw user colours.
 - Keep targets at least 24 × 24 px.

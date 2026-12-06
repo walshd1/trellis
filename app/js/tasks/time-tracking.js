@@ -376,7 +376,6 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") {
 /* ---------- settings ---------- */
 const SP_DEF = { autoMyDay: true, notifyEstimate: true, idleOn: true, idleMin: 5, breakOn: true, breakMin: 60, breakSnooze: 15, breakReset: 10, pauseOnBreak: true, countdownOn: true, countdownMin: 10 };
 const spc = () => Object.assign({}, SP_DEF, S.settings.sp || {});
-const spWH = () => Object.assign({}, SP.WH_DEF, S.settings.workHours || {});
 const spFocusing = () => typeof POMO !== "undefined" && POMO.running; // SP: idle is suppressed during focus sessions
 const spDay = (d = new Date()) => SP.logicalDay(d, S.settings.startOfNextDay || "00:00");
 const spTsd = t => SP.tsdOf(t);
@@ -707,7 +706,7 @@ BODY.myday = () => {
   if (sec.tomorrow.length) h += `<button class="more-toggle" data-act="sp-md-tomorrow">${ic("plus")}${esc(I7("addTomorrow", "{count, plural, one {Add # task planned for tomorrow} other {Add # tasks planned for tomorrow}}", { count: sec.tomorrow.length }))}</button>`;
   if (sec.done.length) h += groupHTML("Completed", sec.done.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0)), { key: "md-done", collapsed: true });
   const sugg = areaFiltered(all()).filter(t => isOpen(t) && VS(t, "myDay") !== T && (t.status === "next" || t.status === "inbox") && !sec.fromPrev.includes(t) && !sec.tomorrow.includes(t) && !planned(t) && base.some(x => x.id === t.id) && (t.starred || t.priority >= 4 || (t.due && dateOf(t.due) === T))).sort(byDefault).slice(0, 6);
-  if (sugg.length) h += `<div class="group"><div class="group-h">Suggestions<span class="n">${sugg.length}</span></div>${listHTML(sugg, t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }))}</div>`;
+  if (sugg.length) h += `<div class="group"><div class="group-h">Suggestions<span class="n">${sugg.length}</span></div>${listHTML(sugg, t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }), "Suggestions")}</div>`;
   return h + onboarding();
 };
 const spAddToDay = list => list.forEach(t => updateTask(t.id, Object.assign({ myDay: today() }, t.status === "inbox" ? { status: "next" } : {})));

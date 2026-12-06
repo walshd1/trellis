@@ -43,15 +43,18 @@ function subCountHTML(t) {
   const d = kids.filter(k => isDoneStatus(k)).length;
   return `<span class="m-sub ${d === kids.length ? "m-today" : ""}" title="${esc(OL("sub.count", "Subtasks: {done} of {total} done", { done: d, total: kids.length }))}">${ic("list")}${d}/${kids.length}</span>`;
 }
-/** Render rows for `ts` with subtasks nested under their parents (Engine.nestTasks). `o` = row options or fn(task). */
+/** Render rows for `ts` with subtasks nested under their parents (Engine.nestTasks). `o` = row options or fn(task). Each
+ * row gets its place among its siblings at its level (o.ps of o.sz: aria-posinset / aria-setsize, js/core/ui-base.js liA). */
 function nestedRowsHTML(ts, o) {
   ts = Pipes.run("rows:nested", ts, o); // reorder before nesting (js/tasks/starred-top.js)
   const rows = Engine.nestTasks(ts, S.tasks, { collapsed: subCollapsed(), hideDone: hideDoneSub() });
   const anyKids = rows.some(r => r.kids);
+  const p = []; // each row's sibling set at its (capped) level; a row ends the deeper levels' sets
+  rows.forEach(r => { const d = r.d = Math.min(r.depth, 6); p.length = d + 1; r.ps = (r.s = p[d] ||= []).push(r); });
   return rows.map(r => {
     const t = r.task; const base = (typeof o === "function" ? o(t) : o) || {};
-    const x = {};
-    if (r.depth) x.depth = Math.min(r.depth, 6);
+    const x = { ps: r.ps, sz: r.s.length };
+    if (r.d) x.depth = r.d;
     if (r.kids) x.twisty = `<button type="button" class="sub-twist ${r.collapsed ? "" : "open"}" data-act="sub-twist" data-id="${t.id}" aria-expanded="${!r.collapsed}" aria-label="${esc(r.collapsed ? OL("sub.expand", "Show subtasks") : OL("sub.collapse", "Hide subtasks"))}" title="${esc(r.collapsed ? OL("sub.expand", "Show subtasks") : OL("sub.collapse", "Hide subtasks"))}">${ic("arrowr")}</button>`;
     else if (anyKids) x.twisty = `<span class="sub-twist-sp" aria-hidden="true"></span>`;
     if (r.crumb && r.crumb.length) x.crumb = `<span class="sub-crumb">${r.crumb.map(c => esc(c || OL("sub.untitled", "Untitled"))).join(" › ")} › </span>`;
