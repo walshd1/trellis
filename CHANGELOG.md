@@ -7,6 +7,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Sync server: an optional witness for a primary / standby pair (`trellis-sync-server witness`, then
+  `TRELLIS_SYNC_WITNESS_URL`, `TRELLIS_SYNC_WITNESS_TOKEN` and `TRELLIS_SYNC_WITNESS_LEASE_MS` on both servers). A primary
+  takes writes only while it holds the witness's time-bounded write lease (else `503 standby`, reason `no_lease`, which
+  devices already fail over on), and a promotion is refused while the old primary still holds it, so a network partition
+  can no longer leave both servers taking writes. Without a witness the pair behaves as before.
+- Cluster: the control leader snapshots the shared rate counts and abuse windows (`_shared-limits.json`, every
+  `TRELLIS_CONTROL_LIMITS_SNAPSHOT_MS`, also mirrored to Lease followers), so a control fail-over keeps them instead of
+  starting from zero.
 - App lock: with encryption at rest on, the lock's passkey can now open the encrypted data on this device. A key derived
   from its WebAuthn PRF output wraps the data key next to the passphrase, which stays as the fallback. Adding it needs the
   current passphrase; changing the passphrase keeps it; removing the passkey removes it. Where the browser has no PRF
@@ -205,6 +213,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- Cluster: a circuit breaker on the nodes' calls to the control node (`TRELLIS_CLUSTER_CONTROL_BREAKER_MS`, default 5 s):
+  while the control node is down a sign-in decides on the node at once instead of waiting up to three 2 s time-outs.
 - The server image is hardened: `FROM scratch` with only node and its C/C++ runtime (no shell), the base pinned by digest
   (`NODE_IMAGE` build argument for mirrors), UID 1000, an `ENTRYPOINT`, a Node health check on `/ready` that counts a
   standby as healthy. Compose runs it read-only with no capabilities, `no-new-privileges`, limits and an init.

@@ -408,6 +408,8 @@ set the variables below; a data directory from an older version starts as a prim
    files are moved to `_before-standby-<time>/` first.
 3. Optional: `TRELLIS_SYNC_PEER` on each server naming the other, so an old primary that comes back fences itself
    (below), and `TRELLIS_SYNC_PRIMARY_URL` on the standby so its `503 standby` answers name the primary.
+   Recommended where both servers can be reachable at once: a [witness](#witness-write-lease) on a third host, so only
+   one of them can take writes during a network partition.
 4. On each device: Settings → Sync → **Backup server address** (the same HTTPS rules as the server address). The token and
    device credentials are the same on both servers, because they are in the replicated data.
 5. If the web page is served by the primary and should keep syncing through the standby, add the primary's origin to
@@ -431,7 +433,10 @@ other jobs, and refuses administrator account changes (`409 standby`). Administr
 ### Promote runbook
 
 1. Make sure the old primary is really down, or cut it off (stop the service, power it off, or move the floating IP /
-   DNS away). This is the step that prevents split brain; see below.
+   DNS away). This is the step that prevents split brain; see below. With a [witness](#witness-write-lease) the
+   promotion itself is refused (`409 lease_held`; the command exits 1 with "still holds the write lease") while the old
+   primary's lease runs: stop the old primary (a clean stop releases its lease at once) or wait until its lease runs out
+   (at most `TRELLIS_SYNC_WITNESS_LEASE_MS` after it lost the witness), then promote again.
 2. On the standby: `trellis-sync-server promote --data /data` (it signals the running server, or promotes the data
    directory offline), or press Promote on the admin page (a signed-in administrator with a full session). The epoch in
    `_epoch.json` goes up by one; the server becomes the primary in place, starts its jobs and answers `/ready` 200.
@@ -443,7 +448,7 @@ other jobs, and refuses administrator account changes (`409 standby`). Administr
 
 ### Fencing and split brain
 
-There is no shared arbiter, so fencing is best effort:
+Without a [witness](#witness-write-lease) there is no shared arbiter, so fencing is best effort:
 
 - Every answer carries `X-Trellis-Epoch`. A standby refuses to follow a primary with a lower epoch than its own and
   raises an alert.
@@ -455,8 +460,44 @@ There is no shared arbiter, so fencing is best effort:
 - Residual risk: if the two servers cannot see each other and devices can reach both (a network partition), both can take
   writes for a while. Client-side merging and the restored-server flow limit the damage (devices keep their own changes and
   re-push them), and the fenced side's files are kept aside when it is rebuilt, but a change made only on the losing side
-  needs a manual look. Prevent it with STONITH (power off or firewall the old primary before promoting), a single floating
-  IP or a DNS switch that only ever points at one server.
+  needs a manual look. Prevent it with a witness (below), STONITH (power off or firewall the old primary before
+  promoting), a single floating IP or a DNS switch that only ever points at one server.
+
+### Witness (write lease)
+
+A witness is a third, tiny process that grants one **write lease** at a time, so during a partition only the side that
+can reach it takes writes. Run it on a third host (or next to the cluster's control node), with a token of its own:
+
+```sh
+TRELLIS_SYNC_WITNESS_TOKEN=$(openssl rand -base64 48) TRELLIS_WITNESS_DATA_DIR=/var/lib/trellis-witness \
+  trellis-sync-server witness            # port 8789 (TRELLIS_WITNESS_PORT), state in witness.json
+```
+
+On **both** servers set `TRELLIS_SYNC_WITNESS_URL=https://witness.example.org`, the same `TRELLIS_SYNC_WITNESS_TOKEN`
+and, optionally, `TRELLIS_SYNC_WITNESS_LEASE_MS` (default 10000). Then:
+
+- A primary asks for the lease at start and renews it every third of its length. It takes writes only while it holds it:
+  without a valid lease every write to a client route (anything but GET / HEAD / OPTIONS) answers
+  `503 {"code": "standby", "reason": "no_lease"}` (devices with a backup address fail over on it), `/ready` answers
+  `503 lease`, and its reminders, IMAP watchers and other jobs pause until the lease is back. Reads keep working.
+- A promotion (`promote`, the admin page's button or SIGUSR2) first asks the witness for the lease with **takeover**. The
+  witness refuses while the old primary's lease runs (`409 lease_held`) or when it can't be reached
+  (`503 witness_unreachable`); refusals are logged, audited (`ha.promote` with `result: fail`) and shown as an alert. When
+  it grants it, the new epoch is the witness's, above every epoch it granted before, so the old primary's next renewal is
+  answered "superseded" and it **fences itself** as soon as it can reach the witness again.
+- Clock skew: the holder counts its lease from the moment it sent the request and for 80 % of its length, on its own
+  monotonic clock, so it stops writing before the witness can hand the lease to anyone else (safe while the two clocks run
+  within 20 % of each other in rate; wall-clock offsets don't matter). A clean stop releases the lease, so a planned
+  switch needs no wait; after a crash it lapses after one lease length. A restarted witness counts the last holder's lease
+  as live for one more lease length.
+- `GET /v1/health` shows `lease: true|false` on a server with a witness; the Availability view (`ha.lease`) shows its
+  epoch, remaining time and last error. The witness answers `GET /health` and `GET /witness/status` (with its token).
+
+**Trade-off.** The witness turns a partition into unavailability for the side that cannot reach it: if the primary loses
+the witness (the witness is down, or the link to it is), it stops taking writes after about 80 % of a lease even though
+devices may still reach it, until the witness is back. A witness outage alone therefore stops writes on the pair (reads
+continue); run it somewhere independent of both servers and monitor `/health`. Without a witness the pair keeps the
+behaviour above: always writable, with the split-brain risk.
 
 ### Consistency, RPO and RTO
 
@@ -602,7 +643,7 @@ Load-test a deployment with `scripts/loadtest/` before real traffic ([CAPACITY.m
   monitors, the Docker `HEALTHCHECK` (built in) and post-deploy checks. It reveals the version, so block it at the proxy
   if you don't want that public.
 - **`GET /ready`** needs no token: `200` only on the primary that holds the data-directory lock and can write to its disk;
-  `503 {"reason": "standby" | "lock" | "disk" | "fenced" | "draining"}` otherwise. Point the load balancer or floating-IP
+  `503 {"reason": "standby" | "lock" | "disk" | "fenced" | "lease" | "draining"}` otherwise. Point the load balancer or floating-IP
   check at `/ready`, not `/health`, when you run a standby ([High availability](#high-availability-warm-standby)).
 - **Process:** the service manager restarts the process on failure (`restart: unless-stopped` in Compose,
   `Restart=on-failure` in systemd). It drains on `SIGTERM`/`SIGINT` ([Graceful shutdown](#graceful-shutdown)).
@@ -832,8 +873,11 @@ the proxy serves at `/admin`) and spent proof-of-work answers hold cluster-wide.
 from the node token, so the control node and every node accept them. **Fail safe:** when the control node does not answer
 within 2 s (no leader, down) or its abuse controls are off, each node decides with its own memory (per-node budgets, as on
 one server) and logs `abuse controls: the control node did not decide` at most once a minute (the node's abuse stats
-count them as `fallbacks`). Counts live in the leader's memory: a control fail-over starts
-them afresh (bans persist). The hosted accounts' own limits (sign-up, sign-in, reset, step-up, invitations, mail per
+count them as `fallbacks`). After a failed call a node skips the control node for `TRELLIS_CLUSTER_CONTROL_BREAKER_MS`
+(default 5000) and decides at once, then lets one call through as a probe (a circuit breaker), so a sign-in does not wait
+the 2 s time-out up to three times while the control node is down. Counts live in the leader's memory and are snapshotted
+to `_shared-limits.json` every `TRELLIS_CONTROL_LIMITS_SNAPSHOT_MS` (default 5000; with a Kubernetes Lease the followers
+receive it with the mirror): a new leader starts from the last snapshot (bans have their own file). The hosted accounts' own limits (sign-up, sign-in, reset, step-up, invitations, mail per
 address) are counted on the control node the same way (`POST /cluster/counters`), with the same fallback.
 
 ### Abuse reports on published pages
@@ -888,7 +932,7 @@ in full.
 
 <!-- env-reference:start (generated by node scripts/env-reference.js; do not edit by hand) -->
 
-### Sync server (286 variables)
+### Sync server (294 variables)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -898,6 +942,7 @@ in full.
 | `PORT` | `8787` | Listen address. |
 | `TRELLIS_CLUSTER_ALLOW_HTTP` | off | `1` accepts the node token over plain http from any address (default: TLS, or a loopback / private address). |
 | `TRELLIS_CLUSTER_CA_FILE` | (none) | PEM with the CA of https node, proxy and control addresses inside the cluster. |
+| `TRELLIS_CLUSTER_CONTROL_BREAKER_MS` | 5000 | After a failed control-node call (shared limits, abuse checks), a node decides locally this long without asking, then lets one call through as a probe (`0` = no circuit breaker). |
 | `TRELLIS_CLUSTER_CONTROL_URL` | `http://127.0.0.1:8788` | The control node the `trellis-sync-server cluster …` commands talk to. |
 | `TRELLIS_CLUSTER_GRACE_MS` | 86400000 | How long a node keeps the read-only old copy of a library that moved away before deleting it. |
 | `TRELLIS_CLUSTER_MAP_POLL_MS` | 5000 | A node's retry delay for the control node's map long poll. |
@@ -910,6 +955,7 @@ in full.
 | `TRELLIS_CONTROL_HOST` | `0.0.0.0` | The control node's listen address. |
 | `TRELLIS_CONTROL_ID` | the host name | This replica's id in the lock (a random suffix is added). |
 | `TRELLIS_CONTROL_LEASE_NAME` | `trellis-control` | The Lease's name with `k8s-lease`. |
+| `TRELLIS_CONTROL_LIMITS_SNAPSHOT_MS` | 5000 | How often the control leader writes the shared limit counts and abuse windows to `_shared-limits.json`, so a new leader starts from them (`0` = never). |
 | `TRELLIS_CONTROL_LOCK` | `file` | Leadership lock: `file` (one folder) or `k8s-lease` (a Kubernetes Lease through the service account). |
 | `TRELLIS_CONTROL_LOCK_TTL_MS` | 15000 | The lock's lifetime; renewed every third of it. |
 | `TRELLIS_CONTROL_MOVE_GAP_MS` | 2000 | Pause between two moves (moves run one at a time). |
@@ -1177,6 +1223,12 @@ in full.
 | `TRELLIS_SYNC_WEBDAV_PROXY` | on | `0` turns off the web page's WebDAV relay (`/v1/webdav`). |
 | `TRELLIS_SYNC_WEB_CSP` | on | `off` serves the web app's pages without their Content-Security-Policy (troubleshooting only; the API's own headers stay). |
 | `TRELLIS_SYNC_WEB_DIR` | `./web` (Docker), else `../dist/web-pwa` or `../dist/web` | Static Trellis web build served at `/` (API, CalDAV, calendar, MCP and broker routes keep priority). |
+| `TRELLIS_SYNC_WITNESS_LEASE_MS` | 10000 | The write lease's length (1000 to 120000); renewed every third of it, and counted by the holder for 80 % of it from the request's send time. |
+| `TRELLIS_SYNC_WITNESS_TOKEN` | (none) | The secret the two servers and the witness share, 32 to 512 characters; required with `TRELLIS_SYNC_WITNESS_URL` and by `trellis-sync-server witness`. |
+| `TRELLIS_SYNC_WITNESS_URL` | (none: no arbiter) | The witness (`trellis-sync-server witness`) that grants the pair's write lease; set on both servers. |
+| `TRELLIS_WITNESS_DATA_DIR` | `./witness-data` | `trellis-sync-server witness`: the folder of its lease state (`witness.json`: epoch and holder). |
+| `TRELLIS_WITNESS_HOST` | `0.0.0.0` | `trellis-sync-server witness`: its listen address. |
+| `TRELLIS_WITNESS_PORT` | 8789 | `trellis-sync-server witness`: its port. |
 | `UV_THREADPOOL_SIZE` | 16 | Threads for file reads, fsync and crypto (Node default 4, too few for many libraries: docs/CAPACITY.md). |
 
 ### `trellis` CLI and local MCP helper (10 variables)

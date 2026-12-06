@@ -122,7 +122,9 @@ The nodes talk to each other with the node token where an account and what it to
   `TRELLIS_SYNC_ABUSE_*` values as the nodes), the control node's abuse controls decide for every node: limits, sign-in
   pauses, bans (administered on the control node's admin page) and spent proof-of-work answers are cluster-wide. If the
   control node does not answer within 2 s, each node counts on its own (the per-node limits, never none) and logs it once a
-  minute; a control fail-over starts the shared counts afresh.
+  minute, and a circuit breaker then skips the control node for `TRELLIS_CLUSTER_CONTROL_BREAKER_MS` (default 5 s) so
+  sign-ins don't wait for the time-out. The leader snapshots the shared counts (`_shared-limits.json`), so a control
+  fail-over continues from them.
 - **Administration.** The admin page on the control node lists the accounts and subscriptions of every node (each row
   names its node) and sends an account's or organisation's actions (details, deletion, comps) to the node holding it.
 

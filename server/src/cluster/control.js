@@ -33,7 +33,12 @@
  *   need a full admin session (and CSRF on writes).
  * - the hosted service's shared state (src/cluster/peer.js; docs/saas.md "Cluster"): POST /cluster/counters (fixed-window
  *   counts the nodes share for the account limits, in the leader's memory) and POST /cluster/abuse (the embedded app's
- *   abuse controls decide for every node; 404 abuse_off unless TRELLIS_SYNC_ABUSE=1 here too).
+ *   abuse controls decide for every node; 404 abuse_off unless TRELLIS_SYNC_ABUSE=1 here too). Both survive a leader
+ *   change: the leader writes DATA_DIR/_shared-limits.json every TRELLIS_CONTROL_LIMITS_SNAPSHOT_MS (default 5000; 0 =
+ *   off) and when it stops ({v, at, counters: [[key|window, start, n]…] live windows only, at most 100000, the newest;
+ *   abuse: the embedded app's exportState(), src/edge-abuse.js}); a follower with a Lease receives it with the mirror and
+ *   keeps its own copy; a new leader loads it before it answers, so the counts carry over (at most one snapshot interval
+ *   of hits is lost). Bans have their own file already.
  *
  * Leadership: a lock (src/cluster/lock.js: file, or a Kubernetes Lease) renewed every ttl/3. Only the holder answers
  * /cluster/* and /admin (others: 503 not_leader, /ready 503), so proxies and nodes reach the leader through a Service
@@ -50,8 +55,9 @@
  * flipped yet), end long polls, release the lock, exit 0.
  *
  * API: controlConfig(env) → cfg; createControl({cfg, logger, app}) → {server, start(), stop(), stats(), isLeader(), map(),
- * handle(req, res)}. stats(): {control_is_leader, control_lease_renew_failures_total, control_nodes: {state: n},
- * control_admin_sessions}. Tests: test/o-cluster-control.test.js, test/o-cluster.test.js.
+ * handle(req, res), saveLimits(), loadLimits(), limitsSnapshot()}. stats(): {control_is_leader, control_lease_renew_failures_total, control_nodes: {state: n},
+ * control_admin_sessions}. Tests: test/o-cluster-control.test.js, test/o-cluster.test.js, test/o-cluster-breaker.test.js (the
+ * shared limits across a leader change).
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -66,6 +72,7 @@ const { safeJsonParse, createLimiter, ipKey } = require("../security");
 const { wireCtx } = require("../edge-abuse");
 
 const MOVE_KEEP = 200;
+const LIMITS_FILE = "_shared-limits.json", LIMITS_MAX = 100000;
 const SNAPSHOT_EVERY = 5000;
 
 /** The control node's settings from the environment (throws on a fatal misconfiguration). */
@@ -90,6 +97,7 @@ function controlConfig(env = process.env) {
     healthMs: n(env.TRELLIS_CONTROL_HEALTH_MS, 2000, 100),
     graceMs: n(env.TRELLIS_SHUTDOWN_GRACE_MS, 20000),
     allowHttp: env.TRELLIS_CLUSTER_ALLOW_HTTP === "1",
+    limitsSnapshotMs: n(env.TRELLIS_CONTROL_LIMITS_SNAPSHOT_MS, 5000),
   };
 }
 
@@ -426,9 +434,9 @@ function createControl({ cfg, logger = null, app = null }) {
   const moveView = m => ({ id: m.id, ns: m.ns.slice(0, 12), from: m.from, to: m.to, phase: m.phase, reason: m.reason, attempts: m.attempts, lag: m.lag, files: m.files, bytes: m.bytes, error: m.error || null, createdAt: m.createdAt, startedAt: m.startedAt || null, endedAt: m.endedAt || null });
 
   /* ---------- leadership ---------- */
-  let leadTimer = null;
+  let leadTimer = null, limitsTimer = null;
   async function becomeLeader() {
-    store.reload(); loadMoves();
+    store.reload(); loadMoves(); loadLimits();
     st.leader = true; st.lastRenew = Date.now();
     log("warn", "this control node is the leader", { id: cfg.id, version: map().version });
     audit("cluster.leader", { id: cfg.id, actor: "control" });
@@ -448,6 +456,7 @@ function createControl({ cfg, logger = null, app = null }) {
     if (r.status !== 200 || !r.json || !r.json.map) return;
     if (r.json.map.version !== map().version) store.replace(r.json.map);
     if (r.json.moves && Array.isArray(r.json.moves.queue)) { moves = { v: 1, queue: r.json.moves.queue, done: r.json.moves.done || [] }; saveMoves(); }
+    if (r.json.limits && typeof r.json.limits === "object") { try { writeAtomic(limitsF, JSON.stringify(r.json.limits)); } catch (e) { log("warn", "could not keep the mirrored limits", { err: String(e.message) }); } }
     if (typeof r.json.admin === "string" && r.json.admin) {
       const f = path.join(cfg.dataDir, "_admin.json"); let cur = null; try { cur = fs.readFileSync(f, "utf8"); } catch (e) { cur = null; }
       if (cur !== r.json.admin && safeJsonParse(r.json.admin)) writeAtomic(f, r.json.admin);
@@ -495,6 +504,38 @@ function createControl({ cfg, logger = null, app = null }) {
       return { n: e ? e.n : 0, retryAfterMs: e ? Math.max(0, w - (t - e.start)) : 0 };
     }) };
   }
+  /* ---------- the shared counts across a leader change (see the header) ---------- */
+  const limitsF = path.join(cfg.dataDir, LIMITS_FILE);
+  const abuseOf = () => (app && app.edge && app.edge.abuse && app.edge.abuse.enabled && app.edge.abuse.exportState ? app.edge.abuse : null);
+  /** The live counters and the abuse controls' state → the snapshot object (bounded; expired windows dropped). */
+  function limitsSnapshot() {
+    const t = Date.now(); const live = [];
+    for (const [id, e] of counters) if (t - e.start < Number(id.slice(id.lastIndexOf("|") + 1))) live.push([id, e.start, e.n]);
+    const ab = abuseOf();
+    return { v: 1, at: t, counters: live.length > LIMITS_MAX ? live.slice(live.length - LIMITS_MAX) : live, abuse: ab ? ab.exportState() : null };
+  }
+  let limitsWritten = "";
+  /** Write the snapshot (the leader only; skipped when nothing changed since the last write). */
+  function saveLimits() {
+    if (!st.leader) return;
+    try { const text = JSON.stringify(limitsSnapshot()); if (text !== limitsWritten) { writeAtomic(limitsF, text); limitsWritten = text; } }
+    catch (e) { log("warn", "could not save the shared limits", { err: String(e.message).slice(0, 200) }); }
+  }
+  /** Start from the last snapshot (a new leader): live counters replace this process's, the abuse state is imported. */
+  function loadLimits() {
+    let j = null; try { j = safeJsonParse(fs.readFileSync(limitsF, "utf8"), { maxBytes: 256 * 1024 * 1024 }); } catch (e) { if (e.code !== "ENOENT") log("warn", "the shared limits snapshot is unreadable; counting from zero", { err: String(e.message).slice(0, 200) }); return; }
+    if (!j || j.v !== 1) return;
+    const t = Date.now(); counters.clear(); let n = 0;
+    for (const c of Array.isArray(j.counters) ? j.counters.slice(-LIMITS_MAX) : []) {
+      if (!Array.isArray(c) || typeof c[0] !== "string" || !Number.isFinite(c[1]) || !Number.isSafeInteger(c[2])) continue;
+      const [key, w] = [c[0].slice(0, c[0].lastIndexOf("|")), Number(c[0].slice(c[0].lastIndexOf("|") + 1))];
+      if (!COUNTER_KEY.test(key) || !Number.isSafeInteger(w) || t - c[1] >= w || c[1] > t + 60000) continue;
+      counters.set(c[0], { start: c[1], n: c[2] }); n++;
+    }
+    const ab = abuseOf(); const abuse = !!(ab && j.abuse && ab.importState(j.abuse));
+    log("info", "shared limits carried over from the previous leader", { counters: n, abuse, snapshotAgeMs: Number.isFinite(j.at) ? t - j.at : null });
+  }
+
   /**
    * POST /cluster/abuse {op: "check" | "report", kind, ctx: {ip, email, ns, pow, noPow, outcome}}: the abuse controls of the
    * control node's embedded app (src/edge-abuse.js, TRELLIS_SYNC_ABUSE* set on the control node) decide for every node, so
@@ -541,7 +582,7 @@ function createControl({ cfg, logger = null, app = null }) {
     if (p === "/cluster/mirror" && M === "GET") {
       if (!isMine()) return notLeader(res);
       let admin = null; try { admin = fs.readFileSync(path.join(cfg.dataDir, "_admin.json"), "utf8"); } catch (e) { admin = null; }
-      return send(res, 200, { map: map().toJSON(), moves, admin });
+      return send(res, 200, { map: map().toJSON(), moves, admin, limits: limitsSnapshot() });
     }
     if (!isMine()) return notLeader(res);
     if (p === "/cluster/map" && M === "GET") {
@@ -741,7 +782,7 @@ function createControl({ cfg, logger = null, app = null }) {
   server.requestTimeout = 120000;
 
   return {
-    server, handle, map, isLeader: () => st.leader, health,
+    server, handle, map, isLeader: () => st.leader, health, saveLimits, loadLimits, limitsSnapshot,
     /** Listen, start the health checks and the leadership loop (the first lock attempt is awaited). */
     async start() {
       await new Promise((r, j) => { server.once("error", j); server.listen(cfg.port, cfg.host, () => { server.off("error", j); r(); }); });
@@ -749,12 +790,13 @@ function createControl({ cfg, logger = null, app = null }) {
       await leadTick();
       leadTimer = setInterval(() => { leadTick(); }, Math.max(200, Math.floor(cfg.ttlMs / 3)));
       if (leadTimer.unref) leadTimer.unref();
+      if (cfg.limitsSnapshotMs > 0) { limitsTimer = setInterval(saveLimits, Math.max(200, cfg.limitsSnapshotMs)); if (limitsTimer.unref) limitsTimer.unref(); }
       log("info", "control node listening", { port: server.address().port, id: cfg.id, lock: lock.kind, leader: st.leader });
     },
     /** Graceful stop (see the header). */
     async stop(graceMs = cfg.graceMs) {
       if (st.stopping) return; st.stopping = true;
-      clearInterval(leadTimer); health.stop();
+      clearInterval(leadTimer); clearInterval(limitsTimer); health.stop();
       server.close();
       const deadline = Date.now() + graceMs;
       store.wakeAll(); // long polls answer now
@@ -762,6 +804,7 @@ function createControl({ cfg, logger = null, app = null }) {
       if (current) { st.leader = false; await current.catch(() => {}); } // a move still running: its next step sees no leadership and aborts
       for (const s of conns) { try { s.end(); } catch (e) { /* */ } }
       setTimeout(() => { for (const s of conns) s.destroy(); }, Math.max(0, deadline - Date.now())).unref();
+      if (st.leader && cfg.limitsSnapshotMs > 0) saveLimits(); // the next leader starts from these counts
       if (st.leader) { st.leader = false; await lock.release().catch(e => log("warn", "lock release failed", { err: String(e.message) })); }
     },
     /** The control node's numbers for the metrics layer (docs/OPERATIONS.md "Cluster"). */
