@@ -137,7 +137,8 @@ H.run(async () => {
     ok(!stored.includes(words.join(" ")), "the joined phrase is nowhere in storage");
     await ev(() => SyncEnc.lock()); await wait(100);
     await ev(() => RecoveryPhrase.open("restore")); await wait(200);
-    const bad = words.slice(); bad[3] = bad[3] === "abandon" ? "ability" : "abandon";
+    // a swapped word keeps a valid 4-bit checksum 1 time in 16: take the first replacement the checksum really refuses
+    const bad = await ev(async ws => { for (const w of RecoveryPhrase.WORDS) { if (w === ws[3]) continue; const b = ws.slice(); b[3] = w; try { await RecoveryPhrase.wordsToBytes(b.join(" ")); } catch (e) { return b; } } return null; }, words);
     await p.fill("#modalWrap .rp-in", bad.join(" ")); await p.click("#modalWrap button.primary");
     // the restore dialog may still be drawing on a busy machine: wait for its error line (CI read it before it existed)
     ok(await p.waitForFunction(() => { const e = document.querySelector("#modalWrap .afa-err"); return !!e && /wrong or out of order/.test(e.textContent); }, null, { timeout: 10000 }).then(() => true, () => false), "a mistyped word is caught by the checksum before anything is derived");

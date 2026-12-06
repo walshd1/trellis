@@ -142,8 +142,11 @@ const T = async (id, fn) => {
     await A.p.selectOption(`#modalWrap tr[data-shr-mid="${midB}"] select[data-act-change="shr-prole"]`, "none");
     await A.p.waitForFunction(([ws, pj, mid]) => TrellisSpaces.api(ws, "GET", TrellisSpaces.spacePath(ws, "/project-roles")).then(j => ((j.projectRoles || {})[pj] || {})[mid] === "none"), [ws, ids.p1, midB], { timeout: 15000, polling: 300 });
     await A.ev(() => closeModal());
-    await spSync(C, ws);
-    const c2 = await C.ev(ids => [Store.get("projects", ids.p2), Store.get("tasks", ids.t2), Store.get("tasks", ids.t3), Store.get("pages", ids.pg)].map(r => (r ? r.title || r.name : null)), ids);
+    // a loaded CI runner once read the viewer's device after a single sync, before the role showed in its view: sync until
+    // the records are there (up to ~10 s), then check them
+    const viewerRecs = () => C.ev(ids => [Store.get("projects", ids.p2), Store.get("tasks", ids.t2), Store.get("tasks", ids.t3), Store.get("pages", ids.pg)].map(r => (r ? r.title || r.name : null)), ids);
+    let c2;
+    for (let i = 0; ; i++) { await spSync(C, ws); c2 = await viewerRecs(); if (c2.every(Boolean) || i >= 9) break; await C.p.waitForTimeout(1000); }
     ok(c2[1] === "Due diligence v2" && c2.every(Boolean), "a role on the project brings it back on the viewer's device, current: " + JSON.stringify(c2));
     await spSync(B, ws);
     ok((await has(B, ["projects:p1", "tasks:t1", "tasks:t4"])).every(x => !x), "no access on an open project hides it from the editor");

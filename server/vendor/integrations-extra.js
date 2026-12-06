@@ -1,3 +1,4 @@
+/* Vendored from the Trellis app (js/integrations/sources.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
 /* HTTP, OAuth, file transports, task sources, calendar sync (GX: pure; Node, server vendor). Loads at start-up (index.html).
  * Tests: test/integrations-extra.smoke.js, test/integrations-extra.test.js, test/wave9-data.smoke.js. */
 "use strict";
