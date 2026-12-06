@@ -24,16 +24,45 @@ Hosted mode is **off** unless `TRELLIS_SYNC_SAAS=1`; a self-hosted server with c
 4. **Organisations.** Create one, invite people by e-mail (the link is signed, bound to the address, expires after 7 days
    and works once), roles owner / admin / member, remove members, leave, transfer ownership, delete. Shared spaces a
    member's library created can be linked to the organisation. Each organisation has seats (members plus open
-   invitations) and a plan (`free` by default).
+   invitations) and a plan (`free` by default). Removing a member, or a member leaving, also removes them from the
+   organisation's linked spaces (except a space they own), audited as `org.space-member-remove`: in a plain space their
+   member tokens are revoked and they leave the roster like a removal by an admin; in an end-to-end encrypted space their
+   tokens are revoked at once and the admins' devices finish the removal (the signed roster and the new key). Only
+   memberships the server can tie to the person's library are found: those made from the account's own library (its
+   device credential, or a join the app sends with it); a member who joined from somewhere else with only the invite
+   link is removed by a space admin as before.
 5. **Their data.** "Download my data" gives a ZIP with the account record (no passphrase hash), sessions, devices, the
    library's index entries (labels and dates, no hashes), the library's files and attachments, the spaces they created,
-   their organisations and the audit entries about them. "Delete my account" switches the library off at once and
+   their organisations and the audit entries about them. The ZIP switches to ZIP64 by itself when it passes 4 GB or
+   65,535 files (any current unzip tool reads it), and is written as it streams, so its size costs no memory.
+   "Delete my account" switches the library off at once and
    deletes everything after the grace period (`TRELLIS_SYNC_SAAS_DELETE_GRACE_DAYS`, 7 days); they can cancel until then.
    Owners of organisations transfer or delete them first.
 
-The app shows the account screen only when it is served by this server (same origin: the session is a `SameSite=Strict`
-cookie) and the server answers `GET /account/api/info` with `{saas: true}`. The native apps and pages on other origins
-keep using the device-pairing flow.
+The app shows the account screen when the server answers `GET /account/api/info` with `{saas: true}`. Served by this
+server (same origin), the session is a `SameSite=Strict` cookie.
+
+**The app on another origin** (your own app host, a desktop or mobile shell): list the app's exact origins in
+`TRELLIS_SYNC_SAAS_APP_ORIGINS`, comma-separated, for example
+`https://app.example.com,capacitor://localhost,tauri://localhost,http://tauri.localhost`. The app then asks the sync
+server set in Settings → Sync (its address) for the account screen. For those origins, and only those:
+
+- the account routes answer CORS with that exact origin and never `Access-Control-Allow-Credentials`;
+- signing in (passphrase, passkey, verification link, reset) returns the session token in the body instead of a cookie;
+  the app keeps it in `sessionStorage` for that server (it is gone when the tab or app closes, and on sign-out) and sends
+  it as `Authorization: Bearer tas_…` together with the usual CSRF header;
+- a cookie is ignored for a listed origin, and a bearer token is ignored from any other origin (or none), so no page can
+  ride a credential the browser adds by itself.
+
+The setting refuses `*`, `null`, paths and `file:`, `data:`, `javascript:` or `blob:` origins; plain `http://` only on a
+loopback host (a desktop shell's own server). **Passkeys** work from a listed origin only when it is `https://` (or
+loopback `http://`) and its host is the relying-party id or below it: set `TRELLIS_SYNC_SAAS_RP_ID` to the shared parent
+domain (for `sync.example.com` and `app.example.com`, `example.com`). A native shell's own scheme (`capacitor://`,
+`tauri://`) is never a WebAuthn origin; there `info` says `passkeys: false`, the passkey buttons are hidden and the
+server refuses those ceremonies (`passkeys_origin`), so people sign in with the passphrase. The links in account mails
+still open the server's public URL (`TRELLIS_SYNC_PUBLIC_URL`). Billing sends people back to the app's own origin when it
+is `https://`, otherwise to `TRELLIS_SYNC_BILLING_RETURN_URL`. Without the setting, the native apps and other origins
+keep using the device-pairing flow. Tests: p-accounts-cross-origin.test.js, app/test/p-accounts.smoke.js PAS-07.
 
 ## Setting it up
 
@@ -60,11 +89,13 @@ TRELLIS_SYNC_WEB_DIR=/srv/trellis/web                # serve the app from the sa
   hour), invitations (50 per account per day), organisations per account (5), seats per organisation (unlimited); see the
   environment table. `GET /health` reports `saas: {…}`.
 - **Abuse controls**: with `TRELLIS_SYNC_ABUSE=1` (docs/OPERATIONS.md "Hosted service: status page and abuse controls")
-  sign-up, sign-in, reset requests and invitations also pass the shared check: limits per address and network, bans,
+  sign-up, sign-in, reset requests, invitations, publishing a page (`POST /v1/publish`) and creating a webhook (a new
+  outgoing hook in `PATCH /v1/hooks`, or `POST /v1/hooks/incoming`) also pass the shared check: limits per address and network, bans,
   disposable and allow / deny e-mail domain lists, back-off after failed sign-ins (reported to it), and with
-  `TRELLIS_SYNC_ABUSE_POW` a proof of work the app's account screen solves by itself. In a cluster set the same variables on
-  the control node, which then decides for all nodes ([Cluster](#cluster)). Tests: p-accounts-abuse.test.js,
-  p-saas-cluster.test.js.
+  `TRELLIS_SYNC_ABUSE_POW` a proof of work the app's account screen solves by itself (publishing and webhooks are
+  checked without a proof of work, as API clients can't solve one; a refusal is 429 or, when banned, 403 with
+  `Retry-After`). In a cluster set the same variables on the control node, which then decides for all nodes
+  ([Cluster](#cluster)). Tests: p-accounts-abuse.test.js, p-abuse-publish.test.js, p-saas-cluster.test.js.
 
 ### Cluster
 
@@ -139,7 +170,10 @@ used twice, a paid plan without a price, a limit that is not a whole number ≥ 
 ```
 
 - `for` is `account` (bought by a person for their own library, the default) or `org` (bought by an organisation's
-  owner; the subscription quantity is the member count and follows it).
+  owner; the subscription quantity is the seat count and follows it).
+- **Seats are billed as members plus open invitations.** An invitation holds a seat from the moment it is sent (it is
+  already refused past the plan's `seats`), so it is billed too; revoking it, or its expiry, frees the seat at the next
+  change or the hourly sweep. Accepting one turns the invitation into a member and costs nothing extra.
 - `prices` maps `month` and / or `year` to Stripe **price ids** (recurring prices you create in the dashboard). The
   app shows one button per plan and interval.
 - `limits` keys a plan leaves out keep the server-wide values. `free` may be omitted (it then uses the server-wide
@@ -149,7 +183,17 @@ used twice, a paid plan without a price, a limit that is not a whole number ≥ 
   `spaceMaxMembers` (members of those spaces), `orgsMax` (organisations the person owns). Per organisation: `seats`.
   A lowered limit refuses growth and never deletes data. Plan changes apply at once on the node that made them and
   within a minute on the others.
-- An organisation member's personal library follows that person's own plan; an organisation plan raises seats only.
+- **Members' own libraries.** By default an organisation member's personal library follows that person's own plan and
+  an organisation plan raises seats only. An org plan may add `memberLimits` (keys `storageQuotaBytes`, `maxDataBytes`,
+  `maxDevices`, `spacesMax`, `spaceMaxMembers`): while the organisation is on that plan, each member's own library gets
+  at least those values. Per key the more generous of the person's own plan and every organisation plan they are a member
+  of wins (`0` for `maxDataBytes` / `maxDevices` means no limit and wins). `orgsMax` and `seats` are never raised this
+  way. Leaving the organisation, or the organisation moving to a plan without them, returns the library to the person's
+  own plan (nothing is deleted; growth past a lowered limit is refused).
+  ```json
+  "team": { "name": "Team", "for": "org", "prices": { "month": "price_…" }, "limits": { "seats": 100 },
+            "memberLimits": { "storageQuotaBytes": 5368709120, "maxDevices": 10 } }
+  ```
 
 ### What the owner does in the Stripe dashboard
 
@@ -170,7 +214,10 @@ used twice, a paid plan without a price, a limit that is not a whole number ≥ 
    (add the same products there). Set your business name, terms and privacy links.
 6. **Settings → Payments / Checkout**: your public business details, statement descriptor, and the payment methods you
    accept. Turn on Stripe Tax (or set tax rates) and invoice e-mails / receipts if your law asks for them; the server
-   does not compute tax.
+   does not compute tax itself. With Stripe Tax set up in the dashboard (origin address, registrations), set
+   `TRELLIS_SYNC_BILLING_AUTOMATIC_TAX=1`: Checkout then asks Stripe to calculate tax (`automatic_tax`), collects the
+   billing address and tax ids, and saves them on the customer; subscriptions made before the setting are switched to
+   automatic tax once, at their next webhook (audited `billing.tax`; a refusal is logged and not retried).
 7. Set **retries** for failed payments (Settings → Billing → Subscriptions and e-mails) to fit within the grace period
    (`TRELLIS_SYNC_BILLING_GRACE_DAYS`, default 7), and choose what Stripe does after the last retry (cancel the
    subscription, or mark it unpaid). Either way the server moves the payer to free when the grace period ends.
@@ -193,18 +240,20 @@ leave it unset in production.
 - **Failed payment.** `invoice.payment_failed` starts the grace period and e-mails the payer; a later paid invoice ends
   it. When it runs out, the hourly sweep moves the payer to free and e-mails them. A cancelled subscription
   (`customer.subscription.deleted`) moves them to free at once, with an e-mail.
-- **Seats.** An organisation subscription's quantity follows its members (each `org.seats` change); failed updates are
-  retried hourly and shown on the Billing tab.
+- **Seats.** An organisation subscription's quantity follows its seats, members plus open invitations (each `org.seats`
+  change: a member joins or leaves, an invitation is sent or revoked); failed updates are retried hourly and shown on the
+  Billing tab.
 - **Deletion.** Requesting account deletion sets the subscription to end with the paid period; the purge, or deleting an
-  organisation, cancels it at once. If the deletion request is withdrawn, the subscription stays set to end; the
-  person resumes it in the portal. Stripe customers and their invoices are never deleted (tax records).
+  organisation, cancels it at once. If the deletion request is withdrawn, the server resumes the subscription
+  (`cancel_at_period_end=false`, audited `billing.resume`) when it was the deletion that set it to end; a cancellation
+  the person chose in the portal stays. Stripe customers and their invoices are never deleted (tax records).
 - **Comps.** The admin page's Accounts tab (or `POST /admin/api/billing/accounts/:id/plan {"plan": "pro"}`, `…/orgs/:id/plan`)
   gives a plan without payment; `{"plan": null}` ends it. Each comp is audited as `billing.comp`.
 - **Webhook safety.** Each event's `Stripe-Signature` is checked (HMAC-SHA256, constant time, timestamp within
   `TRELLIS_SYNC_BILLING_WEBHOOK_TOLERANCE` seconds); each event id is acted on once (ids kept 7 days); objects of
   customers this server did not make are ignored. A failure to act answers 500 so Stripe sends the event again.
 - **Audit and logs.** `billing.checkout`, `billing.portal`, `billing.subscribed`, `billing.payment-failed`,
-  `billing.seats`, `billing.cancel`, `billing.downgrade`, `billing.comp`, and `account.plan` / `org.plan` for every
+  `billing.seats`, `billing.cancel`, `billing.resume`, `billing.tax`, `billing.downgrade`, `billing.comp`, and `account.plan` / `org.plan` for every
   change of plan. The keys are never logged.
 - **Cluster.** Set the billing variables on every node (not the control process). The routing proxy sends each webhook
   to the node holding its customer (`tbc_<customer>` in the cluster index). The admin page's Billing and Accounts
@@ -218,15 +267,15 @@ use the same hooks:
 
 | Hook | Signature | Use |
 | --- | --- | --- |
-| `accounts.limitsFor(subject)` | `({kind: "account" \| "org", id, plan}) → {storageQuotaBytes, maxDataBytes, maxDevices, spacesMax, spaceMaxMembers, orgsMax, seats}` | the limits in force (server defaults from `quota.js` and the environment, overridden by the provider) |
-| `accounts.setLimitsProvider(fn)` | `fn(subject, base) → partial limits \| null` | per plan or per customer overrides; a throwing provider is logged and ignored |
+| `accounts.limitsFor(subject)` | `({kind: "account" \| "org", id, plan, orgPlans?}) → {storageQuotaBytes, maxDataBytes, maxDevices, spacesMax, spaceMaxMembers, orgsMax, seats}` | the limits in force (server defaults from `quota.js` and the environment, overridden by the provider) |
+| `accounts.setLimitsProvider(fn)` | `fn(subject, base) → partial limits \| null` (an account subject carries `orgPlans`, the plans of its organisations) | per plan or per customer overrides; a throwing provider is logged and ignored |
 | `accounts.nsLimits(ns)` | `async → limits \| null` (null for libraries that are not accounts) | what quota.js, store.js and spaces.js enforce per library (cached 60 s; cleared by `setPlan` and `setLimitsProvider`) |
 | `accounts.setPlan(subject, plan, meta)` | `({kind, id \| ns}, "pro", {by, reason}) → async` | writes `plan`, audits `account.plan` / `org.plan`, emits the same event |
 | `accounts.onBeforeDelete(fn)` | `async fn(kind, {id, ns})` | awaited before an account is purged or an organisation deleted |
 | `accounts.extend(name, {route, info})` | `route(req, res, {part, M, sess, body, send})` under `/account/api/<name>/…` (session and CSRF checked); `info()` merged into `GET /account/api/info` | app-facing routes of a package |
 | `accounts.sendMail(to, subject, text, kind)` | | the hosted service's mailer, with its brand |
 | `accounts.seats(orgOrId)` | `async → {used, members, limit}` (used = members + open invitations; limit 0 = none) | seat counts for invoicing |
-| `accounts.onEvent(fn)` | `fn(type, data)`, returns an unsubscribe function | `account.created`, `account.delete-requested`, `account.deleted`, `account.plan`, `org.created`, `org.deleted`, `org.plan`, `org.seats`, `org.transferred` |
+| `accounts.onEvent(fn)` | `fn(type, data)`, returns an unsubscribe function | `account.created`, `account.delete-requested`, `account.delete-cancelled`, `account.deleted`, `account.plan`, `org.created`, `org.deleted`, `org.plan`, `org.seats`, `org.transferred` |
 | `plan` | field on `account.json` and `org.json`, default `"free"` | set through `setPlan`; shown in the app and passed to `limitsFor` |
 | `accounts.list()`, `findByEmail(email)`, `loadAccount(ns)`, `nsOfAccount(id)` | | look-ups |
 

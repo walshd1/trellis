@@ -741,8 +741,22 @@ loopback address), so a forged `Host` can't point a reset link elsewhere.
 **Sessions and CSRF.** HttpOnly, `SameSite=Strict`, `Secure` (`__Host-` prefix) over HTTPS; idle 7 days, absolute 30
 days, at most 50 per account; a reset or passphrase change ends the others. State-changing calls need JSON, a same-origin
 `Origin` / `Referer` and the per-session CSRF value (an HMAC of the session token). Bearer tokens never authenticate
-account routes, and session cookies never authenticate `/v1`. Over plain HTTP the routes refuse to answer except on a
-loopback address (`TRELLIS_SYNC_SAAS_ALLOW_HTTP=1` behind a TLS proxy only).
+account routes (except the bearer sessions below), and session cookies never authenticate `/v1`. Over plain HTTP the
+routes refuse to answer except on a loopback address (`TRELLIS_SYNC_SAAS_ALLOW_HTTP=1` behind a TLS proxy only).
+
+**The app on another origin** (`TRELLIS_SYNC_SAAS_APP_ORIGINS`, off by default). For each exact listed origin the account
+routes answer CORS with that origin (never `*`, never `Access-Control-Allow-Credentials`, `Vary: Origin`), a new session's
+token is returned in the body instead of a cookie, and requests authenticate with `Authorization: Bearer tas_…` plus the
+CSRF header. A request whose `Origin` is listed is never authenticated by a cookie, and a bearer token is accepted only
+with a listed `Origin`, so neither an ambient cookie nor a stolen token works from an unlisted page, and a forged cross-site
+form can't carry a header. The list refuses `*`, `null`, paths, `file:`, `data:`, `javascript:`, `blob:` and non-loopback
+`http:`. Trade-off: the token is readable by script on the listed origin (the app keeps it in `sessionStorage`, gone with
+the tab and on sign-out), so an XSS on a listed app origin can use the session until it expires or is revoked; a cookie
+session can't be read that way. List only origins that serve this app under its CSP. Step-up (the passphrase) still guards
+export, deletion, passphrase and passkey changes. Passkeys from a listed origin need its host to equal or sit below the
+relying-party id (`TRELLIS_SYNC_SAAS_RP_ID`), and the origin is then added to the ceremonies' allowed origins; a native
+shell's scheme (`capacitor://`, `tauri://`) is never accepted as a WebAuthn origin (`403 passkeys_origin`), so a native
+shell signs in with the passphrase only. Tests: p-accounts-cross-origin.test.js.
 
 **Passkeys.** Discoverable WebAuthn credentials (src/webauthn.js), user verification required by default; challenges are
 stateless (random ‖ expiry ‖ HMAC ‖ issuing node), bound to their purpose and session and used once. In a cluster the
@@ -758,7 +772,12 @@ again (the per-node budgets of before, never no limit); a control fail-over star
 
 **Deletion.** A request switches the library off at once (its devices get `401`), then after the grace period the sweep
 deletes the library folder, every secret index entry of it, the spaces it created (members' tokens included), its
-attachments and its organisations' memberships, and writes `account.purge` to the audit log. Backups taken before still
+attachments and its organisations' memberships, and writes `account.purge` to the audit log.
+
+**Leaving an organisation.** Removing a member (or a member leaving or being purged) also revokes their memberships in
+the organisation's linked spaces that the server can tie to their library (made with its device credential), owner
+excepted, audited `org.space-member-remove`; in an end-to-end encrypted space only the tokens are revoked and the admins'
+devices re-key. A membership joined with the invite link alone is not tied to the account and needs a space admin. Backups taken before still
 hold the data until they are rotated (docs/saas.md "Backups").
 
 ### 5g. Billing and the administration consoles (package p-billing)
@@ -780,6 +799,8 @@ are checked for their shape at start, are never echoed in errors, never sent to 
 scrubbed from logs by the logger. Requests to Stripe go over HTTPS only (plain HTTP only to a loopback test fake), with an
 idempotency key on every POST so a retry never makes a second customer or session. Stripe's error texts are not passed on
 (`502 provider_error`). A restricted key with the few permissions listed in docs/saas.md limits what a leaked key can do.
+With a listed app origin, Checkout returns to that origin only when it is `https://`; it is never taken from an
+unlisted `Origin`. A withdrawn deletion resumes only a subscription the deletion itself set to end (`cancelReason`).
 
 **Failure modes.** A webhook that cannot be acted on answers `500` so Stripe sends it again; an unknown customer is
 acknowledged and ignored (in a cluster, an object carrying this server's metadata answers `500` instead, so Stripe retries while the index catches up). Losing the webhook secret means plans stop

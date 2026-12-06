@@ -299,6 +299,7 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_SAAS_DELETE_GRACE_DAYS` | 7 | Days between an account deletion request and the hard delete (cancel possible until then). |
 | `TRELLIS_SYNC_SAAS_ORGS_MAX` / `TRELLIS_SYNC_SAAS_ORG_SEATS` | 5 / 0 | Organisations an account may own; seats per organisation on the free plan (members plus open invitations; `0` = unlimited). A billing plug-in can override both per account or organisation (`accounts.setLimitsProvider`). |
 | `TRELLIS_SYNC_SAAS_RP_ID` / `TRELLIS_SYNC_SAAS_ORIGIN` | host of `TRELLIS_SYNC_PUBLIC_URL` / its origin | WebAuthn relying-party id and the allowed origins (comma-separated) of passkey sign-in. |
+| `TRELLIS_SYNC_SAAS_APP_ORIGINS` | none | Exact origins (comma-separated) of the app served elsewhere or in a native shell, e.g. `https://app.example.com,capacitor://localhost`, that may use the account screen against this server: CORS without credentials and bearer sessions (docs/saas.md). No `*`, paths, `file:`/`data:`; plain `http://` only on a loopback host. Passkeys only from listed https origins under `TRELLIS_SYNC_SAAS_RP_ID`. |
 | `TRELLIS_SYNC_SAAS_PASSKEY_UV` | `required` | `preferred` accepts passkeys without user verification (PIN or biometrics). |
 | `TRELLIS_SYNC_BILLING` | off | `stripe` turns on [billing](#billing) (needs `TRELLIS_SYNC_SAAS=1`): plans, Stripe Checkout and Customer Portal, signed webhooks at `/billing/stripe/webhook`. Any other value refuses to start. Operator guide: [docs/saas.md "Billing"](../docs/saas.md#billing). |
 | `TRELLIS_SYNC_BILLING_PLANS` | none (required with billing) | Path of the plans file: `{"plans": {"<id>": {name, for: account \| org, prices: {month, year}, limits: {storageQuotaBytes, maxDataBytes, maxDevices, spacesMax, spaceMaxMembers, orgsMax, seats}, description}}}`. Validated strictly at start (unknown keys, bad or repeated price ids stop the server); `free` is built in. |
@@ -309,7 +310,8 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_BILLING_STRIPE_API` | `https://api.stripe.com` | Stripe API base; plain `http://` only to a loopback address (tests' fake). |
 | `TRELLIS_SYNC_BILLING_GRACE_DAYS` | 7 | Days after a failed payment before the plan falls to free (0–90). |
 | `TRELLIS_SYNC_BILLING_WEBHOOK_TOLERANCE` | 300 | Seconds a webhook's signed timestamp may differ from the server's clock (30–3600). |
-| `TRELLIS_SYNC_BILLING_RETURN_URL` | `TRELLIS_SYNC_PUBLIC_URL` + `/` | Where Checkout and the portal send people back (`#trellis-billing=done` / `=cancel` is appended for Checkout). |
+| `TRELLIS_SYNC_BILLING_RETURN_URL` | `TRELLIS_SYNC_PUBLIC_URL` + `/` | Where Checkout and the portal send people back (`#trellis-billing=done` / `=cancel` is appended for Checkout); a listed https app origin (`TRELLIS_SYNC_SAAS_APP_ORIGINS`) the request came from wins. |
+| `TRELLIS_SYNC_BILLING_AUTOMATIC_TAX` | off | `1` turns on Stripe Tax: Checkout calculates tax (`automatic_tax`) and collects the billing address and tax ids; existing subscriptions are switched to automatic tax once. Set up Stripe Tax in the dashboard first. |
 
 ## API
 
