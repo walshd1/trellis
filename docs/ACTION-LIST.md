@@ -124,6 +124,9 @@ Work through [REAL-WORLD-CHECKLIST.md](REAL-WORLD-CHECKLIST.md). These things ca
   [google-oauth.md](google-oauth.md));
 - pairing two real phones;
 - the restore prompt after a real server restore.
+- a screen-reader pass (NVDA on Windows, VoiceOver on macOS and iOS, TalkBack on Android) through the WCAG 2.2 AA
+  self-assessment in [ACCESSIBILITY-CONFORMANCE.md](ACCESSIBILITY-CONFORMANCE.md): it marks 9 criteria as partly met
+  and 2 as not yet verified. Update it with what you find, or hand it to an accessibility auditor;
 
 To let me help with any of these, share a folder from your computer with this session (Claude desktop app → Settings →
 Claude Code → Remote Control).
