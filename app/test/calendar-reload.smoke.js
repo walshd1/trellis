@@ -2,7 +2,7 @@
    setTimeout(0) at load, which ran before saved settings arrived once start-up began waiting for the language file).
    Fixed with whenReady() in core.js. */
 const path = require("path");
-const { chromium } = require("playwright");
+const { chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 (async () => {
   const b = await chromium.launch(); let fails = 0, n = 0;
   const ok = (c, m) => { n++; if (c) console.log("  ok - " + m); else { fails++; console.log("FAIL " + m); } };

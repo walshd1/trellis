@@ -1,7 +1,7 @@
 /* Smoke test for the layout shell (js/core/ui-layout.js + ui-base sidebar/toolbar + Focus/Board filters).
    Run: node test/ui-layout.smoke.js */
 const path = require("path");
-const { chromium } = require("playwright");
+const { chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const url = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; console.log("  ok -", m); };
 

@@ -58,5 +58,7 @@ each person their own token, set `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` on shared se
 
 ## Verifying a release
 
-Each GitHub Release carries `SHA256SUMS`, a CycloneDX software bill of materials and build-provenance attestations; see
-[docs/RELEASING.md](docs/RELEASING.md#verifying-a-download).
+Each GitHub Release carries `SHA256SUMS`, CycloneDX software bills of materials (everything, the web app, the sync
+server), the container image's SPDX SBOM, and SLSA build-provenance attestations for every file
+(`gh attestation verify <file> --repo walshd1/trellis`); the web build is reproducible (CI builds it twice and compares).
+See [docs/RELEASING.md](docs/RELEASING.md#verifying-a-download).

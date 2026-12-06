@@ -449,6 +449,42 @@ function workerRun(fn, n, edges, o) {
       assert.deepStrictEqual(SB.parseCargoLock('version = 3\n\n[[package]]\nname = "a"\nversion = "1.0.0"\nsource = "registry+x"\ndependencies = [\n "b 2.0.0",\n]\n'), [{ name: "a", version: "1.0.0", source: "registry+x", checksum: undefined, dependencies: ["b 2.0.0"] }]);
       assert.equal(JSON.stringify(SB.build()), JSON.stringify(doc), "deterministic");
     });
+    t("SBOM --part web / server: one deliverable each, valid graphs, server/vendor files hashed from disk and on their pins", () => {
+      const SB = require("./sbom.js");
+      const check = d => {
+        assert.equal(d.bomFormat, "CycloneDX"); assert.equal(d.specVersion, "1.5"); assert.match(d.serialNumber, /^urn:uuid:/);
+        const refs = new Set([d.metadata.component["bom-ref"]]); for (const c of d.components) { refs.add(c["bom-ref"]); for (const s of c.components || []) refs.add(s["bom-ref"]); }
+        for (const x of d.dependencies) for (const r of [x.ref, ...x.dependsOn]) assert.ok(refs.has(r), "graph names a listed component: " + r);
+        assert.ok(!d.components.some(c => /^(npm|cargo):/.test(c["bom-ref"])), "no lockfile tooling in a per-deliverable SBOM");
+      };
+      const web = SB.build("web"); check(web);
+      assert.equal(web.metadata.component.name, "trellis-web");
+      for (const v of B.VENDOR) assert.ok(web.components.some(c => (c.components || []).some(f => f.name === `vendor/${v.file}`)), "web SBOM lists vendor/" + v.file);
+      const srv = SB.build("server"); check(srv);
+      assert.equal(srv.metadata.component.name, "trellis-sync-server"); assert.equal(srv.metadata.component.version, V.rootVersion());
+      const argon = srv.components.find(c => c["bom-ref"].startsWith("server:hash-wasm@"));
+      assert.ok(argon, "server/vendor/argon2.umd.min.js is listed");
+      const pin = B.VENDOR.find(v => v.file === "argon2.umd.min.js").integrity;
+      assert.equal(Buffer.from(argon.hashes[0].content, "hex").toString("base64"), pin.slice(7), "the server's copy matches its pin");
+      assert.ok(argon.properties.some(p => p.name === "trellis:matches-pin" && p.value === "true"));
+      assert.equal(JSON.stringify(SB.build("server")), JSON.stringify(srv), "deterministic");
+      assert.notEqual(web.serialNumber, srv.serialNumber);
+      assert.throws(() => SB.build("desktop"), /unknown --part/);
+    });
+    t("reproducible build: the PWA's file lists do not depend on directory order", () => {
+      const dir = fs.mkdtempSync(path.join(tmp, "order-"));
+      for (const f of ["index.html", "b.js", "a/z.js", "a/b.json", "css/x.css", "locales/de.json", "locales/en.json", "Z.txt"]) {
+        fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), f);
+      }
+      const html = '<script src="b.js"></script>';
+      const a = B.precachePlan(dir, html);
+      const real = fs.readdirSync;
+      fs.readdirSync = (...args) => real.apply(fs, args).reverse(); // another file system's order
+      let b; try { b = B.precachePlan(dir, html); } finally { fs.readdirSync = real; }
+      assert.deepStrictEqual(b.shell, a.shell); assert.deepStrictEqual(Object.keys(b.lazy), Object.keys(a.lazy)); assert.deepStrictEqual(b.locales, a.locales);
+      assert.deepStrictEqual(a.shell, a.shell.slice().sort(), "sorted");
+      assert.equal(B.serviceWorker("c", a.shell, a.lazy, a.locales), B.serviceWorker("c", b.shell, b.lazy, b.locales));
+    });
     t("THIRD_PARTY_NOTICES.md names every vendored and CDN-loaded library with its pinned version", () => {
       const notes = fs.readFileSync(path.join(ROOT, "THIRD_PARTY_NOTICES.md"), "utf8");
       for (const v of B.VENDOR) assert.ok(notes.includes(`\`${v.pkg}\``) && notes.includes(v.version), `THIRD_PARTY_NOTICES.md: ${v.pkg} ${v.version}`);

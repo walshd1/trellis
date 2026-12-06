@@ -15,6 +15,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Cluster: the control leader snapshots the shared rate counts and abuse windows (`_shared-limits.json`, every
   `TRELLIS_CONTROL_LIMITS_SNAPSHOT_MS`, also mirrored to Lease followers), so a control fail-over keeps them instead of
   starting from zero.
+- CI runs a curated subset of the smoke suites in Firefox and WebKit (`cross-browser` job; core render, editor, sync,
+  accessibility, calendar, whiteboard). `TRELLIS_BROWSER=firefox|webkit` (default `chromium`) picks the engine for the
+  suites that use `app/test/browser-lib.js`. The job is allowed to fail (`continue-on-error`) until it has run green:
+  the subset is not yet verified in those engines (docs/testing.md).
+- Per-deliverable SBOMs on every release: `trellis-web-<tag>-sbom.cdx.json` (the web app's pinned vendored libraries)
+  and `trellis-sync-server-<tag>-sbom.cdx.json` (`node scripts/sbom.js --part web|server`), next to the full CycloneDX
+  SBOM; the container image's SPDX SBOM is attached to the release too, with its own build-provenance attestation.
+- Reproducible web build check: CI builds the PWA twice and compares every file's SHA-256 (docs/RELEASING.md).
 - App lock: with encryption at rest on, the lock's passkey can now open the encrypted data on this device. A key derived
   from its WebAuthn PRF output wraps the data key next to the passphrase, which stays as the fallback. Adding it needs the
   current passphrase; changing the passphrase keeps it; removing the passkey removes it. Where the browser has no PRF
@@ -185,6 +193,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
 
 ### Fixed
+- The web build no longer depends on directory order: the service worker's file lists are sorted, so builds on different
+  file systems or checkouts of the same commit are byte-identical.
 - Task sources: Microsoft To Do notes in two-way sync are now stored with remote images and embeds inert, so no
   tracking pixel loads; unchanged notes are never written back, and edits keep the remote's own markup.
 - Sync server warm standby: a primary shutting down answers the standby's waiting change-feed request at once; it used to
