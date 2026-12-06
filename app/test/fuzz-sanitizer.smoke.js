@@ -6,7 +6,7 @@
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
-const r = spawnSync(process.execPath, [path.join(__dirname, "..", "..", "scripts", "fuzz", "run.js"), "--ci", "--browser", "--target=sanitizer,settings-file"], { encoding: "utf8", timeout: 600000 });
+const r = spawnSync(process.execPath, [path.join(__dirname, "..", "..", "scripts", "fuzz", "run.js"), "--ci", "--browser", "--target=sanitizer,settings-file"], { encoding: "utf8", timeout: 600000, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("FUZZ_"))) });
 const out = String(r.stdout || "") + String(r.stderr || "");
 console.log(out.trim());
 if (r.status !== 0 || !/fuzz: no failures/.test(out)) { console.log("FAIL the browser fuzz targets found failures"); process.exit(1); }

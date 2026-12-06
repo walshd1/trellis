@@ -5,8 +5,11 @@
  * stream with back-pressure; files are read from an open handle in two passes (CRC-32, then the bytes), so a file of any
  * size never sits in memory and an atomic rename while the export runs does not tear an entry. Node built-ins only.
  *
- * ZIP64 (PKWARE APPNOTE 6.3.x §4.3.9, §4.4.x, §4.5.3): an entry of 4 GiB or more gets the ZIP64 extra field (sizes) in its
- * local header and central record; an entry starting at or past 4 GiB carries its offset there; and when the archive has
+ * ZIP64 (PKWARE APPNOTE 6.3.x §4.3.9, §4.4.x, §4.5.3): an entry of 4 GiB or more, or starting at or past 4 GiB, gets the
+ * ZIP64 extra field (sizes) in its local header and central record; an entry starting at or past 4 GiB also carries its
+ * offset there. (Sizes for every entry past 4 GiB, though the format would allow the offset alone: Info-ZIP UnZip 6.0 reads
+ * an offset-only field as a size when the entry before was exactly 4 GiB - 1 bytes, and then cannot extract it; found by
+ * the fuzz target scripts/fuzz/targets/account-zip.js.) And when the archive has
  * 65535 or more entries, or its central directory starts or ends past 4 GiB, the ZIP64 end of central directory record
  * and its locator precede the classic end record, whose fields then hold their "see ZIP64" maximum values. Archives that
  * need none of this stay plain ZIP (version 2.0). {zip64: "force"} writes every ZIP64 structure for every entry (tests).
@@ -19,8 +22,13 @@ const U16 = 0xffff, U32 = 0xffffffff;
 const ENTRIES_MAX = 1000000;
 const CHUNK = 1024 * 1024;
 
-/** The DOS date and time fields of a Date (UTC; the format has no zone and two-second steps). */
-const dosTime = d => ({ time: (d.getUTCHours() << 11) | (d.getUTCMinutes() << 5) | Math.floor(d.getUTCSeconds() / 2), date: ((Math.max(1980, d.getUTCFullYear()) - 1980) << 9) | ((d.getUTCMonth() + 1) << 5) | d.getUTCDate() });
+const DOS_MIN = Date.UTC(1980, 0, 1), DOS_MAX = Date.UTC(2107, 11, 31, 23, 59, 58);
+/** The DOS date and time fields of a Date (UTC; the format has no zone and two-second steps). The format covers 1980-2107:
+ * a time outside it (a file dated in the far future, an invalid Date) is clamped to the nearest end, or 1980 when invalid;
+ * a year past 2107 once overflowed the 16-bit field and threw a RangeError mid-export (fuzz target account-zip). */
+const dosTime = when => { const ms = +when; return dosFields(new Date(Number.isFinite(ms) ? Math.min(DOS_MAX, Math.max(DOS_MIN, ms)) : DOS_MIN)); };
+/** The DOS time and date fields of a Date already inside the DOS range. */
+const dosFields = d => ({ time: (d.getUTCHours() << 11) | (d.getUTCMinutes() << 5) | Math.floor(d.getUTCSeconds() / 2), date: ((d.getUTCFullYear() - 1980) << 9) | ((d.getUTCMonth() + 1) << 5) | d.getUTCDate() });
 /** A ZIP64 extended-information extra field (header id 0x0001) holding the given 64-bit values in order. */
 function zip64Extra(values) {
   const b = Buffer.alloc(4 + 8 * values.length);
@@ -48,7 +56,15 @@ async function* readRange(fh, size) {
 function zipWriter(out, { zip64 = "auto" } = {}) {
   const force = zip64 === "force";
   const central = []; let offset = 0;
-  const write = buf => new Promise((resolve, reject) => { offset += buf.length; if (out.write(buf)) resolve(); else { out.once("drain", resolve); out.once("error", reject); } });
+  // each wait for "drain" takes its "error" listener off again (the other way round too): a stream that pushes back on every
+  // write once gathered one "error" listener per chunk of a large export (fuzz target account-zip)
+  const write = buf => new Promise((resolve, reject) => {
+    offset += buf.length;
+    if (out.write(buf)) return resolve();
+    const done = () => { out.removeListener("error", fail); resolve(); };
+    const fail = e => { out.removeListener("drain", done); reject(e); };
+    out.once("drain", done); out.once("error", fail);
+  });
 
   /** One stored entry: the local header (with ZIP64 sizes when needed), then exactly size bytes from chunks. */
   async function addChunks(name, size, crc, chunks, when = new Date()) {
@@ -56,7 +72,7 @@ function zipWriter(out, { zip64 = "auto" } = {}) {
     if (!Number.isSafeInteger(size) || size < 0) throw new Error("bad entry size");
     const nameBuf = Buffer.from(String(name).replace(/^\/+/, ""), "utf8");
     if (nameBuf.length > U16) throw new Error("file name too long");
-    const big = force || size >= U32;
+    const big = force || size >= U32 || offset >= U32;
     const extra = big ? zip64Extra([size, size]) : Buffer.alloc(0);
     const { time, date } = dosTime(when);
     const h = Buffer.alloc(30);
@@ -92,7 +108,7 @@ function zipWriter(out, { zip64 = "auto" } = {}) {
   async function finish() {
     const start = offset; const parts = [];
     for (const e of central) {
-      const bigSize = force || e.size >= U32, bigOff = force || e.offset >= U32;
+      const bigSize = force || e.size >= U32 || e.offset >= U32, bigOff = force || e.offset >= U32;
       const vals = (bigSize ? [e.size, e.size] : []).concat(bigOff ? [e.offset] : []);
       const extra = vals.length ? zip64Extra(vals) : Buffer.alloc(0);
       const ver = vals.length ? 45 : 20;
@@ -126,14 +142,16 @@ function zipWriter(out, { zip64 = "auto" } = {}) {
 
 /**
  * Read a stored ZIP held in buf (what zipWriter makes, ZIP64 included) through its central directory → [{name, data,
- * crc, offset}]. Throws on a missing end record or a compressed entry. (Tests and the operator CLI's self-check.)
+ * crc, offset}]. Throws on a missing end record or a compressed entry. (Tests and the operator CLI's self-check.) The ZIP64
+ * locator is only looked for when the end record defers to it (0xFFFF entries): an entry name ending in bytes that look like
+ * one once sent the reader to a garbage offset (a RangeError; fuzz target account-zip).
  */
 function readZip(buf) {
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - U16); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
   if (eocd < 0) throw new Error("not a ZIP file (no end record)");
   let count = buf.readUInt16LE(eocd + 10), cdOff = buf.readUInt32LE(eocd + 16);
-  if (eocd >= 20 && buf.readUInt32LE(eocd - 20) === 0x07064b50) {
+  if (count === U16 && eocd >= 20 && buf.readUInt32LE(eocd - 20) === 0x07064b50) {
     const z = Number(buf.readBigUInt64LE(eocd - 12));
     if (buf.readUInt32LE(z) !== 0x06064b50) throw new Error("bad ZIP64 end record");
     count = Number(buf.readBigUInt64LE(z + 32)); cdOff = Number(buf.readBigUInt64LE(z + 48));

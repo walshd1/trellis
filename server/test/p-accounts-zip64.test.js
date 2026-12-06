@@ -109,8 +109,10 @@ describe("account export ZIP64", () => {
     const lh = Buffer.alloc(64); fs.readSync(rfd, lh, 0, 64, entries[6].off);
     assert.equal(lh.readUInt32LE(0), 0x04034b50); assert.equal(lh.readUInt32LE(18), U32, "the local header defers to its ZIP64 sizes");
     assert.equal(Number(lh.readBigUInt64LE(30 + "huge.bin".length + 4)), 4.5 * GiB);
-    const sm = Buffer.alloc(64); fs.readSync(rfd, sm, 0, 64, entries[5].off);
-    assert.equal(sm.subarray(30 + 9, 30 + 9 + 13).toString(), "past four GiB");
+    const sm = Buffer.alloc(128); fs.readSync(rfd, sm, 0, 128, entries[5].off);
+    // an entry past 4 GiB carries ZIP64 sizes too (Info-ZIP UnZip reads an offset-only field wrongly after an entry of 4 GiB - 1)
+    assert.equal(sm.readUInt16LE(28), 20, "a ZIP64 extra field with both sizes"); assert.equal(sm.readUInt32LE(18), U32);
+    assert.equal(sm.subarray(30 + 9 + 20, 30 + 9 + 20 + 13).toString(), "past four GiB");
     fs.closeSync(rfd);
 
     if (hasPython) { // an independent reader: sizes, offsets, and two small members read with their CRCs checked
@@ -130,5 +132,32 @@ describe("account export ZIP64", () => {
     const [e] = readZip(buf);
     assert.equal(e.name, "d/data.bin"); assert.ok(e.data.equals(body)); assert.equal(e.crc, zlib.crc32(body) >>> 0);
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("PZ-05 fuzz finds (scripts/fuzz/targets/account-zip.js): dates outside 1980-2107, back-pressure listeners, a locator-like name, an entry after one of 4 GiB - 1", async () => {
+    // a file dated past 2107 (or an invalid date) once threw a RangeError mid-export; now clamped to the DOS range
+    const buf = await inMemory(async z => { await z.add("future", "f", new Date(Date.UTC(2200, 5, 5))); await z.add("bad", "b", new Date(NaN)); await z.add("old", "o", new Date(Date.UTC(1970, 5, 15, 10))); });
+    const cd = buf.readUInt32LE(buf.length - 22 + 16), dates = [];
+    for (let p = cd, k = 0; k < 3; k++) { dates.push([buf.readUInt16LE(p + 14), buf.readUInt16LE(p + 12)]); p += 46 + buf.readUInt16LE(p + 28) + buf.readUInt16LE(p + 30); }
+    assert.deepEqual(dates, [[(127 << 9) | (12 << 5) | 31, (23 << 11) | (59 << 5) | 29], [(1 << 5) | 1, 0], [(1 << 5) | 1, 0]], "2107-12-31 23:59:58, then 1980-01-01 00:00 twice");
+    // a stream that pushes back on every write: one "error" listener at a time, not one per chunk
+    const { EventEmitter } = require("node:events");
+    const out = new EventEmitter(); let most = 0;
+    out.write = () => { most = Math.max(most, out.listenerCount("error")); setImmediate(() => out.emit("drain")); return false; };
+    const z = zipWriter(out); for (let i = 0; i < 40; i++) await z.add("f" + i, "x"); await z.finish();
+    assert.ok(most <= 1 && out.listenerCount("error") === 0 && out.listenerCount("drain") === 0, `listeners left behind (most ${most})`);
+    // readZip looked for a ZIP64 locator whenever the bytes before the end record matched one (here: the end of a name)
+    const odd = await inMemory(async z2 => { await z2.add("PK\u0006\u00070123456789abcdef", "data"); });
+    assert.deepEqual(readZip(odd).map(e => [e.name, e.data.toString()]), [["PK\u0006\u00070123456789abcdef", "data"]]);
+    // an entry after one of exactly 4 GiB - 1 bytes carries ZIP64 sizes as well as its offset (Info-ZIP UnZip 6.0 misread it)
+    const zeros = Buffer.alloc(16 * 1024 * 1024), parts = []; let pos = 0;
+    const sink = { write(b) { if (b.buffer !== zeros.buffer) parts.push([pos, Buffer.from(b)]); pos += b.length; return true; }, once() {} };
+    const zz = zipWriter(sink);
+    await zz.addChunks("a", U32, 0, (function* () { for (let left = U32; left > 0; left -= zeros.length) yield left >= zeros.length ? zeros : zeros.subarray(0, left); })());
+    await zz.add("b", "hi"); await zz.finish();
+    const tail = parts[parts.length - 1][1], cdB = 46 + 1 + tail.readUInt16LE(30); // the central directory: a's record, then b's
+    assert.equal(tail.readUInt32LE(cdB), 0x02014b50, "the second central record"); assert.equal(tail.toString("latin1", cdB + 46, cdB + 47), "b");
+    assert.equal(tail.readUInt32LE(cdB + 24), U32, "its size defers to ZIP64"); assert.equal(tail.readUInt16LE(cdB + 30), 4 + 24, "sizes and offset in its ZIP64 field");
+    assert.equal(Number(tail.readBigUInt64LE(cdB + 46 + 1 + 4)), 2, "the real size first");
   });
 });

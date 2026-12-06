@@ -23,6 +23,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and `trellis-sync-server-<tag>-sbom.cdx.json` (`node scripts/sbom.js --part web|server`), next to the full CycloneDX
   SBOM; the container image's SPDX SBOM is attached to the release too, with its own build-provenance attestation.
 - Reproducible web build check: CI builds the PWA twice and compares every file's SHA-256 (docs/RELEASING.md).
+- Fuzzing: new targets for the admin-passkey CBOR decoder (differential against a reference decoder, forged
+  assertions), the inert-image rewrite of inbound mail and task sources, the account-export ZIP64 writer (strict reader
+  plus `unzip -t`, `zipinfo` and Python's zipfile) and CalDAV iCalendar; new structure-aware strategies for the
+  Markdown + DOMPurify sanitiser target; time budget per target (`--seconds`, `FUZZ_SECONDS`), `FUZZ_SEED` /
+  `FUZZ_TARGETS` / `FUZZ_OUT`, and a nightly `fuzz` workflow that uploads failing inputs (docs/testing-fuzz.md).
 - App lock: with encryption at rest on, the lock's passkey can now open the encrypted data on this device. A key derived
   from its WebAuthn PRF output wraps the data key next to the passphrase, which stays as the fallback. Adding it needs the
   current passphrase; changing the passphrase keeps it; removing the passkey removes it. Where the browser has no PRF
@@ -163,6 +168,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   reason. docs/testing.md lists the tiers and what CI runs; CI has a manual "All test tiers" run.
 
 ### Security
+- Inbound mail and task sources (NET-02): remote images could still load from an embed line whose address held a
+  `"`, `]` or more than 2048 characters, from two links joined into an embed once their titles were removed, or from
+  `!\[` inside a link label (the Markdown renderer unescapes it); such images are now written `\!\[`, which shows the
+  same text, and titles never span lines.
 - App regular expressions no longer backtrack super-linearly (ReDoS) on crafted imports, synced notes, Markdown, e-mail
   addresses, colours or queries: overlapping runs split or made possessive; `npm run lint:regex` (eslint-plugin-regexp
   no-super-linear-backtracking over app/ and server/) runs in CI.
@@ -197,6 +206,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `~/.local/share/trellis/web`). Dot-files and dot-folders inside the web folder stay hidden, as before.
 - The web build no longer depends on directory order: the service worker's file lists are sorted, so builds on different
   file systems or checkouts of the same commit are byte-identical.
+- Account export: an item dated after 2107 (or with an invalid date) no longer aborts the ZIP mid-way (dates are clamped
+  to the ZIP range); back-pressured writes no longer leak listeners; entries placed past 4 GiB now carry ZIP64 sizes so
+  Info-ZIP's unzip extracts an entry following one of exactly 4 GiB - 1; the reader no longer mistakes a file name for
+  the ZIP64 locator.
+- Admin passkeys: a CBOR text string starting with U+FEFF keeps it (it was dropped).
+- CalDAV: impossible dates and times (2026-02-31, 25:00) are refused instead of rolled over, a huge DURATION no longer
+  gives an invalid due date, X-TRELLIS-START is checked like DTSTART, and years before 100 keep their value.
 - Task sources: Microsoft To Do notes in two-way sync are now stored with remote images and embeds inert, so no
   tracking pixel loads; unchanged notes are never written back, and edits keep the remote's own markup.
 - Sync server warm standby: a primary shutting down answers the standby's waiting change-feed request at once; it used to

@@ -57,7 +57,7 @@ smoke run).
 | smoke in Firefox and WebKit | `cross-browser` job: a curated subset, allowed to fail for now (see below) | optional: `TRELLIS_BROWSER=firefox` |
 | server | `server` job (all of `server/test`, `n-ha*` included) | yes (fast) |
 | build | `build` job (plus the PWA build and platform smoke) | yes |
-| fuzz | through `app/test/fuzz.test.js` in the unit run | `node scripts/fuzz/run.js --long` now and then |
+| fuzz | through `app/test/fuzz.test.js` in the unit run (fixed seed, a few seconds per target); nightly, `.github/workflows/fuzz.yml` runs every target for a time budget with a fresh seed and uploads failing inputs | `node scripts/fuzz/run.js --long` now and then |
 | regex-lint | where the branch's CI has it | yes |
 | deploy | `deploy` job | yes |
 | containers | the image is built, run and scanned by `.github/workflows/container.yml` | yes, with Docker: `--build-image` |
