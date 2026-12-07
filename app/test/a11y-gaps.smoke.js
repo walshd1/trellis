@@ -36,7 +36,7 @@ const T = async (id, fn) => {
 (async () => {
   browser = await browserType.launch();
 
-  await T("A11YG-01", async ({ ok, ev, wait }) => {
+  await T("A11YG-01", async ({ p, ok, ev, wait }) => {
     const ids = await ev(() => {
       const a = createTask({ title: "Parent A" }).id, b = createTask({ title: "Child A1" }).id, c = createTask({ title: "Child A2" }).id;
       const g = createTask({ title: "Grandchild" }).id, d = createTask({ title: "Parent B" }).id;
@@ -66,9 +66,12 @@ const T = async (id, fn) => {
     await ev(id => { updateTask(id, { title: "Parent B renamed" }); }, ids.d); await wait(400);
     ok(await ev(id => { const x = document.querySelector(`#viewBody .row[data-id="${id}"]`); return x.getAttribute("role") === "listitem" && x.parentElement.getAttribute("role") === "list"; }, ids.d), "the roles come back after a re-render");
     await ev(() => { S.ui.expanded = S.ui.expanded || {}; go("today"); }); await wait(300);
-    await ev(() => { const t = createTask({ title: "Due today", due: today() }); return t.id; }); await wait(400);
+    await ev(() => { const t = createTask({ title: "Due today", due: today() }); return t.id; });
+    // wait for the Today group's list instead of a fixed 400 ms (WebKit in CI read the view before it held one)
+    await p.waitForFunction(() => document.querySelector("#viewBody .list[role=list] .row[data-id]"), null, { timeout: 5000 }).catch(() => {});
     const g = await ev(() => [...document.querySelectorAll("#viewBody .list[role=list]")].map(l => l.getAttribute("aria-label")));
-    ok(g.length >= 1 && g.every(Boolean), "lists in grouped views are named too: " + g.join(" | "));
+    const why = g.length ? "" : await ev(() => JSON.stringify({ hash: location.hash, view: S.view, groups: [...document.querySelectorAll("#viewBody .group-h")].map(x => x.textContent.trim()), lists: document.querySelectorAll("#viewBody .list").length, rows: document.querySelectorAll("#viewBody .row[data-id]").length, dueToday: all().filter(t => t.due && dateOf(t.due) === today()).map(t => [t.title, t.status, t.due]), body: (document.getElementById("viewBody") || {}).textContent.replace(/\s+/g, " ").trim().slice(0, 300) }));
+    ok(g.length >= 1 && g.every(Boolean), "lists in grouped views are named too: " + g.map(x => JSON.stringify(x)).join(" | ") + why);
   });
 
   await T("A11YG-02", async ({ p, ok, ev, wait }) => {
