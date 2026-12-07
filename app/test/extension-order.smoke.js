@@ -591,7 +591,9 @@ const sideSig = p => p.ev(() => {
 
   await T("XO-31", async (p, ok, same) => {
     await norm(p); await qaSig(p);
-    const st = () => p.ev(() => ({ tasks: Object.values(S.tasks).filter(t => !t.deletedAt).sort((a, b) => a.createdAt - b.createdAt || a.title.localeCompare(b.title)).map(t => xoN([t.title, t.status, t.due || "", t.myDay || "", (t.tags || []).join("+"), (t.reminders || []).map(x => x.type + ":" + x.at).join("+"), t.recurrence ? t.recurrence.freq + "/" + t.recurrence.interval : "", t.projectId ? S.projects[t.projectId].name : "", t.estimate || "", t.notes || ""].join("|"))), qa: (document.getElementById("qa") || {}).value, pv: (document.getElementById("qaPreview") || {}).innerHTML, w5u: JSON.stringify(S.ui.w5uQa || {}), spv: JSON.stringify(S.ui.spvQa || {}) }));
+    // creation order: a stable sort on createdAt keeps S.tasks' insertion order for tasks made in the same millisecond (CI
+    // once made two lines of one quick add in the same ms, and a title tie-break then swapped them)
+    const st = () => p.ev(() => ({ tasks: Object.values(S.tasks).filter(t => !t.deletedAt).sort((a, b) => a.createdAt - b.createdAt).map(t => xoN([t.title, t.status, t.due || "", t.myDay || "", (t.tags || []).join("+"), (t.reminders || []).map(x => x.type + ":" + x.at).join("+"), t.recurrence ? t.recurrence.freq + "/" + t.recurrence.interval : "", t.projectId ? S.projects[t.projectId].name : "", t.estimate || "", t.notes || ""].join("|"))), qa: (document.getElementById("qa") || {}).value, pv: (document.getElementById("qaPreview") || {}).innerHTML, w5u: JSON.stringify(S.ui.w5uQa || {}), spv: JSON.stringify(S.ui.spvQa || {}) }));
     await p.ev(() => { S.settings.quickAddMode = "mindwtr"; saveSettings(); go("inbox"); render(); });
     await p.wait();
     const r = [];
