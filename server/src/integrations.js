@@ -380,4 +380,4 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   return { route, tick, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, view, digestOf, reminderTimes };
 }
 
-module.exports = { createIntegrations, digestOf, reminderTimes, SOURCE_TYPES };
+module.exports = { createIntegrations, digestOf, reminderTimes, openTask, SOURCE_TYPES };
