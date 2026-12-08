@@ -17,7 +17,7 @@
 "use strict";
 const DocsAI = (() => {
   if (!globalThis.document) return {};
-  const { IT, esc, $1, $all } = DX;
+  const { IT, esc, $1 } = DX;
   const W = { test: {}, prompts: [], ctxMore: [] }; // ctxMore: [{id, opts(pid, chat) → html, pick(v, add, pid)}] (js/ai/ai-context.js)
   const A = () => window.AFA || null;
   const ready = () => { const a = A(); return !!(a && a.status && a.status().ok); };

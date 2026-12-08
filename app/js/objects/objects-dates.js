@@ -4,7 +4,7 @@
 "use strict";
 (() => {
   const U = OMUI;
-  const { M, IT, ld, sv, OPT_COLORS, ico, dayOf, fdate, fmtLabel, keyLabel, keyFormat, kindLabel, keysFor, typeOpts } = U.h;
+  const { M, IT, ico, fdate } = U.h;
   /** Every object with its dates for the day index: created, modified, its edit times (task activity, page history), the dates on it (a task's due / start / planned / end, a project's due / start, date properties) and its text for mentions. */
   function dayObjects() {
     const dateProps = OM.props().filter(f => f.type === "date").map(f => f.id);

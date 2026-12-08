@@ -9,7 +9,7 @@
 "use strict";
 (() => {
   if (!globalThis.document) return;
-  const { IT, esc, $1, $all } = DX;
+  const { IT, esc, $all } = DX;
   const W = DXK;
 
   /* ---------- block selection ---------- */

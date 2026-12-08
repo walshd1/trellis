@@ -11,7 +11,6 @@
   const $q = $, $qa = $$; // core.js
   const { isNote, typeOf } = ZK; // js/notes/zettel.js
   const titleOf = p => AFP.titleOf(p), cfg = () => ZK.cfg(), ix = () => ZK.index();
-  const TYPES = ["fleeting", "literature", "permanent", "structure"];
   const typeLabel = t => IZ("t" + t[0].toUpperCase() + t.slice(1), t);
   const flush = () => { try { W9P.flush(); } catch (e) { /* next flush */ } };
   /** Markdown → plain text for word counts and excerpts (code, link syntax and markup removed). */
