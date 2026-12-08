@@ -2,18 +2,23 @@
 // Runs every app/test/*.test.js (Node unit tests) and app/test/*.smoke.js (Playwright smoke tests). Other files in
 // app/test (the *-lib.js helpers, perf-*.js, fixtures) are not suites.
 // Usage: node scripts/run-tests.js [--unit|--smoke] [--shard=K/N] [--match=<regex>] [--cross-browser | --cross-browser-all]
+//          [--no-retry]
+//   A smoke suite that fails is run once more (scripts/retry-lib.js): failing twice fails the run; failing then passing
+//   is reported as FLAKY in the log and the CI job summary, and the run passes. Unit suites are never run again.
+//   --no-retry: a first failure is final (to reproduce an intermittent failure).
 //   --shard=K/N (CI): every Nth suite starting at K (1-based), so the slow smoke suites spread over parallel jobs
 //   --match: only suites whose file name matches the regular expression, e.g. --match='^(wave9-pages|perf-w11p)\.'
 //   --cross-browser: only the smoke suites of app/test/browser-lib.js CROSS_BROWSER (CI job "cross-browser"; the engine
 //   comes from TRELLIS_BROWSER); a listed suite that does not exist stops the run.
 //   --cross-browser-all: every smoke suite browser-lib.js crossEligible accepts (takes its browser from browser-lib.js and
 //   uses no Chromium-only API): the manual CI job "cross-browser-all" that shows which suites can join CROSS_BROWSER.
-const { readdirSync, readFileSync } = require("node:fs");
+const { readdirSync, readFileSync, appendFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const dir = join(__dirname, "..", "app", "test");
 const BL = require(join(dir, "browser-lib.js"));
+const { runAll, report } = require("./retry-lib.js");
 const argv = process.argv.slice(2);
 /** The value of --name=value, "" when the option is absent. */
 const option = name => (argv.find(a => a.startsWith(`--${name}=`)) || "").slice(name.length + 3);
@@ -45,12 +50,13 @@ async function vendorFirst() {
   try { await require("./build-web.js").ensureVendor(() => {}); } catch (e) { console.log("note: app/vendor could not be filled: " + e.message); }
 }
 
-/** Run one suite, print its PASS / FAIL line (and, on failure, where it failed) → whether it passed. */
-function runSuite(f) {
+/** Run one suite, print its PASS / FAIL line (and, on failure, where it failed) → whether it passed. attempt 2 is the
+ * one more run after a failure: its pass prints FLAKY. */
+function runSuite(f, attempt = 1) {
   const r = spawnSync(process.execPath, [join(dir, f)], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", timeout: 600000 });
   const out = (r.stdout + r.stderr).trim().split("\n").filter(l => !l.startsWith("[agent-proxy]"));
   const ok = r.status === 0;
-  console.log(`${ok ? "PASS" : "FAIL"}  ${f}  ${out[out.length - 1] || ""}`);
+  console.log(`${ok ? (attempt > 1 ? "FLAKY" : "PASS") : "FAIL"}  ${f}  ${attempt > 1 ? "(run again) " : ""}${out[out.length - 1] || ""}`);
   if (!ok) { // every FAIL line (a failure early in a long suite falls outside the tail), then the last 25 lines
     const tail = out.slice(-25), early = out.slice(0, -25).filter(l => /^\s*(FAIL|not ok)\b/.test(l));
     console.log(early.concat(tail).join("\n"));
@@ -60,7 +66,9 @@ function runSuite(f) {
 
 (async () => {
   await vendorFirst();
-  const failed = files.filter(f => !runSuite(f)).length;
-  console.log(failed ? `\n${failed} suite(s) failed` : "\nAll suites passed");
-  process.exit(failed ? 1 : 0);
+  const res = runAll(files, runSuite, f => isSmoke(f) && !argv.includes("--no-retry"));
+  const { text, md } = report(res);
+  console.log(text);
+  if (md && process.env.GITHUB_STEP_SUMMARY) try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, md); } catch (e) { /* the log has it */ }
+  process.exit(res.failed.length ? 1 : 0);
 })();
