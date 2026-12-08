@@ -50,7 +50,6 @@ function kidOf(signPub, dhPub) {
   return base32(crypto.createHash("sha256").update(Buffer.concat([Buffer.from(signPub, "base64"), Buffer.from(dhPub, "base64")])).digest()).slice(0, 26);
 }
 const KID_RE = /^[a-z2-7]{26}$/;
-const ENV_B64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const IV_RE = /^[A-Za-z0-9+/]{16}$/;
 const SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/;
 const NODE_RE = /^[0-9a-z]{1,16}$/;
@@ -64,35 +63,47 @@ const CP_NOTICE = 14 * 86400000; // red team R17-01: how long the checkpoint gat
 /** R15-01/03: how the server answers an operation the roster library refused when added. */
 const REFUSED = { bad_signature: [403, "roster_refused"], wrong_genesis: [409, "roster_genesis"], roster_full: [409, "roster_full"], signer_budget: [429, "roster_budget"], fenced: [409, "roster_conflict"], checkpoint_signer: [403, "roster_refused"] };
 
+/* What every sealed envelope of a space carries; each check answers whether that part is well-formed. */
+/** The first field of env that is not one of known, or undefined. */
+const extraField = (env, known) => Object.keys(env).find(k => !known.includes(k));
+/** ch, epoch: the space's channel and the key epoch the envelope was sealed under. */
+const channelOk = env => typeof env.ch === "string" && /^space:[A-Za-z0-9_-]{22}$/.test(env.ch) && Number.isSafeInteger(env.epoch) && env.epoch >= 1;
+/** ctr: the sender's counter (comments, chat, notices). */
+const counterOk = env => Number.isSafeInteger(env.ctr) && env.ctr >= 1;
+/** iv, data: the nonce and the ciphertext. */
+const sealOk = env => typeof env.iv === "string" && IV_RE.test(env.iv) && typeof env.data === "string" && STD_B64.test(env.data);
+/** kid, sig: the signer's key id and the signature. */
+const signedOk = env => typeof env.kid === "string" && KID_RE.test(env.kid) && typeof env.sig === "string" && SIG_RE.test(env.sig);
+
 /** A v4 batch envelope's shape (the devices check its signature, roster, replay and seal). */
 function batchShape(env) {
   if (!isObj(env) || env.format !== "trellis-sync-enc" || env.v !== 4) return "batch must be a signed v4 envelope";
-  const extra = Object.keys(env).filter(k => !["format", "v", "ch", "epoch", "iv", "data", "node", "seq", "kid", "sig"].includes(k));
-  if (extra.length) return `unexpected field ${String(extra[0]).slice(0, 40)} in a sealed batch`;
-  if (typeof env.ch !== "string" || !/^space:[A-Za-z0-9_-]{22}$/.test(env.ch) || !Number.isSafeInteger(env.epoch) || env.epoch < 1) return "batch.ch / batch.epoch malformed";
-  if (typeof env.iv !== "string" || !IV_RE.test(env.iv) || typeof env.data !== "string" || !env.data || !ENV_B64.test(env.data)) return "batch.iv / batch.data malformed";
+  const extra = extraField(env, ["format", "v", "ch", "epoch", "iv", "data", "node", "seq", "kid", "sig"]);
+  if (extra !== undefined) return `unexpected field ${extra.slice(0, 40)} in a sealed batch`;
+  if (!channelOk(env)) return "batch.ch / batch.epoch malformed";
+  if (!sealOk(env)) return "batch.iv / batch.data malformed";
   if (typeof env.node !== "string" || !NODE_RE.test(env.node) || !Number.isInteger(env.seq) || env.seq < 1) return "batch.node / batch.seq malformed";
-  if (typeof env.kid !== "string" || !KID_RE.test(env.kid) || typeof env.sig !== "string" || !SIG_RE.test(env.sig)) return "batch.kid / batch.sig malformed";
+  if (!signedOk(env)) return "batch.kid / batch.sig malformed";
   return null;
 }
 /** A v4 snapshot envelope's shape. */
 function snapShape(env) {
   if (!isObj(env) || env.format !== "trellis-sync-enc" || env.v !== 4 || env.kind !== "snap") return "an end-to-end encrypted space takes signed v4 snapshots only";
-  const extra = Object.keys(env).filter(k => !["format", "v", "kind", "ch", "epoch", "iv", "data", "kid", "sig"].includes(k));
-  if (extra.length) return `unexpected field ${String(extra[0]).slice(0, 40)} in an encrypted envelope`;
-  if (typeof env.ch !== "string" || !/^space:[A-Za-z0-9_-]{22}$/.test(env.ch) || !Number.isSafeInteger(env.epoch) || env.epoch < 1) return "ch / epoch malformed";
-  if (typeof env.iv !== "string" || !IV_RE.test(env.iv) || typeof env.data !== "string" || !env.data || !ENV_B64.test(env.data)) return "iv / data malformed";
-  if (typeof env.kid !== "string" || !KID_RE.test(env.kid) || typeof env.sig !== "string" || !SIG_RE.test(env.sig)) return "kid / sig malformed";
+  const extra = extraField(env, ["format", "v", "kind", "ch", "epoch", "iv", "data", "kid", "sig"]);
+  if (extra !== undefined) return `unexpected field ${extra.slice(0, 40)} in an encrypted envelope`;
+  if (!channelOk(env)) return "ch / epoch malformed";
+  if (!sealOk(env)) return "iv / data malformed";
+  if (!signedOk(env)) return "kid / sig malformed";
   return null;
 }
 /** A sealed comment operation's shape: {format: "trellis-space-cmt", v: 1, ch, epoch, kid, ctr, iv, data, sig}. */
 function commentShape(env) {
   if (!isObj(env) || env.format !== "trellis-space-cmt" || env.v !== 1) return "send {sealed: a signed sealed comment operation}";
-  const extra = Object.keys(env).filter(k => !["format", "v", "ch", "epoch", "kid", "ctr", "iv", "data", "sig"].includes(k));
-  if (extra.length) return `unexpected field ${String(extra[0]).slice(0, 40)} in a sealed comment`;
-  if (typeof env.ch !== "string" || !/^space:[A-Za-z0-9_-]{22}$/.test(env.ch) || !Number.isSafeInteger(env.epoch) || env.epoch < 1 || !Number.isSafeInteger(env.ctr) || env.ctr < 1) return "ch / epoch / ctr malformed";
-  if (typeof env.iv !== "string" || !IV_RE.test(env.iv) || typeof env.data !== "string" || !env.data || !ENV_B64.test(env.data)) return "iv / data malformed";
-  if (typeof env.kid !== "string" || !KID_RE.test(env.kid) || typeof env.sig !== "string" || !SIG_RE.test(env.sig)) return "kid / sig malformed";
+  const extra = extraField(env, ["format", "v", "ch", "epoch", "kid", "ctr", "iv", "data", "sig"]);
+  if (extra !== undefined) return `unexpected field ${extra.slice(0, 40)} in a sealed comment`;
+  if (!channelOk(env) || !counterOk(env)) return "ch / epoch / ctr malformed";
+  if (!sealOk(env)) return "iv / data malformed";
+  if (!signedOk(env)) return "kid / sig malformed";
   if (JSON.stringify(env).length > CMT_ENV_MAX) return "a sealed comment is at most 16 KB";
   return null;
 }
@@ -373,4 +384,4 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
   return { route, checkSync, memberKeys, refusePlain, viewKeys, kidOf, readRoster, stateOf };
 }
 
-module.exports = { createSpaceE2E, kidOf, batchShape, snapShape, commentShape };
+module.exports = { createSpaceE2E, kidOf, batchShape, snapShape, commentShape, extraField, channelOk, counterOk, sealOk, signedOk };

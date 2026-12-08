@@ -54,9 +54,9 @@ const A = require("./space-authz");
 
 const CHAT_MAX = 5000, INBOX_MAX = 4000, INBOX_PER = 300, PUSH_PER = 4, TO_MAX = 20;
 const MID_RE = /^m[0-9a-f]{16}$/, MSG_RE = /^[A-Za-z0-9_-]{6,40}$/, RID_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
-const KID_RE = /^[a-z2-7]{26}$/, IV_RE = /^[A-Za-z0-9+/]{16}$/, SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/, B64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const COLLS = new Set(["tasks", "projects", "pages"]), WHERE = new Set(["notes", "comment", "body", "title", "chat"]);
 const { isObj } = require("./obj");
+const { extraField, channelOk, counterOk, sealOk, signedOk } = require("./space-e2e"); // the parts a sealed box shares with sealed batches and comments
 /** Text a member typed: no control or bidi-override characters (new lines kept), trimmed, bounded. */
 const cleanText = (v, max) => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f‪-‮⁦-⁩]/g, "").trim().slice(0, max) : "");
 /** One emoji (or a short symbol): 1-8 characters, no letters, digits, spaces or markup. */
@@ -74,11 +74,11 @@ function cleanFiles(v) {
 /** A sealed box's shape: {format: "trellis-space-box", v: 1, k, ch, epoch, kid, ctr, iv, data, sig}. */
 function boxShape(env, k) {
   if (!isObj(env) || env.format !== "trellis-space-box" || env.v !== 1 || env.k !== k) return `send {sealed: a signed sealed ${k === "chat" ? "chat operation" : "notice"}}`;
-  const extra = Object.keys(env).filter(x => !["format", "v", "k", "ch", "epoch", "kid", "ctr", "iv", "data", "sig"].includes(x));
-  if (extra.length) return `unexpected field ${String(extra[0]).slice(0, 40)} in a sealed box`;
-  if (typeof env.ch !== "string" || !/^space:[A-Za-z0-9_-]{22}$/.test(env.ch) || !Number.isSafeInteger(env.epoch) || env.epoch < 1 || !Number.isSafeInteger(env.ctr) || env.ctr < 1) return "ch / epoch / ctr malformed";
-  if (typeof env.iv !== "string" || !IV_RE.test(env.iv) || typeof env.data !== "string" || !env.data || !B64.test(env.data)) return "iv / data malformed";
-  if (typeof env.kid !== "string" || !KID_RE.test(env.kid) || typeof env.sig !== "string" || !SIG_RE.test(env.sig)) return "kid / sig malformed";
+  const extra = extraField(env, ["format", "v", "k", "ch", "epoch", "kid", "ctr", "iv", "data", "sig"]);
+  if (extra !== undefined) return `unexpected field ${extra.slice(0, 40)} in a sealed box`;
+  if (!channelOk(env) || !counterOk(env)) return "ch / epoch / ctr malformed";
+  if (!sealOk(env)) return "iv / data malformed";
+  if (!signedOk(env)) return "kid / sig malformed";
   if (JSON.stringify(env).length > 12 * 1024) return "a sealed box is at most 12 KB";
   return null;
 }
