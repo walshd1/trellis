@@ -23,14 +23,7 @@
   const STT_DEF = { openai: { base: "https://api.openai.com/v1", model: "whisper-1" }, gemini: { base: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash" } };
   const sttBase = c => (c.baseUrl || (STT_DEF[c.provider] || STT_DEF.openai).base).trim().replace(/\/+$/, "");
   const verr = (code, message) => Object.assign(new Error(message), { code });
-  /** fetch with the AI settings' timeout (an AbortController aborts it after timeout seconds, at least 5). */
-  async function tfetch(url, init) {
-    const c = W.AFA.cfg(); const sec = Math.max(5, +c.timeout || 60); const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const tm = ctl ? setTimeout(() => ctl.abort(), sec * 1000) : null;
-    try { return await fetch(url, Object.assign({}, init, ctl ? { signal: ctl.signal } : {})); }
-    catch (e) { throw verr(ctl && ctl.signal.aborted ? "timeout" : "network", ctl && ctl.signal.aborted ? LX("w9a.errTimeout", "The AI provider didn't answer within {s} seconds. Try again or raise the timeout in Settings → AI.", { s: sec }) : LX("afa.errNet", "Couldn't reach the AI provider. Check the address and your connection.")); }
-    finally { if (tm) clearTimeout(tm); }
-  }
+  const tfetch = (url, init) => W.AFA.timedFetch(url, init); // fetch with the AI settings' timeout (js/ai/ai-writer.js)
   /** The error for a failed provider response: the provider's own message, else the generic HTTP one. */
   const httpErr = (r, j) => verr("http", (j && j.error && (j.error.message || j.error)) || LX("afa.errHttp", "The AI provider answered with an error (HTTP {status}).", { status: r.status }));
   /** A Blob as base64 (without the data: prefix). → Promise<string> */

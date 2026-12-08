@@ -796,6 +796,6 @@
   const late = () => { registerProps(); applyWeb(true); };
   late(); setTimeout(late, 0); W.addEventListener("load", late);
 
-  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, registerProps, slashAsk, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, listModels, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
+  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, registerProps, slashAsk, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, listModels, timedFetch, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
   Object.assign(AFA, api); entryLayers(AFA, "afa:")("status", "askJSON"); // Layers "afa:status" / "afa:askJSON"; this file calls the plain functions
 })();
