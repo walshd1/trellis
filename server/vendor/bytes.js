@@ -1,7 +1,7 @@
 /* Vendored from the Trellis app (lib/bytes.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
 // @ts-check
-/* Byte and text helpers shared by the signed roster (lib/roster.js), the peer protocol (lib/peer-proto.js), device identities
- * (js/spaces/identity.js) and peer links (js/spaces/peer-rtc.js): concatenation, hex, base64, RFC 4648 base32 and the JSON
+/* Byte and text helpers shared by the signed roster (lib/roster.js), the peer protocol (lib/peer-proto.js), signalling
+ * (lib/p2p-rdv.js), device identities (js/spaces/identity.js) and peer links (js/spaces/peer-rtc.js): concatenation, hex, base64, RFC 4648 base32 and the JSON
  * nesting-depth check that runs before parsing (red team R4-01). Pure, no state; a classic script in the page (TrellisBytes,
  * loaded on first use ahead of those files by js/spaces/p2p.js and js/spaces/spaces.js), module.exports in Node, and vendored to the server
  * next to roster.js and peer-proto.js (server/scripts/vendor.js). Tests: test/bytes.test.js, test/roster.test.js,

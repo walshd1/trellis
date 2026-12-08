@@ -132,7 +132,6 @@ const TrellisPeerProto = (() => {
       return !!(await wc(c).subtle.verify({ name: "ECDSA", hash: "SHA-256" }, k, fromB64(sigB64), bytes));
     } catch (e) { return false; }
   }
-  const B32 = "abcdefghijklmnopqrstuvwxyz234567";
   /** The identity fingerprint (js/spaces/identity.js): base32(SHA-256(spki(sign) || spki(dh)))[0..26]. @param {string} signPub @param {string} dhPub @param {any} [c] */
   async function fingerprint(signPub, dhPub, c) { return base32(await sha256(c, cat(fromB64(signPub), dhPub ? fromB64(dhPub) : new Uint8Array(0)))).slice(0, 26); }
   /** @param {any} s */
@@ -235,8 +234,10 @@ const TrellisPeerProto = (() => {
 
   /* ---------- envelope v4 checks without the key (as js/sync/sync.js Keyring open() does them, in the same order) ---------- */
   const ENV4_KEYS = ["format", "v", "ch", "epoch", "iv", "data", "node", "seq", "kid", "sig"];
+  /** What an envelope's signature covers: its header bytes, then the SHA-256 of its (base64) data. @param {any} c @param {Uint8Array} head @param {any} env */
+  const signedBytes = async (c, head, env) => cat(head, await sha256(c, te.encode(env.data)));
   /** @param {any} env */
-  const sigInput4 = async (env, /** @type {any} */ c) => cat(te.encode(JSON.stringify([env.format, env.v, env.ch, env.epoch, env.iv, env.node, env.seq, env.kid])), await sha256(c, te.encode(env.data)));
+  const sigInput4 = (env, /** @type {any} */ c) => signedBytes(c, te.encode(JSON.stringify([env.format, env.v, env.ch, env.epoch, env.iv, env.node, env.seq, env.kid])), env);
   /** An origin-signed v4 batch of channel ch that the roster accepts (shape, member, node owner, cutoff, signature) →
       true; {code} otherwise. @param {any} env @param {string} ch @param {any} roster @param {any} [c] */
   async function verify4(env, ch, roster, c) {
@@ -245,11 +246,11 @@ const TrellisPeerProto = (() => {
       typeof env.node !== "string" || !NODE_RE.test(env.node) || !Number.isSafeInteger(env.seq) || env.seq < 1 || typeof env.kid !== "string" || !KID_RE.test(env.kid) || typeof env.sig !== "string" || !SIG_RE.test(env.sig))
       throw err(env.ch !== ch ? "wrong_channel" : "bad_file", "Not a signed Trellis sync batch of this group.");
     if (env.data.length > LIMITS.MAX_MSG) throw err("too_large", "A sync batch is too large.");
-    const mem = roster.member(env.kid);
-    if (!mem || (mem.status !== "active" && mem.status !== "removed")) throw err("unknown_signer", "A sync batch was signed by a device that isn't in this group.", { node: env.node, seq: env.seq });
-    if (roster.nodeOwner(env.node) !== env.kid) throw err("node_not_owned", "A sync batch claims to come from another device than the one that signed it.", { node: env.node, seq: env.seq });
-    if (mem.status === "removed") { const cut = Number(roster.cutoffFor(env.node)) || 0; if (env.seq > cut) throw err("cutoff", "A sync batch from a removed device was written after it was removed.", { node: env.node, seq: env.seq }); }
-    if (!(await verifySig(c, mem.signPub, await sigInput4(env, c), env.sig))) throw err("bad_signature", "A sync batch's signature doesn't match the device that sent it.", { node: env.node, seq: env.seq });
+    const mem = roster.member(env.kid), at = { node: env.node, seq: env.seq };
+    if (!mem || (mem.status !== "active" && mem.status !== "removed")) throw err("unknown_signer", "A sync batch was signed by a device that isn't in this group.", at);
+    if (roster.nodeOwner(env.node) !== env.kid) throw err("node_not_owned", "A sync batch claims to come from another device than the one that signed it.", at);
+    if (mem.status === "removed") { const cut = Number(roster.cutoffFor(env.node)) || 0; if (env.seq > cut) throw err("cutoff", "A sync batch from a removed device was written after it was removed.", at); }
+    if (!(await verifySig(c, mem.signPub, await sigInput4(env, c), env.sig))) throw err("bad_signature", "A sync batch's signature doesn't match the device that sent it.", at);
     return true;
   }
 
@@ -262,7 +263,7 @@ const TrellisPeerProto = (() => {
     const iv = rand(c, 12);
     const env = { format: SNAP_FORMAT, v: 4, ch: o.ch, epoch: o.epoch, iv: toB64(iv), data: "", node: o.node, kid: o.signer.kid, sig: "", at: Number(o.meta.at) || 0 };
     env.data = toB64(await seal(c, o.key, iv, snapAad(env), te.encode(PT_SNAP + JSON.stringify(o.meta) + "\n" + o.text)));
-    env.sig = sigText(await o.signer.sign(cat(snapAad(env), await sha256(c, te.encode(env.data)))));
+    env.sig = sigText(await o.signer.sign(await signedBytes(c, snapAad(env), env)));
     return env;
   }
   /** Open a sealed snapshot: o {ch, roster, key(epoch) → CryptoKey | null} → {meta: {vector (trimmed to roster nodes), ivs, at}, text, kid}. */
@@ -273,7 +274,7 @@ const TrellisPeerProto = (() => {
     if (env.data.length > LIMITS.MAX_MSG * 1.4) throw err("too_large", "A sealed snapshot is too large.");
     const mem = o.roster.member(env.kid);
     if (!mem || mem.status !== "active" || o.roster.nodeOwner(env.node) !== env.kid) throw err("unknown_signer", "A snapshot was sealed by a device that isn't in this group.");
-    if (!(await verifySig(c, mem.signPub, cat(snapAad(env), await sha256(c, te.encode(env.data))), env.sig))) throw err("bad_signature", "A snapshot's signature doesn't match the device that sent it.");
+    if (!(await verifySig(c, mem.signPub, await signedBytes(c, snapAad(env), env), env.sig))) throw err("bad_signature", "A snapshot's signature doesn't match the device that sent it.");
     const key = await o.key(env.epoch); if (!key) throw err("needs_key", "This device doesn't hold the key for that snapshot.", { epoch: env.epoch });
     let text; try { text = new TextDecoder().decode(await open(c, key, fromB64(env.iv), snapAad(env), fromB64(env.data))); } catch (e) { throw err("tampered", "A sealed snapshot did not decrypt under the group key."); }
     const a = text.indexOf("\n", PT_SNAP.length); if (!text.startsWith(PT_SNAP) || a < 0) throw err("tampered", "A sealed snapshot is malformed.");
@@ -366,6 +367,7 @@ const TrellisPeerProto = (() => {
     }
     const b64Key = (/** @type {any} */ s) => { const u = fromB64(s); if (u.length !== 65) throw err("handshake_failed", "Malformed ephemeral key."); return u; };
     const b64Nonce = (/** @type {any} */ s) => { const u = fromB64(s); if (u.length !== 16) throw err("handshake_failed", "Malformed nonce."); return u; };
+    const needBox = (/** @type {any} */ m) => { if (typeof m.box !== "string") throw err("handshake_failed", "The handshake answer has no identity."); };
     const opened = () => { state = sasOk ? "open" : "sas"; };
     /** One handshake message from the peer → frames to send back. @param {any} m */
     async function onHs(m) {
@@ -387,13 +389,13 @@ const TrellisPeerProto = (() => {
           const th = await keys(canon(hs1) + "\n" + canon(r2) + "\n" + canon(r3), await ecdh(eR)); thS = th; step = 3;
           return [hsFrame(Object.assign({ t: "HS3" }, r3, { box: await myBox(k2, "HS3", th) }))];
         }
-        if (typeof m.box !== "string") throw err("handshake_failed", "The handshake answer has no identity.");
+        needBox(m);
         const th = await keys(canon(hs1) + "\n" + canon(r2), await ecdh(eR)); thS = th;
         await peerBox(k1, "HS2", m.box, th);
         const out = [hsFrame({ t: "HS3", box: await myBox(k2, "HS3", th) })]; step = 4; opened(); return out;
       }
       if (role === "R" && t === "HS3" && ((mode === "sas" && step === 1) || (mode !== "sas" && step === 2))) {
-        if (typeof m.box !== "string") throw err("handshake_failed", "The handshake answer has no identity.");
+        needBox(m);
         if (mode === "sas") {
           eI = b64Key(m.e); nI = b64Nonce(m.n);
           if (!same(await sha256(c, cat(eI, nI)), commit)) throw err("bad_commit", "The peer's key doesn't match what it committed to: the comparison code could have been forced.");
@@ -405,7 +407,7 @@ const TrellisPeerProto = (() => {
         await peerBox(k2, "HS3", m.box, thS); step = 4; opened(); return [];
       }
       if (role === "I" && mode === "sas" && step === 3 && t === "HS4") {
-        if (typeof m.box !== "string") throw err("handshake_failed", "The handshake answer has no identity.");
+        needBox(m);
         await peerBox(k1, "HS4", m.box, thS); step = 4; opened(); return [];
       }
       throw err("handshake_failed", "Unexpected handshake message.");

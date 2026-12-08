@@ -370,13 +370,16 @@ const TrellisCrdtFields = (() => {
     chain(FRONT); for (const k of base) { res.push(k); chain(k); }
     return res;
   }
+  /** The MAX_TOMBS newest of the tombstones [key, {d, s}] (latest removal first, ties by key); sorts list in place.
+   * @param {[string, {d: string, s: string}][]} list */
+  const newestTombs = list => list.sort((a, b) => (a[1].d < b[1].d ? 1 : a[1].d > b[1].d ? -1 : a[0] < b[0] ? -1 : 1)).slice(0, MAX_TOMBS);
   /** Join two described states. @param {string} prefix "<field>." @param {State} sx @param {State} sy @param {(a: string, b: string) => "x" | "y"} side @param {string} jx @param {string} jy @param {boolean} [strict] id-array items (joinKey) */
   function mergeStates(prefix, sx, sy, side, jx, jy, strict = false) {
     const all = new Set([...sx.keys, ...sy.keys, ...sx.tombs.keys(), ...sy.tombs.keys()]);
     /** @type {Map<string, {from: "x" | "y", c: string, e: string}>} */ const keep = new Map(); /** @type {[string, {d: string, s: string}][]} */ const tombs = [];
     /** @type {Record<string, string>} */ const entries = {};
     all.forEach(k => { const r = joinKey(k, sx, sy, side, strict); if (r.keep && r.from) keep.set(k, { from: r.from, c: r.c, e: r.e }); else if (r.tomb) tombs.push([k, r.tomb]); });
-    tombs.sort((a, b) => (a[1].d < b[1].d ? 1 : a[1].d > b[1].d ? -1 : a[0] < b[0] ? -1 : 1)).slice(0, MAX_TOMBS).forEach(([k, t]) => { entries[prefix + k] = fmtTomb(t.d, t.s); });
+    newestTombs(tombs).forEach(([k, t]) => { entries[prefix + k] = fmtTomb(t.d, t.s); });
     const baseIsX = sx.order !== sy.order ? sx.order > sy.order : side(jx, jy) === "x";
     return { keys: orderMerge(sx.keys, sy.keys, keep, baseIsX), keep, entries, order: maxS(sx.order, sy.order) };
   }
@@ -507,7 +510,7 @@ const TrellisCrdtFields = (() => {
   const dropFamily = (clk, g) => { if (g) g.keys.forEach(k => { delete clk[k]; }); };
   /** Tombstones: those older than TOMB_TTL go, then at most MAX_TOMBS (newest). @param {Map<string, {d: string, s: string}>} tombs @param {number} now */
   function gcTombs(tombs, now) {
-    return [...tombs.entries()].filter(([, t]) => !(now - msOf(t.d) > TOMB_TTL)).sort((a, b) => (a[1].d < b[1].d ? 1 : a[1].d > b[1].d ? -1 : a[0] < b[0] ? -1 : 1)).slice(0, MAX_TOMBS);
+    return newestTombs([...tombs.entries()].filter(([, t]) => !(now - msOf(t.d) > TOMB_TTL)));
   }
   /**
    * Bring field f's family entries in clk up to date after a local write changed rec[f] (see the header). prev: the field
@@ -536,24 +539,7 @@ const TrellisCrdtFields = (() => {
     const ns = arrayState(kind, val, null, cap);
     if (!ns) { dropFamily(clk, g); return; }
     const ps = arrayState(kind, pa, null, cap) || arrayState(kind, [], null);
-    const oldLive = g ? g.i.live : new Map(), oldEv = g ? g.i.ev : new Map();
-    /** @type {Map<string, string>} */ const live = new Map(); /** @type {Map<string, string>} */ const ev = new Map(); const tombs = new Map(g ? g.i.tombs : []);
-    ns.keys.forEach(k => {
-      const changed = !ps.vals.has(k) || ps.vals.get(k) !== ns.vals.get(k);
-      if (changed || mode === "claim") {
-        live.set(k, hlc);
-        // evidence (joinKey, id arrays): an edit names the version it changed, a re-add the removal it overrides
-        const t = tombs.get(k); const e = kind !== "id" ? "" : ps.items.has(k) ? oldLive.get(k) || "" : t ? t.d : "";
-        if (e) ev.set(k, e);
-      } else if (mode === "diff" && oldLive.has(k)) { live.set(k, /** @type {string} */ (oldLive.get(k))); if (oldEv.has(k)) ev.set(k, /** @type {string} */ (oldEv.get(k))); }
-      tombs.delete(k);
-    });
-    ps.keys.forEach(k => { if (!ns.items.has(k)) tombs.set(k, { d: hlc, s: oldLive.get(k) || "" }); });
-    const kept = ps.keys.filter(k => ns.items.has(k)), now2 = ns.keys.filter(k => ps.items.has(k));
-    const order = mode === "claim" || kept.join("\u0000") !== now2.join("\u0000") ? hlc : g ? g.order : "";
-    /** @type {Record<string, string>} */ const entries = {};
-    live.forEach((c, k) => { const e = ev.get(k); entries[f + "." + k] = e && e < c ? c + "+" + e : c; });
-    gcTombs(tombs, o.now).forEach(([k, t]) => { entries[f + "." + k] = fmtTomb(t.d, t.s); });
+    const { entries, order } = itemEntries(f, ps, ns, g, mode, hlc, o.now, kind === "id");
     finish(f, val, entries, order);
     putFamily(clk, g, Object.keys(entries).length > fieldEntryCap(coll, f) ? {} : entries); // too many: the field merges as one value
   }
@@ -565,11 +551,13 @@ const TrellisCrdtFields = (() => {
     const mode = prev === undefined || described(g, prev) ? "diff" : g && g.digest ? "claim" : "legacy";
     const ns = arrayState("id", nv, null, itemCap(coll, f)); if (!ns) { dropFamily(clk, g); return; }
     const ps = arrayState("id", pv, null, itemCap(coll, f)) || arrayState("id", [], null);
-    const entries = itemEntries(f, ps, ns, g, mode, hlc, o.now, true);
-    finish(f, val === undefined ? {} : val, entries.entries, entries.order);
-    putFamily(clk, g, Object.keys(entries.entries).length > fieldEntryCap(coll, f) ? {} : entries.entries);
+    const { entries, order } = itemEntries(f, ps, ns, g, mode, hlc, o.now, true);
+    finish(f, val === undefined ? {} : val, entries, order);
+    putFamily(clk, g, Object.keys(entries).length > fieldEntryCap(coll, f) ? {} : entries);
   }
   /** Item clocks, evidence, tombstones and the order clock of an array (or map) write: ps / ns the previous / new states.
+   * strict (id arrays and maps; see joinKey): a changed item records its evidence, an edit the version it changed and a
+   * re-add the removal it overrides.
    * @param {string} f @param {State} ps @param {State} ns @param {Group | undefined} g @param {string} mode @param {string} hlc @param {number} now @param {boolean} strict */
   function itemEntries(f, ps, ns, g, mode, hlc, now, strict) {
     const oldLive = g ? g.i.live : new Map(), oldEv = g ? g.i.ev : new Map();
