@@ -29,7 +29,7 @@
   const curRoute = () => (S.search ? "search" : String(S.route || ""));
   /** Copy text to the clipboard and toast msg, or toast that copying failed. */
   const copyText = (txt, msg) => Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(txt)).then(() => toast(msg), () => toast(VT("copyFail", "Couldn't copy. Select the text and copy it yourself.")));
-  const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
+  const lsGet = lsGetJSON; // core.js
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   /* ======================================================================
      0. Shared: cards, day columns, planning a task on a day
