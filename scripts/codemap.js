@@ -91,13 +91,20 @@ function mask(src) {
   return o.join("");
 }
 
-/** Globals a file defines, in source order, each {name, line, how}. */
-function globalsOf(src) {
+/** Globals a file defines, in source order, each {name, line, how}. src is masked text (mask()). With file = {strict}
+ *  (a whole file, not a slice), a declaration at the start of a line that sits inside a block (`if (typeof window …) {`
+ *  with an unindented body) is left out when the block scopes it: const / let / class always, a function in a strict
+ *  file. Other scripts cannot reach those, though they look like globals (js/tasks/time-tracking.js spScheduledOn). */
+function globalsOf(src, file = null) {
   const out = new Map();
-  const add = (name, i, how) => { if (!out.has(name)) out.set(name, { name, line: lineAt(src, i), how }); };
+  let depthAt = null; // the brace depth at each line start (whole files only)
+  if (file) { depthAt = new Map(); let d = 0; depthAt.set(0, 0); for (let i = 0; i < src.length; i++) { const c = src[i]; if (c === "{") d++; else if (c === "}") d--; else if (c === "\n") depthAt.set(i + 1, d); } }
+  const scoped = (i, how) => !!depthAt && depthAt.get(i) > 0 && (how === "let" || how === "class" || (how === "function" && file.strict));
+  const add = (name, i, how, kind = how) => { if (!out.has(name) && !scoped(i, kind)) out.set(name, { name, line: lineAt(src, i), how }); };
   for (const m of src.matchAll(new RegExp(`^(?:async\\s+)?function\\s*\\*?\\s*(${ID})`, "gm"))) add(m[1], m.index, "function");
-  for (const m of src.matchAll(new RegExp(`^(?:const|let|var)\\s+(${ID})\\s*[=;,]`, "gm"))) add(m[1], m.index, "var");
-  for (const m of src.matchAll(new RegExp(`^(?:const|let|var)\\s+${ID}\\s*=[^;\\n]*?,\\s*(${ID})\\s*=`, "gm"))) add(m[1], m.index, "var"); // let a = 1, b = 2
+  const declKind = m => (m[0].startsWith("var") ? "var" : "let");
+  for (const m of src.matchAll(new RegExp(`^(?:const|let|var)\\s+(${ID})\\s*[=;,]`, "gm"))) add(m[1], m.index, "var", declKind(m));
+  for (const m of src.matchAll(new RegExp(`^(?:const|let|var)\\s+${ID}\\s*=[^;\\n]*?,\\s*(${ID})\\s*=`, "gm"))) add(m[1], m.index, "var", declKind(m)); // let a = 1, b = 2
   for (const m of src.matchAll(new RegExp(`^class\\s+(${ID})`, "gm"))) add(m[1], m.index, "class");
   for (const m of src.matchAll(new RegExp(`^(${ID})\\s*=\\s*\\(\\s*(?:\\(\\s*\\)\\s*=>|function\\s*\\()`, "gm"))) add(m[1], m.index, "assign"); // W13E = (() => …)() for a let declared elsewhere
   for (const m of src.matchAll(new RegExp(`\\b(?:window|globalThis)\\.(${ID})\\s*=(?!=)`, "g"))) add(m[1], m.index, "window");
@@ -244,7 +251,7 @@ function analyse() {
   for (const f of files) {
     const s = srcs.get(f);
     const own = sites.filter(x => x.file === f);
-    const globals = globalsOf(masked.get(f)).filter(g => !own.some(x => x.fn === g.name && x.line === g.line)); // window.x = … over an existing global is a patch
+    const globals = globalsOf(masked.get(f), { strict: /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*["']use strict["']/.test(s) }).filter(g => !own.some(x => x.fn === g.name && x.line === g.line)); // window.x = … over an existing global is a patch
     for (const m of s.matchAll(new RegExp(`^Object\\.defineProperty\\(\\s*(?:window|globalThis)\\s*,\\s*["'](${ID})["']`, "gm"))) if (!globals.some(g => g.name === m[1])) globals.push({ name: m[1], line: lineAt(s, m.index), how: "window" }); // a top-level accessor global (PAL_EXTRA)
     const main = mainGlobalOf(s, globals);
     const base = path.basename(f, ".js");
