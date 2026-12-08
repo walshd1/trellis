@@ -106,7 +106,7 @@
   async function attachRec(made, rec) {
     if (typeof uploadFiles !== "function") return 0;
     const ext = /ogg/.test(rec.type) ? "ogg" : /mp4|m4a|aac/.test(rec.type) ? "m4a" : /wav/.test(rec.type) ? "wav" : "webm";
-    const d = new Date(); const pad = n => String(n).padStart(2, "0");
+    const d = new Date();
     const name = `${IT("recName", "Recording")} ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())}.${ext}`;
     let n = 0;
     for (const t of made) { const cur = S.tasks[t.id]; if (!cur) continue; await uploadFiles(cur, [new File([rec.blob], name, { type: rec.type.split(";")[0] || "audio/webm" })]); n++; }

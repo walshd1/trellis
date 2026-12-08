@@ -278,7 +278,7 @@
     const pdfAct = async (el, e, c) => {
       const id = (c && c.v) || (el && el.dataset && el.dataset.v); if (typeof closeModal === "function") closeModal();
       const A = W.AFP; const p = A && A.get ? A.get(id) : null; if (!p) return;
-      const d = new Date(); const pad = n => String(n).padStart(2, "0");
+      const d = new Date();
       const title = String(p.title || "").trim() || LX("w9p.untitled", "Untitled");
       let r; try { r = await exportPdf(title, p.body || "", { titleOf: pid => { const x = A.get(pid); return x ? A.titleOf(x) : ""; }, date: `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}` }); }
       catch (x) { console.error(x); r = { fallback: [], reason: "error" }; }
