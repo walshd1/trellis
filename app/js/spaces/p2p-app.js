@@ -47,6 +47,11 @@ const TrellisP2PApp = (() => {
   const own = (o, k) => plain(o) && Object.prototype.hasOwnProperty.call(o, k);
   const ERR = (code, message) => ({ code, message });
   const T = (k, fb, v) => LX("p2p." + k, fb, v);
+  /* the errors several steps share */
+  const noGroup = () => ERR("no_group", T("noGroup", "This device isn't in a direct-sync group yet."));
+  const inGroup = () => ERR("in_group", T("inGroup", "This device is already in a direct-sync group."));
+  const refused = () => ERR("refused", T("refused", "Pairing was cancelled."));
+  const badCode = () => ERR("bad_code", T("badCode", "That recovery code is not complete."));
   const subtle = () => crypto.subtle;
   const rand = n => crypto.getRandomValues(new Uint8Array(n));
   const ITER = 310000, ASK_MS = 300000, NEXT_MS = 60000, NUDGE_MS = 3000, CP_AT = 1000; // CP_AT: roster size at which the admin key checkpoints (R15-03)
@@ -57,7 +62,7 @@ const TrellisP2PApp = (() => {
   const conf = () => { const c = meta().get("p2p", null); return plain(c) ? c : { on: false }; };
   const saveConf = patch => meta().set("p2p", Object.assign({}, conf(), patch));
   const deviceName = () => String(meta().get("deviceName", "") || (S.settings && S.settings.myName) || "").slice(0, 64);
-  const cat = (...p) => { const o = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let i = 0; p.forEach(x => { o.set(x, i); i += x.length; }); return o; };
+  const { cat } = TrellisBytes; // lib/bytes.js (loaded first: js/spaces/p2p.js LIBS)
   const B32U = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
   /* ---------- the recovery code and the sealed admin key ---------- */
@@ -72,11 +77,11 @@ const TrellisP2PApp = (() => {
       try { return await RP.wordsToBytes(text); } catch (e) { throw ERR("bad_code", e.message); }
     }
     const t = String(text || "").toUpperCase().replace(/[^A-Z2-7]/g, "");
-    if (t.length !== 28) throw ERR("bad_code", T("badCode", "That recovery code is not complete."));
+    if (t.length !== 28) throw badCode();
     const out = new Uint8Array(17); let bits = 0, val = 0, o = 0;
     for (const ch of t) { val = (val << 5) | B32U.indexOf(ch); bits += 5; if (bits >= 8 && o < 17) { out[o++] = (val >>> (bits - 8)) & 255; bits -= 8; } val &= (1 << bits) - 1; }
     const sec = out.slice(0, 16); const h = new Uint8Array(await subtle().digest("SHA-256", sec));
-    if (h[0] !== out[16]) throw ERR("bad_code", T("badCode", "That recovery code is not complete."));
+    if (h[0] !== out[16]) throw badCode();
     return sec;
   }
   const b64u = RTC.b64u, fromB64u = RTC.fromB64u;
@@ -212,7 +217,7 @@ const TrellisP2PApp = (() => {
     /** Create a group with this device in it; opts.rememberAdmin keeps the admin key on this device (off by default, red
         team R15-05: else it lives in memory until the page closes). → {code} (the recovery code, shown once). */
     async function create(name, opts = {}) {
-      if (conf().gid) throw ERR("in_group", T("inGroup", "This device is already in a direct-sync group."));
+      if (conf().gid) throw inGroup();
       const id = await identity(); const gid = b64u(rand(16)); const ch = "p2p:" + gid; const raw = rand(32);
       const kp = await subtle().generateKey(SIGN, true, ["sign", "verify"]);
       const spki = new Uint8Array(await subtle().exportKey("spki", kp.publicKey)); const adminPub = P.toB64(spki);
@@ -241,7 +246,7 @@ const TrellisP2PApp = (() => {
     async function requireAdmin() { if (!(await loadAdmin())) throw ERR("needs_admin", T("needsAdmin", "Enter the group's recovery code first: pairing and removing devices need it.")); return adminSigner(); }
     /** Unlock the admin key with the recovery code (checked against the roster's admin key). */
     async function unlockAdmin(code, remember) {
-      const c = conf(); if (!G) throw ERR("no_group", T("noGroup", "This device isn't in a direct-sync group yet."));
+      const c = conf(); if (!G) throw noGroup();
       const pkcs8 = await openAdmin(c.adminWrap, await codeSecret(code), c.gid, c.adminKid);
       const priv = await subtle().importKey("pkcs8", pkcs8, SIGN, false, ["sign"]); pkcs8.fill(0);
       const gen = G.roster.ops().find(o => o.id === c.genesis); if (!gen) throw ERR("no_group", "The group's first entry is missing.");
@@ -264,7 +269,7 @@ const TrellisP2PApp = (() => {
     }
     /** Step P7a: a sync session on a link of another transport (js/spaces/p2p-lan.js: o.bind, the group's binding secret). */
     function startOn(end, role, o = {}) {
-      if (!G) { end.close(); throw ERR("no_group", T("noGroup", "This device isn't in a direct-sync group yet.")); }
+      if (!G) { end.close(); throw noGroup(); }
       const conn = G.ps.connect(end, { role, mode: "known", bind: o.bind, hooks: X.test.hooks });
       track(conn, { close: () => end.close() }, o.kind || "lan"); return conn;
     }
@@ -291,14 +296,14 @@ const TrellisP2PApp = (() => {
 
     /** The admin's device: a pairing offer (needs the admin key). → the text to show. */
     async function pairOffer() {
-      if (!G) throw ERR("no_group", T("noGroup", "This device isn't in a direct-sync group yet."));
+      if (!G) throw noGroup();
       await requireAdmin(); const id = await identity(); cancel();
       const psk = rand(16); const pcx = await RTC.offer(iceOpts());
       pending = { pcx, kind: "pair", psk };
       return RTC.encodeText({ kind: RTC.KINDS.pairOffer, gid: G.gid, psk, genesis: conf().genesis, kid: id.kid, sdp: pcx.sdpBytes });
     }
     async function syncOffer() {
-      if (!G) throw ERR("no_group", T("noGroup", "This device isn't in a direct-sync group yet."));
+      if (!G) throw noGroup();
       const id = await identity(); cancel();
       const pcx = await RTC.offer(iceOpts()); pending = { pcx, kind: "sync" };
       return RTC.encodeText({ kind: RTC.KINDS.syncOffer, gid: G.gid, kid: id.kid, sdp: pcx.sdpBytes });
@@ -325,13 +330,13 @@ const TrellisP2PApp = (() => {
         return RTC.encodeText({ kind: RTC.KINDS.syncAnswer, sdp: pcx.sdpBytes });
       }
       if (d.kind === RTC.KINDS.pairOffer) {
-        if (c.gid) throw ERR("in_group", T("inGroup", "This device is already in a direct-sync group."));
+        if (c.gid) throw inGroup();
         const pcx = await RTC.answer(d.sdp, iceOpts());
         joinAsNew(pcx, d).catch(e => { lastErr = (e && e.code) || "error"; ask = null; try { pcx.close(); } catch (x) { /* closed */ } emit(); });
         return RTC.encodeText({ kind: RTC.KINDS.pairAnswer, sdp: pcx.sdpBytes });
       }
       if (d.kind === RTC.KINDS.lanPair) { // step P7a: pairing on the local network (no answer to show)
-        if (c.gid) throw ERR("in_group", T("inGroup", "This device is already in a direct-sync group."));
+        if (c.gid) throw inGroup();
         if (!app.lan || !app.lan.available) throw ERR("lan_unavailable", T("lanUnavailable", "Sync on the local network needs the Trellis desktop app."));
         app.lan.join(d).catch(e => { lastErr = (e && e.code) || "error"; ask = null; emit(); });
         return null;
@@ -353,7 +358,7 @@ const TrellisP2PApp = (() => {
       if (j.gid !== G.gid || !j.node) { await drv.send({ t: "BYE", code: "wrong_group" }); throw ERR("wrong_group", T("wrongGroup", "That offer is from a device of another group.")); }
       const peer = sess.peer;
       const ok = await confirm({ kind: "add", fp: peer.kid, name: String(j.name || "").slice(0, 64), mine: id.kid });
-      if (!ok) { await drv.send({ t: "BYE", code: "refused" }); drv.close(); throw ERR("refused", T("refused", "Pairing was cancelled.")); }
+      if (!ok) { await drv.send({ t: "BYE", code: "refused" }); drv.close(); throw refused(); }
       const sg = await requireAdmin(); const s0 = await G.roster.build(); const ep = s0.epoch; const raw = G.raws.get(ep);
       if (!raw) throw ERR("needs_key", "This device doesn't hold the current group key.");
       const parents = G.roster.heads();
@@ -381,14 +386,14 @@ const TrellisP2PApp = (() => {
       if (!peer || peer.kid !== d.kid) { drv.close(); throw ERR("wrong_device", T("wrongDevice", "The device that answered is not the one that showed the code.")); }
       await drv.send({ t: "PAIR", gid: d.gid, node: TrellisCrdt.node, name: deviceName() || undefined });
       const ro = await drv.next("ROSTER", ASK_MS); const ans = await drv.next("PAIR", ASK_MS);
-      if (!ans.ok || ans.gid !== d.gid) throw ERR("refused", T("refused", "Pairing was cancelled."));
+      if (!ans.ok || ans.gid !== d.gid) throw refused();
       const ch = "p2p:" + d.gid; const r2 = R.create(ch, { genesis: d.genesis }); await r2.add((ro.ops || []).slice(0, R.LIMITS.MAX_OPS)); const s = await r2.build();
       const mine = s.member(id.kid), theirs = s.member(peer.kid);
       const okRoster = s.genesis === d.genesis && !s.ignored.has(d.genesis) && s.kind === "p2p" && mine && mine.status === "active" && mine.nodes.includes(TrellisCrdt.node) &&
         theirs && theirs.status === "active" && theirs.signPub === peer.signPub && theirs.dhPub === peer.dhPub && !!s.wrapFor(id.kid);
       if (!okRoster) { await drv.send({ t: "BYE", code: "bad_roster" }); throw ERR("bad_roster", T("badRoster", "The other device sent a device list that does not hold this device: nothing was kept.")); }
       const ok = await confirm({ kind: "join", fp: peer.kid, name: s.name || "", mine: id.kid });
-      if (!ok) { await drv.send({ t: "BYE", code: "refused" }); drv.close(); throw ERR("refused", T("refused", "Pairing was cancelled.")); }
+      if (!ok) { await drv.send({ t: "BYE", code: "refused" }); drv.close(); throw refused(); }
       const gen = r2.ops().find(o => o.id === d.genesis);
       await db.clear(); for (const op of r2.ops()) await db.put("roster", op.id, op);
       saveConf({ on: true, gid: d.gid, genesis: d.genesis, name: s.name || "", adminKid: gen ? gen.op.admin : "", adminWrap: typeof ans.adminWrap === "string" ? ans.adminWrap : "" });
@@ -398,7 +403,7 @@ const TrellisP2PApp = (() => {
 
     /** Remove a device (needs the admin key): signed remove with chain-point cutoffs, then a rotation to the rest. */
     async function revoke(kid) {
-      if (!G) throw ERR("no_group", T("noGroup", "This device isn't in a direct-sync group yet."));
+      if (!G) throw noGroup();
       const sg = await requireAdmin(); const id = await identity(); const s = await G.roster.build(); const t = s.member(kid);
       if (!t || t.status !== "active" || t.role !== "device") throw ERR("bad_member", T("badMember", "That device is not in the group."));
       if (kid === id.kid) throw ERR("bad_member", T("notSelf", "This device can't remove itself; leave the group instead."));
