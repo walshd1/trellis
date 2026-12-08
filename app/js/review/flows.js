@@ -43,7 +43,7 @@ const Flows = (() => {
   ACT["form:fl"] = (form, ev) => { if (ev && ev.preventDefault) ev.preventDefault(); return run(form, ev, {}); };
   const U = () => (S.ui.fl = S.ui.fl || { skipped: {}, confirm: null, ai: {}, finished: {}, peopleEdit: null, ctxEdit: null, tagEdit: null });
   const uniq = a => [...new Set(a.filter(Boolean))];
-  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : (many || one + "s")}`);
+  const plural = I7p; // js/i18n/i18n.js; the group files read it from Flows
   /** A flows button: data-act="fl" with data-do=doName; o: {submit, cls, id, v, disabled, attrs, icon}. The label goes through I7h (translated, escaped). */
   const b = (doName, label, o = {}) => `<button type="${o.submit ? "submit" : "button"}" class="btn ${o.cls || ""}" data-act="fl" data-do="${doName}"${o.id ? ` data-id="${esc(o.id)}"` : ""}${o.v != null ? ` data-v="${esc(o.v)}"` : ""}${o.disabled ? " disabled" : ""}${o.attrs || ""}>${o.icon ? ic(o.icon) : ""}${I7h(label)}</button>`;
   const liveTasks = () => all();

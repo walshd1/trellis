@@ -32,7 +32,6 @@
   const dayKey = t => (t.due ? dateOf(t.due) : t.planned ? dateOf(t.planned) : null);
   const weekStart = () => (S.settings.weekStart === 0 ? 0 : 1);
   const endOfWeek = d => { const dow = parseYmd(d).getDay(); return addDays(d, 6 - ((dow - weekStart() + 7) % 7)); };
-  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many}`);
   const shortDate = d => parseYmd(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "tt-pomo": "time", "tt-lists": "general" });
 
@@ -136,7 +135,7 @@
       h += `<section class="tt-ym"><h3>${esc(first.toLocaleDateString(undefined, { month: "long" }))}</h3><div class="tt-yg">${wd.map(x => `<span class="tt-ywd" aria-hidden="true">${esc(x)}</span>`).join("")}${"<span></span>".repeat(lead)}`;
       for (let day = 1; day <= n; day++) {
         const k = ymd(new Date(y, mo, day)), cnt = c[k] || 0, lvl = cnt ? Math.min(3, cnt) : 0;
-        h += `<button type="button" class="tt-yd ${k === T ? "today" : ""} ${k === d ? "sel" : ""} lv${lvl}" data-act="tt-yday" data-v="${k}" aria-label="${esc(parseYmd(k).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}${cnt ? ", " + esc(plural(cnt, TT("item", "item"), TT("items", "items"))) : ""}">${day}</button>`;
+        h += `<button type="button" class="tt-yd ${k === T ? "today" : ""} ${k === d ? "sel" : ""} lv${lvl}" data-act="tt-yday" data-v="${k}" aria-label="${esc(parseYmd(k).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}${cnt ? ", " + esc(I7p(cnt, TT("item", "item"), TT("items", "items"))) : ""}">${day}</button>`;
       }
       h += `</div></section>`;
     }

@@ -269,7 +269,6 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   const moduleById = id => modules().find(m => m.id === id);
   const sd = s => s ? P.shortDate(s) : "";
   const range = (a, b) => a && b ? `${sd(a)} – ${sd(b)}` : a ? `From ${sd(a)}` : b ? `Until ${sd(b)}` : "No dates";
-  const plural = (n, w) => (typeof I7p === "function" ? I7p(n, w) : `${n} ${w}${n === 1 ? "" : "s"}`);
   const projName = id => (S.projects[id] || {}).name || "a deleted project";
   const scopeName = o => o.projectId ? projName(o.projectId) : "All projects";
 
@@ -366,7 +365,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   }
   function automationHTML(p) {
     const a = p.automation || {};
-    const sel = (k, label) => `<label class="pl-auto">${label}<select class="ctl sm" data-act-change="pl-ps-auto" data-pid="${p.id}" data-k="${k}">${P.MONTH_CHOICES.map(n => `<option value="${n}" ${(a[k] || 0) === n ? "selected" : ""}>${n ? plural(n, "month") : "Never"}</option>`).join("")}</select></label>`;
+    const sel = (k, label) => `<label class="pl-auto">${label}<select class="ctl sm" data-act-change="pl-ps-auto" data-pid="${p.id}" data-k="${k}">${P.MONTH_CHOICES.map(n => `<option value="${n}" ${(a[k] || 0) === n ? "selected" : ""}>${n ? I7p(n, "month") : "Never"}</option>`).join("")}</select></label>`;
     return `${sel("archiveMonths", I7s("Archive done tasks not updated for"))}${sel("closeMonths", I7s("Close open tasks not updated for"))}<p class="muted pl-small">${esc(I7s("Closing cancels the task. Tasks in a current cycle, or in a module whose target date is still ahead, are left alone. Changes are logged as made by automation."))}</p>`;
   }
   /** Project settings → Labels (Plane 104; wave G): the project's own labels (project.labels, tag names; colours stay the
@@ -425,7 +424,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
       p.states = p.states.filter(x => x.id !== s.id); saveProject(p);
       const moved = projectTasks(p.id).filter(t => t.state === s.id);
       moved.forEach(t => { t.state = null; logActivity(t, "state", s.name, def.name); setTaskState(t.id, def.id, true); });
-      toast(`Deleted “${s.name}”.${moved.length ? ` Moved ${plural(moved.length, "task")} to ${def.name}.` : ""}`); psRefresh();
+      toast(`Deleted “${s.name}”.${moved.length ? ` Moved ${I7p(moved.length, "task")} to ${def.name}.` : ""}`); psRefresh();
     },
     "form:pl-ps-st-add": f => {
       const p = S.projects[f.pid.value]; const name = f.name.value.trim(); if (!p || !name) return;
@@ -610,8 +609,8 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     if (c.snapshot) h += `<p class="pl-small muted">Frozen when the cycle ended: ${c.snapshot.done} of ${c.snapshot.total - (c.snapshot.cancelled || 0)} done${c.snapshot.points ? `, ${fmtNum(c.snapshot.pointsDone)} of ${fmtNum(c.snapshot.points)} points` : ""}.</p>`;
     if (s === "completed" && open.length) {
       const targets = cycles().filter(o => o.id !== c.id && !o.archivedAt && ["upcoming", "current"].includes(P.cycleStatus(o, T)));
-      h += u.transfer === c.id ? `<div class="hstack pl-wrap">${targets.length ? `<select class="ctl sm" id="pl-transfer-to" aria-label="${esc(I7s("Move to cycle"))}">${targets.map(o => `<option value="${o.id}">${esc(o.name)} · ${esc(P.cycleStatusLabel(o, T))}</option>`).join("")}</select><button class="btn sm primary" data-act="pl-transfer-go" data-v="${c.id}">Move ${plural(open.length, "task")}</button>` : `<span class="muted">${esc(I7s("Create an upcoming cycle first, then transfer the tasks."))}</span>`}<button class="btn sm" data-act="pl-transfer" data-v="">Cancel</button></div>`
-        : `<button class="btn sm" data-act="pl-transfer" data-v="${c.id}">${ic("next")}Transfer ${plural(open.length, "incomplete task")}</button>`;
+      h += u.transfer === c.id ? `<div class="hstack pl-wrap">${targets.length ? `<select class="ctl sm" id="pl-transfer-to" aria-label="${esc(I7s("Move to cycle"))}">${targets.map(o => `<option value="${o.id}">${esc(o.name)} · ${esc(P.cycleStatusLabel(o, T))}</option>`).join("")}</select><button class="btn sm primary" data-act="pl-transfer-go" data-v="${c.id}">Move ${I7p(open.length, "task")}</button>` : `<span class="muted">${esc(I7s("Create an upcoming cycle first, then transfer the tasks."))}</span>`}<button class="btn sm" data-act="pl-transfer" data-v="">Cancel</button></div>`
+        : `<button class="btn sm" data-act="pl-transfer" data-v="${c.id}">${ic("next")}Transfer ${I7p(open.length, "incomplete task")}</button>`;
     }
     h += `</div>`;
     const hasPts = ts.some(t => P.pointsOf(t));
@@ -668,7 +667,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
       const to = cycleById((document.getElementById("pl-transfer-to") || {}).value); const from = cycleById(c.v); if (!to || !from) return;
       const ids = cycleTasks(from).filter(t => !isDoneStatus(t)).map(t => t.id);
       ids.forEach(id => updateTask(id, { cycleId: to.id })); ui().transfer = null;
-      toast(`Moved ${plural(ids.length, "task")} to “${to.name}”`, () => ids.forEach(id => updateTask(id, { cycleId: from.id })));
+      toast(`Moved ${I7p(ids.length, "task")} to “${to.name}”`, () => ids.forEach(id => updateTask(id, { cycleId: from.id })));
     },
     "pl-burn": (el, e, c) => { ui().burn = c.v; renderBody(); },
     "pl-rollover": el => { S.settings.cycleAutoRollover = el.checked; saveSettings(); if (el.checked) sweepCycles(); },
@@ -679,7 +678,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     P.rolloverPlan(cycles(), all().filter(t => !spaceRec(t)), today()).forEach(pl => {
       const to = cycleById(pl.to);
       pl.taskIds.forEach(id => updateTask(id, { cycleId: pl.to }, { by: "automation" }));
-      if (pl.taskIds.length && S.ready) toast(`Moved ${plural(pl.taskIds.length, "unfinished task")} to “${to.name}”`);
+      if (pl.taskIds.length && S.ready) toast(`Moved ${I7p(pl.taskIds.length, "unfinished task")} to “${to.name}”`);
     });
   }
 
@@ -842,7 +841,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     if (!hidden.length) return inner([m]);
     const h = Store.withView({ tasks: t => !(t.status === "inbox" && P.snoozed(t, T)) }, () => inner([m])); // js/core/store.js: S.tasks without the snoozed
     hidden.sort((a, b) => a.snoozedUntil.localeCompare(b.snoozedUntil));
-    return h + groupHTML("Snoozed", hidden, { key: "pl-snoozed", collapsed: true, rowOpts: t => ({ extra: `${plural(P.daysToGo(t.snoozedUntil, T), "day")} to go` }) });
+    return h + groupHTML("Snoozed", hidden, { key: "pl-snoozed", collapsed: true, rowOpts: t => ({ extra: `${I7p(P.daysToGo(t.snoozedUntil, T), "day")} to go` }) });
   });
 
   /* ---------- sweep: snoozes, cycles, stale automations ---------- */
