@@ -18,12 +18,9 @@
 const { chromium } = require("playwright");
 const path = require("path");
 const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
+const { startSyncServer } = require("./sync-server-lib.js");
 
 const APP_DIR = path.resolve(__dirname, "..");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKEN = "perf-bench-token-0123456789abcdef0123";
 const QUICK = !!process.env.PERF_QUICK;
 const SOAK_MS = +(process.env.PERF_SOAK_MS || (QUICK ? 20000 : 300000));
@@ -32,20 +29,12 @@ const ONLY = process.env.PERF_ONLY ? process.env.PERF_ONLY.split(",") : null;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const median = a => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : NaN; };
 const pct = (a, q) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : NaN; };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 const results = {}; const notes = {};
 const rec = (k, v, note) => { results[k] = Math.round(v * 10) / 10; if (note) notes[k] = note; console.log(`  ${k.padEnd(28)} ${String(results[k]).padStart(9)}${note ? "  " + note : ""}`); };
 const want = group => !ONLY || ONLY.includes(group);
 
-async function startServer() {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "perf-sync-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_MAX_BODY: String(200 * 1024 * 1024) });
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/health").catch(() => null)); if (!up) await sleep(100); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, log: () => log, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+function startServer() {
+  return startSyncServer({ tmpPrefix: "perf-sync-", probe: "/health", env: { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_MAX_BODY: String(200 * 1024 * 1024) } });
 }
 
 /* The page's own instrument: keydown → the frame after the app handled the key (rAF registered after the app's own handlers,
