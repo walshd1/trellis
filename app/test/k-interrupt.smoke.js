@@ -27,7 +27,7 @@ const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSE
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const net = require("net");
+const { freePort } = require("./sync-server-lib.js");
 const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
 const SERVER = path.resolve(APP_DIR, "../server/src/server.js");
@@ -36,7 +36,6 @@ const TOKEN2 = "kin-smoke-sealed-library-token-012345678";
 const PASS = "interrupted sync passphrase 2026", PASS2 = "rotated passphrase for the drill 2026";
 let n = 0; const fails = []; let id = "KIN-00";
 const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FAIL " + id + ": " + m); } else console.log("  ok - " + id + ": " + m); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
