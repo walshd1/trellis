@@ -65,6 +65,8 @@ smoke run).
 | terraform | no (needs the providers) | yes, after changes under `deploy/terraform` |
 | loadtest | no | the smoke run here; real numbers with `scripts/loadtest/bench.js` (docs/CAPACITY.md) |
 | chaos-ha | inside the `server` job | yes (also its own tier here) |
+| visual regression | `visual` job on pull requests: head against merge base, report only (see [Visual regression](#visual-regression)) | `node scripts/visual.js --base main` before a UI change lands |
+| performance | nightly and on demand, `.github/workflows/perf.yml`, informative (see [Performance in CI](#performance-in-ci)) | `node scripts/perf.js --quick` after performance work |
 
 ### Firefox and WebKit
 
@@ -99,6 +101,73 @@ the full matrix. Tiers a runner cannot do (no Terraform binary, no image) show u
 
 Nothing in any tier talks to a real cloud: Terraform runs against mock providers, the container and k3s tests use
 local images, and the integrations are tested against local fakes.
+
+## Visual regression
+
+`scripts/visual.js` renders a fixed set of views and compares them pixel by pixel. The views (`scripts/visual-views.js`):
+the inbox with nested subtasks, next actions, a project with sections, today, the calendar month, a page in the
+editor, a whiteboard with shapes and connectors, settings, the task drawer, a modal (keyboard shortcuts), the inbox in
+dark mode and next actions in Arabic (right to left). Each is shot at a desktop (1280×800) and a phone (390×844)
+viewport: 24 screenshots per render.
+
+Every shot is deterministic on one machine: a fresh browser context, the clock installed at 2026-11-18 10:00 UTC,
+`Math.random` and `crypto.getRandomValues` / `randomUUID` replaced by a seeded generator before the app loads (the same
+ids every run), the built-in example data plus a few fixed records, reduced motion and a style sheet that stops
+animations, transitions and the caret, toasts and alerts hidden, outside hosts blocked, every eager Lazy group loaded
+and no script still loading before the shot, software rasterisation without partial re-raster (otherwise anti-aliased
+button corners can differ by a level or two), and the screenshot repeated until two in a row match. A shot is taken
+again (at most twice) when the page threw, an app script failed to load or the picture never settled: on a heavily
+loaded machine Chromium now and then fails a `file://` script load, and the log shows `[retried 1×: …]` when that
+happened.
+
+Font rendering differs between machines, so **no baseline images are committed**. Both sides are rendered on the same
+machine in the same run. The renderer drives whichever checkout it is given only through the app's public globals
+(`S`, `go`, `ACT.examples`, `createTask`, `makeSubtask`, `AFP`, `Lazy`, `openDrawer`, `helpSheet`), so an older base
+commit needs no fixture helper of its own. A view the base cannot show is reported as `new`.
+
+```sh
+node scripts/visual.js --self-check          # the working tree twice: exit 1 unless all 24 shots match to the pixel
+node scripts/visual.js --base main           # main (git worktree add of that commit) against the working tree
+node scripts/visual.js --base HEAD~1 --only inbox,task-drawer
+node scripts/visual.js --base-dir ../other-checkout
+node scripts/visual.js --render app /tmp/shots   # just render one app folder
+```
+
+Output goes to `visual-out/` (`--out` changes it; it is git-ignored): `base/`, `head/`, `diff/` (the base faded to grey,
+changed pixels in magenta), `report.html` (base / head / diff side by side with the changed-pixel share per shot,
+changes and failures first), `results.json` and `summary.md`. `--threshold n` ignores per-channel differences up to
+n (default 0: exact). Rendering takes about a minute per side; both sides render in parallel (`--serial` turns that
+off). The PNG decoder and encoder (Node's zlib, no extra package) and the diff are tested in `scripts/visual.test.js`
+on synthetic images; that file runs in the unit loop, the renderer does not run in the smoke shards.
+
+The `visual` job in `.github/workflows/ci.yml` runs on pull requests: it checks out the PR head with full history
+(`fetch-depth: 0`), finds the merge base with the base branch, runs `node scripts/visual.js --base <merge base>`,
+writes the summary table to the job summary and uploads `visual-out` as the `visual-report` artifact (open
+`report.html`). It does not fail on visual changes, which are often intended: read the table and the report. It
+fails only when a view cannot render from the head (a view that needs updating belongs in the same PR as the change
+that broke it). Expect about 4 to 5 minutes (install, then two renders side by side).
+
+To add a view, add an entry to `VIEWS` in `scripts/visual-views.js` (setup runs in the page after the shared fixture),
+run `--self-check` to confirm it is stable, and add its id to VIS-09 in `scripts/visual.test.js`.
+
+## Performance in CI
+
+`.github/workflows/perf.yml` runs the benchmark (`scripts/perf.js` → `app/test/perf-app.js`, budgets in
+`app/test/perf-budget.json`) nightly and from **Actions → Performance → Run workflow**: `node scripts/perf.js --quick
+--json perf.json` (20 s memory soak; the manual run can choose the full 5-minute soak). It uploads `perf.json`
+(the raw results plus `tolerance` and `rows`: metric, value, budget, limit, status) as the `perf-results` artifact and
+writes a summary table (metric, value, budget, limit, status) to the job summary.
+
+GitHub runners are noisier than the container the budgets were measured on, so the job is informative first:
+
+- it runs with `PERF_TOLERANCE=1.0` (a metric is `OVER` above twice its budget; locally the default is 0.2, so 1.2×);
+- the benchmark step is `continue-on-error`, so an over-budget night shows as a warning annotation and in the table
+  without failing the workflow. Only a run that produced no results at all fails.
+
+To tighten it, once a couple of weeks of nightly tables show the runner's spread: lower the `tolerance` input's
+default and the `PERF_TOLERANCE` fallback in `perf.yml` (1.0 → 0.5 → the local 0.2), then remove `continue-on-error`
+from the benchmark step so a regression fails the run. If the runner's numbers settle consistently above the local
+ones, a separate CI budget file is the alternative to a wide tolerance.
 
 ## Typical runs
 
