@@ -176,22 +176,22 @@ function createApp(config, opts = {}) {
     };
   }
 
-  /** Full token from HTTP Basic (CalDAV clients): the password, or the user name when the password is empty. */
-  function basicToken(req) {
+  /** What an HTTP Basic header may carry as the credential (CalDAV clients): the password, then the user name; [] without one. */
+  function basicCredentials(req) {
     const m = /^Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(req.headers.authorization || "");
-    if (!m) return null;
+    if (!m) return [];
     const dec = Buffer.from(m[1], "base64").toString("utf8"); const i = dec.indexOf(":");
     const user = i < 0 ? dec : dec.slice(0, i), pass = i < 0 ? "" : dec.slice(i + 1);
-    const presented = [pass, user].filter(Boolean);
-    for (const tok of presented) { const h = Buffer.from(sha256(tok), "hex"); let ok = false; tokenHashes.forEach(x => { if (crypto.timingSafeEqual(x, h)) ok = true; }); if (ok && !devices.retired(h.toString("hex"))) return h.toString("hex"); }
+    return [pass, user].filter(Boolean);
+  }
+  /** Full token from HTTP Basic: the password, or the user name when the password is empty. */
+  function basicToken(req) {
+    for (const tok of basicCredentials(req)) { const h = Buffer.from(sha256(tok), "hex"); let ok = false; tokenHashes.forEach(x => { if (crypto.timingSafeEqual(x, h)) ok = true; }); if (ok && !devices.retired(h.toString("hex"))) return h.toString("hex"); }
     return null;
   }
   /** CalDAV with HTTP Basic: a device credential or the setup key as the password also works (looked up by hash). */
   async function basicSecret(req) {
-    const m = /^Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(req.headers.authorization || "");
-    if (!m) return null;
-    const dec = Buffer.from(m[1], "base64").toString("utf8"); const i = dec.indexOf(":");
-    for (const tok of [i < 0 ? "" : dec.slice(i + 1), i < 0 ? dec : dec.slice(0, i)].filter(Boolean)) {
+    for (const tok of basicCredentials(req)) {
       const e = await store.lookupSecret(tok);
       if (e && e.kind === "setup" && nsSet.has(e.ns)) return e.ns;
       const a = e && (e.kind === "device" || e.kind === "device-removed") ? devices.auth(e, clientIpOf()) : null;
