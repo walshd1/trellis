@@ -7,6 +7,20 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Tests: an exhaustive model check of the warm-standby failover rules (`server/test/n-ha-model.test.js`): every ordering of
+  lease requests, renewals, expiry, partitions, crashes, restarts, promotions and bounded clock drift between two servers
+  and a witness, about 1.4 million states in four scenarios, checking that at most one server takes writes, that epochs
+  only rise and are never shared, and that acknowledged writes survive a failover (by the device re-push after it). Broken
+  variants of the rules are each caught with a shortest counterexample. It found the three failover bugs under Fixed.
+- CI: a visual regression check on pull requests (`scripts/visual.js`): 12 key views at desktop and phone width, rendered
+  from the PR head and from its merge base on the same runner and diffed pixel by pixel; the report (base, head and diff
+  side by side) is an artifact. It never fails on visual changes, only when a view cannot render. `--self-check` renders
+  twice and expects identical pixels.
+- CI: the performance benchmark (`scripts/perf.js`) runs nightly and on demand (`.github/workflows/perf.yml`) with a
+  summary table against the budgets; informative until a few runs show the runners' spread.
+- CI: 129 more smoke suites take their browser from `app/test/browser-lib.js`, so they can run in any engine (18 need a
+  Chromium-only feature and stay on Chromium). The Firefox / WebKit job now runs the 112 suites that passed in both engines
+  (was 10), in four shards per engine; a manual `cross-browser-all` job runs every eligible suite to find more.
 - Sync server: an optional witness for a primary / standby pair (`trellis-sync-server witness`, then
   `TRELLIS_SYNC_WITNESS_URL`, `TRELLIS_SYNC_WITNESS_TOKEN` and `TRELLIS_SYNC_WITNESS_LEASE_MS` on both servers). A primary
   takes writes only while it holds the witness's time-bounded write lease (else `503 standby`, reason `no_lease`, which
@@ -213,6 +227,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
 
 ### Fixed
+- Sync server, warm standby with a witness: a write that passed the lease check and then waited (a slow upload) could
+  commit after the lease ran out, while the witness had already handed the lease to a promoted standby. Every commit now
+  re-checks the lease (`503`, reason `no_lease`).
+- Sync server: after a promotion, the app restarted in place could lose the lease it had just taken, because the old
+  app's release could reach the witness after the new app's request; the restart no longer releases it.
+- Sync server, pair without a witness: a fenced server that was promoted again could reuse the other primary's epoch; it
+  now starts above the epoch it was fenced by (`promote` and `standby` alike).
+- Desktop: `serde_json` 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650).
 - Shared spaces: a space joined on the desktop or mobile app is now tied to the hosted organisation's library (it read
   the web page's server setting, which is empty there, so an organisation's removal never reached such members). The
   tie is tried when a space is joined or opened and after a personal sync, no longer every minute, and backs off after

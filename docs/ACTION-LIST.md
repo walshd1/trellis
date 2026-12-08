@@ -73,9 +73,13 @@ The repository is public, so GitHub Actions now run (CI, container image, deskto
   image-neutralising rules, the account-export ZIP, CalDAV and the Markdown sanitiser. If it fails, download the
   `fuzz-failures` artifact and replay the input with the seed it names ([testing-fuzz.md](testing-fuzz.md)).
 - **Cross-browser job:** once the `cross-browser (firefox)` and `cross-browser (webkit)` jobs have passed a few runs in a row,
-  remove `continue-on-error: true` from them in `.github/workflows/ci.yml` and add them to the required checks. Both
-  passed in full for the first time on `e5a4c516`, after two test fixes: EDG-S1 assumed pixel-exact mouse drags (Firefox
-  and WebKit send whole pixels) and A11YG-01 read the Today view after a fixed 400 ms.
+  remove `continue-on-error: true` from them in `.github/workflows/ci.yml` and add them to the required checks. The job
+  now runs 112 suites (was 10) in four shards per engine: every suite that passed in both engines in the manual
+  `cross-browser-all` run. The other 50 eligible suites failed in at least one engine there; run that job (Actions → CI →
+  Run workflow) after fixing some, and move the ones that pass into `CROSS_BROWSER` in `app/test/browser-lib.js`.
+- **Visual regression and performance:** each pull request now gets a `visual-report` artifact (head vs merge base) and
+  the `Performance` workflow runs nightly. Look at the first few of each; once the nightly numbers settle, lower the
+  workflow's `PERF_TOLERANCE` (1.0, then 0.5) and drop its `continue-on-error`, as `docs/testing.md` describes.
 - **Releases now carry SBOMs and signed build provenance:** check one with `gh attestation verify <file> --repo
   walshd1/trellis` after the first tag ([RELEASING.md](RELEASING.md)).
 - **Dependabot:** DOMPurify, hash-wasm, marked and SortableJS are pinned by version and SHA-384 in the app, and
@@ -114,6 +118,10 @@ None of it has had an outside review.
   - split brain: the optional witness (`trellis-sync-server witness`, `TRELLIS_SYNC_WITNESS_URL`) gives only the lease
     holder writes; without a witness, a network partition can still let both servers of a standby pair take writes for a
     while. Ask them to check the lease rules (80 % of the lease on the holder's monotonic clock, epochs only rise);
+  - the model check of the failover rules (`server/test/n-ha-model.test.js`, SECURITY-MODEL.md section 7 item 6): what it
+    covers and its bounds. It found three failover bugs, now fixed. Still open: a disk slower than the lease's 20 % margin
+    (2 s by default) could commit just after the lease ends, and writes outside the data and attachment paths
+    (`_secrets.json`, admin settings) are not re-checked at commit;
   - these are described in SECURITY-MODEL.md sections 4, 5 and 7.
 - **Before the Argon2id release reaches testers:** update every device. Earlier versions can't open the migrated library.
   They say so and don't overwrite it.
@@ -304,9 +312,9 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
 
 ## Known gaps that are not blocking
 
-- **Firefox and WebKit run a 10-suite subset only, and may still fail.** The `cross-browser` CI job runs core render, editor,
-  sync, accessibility, calendar and whiteboard suites in both engines, but it is allowed to fail until it has run green
-  (step 1). The rest of the suites are Chromium-only; Safari on macOS and iOS still needs the manual checks in
+- **Firefox and WebKit run 112 of the 182 smoke suites, and may still fail.** The `cross-browser` CI job runs them in both
+  engines, but it is allowed to fail until it has run green a few times (step 1). Of the rest, 50 failed in at least one
+  engine and 18 need Chromium-only features; Safari on macOS and iOS still needs the manual checks in
   [ACCESSIBILITY.md](ACCESSIBILITY.md) and [REAL-WORLD-CHECKLIST.md](REAL-WORLD-CHECKLIST.md).
 - **The sync server cluster is measured on one machine only.** The capacity model's per-node and per-proxy numbers come
   from a 4-core test machine and must be checked on real infrastructure with scripts/loadtest before a large deployment
