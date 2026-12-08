@@ -55,17 +55,20 @@ const TrellisP2PUI = (() => {
     return `<h3>${esc(T("codeT", "Recovery code"))}</h3><p><code class="p2p-code" data-p2p-code>${esc(V.code)}</code></p><p class="muted">${esc(LX("rp.p2p", "Or as 12 words:"))}</p><p><code class="p2p-code" data-p2p-words></code></p><p class="muted">${esc(T("codeHelp", "Write this code down and keep it somewhere safe; it is shown only once. Pairing or removing devices on a device that does not remember the admin key needs it."))}</p>
         <button type="button" class="btn primary" data-act="p2p-home">${esc(T("codeDone", "I've written it down"))}</button>`;
   }
+  /** A pairing or sync offer to show the other device, with the form for the answer it gives back. */
   const offerHTML = () => `<h3>${esc(T("offerT", "Show this to the other device"))}</h3><p class="muted">${esc(T("offerHelp", "On the other device, open Devices and pairing and paste or scan this code; then paste the answer it shows here."))}</p>${outBox(V.text)}
         ${pasteForm("p2p-accept", T("answerPh", "Paste the answer here"), T("connect", "Connect"))}<button type="button" class="btn sm" data-act="p2p-home">${esc(T("no", "Cancel"))}</button>`;
   /** Step P7a: a pairing code for a new device on this network (no answer to paste back). */
   const lanOfferHTML = () => `<h3>${esc(T("offerT", "Show this to the other device"))}</h3><p class="muted">${esc(T("lanOfferHelp", "On the new device, open Devices and pairing and paste or scan this code: it finds this device on this network and connects."))}</p>${outBox(V.text)}
         <button type="button" class="btn sm" data-act="p2p-home">${esc(T("codeDone2", "Done"))}</button>`;
+  /** The answer to another device's offer, to show to that device. */
   const answerHTML = () => `<h3>${esc(T("answerT", "Show this answer to the first device"))}</h3><p class="muted">${esc(T("answerHelp", "Paste or scan it on the device that showed the code; the connection starts once it does."))}</p>${outBox(V.text)}
         <button type="button" class="btn sm" data-act="p2p-home">${esc(T("no", "Cancel"))}</button>`;
   /** No group on this device yet: create one or join one. */
   const noGroupHTML = st => `<p class="muted">${esc(T("noGroup", "This device isn't in a direct-sync group yet."))}</p>${st.lastError ? `<p class="muted" data-p2p-last>${esc(T("lastErr", "The last connection ended: {code}", { code: st.lastError }))}</p>` : ""}
         <h3>${esc(T("createT", "Create a group"))}</h3><form data-form="p2p-create" class="stack"><div class="hstack"><input class="ctl" name="name" maxlength="100" placeholder="${esc(T("namePh", "Group name"))}" aria-label="${esc(T("namePh", "Group name"))}"><button class="btn primary">${esc(T("create", "Create"))}</button></div><label class="switch"><input type="checkbox" name="remember" data-p2p-remember><span>${esc(T("remember", "Remember the admin key on this device"))}</span></label><p class="muted">${esc(T("rememberHelp", "Off by default: once this page closes, pairing or removing a device needs the recovery code. On: anyone who can use this browser can pair and remove devices. The group's admin key can never be changed, so keep the code safe."))}</p></form>
         <h3>${esc(T("joinT", "Join a group"))}</h3>${pasteForm("p2p-answer", T("pastePh", "Paste the code the other device shows"), T("next", "Continue"))}`;
+  /** The group's devices: name, fingerprint, state, and Remove (asked twice) for the other active ones. */
   const devicesHTML = () => `<h3>${esc(T("devicesT", "Devices"))}</h3><ul class="p2p-devs">` + V.devs.map(d => {
       const tag = d.me ? T("thisDevice", "this device") : d.status !== "active" ? T("removed", "removed") : d.connected ? T("connectedOne", "connected") : T("lastSeen", "last seen {when}", { when: when(d.seen) });
       const canRm = !d.me && d.status === "active";

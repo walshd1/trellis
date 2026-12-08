@@ -90,8 +90,9 @@ const TrellisSync = (() => {
   /** The too_large error for sync data of n bytes (over MAX_SYNC_BYTES). */
   const tooLarge = n => ({ code: "too_large", size: n, limit: MAX_SYNC_BYTES, message: `The sync data is larger than ${Math.round(MAX_SYNC_BYTES / 1048576)} MB, so this device didn't open it.` });
   const iterOf = n => (Number.isInteger(n) && n >= ENC_ITER && n <= ENC_ITER_MAX ? n : null);
-  /** The refusal for key-derivation settings outside what this version accepts (also what older versions say for Argon2id). */
+  /** An envelope whose fields or plaintext framing are not what this version writes. */
   const damaged = () => ({ code: "bad_file", message: "The encrypted sync data is damaged." });
+  /** The refusal for key-derivation settings outside what this version accepts (also what older versions say for Argon2id). */
   const badKdf = () => ({ code: "bad_file", message: "The encrypted sync data uses key-derivation settings Trellis doesn't accept (it may come from a newer version of Trellis, or be damaged)." });
   /* ---------- key derivation settings (PBKDF2 or Argon2id) ---------- */
   const pbk = it => ({ name: "PBKDF2", hash: "SHA-256", iterations: it });
