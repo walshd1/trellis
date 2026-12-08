@@ -182,7 +182,7 @@ Status rules: **Present** only when the code does what the tool does for a singl
 | 79 | Default query done = false · Edit / delete with confirm | New filter starts with done = false. Edit page; delete asks. | `website/src/content/help/saved-filters.mdx` | **Present** | filter modal default; edit-filter, pj-f-del-m confirm |  |
 | 80 | Sidebar with filter icon; Ctrl+K | Listed in sidebar and quick actions. | `website/src/content/help/saved-filters.mdx` | **Present (Verified)** | sidebar filter-*; VK-SFILTER |  |
 | 81 | Views inside saved filters | List/Gantt/Table/Kanban. | `website/src/content/help/saved-filters.mdx` | **Present (Verified)** | VK-SFILTER tabs |  |
-| 82 | Kanban on filter stays in sync | Tasks entering/leaving the filter move. | `website/src/content/help/saved-filters.mdx` | **Present** | kanbanTasks per view filter |  |
+| 82 | Kanban on filter stays in sync | Tasks entering/leaving the filter move. | `website/src/content/help/saved-filters.mdx` | **Present** | shownTasks per view filter |  |
 | 83 | Favorite saved filter · Saved filter as home screen | Star to Favorites section. Dashboard shows the filter. | `website/src/content/help/saved-filters.mdx` | **Present** | pj-f-fav; pj-f-home (homeRoute) |  |
 
 ### Home, upcoming & labels
