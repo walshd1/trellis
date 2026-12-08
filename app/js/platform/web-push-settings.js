@@ -39,7 +39,6 @@
   }
 
   /* ---------------- 1. Notifications with Trellis closed (Web Push) ---------------- */
-  const b64ToBytes = s => { const p = String(s).replace(/-/g, "+").replace(/_/g, "/"); const bin = atob(p + "===".slice((p.length + 3) % 4)); return Uint8Array.from(bin, c => c.charCodeAt(0)); };
   /** What this browser offers for Web Push (supported, permission, subscribe), or the test stand-in W.env. */
   const env = () => W.env || {
     supported: () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && /^https?:$/.test(location.protocol),
@@ -79,7 +78,7 @@
       const reg = await env().registration(); if (!reg || !reg.pushManager) throw { message: IT("pushNoSw", "The Trellis service worker isn't running. Reload the installed web app and try again.") };
       const v = await api("GET", "/v1/push");
       let sub = await reg.pushManager.getSubscription();
-      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(v.publicKey) });
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesFromB64(v.publicKey) });
       const json = typeof sub.toJSON === "function" ? sub.toJSON() : sub;
       await lockFlag();
       const name = (navigator.userAgentData && navigator.userAgentData.platform) || (/Android/.test(navigator.userAgent) ? "Android" : /iPhone|iPad/.test(navigator.userAgent) ? "iOS" : /Mac/.test(navigator.userAgent) ? "Mac" : /Windows/.test(navigator.userAgent) ? "Windows" : "Browser");
