@@ -92,6 +92,13 @@ Every other smoke suite also takes its browser from `browser-lib.js` unless it n
 with `TRELLIS_BROWSER`; the manual `cross-browser-all` CI job (Actions → CI → Run workflow) does that in Firefox and WebKit,
 four shards each, without gating, to show which suites can join `CROSS_BROWSER`.
 
+Shared scaffolding for the smoke suites lives next to them in `app/test/*-lib.js` (not suites: `run-tests.js` runs only
+`*.test.js` and `*.smoke.js`): `sync-server-lib.js` starts the real sync server as a child process on a free port with a
+fresh data folder (`startSyncServer({env, tmpPrefix, probe})`; the suite passes what it configures), `device-lib.js` opens
+a browser context with one page on the served app and every other host blocked (`openServedApp`), `wait-lib.js` has the
+condition waits and `docs-lib.js` the harness of the docs suites. A new suite uses these instead of its own copy. The
+server and device helpers launch no browser: the suite's own `require("./browser-lib.js")` still decides the engine.
+
 The `cross-browser` CI job (matrix: firefox, webkit) runs that command on a GitHub runner. It is marked
 `continue-on-error: true`: the subset has passed in Chromium but has not yet been seen running in Firefox and WebKit, so
 its first results may show engine differences (or test assumptions) to fix. Once it is green, drop `continue-on-error`

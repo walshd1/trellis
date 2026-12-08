@@ -13,6 +13,7 @@
 "use strict";
 const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");
+const { openServedApp } = require("./device-lib.js");
 const path = require("path");
 const fs = require("fs");
 const APP_DIR = path.resolve(__dirname, "..");
@@ -25,11 +26,7 @@ async function startServer() {
 
 /** A device: its own browser context (own storage, device id and HLC node), the app served by the sync server. */
 async function device(h, name) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
-  const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-  await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
-  await p.goto(h.base + "/index.html#next");
-  await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+  const { ctx, p } = await openServedApp(browser, h.base, { height: 860 });
   await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); }, [h.base, TOKEN, name]);
   return { p, ctx, name, ev: (f, a) => p.evaluate(f, a) };
 }

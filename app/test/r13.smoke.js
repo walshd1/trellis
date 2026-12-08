@@ -9,23 +9,17 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r13.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
-const path = require("path"), fs = require("fs"), os = require("os"), net = require("net"), http = require("http");
-const { spawn } = require("child_process");
+const path = require("path"), http = require("http");
+const { freePort, startSyncServer } = require("./sync-server-lib.js");
+const { openServedApp } = require("./device-lib.js");
 const APP_DIR = path.resolve(__dirname, "..");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKENS = ["r13s-alice-0123456789abcdef01", "r13s-bob-0123456789abcdef0123", "r13s-carol-0123456789abcdef01"];
 let n = 0; const fails = []; let browser;
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 const MODE = { downgrade: false, swap: null, posts: [], streams: [] };
 
 async function startServer() {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "r13-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKENS.join(","), TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" });
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const up = `http://127.0.0.1:${port}`; let ok = false;
-  for (let i = 0; i < 100 && !ok; i++) { ok = !!(await fetch(up + "/index.html").catch(() => null)); if (!ok) await new Promise(r => setTimeout(r, 100)); }
-  if (!ok) throw new Error("sync server did not start: " + log);
+  const real = await startSyncServer({ tmpPrefix: "r13-smoke-", env: { TRELLIS_SYNC_TOKENS: TOKENS.join(","), TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" } });
+  const up = real.base, port = real.port;
   // the hostile server: records live POSTs; rewrites hello (downgrade), the member list (swap); can write into streams
   const pport = await freePort();
   const proxy = http.createServer((req, res) => {
@@ -53,14 +47,10 @@ async function startServer() {
     });
   });
   await new Promise(r => proxy.listen(pport, "127.0.0.1", r));
-  return { base: `http://127.0.0.1:${pport}`, close: () => { proxy.close(); ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return { base: `http://127.0.0.1:${pport}`, close: () => { proxy.close(); real.close(); } };
 }
 async function device(h, name, token) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
-  const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-  await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
-  await p.goto(h.base + "/index.html#next");
-  await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+  const { ctx, p } = await openServedApp(browser, h.base);
   await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); S.settings.myName = nm; saveSettings(); TrellisSpaces.test.noTimers = true; TrellisSpaces.test.noLive = true; TrellisSpaces.test.debounceMs = 60000; }, [h.base, token, name]);
   return { p, ctx, name, ev: (f, a) => p.evaluate(f, a) };
 }

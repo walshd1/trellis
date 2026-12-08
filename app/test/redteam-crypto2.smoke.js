@@ -12,6 +12,7 @@
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");
+const { openServedApp } = require("./device-lib.js");
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
@@ -31,11 +32,7 @@ async function startServer() {
   return Object.assign(h, { api, blobs });
 }
 async function device(h, name) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
-  const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-  await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
-  await p.goto(h.base + "/index.html#inbox");
-  await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+  const { ctx, p } = await openServedApp(browser, h.base, { height: 860, hash: "inbox" });
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
   await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); }, [h.base, TOKEN, name]);
   const D = { p, ctx, name, ev: (f, a) => p.evaluate(f, a) };

@@ -10,6 +10,7 @@
    Run: node app/test/r15.smoke.js   (ONLY=R15S-05a to run one case) */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { openServedApp } = require("./device-lib.js");
 const path = require("path");
 const fs = require("fs");
 const http = require("http");
@@ -32,11 +33,7 @@ function fileServer() {
   };
 }
 async function device(fsrv) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
-  const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-  await p.route(/^https?:\/\//, r => (r.request().url().startsWith(fsrv.base) ? r.continue() : r.abort()));
-  await p.goto(fsrv.base + "/index.html#next");
-  await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+  const { ctx, p } = await openServedApp(browser, fsrv.base);
   await p.evaluate(() => { TrellisStorage.meta.set("deviceName", "Laptop"); TrellisStorage.meta.set("p2p", { on: true }); });
   return { p, ctx, ev: (f, a) => p.evaluate(f, a) };
 }
