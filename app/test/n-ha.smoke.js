@@ -14,7 +14,7 @@ const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSE
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const net = require("net");
+const { freePort } = require("./sync-server-lib.js");
 const crypto = require("crypto");
 const { spawn, spawnSync } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
@@ -24,7 +24,6 @@ const REPLICA = "nha-smoke-replica-token-0123456789abcdefghij";
 const NS = crypto.createHash("sha256").update(TOKEN).digest("hex");
 let n = 0; const fails = []; let id = "NHA-00";
 const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FAIL " + id + ": " + m); } else console.log("  ok - " + id + ": " + m); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const envFor = (dataDir, port, extra) => Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_REPLICA_TOKEN: REPLICA, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0" }, extra || {});
 /** The sync server on port with dataDir (extra env) → {stop}. */

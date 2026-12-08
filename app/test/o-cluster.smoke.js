@@ -13,7 +13,7 @@ const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSE
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const net = require("net");
+const { freePort } = require("./sync-server-lib.js");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
@@ -23,7 +23,6 @@ const NODE_TOKEN = "ocl-smoke-node-token-0123456789-abcdefghijklmnop";
 const NS = crypto.createHash("sha256").update(TOKEN).digest("hex");
 let n = 0; const fails = []; let id = "OCL-00";
 const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FAIL " + id + ": " + m); } else console.log("  ok - " + id + ": " + m); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const read = f => { try { return fs.readFileSync(f, "utf8"); } catch (e) { return ""; } };
 const until = async (f, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await f(); if (v) return v; await sleep(150); } return null; };

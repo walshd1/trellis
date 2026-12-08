@@ -19,7 +19,7 @@ const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSE
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const net = require("net");
+const { freePort } = require("./sync-server-lib.js");
 const { spawn, spawnSync } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
 const SERVER = path.resolve(APP_DIR, "../server/src/server.js");
@@ -28,7 +28,6 @@ const TOKEN2 = "kbk-smoke-solo-library-token-0123456789"; // a second library wi
 const PASS = "backup drill passphrase 2026";
 let n = 0; const fails = []; let id = "KBK-00";
 const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FAIL " + id + ": " + m); } else console.log("  ok - " + id + ": " + m); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const envFor = (dataDir, port) => Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN + "," + TOKEN2, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0" });
 /** The sync server on port with dataDir → {stop}. */
