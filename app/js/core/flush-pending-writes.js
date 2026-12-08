@@ -6,8 +6,6 @@
 "use strict";
 (() => {
   const FD = LXP("fd.");
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
   const W = window.FDX = { flushes: [], recorded: 0 }; // test hooks
   const refreshSettingsPage = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "fd-del": "general", "fd-dates": "general", "fd-proj": "general", "fd-play": "time" });
@@ -28,5 +26,5 @@
   window.addEventListener("pagehide", () => flushPending("pagehide"));
   window.addEventListener("beforeunload", () => flushPending("beforeunload"));
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushPending("hidden"); });
-  W._h = { $1, $all, sw }; // shared with the other fd files
+  W._h = { $1: $, $all: $$, sw }; // shared with the other fd files
 })();

@@ -7,8 +7,6 @@
 (function () {
   if (typeof window === "undefined" || typeof ACT === "undefined") return;
   const UT = LXP("ux.");
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
   const W = window.UX = { rec: null, imgs: new Map(), imgMeta: [], drawerHooks: [] };
   const refresh = () => { if (typeof refreshSettings === "function") refreshSettings(); };
   const typingEl = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable || !!(el.closest && el.closest("[data-keys-own]"))); // [data-keys-own]: a widget with its own keys (js/whiteboard/edgeless.js)
@@ -82,7 +80,7 @@
   /** Paint the current route's background on #scroll through the --ux-bg, --ux-bgsize and --ux-scrim variables and the
    * body class ux-themed, or remove them when the route has none. */
   function applyTheme() {
-    const sc = $1("#scroll"); if (!sc || !document.body) return;
+    const sc = $("#scroll"); if (!sc || !document.body) return;
     const route = String(S.route || ""); const th = themeOf(route); const r = th ? resolveBg(th.bg) : null; const on = !!(r && r.css);
     document.body.classList.toggle("ux-themed", on);
     if (on) {
@@ -172,8 +170,8 @@
       <div class="row-btns"><button type="button" class="btn primary" data-act="close-modal">${esc(UT("done", "Done"))}</button></div>`;
   }
   function openThemeModal(route) { S.ui.uxThemeRoute = route; openModal(`<div class="ux-theme-modal">${themeModalHTML(route)}</div>`); }
-  const reThemeModal = () => { const box = $1("#modalWrap .ux-theme-modal"); if (box && S.ui.uxThemeRoute) box.innerHTML = themeModalHTML(S.ui.uxThemeRoute); };
-  ACT["ux-theme"] = (el, e) => { if (e) e.stopPropagation(); const route = (el && el.dataset.route) || String(S.route || ""); if (!themable(route)) return; if (typeof ACT["pj-pop"] === "function" && $1("#viewHead .pj-pop")) { const b = $1('#viewHead [data-act="pj-pop"][aria-expanded="true"]'); if (b) b.click(); } openThemeModal(route); };
+  const reThemeModal = () => { const box = $("#modalWrap .ux-theme-modal"); if (box && S.ui.uxThemeRoute) box.innerHTML = themeModalHTML(S.ui.uxThemeRoute); };
+  ACT["ux-theme"] = (el, e) => { if (e) e.stopPropagation(); const route = (el && el.dataset.route) || String(S.route || ""); if (!themable(route)) return; if (typeof ACT["pj-pop"] === "function" && $("#viewHead .pj-pop")) { const b = $('#viewHead [data-act="pj-pop"][aria-expanded="true"]'); if (b) b.click(); } openThemeModal(route); };
   ACT["ux-bg-set"] = el => { setTheme(el.dataset.route, { bg: el.dataset.v }); reThemeModal(); refresh(); };
   ACT["ux-bg-upload"] = async el => { const f = el.files && el.files[0]; const route = el.dataset.route; el.value = ""; const id = await addPhoto(f); if (!id) return; setTheme(route, { bg: "img:" + id }); reThemeModal(); refresh(); toast(UT("imgSet", "Background photo set")); };
   ACT["ux-img-del"] = el => {
@@ -184,8 +182,8 @@
   let dimT = 0;
   document.addEventListener("input", e => {
     if (!e.target || e.target.id !== "uxDim") return;
-    const v = +e.target.value; const lbl = $1("#uxDimV"); if (lbl) lbl.textContent = v + "%";
-    const sc = $1("#scroll"); if (sc && document.body.classList.contains("ux-themed")) sc.style.setProperty("--ux-scrim", `color-mix(in srgb, var(--bg) ${v}%, transparent)`);
+    const v = +e.target.value; const lbl = $("#uxDimV"); if (lbl) lbl.textContent = v + "%";
+    const sc = $("#scroll"); if (sc && document.body.classList.contains("ux-themed")) sc.style.setProperty("--ux-scrim", `color-mix(in srgb, var(--bg) ${v}%, transparent)`);
     clearTimeout(dimT); const route = e.target.dataset.route; dimT = setTimeout(() => setTheme(route, { dim: v }), 250);
   });
   /** Add the Theme button to the view header (and a Theme item to the project menu) on routes that can have a theme,
@@ -193,9 +191,9 @@
   function injectThemeControls() {
     const route = String(S.route || "");
     if (!themable(route)) return;
-    const acts = $1("#viewHead .vh-actions");
+    const acts = $("#viewHead .vh-actions");
     if (acts && !acts.querySelector('[data-act="ux-theme"]')) acts.insertAdjacentHTML("afterbegin", `<button type="button" class="icon-btn ux-theme-btn" data-act="ux-theme" title="${esc(UT("themeBtn", "Theme and background"))}" aria-label="${esc(UT("themeBtn", "Theme and background"))}">${ic("palette")}</button>`);
-    const menu = $1('#viewHead .pj-actions .pj-pop[role="menu"]');
+    const menu = $('#viewHead .pj-actions .pj-pop[role="menu"]');
     if (menu && route.startsWith("project-") && !menu.querySelector('[data-act="ux-theme"]')) {
       const sep = menu.querySelector(".pj-sep"); const html = `<button type="button" class="pj-mi" role="menuitem" data-act="ux-theme">${ic("palette")}${esc(UT("themeMenu", "Theme and background image…"))}</button>`;
       if (sep) sep.insertAdjacentHTML("afterend", html); else menu.insertAdjacentHTML("beforeend", html);
@@ -212,7 +210,7 @@
       ${photos.length ? `<div class="lbl">${esc(UT("photosHere", "Photos on this device"))}</div><div class="stack ux-photos">${photos.map(m => `<div class="hstack"><span class="ux-sw-img ux-thumb" style="background-image:url(&quot;${esc(W.imgs.get(m.id))}&quot;)"></span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(m.name)}</span><span class="muted mono ux-small">${esc(typeof fmtSize === "function" ? fmtSize(m.size) : Math.round(m.size / 1024) + " KB")}</span><button type="button" class="btn sm" data-act="ux-img-del" data-v="${esc(m.id)}">${esc(UT("delete", "Delete"))}</button></div>`).join("")}</div>` : ""}`;
   }
   SETTINGS_SECTIONS.push({ id: "ux-look", title: () => UT("lookTitle", "List backgrounds"), html: lookSettingsHTML });
-  W._h = { $1, UT, $all, refresh, PRESETS, applyTheme, injectThemeControls, typingEl };
+  W._h = { $1: $, UT, $all: $$, refresh, PRESETS, applyTheme, injectThemeControls, typingEl };
 
   addStyle(`
   body.ux-themed #scroll{background-color:var(--bg);background-image:var(--ux-bg);background-size:var(--ux-bgsize,cover);background-position:center;background-attachment:fixed}
