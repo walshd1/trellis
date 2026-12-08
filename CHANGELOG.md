@@ -235,6 +235,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Fixed
 
+- Shared spaces (end-to-end encrypted): the clean-up of removed-item markers (a removed checklist step or page block)
+  never ran in a browser, only in Node: `spaces-e2e.js` looked its libraries up on `globalThis`, where a classic script's
+  top-level `const` is not found, so no device stated what it had applied and nothing was ever collected. It runs now.
+  The rule is unchanged: a marker goes only after every counted device, viewers included, has stated that it applied
+  the removal (spaces-e2e E2E-11, SPE-04, SPE-05). Whole-record deletion is not affected. Not covered by a browser test:
+  page-block markers, removed members, key rotation during collection, and a device silent for more than 90 days (the
+  documented residual: an item it still holds can come back).
+
 - Week start: every view now reads it through one function (`calWeekStart()`), which allows Sunday, Monday or Saturday.
   Before, a Sunday start reached saved filters and quick add as Monday, a Saturday start reached the Planned view as
   Monday, and a stored value outside those three was used as it stood by reports and month grids while the calendar fell
