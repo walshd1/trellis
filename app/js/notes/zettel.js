@@ -446,7 +446,7 @@ const Zettel = (() => {
   const extOf = n => ((/\.([A-Za-z0-9]{1,8})$/.exec(String(n)) || [])[1] || "").toLowerCase();
   const isNoteFile = n => /\.(md|markdown|txt)$/i.test(n);
   const hiddenPath = n => /(^|\/)(\.|__MACOSX)/.test(n);
-  const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const b64 = b64FromBytes; // core.js
   /** Normalise a relative path (., .. and empty parts resolved). */
   const normPath = p => { const out = []; String(p).split("/").forEach(x => { if (!x || x === ".") return; if (x === "..") out.pop(); else out.push(x); }); return out.join("/"); };
   /** Import Markdown files (an Obsidian / Zettlr / plain folder or ZIP) as slip-box notes: front matter (id, title, type, tags, aliases, source), ids kept or assigned, attachments, and links rewritten to the new notes; returns the notes made. */
