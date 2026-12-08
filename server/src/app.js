@@ -869,10 +869,10 @@ function createApp(config, opts = {}) {
           req.pipe(out);
         });
         try { await requestGuard(ns); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } // a member removed meanwhile
-        const put = async () => { await fsp.rename(tmp, full); HAF.noteWrite(full); markWrote(); };
+        const put = async () => { if (store.writeGuard) store.writeGuard(ns); await fsp.rename(tmp, full); HAF.noteWrite(full); markWrote(); }; // the lease, at commit time
         // a cluster node: the rename passes the move guard and is ordered with a freeze of this namespace (src/store.js _guarded)
         if (store.clusterGuard) { try { await store._guarded(ns, "write", () => store.withLock("ns:" + ns, put)); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
-        else await put();
+        else { try { await put(); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
       } catch (e) { await held.release(); req.resume(); throw pathClash(e); }
       const st = await fsp.stat(full);
       await held.commit(st.size, oldSize);

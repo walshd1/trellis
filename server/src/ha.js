@@ -47,13 +47,16 @@
  * (another server was promoted since) fences it. A promotion first asks the witness for the lease with takeover: refused
  * (409 code "lease_held", or 503 "witness_unreachable") while the old primary's lease still runs, recorded in
  * _epoch.json as promoteRefused for the `promote` command; granted, the new epoch is the witness's (above every epoch it
- * granted before). A graceful stop releases the lease, so a planned switch needs no wait; after a crash it lapses.
+ * granted before). A graceful stop releases the lease, so a planned switch needs no wait; after a crash it lapses; the app
+ * restarted in place after a promotion keeps it (same holder id). Every write re-checks the lease when it commits
+ * (store.writeGuard: Store.update and the attachment upload), so a request that passed the gate and then waited (a slow
+ * body) cannot commit after the lease ran out. The rules are model-checked: test/n-ha-model.test.js.
  *
  * Promotion: promoteDir(dataDir) (the `promote` command, the admin page's button, or SIGUSR2 to a running standby) stops
- * pulling, sets epoch = max(own epoch, the followed primary's epoch) + 1 and role "primary" in _epoch.json (fsynced),
- * starts a new epoch in every delta log (as a restore does: devices take the snapshot exchange once and re-push what the
- * standby lacked), moves the standby's local admin sessions into _admin.json, and is audited ha.promote. A running standby
- * then restarts its app in place (server.js) so no cache from the standby time is used.
+ * pulling, sets epoch = max(own epoch, the followed primary's epoch, the epoch a fence recorded) + 1 and role "primary" in
+ * _epoch.json (fsynced), starts a new epoch in every delta log (as a restore does: devices take the snapshot exchange
+ * once and re-push what the standby lacked), moves the standby's local admin sessions into _admin.json, and is audited
+ * ha.promote. A running standby then restarts its app in place (server.js) so no cache from the standby time is used.
  *
  * API: createHa({config, logger, audit, store, clock, clientIp}) → {role(), epoch(), fenced(), writable(), lease, gate(req, res, p, send),
  * readyAnswer(), readyRoute(res, send), healthFields(), replicaRoute(req, res, url, send) → handled?, wrapAudit(audit),
@@ -138,11 +141,14 @@ function adoptLocalSessions(dataDir) {
   fs.rmSync(lf, { force: true });
   return n;
 }
-/** The epoch a promotion starts from: the higher of the data directory's own and the followed primary's. */
+/** The epoch a promotion starts from: the highest of the data directory's own, the followed primary's and (fenced) the
+ * other primary's it was fenced by. */
 function promoteFrom(dataDir) {
   const e = readEpochFile(dataDir); const r = readReplicaFile(dataDir) || {};
-  return Math.max(e.epoch, Number.isSafeInteger(r.epoch) ? r.epoch : 0);
+  return Math.max(e.epoch, Number.isSafeInteger(r.epoch) ? r.epoch : 0, fencedBy(e));
 }
+/** The epoch a fenced node saw the other primary at (0 when not fenced): a later promotion must go above it. */
+const fencedBy = e => (e.fenced && Number.isSafeInteger(e.fenced.peerEpoch) && e.fenced.peerEpoch > 0 ? e.fenced.peerEpoch : 0);
 /** Promote the data directory to primary (see the header) → {epoch, from, logsReset, sessions}; opts.epoch: the
  * witness's grant (used when above own + 1). */
 function promoteDir(dataDir, { now = new Date(), epoch: granted = 0 } = {}) {
@@ -153,10 +159,11 @@ function promoteDir(dataDir, { now = new Date(), epoch: granted = 0 } = {}) {
   const sessions = adoptLocalSessions(dataDir);
   return { epoch, from, logsReset, sessions };
 }
-/** Make the data directory a standby (the `standby` command): role "standby", a fence cleared, the epoch kept. */
+/** Make the data directory a standby (the `standby` command): role "standby", a fence cleared, the epoch kept (raised to
+ * the epoch it was fenced by). */
 function markStandby(dataDir) {
   const e = readEpochFile(dataDir);
-  writeEpochFile(dataDir, { epoch: e.epoch, role: "standby", standbySince: new Date().toISOString() });
+  writeEpochFile(dataDir, { epoch: Math.max(e.epoch, fencedBy(e)), role: "standby", standbySince: new Date().toISOString() });
 }
 
 /** The HA subsystem of one server (see the header). */
@@ -188,6 +195,11 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   let leaseTimer = null, expiryTimer = null, leaseOk = false, leaseWarned = 0;
   /** Whether this server takes writes now: the primary, and (with a witness) holding a valid lease. */
   const writable = () => role === "primary" && (!lease || lease.valid());
+  // with a witness, every commit re-checks the lease (src/store.js writeGuard): a request that passed the gate may have
+  // waited for its body past the lease's end, and the witness may have handed the lease on since (test/n-ha-model.test.js)
+  if (lease && store) store.writeGuard = () => {
+    if (role !== "standby" && !writable()) throw Object.assign(new HttpError(503, "this server has no write lease from the witness right now; use the other server", { code: role === "fenced" ? "fenced" : "standby", reason: "no_lease", epoch: epochState.epoch }), { expose: true, headers: { "Retry-After": "5" } });
+  };
 
   /** Audit only on a primary or a fenced node (a standby's replicated audit log is the primary's): the log line always. */
   /** Whether audit events go into the chained log: not on a standby (its log is the primary's copy), but already once a
@@ -454,7 +466,9 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   function stop() {
     if (puller) { puller.stop(); puller = null; } if (feed) { feed.close(); feed = null; } clearInterval(peerTimer); peerTimer = null;
     clearInterval(leaseTimer); leaseTimer = null; clearTimeout(expiryTimer); expiryTimer = null;
-    if (lease && lease.valid()) lease.release(epochState.epoch).catch(() => {}); // a planned stop: the standby needn't wait
+    // a planned stop: the standby needn't wait. Not while a promotion restarts the app in place (server.js): the fresh app
+    // takes the lease under the same holder id, and a release reaching the witness after its acquire would end its lease
+    if (lease && lease.valid() && !promoting) lease.release(epochState.epoch).catch(() => {});
   }
   /** What the admin page and an admin's /v1/health show. */
   function view() {

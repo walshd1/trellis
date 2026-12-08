@@ -50,6 +50,9 @@ class Store {
        move, throws once it moved away) and clusterAway(ns) (sync: the error for a namespace this node does not serve, or
        null); outside a cluster both stay null and nothing changes */
     this.clusterGuard = null; this.clusterAway = null;
+    /* warm standby with a witness (src/ha.js): writeGuard(ns) throws (503 no_lease) unless this server holds the write lease
+       right now; checked again when a write commits, because the lease may have run out since the request passed the gate */
+    this.writeGuard = null;
     /** @type {null | ((ns: string) => Promise<number | null>)} hosted mode: a library's own data.json budget (maxDataOf) */
     this.maxDataFor = null;
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -112,6 +115,7 @@ class Store {
       await requestGuard(ns); // a shared-space member's request re-checks its membership under the lock (src/spaces.js)
       const cur = await this.readRaw(ns);
       const out = await mutate(cur);
+      if (this.writeGuard && out && (out.write !== false || out.deltaWrite)) this.writeGuard(ns); // the lease, at commit time
       if (!out || out.write === false) {
         if (out && out.deltaWrite && this.deltaHook) await this.deltaHook.writeOnly(ns, out.deltaWrite, cur); // the delta log alone (src/delta.js)
         return Object.assign({ etag: cur.etag }, out);

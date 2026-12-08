@@ -889,7 +889,27 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   is as sensitive as a copy of the disk; rotate it if it leaks (set a new one on both servers and restart). (4) A
   multi-file operation can be seen half applied on the standby; devices re-push on failover. (5) A standby a little behind
   shows encrypted libraries the restored-server prompt (the replay check sees an older sealed copy); confirming it merges
-  without loss, but a person could confirm a real rollback by mistake.
+  without loss, but a person could confirm a real rollback by mistake. (6) Model check of the failover rules
+  (`server/test/n-ha-model.test.js`, about 10 s in CI): a breadth-first explicit-state checker explores every interleaving
+  of two servers, one witness and the environment (lease requests and answers delayed, lost or timed out, partitions of
+  any pair and healing, a crash or graceful stop and restart, witness restarts, promotion, the offline `promote`, the peer
+  check, pulls, re-seeding, clients writing to either server with the commit after the gate, and time steps with each
+  holder clock 20 % slow or fast against the witness's) within small bounds: a ttl of two time steps, epochs up to 2, one
+  crash, one offline promote, one lease request per process in flight (about 1.4 million states over four scenarios). It
+  checks in every state and step: at most one server would accept a write; every write commits while the witness counts
+  the committer's lease as live (so two servers' writes never overlap in real time); epochs only rise; two servers never
+  acknowledge writes under one epoch; every acknowledged write is on the current primary or was acknowledged under a lower
+  epoch, so its device re-pushes it. Replication stays asynchronous: the checker shows the promoted standby can lack the
+  last acknowledged writes (the recovery-point window), closed only by the devices' re-push. Without a witness it finds two
+  writers after a partition, as (1) says, and, with arbitrary operator actions, two servers on one epoch. Deliberately
+  broken rules are caught (a holder fraction of 100 %, clocks further apart than 20 %, a lease counted from the answer, an
+  epoch not raised on promotion, a takeover granted while the old lease runs). It found three defects, now fixed with
+  regression tests: a write that passed the gate committed after its lease ran out (a slow upload; every commit now
+  re-checks the lease); the app restarted after a promotion released the lease it had just taken, and a late release could
+  end the fresh app's lease (it is kept now); a fenced node promoted again reused the epoch it was fenced by (promotion and
+  re-seeding now go above it). Not modelled: the devices' minimum-epoch check, two lease requests of one process in flight,
+  the time between the commit-time check and the rename (a disk slower than the lease's 20 % margin could still commit
+  late), writes outside the data and attachment paths (`_secrets.json`, admin settings), the devices' merge.
 - **Server administration (packages l-auth, m-webauthn).** (1) Passkeys and security keys are phishing resistant, but TOTP
   and recovery codes are not, and both stay accepted unless phishing-resistant MFA is required; even then a recovery code
   (break-glass) opens an Account-only session in which its holder can remove the administrator's passkeys (while TOTP

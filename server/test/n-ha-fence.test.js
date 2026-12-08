@@ -5,7 +5,9 @@
  * higher epoch (writes stop, 503 fenced, /ready 503, audited, kept across restarts); a device's X-Trellis-Min-Epoch above
  * the server's epoch is refused (409 stale_epoch); a fenced old primary re-seeded with `standby` keeps its own files aside
  * and follows the new primary; the admin page's Availability API shows the standby and promotes it (signed-in
- * administrator, full session, kept across the promotion), account changes are refused on a standby.
+ * administrator, full session, kept across the promotion), account changes are refused on a standby; a fenced node keeps
+ * the epoch it was fenced by when promoted again or re-seeded (found by test/n-ha-model.test.js).
+ * Run: `cd server && node --test test/n-ha-fence.test.js`.
  */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -122,5 +124,19 @@ describe("the admin page on a standby", () => {
     const h = await admin("GET", "ha"); assert.equal(h.status, 200, "the session moved into _admin.json"); assert.equal(h.json.role, "primary");
     assert.ok(!fs.existsSync(path.join(s.dataDir, "_admin-local.json")));
     assert.match(fs.readFileSync(path.join(s.dataDir, "_audit.log"), "utf8"), /"event":"ha.promote"/);
+  });
+});
+
+describe("a fenced node keeps the epoch it was fenced by (found by test/n-ha-model.test.js, bug 3)", () => {
+  const { promoteDir, markStandby, readEpochFile, writeEpochFile } = require("../src/ha");
+  test("promoted again, it goes above the peer's epoch; re-seeded as a standby, it remembers it", () => {
+    const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "trellis-fenced-epoch-"));
+    cleanup.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+    // the old primary at epoch 0 saw the promoted standby as primary at epoch 1 and fenced itself (ha.js fence)
+    const fenced = () => writeEpochFile(dir, { epoch: 0, fenced: { at: new Date().toISOString(), reason: "peer", peerEpoch: 1 } });
+    fenced(); markStandby(dir);
+    assert.equal(readEpochFile(dir).epoch, 1, "re-seeded: the epoch it was fenced by is kept");
+    fenced();
+    assert.equal(promoteDir(dir).epoch, 2, "promoted again: above the other primary's epoch 1, never equal to it");
   });
 });

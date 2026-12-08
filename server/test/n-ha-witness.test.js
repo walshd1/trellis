@@ -6,7 +6,10 @@
  * simulated with in-process servers and a cuttable link to the witness: only one side accepts writes at any moment, a
  * promotion is refused while the old primary holds the lease and granted once it lapsed, the old primary fences itself
  * when the link heals; lease expiry and recovery (writes and the onLease hook); a planned stop releases the lease; the
- * `promote` command asks the witness; no witness configured keeps the pair as before.
+ * `promote` command asks the witness; no witness configured keeps the pair as before. Two regressions found by the model
+ * check (test/n-ha-model.test.js): a write that passed the gate is refused at commit once the lease ran out (a slow
+ * upload), and the app restarted in place after a promotion keeps the lease it took (no late release ends it).
+ * Run: `cd server && node --test test/n-ha-witness.test.js`.
  */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -58,6 +61,7 @@ async function server(env, holder, hooks = {}) {
   const get = async p => { const r = await fetch(base + p, { headers: { Authorization: "Bearer " + TOKEN } }); return { status: r.status, json: await r.json().catch(() => null) }; };
   return { app, ha: app.ha, base, dataDir, put, get };
 }
+/** A witness on a free loopback port (stopped after the suite) → the witness with {port, url, dataDir}. */
 async function startWitness(dataDir = tmp("w"), opts = {}) {
   const w = createWitness(Object.assign({ token: WTOKEN, dataDir }, opts));
   const port = await w.start(0, "127.0.0.1"); cleanup.push(() => w.stop());
@@ -277,5 +281,71 @@ describe("the promote command with a witness", () => {
     assert.equal(readEpochFile(dir).epoch, 1);
     assert.equal(w.state().live, false, "released for the server to take under its own id");
     assert.equal((await holder.renew(0)).code, "superseded");
+  });
+});
+
+describe("found by the model check (test/n-ha-model.test.js)", () => {
+  const http = require("node:http");
+  /** A PUT /v1/data whose body is sent in two halves: send(rest) finishes it → {status, json}. */
+  function slowPut(base, snap) {
+    const body = Buffer.from(JSON.stringify(snap)); const half = Math.floor(body.length / 2);
+    const u = new URL(base + "/v1/data");
+    let answer;
+    const done = new Promise((resolve, reject) => { answer = { resolve, reject }; });
+    const req = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: "PUT", headers: { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json", "Content-Length": body.length } }, res => {
+      let text = ""; res.on("data", d => { text += d; }); res.on("end", () => { let json = null; try { json = JSON.parse(text); } catch (e) { /* */ } answer.resolve({ status: res.statusCode, json }); });
+    });
+    req.on("error", e => answer.reject(e));
+    req.write(body.subarray(0, half));
+    return { finish: () => { req.end(body.subarray(half)); return done; } };
+  }
+  test("bug 1: a write that passed the gate does not commit after the lease ran out and another holder took it", async () => {
+    const w = await startWitness(); const link = await cuttableLink(w.port);
+    const P = await server({ TRELLIS_SYNC_WITNESS_URL: link.url, TRELLIS_SYNC_WITNESS_TOKEN: WTOKEN, TRELLIS_SYNC_WITNESS_LEASE_MS: "1200" }, "holder-slow-write-P");
+    assert.equal(P.ha.writable(), true);
+    const slow = slowPut(P.base, snapWith("slow-1", "a slow upload"));
+    await new Promise(r => setTimeout(r, 150)); // the headers arrived: the gate let it through while the lease was valid
+    link.cut();
+    await waitUntil(() => !w.state().live, 5000, "the witness's lease lapsed");
+    const other = createLeaseClient({ url: w.url, token: WTOKEN, ttlMs: 60000, holder: "holder-slow-write-other" });
+    const g = await other.acquire({ minEpoch: 1, takeover: true });
+    assert.equal(g.granted, true, "the witness handed the lease on (a promotion)");
+    const r = await slow.finish();
+    assert.notEqual(r.status, 200, "P must not acknowledge a write once another holder has the lease");
+    assert.equal(r.status, 503); assert.equal(r.json.reason, "no_lease");
+    const data = await P.get("/v1/data");
+    assert.ok(!JSON.stringify(data.json).includes("a slow upload"), "nothing was written");
+  });
+  test("bug 2: the app restarted after a promotion does not release the lease it took (a late release would end the new app's lease)", async () => {
+    const w = await startWitness();
+    const held = []; let releases = 0;
+    // a relay to the witness that holds release requests back until told (a slow network path)
+    const relay = http.createServer((req, res) => {
+      const chunks = []; req.on("data", c => chunks.push(c));
+      req.on("end", () => {
+        const body = Buffer.concat(chunks);
+        const forward = () => { const up = http.request({ host: "127.0.0.1", port: w.port, path: req.url, method: req.method, headers: req.headers }, ur => { res.writeHead(ur.statusCode, ur.headers); ur.pipe(res); }); up.end(body); };
+        if (/"op":"release"/.test(body.toString())) { releases++; held.push(forward); } else forward();
+      });
+    });
+    await new Promise(r => relay.listen(0, "127.0.0.1", r));
+    cleanup.push(() => new Promise(r => { relay.close(() => r()); relay.closeAllConnections(); }));
+    const dataDir = tmp("restart");
+    const env = { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WITNESS_URL: `http://127.0.0.1:${relay.address().port}`, TRELLIS_SYNC_WITNESS_TOKEN: WTOKEN, TRELLIS_SYNC_WITNESS_LEASE_MS: "60000", TRELLIS_SYNC_ROLE: "standby" };
+    const appFor = () => { const config = loadConfig(env); config.witnessHolder = "holder-restart-same"; config.integrationsTickMs = 0; return createApp(config, { logger: createLogger("silent") }); };
+    const a1 = appFor();
+    await a1.ha.start({ onPromoted: () => {} }); // as server.js: the promotion restarts the app in place
+    assert.equal((await a1.ha.promote("test")).epoch, 1);
+    a1.ha.stop(); // server.js restart(): the old app stops
+    await new Promise(r => setTimeout(r, 200));
+    const a2 = appFor(); cleanup.push(() => a2.ha.stop());
+    await a2.ha.start({});
+    assert.equal(a2.ha.writable(), true, "the fresh app holds the lease");
+    for (const f of held.splice(0)) f(); // a late release reaches the witness only now
+    await new Promise(r => setTimeout(r, 200));
+    const other = createLeaseClient({ url: w.url, token: WTOKEN, ttlMs: 60000, holder: "holder-restart-other" });
+    const g = await other.acquire({ minEpoch: 2, takeover: true });
+    assert.ok(!(g.granted && a2.ha.writable()), "two holders would take writes at once");
+    assert.equal(g.code, "held"); assert.equal(releases, 0, "no release while a promotion restarts the app");
   });
 });
