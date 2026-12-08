@@ -89,17 +89,19 @@ const AtRestCore = (() => {
     const rec = Object.assign({ v: 1 }, await wrapNew(dk, passphrase, o.iter));
     return { rec, key: await unlock(rec, passphrase) };
   }
+  /** norm(rec), or throws {code: "bad_record"}. @param {any} rec */
+  const usable = rec => { const r = norm(rec); if (!r) throw err("bad_record"); return r; };
   /** The data key of rec for passphrase (non-extractable); throws {code: "wrong"} when the passphrase does not open it.
    * @param {any} rec @param {string} passphrase */
   async function unlock(rec, passphrase) {
-    const r = norm(rec); if (!r) throw err("bad_record");
+    const r = usable(rec);
     const k = await kek(passphrase, r.kdf);
     try { return await unwrapWith(r.wrap, k, false); } catch (e) { throw err("wrong"); }
   }
   /** The same data key wrapped for a new passphrase (new salt) → the record with new kdf and wrap; passkey wraps stay
    * valid (same data key) and are kept. @param {any} rec @param {string} oldP @param {string} newP */
   async function rewrap(rec, oldP, newP) {
-    const r = norm(rec); if (!r) throw err("bad_record");
+    const r = usable(rec);
     return Object.assign({}, rec, await wrapNew(await openExtractable(r, oldP), newP, r.kdf.iter));
   }
   /* ---- passkey wraps (WebAuthn PRF extension) */
@@ -120,7 +122,7 @@ const AtRestCore = (() => {
    * from a PRF output → the record with that wrap in place of any earlier one for the same credential.
    * @param {any} rec @param {string} passphrase @param {{id: string, salt: string, out: Uint8Array}} p */
   async function addPrf(rec, passphrase, p) {
-    const r = norm(rec); if (!r) throw err("bad_record");
+    const r = usable(rec);
     const dk = await openExtractable(r, passphrase);
     const iv = rand(12);
     const ct = new Uint8Array(await subtle().wrapKey("raw", dk, await prfKek(p.out, p.salt), { name: "AES-GCM", iv, additionalData: prfAad(p.id) }));
@@ -129,7 +131,7 @@ const AtRestCore = (() => {
   }
   /** The data key of rec (non-extractable) from the PRF output of passkey id. @param {any} rec @param {string} id @param {Uint8Array} out */
   async function unlockPrf(rec, id, out) {
-    if (!norm(rec)) throw err("bad_record");
+    usable(rec);
     const w = prfWrap(rec, id); if (!w) throw err("no_wrap");
     const k = await prfKek(out, w.salt);
     try { return await unwrapWith(w, k, false, prfAad(id)); } catch (e) { throw err("wrong"); }
