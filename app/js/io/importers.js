@@ -1114,6 +1114,7 @@ const Importers = (() => {
     parseCSV, detectDelimiter, detectDateFormat, toCSVText, formulaLike, parseDate,
     todoist, ticktick, mindwtrCSV, toMindwtrCSV, dgtGTD,
     csvDetect, csvBuild, backup, mergeBackup, mergeBackupWithStats, tidy,
+    kit: { pad2, plural, appendNotes, isBlankRow }, // shared with js/io/importers-more.js and js/integrations/jira-omni.js
   };
 })();
 if (typeof module !== "undefined") module.exports = Importers;

@@ -351,9 +351,7 @@ const Integrations = (() => {
     return { key: "t" + p._n, title: String(title || "").trim(), notes: "", status: "next", cancelled: false, priority: 0, contexts: [], tags: [], energy: null, assignee: "", estimate: null,
       start: null, due: null, end: null, reviewAt: null, recurrence: null, reminders: [], steps: [], taskMode: "task", location: "", createdAt: null, completedAt: null };
   }
-  const appendNotes = (t, s) => { if (s) t.notes = t.notes ? t.notes + "\n\n" + s : s; };
-  // dup-ok: Node-required, runs without i18n.js
-  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many || one + "s"}`);
+  const { appendNotes, plural, isBlankRow: blankRow } = IMP.kit;
   /** Drop the plan's lookup helpers and fill its counts. → the plan */
   function finish(p) {
     delete p._a; delete p._p; delete p._n;
@@ -377,7 +375,6 @@ const Integrations = (() => {
     return null;
   }
   const cell = (r, idx, f) => (f in idx && r[idx[f]] != null ? String(r[idx[f]]).trim() : "");
-  const blankRow = r => !r || r.every(c => String(c == null ? "" : c).trim() === "");
   function colValues(rows, idx, f) { return f in idx ? rows.map(r => r[idx[f]]).filter(Boolean) : []; }
 
   /* ---------------------------------------------------------------- OpenProject */

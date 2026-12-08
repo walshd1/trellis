@@ -7,11 +7,9 @@ const IOX = (() => {
   const IMP = typeof Importers !== "undefined" ? Importers : (typeof require === "function" ? require("./importers.js") : null);
   const REC = () => (typeof Recur !== "undefined" ? Recur : (typeof require === "function" ? require("../core/recur.js") : null));
   const TWQ = () => { try { return TWA; } catch (e) { try { return require("../taskwarrior/taskwarrior.js"); } catch (e2) { return null; } } }; // loads after this file
-  const pad2 = n => String(n).padStart(2, "0");
+  const { pad2, plural } = IMP.kit;
   const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   const fmt = (d, withTime) => ymd(d) + (withTime ? `T${pad2(d.getHours())}:${pad2(d.getMinutes())}` : "");
-  // dup-ok: Node-required, runs without i18n.js
-  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many || one + "s"}`);
   const lower = list => [...new Set(LST(list).map(x => String(x || "").trim().replace(/^[#@]/, "").toLowerCase()).filter(Boolean))];
   const nowMs = o => ((o && o.now) || new Date()).getTime();
   const { list: LST, text: txt } = SJ; // a list / text field of an export (anything else as [] / "")
