@@ -33,7 +33,7 @@ const { atomicWrite, sha256 } = require("./store");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const { safeJsonParse } = require("./security");
 const T = require("./trellis");
-const { reminderTimes: REMIND } = require("./integrations");
+const { reminderTimes: REMIND, openTask } = require("./integrations");
 const { HttpError } = T;
 let OMS = null;
 try { OMS = require("../vendor/omniproject-source.js"); } catch { OMS = null; }
@@ -44,11 +44,8 @@ const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:".]+(?:\.[^\s@<>(),;:".]+)+$/; //
 const CHAT = new Set(["slack", "teams", "discord"]);
 const REPLAY_MS = 5 * 60000, REFRESH_GAP_MS = 60000, MAX_BODY = 256 * 1024;
 const DEFAULT = () => ({ notify: { on: false, secret: "", kind: "mention", target: "", fallbackSlack: true, sent: {}, lastError: null, lastAt: null, lastVia: null }, webhook: { secret: "", seen: {}, lastEvent: null, lastAt: null }, dirty: false, lastRefresh: 0 });
-const pad = n => String(n).padStart(2, "0");
-const localIso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
+const { stamp: localIso } = require("../vendor/engine.js"); // local "YYYY-MM-DDTHH:MM"
 const slackEsc = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const str = (v, n = 500) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 
 /** Whether an OmniProject webhook delivery is genuine: "sha256=" + hex HMAC-SHA256(secret, raw body), constant time. */
 function verifySignature(secret, header, raw) {

@@ -32,6 +32,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const HAF = require("./ha-feed");
 const { safeJsonParse } = require("./security");
+const { optionalLog } = require("./log");
 
 const REPLICA_FILE = "_replica.json";
 const INSTANCE_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -93,7 +94,7 @@ function createPuller({ dataDir, from, token, logger = null, fetch: fetchImpl = 
   const base = String(from || "").replace(/\/+$/, "");
   const maxBytes = maxFileBytes > 0 ? maxFileBytes : 512 * 1024 * 1024;
   const id = crypto.randomBytes(6).toString("base64url");
-  const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* */ } };
+  const log = optionalLog(logger);
   let state = readState();
   let stopped = false, running = false, loop = null, ctl = null; // stopped: stop() was called; running: the loop is on
   const st = { following: false, headSeq: null, appliedSeq: state ? state.seq : null, epoch: state ? state.epoch : null, lastOk: state ? state.lastOk : null, lastError: null, caughtUpAt: null, pollStartedAt: null, resyncs: 0, files: 0, deletes: 0, refused: 0, alert: null };

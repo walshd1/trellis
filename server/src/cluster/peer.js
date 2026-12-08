@@ -35,6 +35,7 @@
  */
 const crypto = require("node:crypto");
 const net = require("./net");
+const { optionalLog } = require("../log");
 
 const NS_RE = /^[a-f0-9]{64}$/;
 const NAME_RE = /^[a-z][a-z0-9-]{0,40}$/;
@@ -45,7 +46,7 @@ function peerError(message) { return Object.assign(new Error(message), { status:
 
 function createPeer({ config, store, mapc, logger = null, now = () => Date.now() }) {
   const C = config.cluster; const me = C.nodeId; const token = C.nodeToken;
-  const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* never */ } };
+  const log = optionalLog(logger);
   const handlers = new Map();
   const where = new Map(); // sha256(secret) → {node, until}
   let warned = 0;

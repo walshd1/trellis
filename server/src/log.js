@@ -42,6 +42,9 @@ function createLogger(level = "info", sink = line => process.stdout.write(line +
   };
 }
 
+/** log(level, message, fields) over an optional logger: silent without one, and a logger that throws never fails its caller. */
+const optionalLog = logger => (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* never */ } };
+
 /** Redact path secrets (/mcp/<s>, /broker/<s>, /calendar/<s>.ics, /v1/email-in/<s>, /slack/in/<s>, /hooks/in/<s>,
     /push/action/<s>, the random address of a published page /p/<s>) and drop the query before logging a URL. */
 function redactPath(p) {
@@ -53,4 +56,4 @@ function redactPath(p) {
     .replace(/^\/p\/[A-Za-z0-9_-]{24,64}(?=\/|$)/, "/p/<secret>"); // unlisted published pages (publish.js SLUG_RE); custom aliases stay
 }
 
-module.exports = { createLogger, redactPath, scrub };
+module.exports = { createLogger, optionalLog, redactPath, scrub };

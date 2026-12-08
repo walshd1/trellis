@@ -14,7 +14,7 @@
  * namespace); verify() compares a fresh manifest with the local files and fixes any difference, so a move never relies on
  * the feed alone.
  *
- * API: createNsPuller({dataDir, from, token, ns, logger}) → {start() → Promise (first copy done), status(), catchUp(seq),
+ * API: createNsPuller({dataDir, from, token, ns}) → {start() → Promise (first copy done), status(), catchUp(seq),
  * verify() → {files, bytes, fetched, removed}, stop() → Promise}. Tests: test/o-cluster.test.js (O-CL-05), test/o-cluster-ops.test.js.
  */
 const fs = require("node:fs");
@@ -25,11 +25,10 @@ const HAF = require("../ha-feed");
 const RP = require("../replica-pull");
 const net = require("./net");
 
-function createNsPuller({ dataDir, from, token, ns, logger = null, maxFileBytes = 512 * 1024 * 1024 }) {
+function createNsPuller({ dataDir, from, token, ns, maxFileBytes = 512 * 1024 * 1024 }) {
   if (!/^[a-f0-9]{64}$/.test(ns)) throw new Error("bad namespace");
   const base = String(from).replace(/\/+$/, "") + "/v1/replica/";
   const prefix = ns + "/";
-  const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* */ } };
   const st = { instance: null, seq: 0, headSeq: 0, copied: false, files: 0, bytes: 0, deletes: 0, lastError: null, lastOkAt: null };
   let stopped = false, loop = null;
 

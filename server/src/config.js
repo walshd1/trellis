@@ -10,6 +10,8 @@ const TOKEN_RE = /^[A-Za-z0-9._~+/=-]{20,512}$/;
 
 function int(v, def) { const n = Number(v); return v !== undefined && v !== "" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : def; }
 function bool(v) { return v === "1" || v === "true" || v === "yes"; }
+/** A switch that is on unless set to "off" or "0". */
+function notOff(v) { return v !== "off" && v !== "0"; }
 function list(v) { return String(v || "").split(/[,\n]/).map(s => s.trim()).filter(Boolean); }
 
 /**
@@ -61,7 +63,7 @@ function loadConfig(env = process.env) {
     // delta sync (src/delta.js, POST /v1/delta): off = the endpoint answers 404 (devices use the snapshot exchange); the log of
     // changes kept per namespace (delta.json), bounded by entries and bytes (past either the oldest go: devices whose vector
     // needs them fall back to the snapshot exchange); the largest request body and answer
-    delta: env.TRELLIS_SYNC_DELTA !== "off" && env.TRELLIS_SYNC_DELTA !== "0",
+    delta: notOff(env.TRELLIS_SYNC_DELTA),
     deltaMaxEntries: int(env.TRELLIS_SYNC_DELTA_MAX_ENTRIES, 5000),
     deltaMaxBytes: int(env.TRELLIS_SYNC_DELTA_MAX_BYTES, 8 * MB),
     deltaMaxBody: int(env.TRELLIS_SYNC_DELTA_MAX_BODY, 8 * MB),
@@ -70,7 +72,7 @@ function loadConfig(env = process.env) {
     // known node has seen are collected); when it comes back it takes the snapshot exchange. Default 90: the age at which
     // tombstones go anyway, so a device away for less can never bring a collected item back
     // off: item and block tombstones are not collected by vectors (only by the 90-day / 100-per-field bounds)
-    deltaGc: env.TRELLIS_SYNC_DELTA_GC !== "off" && env.TRELLIS_SYNC_DELTA_GC !== "0",
+    deltaGc: notOff(env.TRELLIS_SYNC_DELTA_GC),
     // red team R6-02: the known nodes one log keeps (by count and by the bytes of their entries; past either the least recently
     // seen go and take the snapshot exchange when they come back, like a stale node), and the distinct nodes with entries or
     // floors in it (past that the log starts a new epoch: every device takes the snapshot exchange once)
@@ -109,10 +111,10 @@ function loadConfig(env = process.env) {
     pairLimiterKeys: int(env.TRELLIS_SYNC_PAIR_LIMITER_KEYS, 10000) || 10000,
     pairTtlMs: int(env.TRELLIS_SYNC_PAIR_TTL_MS, 10 * 60 * 1000), maxDevices: int(env.TRELLIS_SYNC_MAX_DEVICES, 100),
     maxMcpBody: int(env.TRELLIS_SYNC_MAX_MCP_BODY, 4 * MB), // MCP connector and broker requests
-    hsts: bool(env.TRELLIS_SYNC_HSTS),
+    hsts: bool(env.TRELLIS_SYNC_HSTS), // force Strict-Transport-Security (it is sent anyway on TLS / a trusted https proxy)
     // per-namespace storage budget over all attachments, capture audio and blobs (src/quota.js); unset = 2 GB (or the older
     // TRELLIS_SYNC_BLOB_QUOTA_BYTES when only that is set)
-    storageQuotaBytes: env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES ? int(env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES, undefined) : undefined, // force Strict-Transport-Security (it is sent anyway on TLS / a trusted https proxy)
+    storageQuotaBytes: env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES ? int(env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES, undefined) : undefined,
     // "1" / "true" / "yes": one proxy in front (its X-Forwarded-For entry, the rightmost, is the client); a number N: N proxies in a row
     trustProxyHops: bool(env.TRELLIS_SYNC_TRUST_PROXY) ? 1 : Math.min(int(env.TRELLIS_SYNC_TRUST_PROXY, 0), 10),
     trustProxy: bool(env.TRELLIS_SYNC_TRUST_PROXY) || int(env.TRELLIS_SYNC_TRUST_PROXY, 0) > 0,
@@ -124,14 +126,14 @@ function loadConfig(env = process.env) {
     webDir: findWebDir(env),
     // wave H (src/models.js): speech models served at /v1/models; "off" (or 0) turns the routes off
     modelsDir: (v => (v === "off" || v === "0" ? null : path.resolve(v || path.join(path.resolve(env.TRELLIS_SYNC_DATA_DIR || "./data"), "models"))))(String(env.TRELLIS_SYNC_MODELS_DIR || "").trim()),
-    icsFetch: env.TRELLIS_SYNC_ICS_FETCH !== "off" && env.TRELLIS_SYNC_ICS_FETCH !== "0", // GET /v1/fetch-ics (src/fetch-ics.js)
+    icsFetch: notOff(env.TRELLIS_SYNC_ICS_FETCH), // GET /v1/fetch-ics (src/fetch-ics.js)
     icsFetchAllowHosts: list(env.TRELLIS_SYNC_ICS_FETCH_ALLOW_HOSTS),
     icsFetchMaxBytes: int(env.TRELLIS_SYNC_ICS_FETCH_MAX_BYTES, 5 * MB),
     icsFetchTimeoutMs: int(env.TRELLIS_SYNC_ICS_FETCH_TIMEOUT_MS, 10000),
     integrationsTickMs: int(env.TRELLIS_SYNC_INTEGRATIONS_TICK_MS, 60000),
-    linkPreview: env.TRELLIS_SYNC_LINK_PREVIEW !== "off" && env.TRELLIS_SYNC_LINK_PREVIEW !== "0", // GET /v1/link-preview (src/link-preview.js)
+    linkPreview: notOff(env.TRELLIS_SYNC_LINK_PREVIEW), // GET /v1/link-preview (src/link-preview.js)
     // docs wave (src/publish.js): public pages, views and intake forms at /p/<slug>
-    publish: env.TRELLIS_SYNC_PUBLISH !== "off" && env.TRELLIS_SYNC_PUBLISH !== "0",
+    publish: notOff(env.TRELLIS_SYNC_PUBLISH),
     publishMaxBytes: int(env.TRELLIS_SYNC_PUBLISH_MAX_BYTES, 6 * MB), // one published copy, images included
     publishMinFillMs: int(env.TRELLIS_SYNC_PUBLISH_MIN_FILL_MS, 2500), // a form answer sent sooner after the form was served is refused
     publishViewMax: int(env.TRELLIS_SYNC_PUBLISH_VIEW_MAX, 300), // public page views per IP per minute

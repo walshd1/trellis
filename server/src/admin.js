@@ -58,6 +58,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { HttpError } = require("./trellis");
+const { sha256 } = require("./store");
 const { createLimiter, safeJsonParse, coarseIp, overTls, requestContext } = require("./security");
 const TOTP = require("./totp");
 const AuditLog = require("./audit-log");
@@ -73,7 +74,6 @@ const NAME_RE = /^[A-Za-z0-9._@+-]{1,64}$/;
 const PW_MIN = 10, PW_MAX = 1024;
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const TOKEN_KINDS = ["api", "capture", "calendar", "mcp", "broker", "email", "hookin", "slackin", "recovery"]; // revocable by an admin
-const sha = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 const rid = (n = 9) => crypto.randomBytes(n).toString("base64url");
 
 /* ---------- passwords ---------- */
@@ -217,7 +217,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     const token = "tads_" + crypto.randomBytes(32).toString("base64url"); const t = now();
     const s = { id: rid(), adminId: a.id, stage, via, amr: extra.amr || [via === "oidc" ? "oidc" : "pwd"], createdAt: t, lastSeenAt: t, expiresAt: t + (stage === "full" ? ABS_MS : STAGE_MS[stage]), ip: coarseIp(clientIp(req)), ua: String(req.headers["user-agent"] || "").slice(0, 120), csrf: rid(24) };
     if (extra.idp) s.idp = extra.idp;
-    j.sessions[sha(token)] = s;
+    j.sessions[sha256(token)] = s;
     return { token, s };
   }
   /** The session the request presents, if live → {h, s, admin, viaCookie}; refreshes its last use (written once a minute). */
@@ -227,7 +227,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     // feature routes)
     if (req.trellisAdmin) { const c = requestContext.getStore(); if (c) c.actor = "admin:" + req.trellisAdmin.id; return { h: "cluster:" + req.trellisAdmin.id, s: { stage: "full", csrf: "", amr: ["cluster"], via: "cluster" }, admin: { id: req.trellisAdmin.id, name: req.trellisAdmin.name, recovery: [] }, viaCookie: false }; }
     const p = presented(req); if (!p) return null;
-    const h = sha(p.token); let j = load(); const s = j.sessions[h]; const t = now();
+    const h = sha256(p.token); let j = load(); const s = j.sessions[h]; const t = now();
     if (!s || !j.admins[s.adminId]) return null;
     if (s.expiresAt <= t || (s.stage === "full" && t - s.lastSeenAt > IDLE_MS)) { await edit(x => { delete x.sessions[h]; }); return null; }
     if (t - s.lastSeenAt > MIN) { await edit(x => { if (x.sessions[h]) x.sessions[h].lastSeenAt = t; }); j = load(); }
@@ -256,7 +256,6 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     const body = Object.assign({ stage: s.stage, csrf: s.csrf, expiresAt: new Date(s.expiresAt).toISOString() }, out, bearer ? { token } : {});
     return send(res, status, body, Object.assign({ "Cache-Control": "no-store" }, bearer ? {} : { "Set-Cookie": cookie(req, token, Math.floor((s.expiresAt - now()) / 1000)) }));
   }
-  const ipKeyOf = req => "ip:" + clientIp(req);
   /** Count a failed sign-in step (per IP in the server-wide limiter). */
   const failIp = req => { if (authFails) authFails.hit(clientIp(req)); };
   const ipThrottled = req => !!authFails && authFails.over(clientIp(req));
@@ -401,7 +400,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     let idx = { spaces: {} }; try { idx = safeJsonParse(fs.readFileSync(path.join(dir, "_spaces.json"), "utf8")) || idx; } catch (e) { /* none */ }
     const out = [];
     for (const [id, x] of Object.entries(idx.spaces || {})) {
-      const sp = await spaces.load(require("./store").sha256("space:" + id)).catch(() => null); if (!sp) continue;
+      const sp = await spaces.load(sha256("space:" + id)).catch(() => null); if (!sp) continue;
       const members = Object.values(sp.members || {}).filter(m => !m.removedAt);
       out.push({ id, name: sp.name || "", e2e: !!sp.e2e, members: members.length, pending: Object.keys(sp.pending || {}).length, roles: members.reduce((o, m) => { o[m.role] = (o[m.role] || 0) + 1; return o; }, {}), creator: String((x && x.creator) || "").slice(0, 12), createdAt: x && x.createdAt ? new Date(x.createdAt).toISOString() : null });
     }
@@ -749,7 +748,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /** The library whose setup key this is (a configured, not retired token, or a rotated `tsk_` key), else null. */
   async function setupKeyNs(key) {
     if (typeof key !== "string" || key.length < 16 || key.length > 512) return null;
-    const h = sha(key);
+    const h = sha256(key);
     if (nsSet.has(h) && !devices.retired(h)) return h;
     const e = await store.lookupSecret(key);
     return e && e.kind === "setup" && nsSet.has(e.ns) ? e.ns : null;

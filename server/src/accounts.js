@@ -71,6 +71,7 @@ const WA = require("./webauthn");
 const U = require("./account-util");
 const { createOrgs } = require("./account-orgs");
 const G = require("./account-gdpr");
+const { optionalLog } = require("./log");
 
 const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_IDLE = 7 * DAY, SESSION_ABS = 30 * DAY, SESSIONS_MAX = 50, SEEN_FLUSH = 5 * MIN;
@@ -95,7 +96,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   const now = () => clock().getTime();
   const iso = t => new Date(t == null ? now() : t).toISOString();
   const key = saasKey(config);
-  const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* never */ } };
+  const log = optionalLog(logger);
   let peer = null; // src/cluster/peer.js in a cluster (attachPeer), else null
   const nodeId = config.cluster ? config.cluster.nodeId : "";
   /**
@@ -325,7 +326,6 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     const c = requestContext.getStore(); if (c) c.actor = "account:" + a.id;
     return { ns: e.ns, account: a, entry: e, token, csrf: csrfOf(token) };
   }
-  const needSession = async req => { const s = await current(req); if (!s) throw new HttpError(401, "sign in first", { code: "signed_out" }); return s; };
   /** Answer with a new session: a cookie, or for a listed app origin the token in the body ("session"; no cookie). */
   function sendSession(req, res, send, status, out, s) {
     const bearer = !!appOrigin(req);

@@ -79,6 +79,10 @@ function parseQuery(url) {
   for (const [k, v] of url.searchParams) q[k] = v;
   return q;
 }
+/** A list route's window from ?limit= (1 to 1000, 200 when absent or unreadable) and ?offset= (0 and up). */
+function pageWindow(q) {
+  return { limit: Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset: Math.max(0, parseInt(q.offset, 10) || 0) };
+}
 const truthy = v => v === "1" || v === "true" || v === "yes";
 
-module.exports = { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError };
+module.exports = { readBody, readJson, send, sendError, parseMultipart, parseQuery, pageWindow, truthy, HttpError };

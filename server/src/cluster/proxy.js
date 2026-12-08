@@ -76,6 +76,7 @@ const { cleanUrl } = require("./map");
 const net = require("./net");
 const { createLimiter, forwardedIp, ipKey, safeJsonParse } = require("../security");
 const AU = require("../account-util"); // hosted accounts: the e-mail lookup key the nodes index (src/accounts.js)
+const { optionalLog } = require("../log");
 
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");
 const NS_RE = /^[a-f0-9]{64}$/;
@@ -131,7 +132,7 @@ function ttlCache(max, ttlMs) {
 function createIndex({ nodes, base, token, logger, intern, follow: following = true }) {
   const per = new Map(); // node id → {map: Map<h32, ns>, instance, seq, loop}
   let stopped = false;
-  const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* */ } };
+  const log = optionalLog(logger);
   /** Follow one node until it leaves the map or the proxy stops. */
   async function follow(id) {
     const st = per.get(id);
@@ -181,7 +182,7 @@ function createIndex({ nodes, base, token, logger, intern, follow: following = t
 }
 
 function createProxy({ cfg, logger = null }) {
-  const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* */ } };
+  const log = optionalLog(logger);
   const pool = new Map(); // namespace strings shared between the index and the caches
   const intern = s => { let v = pool.get(s); if (!v) { pool.set(s, s); v = s; } return v; };
   const counters = { requests: new Map(), upstreamErrors: new Map(), misses: 0, limited: { auth_fail: 0, unknown_token: 0, body_too_large: 0 } };

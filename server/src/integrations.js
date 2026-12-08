@@ -32,9 +32,7 @@ try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/omniproject-
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:".]+(?:\.[^\s@<>(),;:".]+)+$/; // domain labels split on dots: no overlapping runs to backtrack over
 const SOURCE_TYPES = ["github", "gitlab", "mstodo", "outlookMail", "planner"].concat(W10I_SOURCES);
-const pad = n => String(n).padStart(2, "0");
-const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const localIso = d => `${localDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const { pad, ymd: localDay, stamp: localIso } = T.Engine; // local wall-clock "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
 const toDate = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), s.length > 10 ? +s.slice(11, 13) : 0, s.length > 10 ? +s.slice(14, 16) : 0);
 
 const FOLLOW_EVENTS = ["state", "prop", "comment", "mention", "assign"];
@@ -397,4 +395,4 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, view, digestOf, reminderTimes };
 }
 
-module.exports = { createIntegrations, digestOf, reminderTimes, SOURCE_TYPES };
+module.exports = { createIntegrations, digestOf, reminderTimes, openTask, SOURCE_TYPES };

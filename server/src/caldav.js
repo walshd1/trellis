@@ -148,11 +148,6 @@ function icsToFields(text, nowMs) {
 }
 
 /* ---------------- XML request parsing ---------------- */
-function nsMap(xml) {
-  const m = {}; const re = /xmlns(?::([\w.-]+))?\s*=\s*["']([^"']*)["']/g; let x;
-  while ((x = re.exec(xml))) m[x[1] || ""] = x[2];
-  return m;
-}
 /** Requested properties inside the first DAV:prop element: [{ns, name}]. Namespaces are resolved with XML scoping: a prefix
  *  (or the default namespace) declared on an element applies to that element and its children only, so a body that
  *  re-declares `d:` on one child element resolves that child under its own declaration. */

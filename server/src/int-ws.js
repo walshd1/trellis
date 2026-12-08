@@ -47,7 +47,7 @@ const { atomicWrite, sha256 } = require("./store");
 const { readBody, send, HttpError } = require("./http-util");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const { safeJsonParse, safeEqual } = require("./security");
-const { digestOf, reminderTimes } = require("./integrations");
+const { digestOf, reminderTimes, openTask } = require("./integrations");
 const { createM365 } = require("./int-m365");
 const { createGws } = require("./int-gws");
 
@@ -61,12 +61,9 @@ const G_BASE = ["openid", "email", "profile"];
 // Teams: incoming webhooks (*.webhook.office.com, being retired by Microsoft) and Workflows (Power Automate) URLs
 const TEAMS_SUFFIXES = [".webhook.office.com", ".logic.azure.com", ".api.powerplatform.com"];
 const MS_SOURCE_TYPES = ["mstodo", "outlookMail", "planner"];
-const pad = n => String(n).padStart(2, "0");
-const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const localIso = d => `${localDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const { pad, ymd: localDay, stamp: localIso } = require("../vendor/engine.js"); // local "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
 const b64u = b => Buffer.from(b).toString("base64url");
 const rand = (n = 32) => b64u(crypto.randomBytes(n));
-const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
 const DEFAULT = () => ({ microsoft: null, google: null, notify: { teams: chatDefault(), gchat: chatDefault() }, hookSecret: "" });
 const chatDefault = () => ({ url: "", digest: false, reminders: false, time: "08:00", lastDigest: null, sent: {}, lastError: null });
 

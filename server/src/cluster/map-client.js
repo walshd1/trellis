@@ -20,11 +20,12 @@ const fs = require("node:fs");
 const { createMap, validateMap } = require("./map");
 const net = require("./net");
 const { safeJsonParse } = require("../security");
+const { optionalLog } = require("../log");
 
 function createMapClient({ source, controlUrls = [], token = "", pollMs = 5000, logger = null, onChange = () => {} }) {
   let map = createMap();
   let loaded = false, stopped = false, timer = null, leader = null, inflight = null, ctl = null;
-  const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* */ } };
+  const log = optionalLog(logger);
   const st = { fetches: 0, failures: 0, lastOk: null, lastError: null };
   const fileMode = source && source !== "control";
 

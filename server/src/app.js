@@ -36,7 +36,7 @@ const { createImapWatch } = require("./imap-watch"); // round 10 (244): e-mail c
 const { createQuota } = require("./quota"); // wave 11 (SRV-01): one storage budget per namespace over all of attachments/
 const { createModels } = require("./models"); // wave H: speech models for the app's offline transcription (/v1/models)
 const T = require("./trellis");
-const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
+const { readBody, readJson, send, sendError, parseMultipart, parseQuery, pageWindow, truthy, HttpError } = require("./http-util");
 /** A path segment, percent-decoded; malformed encoding is a 400, not a URIError (500). */
 const decodeSeg = x => { try { return decodeURIComponent(x); } catch { throw new HttpError(400, "invalid percent-encoding in the path"); } };
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
@@ -80,6 +80,10 @@ function parseIfNoneMatch(h) {
   if (!parts.length || parts.some(x => !/^(?:W\/)?"[\x21\x23-\x7e]*"$/.test(x))) throw new HttpError(400, "malformed If-None-Match header");
   return parts.map(x => x.replace(/^W\//, ""));
 }
+/** A record's strong ETag: the hash of its JSON. */
+const recordTag = r => etagOf(JSON.stringify(r));
+/** Whether an If-Match header (absent and "*" match anything; a weak tag counts as its strong form) names another version of cur. */
+const staleIfMatch = (ifMatch, cur) => !!ifMatch && ifMatch !== "*" && ifMatch.replace(/^W\//, "") !== recordTag(cur);
 /** Capability flags GET /v1/health lists for an authenticated caller (round 10, N7). */
 const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, areaFindOrCreate: true, imapCapture: true, comments: true, recovery: true, devices: true }; // devices: /v1/devices (per-device credentials, j-devices) // recovery: PUT /v1/recovery (phrase sign-in, wave G)
 
@@ -219,22 +223,22 @@ function createApp(config, opts = {}) {
     };
   }
 
-  /** Full token from HTTP Basic (CalDAV clients): the password, or the user name when the password is empty. */
-  function basicToken(req) {
+  /** What an HTTP Basic header may carry as the credential (CalDAV clients): the password, then the user name; [] without one. */
+  function basicCredentials(req) {
     const m = /^Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(req.headers.authorization || "");
-    if (!m) return null;
+    if (!m) return [];
     const dec = Buffer.from(m[1], "base64").toString("utf8"); const i = dec.indexOf(":");
     const user = i < 0 ? dec : dec.slice(0, i), pass = i < 0 ? "" : dec.slice(i + 1);
-    const presented = [pass, user].filter(Boolean);
-    for (const tok of presented) { const h = sha256(tok); if (nsSet.has(h) && !devices.retired(h)) return h; } // a set lookup of the hash (see authenticate)
+    return [pass, user].filter(Boolean);
+  }
+  /** Full token from HTTP Basic: the password, or the user name when the password is empty. */
+  function basicToken(req) {
+    for (const tok of basicCredentials(req)) { const h = sha256(tok); if (nsSet.has(h) && !devices.retired(h)) return h; } // a set lookup of the hash (see authenticate)
     return null;
   }
   /** CalDAV with HTTP Basic: a device credential or the setup key as the password also works (looked up by hash). */
   async function basicSecret(req) {
-    const m = /^Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(req.headers.authorization || "");
-    if (!m) return null;
-    const dec = Buffer.from(m[1], "base64").toString("utf8"); const i = dec.indexOf(":");
-    for (const tok of [i < 0 ? "" : dec.slice(i + 1), i < 0 ? dec : dec.slice(0, i)].filter(Boolean)) {
+    for (const tok of basicCredentials(req)) {
       const e = await store.lookupSecret(tok);
       if (e && e.kind === "setup" && nsSet.has(e.ns)) return e.ns;
       const a = e && (e.kind === "device" || e.kind === "device-removed") ? devices.auth(e, clientIpOf()) : null;
@@ -303,6 +307,50 @@ function createApp(config, opts = {}) {
     const e = await store.lookupSecret(secret);
     return e && e.kind === kind && nsSet.has(e.ns) ? e.ns : null;
   }
+  /** The namespace a secret address of this kind names. A client past the failed-sign-in limit gets 429; an unknown
+   *  secret counts as one more failure for the client and gets 404. */
+  async function pathSecretNs(secret, kind, ip) {
+    if (authFails.over(ip)) throw new HttpError(429, "too many requests");
+    const ns = await secretNs(secret, kind);
+    if (!ns) { authFails.hit(ip); throw new HttpError(404, "not found"); }
+    return ns;
+  }
+
+  /** A capture request's body → {fields, audio}: the form or JSON fields (plain text is {text}) and, from a multipart
+   *  form, the recording to attach ({data, ext, name, type}) or null. */
+  async function readCapture(req) {
+    const ctype = String(req.headers["content-type"] || "").toLowerCase();
+    const buf = await readBody(req, ctype.startsWith("multipart/") ? config.maxAttachment : config.maxJsonBody);
+    let fields = {}, audio = null;
+    if (ctype.startsWith("multipart/form-data")) {
+      const parts = parseMultipart(buf, req.headers["content-type"]);
+      // Mindwtr: an `audio` part (m4a, mp4, aac, mp3, wav, ogg, webm) is attached to the created task; no transcription.
+      const a = parts.find(x => x.name === "audio" || (x.filename !== null && /^(audio|video)\//.test(x.contentType || "")));
+      if (a && a.data.length) {
+        const ext = captureAudioExt(a.filename, a.contentType);
+        if (!ext) throw new HttpError(415, "unsupported audio type: send m4a, mp4, aac, mp3, wav, ogg or webm");
+        if (a.data.length > config.maxAttachment) throw new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment });
+        audio = { data: a.data, ext, name: String(a.filename || "voice-note" + ext).replace(/[^\w. -]/g, "_").slice(0, 120), type: AUDIO_TYPES[ext] };
+      }
+      for (const x of parts) if (x.filename === null) fields[x.name] = x.data.toString("utf8");
+    } else if (ctype.startsWith("application/json")) {
+      try { fields = buf.length ? safeJsonParse(buf.toString("utf8")) : {}; } catch { throw new HttpError(400, "invalid JSON body"); }
+      if (!fields || typeof fields !== "object") fields = {};
+    } else if (ctype.startsWith("text/plain") || !ctype) {
+      fields = { text: buf.toString("utf8") };
+    } else throw new HttpError(415, "send text/plain, application/json or multipart/form-data");
+    return { fields, audio };
+  }
+  /** Store a capture's recording under the namespace's attachments/capture → the attachment its task references. */
+  async function storeCaptureAudio(ns, audio) {
+    // Store the recording first (orphan cleanup skips files younger than ORPHAN_GRACE_MS), then reference it.
+    const file = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}${audio.ext}`;
+    const dir = path.join(path.resolve(store.attachmentsDir(ns)), "capture");
+    const held = await quota.reserve(ns, audio.data.length); // 507 past the namespace's storage budget
+    try { await fsp.mkdir(dir, { recursive: true }); await fsp.writeFile(path.join(dir, file), audio.data); HAF.noteWrite(path.join(dir, file)); } catch (e) { await held.release(); throw e; }
+    await held.commit(audio.data.length);
+    return { id: "capture/" + file, name: audio.name, type: audio.type, size: audio.data.length, url: "/v1/attachments/capture/" + file, kind: "audio", source: "capture" };
+  }
 
   /* ---------------- REST: /v1 ---------------- */
   async function v1(req, res, url, auth) {
@@ -367,7 +415,7 @@ function createApp(config, opts = {}) {
 
     // ---- tasks ----
     if (seg[0] === "tasks") {
-      const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
+      const { limit, offset } = pageWindow(q);
       if (seg.length === 1 && M === "GET") {
         if (q.status && !T.STATUSES.includes(q.status)) throw new HttpError(400, "unknown status");
         const { snapshot } = await service.getPlain(ns);
@@ -401,13 +449,13 @@ function createApp(config, opts = {}) {
           return { task, parsed };
         });
         const warnings = r.parsed && r.parsed.warnings && r.parsed.warnings.length ? { "X-Trellis-Parse-Warnings": encodeURIComponent(r.parsed.warnings.join("; ")).slice(0, 1000) } : {};
-        return send(res, 201, r.task, Object.assign({ ETag: etagOf(JSON.stringify(r.task)) }, warnings));
+        return send(res, 201, r.task, Object.assign({ ETag: recordTag(r.task) }, warnings));
       }
       const id = seg[1];
       if (seg.length === 2 && (M === "GET" || M === "HEAD")) {
         const { snapshot } = await service.getPlain(ns);
         const t = limTask(T.getTask(snapshot, id, { includeDeleted: truthy(q.deleted) }));
-        return send(res, 200, t, { ETag: etagOf(JSON.stringify(t)) });
+        return send(res, 200, t, { ETag: recordTag(t) });
       }
       if (seg.length === 2 && M === "PATCH") {
         const body = await readJson(req, config.maxJsonBody);
@@ -415,10 +463,10 @@ function createApp(config, opts = {}) {
         const r = await service.mutate(ns, (s, n) => {
           const cur = limTask(T.getTask(s, id));
           if (lim && body && body.projectId !== undefined && !lim.has(body.projectId)) throw new HttpError(403, "this API token can't move tasks to that project");
-          if (ifMatch && ifMatch !== "*" && ifMatch.replace(/^W\//, "") !== etagOf(JSON.stringify(cur))) throw new HttpError(412, "task changed since it was read (If-Match mismatch)");
+          if (staleIfMatch(ifMatch, cur)) throw new HttpError(412, "task changed since it was read (If-Match mismatch)");
           return T.patchTask(s, id, body, n);
         });
-        return send(res, 200, r.task, Object.assign({ ETag: etagOf(JSON.stringify(r.task)) }, r.next ? { "X-Trellis-Next-Task-Id": r.next.id } : {}));
+        return send(res, 200, r.task, Object.assign({ ETag: recordTag(r.task) }, r.next ? { "X-Trellis-Next-Task-Id": r.next.id } : {}));
       }
       if (seg.length === 2 && M === "DELETE" && truthy(q.purge)) { // Taskwarrior purge: a task already in Trash, for good
         const r = await service.mutate(ns, (s, n) => { if (lim) limTask(s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null); return T.purgeTask(s, id, n); });
@@ -499,7 +547,7 @@ function createApp(config, opts = {}) {
     // ---- projects ----
     if ((seg[0] === "areas" || seg[0] === "sections") && await handleAreasSections({ M, seg, q, ns, req, res, service, readJson, send, config, truthy })) return;
     if (seg[0] === "projects") {
-      const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
+      const { limit, offset } = pageWindow(q);
       if (seg.length === 1 && M === "GET") {
         const { snapshot } = await service.getPlain(ns);
         let list = T.listProjects(snapshot, { deleted: truthy(q.deleted), query: q.query || "", workspace: q.workspace });
@@ -510,24 +558,24 @@ function createApp(config, opts = {}) {
         if (lim) throw new HttpError(403, "this API token is limited to some projects and can't create projects");
         const body = await readJson(req, config.maxJsonBody);
         const p = await service.mutate(ns, (s, n) => T.createProject(s, body, n));
-        return send(res, 201, p, { ETag: etagOf(JSON.stringify(p)) });
+        return send(res, 201, p, { ETag: recordTag(p) });
       }
       const id = seg[1];
       if (seg.length >= 2) limProject(id);
       if (seg.length === 2 && (M === "GET" || M === "HEAD")) {
         const { snapshot } = await service.getPlain(ns);
         const pr = T.getProject(snapshot, id, { includeDeleted: truthy(q.deleted) });
-        return send(res, 200, pr, { ETag: etagOf(JSON.stringify(pr)) });
+        return send(res, 200, pr, { ETag: recordTag(pr) });
       }
       if (seg.length === 2 && M === "PATCH") {
         const body = await readJson(req, config.maxJsonBody);
         const ifMatch = req.headers["if-match"];
         const pr = await service.mutate(ns, (s, n) => {
           const cur = T.getProject(s, id);
-          if (ifMatch && ifMatch !== "*" && ifMatch.replace(/^W\//, "") !== etagOf(JSON.stringify(cur))) throw new HttpError(412, "project changed since it was read (If-Match mismatch)");
+          if (staleIfMatch(ifMatch, cur)) throw new HttpError(412, "project changed since it was read (If-Match mismatch)");
           return T.patchProject(s, id, body, n);
         });
-        return send(res, 200, pr, { ETag: etagOf(JSON.stringify(pr)) });
+        return send(res, 200, pr, { ETag: recordTag(pr) });
       }
       if (seg.length === 2 && M === "DELETE") {
         const pr = await service.mutate(ns, (s, n) => T.deleteProject(s, id, n));
@@ -561,37 +609,9 @@ function createApp(config, opts = {}) {
 
     // ---- capture ----
     if (seg[0] === "capture" && seg.length === 1 && M === "POST") {
-      const ctype = String(req.headers["content-type"] || "").toLowerCase();
-      const buf = await readBody(req, ctype.startsWith("multipart/") ? config.maxAttachment : config.maxJsonBody);
-      let fields = {}, audio = null;
-      if (ctype.startsWith("multipart/form-data")) {
-        const parts = parseMultipart(buf, req.headers["content-type"]);
-        // Mindwtr: an `audio` part (m4a, mp4, aac, mp3, wav, ogg, webm) is attached to the created task; no transcription.
-        const a = parts.find(x => x.name === "audio" || (x.filename !== null && /^(audio|video)\//.test(x.contentType || "")));
-        if (a && a.data.length) {
-          const ext = captureAudioExt(a.filename, a.contentType);
-          if (!ext) throw new HttpError(415, "unsupported audio type: send m4a, mp4, aac, mp3, wav, ogg or webm");
-          if (a.data.length > config.maxAttachment) throw new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment });
-          audio = { data: a.data, ext, name: String(a.filename || "voice-note" + ext).replace(/[^\w. -]/g, "_").slice(0, 120), type: AUDIO_TYPES[ext] };
-        }
-        for (const x of parts) if (x.filename === null) fields[x.name] = x.data.toString("utf8");
-      } else if (ctype.startsWith("application/json")) {
-        try { fields = buf.length ? safeJsonParse(buf.toString("utf8")) : {}; } catch { throw new HttpError(400, "invalid JSON body"); }
-        if (!fields || typeof fields !== "object") fields = {};
-      } else if (ctype.startsWith("text/plain") || !ctype) {
-        fields = { text: buf.toString("utf8") };
-      } else throw new HttpError(415, "send text/plain, application/json or multipart/form-data");
+      const { fields, audio } = await readCapture(req);
       const text = [fields.text, fields.transcription, fields.title].find(v => typeof v === "string" && v.trim());
-      let attachment = null;
-      if (audio) {
-        // Store the recording first (orphan cleanup skips files younger than ORPHAN_GRACE_MS), then reference it.
-        const file = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}${audio.ext}`;
-        const dir = path.join(path.resolve(store.attachmentsDir(ns)), "capture");
-        const held = await quota.reserve(ns, audio.data.length); // 507 past the namespace's storage budget
-        try { await fsp.mkdir(dir, { recursive: true }); await fsp.writeFile(path.join(dir, file), audio.data); HAF.noteWrite(path.join(dir, file)); } catch (e) { await held.release(); throw e; }
-        await held.commit(audio.data.length);
-        attachment = { id: "capture/" + file, name: audio.name, type: audio.type, size: audio.data.length, url: "/v1/attachments/capture/" + file, kind: "audio", source: "capture" };
-      }
+      const attachment = audio ? await storeCaptureAudio(ns, audio) : null;
       const restricted = auth.kind === "capture" || (auth.kind === "api" && !auth.scopes.includes("write")); // SRV-02: no quick-add for capture-only tokens
       const r = await service.capture(ns, { text, attachment, captureId: fields.captureId ?? null, recordedAt: fields.recordedAt ?? null, restricted });
       // replay: the stored task only goes back to a caller that may read it (full token, or an API token with read on its
@@ -609,11 +629,11 @@ function createApp(config, opts = {}) {
       if (M !== "GET" && M !== "HEAD") throw new HttpError(405, "pages are read-only over REST; edit them in the app");
       const { snapshot } = await service.getPlain(ns);
       if (seg.length === 1) {
-        const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
+        const { limit, offset } = pageWindow(q);
         const list = Pages.listPages(snapshot, { workspace: q.workspace, query: q.query || "", deleted: truthy(q.deleted), body: truthy(q.body) });
         return send(res, 200, { pages: list.slice(offset, offset + limit), total: list.length, limit, offset });
       }
-      if (seg.length === 2) { const pg = Pages.getPage(snapshot, decodeSeg(seg[1]), { includeDeleted: truthy(q.deleted) }); return send(res, 200, pg, { ETag: etagOf(JSON.stringify(pg)) }); }
+      if (seg.length === 2) { const pg = Pages.getPage(snapshot, decodeSeg(seg[1]), { includeDeleted: truthy(q.deleted) }); return send(res, 200, pg, { ETag: recordTag(pg) }); }
       throw new HttpError(404, "not found");
     }
 
@@ -978,9 +998,7 @@ function createApp(config, opts = {}) {
     // Inbound email webhook: the path secret is the credential (no bearer token; mail services can't send one).
     let em;
     if ((em = /^\/v1\/email-in\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
-      if (throttled()) return send(res, 429, { error: "too many requests" });
-      const ns = await secretNs(em[1], "email");
-      if (!ns) { authFailed(); throw new HttpError(404, "not found"); }
+      const ns = await pathSecretNs(em[1], "email", ip);
       if (req.method !== "POST") return send(res, 405, { error: "POST only" }, { Allow: "POST" });
       const ctype = String(req.headers["content-type"] || "");
       const buf = await readBody(req, /^multipart\//i.test(ctype) ? config.maxAttachment : Math.max(config.maxJsonBody, 10 * 1024 * 1024));
@@ -1041,17 +1059,13 @@ function createApp(config, opts = {}) {
 
     let m;
     if ((m = /^\/calendar\/([A-Za-z0-9_-]{16,200})\.ics$/.exec(p)) && (req.method === "GET" || req.method === "HEAD")) {
-      if (throttled()) return send(res, 429, { error: "too many requests" });
-      const ns = await secretNs(m[1], "calendar");
-      if (!ns) { authFailed(); throw new HttpError(404, "not found"); }
+      const ns = await pathSecretNs(m[1], "calendar", ip);
       const { snapshot } = await service.getPlain(ns);
       return send(res, 200, buildIcs(snapshot, { now: clock().getTime() }), { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "private, max-age=300" });
     }
 
     if ((m = /^\/mcp\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
-      if (throttled()) return send(res, 429, { error: "too many requests" });
-      const ns = await secretNs(m[1], "mcp");
-      if (!ns) { authFailed(); throw new HttpError(404, "not found"); }
+      const ns = await pathSecretNs(m[1], "mcp", ip);
       const origin = req.headers.origin;
       if (origin && !originAllowed(origin) && !CLAUDE_ORIGINS.some(re => re.test(origin))) throw new HttpError(403, "origin not allowed");
       if (req.method === "GET") return send(res, 405, { error: "this MCP server does not offer an SSE stream; use POST" }, { Allow: "POST, DELETE" });

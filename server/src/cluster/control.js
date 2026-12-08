@@ -71,6 +71,7 @@ const { createFileLock, createLeaseLock } = require("./lock");
 const { safeJsonParse, createLimiter, ipKey } = require("../security");
 const { writeDurable } = require("../durable-file");
 const { wireCtx } = require("../edge-abuse");
+const { optionalLog } = require("../log");
 
 const MOVE_KEEP = 200;
 const LIMITS_FILE = "_shared-limits.json", LIMITS_MAX = 100000;
@@ -147,7 +148,7 @@ function createMapStore(dir, logger) {
 }
 
 function createControl({ cfg, logger = null, app = null }) {
-  const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* */ } };
+  const log = optionalLog(logger);
   fs.mkdirSync(cfg.dataDir, { recursive: true, mode: 0o700 });
   const store = createMapStore(cfg.dataDir, logger);
   // only the leader writes the audit log (with the file lock the replicas share one folder, and one chain)
@@ -182,15 +183,6 @@ function createControl({ cfg, logger = null, app = null }) {
     for (const [ns, id] of map().entries()) { const o = out.get(id); if (o) { o.sum += map().weight(ns); o.count++; } }
     for (const o of out.values()) o.load = o.node.weight > 0 ? o.sum / o.node.weight : Infinity;
     return out;
-  }
-  /** The least loaded active, non-dedicated, ready node other than except. */
-  function leastLoaded(except) {
-    let best = null;
-    for (const o of loads().values()) {
-      if (o.node.id === except || o.node.state !== "active" || o.node.dedicated || o.node.weight <= 0 || !health.ready(o.node.id)) continue;
-      if (!best || o.load < best.load) best = o;
-    }
-    return best ? best.node.id : null;
   }
 
   /* ---------- node calls ---------- */

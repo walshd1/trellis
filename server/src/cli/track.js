@@ -12,8 +12,7 @@
  *   intervals(t)             the task's stored intervals, oldest first
  * Days start at midnight here (the app's "start of the next day" setting is not read by the command line).
  */
-const pad = n => String(n).padStart(2, "0");
-const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const { pad, ymd } = require("../../vendor/engine.js");
 const DAY = 864e5;
 
 /** A task's stored intervals ({s, e[, k]} in ms), oldest first. */

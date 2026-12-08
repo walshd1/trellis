@@ -38,7 +38,7 @@ const VERSION = 1;
 const TOMBSTONE_TTL_MS = 90 * 864e5;
 const SKEW_MS = 5 * 60 * 1000;
 
-const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const { isObj } = require("./obj");
 const num = v => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v && !Number.isNaN(Date.parse(v)) ? Date.parse(v) : 0);
 
 /* wave 11: prototype keys never become merged keys, and only own properties are read (docs/SECURITY-MODEL.md) */
