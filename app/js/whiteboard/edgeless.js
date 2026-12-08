@@ -211,6 +211,8 @@
   /** Re-number every element's z with short keys (keys grow when inserted again and again between two neighbours). */
   function renumber() { const list = M.sortByZ([...st.els.values()]).filter(e => e.type !== "frame"); const ks = M.spread(list.length + 1); list.forEach((e, i) => { e.z = ks[i]; }); }
   R.renumber = renumber;
+  /** The elements that have a resolved geometry, bottom to top. */
+  const placedInZOrder = R.placedInZOrder = () => M.sortByZ([...st.els.values()]).filter(e => st.geo.has(e.id));
   /** Add elements to the board (refused past MAX_ELEMENTS or read-only), give them a stacking order, select them unless told not to, and save. @param {object[]} els @param {{select?, label?}} [o] @returns {string[]} their ids */
   function add(els, o = {}) {
     if (ro()) return [];
@@ -396,7 +398,7 @@ body.lf-todoist .edg-tools,body.lf-mstodo .edg-tools{border-radius:8px}body.lf-m
   function toSvg(o = {}) {
     if (!st) return null;
     st.geo = R.resolve();
-    const all = M.sortByZ([...st.els.values()]).filter(e => st.geo.has(e.id) && (!o.ids || o.ids.has(e.id)));
+    const all = placedInZOrder().filter(e => !o.ids || o.ids.has(e.id));
     const box0 = o.box || G.union(all.map(e => R.box(e.id)).filter(Boolean)) || { x: 0, y: 0, w: 400, h: 300 };
     const pad = o.pad == null ? 40 : o.pad; const b = { x: box0.x - pad, y: box0.y - pad, w: box0.w + 2 * pad, h: box0.h + 2 * pad };
     const ctx = { resolved: true, editing: null, st };

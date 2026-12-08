@@ -48,7 +48,7 @@
     const t0 = performance.now();
     R.st.geo = resolve();
     const ctx = { editing: R.st.edit ? R.st.edit.id : null, resolved: false, st: R.st };
-    const list = M.sortByZ([...R.st.els.values()]).filter(e => R.st.geo.has(e.id));
+    const list = R.placedInZOrder();
     const seen = new Set(), hseen = new Set(); let orderChanged = false; const ids = [];
     for (const e of list) {
       const t = R.types[e.type]; if (!t) continue; const g = R.st.geo.get(e.id);
