@@ -11,9 +11,8 @@
   /* ======================================================================
      8. Heading actions: Archive heading, Convert to project (Things)
      ====================================================================== */
-  const projOf = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m && S.projects[m[1]]; };
   AFTER.push(m => {
-    const p = projOf(); if (!p || p.status === "archived") return;
+    const p = curProject(); if (!p || p.status === "archived") return;
     $all("#viewBody .pj-sectools").forEach(tools => {
       const rn = tools.querySelector('[data-act="pj-sec-rename"]'); if (!rn || tools.querySelector('[data-act="pj-sec-archive"]')) return;
       const sid = rn.dataset.v; const sec = (p.sections || []).find(s => s.id === sid); if (!sec) return;
@@ -22,7 +21,7 @@
   });
   const secTasks = (p, sid) => Object.values(S.tasks).filter(t => t.projectId === p.id && t.sectionId === sid && !t.deletedAt);
   ACT["pj-sec-archive"] = el => {
-    const p = projOf(); const sec = p && (p.sections || []).find(s => s.id === el.dataset.v); if (!sec) return;
+    const p = curProject(); const sec = p && (p.sections || []).find(s => s.id === el.dataset.v); if (!sec) return;
     const ts = secTasks(p, sec.id); const open = ts.filter(t => !isDoneStatus(t));
     openModal(`<h2>${esc(FX("secArchiveTitle", "Archive “{name}”", { name: sec.title }))}</h2><p class="sub">${esc(open.length ? FX("secArchiveOpen", "{open} of its {count} to-dos are still open. Archiving marks them complete, then moves the heading and its to-dos to the Logbook (History).", { open: open.length, count: ts.length }) : FX("secArchiveSub", "The heading and its {count} completed to-dos move to the Logbook (History).", { count: ts.length }))}</p>
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(FX("cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="fx-sec-archive-go" data-p="${esc(p.id)}" data-v="${esc(sec.id)}">${esc(open.length ? FX("secArchiveGoOpen", "Complete and archive") : FX("secArchiveGo", "Archive heading"))}</button></div>`);
@@ -40,7 +39,7 @@
     scheduleRender();
   };
   ACT["pj-sec-to-proj"] = el => {
-    const p = projOf(); const sec = p && (p.sections || []).find(s => s.id === el.dataset.v); if (!sec) return;
+    const p = curProject(); const sec = p && (p.sections || []).find(s => s.id === el.dataset.v); if (!sec) return;
     const before = { p: clone(p), ts: secTasks(p, sec.id).map(t => clone(t)) };
     const np = createProject({ name: sec.title || FX("untitled", "Untitled"), areaId: p.areaId || null, notes: sec.notes || "" });
     secTasks(p, sec.id).forEach(t => { const x = S.tasks[t.id]; x.projectId = np.id; x.sectionId = null; x.buckets = {}; if (typeof placeInBuckets === "function") placeInBuckets(x, "new"); saveTask(x); });
