@@ -14,7 +14,7 @@ const DocsOrg = (() => {
   if (!globalThis.document) return {};
   const { IT, esc } = DX;
   const W = { test: {} };
-  const rid = () => { try { return "pg" + TrellisIds.newId(); } catch (e) { return "pg" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); } };
+  const rid = () => "pg" + newId();
   const wsNow = () => { try { return OrgWs.active(); } catch (e) { return "default"; } };
   const inWs = r => { try { if (!OrgWs.multi()) return true; } catch (e) { return true; } return (r.workspaceId || "default") === wsNow(); };
   /** The organiser records of a type ("folder" | "collection") in this workspace, by title. */
