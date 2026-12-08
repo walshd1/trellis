@@ -235,6 +235,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Fixed
 - Sync server: `GET /v1/health` reads the replica token after `bearer` in any letter case, as every other route does.
+- Tests: the shared-space background sync (every 30 s) read its test switch only when the app started, so a suite that
+  turned timers off afterwards could still be synced mid-test; DCOL-01 failed that way on slow CI runners. The switch is
+  now read at each tick (DCOL-02).
 - Sync server, warm standby with a witness: a write that passed the lease check and then waited (a slow upload) could
   commit after the lease ran out, while the witness had already handed the lease to a promoted standby. Every commit now
   re-checks the lease (`503`, reason `no_lease`).

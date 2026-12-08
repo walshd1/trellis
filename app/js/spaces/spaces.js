@@ -566,7 +566,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
       W.document.addEventListener("keydown", e => { if (!roEd(e.target) || NAV.test(e.key) || ((e.ctrlKey || e.metaKey) && /^[acf]$/i.test(e.key))) return; e.preventDefault(); e.stopImmediatePropagation(); }, true);
       ["paste", "cut", "drop"].forEach(t => W.document.addEventListener(t, e => { if (roEd(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true));
     } catch (e) { /* no page */ }
-    if (!T.test.noTimers) setInterval(() => { if (active() && (!W.document || W.document.visibilityState !== "hidden")) { syncAll(); loadLive(); } }, 30000);
+    setInterval(() => { if (!T.test.noTimers && active() && (!W.document || W.document.visibilityState !== "hidden")) { syncAll(); loadLive(); } }, 30000); // noTimers is read at each tick: a test sets it after start-up
     setTimeout(() => { loadLive(); autoCollab(); }, 0); // the live channel (live.js) and collab.js for the spaces this device is in
     list().forEach(s => { if (s.status === "pending") poll(s.wsId); });
   }

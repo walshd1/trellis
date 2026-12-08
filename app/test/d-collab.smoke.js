@@ -8,6 +8,7 @@
            disappears from the editor's device and comes back (with its subtask) when moved out again; giving the viewer
            the viewer role on the project (real select) brings it back on its device; "No access" on an open project hides
            that one from the editor.
+   DCOL-02 the 30 s background sync stops once TrellisSpaces.test.noTimers is set, even after start-up.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/d-collab.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
@@ -97,8 +98,10 @@ const T = async (id, fn) => {
     ok(await A.p.$('#modalWrap select[data-act-change="shr-prole"] option[value="viewer"]') !== null, "the dialog offers a role per member on the restricted project");
     await A.ev(() => closeModal());
     const hid = ["projects:p2", "tasks:t2", "tasks:t3", "pages:pg"];
-    // A loaded CI runner (once in many runs; not reproduced locally) still held a hidden record after one sync. Sync up to
-    // five times and say in the log when more than one was needed, so a real regression (never hidden) still fails.
+    // On a slow CI runner the app's 30 s background sync (started at load, before this suite set noTimers) ran between
+    // Bob's edit and the restriction: his edit arrived legitimately and his device still held the records after one sync.
+    // spaces.js now reads noTimers at each tick. The loop stays as a guard: it says in the log when more than one sync
+    // was needed, and a real regression (never hidden) still fails.
     let syncs = 0, seen = "";
     for (; syncs < 5; syncs++) {
       for (const D of [B, C]) await spSync(D, ws);
@@ -148,6 +151,25 @@ const T = async (id, fn) => {
     ok((await has(B, ["projects:p1", "tasks:t1", "tasks:t4"])).every(x => !x), "no access on an open project hides it from the editor");
     await spSync(A, ws);
     ok((await has(A, ALL)).every(Boolean), "the owner still holds everything");
+  });
+
+  // The 30 s background sync honours TrellisSpaces.test.noTimers set after start-up (DCOL-01 once failed on a slow runner
+  // because the timer, armed at load, synced Bob's device in the middle of the test).
+  await T("DCOL-02", async ({ h, ok }) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
+    try {
+      await ctx.clock.install();
+      const p = await ctx.newPage();
+      await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
+      await p.goto(h.base + "/index.html#next");
+      await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+      await p.evaluate(([u, t]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisSpaces.test.noLive = true; return TrellisSpaces.create({ name: "Ticks" }); }, [h.base, TOKEN_A]);
+      let calls = 0; p.on("request", r => { if (r.url().includes("/v1/spaces") && !/\/inbox(\?|$)/.test(r.url())) { calls++; /* the mentions inbox poll (collab.js) is its own timer */ if (process.env.DCOL_DEBUG) console.log("    req " + r.method() + " " + r.url().replace(h.base, "")); } });
+      const tick = async () => { calls = 0; await ctx.clock.fastForward(31000); await p.waitForTimeout(500); return calls; };
+      ok(await tick() > 0, "with timers on, the 30 s tick syncs the space (the check can see a tick)");
+      await p.evaluate(() => { TrellisSpaces.test.noTimers = true; });
+      ok(await tick() === 0, "after noTimers is set, the tick no longer syncs");
+    } finally { await ctx.close().catch(() => {}); }
   });
 
   await browser.close();
