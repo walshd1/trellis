@@ -11,7 +11,7 @@
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
-const net = require("node:net");
+const { freePort } = require("./n-ha-helpers");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -42,7 +42,6 @@ const PRIVATE_NAMES = {
   "mixed.public-example.com": [PUBLIC_IP, "127.0.0.1"],
 };
 
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 describe("SSRF-01..09 outgoing requests to user-supplied URLs (real server process, DNS shim)", () => {

@@ -9,13 +9,12 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const net = require("node:net");
+const { freePort } = require("./n-ha-helpers");
 const { spawn } = require("node:child_process");
 
 const SERVER = path.join(__dirname, "..", "src", "server.js");
 const NODE_TOKEN = "n".repeat(20) + "0123456789abcdef0123";
 const MTOK = "metrics-token-0123456789";
-const freePort = () => new Promise(r => { const s = net.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 async function scrape(port, auth) {
   for (let i = 0; i < 100; i++) {
     try { const r = await fetch(`http://127.0.0.1:${port}/metrics`, { headers: auth ? { Authorization: `Bearer ${auth}` } : {} }); return { status: r.status, text: await r.text() }; }
