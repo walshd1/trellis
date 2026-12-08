@@ -66,6 +66,7 @@ const net = require("./net");
 const { createMapClient } = require("./map-client");
 const { createNsPuller } = require("./move-pull");
 const { createPeer } = require("./peer");
+const { optionalLog } = require("../log");
 
 const NS_RE = /^[a-f0-9]{64}$/;
 const MOVE_RE = /^[A-Za-z0-9_-]{8,40}$/;
@@ -81,7 +82,7 @@ function clusterError(status, code, message, headers = {}) {
 
 function createClusterNode({ config, store, logger = null, clock = () => new Date(), nsSet, devices = null, w10d = null, live = null, ha = null, audit = () => {}, spaces = null }) {
   const C = config.cluster; const me = C.nodeId; const token = C.nodeToken; const dir = config.dataDir;
-  const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* */ } };
+  const log = optionalLog(logger);
   const now = () => clock().getTime();
   const stateFile = path.join(dir, "_cluster.json");
   const tokenFails = createLimiter(15 * 60 * 1000, 20);

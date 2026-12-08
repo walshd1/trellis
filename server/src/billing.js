@@ -59,6 +59,7 @@ const V1 = "/v1";
 const { safeJsonParse } = require("./security");
 const { createStripe, verifySignature } = require("./billing-stripe");
 const { FREE, LIMIT_KEYS } = require("./billing-plans");
+const { optionalLog } = require("./log");
 
 const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SEEN_TTL = 7 * DAY, SEEN_MAX = 20000, LOG_MAX = 20;
@@ -89,7 +90,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
   const plans = B.plans;
   const now = () => clock().getTime();
   const iso = t => (t ? new Date(t).toISOString() : null);
-  const log = (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* never */ } };
+  const log = optionalLog(logger);
   const stripe = createStripe({ key: B.stripeKey, base: B.stripeApi, retryDelayMs });
   const graceMs = B.graceDays * DAY;
 
