@@ -1,10 +1,12 @@
 # gitleaks configuration for the "Secrets scan" CI job (.github/workflows/ci.yml).
-# The default rules stay on. The only exception: the generated translation files, whose keys are long
+# The default rules stay on. Two exceptions. First, the generated translation files, whose keys are long
 # identifier-like strings (for example "i7.s.CSVsaved") that the generic-api-key rule takes for keys.
 # The job's second step ("Trellis key shapes") still greps those files for the key formats Trellis handles.
+# Second, the fixed fake secret the server's account tests configure (it says "test" and counts 0-9a-p).
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Generated translation files: message keys look like API keys to the generic rule"
+description = "Generated translation files (message keys look like API keys) and the account tests' fake secret"
 paths = ['''^app/locales/[a-zA-Z-]+\.js$''']
+regexes = ['''test-saas-secret-0123456789abcdefghijklmnop''']
