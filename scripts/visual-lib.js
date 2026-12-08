@@ -201,7 +201,7 @@ body{margin:0;padding:16px;font:14px/1.4 system-ui,sans-serif;background:var(--b
 section{border-top:1px solid var(--line);padding:12px 0}h2{font-size:16px;margin:0 0 8px}small{font-weight:400;opacity:.7}
 .tag{font-size:12px;padding:2px 6px;border:1px solid var(--line);border-radius:4px}.changed .tag,.error .tag{color:var(--chg);border-color:var(--chg)}
 .unchanged .tag{color:var(--ok)}.share{font-weight:400}.imgs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-figure{margin:0}figcaption{font-size:12px;opacity:.7}img{max-width:100%;border:1px solid var(--line)}.none{padding:24px;border:1px dashed var(--line);text-align:center;opacity:.6}
+figure{margin:0}figcaption{font-size:12px;opacity:.7}img{max-width:100%;max-height:640px;border:1px solid var(--line)}.none{padding:24px;border:1px dashed var(--line);text-align:center;opacity:.6}
 pre{white-space:pre-wrap;font-size:12px}@media (max-width:700px){.imgs{grid-template-columns:1fr}}</style></head><body>
 <h1>Visual regression</h1><p>${escHtml(meta.title || "")}</p><pre>${escHtml(summaryMarkdown(rows).split("\n")[2] || "")}</pre>
 ${sections}
