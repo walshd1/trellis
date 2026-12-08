@@ -8,7 +8,7 @@
 "use strict";
 (() => {
   const R = Edgeless._;
-  const { $q, G, IT, M, NS, box: bboxOf, colour, contentBox, dashArr, f2, geo: geoOf, hook, lsGet, lsSet, resolve, ro, rotAttr, setView, textSvg, toScreen, vh, vw } = R;
+  const { $q, G, IT, NS, box: bboxOf, colour, contentBox, dashArr, f2, geo: geoOf, hook, lsGet, lsSet, resolve, ro, rotAttr, setView, textSvg, toScreen, vh, vw } = R;
 
   /* ======================================================================
      4. ELEMENT TYPES (core: shapes; the rest in edgeless-elements.js and later files)
