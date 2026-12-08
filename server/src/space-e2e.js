@@ -55,7 +55,7 @@ const IV_RE = /^[A-Za-z0-9+/]{16}$/;
 const SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/;
 const NODE_RE = /^[0-9a-z]{1,16}$/;
 const own = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k);
-const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+const { isObj } = require("./obj");
 const MAX_OPS_POST = 16, CMT_MAX = 2000, CMT_ENV_MAX = 16384;
 const ROSTER_DAY = { owner: Infinity, admin: 200, member: 24 }, DAY_MS = 86400000; // R15-03: roster ops a member may post a day
 const ROSTER_POSTS = 20, ROSTER_POSTS_MS = 60000; // red team R16-08: refused roster POSTs a member may make a minute

@@ -45,7 +45,7 @@ const { effRank } = require("./space-share");
 let CF = null; try { CF = require("../vendor/sync-merge.js").CF || require("../vendor/crdt-fields.js"); } catch (e) { CF = null; }
 
 const COLLS = ["tasks", "projects", "pages"];
-const isObj = o => !!o && typeof o === "object" && !Array.isArray(o);
+const { isObj } = require("./obj");
 const J = v => JSON.stringify(v === undefined ? null : v);
 const HLC = /^[0-9a-z]{14,29}$/;
 const forbidden = (msg, code, extra) => new HttpError(403, msg, Object.assign({ code }, extra || {}));

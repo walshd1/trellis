@@ -57,7 +57,7 @@ const PROJECT_ROLES = ["viewer", "commenter", "editor"];
 const NONE = "none"; // a project role: no access (the project and everything in it is hidden from the member)
 const MID_RE = /^m[0-9a-f]{16}$/, RID_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
 const SHARED_MAX = 2000, PER_ITEM = 50, TITLE_MAX = 500, BODY_MAX = 900 * 1024;
-const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+const { isObj } = require("./obj");
 const own = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
 
 /**

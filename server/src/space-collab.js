@@ -56,7 +56,7 @@ const CHAT_MAX = 5000, INBOX_MAX = 4000, INBOX_PER = 300, PUSH_PER = 4, TO_MAX =
 const MID_RE = /^m[0-9a-f]{16}$/, MSG_RE = /^[A-Za-z0-9_-]{6,40}$/, RID_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
 const KID_RE = /^[a-z2-7]{26}$/, IV_RE = /^[A-Za-z0-9+/]{16}$/, SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/, B64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const COLLS = new Set(["tasks", "projects", "pages"]), WHERE = new Set(["notes", "comment", "body", "title", "chat"]);
-const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+const { isObj } = require("./obj");
 /** Text a member typed: no control or bidi-override characters (new lines kept), trimmed, bounded. */
 const cleanText = (v, max) => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f‪-‮⁦-⁩]/g, "").trim().slice(0, max) : "");
 /** One emoji (or a short symbol): 1-8 characters, no letters, digits, spaces or markup. */

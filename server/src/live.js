@@ -85,7 +85,7 @@ function depthOf(text) {
   return max;
 }
 const bad = msg => new HttpError(400, msg, { code: "live_bad_message" });
-const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+const { isObj } = require("./obj");
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 /** A member-supplied short text: control characters, bidi overrides and line separators removed, capped. */
 const text = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029]/g, "").slice(0, max) : "");

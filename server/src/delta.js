@@ -39,7 +39,7 @@ let DL = null, SM = null;
 try { DL = require("../vendor/sync-delta.js"); SM = require("../vendor/sync-merge.js"); } catch { DL = null; SM = null; }
 
 const SRV = "_srv"; // the node of every write that is not a device's delta push (not a valid HLC node id: no device can claim it)
-const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const { isObj } = require("./obj");
 const J = v => JSON.stringify(v === undefined ? null : v);
 const COLLS = ["tasks", "projects", "pages"];
 const NODE_RE = /^(?:[0-9a-z]{1,16}|_srv)$/;
