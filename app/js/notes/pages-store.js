@@ -14,7 +14,7 @@
   const $all = $$;
   const TSY = () => (typeof TrellisSync !== "undefined" ? TrellisSync : null);
   const TS = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage : null);
-  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const own = hasOwn; // core.js
   const lsGet = lsGetJSON; // core.js
   const lsSet = lsSetJSON; // core.js (null removes the key)
   const refreshSet = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); };

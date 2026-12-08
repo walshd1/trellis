@@ -12,10 +12,9 @@ const W11N = (() => {
   const isNote = ZK.isNote; // js/notes/zettel.js
   const titleOf = p => (AFP.titleOf ? AFP.titleOf(p) : (p && p.title) || "");
   const lang = () => { try { return (typeof I18n !== "undefined" && I18n.lang) || document.documentElement.lang || "en"; } catch (e) { return "en"; } };
-  const now = () => (typeof wallNow === "function" ? wallNow() : new Date());
+  const now = wallNow, todayYmd = today; // core.js
   const ymdOf = ymd; // core.js (Engine.ymd)
   const dateOfYmd = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || "")); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
-  const todayYmd = () => (typeof today === "function" ? today() : ymdOf(now()));
   const shiftDay = (s, n) => { const d = dateOfYmd(s); d.setDate(d.getDate() + n); return ymdOf(d); };
   const TYPES = ["fleeting", "literature", "permanent", "structure"];
   const AT = (k, fb) => (typeof LX === "function" ? LX("afp." + k, fb) : fb); // reuse js/notes/pages.js strings

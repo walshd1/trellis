@@ -15,7 +15,7 @@ const W11S = (() => {
   const IT = LXP("w11s.");
   const $q = $; // core.js
   const $qa = $$;
-  const now = () => (typeof wallNow === "function" ? wallNow() : new Date());
+  const now = wallNow; // core.js
   const AF = () => (window.AFP && typeof AFP.pages === "function" ? AFP : null);
   const ZKon = () => !!(window.ZK && typeof ZK.on === "function" && ZK.on());
   /** The user-facing message for a query error from W11Query.parse (missing parenthesis, OR without a side, unknown scope, bad date or regex …). */
@@ -76,7 +76,7 @@ const W11S = (() => {
   const moreHTML = n => (n > 0 ? `<p class="muted w11s-small">${esc(IT("moreN", "{count, plural, one {# more result} other {# more results}}. Narrow the search to see them.", { count: n }))}</p>` : "");
 
   /* ---------- tasks: keep the task filter dialects, delegate task-only terms ---------- */
-  const isDoneT = t => t.status === "done" || t.status === "archived";
+  const isDoneT = isDoneStatus; // core.js
   const origCSQ = typeof searchQueryCore === "function" ? searchQueryCore : null; // the task filter dialects (js/tasks/cross-tool-extras.js)
   const leafCache = new Map();
   /** A task predicate for one task-only query term, compiled through the task filter once and cached (status words also match done tasks). */
