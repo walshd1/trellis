@@ -97,7 +97,8 @@ jobs:
     # Line / branch / function coverage of app/lib, app/js and server/src from the server suite and the app unit tests
     # (scripts/coverage.js: NODE_V8_COVERAGE, merged with Node built-ins only), checked against the ratchet in
     # scripts/coverage-baseline.json: a folder's line or branch share may not fall more than 0.5 points. Its own job, in
-    # parallel with "server" and "app-unit" (it runs both suites again under coverage; about 8 minutes). docs/testing.md "Coverage".
+    # parallel with "server" and "app-unit": it runs both suites again under coverage (about 4 minutes on 4 cores).
+    # docs/testing.md "Coverage".
     name: Coverage (ratchet)
     runs-on: ubuntu-latest
     timeout-minutes: 30

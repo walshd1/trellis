@@ -263,7 +263,7 @@ ok("DL-07 checkPatch names the first malformed part (each shape on its own), and
     [{ cu: "x" }, "cu must list keys"], [{ cu: [1] }, "cu must list keys"],
     [{ ko: "x" }, "ko must list keys"], [{ co: [""] }, "co must list keys"], [{ ko: keys(1101) }, "ko must list keys"],
     [{ a: "x" }, "a must list [field, items] pairs"], [{ a: {} }, "a must list [field, items] pairs"], [{ a: [{ 0: "steps", 1: {}, length: 2 }] }, "a must list [field, items] pairs"],
-    [{ t: {} }, "t must list splices"], [{ a: ["x"] }, "a must list [field, items] pairs"], [{ a: [["steps"]] }, "a must list [field, items] pairs"],
+    [{ t: {} }, "t must list splices"], [{ t: [{ 0: "notes", 1: 0, 2: 0, 3: "", length: 4 }] }, "t must list [field, at, del, ins] splices"], [{ a: ["x"] }, "a must list [field, items] pairs"], [{ a: [["steps"]] }, "a must list [field, items] pairs"],
     [{ a: [["", {}]] }, "a must list [field, items] pairs"], [{ a: [["steps", []]] }, "a must list [field, items] pairs"],
     [{ a: [["steps", { zap: [] }]] }, "unknown array part"],
     [{ a: [["steps", { put: "x" }]] }, "put must list [key, item] pairs"], [{ a: [["steps", { put: [["s1"]] }]] }, "put must list [key, item] pairs"],
