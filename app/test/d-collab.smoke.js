@@ -87,6 +87,11 @@ const T = async (id, fn) => {
     ok((await has(B, ALL)).every(Boolean) && (await has(C, ALL)).every(Boolean), "before: the editor and the viewer hold everything");
     // Bob edits the Merger task here, not synced yet
     await B.ev(id => { const t = Store.get("tasks", id); t.title = "Due diligence (Bob)"; saveTask(t); }, ids.t2);
+    // Nothing may send Bob's edit before the test syncs: every write request from his device from here on is recorded with
+    // the stack that made it, and reported if the edit reaches the owner (it did on slow Firefox runners, cause unknown).
+    const early = []; const onReq = r => { if (r.method() !== "GET" && r.url().includes("/v1/")) early.push(r.method() + " " + r.url().slice(h.base.length)); };
+    B.p.on("request", onReq);
+    const flags = await B.ev(() => { const f = fetch; window.__dcolStacks = []; window.fetch = function (u, o) { if (o && o.method && o.method !== "GET") window.__dcolStacks.push(String(o.method) + " " + String(u).replace(/^https?:\/\/[^/]+/, "") + " <- " + String(new Error().stack).split("\n").slice(1, 7).map(x => x.trim()).join(" | ")); return f.apply(this, arguments); }; return JSON.stringify(TrellisSpaces.test); });
     // Alice: Members → Project roles… → Merger → Restricted (real checkbox)
     await A.ev(ws => TrellisSpaces.loadUI().then(U => U.open(ws)), ws);
     await A.p.waitForSelector('#modalWrap [data-act="shr-proj"]', { timeout: 10000 }); await A.p.click('#modalWrap [data-act="shr-proj"]');
@@ -102,6 +107,9 @@ const T = async (id, fn) => {
     // Bob's edit and the restriction: his edit arrived legitimately and his device still held the records after one sync.
     // spaces.js now reads noTimers at each tick. The loop stays as a guard: it says in the log when more than one sync
     // was needed, and a real regression (never hidden) still fails.
+    B.p.off("request", onReq);
+    const stacks = await B.ev(() => { const x = window.__dcolStacks; window.__dcolStacks = []; return x; });
+    ok(!early.length, "the editor's device sent nothing between its edit and the first sync the test asks for (test switches: " + flags + "): " + JSON.stringify(early) + " " + JSON.stringify(stacks));
     let syncs = 0, seen = "";
     for (; syncs < 5; syncs++) {
       for (const D of [B, C]) await spSync(D, ws);
