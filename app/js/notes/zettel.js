@@ -238,7 +238,7 @@ const Zettel = (() => {
   const nextTopLuhmann = taken => { let max = 0; taken.forEach(id => { if (/^\d+$/.test(id) && id.length < 7) max = Math.max(max, +id); }); return String(max + 1); };
   /** A new note id in the configured style (timestamp, Luhmann branch / continuation of o.from, or counter), unused in the slip box. @param {{from?: string, rel?: string}} [o] @param {Set<string>} [taken] */
   function newId(o = {}, taken = takenIds()) {
-    const st = cfg().idStyle, now = typeof wallNow === "function" ? wallNow() : new Date();
+    const st = cfg().idStyle, now = wallNow();
     if (st === "luhmann") { if (o.from && C.isLuhmann(o.from)) return o.rel === "branch" ? C.branchId(o.from, taken) : C.seqId(o.from, taken); return nextTopLuhmann(taken); }
     return st === "custom" ? C.patId(cfg().idPattern, now, taken) : C.tsId(now, taken);
   }
@@ -406,7 +406,7 @@ const Zettel = (() => {
     const undo = () => {
       changes.forEach(c => { const g = AFP.get(c.id); if (g && g.body === c.after) AFP.update(c.id, { body: c.before }, true); });
       const q = AFP.get(pid); if (q && String(q.title || "").trim() === raw) AFP.update(pid, { title: String(oldTitle) }); else if (window.W9P && W9P.flush) W9P.flush();
-      IXK = ""; if (typeof scheduleRender === "function") scheduleRender();
+      IXK = ""; scheduleRender();
     };
     if (o.toast) toast(IT("renamedLinks", "{count, plural, one {Updated # link} other {Updated # links}} to “{title}”.", { count, title: raw }), undo);
     return { count, changes, undo };
@@ -552,7 +552,7 @@ const Zettel = (() => {
   /** Export the whole slip box as a ZIP of Markdown notes. */
   function exportZip() {
     const files = index().ns.map(p => ({ name: safeName(`${p.zk.id} ${titleOf(p)}`) + ".md", data: noteMd(p) }));
-    const name = `slip-box-${typeof today === "function" ? today() : "export"}.zip`;
+    const name = `slip-box-${today()}.zip`;
     deliver(name, Zip.write(files), "application/zip"); return files;
   }
   /** Save a slip-box export (W.saved keeps it for the tests; W.test.noDownload skips the download) as a file through core.js saveDownload, toasting saved or not saved. @param {string} filename @param {string|Uint8Array} data @param {string} type */
@@ -724,7 +724,7 @@ const Zettel = (() => {
   /* ======================================================================
      4. RENDERING
      ====================================================================== */
-  const openNote = pid => { if (typeof closeModal === "function") closeModal(); S.search = ""; go("page-" + pid); };
+  const openNote = pid => { closeModal(); S.search = ""; go("page-" + pid); };
   const dot = t => `<span class="zk-dot" style="background:${TYPE_COL[t]}" aria-hidden="true"></span>`;
   const typeChip = p => `<span class="zk-tchip zk-t-${typeOf(p)}">${dot(typeOf(p))}${esc(typeLabel(typeOf(p)))}</span>`;
   const prevAttr = (p, ctx) => ` data-zk-prev="${esc(p.id)}"${ctx ? ` data-zk-ctx="${esc(ctx)}"` : ""}`;

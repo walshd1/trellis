@@ -60,7 +60,7 @@
   AFTER.push(() => {
     const root = document.getElementById("viewBody"); if (!root) return;
     const els = root.querySelectorAll(".gc-chip,.gc-row,.gc-block,.ev-row,.vx-ev"); if (!els.length) return;
-    let evs = []; try { const T0 = typeof today === "function" ? today() : GX.addDays(new Date().toISOString().slice(0, 10), 0); const d0 = typeof calDay === "function" && /^calendar/.test(S.route || "") ? calDay() : T0; evs = typeof listCalEvents === "function" ? listCalEvents(GX.addDays(d0, -40), GX.addDays(d0, 70)) : []; } catch (e) { evs = []; }
+    let evs = []; try { const T0 = today(); const d0 = typeof calDay === "function" && /^calendar/.test(S.route || "") ? calDay() : T0; evs = typeof listCalEvents === "function" ? listCalEvents(GX.addDays(d0, -40), GX.addDays(d0, 70)) : []; } catch (e) { evs = []; }
     if (!evs.some(e => e.color)) return;
     els.forEach(el => {
       const lab = el.getAttribute("title") || el.getAttribute("aria-label") || "";
@@ -79,7 +79,7 @@
   /** Every calendar of every feed with its colour, area and whether it is shown (read with hidden calendars counted). */
   function calendarsShown() {
     const cfg = feedCfg(); const out = [];
-    let raw = []; try { const d = typeof today === "function" ? today() : "2026-01-01"; W.hiddenAreaCap++; const h = hidden(); setHidden({}); try { raw = typeof listCalEvents === "function" ? listCalEvents(GX.addDays(d, -45), GX.addDays(d, 120)) : []; } finally { setHidden(h); W.hiddenAreaCap--; } } catch (e) { raw = []; }
+    let raw = []; try { const d = today(); W.hiddenAreaCap++; const h = hidden(); setHidden({}); try { raw = typeof listCalEvents === "function" ? listCalEvents(GX.addDays(d, -45), GX.addDays(d, 120)) : []; } finally { setHidden(h); W.hiddenAreaCap--; } } catch (e) { raw = []; }
     for (const f of feedsList()) {
       const evs = raw.filter(e => feedIdOf(e) === f.id); const cats = GX.feeds.calendarsOf(evs);
       if (cats.length) cats.forEach(c => out.push({ key: `${f.id}::${c.name}`, name: c.name, color: GX.feeds.colorOf(cfg, f.id, { categories: [c.name], catColor: c.color }, true), feed: f.id }));
@@ -93,9 +93,9 @@
   /* ---------------- Project ↔ calendar event link (Mindwtr 128) ---------------- */
   /** Calendar events from now to 90 days ahead (read-only overlays, through listCalEvents), soonest first. */
   function upcomingEvents() {
-    const d = typeof today === "function" ? today() : new Date().toISOString().slice(0, 10);
+    const d = today();
     let l = []; try { l = typeof listCalEvents === "function" ? listCalEvents(d, GX.addDays(d, 90)) : []; } catch (e) { l = []; }
-    const nowS = typeof nowStr === "function" ? nowStr() : d;
+    const nowS = nowStr();
     return l.filter(e => (e.end || e.start) >= nowS.slice(0, (e.end || e.start).length)).sort((a, b) => String(a.start).localeCompare(String(b.start)));
   }
   const evIdentity = e => String(e.id || e.title).replace(/@\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/, "");
@@ -108,7 +108,7 @@
   }
   W.linkedNow = linkedNow;
   /** An event's date (and time) as shown in the event → task dialog. */
-  const fmtEvWhen = e => (String(e.start).length > 10 ? `${typeof fmtDate === "function" ? fmtDate(e.start.slice(0, 10)) : e.start.slice(0, 10)} ${typeof fmtTime === "function" ? fmtTime(e.start.slice(11, 16)) : e.start.slice(11, 16)}` : (typeof fmtDate === "function" ? fmtDate(e.start) : e.start));
+  const fmtEvWhen = e => (String(e.start).length > 10 ? `${fmtDate(e.start.slice(0, 10))} ${fmtTime(e.start.slice(11, 16))}` : fmtDate(e.start));
   AFTER.push(meta => {
     if (!meta || meta.kind !== "project" || !/^project-/.test(S.route || "")) return;
     const p = S.projects[String(S.route).slice(8)]; const body = document.getElementById("viewBody"); if (!p || !body || body.querySelector(".gx-plink")) return;

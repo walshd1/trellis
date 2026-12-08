@@ -677,14 +677,14 @@
       if (st.opts.onReminder) { st.opts.onReminder(at, line); return; }
       const t = st.opts.task ? S.tasks[st.opts.task] : null;
       if (t) {
-        const rem = (t.reminders || []).slice(); if (!rem.some(x => x.type === "abs" && x.at === at)) rem.push({ id: typeof newId === "function" ? newId() : "r" + Date.now(), type: "abs", at });
+        const rem = (t.reminders || []).slice(); if (!rem.some(x => x.type === "abs" && x.at === at)) rem.push({ id: newId(), type: "abs", at });
         if (typeof updateTask === "function") updateTask(t.id, { reminders: rem }); else { t.reminders = rem; saveTask(t); }
         if (typeof remindersChanged === "function") remindersChanged(S.tasks[t.id]);
-        if (typeof toast === "function") toast(IT("remSet", "Reminder set for {when}", { when: dateLabel(d, tm) }));
+        toast(IT("remSet", "Reminder set for {when}", { when: dateLabel(d, tm) }));
       } else if (typeof createTask === "function") {
-        const nt = createTask({ title: line || IT("remind", "Reminder"), status: "inbox", reminders: [{ id: typeof newId === "function" ? newId() : "r" + Date.now(), type: "abs", at }] });
+        const nt = createTask({ title: line || IT("remind", "Reminder"), status: "inbox", reminders: [{ id: newId(), type: "abs", at }] });
         if (typeof remindersChanged === "function") remindersChanged(nt);
-        if (typeof toast === "function") toast(IT("remTask", "Reminder added to the Inbox for {when}", { when: dateLabel(d, tm) }));
+        toast(IT("remTask", "Reminder added to the Inbox for {when}", { when: dateLabel(d, tm) }));
       }
     } catch (e) { console.error(e); }
   }
@@ -817,7 +817,7 @@
       });
       return;
     }
-    if (file.size > 2 * 1024 * 1024) { if (typeof toast === "function") toast(IT("tooBig", "Files over 2 MB can only be added to a task's attachments.")); return; }
+    if (file.size > 2 * 1024 * 1024) { toast(IT("tooBig", "Files over 2 MB can only be added to a task's attachments.")); return; }
     const fr = new FileReader(); fr.onload = () => put({ src: fr.result, name: file.name }); fr.readAsDataURL(file);
   }
   /** Insert an image, file, video or audio block from a source (or an image into the table cell being edited). */
@@ -850,7 +850,7 @@
       ${atts.length ? `<div class="afe-small muted">${E(IT("fromAtt", "From this item's attachments"))}</div><div class="afe-media-atts">${atts.map(a => `<button type="button" class="afe-att" data-id="${E(a.id)}" title="${E(a.name)}">${/^image\//.test(a.type || "") ? `<img src="${E(attData(a.id) || (typeof attSrc === "function" ? attSrc(a) : ""))}" alt="">` : "📎"}<span>${E(a.name)}</span></button>`).join("")}</div>` : ""}`}`;
     st.wrap.appendChild(el); posIn(st, el, caretRect(st)); st.panel = { el, kind };
     const restore = () => restoreSel(st);
-    $1("form", el).addEventListener("submit", ev => { ev.preventDefault(); let url = ev.target.url.value.trim(); if (!url) return; if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url; if (!/^https?:/i.test(url)) { if (typeof toast === "function") toast(IT("badUrl", "Use a web address that starts with http or https.")); return; } closePanel(st); restore(); insertMediaFrom(st, kind, url, kind === "card" ? hostOf(url) : decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() || hostOf(url))); });
+    $1("form", el).addEventListener("submit", ev => { ev.preventDefault(); let url = ev.target.url.value.trim(); if (!url) return; if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url; if (!/^https?:/i.test(url)) { toast(IT("badUrl", "Use a web address that starts with http or https.")); return; } closePanel(st); restore(); insertMediaFrom(st, kind, url, kind === "card" ? hostOf(url) : decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() || hostOf(url))); });
     const f = $1(".afe-media-file", el); if (f) f.addEventListener("change", () => { const file = f.files && f.files[0]; if (!file) return; closePanel(st); restore(); attachAndInsert(st, file, kind); });
     $all(".afe-att", el).forEach(b => b.addEventListener("click", () => { const a = atts.find(x => x.id === b.dataset.id); closePanel(st); restore(); if (a) insertMediaFrom(st, kind, "attachment:" + a.id, a.name); }));
     setTimeout(() => { const i = $1("input[name=url]", el); if (i) i.focus(); }, 0);
@@ -936,7 +936,7 @@
     const restore = () => restoreSel(st);
     $1("form", el).addEventListener("submit", ev => {
       ev.preventDefault(); let url = ev.target.url.value.trim(); closePanel(st); restore(); if (!url) return;
-      if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url; if (!/^(https?:|mailto:)/i.test(url)) { if (typeof toast === "function") toast(IT("badUrl", "Use a web address that starts with http or https.")); return; }
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url; if (!/^(https?:|mailto:)/i.test(url)) { toast(IT("badUrl", "Use a web address that starts with http or https.")); return; }
       if (cur) cur.setAttribute("href", url);
       else { const rr = selRange(st.ed); if (rr && !rr.collapsed) { const a = document.createElement("a"); a.href = url; a.appendChild(rr.extractContents()); rr.insertNode(a); } else insertAtomless(st, `<a href="${E(url)}">${E(url)}</a>`); }
       commit(st, true);
@@ -1141,7 +1141,7 @@
     if (v === "next" || v === "prev") { f.i = (f.i + (v === "next" ? 1 : -1) + f.hits.length) % f.hits.length; findRun(st, true); return; }
     const rep = $1(".afe-find-r", f.el).value;
     if (v === "rep") { const h = f.hits[f.i]; h.n.nodeValue = h.n.nodeValue.slice(0, h.i) + rep + h.n.nodeValue.slice(h.i + h.len); commit(st, true); findRun(st, true); return; }
-    if (v === "all") { const n = f.hits.length; for (let k = f.hits.length - 1; k >= 0; k--) { const h = f.hits[k]; h.n.nodeValue = h.n.nodeValue.slice(0, h.i) + rep + h.n.nodeValue.slice(h.i + h.len); } commit(st, true); findRun(st); if (typeof toast === "function") toast(IT("replacedN", "Replaced {count} matches", { count: n })); }
+    if (v === "all") { const n = f.hits.length; for (let k = f.hits.length - 1; k >= 0; k--) { const h = f.hits[k]; h.n.nodeValue = h.n.nodeValue.slice(0, h.i) + rep + h.n.nodeValue.slice(h.i + h.len); } commit(st, true); findRun(st); toast(IT("replacedN", "Replaced {count} matches", { count: n })); }
   }
 
   /** Update the editor's word count line (unless the editor is mounted with count: false). */
@@ -1203,7 +1203,7 @@
   function toolbarCmd(st, v, btn) {
     st.ed.focus(); if (!selRange(st.ed)) placeCaret(st.ed, true);
     if (v === "underline") exec(st, "underline");
-    else if (v === "color") { const r = selRange(st.ed); if (!r || r.collapsed) { if (typeof toast === "function") toast(IT("selectFirst", "Select some text first.")); return; } floatCmd(st, "color", btn); }
+    else if (v === "color") { const r = selRange(st.ed); if (!r || r.collapsed) { toast(IT("selectFirst", "Select some text first.")); return; } floatCmd(st, "color", btn); }
     else if (v === "divider") insertBlock(st, "<hr>");
     else if (v === "codeblock") insertCode(st, "");
     else if (v === "callout") insertBlock(st, BLOCK_SNIPPET.callout(), FOCUS_OF.callout);
@@ -1320,7 +1320,7 @@
     if (bar && !bar.querySelector("[data-afe-rt]")) bar.insertAdjacentHTML("beforeend", RT_EXTRA.map(([v, l, n, key]) => `<button type="button" class="ux-rt-b afe-rtb" data-afe-rt="${v}" data-v="afe-${v}" title="${E(IT(key || "rt." + v, n))}" aria-label="${E(IT(key || "rt." + v, n))}">${E(l)}</button>`).join(""));
     const ro = !!(t.deletedAt);
     if (ro) ed.contentEditable = "false";
-    const save = md => { const cur = S.tasks[t.id]; if (!cur || md === (cur.notes || "")) return; cur.notes = md; if (typeof saveTaskSoon === "function") saveTaskSoon(cur); else saveTask(cur); if (typeof scheduleRender === "function") scheduleRender(); };
+    const save = md => { const cur = S.tasks[t.id]; if (!cur || md === (cur.notes || "")) return; cur.notes = md; if (typeof saveTaskSoon === "function") saveTaskSoon(cur); else saveTask(cur); scheduleRender(); };
     const st = create(ed, { wrap, key: "task:" + t.id, task: t.id, readOnly: ro, onChange: save });
     // synced changes to the notes while the drawer is open (js/sync/edit-merge.js): taken in block by block; saves rebased
     if (drawerTrack) drawerTrack.close();

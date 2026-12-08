@@ -17,8 +17,8 @@ const W11N = (() => {
   const dateOfYmd = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || "")); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
   const shiftDay = (s, n) => { const d = dateOfYmd(s); d.setDate(d.getDate() + n); return ymdOf(d); };
   const TYPES = ["fleeting", "literature", "permanent", "structure"];
-  const AT = (k, fb) => (typeof LX === "function" ? LX("afp." + k, fb) : fb); // reuse js/notes/pages.js strings
-  const ZT = (k, fb) => (typeof LX === "function" ? LX("zk." + k, fb) : fb); // reuse js/notes/zettel.js strings
+  const AT = (k, fb) => LX("afp." + k, fb); // reuse js/notes/pages.js strings
+  const ZT = (k, fb) => LX("zk." + k, fb); // reuse js/notes/zettel.js strings
   /** A slip-box note type's label (fleeting, literature, permanent, structure). */
   const typeLabel = t => ({ fleeting: ZT("tFleeting", "Fleeting"), literature: ZT("tLiterature", "Literature"), permanent: ZT("tPermanent", "Permanent"), structure: ZT("tStructure", "Structure") }[t] || t);
   const flush = () => { if (window.W9P && W9P.flush) W9P.flush(); };
@@ -141,7 +141,7 @@ const W11N = (() => {
   }
   /** Open the daily note of `date` (create it with o.create); a day without a note opens the w11n-day view. */
   function openDay(date, o = {}) {
-    if (!dateOfYmd(date)) return null; if (typeof closeModal === "function") closeModal();
+    if (!dateOfYmd(date)) return null; closeModal();
     let p = dailyOf(date); if (!p && o.create) p = createDaily(date);
     go(p ? "page-" + p.id : "w11n-day-" + date); return p;
   }

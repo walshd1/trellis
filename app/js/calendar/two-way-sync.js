@@ -32,7 +32,7 @@
     const service = c.provider === "outlook" ? "Outlook" : "Google Calendar"; // gcal (connector) and google (signed in directly)
     try {
       const r = await GX.cal.run({
-        adapter: calAdapter(), tasks: Object.values(S.tasks), projects: S.projects, cfg: c, now: typeof wallNow === "function" ? wallNow() : new Date(),
+        adapter: calAdapter(), tasks: Object.values(S.tasks), projects: S.projects, cfg: c, now: wallNow(),
         apply: {
           get: id => S.tasks[id],
           patch: (id, patch) => { calQuiet = true; try { updateTask(id, patch, { by: "calendar" }); } finally { calQuiet = false; } },
@@ -62,7 +62,7 @@
     const gcalOk = !apps() && !!(window.claude && window.claude.use);
     return `<p class="muted gx-note">${esc(IT("calSub", "Tasks with a date in the projects you choose become calendar events. Edits on either side carry over: move or rename the event and the task follows; change the task and the event follows. When both changed, the newest change wins. Completing or deleting a task removes its event; deleting the event removes the task's date."))}</p>
       ${sw("gx-cal-on", !!c.on, IT("calOn", "Two-way calendar sync"), "")}
-      <div class="fl-grid"><label>${esc(IT("calWith", "Calendar"))}<select class="ctl" data-act-change="gx-cal-provider"><option value="gcal" ${c.provider !== "outlook" && c.provider !== "google" ? "selected" : ""}>${esc(IT("gcalConn", "Google Calendar (claude.ai connector)"))}${gcalOk ? "" : " — " + esc(IT("claudeOnly", "claude.ai only"))}</option><option value="google" ${c.provider === "google" ? "selected" : ""}>${esc(IT("gcDirect", "Google Calendar (sign in with Google)"))}${direct() ? "" : " — " + esc(IT("gcAppsOnly", "apps and web page"))}</option><option value="outlook" ${c.provider === "outlook" ? "selected" : ""}>${esc(direct() && typeof LX === "function" ? LX("w5d.outlookDirect", "Outlook / Microsoft 365") : IT("outlookGraph", "Outlook / Microsoft 365 (apps)"))}</option></select></label>
+      <div class="fl-grid"><label>${esc(IT("calWith", "Calendar"))}<select class="ctl" data-act-change="gx-cal-provider"><option value="gcal" ${c.provider !== "outlook" && c.provider !== "google" ? "selected" : ""}>${esc(IT("gcalConn", "Google Calendar (claude.ai connector)"))}${gcalOk ? "" : " — " + esc(IT("claudeOnly", "claude.ai only"))}</option><option value="google" ${c.provider === "google" ? "selected" : ""}>${esc(IT("gcDirect", "Google Calendar (sign in with Google)"))}${direct() ? "" : " — " + esc(IT("gcAppsOnly", "apps and web page"))}</option><option value="outlook" ${c.provider === "outlook" ? "selected" : ""}>${esc(direct() ? LX("w5d.outlookDirect", "Outlook / Microsoft 365") : IT("outlookGraph", "Outlook / Microsoft 365 (apps)"))}</option></select></label>
         <label>${esc(IT("calId", "Calendar ID (empty = main calendar)"))}<input class="ctl" data-act-change="gx-cal-id" value="${esc(c.calendarId || "")}" placeholder="primary" spellcheck="false"></label></div>
       <div class="gx-projs" role="group" aria-label="${esc(IT("calProjects", "Projects that sync"))}"><div class="lbl">${esc(IT("calProjects", "Projects that sync"))}</div>
         <label class="switch"><input type="checkbox" data-act-change="gx-cal-inbox" ${c.inbox ? "checked" : ""}><span>${esc(IT("noProject", "Tasks without a project"))}</span></label>

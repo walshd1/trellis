@@ -9,7 +9,7 @@ const AppflowyPages = (() => {
   const $q = $; // core.js
   const $qa = $$;
   const DEF = "default";
-  const newPid = () => "pg" + (typeof newId === "function" ? newId() : Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
+  const newPid = () => "pg" + newId();
   const lsGet = lsGetJSON; // core.js
   const lsSet = lsSetJSON; // core.js (null removes the key)
   Object.assign(ICONS, {
@@ -46,7 +46,7 @@ const AppflowyPages = (() => {
 
   let saveTimer = null;
   /** Save the pages now (the pages store flush, or the settings for the old pages map) and schedule a render. */
-  function persistNow() { clearTimeout(saveTimer); saveTimer = null; if (w9p()) { W9P.flush(); if (typeof scheduleRender === "function") scheduleRender(); } else if (typeof saveSettings === "function") saveSettings(); }
+  function persistNow() { clearTimeout(saveTimer); saveTimer = null; if (w9p()) { W9P.flush(); scheduleRender(); } else if (typeof saveSettings === "function") saveSettings(); }
   const persistSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 400); };
   const touch = p => { p.updatedAt = Math.max(Date.now(), (p.updatedAt || 0) + 1); };
   /** Copy-on-write so the settings map always holds fresh objects (sync hashes compare JSON, so in place would also work). */
@@ -506,7 +506,7 @@ const AppflowyPages = (() => {
   /** Move a page to the Trash with an Undo toast and leave it if it is open. */
   function trashPage(id) {
     const p = get(id); if (!p) return; const n = trash(id);
-    if (typeof toast === "function") toast(IT("trashed", "{count, plural, one {Moved the page to the Trash} other {Moved # pages to the Trash}}", { count: n }), () => restore(id));
+    toast(IT("trashed", "{count, plural, one {Moved the page to the Trash} other {Moved # pages to the Trash}}", { count: n }), () => restore(id));
     if (String(S.route) === "page-" + id || descendants(id).some(d => String(S.route) === "page-" + d.id)) go2(p.parentId && get(p.parentId) && !get(p.parentId).deletedAt ? "page-" + p.parentId : "pages");
   }
 

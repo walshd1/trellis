@@ -42,7 +42,7 @@
     const m = fresh[0];
     const msg = fresh.length === 1 ? IT("menNew", "New mention: @{person} in “{title}”", { person: m.person, title: m.task.title.slice(0, 80) }) : IT("menNewN", "{count, plural, one {# new mention} other {# new mentions}}", { count: fresh.length });
     T.lastNotice = msg;
-    if (typeof toast === "function") toast(msg, null);
+    toast(msg, null);
     if (typeof sysNotify === "function" && document.hidden) try { sysNotify(IT("menTitle", "Mentions"), msg, m.task.id); } catch (e) {}
   }
   /** The keys of the mentions shown before but not read or archived on this device. */
@@ -71,8 +71,8 @@
   ACT["w12u-men-arch"] = (el, e) => { if (e) e.stopPropagation(); setArch([el.dataset.k], true); renderBody(); };
   ACT["w12u-men-unarch"] = (el, e) => { if (e) e.stopPropagation(); setArch([el.dataset.k], false); renderBody(); };
   ACT["w12u-men-archall"] = () => { const ar = archKeys(); const sel = S.ui.afaMen || ""; const un = unreadKeys(); setArch(mentionsNow().filter(m => !ar.has(mKey(m)) && (sel === "__unread" ? un.has(mKey(m)) : !sel || m.person === sel)).map(mKey), true); renderBody(); };
-  ACT["w9a-men-open"] = (el) => { markRead([el.dataset.k]); openDrawer(el.dataset.id); if (typeof scheduleRender === "function") scheduleRender(); };
-  ACT["w9a-men-all"] = () => { markRead([...unreadKeys()]); if (typeof invalidateHeader === "function") invalidateHeader(); renderBody(); if (typeof scheduleRender === "function") scheduleRender(); };
+  ACT["w9a-men-open"] = (el) => { markRead([el.dataset.k]); openDrawer(el.dataset.id); scheduleRender(); };
+  ACT["w9a-men-all"] = () => { markRead([...unreadKeys()]); if (typeof invalidateHeader === "function") invalidateHeader(); renderBody(); scheduleRender(); };
   AFTER.push(() => { try { menCheck(); } catch (e) { console.error(e); } }); // new mentions after each render (shared js/ai/ramble.js's entry, the file before this one, until AI went lazy)
   Object.assign(W9A, { menCheck, unreadKeys, markRead, archKeys, setArch });
 
