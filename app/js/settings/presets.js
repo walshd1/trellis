@@ -76,7 +76,6 @@ const Presets = (() => {
   /* ---------- keys: where each lives, its shape, how to read and write it ---------- */
   const byId = id => CHOICES.find(c => c.id === id && !c.link) || null;
   const rowOfKey = (scope, key) => CHOICES.find(c => !c.link && (scope === "device" ? c.lp === key : !c.lp && c.key === key)) || null;
-  const readPath = k => String(k).split(".").reduce((x, p) => (x == null ? undefined : x[p]), S.settings);
   const unsafe = k => typeof k !== "string" || !/^[A-Za-z][\w.-]{0,63}$/.test(k) || SF_DENY.test(k) || /(^|\.)(__proto__|constructor|prototype)(\.|$)/.test(k);
   const library = k => !!(SettingsFile.refused && SettingsFile.refused(String(k).split(".")[0]));
   /** {scope, key} → {row?, special?, shape?, def, area} or null (not a key a preset may set). A CHOICES row may name one

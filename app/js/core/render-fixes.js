@@ -3,7 +3,6 @@
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return {};
   const W = W9U;
-  const $1 = (s, r = document) => r.querySelector(s);
   /** Whether el is a text field (contenteditable, a textarea or a typing input rather than a checkbox, button, range
    * …). */
   const isText = el => !!el && (el.isContentEditable || (/^(INPUT|TEXTAREA)$/.test(el.tagName) && !["checkbox", "radio", "file", "button", "submit", "range", "color"].includes(el.type)));
@@ -22,13 +21,13 @@
   }
   /** Re-render the view body now even though a field in it has focus; that field keeps its text, caret and focus. */
   function forceBody() {
-    const vb = $1("#viewBody"); if (!vb || typeof renderBody !== "function") return;
+    const vb = $("#viewBody"); if (!vb || typeof renderBody !== "function") return;
     const ae = document.activeElement; const inBody = ae && vb.contains(ae) && isText(ae) && !ae.isContentEditable;
     const key = inBody ? fieldKey(ae) : null; const val = inBody ? ae.value : null;
     let ss = null, se = null; try { if (inBody) { ss = ae.selectionStart; se = ae.selectionEnd; } } catch (e) {}
     renderBody();
     if (!key) return;
-    const el = [].concat(key).map(k => $1(k)).find(Boolean); if (!el) return;
+    const el = [].concat(key).map(k => $(k)).find(Boolean); if (!el) return;
     if (el.value !== val) el.value = val;
     try { el.focus({ preventScroll: true }); if (ss != null) el.setSelectionRange(ss, se); } catch (e) {}
   }
@@ -40,7 +39,7 @@
   // A view setting changed (select / checkbox with data-act-change) while another text field in the body keeps focus — e.g.
   // the board's Group by while a column's "+ Add a card" box is focused (AppFlowy bug 4): render now instead of deferring.
   document.addEventListener("change", e => {
-    const el = e.target; const vb = $1("#viewBody"); if (!el || !vb || !vb.contains(el) || !el.matches || !el.matches("select[data-act-change], input[type=checkbox][data-act-change], input[type=radio][data-act-change]")) return;
+    const el = e.target; const vb = $("#viewBody"); if (!el || !vb || !vb.contains(el) || !el.matches || !el.matches("select[data-act-change], input[type=checkbox][data-act-change], input[type=radio][data-act-change]")) return;
     const check = () => { const ae = document.activeElement; if (typeof bodyDeferred !== "undefined" && bodyDeferred && ae && ae !== el && vb.contains(ae) && isText(ae) && !ae.isContentEditable) forceBody(); };
     setTimeout(check, 0); requestAnimationFrame(() => setTimeout(check, 0));
   });

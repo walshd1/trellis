@@ -121,7 +121,7 @@ async function pxEncRun(pass, prep) {
     if (syncing) {
       PX.syncBusy = true; pxRefresh();
       const r = await SyncEnc.withPassphrase(pass, () => syncNow(cfg.provider));
-      PX.syncConsent = true; PX.syncMsg = pxT("sync.result", { added: r.stats.added || 0, updated: r.stats.updated || 0, removed: r.stats.removed || 0 }) + "."; PX.syncKind = "ok";
+      PX.syncConsent = true; PX.syncMsg = pxT("sync.result", pxCounts(r)) + "."; PX.syncKind = "ok";
     }
     PX.encMsg = pxT("enc.ready"); PX.encKind = "ok"; toast(PX.encMsg);
   } catch (e) {
@@ -185,9 +185,9 @@ async function pxRunSync(manual) {
   try {
     const r = await syncNow(cfg.provider);
     PX.syncConsent = true;
-    PX.syncMsg = pxT("sync.result", { added: r.stats.added || 0, updated: r.stats.updated || 0, removed: r.stats.removed || 0 }) + (r.skipped && r.skipped.length ? `. Skipped ${r.skipped.length} unreadable file${r.skipped.length > 1 ? "s" : ""}.` : ".");
+    PX.syncMsg = pxT("sync.result", pxCounts(r)) + (r.skipped && r.skipped.length ? `. Skipped ${r.skipped.length} unreadable file${r.skipped.length > 1 ? "s" : ""}.` : ".");
     PX.syncKind = "ok";
-    pxSyncLog({ ok: true, at: Date.now(), manual: !!manual, added: r.stats.added || 0, updated: r.stats.updated || 0, removed: r.stats.removed || 0, conflicts: r.stats.conflicts || 0 });
+    pxSyncLog({ ok: true, at: Date.now(), manual: !!manual, ...pxCounts(r), conflicts: r.stats.conflicts || 0 });
     if (manual) toast(PX.syncMsg);
   } catch (e) {
     const server = prov && prov.id === "gdrive" ? "Google Drive" : (prov && prov.label) || "the sync service";
@@ -210,6 +210,8 @@ ACT["px-enc-older-go"] = () => { closeModal(); SyncEnc.acceptOlder(); pxRunSync(
 /* Restore a linked task/project straight from the struck-through link (Mindwtr: tombstone-aware links with Restore). */
 ACT["md-restore"] = (el, e, c) => { e.stopPropagation(); const [kind, id] = String(c.v || "").split(":"); if (kind === "task" && S.tasks[id] && S.tasks[id].deletedAt) restoreTask(id); else if (kind === "project" && S.projects[id] && S.projects[id].deletedAt) restoreProject(id); if (S.openId && typeof renderDrawer === "function") renderDrawer(); scheduleRender(); };
 /* Sync history (Mindwtr Settings → Sync): the last 10 runs on this device. */
+/** A sync result's record counts (absent ones as 0), as the result line and the sync history show them. */
+const pxCounts = r => ({ added: r.stats.added || 0, updated: r.stats.updated || 0, removed: r.stats.removed || 0 });
 function pxSyncLog(entry) { const h = (pxMeta().get("syncHistory", []) || []).slice(-9); h.push(entry); pxMeta().set("syncHistory", h); }
 /** The sync history list (newest first, from device meta syncHistory) as a <details> block; empty when there is none. */
 function pxSyncHistoryHTML() {

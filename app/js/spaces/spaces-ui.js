@@ -89,53 +89,64 @@
     if (admin && ed.auto.length) h += `<h3>${esc(SP("autoT", "Let in by this device through a link"))}</h3><ul class="spu-list" data-spu-auto>${ed.auto.map(a => `<li>${esc(a.name)} <span class="muted">${esc(roleName(a.role))}</span> <span class="mono">${esc(SP("fp", "Fingerprint: {fp}", { fp: fpText(a.kid) }))}</span></li>`).join("")}</ul>`;
     return h;
   }
-  /** One space's screen: name, server and role, waiting and end-to-end notes with fingerprints, members with role
-   * controls for admins, invites, the audit log and leave / delete actions. */
-  function spaceHTML(wsId) {
-    const s = X.get(wsId); if (!s) return homeHTML();
-    const me = s.memberId; const role = s.status === "active" ? s.role : null; const admin = X.rank(role) >= X.RANK.admin;
-    let h = `<h2>${esc(s.name || s.spaceId)}</h2><p class="muted">${esc(X.hostLabel(s.host))} · ${esc(role ? SP("yourRole", "Your role: {role}", { role: roleName(role) }) : SP("st." + s.status, s.status))}</p>`;
-    if (s.status === "pending") h += `<p class="spu-msg" role="status">${esc(SP("waiting", "Waiting for an admin to let you in. This device checks every few seconds."))}</p>`;
-    if (s.e2e) { h += e2eNote(s.host); if (s.fp) h += `<p class="muted" data-spu-fp>${esc(SP("myFp", "Your device's fingerprint: {fp}", { fp: fpText(s.fp) }))}</p>`; if (s.e2eWaiting && s.status === "active") h += `<p class="spu-msg" role="status">${esc(SP("e2eWait", "Waiting for an admin's device to give this device the space key."))}</p>`;
-      // red team R13-10: a roster fork or a stale epoch is visible here
-      if (s.e2eNewer) h += `<p class="spu-warn" role="alert" data-spu-newer>${ic("lock")}<span>${esc(SP("e2eNewerWarn", "Other members' devices use a newer space key that this device was not given, so it stopped writing to the space. The server may be showing this device an old member list."))}</span></p>`;
-      if (s.e2eUpdate) h += `<p class="spu-warn" role="alert" data-spu-update>${ic("lock")}<span>${esc(SP("e2eUpdateWarn", "Another member uses a newer version of Trellis: update the app to keep this space's member list current."))}</span></p>`; // red team R16-07
-      // a hosted organisation took someone out (server/src/space-e2e.js "rekey"): an owner's or admin's device signs it (spaces-e2e.js maintain)
-      if (s.rekey && s.status === "active") h += `<p class="spu-msg" role="status" data-spu-rekey>${ic("lock")}<span>${esc(SP("e2eRekey", "The organisation removed someone from this space. The server no longer gives them anything; the space key changes as soon as an owner's or admin's device opens the space, and until then new changes are sealed under the old key."))}</span></p>`;
-      if (s.e2eStale) h += `<p class="spu-warn" role="alert" data-spu-stale>${ic("lock")}<span>${esc(SP("e2eStaleWarn", "A member's device wrote under the space's previous key without having seen the latest change to the member list: someone removed may be able to read what it wrote. If this keeps happening, the server may be showing that member an old member list."))}</span></p>`;
-    }
-    if (s.status === "removed") h += `<p class="spu-msg" role="status">${esc(SP("removedNote", "You are no longer a member. What was synced stays on this device, read-only."))}</p><div class="row-btns">${btn("spu-forget", SP("forget", "Remove from this device"), `data-v="${esc(wsId)}"`)}</div>`;
-    if (s.status === "unavailable") h += `<p class="spu-msg" role="status">${esc(SP("noSpaces", "This server does not offer shared spaces (any more)."))}</p>`;
-    if (role && s.e2e) h += e2eMembersHTML(wsId, s, admin);
-    else if (role) {
-      const members = (s.members || []);
-      h += `<h3>${esc(SP("members", "Members"))}</h3><table class="spu-table"><tbody>${members.map(m => {
-        const self = m.id === me; const can = !self && canManage(role, m.role);
-        const sel = can ? `<select class="ctl sm" data-act-change="spu-role" data-v="${esc(m.id)}" aria-label="${esc(SP("role", "Role"))}">${grantList(role, s).concat(grantList(role, s).includes(m.role) ? [] : [m.role]).map(r => `<option value="${esc(r)}" ${r === m.role ? "selected" : ""}>${esc(roleName(r))}</option>`).join("")}</select>` : esc(roleName(m.role));
-        const rm = can ? btn("spu-remove", V.confirm === "rm:" + m.id ? SP("sure", "Click again to confirm") : SP("remove", "Remove"), `data-v="${esc(m.id)}"`) : "";
-        return `<tr data-mid="${esc(m.id)}"><td>${esc(m.name)}${self ? ` <span class="muted">(${esc(SP("you", "You"))})</span>` : ""}</td><td>${sel}</td><td>${rm}</td></tr>`;
-      }).join("")}</tbody></table>`;
-    }
-    if (role) {
-      const members = (s.members || []);
-      if (admin && (s.pending || []).length) h += `<h3>${esc(SP("pendingT", "Waiting to join"))}</h3><ul class="spu-list">${s.pending.map(p => `<li data-pid="${esc(p.id)}">${esc(p.name)} <span class="muted">${esc(roleName(p.role))}</span>${s.e2e && typeof p.kid === "string" ? ` <span class="mono" data-spu-pfp>${esc(SP("fp", "Fingerprint: {fp}", { fp: fpText(p.kid) }))}</span>` : ""} ${btn("spu-approve", SP("approve", "Let in"), `data-v="${esc(p.id)}"`)} ${btn("spu-remove", SP("decline", "Decline"), `data-v="${esc(p.id)}"`)}</li>`).join("")}</ul>${s.e2e ? `<p class="muted">${esc(SP("fpHint", "Compare the fingerprint with the one on their device before letting them in."))}</p>` : ""}`;
-      if (admin) {
-        h += `<h3>${esc(SP("inviteT", "Invite"))}</h3><form data-form="spu-invite" class="spu-inv">
+  /** The notes of an end-to-end encrypted space: what it protects, this device's fingerprint, waiting for the key, and the
+   * warnings (red team R13-10: a roster fork or a stale epoch is visible here). */
+  function e2eNotesHTML(s) {
+    let h = e2eNote(s.host); if (s.fp) h += `<p class="muted" data-spu-fp>${esc(SP("myFp", "Your device's fingerprint: {fp}", { fp: fpText(s.fp) }))}</p>`; if (s.e2eWaiting && s.status === "active") h += `<p class="spu-msg" role="status">${esc(SP("e2eWait", "Waiting for an admin's device to give this device the space key."))}</p>`;
+    if (s.e2eNewer) h += `<p class="spu-warn" role="alert" data-spu-newer>${ic("lock")}<span>${esc(SP("e2eNewerWarn", "Other members' devices use a newer space key that this device was not given, so it stopped writing to the space. The server may be showing this device an old member list."))}</span></p>`;
+    if (s.e2eUpdate) h += `<p class="spu-warn" role="alert" data-spu-update>${ic("lock")}<span>${esc(SP("e2eUpdateWarn", "Another member uses a newer version of Trellis: update the app to keep this space's member list current."))}</span></p>`; // red team R16-07
+    // a hosted organisation took someone out (server/src/space-e2e.js "rekey"): an owner's or admin's device signs it (spaces-e2e.js maintain)
+    if (s.rekey && s.status === "active") h += `<p class="spu-msg" role="status" data-spu-rekey>${ic("lock")}<span>${esc(SP("e2eRekey", "The organisation removed someone from this space. The server no longer gives them anything; the space key changes as soon as an owner's or admin's device opens the space, and until then new changes are sealed under the old key."))}</span></p>`;
+    if (s.e2eStale) h += `<p class="spu-warn" role="alert" data-spu-stale>${ic("lock")}<span>${esc(SP("e2eStaleWarn", "A member's device wrote under the space's previous key without having seen the latest change to the member list: someone removed may be able to read what it wrote. If this keeps happening, the server may be showing that member an old member list."))}</span></p>`;
+    return h;
+  }
+  /** The members of a plain space, with the role and Remove controls for those this role manages. */
+  function membersHTML(s, role) {
+    const me = s.memberId, members = (s.members || []);
+    return `<h3>${esc(SP("members", "Members"))}</h3><table class="spu-table"><tbody>${members.map(m => {
+      const self = m.id === me; const can = !self && canManage(role, m.role);
+      const sel = can ? `<select class="ctl sm" data-act-change="spu-role" data-v="${esc(m.id)}" aria-label="${esc(SP("role", "Role"))}">${grantList(role, s).concat(grantList(role, s).includes(m.role) ? [] : [m.role]).map(r => `<option value="${esc(r)}" ${r === m.role ? "selected" : ""}>${esc(roleName(r))}</option>`).join("")}</select>` : esc(roleName(m.role));
+      const rm = can ? btn("spu-remove", V.confirm === "rm:" + m.id ? SP("sure", "Click again to confirm") : SP("remove", "Remove"), `data-v="${esc(m.id)}"`) : "";
+      return `<tr data-mid="${esc(m.id)}"><td>${esc(m.name)}${self ? ` <span class="muted">(${esc(SP("you", "You"))})</span>` : ""}</td><td>${sel}</td><td>${rm}</td></tr>`;
+    }).join("")}</tbody></table>`;
+  }
+  /** An admin's part: the invite form (and the link just made), the audit log and project roles. */
+  function adminHTML(wsId, s, role) {
+    let h = `<h3>${esc(SP("inviteT", "Invite"))}</h3><form data-form="spu-invite" class="spu-inv">
           <label class="lbl">${esc(SP("role", "Role"))}<select class="ctl" name="role">${grantList(role, s).map(r => `<option value="${r}" ${r === "editor" ? "selected" : ""}>${esc(roleName(r))}</option>`).join("")}</select></label>
           <label class="lbl">${esc(SP("expires", "Expires after"))}<select class="ctl" name="ttl"><option value="3600">${esc(SP("h1", "1 hour"))}</option><option value="86400">${esc(SP("d1", "1 day"))}</option><option value="172800" selected>${esc(SP("d2", "2 days"))}</option><option value="604800">${esc(SP("d7", "7 days"))}</option></select></label>
           <label class="lbl">${esc(SP("uses", "Number of uses"))}<input class="ctl" type="number" name="uses" min="1" max="100" value="1"></label>
           <label class="lbl">${esc(SP("mode", "Joining"))}<select class="ctl" name="mode"><option value="approve">${esc(SP("modeApprove", "after I let them in"))}</option><option value="link">${esc(SP("modeLink", "at once"))}</option></select></label>
           <button class="btn primary">${esc(SP("makeLink", "Make an invite link"))}</button></form>`;
-        if (V.invite && V.invite.ws === wsId) h += `<div class="spu-link"><input class="ctl mono" id="spu-link" readonly value="${esc(V.invite.link)}" aria-label="${esc(SP("linkLbl", "Invite link"))}">${btn("spu-copy", SP("copy", "Copy link"))}<p class="muted">${esc(V.invite.key ? SP("linkKeyWarn", "Anyone who has this link before it expires or is used up gets the space's key. Send it privately.") : SP("linkWarn", "Anyone with this link can join until it expires or is used up. Send it privately."))}</p></div>`;
-        h += `<div class="row-btns">${btn("spu-audit", SP("audit", "Audit log"), `data-v="${esc(wsId)}"`)}${s.e2e ? "" : btn("shr-proj", LX("r10c.projRoles", "Project roles…"), `data-v="${esc(wsId)}"`)}</div>`; // round 10: js/spaces/share-ui.js
-        if (V.audit && V.audit.ws === wsId) h += `<ol class="spu-audit">${V.audit.list.slice(-50).reverse().map(a => `<li><span class="mono">${esc(String(a.t || "").replace("T", " ").slice(0, 16))}</span> ${esc(a.event)}${a.member ? " · " + esc(who(a.member)) : ""}${a.role ? " · " + esc(roleName(a.role)) : ""}${a.by ? " · " + esc(SP("by", "by {name}", { name: who(a.by) })) : ""}</li>`).join("")}</ol>`;
-      }
-      if (role === "owner") {
-        // R13-09: in an e2e space the new owner is a roster key (its fingerprint shown), never a server member id
-        const ed = s.e2e && V.e2e && V.e2e.ws === wsId ? V.e2e.data : null;
-        const others = s.e2e ? (ed ? ed.members.filter(m => !m.self).map(m => ({ id: m.kid, name: m.name + " · " + fpText(m.kid).slice(0, 11) })) : []) : members.filter(m => m.id !== me);
-        if (others.length) h += `<h3>${esc(SP("transferT", "Transfer ownership"))}</h3><form data-form="spu-transfer" class="hstack"><select class="ctl" name="to" aria-label="${esc(SP("newOwner", "New owner"))}">${others.map(m => `<option value="${esc(m.id)}" ${s.e2e && V.confirmTo === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select><button class="btn">${esc(V.confirm === "transfer" ? (s.e2e && V.confirmTo ? SP("sureTrFp", "Click again to make the key {fp} the owner", { fp: fpText(V.confirmTo) }) : SP("sure", "Click again to confirm")) : SP("transfer", "Transfer"))}</button></form><p class="muted">${esc(SP("transferNote", "You become an admin."))}</p>`;
-      } else h += `<div class="row-btns">${btn("spu-leave", V.confirm === "leave" ? SP("sure", "Click again to confirm") : SP("leave", "Leave the space"), `data-v="${esc(wsId)}"`)}</div>`;
+    if (V.invite && V.invite.ws === wsId) h += `<div class="spu-link"><input class="ctl mono" id="spu-link" readonly value="${esc(V.invite.link)}" aria-label="${esc(SP("linkLbl", "Invite link"))}">${btn("spu-copy", SP("copy", "Copy link"))}<p class="muted">${esc(V.invite.key ? SP("linkKeyWarn", "Anyone who has this link before it expires or is used up gets the space's key. Send it privately.") : SP("linkWarn", "Anyone with this link can join until it expires or is used up. Send it privately."))}</p></div>`;
+    h += `<div class="row-btns">${btn("spu-audit", SP("audit", "Audit log"), `data-v="${esc(wsId)}"`)}${s.e2e ? "" : btn("shr-proj", LX("r10c.projRoles", "Project roles…"), `data-v="${esc(wsId)}"`)}</div>`; // round 10: js/spaces/share-ui.js
+    if (V.audit && V.audit.ws === wsId) h += `<ol class="spu-audit">${V.audit.list.slice(-50).reverse().map(a => `<li><span class="mono">${esc(String(a.t || "").replace("T", " ").slice(0, 16))}</span> ${esc(a.event)}${a.member ? " · " + esc(who(a.member)) : ""}${a.role ? " · " + esc(roleName(a.role)) : ""}${a.by ? " · " + esc(SP("by", "by {name}", { name: who(a.by) })) : ""}</li>`).join("")}</ol>`;
+    return h;
+  }
+  /** The owner's Transfer ownership form (empty with nobody to transfer to). */
+  function transferHTML(wsId, s) {
+    const me = s.memberId, members = (s.members || []);
+    // R13-09: in an e2e space the new owner is a roster key (its fingerprint shown), never a server member id
+    const ed = s.e2e && V.e2e && V.e2e.ws === wsId ? V.e2e.data : null;
+    const others = s.e2e ? (ed ? ed.members.filter(m => !m.self).map(m => ({ id: m.kid, name: m.name + " · " + fpText(m.kid).slice(0, 11) })) : []) : members.filter(m => m.id !== me);
+    return others.length ? `<h3>${esc(SP("transferT", "Transfer ownership"))}</h3><form data-form="spu-transfer" class="hstack"><select class="ctl" name="to" aria-label="${esc(SP("newOwner", "New owner"))}">${others.map(m => `<option value="${esc(m.id)}" ${s.e2e && V.confirmTo === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select><button class="btn">${esc(V.confirm === "transfer" ? (s.e2e && V.confirmTo ? SP("sureTrFp", "Click again to make the key {fp} the owner", { fp: fpText(V.confirmTo) }) : SP("sure", "Click again to confirm")) : SP("transfer", "Transfer"))}</button></form><p class="muted">${esc(SP("transferNote", "You become an admin."))}</p>` : "";
+  }
+  /** One space's screen: name, server and role, waiting and end-to-end notes with fingerprints, members with role
+   * controls for admins, invites, the audit log and leave / delete actions. */
+  function spaceHTML(wsId) {
+    const s = X.get(wsId); if (!s) return homeHTML();
+    const role = s.status === "active" ? s.role : null; const admin = X.rank(role) >= X.RANK.admin;
+    let h = `<h2>${esc(s.name || s.spaceId)}</h2><p class="muted">${esc(X.hostLabel(s.host))} · ${esc(role ? SP("yourRole", "Your role: {role}", { role: roleName(role) }) : SP("st." + s.status, s.status))}</p>`;
+    if (s.status === "pending") h += `<p class="spu-msg" role="status">${esc(SP("waiting", "Waiting for an admin to let you in. This device checks every few seconds."))}</p>`;
+    if (s.e2e) h += e2eNotesHTML(s);
+    if (s.status === "removed") h += `<p class="spu-msg" role="status">${esc(SP("removedNote", "You are no longer a member. What was synced stays on this device, read-only."))}</p><div class="row-btns">${btn("spu-forget", SP("forget", "Remove from this device"), `data-v="${esc(wsId)}"`)}</div>`;
+    if (s.status === "unavailable") h += `<p class="spu-msg" role="status">${esc(SP("noSpaces", "This server does not offer shared spaces (any more)."))}</p>`;
+    if (role) {
+      h += s.e2e ? e2eMembersHTML(wsId, s, admin) : membersHTML(s, role);
+      if (admin && (s.pending || []).length) h += `<h3>${esc(SP("pendingT", "Waiting to join"))}</h3><ul class="spu-list">${s.pending.map(p => `<li data-pid="${esc(p.id)}">${esc(p.name)} <span class="muted">${esc(roleName(p.role))}</span>${s.e2e && typeof p.kid === "string" ? ` <span class="mono" data-spu-pfp>${esc(SP("fp", "Fingerprint: {fp}", { fp: fpText(p.kid) }))}</span>` : ""} ${btn("spu-approve", SP("approve", "Let in"), `data-v="${esc(p.id)}"`)} ${btn("spu-remove", SP("decline", "Decline"), `data-v="${esc(p.id)}"`)}</li>`).join("")}</ul>${s.e2e ? `<p class="muted">${esc(SP("fpHint", "Compare the fingerprint with the one on their device before letting them in."))}</p>` : ""}`;
+      if (admin) h += adminHTML(wsId, s, role);
+      if (role === "owner") h += transferHTML(wsId, s);
+      else h += `<div class="row-btns">${btn("spu-leave", V.confirm === "leave" ? SP("sure", "Click again to confirm") : SP("leave", "Leave the space"), `data-v="${esc(wsId)}"`)}</div>`;
     }
     h += V.msg ? `<p class="spu-msg" role="status">${esc(V.msg)}</p>` : "";
     h += `<div class="row-btns">${btn("spu-home", SP("all", "All spaces"))}<button type="button" class="btn" data-act="close-modal">${esc(SP("close", "Close"))}</button></div>`;

@@ -70,7 +70,6 @@ const TrellisSpaces = (() => {
   const active = () => Object.keys(listMap()).length > 0;
   /** A space joined here, or a space workspace in the (synced) workspace list that this device has not joined. */
   const any = () => active() || wsEntries().some(w => w && plain(w.space) && !w.deleted);
-  const ID_RE = /^[A-Za-z0-9_-]{22}$/;
   const wsIdOf = spaceId => "sp" + spaceId;
   const wsEntries = () => { const st = W && S.settings; return st && Array.isArray(st.workspaces) ? st.workspaces : []; };
   /** A space workspace: joined on this device, or marked as one in the (synced) workspace list. */
@@ -312,6 +311,8 @@ const TrellisSpaces = (() => {
     if (dr && dr.hidden && [...ids].some(id => dr.innerHTML.includes(id))) dr.replaceChildren();
     if (shown) { try { render(); } catch (e) { console.error(e); } }
   }
+  /** Apply a merge plan (SM().planApply: the puts and deletes per collection) to the space's records; → what applySpace gives. */
+  const applyPlan = (wsId, plan) => { const ops = []; [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); }); return applySpace(wsId, ops); };
   /** The space's snapshot exchange: read the server's copy, merge it with this space's records here, apply, upload the
       result with ?delta=<node>:<seq> (the server then knows this device's position); records the server answers in `hide`
       (restricted projects) are dropped here. */
@@ -324,9 +325,7 @@ const TrellisSpaces = (() => {
     const srv = g && plain(g.snapshot) && g.snapshot.format === "trellis-sync" ? g.snapshot : null;
     const merged = srv ? SM().mergeSnapshots(snap, srv, { now }).snapshot : snap;
     const plan = SM().planApply(stateOf(wsId), merged, { base: snap, skip: SM().SYNC_KEYS.slice() });
-    const ops = [];
-    [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); });
-    applySpace(wsId, ops);
+    applyPlan(wsId, plan);
     vm.set("tombstones", Object.assign({}, merged.tombstones || {}));
     const up = Object.assign({}, merged, { settings: {}, settingsMeta: {}, settingsTombstones: {}, deviceId: snap.deviceId, deviceName: snap.deviceName, savedAt: now });
     const q = seq != null ? "delta=" + node + ":" + seq + "&dk=" + TrellisDeltaSync.nodeKey(vm, node) : null;
@@ -639,9 +638,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     // out (a member that only reads creates none) are dropped without a tombstone
     if (json.scoped === true) { const gone = []; ["tasks", "projects", "pages"].forEach(c => { const srv = plain(json[c]) ? json[c] : {}; const tb = plain(json.tombstones) ? json.tombstones : {}; Object.keys(stateOf(wsId)[c]).forEach(id => { if (!own(srv, id) && !own(tb, id)) gone.push({ coll: c, id }); }); }); hideRecords(wsId, gone); }
     const plan = SM().planApply(stateOf(wsId), json, { skip: SM().SYNC_KEYS.slice() });
-    const ops = [];
-    [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); });
-    const n = applySpace(wsId, ops);
+    const n = applyPlan(wsId, plan);
     patchSpace(wsId, { viewEtag: res.headers.get("ETag") || null });
     return { mode: "pull", applied: n };
   }
@@ -764,7 +761,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   }
   let E2A = null; // the glue (spaces-e2e.js app()), once loaded
   /** The end-to-end app object (TrellisSpacesE2E.app with this file's helpers), loading the scripts first; made once. */
-  const e2e = () => loadE2E().then(() => E2A || (E2A = TrellisSpacesE2E.app({ meta, plain, own, get, api, call, httpErr, roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, refresh, schedule, sync: w => sync(w), reseal: w => e2eReseal(w), toastOnce, SP, myName, TS, T, Store, DS: TrellisDeltaSync, SM: SM(), Identity: TrellisIdentity, Sync: TrellisSync, Roster: TrellisRoster })));
+  const e2e = () => loadE2E().then(() => E2A || (E2A = TrellisSpacesE2E.app({ meta, plain, own, get, api, call, httpErr, roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, applyPlan, refresh, schedule, sync: w => sync(w), reseal: w => e2eReseal(w), toastOnce, SP, myName, TS, T, Store, DS: TrellisDeltaSync, SM: SM(), Identity: TrellisIdentity, Sync: TrellisSync, Roster: TrellisRoster })));
   const e2eOf = wsId => e2e().then(a => a.handle(wsId));
   const e2eJoin = (wsId, j, node) => e2e().then(a => a.join(wsId, j, node));
   const e2ePrepare = wsId => e2e().then(a => a.prepare(wsId));

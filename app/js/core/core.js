@@ -438,7 +438,7 @@ function placeInBuckets(t, mode) { // mode: "new" | "done" | "reopen"
     else if (mode === "new" && !t.buckets[v.id]) t.buckets[v.id] = isDoneStatus(t) && v.doneBucket ? v.doneBucket : def;
   });
 }
-const isDoneStatus = t => t.status === "done" || t.status === "archived";
+const isDoneStatus = Engine.isDone; // "done" or "archived" (one declaration, in js/core/engine.js)
 /** Create and save a task from fields (activity starts with "created"; edit rules applied; a task created done gets a
  * completion time unless completedAt: null is passed), place it in buckets and number it in its project. opts: by,
  * implicitStatus. Returns the task. */

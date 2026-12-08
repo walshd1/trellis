@@ -34,80 +34,85 @@ const TrellisP2PUI = (() => {
     V.devs = await a.devices().catch(() => []); V.admin = await a.hasAdmin().catch(() => false);
     redraw();
   }
-  /** Draw the direct-sync dialog for the current state: errors and messages, a pending add / join confirmation, the
-   * group's devices, pairing codes (text and QR), recovery code and admin actions, and the automatic-connection status.
-   * Does nothing when the dialog is closed. */
-  function redraw() {
-    if (!isOpen()) return;
-    const a = V.app, st = a.status(), c = a.conf(), ask = a.ask;
+  /** The dialog's heading with the current error and message. */
+  function headHTML() {
     let h = `<h2>${esc(T("title", "Sync directly between devices (Labs)"))}</h2>`;
     if (V.err) h += `<p class="p2p-err" role="alert" data-p2p-err>${esc(V.err)}</p>`;
     if (V.msg) h += `<p class="muted" role="status">${esc(V.msg)}</p>`;
-    if (ask) {
-      h += `<div class="p2p-ask" data-p2p-ask="${esc(ask.kind)}"><h3>${esc(ask.kind === "add" ? T("confirmAdd", "Add this device to the group?") : T("confirmJoin", "Join this group?"))}</h3>
+    return h;
+  }
+  /** A pending add / join confirmation: both devices' fingerprints, Confirm and Cancel. */
+  const askHTML = ask => `<div class="p2p-ask" data-p2p-ask="${esc(ask.kind)}"><h3>${esc(ask.kind === "add" ? T("confirmAdd", "Add this device to the group?") : T("confirmJoin", "Join this group?"))}</h3>
         ${ask.name ? `<p><b>${esc(ask.name)}</b></p>` : ""}
         <p>${esc(T("fpOther", "Fingerprint of the other device"))}: <code data-p2p-fp>${esc(fp(ask.fp))}</code></p>
         <p>${esc(T("fpMine", "Fingerprint of this device"))}: <code>${esc(fp(ask.mine))}</code></p>
         <p class="muted">${esc(T("fpCheck", "Check that the other device shows the same two fingerprints before you confirm."))}</p>
         <div class="hstack"><button type="button" class="btn primary" data-act="p2p-yes">${esc(T("yes", "Confirm"))}</button><button type="button" class="btn" data-act="p2p-no">${esc(T("no", "Cancel"))}</button></div></div>`;
-      return show(h);
-    }
-    if (V.view === "code") {
-      // the same 128 bits as 12 recovery words (js/security/recovery-phrase.js, FULL-ANYTYPE 103); either form unlocks
-      Promise.all([TrellisP2PApp.codeSecret(V.code), lzJS("security/recovery-phrase")]).then(([s]) => RecoveryPhrase.bytesToWords(s)).then(ws => { const el = document.querySelector("[data-p2p-words]"); if (el) el.textContent = ws.join(" "); }, () => {});
-      h += `<h3>${esc(T("codeT", "Recovery code"))}</h3><p><code class="p2p-code" data-p2p-code>${esc(V.code)}</code></p><p class="muted">${esc(LX("rp.p2p", "Or as 12 words:"))}</p><p><code class="p2p-code" data-p2p-words></code></p><p class="muted">${esc(T("codeHelp", "Write this code down and keep it somewhere safe; it is shown only once. Pairing or removing devices on a device that does not remember the admin key needs it."))}</p>
+  /** A new group's recovery code; the same 128 bits as 12 recovery words (js/security/recovery-phrase.js, FULL-ANYTYPE 103)
+   * are filled in once they are worked out. Either form unlocks. */
+  function codeHTML() {
+    Promise.all([TrellisP2PApp.codeSecret(V.code), lzJS("security/recovery-phrase")]).then(([s]) => RecoveryPhrase.bytesToWords(s)).then(ws => { const el = document.querySelector("[data-p2p-words]"); if (el) el.textContent = ws.join(" "); }, () => {});
+    return `<h3>${esc(T("codeT", "Recovery code"))}</h3><p><code class="p2p-code" data-p2p-code>${esc(V.code)}</code></p><p class="muted">${esc(LX("rp.p2p", "Or as 12 words:"))}</p><p><code class="p2p-code" data-p2p-words></code></p><p class="muted">${esc(T("codeHelp", "Write this code down and keep it somewhere safe; it is shown only once. Pairing or removing devices on a device that does not remember the admin key needs it."))}</p>
         <button type="button" class="btn primary" data-act="p2p-home">${esc(T("codeDone", "I've written it down"))}</button>`;
-      return show(h);
-    }
-    if (V.view === "offer") {
-      h += `<h3>${esc(T("offerT", "Show this to the other device"))}</h3><p class="muted">${esc(T("offerHelp", "On the other device, open Devices and pairing and paste or scan this code; then paste the answer it shows here."))}</p>${outBox(V.text)}
+  }
+  /** A pairing or sync offer to show the other device, with the form for the answer it gives back. */
+  const offerHTML = () => `<h3>${esc(T("offerT", "Show this to the other device"))}</h3><p class="muted">${esc(T("offerHelp", "On the other device, open Devices and pairing and paste or scan this code; then paste the answer it shows here."))}</p>${outBox(V.text)}
         ${pasteForm("p2p-accept", T("answerPh", "Paste the answer here"), T("connect", "Connect"))}<button type="button" class="btn sm" data-act="p2p-home">${esc(T("no", "Cancel"))}</button>`;
-      return show(h);
-    }
-    if (V.view === "lanoffer") { // step P7a: a pairing code for a new device on this network (no answer to paste back)
-      h += `<h3>${esc(T("offerT", "Show this to the other device"))}</h3><p class="muted">${esc(T("lanOfferHelp", "On the new device, open Devices and pairing and paste or scan this code: it finds this device on this network and connects."))}</p>${outBox(V.text)}
+  /** Step P7a: a pairing code for a new device on this network (no answer to paste back). */
+  const lanOfferHTML = () => `<h3>${esc(T("offerT", "Show this to the other device"))}</h3><p class="muted">${esc(T("lanOfferHelp", "On the new device, open Devices and pairing and paste or scan this code: it finds this device on this network and connects."))}</p>${outBox(V.text)}
         <button type="button" class="btn sm" data-act="p2p-home">${esc(T("codeDone2", "Done"))}</button>`;
-      return show(h);
-    }
-    if (V.view === "answer") {
-      h += `<h3>${esc(T("answerT", "Show this answer to the first device"))}</h3><p class="muted">${esc(T("answerHelp", "Paste or scan it on the device that showed the code; the connection starts once it does."))}</p>${outBox(V.text)}
+  /** The answer to another device's offer, to show to that device. */
+  const answerHTML = () => `<h3>${esc(T("answerT", "Show this answer to the first device"))}</h3><p class="muted">${esc(T("answerHelp", "Paste or scan it on the device that showed the code; the connection starts once it does."))}</p>${outBox(V.text)}
         <button type="button" class="btn sm" data-act="p2p-home">${esc(T("no", "Cancel"))}</button>`;
-      return show(h);
-    }
-    if (!st.group) {
-      h += `<p class="muted">${esc(T("noGroup", "This device isn't in a direct-sync group yet."))}</p>${st.lastError ? `<p class="muted" data-p2p-last>${esc(T("lastErr", "The last connection ended: {code}", { code: st.lastError }))}</p>` : ""}
+  /** No group on this device yet: create one or join one. */
+  const noGroupHTML = st => `<p class="muted">${esc(T("noGroup", "This device isn't in a direct-sync group yet."))}</p>${st.lastError ? `<p class="muted" data-p2p-last>${esc(T("lastErr", "The last connection ended: {code}", { code: st.lastError }))}</p>` : ""}
         <h3>${esc(T("createT", "Create a group"))}</h3><form data-form="p2p-create" class="stack"><div class="hstack"><input class="ctl" name="name" maxlength="100" placeholder="${esc(T("namePh", "Group name"))}" aria-label="${esc(T("namePh", "Group name"))}"><button class="btn primary">${esc(T("create", "Create"))}</button></div><label class="switch"><input type="checkbox" name="remember" data-p2p-remember><span>${esc(T("remember", "Remember the admin key on this device"))}</span></label><p class="muted">${esc(T("rememberHelp", "Off by default: once this page closes, pairing or removing a device needs the recovery code. On: anyone who can use this browser can pair and remove devices. The group's admin key can never be changed, so keep the code safe."))}</p></form>
         <h3>${esc(T("joinT", "Join a group"))}</h3>${pasteForm("p2p-answer", T("pastePh", "Paste the code the other device shows"), T("next", "Continue"))}`;
-      return show(h);
-    }
-    h += `<p data-p2p-line>${esc(a.statusLine())}</p>`;
-    if (st.lastError) h += `<p class="muted" data-p2p-last>${esc(T("lastErr", "The last connection ended: {code}", { code: st.lastError }))}</p>`;
-    if (Object.keys(st.withheld).length) h += `<p class="p2p-err" role="note" data-p2p-withheld>${esc(T("withheld", "Some changes another device holds back have not arrived yet; connect to more of your devices."))}</p>`;
-    h += `<h3>${esc(T("devicesT", "Devices"))}</h3><ul class="p2p-devs">` + V.devs.map(d => {
+  /** The group's devices: name, fingerprint, state, and Remove (asked twice) for the other active ones. */
+  const devicesHTML = () => `<h3>${esc(T("devicesT", "Devices"))}</h3><ul class="p2p-devs">` + V.devs.map(d => {
       const tag = d.me ? T("thisDevice", "this device") : d.status !== "active" ? T("removed", "removed") : d.connected ? T("connectedOne", "connected") : T("lastSeen", "last seen {when}", { when: when(d.seen) });
       const canRm = !d.me && d.status === "active";
       return `<li data-p2p-dev="${esc(d.kid)}" data-p2p-st="${esc(d.status)}"><b>${esc(d.name || fp(d.kid).slice(0, 11))}</b> <code class="muted">${esc(fp(d.kid))}</code> <span class="muted">${esc(tag)}</span>${canRm ? ` <button type="button" class="btn sm" data-act="p2p-revoke" data-v="${esc(d.kid)}">${esc(V.confirm === d.kid ? T("revokeQ", "Click again to remove {name}: it can no longer sync, and the group gets a new key.", { name: d.name || fp(d.kid).slice(0, 11) }) : T("revoke", "Remove"))}</button>` : ""}</li>`;
     }).join("") + `</ul>`;
+  /** Step P6: automatic connections (js/spaces/p2p-signal.js). */
+  function autoHTML(sg) {
+    const line = !sg.on ? "" : sg.state === "listening" ? T("autoListen", "Listening for your devices through your sync server ({host}).", { host: sg.server || "" }) : sg.state === "peers" ? T("autoPeers", "No sync server is set up: devices find each other only through a device both are connected to.")
+      : sg.state === "unsupported" ? T("autoNoRelay", "Your sync server does not relay signalling (TRELLIS_SYNC_SIGNAL is off): devices find each other only through a device both are connected to.") : sg.state === "offline" || sg.state === "denied" ? T("autoOffline", "Your sync server can't be reached or refused the request; trying again.") : T("autoWait", "Looking for your devices…");
+    return `<h3>${esc(T("autoT", "Connect automatically"))}</h3><label class="switch"><input type="checkbox" data-act-change="p2p-auto" ${sg.on ? "checked" : ""}><span>${esc(T("auto", "Find my paired devices and reconnect while the app is open"))}</span></label>${line ? `<p class="muted" data-p2p-auto="${esc(sg.state)}">${esc(line)}</p>` : ""}<p class="muted">${esc(T("autoHelp", "Paired devices find each other through your sync server (if it relays signalling) or a device both are connected to: no code to copy. The server passes on only sealed messages it can't read, never your data, device names or network addresses. Removed devices can no longer find the group."))}</p>`;
+  }
+  /** Step P7a: the local network (js/spaces/p2p-lan.js). */
+  function lanHTML(ln) {
+    let h = `<h3>${esc(T("lanT", "On this network"))}</h3><label class="switch"><input type="checkbox" data-act-change="p2p-lan" ${ln.on ? "checked" : ""}><span>${esc(T("lan", "Find my paired devices on this network and sync with them"))}</span></label><p class="muted" data-p2p-lan-fw>${esc(T("lanFirewall", "Your computer may ask whether Trellis may accept connections on this network; allow it, or devices can't reach this one."))}</p>`;
+    if (ln.on) h += ln.found.length ? `<ul class="p2p-devs" data-p2p-lan-list>` + ln.found.map(d => `<li data-p2p-lan="${esc(d.kid)}"><b>${esc(d.name || fp(d.kid).slice(0, 11))}</b> <code class="muted">${esc(fp(d.kid))}</code> ${d.connected ? `<span class="muted">${esc(T("connectedOne", "connected"))}</span>` : `<button type="button" class="btn sm" data-act="p2p-lan-go" data-v="${esc(d.handle)}">${esc(T("connect", "Connect"))}</button>`}</li>`).join("") + `</ul>`
+      : `<p class="muted" data-p2p-lan-none>${esc(T("lanNone", "No device of this group found on this network yet."))}</p>`;
+    h += `<div class="hstack"><button type="button" class="btn" data-act="p2p-lanpair">${esc(T("lanPair", "Pair a new device on this network"))}</button></div><p class="muted">${esc(T("lanHelp", "Devices of this group on the same network find each other and sync with no server. Other devices on the network see only that a Trellis app is there, not which one or whose."))}</p>`;
+    return h;
+  }
+  /** The group's page: status, devices, pairing, the admin key, the STUN server, automatic and local-network connections, Leave. */
+  function groupHTML(a, st) {
+    const c = a.conf();
+    let h = `<p data-p2p-line>${esc(a.statusLine())}</p>`;
+    if (st.lastError) h += `<p class="muted" data-p2p-last>${esc(T("lastErr", "The last connection ended: {code}", { code: st.lastError }))}</p>`;
+    if (Object.keys(st.withheld).length) h += `<p class="p2p-err" role="note" data-p2p-withheld>${esc(T("withheld", "Some changes another device holds back have not arrived yet; connect to more of your devices."))}</p>`;
+    h += devicesHTML();
     h += `<div class="hstack"><button type="button" class="btn primary" data-act="p2p-sync">${esc(T("syncWith", "Connect to a paired device"))}</button><button type="button" class="btn" data-act="p2p-pair">${esc(T("pair", "Pair a new device"))}</button></div>`;
     h += `<h3>${esc(T("answerDev", "Answer another device"))}</h3>${pasteForm("p2p-answer", T("pastePh", "Paste the code the other device shows"), T("next", "Continue"))}`;
     h += `<h3>${esc(T("adminT", "Admin key"))}</h3>` + (V.admin ? `<p class="muted" data-p2p-admin>${esc(T("adminOn", "The admin key is unlocked on this device."))}</p>`
       : `<form data-form="p2p-unlock" class="stack"><input class="ctl" name="code" autocomplete="off" spellcheck="false" placeholder="${esc(T("unlockPh", "Recovery code"))}" aria-label="${esc(T("unlockPh", "Recovery code"))}"><label class="switch"><input type="checkbox" name="remember"><span>${esc(T("remember", "Remember the admin key on this device"))}</span></label><button class="btn">${esc(T("unlock", "Unlock"))}</button></form>`);
     h += `<h3>${esc(T("stunT", "STUN server (optional)"))}</h3><form data-form="p2p-stun" class="hstack"><input class="ctl" name="stun" maxlength="200" value="${esc(c.stun || "")}" placeholder="stun:stun.example.org:3478" aria-label="${esc(T("stunT", "STUN server (optional)"))}"><button class="btn sm">${esc(T("save", "Save"))}</button></form><p class="muted">${esc(T("stunHelp", "Empty by default: devices then connect only on the same network. A STUN server lets them connect across some networks, and it sees your devices' IP addresses."))}</p>`;
-    const sg = a.signal ? a.signal.status() : null; // step P6: automatic connections (js/spaces/p2p-signal.js)
-    if (sg) {
-      const line = !sg.on ? "" : sg.state === "listening" ? T("autoListen", "Listening for your devices through your sync server ({host}).", { host: sg.server || "" }) : sg.state === "peers" ? T("autoPeers", "No sync server is set up: devices find each other only through a device both are connected to.")
-        : sg.state === "unsupported" ? T("autoNoRelay", "Your sync server does not relay signalling (TRELLIS_SYNC_SIGNAL is off): devices find each other only through a device both are connected to.") : sg.state === "offline" || sg.state === "denied" ? T("autoOffline", "Your sync server can't be reached or refused the request; trying again.") : T("autoWait", "Looking for your devices…");
-      h += `<h3>${esc(T("autoT", "Connect automatically"))}</h3><label class="switch"><input type="checkbox" data-act-change="p2p-auto" ${sg.on ? "checked" : ""}><span>${esc(T("auto", "Find my paired devices and reconnect while the app is open"))}</span></label>${line ? `<p class="muted" data-p2p-auto="${esc(sg.state)}">${esc(line)}</p>` : ""}<p class="muted">${esc(T("autoHelp", "Paired devices find each other through your sync server (if it relays signalling) or a device both are connected to: no code to copy. The server passes on only sealed messages it can't read, never your data, device names or network addresses. Removed devices can no longer find the group."))}</p>`;
-    }
-    const ln = a.lan && a.lan.available ? a.lan.status() : null; // step P7a: the local network (js/spaces/p2p-lan.js)
-    if (ln) {
-      h += `<h3>${esc(T("lanT", "On this network"))}</h3><label class="switch"><input type="checkbox" data-act-change="p2p-lan" ${ln.on ? "checked" : ""}><span>${esc(T("lan", "Find my paired devices on this network and sync with them"))}</span></label><p class="muted" data-p2p-lan-fw>${esc(T("lanFirewall", "Your computer may ask whether Trellis may accept connections on this network; allow it, or devices can't reach this one."))}</p>`;
-      if (ln.on) h += ln.found.length ? `<ul class="p2p-devs" data-p2p-lan-list>` + ln.found.map(d => `<li data-p2p-lan="${esc(d.kid)}"><b>${esc(d.name || fp(d.kid).slice(0, 11))}</b> <code class="muted">${esc(fp(d.kid))}</code> ${d.connected ? `<span class="muted">${esc(T("connectedOne", "connected"))}</span>` : `<button type="button" class="btn sm" data-act="p2p-lan-go" data-v="${esc(d.handle)}">${esc(T("connect", "Connect"))}</button>`}</li>`).join("") + `</ul>`
-        : `<p class="muted" data-p2p-lan-none>${esc(T("lanNone", "No device of this group found on this network yet."))}</p>`;
-      h += `<div class="hstack"><button type="button" class="btn" data-act="p2p-lanpair">${esc(T("lanPair", "Pair a new device on this network"))}</button></div><p class="muted">${esc(T("lanHelp", "Devices of this group on the same network find each other and sync with no server. Other devices on the network see only that a Trellis app is there, not which one or whose."))}</p>`;
-    }
+    const sg = a.signal ? a.signal.status() : null; if (sg) h += autoHTML(sg);
+    const ln = a.lan && a.lan.available ? a.lan.status() : null; if (ln) h += lanHTML(ln);
     h += `<p><button type="button" class="btn sm" data-act="p2p-leave">${esc(V.confirm === "leave" ? T("leaveQ", "Click again to leave: this device stops syncing directly; its data stays.") : T("leave", "Leave the group on this device"))}</button></p>`;
-    show(h);
+    return h;
+  }
+  /** Draw the direct-sync dialog for the current state: the heading with errors and messages, then a pending add / join
+   * confirmation, else the open view (recovery code, pairing codes as text and QR), else the group's page (or the page of a
+   * device with no group). Does nothing when the dialog is closed. */
+  function redraw() {
+    if (!isOpen()) return;
+    const a = V.app, st = a.status();
+    const body = a.ask ? askHTML(a.ask) : V.view === "code" ? codeHTML() : V.view === "offer" ? offerHTML() : V.view === "lanoffer" ? lanOfferHTML() : V.view === "answer" ? answerHTML() : !st.group ? noGroupHTML(st) : groupHTML(a, st);
+    show(headHTML() + body);
   }
   /** Run an async UI action once at a time: clears the message, shows a thrown error as text, then refreshes; then(r)
    * gets the result. */

@@ -10,7 +10,6 @@
  * test/k-a11y.smoke.js KA11Y-05 … KA11Y-08, test/a11y-gaps.smoke.js. */
 "use strict";
 const A11y = (function () {
-  const $1 = (s, r = document) => r.querySelector(s);
   const mw = document.getElementById("modalWrap");
   const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"]),[contenteditable="true"]';
   /** The visible, focusable elements inside root, in DOM order. */
@@ -37,11 +36,11 @@ const A11y = (function () {
   Pipes.add("modal:html", h => { if (mw && mw.hidden) modalBack = anchor(document.activeElement); return h; });
   let seq = 0;
   MODAL_AFTER.push(() => {
-    const m = mw && $1(".modal", mw); if (!m) return;
+    const m = mw && $(".modal", mw); if (!m) return;
     if (!m.hasAttribute("aria-labelledby") && !m.hasAttribute("aria-label")) {
-      const h = $1("h1,h2,h3,legend", m);
+      const h = $("h1,h2,h3,legend", m);
       if (h) { if (!h.id) h.id = "a11yDlgT" + ++seq; m.setAttribute("aria-labelledby", h.id); }
-      else { const l = $1("[aria-label]", m); if (l) m.setAttribute("aria-label", l.getAttribute("aria-label")); }
+      else { const l = $("[aria-label]", m); if (l) m.setAttribute("aria-label", l.getAttribute("aria-label")); }
     }
     if (!m.contains(document.activeElement)) { const f = focusables(m)[0]; if (f) f.focus(); else { m.tabIndex = -1; m.focus(); } }
   });
@@ -54,8 +53,8 @@ const A11y = (function () {
 
   /** The open dialog Tab must stay in: the modal, else the capture sheet; null when none. */
   function trapRoot() {
-    if (mw && !mw.hidden) return $1(".modal", mw);
-    const w = document.getElementById("capSheet"); if (w && !w.hidden) return $1(".cap", w) || w;
+    if (mw && !mw.hidden) return $(".modal", mw);
+    const w = document.getElementById("capSheet"); if (w && !w.hidden) return $(".cap", w) || w;
     return null;
   }
   document.addEventListener("keydown", e => {
@@ -85,7 +84,7 @@ const A11y = (function () {
      readers read it and focus comes back to it after a render or a closed drawer ---------- */
   let rowFocus = false;
   /** Focus the keyboard row (.row.kb) without scrolling; true when it took the focus. */
-  const focusKbRow = () => { const r = $1("#viewBody .row.kb"); if (!r) return false; if (!r.hasAttribute("tabindex")) r.tabIndex = -1; r.focus({ preventScroll: true }); rowFocus = document.activeElement === r; return rowFocus; };
+  const focusKbRow = () => { const r = $("#viewBody .row.kb"); if (!r) return false; if (!r.hasAttribute("tabindex")) r.tabIndex = -1; r.focus({ preventScroll: true }); rowFocus = document.activeElement === r; return rowFocus; };
   document.addEventListener("keydown", e => {
     if (!/^(j|k|ArrowDown|ArrowUp)$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey || isTypingEl(e.target) || (mw && !mw.hidden)) return;
     const ae = document.activeElement; if (ae && ae.closest && ae.closest("#drawer, #capSheet")) return;

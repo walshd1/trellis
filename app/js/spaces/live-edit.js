@@ -81,12 +81,14 @@ const TrellisLiveEdit = (() => {
     }
     return o;
   }
+  /** The list nested directly in a block (a list item's sub-list), if any: the block's own text ends before it. */
+  const nestedList = el => [...el.childNodes].find(n => n.nodeType === 1 && /^(UL|OL)$/.test(n.tagName));
   /** A text offset in the block → a DOM point {node, offset}. */
   function pointAt(ed, el, off) {
     let left = off; const ns = tnodes(ed, el);
     for (const t of ns) { const len = vis(t.nodeValue).length; if (left <= len) return { node: t, offset: rawAt(t.nodeValue, left) }; left -= len; }
     if (ns.length) { const t = ns[ns.length - 1]; return { node: t, offset: t.nodeValue.length }; }
-    const list = [...el.childNodes].find(n => n.nodeType === 1 && /^(UL|OL)$/.test(n.tagName));
+    const list = nestedList(el);
     return { node: el, offset: list ? [...el.childNodes].indexOf(list) : el.childNodes.length };
   }
   /** Replace del characters at text offset pos of the block by ins, in its own text nodes (marks around them stay). */
@@ -105,12 +107,12 @@ const TrellisLiveEdit = (() => {
       for (const t of ns) { const len = vis(t.nodeValue).length; if (pos <= acc + len) { const k = rawAt(t.nodeValue, pos - acc); t.nodeValue = t.nodeValue.slice(0, k) + ins + t.nodeValue.slice(k); done = true; break; } acc += len; }
       if (!done && ns.length) { const t = ns[ns.length - 1]; t.nodeValue += ins; done = true; }
       if (!done) { // an empty block: its placeholder <br> gives way to the text
-        const tn = W.document.createTextNode(ins); const list = [...el.childNodes].find(n => n.nodeType === 1 && /^(UL|OL)$/.test(n.tagName));
+        const tn = W.document.createTextNode(ins); const list = nestedList(el);
         [...el.childNodes].forEach(n => { if (n.nodeName === "BR" && (!list || n.compareDocumentPosition(list) & 4)) n.remove(); });
         el.insertBefore(tn, list || null);
       }
     }
-    if (!textOf(ed, el).length && !el.querySelector("br")) { const list = [...el.childNodes].find(n => n.nodeType === 1 && /^(UL|OL)$/.test(n.tagName)); el.insertBefore(W.document.createElement("br"), list || null); }
+    if (!textOf(ed, el).length && !el.querySelector("br")) el.insertBefore(W.document.createElement("br"), nestedList(el) || null);
   }
 
   /* ======================================================================

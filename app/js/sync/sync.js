@@ -90,6 +90,8 @@ const TrellisSync = (() => {
   /** The too_large error for sync data of n bytes (over MAX_SYNC_BYTES). */
   const tooLarge = n => ({ code: "too_large", size: n, limit: MAX_SYNC_BYTES, message: `The sync data is larger than ${Math.round(MAX_SYNC_BYTES / 1048576)} MB, so this device didn't open it.` });
   const iterOf = n => (Number.isInteger(n) && n >= ENC_ITER && n <= ENC_ITER_MAX ? n : null);
+  /** An envelope whose fields or plaintext framing are not what this version writes. */
+  const damaged = () => ({ code: "bad_file", message: "The encrypted sync data is damaged." });
   /** The refusal for key-derivation settings outside what this version accepts (also what older versions say for Argon2id). */
   const badKdf = () => ({ code: "bad_file", message: "The encrypted sync data uses key-derivation settings Trellis doesn't accept (it may come from a newer version of Trellis, or be damaged)." });
   /* ---------- key derivation settings (PBKDF2 or Argon2id) ---------- */
@@ -152,7 +154,7 @@ const TrellisSync = (() => {
   /** Decrypt an envelope → {text, meta, v}. v2 authenticates the header; v1 (wave ≤ 10) has neither header binding nor meta. */
   async function openEnvelope(env, key) {
     if (!isEnvelope(env) || (env.v !== 1 && env.v !== 2)) throw { code: "bad_file", message: "Made by a newer version of Trellis" };
-    if (typeof env.iv !== "string" || typeof env.data !== "string") throw { code: "bad_file", message: "The encrypted sync data is damaged." };
+    if (typeof env.iv !== "string" || typeof env.data !== "string") throw damaged();
     if (env.v === 2) await kdfOf(env);
     if (typeof env.data === "string" && env.data.length > MAX_SYNC_BYTES * 1.4) throw tooLarge(env.data.length);
     let pt;
@@ -161,7 +163,7 @@ const TrellisSync = (() => {
     const text = new TextDecoder().decode(pt);
     if (env.v === 1) return { text, meta: null, v: 1 };
     const a = text.indexOf("\n", PT2.length);
-    if (!text.startsWith(PT2) || a < 0) throw { code: "bad_file", message: "The encrypted sync data is damaged." };
+    if (!text.startsWith(PT2) || a < 0) throw damaged();
     const meta = SJ.or(text.slice(PT2.length, a), null, { maxBytes: 1048576, maxDepth: 32 });
     return { text: text.slice(a + 1), meta: meta && typeof meta === "object" ? meta : {}, v: 2 };
   }
@@ -833,6 +835,7 @@ registerSyncProvider({
 const SyncEnc = (() => {
   const M = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : null);
   const saved = () => (M() && M().get("syncEnc", null)) || {};
+  const badKeys = () => ({ code: "bad_keys", message: "The keys from the other device are incomplete." });
   // replay-protection state (ctr, seen, seenIv, seenV2, migrate, fresh: wave 11 + red team round 2) is kept with the rest and
   // saved whenever it changes. The salt saved is ring.savedSalt: a salt joined from the sync data only once a write under it
   // succeeded (CRY-R2-03). Turning encryption off keeps the salt and the replay state (CRY-R2-01).
@@ -928,13 +931,13 @@ const SyncEnc = (() => {
         iterations, keys: {salt: raw key base64}, phrase}). Encryption turns on with them and they are remembered on this
         device (there is no passphrase here to derive them again); nothing plain is read from the server afterwards. */
     async adopt(o) {
-      if (!o || typeof o.salt !== "string" || !o.keys || typeof o.keys !== "object") throw { code: "bad_keys", message: "The keys from the other device are incomplete." };
+      if (!o || typeof o.salt !== "string" || !o.keys || typeof o.keys !== "object") throw badKeys();
       const kdf = o.kdf ? await TrellisSync.kdfOf({ v: 2, kdf: o.kdf }) : null; // the write key's settings (l-crypto), checked
-      if (!Object.keys(o.keys).some(id => id === o.salt || id.startsWith(o.salt + "#"))) throw { code: "bad_keys", message: "The keys from the other device are incomplete." };
+      if (!Object.keys(o.keys).some(id => id === o.salt || id.startsWith(o.salt + "#"))) throw badKeys();
       for (const [salt, raw] of Object.entries(o.keys)) ring.setKey(salt, await TrellisSync.importKey(raw));
       ring.configure({ on: true, writePlain: false, migrate: false, salt: o.salt, iterations: TrellisSync.ENC_ITER, kdf, gen: Number.isSafeInteger(o.gen) ? o.gen : undefined, retired: Array.isArray(o.retired) ? o.retired.filter(s => typeof s === "string").slice(-32) : [], fresh: false, adopted: false, prevSalt: null });
       if (Number(o.iterations) > 0) ring.configure({ iterations: Number(o.iterations) });
-      if (!ring.hasKey()) throw { code: "bad_keys", message: "The keys from the other device are incomplete." };
+      if (!ring.hasKey()) throw badKeys();
       remember = true; phrase = !!o.phrase; pending = []; persist(); await storeKeys();
       return true;
     },

@@ -25,6 +25,10 @@ const TrellisSyncChannels = (() => {
   const KID_RE = /^[a-z2-7]{26}$/, CH_RE = /^(p2p|space):[A-Za-z0-9_-]{1,64}$/; // an identity fingerprint, a channel id
   const isFn = f => f instanceof Function;
   const ownKey = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k); // node ids such as "constructor" are valid
+  /** A batch that does not chain to the node's previous one (a fork or a substitute). */
+  const forked = (node, seq) => ({ code: "fork", node, seq, message: "A batch of changes from another device does not follow the one before it: it was not used." });
+  /** A channel batch sealed under an epoch whose key this device does not hold. */
+  const noChannelKey = (ch, epoch) => ({ code: "needs_key", ch, epoch, message: "This device doesn't hold the key for that sync channel." });
   /** The v4 envelope functions and the channel handle factory over js/sync/sync.js's internals I. */
   function make(I) {
     const { ENC_FORMAT, NODE_RE, isEnvelope, tooLarge, subtle, randBytes, toB64, fromB64, SJ, pruneDeep, maxSyncBytes, sigHash, verifySig, PLAIN_REJECTED } = I;
@@ -117,7 +121,7 @@ const TrellisSyncChannels = (() => {
           if (!m || typeof m.node !== "string" || !NODE_RE.test(m.node)) throw { code: "bad_file", message: "No node id for the sync batch." };
           if (!signer || !isFn(signer.sign) || !KID_RE.test(String(signer.kid))) throw { code: "no_identity", message: "No device key to sign the sync batch with." };
           const ep = m.epoch != null ? m.epoch : Math.max(0, ...h.epochs()); const key = keysOf().get(ep);
-          if (!key) throw { code: "needs_key", ch: id, epoch: ep, message: "This device doesn't hold the key for that sync channel." };
+          if (!key) throw noChannelKey(id, ep);
           const s = st();
           const ph = typeof s.bprevSig === "string" && s.bprevSig ? await sigHash(s.bprevSig) : undefined;
           const env = await encryptBatch4(text, key, { ch: id, epoch: ep }, Object.assign({ node: m.node, seq: (Number(s.bseq) || 0) + 1, prev: s.bprev || "", vector: m.vector || {}, low: m.low, at: m.at }, Array.isArray(m.rh) ? { rh: m.rh, re: m.re } : {}, ph ? { ph } : {}, Number.isSafeInteger(m.hw) ? { hw: m.hw } : {}), signer);
@@ -164,10 +168,10 @@ const TrellisSyncChannels = (() => {
           if (ch4 ? seq !== next && seq !== ch4.seq + 1 : seq !== next && !(Number(ctx.upTo) > 0 && seq <= Number(ctx.upTo))) throw { code: "gap", node, seq, expected: next, message: "A batch of changes from another device is missing, so the later ones were not used yet." };
           if (Number(ctx.minEpoch) > 0 && env.epoch < Number(ctx.minEpoch)) throw { code: "old_epoch", epoch: env.epoch, node, seq, message: "A sync batch was sealed under a key this group no longer uses: it was not used." };
           const key = keysOf().get(env.epoch);
-          if (!key) throw { code: "needs_key", ch: id, epoch: env.epoch, message: "This device doesn't hold the key for that sync channel." };
+          if (!key) throw noChannelKey(id, env.epoch);
           const o = await decryptBatch4(env, key);
-          if (prev && prev === seq - 1 && prevIv && o.meta.prev !== prevIv) throw { code: "fork", node, seq, message: "A batch of changes from another device does not follow the one before it: it was not used." };
-          if (prev && prev === seq - 1 && typeof o.meta.ph === "string" && ownKey(s.bseenSig, node) && (await sigHash(s.bseenSig[node])) !== o.meta.ph) throw { code: "fork", node, seq, message: "A batch of changes from another device does not follow the one before it: it was not used." };
+          if (prev && prev === seq - 1 && prevIv && o.meta.prev !== prevIv) throw forked(node, seq);
+          if (prev && prev === seq - 1 && typeof o.meta.ph === "string" && ownKey(s.bseenSig, node) && (await sigHash(s.bseenSig[node])) !== o.meta.ph) throw forked(node, seq);
           if (ch4 && seq === ch4.seq + 1 && seq !== next && o.meta.prev !== ch4.iv) throw { code: "claim_chain", node, seq, message: "A snapshot claimed a position for another device's changes that its next batch does not follow: the claim was dropped." };
           const vec = {}; const v0 = o.meta.vector && typeof o.meta.vector === "object" && !Array.isArray(o.meta.vector) ? o.meta.vector : {};
           for (const n of Object.keys(v0)) if (NODE_RE.test(n) && Number.isSafeInteger(v0[n]) && v0[n] > 0 && R.nodeOwner(n)) vec[n] = v0[n];
@@ -187,7 +191,7 @@ const TrellisSyncChannels = (() => {
           const R = ctx.roster; const mem = R && isFn(R.member) ? R.member(env.kid) : null;
           if (!mem || typeof mem.signPub !== "string" || R.nodeOwner(env.node) !== env.kid) throw { code: "unknown_signer", message: "A sync batch was signed by a device that isn't in this group." };
           if (!(await verifySig(mem.signPub, await sigInput4(env), env.sig))) throw { code: "bad_signature", message: "A sync batch's signature doesn't match." };
-          const key = keysOf().get(env.epoch); if (!key) throw { code: "needs_key", ch: id, epoch: env.epoch, message: "This device doesn't hold the key for that sync channel." };
+          const key = keysOf().get(env.epoch); if (!key) throw noChannelKey(id, env.epoch);
           return (await decryptBatch4(env, key)).meta;
         },
       };

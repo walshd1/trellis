@@ -4,8 +4,6 @@
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return {};
   const IT = LXP("w10u.");
   const W = window.W10U = { test: {} };
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
   const lang = () => String((typeof I18n !== "undefined" && I18n.lang) || "en");
 
   /* ======================================================================
@@ -42,18 +40,18 @@
     withoutRender(() => {
       try {
         S.search = ""; S.route = "settings/general"; box.innerHTML = fn({ kind: "settings" });
-        cats = $all(".st-cats [data-route]", box).map(b => ({ id: String(b.dataset.route).split("/")[1], label: b.textContent.replace(/\s+/g, " ").trim() })).filter(c => c.id);
+        cats = $$(".st-cats [data-route]", box).map(b => ({ id: String(b.dataset.route).split("/")[1], label: b.textContent.replace(/\s+/g, " ").trim() })).filter(c => c.id);
         for (const c of cats) {
           S.route = "settings/" + c.id; box.innerHTML = fn({ kind: "settings" });
-          $all(".st-pane [data-sec]", box).forEach(sec => {
+          $$(".st-pane [data-sec]", box).forEach(sec => {
             const sid = sec.dataset.sec; const h3 = sec.querySelector("h3, summary"); const stitle = h3 ? h3.textContent.replace(/\s+/g, " ").trim() : "";
-            $all(CAND, sec).forEach((el, i) => {
+            $$(CAND, sec).forEach((el, i) => {
               if (el.closest(".seg") || el.matches(".st-back")) return;
               const kind = el.matches("h3") ? "section" : el.matches(".btn") ? "action" : "setting";
               const text = kind === "section" ? stitle : kind === "action" ? el.textContent.replace(/\s+/g, " ").trim() : ownText(el);
               if (!text || text.length > 90 || text.length < 2) return;
               const k = c.id + "|" + sid + "|" + norm(text); if (seen.has(k)) return; seen.add(k);
-              const sub = $all(".sub", el).map(x => x.textContent).join(" ").replace(/\s+/g, " ").trim().slice(0, 200);
+              const sub = $$(".sub", el).map(x => x.textContent).join(" ").replace(/\s+/g, " ").trim().slice(0, 200);
               out.push({ cat: c.id, catLabel: c.label, sec: sid, secTitle: stitle, text, sub, kind, i });
             });
           });
@@ -87,9 +85,9 @@
   /** Find the element on the open Settings page for an index entry: the section itself, or the control whose text
    * matches (by text, position or substring), else the section. */
   function findLive(e) {
-    const sec = $1(`#viewBody [data-sec="${CSS.escape(e.sec)}"]`); if (!sec) return null;
+    const sec = $(`#viewBody [data-sec="${CSS.escape(e.sec)}"]`); if (!sec) return null;
     if (e.kind === "section") return sec;
-    const want = norm(e.text); const cands = $all(CAND, sec);
+    const want = norm(e.text); const cands = $$(CAND, sec);
     const txt = el => norm(el.matches(".btn") ? el.textContent : ownText(el));
     return cands.find(el => txt(el) === want) || (cands[e.i] && txt(cands[e.i]).startsWith(want.slice(0, 12)) ? cands[e.i] : null) || cands.find(el => txt(el).includes(want)) || sec;
   }
@@ -97,7 +95,7 @@
    * when it is not on the page yet. */
   function highlight(e) {
     const el = findLive(e); if (!el) return false;
-    $all("#viewBody .w10u-hl").forEach(x => { x.classList.remove("w10u-hl"); x.removeAttribute("data-hl"); });
+    $$("#viewBody .w10u-hl").forEach(x => { x.classList.remove("w10u-hl"); x.removeAttribute("data-hl"); });
     el.classList.add("w10u-hl"); el.setAttribute("data-hl", "");
     try { el.scrollIntoView({ block: "center" }); } catch (x) {}
     const ctl = el.matches("input,select,textarea,button") ? el : el.querySelector("select, input:not([type=hidden]), textarea, button");
@@ -121,7 +119,7 @@
   /** Redraw the settings search results list for the text in the search box (at most 12, keeping the selection in range
    * and the ARIA attributes in step); empty text hides the list. */
   function ssRender() {
-    const q = $1("#w10u-ss-q"), list = $1("#w10u-ss-list"); if (!q || !list) return;
+    const q = $("#w10u-ss-q"), list = $("#w10u-ss-list"); if (!q || !list) return;
     const v = q.value; S.ui.w10uSq = v;
     if (!v.trim()) { list.hidden = true; list.innerHTML = ""; q.setAttribute("aria-expanded", "false"); SSRES = []; return; }
     SSRES = searchSettings(v, 12); SSSEL = Math.max(0, Math.min(SSRES.length - 1, SSSEL));
@@ -139,16 +137,16 @@
   document.addEventListener("input", e => { if (e.target && e.target.id === "w10u-ss-q") { SSSEL = 0; ssRender(); } });
   document.addEventListener("keydown", e => {
     if (!e.target || e.target.id !== "w10u-ss-q" || e.isComposing) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); SSSEL = Math.max(0, Math.min(SSRES.length - 1, SSSEL + (e.key === "ArrowDown" ? 1 : -1))); ssRender(); const on = $1("#w10u-ss-list .on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" }); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); SSSEL = Math.max(0, Math.min(SSRES.length - 1, SSSEL + (e.key === "ArrowDown" ? 1 : -1))); ssRender(); const on = $("#w10u-ss-list .on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" }); }
     else if (e.key === "Enter") { e.preventDefault(); if (SSRES[SSSEL]) jumpTo(SSRES[SSSEL]); }
     else if (e.key === "Escape" && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ""; ssRender(); }
   }, true);
   if (typeof AFTER !== "undefined") AFTER.push(m => {
     if (!m || m.kind !== "settings") return;
-    const vb = $1("#viewBody"); const page = vb && vb.querySelector(".st-page"); if (!page || vb.querySelector("#w10u-ss-q")) return;
+    const vb = $("#viewBody"); const page = vb && vb.querySelector(".st-page"); if (!page || vb.querySelector("#w10u-ss-q")) return;
     const ph = IT("ssPh", "Search settings");
     page.insertAdjacentHTML("beforebegin", `<div class="w10u-ss" role="search"><span class="w10u-ss-ic" aria-hidden="true">${typeof ic === "function" ? ic("search") : ""}</span><input id="w10u-ss-q" class="ctl" type="search" placeholder="${esc(ph)}" aria-label="${esc(ph)}" autocomplete="off" role="combobox" aria-controls="w10u-ss-list" aria-expanded="false" aria-autocomplete="list"><div id="w10u-ss-list" class="w10u-ss-list" role="listbox" aria-label="${esc(ph)}" hidden></div></div>`);
-    const q = $1("#w10u-ss-q"); if (S.ui.w10uSq) { q.value = S.ui.w10uSq; ssRender(); }
+    const q = $("#w10u-ss-q"); if (S.ui.w10uSq) { q.value = S.ui.w10uSq; ssRender(); }
     if (ssFocus && (!document.activeElement || document.activeElement === document.body)) { try { q.focus({ preventScroll: true }); const at = ssCaret == null ? q.value.length : Math.min(ssCaret, q.value.length); q.setSelectionRange(at, at); } catch (x) {} }
     setTimeout(() => buildIndex(), 0); // ready before the first keystroke
   });

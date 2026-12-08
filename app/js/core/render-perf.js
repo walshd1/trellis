@@ -1,8 +1,8 @@
 /* Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a
  * worker (W11P; no strings of its own). It fills js/core/core.js's RenderPass (the pass, the memo drop and the outermost layers
  * of renderBody, renderSide, rowHTML, counts and kbMove); js/sync/live-upload.js adds W11P.upload.
- * Loaded by a classic script tag in index.html after the view files (it fills RenderPass, which core.js declares); Node:
- * module.exports = W11P. No ACT handlers or settings. Tests: test/perf-w11p.smoke.js, test/extension-order.smoke.js
+ * Loaded by a classic script tag in index.html after the view files (it fills RenderPass, which core.js declares).
+ * No ACT handlers or settings. Tests: test/perf-w11p.smoke.js, test/extension-order.smoke.js
  * (test/perf-app.js measures it). */
 "use strict";
 const W11P = (() => {
@@ -201,4 +201,3 @@ const W11P = (() => {
 
   return W;
 })();
-if (typeof module !== "undefined") module.exports = W11P;

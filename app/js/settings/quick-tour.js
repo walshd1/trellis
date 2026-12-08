@@ -6,8 +6,6 @@
 "use strict";
 (() => {
   const IT = LXP("w7u.");
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
   const W = W7U;
   const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js shared helpers
   /** Whether an element is in the page, has a size, lies at least partly inside the viewport and is not hidden by CSS. */
@@ -18,7 +16,7 @@
      ====================================================================== */
   const TOUR_KEY = "trellis-w7u-tour-v1";
   const narrow = () => innerWidth < 760;
-  const firstVisible = sels => { for (const s of sels) { const el = typeof s === "function" ? s() : $1(s); if (el && visible(el)) return el; } return null; };
+  const firstVisible = sels => { for (const s of sels) { const el = typeof s === "function" ? s() : $(s); if (el && visible(el)) return el; } return null; };
   const TOUR = () => [
     { id: "capture", title: IT("tCapT", "Capture"), text: IT("tCap", "Type a task here and press Enter. Quick add understands dates, #tags, @contexts and !priority as you type."), target: () => firstVisible(["#qaForm", "#qa", '[data-act="mp-add"]', ".magic-plus", "#tabbar"]) },
     { id: "lists", title: IT("tListsT", "Lists"), text: IT("tLists", "Inbox, Today, Upcoming and your other lists. Everything you capture lands in the Inbox until you sort it."), target: () => firstVisible(['#side .nav [data-route="inbox"]', '#side [data-route="inbox"]', "#tabbar", "#side"]) },
@@ -33,8 +31,8 @@
   /** Position the spotlight around the current step's target (scrolled into view) and place the card next to it inside
    * the viewport; without a target the card is centred. */
   function tourPlace() {
-    const box = $1("#w7u-tour"); if (!box) return; const steps = TOUR(); const st = steps[TS.i]; if (!st) return;
-    const target = st.target(); const spot = $1("#w7u-tour-spot"), card = $1("#w7u-tour-card");
+    const box = $("#w7u-tour"); if (!box) return; const steps = TOUR(); const st = steps[TS.i]; if (!st) return;
+    const target = st.target(); const spot = $("#w7u-tour-spot"), card = $("#w7u-tour-card");
     const M = 16, vw = document.documentElement.clientWidth, vh = innerHeight;
     if (target) {
       try { target.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (e) {}
@@ -56,19 +54,19 @@
   }
   /** Draw the current tour step's card (step n of count, title, text, Skip / Back / Next or Done) and focus Next. */
   function tourRender() {
-    const steps = TOUR(); const st = steps[TS.i]; const card = $1("#w7u-tour-card"); if (!card || !st) return;
+    const steps = TOUR(); const st = steps[TS.i]; const card = $("#w7u-tour-card"); if (!card || !st) return;
     const last = TS.i === steps.length - 1;
     card.innerHTML = `<p class="w7u-tour-n muted">${esc(IT("tStep", "Step {n} of {count}", { n: TS.i + 1, count: steps.length }))}</p><h2 id="w7u-tour-h">${esc(st.title)}</h2><p id="w7u-tour-p">${esc(st.text)}${st.more && (st.target() || {}).closest && st.target().closest("#tabbar") ? " " + esc(IT("tPhoneMore", "On a small screen, open More to find it.")) : ""}</p>
       <div class="w7u-tour-btns"><button type="button" class="btn sm w7u-tour-skip" data-act="w7u-tour" data-v="skip">${esc(last ? IT("tClose", "Close") : IT("tSkip", "Skip tour"))}</button><span class="w7u-tour-sp"></span>${TS.i ? `<button type="button" class="btn sm" data-act="w7u-tour" data-v="back">${esc(IT("tBack", "Back"))}</button>` : ""}<button type="button" class="btn sm primary w7u-tour-next" data-act="w7u-tour" data-v="next">${esc(last ? IT("tDone", "Done") : IT("tNext", "Next"))}</button></div>`;
     tourPlace();
-    const nb = $1("#w7u-tour-card .w7u-tour-next"); if (nb) nb.focus();
+    const nb = $("#w7u-tour-card .w7u-tour-next"); if (nb) nb.focus();
   }
   /** Start the quick tour from step one (from: where it was opened): closes a modal and the phone sidebar, remembers
    * the focused element, adds the overlay and marks the tour as seen in localStorage. */
   function startTour(from) {
     if (TS.on) endTour(false);
-    if (typeof closeModal === "function" && $1("#modalWrap") && !$1("#modalWrap").hidden) closeModal();
-    if (typeof S !== "undefined" && S.ui) { const mw = $1("#side"); if (mw && document.body.classList.contains("side-open")) document.body.classList.remove("side-open"); }
+    if (typeof closeModal === "function" && $("#modalWrap") && !$("#modalWrap").hidden) closeModal();
+    if (typeof S !== "undefined" && S.ui) { const mw = $("#side"); if (mw && document.body.classList.contains("side-open")) document.body.classList.remove("side-open"); }
     TS.on = true; TS.i = 0; TS.back = document.activeElement && document.activeElement !== document.body ? document.activeElement : null; TS.from = from || "help";
     const d = document.createElement("div"); d.id = "w7u-tour"; d.className = "w7u-tour";
     d.innerHTML = `<div class="w7u-tour-back" data-act="w7u-tour" data-v="noop"></div><div id="w7u-tour-spot" class="w7u-tour-spot" aria-hidden="true"></div><div id="w7u-tour-card" class="w7u-tour-card" role="dialog" aria-modal="true" aria-labelledby="w7u-tour-h" aria-describedby="w7u-tour-p"></div>`;
@@ -77,8 +75,8 @@
   }
   /** Remove the tour overlay; with restore, give focus back to the element that had it before (or the Help button). */
   function endTour(restore = true) {
-    const d = $1("#w7u-tour"); if (d) d.remove(); const was = TS.on; TS.on = false;
-    if (was && restore) { const b = TS.back; if (b && b.isConnected && b.focus) b.focus(); else { const h = $1('.top [data-act="help"]'); if (h) h.focus(); } }
+    const d = $("#w7u-tour"); if (d) d.remove(); const was = TS.on; TS.on = false;
+    if (was && restore) { const b = TS.back; if (b && b.isConnected && b.focus) b.focus(); else { const h = $('.top [data-act="help"]'); if (h) h.focus(); } }
   }
   W.startTour = startTour; W.endTour = endTour; window.startQuickTour = startTour;
   ACT["w7u-tour"] = (el, e, c) => {
@@ -93,7 +91,7 @@
     if (!TS.on) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); endTour(); return; }
     if (e.key === "Tab") { // keep focus inside the tour card
-      const f = $all("#w7u-tour-card button:not([disabled])"); if (!f.length) return; const i = f.indexOf(document.activeElement);
+      const f = $$("#w7u-tour-card button:not([disabled])"); if (!f.length) return; const i = f.indexOf(document.activeElement);
       e.preventDefault(); e.stopImmediatePropagation(); (f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length] || f[0]).focus(); return;
     }
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") { const fwd = (e.key === "ArrowRight") !== (document.documentElement.dir === "rtl"); e.preventDefault(); e.stopImmediatePropagation(); ACT["w7u-tour"](null, e, { v: fwd ? "next" : "back" }); return; }
@@ -104,7 +102,7 @@
   // Help (?) gets a "Quick tour" button; the command palette a "Quick tour" command.
   HELP_SECTIONS.push(() => {
     try {
-      const m = $1("#modalWrap .modal") || $1("#modalWrap"); if (m && !m.querySelector(".w7u-tourbtn")) {
+      const m = $("#modalWrap .modal") || $("#modalWrap"); if (m && !m.querySelector(".w7u-tourbtn")) {
         const h2 = m.querySelector("h2"); const html = `<div class="w7u-tourbtn"><button type="button" class="btn sm" data-act="w7u-tour" data-v="start">${esc(IT("tOpen", "Quick tour"))}</button><span class="muted w7u-small">${esc(IT("tOpenSub", "A short walk through capture, lists, the sidebar, details, search and settings."))}</span></div>`;
         if (h2) h2.insertAdjacentHTML("afterend", html); else m.insertAdjacentHTML("afterbegin", html);
       }
@@ -117,7 +115,7 @@
       if (TS.on || lsGet(TOUR_KEY, null)) return; if (navigator.webdriver && !window.W7U_TOUR_AUTO) return;
       if (S.settings && S.settings.tourOff) return;
       const any = Object.values(S.tasks || {}).some(t => !t.deletedAt) || Object.values(S.projects || {}).some(p => !p.deletedAt); if (any) return;
-      if ($1("#modalWrap") && !$1("#modalWrap").hidden) return;
+      if ($("#modalWrap") && !$("#modalWrap").hidden) return;
       startTour("first-run");
     } catch (e) {}
   }
@@ -139,7 +137,6 @@
 })();
 (() => {
   const IT = LXP("w9u.");
-  const $1 = (s, r = document) => r.querySelector(s);
 
   /* ======================================================================
      8. QUICK TOUR: TIME TRACKING AND PLANNER STEPS (Super Productivity SP-X04)
@@ -152,7 +149,7 @@
       target: () => {
         if (narrow()) return firstVisible(['#tabbar [data-route="planner"]', '#tabbar [data-act="menu"]', ".menu-btn"]);
         // The entry (or the folded Extras group) may sit below the sidebar's fold: scroll it into view first.
-        const cand = ['#side .nav[data-route="planner"]', '#side [data-nav-group="extras"] .nav-fold']; for (const c of cand) { const el = $1(c); if (el && el.getClientRects().length && el.offsetParent) { try { el.scrollIntoView({ block: "nearest" }); } catch (e) {} break; } }
+        const cand = ['#side .nav[data-route="planner"]', '#side [data-nav-group="extras"] .nav-fold']; for (const c of cand) { const el = $(c); if (el && el.getClientRects().length && el.offsetParent) { try { el.scrollIntoView({ block: "nearest" }); } catch (e) {} break; } }
         return firstVisible(cand.concat(['#side [data-nav-group="extras"]', '#tabbar [data-act="menu"]', ".menu-btn"]));
       }, more: true },
   ];
