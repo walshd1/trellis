@@ -17,6 +17,8 @@ const { noteWrite } = require("./ha-feed"); // replication change feed (package 
 
 const sha256 = s => crypto.createHash("sha256").update(s).digest("hex");
 const randomSecret = (prefix, bytes = 24) => prefix + crypto.randomBytes(bytes).toString("base64url");
+/** The key (hash) under which the secrets file holds ns's secret of kind and id, or undefined. */
+const hashOfSecret = (all, ns, kind, id) => Object.keys(all).find(k => all[k].ns === ns && all[k].kind === kind && all[k].id === id);
 const etagOf = text => `"${sha256(text).slice(0, 32)}"`;
 
 async function atomicWrite(file, data) {
@@ -165,7 +167,7 @@ class Store {
   updateSecret(ns, kind, id, patch) {
     return this.withLock("secrets", async () => {
       const all = await this.loadSecrets();
-      const h = Object.keys(all).find(k => all[k].ns === ns && all[k].kind === kind && all[k].id === id);
+      const h = hashOfSecret(all, ns, kind, id);
       if (!h) return null;
       Object.assign(all[h], patch, { ns, kind, id });
       await atomicWrite(this.secretsFile(), JSON.stringify(all));
@@ -177,7 +179,7 @@ class Store {
   retireSecret(ns, kind, id, newKind, patch = {}) {
     return this.withLock("secrets", async () => {
       const all = await this.loadSecrets();
-      const h = Object.keys(all).find(k => all[k].ns === ns && all[k].kind === kind && all[k].id === id);
+      const h = hashOfSecret(all, ns, kind, id);
       if (!h) return null;
       const old = Object.assign({}, all[h]);
       all[h] = Object.assign({ id, ns, kind: newKind, label: old.label || null, createdAt: old.createdAt }, patch);
@@ -190,7 +192,7 @@ class Store {
   rekeySecret(ns, kind, id, secret) {
     return this.withLock("secrets", async () => {
       const all = await this.loadSecrets();
-      const h = Object.keys(all).find(k => all[k].ns === ns && all[k].kind === kind && all[k].id === id);
+      const h = hashOfSecret(all, ns, kind, id);
       const nh = sha256(secret);
       if (!h || (all[nh] && nh !== h)) return false;
       const e = all[h]; delete all[h]; all[nh] = Object.assign({}, e, { rekeyedAt: new Date().toISOString() });
