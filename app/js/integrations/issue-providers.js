@@ -5,7 +5,6 @@
   if (!globalThis.document) return;
   const IT = LXP("w12u.");
   const T = { lastWorklog: null };
-  const $1 = $; // js/core/core.js
 
   /* ======================================================================
      3. JIRA WORKLOGS FROM A WEB PAGE THROUGH THE SYNC SERVER
@@ -81,7 +80,7 @@
   providers.forEach(k => { const [label, f, webName] = LAZY[k].split("|"); const via = m => function () { const a = arguments; return loadSources().then(S2 => S2[k][m].apply(S2[k], a)); };
     GX.SOURCES[k] = { stub: true, bw: true, label, system: k, webName, needsToken: f.includes("t"), needsBase: f.includes("b"), needsUser: f.includes("u"), fetch: via("fetch"), close: via("close"), reopen: via("reopen") }; });
   AFTER.push(() => {
-    const f = $1('form[data-form="gx-src-add"]'); if (!f || f.querySelector(".w12u-src-hint") || !providers.length) return;
+    const f = $('form[data-form="gx-src-add"]'); if (!f || f.querySelector(".w12u-src-hint") || !providers.length) return;
     const hint = document.createElement("p"); hint.className = "muted w12u-src-hint";
     hint.textContent = IT("srcHint", "ClickUp: a personal API token. Trello: your API key in the account field and a token. Nextcloud Deck: your Nextcloud address, login name in the account field and an app password. On a web page these run on your Trellis Sync server.") + " " + IT("srcHintBw", "YouTrack, Bugzilla, Pagure, Taiga, Phabricator, Todoist, Kanboard, Shortcut and Trac: a token or API key, and the address of a self-hosted server; Kanboard and Trac also need your login in the account field (Trac: your password as the token).");
     f.appendChild(hint);

@@ -5,7 +5,6 @@
 "use strict";
 (() => {
   const IT = LXP("w5u.");
-  const $1 = $; // js/core/core.js
   const W = W5U;
 
   /* ======================================================================
@@ -45,7 +44,7 @@
         if (e.reason === "not_granted" || e.reason === "unavailable") DICT.hidden = true;
         else if (e.reason === "upstream_error") toast(IT("dictFail", "Dictation stopped: the microphone or speech service failed."));
         const tgt = DICT.target; DICT.target = null; DICT.partial = ""; pxDictLive();
-        if (tgt === "qa" && S.settings.dictSmart && e.reason !== "not_granted") { const inp = $1("#qa"); if (inp && inp.value.trim() && typeof submitQuickAdd === "function") submitQuickAdd(); }
+        if (tgt === "qa" && S.settings.dictSmart && e.reason !== "not_granted") { const inp = $("#qa"); if (inp && inp.value.trim() && typeof submitQuickAdd === "function") submitQuickAdd(); }
       }
       pxDictButtons();
     });

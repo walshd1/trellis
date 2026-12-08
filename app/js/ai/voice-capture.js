@@ -8,7 +8,6 @@
   if (!W10A.test) return;
   const IT = LXP("w10a.");
   const W = window;
-  const $1 = $; // js/core/core.js
   const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js
   const refreshSet = () => { if (typeof W.refreshSettings === "function") W.refreshSettings(); };
   const isHost = isClaudeHost; // js/core/core.js
@@ -105,8 +104,8 @@
   ACT["w10a-v"] = el => { const k = el.dataset.k; if (k === "keep") lsSet(VC_KEY, Object.assign(vc(), { keep: el.checked })); else W.AFA.setCfg({ [k]: el.value.trim() }); refreshSet(); };
   /* "Keep the recording" in the Ramble review step; the audio goes to every task created */
   function keepInject() {
-    const m = $1("#modalWrap:not([hidden]) .modal.w9a-rb"); if (!m || !T.lastRec || $1("#w10aKeep", m)) return;
-    const add = $1('[data-act="w9a-rb-add"]', m); if (!add) return; const rb = add.closest(".row-btns");
+    const m = $("#modalWrap:not([hidden]) .modal.w9a-rb"); if (!m || !T.lastRec || $("#w10aKeep", m)) return;
+    const add = $('[data-act="w9a-rb-add"]', m); if (!add) return; const rb = add.closest(".row-btns");
     rb.insertAdjacentHTML("beforebegin", `<label class="switch w10a-keep"><input type="checkbox" id="w10aKeep" ${vc().keep ? "checked" : ""}><span>${esc(IT("keepRec", "Keep the recording as an attachment"))}</span></label>`);
   }
   try { new MutationObserver(() => keepInject()).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
@@ -120,7 +119,7 @@
     for (const t of made) { const cur = S.tasks[t.id]; if (!cur) continue; await uploadFiles(cur, [new File([rec.blob], name, { type: rec.type.split(";")[0] || "audio/webm" })]); n++; }
     T.attached = n; return n;
   }
-  if (ACT["w9a-rb-add"]) Layers.add("act:w9a-rb-add", (args, inner) => { const k = $1("#w10aKeep"); const keep = !!(k && k.checked); const rec = T.lastRec; const made = inner(args); if (keep && rec && Array.isArray(made) && made.length) T.attaching = attachRec(made, rec); return made; });
+  if (ACT["w9a-rb-add"]) Layers.add("act:w9a-rb-add", (args, inner) => { const k = $("#w10aKeep"); const keep = !!(k && k.checked); const rec = T.lastRec; const made = inner(args); if (keep && rec && Array.isArray(made) && made.length) T.attaching = attachRec(made, rec); return made; });
   Object.assign(W10A, { transcribe, toWav });
   AiSwitch.ready(); // the group is in: its slots fill in
 

@@ -27,8 +27,6 @@
 "use strict";
 (function () {
   const TT = (k, fb, v) => (typeof LX === "function" ? LX("tt." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = $$;
   const W = window.TTX = { opened: [], printed: 0, sounds: 0 }; // test hooks
   const openUrl = url => { W.opened.push(url); if (!W.noNav) { try { window.open(url, "_blank"); } catch (e) {} } };
   const dayKey = t => (t.due ? dateOf(t.due) : t.planned ? dateOf(t.planned) : null);
@@ -242,7 +240,7 @@
   });
   // The counter form lives inside js/tasks/time-tracking.js's block scope: add the Section field to the open dialog instead.
   function addSectionField(c) {
-    const f = $1('#modalWrap [data-form="sp-c-save"]'); if (!f || f.ttSection) return;
+    const f = $('#modalWrap [data-form="sp-c-save"]'); if (!f || f.ttSection) return;
     const cur = (c && c.section) || "";
     const btns = [...f.querySelectorAll(".row-btns")].pop();
     const html = `<label class="lbl">${esc(TT("hSection", "Section"))}<select class="ctl" name="ttSection">${HSECS.map(([k, l]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${esc(l())}</option>`).join("")}</select></label>`;
@@ -385,7 +383,7 @@
   /* Reschedule every overdue task (Todoist: "Reschedule" on the Overdue group in Today). */
   AFTER.push(m => {
     if (!m || m.kind !== "today") return;
-    const gh = $1("#viewBody .group-h.overdue"); if (!gh || gh.querySelector('[data-act="tt-resched"]')) return;
+    const gh = $("#viewBody .group-h.overdue"); if (!gh || gh.querySelector('[data-act="tt-resched"]')) return;
     gh.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm tt-resched" data-act="tt-resched">${ic("cal")}${esc(TT("resched", "Reschedule"))}</button>`);
   });
   // Past-deadline tasks, plus tasks whose planned date passed when that counts as overdue (Todoist date; js/tasks/planned-overdue.js).
@@ -409,7 +407,7 @@
   AFTER.push(m => {
     if (!m || m.kind !== "upcoming") return;
     const T = today();
-    $all("#viewBody .group").forEach(g => {
+    $$("#viewBody .group").forEach(g => {
       const row = g.querySelector(".row[data-id]"); if (!row || g.querySelector(".group-h.overdue")) return;
       const t = S.tasks[row.dataset.id]; const d = t && (typeof upcomingDay === "function" ? upcomingDay(t, T) : dayKey(t)); if (!d) return;
       if (!t.due && !t.planned) return;
@@ -474,7 +472,7 @@
     const t = S.tasks[c.id]; const txt = el.value.trim(); if (!t || !txt || typeof QuickAdd === "undefined") return;
     const v = QuickAdd.parseDate(txt, new Date(), { weekStart: S.settings.weekStart || 1, dateFormat: S.settings.dateFormat });
     if (!v) { toast(TT("nlBad", "Couldn't read “{text}” as a date", { text: txt.slice(0, 40) })); return; }
-    const sel = $1(`[data-tt-nlfield="${c.id}"]`); const field = sel ? sel.value : "due";
+    const sel = $(`[data-tt-nlfield="${c.id}"]`); const field = sel ? sel.value : "due";
     updateTask(t.id, { [field]: v }); el.value = "";
     toast(TT("nlSet", "Set to {when}", { when: fmtWhen(v) })); if (typeof renderDrawer === "function") renderDrawer();
   };
@@ -506,7 +504,7 @@
 
   /* Hide empty smart lists in the sidebar (Microsoft To Do: "Auto-hide empty smart lists"). */
   const SMART = ["myday", "today", "important", "tomorrow", "planned", "all"];
-  SIDE_AFTER.push(() => { if (S.settings.hideEmptySmart) SMART.forEach(k => { const b = $1(`#side .nav[data-route="${k}"]`); if (b && !b.querySelector(".n") && S.route !== k) b.remove(); }); });
+  SIDE_AFTER.push(() => { if (S.settings.hideEmptySmart) SMART.forEach(k => { const b = $(`#side .nav[data-route="${k}"]`); if (b && !b.querySelector(".n") && S.route !== k) b.remove(); }); });
   SETTINGS_SECTIONS.push({ id: "tt-lists", title: () => TT("listsTitle", "Smart lists and completion"), html: () => {
     const sw = (k, l, sub) => `<label class="switch"><input type="checkbox" data-act-change="tt-set" data-k="${k}" ${S.settings[k] ? "checked" : ""}><span>${esc(l)}${sub ? `<div class="sub muted" style="font-size:12px">${esc(sub)}</div>` : ""}</span></label>`;
     return sw("autoMyDay", TT("setAutoMyDay", "Add tasks due today to My Day"), TT("setAutoMyDaySub", "Overdue tasks too. A task you take out of My Day stays out until tomorrow.")) + sw("hideEmptySmart", TT("setHideEmpty", "Hide empty smart lists"), TT("setHideEmptySub", "My Day, Today, Important, Tomorrow, Planned and All leave the sidebar while they have nothing in them.")) + sw("completeSound", TT("setSound", "Play a sound when you complete a task")) + sw("completeSubtasks", TT("setSubs", "Completing a task completes its open sub-tasks"));
@@ -529,7 +527,7 @@
   const PRINTABLE = ["project", "savedfilter", "myday", "today", "important", "tt-planned", "tt-all", "tt-tomorrow", "next", "waiting", "someday", "inbox", "upcoming", "reference"];
   AFTER.push(m => {
     if (!m || !PRINTABLE.includes(m.kind)) return;
-    const box = $1("#viewHead .vh-actions"); if (!box || box.querySelector(".tt-share")) return;
+    const box = $("#viewHead .vh-actions"); if (!box || box.querySelector(".tt-share")) return;
     box.insertAdjacentHTML("beforeend", `<span class="tt-share hstack"><button type="button" class="icon-btn" data-act="tt-print" aria-label="${esc(TT("print", "Print list"))}" title="${esc(TT("print", "Print list"))}">${ic("note")}</button><button type="button" class="icon-btn" data-act="tt-mail" aria-label="${esc(TT("email", "Email list"))}" title="${esc(TT("email", "Email list"))}">${ic("link")}</button></span>`);
   });
   /** A heading's own text: its words, without controls, counts or decorative glyphs (drag grips ⋮⋮, move arrows ↑↓ in buttons nested in tool groups). */
@@ -538,7 +536,7 @@
   function listText() {
     const m = routeMeta(S.search ? "search" : S.route) || {}; const title = m.title || "Trellis";
     const lines = []; let cur = null;
-    $all("#viewBody .group-h, #viewBody .row[data-id]").forEach(el => {
+    $$("#viewBody .group-h, #viewBody .row[data-id]").forEach(el => {
       if (el.classList.contains("group-h")) { cur = headText(el).replace(/\s+/g, " ").trim(); if (cur) lines.push("", cur); return; }
       const t = S.tasks[el.dataset.id]; if (t) lines.push(`${isDoneStatus(t) ? "[x]" : "[ ]"} ${t.title}${t.due ? " (" + fmtWhen(t.due) + ")" : ""}`);
     });
