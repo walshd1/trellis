@@ -98,7 +98,6 @@ const TrellisRoster = (() => {
   const CUT_RE = /^[0-9a-z]{1,16}:\d{1,15}(:[A-Za-z0-9+/]{16}(:[A-Za-z0-9+/]{43}=?)?)?$/, EP_RE = /^[1-9]\d{0,8}$/;
   const SIG_PREFIX = "trellis-roster-v1\n";
   const enc = (/** @type {string} */ s) => new TextEncoder().encode(s);
-  const own = (/** @type {any} */ o, /** @type {string} */ k) => Object.prototype.hasOwnProperty.call(o, k);
   const err = (/** @type {string} */ code, /** @type {string} */ message) => ({ code, message });
 
   /* ---------- canonical JSON, depth check ---------- */
