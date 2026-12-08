@@ -41,7 +41,7 @@ The exit status is 1 when any tier that ran failed. A skipped tier never fails t
 | `k3s` (slow) | k3s in a privileged container: the single and HA manifests under the restricted Pod Security Standard | Docker, the image | `OOPS_K3S=1 node --test deploy/test/k3s.test.js` |
 | `terraform` | `terraform fmt`, `init -backend=false`, `validate` and `terraform test` with mock providers for every module and example (`TF_CHECK_DIRS="proxmox bare-metal"` for some) | `terraform` or `tofu` (`TERRAFORM=...`), registry access or a mirror (`TF_CLI_CONFIG_FILE`) | `scripts/tf-check.sh` |
 | `loadtest` (slow) | the load-test tool: histograms, the open-loop scheduler and a short distributed run against a real node (where the branch has it) | Node 22 | `node --test scripts/loadtest/loadtest.test.js` |
-| `chaos-ha` (slow) | warm standby: replication, promotion, epoch fencing, partitions | Node 22 | `cd server && node --test test/n-ha*.test.js` |
+| `chaos-ha` (slow) | warm standby: replication, promotion, epoch fencing, partitions; `n-ha-model.test.js` model-checks the failover rules exhaustively within small bounds (about 1.4 million states, 10 s; SECURITY-MODEL.md §7) | Node 22 | `cd server && node --test test/n-ha*.test.js` |
 
 Details per tier: [deploy/test/README.md](../deploy/test/README.md) (deploy, containers, k3s),
 [deploy/terraform/README.md](../deploy/terraform/README.md) ("Running the checks", including offline validation with a
