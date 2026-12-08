@@ -184,6 +184,8 @@ const TrellisDeltaSync = (() => {
 
     /* ---------- encrypted: sealed batches through the relay (CONTRACT.md "Encrypted relay") ---------- */
     const encKey = () => env.key + "|enc";
+    /** The sequence number of this device's newest op-log entry (js/sync/crdt.js nextSeq), 0 before the first. */
+    const lastSeq = () => Math.max(0, Number(meta.get("oplogSeq", 0)) || 0);
     const loadEnc = () => Object.assign({ epoch: null, vector: {}, claim: {}, set: {}, full: [], opAck: 0, snapEtag: null }, all()[encKey()] || {});
     /* Coverage only the server names (red team R6-03). st.vector holds what this device authenticated: batches it opened and
        sealed snapshot vectors. A snapshot without a complete sealed vector (an older client's, or one written on such a base:
@@ -198,7 +200,7 @@ const TrellisDeltaSync = (() => {
         writes one when its merge adds something, or force: a fallback or a compaction), with the vector it covers. Every
         op-log entry up to now is in it: acknowledged. */
     async function encSnap(st, why, opts, out) {
-      const seq = Math.max(0, Number(meta.get("oplogSeq", 0)) || 0);
+      const seq = lastSeq();
       const settings = settingsNow();
       const own = Number((env.codec.state() || {}).bseq) || 0;
       const V = Object.assign({}, st.vector, own ? { [env.node]: Math.max(own, Number(st.vector[env.node]) || 0) } : {});
@@ -399,14 +401,14 @@ const TrellisDeltaSync = (() => {
     }
     /** Encryption on but no delta exchange here (clocks off, an older server): the provider's encrypted snapshot sync. */
     async function snapshotOnly(why) {
-      const seq = Math.max(0, Number(meta.get("oplogSeq", 0)) || 0);
+      const seq = lastSeq();
       const r = await env.snapshot(null); await compactTo(seq);
       return { mode: "snapshot", enc: true, fallback: why, rounds: 0, pushed: 0, applied: 0, sent: 0, received: 0, result: r };
     }
 
     /* ---------- a run ---------- */
     async function snapshotRun(st, why, res) {
-      const seq = Math.max(0, Number(meta.get("oplogSeq", 0)) || 0);
+      const seq = lastSeq();
       const settings = settingsNow(); // the settings the snapshot carries (stamped the same way)
       const r = await env.snapshot(seq);
       const d = r && r.delta;
