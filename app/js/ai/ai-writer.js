@@ -90,33 +90,37 @@
   }
   /** The "extra request parameters" JSON object (Settings → AI), or {} when empty or not an object. */
   const extraParams = c => { try { const o = SJ.or(c.extra || "{}", null, { maxBytes: 1048576, maxDepth: 32 }); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } };
+  /** The request headers that carry the key: Bearer for OpenAI-compatible endpoints, x-goog-api-key for Gemini (both left out without a key), else Anthropic's. */
+  const authHeaders = (c, key) => (c.provider === "openai" ? (key ? { Authorization: "Bearer " + key } : {}) : c.provider === "gemini" ? (key ? { "x-goog-api-key": key } : {}) : { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" });
+  /** The "http" error of a non-OK answer r with JSON body j: the provider's own message, else the status. */
+  const httpErr = (r, j) => err("http", (j.error && (j.error.message || j.error)) || IT("errHttp", 0, { status: r.status }));
   /** POST JSON with the configured timeout; a non-OK answer throws an "http" error with the provider's message. → Promise of the JSON body */
   async function postJSON(url, headers, body) {
     const r = await timedFetch(url, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, headers), body: JSON.stringify(body) });
     let j = {}; try { j = await r.json(); } catch (e) {}
     if (r.status === 429) throw err("rate_limited", IT("errRate"));
-    if (!r.ok) throw err("http", (j.error && (j.error.message || j.error)) || IT("errHttp", 0, { status: r.status }));
+    if (!r.ok) throw httpErr(r, j);
     return j;
   }
   const toMsgs = input => (Array.isArray(input) ? input : [{ role: "user", content: String(input) }]);
   /** Ask the user-configured provider (Anthropic, OpenAI-compatible or Gemini) with the sealed key: system prompt, effort, extra parameters, images. → Promise<string> */
   async function webText(input, o = {}) {
-    const c = cfg(); const key = await KS.get(); const model = modelOf(c);
+    const c = cfg(); const auth = authHeaders(c, await KS.get()); const model = modelOf(c);
     if (!model) throw err("config", IT("errModel"));
     const system = o.system || SYS; const xp = extraParams(c); const eff = ["low", "medium", "high"].includes(c.effort) ? c.effort : "";
     if (c.provider === "openai") {
-      const j = await postJSON(base(c) + "/chat/completions", key ? { Authorization: "Bearer " + key } : {}, Object.assign({ model, messages: [{ role: "system", content: system }].concat(toMsgs(input)) }, eff ? { reasoning_effort: eff } : {}, xp));
+      const j = await postJSON(base(c) + "/chat/completions", auth, Object.assign({ model, messages: [{ role: "system", content: system }].concat(toMsgs(input)) }, eff ? { reasoning_effort: eff } : {}, xp));
       return (((j.choices || [])[0] || {}).message || {}).content || "";
     }
     if (c.provider === "gemini") {
       const gc = Object.assign({}, eff ? { thinkingConfig: { thinkingBudget: { low: 1024, medium: 8192, high: 24576 }[eff] } } : {}, xp.generationConfig || {});
       const body = Object.assign({ systemInstruction: { parts: [{ text: system }] }, contents: toMsgs(input).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content) }] })) }, xp, Object.keys(gc).length ? { generationConfig: gc } : {});
-      const j = await postJSON(base(c) + "/models/" + encodeURIComponent(model.replace(/^models\//, "")) + ":generateContent", key ? { "x-goog-api-key": key } : {}, body);
+      const j = await postJSON(base(c) + "/models/" + encodeURIComponent(model.replace(/^models\//, "")) + ":generateContent", auth, body);
       const cand = (j.candidates || [])[0] || {};
       if (!cand.content && j.promptFeedback && j.promptFeedback.blockReason) throw err("refusal", IT("errRefuse"));
       return ((cand.content || {}).parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
     }
-    const j = await postJSON(base(c) + "/v1/messages", { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, Object.assign({ model, max_tokens: o.maxTokens || (eff ? 16000 : 4096), system, messages: toMsgs(input) }, eff ? { output_config: { effort: eff } } : {}, xp));
+    const j = await postJSON(base(c) + "/v1/messages", auth, Object.assign({ model, max_tokens: o.maxTokens || (eff ? 16000 : 4096), system, messages: toMsgs(input) }, eff ? { output_config: { effort: eff } } : {}, xp));
     if (j.stop_reason === "refusal") throw err("refusal", IT("errRefuse"));
     return (j.content || []).filter(b => b.type === "text").map(b => b.text).join("");
   }
@@ -159,10 +163,11 @@
   /** Text from the active model. input: a prompt string or [{role, content}] ending on a user turn. */
   /* no call in the sandbox or while locked; secrets redacted (js/security/redaction.js) */
   const gate = x => { if (Sandbox.active || isLocked()) throw err("off", LX("aib.off")); const r = W.W11X && W.W11X.redact; return !r ? x : typeof x === "string" ? r(x) : Array.isArray(x) ? x.map(m => (m && typeof m.content === "string" ? Object.assign({}, m, { content: r(m.content) }) : m)) : x; };
+  /** A prompt gated and logged, with the provider that will answer it; throws "unavailable" with the reason when none can. → {input, st} */
+  const prepare = input => { input = gate(input); T.prompts.push(input); const st = status(); if (!st.ok) throw err("unavailable", st.why); return { input, st }; };
   /** Ask the AI for text, through the first available provider (claude.ai host, the apps' adapter, the user's endpoint); throws "unavailable" with the reason. → Promise<string> */
-  async function ask(input, o = {}) {
-    input = gate(input); T.prompts.push(input);
-    const st = status(); if (!st.ok) throw err("unavailable", st.why);
+  async function ask(raw, o = {}) {
+    const { input, st } = prepare(raw);
     const sys = o.system || SYS;
     const flat = () => Array.isArray(input) ? input.map(m => (m.role === "assistant" ? "Assistant: " : "User: ") + m.content).join("\n\n") : String(input);
     if (st.kind === "host") {
@@ -177,9 +182,8 @@
     return webText(input, { system: sys });
   }
   /** Ask the AI for JSON (the host's JSON mode, else ask + extractJSON). Layered by js/ai/voice-capture.js (Layers afa:askJSON). → Promise of the value */
-  async function askJSON(prompt, o = {}) {
-    prompt = gate(prompt); T.prompts.push(prompt);
-    const st = status(); if (!st.ok) throw err("unavailable", st.why);
+  async function askJSON(raw, o = {}) {
+    const { input: prompt, st } = prepare(raw);
     if (st.kind === "host") return hostSample().json(prompt, { modelTier: o.tier || "default" });
     if (st.kind === "app") return appAdapter().json(prompt);
     return webAdapter.json(prompt);
@@ -192,8 +196,8 @@
   /* -- image generation and transcription (OpenAI-compatible endpoints only) -- */
   async function generateImage(prompt) {
     const st = status(); if (!st.images) throw err("unavailable", IT("noImages"));
-    const c = cfg(); const key = await KS.get();
-    const j = await postJSON(base(c) + "/images/generations", key ? { Authorization: "Bearer " + key } : {}, { model: c.imageModel || "gpt-image-1", prompt, n: 1, size: "1024x1024" });
+    const c = cfg();
+    const j = await postJSON(base(c) + "/images/generations", authHeaders(c, await KS.get()), { model: c.imageModel || "gpt-image-1", prompt, n: 1, size: "1024x1024" });
     const d = (j.data || [])[0] || {};
     if (d.b64_json) { const bin = unb64(d.b64_json); return new Blob([bin], { type: "image/png" }); }
     if (d.url) { const r = await fetch(d.url); return r.blob(); }
@@ -202,20 +206,18 @@
   /** Transcribe a recording with the provider's speech-to-text model (multipart upload, timeout). → Promise<string> */
   async function transcribe(blob, name) {
     const st = status(); if (!st.stt) throw err("unavailable", IT("noStt"));
-    const c = cfg(); const key = await KS.get(); const fd = new FormData();
+    const c = cfg(); const auth = authHeaders(c, await KS.get()); const fd = new FormData();
     fd.append("file", blob, name || "audio.webm"); fd.append("model", c.sttModel || "whisper-1");
-    const r = await timedFetch(base(c) + "/audio/transcriptions", { method: "POST", headers: key ? { Authorization: "Bearer " + key } : {}, body: fd });
+    const r = await timedFetch(base(c) + "/audio/transcriptions", { method: "POST", headers: auth, body: fd });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw err("http", (j.error && j.error.message) || IT("errHttp", 0, { status: r.status }));
     return String(j.text || "");
   }
   /** Model ids the configured endpoint offers (OpenAI-compatible GET /models, Anthropic GET /v1/models, Gemini GET /models). */
   async function listModels() {
-    const c = cfg(); const key = await KS.get(); let url, headers = {};
-    if (c.provider === "openai") { url = base(c) + "/models"; if (key) headers.Authorization = "Bearer " + key; }
-    else if (c.provider === "gemini") { url = base(c) + "/models?pageSize=200"; if (key) headers["x-goog-api-key"] = key; }
-    else { url = base(c) + "/v1/models?limit=100"; headers = { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }; }
-    const r = await timedFetch(url, { headers }); const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw err("http", (j.error && (j.error.message || j.error)) || IT("errHttp", 0, { status: r.status }));
+    const c = cfg(); const headers = authHeaders(c, await KS.get());
+    const list = c.provider === "openai" ? "/models" : c.provider === "gemini" ? "/models?pageSize=200" : "/v1/models?limit=100";
+    const r = await timedFetch(base(c) + list, { headers }); const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw httpErr(r, j);
     const ids = c.provider === "gemini" ? (j.models || []).filter(m => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes("generateContent")).map(m => String(m.name || "").replace(/^models\//, ""))
       : (j.data || j.models || []).map(m => typeof m === "string" ? m : m.id || m.name);
     return [...new Set(ids.filter(Boolean))].sort();
