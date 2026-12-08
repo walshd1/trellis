@@ -967,7 +967,7 @@ function createApp(config, opts = {}) {
       if (accounts) out.saas = accounts.health(); // hosted mode: the app offers sign-up and sign-in (js/sync/account.js)
       // an authenticated caller also learns what this server supports (round 10, N7); a bad token just gets the public answer
       if (p === "/v1/health" && req.headers.authorization && !authFails.over(ip)) {
-        const rt = /^Bearer\s+(\S+)\s*$/.exec(req.headers.authorization || "");
+        const rt = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "");
         if (rt && config.replicaToken && safeEqual(rt[1], config.replicaToken)) out.ha = ha.view(); // monitoring with the replica token: lag
         else if (ha.role() === "primary") { const a = await authenticate(req).catch(() => null); if (a && a.ns) out.capabilities = CAPABILITIES; }
       }

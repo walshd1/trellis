@@ -186,6 +186,9 @@ describe("replication to a standby, promotion", () => {
     const v = await waitUntil(async () => { const x = await api(s.base, "GET", "/v1/health", { token: REPLICA }); const r = x.json.ha && x.json.ha.replica; return r && r.lagChanges === 0 && r.following === true && r; }, 30000, "lag");
     assert.equal(typeof v.lagSeconds, "number"); assert.ok(v.lagSeconds < 30); assert.equal(v.following, true);
     assert.equal((await api(s.base, "GET", "/v1/health", { token: null })).json.ha, undefined, "no lag for anonymous callers");
+    // the scheme is case-insensitive (RFC 9110), as on every other route
+    const lower = await fetch(s.base + "/v1/health", { headers: { Authorization: "bearer " + REPLICA } }).then(r => r.json());
+    assert.ok(lower.ha && lower.ha.replica, "a lower-case \"bearer\" with the replica token also gets the ha view");
     assert.equal((await rep(s.base, "status")).status, 503, "a standby has no replica API");
   });
   test("the standby runs no background jobs and writes nothing of its own into the replicated files", async () => {
