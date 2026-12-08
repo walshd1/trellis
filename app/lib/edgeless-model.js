@@ -205,8 +205,6 @@ const TrellisEdgeless = (() => {
     }
     return out + "V";
   }
-  /** n keys after a, in order. @param {string} a @param {number} n */
-  function keysAfter(a, n) { const out = []; let k = a; for (let i = 0; i < n; i++) { k = keyBetween(k, null); out.push(k); } return out; }
   /** n short, evenly spaced keys in order (re-numbering a board whose keys grew long: inserting again and again at one
    * spot halves the gap each time, and keys are capped at MAX_KEY characters). @param {number} n @returns {string[]} */
   function spread(n) {
@@ -393,7 +391,7 @@ const TrellisEdgeless = (() => {
   }
 
   return { TYPES, SHAPES, MODES, ARROWS, LAYOUTS, DASHES, FONTS, ALIGNS, PALETTE, MAX_ELEMENTS, MAX_POINTS, MAX_BOARD_POINTS, MAX_TEXT, MAX_MD, MAX_TITLE, MAX_COORD, MAX_SIZE, MAX_KEY, ID_RE,
-    validateElement, validateBoard, validatePage, usable, keyBetween, keysAfter, spread, sortByZ, topZ, cmpZ, frames, framesToSlides, centreIn,
+    validateElement, validateBoard, validatePage, usable, keyBetween, spread, sortByZ, topZ, cmpZ, frames, framesToSlides, centreIn,
     mindChildren, subtree, toOutline, fromOutline, remap, TEMPLATES, template, pdf };
 })();
 if (typeof module === "object" && module) module.exports = TrellisEdgeless;
