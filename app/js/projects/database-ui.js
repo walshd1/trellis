@@ -246,19 +246,23 @@
       if (multi) { if (i >= 0) s[i] = [col, s[i][1] === "asc" ? "desc" : "asc"]; else s.push([col, "asc"]); } else s = i >= 0 && s.length === 1 ? [[col, s[0][1] === "asc" ? "desc" : "asc"]] : [[col, "asc"]];
       v.sort = s; });
   };
-  ACT["afd-csv"] = el => {
-    const c = viewOf(el); if (!c) return; const R = { kind: c.kind, o: c.o }; const v = c.view;
+  /** What a grid export holds: the view of el (c, v), its visible columns, its rows in the order shown, and a file name without an extension. Null off a view. */
+  function gridExport(el) {
+    const c = viewOf(el); if (!c) return null; const R = { kind: c.kind, o: c.o }; const v = c.view;
     const cols = gridCols(R, v).map(k => colDef(k, R)); const rows = sortRows(viewTasks(R, v, PU().ownerTasks(c.kind, c.o)), cols, Array.isArray(v.sort) ? v.sort : [], R, v);
+    const fileSafe = s => s.replace(/[\\/:*?"<>|]+/g, " ").trim();
+    return { c, v, cols, rows, name: `${fileSafe(c.o.name || "view")} - ${fileSafe(v.title || "grid")}` };
+  }
+  ACT["afd-csv"] = el => {
+    const g = gridExport(el); if (!g) return; const { cols, rows, name } = g;
     const cell = s => { s = String(s == null ? "" : s); { const f = s.replace(/^[\t\r]+/, ""); if (/^=/.test(f) || (/^[+\-@]/.test(f) && /[(|!]/.test(f))) s = "'" + s; } /* no formulas in Excel / LibreOffice (as importers.js formulaLike) */ return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const lines = [cols.map(x => cell(x.label)).join(",")].concat(rows.map(t => cols.map(x => cell(colTextR(t, x))).join(",")));
-    deliver(`${(c.o.name || "view").replace(/[\\/:*?"<>|]+/g, " ").trim()} - ${(v.title || "grid").replace(/[\\/:*?"<>|]+/g, " ").trim()}.csv`, lines.join("\r\n") + "\r\n", "text/csv");
+    deliver(name + ".csv", lines.join("\r\n") + "\r\n", "text/csv");
   };
 
   /* XLSX of the same visible columns and rows (lib/ooxml.js through lib/docmodel.js). */
   ACT["afd-xlsx"] = el => {
-    const c = viewOf(el); if (!c) return; const R = { kind: c.kind, o: c.o }; const v = c.view;
-    const cols = gridCols(R, v).map(k => colDef(k, R)); const rows = sortRows(viewTasks(R, v, PU().ownerTasks(c.kind, c.o)), cols, Array.isArray(v.sort) ? v.sort : [], R, v);
-    const name = `${(c.o.name || "view").replace(/[\\/:*?"<>|]+/g, " ").trim()} - ${(v.title || "grid").replace(/[\\/:*?"<>|]+/g, " ").trim()}`;
+    const g = gridExport(el); if (!g) return; const { c, v, cols, rows, name } = g;
     const table = rows.map(t => cols.map(x => colTextR(t, x)));
     Lazy.use("office", () => { // the writers load with the office exports (js/notes/docs-io.js)
       const model = TrellisDocModel.sheetModel({ title: c.o.name || "", sheets: [{ name: v.title || "Grid", columns: cols.map(x => ({ label: x.label })), rows: table }] });
