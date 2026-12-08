@@ -37,7 +37,6 @@ const TrellisKdf = (() => {
     if (!k || typeof k !== "object" || Array.isArray(k) || k.name !== "argon2id") return null;
     const keys = Object.keys(k); if (keys.length !== 4 || !["name", "m", "t", "p"].every(x => keys.includes(x))) return null;
     if (!["m", "t", "p"].every(x => within(k, x))) return null;
-
     return { name: "argon2id", m: k.m, t: k.t, p: k.p };
   }
   const unavailable = (/** @type {string} */ why) => ({ code: "kdf_unavailable", why, message: "This device can't run Argon2id, the key derivation the encrypted sync data uses (WebAssembly is unavailable or blocked here). Update Trellis, or open the library on another device." });
@@ -69,7 +68,8 @@ const TrellisKdf = (() => {
   });
   /** The page's main thread (the worker failed): hash-wasm from vendor/, else the CDN pin with its SRI. */
   async function onMain(/** @type {Uint8Array} */ pass, /** @type {Uint8Array} */ salt, /** @type {any} */ prm) {
-    if (!(G.hashwasm && G.hashwasm.argon2id) && !((await script("vendor/argon2.umd.min.js")) && G.hashwasm && G.hashwasm.argon2id) && !((await script(CDN, SRI)) && G.hashwasm && G.hashwasm.argon2id)) throw unavailable("no_library");
+    const loaded = () => !!(G.hashwasm && G.hashwasm.argon2id);
+    if (!loaded() && !((await script("vendor/argon2.umd.min.js")) && loaded()) && !((await script(CDN, SRI)) && loaded())) throw unavailable("no_library");
     try { return await run(G.hashwasm, pass, salt, prm); } catch (e) { throw unavailable("no_wasm"); }
   }
   /** Argon2id of passphrase (a string, UTF-8 like the PBKDF2 path) and salt with prm (checked by argonOf) → 32 bytes.
