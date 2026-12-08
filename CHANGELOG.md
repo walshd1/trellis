@@ -234,6 +234,7 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
 
 ### Fixed
+- Sync server: `GET /v1/health` reads the replica token after `bearer` in any letter case, as every other route does.
 - Sync server, warm standby with a witness: a write that passed the lease check and then waited (a slow upload) could
   commit after the lease ran out, while the witness had already handed the lease to a promoted standby. Every commit now
   re-checks the lease (`503`, reason `no_lease`).
@@ -292,6 +293,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- Tidy wave (no behaviour change): private copies of shared helpers now call the shared one across the app, the
+  shared library, the server and the tests (for example ten `isObj` copies and nine logger wrappers in the server, the
+  `$1` / `$all` DOM helpers in about 40 app files, base64 helpers in the peer-to-peer and shared-space code); dead
+  functions and unreachable fallbacks are removed; a few functions that did several jobs are split into named steps
+  (`spaceHTML`, the P2P `redraw`, `obsidian()` import, POST /v1/capture, `chartHTML`, the file index). 36 smoke suites
+  start the sync server through one helper (`app/test/sync-server-lib.js`) and 16 open a device through
+  `device-lib.js`. Start-up code is 8.5 KB smaller and duplicate functions fell from 187 to 151; both baselines are
+  lowered.
 - HA: a primary asks the witness for its lease at start-up without waiting for its peer check (a dead peer delayed
   writes by 5 s).
 - Microsoft Planner sync sends fewer and parallel requests: the first reads together, names and notes together, task
