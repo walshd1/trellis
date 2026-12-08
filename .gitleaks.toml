@@ -1,0 +1,10 @@
+# gitleaks configuration for the "Secrets scan" CI job (.github/workflows/ci.yml).
+# The default rules stay on. The only exception: the generated translation files, whose keys are long
+# identifier-like strings (for example "i7.s.CSVsaved") that the generic-api-key rule takes for keys.
+# The job's second step ("Trellis key shapes") still greps those files for the key formats Trellis handles.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated translation files: message keys look like API keys to the generic rule"
+paths = ['''^app/locales/[a-zA-Z-]+\.js$''']
