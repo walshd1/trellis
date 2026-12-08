@@ -279,3 +279,133 @@ describe("the promote command with a witness", () => {
     assert.equal((await holder.renew(0)).code, "superseded");
   });
 });
+
+// Edges that scripts/mutate.js showed no test held (docs/testing.md "Mutation testing").
+describe("the witness's edges (mutation-pinned)", () => {
+  const H1 = "holder-one-aaaa", H2 = "holder-two-bbbb";
+  const { witnessConfig, witnessTokenOk } = require("../src/witness");
+  const logs = () => { const out = []; const l = lvl => (msg, f) => out.push([lvl, msg, f]); return { out, logger: { info: l("info"), warn: l("warn"), error: l("error") } }; };
+  test("witnessTokenOk / witnessConfig: 32 to 512 characters, a port from 0 to 65535, the defaults", () => {
+    assert.equal(witnessTokenOk("t".repeat(32)), true); assert.equal(witnessTokenOk("t".repeat(31)), false);
+    assert.equal(witnessTokenOk("t".repeat(512)), true); assert.equal(witnessTokenOk("t".repeat(513)), false);
+    assert.equal(witnessTokenOk("t".repeat(31) + " x"), false); assert.equal(witnessTokenOk(12345678901234567890123456789012345), false);
+    const tok = "w".repeat(40);
+    assert.deepEqual(witnessConfig({ TRELLIS_SYNC_WITNESS_TOKEN: "  " + tok + " " }), { token: tok, port: 8789, host: "0.0.0.0", dataDir: path.resolve("./witness-data"), allowHttp: false });
+    assert.deepEqual(witnessConfig({ TRELLIS_SYNC_WITNESS_TOKEN: tok, TRELLIS_WITNESS_PORT: "65535", TRELLIS_WITNESS_HOST: "127.0.0.1", TRELLIS_WITNESS_DATA_DIR: "/tmp/w", TRELLIS_SYNC_REPLICA_ALLOW_HTTP: "1" }),
+      { token: tok, port: 65535, host: "127.0.0.1", dataDir: path.resolve("/tmp/w"), allowHttp: true });
+    assert.equal(witnessConfig({ TRELLIS_SYNC_WITNESS_TOKEN: tok, TRELLIS_WITNESS_PORT: "0" }).port, 0);
+    assert.equal(witnessConfig({ TRELLIS_SYNC_WITNESS_TOKEN: tok, TRELLIS_SYNC_REPLICA_ALLOW_HTTP: "true" }).allowHttp, false);
+    for (const p of ["-1", "65536", "1.5", "port"]) assert.throws(() => witnessConfig({ TRELLIS_SYNC_WITNESS_TOKEN: tok, TRELLIS_WITNESS_PORT: p }), /PORT/, p);
+    assert.throws(() => witnessConfig({}), /TOKEN/); assert.throws(() => witnessConfig({ TRELLIS_SYNC_WITNESS_TOKEN: "short" }), /TOKEN/);
+    assert.throws(() => createWitness({ token: "t".repeat(31), dataDir: tmp("tok") }), /token/);
+    assert.ok(createWitness({ token: "t".repeat(32), dataDir: tmp("tok") }));
+  });
+  test("decide: malformed requests are 400; a lease ends exactly at its expiry; renew / release only for the holder at its epoch", () => {
+    let t = 0; const L = logs(); const w = createWitness({ token: WTOKEN, dataDir: tmp("edge"), now: () => t, logger: L.logger });
+    for (const b of [null, { op: "steal", holder: H1, epoch: 0 }, { op: "acquire", holder: "short", epoch: 0 }, { op: "acquire", holder: H1, epoch: -1 }, { op: "acquire", holder: H1, epoch: 1.5 }, { op: "acquire", holder: H1, epoch: "x" }])
+      assert.throws(() => w.decide(b), e => e.status === 400, JSON.stringify(b));
+    assert.equal(w.decide({ op: "acquire", holder: H1, epoch: 0, ttlMs: 1000 }).granted, true, "epoch 0 is fine");
+    assert.deepEqual(L.out.map(x => [x[0], x[1], x[2].why, x[2].holder]), [["warn", "witness: lease granted", "acquire", H1.slice(0, 8)]], "a new holder is logged");
+    assert.equal(w.decide({ op: "renew", holder: H1, epoch: 0, ttlMs: 1000 }).granted, true); assert.equal(L.out.length, 1, "a renewal is not");
+    assert.equal(w.decide({ op: "renew", holder: H2, epoch: 0, ttlMs: 1000 }).code, "held", "another holder cannot renew a live lease at the same epoch");
+    assert.deepEqual(w.decide({ op: "release", holder: H2, epoch: 0 }), { released: false, epoch: 0 }, "nor release it");
+    assert.deepEqual(w.decide({ op: "release", holder: H1, epoch: 7 }), { released: false, epoch: 0 }, "the holder at another epoch cannot either");
+    assert.equal(w.decide({ op: "acquire", holder: H2, epoch: 0, ttlMs: 1000 }).code, "held", "so it is still held");
+    t = 999; assert.equal(w.decide({ op: "acquire", holder: H2, epoch: 0, ttlMs: 1000 }).code, "held");
+    t = 1000; assert.equal(w.decide({ op: "renew", holder: H2, epoch: 0, ttlMs: 1000 }).code, "not_holder", "at its expiry the lease is over: not held, and the same epoch is not superseded");
+    assert.deepEqual(w.decide({ op: "acquire", holder: H2, epoch: 0, ttlMs: 1000 }), { granted: true, epoch: 0, ttlMs: 1000 }, "at exactly its expiry another holder may take it");
+    t = 5000; assert.equal(w.decide({ op: "acquire", holder: H2, epoch: 0, ttlMs: 1000, takeover: true }).epoch, 1, "a takeover of one's own expired lease still moves the epoch on");
+    assert.equal(w.decide({ op: "acquire", holder: H2, epoch: 0, ttlMs: 1000, takeover: true }).epoch, 1, "of one's own live lease: it keeps the epoch");
+  });
+  test("what a restart reads back: every change of epoch, holder or ttl is saved, and a lease taken again after a release", () => {
+    const dir = tmp("save"); let t = 0;
+    const w1 = createWitness({ token: WTOKEN, dataDir: dir, now: () => t });
+    w1.decide({ op: "acquire", holder: H1, epoch: 0, ttlMs: 1000 });
+    w1.decide({ op: "renew", holder: H1, epoch: 0, ttlMs: 2000 });
+    assert.equal(createWitness({ token: WTOKEN, dataDir: dir, now: () => t }).state().ttlMs, 2000, "a new ttl is saved");
+    w1.decide({ op: "acquire", holder: H1, epoch: 5, ttlMs: 2000 });
+    assert.equal(createWitness({ token: WTOKEN, dataDir: dir, now: () => t }).state().epoch, 5, "a new epoch is saved");
+    w1.decide({ op: "release", holder: H1, epoch: 5 });
+    assert.equal(createWitness({ token: WTOKEN, dataDir: dir, now: () => t }).state().live, false, "released");
+    w1.decide({ op: "acquire", holder: H1, epoch: 5, ttlMs: 2000 }); // same holder, epoch and ttl: only the release changed
+    const w2 = createWitness({ token: WTOKEN, dataDir: dir, now: () => t });
+    assert.deepEqual(w2.state(), { epoch: 5, holder: H1.slice(0, 8), live: true, remainingMs: 2000, ttlMs: 2000 }, "taken again after a release: live after a restart");
+  });
+  test("the state file: bad values are ignored field by field; an unreadable file is logged, a missing one is not", () => {
+    const at = j => { const dir = tmp("file"); if (j !== undefined) fs.writeFileSync(path.join(dir, "witness.json"), j); const L = logs(); const w = createWitness({ token: WTOKEN, dataDir: dir, now: () => 0, logger: L.logger }); return { st: w.state(), warns: L.out.filter(x => x[0] === "warn").length }; };
+    assert.deepEqual(at(undefined), { st: { epoch: 0, holder: null, live: false, remainingMs: 0, ttlMs: 120000 }, warns: 0 });
+    assert.equal(at("{oops").warns, 1);
+    assert.deepEqual(at("null"), { st: { epoch: 0, holder: null, live: false, remainingMs: 0, ttlMs: 120000 }, warns: 0 }, "valid JSON that is not an object: empty, silently");
+    assert.deepEqual(at(JSON.stringify({ epoch: -5, holder: "bad holder!", ttlMs: "x" })).st, { epoch: 0, holder: null, live: false, remainingMs: 0, ttlMs: 120000 });
+    assert.deepEqual(at(JSON.stringify({ epoch: 4, holder: H1, ttlMs: 5000 })).st, { epoch: 4, holder: H1.slice(0, 8), live: true, remainingMs: 5000, ttlMs: 5000 });
+    assert.deepEqual(at(JSON.stringify({ epoch: 4, holder: H1, ttlMs: 999999, released: true })).st, { epoch: 4, holder: H1.slice(0, 8), live: false, remainingMs: 0, ttlMs: 120000 }, "ttl clamped; released: not live");
+  });
+});
+
+describe("the witness's HTTP edges and the lease client (mutation-pinned)", () => {
+  const H1 = "holder-one-aaaa";
+  /** A fake request / response pair for handle(): method, path, address, TLS, Authorization; → {status, body}. */
+  async function call(w, { method = "GET", url = "/", ip = "127.0.0.1", encrypted = false, auth = WTOKEN } = {}) {
+    const req = { method, url, socket: { remoteAddress: ip, encrypted }, headers: auth ? { authorization: "Bearer " + auth } : {} };
+    let status = 0, raw = "";
+    const res = { headersSent: false, setHeader() {}, writeHead(s) { status = s; this.headersSent = true; return this; }, write(d) { raw += d; return true; }, end(d) { if (d) raw += d; this.done = true; }, getHeader() {}, removeHeader() {} };
+    await w.handle(req, res);
+    return { status, body: raw ? JSON.parse(raw) : null };
+  }
+  test("handle(): /health, 404, https only off loopback (unless allowed or over TLS), 405 for the wrong method", async () => {
+    const w = createWitness({ token: WTOKEN, dataDir: tmp("handle") });
+    assert.deepEqual(await call(w, { url: "/health" }), { status: 200, body: { ok: true, component: "witness" } });
+    assert.equal((await call(w, { url: "/nope" })).status, 404);
+    const far = await call(w, { url: "/witness/status", ip: "10.1.2.3" }); assert.equal(far.status, 403); assert.equal(far.body.code, "https_required");
+    assert.equal((await call(w, { url: "/witness/status", ip: "10.1.2.3", encrypted: true })).status, 200, "over TLS");
+    assert.equal((await call(createWitness({ token: WTOKEN, dataDir: tmp("handle"), allowHttp: true }), { url: "/witness/status", ip: "10.1.2.3" })).status, 200, "allowed on a trusted network");
+    assert.equal((await call(w, { url: "/witness/status", auth: "x".repeat(40) })).status, 401);
+    assert.equal((await call(w, { url: "/witness/lease", method: "GET" })).status, 405);
+    assert.equal((await call(w, { url: "/witness/status", method: "POST" })).status, 405);
+  });
+  test("state() at exactly the expiry: not live; a malformed lease request over HTTP answers 400 with the reason", async () => {
+    let t = 0; const w = createWitness({ token: WTOKEN, dataDir: tmp("st"), now: () => t });
+    w.decide({ op: "acquire", holder: H1, epoch: 0, ttlMs: 1000 });
+    t = 999; assert.equal(w.state().live, true); t = 1000; assert.deepEqual([w.state().live, w.state().remainingMs], [false, 0]);
+    const s = await startWitness();
+    const r = await fetch(s.url + "/witness/lease", { method: "POST", headers: { Authorization: "Bearer " + WTOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ op: "nope" }) });
+    assert.equal(r.status, 400); assert.match((await r.json()).error, /send \{op/);
+  });
+  test("the lease client: what it sends, which answers count as a grant, the granted ttl, the exact end of its lease", async () => {
+    let t = 0; const sent = []; let answer = null;
+    const c = createLeaseClient({ holder: H1, ttlMs: 10000, now: () => t, request: async b => { sent.push(b); return answer; } });
+    answer = { granted: true, epoch: 2, ttlMs: 10000 }; await c.acquire();
+    assert.deepEqual(sent[0], { holder: H1, ttlMs: 10000, op: "acquire", epoch: 0, takeover: false }, "acquire() asks without takeover");
+    t = 10000 * HOLDER_FRACTION - 1; assert.equal(c.valid(), true); t = 10000 * HOLDER_FRACTION; assert.equal(c.valid(), false, "valid until exactly sent + 0.8 ttl, not at it");
+    t = 0; answer = { granted: true, epoch: 2, ttlMs: 5000 }; await c.renew(2); assert.equal(c.remainingMs(), 4000, "a shorter granted ttl counts");
+    answer = { granted: true, epoch: 2, ttlMs: "x" }; await c.renew(2); assert.equal(c.remainingMs(), 8000, "no granted ttl: its own");
+    answer = { granted: false, code: "held" }; await c.renew(2); assert.equal(c.valid(), false, "a denial ends the lease at once");
+    for (const a of [{ granted: "yes", epoch: 3 }, { granted: true, epoch: "3" }]) { answer = a; await c.acquire({ minEpoch: 3 }); assert.equal(c.valid(), false, JSON.stringify(a)); }
+    answer = { granted: true, epoch: 4 }; await c.acquire({ minEpoch: 4, takeover: true }); assert.equal(c.epoch(), 4); assert.equal(sent[sent.length - 1].takeover, true);
+    answer = { released: true, epoch: 4 }; await c.release(4); assert.equal(c.valid(), false);
+    answer = { granted: true, epoch: 5 }; await c.acquire({ minEpoch: 5 }); assert.equal(c.valid(), false, "after release, later grants are ignored"); assert.equal(c.epoch(), 4);
+  });
+  test("the lease client refuses an answer that is not a JSON object with status 200", async () => {
+    const http = require("node:http");
+    for (const [status, body] of [[200, "[1]"], [200, "null"], [500, "{}"]]) {
+      const srv = http.createServer((q, s) => { s.writeHead(status, { "Content-Type": "application/json" }); s.end(body); });
+      await new Promise(r => srv.listen(0, "127.0.0.1", r));
+      const c = createLeaseClient({ url: "http://127.0.0.1:" + srv.address().port, token: WTOKEN, holder: H1, ttlMs: 2000 });
+      await assert.rejects(c.acquire(), /the witness answered/, status + " " + body);
+      await new Promise(r => srv.close(r));
+    }
+  });
+  test("runWitness: listens on the configured port and host and returns the witness", async () => {
+    const { runWitness } = require("../src/witness");
+    const before = { term: process.listeners("SIGTERM"), int: process.listeners("SIGINT") };
+    const L = []; const w = await runWitness({ TRELLIS_SYNC_WITNESS_TOKEN: WTOKEN, TRELLIS_WITNESS_PORT: "0", TRELLIS_WITNESS_HOST: "127.0.0.1", TRELLIS_WITNESS_DATA_DIR: tmp("run") }, { info: (m, f) => L.push([m, f]), warn() {}, error() {} });
+    try {
+      assert.equal(L[0][0], "witness listening"); assert.equal(L[0][1].host, "127.0.0.1");
+      assert.equal((await fetch("http://127.0.0.1:" + L[0][1].port + "/health")).status, 200);
+      assert.equal(typeof w.decide, "function");
+    } finally {
+      for (const [sig, had] of [["SIGTERM", before.term], ["SIGINT", before.int]]) for (const f of process.listeners(sig)) if (!had.includes(f)) process.removeListener(sig, f);
+      await w.stop();
+    }
+  });
+});
