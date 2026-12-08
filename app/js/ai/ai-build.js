@@ -15,7 +15,7 @@
  * Tests: test/ai-build.smoke.js (AIB-xx). */
 "use strict";
 const AIB = (() => {
-  const W = window, L = (k, f, v) => LX("aib." + k, f, v), T = { prompts: [] };
+  const W = window, L = LXP("aib."), T = { prompts: [] };
   const A = () => W.AFA;
   const arr = SafeJSON.list; // lib/sync-merge.js
   const str = (v, n) => (typeof v === "string" || typeof v === "number" ? String(v) : "").trim().slice(0, n);

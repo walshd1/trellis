@@ -17,7 +17,7 @@
  * API: TW4U = {runSlot(n), run(target, opts), targets(), html(), act(el, e), form(f, e)}. Tests: test/taskwarrior-r4.smoke.js. */
 "use strict";
 globalThis.TW4U = (() => {
-  const T = (k, fb, v) => LX("tw4.u." + k, fb, v);
+  const T = LXP("tw4.u.");
   const cfg = () => { const c = S.settings.userShortcuts; return { slots: Array.isArray(c && c.slots) ? c.slots : [], scripts: Array.isArray(c && c.scripts) ? c.scripts : [] }; };
   const save = c => { S.settings.userShortcuts = { slots: c.slots, scripts: c.scripts }; saveSettings(); register(); };
   const keyId = n => "usc." + n;

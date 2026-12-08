@@ -20,7 +20,7 @@ const PLT = (() => {
   }
   H.rollup = rollup;
   if (!globalThis.document) return H;
-  const T = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("plx.");
   const P = Plane, V = PLV, AF = AFDB, PU = ProjectUI;
   const ICONS_T = ["✅", "🐞", "📖", "🧩", "🎯", "🛠", "📌", "💡", "⚡"];
   const EPIC = () => ({ id: "epic", name: T("epic", "Epic"), icon: "⚡", builtin: true, fields: null });

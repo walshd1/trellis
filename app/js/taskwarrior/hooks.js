@@ -17,7 +17,7 @@
 "use strict";
 const TWH = (() => {
   if (!globalThis.document) return {};
-  const T = (k, fb, v) => LX("twb.h." + k, fb, v);
+  const T = LXP("twb.h.");
   const BUDGET = 50, STRIKES = 3, EVENTS = ["beforeAdd", "beforeModify", "launch", "exit"];
   const hooks = { beforeAdd: [], beforeModify: [], launch: [], exit: [] };
   const logs = [];

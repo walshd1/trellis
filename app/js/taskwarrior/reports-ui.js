@@ -14,7 +14,7 @@
 "use strict";
 globalThis.TWRUI = (() => {
   const L2 = TwbLib;
-  const T = (k, fb, v) => LX("twb.r." + k, fb, v);
+  const T = LXP("twb.r.");
   const ui = () => (S.ui.twr = S.ui.twr || { scope: "all", period: "week", q: "", more: {}, opts: null });
   const lc = s => String(s == null ? "" : s).toLowerCase();
   const pathOf = t => { const out = []; let p = S.projects[t.projectId], n = 0; while (p && n++ < 20) { out.unshift(p.name || ""); p = p.parentId ? S.projects[p.parentId] : null; } return out; };

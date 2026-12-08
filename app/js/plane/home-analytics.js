@@ -44,7 +44,7 @@ const PLH = (() => {
   Object.assign(H, { segmentTable, xlsxFiles, csvOf });
   if (!globalThis.document) return H;
 
-  const T = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("plx.");
   const P = Plane, V = PLV;
   const ui = () => (S.ui.plh = S.ui.plh || { x: "stateGroup", seg: "priority", y: "count", scope: "", edit: false });
   const lc = lcTrim; // js/core/core.js

@@ -18,7 +18,7 @@
 const TWP = (() => {
   if (!globalThis.document) return {};
   const M = ObjModel, A = AFDB;
-  const T = (k, fb, v) => LX("twb.p." + k, fb, v);
+  const T = LXP("twb.p.");
   const COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#6250d6", "#e34948", "#8a8a85"];
   const TYPES = ["text", "number", "date", "duration", "select"];
 

@@ -13,7 +13,7 @@
 const PLV = (() => {
   const H = {};
   if (!globalThis.document) return H; // UI module
-  const T = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("plx.");
   const AF = AFDB, PU = () => ProjectUI, P = Plane;
   const GK = P.GROUP_KEYS;
   const ui = () => (S.ui.plv = S.ui.plv || { pop: null });

@@ -154,7 +154,7 @@ const PLI = (() => {
   if (!globalThis.document) return H;
 
   /* ======================================================================================== UI */
-  const T = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("plx.");
   const P = Plane;
   H.fetchImpl = (u, o) => fetch(u, o);
   const st = () => (S.ui.pli = S.ui.pli || null);
