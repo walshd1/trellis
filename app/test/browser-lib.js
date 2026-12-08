@@ -13,21 +13,22 @@
 const ENGINES = ["chromium", "firefox", "webkit"];
 
 /* The smoke suites CI runs in Firefox and WebKit on every push (file names in app/test): every suite that passed in both
- * engines in the manual "cross-browser-all" run of 2026-12-08 (112 of the 162 eligible ones). test/browser-lib.test.js
- * checks each one takes its browser from this file and uses no Chromium-only API. */
+ * engines in the manual "cross-browser-all" run of 2026-12-08 (112 of the 162 eligible ones),
+ * less 7 that failed now and then in later CI runs (d-notes, g-tasks, live, lookfeel, office-export, org-extra,
+ * wave11-notes): 105. test/browser-lib.test.js checks each one takes its browser from this file and uses no Chromium-only API. */
 const CROSS_BROWSER = [
   "a11y-gaps.smoke.js", "ai-build.smoke.js", "appflowy-ai.smoke.js", "appflowy-db.smoke.js", "appflowy-pages.smoke.js",
   "audit8-app.smoke.js", "bench-engine.smoke.js", "bugs.smoke.js", "calendar-reload.smoke.js", "choices.smoke.js",
   "collab.smoke.js", "crdt-sync.smoke.js", "d-calendar.smoke.js", "d-collab.smoke.js", "d-integrations.smoke.js",
-  "d-notes.smoke.js", "delta-sync.smoke.js", "docs-ai.smoke.js", "docs-comments.smoke.js", "docs-editor.smoke.js",
+  "delta-sync.smoke.js", "docs-ai.smoke.js", "docs-comments.smoke.js", "docs-editor.smoke.js",
   "docs-history.smoke.js", "docs-io.smoke.js", "docs-org.smoke.js", "docs-publish.smoke.js", "edgeless-sync.smoke.js",
-  "files.smoke.js", "final.smoke.js", "fixes-ui.smoke.js", "g-collab.smoke.js", "g-tasks.smoke.js", "globals.smoke.js",
+  "files.smoke.js", "final.smoke.js", "fixes-ui.smoke.js", "g-collab.smoke.js", "globals.smoke.js",
   "i-phrase.smoke.js", "i18n-extra.smoke.js", "inbox-mode.smoke.js", "inbox-sync.smoke.js",
   "integrations-extra.smoke.js", "integrations.smoke.js", "io-extra.smoke.js", "io-more.smoke.js", "k-a11y.smoke.js",
   "k-interrupt.smoke.js", "k-upgrade.smoke.js", "l-auth.smoke.js", "l-crypto.smoke.js", "lazy.smoke.js",
-  "list-markup.smoke.js", "live-edit.smoke.js", "live.smoke.js", "lookfeel.smoke.js", "n-ha.smoke.js",
-  "net-sec.smoke.js", "o-admin-cluster.smoke.js", "o-cluster.smoke.js", "objects.smoke.js", "office-export.smoke.js",
-  "org-extra.smoke.js", "p-admin-console.smoke.js", "p-billing.smoke.js", "pages-parity.smoke.js", "parity3.smoke.js",
+  "list-markup.smoke.js", "live-edit.smoke.js", "n-ha.smoke.js",
+  "net-sec.smoke.js", "o-admin-cluster.smoke.js", "o-cluster.smoke.js", "objects.smoke.js",
+  "p-admin-console.smoke.js", "p-billing.smoke.js", "pages-parity.smoke.js", "parity3.smoke.js",
   "perf-w11p.smoke.js", "plane-b.smoke.js", "platform.smoke.js", "presets.smoke.js", "qa-nextcloud.smoke.js",
   "qb-workspace.smoke.js", "r10-notes.smoke.js", "r10-tasks.smoke.js", "r10.smoke.js", "r11.smoke.js", "r13.smoke.js",
   "r15.smoke.js", "r16.smoke.js", "r2-affine.smoke.js", "r2-anytype.smoke.js", "r2-plane.smoke.js",
@@ -37,7 +38,7 @@ const CROSS_BROWSER = [
   "storage-full.smoke.js", "taskwarrior-b.smoke.js", "taskwarrior-big.smoke.js", "taskwarrior-r2.smoke.js",
   "taskwarrior.smoke.js", "todo-inert.smoke.js", "todo-tt.smoke.js", "track-sync.smoke.js", "ui-calendar.smoke.js",
   "ui-flows.smoke.js", "ui-layout.smoke.js", "ui-plane.smoke.js", "w13-hooks.smoke.js", "w13-native.smoke.js",
-  "wave10-int.smoke.js", "wave11-notes.smoke.js", "wave11-sec.smoke.js", "wave12-core.smoke.js", "wave5-ui.smoke.js",
+  "wave10-int.smoke.js", "wave11-sec.smoke.js", "wave12-core.smoke.js", "wave5-ui.smoke.js",
   "wave7-ui.smoke.js", "wave9-pages.smoke.js", "workspaces-scope.smoke.js", "zk-more.smoke.js",
 ];
 

@@ -74,9 +74,14 @@ The repository is public, so GitHub Actions now run (CI, container image, deskto
   `fuzz-failures` artifact and replay the input with the seed it names ([testing-fuzz.md](testing-fuzz.md)).
 - **Cross-browser job:** once the `cross-browser (firefox)` and `cross-browser (webkit)` jobs have passed a few runs in a row,
   remove `continue-on-error: true` from them in `.github/workflows/ci.yml` and add them to the required checks. The job
-  now runs 112 suites (was 10) in four shards per engine: every suite that passed in both engines in the manual
-  `cross-browser-all` run. The other 50 eligible suites failed in at least one engine there; run that job (Actions → CI →
+  now runs 105 suites (was 10) in four shards per engine: the suites that passed in both engines in the manual
+  `cross-browser-all` run, less 7 that failed now and then in later CI runs (d-notes, g-tasks, live, lookfeel,
+  office-export, org-extra, wave11-notes). The other 57 eligible suites failed in at least one engine; run that job (Actions → CI →
   Run workflow) after fixing some, and move the ones that pass into `CROSS_BROWSER` in `app/test/browser-lib.js`.
+- **Coverage and mutation testing:** the `coverage` job fails when coverage drops more than half a point below
+  `scripts/coverage-baseline.json`; after real gains, run `node scripts/coverage.js --write-baseline` and commit the new
+  baseline. The nightly `Mutation` workflow reports surviving mutants; the next place to add tests is the page-body merge
+  in sync-merge (lines 517–576, most of its 54 sampled survivors).
 - **Visual regression and performance:** each pull request now gets a `visual-report` artifact (head vs merge base) and
   the `Performance` workflow runs nightly. Look at the first few of each; once the nightly numbers settle, lower the
   workflow's `PERF_TOLERANCE` (1.0, then 0.5) and drop its `continue-on-error`, as `docs/testing.md` describes.
@@ -312,9 +317,9 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
 
 ## Known gaps that are not blocking
 
-- **Firefox and WebKit run 112 of the 182 smoke suites, and may still fail.** The `cross-browser` CI job runs them in both
-  engines, but it is allowed to fail until it has run green a few times (step 1). Of the rest, 50 failed in at least one
-  engine and 18 need Chromium-only features; Safari on macOS and iOS still needs the manual checks in
+- **Firefox and WebKit run 105 of the 182 smoke suites, and may still fail.** The `cross-browser` CI job runs them in both
+  engines, but it is allowed to fail until it has run green a few times (step 1). Of the rest, 57 failed in at least one
+  engine at least once and 18 need Chromium-only features; Safari on macOS and iOS still needs the manual checks in
   [ACCESSIBILITY.md](ACCESSIBILITY.md) and [REAL-WORLD-CHECKLIST.md](REAL-WORLD-CHECKLIST.md).
 - **The sync server cluster is measured on one machine only.** The capacity model's per-node and per-proxy numbers come
   from a 4-core test machine and must be checked on real infrastructure with scripts/loadtest before a large deployment

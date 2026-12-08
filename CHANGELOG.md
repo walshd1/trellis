@@ -16,11 +16,18 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   from the PR head and from its merge base on the same runner and diffed pixel by pixel; the report (base, head and diff
   side by side) is an artifact. It never fails on visual changes, only when a view cannot render. `--self-check` renders
   twice and expects identical pixels.
+- CI: a coverage ratchet (`scripts/coverage.js`, the `coverage` job): line, branch and function coverage of `app/lib`,
+  `app/js` and `server/src` from the server suite and the app unit tests, failing when lines or branches drop more than
+  half a point below `scripts/coverage-baseline.json` (app/lib 98.3 % lines, server/src 93.2 %).
+- Tests: a mutation tester (`scripts/mutate.js`, nightly in `.github/workflows/mutation.yml`) for the sync and failover
+  core, and the tests it called for: mutation scores rose from 62–76 % to 89–99 % for hlc, seq-text, sync-delta, the
+  witness and the lease/fencing code, and from 46 % to 73 % (sampled) for sync-merge. Equivalent mutants are listed in
+  docs/testing.md.
 - CI: the performance benchmark (`scripts/perf.js`) runs nightly and on demand (`.github/workflows/perf.yml`) with a
   summary table against the budgets; informative until a few runs show the runners' spread.
 - CI: 129 more smoke suites take their browser from `app/test/browser-lib.js`, so they can run in any engine (18 need a
-  Chromium-only feature and stay on Chromium). The Firefox / WebKit job now runs the 112 suites that passed in both engines
-  (was 10), in four shards per engine; a manual `cross-browser-all` job runs every eligible suite to find more.
+  Chromium-only feature and stay on Chromium). The Firefox / WebKit job now runs the 105 suites that passed in both engines
+  in the manual run and later CI runs (was 10), in four shards per engine; a manual `cross-browser-all` job runs every eligible suite to find more.
 - Sync server: an optional witness for a primary / standby pair (`trellis-sync-server witness`, then
   `TRELLIS_SYNC_WITNESS_URL`, `TRELLIS_SYNC_WITNESS_TOKEN` and `TRELLIS_SYNC_WITNESS_LEASE_MS` on both servers). A primary
   takes writes only while it holds the witness's time-bounded write lease (else `503 standby`, reason `no_lease`, which

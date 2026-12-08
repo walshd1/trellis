@@ -67,6 +67,8 @@ smoke run).
 | chaos-ha | inside the `server` job | yes (also its own tier here) |
 | visual regression | `visual` job on pull requests: head against merge base, report only (see [Visual regression](#visual-regression)) | `node scripts/visual.js --base main` before a UI change lands |
 | performance | nightly and on demand, `.github/workflows/perf.yml`, informative (see [Performance in CI](#performance-in-ci)) | `node scripts/perf.js --quick` after performance work |
+| coverage | `coverage` job: `node scripts/coverage.js --check`, the ratchet (see "Coverage" below) | `node scripts/coverage.js --files` |
+| mutation | nightly, `.github/workflows/mutation.yml`, not gating (see "Mutation testing" below) | `node scripts/mutate.js --preset=<module>` after changing one |
 
 ### Firefox and WebKit
 
@@ -168,6 +170,166 @@ To tighten it, once a couple of weeks of nightly tables show the runner's spread
 default and the `PERF_TOLERANCE` fallback in `perf.yml` (1.0 → 0.5 → the local 0.2), then remove `continue-on-error`
 from the benchmark step so a regression fails the run. If the runner's numbers settle consistently above the local
 ones, a separate CI budget file is the alternative to a wide tolerance.
+
+## Coverage
+
+`scripts/coverage.js` measures line, branch and function coverage of `app/lib`, `app/js` and `server/src`. It runs the
+server suite (`node --test server/test/*.test.js`) and the app unit tests (`app/test/*.test.js`, a few at a time) with
+`NODE_V8_COVERAGE` set, then reads and merges the raw V8 coverage itself, with Node built-ins only (no c8 or nyc). Its
+tests are in `scripts/coverage.test.js`.
+
+```sh
+node scripts/coverage.js                   # both suites, the per-folder table, dist/coverage/summary.json
+node scripts/coverage.js --files --lines   # ... plus a per-file table with the uncovered line ranges
+node scripts/coverage.js --check           # ... and exit 1 if coverage fell below the baseline (what CI runs)
+node scripts/coverage.js --write-baseline  # ... and raise scripts/coverage-baseline.json (after coverage rose)
+node scripts/coverage.js --only=unit --files   # one suite only (faster; --check and --write-baseline need both)
+```
+
+How the numbers are counted:
+
+- **Lines.** A line counts when it holds code: not blank, not only a comment, and not only closing punctuation such as
+  `)]};,`. A line is covered when any of its code characters ran.
+- **Branches.** Every block range V8 reported in any process counts: branch arms, the code after an early return, and
+  the right-hand side of `&&` or `||`. A branch is covered when any code inside it ran. V8 does not report a block that
+  ran exactly as often as its parent, so such blocks count neither way. The branch share is therefore over the blocks
+  V8 could tell apart, not over every `if` in the source.
+- **Functions.** A function is covered when it was called at least once.
+- **Nesting.** Ranges nest, and the innermost range that contains a character sets its count. The counts are then added
+  up over all processes.
+- **Files never loaded.** A file that no test loads counts all its code lines as uncovered. This is why the line share
+  of `app/js` is low: most of the UI is tested by the Playwright smoke suites, which this script does not run.
+- **Vendored copies.** The server's copies in `server/vendor` (see `server/scripts/vendor.js`) are the app file plus a
+  one-line header comment. Their coverage counts toward the app file, shifted back by the length of that header.
+
+V8 has a quirk in coverage mode. Inside a `vm` script, `typeof` of a global `const` that a later script declares can
+return a stale value (`app/test/sync-split.test.js` hits it). When a unit test fails under coverage, the script runs it
+again without coverage. If it passes then, the summary lists it as a note, not as a failure.
+
+**The ratchet.** `scripts/coverage-baseline.json` holds the line, branch and function share of each folder. `--check`
+fails when a folder's line or branch share is more than 0.5 points below its baseline. Functions are reported but not
+checked. `--write-baseline` writes the current numbers. Use it when coverage rose, and commit the file with the tests
+that raised it; it is never a way to accept a drop. The script refuses `--write-baseline` with `--only` or when a suite
+failed. The CI job **Coverage (ratchet)** in `.github/workflows/ci.yml` runs `node scripts/coverage.js --check --files`
+in parallel with the other jobs (about 4 minutes on 4 cores) and uploads `dist/coverage/summary.json` as the
+`coverage-summary` artifact.
+
+Current numbers (December 2026, the baseline):
+
+| Folder | Lines | Branches | Functions | Files loaded |
+|---|---|---|---|---|
+| `app/lib` | 98.26% (5762 / 5864) | 86.34% | 96.59% | 33 of 33 |
+| `app/js` | 29.92% (20821 / 69594) | 76.33% | 73.4% | 63 of 381 |
+| `server/src` | 93.15% (20060 / 21536) | 76.93% | 88.7% | 119 of 121 |
+
+## Mutation testing
+
+`scripts/mutate.js` is a small mutation tester for the critical modules, written with Node built-ins only. Its tests are
+in `scripts/mutate.test.js`. For each module it makes one small fault (a "mutant") at a time and runs the module's tests
+against it:
+
+- **Killed:** the tests failed. Good.
+- **Survived:** the tests passed. Either no test pins that behaviour, or the mutant is equivalent (the code behaves the
+  same).
+- **Timed out:** the tests hung. This counts as killed.
+
+The score is (killed + timed out) / run.
+
+```sh
+node scripts/mutate.js --preset=hlc                       # one module and its tests (PRESETS in the script)
+node scripts/mutate.js --preset=all --jobs=3 --json=dist/mutation/report.json
+node scripts/mutate.js --preset=sync-merge --seed=1 --max=200   # a fixed random sample of 200 mutants
+node scripts/mutate.js --preset=seq-text --lines=200-240  # only mutants on these lines
+node scripts/mutate.js --preset=hlc --list                # print the mutants without running anything
+node scripts/mutate.js --file=app/lib/bytes.js --test="node app/test/bytes.test.js"
+```
+
+**Operators.** Each mutant changes one token or statement:
+
+| Operator | Change |
+|---|---|
+| `cmp` | `<` ↔ `<=`, `>` ↔ `>=` |
+| `eq` | `===` ↔ `!==`, `==` ↔ `!=` |
+| `logic` | `&&` ↔ `\|\|` |
+| `negate` | `if (c)` → `if (!(c))` |
+| `bound` | binary `+ 1` ↔ `- 1` |
+| `bool` | `true` ↔ `false` |
+| `return` | `return x;` → `return;` |
+| `guard` | an `if (c) return …;` with no `else` is removed |
+| `body` | a function's body is emptied |
+
+Strings, comments, template text and regular expressions are never mutated. A mutant that no longer compiles is
+dropped. Mutants run in file order, or in a seeded shuffle with `--seed`, so a run with the same options always tests
+the same mutants.
+
+**Isolation.** The repository is never written. Each worker (`--jobs`) gets a temporary copy of the code and tests it
+needs, with `node_modules` linked rather than copied. A mutant of an app file is also written into its `server/vendor`
+copy, as re-vendoring would do, so the tests that compare the two still pass. Each run has a timeout: by default three
+times the unmutated run, and at least 5 seconds. On a timeout the whole process group is killed. The trees are removed
+at the end, also on Ctrl-C. `--root=DIR` takes the source and tests from another checkout; that is how the "before"
+numbers below were measured against the commit before the new tests.
+
+**Nightly.** `.github/workflows/mutation.yml` runs every preset each night, and on demand (**Run workflow**, with
+presets, max and seed). It uploads the text and JSON reports as the `mutation-report` artifact. It never gates a merge.
+A surviving mutant calls for a test, or a note here if it is equivalent.
+
+Scores. The "before" column is the tests as they were; the "after" column adds the tests written for the survivors.
+sync-merge has 1,212 mutants and a slow test command, so its numbers come from the same seeded sample (`--seed=1
+--max=200`) in both columns:
+
+| Module (preset) | Tests | Before | After |
+|---|---|---|---|
+| hlc (`app/lib/hlc.js`) | `hlc.test.js` | 67.6% (69 of 102) | 95.1% (97 of 102) |
+| seq-text (`app/lib/seq-text.js`) | `seq-text.test.js` | 75.7% (380 of 502) | 92.2% (463 of 502) |
+| sync-delta (`app/lib/sync-delta.js`) | `sync-delta.test.js` | 68.5% (315 of 460) | 95.7% (440 of 460) |
+| witness (`server/src/witness.js`) | `n-ha-witness.test.js` | 61.6% (114 of 185) | 98.9% (183 of 185) |
+| ha-lease (`server/src/ha.js`, lease and fencing lines) | `n-ha-witness`, `n-ha-fence`, `n-ha` | 68.9% (131 of 190) | 88.9% (169 of 190) |
+| sync-merge (`app/lib/sync-merge.js`), sample of 200 | `sync-merge.test.js`, `crdt-converge 2 250 2`, and the fast suites in the preset | 45.5% (91 of 200); 29.0% with only `sync-merge.test.js` and `crdt-converge` | 73.0% (146 of 200) |
+
+**Equivalent and accepted survivors.** These mutants survive and are not bugs in the tests:
+
+- **hlc.js** (5): `>=` → `>` in the zero-pad (line 33) and in `max` (49); `>` → `>=` in `compare` (47; differs only for
+  two different non-string falsy values), in the floor's counter (77) and in `recv`'s counter (93). Each pair of values
+  where the two forms differ cannot occur.
+- **seq-text.js** (39):
+  - Loop bounds in the diff's prefix and suffix scan and in the LCS (82, 83, 85, 300, 301, 318). Reading one past the
+    end gives `NaN`, which stops the loop as well.
+  - `return null` → `return undefined` where every caller only tests truthiness (96, 105, 183, 298; `false` at 251).
+  - Orders and clocks compared with `>=` where equal values cannot occur: one id, one counter, or `assoc` that is always
+    ±1 (107, 118, 150, 229, 234, 273, 275).
+  - Guards whose work happens anyway: `wake` with nothing ready (123); the duplicate check in `park`, which `apply`
+    cannot reach because it validates into a new object (132); `apply`'s bad-op guard, which its try/catch covers
+    (172, 173); `remove` of length 0 (196); `relPos` at the end (222); `posOf`'s id check (230); `delLen > 0` (214).
+  - LCS internals, not pinned: 306, 307, 309, 310, 315.
+  - The module-export test (328).
+- **sync-delta.js** (20):
+  - `applyArray` guards that `checkPatch` already applied, which `patch()` always runs first (105).
+  - `return null` → `undefined` (86, 162, 167).
+  - The encoder's verify-and-fall-back step: line 163 repeats the check at 167, so removing either changes nothing.
+  - The diff's size heuristics: which of set-whole, splice or per-item encoding is shorter (142, 151, 153, 154, 156).
+    The patch stays exact either way (DL-01 checks that `patch(base, diff(base, next))` equals `next` byte for byte);
+    only its size changes.
+  - Prefix-scan bound (124); `incoming`'s fast path (297; the merge path gives the same record); the settings hash
+    input (339); the module-export test (364); the array-field check in `patch` behind `checkPatch` (191).
+- **witness.js** (2): `closeAllConnections` is always there on Node 22 (138); the client's `timeoutMs > 0` vs `>= 0`
+  (149; 0 is not a valid timeout).
+- **ha.js lease and fencing** (21):
+  - The readiness probe's timing and its unused return value (225, 226).
+  - `return false` → `undefined` in the gate (243).
+  - The min-epoch guard for a missing header, which the next check repeats (252).
+  - Log-only expressions (346, 369, 377, 390).
+  - `hooks.onFenced`, which only `server.js` sets (350); the `noteLease` guard without a witness, which no caller reaches
+    (387).
+  - The "lease lost" log and alert after a held lease (393, 394). This needs a witness that answers and then stops;
+    `n-ha-witness.test.js` covers the 503 it causes, not the alert.
+  - `promote()` while a promotion is running, its audit fields and its hooks (404, 413, 415, 416, 422). These are tested
+    through a running server, not line by line.
+- **sync-merge.js** (54 of the sample of 200): the page-body merge internals (`mergePageBodies` and `pageUnits`, 517-576),
+  the record-merge tie-breaks between two copies whose JSON is equal (245, 248, 255, 283-290, 304, 490), the validator's
+  depth and size limits that `safe-json.test.js` tests with other inputs (601-680), and several `||` ↔ `&&` changes on
+  guards for malformed input that earlier checks already removed (200, 206, 427, 428, 738-742). They are not all
+  equivalent. The page merge in particular is tested end to end (`crdt-converge`, `edit-merge`) more than line by line,
+  and is the next place to add tests.
 
 ## Typical runs
 
