@@ -170,7 +170,7 @@ const W11N = (() => {
   }
   /** Month grid: days with a daily note are marked; a click opens that day. */
   function calHTML(ym) {
-    const first = dateOfYmd(ym + "-01"); const ws = S.settings.weekStart ?? 1; const lead = (first.getDay() - ws + 7) % 7; const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const first = dateOfYmd(ym + "-01"); const ws = calWeekStart(); const lead = (first.getDay() - ws + 7) % 7; const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
     const have = new Set(pagesNow().filter(p => p.daily && String(p.daily).slice(0, 7) === ym).map(p => p.daily)); const T = todayYmd();
     const wd = [...Array(7)].map((_, k) => C.formatDate(new Date(2024, 0, 7 + ((k + ws) % 7)), "ddd", lang()));
     let cells = ""; for (let k = 0; k < lead; k++) cells += `<span class="w11n-cd out"></span>`;

@@ -163,7 +163,7 @@
   function calHTML(o, v, rows) {
     const key = v.date || (keysFor(o.typeIds).includes("due") && rows.some(r => r.coll === "tasks") ? "due" : "created"); const ok = esc(o.key);
     const cal = S.ui.omCal = S.ui.omCal || {}; const ym = cal[o.key] || today().slice(0, 7);
-    const first = parseYmd(ym + "-01"); const ws = S.settings.weekStart ?? 1; const lead = (first.getDay() - ws + 7) % 7; const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const first = parseYmd(ym + "-01"); const ws = calWeekStart(); const lead = (first.getDay() - ws + 7) % 7; const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
     const by = {}; rows.forEach(rw => { const d = M.ymdOf(OM.val(rw, key).value, Date.now()); if (d && d.slice(0, 7) === ym) (by[d] = by[d] || []).push(rw); });
     const wd = [...Array(7)].map((_, k) => new Date(2024, 0, 7 + ((k + ws) % 7)).toLocaleDateString(undefined, { weekday: "short" }));
     let cells = ""; for (let k = 0; k < lead; k++) cells += `<div class="om-cald out"></div>`;

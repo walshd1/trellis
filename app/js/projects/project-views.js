@@ -15,7 +15,7 @@
   /** A project's calendar layout: the month grid from the week start with the project's filtered tasks on their days, and month navigation. */
   function projectCalHTML(p) {
     S.ui.vxPCal = S.ui.vxPCal || {}; const T = today(); const cur = S.ui.vxPCal[p.id] || T.slice(0, 7);
-    const [y, m] = cur.split("-").map(Number); const first = ymd(new Date(y, m - 1, 1)); const ws = S.settings.weekStart ?? 1;
+    const [y, m] = cur.split("-").map(Number); const first = ymd(new Date(y, m - 1, 1)); const ws = calWeekStart();
     const start = addDays(first, -((parseYmd(first).getDay() - ws + 7) % 7));
     const ts = applyVx(all().filter(t => t.projectId === p.id && isOpen(t) && t.status !== "reference"), "vx-project");
     const dayOf = t => (typeof upcomingDay === "function" && upcomingDay(t, T)) || (t.due ? dateOf(t.due) : t.planned ? dateOf(t.planned) : t.start ? dateOf(t.start) : null);

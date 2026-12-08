@@ -358,7 +358,7 @@ const AppflowyPages = (() => {
   }
   /** Month calendar of the tasks' due / planned dates (the "Calendar" layout of a linked view). */
   function calHTML(tasks) {
-    const T = today(); const ym = S.ui.afpCal || T.slice(0, 7); const first = parseYmd(ym + "-01"); const ws = S.settings.weekStart ?? 1;
+    const T = today(); const ym = S.ui.afpCal || T.slice(0, 7); const first = parseYmd(ym + "-01"); const ws = calWeekStart();
     const lead = (first.getDay() - ws + 7) % 7; const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
     const by = {}; tasks.forEach(t => { const d = t.due || t.planned; if (d && String(d).slice(0, 7) === ym) (by[String(d).slice(0, 10)] = by[String(d).slice(0, 10)] || []).push(t); });
     const wd = [...Array(7)].map((_, k) => new Date(2024, 0, 7 + ((k + ws) % 7)).toLocaleDateString(undefined, { weekday: "short" }));

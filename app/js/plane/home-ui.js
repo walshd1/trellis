@@ -19,7 +19,7 @@
   }
 
   /* ---------------------------------------------------------------- 1. custom analytics with a segment */
-  const lookups = () => ({ statusLabel: s => STATUS[s] || s, prioLabel: p => prioLabel(p), projectName: id => (S.projects[id] || {}).name || "?", areaOf: t => taskAreaId(t), areaName: id => (areaById(id) || {}).name || "?", cycleName: id => ((S.settings.cycles || []).find(c => c.id === id) || {}).name || "?", moduleName: id => ((S.settings.modules || []).find(m => m.id === id) || {}).name || "?", groupOf: planeGroupOf, weekStart: S.settings.weekStart ?? 1 });
+  const lookups = () => ({ statusLabel: s => STATUS[s] || s, prioLabel: p => prioLabel(p), projectName: id => (S.projects[id] || {}).name || "?", areaOf: t => taskAreaId(t), areaName: id => (areaById(id) || {}).name || "?", cycleName: id => ((S.settings.cycles || []).find(c => c.id === id) || {}).name || "?", moduleName: id => ((S.settings.modules || []).find(m => m.id === id) || {}).name || "?", groupOf: planeGroupOf, weekStart: calWeekStart() });
   const AXES = () => P.X_AXES.concat([["assignee", T("assignees", "Assignees")]]);
   /** The keys a task falls under on an analytics axis (assignees for "assignee", else Plane.xKeys). → [[key, label]] */
   function keysOf(t, axis, L) {

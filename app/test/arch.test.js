@@ -101,4 +101,16 @@ ok("ARCH-6 no window.X / globalThis.X read of a top-level const / let / class (n
   assert.deepStrictEqual(found, [], "reads of script-scope bindings through the global object (always undefined):\n  " + found.join("\n  "));
 });
 
+ok("ARCH-7 the week start is read in one place: calWeekStart() (js/calendar/calendar.js), which allows only Sunday, Monday or Saturday", () => {
+  // Before, 20 files read S.settings.weekStart themselves: `|| 1` turned a Sunday start into Monday for filters and quick
+  // add, `=== 0 ? 0 : 1` dropped Saturday, and `?? 1` took any stored number while the calendar clamped it.
+  const JS = path.join(__dirname, "..", "js"), found = [];
+  const mayRead = new Set(["calendar/calendar.js", "i18n/languages.js", "settings/choices.js"]); // the reader, and the settings screens that write it
+  const reads = src => src.split("\n").filter(l => /\bS\.settings\.weekStart\b(?!Auto)/.test(l.replace(/\/\*.*?\*\/|\/\/.*$/g, "")));
+  assert.strictEqual(reads("const ws = S.settings.weekStart || 1;\nS.settings.weekStartAuto = false; // S.settings.weekStart\n").length, 1, "the check sees a direct read, not the Auto flag or a comment");
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) { const k = path.relative(JS, p).split(path.sep).join("/"); if (!mayRead.has(k) && reads(fs.readFileSync(p, "utf8")).length) found.push(k); } } };
+  walk(JS);
+  assert.deepStrictEqual(found, [], "use calWeekStart() instead of S.settings.weekStart in: " + found.join(", "));
+});
+
 console.log(`arch.test.js: ${n} checks passed (overrides ${r.totals.overrides}, wrapGlobal ${r.totals.wrapGlobal}, typeof guards ${r.totals.typeofGuards})`);

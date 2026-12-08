@@ -82,7 +82,7 @@
   function fOpts(includeNulls) {
     const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId, inbox: p.inbox }; });
     const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
-    return { now: new Date(), projects, areas, includeNulls: !!includeNulls, weekStart: S.settings.weekStart || 1, mode: filterMode() };
+    return { now: new Date(), projects, areas, includeNulls: !!includeNulls, weekStart: calWeekStart(), mode: filterMode() };
   }
   /** Compile a view / filter query into {test, errors} with Filter.compile (the owner's includeNulls); an empty query matches everything; without Filter only "done = true / false" is understood. */
   function fCompile(q, includeNulls) {
@@ -717,7 +717,7 @@
       const d = addDays(from, i), dt = parseYmd(d);
       if (d.slice(0, 7) !== m0) { m0 = d.slice(0, 7); scale += `<div class="g-month" style="left:${i * DWZ}px">${esc(dt.toLocaleDateString(undefined, { month: "short", year: "numeric" }))}</div>`; }
       if (st.zoom === "day") scale += `<div class="g-day ${dt.getDay() === 0 || dt.getDay() === 6 ? "wk" : ""} ${d === T ? "today" : ""}" style="left:${i * DWZ}px">${dt.getDate()}</div>`;
-      else if (st.zoom === "week" && dt.getDay() === (S.settings.weekStart ?? 1)) scale += `<div class="g-day tl-wk" style="left:${i * DWZ}px">${dt.getDate()}</div>`;
+      else if (st.zoom === "week" && dt.getDay() === (calWeekStart())) scale += `<div class="g-day tl-wk" style="left:${i * DWZ}px">${dt.getDate()}</div>`;
     }
     const taskRow = t => { const sp = span(t); const g = pos(sp.s, sp.e); const p = S.projects[t.projectId];
       const bar = g.visible ? `<div class="g-bar tl-bar ${sp.fade ? "fade-" + sp.fade : ""} ${sp.s === sp.e && sp.fade ? "tl-mark" : ""}" data-tlbar="${esc(t.id)}" data-drag="tl" data-id="${esc(t.id)}" style="left:${g.left}px;width:${g.width}px;--bc:${esc(t.color || (p && (p.color || areaColor(p.areaId))) || areaColor(t.areaId) || "var(--accent)")}" title="${esc(t.title)} · ${esc(fmtDate(sp.s))}${sp.e !== sp.s ? " → " + esc(fmtDate(sp.e)) : ""}"><span class="g-lbl">${esc(t.title)}</span><span class="tl-rs" data-tlrs aria-hidden="true"></span></div>`

@@ -43,6 +43,18 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     void p; void ev;
   });
 
+  // One week start for every view (calWeekStart): a Sunday start reached filters and quick add as Monday (`|| 1`), a
+  // Saturday start reached the Planned view as Monday, and a stored number outside 0 / 1 / 6 was used as it stood by
+  // reports and grids while the calendar fell back to Monday.
+  await T("FX-20", async ({ ev, ok }) => {
+    const wk = ws => ev(ws => { S.settings.weekStart = ws; return [calWeekStart(), calStartOfWeek("2026-12-09"), weekStartOf("2026-12-09"), QuickAdd.parseDate("next week", new Date(2026, 11, 9, 12), { weekStart: calWeekStart() })]; }, ws);
+    ok(JSON.stringify(await wk(0)) === JSON.stringify([0, "2026-12-06", "2026-12-06", "2026-12-13"]), "Sunday start: calendar, reports and next week agree: " + JSON.stringify(await wk(0)));
+    ok(JSON.stringify(await wk(6)) === JSON.stringify([6, "2026-12-05", "2026-12-05", "2026-12-12"]), "Saturday start: " + JSON.stringify(await wk(6)));
+    ok(JSON.stringify(await wk(3)) === JSON.stringify([1, "2026-12-07", "2026-12-07", "2026-12-14"]), "a stored value outside Sunday / Monday / Saturday means Monday everywhere: " + JSON.stringify(await wk(3)));
+    const ctx = await ev(() => { S.settings.weekStart = 0; const seen = []; const c = Filter.compile; Filter.compile = (q, o) => { seen.push(o.weekStart); return c(q, o); }; try { compileFilter("due: today"); } catch (e) { seen.push(String(e)); } Filter.compile = c; return seen; });
+    ok(ctx.length === 1 && ctx[0] === 0, "a saved filter is compiled with the Sunday start (was Monday): " + JSON.stringify(ctx));
+  });
+
   /* FX-02 Mindwtr A02: New project inline in right-click → Move to project, row ⋯ menu and the drawer Project picker */
   await T("FX-02", async ({ p, ev, wait, ok, go }) => {
     await go("next"); const id = await ev(() => document.querySelector("#viewBody .row[data-id]").dataset.id);

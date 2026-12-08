@@ -34,7 +34,7 @@
     };
   }
   /** Midnight of the first day of this week (Settings → week start, Monday by default). */
-  function weekStartDate() { const ws = S.settings.weekStart ?? 1; const d = new Date(); d.setHours(0, 0, 0, 0); for (let i = 0; i < 7 && d.getDay() !== ws; i++) d.setDate(d.getDate() - 1); return d; }
+  function weekStartDate() { const ws = calWeekStart(); const d = new Date(); d.setHours(0, 0, 0, 0); for (let i = 0; i < 7 && d.getDay() !== ws; i++) d.setDate(d.getDate() - 1); return d; }
   /** The daily review's lists: open tasks due today or overdue, and tasks starting today. */
   function dailyToday() {
     const T = T0(); const ts = liveTasks().filter(t => isOpen(t) && !["someday", "reference"].includes(t.status));

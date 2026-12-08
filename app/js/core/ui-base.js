@@ -447,7 +447,7 @@ function compileFilter(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId, inbox: p.inbox }; });
   const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined") return { test: () => true, errors: [] };
-  return Filter.compile(q, { now: wallNow(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: filterMode() });
+  return Filter.compile(q, { now: wallNow(), projects, areas, includeNulls: false, weekStart: calWeekStart(), mode: filterMode() });
 }
 
 /* ---------- task rows ---------- */
@@ -625,7 +625,7 @@ function renderHead(m) {
  * areas, people and the date settings. */
 function qaOpts() {
   return { mode: S.settings.quickAddMode || "mindwtr", now: wallNow(), lang: typeof I18n !== "undefined" ? I18n.lang : "en", projects: activeProjects().map(p => ({ id: p.id, name: p.name, parentId: p.parentId || null, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: visibleAreas().map(a => ({ id: a.id, name: a.name })),
-    people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: S.settings.weekStart || 1 }, plainDate: S.settings.plainDateMeans, repeatStrategy: S.settings.defaultRepeatStrategy, repeatMode: S.settings.defaultRepeatMode };
+    people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: calWeekStart() }, plainDate: S.settings.plainDateMeans, repeatStrategy: S.settings.defaultRepeatStrategy, repeatMode: S.settings.defaultRepeatMode };
 }
 /* QA_LAYERS: fns(text, inner) → parsed, first pushed innermost; parseQuickBelow(fn, text): the layers pushed before fn
    (app/CONTRACT.md section 5). */
@@ -769,7 +769,7 @@ BODY.today = () => {
 function upcomingLaterHTML(ts, end, upDay) {
   const later = ts.map(t => [t, upDay(t)]).filter(([, d]) => d && d > end).sort((a, b) => a[1].localeCompare(b[1]) || byDefault(a[0], b[0]));
   if (!later.length) return "";
-  const ws = S.settings.weekStart ?? 1; const groups = []; let from = addDays(end, 1);
+  const ws = calWeekStart(); const groups = []; let from = addDays(end, 1);
   for (let i = 0; i < 4; i++) { const to = addDays(from, 6 - ((parseYmd(from).getDay() - ws + 7) % 7)); groups.push({ from, to, label: LX("r10v.weekOf", "Week of {date}", { date: calLong(from, { month: "short", day: "numeric" }) }), key: "w" }); from = addDays(to, 1); }
   for (let i = 0; i < 12; i++) {
     const d = parseYmd(from); const last = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0));
@@ -823,7 +823,7 @@ function applyNextFilters(list, f = filterState("next")) {
   if (f.time) list = list.filter(t => (f.time === "none" ? !t.estimate : t.estimate && t.estimate <= f.time));
   if (f.project) list = list.filter(t => f.project === "__none" ? !t.projectId : t.projectId === f.project);
   if ((f.prio || []).length) list = list.filter(t => f.prio.includes(t.priority || 0));
-  if (f.due) { const T = today(), ws = S.settings.weekStart ?? 1, wk = addDays(T, 6 - ((parseYmd(T).getDay() - ws + 7) % 7)); list = list.filter(t => { const d = t.due ? dateOf(t.due) : null; return f.due === "none" ? !d : !!d && (f.due === "overdue" ? d < T : f.due === "today" ? d === T : d >= T && d <= wk); }); }
+  if (f.due) { const T = today(), ws = calWeekStart(), wk = addDays(T, 6 - ((parseYmd(T).getDay() - ws + 7) % 7)); list = list.filter(t => { const d = t.due ? dateOf(t.due) : null; return f.due === "none" ? !d : !!d && (f.due === "overdue" ? d < T : f.due === "today" ? d === T : d >= T && d <= wk); }); }
   if (f.area) list = list.filter(t => f.area === "__none" ? !taskAreaId(t) : taskAreaId(t) === f.area);
   if (f.q) { const w = f.q.toLowerCase().split(/\s+/).filter(Boolean); list = list.filter(t => { const s = (t.title + " " + (t.notes || "") + " " + (t.assignee || "")).toLowerCase(); return w.every(x => s.includes(x)); }); }
   return list;

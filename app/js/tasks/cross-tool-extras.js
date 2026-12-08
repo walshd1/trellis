@@ -247,7 +247,7 @@ function goalStreak(log, goal, T) {
   for (let i = 0; i < 3660; i++, d = addDays(d, -1)) { if (isDayOff(d)) continue; if ((log[d] || 0) >= goal) streak++; else break; }
   return streak;
 }
-const weekStartOf = d => { const ws = S.settings.weekStart == null ? 1 : S.settings.weekStart; const x = parseYmd(d); return addDays(d, -((x.getDay() - ws + 7) % 7)); };
+const weekStartOf = d => { const ws = calWeekStart(); const x = parseYmd(d); return addDays(d, -((x.getDay() - ws + 7) % 7)); };
 function weekDone(start, log) { let n = 0; for (let i = 0; i < 7; i++) n += log[addDays(start, i)] || 0; return n; }
 /** Consecutive weeks (this week counts once met) at or above the weekly goal; weeks that are all days off are skipped. */
 function weekStreak(log, goal, T) {
@@ -345,7 +345,7 @@ function searchQueryCore(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId, inbox: p.inbox }; });
   const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined" || !Filter.search) return compileFilter(q);
-  return Filter.search(q, { now: new Date(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: filterMode() });
+  return Filter.search(q, { now: new Date(), projects, areas, includeNulls: false, weekStart: calWeekStart(), mode: filterMode() });
 }
 const HOVER = { timer: null, id: null };
 function hoverHide() { clearTimeout(HOVER.timer); HOVER.id = null; const el = $("#hoverPrev"); if (el) el.hidden = true; }

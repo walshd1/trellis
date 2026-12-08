@@ -112,7 +112,7 @@ function recurEditor(t) {
 function remindersEditor(t) {
   const times = activeReminderTimes(t).filter(x => !x.nag);
   const own = t.reminders || [];
-  const T = today(); const presets = [[I7s("In 1 hour"), "abs", stamp(new Date(Date.now() + 3600e3))], [I7s("Tomorrow 9:00"), "abs", `${addDays(T, 1)}T09:00`], ["Next week", "abs", `${nextWeekdayStr(T, S.settings.weekStart ?? 1)}T09:00`]];
+  const T = today(); const presets = [[I7s("In 1 hour"), "abs", stamp(new Date(Date.now() + 3600e3))], [I7s("Tomorrow 9:00"), "abs", `${addDays(T, 1)}T09:00`], ["Next week", "abs", `${nextWeekdayStr(T, calWeekStart())}T09:00`]];
   if (hasTime(t.due)) [[-5, "5 min"], [-15, "15 min"], [-30, "30 min"], [-60, "1 hour"], [-1440, "1 day"], [-2880, "2 days"], [-10080, "1 week"]].forEach(([m, l]) => presets.push([I7("beforeDue", "{t} before due", { t: I7s(l) }), "rel-due", m]));
   if (hasTime(t.start)) [[-5, "5 min"], [-15, "15 min"], [-30, "30 min"], [-60, "1 hour"]].forEach(([m, l]) => presets.push([`${l} before start`, "rel-start", m]));
   if (hasTime(t.end)) presets.push([I7s("At end time"), "rel-end", 0]);

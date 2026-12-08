@@ -769,7 +769,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   const chartLookups = () => ({
     groupOf: planeGroupOf, statusLabel: s => STATUS[s] || s, prioLabel: p => prioLabel(p) || "None", projectName: projName,
     areaOf: t => taskAreaId(t), areaName: id => (areaById(id) || {}).name || I7s("Deleted area"), cycleName: id => (cycleById(id) || {}).name || I7s("Deleted cycle"),
-    moduleName: id => (moduleById(id) || {}).name || I7s("Deleted module"), weekStart: S.settings.weekStart ?? 1,
+    moduleName: id => (moduleById(id) || {}).name || I7s("Deleted module"), weekStart: calWeekStart(),
   });
   function barChartSVG(data, yLabel, xLabel) {
     const n = data.length; const BW = 52; const L = 48, R = 12, Tp = 16, B = 64; const W = Math.max(480, L + R + n * BW); const H = 300;

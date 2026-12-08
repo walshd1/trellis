@@ -21,7 +21,7 @@
   const dayDiff = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
   /** Locale week rule: {first: 0..6 (0 = Sunday), minDays: 1..7}. */
   function localeWeekRule() {
-    const first = typeof calWeekStart === "function" ? calWeekStart() : (S.settings.weekStart === 0 ? 0 : 1);
+    const first = typeof calWeekStart === "function" ? calWeekStart() : 1;
     let minDays = null;
     try {
       const lang = (typeof I18n !== "undefined" && I18n.lang) || navigator.language || "en-US";

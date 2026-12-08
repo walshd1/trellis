@@ -30,7 +30,7 @@
   const W = window.TTX = { opened: [], printed: 0, sounds: 0 }; // test hooks
   const openUrl = url => { W.opened.push(url); if (!W.noNav) { try { window.open(url, "_blank"); } catch (e) {} } };
   const dayKey = t => (t.due ? dateOf(t.due) : t.planned ? dateOf(t.planned) : null);
-  const weekStart = () => (S.settings.weekStart === 0 ? 0 : 1);
+  const weekStart = () => calWeekStart();
   const endOfWeek = d => { const dow = parseYmd(d).getDay(); return addDays(d, 6 - ((dow - weekStart() + 7) % 7)); };
   const shortDate = d => parseYmd(d).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "tt-pomo": "time", "tt-lists": "general" });
@@ -469,7 +469,7 @@
   });
   ACT["tt-nldate"] = (el, e, c) => {
     const t = S.tasks[c.id]; const txt = el.value.trim(); if (!t || !txt || typeof QuickAdd === "undefined") return;
-    const v = QuickAdd.parseDate(txt, new Date(), { weekStart: S.settings.weekStart || 1, dateFormat: S.settings.dateFormat });
+    const v = QuickAdd.parseDate(txt, new Date(), { weekStart: calWeekStart(), dateFormat: S.settings.dateFormat });
     if (!v) { toast(TT("nlBad", "Couldn't read “{text}” as a date", { text: txt.slice(0, 40) })); return; }
     const sel = $(`[data-tt-nlfield="${c.id}"]`); const field = sel ? sel.value : "due";
     updateTask(t.id, { [field]: v }); el.value = "";

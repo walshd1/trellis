@@ -576,7 +576,7 @@
   function calendarHTML(R, v, tasks) {
     const u = st(); const T = today(); const cur = u.cal[v.id] || T.slice(0, 7); const [y, m] = cur.split("-").map(Number);
     const key = v.dateProp && (BI[v.dateProp] || colDef(v.dateProp, R)) ? v.dateProp : ""; const hide = !!v.hideWeekends;
-    const ws = S.settings.weekStart ?? 1; const first = ymd(new Date(y, m - 1, 1)); const start = addDays(first, -((parseYmd(first).getDay() - ws + 7) % 7));
+    const ws = calWeekStart(); const first = ymd(new Date(y, m - 1, 1)); const start = addDays(first, -((parseYmd(first).getDay() - ws + 7) % 7));
     const rows = viewTasks(R, v, tasks); const by = {}; const undated = [];
     rows.forEach(t => { const r = calRange(t, key, R); if (!r) { undated.push(t); return; } let d = r.s; for (let i = 0; i < 62 && d <= r.e; i++) { (by[d] = by[d] || []).push(t); d = addDays(d, 1); } });
     const days = Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter(d => !hide || ![0, 6].includes(parseYmd(d).getDay()));
