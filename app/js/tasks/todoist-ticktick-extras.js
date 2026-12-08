@@ -215,16 +215,15 @@
   const HSECS = [["morning", () => TT("hMorning", "Morning")], ["afternoon", () => TT("hAfternoon", "Afternoon")], ["evening", () => TT("hEvening", "Evening")], ["", () => TT("hOther", "Any time")]];
   const hNeed = c => (c.type === "stopwatch" ? Math.max(1, c.streakMin || 1) * 60 : Math.max(1, c.streakMin || 1));
   const hMet = (c, d) => ((c.countOnDay || {})[d] || 0) >= hNeed(c);
-  const hSched = (c, d) => !(c.streakWeekDays && c.streakWeekDays.length && c.streakWeekDays.length < 7) || c.streakWeekDays.includes(parseYmd(d).getDay());
   const hToday = () => (typeof spDay === "function" ? spDay() : today());
   /** Stats for one habit: month rate, days met, current and best streaks, total check-in days. */
   function habitStats(c, month = hToday().slice(0, 7), T = hToday()) {
     const cod = c.countOnDay || {}; const keys = Object.keys(cod).filter(k => cod[k] > 0).sort();
     const first = keys[0] || T; let best = 0, run = 0;
-    for (let d = first; d <= T; d = addDays(d, 1)) { if (!hSched(c, d)) continue; if (hMet(c, d)) { run++; best = Math.max(best, run); } else if (d !== T) run = 0; }
-    let cur = 0; for (let d = T, i = 0; i < 3660; i++, d = addDays(d, -1)) { if (!hSched(c, d)) continue; if (hMet(c, d)) cur++; else if (d !== T) break; }
+    for (let d = first; d <= T; d = addDays(d, 1)) { if (!spScheduledOn(c, d)) continue; if (hMet(c, d)) { run++; best = Math.max(best, run); } else if (d !== T) run = 0; }
+    let cur = 0; for (let d = T, i = 0; i < 3660; i++, d = addDays(d, -1)) { if (!spScheduledOn(c, d)) continue; if (hMet(c, d)) cur++; else if (d !== T) break; }
     const mStart = month + "-01", mEnd = ymd(new Date(+month.slice(0, 4), +month.slice(5, 7), 0)); let sched = 0, met = 0;
-    for (let d = mStart; d <= mEnd && d <= T; d = addDays(d, 1)) { if (!hSched(c, d)) continue; sched++; if (hMet(c, d)) met++; }
+    for (let d = mStart; d <= mEnd && d <= T; d = addDays(d, 1)) { if (!spScheduledOn(c, d)) continue; sched++; if (hMet(c, d)) met++; }
     return { month, met, sched, rate: sched ? Math.round(met / sched * 100) : 0, current: cur, best, total: keys.filter(k => hMet(c, k)).length };
   }
   W.habitStats = habitStats;
@@ -260,7 +259,7 @@
     const wd = Array.from({ length: 7 }, (_, i) => parseYmd(addDays("2026-11-15", (i + ws) % 7)).toLocaleDateString(undefined, { weekday: "short" }));
     let g = wd.map(x => `<span class="tt-hwd">${esc(x)}</span>`).join("") + "<span></span>".repeat(lead);
     for (let day = 1; day <= n; day++) {
-      const k = ymd(new Date(y, mo, day)), v = (c.countOnDay || {})[k] || 0, met = hMet(c, k), fut = k > T, sch = hSched(c, k);
+      const k = ymd(new Date(y, mo, day)), v = (c.countOnDay || {})[k] || 0, met = hMet(c, k), fut = k > T, sch = spScheduledOn(c, k);
       const val = c.type === "stopwatch" ? (v ? Math.round(v / 60) + "m" : "") : v ? String(v) : "";
       g += `<button type="button" class="tt-hd ${met ? "met" : v ? "part" : ""} ${k === T ? "today" : ""} ${sch ? "" : "off"}" data-act="tt-hday" data-v="${esc(c.id)}|${k}" ${fut ? "disabled" : ""} aria-pressed="${met}" aria-label="${esc(parseYmd(k).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}: ${met ? esc(TT("hDone", "done")) : esc(TT("hNotDone", "not done"))}"><b>${day}</b><small>${esc(val)}</small></button>`;
     }
