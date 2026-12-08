@@ -29,8 +29,8 @@ const T = require("./trellis");
 const SUB_TTL_MS = 2 * 864e5, SUB_RENEW_MS = 864e5, MAX_LISTS = 10, MAX_WRITES = 200;
 const DRIVE_ID_RE = /^[A-Za-z0-9!_.-]{1,200}$/;
 const MS_FILE_HOSTS = ["sharepoint.com", "1drv.ms", "onedrive.live.com", "sharepoint.us", "sharepoint.de"];
-const pad = n => String(n).padStart(2, "0");
-const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
+const { pad } = require("../vendor/engine.js");
+const { openTask } = require("./integrations");
 const hashOf = (title, due) => crypto.createHash("sha256").update(JSON.stringify([title, due])).digest("base64url").slice(0, 22);
 /** "YYYY-MM-DDTHH:MM" plus minutes (naive wall-clock arithmetic, like the app's dates). */
 function addMinutes(local, min) {

@@ -54,8 +54,7 @@ try { GX = require("../vendor/integrations-extra.js"); } catch { GX = null; }
 const MAX_ACCOUNTS = 5, FLOW_TTL_MS = 20 * 60000, MAX_FLOWS = 200;
 const MODES = ["off", "tasks", "events"];
 const DEFAULT = () => ({ accounts: [] });
-const pad = n => String(n).padStart(2, "0");
-const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const { ymd: localDay } = require("../vendor/engine.js"); // local "YYYY-MM-DD"
 const ID_RE = /^[\w-]{1,40}$/;
 const failMsg = e => `${(e && e.code) || "error"}: ${String((e && e.message) || e).slice(0, 200)}`;
 

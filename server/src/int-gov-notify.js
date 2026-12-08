@@ -30,10 +30,8 @@ const KEY_RE = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-(
 const TEMPLATE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PHONE_RE = /^\+?[0-9][0-9 ()-]{6,22}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const pad = n => String(n).padStart(2, "0");
-const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const localIso = d => `${localDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
+const { pad, ymd: localDay, stamp: localIso } = require("../vendor/engine.js"); // local "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
+const { openTask } = require("./integrations");
 const DEFAULT = () => ({ phone: "", reminders: false, digest: false, digestTime: "08:00", lastDigest: null, sent: {}, lastError: null });
 
 /** "<name>-<service id>-<secret>" → {serviceId, secret} (null when it does not look like a Notify key). */

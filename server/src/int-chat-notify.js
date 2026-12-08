@@ -24,15 +24,12 @@ const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
 const { HttpError } = require("./http-util");
 const { safeJsonParse } = require("./security");
-const { digestOf, reminderTimes } = require("./integrations");
+const { digestOf, reminderTimes, openTask } = require("./integrations");
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const TALK_TOKEN_RE = /^[a-z0-9]{4,64}$/i;
 const ROOM_RE = /^[!#][^\s:]{1,200}:[^\s]{1,200}$/;
-const pad = n => String(n).padStart(2, "0");
-const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const localIso = d => `${localDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
+const { pad, ymd: localDay, stamp: localIso } = require("../vendor/engine.js"); // local "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
 const DEFAULT = () => ({ talk: null, matrix: null, sent: {} });
 
 /** HMAC-SHA256 hex of random + text with the shared secret (Talk's bot signature). */

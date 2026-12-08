@@ -47,7 +47,7 @@ const { pad, ymd: localDay, stamp: localIso } = T.Engine; // local wall-clock "Y
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EVENTS = ["task.created", "task.completed", "task.updated", "task.deleted"];
 const RETRY_MIN = [1, 5, 30, 120, 720]; // minutes after attempt 1, 2, … (6 attempts in all)
-const isDone = t => t.status === "done" || t.status === "archived";
+const { isDone } = T;
 const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: [], index: null, log: [], before: null }, slack: { url: "", digest: false, time: "08:00", lastDigest: null, lastError: null, reminders: false, sent: {}, signingSecret: "" } });
 const BEFORE_DEADLINE_MS = 3000; // round 3: every batch of one write must be answered within this, or the write is refused (503)
 const BEFORE_BATCH = 50, BEFORE_MAX = 500; // changes per hook call; changes per client request (more: refused, 413; server producers split, src/integrations.js)
