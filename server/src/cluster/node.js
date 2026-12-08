@@ -395,7 +395,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
     if (pullers.has(b.move)) return { ok: true, already: true };
     for (const ns of b.ns) { state.incoming[ns] = { move: b.move, from: b.from, at: new Date(now()).toISOString() }; delete state.away[ns]; }
     await saveState();
-    const job = { group: b.ns, from: b.from, pulls: b.ns.map(ns => createNsPuller({ dataDir: dir, from: b.from, token, ns, logger })), copied: false, imported: false, error: null };
+    const job = { group: b.ns, from: b.from, pulls: b.ns.map(ns => createNsPuller({ dataDir: dir, from: b.from, token, ns })), copied: false, imported: false, error: null };
     pullers.set(b.move, job);
     Promise.all(job.pulls.map(p => p.start())).then(() => { job.copied = true; }, e => { job.error = String(e.message).slice(0, 200); log("error", "move copy failed", { move: b.move, err: job.error }); });
     audit("cluster.move.in", { move: b.move, namespaces: b.ns.length });

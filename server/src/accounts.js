@@ -326,7 +326,6 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     const c = requestContext.getStore(); if (c) c.actor = "account:" + a.id;
     return { ns: e.ns, account: a, entry: e, token, csrf: csrfOf(token) };
   }
-  const needSession = async req => { const s = await current(req); if (!s) throw new HttpError(401, "sign in first", { code: "signed_out" }); return s; };
   /** Answer with a new session: a cookie, or for a listed app origin the token in the body ("session"; no cookie). */
   function sendSession(req, res, send, status, out, s) {
     const bearer = !!appOrigin(req);

@@ -184,15 +184,6 @@ function createControl({ cfg, logger = null, app = null }) {
     for (const o of out.values()) o.load = o.node.weight > 0 ? o.sum / o.node.weight : Infinity;
     return out;
   }
-  /** The least loaded active, non-dedicated, ready node other than except. */
-  function leastLoaded(except) {
-    let best = null;
-    for (const o of loads().values()) {
-      if (o.node.id === except || o.node.state !== "active" || o.node.dedicated || o.node.weight <= 0 || !health.ready(o.node.id)) continue;
-      if (!best || o.load < best.load) best = o;
-    }
-    return best ? best.node.id : null;
-  }
 
   /* ---------- node calls ---------- */
   /** Call a node's internal API through its ready member; non-2xx throws with the node's error. */
