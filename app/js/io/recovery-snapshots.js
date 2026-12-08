@@ -5,7 +5,6 @@
 "use strict";
 (function () {
   const MGX = LXP("mg.");
-  const curProject = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m ? S.projects[m[1]] : null; };
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { recovery: "data", debuglog: "about", datefmt: "general", schedtime: "calendar" });
   /* ---------- 1. Debug log ---------- */
   const DLOG_KEY = "trellis-debug-log-v1", DLOG_MAX = 300;

@@ -115,7 +115,7 @@
       if (typeof part !== "object" || Array.isArray(part)) { out.skipped.push({ scope, key: scope, why: "type" }); return; }
       const keys = keysOf(device);
       Object.keys(part).forEach(k => {
-        if (!Object.prototype.hasOwnProperty.call(keys, k)) { out.unknown.push({ scope, key: k }); return; }
+        if (!hasOwn(keys, k)) { out.unknown.push({ scope, key: k }); return; }
         const why = []; const v = fit(part[k], keys[k], why);
         if (v === undefined) { out.skipped.push({ scope, key: k, why: why[0] || "type" }); return; }
         const was = cur(k, keys[k]); const to = keys[k].keys && v && was && typeof was === "object" ? Object.assign({}, was, v) : v;
@@ -127,7 +127,7 @@
 
   /** Apply a plan's changes → the undo function (puts every changed key back). */
   function apply(p) {
-    const before = p.changes.map(c => ({ c, had: c.scope === "settings" ? Object.prototype.hasOwnProperty.call(S.settings, c.key) : lpGet(c.key) !== undefined, v: c.scope === "settings" ? S.settings[c.key] : lpGet(c.key) }));
+    const before = p.changes.map(c => ({ c, had: c.scope === "settings" ? hasOwn(S.settings, c.key) : lpGet(c.key) !== undefined, v: c.scope === "settings" ? S.settings[c.key] : lpGet(c.key) }));
     const put = (scope, k, v, keep) => {
       if (scope === "settings") { if (keep === false) delete S.settings[k]; else S.settings[k] = v === undefined ? v : structuredClone(v); return; }
       const def = keysOf(true)[k] ? keysOf(true)[k].def : undefined;

@@ -86,12 +86,11 @@
   };
 
   /* 6d. Complete project: choose what happens to the open tasks, then a summary (SP-A16). */
-  const projOf = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m && S.projects[m[1]]; };
   const openOf = p => all().filter(t => t.projectId === p.id && isOpen(t) && t.status !== "reference");
   /** The project-complete dialog's line saying where the n open tasks go (Inbox or another project); null for other choices. */
   const choiceText = (n, v) => v === "inbox" ? IT("pcInbox", "Its {count} open tasks move to the Inbox.", { count: n }) : /^p:/.test(v || "") && S.projects[v.slice(2)] ? IT("pcProj", "Its {count} open tasks move to {name}.", { count: n, name: S.projects[v.slice(2)].name }) : null;
   AFTER.push(() => {
-    const conf = $(".pj-pop .pj-confirm"); const p = projOf(); if (!conf || !p) return;
+    const conf = $(".pj-pop .pj-confirm"); const p = curProject(); if (!conf || !p) return;
     if (!$('.pj-pop [data-act="pj-complete"]')) return;
     const open = openOf(p); if (!open.length || $(".pj-pop .w5u-pcopen")) return;
     const v = S.ui.w5uPcOpen || "done";
@@ -99,7 +98,7 @@
     conf.insertAdjacentHTML("afterend", `<label class="lbl w5u-pcopen">${esc(IT("pcQ", "What should happen to the open tasks?"))}<select class="ctl sm" data-act-change="w5u-pc-open"><option value="done" ${v === "done" ? "selected" : ""}>${esc(IT("pcDone", "Mark them done"))}</option><option value="inbox" ${v === "inbox" ? "selected" : ""}>${esc(IT("pcToInbox", "Move them to the Inbox"))}</option>${others.length ? `<optgroup label="${esc(IT("pcToProj", "Move them to a project"))}">${others.map(x => `<option value="p:${esc(x.id)}" ${v === "p:" + x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>` : ""}</select></label>`);
     const txt = choiceText(open.length, v); if (txt) conf.textContent = IT("pcAsk", "Complete “{name}”?", { name: p.name }) + " " + txt;
   });
-  ACT["w5u-pc-open"] = el => { S.ui.w5uPcOpen = el.value; const p = projOf(); const conf = $(".pj-pop .pj-confirm"); if (!p || !conf) return; const n = openOf(p).length; conf.textContent = IT("pcAsk", "Complete “{name}”?", { name: p.name }) + " " + (choiceText(n, el.value) || IT("pcMarked", "Its {count} open tasks will be marked done.", { count: n })); };
+  ACT["w5u-pc-open"] = el => { S.ui.w5uPcOpen = el.value; const p = curProject(); const conf = $(".pj-pop .pj-confirm"); if (!p || !conf) return; const n = openOf(p).length; conf.textContent = IT("pcAsk", "Complete “{name}”?", { name: p.name }) + " " + (choiceText(n, el.value) || IT("pcMarked", "Its {count} open tasks will be marked done.", { count: n })); };
   /** A finished project's numbers: total tasks, done, cancelled, tracked seconds and the span from first to last activity. */
   function projStats(p) {
     const ts = all().filter(t => t.projectId === p.id && t.status !== "reference");
@@ -116,7 +115,7 @@
       <div class="row-btns"><button type="button" class="btn" data-act="w5u-sum-undo" data-id="${esc(p.id)}">${esc(IT("sumReopen", "Reactivate project"))}</button><button type="button" class="btn" data-act="nav" data-route="projects">${esc(IT("sumProjects", "Go to Projects"))}</button><button type="button" class="btn primary" data-act="close-modal">${esc(IT("sumClose", "Done"))}</button></div>`;
   }
   if (ACT["pj-complete"]) Layers.add("act:pj-complete", (args, inner) => {
-      const el = args[0], e = args[1], c = args[2]; const p = projOf(); if (!p) return inner(args);
+      const el = args[0], e = args[1], c = args[2]; const p = curProject(); if (!p) return inner(args);
       const v = S.ui.w5uPcOpen || "done"; S.ui.w5uPcOpen = null; const open = openOf(p); let moved = 0, dest = null;
       if (v !== "done" && open.length) {
         const tgt = /^p:/.test(v) ? S.projects[v.slice(2)] : null;
