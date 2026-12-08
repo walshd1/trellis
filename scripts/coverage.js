@@ -246,16 +246,27 @@ function compare(summary, base, tol = TOLERANCE) {
 
 /* ---------- running the suites ---------- */
 
-/** Runs one command with NODE_V8_COVERAGE=dir (none when dir is null); resolves {code, out (last lines), ms}. */
+/** The TAP lines of the failed tests in text: each "not ok" line with the lines after it, at most max tests (a suite's
+ * summary can come thousands of lines after the test that failed, so the last lines alone don't name it). */
+function failedTests(text, after = 25, max = 10) {
+  const lines = String(text).split("\n"); const out = [];
+  for (let i = 0, n = 0; i < lines.length && n < max; i++) if (/^\s*not ok \d/.test(lines[i])) { out.push(lines.slice(i, i + 1 + after).join("\n")); n++; i += after; }
+  return out.join("\n");
+}
+
+/** Runs one command with NODE_V8_COVERAGE=dir (none when dir is null); resolves {code, out (last lines), fails (the
+ * failed tests' lines, see failedTests), ms}. */
 function run(cmd, args, cwd, dir, timeout) {
   return new Promise(resolve => {
-    const t0 = Date.now(); let out = "";
+    const t0 = Date.now(); let out = "", fails = "", rest = "";
     const env = Object.assign({}, process.env, { NODE_V8_COVERAGE: dir || "" }); if (!dir) delete env.NODE_V8_COVERAGE;
     const ch = spawn(cmd, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
-    const keep = d => { out = (out + d).slice(-8000); };
+    // fails: scanned once the text holds 4000 lines (or at the end), keeping a failed test's following lines together
+    const scan = last => { const ls = rest.split("\n"); if (!last && ls.length < 4000) return; const cut = last ? ls.length : ls.length - 60; if (fails.length < 40000) { const f = failedTests(ls.slice(0, cut).join("\n")); if (f) fails += f + "\n"; } rest = ls.slice(cut).join("\n"); };
+    const keep = d => { out = (out + d).slice(-8000); rest += d; scan(false); };
     ch.stdout.on("data", keep); ch.stderr.on("data", keep);
     const timer = setTimeout(() => ch.kill("SIGKILL"), timeout);
-    ch.on("close", code => { clearTimeout(timer); resolve({ code, out, ms: Date.now() - t0 }); });
+    ch.on("close", code => { clearTimeout(timer); scan(true); resolve({ code, out, fails, ms: Date.now() - t0 }); });
   });
 }
 
@@ -269,7 +280,7 @@ async function runSuites({ dir, only, jobs = os.availableParallelism ? os.availa
     log(`coverage: server suite (${files.length} files) ...`);
     const r = await run(process.execPath, ["--test", ...files], path.join(ROOT, "server"), path.join(dir, "server"), 1800000);
     secs.server = Math.round(r.ms / 1000);
-    if (r.code !== 0) { failed.push("server suite"); log(r.out.split("\n").slice(-30).join("\n")); }
+    if (r.code !== 0) { failed.push("server suite"); if (r.fails) log("failed tests:\n" + r.fails); log(r.out.split("\n").slice(-30).join("\n")); }
     log(`coverage: server suite ${r.code === 0 ? "passed" : "FAILED"} in ${secs.server} s`);
   }
   if (!only || only === "unit") {
@@ -325,7 +336,7 @@ function table(summary, files, withFiles, withLines) {
   return out.join("\n");
 }
 
-module.exports = { codeMask, paint, createAcc, addScript, fileStats, lineRanges, listSources, vendorMap, analyse, summarise, compare, runSuites, readRaw, BASELINE, FOLDERS, TOLERANCE };
+module.exports = { codeMask, paint, createAcc, addScript, fileStats, lineRanges, listSources, vendorMap, analyse, summarise, compare, runSuites, failedTests, readRaw, BASELINE, FOLDERS, TOLERANCE };
 
 if (require.main === module) {
   (async () => {

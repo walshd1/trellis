@@ -109,4 +109,13 @@ t("COV-06 the ratchet: a fall within the tolerance passes, a bigger one fails, a
   assert.equal(C.lineRanges([1, 2, 3, 5, 7, 8]), "1-3,5,7-8");
 });
 
+t("COV-07 a failed suite's report names the failed tests, wherever they are in the output", () => {
+  const filler = Array.from({ length: 500 }, (_, i) => `ok ${i + 3} - fine ${i}`).join("\n");
+  const tap = `ok 1 - first\n    not ok 2 - the changes feed answers\n      ---\n      error: 'expected 2, got 1'\n      ...\n${filler}\n# fail 1`;
+  const f = C.failedTests(tap, 3);
+  assert.match(f, /not ok 2 - the changes feed answers/); assert.match(f, /expected 2, got 1/); assert.doesNotMatch(f, /fine 400/);
+  assert.equal(C.failedTests("ok 1 - a\n# pass 1"), "");
+  assert.equal(C.failedTests(Array.from({ length: 30 }, (_, i) => `not ok ${i + 1} - t`).join("\n"), 0, 10).split("\n").length, 10);
+});
+
 console.log(`coverage.test.js: ${n} checks passed`);
