@@ -42,15 +42,13 @@ const TrellisSpacesE2E = (() => {
   const lib = (name, path) => (typeof G[name] === "object" && G[name]) || (typeof module === "object" && module ? require(path) : null);
   const subtle = () => G.crypto.subtle;
   const te = new TextEncoder(), td = new TextDecoder();
-  /** Base64 of bytes (btoa in chunks, Buffer in Node). */
-  const toB64 = u => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(u.subarray(i, i + 0x8000))); return G.btoa ? G.btoa(s) : G.Buffer.from(s, "binary").toString("base64"); };
-  /** Bytes of a base64 string (atob, Buffer in Node). */
-  const fromB64 = s => { const b = G.atob ? G.atob(String(s)) : G.Buffer.from(String(s), "base64").toString("binary"); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+  const { toB64, fromB64, cat, hex } = lib("TrellisBytes", "../../lib/bytes.js"); // lib/bytes.js (loaded first: js/spaces/spaces.js E2E_LIBS)
   const b64u = u => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const fromB64u = s => { const t = String(s).replace(/-/g, "+").replace(/_/g, "/"); return fromB64(t + "===".slice((t.length + 3) % 4)); };
   const rand = n => { const b = new Uint8Array(n); G.crypto.getRandomValues(b); return b; };
-  const cat = (a, b) => { const o = new Uint8Array(a.length + b.length); o.set(a, 0); o.set(b, a.length); return o; };
   const sha = async b => new Uint8Array(await subtle().digest("SHA-256", b));
+  /** A signer's answer as base64 text (a signer gives text or the raw signature bytes). */
+  const sigText = s => (typeof s === "string" ? s : toB64(new Uint8Array(s)));
   const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
   const own = (o, k) => plain(o) && Object.prototype.hasOwnProperty.call(o, k);
   const isFn = f => f instanceof Function;
@@ -95,7 +93,7 @@ const TrellisSpacesE2E = (() => {
     const m = Object.assign({ kid: signer.kid, ctr: Number(meta.ctr) || 0, at: Date.now(), vector: meta.vector || {} }, meta.partial === true ? { partial: true } : {}, typeof meta.deviceId === "string" ? { deviceId: meta.deviceId } : {},
       plain(meta.ivs) ? { ivs: meta.ivs } : {}, Array.isArray(meta.rh) ? { rh: meta.rh, re: meta.re } : {});
     e.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: aadS4(e) }, key, te.encode(PTS4 + JSON.stringify(m) + "\n" + text))));
-    const s = await signer.sign(await sigInS4(e)); e.sig = typeof s === "string" ? s : toB64(new Uint8Array(s));
+    e.sig = sigText(await signer.sign(await sigInS4(e)));
     return e;
   }
   /** Check a v4 snapshot's shape and signature (signPub: the writer's key from the roster), then decrypt it → {text, meta};
@@ -865,7 +863,7 @@ const TrellisSpacesE2E = (() => {
       else item = await signItem(o.coll, o.id, cleanItem(Object.assign({}, o.item, { by: env.memberId }), mine.kid));
       const e = { format: "trellis-space-cmt", v: 1, ch, epoch: ep, kid: mine.kid, ctr, iv: toB64(rand(12)), data: "", sig: "" };
       e.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: cmtAad(e) }, key, te.encode(JSON.stringify({ v: 1, coll: o.coll, id: o.id, op: o.op, item, at: now() })))));
-      const s = await sg.sign(cat(cmtAad(e), await sha(te.encode(e.data)))); e.sig = typeof s === "string" ? s : toB64(new Uint8Array(s));
+      e.sig = sigText(await sg.sign(cat(cmtAad(e), await sha(te.encode(e.data)))));
       return e;
     }
     async function postComment(o) { const e = await sealComment(o); await env.api("POST", "/v1/spaces/" + encodeURIComponent(spaceId) + "/comments", { sealed: e }); return e; }
@@ -950,7 +948,7 @@ const TrellisSpacesE2E = (() => {
       if (k === "note" && !o.v1 && !/^m[0-9a-f]{16}$/.test(String(to))) throw ERR("box_to", "a notice names its one recipient");
       const aad = o.v1 ? boxAad(e) : boxAad2(e, k === "note" ? String(to) : "*"); // o.v1: the old AAD (compatibility tests only)
       e.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: aad }, key, te.encode(JSON.stringify({ v: 1, at: now(), by: env.memberId, p: payload })))));
-      const s = await sg.sign(cat(aad, await sha(te.encode(e.data)))); e.sig = typeof s === "string" ? s : toB64(new Uint8Array(s));
+      e.sig = sigText(await sg.sign(cat(aad, await sha(te.encode(e.data)))));
       return e;
     }
     /** A stored box ({n, at, by | from, sealed}) → {kid, ctr, by, at, p, legacy} or null (refused; `seen`: the caller's
@@ -978,7 +976,6 @@ const TrellisSpacesE2E = (() => {
        the body (hex): another member who holds K_s, or the server, cannot swap the file under a message. */
     const FILE_MAGIC = te.encode("TRF1");
     const fileAad = (p, ep) => te.encode(JSON.stringify(["trellis-chat-file", 1, ch, ep, String(p)]));
-    const hex = u => Array.from(u, b => b.toString(16).padStart(2, "0")).join("");
     /** Seal the bytes of a chat attachment for store path p → {body: Uint8Array, ep, h}. */
     async function sealFile(bytes, p) {
       await refresh(); const ep = maxEpoch(); const key = await derive("file", ep); const iv = rand(12);
@@ -1006,7 +1003,7 @@ const TrellisSpacesE2E = (() => {
       const d = { kind: "sealed", tab, w, epoch: ep, kid: mine.kid, ctr: T.liveCtr, iv: toB64(rand(12)), data: "" };
       if (msg.to) { d.to = msg.to; d.toTab = msg.toTab || null; }
       d.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: fromB64(d.iv), additionalData: liveAad(d) }, key, te.encode(JSON.stringify({ at: now(), m: inner })))));
-      if (w) { const s = await (await signer()).sign(cat(liveAad(d), await sha(te.encode(d.data)))); d.sig = typeof s === "string" ? s : toB64(new Uint8Array(s)); }
+      if (w) d.sig = sigText(await (await signer()).sign(cat(liveAad(d), await sha(te.encode(d.data)))));
       return d;
     }
     /** A "sealed" event from the server → the inner message (with member, name, tab from the event) or null (refused). */
