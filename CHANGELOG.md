@@ -234,6 +234,21 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
 
 ### Fixed
+
+- Week start: every view now reads it through one function (`calWeekStart()`), which allows Sunday, Monday or Saturday.
+  Before, a Sunday start reached saved filters and quick add as Monday, a Saturday start reached the Planned view as
+  Monday, and a stored value outside those three was used as it stood by reports and month grids while the calendar fell
+  back to Monday (fixes-ui FX-20, arch ARCH-7).
+- AI: an error answer whose JSON body is `null` showed "Cannot read properties of null"; it now shows the provider error
+  with the HTTP status. Five AI strings ("Thinking…", "Discard", "Generate" and two error messages) showed their key
+  ("errHttp") since the start-up trim moved them out of the embedded English catalogue; they have their English again
+  (wave9-ai W9A-20), and `app/test/lazy-strings.test.js` fails when a script shows such a string without its English.
+- Code map: 60 names declared inside a block (`if (typeof window …) {` in `js/tasks/time-tracking.js`) were listed as
+  globals that no other script can reach; block-scoped declarations are no longer listed (codemap CODEMAP-9).
+- CI: a smoke suite that fails is run once more. Failing twice fails the job; failing then passing is listed as flaky
+  in the log and the job summary (`scripts/retry-lib.js`, `--no-retry` turns it off). The smoke shards' 30-minute limit
+  now covers the tests only (a slow browser install had cancelled passing shards), and the coverage job names the
+  failed tests.
 - Sync server: `GET /v1/health` reads the replica token after `bearer` in any letter case, as every other route does.
 - Tests: the shared-space background sync (every 30 s) read its test switch only when the app started, so a suite that
   turned timers off afterwards could still be synced mid-test; DCOL-01 failed that way on slow CI runners. The switch is
