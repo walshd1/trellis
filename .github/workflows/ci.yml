@@ -162,6 +162,45 @@ jobs:
       - name: Smoke tests (Playwright), one shard
         run: node scripts/run-tests.js --smoke --shard=${{ matrix.shard }}/6
 
+  visual:
+    # Screenshots of key views (scripts/visual-views.js) from the PR head and from its merge base, both rendered on this
+    # runner (font rendering differs between machines, so no baseline images are committed), diffed pixel by pixel.
+    # Uploads the "visual-report" artifact (report.html: base / head / diff side by side) and writes a summary table.
+    # Informative: visual changes never fail it (they are often intended); it fails only when a view cannot render from
+    # the head. docs/testing.md "Visual regression".
+    if: github.event_name == 'pull_request'
+    name: Visual regression (PR head vs merge base)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Render and compare (head vs merge base, checked out with git worktree add)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          base="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+          echo "merge base $base"
+          node scripts/visual.js --base "$base" --out visual-out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: visual-report
+          path: visual-out
+          if-no-files-found: ignore
+          retention-days: 14
+
   cross-browser:
     # A curated subset of the smoke suites in Firefox and WebKit (app/test/browser-lib.js CROSS_BROWSER: core render, the
     # editor, sync, accessibility, the calendar, the whiteboard; nothing that needs Chromium's CDP). New and not yet seen

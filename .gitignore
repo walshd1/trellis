@@ -12,3 +12,4 @@ mobile/ios/App/Pods/
 .env
 server/data/
 app/vendor/
+visual-out/
