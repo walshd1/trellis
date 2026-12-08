@@ -1034,10 +1034,10 @@ const TrellisSpacesE2E = (() => {
   /** js/spaces/spaces.js glue for e2e spaces: handle(wsId), cached(wsId), forget(wsId), pubKeys(), join(wsId, link, node),
       prepare(wsId), snap(wsId, client, x, ro, h), after(wsId), maintain(wsId, view), act(wsId, what, a, b),
       comments(wsId, coll, id, ops, prev), seal(wsId, msg, tab), open(wsId, d). X: {meta, plain, own, get, api, call, httpErr,
-      roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, refresh, schedule, sync, reseal, toastOnce, SP, myName, TS,
+      roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, applyPlan, refresh, schedule, sync, reseal, toastOnce, SP, myName, TS,
       T, Store, DS, SM, Identity, Sync, Roster}. */
   function app(X) {
-    const { meta, plain: isPlain, own: hasOwn, get, api, call, httpErr, roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, refresh, toastOnce, SP, myName, TS, T, Store } = X;
+    const { meta, plain: isPlain, own: hasOwn, get, api, call, httpErr, roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, applyPlan, refresh, toastOnce, SP, myName, TS, T, Store } = X;
     const plain = isPlain, own = hasOwn, sync = X.sync;
     const e2eH = new Map();
     /** This space's E2E state in device meta "ws:<id>:e2e" (genesis, channel state, counters, link-invite wraps). */
@@ -1087,9 +1087,7 @@ const TrellisSpacesE2E = (() => {
       const probe = async () => { try { const p = await client.delta({ v: 1, enc: true, node: s.node }); const j = p && p.json ? p.json : p; return j && j.epoch; } catch (e) { return null; } };
       const r = await runSnapshot(X.Sync, { client, local: snap, opts: x, codec: h.codec({ readOnly: ro }), readOnly: ro, probe, reseal: rank(roleOf(wsId)) >= RANK.admin });
       const plan = X.SM.planApply(stateOf(wsId), r.merged, { base: snap, skip: X.SM.SYNC_KEYS.slice() });
-      const ops = [];
-      [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); });
-      applySpace(wsId, ops);
+      applyPlan(wsId, plan);
       vm.set("tombstones", Object.assign({}, (r.merged && r.merged.tombstones) || {}));
       return r;
     }
