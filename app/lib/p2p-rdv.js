@@ -26,7 +26,8 @@
  * API: TrellisRdv.room(raw, gid, epoch, slot, c?) → id; rooms(raw, gid, epoch, now, c?) → [{room, slot}] (current first);
  *      slotOf(now); seal({raw, gid, epoch, slot, msg, sign(bytes) → Uint8Array, crypto?}) → blob;
  *      open(blob, {keys: [{raw, gid, epoch, slot}], member(kid) → {signPub} | null, me, now, seen, crypto?}) → {msg, room, epoch};
- *      replayCache(ttl?) → {has(n), add(n, at)}; nonce(c?); b64u / fromB64u; TTL_MS, SLOT_MS, MAX_BLOB */
+ *      replayCache(ttl?) → {has(n), add(n), size}; nonce(c?); canon(x); shapeOk(msg); b64u / fromB64u;
+ *      V, TTL_MS, SLOT_MS, EDGE_MS, MAX_BLOB */
 "use strict";
 const TrellisRdv = (() => {
   // @ts-ignore: a page global (lib/sync-merge.js loads first), required in Node
