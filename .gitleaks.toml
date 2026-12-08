@@ -3,10 +3,11 @@
 # identifier-like strings (for example "i7.s.CSVsaved") that the generic-api-key rule takes for keys.
 # The job's second step ("Trellis key shapes") still greps those files for the key formats Trellis handles.
 # Second, the fixed fake secret the server's account tests configure (it says "test" and counts 0-9a-p).
+# Third, the fake Trello key a smoke test types into the settings form (it counts 0-9a-f twice).
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Generated translation files (message keys look like API keys) and the account tests' fake secret"
+description = "Generated translation files (message keys look like API keys) and two fixed fake test values"
 paths = ['''^app/locales/[a-zA-Z-]+\.js$''']
-regexes = ['''test-saas-secret-0123456789abcdefghijklmnop''']
+regexes = ['''test-saas-secret-0123456789abcdefghijklmnop''', '''0123456789abcdef0123456789abcdef''']

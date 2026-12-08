@@ -98,9 +98,10 @@ intermittent failure stays visible without blocking a merge, and a suite that sh
 Unit suites are never run again. `--no-retry` makes a first failure final, to reproduce one.
 
 **Secrets scan.** The CI job "Secrets scan" runs gitleaks with its default rules over the history, then greps for the
-key shapes Trellis handles. `.gitleaks.toml` holds two exceptions, each for a false positive in old commits: the generated
+key shapes Trellis handles. `.gitleaks.toml` holds three exceptions, each for a false positive in old commits: the generated
 translation files `app/locales/*.js` (message keys such as `i7.s.CSVsaved` look like API keys to the generic rule; the
-second step still greps those files), and the fixed fake secret of the server's account tests. A new exception needs the
+second step still greps those files), the fixed fake secret of the server's account tests, and the fake Trello key a smoke
+test types (0-9a-f twice). A new exception needs the
 same kind of reason written next to it.
 
 Shared scaffolding for the smoke suites lives next to them in `app/test/*-lib.js` (not suites: `run-tests.js` runs only
