@@ -29,6 +29,8 @@
   const CONTAINER = n => isEd(n) || (n.classList && (n.classList.contains("afe-co-body") || n.classList.contains("afe-tg-body") || n.classList.contains("afe-col"))) || n.tagName === "BLOCKQUOTE";
   /** The selection range when it is inside the editor, else null. */
   function selRange(ed) { const s = getSelection(); if (!s || !s.rangeCount) return null; const r = s.getRangeAt(0); return ed.contains(r.startContainer) ? r : null; }
+  /** Focus the editor again and put back the selection saved (st.savedRange) before a panel or menu took the focus. */
+  function restoreSel(st) { st.ed.focus(); if (st.savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(st.savedRange); } }
   /** The top-level block (child of a block container) that holds a node, or null. */
   function blockOf(ed, node) { let n = node; while (n && n !== ed && !(n.parentNode && CONTAINER(n.parentNode))) n = n.parentNode; return n && n !== ed ? n : null; }
   function curBlock(st) { const r = selRange(st.ed); return r ? blockOf(st.ed, r.startContainer) : null; }
@@ -847,7 +849,7 @@
       ${kind === "card" ? `<p class="muted afe-small">${E((window.W9P && W9P.cardNote && W9P.cardNote()) || IT("cardNote", "The card shows the page's address; previews are not fetched, so nothing leaves your device."))}</p>` : `<label class="btn sm afe-media-up">${E(IT("upload", "Upload from this device…"))}<input type="file" hidden ${accept ? `accept="${accept}"` : ""} class="afe-media-file"></label>
       ${atts.length ? `<div class="afe-small muted">${E(IT("fromAtt", "From this item's attachments"))}</div><div class="afe-media-atts">${atts.map(a => `<button type="button" class="afe-att" data-id="${E(a.id)}" title="${E(a.name)}">${/^image\//.test(a.type || "") ? `<img src="${E(attData(a.id) || (typeof attSrc === "function" ? attSrc(a) : ""))}" alt="">` : "📎"}<span>${E(a.name)}</span></button>`).join("")}</div>` : ""}`}`;
     st.wrap.appendChild(el); posIn(st, el, caretRect(st)); st.panel = { el, kind };
-    const restore = () => { st.ed.focus(); if (st.savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(st.savedRange); } };
+    const restore = () => restoreSel(st);
     $1("form", el).addEventListener("submit", ev => { ev.preventDefault(); let url = ev.target.url.value.trim(); if (!url) return; if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url; if (!/^https?:/i.test(url)) { if (typeof toast === "function") toast(IT("badUrl", "Use a web address that starts with http or https.")); return; } closePanel(st); restore(); insertMediaFrom(st, kind, url, kind === "card" ? hostOf(url) : decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() || hostOf(url))); });
     const f = $1(".afe-media-file", el); if (f) f.addEventListener("change", () => { const file = f.files && f.files[0]; if (!file) return; closePanel(st); restore(); attachAndInsert(st, file, kind); });
     $all(".afe-att", el).forEach(b => b.addEventListener("click", () => { const a = atts.find(x => x.id === b.dataset.id); closePanel(st); restore(); if (a) insertMediaFrom(st, kind, "attachment:" + a.id, a.name); }));
@@ -931,7 +933,7 @@
     const el = document.createElement("div"); el.className = "afe-pop afe-ui afe-panel afe-link-pop";
     el.innerHTML = `<form class="hstack"><input class="ctl" name="url" placeholder="https://…" value="${E(cur ? cur.getAttribute("href") : "")}" aria-label="${E(IT("linkUrl", "Link address"))}"><button class="btn sm primary">${E(IT("save", "Save"))}</button>${cur ? `<button type="button" class="btn sm afe-unlink">${E(IT("unlink", "Remove link"))}</button>` : ""}</form>`;
     st.wrap.appendChild(el); posIn(st, el, caretRect(st)); st.panel = { el };
-    const restore = () => { st.ed.focus(); if (st.savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(st.savedRange); } };
+    const restore = () => restoreSel(st);
     $1("form", el).addEventListener("submit", ev => {
       ev.preventDefault(); let url = ev.target.url.value.trim(); closePanel(st); restore(); if (!url) return;
       if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url; if (!/^(https?:|mailto:)/i.test(url)) { if (typeof toast === "function") toast(IT("badUrl", "Use a web address that starts with http or https.")); return; }
@@ -1173,7 +1175,7 @@
     const tb = t.closest(".afe-tb"); if (tb) { tableCmd(st, tb.dataset.tv); return; }
     const fd = t.closest("[data-fd]"); if (fd) { findCmd(st, fd.dataset.fd); return; }
     const rt = t.closest("[data-afe-rt]"); if (rt) { toolbarCmd(st, rt.dataset.afeRt, rt); return; }
-    const ok = t.closest(".afe-date-ok"); if (ok && st.menu) { const pop = st.menu.el; const d = $1(".afe-date-in", pop).value, tm = $1(".afe-time-in", pop).value, rem = $1(".afe-date-rem", pop).checked; closeMenu(st); st.ed.focus(); if (st.savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(st.savedRange); } if (d) insertDate(st, d, tm || (rem ? "09:00" : ""), rem); return; }
+    const ok = t.closest(".afe-date-ok"); if (ok && st.menu) { const pop = st.menu.el; const d = $1(".afe-date-in", pop).value, tm = $1(".afe-time-in", pop).value, rem = $1(".afe-date-rem", pop).checked; closeMenu(st); restoreSel(st); if (d) insertDate(st, d, tm || (rem ? "09:00" : ""), rem); return; }
   }
   /** Keep a code block's registered preview box (AFE.registerPreview: Graphviz and others) in step with its language. */
   function syncPv(box, lang) {
