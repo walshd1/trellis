@@ -170,7 +170,9 @@ jobs:
   smoke:
     name: App smoke tests (shard ${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The 30-minute limit is on the test step. The job's limit is higher because installing the browser and its system
+    # packages has taken 20 minutes on a slow runner, and the job was then cancelled with every suite passing.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -189,6 +191,7 @@ jobs:
       - name: Install pdfinfo (the PDF export checks open the files they write)
         run: sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Smoke tests (Playwright), one shard
+        timeout-minutes: 30
         run: node scripts/run-tests.js --smoke --shard=${{ matrix.shard }}/6
 
   visual:
