@@ -171,7 +171,6 @@
     if (r.w9dAdds.length + n > LIMITS.newPerMinute) throw new Error(`a plug-in can add at most ${LIMITS.newPerMinute} tasks a minute; try again shortly`);
     for (let i = 0; i < n; i++) r.w9dAdds.push(now);
   }
-  function addOne(f) { const t = createTask(Object.assign({ status: "inbox" }, f), { by: f.__by }); return t; }
   /** Check one task a plug-in wants to add (modelFields; a title is required); throws with the item's index. → the fields */
   function checkAdd(x, i) {
     const { fields, errors } = modelFields(x, null);
