@@ -13,26 +13,14 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/live.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKEN_A = "live-smoke-alice-0123456789abcdef", TOKEN_B = "live-smoke-bob-0123456789abcdef", TOKEN_C = "live-smoke-carol-0123456789abcdef";
 let n = 0; const fails = []; let browser;
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 
 async function startServer(extra = {}) {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "live-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B, TOKEN_C].join(","), TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" }, extra);
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/index.html").catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, dataDir, log: () => log, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return startSyncServer({ tmpPrefix: "live-smoke-", env: Object.assign({ TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B, TOKEN_C].join(","), TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" }, extra) });
 }
 async function device(h, name, token) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
