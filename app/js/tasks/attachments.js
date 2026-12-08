@@ -57,7 +57,7 @@
     const type = (rec && rec.mimeType) || (chunks[0] && chunks[0].type) || "audio/webm";
     const blob = new Blob(chunks, { type }); if (!blob.size || !target) { toast(FD("recEmpty", "Nothing was recorded.")); return; }
     const ext = /mp4/.test(type) ? "m4a" : /ogg/.test(type) ? "ogg" : "webm";
-    const stamp = new Date(); const pad = n => String(n).padStart(2, "0");
+    const stamp = new Date();
     const name = `${FD("recName", "Voice note")} ${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())} ${pad(stamp.getHours())}-${pad(stamp.getMinutes())}.${ext}`;
     const file = new File([blob], name, { type: type.split(";")[0] });
     let t = target.kind === "task" ? S.tasks[target.id] : null;

@@ -13,7 +13,6 @@
   // English lives in the catalogue (locales/en.json, embedded in js/i18n/i18n.js); fb only for strings not there yet
   const IT = AFA.it; // js/settings/ai-switch.js
   const W = window;
-  const $1 = $, $all = $$; // js/core/core.js
   const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js
   const refreshSet = refreshSettingsPage; // js/core/core.js
   const T = AFA.test; // test hooks (prompts: js/settings/ai-switch.js)
@@ -91,33 +90,37 @@
   }
   /** The "extra request parameters" JSON object (Settings → AI), or {} when empty or not an object. */
   const extraParams = c => { try { const o = SJ.or(c.extra || "{}", null, { maxBytes: 1048576, maxDepth: 32 }); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } };
+  /** The request headers that carry the key: Bearer for OpenAI-compatible endpoints, x-goog-api-key for Gemini (both left out without a key), else Anthropic's. */
+  const authHeaders = (c, key) => (c.provider === "openai" ? (key ? { Authorization: "Bearer " + key } : {}) : c.provider === "gemini" ? (key ? { "x-goog-api-key": key } : {}) : { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" });
+  /** The "http" error of a non-OK answer r with JSON body j: the provider's own message, else the status. */
+  const httpErr = (r, j) => err("http", (j.error && (j.error.message || j.error)) || IT("errHttp", 0, { status: r.status }));
   /** POST JSON with the configured timeout; a non-OK answer throws an "http" error with the provider's message. → Promise of the JSON body */
   async function postJSON(url, headers, body) {
     const r = await timedFetch(url, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, headers), body: JSON.stringify(body) });
     let j = {}; try { j = await r.json(); } catch (e) {}
     if (r.status === 429) throw err("rate_limited", IT("errRate"));
-    if (!r.ok) throw err("http", (j.error && (j.error.message || j.error)) || IT("errHttp", 0, { status: r.status }));
+    if (!r.ok) throw httpErr(r, j);
     return j;
   }
   const toMsgs = input => (Array.isArray(input) ? input : [{ role: "user", content: String(input) }]);
   /** Ask the user-configured provider (Anthropic, OpenAI-compatible or Gemini) with the sealed key: system prompt, effort, extra parameters, images. → Promise<string> */
   async function webText(input, o = {}) {
-    const c = cfg(); const key = await KS.get(); const model = modelOf(c);
+    const c = cfg(); const auth = authHeaders(c, await KS.get()); const model = modelOf(c);
     if (!model) throw err("config", IT("errModel"));
     const system = o.system || SYS; const xp = extraParams(c); const eff = ["low", "medium", "high"].includes(c.effort) ? c.effort : "";
     if (c.provider === "openai") {
-      const j = await postJSON(base(c) + "/chat/completions", key ? { Authorization: "Bearer " + key } : {}, Object.assign({ model, messages: [{ role: "system", content: system }].concat(toMsgs(input)) }, eff ? { reasoning_effort: eff } : {}, xp));
+      const j = await postJSON(base(c) + "/chat/completions", auth, Object.assign({ model, messages: [{ role: "system", content: system }].concat(toMsgs(input)) }, eff ? { reasoning_effort: eff } : {}, xp));
       return (((j.choices || [])[0] || {}).message || {}).content || "";
     }
     if (c.provider === "gemini") {
       const gc = Object.assign({}, eff ? { thinkingConfig: { thinkingBudget: { low: 1024, medium: 8192, high: 24576 }[eff] } } : {}, xp.generationConfig || {});
       const body = Object.assign({ systemInstruction: { parts: [{ text: system }] }, contents: toMsgs(input).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content) }] })) }, xp, Object.keys(gc).length ? { generationConfig: gc } : {});
-      const j = await postJSON(base(c) + "/models/" + encodeURIComponent(model.replace(/^models\//, "")) + ":generateContent", key ? { "x-goog-api-key": key } : {}, body);
+      const j = await postJSON(base(c) + "/models/" + encodeURIComponent(model.replace(/^models\//, "")) + ":generateContent", auth, body);
       const cand = (j.candidates || [])[0] || {};
       if (!cand.content && j.promptFeedback && j.promptFeedback.blockReason) throw err("refusal", IT("errRefuse"));
       return ((cand.content || {}).parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
     }
-    const j = await postJSON(base(c) + "/v1/messages", { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, Object.assign({ model, max_tokens: o.maxTokens || (eff ? 16000 : 4096), system, messages: toMsgs(input) }, eff ? { output_config: { effort: eff } } : {}, xp));
+    const j = await postJSON(base(c) + "/v1/messages", auth, Object.assign({ model, max_tokens: o.maxTokens || (eff ? 16000 : 4096), system, messages: toMsgs(input) }, eff ? { output_config: { effort: eff } } : {}, xp));
     if (j.stop_reason === "refusal") throw err("refusal", IT("errRefuse"));
     return (j.content || []).filter(b => b.type === "text").map(b => b.text).join("");
   }
@@ -160,10 +163,11 @@
   /** Text from the active model. input: a prompt string or [{role, content}] ending on a user turn. */
   /* no call in the sandbox or while locked; secrets redacted (js/security/redaction.js) */
   const gate = x => { if (Sandbox.active || isLocked()) throw err("off", LX("aib.off")); const r = W.W11X && W.W11X.redact; return !r ? x : typeof x === "string" ? r(x) : Array.isArray(x) ? x.map(m => (m && typeof m.content === "string" ? Object.assign({}, m, { content: r(m.content) }) : m)) : x; };
+  /** A prompt gated and logged, with the provider that will answer it; throws "unavailable" with the reason when none can. → {input, st} */
+  const prepare = input => { input = gate(input); T.prompts.push(input); const st = status(); if (!st.ok) throw err("unavailable", st.why); return { input, st }; };
   /** Ask the AI for text, through the first available provider (claude.ai host, the apps' adapter, the user's endpoint); throws "unavailable" with the reason. → Promise<string> */
-  async function ask(input, o = {}) {
-    input = gate(input); T.prompts.push(input);
-    const st = status(); if (!st.ok) throw err("unavailable", st.why);
+  async function ask(raw, o = {}) {
+    const { input, st } = prepare(raw);
     const sys = o.system || SYS;
     const flat = () => Array.isArray(input) ? input.map(m => (m.role === "assistant" ? "Assistant: " : "User: ") + m.content).join("\n\n") : String(input);
     if (st.kind === "host") {
@@ -178,9 +182,8 @@
     return webText(input, { system: sys });
   }
   /** Ask the AI for JSON (the host's JSON mode, else ask + extractJSON). Layered by js/ai/voice-capture.js (Layers afa:askJSON). → Promise of the value */
-  async function askJSON(prompt, o = {}) {
-    prompt = gate(prompt); T.prompts.push(prompt);
-    const st = status(); if (!st.ok) throw err("unavailable", st.why);
+  async function askJSON(raw, o = {}) {
+    const { input: prompt, st } = prepare(raw);
     if (st.kind === "host") return hostSample().json(prompt, { modelTier: o.tier || "default" });
     if (st.kind === "app") return appAdapter().json(prompt);
     return webAdapter.json(prompt);
@@ -193,8 +196,8 @@
   /* -- image generation and transcription (OpenAI-compatible endpoints only) -- */
   async function generateImage(prompt) {
     const st = status(); if (!st.images) throw err("unavailable", IT("noImages"));
-    const c = cfg(); const key = await KS.get();
-    const j = await postJSON(base(c) + "/images/generations", key ? { Authorization: "Bearer " + key } : {}, { model: c.imageModel || "gpt-image-1", prompt, n: 1, size: "1024x1024" });
+    const c = cfg();
+    const j = await postJSON(base(c) + "/images/generations", authHeaders(c, await KS.get()), { model: c.imageModel || "gpt-image-1", prompt, n: 1, size: "1024x1024" });
     const d = (j.data || [])[0] || {};
     if (d.b64_json) { const bin = unb64(d.b64_json); return new Blob([bin], { type: "image/png" }); }
     if (d.url) { const r = await fetch(d.url); return r.blob(); }
@@ -203,20 +206,18 @@
   /** Transcribe a recording with the provider's speech-to-text model (multipart upload, timeout). → Promise<string> */
   async function transcribe(blob, name) {
     const st = status(); if (!st.stt) throw err("unavailable", IT("noStt"));
-    const c = cfg(); const key = await KS.get(); const fd = new FormData();
+    const c = cfg(); const auth = authHeaders(c, await KS.get()); const fd = new FormData();
     fd.append("file", blob, name || "audio.webm"); fd.append("model", c.sttModel || "whisper-1");
-    const r = await timedFetch(base(c) + "/audio/transcriptions", { method: "POST", headers: key ? { Authorization: "Bearer " + key } : {}, body: fd });
+    const r = await timedFetch(base(c) + "/audio/transcriptions", { method: "POST", headers: auth, body: fd });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw err("http", (j.error && j.error.message) || IT("errHttp", 0, { status: r.status }));
     return String(j.text || "");
   }
   /** Model ids the configured endpoint offers (OpenAI-compatible GET /models, Anthropic GET /v1/models, Gemini GET /models). */
   async function listModels() {
-    const c = cfg(); const key = await KS.get(); let url, headers = {};
-    if (c.provider === "openai") { url = base(c) + "/models"; if (key) headers.Authorization = "Bearer " + key; }
-    else if (c.provider === "gemini") { url = base(c) + "/models?pageSize=200"; if (key) headers["x-goog-api-key"] = key; }
-    else { url = base(c) + "/v1/models?limit=100"; headers = { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }; }
-    const r = await timedFetch(url, { headers }); const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw err("http", (j.error && (j.error.message || j.error)) || IT("errHttp", 0, { status: r.status }));
+    const c = cfg(); const headers = authHeaders(c, await KS.get());
+    const list = c.provider === "openai" ? "/models" : c.provider === "gemini" ? "/models?pageSize=200" : "/v1/models?limit=100";
+    const r = await timedFetch(base(c) + list, { headers }); const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw httpErr(r, j);
     const ids = c.provider === "gemini" ? (j.models || []).filter(m => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes("generateContent")).map(m => String(m.name || "").replace(/^models\//, ""))
       : (j.data || j.models || []).map(m => typeof m === "string" ? m : m.id || m.name);
     return [...new Set(ids.filter(Boolean))].sort();
@@ -262,7 +263,7 @@
     WS.target = tgt; WS.action = null; WS.result = ""; WS.items = null; WS.error = ""; WS.busy = false; WS.img = null;
     renderWriter();
     if (action) run(action);
-    else if (action === undefined && tgt && tgt.focusAsk) setTimeout(() => { const i = $1("#afaAsk"); if (i) i.focus(); }, 20);
+    else if (action === undefined && tgt && tgt.focusAsk) setTimeout(() => { const i = $("#afaAsk"); if (i) i.focus(); }, 20);
   }
   /** The label of a writer action. */
   const actLabel = a => { const x = ACTIONS.find(y => y[0] === a); return x ? IT("act." + a, x[1]) : a === "tone" ? IT("act.tone") : a === "translate" ? IT("act.translate") : a === "ask" ? IT("act.ask") : a === "image" ? IT("act.image") : a; };
@@ -295,9 +296,9 @@
   }
   /** Redraw the writer dialog in place (keeping the typed question), or open it. */
   function renderWriter() {
-    const mw = $1("#modalWrap"); const m = mw && !mw.hidden && $1(".modal.afa-writer", mw);
-    if (m) { const q = $1("#afaAsk"); if (q) WS.ask = q.value; m.innerHTML = writerHTML(); return; }
-    openModal(writerHTML()); const mm = $1("#modalWrap .modal"); if (mm) mm.classList.add("afa-writer");
+    const mw = $("#modalWrap"); const m = mw && !mw.hidden && $(".modal.afa-writer", mw);
+    if (m) { const q = $("#afaAsk"); if (q) WS.ask = q.value; m.innerHTML = writerHTML(); return; }
+    openModal(writerHTML()); const mm = $("#modalWrap .modal"); if (mm) mm.classList.add("afa-writer");
   }
   ACT["afa-tone"] = el => { WS.tone = el.value; };
   ACT["afa-lang"] = el => { WS.lang = el.value; lsSet("afa-lang", el.value); };
@@ -325,8 +326,8 @@
   ACT["form:afa-ask"] = f => { const q = f.q.value.trim(); WS.ask = q; if (q) run("ask", q); };
   ACT["afa-retry"] = () => { const [a, x] = WS.last || []; if (a) run(a, x); };
   ACT["afa-discard"] = () => { WS.result = ""; WS.items = null; WS.img = null; WS.action = null; WS.error = ""; closeModal(); };
-  ACT["afa-copy"] = () => { const v = ($1("#afaResult") || {}).value || WS.result; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(v)).then(() => toast(IT("copied")), () => {}); };
-  const outText = () => { const ta = $1("#afaResult"); return (ta ? ta.value : WS.result).replace(/\s+$/, ""); };
+  ACT["afa-copy"] = () => { const v = ($("#afaResult") || {}).value || WS.result; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(v)).then(() => toast(IT("copied")), () => {}); };
+  const outText = () => { const ta = $("#afaResult"); return (ta ? ta.value : WS.result).replace(/\s+$/, ""); };
   /** Insert out into cur after the target's selection (or at the end), with a blank line or space as separator. → the new text */
   function insertText(cur, tgt, out, cont) {
     const at = tgt.sel ? tgt.sel.end : cur.length; const before = cur.slice(0, at), after = cur.slice(at);
@@ -357,8 +358,8 @@
     return made;
   }
   ACT["afa-items-apply"] = () => {
-    const tgt = WS.target || {}; const picks = $all("[data-afa-item]:checked").map(x => WS.items[+x.dataset.afaItem]).filter(Boolean); if (!picks.length) return;
-    const dest = ($1("#afaDest") || {}).value || "inbox";
+    const tgt = WS.target || {}; const picks = $$("[data-afa-item]:checked").map(x => WS.items[+x.dataset.afaItem]).filter(Boolean); if (!picks.length) return;
+    const dest = ($("#afaDest") || {}).value || "inbox";
     const made = createItems(picks, tgt.taskId, dest);
     closeModal(); toast(IT("itemsMade", 0, { count: made.length }));
     if (S.openId && typeof renderDrawer === "function") renderDrawer();
@@ -386,7 +387,7 @@
   /** The selection in the open task's notes (plain text area or rich editor). → {start, end, text} or null */
   function notesSelection() {
     const t = S.tasks[S.openId]; if (!t) return null; const notes = t.notes || "";
-    const ta = $1("#drawer #d-notes");
+    const ta = $("#drawer #d-notes");
     if (ta && ta.selectionEnd > ta.selectionStart) return { start: ta.selectionStart, end: ta.selectionEnd, text: ta.value.slice(ta.selectionStart, ta.selectionEnd) };
     if (ta && document.activeElement === ta) return { start: ta.selectionStart, end: ta.selectionStart, text: "", caret: true };
     const s = W.getSelection && W.getSelection(); const txt = s && !s.isCollapsed ? String(s.toString()) : "";
@@ -448,15 +449,15 @@
   }, true);
   AiSwitch.set("writer:after", meta => {
     if (!meta || (meta.kind !== "afp-page" && meta.kind !== "afp-task")) return;
-    const tools = $1("#viewBody .afp-tools"); if (!tools || tools.querySelector(".afa-btn") || $1("#viewBody .afp-locked")) return;
+    const tools = $("#viewBody .afp-tools"); if (!tools || tools.querySelector(".afa-btn") || $("#viewBody .afp-locked")) return;
     tools.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm afa-btn" data-act="afa-page-open" title="${esc(IT("aiTip"))}">${ic("spark")}<span>${esc(IT("aiBtn"))}</span></button>`);
   });
   /** The heading row above the drawer's notes, where the AI button goes. → element or null */
   function notesHead() {
-    const dr = $1("#drawer"); if (!dr) return null;
-    const host = $1("#d-notes", dr) || $1("#d-notes-preview", dr) || $1("#ux-rich", dr) || $1(".afe-root,[data-afe]", dr);
+    const dr = $("#drawer"); if (!dr) return null;
+    const host = $("#d-notes", dr) || $("#d-notes-preview", dr) || $("#ux-rich", dr) || $(".afe-root,[data-afe]", dr);
     if (host) { let n = host.parentElement; while (n && n !== dr) { const h = n.querySelector(":scope > .section-t"); if (h) return h; n = n.parentElement; } }
-    return $all(".section-t", dr).find(h => /^\s*Notes\b/.test(h.textContent) || h.querySelector('[data-act="d-notes-mode"],[data-act="ux-notes-mode"]')) || null;
+    return $$(".section-t", dr).find(h => /^\s*Notes\b/.test(h.textContent) || h.querySelector('[data-act="d-notes-mode"],[data-act="ux-notes-mode"]')) || null;
   }
   /** Add the AI writer button to the drawer's notes heading (once). */
   function decorateDrawer() {
@@ -617,7 +618,7 @@
     CH.busy = false; renderChat();
   }
   /** Redraw the AI chat page (only while it is open) and scroll to the newest message. */
-  function renderChat() { if (S.route === "ai-chat" && !S.search && typeof renderBody === "function") { renderBody(); const l = $1(".afa-chat-log"); if (l) l.scrollTop = l.scrollHeight; } }
+  function renderChat() { if (S.route === "ai-chat" && !S.search && typeof renderBody === "function") { renderBody(); const l = $(".afa-chat-log"); if (l) l.scrollTop = l.scrollHeight; } }
   BODY["afa-chat"] = () => {
     const st = status(); const src = chatSrc() || []; const projs = Object.values(S.projects).filter(p => !p.deletedAt && p.status !== "archived").sort((a, b) => a.name.localeCompare(b.name));
     const chk = (v, l) => `<label class="chip btnchip ${src.includes(v) ? "on" : ""}"><input type="checkbox" hidden data-act-change="afa-chat-src" value="${esc(v)}" ${src.includes(v) ? "checked" : ""}>${esc(l)}</label>`;
@@ -686,7 +687,7 @@
   DICTATION_TARGETS.push({ target: "afa", append(text) {
     const id = S.openId; if (!id || !text) return;
     const cur = TX()[id] || ""; TX()[id] = cur ? cur + (/\s$/.test(cur) ? "" : " ") + text.replace(/^\s+/, "") : text.replace(/^\s+/, "");
-    const ta = $1("#afaTx"); if (ta) ta.value = TX()[id];
+    const ta = $("#afaTx"); if (ta) ta.value = TX()[id];
   } });
   ACT["afa-dict"] = () => {
     const d = dict(); if (!d) return; const ns = d.ns;
@@ -752,10 +753,10 @@
   AiSwitch.set("writer:settings", aiSettingsHTML); // the Settings section "afa-ai" of js/settings/ai-switch.js
   ACT["afa-cfg"] = el => { const k = el.dataset.k; if (k === "model" && el.tagName === "SELECT" && !el.value) return; if (k === "provider") AIS.models = null; setCfg({ [k]: el.type === "checkbox" ? el.checked : k === "timeout" ? +el.value : el.value.trim() }); AIS.msg = ""; refreshSet(); };
   ACT["w9a-extra"] = el => { const v = el.value.trim(); let o = null; o = v ? SJ.or(v, null, { maxBytes: 1048576, maxDepth: 32 }) : {}; if (!o || typeof o !== "object" || Array.isArray(o)) { AIS.extraErr = LX("w9a.extraBad", "That isn't a JSON object (names and values in curly brackets). Nothing was saved."); refreshSet(); return; } AIS.extraErr = ""; setCfg({ extra: v }); refreshSet(); };
-  ACT["w9a-models"] = async () => { AIS.msg = IT("thinking"); const m = $1("#afaTestMsg"); if (m) m.textContent = AIS.msg; try { AIS.models = await listModels(); AIS.msg = AIS.models.length ? "" : LX("w9a.noModels", "The endpoint listed no models. Type the model name."); } catch (e) { AIS.models = null; AIS.msg = errText(e); } refreshSet(); };
+  ACT["w9a-models"] = async () => { AIS.msg = IT("thinking"); const m = $("#afaTestMsg"); if (m) m.textContent = AIS.msg; try { AIS.models = await listModels(); AIS.msg = AIS.models.length ? "" : LX("w9a.noModels", "The endpoint listed no models. Type the model name."); } catch (e) { AIS.models = null; AIS.msg = errText(e); } refreshSet(); };
   ACT["afa-key"] = async el => { const v = el.value; el.value = ""; const how = await KS.set(v); AIS.msg = how === "memory" ? IT("keyMem") : how === "cleared" ? "" : IT("keyOk"); applyWeb(); refreshSet(); };
   ACT["afa-key-clear"] = async () => { await KS.set(""); AIS.msg = ""; refreshSet(); };
-  ACT["afa-test"] = async () => { const m = $1("#afaTestMsg"); if (m) m.textContent = IT("thinking"); try { const r = await ask("Reply with the single word OK."); AIS.msg = /ok/i.test(r) ? IT("testOk") : IT("testOdd", 0, { text: r.slice(0, 60) }); } catch (e) { AIS.msg = errText(e); } const m2 = $1("#afaTestMsg"); if (m2) m2.textContent = AIS.msg; };
+  ACT["afa-test"] = async () => { const m = $("#afaTestMsg"); if (m) m.textContent = IT("thinking"); try { const r = await ask("Reply with the single word OK."); AIS.msg = /ok/i.test(r) ? IT("testOk") : IT("testOdd", 0, { text: r.slice(0, 60) }); } catch (e) { AIS.msg = errText(e); } const m2 = $("#afaTestMsg"); if (m2) m2.textContent = AIS.msg; };
 
   /* -- styles -- */
   addStyle(`
@@ -795,6 +796,6 @@
   const late = () => { registerProps(); applyWeb(true); };
   late(); setTimeout(late, 0); W.addEventListener("load", late);
 
-  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, registerProps, slashAsk, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, listModels, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
+  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, registerProps, slashAsk, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, listModels, timedFetch, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
   Object.assign(AFA, api); entryLayers(AFA, "afa:")("status", "askJSON"); // Layers "afa:status" / "afa:askJSON"; this file calls the plain functions
 })();

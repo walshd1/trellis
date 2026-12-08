@@ -14,7 +14,7 @@
 const TWK = (() => {
   if (!globalThis.document) return {};
   const L2 = TwbLib;
-  const T = (k, fb, v) => LX("twb.k." + k, fb, v);
+  const T = LXP("twb.k.");
   const STATES = [["overdue", () => LX("fd.overdueH", "Overdue"), "#c62828", ""], ["dueToday", () => T("sDueToday", "Due today"), "#b35c00", ""], ["active", () => LX("twb.u.k.active", "Being timed"), "", "#2a78d6"],
     ["blocked", () => LX("twb.u.k.blocked", "Blocked"), "#8a8a85", ""], ["blocking", () => LX("twb.u.k.blocking", "Blocking another task"), "", "#eda100"], ["tagged", () => T("sTagged", "Has tags"), "", ""],
     ["recurring", () => T("sRecurring", "Repeating"), "", ""], ["scheduled", () => LX("afd.planned", "Planned"), "", ""]];

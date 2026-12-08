@@ -7,7 +7,6 @@
 "use strict";
 (() => {
   const IT = LXP("w5u.");
-  const $all = $$;
   const mode = () => S.settings.quickAddMode || "mindwtr";
   const norm = s => String(s || "").trim().toLowerCase();
   const escRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -39,7 +38,7 @@
     return false;
   }, -20);
   AFTER.push(() => {
-    $all("#viewBody .row[data-id]").forEach(r => {
+    $$("#viewBody .row[data-id]").forEach(r => {
       const t = S.tasks[r.dataset.id]; if (!t || !t.uncompletable) return; r.classList.add("w5u-unc");
       const c = r.querySelector(':scope > .check[data-act="toggle"]'); if (c) c.outerHTML = `<span class="w5u-nocheck" aria-hidden="true"></span>`;
     });

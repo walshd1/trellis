@@ -17,7 +17,7 @@
 "use strict";
 globalThis.TW2UI = (() => {
   const L2 = TwR2Lib;
-  const T = (k, fb, v) => LX("tw2." + k, fb, v);
+  const T = LXP("tw2.");
   const hm = sec => SP.fmtHM(Math.max(0, Math.round(sec)));
   const clock = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   const titleOf = id => { const t = S.tasks[id]; return t ? t.title || I7s("Untitled") : T("gone", "(deleted task)"); };

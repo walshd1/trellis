@@ -6,7 +6,6 @@
   if (typeof window === "undefined") return;
   const IT = LXP("w10a.");
   const W = window;
-  const $1 = $, $all = $$; // js/core/core.js
   const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js
   const T = W10A.test; // test hooks
 
@@ -78,13 +77,13 @@
   AFTER.push(m => {
     if (!m || m.kind !== "afa-chat") return; const A = chA(); if (!A) return;
     const idx = A.st.msgs.map((x, i) => (x.role === "assistant" ? i : -1)).filter(i => i >= 0);
-    $all(".afa-chat-log .afa-msg.assistant:not(.muted)").forEach((el, k) => { const i = idx[k]; if (i == null || el.querySelector(".w10a-acts")) return; el.insertAdjacentHTML("beforeend", A.st.busy ? "" : actsHTML(i, i === A.st.msgs.length - 1)); });
+    $$(".afa-chat-log .afa-msg.assistant:not(.muted)").forEach((el, k) => { const i = idx[k]; if (i == null || el.querySelector(".w10a-acts")) return; el.insertAdjacentHTML("beforeend", A.st.busy ? "" : actsHTML(i, i === A.st.msgs.length - 1)); });
   });
   ACT["form:afa-chat"] = f => { const q = f.q.value; f.q.value = ""; send(q); }; actLayers("form:afa-chat"); // js/ai/chat.js: "Make changes" mode
   ACT["afa-chat-clear"] = () => newChat();
   ACT["w10a-chat-new"] = () => newChat();
   ACT["w10a-chat-open"] = (el, e, c) => openChat(c.v);
-  ACT["w10a-chat-ren"] = (el, e, c) => { CS.ren = c.v; CS.del = null; rerender(); setTimeout(() => { const i = $1(".w10a-ren input"); if (i) { i.focus(); i.select(); } }, 30); };
+  ACT["w10a-chat-ren"] = (el, e, c) => { CS.ren = c.v; CS.del = null; rerender(); setTimeout(() => { const i = $(".w10a-ren input"); if (i) { i.focus(); i.select(); } }, 30); };
   ACT["form:w10a-chat-ren"] = f => { const list = chatsLoad(); const c = list.find(x => x.id === f.dataset.id); const v = f.t.value.replace(/\s+/g, " ").trim(); if (c && v) { c.title = v.slice(0, 120); chatsSave(list); } CS.ren = null; rerender(); };
   ACT["w10a-chat-del"] = (el, e, c) => {
     if (CS.del !== c.v) { CS.del = c.v; rerender(); return; }
@@ -113,7 +112,7 @@
       <p class="muted w10a-small">${esc(IT("toPageSub", "Items the answer cites become links on the page. An existing page gets the answer at the end."))}</p>
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button><button class="btn primary">${esc(IT("toPage", "Add to page"))}</button></div></form>`);
   };
-  ACT["w10a-pg-pick"] = el => { const l = $1("#modalWrap .w10a-newtitle"); if (l) l.hidden = el.value !== "__new"; };
+  ACT["w10a-pg-pick"] = el => { const l = $("#modalWrap .w10a-newtitle"); if (l) l.hidden = el.value !== "__new"; };
   ACT["form:w10a-ans-page"] = f => {
     const m = msgAt(f.dataset.i); if (!m || !W.AFP) return closeModal(); const md = toPageMd(m.content); const id = f.pg.value; let p, undo;
     if (id === "__new") { p = W.AFP.create({ title: f.title.value.trim() || IT("chatName", "AI chat"), body: md }); undo = () => { W.AFP.trash(p.id); if (W.AFP.purge) W.AFP.purge(p.id); }; }

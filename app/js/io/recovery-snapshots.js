@@ -4,11 +4,7 @@
  * test/r12.smoke.js. */
 "use strict";
 (function () {
-  const $1 = $; // js/core/core.js
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
-  const plural = I7p; // js/i18n/i18n.js
   const MGX = LXP("mg.");
-  const curProject = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m ? S.projects[m[1]] : null; };
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { recovery: "data", debuglog: "about", datefmt: "general", schedtime: "calendar" });
   /* ---------- 1. Debug log ---------- */
   const DLOG_KEY = "trellis-debug-log-v1", DLOG_MAX = 300;
@@ -50,7 +46,7 @@
   ACT["dlog-toggle"] = el => { lpSet("debugLog", el.checked ? true : null); if (el.checked) dlog("info", "Debug log turned on"); refreshSettingsPage(); };
   ACT["dlog-view"] = () => openModal(`<h2>${esc(MGX("debugTitle", "Debug log"))}</h2><p class="sub">${esc(dlogOn() ? MGX("debugOnNow", "Recording on this device.") : MGX("debugOffNow", "Recording is off. Turn it on in Settings → About to collect entries."))}</p><pre class="mg-log" tabindex="0">${esc(dlogText())}</pre><div class="row-btns"><button class="btn" data-act="dlog-copy">${ic("copy")}${esc(MGX("debugCopy", "Copy log"))}</button><button class="btn" data-act="dlog-clear">${ic("trash")}${esc(MGX("debugClear", "Clear log"))}</button><button class="btn primary" data-act="close-modal">${esc(MGX("close", "Close"))}</button></div>`);
   ACT["dlog-copy"] = () => { const t = dlogText(); if (typeof copyText === "function") copyText(t, MGX("debugCopied", "Debug log copied")); else Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(t)).then(() => toast(MGX("debugCopied", "Debug log copied"))); };
-  ACT["dlog-clear"] = () => { try { localStorage.removeItem(DLOG_KEY); } catch (e) {} toast(MGX("debugCleared", "Debug log cleared")); if (!$1("#modalWrap").hidden && $1("#modalWrap .mg-log")) ACT["dlog-view"](); refreshSettingsPage(); };
+  ACT["dlog-clear"] = () => { try { localStorage.removeItem(DLOG_KEY); } catch (e) {} toast(MGX("debugCleared", "Debug log cleared")); if (!$("#modalWrap").hidden && $("#modalWrap .mg-log")) ACT["dlog-view"](); refreshSettingsPage(); };
 
   /* ---------- 2. Recovery snapshots (Mindwtr: roll back an import or restore later) ---------- */
   const REC_KEY = "trellis-recovery-v1", REC_MAX = 5;
@@ -121,7 +117,7 @@
   window.recRestore = recRestore;
   SETTINGS_SECTIONS.push({ id: "recovery", title: () => MGX("recTitle", "Recovery snapshots"), html: () => {
     const list = recList().slice().reverse();
-    const rows = list.map(s => `<div class="mg-rec"><div class="mg-rec-t"><b>${esc(s.label)}</b><span class="muted">${esc(new Date(s.at).toLocaleString())} · ${esc(plural(s.counts.tasks, "task"))}, ${esc(plural(s.counts.projects, "project"))}</span></div><span class="hstack"><button type="button" class="btn sm" data-act="rec-restore" data-v="${esc(s.id)}">${ic("history")}${esc(MGX("recRestore", "Restore"))}</button><button type="button" class="icon-btn sm" data-act="rec-del" data-v="${esc(s.id)}" aria-label="${esc(MGX("recDelete", "Delete snapshot"))}" title="${esc(MGX("recDelete", "Delete snapshot"))}">${ic("x")}</button></span></div>`).join("");
+    const rows = list.map(s => `<div class="mg-rec"><div class="mg-rec-t"><b>${esc(s.label)}</b><span class="muted">${esc(new Date(s.at).toLocaleString())} · ${esc(I7p(s.counts.tasks, "task"))}, ${esc(I7p(s.counts.projects, "project"))}</span></div><span class="hstack"><button type="button" class="btn sm" data-act="rec-restore" data-v="${esc(s.id)}">${ic("history")}${esc(MGX("recRestore", "Restore"))}</button><button type="button" class="icon-btn sm" data-act="rec-del" data-v="${esc(s.id)}" aria-label="${esc(MGX("recDelete", "Delete snapshot"))}" title="${esc(MGX("recDelete", "Delete snapshot"))}">${ic("x")}</button></span></div>`).join("");
     return `<p class="muted" style="margin:0;font-size:12px">${esc(MGX("recSub", "Trellis saves a snapshot of your lists on this device before every import, restore, bulk delete and archive cleanup, and keeps the last 5. Restoring one first saves the current state, so you can go back again."))}</p>
       <div class="mg-recs">${rows || `<p class="muted" style="margin:0">${esc(MGX("recNone", "No snapshots yet."))}</p>`}</div>
       <div class="fl-inline"><button type="button" class="btn" data-act="rec-take">${ic("archive")}${esc(MGX("recTake", "Take a snapshot now"))}</button><button type="button" class="btn" data-act="att-orphans">${ic("clip")}${esc(MGX("orphTitle", "Clean up attachments"))}</button></div>
@@ -167,7 +163,7 @@
     const el = retentionEligible(v);
     openModal(`<h2>${esc(MGX("retTitle", "Delete archived tasks after {days} days?", { days: v }))}</h2>
       <p class="sub">${esc(MGX("retSub", "Archived tasks older than {days} days will be deleted permanently, now and from then on. They don't go to Trash. Backups and recovery snapshots you already have are kept.", { days: v }))}</p>
-      <p><b>${esc(el.length ? MGX("retEligible", "{count} eligible now:", { count: plural(el.length, "archived task") }) : MGX("retNoneNow", "No archived tasks are old enough yet; future ones will be deleted when they reach {days} days.", { days: v }))}</b></p>
+      <p><b>${esc(el.length ? MGX("retEligible", "{count} eligible now:", { count: I7p(el.length, "archived task") }) : MGX("retNoneNow", "No archived tasks are old enough yet; future ones will be deleted when they reach {days} days.", { days: v }))}</b></p>
       ${el.length ? `<ul class="mg-ret">${el.slice(0, 20).map(t => `<li>${esc(t.title || "Untitled")} <span class="muted">· ${esc(MGX("retArchived", "archived {when}", { when: fmtAgo(t.archivedAt) }))}</span></li>`).join("")}${el.length > 20 ? `<li class="muted">${esc(MGX("retMore", "and {count} more", { count: el.length - 20 }))}</li>` : ""}</ul>` : ""}
       <div class="row-btns"><button class="btn" data-act="close-modal">${esc(MGX("cancel", "Cancel"))}</button><button class="btn danger" data-act="ret-confirm" data-v="${v}">${esc(el.length ? MGX("retGo", "Turn on and delete {count} permanently", { count: el.length }) : MGX("retGo0", "Turn on"))}</button></div>`);
     return true;

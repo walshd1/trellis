@@ -9,7 +9,6 @@
   if (!W9A.test) return;
   const IT = LXP("w9a.");
   const W = window;
-  const $1 = $; // js/core/core.js
   const T = W9A.test;
 
   /* ======================================================================
@@ -38,9 +37,9 @@
   }
   /** Redraw the Ramble dialog in place (keeping the edited transcript), or open it. */
   function rbRender() {
-    const mw = $1("#modalWrap"); const m = mw && !mw.hidden && $1(".modal.w9a-rb", mw);
-    if (m) { const ta = $1("#w9aRbTx"); if (ta) RB.transcript = ta.value; m.innerHTML = rambleHTML(); return; }
-    if (typeof openModal === "function") { openModal(rambleHTML()); const mm = $1("#modalWrap .modal"); if (mm) mm.classList.add("w9a-rb"); }
+    const mw = $("#modalWrap"); const m = mw && !mw.hidden && $(".modal.w9a-rb", mw);
+    if (m) { const ta = $("#w9aRbTx"); if (ta) RB.transcript = ta.value; m.innerHTML = rambleHTML(); return; }
+    if (typeof openModal === "function") { openModal(rambleHTML()); const mm = $("#modalWrap .modal"); if (mm) mm.classList.add("w9a-rb"); }
   }
   const rbStopTracks = () => { try { (RB.stream && RB.stream.getTracks() || []).forEach(x => x.stop()); } catch (e) {} RB.stream = null; clearInterval(RB.tick); RB.tick = null; };
   function openRamble() { RB.state = "idle"; RB.transcript = ""; RB.items = null; RB.error = ""; rbRender(); }
@@ -53,7 +52,7 @@
       rec.ondataavailable = e => { if (e.data && e.data.size) RB.chunks.push(e.data); };
       rec.onstop = () => { if (RB.state === "cancelled") return; rbAfterStop(); };
       rec.start(1000); RB.state = "recording"; RB.started = Date.now();
-      RB.tick = setInterval(() => { if (RB.state !== "recording") return; const p = $1(".w9a-rb-live"); if (p) p.lastChild.textContent = IT("rbRec", "Recording… {time}", { time: mmss(Math.floor((Date.now() - RB.started) / 1000)) }); if (Date.now() - RB.started > MAX_SEC * 1000) rbStop(); }, 500);
+      RB.tick = setInterval(() => { if (RB.state !== "recording") return; const p = $(".w9a-rb-live"); if (p) p.lastChild.textContent = IT("rbRec", "Recording… {time}", { time: mmss(Math.floor((Date.now() - RB.started) / 1000)) }); if (Date.now() - RB.started > MAX_SEC * 1000) rbStop(); }, 500);
     } catch (e) { rbStopTracks(); RB.state = "idle"; RB.error = e && (e.name === "NotAllowedError" || e.name === "SecurityError") ? IT("rbDenied", "Microphone access was blocked. Allow it in the browser's site settings and try again.") : IT("rbNoMic", "Couldn't start the microphone on this device."); }
     rbRender();
   }
@@ -72,7 +71,7 @@
   }
   /** Ask the model to split the transcript into tasks (title, project, dates, tags) and show them to check. */
   async function rbExtract() {
-    const ta = $1("#w9aRbTx"); if (ta) RB.transcript = ta.value; const tx = RB.transcript.trim(); if (!tx) return;
+    const ta = $("#w9aRbTx"); if (ta) RB.transcript = ta.value; const tx = RB.transcript.trim(); if (!tx) return;
     RB.state = "extracting"; RB.error = ""; rbRender();
     const projs = Object.values(S.projects).filter(p => !p.deletedAt && p.status !== "archived" && p.status !== "completed");
     try {
@@ -106,7 +105,7 @@
   actLayers("w9a-rb-add");
   /* the quick-add bar gets a Ramble button when it can work */
   function rambleInject() {
-    const f = $1("#qaForm"); if (!f) return; const b = $1("#w9aRambleBtn", f); const ok = rambleOK();
+    const f = $("#qaForm"); if (!f) return; const b = $("#w9aRambleBtn", f); const ok = rambleOK();
     if (!ok) { if (b) b.remove(); return; } if (b) return;
     const help = f.querySelector('[data-act="qa-help"]'); const tmp = document.createElement("div");
     tmp.innerHTML = `<button type="button" class="icon-btn w9a-rb-btn" id="w9aRambleBtn" data-act="w9a-ramble" aria-label="${esc(IT("rbBtn", "Ramble: speak several tasks"))}" title="${esc(IT("rbBtn", "Ramble: speak several tasks"))}">${typeof pxIc === "function" && typeof PX_MIC !== "undefined" ? pxIc(PX_MIC) : ic("spark")}<span class="w9a-rb-plus">+</span></button>`;

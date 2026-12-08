@@ -29,8 +29,6 @@
 "use strict";
 (function () {
   const T = (k, v) => L("spv." + k, v);
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = $$;
   const live = t => t && !t.deletedAt;
   const viewKey = () => (S.search ? null : String(S.route || ""));
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "spv-add": "quickadd", "spv-rem": "reminders", "spv-bm": "integrations" });
@@ -54,7 +52,7 @@
   function applyOrder() {
     const vk = viewKey(); if (!vk) return;
     const k = rankKey(); const projectRoute = vk.startsWith("project-");
-    $all("#viewBody .list").forEach(list => {
+    $$("#viewBody .list").forEach(list => {
       if ([...list.children].some(el => !(el.classList && el.classList.contains("row")))) return; // only plain row lists
       const rows = rowsIn(list); if (rows.length < 2) return;
       const sortRun = (run, depth, parentId) => {
@@ -68,14 +66,14 @@
       const sorted = sortRun(rows, minD, null);
       if (sorted.some((el, i) => el !== rows[i])) sorted.forEach(el => list.appendChild(el));
     });
-    if (S._spvKeep) { const id = S._spvKeep; S._spvKeep = null; const rows = $all("#viewBody .row[data-id]"); const i = rows.findIndex(r => r.dataset.id === id); if (i >= 0) { S.kb = i; rows.forEach((r, j) => r.classList.toggle("kb", j === i)); rows[i].scrollIntoView({ block: "nearest" }); } }
+    if (S._spvKeep) { const id = S._spvKeep; S._spvKeep = null; const rows = $$("#viewBody .row[data-id]"); const i = rows.findIndex(r => r.dataset.id === id); if (i >= 0) { S.kb = i; rows.forEach((r, j) => r.classList.toggle("kb", j === i)); rows[i].scrollIntoView({ block: "nearest" }); } }
   }
   AFTER.push(() => { try { applyOrder(); } catch (e) { console.error(e); } });
 
   /** Move task `t` within its visible list. where: "up" | "down" | "top" | "bottom". Returns true when it moved. */
   function moveTask(t, where) {
     if (!t) { toast(T("moveNone")); return false; }
-    const row = $1(`#viewBody .row[data-id="${CSS.escape(String(t.id))}"]`); if (!row) { toast(T("moveNone")); return false; }
+    const row = $(`#viewBody .row[data-id="${CSS.escape(String(t.id))}"]`); if (!row) { toast(T("moveNone")); return false; }
     const vk = viewKey(); if (!vk) return false;
     const list = row.parentElement; const depth = depthOf(row);
     const all_ = rowsIn(list);
@@ -114,7 +112,7 @@
   window.spvMoveTask = moveTask;
   window.addEventListener("keydown", e => {
     if (!(e.key === "ArrowUp" || e.key === "ArrowDown") || e.metaKey || !e.ctrlKey || !(e.shiftKey || e.altKey) || (e.shiftKey && e.altKey)) return;
-    const tag = (e.target && e.target.tagName) || ""; if (/INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable) || !$1("#modalWrap").hidden) return;
+    const tag = (e.target && e.target.tagName) || ""; if (/INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable) || !$("#modalWrap").hidden) return;
     const t = typeof kbTask === "function" ? kbTask() : (S.openId ? S.tasks[S.openId] : null);
     e.preventDefault(); e.stopImmediatePropagation();
     moveTask(t, e.shiftKey ? (e.key === "ArrowUp" ? "up" : "down") : (e.key === "ArrowUp" ? "top" : "bottom"));
@@ -148,31 +146,31 @@
   }
   /** Open tasks whose title contains the quick-add text, best match first (then default order), at most 8; [] for empty text. */
   function qaCandidates() {
-    const q = (($1("#qa") || {}).value || "").trim().toLowerCase(); if (!q) return [];
+    const q = (($("#qa") || {}).value || "").trim().toLowerCase(); if (!q) return [];
     return all().filter(t => isOpen(t) && (t.title || "").toLowerCase().includes(q)).sort((a, b) => (a.title.toLowerCase().indexOf(q) - b.title.toLowerCase().indexOf(q)) || byDefault(a, b)).slice(0, 8);
   }
   /** The search-mode list under quick add: the candidate tasks with the selection marked, or a hint / "no match". */
   function qaSearchHTML() {
     const c = qaCandidates(); const x = QX(); x.sel = Math.max(0, Math.min(c.length - 1, x.sel || 0));
-    if (!c.length) return `<p class="muted spv-small">${esc((($1("#qa") || {}).value || "").trim() ? T("qaSearchNone") : T("qaSearchPh"))}</p>`;
+    if (!c.length) return `<p class="muted spv-small">${esc((($("#qa") || {}).value || "").trim() ? T("qaSearchNone") : T("qaSearchPh"))}</p>`;
     return c.map((t, i) => { const p = S.projects[t.projectId]; return `<button type="button" class="spv-res ${i === x.sel ? "on" : ""}" role="option" aria-selected="${i === x.sel}" data-act="spv-qa-pick" data-id="${t.id}"><span>${esc(t.title)}</span><span class="muted spv-small">${esc(p ? p.name : STATUS[t.status] || "")}</span></button>`; }).join("");
   }
   /** Draw (or redraw) the add bar after the quick-add form, keeping the note text and the search list in step. */
   function renderQaBar() {
-    const form = $1("#qaForm"); if (!form) return;
-    let bar = $1("#spvQaBar");
+    const form = $("#qaForm"); if (!form) return;
+    let bar = $("#spvQaBar");
     if (!bar) { bar = document.createElement("div"); bar.id = "spvQaBar"; bar.className = "spv-qa-bar"; form.insertAdjacentElement("afterend", bar); }
-    const note = $1("#spvQaNote"); if (note) QX().noteText = note.value;
+    const note = $("#spvQaNote"); if (note) QX().noteText = note.value;
     const hadFocus = document.activeElement && document.activeElement.id === "spvQaNote";
     bar.innerHTML = qaBarHTML();
     const x = QX(); bar.classList.toggle("on", !!(x.note || x.search || qaChips().length || bar.dataset.focus));
-    const qa = $1("#qa"); if (qa) qa.placeholder = x.search ? T("qaSearchPh") : ((routeMeta(S.route) || {}).placeholder || "Add a task");
-    if (hadFocus) { const n = $1("#spvQaNote"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
+    const qa = $("#qa"); if (qa) qa.placeholder = x.search ? T("qaSearchPh") : ((routeMeta(S.route) || {}).placeholder || "Add a task");
+    if (hadFocus) { const n = $("#spvQaNote"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }
   }
   AFTER.push(() => { try { renderQaBar(); } catch (e) { console.error(e); } });
-  document.addEventListener("focusin", e => { if (e.target && (e.target.id === "qa" || (e.target.closest && e.target.closest("#spvQaBar")))) { const b = $1("#spvQaBar"); if (b) { b.dataset.focus = "1"; b.classList.add("on"); } } });
-  document.addEventListener("focusout", () => setTimeout(() => { const b = $1("#spvQaBar"); if (!b) return; const a = document.activeElement; if (a && (a.id === "qa" || b.contains(a))) return; delete b.dataset.focus; const x = QX(); b.classList.toggle("on", !!(x.note || x.search || qaChips().length)); }, 0));
-  const refocusQa = () => setTimeout(() => { const q = $1("#qa"); if (q) q.focus(); }, 20);
+  document.addEventListener("focusin", e => { if (e.target && (e.target.id === "qa" || (e.target.closest && e.target.closest("#spvQaBar")))) { const b = $("#spvQaBar"); if (b) { b.dataset.focus = "1"; b.classList.add("on"); } } });
+  document.addEventListener("focusout", () => setTimeout(() => { const b = $("#spvQaBar"); if (!b) return; const a = document.activeElement; if (a && (a.id === "qa" || b.contains(a))) return; delete b.dataset.focus; const x = QX(); b.classList.toggle("on", !!(x.note || x.search || qaChips().length)); }, 0));
+  const refocusQa = () => setTimeout(() => { const q = $("#qa"); if (q) q.focus(); }, 20);
   /** Open a small picker dialog: title, the form body and Cancel / Set buttons (form data-form = form). */
   function picker(title, body, form) {
     openModal(`<h2>${esc(title)}</h2><form class="stack" data-form="${form}">${body}<div class="row-btns"><button type="button" class="btn" data-act="spv-pick-cancel">${esc(T("cancel"))}</button><button class="btn primary">${esc(T("set"))}</button></div></form>`);
@@ -182,7 +180,7 @@
   function qaAction(k) {
     const x = QX(); const f = x.fields;
     if (k === "search") { x.search = !x.search; x.sel = 0; renderQaBar(); refocusQa(); return; }
-    if (k === "note") { x.note = !x.note; renderQaBar(); setTimeout(() => { const n = x.note ? $1("#spvQaNote") : $1("#qa"); if (n) n.focus(); }, 20); return; }
+    if (k === "note") { x.note = !x.note; renderQaBar(); setTimeout(() => { const n = x.note ? $("#spvQaNote") : $("#qa"); if (n) n.focus(); }, 20); return; }
     if (k === "top") { S.settings.spvAddTop = !addTop(); saveSettings(); renderQaBar(); toast(T(addTop() ? "qaTop" : "qaBottom")); refocusQa(); return; }
     if (k === "project") return picker(T("pickProject"), `<select class="ctl" name="v" aria-label="${esc(T("qaProject"))}"><option value="">${esc(T("noProject"))}</option>${activeProjects().sort((a, b) => a.name.localeCompare(b.name)).map(p => `<option value="${esc(p.id)}" ${f.projectId === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>`, "spv-pk-project");
     if (k === "schedule" || k === "deadline") { const cur = f[k === "schedule" ? "planned" : "due"] || ""; return picker(T(k === "schedule" ? "pickSchedule" : "pickDeadline"), `<label class="lbl">${esc(T("date"))}<input class="ctl" type="date" name="d" value="${esc(cur.slice(0, 10) || today())}" required></label><label class="lbl">${esc(T("time"))}<input class="ctl" type="time" name="tm" value="${esc(cur.slice(11, 16))}"></label><input type="hidden" name="k" value="${k}">`, "spv-pk-date"); }
@@ -210,7 +208,7 @@
     if (patch.focused) patch.focusOrder = Date.now();
     if (t.status === "inbox" && !patch.status && Object.keys(patch).length) patch.status = "next";
     updateTask(id, patch);
-    const x = QX(); x.search = false; const q = $1("#qa"); if (q) q.value = "";
+    const x = QX(); x.search = false; const q = $("#qa"); if (q) q.value = "";
     toast(T("qaAdded", { title: (t.title || "").slice(0, 40) }));
     renderQaBar(); refocusQa();
   }
@@ -223,12 +221,12 @@
     if (id === "spvQaNote" && e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopImmediatePropagation(); QX().noteText = e.target.value; if (typeof submitQuickAdd === "function") submitQuickAdd(); return; }
     const x = QX();
     if (id === "qa" && x.search) {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); x.sel = (x.sel || 0) + (e.key === "ArrowDown" ? 1 : -1); const r = $1("#spvQaRes"); if (r) r.innerHTML = qaSearchHTML(); return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); x.sel = (x.sel || 0) + (e.key === "ArrowDown" ? 1 : -1); const r = $("#spvQaRes"); if (r) r.innerHTML = qaSearchHTML(); return; }
       if (e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); const c = qaCandidates()[x.sel || 0]; if (c) addExisting(c.id); return; }
       if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); x.search = false; renderQaBar(); return; }
     }
   }, true);
-  document.addEventListener("input", e => { if (e.target && e.target.id === "qa" && QX().search) { QX().sel = 0; const r = $1("#spvQaRes"); if (r) r.innerHTML = qaSearchHTML(); } if (e.target && e.target.id === "spvQaNote") QX().noteText = e.target.value; });
+  document.addEventListener("input", e => { if (e.target && e.target.id === "qa" && QX().search) { QX().sel = 0; const r = $("#spvQaRes"); if (r) r.innerHTML = qaSearchHTML(); } if (e.target && e.target.id === "spvQaNote") QX().noteText = e.target.value; });
   // The add bar: search mode adds an existing task; otherwise the picked fields, note, position and default estimate apply.
   // (search mode vetoes the add, also when adding the existing task fails; the picked fields apply while qaSubmitting > 0)
   Hooks.on("quickadd:submit", () => {
@@ -271,7 +269,7 @@
     const k = rankKey(); const min = Math.min(0, ...all().map(x => rankOf(x, k)).filter(v => v != null));
     t.pos = Object.assign({}, t.pos, { [k]: min - 1 });
     // tasks already in the list without a rank keep their place below it
-    $all("#viewBody .row[data-id]").forEach((el, i) => { const x = S.tasks[el.dataset.id]; if (x && x.id !== t.id && rankOf(x, k) == null) { x.pos = Object.assign({}, x.pos, { [k]: i }); saveTask(x); } });
+    $$("#viewBody .row[data-id]").forEach((el, i) => { const x = S.tasks[el.dataset.id]; if (x && x.id !== t.id && rankOf(x, k) == null) { x.pos = Object.assign({}, x.pos, { [k]: i }); saveTask(x); } });
     saveTask(t);
   }
   // Default estimate for subtasks added with the SP "A" key dialog.
@@ -472,9 +470,9 @@
   AFTER.push(m => {
     if (!m || m.kind !== "worklog" || typeof SP === "undefined" || !SP.sumTsd) return;
     const tt = {}; Object.values(S.tasks).filter(t => !t.deletedAt).forEach(t => { const s = SP.sumTsd(SP.tsdOf(t)); if (!s) return; const tags = (t.tags || []).length ? t.tags : [null]; tags.forEach(g => { const k = g ? "#" + g : T("wlNoTag"); tt[k] = (tt[k] || 0) + s; }); });
-    if (!Object.keys(tt).length || $1("#viewBody .spv-wl-tags")) return;
+    if (!Object.keys(tt).length || $("#viewBody .spv-wl-tags")) return;
     const fmt = SP.fmtHM;
-    $1("#viewBody").insertAdjacentHTML("beforeend", `<div class="spv-wl-tags"><div class="section-t">${esc(T("wlTags"))}</div><div class="sp-tw"><table class="sp-table"><thead><tr><th>${esc(T("wlTag"))}</th><th>${esc(T("wlTime"))}</th></tr></thead><tbody>${Object.entries(tt).sort((a, b) => b[1] - a[1]).map(([k, s]) => `<tr><td>${esc(k)}</td><td class="mono">${esc(fmt(s))}</td></tr>`).join("")}</tbody></table></div></div>`);
+    $("#viewBody").insertAdjacentHTML("beforeend", `<div class="spv-wl-tags"><div class="section-t">${esc(T("wlTags"))}</div><div class="sp-tw"><table class="sp-table"><thead><tr><th>${esc(T("wlTag"))}</th><th>${esc(T("wlTime"))}</th></tr></thead><tbody>${Object.entries(tt).sort((a, b) => b[1] - a[1]).map(([k, s]) => `<tr><td>${esc(k)}</td><td class="mono">${esc(fmt(s))}</td></tr>`).join("")}</tbody></table></div></div>`);
   });
 
   // Tracking reminder (SP): nothing tracked for N minutes → a reminder (repeats every N minutes while untracked).
@@ -520,7 +518,7 @@
   function openBookmarkDialog(v) {
     const notes = [v.url, v.description].filter(Boolean).join("\n\n");
     openModal(`<h2>${esc(T("bmTitle"))}</h2><p class="sub">${esc(T("bmSub"))}</p><form class="stack" data-form="spv-bm" autocomplete="off"><label class="lbl">${esc(T("bmName"))}<input class="ctl" name="title" value="${esc(v.title || v.url)}" required></label><label class="lbl">${esc(T("bmNotes"))}<textarea class="ctl" name="notes" rows="4">${esc(notes)}</textarea></label><input type="hidden" name="url" value="${esc(v.url)}"><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(T("cancel"))}</button><button class="btn primary">${esc(T("bmAdd"))}</button></div></form>`);
-    const i = $1('#modalWrap input[name="title"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+    const i = $('#modalWrap input[name="title"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
   }
   ACT["form:spv-bm"] = f => {
     const title = f.title.value.trim(); if (!title) { f.title.focus(); return; }
@@ -637,7 +635,7 @@
     b.filter = q; if (S.ui.pj) S.ui.pj.pop = null; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); c.save();
   };
   AFTER.push(() => {
-    $all("#viewBody .pv-kanban[data-pv]").forEach(pv => {
+    $$("#viewBody .pv-kanban[data-pv]").forEach(pv => {
       const c = kbOwner(pv.firstElementChild || pv); if (!c || c.v.bucketMode !== "filter") return;
       if (!pv.querySelector(".spv-kb-note")) pv.insertAdjacentHTML("afterbegin", `<p class="muted spv-small spv-kb-note">${ic("filter")} ${esc(T("kbFilterNote"))}</p>`);
       c.v.buckets.forEach(b => { const h = pv.querySelector(`.kb-col[data-bucket="${CSS.escape(b.id)}"] .kb-h`); if (h && !h.nextElementSibling.classList.contains("spv-kbq")) h.insertAdjacentHTML("afterend", `<div class="spv-kbq mono spv-small">${esc(b.filter || T("kbNoFilter"))}</div>`); });
@@ -648,12 +646,12 @@
   // Gantt keyboard (Vikunja accessibility): Tab to a bar; ←/→ move it a day; Shift+→ / Shift+← extend the end / start;
   // Ctrl/Cmd+← / Ctrl/Cmd+→ shrink from the end / start.
   AFTER.push(() => {
-    $all("#viewBody [data-gbar]").forEach(b => {
+    $$("#viewBody [data-gbar]").forEach(b => {
       const t = S.tasks[b.dataset.gbar]; if (!t) return;
       b.tabIndex = 0; b.setAttribute("role", "button");
       b.setAttribute("aria-label", T("ganttBar", { title: t.title || "", dates: b.getAttribute("title") ? b.getAttribute("title").split(" · ").slice(1).join(" · ") : "" }));
     });
-    if (S._spvGbar) { const el = $1(`#viewBody [data-gbar="${S._spvGbar}"]`); S._spvGbar = null; if (el) el.focus(); }
+    if (S._spvGbar) { const el = $(`#viewBody [data-gbar="${S._spvGbar}"]`); S._spvGbar = null; if (el) el.focus(); }
   });
   document.addEventListener("keydown", e => {
     const b = e.target && e.target.closest && e.target.closest("[data-gbar]"); if (!b || !(e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
@@ -693,8 +691,8 @@
     if (!rest) {
       const ent = (label, group, run, hint) => items.push({ group, label, run, hint: hint || "" });
       if (kind === "project") activeProjects().filter(p => p.name.toLowerCase().includes(name)).slice(0, 6).forEach(p => ent(p.name, T("palProjects"), () => go("project-" + p.id), T("palHint")));
-      if (kind === "label") allTags().filter(x => x.includes(name)).slice(0, 6).forEach(x => ent("#" + x, T("palLabels"), () => { go("search"); S.search = "tag:" + x; const s = $1("#search"); if (s) s.value = S.search; headKey = null; render(); }, T("palHint")));
-      if (kind === "context") allContexts().filter(x => x.includes(name)).slice(0, 6).forEach(x => ent("@" + x, T("palContexts"), () => { go("search"); S.search = "context:" + x; const s = $1("#search"); if (s) s.value = S.search; headKey = null; render(); }, T("palHint")));
+      if (kind === "label") allTags().filter(x => x.includes(name)).slice(0, 6).forEach(x => ent("#" + x, T("palLabels"), () => { go("search"); S.search = "tag:" + x; const s = $("#search"); if (s) s.value = S.search; headKey = null; render(); }, T("palHint")));
+      if (kind === "context") allContexts().filter(x => x.includes(name)).slice(0, 6).forEach(x => ent("@" + x, T("palContexts"), () => { go("search"); S.search = "context:" + x; const s = $("#search"); if (s) s.value = S.search; headKey = null; render(); }, T("palHint")));
       if (kind === "person") (S.settings.people || []).filter(x => x.name.toLowerCase().includes(name)).slice(0, 6).forEach(x => ent(x.name, T("palPeople"), () => go("people"), T("palHint")));
     }
     // Tasks matching the scoped query (same dialect as the / search box).
@@ -708,10 +706,10 @@
      7e. Accessibility: main landmark and skip link
      ====================================================================== */
   function a11y() {
-    const sc = $1("#scroll"); if (sc && !sc.getAttribute("role")) { sc.setAttribute("role", "main"); sc.setAttribute("aria-label", T("skip").replace(/^Skip to /, "") || "Content"); sc.id = sc.id || "scroll"; }
-    if (!$1(".spv-skip")) { const a = document.createElement("a"); a.className = "spv-skip"; a.href = "#scroll"; a.dataset.act = "spv-skip"; a.textContent = T("skip"); document.body.insertBefore(a, document.body.firstChild); }
+    const sc = $("#scroll"); if (sc && !sc.getAttribute("role")) { sc.setAttribute("role", "main"); sc.setAttribute("aria-label", T("skip").replace(/^Skip to /, "") || "Content"); sc.id = sc.id || "scroll"; }
+    if (!$(".spv-skip")) { const a = document.createElement("a"); a.className = "spv-skip"; a.href = "#scroll"; a.dataset.act = "spv-skip"; a.textContent = T("skip"); document.body.insertBefore(a, document.body.firstChild); }
   }
-  ACT["spv-skip"] = () => { const v = $1("#view"); if (!v) return; v.setAttribute("tabindex", "-1"); v.focus(); };
+  ACT["spv-skip"] = () => { const v = $("#view"); if (!v) return; v.setAttribute("tabindex", "-1"); v.focus(); };
   if (document.body) a11y(); else document.addEventListener("DOMContentLoaded", a11y);
 
   /* ======================================================================
@@ -753,11 +751,11 @@
   AFTER.push(m => {
     const r = String(S.route || "");
     if (r.startsWith("project-") && S.projects[r.slice(8)]) { const id = r.slice(8); const cur = recent(); if (cur[0] !== id) lpSet("spvRecent", [id].concat(cur.filter(x => x !== id)).slice(0, 8)); }
-    if (!m || m.kind !== "upcoming" || S.search || $1("#viewBody .spv-home")) return;
+    if (!m || m.kind !== "upcoming" || S.search || $("#viewBody .spv-home")) return;
     const h = new Date().getHours(); const greet = T(h < 5 ? "greetNight" : h < 12 ? "greetMorning" : h < 18 ? "greetAfternoon" : "greetEvening");
     const ps = recent().map(id => S.projects[id]).filter(p => p && !p.deletedAt && p.status !== "archived").slice(0, 6);
     const hidden = !!lpGet("spvRecentHidden", false);
-    $1("#viewBody").insertAdjacentHTML("afterbegin", `<div class="spv-home"><p class="spv-greet">${esc(greet)}</p>${ps.length ? `<div class="spv-recent"><span class="muted spv-small">${esc(T("recentTitle"))}</span>${hidden ? "" : ps.map(p => `<button type="button" class="chip btnchip" data-act="nav" data-route="project-${esc(p.id)}"><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}</button>`).join("")}<button type="button" class="btn sm" data-act="spv-recent-tog">${esc(T(hidden ? "recentShow" : "recentHide"))}</button></div>` : ""}</div>`);
+    $("#viewBody").insertAdjacentHTML("afterbegin", `<div class="spv-home"><p class="spv-greet">${esc(greet)}</p>${ps.length ? `<div class="spv-recent"><span class="muted spv-small">${esc(T("recentTitle"))}</span>${hidden ? "" : ps.map(p => `<button type="button" class="chip btnchip" data-act="nav" data-route="project-${esc(p.id)}"><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}</button>`).join("")}<button type="button" class="btn sm" data-act="spv-recent-tog">${esc(T(hidden ? "recentShow" : "recentHide"))}</button></div>` : ""}</div>`);
   });
   ACT["spv-recent-tog"] = () => { lpSet("spvRecentHidden", lpGet("spvRecentHidden", false) ? null : true); renderBody(); };
   const NOTE_KEY = "spvNotes";
@@ -768,29 +766,29 @@
         const seen = new Set(notes().map(x => x.k)); const add = [];
         (S.alerts || []).forEach(a => { const k = (a.type || "task") + ":" + (a.id || a.kind || a.title) + ":" + (a.at || ""); if (seen.has(k)) return; seen.add(k); const t = a.type === "task" ? S.tasks[a.id] : null; add.push({ k, id: t ? t.id : null, title: t ? t.title : a.title || "", label: a.label || a.body || "", at: Date.now() }); });
         if (add.length) lpSet(NOTE_KEY, add.reverse().concat(notes()).slice(0, 50));
-        const b = $1("#spvBell"); if (b) b.classList.toggle("on", notes().some(x => !x.read));
+        const b = $("#spvBell"); if (b) b.classList.toggle("on", notes().some(x => !x.read));
       } catch (e) { console.error(e); }
       return inner(args);
     });
   }
   /** Add the notifications bell before the header's help button (once). */
   function bell() {
-    if ($1("#spvBell")) return; const help = $1('.top [data-act="help"]'); if (!help) return;
+    if ($("#spvBell")) return; const help = $('.top [data-act="help"]'); if (!help) return;
     help.insertAdjacentHTML("beforebegin", `<button class="icon-btn spv-bell" id="spvBell" data-act="spv-notes" aria-label="${esc(T("notesTitle"))}" title="${esc(T("notesTitle"))}">${ic("bell")}</button>`);
   }
   if (document.body) bell(); else document.addEventListener("DOMContentLoaded", bell);
   ACT["spv-notes"] = () => {
-    const list = notes(); lpSet(NOTE_KEY, list.map(x => Object.assign({}, x, { read: true }))); const b = $1("#spvBell"); if (b) b.classList.remove("on");
+    const list = notes(); lpSet(NOTE_KEY, list.map(x => Object.assign({}, x, { read: true }))); const b = $("#spvBell"); if (b) b.classList.remove("on");
     openModal(`<h2>${esc(T("notesTitle"))}</h2><p class="sub">${esc(T("notesSub"))}</p>${list.length ? `<ul class="spv-notes">${list.map(x => `<li class="${x.read ? "" : "unread"}"><span class="mono spv-small">${esc(new Date(x.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</span> ${x.id && S.tasks[x.id] ? `<a href="#" data-act="spv-note-open" data-id="${esc(x.id)}">${esc(x.title)}</a>` : `<b>${esc(x.title)}</b>`} <span class="muted spv-small">${esc(x.label)}</span></li>`).join("")}</ul>` : `<p class="muted">${esc(T("notesEmpty"))}</p>`}<div class="row-btns">${list.length ? `<button type="button" class="btn" data-act="spv-notes-clear">${esc(T("notesClear"))}</button>` : ""}<button type="button" class="btn primary" data-act="close-modal">${esc(T("close"))}</button></div>`);
   };
   ACT["spv-note-open"] = (el, e, c) => { closeModal(); if (c.task) openDrawer(c.id); };
   ACT["spv-notes-clear"] = () => { lpSet(NOTE_KEY, []); closeModal(); };
 
   // Hide one project from the sidebar without archiving it (SP); it stays on the Projects page and in search.
-  SIDE_AFTER.push(() => Object.values(S.projects).filter(p => p.sideHidden && S.route !== "project-" + p.id).forEach(p => { const el = $1(`#side .pnav[data-proj-drag="${CSS.escape(p.id)}"]`); if (el) el.remove(); }));
+  SIDE_AFTER.push(() => Object.values(S.projects).filter(p => p.sideHidden && S.route !== "project-" + p.id).forEach(p => { const el = $(`#side .pnav[data-proj-drag="${CSS.escape(p.id)}"]`); if (el) el.remove(); }));
   AFTER.push(m => {
-    if (!m || m.kind !== "project" || !m.pid) return; const p = S.projects[m.pid]; if (!p || $1("#viewBody .spv-sidehide, #viewHead .spv-sidehide")) return;
-    const host = $1("#viewBody .pj-actions") || $1("#viewHead .pj-actions"); if (!host) return;
+    if (!m || m.kind !== "project" || !m.pid) return; const p = S.projects[m.pid]; if (!p || $("#viewBody .spv-sidehide, #viewHead .spv-sidehide")) return;
+    const host = $("#viewBody .pj-actions") || $("#viewHead .pj-actions"); if (!host) return;
     host.insertAdjacentHTML("afterbegin", `<button type="button" class="btn sm spv-sidehide ${p.sideHidden ? "on" : ""}" data-act="spv-sidehide" data-id="${esc(p.id)}" aria-pressed="${!!p.sideHidden}" title="${esc(T(p.sideHidden ? "sideShowHint" : "sideHideHint"))}">${esc(T(p.sideHidden ? "sideShow" : "sideHide"))}</button>`);
   });
   ACT["spv-sidehide"] = el => { const p = S.projects[el.dataset.id]; if (!p) return; p.sideHidden = !p.sideHidden; saveProject(p); toast(T(p.sideHidden ? "sideHidden" : "sideShown", { name: p.name })); headKey = null; render(); };

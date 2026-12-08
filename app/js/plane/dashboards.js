@@ -14,8 +14,8 @@
  * API: PlaneDash = {body(meta), mine(t), byMe(v), test}. Tests: test/plane-b.smoke.js (PGS-91, PGS-99). */
 "use strict";
 const PlaneDash = (() => {
-  const T = (k, fb, v) => LX("pld." + k, fb, v);
-  const X = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("pld.");
+  const X = LXP("plx.");
   const W = { test: {} };
   const lc = lcTrim; // js/core/core.js
   const ui = () => (S.ui.pld = S.ui.pld || { edit: false, tab: "assigned" });

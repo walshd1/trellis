@@ -8,8 +8,6 @@
 (() => {
   const IT = LXP("w9u.");
   const W = W9U;
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = $$;
 
   /* ======================================================================
      10. A VISIBLE "SELECT" BUTTON FOR MULTI-SELECT (Mindwtr A15)
@@ -19,16 +17,16 @@
   // ends select mode. (x, Ctrl/Cmd-click, Shift-click and long-press keep working as before.)
   const selOn = () => !!S.ui.w9uSel;
   /** Turn select mode on or off (off clears the selection), redraw and focus the Select button. */
-  function setSel(on) { S.ui.w9uSel = !!on; if (!on && S.sel) S.sel.clear(); if (typeof render === "function") render(); const b = $1("#viewHead .w9u-selbtn"); if (b && on) b.focus(); }
+  function setSel(on) { S.ui.w9uSel = !!on; if (!on && S.sel) S.sel.clear(); if (typeof render === "function") render(); const b = $("#viewHead .w9u-selbtn"); if (b && on) b.focus(); }
   W.setSelectMode = setSel;
   ACT["w9u-select"] = () => setSel(!selOn());
-  ACT["w9u-sel-all"] = () => { $all("#viewBody .row[data-id]").forEach(r => S.sel.add(r.dataset.id)); render(); };
+  ACT["w9u-sel-all"] = () => { $$("#viewBody .row[data-id]").forEach(r => S.sel.add(r.dataset.id)); render(); };
   Layers.add("act:open", (args, inner) => { const c = args[2]; if (selOn() && c && c.task) { togglePick(c.id); return; } return inner(args); });
   if (ACT["bulk-clear"]) Layers.add("act:bulk-clear", (args, inner) => { S.ui.w9uSel = false; return inner(args); });
   Hooks.on("route:change", ({ to }) => { if (to !== S.route) S.ui.w9uSel = false; }, -10);
-  window.addEventListener("keydown", e => { if (e.key === "Escape" && selOn() && !(S.sel && S.sel.size) && $1("#modalWrap") && $1("#modalWrap").hidden && !S.openId) { e.preventDefault(); setSel(false); } });
+  window.addEventListener("keydown", e => { if (e.key === "Escape" && selOn() && !(S.sel && S.sel.size) && $("#modalWrap") && $("#modalWrap").hidden && !S.openId) { e.preventDefault(); setSel(false); } });
   if (typeof AFTER !== "undefined") AFTER.push(() => {
-    const acts = $1("#viewHead .vh-actions"); const rows = $all("#viewBody .row[data-id]");
+    const acts = $("#viewHead .vh-actions"); const rows = $$("#viewBody .row[data-id]");
     let btn = acts && acts.querySelector(".w9u-selbtn");
     if (acts && !btn && (rows.length || selOn()) && S.route !== "trash") { acts.insertAdjacentHTML("afterbegin", `<button type="button" class="btn sm w9u-selbtn" data-act="w9u-select" aria-pressed="false" title="${esc(IT("selT", "Select several tasks for bulk actions (x, Ctrl/Cmd-click or long-press also select)"))}">${typeof ic === "function" ? ic("check") : ""}<span>${esc(IT("select", "Select"))}</span></button>`); btn = acts.querySelector(".w9u-selbtn"); }
     if (btn) { btn.setAttribute("aria-pressed", String(selOn())); btn.classList.toggle("on", selOn()); const sp = btn.querySelector("span"); if (sp) sp.textContent = selOn() ? IT("selDone", "Done") : IT("select", "Select"); }

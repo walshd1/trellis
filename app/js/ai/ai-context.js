@@ -13,7 +13,7 @@
  * Tests: test/ai-build.smoke.js (AIB-xx), test/r10-notes.smoke.js (R10N-07). */
 "use strict";
 (() => {
-  const W = window, B = W.AIB, L = (k, f, v) => LX("aib." + k, f, v);
+  const W = window, B = W.AIB, L = LXP("aib.");
   const FILE_MAX = 8000, WS_MAX = 16000, READ_MAX = 2 * 1024 * 1024;
   const TEXT = /^(text\/|application\/(json|xml|x-yaml|yaml|x-ndjson))/i, EXT = /\.(txt|md|markdown|csv|tsv|json|ya?ml|xml|log|html?|ini|toml|rst|tex|bib)$/i;
   const isText = (type, name) => TEXT.test(type || "") || EXT.test(name || "");

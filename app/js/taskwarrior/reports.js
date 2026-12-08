@@ -10,7 +10,7 @@
 "use strict";
 const TWR = (() => {
   if (!globalThis.document) return {};
-  const T = (k, fb, v) => LX("twb.r." + k, fb, v);
+  const T = LXP("twb.r.");
   let P = null;
   const UI = () => globalThis.TWRUI || null;
   Lazy.group("taskwarrior", { files: ["js/taskwarrior/reports-ui.js", "js/taskwarrior/timers-and-stats-ui.js", "js/taskwarrior/shortcuts.js"], key: "featTaskwarrior", kb: 41, area: "taskwarrior", tools: ["taskwarrior"],

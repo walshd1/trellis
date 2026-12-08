@@ -7,11 +7,9 @@ const IOX = (() => {
   const IMP = typeof Importers !== "undefined" ? Importers : (typeof require === "function" ? require("./importers.js") : null);
   const REC = () => (typeof Recur !== "undefined" ? Recur : (typeof require === "function" ? require("../core/recur.js") : null));
   const TWQ = () => { try { return TWA; } catch (e) { try { return require("../taskwarrior/taskwarrior.js"); } catch (e2) { return null; } } }; // loads after this file
-  const pad2 = n => String(n).padStart(2, "0");
+  const { pad2, plural } = IMP.kit;
   const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   const fmt = (d, withTime) => ymd(d) + (withTime ? `T${pad2(d.getHours())}:${pad2(d.getMinutes())}` : "");
-  // dup-ok: Node-required, runs without i18n.js
-  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many || one + "s"}`);
   const lower = list => [...new Set(LST(list).map(x => String(x || "").trim().replace(/^[#@]/, "").toLowerCase()).filter(Boolean))];
   const nowMs = o => ((o && o.now) || new Date()).getTime();
   const { list: LST, text: txt } = SJ; // a list / text field of an export (anything else as [] / "")
@@ -554,6 +552,81 @@ const IOX = (() => {
   }
   const EMO = { "📅": "due", "🗓": "due", "⏳": "planned", "🛫": "start", "✅": "doneAt", "➕": "created", "❌": "cancelledAt" };
   const PRI_EMO = { "🔺": 4, "⏫": 3, "🔼": 2, "🔽": 1, "⏬": 1 };
+  /** The inline metadata of a checkbox line's text s: #tags, [key:: value] fields, Tasks-plugin emoji dates, repeat and priority.
+   *  → {rawTags, meta, text (s without the metadata; #tags kept), bare (text without the #tags)} */
+  function checkboxMeta(s) {
+    const rawTags = []; s.replace(/(^|\s)#([^\s#.,;:!?()[\]{}"'`]+)/g, (x, sp, tg) => { if (!/^\d+$/.test(tg)) rawTags.push(tg); return x; });
+    const meta = {};
+    s = s.replace(/[[(]\s*([a-zA-Z]+)::\s*(?!\s)([^\])]*)[\])]/g, (x, k, v) => { meta[k.toLowerCase()] = v.trim(); return " "; });
+    s = s.replace(/(📅|🗓️?|⏳|🛫|✅|➕|❌)️?\s*(\d{4}-\d{2}-\d{2})/gu, (x, e, d) => { meta[EMO[e.replace(/️/, "")] || "due"] = d; return " "; });
+    s = s.replace(/🔁️?\s*([^📅🗓⏳🛫✅➕❌🔺⏫🔼🔽⏬#\n]+)/u, (x, r) => { meta.repeat = r.trim(); return " "; });
+    s = s.replace(/(🔺|⏫|🔼|🔽|⏬)/gu, (x, e) => { meta.pri = PRI_EMO[e]; return " "; });
+    s = s.replace(/(🆔|⛔)️?\s*\S+/gu, " ");
+    const bare = s.replace(/(^|\s)#([^\s#.,;:!?()[\]{}"'`]+)/g, (x, sp, tg) => (/^\d+$/.test(tg) ? x : sp)).replace(/\s+/g, " ").trim();
+    return { rawTags, meta, text: s, bare };
+  }
+  /** One TaskNotes file (a note whose frontmatter is the task) as a task of plan V.p: status, priority, dates, contexts, tags,
+   *  project and estimate from the frontmatter; checkbox lines of the body become checklist items, the rest the notes. */
+  function taskNote(V, f) {
+    const { p, o, uri, base } = V;
+    const fm = f.fm; const title = String(fm.title || base(f.path));
+    if (/archived/i.test(String(fm.status)) && !o.includeArchived) return;
+    const prName = (arr(fm.projects)[0] || "").replace(/^\[\[|\]\]$/g, "").split("|")[0].trim();
+    const pr = prName ? projectNamed(p, prName) : null;
+    const t = task(p, title, { ext: { system: "obsidian", id: f.path }, status: pr ? "next" : "inbox", links: [{ title: "Open in Obsidian", url: uri(f.path) }] });
+    if (pr) t.projectKey = pr.key;
+    if (fm.mindwtrId) t.matchId = String(fm.mindwtrId);
+    const st = String(fm.status || "open").toLowerCase();
+    if (/^(done|completed?|closed)$/.test(st)) done(t, fm.completedDate ? new Date(String(fm.completedDate)).getTime() : null, o); else if (st === "waiting") t.status = "waiting"; else if (st === "someday") t.status = "someday";
+    if (/cancel/.test(st)) { done(t, null, o); t.cancelled = true; }
+    t.priority = { none: 0, low: 1, normal: 2, medium: 2, high: 3, urgent: 4 }[String(fm.priority || "").toLowerCase()] || 0;
+    t.due = dateOf(fm.due, { now: o.now }); t.start = dateOf(fm.scheduled, { now: o.now });
+    t.contexts = arr(fm.contexts).map(x => String(x).replace(/^@/, ""));
+    t.tags = arr(fm.tags).filter(x => String(x).toLowerCase() !== "task");
+    if (Number.isFinite(+fm.timeEstimate) && +fm.timeEstimate > 0) t.estimate = Math.round(+fm.timeEstimate);
+    if (fm.dateCreated) t.createdAt = msOf(fm.dateCreated);
+    const notes = [];
+    f.body.split(/\r?\n/).forEach(l => { const c = /^\s*[-*+]\s+\[(.)\]\s+(?!\s)(.*)$/.exec(l); if (c) step(t, c[2], /[xX]/.test(c[1])); else notes.push(l); });
+    t.notes = notes.join("\n").replace(/^\s*## Notes\s*\n/, "").trim();
+  }
+  /** The checkbox lines of one note as tasks of plan V.p (indented ones as subtasks; frontmatter and fenced code skipped).
+   *  → how many lines the required tag V.req left out */
+  function noteCheckboxes(V, f) {
+    const { p, o, req, uri, projFor } = V; let filtered = 0;
+    const fmTags = f.fm ? arr(f.fm.tags).concat(arr(f.fm.tag)).map(x => String(x).replace(/^#/, "")) : [];
+    const lines = f.text.split(/\r?\n/); let fence = false; const stack = []; const seen = {}; let pr;
+    const fmLines = f.fm ? (f.text.slice(0, f.text.length - f.body.length).match(/\n/g) || []).length : 0;
+    lines.forEach((l, i) => {
+      if (i < fmLines) return;
+      if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return; } if (fence) return;
+      const m = /^(\s*)(?:[-*+]|\d+[.)])\s+\[(.)\]\s+(?!\s)(.*)$/.exec(l); if (!m) return;
+      const width = m[1].replace(/\t/g, "    ").length;
+      const { rawTags, meta, text, bare } = checkboxMeta(m[3]);
+      if (req && !rawTags.some(tg => tg === req || tg.startsWith(req + "/"))) { filtered++; return; }
+      if (!bare) return;
+      // o.keepTags (vault watching, like Mindwtr): the inline #tags stay visible in the title; the source id still
+      // hashes the tag-free text so ids stay stable.
+      const title = o.keepTags ? text.replace(/\s+/g, " ").trim() : bare;
+      while (stack.length && stack[stack.length - 1].width >= width) stack.pop();
+      if (pr === undefined) pr = projFor(f.path);
+      const norm = bare.toLowerCase(); seen[norm] = (seen[norm] || 0) + 1;
+      const t = task(p, title, { ext: { system: "obsidian", id: `${f.path}#${fnv(norm)}${seen[norm] > 1 ? "-" + seen[norm] : ""}` }, status: pr ? "next" : "inbox", links: [{ title: "Open in Obsidian", url: uri(f.path) }] });
+      if (pr) t.projectKey = pr.key;
+      t.notes = `From ${f.path} (line ${i + 1})`;
+      t.tags = rawTags.concat(fmTags);
+      t.due = dateOf(meta.due, { now: o.now }); t.planned = dateOf(meta.planned || meta.scheduled, { now: o.now }); t.start = dateOf(meta.start, { now: o.now });
+      if (meta.pri) t.priority = meta.pri; else if (meta.priority) t.priority = { highest: 4, high: 3, medium: 2, low: 1, lowest: 1 }[meta.priority.toLowerCase()] || 0;
+      if (meta.created) t.createdAt = new Date(meta.created).getTime();
+      if (meta.repeat) { t.recurrence = recurText(meta.repeat); if (!t.recurrence) addNote(t, "Repeat: " + meta.repeat); }
+      const mark = m[2];
+      if (/[xX]/.test(mark)) done(t, meta.doneAt || meta.completion ? new Date(meta.doneAt || meta.completion).getTime() : null, o);
+      else if (mark === "-") { done(t, meta.cancelledAt ? new Date(meta.cancelledAt).getTime() : null, o); t.cancelled = true; }
+      else if (mark === ">") t.status = "someday";
+      const parent = stack[stack.length - 1]; if (parent) t.parentKey = parent.key;
+      stack.push({ width, key: t.key });
+    });
+    return filtered;
+  }
   /** Obsidian vault files: Markdown checkboxes with #tags, Tasks-plugin dates and nesting, or TaskNotes files; each task gets an Open in Obsidian link. o {vault, group, requiredTag, keepTags, now}. → plan */
   function obsidian(files, o = {}) {
     const vault = o.vault || "Vault"; const group = o.group || "note"; const req = String(o.requiredTag || "").trim().replace(/^#/, "");
@@ -567,75 +640,15 @@ const IOX = (() => {
     const uri = path => `obsidian://open?vault=${encodeURIComponent(wellFormed(vault))}&file=${encodeURIComponent(wellFormed(path.replace(/\.md$/i, "")))}`;
     const base = path => path.split("/").pop().replace(/\.md$/i, "");
     const projFor = path => group === "inbox" ? null : group === "folder" ? projectNamed(p, path.includes("/") ? path.split("/").slice(-2, -1)[0] : vault) : projectNamed(p, base(path));
-    let filtered = 0;
+    const V = { p, o, req, uri, base, projFor };
     if (tnFiles.length) {
       p.mapping = [["TaskNotes files (one task per note)", "Tasks"], ["status / priority", "Status / priority"], ["due / scheduled", "Due / start"], ["contexts", "Contexts"], ["tags (except “task”)", "Tags"], ["projects ([[Note]])", "Projects"], ["timeEstimate", "Estimate"], ["Checkbox lines in the body", "Checklist items"], ["Note body", "Notes"]];
-      tnFiles.forEach(f => {
-        const fm = f.fm; const title = String(fm.title || base(f.path));
-        if (/archived/i.test(String(fm.status)) && !o.includeArchived) return;
-        const prName = (arr(fm.projects)[0] || "").replace(/^\[\[|\]\]$/g, "").split("|")[0].trim();
-        const pr = prName ? projectNamed(p, prName) : null;
-        const t = task(p, title, { ext: { system: "obsidian", id: f.path }, status: pr ? "next" : "inbox", links: [{ title: "Open in Obsidian", url: uri(f.path) }] });
-        if (pr) t.projectKey = pr.key;
-        if (fm.mindwtrId) t.matchId = String(fm.mindwtrId);
-        const st = String(fm.status || "open").toLowerCase();
-        if (/^(done|completed?|closed)$/.test(st)) done(t, fm.completedDate ? new Date(String(fm.completedDate)).getTime() : null, o); else if (st === "waiting") t.status = "waiting"; else if (st === "someday") t.status = "someday";
-        if (/cancel/.test(st)) { done(t, null, o); t.cancelled = true; }
-        t.priority = { none: 0, low: 1, normal: 2, medium: 2, high: 3, urgent: 4 }[String(fm.priority || "").toLowerCase()] || 0;
-        t.due = dateOf(fm.due, { now: o.now }); t.start = dateOf(fm.scheduled, { now: o.now });
-        t.contexts = arr(fm.contexts).map(x => String(x).replace(/^@/, ""));
-        t.tags = arr(fm.tags).filter(x => String(x).toLowerCase() !== "task");
-        if (Number.isFinite(+fm.timeEstimate) && +fm.timeEstimate > 0) t.estimate = Math.round(+fm.timeEstimate);
-        if (fm.dateCreated) t.createdAt = msOf(fm.dateCreated);
-        const notes = [];
-        f.body.split(/\r?\n/).forEach(l => { const c = /^\s*[-*+]\s+\[(.)\]\s+(?!\s)(.*)$/.exec(l); if (c) step(t, c[2], /[xX]/.test(c[1])); else notes.push(l); });
-        t.notes = notes.join("\n").replace(/^\s*## Notes\s*\n/, "").trim();
-      });
+      tnFiles.forEach(f => taskNote(V, f));
       const inline = parsed.filter(f => !isTN(f)).reduce((n, f) => n + (f.body.match(/^[ \t]*[-*+][ \t]+\[.\][ \t]+/gm) || []).length, 0);
       if (inline) p.warnings.push(`TaskNotes files were found, so ${plural(inline, "checkbox", "checkboxes")} in other notes ${inline === 1 ? "was" : "were"} not imported (like Mindwtr).`);
     } else {
       p.mapping = [["Checkboxes - [ ] / - [x]", "Tasks (open / completed)"], [group === "inbox" ? "All notes" : group === "folder" ? "Folders" : "Notes", group === "inbox" ? "Inbox" : "Projects"], ["Indented checkboxes", "Subtasks"], ["#tags (and frontmatter tags)", "Tags"], ["📅 / ⏳ / 🛫 dates (Tasks plugin), [due:: ]", "Due / planned / start"], ["⏫ 🔼 🔽 priority", "Priority"], ["🔁 repeat", "Repeat"], ["Source note + line", "Notes and an Open in Obsidian link"]];
-      parsed.forEach(f => {
-        const fmTags = f.fm ? arr(f.fm.tags).concat(arr(f.fm.tag)).map(x => String(x).replace(/^#/, "")) : [];
-        const lines = f.text.split(/\r?\n/); let fence = false; const stack = []; const seen = {}; let pr;
-        const fmLines = f.fm ? (f.text.slice(0, f.text.length - f.body.length).match(/\n/g) || []).length : 0;
-        lines.forEach((l, i) => {
-          if (i < fmLines) return;
-          if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return; } if (fence) return;
-          const m = /^(\s*)(?:[-*+]|\d+[.)])\s+\[(.)\]\s+(?!\s)(.*)$/.exec(l); if (!m) return;
-          const width = m[1].replace(/\t/g, "    ").length; let s = m[3];
-          const rawTags = []; s.replace(/(^|\s)#([^\s#.,;:!?()[\]{}"'`]+)/g, (x, sp, tg) => { if (!/^\d+$/.test(tg)) rawTags.push(tg); return x; });
-          if (req && !rawTags.some(tg => tg === req || tg.startsWith(req + "/"))) { filtered++; return; }
-          const meta = {};
-          s = s.replace(/[[(]\s*([a-zA-Z]+)::\s*(?!\s)([^\])]*)[\])]/g, (x, k, v) => { meta[k.toLowerCase()] = v.trim(); return " "; });
-          s = s.replace(/(📅|🗓️?|⏳|🛫|✅|➕|❌)️?\s*(\d{4}-\d{2}-\d{2})/gu, (x, e, d) => { meta[EMO[e.replace(/️/, "")] || "due"] = d; return " "; });
-          s = s.replace(/🔁️?\s*([^📅🗓⏳🛫✅➕❌🔺⏫🔼🔽⏬#\n]+)/u, (x, r) => { meta.repeat = r.trim(); return " "; });
-          s = s.replace(/(🔺|⏫|🔼|🔽|⏬)/gu, (x, e) => { meta.pri = PRI_EMO[e]; return " "; });
-          s = s.replace(/(🆔|⛔)️?\s*\S+/gu, " ");
-          const bare = s.replace(/(^|\s)#([^\s#.,;:!?()[\]{}"'`]+)/g, (x, sp, tg) => (/^\d+$/.test(tg) ? x : sp)).replace(/\s+/g, " ").trim();
-          if (!bare) return;
-          // o.keepTags (vault watching, like Mindwtr): the inline #tags stay visible in the title; the source id still
-          // hashes the tag-free text so ids stay stable.
-          const title = o.keepTags ? s.replace(/\s+/g, " ").trim() : bare;
-          while (stack.length && stack[stack.length - 1].width >= width) stack.pop();
-          if (pr === undefined) pr = projFor(f.path);
-          const norm = bare.toLowerCase(); seen[norm] = (seen[norm] || 0) + 1;
-          const t = task(p, title, { ext: { system: "obsidian", id: `${f.path}#${fnv(norm)}${seen[norm] > 1 ? "-" + seen[norm] : ""}` }, status: pr ? "next" : "inbox", links: [{ title: "Open in Obsidian", url: uri(f.path) }] });
-          if (pr) t.projectKey = pr.key;
-          t.notes = `From ${f.path} (line ${i + 1})`;
-          t.tags = rawTags.concat(fmTags);
-          t.due = dateOf(meta.due, { now: o.now }); t.planned = dateOf(meta.planned || meta.scheduled, { now: o.now }); t.start = dateOf(meta.start, { now: o.now });
-          if (meta.pri) t.priority = meta.pri; else if (meta.priority) t.priority = { highest: 4, high: 3, medium: 2, low: 1, lowest: 1 }[meta.priority.toLowerCase()] || 0;
-          if (meta.created) t.createdAt = new Date(meta.created).getTime();
-          if (meta.repeat) { t.recurrence = recurText(meta.repeat); if (!t.recurrence) addNote(t, "Repeat: " + meta.repeat); }
-          const mark = m[2];
-          if (/[xX]/.test(mark)) done(t, meta.doneAt || meta.completion ? new Date(meta.doneAt || meta.completion).getTime() : null, o);
-          else if (mark === "-") { done(t, meta.cancelledAt ? new Date(meta.cancelledAt).getTime() : null, o); t.cancelled = true; }
-          else if (mark === ">") t.status = "someday";
-          const parent = stack[stack.length - 1]; if (parent) t.parentKey = parent.key;
-          stack.push({ width, key: t.key });
-        });
-      });
+      const filtered = parsed.reduce((n, f) => n + noteCheckboxes(V, f), 0);
       if (filtered) p.warnings.push(`${plural(filtered, "checkbox", "checkboxes")} without the required tag #${req} skipped.`);
       if (!p.tasks.length) return err(filtered ? `No checkboxes carry the required tag #${req}.` : "No tasks found. Trellis imports Markdown checkboxes (- [ ] task) and TaskNotes files.");
     }

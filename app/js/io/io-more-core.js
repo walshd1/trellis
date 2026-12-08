@@ -11,8 +11,7 @@ const IOP = (() => {
   const IMG = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
   const ext = n => ((/\.([a-z0-9]+)$/i.exec(n) || [])[1] || "").toLowerCase();
   const base = n => String(n).split("/").pop();
-  const norm = s => { const o = []; String(s).split("/").forEach(x => { if (x === "..") o.pop(); else if (x && x !== ".") o.push(x); }); return o.join("/"); };
-  const dec = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
+  const norm = Zip.normPath, dec = Zip.decodePath; // js/io/zip.js
   const hash = s => { let h = 5381; s = String(s); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36); };
   const dataUrl = (bytes, mime) => (DXI._h ? DXI._h.dataUrlOf(bytes, mime) : Promise.resolve("data:" + mime + ";base64," + DX.b64(bytes)));
   /** After an import: save pages now, toast the counts, open what was made and redraw. */

@@ -13,7 +13,7 @@
  * Tests: test/ai-build.smoke.js (AIB-xx). */
 "use strict";
 (() => {
-  const W = window, B = W.AIB, L = (k, f, v) => LX("aib." + k, f, v);
+  const W = window, B = W.AIB, L = LXP("aib.");
   const R = Edgeless._, M = R.M;
   const textOf = e => String(e.type === "note" ? (e.doc ? (AFP.get(e.doc) || {}).body : e.md) || "" : e.text || e.title || "").trim();
   const sel = () => { const s = R.st; return s ? [...s.sel].map(id => s.els.get(id)).filter(Boolean) : []; };

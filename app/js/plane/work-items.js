@@ -35,7 +35,7 @@ const PLW = (() => {
   Object.assign(H, { assigneesOf, assigneeFields, dedupe });
   if (!globalThis.document) return H;
 
-  const T = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("plx.");
   const V = PLV;
   V.assigneesOf = assigneesOf;
   V.setAssignees = (t, names) => updateTask(t.id, assigneeFields(names));

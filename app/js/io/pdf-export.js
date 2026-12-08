@@ -20,7 +20,7 @@
   /** A page as PDF bytes from the built-in writer (title, body, page links by title, a timestamp). → result or null */
   function pagePdf(id) {
     const A = window.AFP; const p = A && A.get ? A.get(id) : null; if (!p) return null;
-    const d = new Date(); const pad = n => String(n).padStart(2, "0");
+    const d = new Date();
     return PDF.build(String(p.title || "").trim() || IT("untitled", "Untitled"), p.body || "", { titleOf: pid => { const x = A.get(pid); return x ? A.titleOf(x) : ""; }, date: `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}` });
   }
   W.pagePdf = pagePdf;
