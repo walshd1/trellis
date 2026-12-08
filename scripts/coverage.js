@@ -25,7 +25,7 @@
  *   function  every function range (not the script itself); covered when its count is above zero
  * A file nobody loaded counts all its code lines as uncovered (no branches or functions are known for it). Scripts the
  * tests run through vm without a file name cannot be placed and are left out. The server's copies of app modules
- * (server/vendor, server/scripts/vendor.js) count toward the app file when they are byte for byte the same.
+ * (server/vendor, server/scripts/vendor.js: the app file after a one-line header comment) count toward the app file.
  *
  * API: codeMask(src) → Uint8Array; paint(functions, len) → Uint32Array; createAcc(src) / addScript(acc, functions);
  * fileStats(acc) → {lines, linesHit, branches, branchesHit, functions, functionsHit, uncovered}; analyse(entries, opts);
@@ -173,19 +173,28 @@ function listSources(root = ROOT, folders = FOLDERS) {
   return out.sort();
 }
 
-/** server/vendor/<copy> → the app file it was copied from, for the copies that are still byte for byte the same. */
+/** server/vendor/<copy> → {to: the app file it was copied from, shift: the length of its header line}, for the copies
+ * that are still the app file after that one-line header comment (server/scripts/vendor.js writes them so). */
 function vendorMap(root = ROOT) {
   const map = {};
   let list; try { const v = require(path.join(root, "server", "scripts", "vendor.js")); list = v.FILES.concat(v.OPTIONAL); } catch { return map; }
   for (const { from, to } of list) {
-    const a = path.join(root, "app", from), b = path.join(root, "server", "vendor", to);
-    try { if (fs.readFileSync(a, "utf8") === fs.readFileSync(b, "utf8")) map["server/vendor/" + to] = "app/" + from; } catch { /* missing on one side */ }
+    let a, b; try { a = fs.readFileSync(path.join(root, "app", from), "utf8"); b = fs.readFileSync(path.join(root, "server", "vendor", to), "utf8"); } catch { continue; } // missing on one side
+    const head = b.length - a.length;
+    if (head >= 0 && b.endsWith(a) && /^(\/\*[^\n]*\*\/\n)?$/.test(b.slice(0, head))) map["server/vendor/" + to] = { to: "app/" + from, shift: head };
   }
   return map;
 }
 
+/** V8 functions of a copy whose text starts `shift` characters later than the original → the same, in the original's offsets. */
+function shifted(functions, shift) {
+  if (!shift) return functions;
+  return functions.map(f => Object.assign({}, f, { ranges: f.ranges.map(r => ({ startOffset: Math.max(0, r.startOffset - shift), endOffset: Math.max(0, r.endOffset - shift), count: r.count })) }));
+}
+
 /** Raw coverage entries ({url, functions} per script per process) → {file: stats} for every source file under the
- * folders. opts: root, folders, sources ({rel: text}, default read from disk), alias ({rel: rel}, e.g. vendorMap()). */
+ * folders. opts: root, folders, sources ({rel: text}, default read from disk), alias ({rel: rel or {to, shift}}: shift =
+ * how many characters the copy has before the original's text, e.g. vendorMap()). */
 function analyse(entries, opts = {}) {
   const root = opts.root || ROOT; const folders = opts.folders || FOLDERS; const alias = opts.alias || {};
   const sources = opts.sources || Object.fromEntries(listSources(root, folders).map(f => [f, fs.readFileSync(path.join(root, f), "utf8")]));
@@ -193,10 +202,11 @@ function analyse(entries, opts = {}) {
   for (const e of entries) {
     if (!e.url || !e.url.startsWith("file:")) continue;
     let rel; try { rel = path.relative(root, fileURLToPath(e.url)).split(path.sep).join("/"); } catch { continue; }
-    rel = alias[rel] || rel;
+    const al = alias[rel]; const shift = al && typeof al === "object" ? al.shift : 0;
+    rel = al ? (typeof al === "object" ? al.to : al) : rel;
     if (!(rel in sources)) continue;
     const acc = accs[rel] = accs[rel] || createAcc(sources[rel]);
-    addScript(acc, e.functions);
+    addScript(acc, shifted(e.functions, shift));
   }
   const files = {};
   for (const rel of Object.keys(sources).sort()) {

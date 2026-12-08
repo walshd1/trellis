@@ -124,3 +124,48 @@ describe("the admin page on a standby", () => {
     assert.match(fs.readFileSync(path.join(s.dataDir, "_audit.log"), "utf8"), /"event":"ha.promote"/);
   });
 });
+
+describe("createHa without a server: readiness, the promotion lease, the min-epoch check (mutation-pinned)", () => {
+  const H = require("../src/ha");
+  const os = require("node:os");
+  const tmpDir = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-ha-unit-")); cleanup.push(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+  const capture = () => { const out = {}; return { out, send: (res, status, body, headers) => Object.assign(out, { status, body, headers }) }; };
+  test("readiness: the lock file must name this process; the answers' status and headers; standby and fenced", async () => {
+    const dir = tmpDir(); const ha = H.createHa({ config: { dataDir: dir, role: "primary" } });
+    assert.deepEqual(await ha.readyAnswer(), { ready: false, role: "primary", reason: "lock" });
+    fs.writeFileSync(path.join(dir, "_server.lock"), JSON.stringify({ pid: process.pid + 1 }));
+    assert.deepEqual(await ha.readyAnswer(), { ready: false, role: "primary", reason: "lock" }, "another process's lock");
+    fs.writeFileSync(path.join(dir, "_server.lock"), JSON.stringify({ pid: process.pid }));
+    assert.deepEqual(await ha.readyAnswer(), { ready: true, role: "primary" });
+    let c = capture(); await ha.readyRoute(null, c.send);
+    assert.deepEqual(c.out, { status: 200, body: { ready: true, role: "primary" }, headers: { "Cache-Control": "no-store" } });
+    assert.deepEqual(await ha.healthFields(), { role: "primary", epoch: 0, ready: true });
+    ha.fence("test", { peerEpoch: 3 });
+    c = capture(); await ha.readyRoute(null, c.send);
+    assert.deepEqual(c.out, { status: 503, body: { ready: false, role: "fenced", reason: "fenced" }, headers: { "Cache-Control": "no-store", "Retry-After": "5" } });
+    assert.equal(H.readEpochFile(dir).fenced.reason, "test");
+    assert.equal(H.effectiveRole(dir, "primary"), "fenced", "the fence outlives the process");
+    const sb = H.createHa({ config: { dataDir: tmpDir(), role: "standby" } });
+    assert.deepEqual(await sb.readyAnswer(), { ready: false, role: "standby", reason: "standby" });
+  });
+  test("acquireForPromotion: a takeover above every epoch seen; refused → lease_held (with the witness's fields); no answer → witness_unreachable", async () => {
+    const dir = tmpDir(); H.writeEpochFile(dir, { epoch: 4, role: "standby" });
+    fs.writeFileSync(path.join(dir, H.REPLICA_FILE), JSON.stringify({ epoch: 6 }));
+    const asked = []; let answer;
+    const lease = { acquire: async o => { asked.push(o); if (answer instanceof Error) throw answer; return answer; } };
+    answer = { granted: true, epoch: 9, ttlMs: 1000 };
+    assert.deepEqual(await H.acquireForPromotion(dir, lease), { granted: true, epoch: 9, ttlMs: 1000 });
+    assert.deepEqual(asked[0], { minEpoch: 7, takeover: true }, "the followed primary's epoch 6 + 1");
+    answer = { granted: false, code: "held", retryAfterMs: 1500, epoch: 6 };
+    assert.deepEqual(await H.acquireForPromotion(dir, lease), { granted: false, code: "lease_held", retryAfterMs: 1500, epoch: 6 });
+    answer = new Error("ECONNREFUSED");
+    assert.deepEqual(await H.acquireForPromotion(dir, lease), { granted: false, code: "witness_unreachable" });
+  });
+  test("the min-epoch header: only a whole number above this server's epoch refuses", () => {
+    const dir = tmpDir(); H.writeEpochFile(dir, { epoch: 2, role: "primary" });
+    const ha = H.createHa({ config: { dataDir: dir, role: "primary" } });
+    const q = v => ha.minEpoch({ headers: v === undefined ? {} : { "x-trellis-min-epoch": v } });
+    for (const v of [undefined, "-1", "1.5", "x", "2", "0"]) assert.equal(q(v), null, String(v));
+    assert.deepEqual(q("3"), { error: "this device has seen a newer server than this one; it will not sync here", code: "stale_epoch", epoch: 2, seen: 3 });
+  });
+});

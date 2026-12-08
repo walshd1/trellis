@@ -330,6 +330,9 @@ describe("the witness's edges (mutation-pinned)", () => {
     w1.decide({ op: "acquire", holder: H1, epoch: 5, ttlMs: 2000 }); // same holder, epoch and ttl: only the release changed
     const w2 = createWitness({ token: WTOKEN, dataDir: dir, now: () => t });
     assert.deepEqual(w2.state(), { epoch: 5, holder: H1.slice(0, 8), live: true, remainingMs: 2000, ttlMs: 2000 }, "taken again after a release: live after a restart");
+    t = 10000; // H1's lease ran out unreleased; H2 takes it at the same epoch and ttl: only the holder changed
+    assert.equal(w2.decide({ op: "acquire", holder: H2, epoch: 5, ttlMs: 2000 }).granted, true);
+    assert.equal(createWitness({ token: WTOKEN, dataDir: dir, now: () => t }).state().holder, H2.slice(0, 8), "a new holder is saved");
   });
   test("the state file: bad values are ignored field by field; an unreadable file is logged, a missing one is not", () => {
     const at = j => { const dir = tmp("file"); if (j !== undefined) fs.writeFileSync(path.join(dir, "witness.json"), j); const L = logs(); const w = createWitness({ token: WTOKEN, dataDir: dir, now: () => 0, logger: L.logger }); return { st: w.state(), warns: L.out.filter(x => x[0] === "warn").length }; };
@@ -384,6 +387,19 @@ describe("the witness's HTTP edges and the lease client (mutation-pinned)", () =
     answer = { granted: true, epoch: 4 }; await c.acquire({ minEpoch: 4, takeover: true }); assert.equal(c.epoch(), 4); assert.equal(sent[sent.length - 1].takeover, true);
     answer = { released: true, epoch: 4 }; await c.release(4); assert.equal(c.valid(), false);
     answer = { granted: true, epoch: 5 }; await c.acquire({ minEpoch: 5 }); assert.equal(c.valid(), false, "after release, later grants are ignored"); assert.equal(c.epoch(), 4);
+  });
+  test("the lease client's state: held up to the exact end, the last error (timeout, message, unknown) and the last denial", async () => {
+    let t = 0; let answer = null; let fail = null;
+    const c = createLeaseClient({ holder: H1, ttlMs: 10000, now: () => t, request: async () => { if (fail !== null) throw fail; return answer; } });
+    answer = { granted: true, epoch: 1 }; await c.acquire();
+    t = 10000 * HOLDER_FRACTION - 1; assert.equal(c.state().held, true); t = 10000 * HOLDER_FRACTION; assert.equal(c.state().held, false);
+    for (const [err, want] of [[Object.assign(new Error("slow"), { code: "timeout" }), "timeout"], [new Error("ECONNREFUSED"), "ECONNREFUSED"], [Object.assign(new Error(""), { code: "x" }), "unreachable"]]) {
+      fail = err; await assert.rejects(c.renew(1)); assert.equal(c.state().lastError, want);
+    }
+    fail = null; answer = { granted: false }; await c.renew(1);
+    assert.deepEqual([c.state().lastError, c.state().lastDenied], [null, "denied"], "a denial without a code");
+    answer = { granted: false, code: "superseded" }; await c.renew(1); assert.equal(c.state().lastDenied, "superseded");
+    answer = { granted: true, epoch: 1 }; await c.renew(1); assert.equal(c.state().lastDenied, null);
   });
   test("the lease client refuses an answer that is not a JSON object with status 200", async () => {
     const http = require("node:http");

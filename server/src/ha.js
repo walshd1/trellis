@@ -509,4 +509,4 @@ async function main(argv, env = process.env, out = console) {
   return 0;
 }
 
-module.exports = { createHa, readEpochFile, writeEpochFile, readReplicaFile, promoteDir, promoteFrom, markStandby, effectiveRole, markDeltaLogs, main, EPOCH_FILE, REPLICA_FILE, LOCAL_ADMIN };
+module.exports = { createHa, readEpochFile, writeEpochFile, readReplicaFile, promoteDir, promoteFrom, acquireForPromotion, markStandby, effectiveRole, markDeltaLogs, main, EPOCH_FILE, REPLICA_FILE, LOCAL_ADMIN };

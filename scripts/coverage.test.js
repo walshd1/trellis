@@ -83,6 +83,21 @@ t("COV-05 analyse: file URLs map to sources, vendored copies alias to the app fi
   assert.equal(sum.folders["app/lib"].lines, 8); assert.equal(sum.folders["app/lib"].linesHit, 4); assert.equal(sum.folders["app/lib"].pctLines, 50);
   assert.equal(sum.folders["app/lib"].loaded, 1); assert.equal(sum.folders["app/lib"].files, 2);
   assert.equal(sum.total.lines, 9); assert.equal(sum.total.pctLines, 55.56); assert.equal(sum.folders["server/src"].pctBranches, 100);
+  // a copy with a header line: its offsets move back by the header's length onto the original
+  const HEAD = "/* copied */\n";
+  const shiftRun = run1().map(f => Object.assign({}, f, { ranges: f.ranges.map(r => ({ startOffset: r.startOffset + HEAD.length, endOffset: r.endOffset + HEAD.length, count: r.count })) }));
+  const viaCopy = C.analyse([{ url: "file:///r/server/vendor/x.js", functions: shiftRun }], { root: "/r", folders: ["app/lib"], sources: { "app/lib/x.js": SRC }, alias: { "server/vendor/x.js": { to: "app/lib/x.js", shift: HEAD.length } } });
+  const direct = C.analyse([{ url: "file:///r/app/lib/x.js", functions: run1() }], { root: "/r", folders: ["app/lib"], sources: { "app/lib/x.js": SRC } });
+  assert.deepEqual(viaCopy, direct);
+  const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-cov-vendor-"));
+  try {
+    for (const d of ["app/lib", "server/vendor", "server/scripts"]) fs.mkdirSync(path.join(root, d), { recursive: true });
+    fs.writeFileSync(path.join(root, "server/scripts/vendor.js"), 'module.exports = { FILES: [{ from: "lib/a.js", to: "a.js" }, { from: "lib/b.js", to: "b.js" }], OPTIONAL: [{ from: "lib/gone.js", to: "gone.js" }] };\n');
+    fs.writeFileSync(path.join(root, "app/lib/a.js"), "x();\n"); fs.writeFileSync(path.join(root, "server/vendor/a.js"), HEAD + "x();\n");
+    fs.writeFileSync(path.join(root, "app/lib/b.js"), "y();\n"); fs.writeFileSync(path.join(root, "server/vendor/b.js"), HEAD + "y(); // edited\n");
+    assert.deepEqual(C.vendorMap(root), { "server/vendor/a.js": { to: "app/lib/a.js", shift: HEAD.length } }, "an edited copy is not the app file");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 t("COV-06 the ratchet: a fall within the tolerance passes, a bigger one fails, a rise is reported", () => {

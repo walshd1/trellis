@@ -14,6 +14,7 @@
  *   --lines=a-b    only mutants that start on these lines (comma-separated ranges: 10-40,90-120)
  *   --timeout=MS   per mutant run (default: 3x the unmutated run, at least 5 s)    --jobs=N  parallel workers (default 1)
  *   --json=PATH    write the report as JSON                 --min-score=P  exit 1 when the score is below P percent
+ *   --root=DIR     take the source and tests from DIR (e.g. an older commit unpacked) instead of this checkout
  *
  * Mutations (each a single token-level change; strings, comments and regular expressions are never touched):
  *   cmp        < ↔ <=, > ↔ >=                     eq       === ↔ !==, == ↔ !=          logic   && ↔ ||
@@ -39,7 +40,9 @@ const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "test-results", "data
 /** The critical modules and their tests (docs/testing.md "Mutation testing"); .github/workflows/mutation.yml runs them. */
 const PRESETS = {
   hlc: { file: "app/lib/hlc.js", test: "node app/test/hlc.test.js" },
-  "sync-merge": { file: "app/lib/sync-merge.js", test: "node app/test/sync-merge.test.js && node app/test/crdt-converge.test.js 2 250 2" },
+  // sync-merge.js: its own tests, a short convergence run, and the fast suites that test parts of it directly (safeJson
+  // and the schema, settings stamps, the CRDT fields, the text merge, user-defined attributes)
+  "sync-merge": { file: "app/lib/sync-merge.js", test: "node app/test/sync-merge.test.js && node app/test/safe-json.test.js && node app/test/settings-meta.test.js && node app/test/crdt.test.js && node app/test/edit-merge.test.js && node app/test/uda.test.js && node app/test/crdt-converge.test.js 2 250 2" },
   "seq-text": { file: "app/lib/seq-text.js", test: "node app/test/seq-text.test.js" },
   "sync-delta": { file: "app/lib/sync-delta.js", test: "node app/test/sync-delta.test.js" },
   witness: { file: "server/src/witness.js", test: "cd server && node --test test/n-ha-witness.test.js" },
@@ -308,9 +311,9 @@ if (require.main === module) {
     for (const name of jobsList) {
       const p = name ? PRESETS[name] : { file: opt("file"), test: opt("test") };
       if (!p || !p.file || !p.test) { console.error(name ? `unknown preset ${name} (${Object.keys(PRESETS).join(", ")})` : "need --file and --test, or --preset"); process.exit(2); }
-      const opts = { file: p.file, test: p.test, lines: opt("lines") || p.lines || null, max: Number(opt("max")) || 0, seed: opt("seed"), timeout: Number(opt("timeout")) || 0, jobs: Number(opt("jobs")) || 1, base };
+      const opts = { file: p.file, test: p.test, lines: opt("lines") || p.lines || null, max: Number(opt("max")) || 0, seed: opt("seed"), timeout: Number(opt("timeout")) || 0, jobs: Number(opt("jobs")) || 1, base, root: opt("root") ? path.resolve(opt("root")) : ROOT };
       if (argv.includes("--list")) {
-        const ms = select(generate(fs.readFileSync(path.join(ROOT, p.file), "utf8")), opts);
+        const ms = select(generate(fs.readFileSync(path.join(opts.root, p.file), "utf8")), opts);
         for (const m of ms) console.log(`${p.file}:${m.line}:${m.col} #${m.id} [${m.op}] ${show(m)}`);
         console.log(`${ms.length} mutants`); continue;
       }

@@ -262,7 +262,8 @@ ok("DL-07 checkPatch names the first malformed part (each shape on its own), and
     [{ s: [["title", 1]], u: "title" }, "u must list fields"],
     [{ cu: "x" }, "cu must list keys"], [{ cu: [1] }, "cu must list keys"],
     [{ ko: "x" }, "ko must list keys"], [{ co: [""] }, "co must list keys"], [{ ko: keys(1101) }, "ko must list keys"],
-    [{ a: "x" }, "a must list [field, items] pairs"], [{ a: ["x"] }, "a must list [field, items] pairs"], [{ a: [["steps"]] }, "a must list [field, items] pairs"],
+    [{ a: "x" }, "a must list [field, items] pairs"], [{ a: {} }, "a must list [field, items] pairs"], [{ a: [{ 0: "steps", 1: {}, length: 2 }] }, "a must list [field, items] pairs"],
+    [{ t: {} }, "t must list splices"], [{ a: ["x"] }, "a must list [field, items] pairs"], [{ a: [["steps"]] }, "a must list [field, items] pairs"],
     [{ a: [["", {}]] }, "a must list [field, items] pairs"], [{ a: [["steps", []]] }, "a must list [field, items] pairs"],
     [{ a: [["steps", { zap: [] }]] }, "unknown array part"],
     [{ a: [["steps", { put: "x" }]] }, "put must list [key, item] pairs"], [{ a: [["steps", { put: [["s1"]] }]] }, "put must list [key, item] pairs"],
@@ -319,6 +320,7 @@ ok("DL-08 diff gives the smallest patch of each kind (items, order, splice, cloc
   assert.strictEqual(why({ a: [["steps", { ord: ["s0", "s1", "s2", "s3", "zz"] }]] }), "ord");
   assert.strictEqual(why({ a: [["steps", { put: [["new", { id: "new" }]] }]] }, Object.assign(clone(base), { steps: st(CF.itemCap("tasks", "steps")) })), "too many items");
   assert.strictEqual(why({ a: [["steps", { put: [["s0", { id: "s0" }]], del: ["s0"] }]] }), "put item");
+  assert.strictEqual(why({ a: [["steps", { put: [["new", { id: "new" }]] }]] }, Object.assign(clone(base), { steps: st(CF.itemCap("tasks", "steps") - 1) })), null, "up to exactly the cap");
   assert.strictEqual(why({ a: [["steps", {}]] }, Object.assign(clone(base), { steps: [{ id: "a" }, { id: "a" }] })), "the array is not keyed");
   assert.strictEqual(why({ t: [["title", 0, 0, "x"]] }), "not a text field");
   assert.strictEqual(why({ t: [["notes", 150, 51, ""]] }), "splice out of range");

@@ -434,6 +434,18 @@ ok("ST-17 joinMerge at its edges: exact results, chunked typing, MAX_CELLS, minS
   assert.deepStrictEqual(ro.ops.map(op => op.x), ["yb"], "the own 'b' is typed in, not lined up with the document's");
 });
 
+
+ok("ST-18 array-like objects are not ranges or runs; exactly 256 ranges and exactly 1,024 characters make one op; joinMerge into a full document", () => {
+  const like = { 0: "a", 1: 0, 2: 1, length: 3 };
+  assert.strictEqual(ST.validOp({ d: [like] }), null, "a JSON object with a length is not a range");
+  assert.strictEqual(ST.load("a", { v: 1, r: [{ 0: "b", 1: 0, 2: 1, 3: "x", 4: 0, length: 5 }] }), null, "nor a run");
+  const many = ST.load("a", { v: 1, k: 0, r: Array.from({ length: L.MAX_RANGES }, (_, i) => ["b", i * 2, 1, "x", 0]) });
+  const ops = many.remove(0, L.MAX_RANGES); assert.strictEqual(ops.length, 1); assert.strictEqual(ops[0].d.length, L.MAX_RANGES);
+  const e = ST.create("e", ""); assert.strictEqual(e.edit(0, 0, "x".repeat(L.MAX_INSERT)).length, 1);
+  const full = ST.load("a", { v: 1, k: 0, r: Array.from({ length: L.MAX_RUNS - 1 }, (_, i) => ["b", i * 2, 1, "x", 0]) });
+  assert.deepStrictEqual(ST.joinMerge(full, "Q"), { ok: false, ops: [], matched: 0 }, "no room for another run");
+});
+
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log("  ok - " + name); }
   console.log(`seq-text.test.js: ${n} checks passed`);
