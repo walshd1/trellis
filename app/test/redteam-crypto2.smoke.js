@@ -11,33 +11,24 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/redteam-crypto2.smoke.js   (ONLY=RC2-S02 runs one) */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
 const fs = require("fs");
-const os = require("os");
-const net = require("net");
 const crypto = require("crypto");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKEN = "redteam-crypto2-token-0123456789abcdef";
 const PASS = "correct horse battery staple";
 let n = 0; const fails = []; let browser;
 const J = JSON.stringify;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 const sha = b => crypto.createHash("sha256").update(b).digest("hex");
 
 async function startServer() {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "rc2-sync-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0" });
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/health").catch(() => null)); if (!up) await sleep(100); }
-  if (!up) throw new Error("sync server did not start: " + log);
+  const h = await startSyncServer({ tmpPrefix: "rc2-sync-", probe: "/health", env: { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0" } });
+  const { base, dataDir } = h;
   const api = (p, o = {}) => fetch(base + p, Object.assign({}, o, { headers: Object.assign({ Authorization: "Bearer " + TOKEN }, o.headers || {}) }));
   const blobs = () => fs.readdirSync(dataDir, { recursive: true }).filter(f => /blobs[\\/][0-9a-f]{64}$/.test(f)).map(f => ({ name: f.slice(-64), body: fs.readFileSync(path.join(dataDir, f)) }));
-  return { base, dataDir, api, blobs, log: () => log, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return Object.assign(h, { api, blobs });
 }
 async function device(h, name) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
