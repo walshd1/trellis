@@ -72,6 +72,10 @@ function parseIfNoneMatch(h) {
   if (!parts.length || parts.some(x => !/^(?:W\/)?"[\x21\x23-\x7e]*"$/.test(x))) throw new HttpError(400, "malformed If-None-Match header");
   return parts.map(x => x.replace(/^W\//, ""));
 }
+/** A record's strong ETag: the hash of its JSON. */
+const recordTag = r => etagOf(JSON.stringify(r));
+/** Whether an If-Match header (absent and "*" match anything; a weak tag counts as its strong form) names another version of cur. */
+const staleIfMatch = (ifMatch, cur) => !!ifMatch && ifMatch !== "*" && ifMatch.replace(/^W\//, "") !== recordTag(cur);
 /** Capability flags GET /v1/health lists for an authenticated caller (round 10, N7). */
 const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, areaFindOrCreate: true, imapCapture: true, comments: true, recovery: true, devices: true }; // devices: /v1/devices (per-device credentials, j-devices) // recovery: PUT /v1/recovery (phrase sign-in, wave G)
 
@@ -356,13 +360,13 @@ function createApp(config, opts = {}) {
           return { task, parsed };
         });
         const warnings = r.parsed && r.parsed.warnings && r.parsed.warnings.length ? { "X-Trellis-Parse-Warnings": encodeURIComponent(r.parsed.warnings.join("; ")).slice(0, 1000) } : {};
-        return send(res, 201, r.task, Object.assign({ ETag: etagOf(JSON.stringify(r.task)) }, warnings));
+        return send(res, 201, r.task, Object.assign({ ETag: recordTag(r.task) }, warnings));
       }
       const id = seg[1];
       if (seg.length === 2 && (M === "GET" || M === "HEAD")) {
         const { snapshot } = await service.getPlain(ns);
         const t = limTask(T.getTask(snapshot, id, { includeDeleted: truthy(q.deleted) }));
-        return send(res, 200, t, { ETag: etagOf(JSON.stringify(t)) });
+        return send(res, 200, t, { ETag: recordTag(t) });
       }
       if (seg.length === 2 && M === "PATCH") {
         const body = await readJson(req, config.maxJsonBody);
@@ -370,10 +374,10 @@ function createApp(config, opts = {}) {
         const r = await service.mutate(ns, (s, n) => {
           const cur = limTask(T.getTask(s, id));
           if (lim && body && body.projectId !== undefined && !lim.has(body.projectId)) throw new HttpError(403, "this API token can't move tasks to that project");
-          if (ifMatch && ifMatch !== "*" && ifMatch.replace(/^W\//, "") !== etagOf(JSON.stringify(cur))) throw new HttpError(412, "task changed since it was read (If-Match mismatch)");
+          if (staleIfMatch(ifMatch, cur)) throw new HttpError(412, "task changed since it was read (If-Match mismatch)");
           return T.patchTask(s, id, body, n);
         });
-        return send(res, 200, r.task, Object.assign({ ETag: etagOf(JSON.stringify(r.task)) }, r.next ? { "X-Trellis-Next-Task-Id": r.next.id } : {}));
+        return send(res, 200, r.task, Object.assign({ ETag: recordTag(r.task) }, r.next ? { "X-Trellis-Next-Task-Id": r.next.id } : {}));
       }
       if (seg.length === 2 && M === "DELETE" && truthy(q.purge)) { // Taskwarrior purge: a task already in Trash, for good
         const r = await service.mutate(ns, (s, n) => { if (lim) limTask(s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null); return T.purgeTask(s, id, n); });
@@ -463,24 +467,24 @@ function createApp(config, opts = {}) {
         if (lim) throw new HttpError(403, "this API token is limited to some projects and can't create projects");
         const body = await readJson(req, config.maxJsonBody);
         const p = await service.mutate(ns, (s, n) => T.createProject(s, body, n));
-        return send(res, 201, p, { ETag: etagOf(JSON.stringify(p)) });
+        return send(res, 201, p, { ETag: recordTag(p) });
       }
       const id = seg[1];
       if (seg.length >= 2) limProject(id);
       if (seg.length === 2 && (M === "GET" || M === "HEAD")) {
         const { snapshot } = await service.getPlain(ns);
         const pr = T.getProject(snapshot, id, { includeDeleted: truthy(q.deleted) });
-        return send(res, 200, pr, { ETag: etagOf(JSON.stringify(pr)) });
+        return send(res, 200, pr, { ETag: recordTag(pr) });
       }
       if (seg.length === 2 && M === "PATCH") {
         const body = await readJson(req, config.maxJsonBody);
         const ifMatch = req.headers["if-match"];
         const pr = await service.mutate(ns, (s, n) => {
           const cur = T.getProject(s, id);
-          if (ifMatch && ifMatch !== "*" && ifMatch.replace(/^W\//, "") !== etagOf(JSON.stringify(cur))) throw new HttpError(412, "project changed since it was read (If-Match mismatch)");
+          if (staleIfMatch(ifMatch, cur)) throw new HttpError(412, "project changed since it was read (If-Match mismatch)");
           return T.patchProject(s, id, body, n);
         });
-        return send(res, 200, pr, { ETag: etagOf(JSON.stringify(pr)) });
+        return send(res, 200, pr, { ETag: recordTag(pr) });
       }
       if (seg.length === 2 && M === "DELETE") {
         const pr = await service.mutate(ns, (s, n) => T.deleteProject(s, id, n));
@@ -566,7 +570,7 @@ function createApp(config, opts = {}) {
         const list = Pages.listPages(snapshot, { workspace: q.workspace, query: q.query || "", deleted: truthy(q.deleted), body: truthy(q.body) });
         return send(res, 200, { pages: list.slice(offset, offset + limit), total: list.length, limit, offset });
       }
-      if (seg.length === 2) { const pg = Pages.getPage(snapshot, decodeURIComponent(seg[1]), { includeDeleted: truthy(q.deleted) }); return send(res, 200, pg, { ETag: etagOf(JSON.stringify(pg)) }); }
+      if (seg.length === 2) { const pg = Pages.getPage(snapshot, decodeURIComponent(seg[1]), { includeDeleted: truthy(q.deleted) }); return send(res, 200, pg, { ETag: recordTag(pg) }); }
       throw new HttpError(404, "not found");
     }
 
