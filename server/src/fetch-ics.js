@@ -42,8 +42,6 @@ function createIcsFetcher(config = {}, deps = {}) {
   const lookup = deps.lookup || ((host) => dns.promises.lookup(host, { all: true, verbatim: true }));
   const timeoutMs = config.icsFetchTimeoutMs || 10000;
   const maxBytes = config.icsFetchMaxBytes || 5 * 1024 * 1024;
-  const allow = new Set((config.icsFetchAllowHosts || []).map(h => String(h).toLowerCase()));
-
   const safe = createSafeFetch({ lookup, allowHosts: config.icsFetchAllowHosts || [] });
   async function resolve(u, what = "calendar") {
     try { return await safe.vet(u, { what }); }

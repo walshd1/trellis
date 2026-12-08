@@ -252,7 +252,6 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     const body = Object.assign({ stage: s.stage, csrf: s.csrf, expiresAt: new Date(s.expiresAt).toISOString() }, out, bearer ? { token } : {});
     return send(res, status, body, Object.assign({ "Cache-Control": "no-store" }, bearer ? {} : { "Set-Cookie": cookie(req, token, Math.floor((s.expiresAt - now()) / 1000)) }));
   }
-  const ipKeyOf = req => "ip:" + clientIp(req);
   /** Count a failed sign-in step (per IP in the server-wide limiter). */
   const failIp = req => { if (authFails) authFails.hit(clientIp(req)); };
   const ipThrottled = req => !!authFails && authFails.over(clientIp(req));
