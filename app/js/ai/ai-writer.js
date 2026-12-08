@@ -11,7 +11,10 @@
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   if (typeof window === "undefined") return;
   // English lives in the catalogue (locales/en.json, embedded in js/i18n/i18n.js); fb only for strings not there yet
-  const IT = AFA.it; // js/settings/ai-switch.js
+  // Strings this file uses that are not in the English catalogue embedded at start-up (locales/lazy.json): their English
+  // is here, or the key itself would be shown ("errHttp").
+  const EN = { errHttp: "The AI provider answered with an error (HTTP {status}).", errAny: "Couldn't get an AI answer this time. Try again.", thinking: "Thinking…", discard: "Discard", generate: "Generate" };
+  const IT = (k, fb, v) => AFA.it(k, fb || EN[k], v); // AFA.it: js/settings/ai-switch.js
   const W = window;
   const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js
   const refreshSet = refreshSettingsPage; // js/core/core.js
@@ -93,7 +96,7 @@
   /** The request headers that carry the key: Bearer for OpenAI-compatible endpoints, x-goog-api-key for Gemini (both left out without a key), else Anthropic's. */
   const authHeaders = (c, key) => (c.provider === "openai" ? (key ? { Authorization: "Bearer " + key } : {}) : c.provider === "gemini" ? (key ? { "x-goog-api-key": key } : {}) : { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" });
   /** The "http" error of a non-OK answer r with JSON body j: the provider's own message, else the status. */
-  const httpErr = (r, j) => err("http", (j.error && (j.error.message || j.error)) || IT("errHttp", 0, { status: r.status }));
+  const httpErr = (r, j) => err("http", (j && j.error && (j.error.message || j.error)) || IT("errHttp", 0, { status: r.status }));
   /** POST JSON with the configured timeout; a non-OK answer throws an "http" error with the provider's message. → Promise of the JSON body */
   async function postJSON(url, headers, body) {
     const r = await timedFetch(url, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, headers), body: JSON.stringify(body) });
@@ -209,14 +212,14 @@
     const c = cfg(); const auth = authHeaders(c, await KS.get()); const fd = new FormData();
     fd.append("file", blob, name || "audio.webm"); fd.append("model", c.sttModel || "whisper-1");
     const r = await timedFetch(base(c) + "/audio/transcriptions", { method: "POST", headers: auth, body: fd });
-    const j = await r.json().catch(() => ({})); if (!r.ok) throw err("http", (j.error && j.error.message) || IT("errHttp", 0, { status: r.status }));
-    return String(j.text || "");
+    const j = await r.json().catch(() => null); if (!r.ok) throw httpErr(r, j);
+    return String((j && j.text) || "");
   }
   /** Model ids the configured endpoint offers (OpenAI-compatible GET /models, Anthropic GET /v1/models, Gemini GET /models). */
   async function listModels() {
     const c = cfg(); const headers = authHeaders(c, await KS.get());
     const list = c.provider === "openai" ? "/models" : c.provider === "gemini" ? "/models?pageSize=200" : "/v1/models?limit=100";
-    const r = await timedFetch(base(c) + list, { headers }); const j = await r.json().catch(() => ({}));
+    const r = await timedFetch(base(c) + list, { headers }); const j = (await r.json().catch(() => null)) || {};
     if (!r.ok) throw httpErr(r, j);
     const ids = c.provider === "gemini" ? (j.models || []).filter(m => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes("generateContent")).map(m => String(m.name || "").replace(/^models\//, ""))
       : (j.data || j.models || []).map(m => typeof m === "string" ? m : m.id || m.name);

@@ -230,6 +230,17 @@ const setupWeb = async (ev, wait, provider, extra = {}) => {
     ok(await ev(() => W9A.unreadKeys().size === 0), "read state survives a reload");
   });
 
+  // A provider that answers an error with the JSON body null (some proxies do): the message names the HTTP status. Before,
+  // reading .error of null threw a TypeError and its text was shown instead.
+  await T("W9A-20", async ({ p, ev, wait, ok, go }) => {
+    await setupWeb(ev, wait, "openai");
+    await go("settings/ai");
+    await p.click('#viewBody [data-act="w9a-models"]');
+    await p.waitForFunction(() => /HTTP|502/.test((document.querySelector("#afaTestMsg") || {}).textContent || "") || /null|undefined|properties/.test((document.querySelector("#afaTestMsg") || {}).textContent || ""), null, { timeout: 8000 }).catch(() => {});
+    const msg = await ev(() => (document.querySelector("#afaTestMsg") || {}).textContent || "");
+    ok(/502/.test(msg) && !/null|undefined|properties|TypeError/i.test(msg), "an error answer with a null JSON body shows the HTTP status: " + msg);
+  }, { clock: false, route: fakeAI(() => ({ status: 502, json: null })) });
+
   console.log(fails.length ? `\n${fails.length} failed:\n` + fails.join("\n") : `wave9-ai.smoke.js: ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);
 })();
