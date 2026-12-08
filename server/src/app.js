@@ -272,6 +272,42 @@ function createApp(config, opts = {}) {
     return ns;
   }
 
+  /** A capture request's body → {fields, audio}: the form or JSON fields (plain text is {text}) and, from a multipart
+   *  form, the recording to attach ({data, ext, name, type}) or null. */
+  async function readCapture(req) {
+    const ctype = String(req.headers["content-type"] || "").toLowerCase();
+    const buf = await readBody(req, ctype.startsWith("multipart/") ? config.maxAttachment : config.maxJsonBody);
+    let fields = {}, audio = null;
+    if (ctype.startsWith("multipart/form-data")) {
+      const parts = parseMultipart(buf, req.headers["content-type"]);
+      // Mindwtr: an `audio` part (m4a, mp4, aac, mp3, wav, ogg, webm) is attached to the created task; no transcription.
+      const a = parts.find(x => x.name === "audio" || (x.filename !== null && /^(audio|video)\//.test(x.contentType || "")));
+      if (a && a.data.length) {
+        const ext = captureAudioExt(a.filename, a.contentType);
+        if (!ext) throw new HttpError(415, "unsupported audio type: send m4a, mp4, aac, mp3, wav, ogg or webm");
+        if (a.data.length > config.maxAttachment) throw new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment });
+        audio = { data: a.data, ext, name: String(a.filename || "voice-note" + ext).replace(/[^\w. -]/g, "_").slice(0, 120), type: AUDIO_TYPES[ext] };
+      }
+      for (const x of parts) if (x.filename === null) fields[x.name] = x.data.toString("utf8");
+    } else if (ctype.startsWith("application/json")) {
+      try { fields = buf.length ? safeJsonParse(buf.toString("utf8")) : {}; } catch { throw new HttpError(400, "invalid JSON body"); }
+      if (!fields || typeof fields !== "object") fields = {};
+    } else if (ctype.startsWith("text/plain") || !ctype) {
+      fields = { text: buf.toString("utf8") };
+    } else throw new HttpError(415, "send text/plain, application/json or multipart/form-data");
+    return { fields, audio };
+  }
+  /** Store a capture's recording under the namespace's attachments/capture → the attachment its task references. */
+  async function storeCaptureAudio(ns, audio) {
+    // Store the recording first (orphan cleanup skips files younger than ORPHAN_GRACE_MS), then reference it.
+    const file = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}${audio.ext}`;
+    const dir = path.join(path.resolve(store.attachmentsDir(ns)), "capture");
+    const held = await quota.reserve(ns, audio.data.length); // 507 past the namespace's storage budget
+    try { await fsp.mkdir(dir, { recursive: true }); await fsp.writeFile(path.join(dir, file), audio.data); HAF.noteWrite(path.join(dir, file)); } catch (e) { await held.release(); throw e; }
+    await held.commit(audio.data.length);
+    return { id: "capture/" + file, name: audio.name, type: audio.type, size: audio.data.length, url: "/v1/attachments/capture/" + file, kind: "audio", source: "capture" };
+  }
+
   /* ---------------- REST: /v1 ---------------- */
   async function v1(req, res, url, auth) {
     const p = url.pathname.replace(/\/+$/, "") || "/";
@@ -526,37 +562,9 @@ function createApp(config, opts = {}) {
 
     // ---- capture ----
     if (seg[0] === "capture" && seg.length === 1 && M === "POST") {
-      const ctype = String(req.headers["content-type"] || "").toLowerCase();
-      const buf = await readBody(req, ctype.startsWith("multipart/") ? config.maxAttachment : config.maxJsonBody);
-      let fields = {}, audio = null;
-      if (ctype.startsWith("multipart/form-data")) {
-        const parts = parseMultipart(buf, req.headers["content-type"]);
-        // Mindwtr: an `audio` part (m4a, mp4, aac, mp3, wav, ogg, webm) is attached to the created task; no transcription.
-        const a = parts.find(x => x.name === "audio" || (x.filename !== null && /^(audio|video)\//.test(x.contentType || "")));
-        if (a && a.data.length) {
-          const ext = captureAudioExt(a.filename, a.contentType);
-          if (!ext) throw new HttpError(415, "unsupported audio type: send m4a, mp4, aac, mp3, wav, ogg or webm");
-          if (a.data.length > config.maxAttachment) throw new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment });
-          audio = { data: a.data, ext, name: String(a.filename || "voice-note" + ext).replace(/[^\w. -]/g, "_").slice(0, 120), type: AUDIO_TYPES[ext] };
-        }
-        for (const x of parts) if (x.filename === null) fields[x.name] = x.data.toString("utf8");
-      } else if (ctype.startsWith("application/json")) {
-        try { fields = buf.length ? safeJsonParse(buf.toString("utf8")) : {}; } catch { throw new HttpError(400, "invalid JSON body"); }
-        if (!fields || typeof fields !== "object") fields = {};
-      } else if (ctype.startsWith("text/plain") || !ctype) {
-        fields = { text: buf.toString("utf8") };
-      } else throw new HttpError(415, "send text/plain, application/json or multipart/form-data");
+      const { fields, audio } = await readCapture(req);
       const text = [fields.text, fields.transcription, fields.title].find(v => typeof v === "string" && v.trim());
-      let attachment = null;
-      if (audio) {
-        // Store the recording first (orphan cleanup skips files younger than ORPHAN_GRACE_MS), then reference it.
-        const file = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}${audio.ext}`;
-        const dir = path.join(path.resolve(store.attachmentsDir(ns)), "capture");
-        const held = await quota.reserve(ns, audio.data.length); // 507 past the namespace's storage budget
-        try { await fsp.mkdir(dir, { recursive: true }); await fsp.writeFile(path.join(dir, file), audio.data); HAF.noteWrite(path.join(dir, file)); } catch (e) { await held.release(); throw e; }
-        await held.commit(audio.data.length);
-        attachment = { id: "capture/" + file, name: audio.name, type: audio.type, size: audio.data.length, url: "/v1/attachments/capture/" + file, kind: "audio", source: "capture" };
-      }
+      const attachment = audio ? await storeCaptureAudio(ns, audio) : null;
       const restricted = auth.kind === "capture" || (auth.kind === "api" && !auth.scopes.includes("write")); // SRV-02: no quick-add for capture-only tokens
       const r = await service.capture(ns, { text, attachment, captureId: fields.captureId ?? null, recordedAt: fields.recordedAt ?? null, restricted });
       // replay: the stored task only goes back to a caller that may read it (full token, or an API token with read on its
