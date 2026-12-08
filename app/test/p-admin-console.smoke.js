@@ -10,7 +10,7 @@
    PACS-06 the page ran under its CSP with no script errors or violations
    Run: node app/test/p-admin-console.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const TOTP = require("../../server/src/totp");
 const { startBilling } = require("../../server/test/p-billing-helpers");
 const { TOKEN_A } = require("../../server/test/helpers");

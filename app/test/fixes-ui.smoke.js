@@ -1,7 +1,7 @@
 /* Round-2 audit UI fixes (fixes-ui.js (now js/core/url-scheme.js, js/projects/heading-actions.js, js/projects/project-pickers.js, js/review/reflection-card.js, js/settings/smart-nav-setting.js, js/tasks/drag-to-lists.js, js/tasks/task-menu.js) plus small edits in ui-base, ui-interact, mindwtr-gaps, platform).
    Test ids FX-xx are cited in the final report. Run: NODE_PATH=/opt/node22/lib/node_modules node test/fixes-ui.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];

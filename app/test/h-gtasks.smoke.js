@@ -14,7 +14,7 @@
    Run: NODE_PATH=<repo>/node_modules node app/test/h-gtasks.smoke.js (from a copy outside any dot-folder: the server refuses
    to serve those). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");

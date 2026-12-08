@@ -7,7 +7,7 @@
  *   RSN-03 a sync that succeeds ends that restore (banner gone); the next refusal is a new restore and raises it again
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/restored-notice.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 let n = 0; const fails = [];
 const ok = (c, m) => { n++; if (!c) { fails.push(m); console.log("FAIL " + m); } else console.log("  ok - " + m); };

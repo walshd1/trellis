@@ -191,6 +191,38 @@ jobs:
           TRELLIS_BROWSER: ${{ matrix.browser }}
         run: node scripts/run-tests.js --smoke --cross-browser
 
+  cross-browser-all:
+    # Manual (Actions → CI → Run workflow): every smoke suite that can run in any engine (app/test/browser-lib.js
+    # crossEligible) in Firefox and WebKit, in four shards per engine. Informational: it shows which suites pass there, so
+    # they can join CROSS_BROWSER (the subset the "cross-browser" job runs on every push); docs/testing.md.
+    if: github.event_name == 'workflow_dispatch'
+    name: Cross-browser candidates (${{ matrix.browser }} ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Install pdfinfo (the PDF export checks open the files they write)
+        run: sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Every eligible smoke suite, one shard
+        env:
+          TRELLIS_BROWSER: ${{ matrix.browser }}
+        run: node scripts/run-tests.js --smoke --cross-browser-all --shard=${{ matrix.shard }}/4
+
   secrets-scan:
     name: Secrets scan
     runs-on: ubuntu-latest

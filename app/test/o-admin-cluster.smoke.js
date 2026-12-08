@@ -8,7 +8,7 @@
    OACS-05 the page ran under its CSP with no script errors or violations
    Run: node app/test/o-admin-cluster.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const TOTP = require("../../server/src/totp");
 const H = require("../../server/test/o-cluster-helpers");
 const CLI = require("../../server/src/admin-cli");

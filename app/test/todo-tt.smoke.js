@@ -2,7 +2,7 @@
    Test ids TT-xx are cited in docs/benchmarks/FULL-TODOIST.md, FULL-MSTODO.md and FULL-TICKTICK.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/todo-tt.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const assert = require("assert");
 const APP = "file://" + path.resolve(__dirname, "../index.html");

@@ -11,7 +11,7 @@
           set in Settings: the Account section appears, sign-in works with a bearer session in sessionStorage, no cookie.
    Run: node app/test/p-accounts.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");

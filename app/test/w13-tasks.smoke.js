@@ -12,7 +12,7 @@
            12 px under its row (plain In-row mode and the Mindwtr look).
    Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/w13-tasks.smoke.js   (ONLY=W13A-01 runs one). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;

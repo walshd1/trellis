@@ -2,7 +2,7 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/org-extra.smoke.js   (ONLY=OX-S01,OX-S04 runs a subset)
    Network is blocked; the clock is pinned to 2026-11-16 10:00; the browser locale is en-US. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];

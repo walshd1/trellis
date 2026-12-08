@@ -2,7 +2,7 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/io-extra.smoke.js
    Fixtures: test/fixtures/io/ (made-up sample exports). Network is blocked; the clock is pinned. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.resolve(__dirname, "../index.html");

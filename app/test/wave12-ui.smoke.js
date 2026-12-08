@@ -3,7 +3,7 @@
    screenshots). W12U-07 starts the sync server (server/src/server.js) and a local fake Jira; W12U-10 builds a 10,000-task
    library in IndexedDB (test/perf-data.js). Server-side tests: server/test/w12-sources.test.js (W12S-xx). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");

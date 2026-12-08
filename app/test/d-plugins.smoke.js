@@ -11,7 +11,7 @@
  *   DPL-05 bug: the whiteboard's Share button shows only while Publishing (featPublish) is on
  * Run: node app/test/d-plugins.smoke.js (ONLY=DPL-02 runs one). Network is blocked. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;

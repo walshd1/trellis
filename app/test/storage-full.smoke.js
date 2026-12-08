@@ -3,7 +3,7 @@
    Wave 12: a full localStorage now moves the data to IndexedDB (js/core/storage.js; test/wave12-core.smoke.js W12C-01), so
    "Storage is full" is only right when IndexedDB fails too: this test makes IndexedDB refuse to open. */
 const path = require("path");
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 (async () => {
   const b = await chromium.launch(); let fails = 0, n = 0;
   const ok = (c, m) => { n++; if (c) console.log("  ok - " + m); else { fails++; console.log("FAIL " + m); } };

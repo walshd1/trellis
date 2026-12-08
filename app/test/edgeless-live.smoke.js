@@ -12,7 +12,7 @@
           a word (the browser closed): its pointer goes from the others' boards once it is stale (js/spaces/live-board.js STALE_MS).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/edgeless-live.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");

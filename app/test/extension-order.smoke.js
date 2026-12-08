@@ -111,7 +111,7 @@
      XO-60 Focus: the companion card
      XO-61 duplicate a project with sub-projects, alert notes, note-list route meta, the planner's view filters */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const PRINT = !!process.env.PRINT;

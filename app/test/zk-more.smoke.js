@@ -2,7 +2,7 @@
    js/notes/zettel.js), ids ZKX-xx, cited in docs/benchmarks/FULL-ZETTELKASTEN.md (rows 3, 45, 81, 82, 95, 101, 102, 111, 124,
    126, 128, 129, 133). Run: NODE_PATH=/opt/node22/lib/node_modules node test/zk-more.smoke.js   (ONLY=ZKX-03 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;

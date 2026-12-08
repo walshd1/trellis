@@ -10,7 +10,7 @@
                              it; a file uploaded before encryption (plain blob) still downloads; nothing uploads while locked
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/redteam-crypto2.smoke.js   (ONLY=RC2-S02 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");

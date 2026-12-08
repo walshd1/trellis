@@ -15,7 +15,7 @@
            render that changes no place writes no list attribute.
    Run: NODE_PATH=/path/to/node_modules node app/test/list-markup.smoke.js   (ONLY=LM-02 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;

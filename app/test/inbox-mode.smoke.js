@@ -10,7 +10,7 @@
    IBX-06 400 px wide in dark mode.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/inbox-mode.smoke.js   (ONLY=IBX-02 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];

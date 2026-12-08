@@ -7,7 +7,7 @@
  *   TDI-03 the same inert text with no source link (a view that does not hold remote images) still loads nothing
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/todo-inert.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const { inertImages } = require("../../server/src/email-in.js");
 let n = 0; const fails = [];

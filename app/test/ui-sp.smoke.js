@@ -1,6 +1,6 @@
 /* Smoke test for js/tasks/time-tracking.js (+ focus timer in js/views/views.js, capacity flow in js/calendar/calendar.js).
    Run: node test/ui-sp.smoke.js [--shots] */
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const assert = require("node:assert");
 const FILE = "file://" + path.resolve(__dirname, "../index.html");

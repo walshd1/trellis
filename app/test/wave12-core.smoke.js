@@ -2,7 +2,7 @@
    DOMPurify upgrade), ids W12C-xx cited in docs/benchmarks/FULL-*.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/wave12-core.smoke.js   (ONLY=W12C-01,W12C-03 for a subset) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const ROOT = path.resolve(__dirname, "..");

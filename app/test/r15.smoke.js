@@ -9,7 +9,7 @@
             could pass on before R15-01) is refused on load and deleted from storage.
    Run: node app/test/r15.smoke.js   (ONLY=R15S-05a to run one case) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const http = require("http");

@@ -4,9 +4,10 @@
  * each engine (scripts/run-tests.js --cross-browser reads the list). Chromium-only features (CDP sessions, clipboard
  * permissions, launch flags) are not used by the subset. Exposes {name, browserType, select, ENGINES, CROSS_BROWSER};
  * a suite switches with a one-line change: `const { browserType } = require("./browser-lib.js")`, then browserType.launch().
- * Used by: test/docs-lib.js (every docs-*.smoke.js), shell, ui-layout, calendar-reload, ui-calendar, delta-sync, crdt-sync,
- * edgeless-sync, k-a11y and a11y-gaps smoke suites; scripts/run-tests.js (--cross-browser). Tests: test/browser-lib.test.js
- * (BRL-01…04). docs/testing.md. */
+ * Used by: test/docs-lib.js (every docs-*.smoke.js) and every smoke suite that needs no Chromium-only API (chromiumOnly
+ * below); scripts/run-tests.js (--cross-browser runs CROSS_BROWSER, --cross-browser-all every suite crossEligible accepts:
+ * the manual "cross-browser-all" CI job that finds suites ready to join the subset). Tests: test/browser-lib.test.js
+ * (BRL-01…07). docs/testing.md. */
 "use strict";
 
 const ENGINES = ["chromium", "firefox", "webkit"];
@@ -18,6 +19,26 @@ const CROSS_BROWSER = [
   "shell.smoke.js", "ui-layout.smoke.js", "calendar-reload.smoke.js", "ui-calendar.smoke.js", "docs-editor.smoke.js",
   "delta-sync.smoke.js", "crdt-sync.smoke.js", "edgeless-sync.smoke.js", "k-a11y.smoke.js", "a11y-gaps.smoke.js",
 ];
+
+/** Chromium-only features a suite's source uses (CDP sessions, clipboard permissions, Chromium launch flags, PDF printing,
+ * service-worker / coverage / persistent-context APIs); [] when none, so the suite can run in any engine. */
+function chromiumOnly(src) {
+  const s = String(src), out = [];
+  if (/newCDPSession|newBrowserCDPSession/.test(s)) out.push("CDP session");
+  if (/clipboard-(read|write)/.test(s)) out.push("clipboard permission");
+  if (/launch\(\{[^)]*args:/.test(s)) out.push("launch flags");
+  if (/\.pdf\(/.test(s)) out.push("page.pdf");
+  if (/serviceWorkers\(|backgroundPages|page\.coverage|launchPersistentContext/.test(s)) out.push("Chromium-only API");
+  return out;
+}
+/** Whether a suite (its source, plus docs-lib.js's when it uses that) takes its browser from this file and uses nothing
+ * chromiumOnly finds: it can be run with TRELLIS_BROWSER=firefox or webkit. */
+function crossEligible(src, docsLibSrc = "") {
+  const viaDocs = /require\(["']\.\/docs-lib(\.js)?["']\)/.test(src);
+  if (!viaDocs && !/require\(["']\.\/browser-lib\.js["']\)/.test(src)) return false;
+  if (/require\(["']playwright["']\)/.test(src)) return false;
+  return !chromiumOnly(src).length && !(viaDocs && chromiumOnly(docsLibSrc).length);
+}
 
 /** The engine name for an environment (TRELLIS_BROWSER, default chromium); throws on an unknown name. */
 function select(env = process.env) {
@@ -33,4 +54,4 @@ const playwrightType = () => type || (type = require("playwright")[name]);
 
 /** {launch(...), name}: launches the selected engine (not necessarily Chromium). */
 const browserType = { launch: (...a) => playwrightType().launch(...a), get name() { return name; } };
-module.exports = { name, browserType, select, ENGINES, CROSS_BROWSER };
+module.exports = { name, browserType, select, ENGINES, CROSS_BROWSER, chromiumOnly, crossEligible };

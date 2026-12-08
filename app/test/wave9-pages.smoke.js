@@ -1,7 +1,7 @@
 /* Wave 9 builder B (wave9-pages.js (now js/io/pdf-export.js, js/io/pdf-writer.js, js/notes/link-previews.js, js/notes/pages-store.js, js/sync/server-api.js)) smoke tests, ids W9P-xx cited in docs/benchmarks/FULL-APPFLOWY.md / FULL-VIKUNJA.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave9-pages.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = process.env.W9P_APP || "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;

@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // Runs every app/test/*.test.js (Node unit tests) and app/test/*.smoke.js (Playwright smoke tests).
-// Usage: node scripts/run-tests.js [--unit|--smoke] [--shard=K/N] [--match=<regex>] [--cross-browser]
+// Usage: node scripts/run-tests.js [--unit|--smoke] [--shard=K/N] [--match=<regex>] [--cross-browser | --cross-browser-all]
 //   --match: only suites whose file name matches the regular expression, e.g. --match='^(wave9-pages|perf-w11p)\.'
 //   --cross-browser: only the smoke suites of app/test/browser-lib.js CROSS_BROWSER (CI job "cross-browser"; the engine
 //   comes from TRELLIS_BROWSER); a listed suite that does not exist stops the run.
+//   --cross-browser-all: every smoke suite browser-lib.js crossEligible accepts (takes its browser from browser-lib.js and
+//   uses no Chromium-only API): the manual CI job "cross-browser-all" that shows which suites can join CROSS_BROWSER.
 const { readdirSync } = require("node:fs");
 const { join } = require("node:path");
 const { spawnSync } = require("node:child_process");
@@ -15,8 +17,11 @@ const shardArg = (process.argv.find(a => a.startsWith("--shard=")) || "").slice(
 const [shardK, shardN] = shardArg ? shardArg.split("/").map(Number) : [1, 1];
 const matchArg = process.argv.find(a => a.startsWith("--match="));
 const match = matchArg ? new RegExp(matchArg.slice(8)) : null;
-const cross = process.argv.includes("--cross-browser") ? require(join(dir, "browser-lib.js")).CROSS_BROWSER : null;
+const BL = require(join(dir, "browser-lib.js"));
 const all = readdirSync(dir);
+/** Every smoke suite that can run in any engine (browser-lib.js crossEligible; docs-lib.js counts for its users). */
+const eligible = () => { const rd = f => require("node:fs").readFileSync(join(dir, f), "utf8"); const docs = rd("docs-lib.js"); return all.filter(f => f.endsWith(".smoke.js") && BL.crossEligible(rd(f), docs)); };
+const cross = process.argv.includes("--cross-browser-all") ? eligible() : process.argv.includes("--cross-browser") ? BL.CROSS_BROWSER : null;
 if (cross) { const gone = cross.filter(f => !all.includes(f)); if (gone.length) { console.log("CROSS_BROWSER names missing suites: " + gone.join(", ")); process.exit(1); } }
 const files = all.filter(f => (only !== "--smoke" && f.endsWith(".test.js")) || (only !== "--unit" && f.endsWith(".smoke.js"))).sort()
   .filter(f => !match || match.test(f))

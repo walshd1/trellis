@@ -2,7 +2,7 @@
    js/notes/pages.js, js/tasks/rich-notes.js, js/tasks/attachments-large.js), ids W12N-xx, cited in docs/benchmarks/FULL-ZETTELKASTEN.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave12-notes.smoke.js   (ONLY=W12N-03 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const DATA = path.join(__dirname, "perf-data.js");

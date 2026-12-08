@@ -23,7 +23,7 @@ const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 
 const ROOT = path.join(__dirname, "..", "..");
 const OLD = process.env.TRELLIS_SW_TEST_OLD === "1";

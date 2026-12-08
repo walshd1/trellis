@@ -8,7 +8,7 @@
            keys and fingerprints; "Remove" on Bo's row removes Bo's key (and the confirm names its fingerprint)
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r13.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path"), fs = require("fs"), os = require("os"), net = require("net"), http = require("http");
 const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");

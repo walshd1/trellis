@@ -4,7 +4,7 @@
             shows the warning, in English and in another language; without it, none.
    Run: node app/test/r16.smoke.js   (ONLY=R16S-07 to run one case) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const http = require("http");

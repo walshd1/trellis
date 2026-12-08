@@ -11,7 +11,7 @@
  *   LCS-03 App lock: a common passphrase is refused, a PIN is not checked against the rules
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/l-crypto.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");

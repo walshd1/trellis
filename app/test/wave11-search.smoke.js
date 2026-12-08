@@ -2,7 +2,7 @@
    Ids W11S-xx. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave11-search.smoke.js   (ONLY=W11S-03 runs one;
    W11S_SHOTS=<dir> saves screenshots) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;

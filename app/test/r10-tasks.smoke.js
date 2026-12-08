@@ -2,7 +2,7 @@
    (FULL-SUPERPROD / VIKUNJA / TASKWARRIOR / OMNIFOCUS / THINGS / MSTODO / TICKTICK / TODOIST / MINDWTR). Test ids R10T-xx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-tasks.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = []; let browser;

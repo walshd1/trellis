@@ -2,7 +2,7 @@
    ids XO-xx. Every file the UI makes is checked in Node with test/odf-check.js (ODF essentials, strict XML).
    Run: node test/office-export.smoke.js   (ONLY=XO-03 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const { checkOdf, readZip, parseXml, find, findAll, textOf } = require("./odf-check.js");
 const fs = require("fs");

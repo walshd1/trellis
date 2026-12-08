@@ -18,7 +18,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 
 const APPDIR = path.resolve(__dirname, "..");
 const FILE_APP = "file://" + path.join(APPDIR, "index.html");

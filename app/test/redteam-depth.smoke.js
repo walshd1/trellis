@@ -2,7 +2,7 @@
    (js/security/client-hardening.js interceptor), so saving, reloading and building the sync snapshot never overflow the stack. R4-02: a
    record id with selector characters can't break row lookups (CSS.escape). */
 const path = require("path");
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 (async () => {
   const b = await chromium.launch(); let fails = 0, n = 0;
   const ok = (c, m) => { n++; if (c) console.log("  ok - " + m); else { fails++; console.log("FAIL " + m); } };

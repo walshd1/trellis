@@ -1,7 +1,7 @@
 /* Mindwtr gap closers (mindwtr-gaps.js (now js/io/recovery-snapshots.js, js/projects/project-menu.js, js/views/view-options.js), js/io/zip.js and related call sites). Test ids MG-xx are cited in
    docs/benchmarks/FULL-MINDWTR.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/mindwtr-gaps.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const fs = require("fs"); const os = require("os"); const path = require("path"); const zlib = require("zlib");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 const { until, lazyIdle } = require("./wait-lib"); // MG-08: wait for Settings, the preview, the import, the task

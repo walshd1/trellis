@@ -8,7 +8,7 @@
    QA-S04 Matrix notices are saved from the form and the access token is not read back
    Run: NODE_PATH=<repo>/node_modules node app/test/qa-nextcloud.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");

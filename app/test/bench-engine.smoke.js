@@ -2,7 +2,7 @@
    nested subtasks (nesting, collapse, hide done, Tab/Shift+Tab, menu indent/outdent, duplicate, trash, complete),
    planned date, per-project review intervals, repeat pause/resume/detach/skip, Undo toasts.
    Run: node test/bench-engine.smoke.js */
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const assert = require("node:assert");
 const FILE = "file://" + path.resolve(__dirname, "../index.html");

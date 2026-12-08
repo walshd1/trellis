@@ -82,6 +82,12 @@ npx playwright install firefox webkit     # once
 TRELLIS_BROWSER=firefox node scripts/run-tests.js --smoke --cross-browser
 ```
 
+Every other smoke suite also takes its browser from `browser-lib.js` unless it needs a Chromium-only feature
+(`chromiumOnly`: CDP sessions, clipboard permissions, launch flags, `page.pdf`, service-worker or coverage APIs;
+`browser-lib.test.js` BRL-07 keeps it that way). `node scripts/run-tests.js --smoke --cross-browser-all` runs all of them
+with `TRELLIS_BROWSER`; the manual `cross-browser-all` CI job (Actions → CI → Run workflow) does that in Firefox and WebKit,
+four shards each, without gating, to show which suites can join `CROSS_BROWSER`.
+
 The `cross-browser` CI job (matrix: firefox, webkit) runs that command on a GitHub runner. It is marked
 `continue-on-error: true`: the subset has passed in Chromium but has not yet been seen running in Firefox and WebKit, so
 its first results may show engine differences (or test assumptions) to fix. Once it is green, drop `continue-on-error`
