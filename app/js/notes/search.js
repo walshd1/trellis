@@ -15,7 +15,7 @@ const W11S = (() => {
   const IT = LXP("w11s.");
   const $q = $; // core.js
   const $qa = $$;
-  const now = () => (typeof wallNow === "function" ? wallNow() : new Date());
+  const now = wallNow; // core.js
   const AF = () => (window.AFP && typeof AFP.pages === "function" ? AFP : null);
   const ZKon = () => !!(window.ZK && typeof ZK.on === "function" && ZK.on());
   /** The user-facing message for a query error from W11Query.parse (missing parenthesis, OR without a side, unknown scope, bad date or regex …). */
@@ -76,7 +76,7 @@ const W11S = (() => {
   const moreHTML = n => (n > 0 ? `<p class="muted w11s-small">${esc(IT("moreN", "{count, plural, one {# more result} other {# more results}}. Narrow the search to see them.", { count: n }))}</p>` : "");
 
   /* ---------- tasks: keep the task filter dialects, delegate task-only terms ---------- */
-  const isDoneT = t => t.status === "done" || t.status === "archived";
+  const isDoneT = isDoneStatus; // core.js
   const origCSQ = typeof searchQueryCore === "function" ? searchQueryCore : null; // the task filter dialects (js/tasks/cross-tool-extras.js)
   const leafCache = new Map();
   /** A task predicate for one task-only query term, compiled through the task filter once and cached (status words also match done tasks). */
@@ -189,7 +189,7 @@ const W11S = (() => {
   const savedById = id => saved().find(x => x.id === id) || null;
   function putSaved(list) { S.settings.w11sSaved = list; saveSettings(); if (typeof renderSide === "function") renderSide(); }
   /** Add a saved search ({name, q, where: all | zk, pinned}) to settings.w11sSaved. @returns {object} the saved entry */
-  function addSaved(f) { const x = { id: typeof newId === "function" ? newId() : "s" + Date.now().toString(36), name: String(f.name || f.q).slice(0, 80), q: String(f.q || ""), where: f.where === "zk" ? "zk" : "all", pinned: !!f.pinned, updatedAt: Date.now() }; putSaved(saved().concat([x])); return x; }
+  function addSaved(f) { const x = { id: newId(), name: String(f.name || f.q).slice(0, 80), q: String(f.q || ""), where: f.where === "zk" ? "zk" : "all", pinned: !!f.pinned, updatedAt: Date.now() }; putSaved(saved().concat([x])); return x; }
   function patchSaved(id, patch) { putSaved(saved().map(x => (x.id === id ? Object.assign({}, x, patch, { updatedAt: Date.now() }) : x))); }
   function delSaved(id) { putSaved(saved().filter(x => x.id !== id)); }
   W.searches = { list: saved, add: addSaved, patch: patchSaved, del: delSaved };
@@ -321,7 +321,7 @@ const W11S = (() => {
   if (ACT["zk-import-files"]) Layers.add("act:zk-import-files", async (args, inner) => {
     const el = args[0]; const fs = [...((el && el.files) || [])]; const bibs = fs.filter(f => isBibFile(f.name)); if (!bibs.length) return inner(args);
     const r = { found: 0, added: 0, updated: 0 }; for (const f of bibs) { const x = importText(await f.text()); r.found += x.found; } importToast(r);
-    const rest = fs.filter(f => !bibs.includes(f)); if (rest.length) return inner([{ files: rest, value: "" }]); if (el) el.value = ""; if (typeof closeModal === "function") closeModal();
+    const rest = fs.filter(f => !bibs.includes(f)); if (rest.length) return inner([{ files: rest, value: "" }]); if (el) el.value = ""; closeModal();
   });
   const has = () => Object.keys(lib()).length > 0;
   Lazy.group("cite", { files: ["js/notes/citations.js", "js/notes/csl.js", "js/notes/citation-styles.js"], eager: "idle", eagerWhen: s => !!(s.w11sBib && Object.keys(s.w11sBib).length), kb: 63, area: "notes" });

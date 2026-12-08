@@ -5,8 +5,7 @@
  */
 "use strict";
 (() => {
-  const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
-  const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const lsGet = lsGetJSON, lsSet = lsSetJSON; // core.js
 
   /* ======================================================================
      8. QUICK OPEN: RECENT PLACES FIRST WHEN THE QUERY IS EMPTY (OmniFocus)

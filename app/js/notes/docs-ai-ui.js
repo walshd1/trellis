@@ -17,7 +17,7 @@
 (() => {
   if (!globalThis.document) return;
   const W = DocsAI;
-  const { IT, esc, $1, $all } = DX;
+  const { IT, esc, $1 } = DX;
   const { ask, ready, afa: A } = W;
   const safe = md => { let h = ""; try { h = notesMarkdownHTML(String(md || "")); } catch (e) { h = esc(md); } try { return TrellisSafe.aiHTML(h); } catch (e) { return h; } };
   /** The "AI is not available" notice with the reason AFA.status() gives. */

@@ -8,13 +8,12 @@
 "use strict";
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
-  const IT = LXP("w9p.");
   const W = window.W9P = { test: {}, PDF: Wave9Pages.PDF, migrated: 0, flushes: 0 };
   const $1 = $; // core.js
   const $all = $$;
   const TSY = () => (typeof TrellisSync !== "undefined" ? TrellisSync : null);
   const TS = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage : null);
-  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const own = hasOwn; // core.js
   const lsGet = lsGetJSON; // core.js
   const lsSet = lsSetJSON; // core.js (null removes the key)
   const refreshSet = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); };
@@ -79,7 +78,7 @@
     const now = Date.now(); map = map && typeof map === "object" ? map : {};
     recs().forEach(g => { if (!own(map, g.id)) persistPage({ id: g.id, deletedAt: now }, true); }); // js/core/store.js drops it
     Object.keys(map).forEach(id => { const g = clone(map[id]); g.id = id; Store.put("pages", g, { touch: false, place: true }); });
-    if (typeof scheduleRender === "function") scheduleRender();
+    scheduleRender();
   }
   /** A "Merge" restore: the backup's pages join the collection page by page. A page missing here is added, unless this device
    *  purged it after the backup's copy was saved (its tombstone is newer); a page on both sides keeps the copy with the newer

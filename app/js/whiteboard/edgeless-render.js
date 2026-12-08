@@ -8,7 +8,7 @@
 "use strict";
 (() => {
   const R = Edgeless._;
-  const { $q, G, IT, M, NS, box: bboxOf, colour, contentBox, dashArr, f2, geo: geoOf, hook, lsGet, lsSet, resolve, ro, rotAttr, setView, textSvg, toScreen, vh, vw } = R;
+  const { $q, G, IT, NS, box: bboxOf, colour, contentBox, dashArr, f2, geo: geoOf, hook, lsGet, lsSet, resolve, ro, rotAttr, setView, textSvg, toScreen, vh, vw } = R;
 
   /* ======================================================================
      4. ELEMENT TYPES (core: shapes; the rest in edgeless-elements.js and later files)
@@ -48,7 +48,7 @@
     const t0 = performance.now();
     R.st.geo = resolve();
     const ctx = { editing: R.st.edit ? R.st.edit.id : null, resolved: false, st: R.st };
-    const list = M.sortByZ([...R.st.els.values()]).filter(e => R.st.geo.has(e.id));
+    const list = R.placedInZOrder();
     const seen = new Set(), hseen = new Set(); let orderChanged = false; const ids = [];
     for (const e of list) {
       const t = R.types[e.type]; if (!t) continue; const g = R.st.geo.get(e.id);

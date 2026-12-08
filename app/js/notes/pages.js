@@ -9,7 +9,7 @@ const AppflowyPages = (() => {
   const $q = $; // core.js
   const $qa = $$;
   const DEF = "default";
-  const newPid = () => "pg" + (typeof newId === "function" ? newId() : Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
+  const newPid = () => "pg" + newId();
   const lsGet = lsGetJSON; // core.js
   const lsSet = lsSetJSON; // core.js (null removes the key)
   Object.assign(ICONS, {
@@ -46,7 +46,7 @@ const AppflowyPages = (() => {
 
   let saveTimer = null;
   /** Save the pages now (the pages store flush, or the settings for the old pages map) and schedule a render. */
-  function persistNow() { clearTimeout(saveTimer); saveTimer = null; if (w9p()) { W9P.flush(); if (typeof scheduleRender === "function") scheduleRender(); } else if (typeof saveSettings === "function") saveSettings(); }
+  function persistNow() { clearTimeout(saveTimer); saveTimer = null; if (w9p()) { W9P.flush(); scheduleRender(); } else if (typeof saveSettings === "function") saveSettings(); }
   const persistSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 400); };
   const touch = p => { p.updatedAt = Math.max(Date.now(), (p.updatedAt || 0) + 1); };
   /** Copy-on-write so the settings map always holds fresh objects (sync hashes compare JSON, so in place would also work). */
@@ -506,7 +506,7 @@ const AppflowyPages = (() => {
   /** Move a page to the Trash with an Undo toast and leave it if it is open. */
   function trashPage(id) {
     const p = get(id); if (!p) return; const n = trash(id);
-    if (typeof toast === "function") toast(IT("trashed", "{count, plural, one {Moved the page to the Trash} other {Moved # pages to the Trash}}", { count: n }), () => restore(id));
+    toast(IT("trashed", "{count, plural, one {Moved the page to the Trash} other {Moved # pages to the Trash}}", { count: n }), () => restore(id));
     if (String(S.route) === "page-" + id || descendants(id).some(d => String(S.route) === "page-" + d.id)) go2(p.parentId && get(p.parentId) && !get(p.parentId).deletedAt ? "page-" + p.parentId : "pages");
   }
 
@@ -755,12 +755,14 @@ const AppflowyPages = (() => {
   // Drag pages in the sidebar: top / bottom third of a row = before / after it; the middle = inside it.
   let dragId = null;
   document.addEventListener("dragstart", e => { const el = e.target && e.target.closest && e.target.closest("[data-afp-drag]"); if (!el) return; dragId = el.dataset.afpDrag; try { e.dataTransfer.setData("text/plain", "afp:" + dragId); e.dataTransfer.effectAllowed = "move"; } catch (x) {} e.stopPropagation(); }, true);
+  /** Remove the before / inside / after drop markers from the page tree. */
+  const clearDropMarks = () => $qa(".afp-drop-before,.afp-drop-after,.afp-drop-inside").forEach(x => x.classList.remove("afp-drop-before", "afp-drop-after", "afp-drop-inside"));
   /** Where a drag is over a page in the tree: before, inside or after it. */
   const zoneOf = (el, e) => { const r = el.getBoundingClientRect(); const y = (e.clientY - r.top) / Math.max(1, r.height); return y < 0.3 ? "before" : y > 0.7 ? "after" : "inside"; };
-  document.addEventListener("dragover", e => { if (!dragId) return; const el = e.target && e.target.closest && e.target.closest("[data-afp-drag]"); if (!el || el.dataset.afpDrag === dragId) return; e.preventDefault(); e.stopPropagation(); $qa(".afp-drop-before,.afp-drop-after,.afp-drop-inside").forEach(x => x.classList.remove("afp-drop-before", "afp-drop-after", "afp-drop-inside")); el.classList.add("afp-drop-" + zoneOf(el, e)); }, true);
+  document.addEventListener("dragover", e => { if (!dragId) return; const el = e.target && e.target.closest && e.target.closest("[data-afp-drag]"); if (!el || el.dataset.afpDrag === dragId) return; e.preventDefault(); e.stopPropagation(); clearDropMarks(); el.classList.add("afp-drop-" + zoneOf(el, e)); }, true);
   document.addEventListener("drop", e => {
     if (!dragId) return; const el = e.target && e.target.closest && e.target.closest("[data-afp-drag]"); const id = dragId; dragId = null;
-    $qa(".afp-drop-before,.afp-drop-after,.afp-drop-inside").forEach(x => x.classList.remove("afp-drop-before", "afp-drop-after", "afp-drop-inside"));
+    clearDropMarks();
     if (!el || el.dataset.afpDrag === id) return; e.preventDefault(); e.stopPropagation();
     W.dropOn(id, el.dataset.afpDrag, zoneOf(el, e));
   }, true);
@@ -773,7 +775,7 @@ const AppflowyPages = (() => {
     const r = sc === document.scrollingElement || sc === document.documentElement ? { top: 0, bottom: window.innerHeight, height: window.innerHeight } : sc.getBoundingClientRect(); const edge = Math.min(48, r.height / 4);
     if (e.clientY < r.top + edge) sc.scrollTop -= 12; else if (e.clientY > r.bottom - edge) sc.scrollTop += 12;
   }, true);
-  document.addEventListener("dragend", () => { dragId = null; $qa(".afp-drop-before,.afp-drop-after,.afp-drop-inside").forEach(x => x.classList.remove("afp-drop-before", "afp-drop-after", "afp-drop-inside")); }, true);
+  document.addEventListener("dragend", () => { dragId = null; clearDropMarks(); }, true);
   W.dropOn = (id, targetId, zone) => {
     const t = get(targetId); if (!t) return false;
     if (zone === "inside") { const ok = move(id, t.id, null); if (ok) S.ui.expanded["pg-" + t.id] = true; else toast(IT("moveBad", "A page can't go inside itself.")); return ok; }

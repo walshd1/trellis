@@ -55,7 +55,7 @@
   /** The topmost element at world point (x, y) within a tolerance (skipping o.skip), or null. */
   function pick(x, y, o = {}) {
     const tol = (o.tol != null ? o.tol : 6) / R.st.view.s;
-    const list = M.sortByZ([...R.st.els.values()]).filter(e => R.st.geo.has(e.id));
+    const list = R.placedInZOrder();
     const html = list.filter(e => R.types[e.type] && R.types[e.type].html), rest = list.filter(e => !(R.types[e.type] && R.types[e.type].html));
     for (const e of html.reverse().concat(rest.reverse())) {
       if (o.skip && o.skip.has(e.id)) continue;
@@ -300,7 +300,7 @@
   }
   /** Tab / Shift+Tab: select the next or previous element in stacking order and bring it into view. */
   function cycle(dir) {
-    const list = M.sortByZ([...R.st.els.values()]).filter(e => R.st.geo.has(e.id) && !(R.types[e.type] && R.types[e.type].selectable && !R.types[e.type].selectable(e)));
+    const list = R.placedInZOrder().filter(e => !(R.types[e.type] && R.types[e.type].selectable && !R.types[e.type].selectable(e)));
     if (!list.length) return; const cur = [...R.st.sel][0]; let i = list.findIndex(e => e.id === cur); i = i < 0 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length;
     R.st.sel = new Set([list[i].id]); onSelect();
     const b = bboxOf(list[i].id); const a = toScreen(b.x, b.y), z = toScreen(b.x + b.w, b.y + b.h);

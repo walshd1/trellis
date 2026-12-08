@@ -16,8 +16,7 @@
   document.addEventListener("keydown", e => { if (W.pickKey) W.pickKey(e); }, true);
   Lazy.act("editor", "w11n-go", "w11n-create", "w11n-alias-del");
   const linkify = (root, ctx) => (W.linkify ? W.linkify(root, ctx) : undefined);
-  const { $q, zkOn, isNote, titleOf, lang, now, todayYmd, TYPES, ZT, typeLabel, flush, isTpl, dayBarHTML, dayTasksHTML, placeCursor, ctxFor, dayFmt } = W._h;
-  const pidOf = ed => { const d = ed.closest(".afp-doc[data-afp-page]"); return d ? d.dataset.afpPage : null; };
+  const { $q, zkOn, isNote, titleOf, lang, now, todayYmd, TYPES, ZT, typeLabel, flush, isTpl, dayBarHTML, dayTasksHTML, placeCursor, ctxFor, dayFmt, pidOf } = W._h;
 
   /** The template variables help line ({{date}}, {{time}}, {{title}}, {{id}}, formats, {{cursor}}). */
   const VARS_HELP = () => IT("varsHelp", "Variables: {list}. {cursor} marks where the caret goes.", { list: "{{date}}, {{time}}, {{title}}, {{id}}, {{date:dddd D MMMM YYYY}}, {{time:HH:mm}}", cursor: "{{cursor}}" });

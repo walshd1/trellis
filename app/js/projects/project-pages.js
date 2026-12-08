@@ -456,13 +456,14 @@
     if (done) { if (isDoneStatus(t)) return done; if (b === done) return defBucket(v); }
     return b || (isDoneStatus(t) && done) || defBucket(v);
   }
-  const kanbanTasks = (R, v, tasks) => tasks.filter(fCompile(v.filter, R.o.includeNulls).test).filter(t => t.status !== "archived" || !t.cancelled);
+  /** The tasks a view shows: those passing its filter, cancelled-and-archived ones left out. */
+  const shownTasks = (R, v, tasks) => tasks.filter(fCompile(v.filter, R.o.includeNulls).test).filter(t => t.status !== "archived" || !t.cancelled);
   /** Kanban tasks grouped by bucket id ({bucketId: [tasks]}); filter-based buckets go through kbFilterGroups (js/tasks/sp-vikunja-extras.js). */
   function kanbanGroups(R, v, tasks) {
-    if (secCols(R, v)) { const g = {}; secBuckets(R).forEach(b => { g[b.id] = []; }); kanbanTasks(R, v, tasks).forEach(t => { const k = "sec:" + (t.sectionId && g["sec:" + t.sectionId] ? t.sectionId : ""); g[k].push(t); }); Object.values(g).forEach(list => list.sort(posCmp(v.id))); return g; } // Todoist: sections as columns
-    if (v.bucketMode === "filter" && typeof kbFilterGroups === "function") return kbFilterGroups(R, v, kanbanTasks(R, v, tasks), fCompile); // Vikunja filter-based buckets (js/tasks/sp-vikunja-extras.js)
+    if (secCols(R, v)) { const g = {}; secBuckets(R).forEach(b => { g[b.id] = []; }); shownTasks(R, v, tasks).forEach(t => { const k = "sec:" + (t.sectionId && g["sec:" + t.sectionId] ? t.sectionId : ""); g[k].push(t); }); Object.values(g).forEach(list => list.sort(posCmp(v.id))); return g; } // Todoist: sections as columns
+    if (v.bucketMode === "filter" && typeof kbFilterGroups === "function") return kbFilterGroups(R, v, shownTasks(R, v, tasks), fCompile); // Vikunja filter-based buckets (js/tasks/sp-vikunja-extras.js)
     const g = {}; v.buckets.forEach(b => { g[b.id] = []; });
-    kanbanTasks(R, v, tasks).forEach(t => { const b = bucketOf(v, t); if (g[b]) g[b].push(t); });
+    shownTasks(R, v, tasks).forEach(t => { const b = bucketOf(v, t); if (g[b]) g[b].push(t); });
     Object.values(g).forEach(list => list.sort(posCmp(v.id)));
     return g;
   }
@@ -559,7 +560,7 @@
     const u = ui();
     const cols = (Array.isArray(v.cols) && v.cols.length ? v.cols : DEFAULT_COLS).filter(c => TCOLS[c]);
     const sort = tableSort(v);
-    let rows = tasks.filter(fCompile(v.filter, R.o.includeNulls).test).filter(t => t.status !== "archived" || !t.cancelled);
+    let rows = shownTasks(R, v, tasks);
     rows = rows.sort(sort.length ? cmpBy(sort.map(([c, d]) => [TCOLS[c].val, d])) : (a, b) => isDoneStatus(a) - isDoneStatus(b) || (R.kind === "project" ? manualCmp(v.id)(a, b) : byDefault(a, b)));
     const picker = popHTML("cols", `<div class="pj-colpick">${Object.keys(TCOLS).map(k => `<label><input type="checkbox" data-act-change="pj-tcol" data-v="${k}" ${cols.includes(k) ? "checked" : ""}> ${esc(TCOLS[k].label)}</label>`).join("")}</div>`);
     const th = cols.map(c => { const i = sort.findIndex(s => s[0] === c); const s = sort[i]; return `<th class="${s ? "sorted" : ""} tc-${c}" data-act="pj-tsort" data-v="${c}" title="Click to sort; Ctrl/Cmd or Shift-click to add a secondary sort" aria-sort="${s ? (s[1] === "asc" ? "ascending" : "descending") : "none"}">${esc(TCOLS[c].label)}${s ? `<span class="tb-arrow">${s[1] === "asc" ? "▲" : "▼"}${sort.length > 1 ? `<sub>${i + 1}</sub>` : ""}</span>` : ""}</th>`; }).join("");
@@ -590,7 +591,7 @@
   }
   /** The Gantt rows: dated tasks with their subtasks nested under them (depth), sorted by start; undated tasks listed separately. */
   function ganttRows(R, v, tasks) {
-    const shown = tasks.filter(fCompile(v.filter, R.o.includeNulls).test).filter(t => t.status !== "archived" || !t.cancelled);
+    const shown = shownTasks(R, v, tasks);
     let dated = shown.filter(span), undated = shown.filter(t => !span(t));
     const ids = new Set(dated.map(t => t.id));
     const kidsOf = t => (t.relations || []).filter(r => r.kind === "subtask" && ids.has(r.taskId) && r.taskId !== t.id).map(r => S.tasks[r.taskId]).filter(Boolean);

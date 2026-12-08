@@ -10,7 +10,7 @@
 "use strict";
 const DocsHistory = (() => {
   if (!globalThis.document) return {};
-  const { IT, esc, $1, $all } = DX;
+  const { IT } = DX;
   const W = { cfg: { coalesceMs: 5 * 60e3, maxPerPage: 100, maxAgeDays: 90, keepMin: 5, maxBytes: 40 * 1024 * 1024, uploadEveryMs: 30 * 60e3, syncKeep: 20, maxBody: 2 * 1024 * 1024 }, test: {}, stats: { recorded: 0, coalesced: 0, uploaded: 0 } };
   const now = () => Date.now();
   const rid = () => { try { return TrellisIds.newId(); } catch (e) { return "v" + now().toString(36) + Math.random().toString(36).slice(2, 8); } };

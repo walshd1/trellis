@@ -17,8 +17,7 @@
      1. WEEK NUMBERS (TickTick) AND HOLIDAYS ON EMPTY SCHEDULE DAYS
      ====================================================================== */
   const wkMode = () => { const v = S.settings.calWeekNumbers; return v === "off" || v === "locale" ? v : "iso"; };
-  const ymdOf = (y, m, d) => { const x = new Date(y, m, d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
-  const pd = s => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
+  const pd = s => parseYmd(String(s)); // core.js
   const dayDiff = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
   /** Locale week rule: {first: 0..6 (0 = Sunday), minDays: 1..7}. */
   function localeWeekRule() {
@@ -51,7 +50,7 @@
     const rule = m === "iso" ? ISO : localeWeekRule();
     const ws = typeof calWeekStart === "function" ? calWeekStart() : 1;
     const dt = pd(rowStart); const off = (rule.first - ws + 7) % 7;
-    return weekNumber(ymdOf(dt.getFullYear(), dt.getMonth(), dt.getDate() + off), rule);
+    return weekNumber(ymd(new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + off)), rule);
   }
   W.weekOfRow = weekOfRow;
   const wkLabel = n => IT("wkShort", "W{n}", { n });

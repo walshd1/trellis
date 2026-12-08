@@ -44,7 +44,7 @@
   document.addEventListener("click", () => setTimeout(injectCoverItem, 0));
   if (typeof AFTER !== "undefined") AFTER.push(() => setTimeout(injectCoverItem, 0));
   /** Set (or remove, with null) project pid's cover, save, close the dialog and redraw. */
-  const setCover = (pid, cover) => { const p = S.projects[pid]; if (!p) return; p.cover = cover; if (!cover) delete p.cover; saveProject(p); if (typeof closeModal === "function") closeModal(); if (typeof renderBody === "function") renderBody(); };
+  const setCover = (pid, cover) => { const p = S.projects[pid]; if (!p) return; p.cover = cover; if (!cover) delete p.cover; saveProject(p); closeModal(); if (typeof renderBody === "function") renderBody(); };
   W.setCover = setCover;
   ACT["w9u-cover"] = (el, e, c) => {
     const p = S.projects[c.v || (el && el.dataset.v) || routePid()]; if (!p) return;

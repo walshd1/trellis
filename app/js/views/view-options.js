@@ -553,7 +553,7 @@
   SETTINGS_SECTIONS.push({ id: "tasknotes", title: () => MGX("tnTitle", "Export as TaskNotes"), html: () => `<p class="muted" style="margin:0;font-size:12px">${esc(MGX("tnSub", "A ZIP with one Markdown file per task (YAML frontmatter: status, priority, dates, contexts, tags, project), ready for the Obsidian TaskNotes plugin."))}</p><div><button type="button" class="btn" data-act="export-tasknotes">${ic("archive")}${esc(MGX("tnBtn", "Export as TaskNotes (ZIP)"))}</button></div>` });
 
   // This file loads after main.js, whose first render may already have run: render again with the hooks above in place.
-  headKey = null; if (typeof scheduleRender === "function") scheduleRender();
+  headKey = null; scheduleRender();
 
   addStyle(`
   .mg-evs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;font-size:13px}

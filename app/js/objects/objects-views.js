@@ -6,7 +6,7 @@
 "use strict";
 (() => {
   const U = OMUI;
-  const { M, IT, ld, sv, OPT_COLORS, ico, dayOf, fdate, fmtLabel, keyLabel, keyFormat, kindLabel, keysFor, typeOpts } = U.h;
+  const { M, IT, ld, sv, ico, fdate, keyLabel, keyFormat, kindLabel, keysFor, typeOpts } = U.h;
   /* ================================================================ owners of views */
   const libState = () => Object.assign({ views: null, viewId: null, types: [] }, ld("om-lib-v1", {}));
   /** A new view of a kind (grid by default) with its default title. */

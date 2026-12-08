@@ -12,18 +12,19 @@ const W11N = (() => {
   const isNote = ZK.isNote; // js/notes/zettel.js
   const titleOf = p => (AFP.titleOf ? AFP.titleOf(p) : (p && p.title) || "");
   const lang = () => { try { return (typeof I18n !== "undefined" && I18n.lang) || document.documentElement.lang || "en"; } catch (e) { return "en"; } };
-  const now = () => (typeof wallNow === "function" ? wallNow() : new Date());
+  const now = wallNow, todayYmd = today; // core.js
   const ymdOf = ymd; // core.js (Engine.ymd)
   const dateOfYmd = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || "")); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
-  const todayYmd = () => (typeof today === "function" ? today() : ymdOf(now()));
   const shiftDay = (s, n) => { const d = dateOfYmd(s); d.setDate(d.getDate() + n); return ymdOf(d); };
   const TYPES = ["fleeting", "literature", "permanent", "structure"];
-  const AT = (k, fb) => (typeof LX === "function" ? LX("afp." + k, fb) : fb); // reuse js/notes/pages.js strings
-  const ZT = (k, fb) => (typeof LX === "function" ? LX("zk." + k, fb) : fb); // reuse js/notes/zettel.js strings
+  const AT = (k, fb) => LX("afp." + k, fb); // reuse js/notes/pages.js strings
+  const ZT = (k, fb) => LX("zk." + k, fb); // reuse js/notes/zettel.js strings
   /** A slip-box note type's label (fleeting, literature, permanent, structure). */
   const typeLabel = t => ({ fleeting: ZT("tFleeting", "Fleeting"), literature: ZT("tLiterature", "Literature"), permanent: ZT("tPermanent", "Permanent"), structure: ZT("tStructure", "Structure") }[t] || t);
   const flush = () => { if (window.W9P && W9P.flush) W9P.flush(); };
   const curPid = () => (/^page-(.+)$/.exec(String(S.route || "")) || [])[1] || null;
+  /** The id of the page whose document holds the editor (or any element) ed, or null. */
+  const pidOf = ed => { const d = ed.closest(".afp-doc[data-afp-page]"); return d ? d.dataset.afpPage : null; };
   if (typeof ICONS === "object") Object.assign(ICONS, { w11nday: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3v3H8z"/>' });
 
   /* ======================================================================
@@ -142,7 +143,7 @@ const W11N = (() => {
   }
   /** Open the daily note of `date` (create it with o.create); a day without a note opens the w11n-day view. */
   function openDay(date, o = {}) {
-    if (!dateOfYmd(date)) return null; if (typeof closeModal === "function") closeModal();
+    if (!dateOfYmd(date)) return null; closeModal();
     let p = dailyOf(date); if (!p && o.create) p = createDaily(date);
     go(p ? "page-" + p.id : "w11n-day-" + date); return p;
   }
@@ -190,7 +191,7 @@ const W11N = (() => {
   ROUTES.push(route => { const m = /^w11n-day-(\d{4}-\d{2}-\d{2})$/.exec(String(route || "")); if (!m || !dateOfYmd(m[1])) return null; return { kind: "w11n-day", day: m[1], title: dayLabel(m[1]), noQuickAdd: true, headKey: "w11n" + m[1] }; });
   BODY["w11n-day"] = m => `<div class="w11n-dayv">${dayBarHTML(m.day)}<div class="card w11n-nonote"><p>${esc(IT("noNote", "There is no note for this day yet."))}</p><button type="button" class="btn primary" data-act="w11n-day-new" data-v="${esc(m.day)}">${ic("plus")}<span>${esc(IT("createDay", "Create the note"))}</span></button></div>${dayTasksHTML(m.day)}</div>`;
   W.openDay = openDay; W.openToday = openToday; W.dailyOf = dailyOf; W.dayTasks = dayTasks; W.openCal = openCal; W.dailyBox = dailyBox;
-  W._h = { $q, $qa, ZKo, zkOn, isNote, titleOf, lang, now, todayYmd, TYPES, ZT, typeLabel, flush, curPid, pagesNow, isTpl, dayBarHTML, dayTasksHTML, placeCursor, ctxFor, dayFmt }; // shared with js/notes/wikilinks.js and templates-and-daily-ui.js
+  W._h = { $q, $qa, ZKo, zkOn, isNote, titleOf, lang, now, todayYmd, TYPES, ZT, typeLabel, flush, curPid, pidOf, pagesNow, isTpl, dayBarHTML, dayTasksHTML, placeCursor, ctxFor, dayFmt }; // shared with js/notes/wikilinks.js and templates-and-daily-ui.js
 
   addStyle(`
   .w11n-small{font-size:12px}

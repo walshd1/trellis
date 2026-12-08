@@ -38,7 +38,7 @@ const OM = (() => {
   const inWs = r => !multiWs() || (r.workspaceId || "default") === wsNow();
   const wsSuffix = () => { const w = wsNow(); return w === "default" ? "" : "-" + String(w).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20); };
   const recsOf = otype => Object.values(PG()).filter(r => r && r.otype === otype && !r.deletedAt && inWs(r));
-  const rid = () => { try { return "pg" + TrellisIds.newId(); } catch (e) { return "pg" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); } };
+  const rid = () => "pg" + newId();
   const live = id => { const r = id ? PG()[id] : null; return r && !r.deletedAt ? r : null; };
   function writeRec(r) { r.updatedAt = Date.now(); W9P.save(r); scheduleRender(); sideSoon(); return r; }
   /** A new object record of a kind (type, prop, set, …) in the pages collection, in the open workspace, saved. @returns {object} the record */

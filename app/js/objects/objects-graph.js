@@ -6,7 +6,7 @@
 "use strict";
 (() => {
   const U = OMUI;
-  const { M, IT, ld, sv, OPT_COLORS, ico, dayOf, fdate, fmtLabel, keyLabel, keyFormat, kindLabel, keysFor, typeOpts } = U.h;
+  const { M, IT, kindLabel } = U.h;
 
   /* ================================================================ the global graph (js/notes/zettel.js mode "all") */
   const PAL = ["#2C6A55", "#3570C6", "#8E5BB5", "#C2477A", "#CF3E33", "#DA7B12", "#2A9D8F", "#6D6875", "#4361EE", "#B5838D"];

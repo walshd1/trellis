@@ -12,7 +12,7 @@
   if (!globalThis.document) return;
   const W = DocsOrg;
   const { IT, esc, $1 } = DX;
-  const { collections, folders, create, rename, remove, add, drop, members, memberIds, resolve, allDocs, collsOf, folderOf, moveToFolder, get: getO, tagsOf, setTags, allTags, U, setU, UKEY, savedViews, tagChip, ruled, write, hasTag, dayStart, rid } = W;
+  const { collections, folders, create, rename, remove, add, drop, members, allDocs, collsOf, folderOf, moveToFolder, get: getO, tagsOf, setTags, allTags, U, setU, UKEY, savedViews, tagChip, ruled, write, hasTag, dayStart, rid } = W;
   /** The group heading of a doc for the chosen grouping (parent page, tag, favourite, collection or edited day). */
   function groupOf(p, g) {
     if (g === "parent") { const q = p.parentId && DX.page(p.parentId); return q ? DX.titleOf(q) : IT("org.topLevel", "Top level"); }
