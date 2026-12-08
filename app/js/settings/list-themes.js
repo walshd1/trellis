@@ -9,7 +9,6 @@
   const UT = LXP("ux.");
   const W = window.UX = { rec: null, imgs: new Map(), imgMeta: [], drawerHooks: [] };
   const refresh = () => { if (typeof refreshSettings === "function") refreshSettings(); };
-  const typingEl = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable || !!(el.closest && el.closest("[data-keys-own]"))); // [data-keys-own]: a widget with its own keys (js/whiteboard/edgeless.js)
   Object.assign(ICONS, Object.assign({
     palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/>',
     upload: '<path d="M12 16V4M7 9l5-5 5 5M5 20h14"/>',
@@ -210,7 +209,7 @@
       ${photos.length ? `<div class="lbl">${esc(UT("photosHere", "Photos on this device"))}</div><div class="stack ux-photos">${photos.map(m => `<div class="hstack"><span class="ux-sw-img ux-thumb" style="background-image:url(&quot;${esc(W.imgs.get(m.id))}&quot;)"></span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(m.name)}</span><span class="muted mono ux-small">${esc(typeof fmtSize === "function" ? fmtSize(m.size) : Math.round(m.size / 1024) + " KB")}</span><button type="button" class="btn sm" data-act="ux-img-del" data-v="${esc(m.id)}">${esc(UT("delete", "Delete"))}</button></div>`).join("")}</div>` : ""}`;
   }
   SETTINGS_SECTIONS.push({ id: "ux-look", title: () => UT("lookTitle", "List backgrounds"), html: lookSettingsHTML });
-  W._h = { $1: $, UT, $all: $$, refresh, PRESETS, applyTheme, injectThemeControls, typingEl };
+  W._h = { $1: $, UT, $all: $$, refresh, PRESETS, applyTheme, injectThemeControls, typingEl: KP.typing }; // KP: js/settings/key-presets.js
 
   addStyle(`
   body.ux-themed #scroll{background-color:var(--bg);background-image:var(--ux-bg);background-size:var(--ux-bgsize,cover);background-position:center;background-attachment:fixed}
