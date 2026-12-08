@@ -10,22 +10,7 @@
  * so a calendar app shows them at the same clock time the task was written with.
  */
 
-const pad = n => String(n).padStart(2, "0");
-function esc(s) { return String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
-/** Fold content lines at 75 octets (RFC 5545 §3.1). */
-function fold(line) {
-  const bytes = Buffer.from(line, "utf8");
-  if (bytes.length <= 75) return line;
-  const out = [];
-  let cur = "", len = 0, limit = 75;
-  for (const ch of line) {
-    const n = Buffer.byteLength(ch);
-    if (len + n > limit) { out.push(cur); cur = ""; len = 0; limit = 74; }
-    cur += ch; len += n;
-  }
-  out.push(cur);
-  return out.join("\r\n ");
-}
+const { pad, escText: esc, fold, utcStamp } = require("./ical"); // escaping, 75-octet folding and UTC stamps as CalDAV writes them
 const icsDate = s => s.slice(0, 10).replace(/-/g, "");
 const icsLocal = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
 function parseLocal(s) {
@@ -34,7 +19,6 @@ function parseLocal(s) {
   if (s.length > 10) { const [h, mi] = s.slice(11, 16).split(":").map(Number); dt.setHours(h, mi, 0, 0); }
   return dt;
 }
-const utcStamp = ms => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 const VALID = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
 
 function feedTasks(snapshot) {
