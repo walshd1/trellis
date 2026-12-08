@@ -263,6 +263,14 @@ function createApp(config, opts = {}) {
     const e = await store.lookupSecret(secret);
     return e && e.kind === kind && nsSet.has(e.ns) ? e.ns : null;
   }
+  /** The namespace a secret address of this kind names. A client past the failed-sign-in limit gets 429; an unknown
+   *  secret counts as one more failure for the client and gets 404. */
+  async function pathSecretNs(secret, kind, ip) {
+    if (authFails.over(ip)) throw new HttpError(429, "too many requests");
+    const ns = await secretNs(secret, kind);
+    if (!ns) { authFails.hit(ip); throw new HttpError(404, "not found"); }
+    return ns;
+  }
 
   /* ---------------- REST: /v1 ---------------- */
   async function v1(req, res, url, auth) {
@@ -891,9 +899,7 @@ function createApp(config, opts = {}) {
     // Inbound email webhook: the path secret is the credential (no bearer token; mail services can't send one).
     let em;
     if ((em = /^\/v1\/email-in\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
-      if (throttled()) return send(res, 429, { error: "too many requests" });
-      const ns = await secretNs(em[1], "email");
-      if (!ns) { authFailed(); throw new HttpError(404, "not found"); }
+      const ns = await pathSecretNs(em[1], "email", ip);
       if (req.method !== "POST") return send(res, 405, { error: "POST only" }, { Allow: "POST" });
       const ctype = String(req.headers["content-type"] || "");
       const buf = await readBody(req, /^multipart\//i.test(ctype) ? config.maxAttachment : Math.max(config.maxJsonBody, 10 * 1024 * 1024));
@@ -940,17 +946,13 @@ function createApp(config, opts = {}) {
 
     let m;
     if ((m = /^\/calendar\/([A-Za-z0-9_-]{16,200})\.ics$/.exec(p)) && (req.method === "GET" || req.method === "HEAD")) {
-      if (throttled()) return send(res, 429, { error: "too many requests" });
-      const ns = await secretNs(m[1], "calendar");
-      if (!ns) { authFailed(); throw new HttpError(404, "not found"); }
+      const ns = await pathSecretNs(m[1], "calendar", ip);
       const { snapshot } = await service.getPlain(ns);
       return send(res, 200, buildIcs(snapshot, { now: clock().getTime() }), { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "private, max-age=300" });
     }
 
     if ((m = /^\/mcp\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
-      if (throttled()) return send(res, 429, { error: "too many requests" });
-      const ns = await secretNs(m[1], "mcp");
-      if (!ns) { authFailed(); throw new HttpError(404, "not found"); }
+      const ns = await pathSecretNs(m[1], "mcp", ip);
       const origin = req.headers.origin;
       if (origin && !originAllowed(origin) && !CLAUDE_ORIGINS.some(re => re.test(origin))) throw new HttpError(403, "origin not allowed");
       if (req.method === "GET") return send(res, 405, { error: "this MCP server does not offer an SSE stream; use POST" }, { Allow: "POST, DELETE" });
