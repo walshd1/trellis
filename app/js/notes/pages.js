@@ -755,8 +755,9 @@ const AppflowyPages = (() => {
   // Drag pages in the sidebar: top / bottom third of a row = before / after it; the middle = inside it.
   let dragId = null;
   document.addEventListener("dragstart", e => { const el = e.target && e.target.closest && e.target.closest("[data-afp-drag]"); if (!el) return; dragId = el.dataset.afpDrag; try { e.dataTransfer.setData("text/plain", "afp:" + dragId); e.dataTransfer.effectAllowed = "move"; } catch (x) {} e.stopPropagation(); }, true);
-  /** Where a drag is over a page in the tree: before, inside or after it. */
+  /** Remove the before / inside / after drop markers from the page tree. */
   const clearDropMarks = () => $qa(".afp-drop-before,.afp-drop-after,.afp-drop-inside").forEach(x => x.classList.remove("afp-drop-before", "afp-drop-after", "afp-drop-inside"));
+  /** Where a drag is over a page in the tree: before, inside or after it. */
   const zoneOf = (el, e) => { const r = el.getBoundingClientRect(); const y = (e.clientY - r.top) / Math.max(1, r.height); return y < 0.3 ? "before" : y > 0.7 ? "after" : "inside"; };
   document.addEventListener("dragover", e => { if (!dragId) return; const el = e.target && e.target.closest && e.target.closest("[data-afp-drag]"); if (!el || el.dataset.afpDrag === dragId) return; e.preventDefault(); e.stopPropagation(); clearDropMarks(); el.classList.add("afp-drop-" + zoneOf(el, e)); }, true);
   document.addEventListener("drop", e => {
