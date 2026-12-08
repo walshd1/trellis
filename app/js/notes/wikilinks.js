@@ -12,7 +12,7 @@
   const C = W11NCore;
   const IT = LXP("w11n.");
   const W = W11N;
-  const { $q, $qa, ZKo, zkOn, isNote, titleOf, flush, curPid, pagesNow } = W._h;
+  const { $q, $qa, ZKo, zkOn, isNote, titleOf, flush, curPid, pidOf, pagesNow } = W._h;
 
   /* ======================================================================
      3. LINK RESOLUTION, CHIPS, EMBEDS
@@ -181,7 +181,6 @@
     while ((t = w.nextNode())) { const len = t.nodeValue.length; if (!set && pos + len >= start && start >= pos) { out.setStart(t, start - pos); set = true; } pos += len; }
     out.setEnd(r.startContainer, r.startOffset); return set ? out : null;
   }
-  const pidOf = ed => { const d = ed.closest(".afp-doc[data-afp-page]"); return d ? d.dataset.afpPage : null; };
   /** Items for a query: notes and pages (fuzzy over title, ID, aliases); after "#" the target's headings; after "#^" its blocks. */
   function items(q, fromPid) {
     const out = []; const hash = q.indexOf("#");

@@ -23,6 +23,8 @@ const W11N = (() => {
   const typeLabel = t => ({ fleeting: ZT("tFleeting", "Fleeting"), literature: ZT("tLiterature", "Literature"), permanent: ZT("tPermanent", "Permanent"), structure: ZT("tStructure", "Structure") }[t] || t);
   const flush = () => { if (window.W9P && W9P.flush) W9P.flush(); };
   const curPid = () => (/^page-(.+)$/.exec(String(S.route || "")) || [])[1] || null;
+  /** The id of the page whose document holds the editor (or any element) ed, or null. */
+  const pidOf = ed => { const d = ed.closest(".afp-doc[data-afp-page]"); return d ? d.dataset.afpPage : null; };
   if (typeof ICONS === "object") Object.assign(ICONS, { w11nday: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3v3H8z"/>' });
 
   /* ======================================================================
@@ -189,7 +191,7 @@ const W11N = (() => {
   ROUTES.push(route => { const m = /^w11n-day-(\d{4}-\d{2}-\d{2})$/.exec(String(route || "")); if (!m || !dateOfYmd(m[1])) return null; return { kind: "w11n-day", day: m[1], title: dayLabel(m[1]), noQuickAdd: true, headKey: "w11n" + m[1] }; });
   BODY["w11n-day"] = m => `<div class="w11n-dayv">${dayBarHTML(m.day)}<div class="card w11n-nonote"><p>${esc(IT("noNote", "There is no note for this day yet."))}</p><button type="button" class="btn primary" data-act="w11n-day-new" data-v="${esc(m.day)}">${ic("plus")}<span>${esc(IT("createDay", "Create the note"))}</span></button></div>${dayTasksHTML(m.day)}</div>`;
   W.openDay = openDay; W.openToday = openToday; W.dailyOf = dailyOf; W.dayTasks = dayTasks; W.openCal = openCal; W.dailyBox = dailyBox;
-  W._h = { $q, $qa, ZKo, zkOn, isNote, titleOf, lang, now, todayYmd, TYPES, ZT, typeLabel, flush, curPid, pagesNow, isTpl, dayBarHTML, dayTasksHTML, placeCursor, ctxFor, dayFmt }; // shared with js/notes/wikilinks.js and templates-and-daily-ui.js
+  W._h = { $q, $qa, ZKo, zkOn, isNote, titleOf, lang, now, todayYmd, TYPES, ZT, typeLabel, flush, curPid, pidOf, pagesNow, isTpl, dayBarHTML, dayTasksHTML, placeCursor, ctxFor, dayFmt }; // shared with js/notes/wikilinks.js and templates-and-daily-ui.js
 
   addStyle(`
   .w11n-small{font-size:12px}
