@@ -62,5 +62,13 @@ const health = (base, token) => fetch(base + "/v1/health", { headers: { Authoriz
     assert.ok(down, "nothing answers after close()");
   });
 
+  await ok("SSL-06 a server that never answers: the data folder is removed before the error (about 10 s)", async () => {
+    const os = require("node:os"); const prefix = "ssl06-" + process.pid + "-";
+    const mine = () => fs.readdirSync(os.tmpdir()).filter(f => f.startsWith(prefix));
+    // no tokens: the server refuses to start
+    await assert.rejects(startSyncServer({ env: { TRELLIS_SYNC_TOKENS: "", TRELLIS_SYNC_TOKENS_FILE: "" }, tmpPrefix: prefix, probe: "/health" }), /sync server did not start/);
+    assert.deepStrictEqual(mine(), [], "no data folder is left behind");
+  });
+
   console.log(`sync-server-lib.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });
