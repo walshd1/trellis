@@ -33,7 +33,7 @@ const { createImapWatch } = require("./imap-watch"); // round 10 (244): e-mail c
 const { createQuota } = require("./quota"); // wave 11 (SRV-01): one storage budget per namespace over all of attachments/
 const { createModels } = require("./models"); // wave H: speech models for the app's offline transcription (/v1/models)
 const T = require("./trellis");
-const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
+const { readBody, readJson, send, sendError, parseMultipart, parseQuery, pageWindow, truthy, HttpError } = require("./http-util");
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
 const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, requestGuard, safeJsonParse, forwardedIp, ipKey, safeEqual } = require("./security");
 const { createSpaces } = require("./spaces");
@@ -322,7 +322,7 @@ function createApp(config, opts = {}) {
 
     // ---- tasks ----
     if (seg[0] === "tasks") {
-      const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
+      const { limit, offset } = pageWindow(q);
       if (seg.length === 1 && M === "GET") {
         if (q.status && !T.STATUSES.includes(q.status)) throw new HttpError(400, "unknown status");
         const { snapshot } = await service.getPlain(ns);
@@ -452,7 +452,7 @@ function createApp(config, opts = {}) {
     // ---- projects ----
     if ((seg[0] === "areas" || seg[0] === "sections") && await handleAreasSections({ M, seg, q, ns, req, res, service, readJson, send, config, truthy })) return;
     if (seg[0] === "projects") {
-      const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
+      const { limit, offset } = pageWindow(q);
       if (seg.length === 1 && M === "GET") {
         const { snapshot } = await service.getPlain(ns);
         let list = T.listProjects(snapshot, { deleted: truthy(q.deleted), query: q.query || "", workspace: q.workspace });
@@ -562,7 +562,7 @@ function createApp(config, opts = {}) {
       if (M !== "GET" && M !== "HEAD") throw new HttpError(405, "pages are read-only over REST; edit them in the app");
       const { snapshot } = await service.getPlain(ns);
       if (seg.length === 1) {
-        const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0);
+        const { limit, offset } = pageWindow(q);
         const list = Pages.listPages(snapshot, { workspace: q.workspace, query: q.query || "", deleted: truthy(q.deleted), body: truthy(q.body) });
         return send(res, 200, { pages: list.slice(offset, offset + limit), total: list.length, limit, offset });
       }
