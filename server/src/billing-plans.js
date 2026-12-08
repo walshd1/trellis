@@ -36,7 +36,7 @@ const PRICE_RE = /^price_[A-Za-z0-9]{1,100}$/;
 const FREE = "free";
 const MAX_PLANS = 50;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+const { isObj } = require("./obj");
 const text = (v, max) => typeof v === "string" && v.trim().length >= 1 && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v);
 
 /** Validate one plan's JSON (id, raw, where for messages) → the plan; throws Error naming the problem. */
