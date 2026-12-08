@@ -47,7 +47,9 @@
   const jsonH = (/** @type {Record<string, string>} */ h) => Object.assign({ "Content-Type": "application/json" }, h);
   const formH = (/** @type {Record<string, string>} */ h) => Object.assign({ "Content-Type": "application/x-www-form-urlencoded" }, h);
   const form = (/** @type {Record<string, any>} */ o) => Object.keys(o).filter(k => o[k] != null).map(k => `${enc(k)}=${enc(o[k])}`).join("&");
-  const strs = (/** @type {any} */ l) => (Array.isArray(l) ? l : []).map(x => (x && typeof x === "object" ? x.name || x[0] : x)).filter(x => x != null && x !== "").map(String);
+  /** l when it is an array, else an empty one (a service answered with something else). @param {any} l @returns {any[]} */
+  const arr = l => (Array.isArray(l) ? l : []);
+  const strs = (/** @type {any} */ l) => arr(l).map(x => (x && typeof x === "object" ? x.name || x[0] : x)).filter(x => x != null && x !== "").map(String);
   /** @type {any} */ let GXR = null;
   const H = (/** @type {any} */ f, /** @type {string} */ url, /** @type {any} */ o) => GXR.http(f, url, o);
 
@@ -57,7 +59,7 @@
   const YT_PRI = /** @type {Record<string, number>} */ ({ "show-stopper": 4, critical: 4, major: 3, normal: 2, minor: 1 });
   /** @param {any[]} list @param {string} b @returns {Item[]} */
   function normalizeYoutrack(list, b) {
-    return (Array.isArray(list) ? list : []).filter(i => i && (i.idReadable || i.id)).map(i => {
+    return arr(list).filter(i => i && (i.idReadable || i.id)).map(i => {
       const cf = name => { const f = (i.customFields || []).find(x => x && String(x.name).toLowerCase() === name); return f ? f.value : null; };
       const pr = cf("priority"); const due = cf("due date"); const k = String(i.idReadable || i.id);
       return { key: k, title: `${i.summary || "Issue"} (${k})`, notes: trim(i.description), url: b ? `${b}/issue/${k}` : "", state: i.resolved ? "closed" : "open", updatedAt: msOf(i.updated),
@@ -71,7 +73,7 @@
   const BZ_PRI = /** @type {Record<string, number>} */ ({ p1: 4, highest: 4, p2: 3, high: 3, p3: 2, normal: 2, p4: 1, low: 1, p5: 1, lowest: 1 });
   /** @param {any[]} list @param {string} b @returns {Item[]} */
   function normalizeBugzilla(list, b) {
-    return (Array.isArray(list) ? list : []).filter(x => x && x.id != null).map(x => {
+    return arr(list).filter(x => x && x.id != null).map(x => {
       const open = x.is_open != null ? !!x.is_open : !/^(RESOLVED|VERIFIED|CLOSED)$/i.test(String(x.status || ""));
       return { key: String(x.id), title: `${x.summary || "Bug"} (bug ${x.id})`, notes: trim([x.component ? "Component: " + x.component : "", x.whiteboard ? "Whiteboard: " + x.whiteboard : ""].filter(Boolean).join("\n")), url: b ? `${b}/show_bug.cgi?id=${x.id}` : "",
         state: open ? "open" : "closed", updatedAt: msOf(x.last_change_time), due: x.deadline ? dayOf(x.deadline) : null, labels: strs(x.keywords), priority: BZ_PRI[String(x.priority || "").toLowerCase()] || 0, list: x.product || "Bugzilla", ref: { id: x.id } };
@@ -82,7 +84,7 @@
   const pgH = (/** @type {any} */ p) => ({ Accept: "application/json", Authorization: "token " + p.token });
   /** @param {any[]} list @param {string} b @returns {Item[]} */
   function normalizePagure(list, b) {
-    return (Array.isArray(list) ? list : []).filter(i => i && i.id != null && i.project).map(i => {
+    return arr(list).filter(i => i && i.id != null && i.project).map(i => {
       const repo = String(i.project.url_path || i.project.fullname || i.project.name || "");
       return { key: `${repo}#${i.id}`, title: `${i.title || "Issue"} (${i.project.name || repo}#${i.id})`, notes: trim(i.content), url: i.full_url || (b ? `${b}/${repo}/issue/${i.id}` : ""), state: String(i.status || "").toLowerCase() === "open" ? "open" : "closed",
         updatedAt: msOf(i.last_updated || i.date_created), due: null, labels: strs(i.tags), priority: 0, list: i.project.name || "Pagure", ref: { repo, id: i.id } };
@@ -96,7 +98,7 @@
   const tgWeb = (/** @type {string} */ api) => (/^https:\/\/api\.taiga\.io$/i.test(api) ? "https://tree.taiga.io" : api);
   /** @param {any[]} rows [{kind, item}] @param {string} api @returns {Item[]} */
   function normalizeTaiga(rows, api) {
-    return (Array.isArray(rows) ? rows : []).filter(r => r && r.item && r.item.id != null).map(({ kind, item: x }) => {
+    return arr(rows).filter(r => r && r.item && r.item.id != null).map(({ kind, item: x }) => {
       const k = TG_KINDS.find(t => t[0] === kind) || TG_KINDS[1]; const pi = x.project_extra_info || {};
       return { key: `${k[0]}:${x.id}`, title: `${x.subject || "Item"} (#${x.ref != null ? x.ref : x.id})`, notes: trim(x.description), url: pi.slug ? `${tgWeb(api)}/project/${pi.slug}/${k[1]}/${x.ref}` : "", state: x.is_closed ? "closed" : "open",
         updatedAt: msOf(x.modified_date), due: x.due_date ? dayOf(x.due_date) : null, labels: strs(x.tags), priority: 0, list: pi.name || "Taiga", ref: { kind: k[0], id: x.id, project: x.project } };
@@ -121,7 +123,7 @@
   const PH_CLOSED = new Set(["resolved", "wontfix", "invalid", "duplicate", "spite"]);
   /** @param {any[]} list @param {string} b @returns {Item[]} */
   function normalizePhabricator(list, b) {
-    return (Array.isArray(list) ? list : []).filter(x => x && x.id != null).map(x => {
+    return arr(list).filter(x => x && x.id != null).map(x => {
       const f = x.fields || {}; const sv = String((f.status && f.status.value) || ""); const pv = +((f.priority && f.priority.value) || 0);
       return { key: String(x.phid || x.id), title: `${f.name || "Task"} (T${x.id})`, notes: trim(f.description && typeof f.description === "object" ? f.description.raw : f.description), url: b ? `${b}/T${x.id}` : "", state: f.dateClosed || PH_CLOSED.has(sv) ? "closed" : "open",
         updatedAt: msOf(f.dateModified), due: null, labels: [], priority: pv >= 100 ? 4 : pv >= 80 ? 3 : pv >= 50 ? 2 : pv > 0 ? 1 : 0, list: "Phabricator", ref: { id: x.id, phid: x.phid } };
@@ -133,7 +135,7 @@
   const tdH = (/** @type {any} */ p) => ({ Accept: "application/json", Authorization: "Bearer " + p.token });
   /** @param {any[]} list @param {Map<string, string>} projects @param {boolean} [closed] @returns {Item[]} */
   function normalizeTodoist(list, projects, closed) {
-    return (Array.isArray(list) ? list : []).filter(t => t && t.id != null).map(t => ({
+    return arr(list).filter(t => t && t.id != null).map(t => ({
       key: String(t.id), title: t.content || "Task", notes: trim(t.description), url: `https://app.todoist.com/app/task/${t.id}`, state: closed || t.checked || t.is_completed || t.completed_at ? "closed" : "open",
       updatedAt: msOf(t.updated_at || t.completed_at || t.added_at), due: t.due && t.due.date ? dayOf(t.due.date) : null, labels: strs(t.labels), priority: t.priority > 1 ? t.priority : 0,
       list: projects.get(String(t.project_id)) || "Todoist", ref: { id: String(t.id) } }));
@@ -156,7 +158,7 @@
   }
   /** @param {any[]} list @param {string} b @param {Map<string, string>} projects @returns {Item[]} */
   function normalizeKanboard(list, b, projects) {
-    return (Array.isArray(list) ? list : []).filter(t => t && t.id != null).map(t => {
+    return arr(list).filter(t => t && t.id != null).map(t => {
       const pr = +t.priority || 0;
       return { key: String(t.id), title: `${t.title || "Task"} (#${t.id})`, notes: trim(t.description), url: t.url || (b ? `${b}/?controller=TaskViewController&action=show&task_id=${t.id}&project_id=${t.project_id}` : ""), state: String(t.is_active) === "0" ? "closed" : "open",
         updatedAt: msOf(+t.date_modification || 0), due: +t.date_due ? dayOf(+t.date_due) : null, labels: [], priority: Math.min(3, Math.max(0, pr)), list: projects.get(String(t.project_id)) || "Kanboard", ref: { id: +t.id } };
@@ -168,7 +170,7 @@
   const scH = (/** @type {any} */ p) => ({ Accept: "application/json", "Shortcut-Token": String(p.token || "") });
   /** @param {any[]} list @returns {Item[]} */
   function normalizeShortcut(list) {
-    return (Array.isArray(list) ? list : []).filter(s => s && s.id != null).map(s => ({
+    return arr(list).filter(s => s && s.id != null).map(s => ({
       key: String(s.id), title: `${s.name || "Story"} (sc-${s.id})`, notes: trim(s.description), url: s.app_url || "", state: s.completed || s.archived ? "closed" : "open", updatedAt: msOf(s.updated_at),
       due: s.deadline ? dayOf(s.deadline) : null, labels: strs(s.labels), priority: 0, list: s.story_type ? "Shortcut " + s.story_type + "s" : "Shortcut", ref: { id: s.id, workflowId: s.workflow_id } }));
   }
@@ -189,7 +191,7 @@
   const TRAC_PRI = /** @type {Record<string, number>} */ ({ blocker: 4, critical: 4, major: 3, minor: 1, trivial: 1 });
   /** @param {any[]} list [id, created, changed, attributes] @param {string} b @returns {Item[]} */
   function normalizeTrac(list, b) {
-    return (Array.isArray(list) ? list : []).filter(t => Array.isArray(t) && t[0] != null && t[3]).map(([id, , changed, a]) => ({
+    return arr(list).filter(t => Array.isArray(t) && t[0] != null && t[3]).map(([id, , changed, a]) => ({
       key: String(id), title: `${a.summary || "Ticket"} (#${id})`, notes: trim(a.description), url: b ? `${b}/ticket/${id}` : "", state: String(a.status || "") === "closed" ? "closed" : "open", updatedAt: tracDate(changed),
       due: a.due_date ? dayOf(a.due_date) : null, labels: String(a.keywords || "").split(/[\s,]+/).filter(Boolean), priority: TRAC_PRI[String(a.priority || "").toLowerCase()] || 0, list: a.milestone || a.component || "Trac", ref: { id } }));
   }
@@ -243,7 +245,7 @@
       async fetch(p, o) {
         const api = base(p, TG); const me = (await H(o.fetch, `${api}/api/v1/users/me`, { headers: tgH(p) })).json || {}; need(me.id != null, "Taiga didn't say who you are; check the token.");
         const rows = [];
-        for (const [kind] of TG_KINDS) { const l = (await H(o.fetch, `${api}/api/v1/${kind}?assigned_to=${enc(me.id)}`, { headers: tgH(p) })).json; (Array.isArray(l) ? l : []).slice(0, 1000).forEach(item => rows.push({ kind, item })); }
+        for (const [kind] of TG_KINDS) { const l = (await H(o.fetch, `${api}/api/v1/${kind}?assigned_to=${enc(me.id)}`, { headers: tgH(p) })).json; arr(l).slice(0, 1000).forEach(item => rows.push({ kind, item })); }
         return normalizeTaiga(rows, api);
       },
       close(p, item, o) { return tgSet(p, item, o, true); },

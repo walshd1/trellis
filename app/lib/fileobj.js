@@ -34,27 +34,24 @@ const FileObj = (() => {
   const live = (/** @type {any} */ r) => !!r && typeof r === "object" && !r.deletedAt;
   /** @param {any} r */
   const wsOf = r => (r && r.workspaceId) || "default";
-  /**
-   * The Files library: one entry per attachment of a live task, project or page (and per file record that holds its own).
-   * @param {{tasks?: Record<string, any>, projects?: Record<string, any>, pages?: Record<string, any>}} data
-   * @returns {any[]} [{id, att, name, type, size, addedAt, kind, owner: {coll, id} | null, rec, tags, uses: [{coll, id, how}], ws}]
-   */
-  function index(data) {
-    const by = new Map(); const order = [];
-    const colls = /** @type {const} */ (["tasks", "projects", "pages"]);
-    const recs = Object.values((data && data.pages) || {}).filter(r => live(r) && r.otype === "file" && typeof r.att === "string");
-    const recOf = new Map(recs.map(r => [r.att, r]));
-    for (const coll of colls) {
-      for (const o of Object.values((data && data[coll]) || {})) {
-        if (!live(o) || !Array.isArray(o.attachments)) continue;
-        const self = coll === "pages" && o.otype === "file";
+  const COLLS = /** @type {const} */ (["tasks", "projects", "pages"]);
+  /** The live records of one collection. @param {any} data @param {string} coll @returns {any[]} */
+  const liveOf = (data, coll) => Object.values((data && data[coll]) || {}).filter(live);
+  /** Whether o is a file record (a page that stands for one attachment). @param {string} coll @param {any} o */
+  const isFileRec = (coll, o) => coll === "pages" && o.otype === "file";
+  /** One entry per attachment id, in first-seen order, with every record that holds it. @param {any} data @returns {Map<string, any>} */
+  function attachedEntries(data) {
+    const by = new Map();
+    for (const coll of COLLS) {
+      for (const o of liveOf(data, coll)) {
+        if (!Array.isArray(o.attachments)) continue;
+        const self = isFileRec(coll, o);
         for (const a of o.attachments) {
           if (!a || typeof a.id !== "string" || !a.id || a.remove) continue;
-          let e = by.get(a.id);
+          const e = by.get(a.id);
           if (!e) {
-            e = { id: a.id, att: a, name: String(a.name || "file"), type: String(a.type || ""), size: +a.size || 0, addedAt: +a.addedAt || +(self ? o.createdAt : 0) || 0,
-              kind: kindOf(a.type, a.name), owner: self ? null : { coll, id: o.id }, holders: [{ coll, id: o.id }], rec: null, tags: [], uses: self ? [] : [{ coll, id: o.id, how: "attached" }], ws: wsOf(o) };
-            by.set(a.id, e); order.push(e);
+            by.set(a.id, { id: a.id, att: a, name: String(a.name || "file"), type: String(a.type || ""), size: +a.size || 0, addedAt: +a.addedAt || +(self ? o.createdAt : 0) || 0,
+              kind: kindOf(a.type, a.name), owner: self ? null : { coll, id: o.id }, holders: [{ coll, id: o.id }], rec: null, tags: [], uses: self ? [] : [{ coll, id: o.id, how: "attached" }], ws: wsOf(o) });
           } else {
             e.holders.push({ coll, id: o.id });
             if (!self && !e.uses.some((/** @type {any} */ u) => u.id === o.id)) e.uses.push({ coll, id: o.id, how: "attached" });
@@ -62,14 +59,21 @@ const FileObj = (() => {
         }
       }
     }
-    for (const e of order) {
+    return by;
+  }
+  /** An attachment's file record gives the entry its title and tags. @param {Map<string, any>} by @param {any} data */
+  function applyFileRecords(by, data) {
+    const recOf = new Map(liveOf(data, "pages").filter(r => r.otype === "file" && typeof r.att === "string").map(r => [r.att, r]));
+    for (const e of by.values()) {
       const r = recOf.get(e.id) || null; e.rec = r;
       if (r) { if (typeof r.title === "string" && r.title.trim()) e.name = r.title.trim(); e.tags = Array.isArray(r.tags) ? r.tags.filter((/** @type {any} */ t) => typeof t === "string") : []; }
     }
-    // references in text, property values and whiteboards
-    for (const coll of colls) {
-      for (const o of Object.values((data && data[coll]) || {})) {
-        if (!live(o) || (coll === "pages" && o.otype === "file")) continue;
+  }
+  /** Uses by reference: in text, property values and whiteboards. @param {Map<string, any>} by @param {any} data */
+  function addLinkedUses(by, data) {
+    for (const coll of COLLS) {
+      for (const o of liveOf(data, coll)) {
+        if (isFileRec(coll, o)) continue;
         const parts = [o.notes, o.body, o.cf ? JSON.stringify(o.cf) : ""];
         if (Array.isArray(o.edgeless)) for (const el of o.edgeless) if (el && typeof el.att === "string") parts.push("att:" + el.att);
         const txt = parts.filter(x => typeof x === "string" && x).join("\n"); if (!txt) continue;
@@ -80,7 +84,17 @@ const FileObj = (() => {
         }
       }
     }
-    return order;
+  }
+  /**
+   * The Files library: one entry per attachment of a live task, project or page (and per file record that holds its own).
+   * @param {{tasks?: Record<string, any>, projects?: Record<string, any>, pages?: Record<string, any>}} data
+   * @returns {any[]} [{id, att, name, type, size, addedAt, kind, owner: {coll, id} | null, holders: [{coll, id}], rec, tags, uses: [{coll, id, how}], ws}]
+   */
+  function index(data) {
+    const by = attachedEntries(data);
+    applyFileRecords(by, data);
+    addLinkedUses(by, data);
+    return [...by.values()];
   }
   /** Entries matching a name query, a kind and a tag. @param {any[]} list @param {{q?: string, kind?: string, tag?: string}} o */
   function filter(list, o) {

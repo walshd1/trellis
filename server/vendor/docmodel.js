@@ -168,6 +168,7 @@ const TrellisDocModel = (() => {
   function inline(src, f = {}, depth = 0) {
     const s = String(src == null ? "" : src); const out = []; let buf = "";
     const flush = () => { if (buf) { out.push(Object.assign({}, f, { text: decodeEnt(buf) })); buf = ""; } };
+    const run = marks => { flush(); out.push(Object.assign({}, f, marks)); }; // one run with the marks in force plus these
     const add = (inner, extra) => { flush(); if (depth > 12) { out.push(Object.assign({}, f, extra, { text: inner })); return; } out.push(...inline(inner, Object.assign({}, f, extra), depth + 1)); };
     let i = 0;
     // Is there a closing pattern (re, global) at or after i? Remembered per key: i only grows, so the first match found stays the
@@ -236,10 +237,10 @@ const TrellisDocModel = (() => {
       let m;
       if (c === "\\" && i + 1 < s.length && PUNCT.includes(s[i + 1])) { buf += s[i + 1]; i += 2; continue; }
       if (c === "`") { // a run opens a span only with a closing run of the same length (CommonMark); else it stays text
-        if ((m = /^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/.exec(rest))) { flush(); out.push(Object.assign({}, f, { text: m[2].replace(/^ (.*) $/, "$1"), code: true })); i += m[0].length; continue; }
+        if ((m = /^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/.exec(rest))) { run({ text: m[2].replace(/^ (.*) $/, "$1"), code: true }); i += m[0].length; continue; }
         m = /^`+/.exec(rest)[0]; buf += m; i += m.length; continue;
       }
-      if (c === "$" && !f.code && s[i + 1] !== "$" && !isWord(s[i - 1]) && s[i - 1] !== "\\" && (m = /^\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/.exec(rest))) { flush(); out.push(Object.assign({}, f, { text: m[1], math: true })); i += m[0].length; continue; }
+      if (c === "$" && !f.code && s[i + 1] !== "$" && !isWord(s[i - 1]) && s[i - 1] !== "\\" && (m = /^\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/.exec(rest))) { run({ text: m[1], math: true }); i += m[0].length; continue; }
       if ((c === "*" || c === "_") && s[i + 1] === c && (m = (c === "*" ? /^\*\*(?!\s)([\s\S]+?)(?<!\s)\*\*/ : /^__(?!\s)([\s\S]+?)(?<!\s)__(?![\p{L}\p{N}_])/u).exec(rest)) && (c === "*" || !isWord(s[i - 1]))) { add(m[1], { b: true }); i += m[0].length; continue; }
       if (c === "~" && s[i + 1] === "~" && (m = /^~~(?!\s)([\s\S]+?)(?<!\s)~~/.exec(rest))) { add(m[1], { s: true }); i += m[0].length; continue; }
       if (c === "=" && s[i + 1] === "=" && (m = /^==(?!\s)([^=\n][\s\S]*?)(?<!\s)==/.exec(rest))) { add(m[1], { mark: true }); i += m[0].length; continue; }
@@ -254,7 +255,7 @@ const TrellisDocModel = (() => {
           if (t) { flush(); out.push({ img: t[1], alt: s.slice(i + 2, p).split("|")[0] }); i = p + t[0].length; continue; }
         }
       }
-      if (c === "[" && s[i + 1] === "^" && (m = /^\[\^([^\]\s]{1,64})\]/.exec(rest))) { flush(); out.push(Object.assign({}, f, { note: m[1] })); i += m[0].length; continue; }
+      if (c === "[" && s[i + 1] === "^" && (m = /^\[\^([^\]\s]{1,64})\]/.exec(rest))) { run({ note: m[1] }); i += m[0].length; continue; }
       let wl;
       if (c === "[" && s[i + 1] === "[" && (wl = nextAt("]nl", /[\]\n]/g, i + 2)) > i + 2 && s[wl] === "]" && s[wl + 1] === "]") {
         const inner = s.slice(i + 2, wl); i = wl + 2;
@@ -278,7 +279,7 @@ const TrellisDocModel = (() => {
       if (c === "@" && (m = /^@(?:date|remind)\((\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\)/.exec(rest))) { buf += m[1] + (m[2] ? " " + m[2] : ""); i += m[0].length; continue; }
       if ((c === "h" || c === "H") && !f.href && !isWord(s[i - 1]) && (m = /^https?:\/\/[^\s<>"]+/i.exec(rest))) {
         let u = m[0]; while (/[.,;:!?)\]'"]$/.test(u) && !(u.endsWith(")") && (u.match(/\(/g) || []).length >= (u.match(/\)/g) || []).length)) u = u.slice(0, -1);
-        flush(); out.push(Object.assign({}, f, { text: u, href: safeHref(u) || undefined })); i += u.length; continue;
+        run({ text: u, href: safeHref(u) || undefined }); i += u.length; continue;
       }
       buf += c; i++;
     }

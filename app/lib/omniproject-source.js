@@ -26,7 +26,7 @@
  *           error says so plainly and the change stays in Trellis (docs/integrations/omniproject.md).
  *
  * API: TrellisOmniSource {installSources(GX) → ["omniproject"], catalogue(p, o) → {connectors, projects}, normalizeIssue,
- * normalizeTask, connectorName, mine, WEB_NAME}. Tests: app/test/qc-omniproject.smoke.js, server/test/qc-omniproject.test.js. */
+ * normalizeTask, connectorName, via(id) → "Jira via OmniProject", mine, closed(status), WEB_NAME, NAMES}. Tests: app/test/qc-omniproject.smoke.js, server/test/qc-omniproject.test.js. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === "object" && module.exports) module.exports = api;

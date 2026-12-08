@@ -1,7 +1,8 @@
 // @ts-check
 /* Trellis direct sync: rendezvous ids and sealed signalling messages (docs/P2P-MULTIUSER-PLAN.md 1.2 and step P6; CONTRACT.md
  * "Peer sync", "Signalling"). Pure: WebCrypto only (globalThis.crypto, or the `crypto` option: Node tests pass node:crypto's
- * webcrypto). A classic script loaded on demand by js/spaces/p2p.js (never at start-up) and a CommonJS module.
+ * webcrypto), safe JSON from lib/sync-merge.js and base64 from lib/bytes.js. A classic script loaded on demand by
+ * js/spaces/p2p.js after those two (never at start-up) and a CommonJS module.
  *
  * Devices of one direct-sync group find each other through a relay that must learn as little as possible: a Trellis sync
  * server's /v1/signal (server/src/signal.js) or another device of the group (the SIG message of lib/peer-proto.js).
@@ -25,23 +26,24 @@
  * API: TrellisRdv.room(raw, gid, epoch, slot, c?) → id; rooms(raw, gid, epoch, now, c?) → [{room, slot}] (current first);
  *      slotOf(now); seal({raw, gid, epoch, slot, msg, sign(bytes) → Uint8Array, crypto?}) → blob;
  *      open(blob, {keys: [{raw, gid, epoch, slot}], member(kid) → {signPub} | null, me, now, seen, crypto?}) → {msg, room, epoch};
- *      replayCache(ttl?) → {has(n), add(n, at)}; nonce(c?); b64u / fromB64u; TTL_MS, SLOT_MS, MAX_BLOB */
+ *      replayCache(ttl?) → {has(n), add(n), size}; nonce(c?); canon(x); shapeOk(msg); b64u / fromB64u;
+ *      V, TTL_MS, SLOT_MS, EDGE_MS, MAX_BLOB */
 "use strict";
 const TrellisRdv = (() => {
   // @ts-ignore: a page global (lib/sync-merge.js loads first), required in Node
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("./sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js)
+  // @ts-ignore: a page global (lib/bytes.js loads first), required in Node
+  const { toB64, fromB64 } = /** @type {any} */ ((typeof TrellisBytes === "object" && TrellisBytes) || require("./bytes.js")); // lib/bytes.js
   const V = 1, TTL_MS = 120000, SLOT_MS = 86400000, EDGE_MS = 600000, PAD = 512, MAX_BLOB = 16384;
   const KID_RE = /^[a-z2-7]{26}$/, N_RE = /^[A-Za-z0-9_-]{22}$/, B64U_RE = /^[A-Za-z0-9_-]*$/, KINDS = ["hello", "offer", "answer"];
   const te = new TextEncoder(), td = new TextDecoder("utf-8", { fatal: true });
   const err = (/** @type {string} */ code, /** @type {string} */ message) => ({ code, message });
   /** @param {any} c */
   const wc = c => c || /** @type {any} */ (globalThis).crypto;
-  /** @param {Uint8Array} u */
-  const b64u = u => { let s = ""; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
-  /** @param {string} s */
-  const fromB64u = s => { if (typeof s !== "string" || !B64U_RE.test(s) || s.length % 4 === 1) throw err("bad_blob", "Not base64url."); const t = s.replace(/-/g, "+").replace(/_/g, "/"); const bin = atob(t + "===".slice((t.length + 3) % 4)); return Uint8Array.from(bin, ch => ch.charCodeAt(0)); };
-  /** @param {Uint8Array} u */
-  const b64 = u => { let s = ""; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); };
+  /** base64url without padding. @param {Uint8Array} u @returns {string} */
+  const b64u = u => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  /** Bytes of base64url text; {code: "bad_blob"} for anything else. @param {string} s @returns {Uint8Array} */
+  const fromB64u = s => { if (typeof s !== "string" || !B64U_RE.test(s) || s.length % 4 === 1) throw err("bad_blob", "Not base64url."); const t = s.replace(/-/g, "+").replace(/_/g, "/"); return fromB64(t + "===".slice((t.length + 3) % 4)); };
   /** Canonical JSON (sorted keys). @param {any} x @returns {string} */
   const canon = x => (Array.isArray(x) ? "[" + x.map(canon).join(",") + "]" : x && typeof x === "object" ? "{" + Object.keys(x).sort().filter(k => x[k] !== undefined).map(k => JSON.stringify(k) + ":" + canon(x[k])).join(",") + "}" : JSON.stringify(x));
   const slotOf = (/** @type {number} */ now) => Math.floor(now / SLOT_MS);
@@ -63,6 +65,8 @@ const TrellisRdv = (() => {
   /** @param {any} c @param {Uint8Array} raw @param {string} gid @param {number} epoch */
   const sigKey = async (c, raw, gid, epoch) => wc(c).subtle.importKey("raw", await hkdf(c, raw, gid, "trellis-sig-v1\n" + epoch, 32), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
   const nonce = (/** @type {any} */ c) => b64u(wc(c).getRandomValues(new Uint8Array(16)));
+  /** The associated data that ties a sealed blob to its room. @param {string} rm */
+  const sealAad = rm => te.encode("trellis-sig-v1\n" + rm);
   const sigText = (/** @type {string} */ rm, /** @type {any} */ msg) => te.encode("trellis-sig-v1\n" + rm + "\n" + canon(msg));
   /** The message's shape (also on the sending side). @param {any} m */
   function shapeOk(m) {
@@ -77,16 +81,16 @@ const TrellisRdv = (() => {
   async function seal(o) {
     if (!shapeOk(o.msg)) throw err("bad_message", "Not a signalling message.");
     const c = o.crypto, rm = await room(o.raw, o.gid, o.epoch, o.slot, c);
-    const sig = b64(await o.sign(sigText(rm, o.msg)));
+    const sig = toB64(await o.sign(sigText(rm, o.msg)));
     let pt = JSON.stringify({ p: o.msg, s: sig }); pt += " ".repeat((PAD - (te.encode(pt).length % PAD)) % PAD);
     const iv = wc(c).getRandomValues(new Uint8Array(12));
-    const ct = new Uint8Array(await wc(c).subtle.encrypt({ name: "AES-GCM", iv, additionalData: te.encode("trellis-sig-v1\n" + rm) }, await sigKey(c, o.raw, o.gid, o.epoch), te.encode(pt)));
+    const ct = new Uint8Array(await wc(c).subtle.encrypt({ name: "AES-GCM", iv, additionalData: sealAad(rm) }, await sigKey(c, o.raw, o.gid, o.epoch), te.encode(pt)));
     const out = new Uint8Array(13 + ct.length); out[0] = V; out.set(iv, 1); out.set(ct, 13);
     return b64u(out);
   }
   /** ECDSA verify, false on anything malformed. @param {any} c @param {string} spki @param {Uint8Array} bytes @param {string} sig */
   async function verify(c, spki, bytes, sig) {
-    try { const k = await wc(c).subtle.importKey("spki", Uint8Array.from(atob(spki), ch => ch.charCodeAt(0)), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]); return !!(await wc(c).subtle.verify({ name: "ECDSA", hash: "SHA-256" }, k, Uint8Array.from(atob(sig), ch => ch.charCodeAt(0)), bytes)); }
+    try { const k = await wc(c).subtle.importKey("spki", fromB64(spki), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]); return !!(await wc(c).subtle.verify({ name: "ECDSA", hash: "SHA-256" }, k, fromB64(sig), bytes)); }
     catch (e) { return false; }
   }
   /** Open and check one blob. @param {string} blob
@@ -97,7 +101,7 @@ const TrellisRdv = (() => {
     const c = o.crypto; let pt = null, rm = "", epoch = 0;
     for (const k of o.keys || []) {
       const r = await room(k.raw, k.gid, k.epoch, k.slot, c);
-      try { pt = new Uint8Array(await wc(c).subtle.decrypt({ name: "AES-GCM", iv: u.subarray(1, 13), additionalData: te.encode("trellis-sig-v1\n" + r) }, await sigKey(c, k.raw, k.gid, k.epoch), u.subarray(13))); rm = r; epoch = k.epoch; break; }
+      try { pt = new Uint8Array(await wc(c).subtle.decrypt({ name: "AES-GCM", iv: u.subarray(1, 13), additionalData: sealAad(r) }, await sigKey(c, k.raw, k.gid, k.epoch), u.subarray(13))); rm = r; epoch = k.epoch; break; }
       catch (e) { /* not this room */ }
     }
     if (!pt) throw err("bad_seal", "The message does not open with this group's key (tampered, another group, or an old key).");
