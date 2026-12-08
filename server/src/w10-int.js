@@ -42,9 +42,7 @@ const { digestOf, reminderTimes } = require("./integrations");
 const { cleanPrefs, pushReminderTimes } = require("./push-reminders");
 const { inertImages } = require("./email-in");
 
-const pad = n => String(n).padStart(2, "0");
-const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const localIso = d => `${localDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const { pad, ymd: localDay, stamp: localIso } = T.Engine; // local wall-clock "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EVENTS = ["task.created", "task.completed", "task.updated", "task.deleted"];
 const RETRY_MIN = [1, 5, 30, 120, 720]; // minutes after attempt 1, 2, … (6 attempts in all)

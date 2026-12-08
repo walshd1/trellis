@@ -12,6 +12,7 @@
  *   vendor/twb.js       impliedDefaults: the tags, contexts, project and priority a context's filter gives a new task.
  */
 const { QuickAdd, Filter } = require("../../vendor/parse.js");
+const { ymd, stamp: ymdhm } = require("../../vendor/engine.js"); // local "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM"
 const U = require("../../vendor/urgency.js");
 const TP = require("../../vendor/tw-prio.js");
 const { CliError } = require("./config");
@@ -23,9 +24,6 @@ const TWA = require("../../vendor/tw-export.js");
 const TWB = require("../../vendor/twb.js"); // app/lib/twb.js: a context's write defaults (impliedDefaults)
 
 const DAY = 86400000;
-const pad2 = n => String(n).padStart(2, "0");
-const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-const ymdhm = d => `${ymd(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 const toMs = s => { if (!s) return null; const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(s)); return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime() : null; };
 
 const isDone = t => t.status === "done" || t.status === "archived";
