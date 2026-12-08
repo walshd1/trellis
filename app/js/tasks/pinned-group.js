@@ -6,9 +6,9 @@
 "use strict";
 (() => {
   const IT = LXP("w5u.");
-  const W = window.W5U = { sounds: [], pitches: [], dict: null };
   const isRow = el => !!(el && el.classList && el.classList.contains("row") && el.dataset.id);
   const depthOf = el => +(el.dataset.depth || 0);
+  const W = window.W5U = { sounds: [], pitches: [], dict: null, isRow, depthOf };
 
   /* ======================================================================
      1. PINNED GROUP AT THE TOP (TickTick #39)

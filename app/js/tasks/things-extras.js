@@ -8,8 +8,7 @@
 (() => {
   const IT = LXP("w5u.");
   const W = W5U;
-  const isRow = el => !!(el && el.classList && el.classList.contains("row") && el.dataset.id);
-  const depthOf = el => +(el.dataset.depth || 0);
+  const { isRow, depthOf } = W; // js/tasks/pinned-group.js
   const norm = s => String(s || "").trim().toLowerCase();
   const NO_PIN = /^(upcoming|calendar|forecast|history|logbook|board|boards|habits|focus-stats|settings|trash|review|daily|progress|activity|summary)/;
   const cat = settingsCategory;
