@@ -7,6 +7,149 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Tests: an exhaustive model check of the warm-standby failover rules (`server/test/n-ha-model.test.js`): every ordering of
+  lease requests, renewals, expiry, partitions, crashes, restarts, promotions and bounded clock drift between two servers
+  and a witness, about 1.4 million states in four scenarios, checking that at most one server takes writes, that epochs
+  only rise and are never shared, and that acknowledged writes survive a failover (by the device re-push after it). Broken
+  variants of the rules are each caught with a shortest counterexample. It found the three failover bugs under Fixed.
+- CI: a visual regression check on pull requests (`scripts/visual.js`): 12 key views at desktop and phone width, rendered
+  from the PR head and from its merge base on the same runner and diffed pixel by pixel; the report (base, head and diff
+  side by side) is an artifact. It never fails on visual changes, only when a view cannot render. `--self-check` renders
+  twice and expects identical pixels.
+- CI: a coverage ratchet (`scripts/coverage.js`, the `coverage` job): line, branch and function coverage of `app/lib`,
+  `app/js` and `server/src` from the server suite and the app unit tests, failing when lines or branches drop more than
+  half a point below `scripts/coverage-baseline.json` (app/lib 98.3 % lines, server/src 93.2 %).
+- Tests: a mutation tester (`scripts/mutate.js`, nightly in `.github/workflows/mutation.yml`) for the sync and failover
+  core, and the tests it called for: mutation scores rose from 62–76 % to 89–99 % for hlc, seq-text, sync-delta, the
+  witness and the lease/fencing code, and from 46 % to 73 % (sampled) for sync-merge. Equivalent mutants are listed in
+  docs/testing.md.
+- CI: the performance benchmark (`scripts/perf.js`) runs nightly and on demand (`.github/workflows/perf.yml`) with a
+  summary table against the budgets; informative until a few runs show the runners' spread.
+- CI: 129 more smoke suites take their browser from `app/test/browser-lib.js`, so they can run in any engine (18 need a
+  Chromium-only feature and stay on Chromium). The Firefox / WebKit job now runs the 105 suites that passed in both engines
+  in the manual run and later CI runs (was 10), in four shards per engine; a manual `cross-browser-all` job runs every eligible suite to find more.
+- Sync server: an optional witness for a primary / standby pair (`trellis-sync-server witness`, then
+  `TRELLIS_SYNC_WITNESS_URL`, `TRELLIS_SYNC_WITNESS_TOKEN` and `TRELLIS_SYNC_WITNESS_LEASE_MS` on both servers). A primary
+  takes writes only while it holds the witness's time-bounded write lease (else `503 standby`, reason `no_lease`, which
+  devices already fail over on), and a promotion is refused while the old primary still holds it, so a network partition
+  can no longer leave both servers taking writes. Without a witness the pair behaves as before.
+- Cluster: the control leader snapshots the shared rate counts and abuse windows (`_shared-limits.json`, every
+  `TRELLIS_CONTROL_LIMITS_SNAPSHOT_MS`, also mirrored to Lease followers), so a control fail-over keeps them instead of
+  starting from zero.
+- CI runs a curated subset of the smoke suites in Firefox and WebKit (`cross-browser` job; core render, editor, sync,
+  accessibility, calendar, whiteboard). `TRELLIS_BROWSER=firefox|webkit` (default `chromium`) picks the engine for the
+  suites that use `app/test/browser-lib.js`. The job is allowed to fail (`continue-on-error`) until it has run green:
+  the subset is not yet verified in those engines (docs/testing.md).
+- Per-deliverable SBOMs on every release: `trellis-web-<tag>-sbom.cdx.json` (the web app's pinned vendored libraries)
+  and `trellis-sync-server-<tag>-sbom.cdx.json` (`node scripts/sbom.js --part web|server`), next to the full CycloneDX
+  SBOM; the container image's SPDX SBOM is attached to the release too, with its own build-provenance attestation.
+- Reproducible web build check: CI builds the PWA twice and compares every file's SHA-256 (docs/RELEASING.md).
+- Fuzzing: new targets for the admin-passkey CBOR decoder (differential against a reference decoder, forged
+  assertions), the inert-image rewrite of inbound mail and task sources, the account-export ZIP64 writer (strict reader
+  plus `unzip -t`, `zipinfo` and Python's zipfile) and CalDAV iCalendar; new structure-aware strategies for the
+  Markdown + DOMPurify sanitiser target; time budget per target (`--seconds`, `FUZZ_SECONDS`), `FUZZ_SEED` /
+  `FUZZ_TARGETS` / `FUZZ_OUT`, and a nightly `fuzz` workflow that uploads failing inputs (docs/testing-fuzz.md).
+- App lock: with encryption at rest on, the lock's passkey can now open the encrypted data on this device. A key derived
+  from its WebAuthn PRF output wraps the data key next to the passphrase, which stays as the fallback. Adding it needs the
+  current passphrase; changing the passphrase keeps it; removing the passkey removes it. Where the browser has no PRF
+  support, passkey unlock stays hidden while the data is encrypted.
+- Accessibility: task lists are screen-reader lists ("item 2 of 3, level 2") named after their heading; the calendar
+  month view is an ARIA grid with one Tab stop (arrow keys, Home/End and PageUp/PageDown move between days); whiteboard
+  shapes can be resized from the keyboard (Alt + arrow keys), and moves and resizes are announced.
+- Sync: automatic syncs now show the "server restored from a backup" prompt too, as a banner that does not take focus,
+  once per restore.
+- Server admin: a Cluster tab on the control node (nodes, health, libraries; drain, weight, mark down, remove,
+  rebalance, move and cancel-move, each confirmed and audited).
+- Hosted service in a cluster: people on any node can accept organisation invitations and use the organisation; passkey
+  challenges work once across the whole cluster; sign-up, sign-in, reset, invite and mail limits and the abuse controls
+  count cluster-wide on the control node (set `TRELLIS_SYNC_ABUSE*` there too), falling back to per-node limits when it
+  can't be reached. The admin console's Accounts and Billing tabs list every node's accounts and subscriptions.
+- Hosted accounts: the account screen works from the app served on another origin or in a native shell
+  (`TRELLIS_SYNC_SAAS_APP_ORIGINS`), with bearer sessions over CORS without credentials; passkeys only from listed https
+  origins under the RP id.
+- Organisations: removing a member, or leaving, also removes them from the organisation's shared spaces.
+- Hosted accounts: links in account mails (sign-in, verification, invitations, organisation invitations, reset) open
+  the listed app origin (`TRELLIS_SYNC_SAAS_APP_ORIGINS`) the request came from; billing mails link to the origin of the
+  last sign-in. Other requests keep getting `TRELLIS_SYNC_PUBLIC_URL`; no other link target is possible.
+- Organisations: a space membership joined with only the invite link is now tied to the account when the join was made
+  while signed in, or once the person's device syncs with the server (`POST /v1/spaces/:id/link`), so removing them from
+  the organisation removes them from that space too. Existing member tokens keep working.
+- End-to-end encrypted spaces: when an organisation removes someone, the space is marked as needing a new key (shown on
+  the members screen) and the first owner's or admin's device that opens it removes their key and rotates at once; a
+  pending member is dropped. docs/SECURITY-MODEL.md explains the window that remains until then.
+- Microsoft Planner: task notes sync both ways through the Planner description, written with its ETag (a conflicting
+  change is read again and retried once); remote images stay held as for Microsoft To Do.
+- "Download my data" uses ZIP64 for exports over 4 GB or with more than 65,535 files.
+- Abuse controls now also cover publishing pages and creating webhooks.
+- Billing: open invitations are billed as seats; organisation plans can raise members' own library limits
+  (`memberLimits`); withdrawing an account deletion resumes the subscription; opt-in Stripe Tax
+  (`TRELLIS_SYNC_BILLING_AUTOMATIC_TAX=1`).
+- Billing for the hosted service (sync server, package p-billing; off unless `TRELLIS_SYNC_BILLING=stripe` with
+  `TRELLIS_SYNC_SAAS=1`; docs/saas.md "Billing"): plans from a strictly validated JSON file
+  (`TRELLIS_SYNC_BILLING_PLANS`, a built-in `free` plan), Stripe Checkout and Customer Portal through a built-in HTTPS
+  client (no dependency; idempotency keys; keys from the environment or `_FILE`, never logged), a signed webhook at
+  `/billing/stripe/webhook` (HMAC check with timestamp tolerance, constant-time compare, secret rotation, replay
+  protection) handling checkout, subscription and invoice events, a grace period after a failed payment, then a downgrade
+  to free with an e-mail; organisation subscriptions follow the member count; deletion cancels the subscription. Per-plan
+  storage, data size, spaces, space members, devices and organisation limits are now enforced per account library. The
+  app's Settings → Sync → Account gains a Plan part (upgrade buttons per plan and interval, "Manage billing"); the admin
+  API gains `/admin/api/billing` (subscriptions, comp a plan, audited). In a cluster the routing proxy sends each webhook
+  to the customer's node.
+- Administration consoles on the server's admin page: Accounts (search, details, comp a plan, schedule or cancel
+  deletion), Billing (mode, plans, subscriptions), Abuse (bans, reports) and Status (post, update and resolve incidents and
+  maintenance), shown only for the features the server has (`GET /admin/api/features`), under the page's strict CSP with
+  every value rendered as text.
+- Hosted service edge (sync server; all off by default; docs/OPERATIONS.md "Hosted service: status page and abuse
+  controls"): a public status page (`TRELLIS_SYNC_STATUS_PAGE=1`; HTML without script in light and dark, JSON and an Atom
+  feed; component states including each cluster node's readiness by id, uptime over 24 hours, 7 and 90 days from
+  per-minute samples, incidents and scheduled maintenance posted by administrators and audited; `TRELLIS_SYNC_STATUS_PATH`
+  to move it); abuse controls (`TRELLIS_SYNC_ABUSE=1`) with sliding-window limits per address and per /24 or /56 network
+  for sign-up, sign-in, password reset, invites, publishing and webhook creation, temporary bans with an admin API,
+  disposable and allow / deny e-mail domain lists, optional proof-of-work challenges solved in the browser instead of a
+  third-party CAPTCHA, and `trellis_abuse_*` metrics; and "Report abuse" on published pages, with reports kept for the
+  operator, who can dismiss them or unpublish the page.
+- Hosted accounts for running Trellis Sync as a service (off unless `TRELLIS_SYNC_SAAS=1`; docs/saas.md): self sign-up
+  with e-mail and passphrase (scrypt) and e-mailed verification and reset links, optional passkey sign-in, HttpOnly
+  `SameSite=Strict` cookie sessions with CSRF checks, one personal library per account with a random id, device
+  credentials registered from the account; organisations with e-mail invitations (signed, expiring, single use), owner /
+  admin / member roles, removal, ownership transfer, seats, a `free` plan and linked shared spaces; the GDPR export (ZIP)
+  and account deletion with a 7-day grace period, then a hard delete of data, index entries, attachments and created
+  spaces; `trellis-sync-server account list | export | delete | cancel-delete` and `/admin/api/accounts`; cluster routing
+  of account requests. In the app, Settings → Sync → Account appears when the page's own server runs hosted accounts.
+  Billing plugs in through `accounts.limitsFor` / `setLimitsProvider` / `seats` / `onEvent`.
+- OmniProject hub (docs/integrations/omniproject.md): a task source `omniproject` that brings in the items assigned to you
+  in Jira, ServiceNow, SAP and OmniProject's other connectors as linked tasks ("Jira via OmniProject", with a link back),
+  keeping only id, title, status, due date and link; the hub's connectors and projects; reminders sent through
+  OmniProject's notification routing, with the Automation Slack webhook as fallback; a signed webhook address that
+  refreshes the source when OmniProject reports a change; Settings → Integrations → OmniProject. Write-back is ready
+  but today's OmniProject refuses changes from API tokens. A spec for a Trellis connector on the OmniProject side:
+  docs/integrations/omniproject-connector-spec.md.
+- Microsoft 365 and Google Workspace for organisations (optional, off until configured; docs/integrations/microsoft-365.md
+  and google-workspace.md): a connection held by the sync server (OAuth with PKCE, tokens kept and refreshed on the server,
+  never returned); Outlook calendar two-way for tasks with due dates; OneDrive, SharePoint and Google Drive file links
+  (task menu → Link a cloud file); starred or labelled Gmail to Inbox tasks; push instead of polling for Microsoft To Do
+  (Graph change notifications) and Google Calendar / Drive (watch channels), renewed before they expire; the daily digest
+  and reminders posted to Microsoft Teams or Google Chat; admin sign-in with Entra ID (single- or multitenant, with the
+  tenant checked) or Google (limited to a Workspace domain with `TRELLIS_SYNC_OIDC_HOSTED_DOMAIN`). Settings →
+  Integrations → Microsoft 365 and Google Workspace.
+- Nextcloud and CalDAV (wave Q): Login Flow v2 sign-in; task lists (VTODO) and one calendar per account sync both ways
+  with ETags and sync tokens; link Nextcloud files to tasks; daily backups to a Nextcloud folder; a Deck source from the
+  same sign-in; reminders and a daily digest in Nextcloud Talk (signed bot) or Matrix; any other CalDAV server such as
+  Open-Xchange. Sign-in presets `TRELLIS_SYNC_OIDC_PRESET` (keycloak, nextcloud, proconnect) and
+  `TRELLIS_SYNC_OIDC_CLAIMS`; `TRELLIS_SYNC_NEXTCLOUD=0` turns it all off. See docs/integrations/nextcloud.md and
+  docs/integrations/opendesk-lasuite.md.
+- Public API `/api/v1` (off unless `TRELLIS_SYNC_PUBLIC_API=1`): personal access tokens with scopes (`tasks:read`,
+  `tasks:write`, `projects:read`, `projects:write`, `tags:read`, `comments:read`, `comments:write`, `webhooks:manage`),
+  expiry and last use (shown in Settings and the admin page); tasks, projects, tags, comments, search and webhooks with
+  cursor pagination, ETags and If-Match, idempotency keys, RFC 9457 problem details, per-token rate limits, a CORS
+  allowlist and audit entries. OpenAPI 3.1 at `/api/v1/openapi.json`; docs/api/README.md.
+- Outgoing webhooks are turned off after repeated failed deliveries (`TRELLIS_SYNC_HOOK_DISABLE_AFTER`, default 3).
+- Government sign-in presets for server administration: GOV.UK One Login (`private_key_jwt`, vectors of trust,
+  userinfo, back-channel logout), EU Login, FranceConnect, and Keycloak-broker presets for BundID / the German eID and
+  SPID / CIE, with eIDAS level-of-assurance mapping and a minimum level (`TRELLIS_SYNC_OIDC_PRESET`,
+  `TRELLIS_SYNC_OIDC_MIN_LOA`). See docs/integrations/government-uk.md and government-eu.md.
+- GOV.UK Notify for e-mail reminders and digests, and text message (SMS) reminders and digests
+  (`TRELLIS_SYNC_NOTIFY_API_KEY_FILE`, `/v1/integrations/govuk-notify`).
 - Sync server warm standby (high availability, step 1): `GET /ready` (and `ready`, `role`, `epoch` in `/v1/health`); a
   second server with `TRELLIS_SYNC_ROLE=standby` (or `trellis-sync-server standby --from URL`) copies the primary through a
   token-protected replication API (`TRELLIS_SYNC_REPLICA_TOKEN`) and reports its lag; `trellis-sync-server promote` or the
@@ -31,14 +174,158 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   - Compose files for ha (`docker-compose.ha.yml`) and cluster (`docker-compose.cluster.yml`).
   - A container release workflow: multi-arch image on GHCR, Trivy gate, cosign keyless signature, SBOM and provenance
     attestations (docs/OPERATIONS.md "Verify the image").
+- Sync server cluster (scaling step 2): `trellis-sync-server proxy` (a routing proxy that sends each request to the node
+  holding its library: tokens and secrets through a hash index the nodes publish, publish links, space joins, pairing,
+  CalDAV / WebDAV; health checks of each node and its standby), `trellis-sync-server control` (the node map, library moves
+  with a short write pause and no data loss, drain, rebalance, the admin page and single sign-on across nodes, leadership
+  by a file lock or a Kubernetes Lease) and `trellis-sync-server cluster …` (init, add-node, move, drain, rebalance,
+  status, history). A server becomes a node with `TRELLIS_NODE_ID`; nothing changes without it. See docs/OPERATIONS.md
+  "Cluster" and docs/SECURITY-MODEL.md §5e.
+- `scripts/loadtest/`: a dependency-free load tester (steady sync, burst after an outage, pairing, attachments, event
+  stream soak; open-loop arrivals; several worker machines with one aggregator) and docs/CAPACITY.md, the capacity model
+  with this machine's measurements.
+- Terraform / OpenTofu (package o-tf, `deploy/terraform/`, provider matrix in its README):
+  - Modules: `trellis-vm-cloudinit` (the hardened Compose setup as cloud-init, roles single / primary / standby,
+    nightly rclone backups, keys-only SSH; for on-prem targets ufw and a virtual IP with `trellis-vip`, which checks
+    for a duplicate address before taking it), `trellis-k8s` (the Helm chart with a write-only Secret, optional
+    Traefik, cert-manager, ClusterIssuer and backup CronJob) and `k3s-cloudinit`.
+  - Examples: AWS (EKS, EC2), Google Cloud (GKE, Compute Engine), Azure (AKS, VMs), Hetzner, OVHcloud, DigitalOcean,
+    Scaleway, STACKIT, IONOS, Open Telekom Cloud, OpenStack / Sovereign Cloud Stack, Proxmox VE, XCP-ng (Xen
+    Orchestra), VMware vSphere and bare metal (cloud-init files applied by hand, from a seed ISO or over SSH; k3s on
+    existing servers; the chart on an existing cluster). Each has single and HA layouts with a promote script, backups,
+    TLS, a state backend example and `terraform test` suites with mock providers (`scripts/tf-check.sh`).
+- `node scripts/test-all.js` (`npm run test:all-tiers`): every test tier the machine can run (unit, smoke shards in
+  parallel, server, build, fuzz, regex lint, typecheck, deploy, containers, k3s, Terraform, load-test smoke, HA chaos)
+  with a summary table, `--only`, `--skip`, `--fast` and a `--json` report; tiers that cannot run are skipped with the
+  reason. docs/testing.md lists the tiers and what CI runs; CI has a manual "All test tiers" run.
+
+### Security
+- Inbound mail and task sources (NET-02): remote images could still load from an embed line whose address held a
+  `"`, `]` or more than 2048 characters, from two links joined into an embed once their titles were removed, or from
+  `!\[` inside a link label (the Markdown renderer unescapes it); such images are now written `\!\[`, which shows the
+  same text, and titles never span lines.
+- App regular expressions no longer backtrack super-linearly (ReDoS) on crafted imports, synced notes, Markdown, e-mail
+  addresses, colours or queries: overlapping runs split or made possessive; `npm run lint:regex` (eslint-plugin-regexp
+  no-super-linear-backtracking over app/ and server/) runs in CI.
+- The document parser (app editor and the server's document conversion) no longer takes quadratic time on runs of `[`,
+  `[[` or `![` (100 KB took 12 s): link text, wiki links and image alt text are found from an index of the brackets,
+  with the same results (checked against the old patterns on 450,000 random inputs).
+- Notes with raw HTML no longer keep forms, buttons, frames or embeds when the Markdown libraries are loaded (the fallback
+  renderer already dropped them); found by the browser fuzzer once it ran with DOMPurify, as users have it.
+- Very deeply nested HTML is shown as text before DOMPurify parses it too (it took seconds per paste before).
+- No regular expression is built from user text any more: LIKE (`%`, `_`) and `*` filters use a linear wildcard matcher
+  (`Filter.wildcard`) instead of `.*` regexes that backtracked polynomially on crafted filters; citation-style locator
+  terms, page ids in backlinks and block ids from links are escaped or compared as text (test regex-safety).
+- Input-sanitisation audit (tests `server/test/input-safety.test.js` ISF-01…09, `app/test/input-safety.test.js` ISA-01…03):
+  - Inbound e-mail (forwarding services and the IMAP watcher), link previews and CalDAV request bodies no longer stall the
+    server: tag-stripping and embed-title patterns that took seconds to hours on a body of repeated `<`, `](`, `<meta `,
+    `<!--` or `<prop-filter ` are linear now, and the text is cut to its kept length before any of them run.
+  - The IMAP client caps what one command's answer may hold in memory (literals and untagged lines), so a mail server that
+    keeps streaming is disconnected instead of running the process out of memory.
+  - The static web app's folder redirect is built from the resolved folder, so `//other.site/..%2Fjs` can't become an
+    off-site redirect.
+  - A malformed `%` escape in a page, context or CalDAV path is a 400, not a server error.
+  - Backup restore refuses a backup whose files (or folders) are symbolic links.
+  - Task sources follow a "next page" link only on the same address as the source, so a hostile self-hosted server can't
+    send your token to another host.
+  - A task title or comment such as `[x](https://a/(https://b/style=…)` no longer nests a link inside another link's address
+    (a shared-space member could cover the screen with an invisible link).
+  - CSV exports (database grid, Mindwtr, Todoist-style, OpenProject) write a cell that starts with `=`, `+`, `-` or `@` with a
+    leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
+
+### Fixed
+- Sync server, warm standby with a witness: a write that passed the lease check and then waited (a slow upload) could
+  commit after the lease ran out, while the witness had already handed the lease to a promoted standby. Every commit now
+  re-checks the lease (`503`, reason `no_lease`).
+- Sync server: after a promotion, the app restarted in place could lose the lease it had just taken, because the old
+  app's release could reach the witness after the new app's request; the restart no longer releases it.
+- Sync server, pair without a witness: a fenced server that was promoted again could reuse the other primary's epoch; it
+  now starts above the epoch it was fenced by (`promote` and `standby` alike).
+- Desktop: `serde_json` 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650).
+- Shared spaces: a space joined on the desktop or mobile app is now tied to the hosted organisation's library (it read
+  the web page's server setting, which is empty there, so an organisation's removal never reached such members). The
+  tie is tried when a space is joined or opened and after a personal sync, no longer every minute, and backs off after
+  a server error.
+- Sync server: a task date that does not exist (`2026-02-31`, `T25:00`) is refused with `400` on every way in (the
+  REST API, the broker, Taskwarrior and `.ics` imports), not only at CalDAV import.
+- Sync server cluster: the control node's shared-limits snapshot was rewritten and fsynced every 5 s even when nothing
+  changed (its own time was part of the comparison); it is written only on a change now, on the leader and on
+  followers alike.
+- Witness (HA): its state file is fsynced together with its folder, so a power cut cannot bring back an older lease
+  epoch; wrong tokens count an IPv6 client by its /64.
+- Sync server: the built-in web app is served again when its folder sits under a hidden directory (for example
+  `~/.local/share/trellis/web`). Dot-files and dot-folders inside the web folder stay hidden, as before.
+- The web build no longer depends on directory order: the service worker's file lists are sorted, so builds on different
+  file systems or checkouts of the same commit are byte-identical.
+- Account export: an item dated after 2107 (or with an invalid date) no longer aborts the ZIP mid-way (dates are clamped
+  to the ZIP range); back-pressured writes no longer leak listeners; entries placed past 4 GiB now carry ZIP64 sizes so
+  Info-ZIP's unzip extracts an entry following one of exactly 4 GiB - 1; the reader no longer mistakes a file name for
+  the ZIP64 locator.
+- Admin passkeys: a CBOR text string starting with U+FEFF keeps it (it was dropped).
+- CalDAV: impossible dates and times (2026-02-31, 25:00) are refused instead of rolled over, a huge DURATION no longer
+  gives an invalid due date, X-TRELLIS-START is checked like DTSTART, and years before 100 keep their value.
+- Task sources: Microsoft To Do notes in two-way sync are now stored with remote images and embeds inert, so no
+  tracking pixel loads; unchanged notes are never written back, and edits keep the remote's own markup.
+- Sync server warm standby: a primary shutting down answers the standby's waiting change-feed request at once; it used to
+  wait the request out and take the whole 20-second shutdown grace to stop.
+- Sync server cluster: attachment deletes (one file, or an orphan clean-up) now wait for a library move's write pause
+  like every other write; one could land after the final copy and be undone on the new node. Drain and node removal
+  first place libraries the node holds but hasn't reported yet, so a node can't be removed with a new library on it; an
+  unreachable node needs `cluster remove-node ID --force`.
+- Windows desktop builds: a `.gitattributes` keeps LF line endings on checkout (the build matches markers and hashes files
+  byte for byte); Linux release builds skip `.rpm` while the version is a pre-release.
+- Desktop: ported to rand 0.10; zbus stays on 5 (6 removed the blocking API the Evolution calendar uses).
+- Shared spaces: a page edited on several devices could stop syncing. A device and the sync server kept pushing it to
+  each other because they wrote its block stamps in a different order, and every sync then ran its full eight rounds and
+  woke the other devices. The stamps are now always written in one order.
+- Live co-editing in shared spaces no longer loses or doubles text under load:
+  - typing queued behind one slow message is no longer dropped as stale while that message is still being sent;
+  - letters typed while the live connection reconnects are sent once it is back;
+  - while the connection is down, typing waits for it (up to a minute) instead of falling back to saving the paragraph, which
+    kept only one device's copy of a paragraph typed in on two devices;
+  - a device that opens the page mid-session no longer adds another person's words a second time when its saved copy
+    already held some of them, and a device giving way to another session no longer re-adds its own words that session
+    already holds.
+- Sync: a request to the Trellis Sync server whose answer stalls halfway now fails after the 30-second limit; it used to
+  wait for ever, holding up every later sync of that space.
+- Installed app (PWA): after an update from the old service worker, a cache the old worker writes again after the clean-up
+  is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- HA: a primary asks the witness for its lease at start-up without waiting for its peer check (a dead peer delayed
+  writes by 5 s).
+- Microsoft Planner sync sends fewer and parallel requests: the first reads together, names and notes together, task
+  details through a rolling pool of 8, and a note edit is one request when the item's details ETag is known. The task
+  and its note are written in parallel, so a failed task update no longer stops the note write.
+- Accessibility: list names follow their translated headings everywhere (My Day and time-tracking suggestions, review
+  candidates, Upcoming, project sections, References, Without dates), and list positions are numbered by one rule.
+- Development: `scripts/run-tests.js --cross-browser` runs the cross-browser list, `scripts/sbom.js --all` writes all
+  three SBOMs in one run, `scripts/fuzz/run.js --browser-only` runs the browser targets; the test browser export is
+  `browserType`.
+- Cluster: a circuit breaker on the nodes' calls to the control node (`TRELLIS_CLUSTER_CONTROL_BREAKER_MS`, default 5 s):
+  while the control node is down a sign-in decides on the node at once instead of waiting up to three 2 s time-outs.
+- The app starts with about 60 KB less code: the Google Drive and WebDAV sync transports load on the first sync with
+  either provider, the signed sync channels of direct sync and shared spaces load with that feature, and about 600
+  interface strings of screens that already load on first use moved out of the start-up English catalogue (they stay
+  translated in every language). The whiteboard's canvas core is split into geometry, drawing, inspector and input
+  files that load together as before. No change in behaviour.
+- Accessibility: task lists now carry their list semantics in the markup they are drawn with (`role="list"` and its
+  name, and on each row `role="listitem"`, `aria-level`, `aria-posinset` and `aria-setsize`), instead of having them
+  patched on by a MutationObserver after every render. Screen readers get the same lists, from the first render on
+  (before, they appeared only once the accessibility helpers had loaded), and windowed rows in long lists carry them
+  before and after they load (new smoke: `app/test/list-markup.smoke.js`). New: [docs/ACCESSIBILITY-CONFORMANCE.md](docs/ACCESSIBILITY-CONFORMANCE.md), a WCAG 2.2 AA
+  self-assessment, criterion by criterion, pending a manual screen-reader pass and an outside audit.
 - The server image is hardened: `FROM scratch` with only node and its C/C++ runtime (no shell), the base pinned by digest
   (`NODE_IMAGE` build argument for mirrors), UID 1000, an `ENTRYPOINT`, a Node health check on `/ready` that counts a
   standby as healthy. Compose runs it read-only with no capabilities, `no-new-privileges`, limits and an init.
   **Upgrade note:** a Compose `command:` override is now passed to the server as arguments (drop a leading
   `node src/server.js`); `docker exec … sh` no longer works (docs/OPERATIONS.md "Docker hardening").
 - The image's health check asks `/ready` instead of `/health`, and a stop drains for up to 20 s instead of 5.
+- Sync server: libuv's thread pool defaults to 16 threads (`UV_THREADPOOL_SIZE`; was Node's 4), which cut the p99 of a
+  delta pull under load from 1.4 s to tens of milliseconds in the benchmarks; one shared keep-alive timer for all event
+  streams instead of one per stream; `TRELLIS_SYNC_EVENTS_MAX` sets the open event streams per process (default 1000, as
+  before); `_secrets.json` changes go to an append-only journal once a server holds 5000 secrets or more
+  (`TRELLIS_SYNC_SECRETS_JOURNAL_MIN`); a data directory from an earlier version reads unchanged.
 
 ## [2.0.0-beta.1] - unreleased
 

@@ -95,7 +95,7 @@ const TrellisPlatform = (() => {
 
   /** Pull the first JSON value out of a model reply (handles code fences and chatter). */
   function extractJSON(text) {
-    const s = String(text || "").trim(); const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i); const body = fence ? fence[1].trim() : s;
+    const s = String(text || "").trim(); const fence = s.match(/```(?:json)?([\s\S]*?)```/i); const body = fence ? fence[1].trim() : s;
     { const r = SJ.parse(body, { maxBytes: 4194304, maxDepth: 64 }); if (r.ok) return r.value; }
     const i = body.search(/[[{]/); if (i < 0) throw new Error("The AI reply had no JSON in it.");
     const open = body[i], close = open === "[" ? "]" : "}"; let depth = 0, inStr = false, esc = false;
@@ -109,8 +109,8 @@ const TrellisPlatform = (() => {
 
   /** File names from a WebDAV PROPFIND multistatus body. */
   function parsePropfind(xml) {
-    const out = []; const re = /<(?:[a-z0-9]+:)?href>\s*([^<]+?)\s*<\/(?:[a-z0-9]+:)?href>/gi; let m;
-    while ((m = re.exec(String(xml || "")))) { let h = m[1].replace(/&amp;/g, "&"); try { h = decodeURIComponent(h); } catch (e) {} const name = h.replace(/\/+$/, "").split("/").pop(); if (name) out.push(name); }
+    const out = []; const re = /<(?:[a-z0-9]+:)?href>([^<]*)<\/(?:[a-z0-9]+:)?href>/gi; let m;
+    while ((m = re.exec(String(xml || "")))) { let h = m[1].trim().replace(/&amp;/g, "&"); try { h = decodeURIComponent(h); } catch (e) {} const name = h.replace(/\/+$/, "").split("/").pop(); if (name) out.push(name); }
     return out;
   }
   const SYNC_FILE_RE = /^trellis-sync-[A-Za-z0-9_-][A-Za-z0-9_.-]{0,79}\.json$/;

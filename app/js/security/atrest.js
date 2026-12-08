@@ -8,8 +8,9 @@
  * When on, the library (tasks, projects, pages, settings, the op log) lives in IndexedDB "trellis-atrest" as sealed records
  * {id, s} (AES-256-GCM under the data key, associated data "<collection>|<id>"); automatic backups on the device are sealed
  * (js/io/backups.js); recovery snapshots stay in memory for the session (js/io/recovery-snapshots.js). The data key is
- * wrapped by a key derived from the lock passphrase (lib/atrest.js). At start nothing is read until the passphrase opens
- * the key (the lock screen: js/security/applock.js `unlock`); S.ready stays false, so sync, reminders and backups wait.
+ * wrapped by a key derived from the lock passphrase (lib/atrest.js), and optionally also by a key derived from the lock
+ * passkey's WebAuthn PRF output (addPrf / unlockPrf; the passphrase wrap stays the fallback). At start nothing is read
+ * until the passphrase or that passkey opens the key (the lock screen: js/security/applock.js); S.ready stays false, so sync, reminders and backups wait.
  * Locking a page that holds the key flushes the writes and reloads it, so the key and the plaintext leave memory.
  *
  * Moving the library (enable / disable) is crash-safe: the wrap record's `state` says which copy is whole.
@@ -19,7 +20,8 @@
  * The switch to the new copy is the single write of the record (commit), after the new copy was read back and compared.
  *
  * API: TrellisAtRest = {boot(o), unlock(passphrase), waiting(), on(), active(), enable(passphrase), disable(passphrase),
- *   rewrap(old, new), drop(), sealText(aad, text), openText(aad, s), html(lockRec), available(), stats, test}.
+ *   rewrap(old, new), prfSalt(id), newPrfSalt(), addPrf(pass, id, salt, out), dropPrf(), unlockPrf(id, out), drop(),
+ *   sealText(aad, text), openText(aad, s), html(lockRec), available(), stats, test}.
  * Tests: test/l-atrest.smoke.js (AR5-xx), test/l-atrest.test.js (ARU-xx). */
 "use strict";
 (function () {
@@ -295,8 +297,19 @@
     await dropDb(C.DB);
     return true;
   }
-  /** The lock passphrase changed: wrap the same data key for the new one. */
+  /** The lock passphrase changed: wrap the same data key for the new one (a passkey wrap stays: same data key). */
   async function rewrap(oldP, newP) { const r = readRec(); if (!r) return false; writeRec(Object.assign(await C.rewrap(r, oldP, newP), { state: r.state })); return true; }
+
+  /* ---------------------------------------------------------------- passkey wraps (WebAuthn PRF; js/security/applock.js asks the authenticator) */
+  /** The PRF input of passkey id's wrap, or "" when that passkey can't open the data key. */
+  const prfSalt = id => { const w = C.prfWrap(readRec(), id); return w ? w.salt : ""; };
+  /** Wrap the data key for passkey id too (pass must open it; salt: the PRF input, out: the PRF output). Like a re-wrap,
+   * the record write reloads other tabs (js/core/storage.js). */
+  async function addPrf(pass, id, salt, out) { const r = readRec(); if (!r) throw code("gone"); writeRec(await C.addPrf(r, pass, { id, salt, out })); return true; }
+  /** The passkey was removed: its wrap goes with it. */
+  const dropPrf = () => { const r = readRec(); if (r && r.wraps) writeRec(C.dropPrf(r)); };
+  /** Open the data key with passkey id's PRF output (throws {code: "wrong" | "no_wrap"}); the waiting start continues. */
+  async function unlockPrf(id, out) { const r = readRec(); if (!r) throw code("gone"); const k = await C.unlockPrf(r, id, out); live.key = k; resolveKey(k); return true; }
 
   /* ---------------------------------------------------------------- Settings → General → App lock */
   const pw = (n, label) => `<label>${esc(label)}<input class="ctl" type="password" name="${n}" autocomplete="current-password" required></label>`;
@@ -342,5 +355,5 @@
   }
   // the interrupted-start notice once the app is ready (whenReady: js/core/core.js)
   try { whenReady(() => { if (live.notice === "interrupted") { live.notice = ""; try { toast(T("interrupted")); } catch (e) { /* */ } } }); } catch (e) { /* */ }
-  W.TrellisAtRest = { boot, unlock, waiting: () => live.waiting && !live.key, on, active, enable, disable, rewrap, drop, sealText, openText, sealBytes, openBytes, html, available, erasePlain, stats, test, Sealed };
+  W.TrellisAtRest = { boot, unlock, waiting: () => live.waiting && !live.key, on, active, enable, disable, rewrap, prfSalt, newPrfSalt: C.prfSalt, addPrf, dropPrf, unlockPrf, drop, sealText, openText, sealBytes, openBytes, html, available, erasePlain, stats, test, Sealed };
 })();

@@ -4,7 +4,7 @@
    TO-tagbar · TO-defer-another · TO-action-group · TO-forecast · TO-focus · TO-avail · TO-outline · TO-phone
    Run: node test/things-of.smoke.js */
 const path = require("path");
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const url = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; console.log("  ok -", m); };
 

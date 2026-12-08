@@ -10,7 +10,7 @@
    Limits (env): BIG_MAX_BLOCK_MS (default 1000; measured about 100) and BIG_MAX_TOTAL_MS (default 20000; measured 2.5–3 s).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/taskwarrior-big.smoke.js   (ONLY=TWBIG-01 runs one). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const N = 5000;

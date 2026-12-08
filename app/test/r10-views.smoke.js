@@ -7,7 +7,7 @@
    In-row) and index.html (viewport meta on the plain page).
    Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/r10-views.smoke.js   (ONLY=R10V-03 runs one). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const { lazyIdle, until } = require("./wait-lib"); // R10V-07

@@ -306,7 +306,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   BODY["twa-blocked"] = () => {
     const ts = blockedList().sort((a, b) => (a.title || "").localeCompare(b.title || ""));
     if (!ts.length) return emptyHTML("lock", esc(TT("blockedEmpty", "Nothing is blocked")), esc(TT("blockedEmptyText", "A task with an open “Blocked by” task waits here until that task is done.")));
-    return `<div class="list twa-blocked">${ts.map(t => rowHTML(t) + `<div class="twa-by">${ic("lock")}<span>${esc(TT("waitingOn", "Waiting on"))}</span> ${blockersOf(t).map(b => `<button type="button" class="chip twa-bychip" data-act="open" data-id="${esc(b.id)}">${esc(b.title || "")}</button>`).join(" ")}</div>`).join("")}</div>`;
+    return `${listOpen(0, "twa-blocked")}${ts.map((t, i) => rowHTML(t, { ps: i + 1, sz: ts.length }) + `<div class="twa-by" role="listitem">${ic("lock")}<span>${esc(TT("waitingOn", "Waiting on"))}</span> ${blockersOf(t).map(b => `<button type="button" class="chip twa-bychip" data-act="open" data-id="${esc(b.id)}">${esc(b.title || "")}</button>`).join(" ")}</div>`).join("")}</div>`;
   };
   COMPLETE_HOOKS.push(t => {
     const freed = all().filter(x => isOpen(x) && (x.relations || []).some(r => r.kind === "blocked" && r.taskId === t.id) && !Engine.isBlocked(x, S.tasks));

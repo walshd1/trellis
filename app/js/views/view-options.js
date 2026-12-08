@@ -300,7 +300,7 @@
   /* Checklist paste: several lines → one item per line (bullets, numbers and [ ] / [x] recognised). */
   function checklistLines(text) {
     return String(text).split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
-      l = l.replace(/^(?:[-*+•]|\d+[.)])\s+/, ""); const m = /^\[( |x|X)\]\s*(.*)$/.exec(l);
+      l = l.replace(/^(?:[-*+•]|\d+[.)])\s+/, ""); const m = /^\[( |x|X)\]\s*(?!\s)(.*)$/.exec(l);
       return m ? { text: m[2].trim(), done: m[1].toLowerCase() === "x" } : { text: l, done: false };
     }).filter(x => x.text);
   }

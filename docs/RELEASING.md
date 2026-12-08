@@ -26,12 +26,14 @@ One version number covers every deliverable: the web app and PWA, the desktop an
    The tag must be `v` + the version, or the release workflow stops.
 5. **The [Release workflow](../.github/workflows/release.yml)** builds a draft GitHub Release (marked as a pre-release when
    the version has a `-`): Windows, macOS (universal) and Linux installers from Tauri, an Android APK, an iOS archive
-   (and a signed IPA when the iOS secrets are set), then `SHA256SUMS`, the SBOM `trellis-vX.Y.Z-sbom.cdx.json` and
-   build-provenance attestations for every file.
+   (and a signed IPA when the iOS secrets are set), then `SHA256SUMS`, the SBOMs (`trellis-vX.Y.Z-sbom.cdx.json` for
+   everything, `trellis-web-vX.Y.Z-sbom.cdx.json`, `trellis-sync-server-vX.Y.Z-sbom.cdx.json`) and build-provenance
+   attestations for every file. The [Container image workflow](../.github/workflows/container.yml), started by the same
+   tag, adds the image's SPDX SBOM `trellis-sync-server-image-vX.Y.Z-sbom.spdx.json` once the draft exists.
 6. **Check the draft:** download one installer per platform and run the manual checklist in [native.md](native.md); then
    publish the release.
-7. The server's Docker image is built by whoever deploys it (`docker build -f server/Dockerfile .`); see
-   [OPERATIONS.md](OPERATIONS.md).
+7. The server's Docker image is built, scanned, signed and pushed to `ghcr.io` by the Container image workflow on the
+   same tag (or by whoever deploys it: `docker build -f server/Dockerfile .`); see [OPERATIONS.md](OPERATIONS.md).
 
 ## Signing secrets
 
@@ -66,16 +68,49 @@ Secrets are passed only to the steps that need them; the iOS keychain and the An
 ```bash
 sha256sum -c SHA256SUMS --ignore-missing          # the files you downloaded match the release
 gh attestation verify Trellis_2.0.0-beta.1_x64-setup.exe --repo walshd1/trellis   # built by this repository's Release workflow
+gh attestation verify trellis-web-v2.0.0-beta.1-sbom.cdx.json --repo walshd1/trellis \
+  --signer-workflow walshd1/trellis/.github/workflows/release.yml          # and pin the workflow that built it
+gh attestation verify trellis-sync-server-image-v2.0.0-beta.1-sbom.spdx.json --repo walshd1/trellis \
+  --signer-workflow walshd1/trellis/.github/workflows/container.yml
+gh attestation verify oci://ghcr.io/walshd1/trellis-sync-server@sha256:<digest> --repo walshd1/trellis   # the image
 ```
 
-Attestations need a public repository (or GitHub Enterprise Cloud); the workflow continues without them otherwise.
+The attestations are SLSA build provenance (`actions/attest-build-provenance`, signed keyless through Sigstore with the
+workflow's OIDC identity): `gh attestation verify` checks the signature, that the file's SHA-256 is the attested subject,
+and that a workflow of this repository built it; `--format json` shows the commit, workflow and run. The Release
+workflow's `checksums` job attests every file of the release; the Container image workflow's `publish` job attests the
+image and its SBOM file. The image SBOM may arrive after `SHA256SUMS` was written, so check it with its attestation
+rather than the checksum list. Only the jobs that sign hold `id-token: write` and `attestations: write`.
+
+Attestations need a public repository (or GitHub Enterprise Cloud); the release workflow continues without them
+otherwise. More on the image (cosign signature, SBOM attestation): [OPERATIONS.md "Verify the image"](OPERATIONS.md#verify-the-image).
 
 ## Supply chain
 
 - **SBOM:** `node scripts/sbom.js` writes `dist/sbom.cdx.json` (CycloneDX 1.5): the browser libraries the builds vendor
   (with their SHA-384 pins), the files the app loads from a CDN on first use (KaTeX, fonts), every npm package of the root,
   desktop and mobile lockfiles, every crate of `desktop/src-tauri/Cargo.lock`, and the sync server (no dependencies). The
-  Gradle and CocoaPods libraries of the generated mobile projects are not listed.
+  Gradle and CocoaPods libraries of the generated mobile projects are not listed. Per deliverable:
+  `node scripts/sbom.js --all` writes all three in one run (CI and releases use it);
+  `node scripts/sbom.js --part web` (`dist/sbom-web.cdx.json`: the web app's vendored DOMPurify, marked, SortableJS,
+  hash-wasm and the other pinned libraries, and its CDN-loaded files) and `--part server`
+  (`dist/sbom-server.cdx.json`: the sync server package, the third-party files of `server/vendor` hashed from disk with
+  `trellis:matches-pin`, and the web app it serves). The container image's SBOM (SPDX, every OS and Node file in the
+  image) is made by `anchore/sbom-action` in container.yml, attested with cosign and attached to the release. The
+  CycloneDX files are deterministic for a commit (timestamp from `SOURCE_DATE_EPOCH` or the last commit).
+- **Reproducible web build:** two builds of the same commit give byte-identical files. CI's `build-web` job builds the
+  PWA a second time into another folder and compares the SHA-256 of every file (step "Reproducible build"). The build
+  writes no timestamps, lists files in sorted order (directory order differs between file systems, and the service
+  worker names those files), and derives the service worker's cache name from file contents. Check locally:
+
+  ```bash
+  node scripts/build-web.js pwa --out /tmp/a && node scripts/build-web.js pwa --out /tmp/b
+  diff <(cd /tmp/a && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) \
+       <(cd /tmp/b && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) && echo identical
+  ```
+
+  The inputs must match too: the same `package.json` version, the same vendored library versions (pinned with SHA-384)
+  and the same `TRELLIS_GOOGLE_CLIENT_ID*` variables, which are baked into the page.
 - **Audits:** CI runs `npm audit` (root: all dependencies, since the vendored libraries ship; desktop and mobile: shipped
   dependencies) and `cargo audit` on the desktop lockfile. Locally: `npm audit`, and `cargo install cargo-audit --locked`
   then `cargo audit --file desktop/src-tauri/Cargo.lock` (it needs network access to the RustSec advisory database).

@@ -56,6 +56,7 @@ const Sanitizer = (function () {
    */
   function sanitizeHTML(html, opts = {}) {
     let src = String(html == null ? "" : html);
+    if (tooDeep(src)) return asText(src); // before DOMPurify too: it parses the same deep tree
     if (window.DOMPurify && typeof window.DOMPurify.sanitize === "function") {
       try { src = String(window.DOMPurify.sanitize(src, { USE_PROFILES: { html: true }, ALLOW_DATA_ATTR: true, FORBID_TAGS: ["style", "form", "svg", "math"], FORBID_ATTR: ["style", "srcset", "formaction"] })); } catch (e) { /* the walker below still runs */ }
     }

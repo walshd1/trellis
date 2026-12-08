@@ -10,7 +10,7 @@
      W13H-05 A35: the editor's "Created" date, the weekly review's "Since" date and the completion month groups
      W13H-04 225 + wave 7: another device's file synced through Dropbox shows only the Dropbox line, not "on that device only" */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;

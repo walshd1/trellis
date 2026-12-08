@@ -448,7 +448,7 @@ says this token can't do that. Check its scopes."), the mode (a or b), and the b
 | [ ] **I-07** | **Azure DevOps** | `https://dev.azure.com/<org>` + PAT | the work item type's *Completed* state | not supported | Test a Bug and a User Story or Task (different state models) |
 | [ ] **I-08** | **Linear** | personal API key | team's *completed* state | not supported | |
 | [ ] **I-09** | **Microsoft To Do** | Microsoft account (Settings → Integrations → Microsoft account) | completed, plus **two-way**: rename, notes, due, importance, new tasks, deletes | n/a | Server mode needs a Graph access token **and** `refreshToken` + `clientId`, or it stops after about 1 h |
-| [ ] **I-10** | **Microsoft Planner** | Microsoft account | 100 %, plus title, due and priority edits | n/a | Also Settings → Integrations → *Microsoft Planner: new tasks* → choose a plan and bucket → new tasks in that project go to Planner. *Assigned to me* list. Work/school account required |
+| [ ] **I-10** | **Microsoft Planner** | Microsoft account | 100 %, plus title, due, priority and notes edits (notes both ways) | n/a | Also Settings → Integrations → *Microsoft Planner: new tasks* → choose a plan and bucket → new tasks in that project go to Planner. *Assigned to me* list. Work/school account required |
 | [ ] **I-11** | **Flagged Outlook mail** | Microsoft account | clears the flag (marks complete) | n/a | Flag 2 mails, sync, complete one in Trellis |
 | [ ] **I-12** | **Trello** | *Not a sync source.* Import only: Settings → Data → *Import by signing in: Trello and Microsoft To Do* → Trello API key → **Sign in with Trello** → Load boards → pick a board | none (state plainly: no write-back) | none | Also the file route: Board menu → Print, export and share → Export as JSON → Settings → Data → More importers → **Trello board (JSON)** |
 
@@ -632,9 +632,9 @@ Make, IFTTT, Slack)*.
   notifications (**no action buttons**), launch at login, `trellis://` links, an optional local capture endpoint, and the
   keychain for secrets. **No auto-updater** (it only checks GitHub for a newer release). **Not code-signed** unless you
   add the signing secrets.
-- Android (Capacitor 6): local notifications with Done / Snooze 10 min / Open, a share target (*text only*), `trellis://`
+- Android (Capacitor 9): local notifications with Done / Snooze 10 min / Open, a share target (*text only*), `trellis://`
   links, and Keystore secrets.
-- iOS (Capacitor 6): local notifications, `trellis://` links, and Keychain. **No share extension**: use the Apple
+- iOS (Capacitor 9): local notifications, `trellis://` links, and Keychain. **No share extension**: use the Apple
   Shortcut in `docs/native.md`.
 - **No home-screen widgets on any platform. No Apple Watch or Wear OS app. No iOS share-sheet extension. No Mac App
   Store, Microsoft Store or Play Store packages.**
@@ -688,7 +688,7 @@ Make, IFTTT, Slack)*.
 
 ### M-01 Android build
 - [ ] **M-01**
-- **Prereqs:** JDK 17 and the Android SDK (Android Studio).
+- **Prereqs:** JDK 21 and the Android SDK (Android Studio).
 - **Steps:**
   ```bash
   npm ci && cd mobile && npm ci

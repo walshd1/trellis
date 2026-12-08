@@ -1,7 +1,7 @@
 /* AppFlowy parity, package B: document pages and the page tree (js/notes/pages.js). Test ids AFP-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-pages.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");

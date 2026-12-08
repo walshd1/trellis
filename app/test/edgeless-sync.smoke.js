@@ -5,7 +5,7 @@
           stroke-point floods) with 400, and a forged board that reaches a device anyway draws only its valid elements.
    Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/edgeless-sync.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -54,7 +54,7 @@ const T = async (id, fn) => {
 };
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
 
   await T("EDG-S1", async ({ h, ok, dev }) => {
     const A = await dev("A"), B = await dev("B");
@@ -78,12 +78,15 @@ const T = async (id, fn) => {
     const get = D => D.ev(pid => Object.fromEntries(AFP.get(pid).edgeless.map(e => [e.id, [Math.round(e.x), Math.round(e.y)]])), pid);
     const a = await get(A), b = await get(B);
     ok(JSON.stringify(a) === JSON.stringify(b), "both devices hold the same board: " + JSON.stringify(a));
-    ok(a[s1.id][0] === Math.round(s1.x) + 30 && a[s1.id][1] === Math.round(s1.y) + 200, "A's move of shape 1 survives");
-    ok(a[s2.id][1] === Math.round(s2.y) + 300, "B's move of shape 2 survives");
-    ok(a[s3.id][0] === Math.round(s3.x) + 50 && a[s3.id][1] === Math.round(s3.y), "shape 3: B's later move wins");
+    // the moves are real mouse drags: B's board opens fitted to its shapes (zoom about x1.18) and Firefox and WebKit send
+    // whole-pixel pointer positions, so a drag lands within one board unit of its target there (Chromium: exactly on it)
+    const near = (v, want) => Math.abs(v - want) <= 1;
+    ok(near(a[s1.id][0], Math.round(s1.x) + 30) && near(a[s1.id][1], Math.round(s1.y) + 200), "A's move of shape 1 survives");
+    ok(near(a[s2.id][1], Math.round(s2.y) + 300), "B's move of shape 2 survives: " + a[s2.id][1]);
+    ok(near(a[s3.id][0], Math.round(s3.x) + 50) && near(a[s3.id][1], Math.round(s3.y)), "shape 3: B's later move wins");
     const srv = await (await fetch(h.base + "/v1/data", { headers: { Authorization: "Bearer " + TOKEN } })).json();
     const sp = ((srv.snapshot || srv).pages || {})[pid];
-    ok(sp && sp.edgeless && sp.edgeless.length === 3 && Math.round(sp.edgeless.find(e => e.id === s2.id).y) === Math.round(s2.y) + 300, "the server holds the merged board");
+    ok(sp && sp.edgeless && sp.edgeless.length === 3 && Math.round(sp.edgeless.find(e => e.id === s2.id).y) === a[s2.id][1], "the server holds the merged board");
     // the open board on A redrew with B's moves (remote change)
     ok(await A.ev(id => { const s = Edgeless.state; return !!s && s.els.get(id) && Math.round(s.els.get(id).y) === Math.round(AFP.get(s.pid).edgeless.find(e => e.id === id).y); }, s2.id), "A's open board shows B's move without a reload");
   });

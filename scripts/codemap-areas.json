@@ -178,6 +178,11 @@
    "area": "security",
    "to": "js/security/applock.js"
   },
+  "js/security/pow-solve.js": {
+   "area": "security",
+   "to": "js/security/pow-solve.js",
+   "note": "Lazy, for the hosted service's sign-up and password reset: solves the sync server's proof-of-work challenge with SubtleCrypto (package p-edge, server/src/edge-abuse.js)."
+  },
   "js/tasks/cross-tool-extras.js": {
    "area": "tasks",
    "to": "js/tasks/cross-tool-extras.js",
@@ -339,6 +344,22 @@
   "js/whiteboard/edgeless.js": {
    "area": "whiteboard",
    "to": "js/whiteboard/edgeless.js"
+  },
+  "js/whiteboard/edgeless-geometry.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-geometry.js"
+  },
+  "js/whiteboard/edgeless-render.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-render.js"
+  },
+  "js/whiteboard/edgeless-inspector.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-inspector.js"
+  },
+  "js/whiteboard/edgeless-input.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-input.js"
   },
   "js/whiteboard/whiteboard.js": {
    "area": "whiteboard",
@@ -821,6 +842,14 @@
    "area": "sync",
    "to": "js/sync/sync.js"
   },
+  "js/sync/sync-channels.js": {
+   "area": "sync",
+   "to": "js/sync/sync-channels.js"
+  },
+  "js/sync/sync-transports.js": {
+   "area": "sync",
+   "to": "js/sync/sync-transports.js"
+  },
   "js/taskwarrior/taskwarrior.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/taskwarrior.js"
@@ -1154,10 +1183,25 @@
    "to": "js/integrations/tracker-sources.js",
    "note": "From js/wave10-int.js (step 3), at its slot in section order. Stays at wave10-int.js's slot under its own name (js/integrations/issue-providers.js is wave12-ui's, which builds on these sources). The pure part adds its members to W10I and is module.exports in Node: server/scripts/vendor.js vendors it as vendor/tracker-sources.js for server/src/integrations.js. W10I.installSources now runs after the push settings file, which does not use it."
   },
+  "js/integrations/omniproject.js": {
+   "area": "integrations",
+   "to": "js/integrations/omniproject.js",
+   "note": "Integrations wave (q-omniproject): Settings → OmniProject (connect, connectors and projects, notifications, webhook refresh); the Lazy group \"omniproject\" registered by js/integrations/automation.js."
+  },
   "js/integrations/slack.js": {
    "area": "integrations",
    "to": "js/integrations/slack.js",
    "note": "Deferred-items wave (d-integrations): Slack reminders, capture setup and Send to Slack; the Lazy group \"slack\" registered by js/integrations/automation.js."
+  },
+  "js/integrations/workspace.js": {
+   "area": "integrations",
+   "to": "js/integrations/workspace.js",
+   "note": "Wave Q (qb): Microsoft 365 and Google Workspace through the sync server (server/src/int-ws.js); the Lazy group \"workspace\" registered by js/integrations/automation.js."
+  },
+  "js/integrations/nextcloud.js": {
+   "area": "integrations",
+   "to": "js/integrations/nextcloud.js",
+   "note": "Wave Q: Nextcloud (Login Flow v2), other CalDAV accounts, Talk and Matrix notices, the openDesk / La Suite checklist, through the sync server (server/src/int-nextcloud.js); the Lazy group \"nextcloud\" registered by js/integrations/automation.js."
   },
   "js/integrations/automation.js": {
    "area": "integrations",
@@ -1453,10 +1497,20 @@
    "to": "js/sync/devices.js",
    "note": "j-devices: per-device credentials, removal and pairing (start-up stub; the rest is the devices Lazy group)."
   },
+  "js/sync/restored-notice.js": {
+   "area": "sync",
+   "to": "js/sync/restored-notice.js",
+   "note": "The restored-server banner for automatic syncs (loaded by syncNow on a rollback refusal)."
+  },
   "js/sync/devices-ui.js": {
    "area": "sync",
    "to": "js/sync/devices-ui.js",
    "note": "j-devices: the devices Lazy group's UI (Settings → Sync → Devices, pairing, removal notices)."
+  },
+  "js/sync/account.js": {
+   "area": "sync",
+   "to": "js/sync/account.js",
+   "note": "p-accounts: hosted accounts (Lazy group acct, idle-loaded; only acts when the page's own server runs TRELLIS_SYNC_SAAS=1): sign-up, sign-in, Settings → Sync → Account, organisations, export and deletion."
   },
   "js/tasks/email-reminders.js": {
    "area": "tasks",
@@ -1842,6 +1896,9 @@
    "area": "security"
   },
   "lib/bw-sources.js": {
+   "area": "integrations"
+  },
+  "lib/omniproject-source.js": {
    "area": "integrations"
   },
   "lib/crdt-fields.js": {

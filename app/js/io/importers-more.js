@@ -530,9 +530,9 @@ const IOX = (() => {
     const fm = Object.create(null); let key = null; // no prototype: a "__proto__:" line is an ordinary key (fuzzing)
     const unq = s => { s = s.trim(); return /^(["']).*\1$/.test(s) ? s.slice(1, -1).replace(/\\"/g, '"') : s; };
     m[1].split(/\r?\n/).forEach(l => {
-      const li = /^\s*-\s+(.*)$/.exec(l);
+      const li = /^\s*-\s+(?!\s)(.*)$/.exec(l);
       if (li && key) { if (!Array.isArray(fm[key])) fm[key] = []; fm[key].push(unq(li[1])); return; }
-      const kv = /^([A-Za-z0-9_\- ]+):\s*(.*)$/.exec(l); if (!kv) return;
+      const kv = /^([A-Za-z0-9_\- ]+):\s*(?!\s)(.*)$/.exec(l); if (!kv) return;
       key = kv[1].trim(); const v = kv[2].trim();
       fm[key] = /^\[.*\]$/.test(v) ? v.slice(1, -1).split(",").map(unq).filter(Boolean) : v === "" ? [] : unq(v);
     });
@@ -588,7 +588,7 @@ const IOX = (() => {
         if (Number.isFinite(+fm.timeEstimate) && +fm.timeEstimate > 0) t.estimate = Math.round(+fm.timeEstimate);
         if (fm.dateCreated) t.createdAt = msOf(fm.dateCreated);
         const notes = [];
-        f.body.split(/\r?\n/).forEach(l => { const c = /^\s*[-*+]\s+\[(.)\]\s+(.*)$/.exec(l); if (c) step(t, c[2], /[xX]/.test(c[1])); else notes.push(l); });
+        f.body.split(/\r?\n/).forEach(l => { const c = /^\s*[-*+]\s+\[(.)\]\s+(?!\s)(.*)$/.exec(l); if (c) step(t, c[2], /[xX]/.test(c[1])); else notes.push(l); });
         t.notes = notes.join("\n").replace(/^\s*## Notes\s*\n/, "").trim();
       });
       const inline = parsed.filter(f => !isTN(f)).reduce((n, f) => n + (f.body.match(/^[ \t]*[-*+][ \t]+\[.\][ \t]+/gm) || []).length, 0);
@@ -602,12 +602,12 @@ const IOX = (() => {
         lines.forEach((l, i) => {
           if (i < fmLines) return;
           if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return; } if (fence) return;
-          const m = /^(\s*)(?:[-*+]|\d+[.)])\s+\[(.)\]\s+(.*)$/.exec(l); if (!m) return;
+          const m = /^(\s*)(?:[-*+]|\d+[.)])\s+\[(.)\]\s+(?!\s)(.*)$/.exec(l); if (!m) return;
           const width = m[1].replace(/\t/g, "    ").length; let s = m[3];
           const rawTags = []; s.replace(/(^|\s)#([^\s#.,;:!?()[\]{}"'`]+)/g, (x, sp, tg) => { if (!/^\d+$/.test(tg)) rawTags.push(tg); return x; });
           if (req && !rawTags.some(tg => tg === req || tg.startsWith(req + "/"))) { filtered++; return; }
           const meta = {};
-          s = s.replace(/[[(]\s*([a-zA-Z]+)::\s*([^\])]*)[\])]/g, (x, k, v) => { meta[k.toLowerCase()] = v.trim(); return " "; });
+          s = s.replace(/[[(]\s*([a-zA-Z]+)::\s*(?!\s)([^\])]*)[\])]/g, (x, k, v) => { meta[k.toLowerCase()] = v.trim(); return " "; });
           s = s.replace(/(📅|🗓️?|⏳|🛫|✅|➕|❌)️?\s*(\d{4}-\d{2}-\d{2})/gu, (x, e, d) => { meta[EMO[e.replace(/️/, "")] || "due"] = d; return " "; });
           s = s.replace(/🔁️?\s*([^📅🗓⏳🛫✅➕❌🔺⏫🔼🔽⏬#\n]+)/u, (x, r) => { meta.repeat = r.trim(); return " "; });
           s = s.replace(/(🔺|⏫|🔼|🔽|⏬)/gu, (x, e) => { meta.pri = PRI_EMO[e]; return " "; });

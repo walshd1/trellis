@@ -33,7 +33,7 @@ const TrellisDocRender = (() => {
     u = String(u || "").trim(); const m = /^data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)$/.exec(u); if (!m || u.length > (max || 4 * MAX_IMG) * 1.37 + 64) return "";
     let s = ""; try { s = typeof Buffer !== "undefined" ? Buffer.from(m[1], "base64").toString("utf8") : decodeURIComponent(escape(atob(m[1]))); } catch (e) { return ""; }
     if (!/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(s)) return "";
-    if (/<\s*(script|foreignObject|iframe|object|embed|handler|animate|set\b|use\b|style)|<!(ENTITY|DOCTYPE)|\son[a-z]+\s*=|javascript:|url\(\s*['"]?\s*(https?:|\/\/)/i.test(s)) return "";
+    if (/<\s*(script|foreignObject|iframe|object|embed|handler|animate|set\b|use\b|style)|<!(ENTITY|DOCTYPE)|\son[a-z]+\s*=|javascript:|url\(\s*(?:['"]\s*)?(https?:|\/\/)/i.test(s)) return "";
     const hrefs = s.match(/\s(?:xlink:)?href\s*=\s*("[^"]*"|'[^']*')/gi) || [];
     if (hrefs.some(h => !/=\s*["']data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+["']$/i.test(h))) return "";
     return u;
@@ -54,7 +54,7 @@ const TrellisDocRender = (() => {
     s = s.replace(/(`+)([^`\n]|[^`\n][\s\S]*?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${esc(c.replace(/^ (.*) $/, "$1"))}</code>`));
     s = s.replace(/\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/g, (m, t) => K(`<code class="math">${esc(t)}</code>`));
     // Trellis tokens: page mentions keep their own label (never another record's data), linked views and the outline drop out
-    s = s.replace(/\[\[page:[A-Za-z0-9_-]+(?:#[^|\]\n]*)?\|([^\]\n]*)\]\]/g, (m, l) => K(`<span class="mention">${esc(l)}</span>`)).replace(/\[\[page:[A-Za-z0-9_-]+[^\]\n]*\]\]/g, "").replace(/\[\[(?:view|prop):[^\]\n]*\]\]/g, "");
+    s = s.replace(/\[\[page:[A-Za-z0-9_-]+(?:#[^|\]\n]*)?\|([^\]\n]*)\]\]/g, (m, l) => K(`<span class="mention">${esc(l)}</span>`)).replace(/\[\[page:[A-Za-z0-9_-][^\]\n]*\]\]/g, "").replace(/\[\[(?:view|prop):[^\]\n]*\]\]/g, "");
     s = s.replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g, (m, t, l) => K(`<span class="mention">${esc(l || t)}</span>`));
     s = s.replace(/@(?:date|remind)\((\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\)/g, (m, d, t) => K(`<span class="date">${esc(d + (t ? " " + t : ""))}</span>`));
     // images, then links (with a title: file / card / embed links show as links)
@@ -81,8 +81,8 @@ const TrellisDocRender = (() => {
   }
 
   /* ---------- blocks ---------- */
-  const LIST = /^(\s*)([-*+]|\d{1,9}[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/;
-  const SEP = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+  const LIST = /^(\s*)([-*+]|\d{1,9}[.)])\s+(?:\[([ xX])\]\s+)?(\S.*|)$/;
+  const SEP = /^\s*(?:\|\s*)?:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*(?:\|\s*)?$/;
   const HR = /^\s{0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
   // dup-ok: lib/ module vendored to the server, self-contained; js/notes/editor.js splitRow is the page's copy
   const cells = r => { let x = r.trim(); if (x.startsWith("|")) x = x.slice(1); if (x.endsWith("|") && !x.endsWith("\\|")) x = x.slice(0, -1); return x.split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|")); };
@@ -98,7 +98,7 @@ const TrellisDocRender = (() => {
     while (i < b) {
       const ln = L[i]; let m;
       if (!ln.trim()) { i++; continue; }
-      if ((m = /^\s*(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/.exec(ln))) {
+      if ((m = /^\s*(`{3,}|~{3,})\s*(?!\s)([\w+#.-]*)\s*$/.exec(ln))) {
         const f = m[1]; let j = i + 1; const body = []; const close = new RegExp("^\\s*" + (f[0] === "`" ? "`" : "~") + "{" + f.length + ",}\\s*$");
         while (j < b && !close.test(L[j])) body.push(L[j++]);
         out.push(`<pre${m[2] ? ` data-lang="${esc(m[2].toLowerCase())}"` : ""}><code>${esc(body.join("\n"))}</code></pre>`); i = Math.min(j + 1, b); continue;
@@ -107,7 +107,7 @@ const TrellisDocRender = (() => {
         let j = i; const body = [ln.replace(/^\s*\$\$/, "")]; if (!/\$\$\s*$/.test(body[0]) || body[0].trim() === "") { j++; while (j < b && !/\$\$\s*$/.test(L[j])) body.push(L[j++]); if (j < b) body.push(L[j].replace(/\$\$\s*$/, "")); }
         out.push(`<pre class="math"><code>${esc(body.join("\n").replace(/\$\$\s*$/, "").trim())}</code></pre>`); i = j + 1; continue;
       }
-      if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { const x = stripMeta(m[2].replace(/\s+#+\s*$/, "")); const lv = m[1].length; const id = x.id ? idAttr(x.id) : o.headingIds ? ` id="${esc(o.headingIds(slug(x.t)))}"` : ""; out.push(`<h${lv}${id}>${inline(x.t, o)}</h${lv}>`); i++; continue; }
+      if ((m = /^(#{1,6})\s+(\S.*|)$/.exec(ln))) { const x = stripMeta(m[2].replace(/\s+#+\s*$/, "")); const lv = m[1].length; const id = x.id ? idAttr(x.id) : o.headingIds ? ` id="${esc(o.headingIds(slug(x.t)))}"` : ""; out.push(`<h${lv}${id}>${inline(x.t, o)}</h${lv}>`); i++; continue; }
       if (HR.test(ln)) { out.push(/^\s*\*\s+\*\s+\*\s*$/.test(ln) ? '<hr class="dots">' : "<hr>"); i++; continue; }
       if (/^\s*<details\b/i.test(ln)) {
         let j = i, depthD = 0, summary = ""; const inner = [];
@@ -118,7 +118,7 @@ const TrellisDocRender = (() => {
         out.push(`<details open><summary>${hm ? `<span class="h${hm[1]}">${inline(st, o)}</span>` : inline(st, o)}</summary>${blocks(inner, 0, inner.length, o, depth + 1)}</details>`); i = j; continue;
       }
       if (/^\s*<\/details>\s*$/i.test(ln)) { i++; continue; }
-      if ((m = /^(:{3,})\s*([a-z]*)\s*$/i.exec(ln))) { // columns / gallery fences: the content, in order
+      if ((m = /^(:{3,})\s*(?!\s)([a-z]*)\s*$/i.exec(ln))) { // columns / gallery fences: the content, in order
         if (m[2].toLowerCase() === "gallery") { let j = i + 1; const imgs = []; while (j < b && !/^:{3,}\s*$/.test(L[j])) { imgs.push(L[j]); j++; } out.push(`<div class="gallery">${imgs.map(x => inline(x, o)).join("")}</div>`); i = j + 1; continue; }
         i++; continue;
       }
@@ -135,7 +135,7 @@ const TrellisDocRender = (() => {
       if (tm) { i++; continue; }
       if (/^\s{0,3}>/.test(ln)) {
         let j = i; const body = []; while (j < b && /^\s{0,3}>/.test(L[j])) body.push(L[j++].replace(/^\s{0,3}> ?/, ""));
-        const cm = /^\[!(note|tip|important|warning|caution|info|success|danger|question)\][+-]?\s*(.*)$/i.exec(body[0] || "");
+        const cm = /^\[!(note|tip|important|warning|caution|info|success|danger|question)\][+-]?\s*(\S.*|)$/i.exec(body[0] || "");
         if (cm) { const rest = [cm[2]].concat(body.slice(1)); out.push(`<aside class="callout c-${esc(cm[1].toLowerCase())}">${blocks(rest, 0, rest.length, o, depth + 1)}</aside>`); }
         else out.push(`<blockquote>${blocks(body, 0, body.length, o, depth + 1)}</blockquote>`);
         i = j; continue;

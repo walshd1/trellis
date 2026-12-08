@@ -113,7 +113,7 @@ async function main() {
   icsUnit();
   const b = spawnSync(process.execPath, [path.join(ROOT, "scripts", "build-web.js"), "pwa"], { encoding: "utf8" });
   assert.equal(b.status, 0, "build failed: " + b.stderr + b.stdout);
-  const { chromium } = require("playwright");
+  const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
   const srv = await staticServer(DIST); const base = `http://127.0.0.1:${srv.address().port}/`;
   const dav = await webdavStub("ana", "app-pass-1");
   const browser = await chromium.launch();

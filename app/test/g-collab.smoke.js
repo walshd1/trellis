@@ -17,7 +17,7 @@
           with them (k-data), so its device credential stops working too.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/g-collab.smoke.js   (ONLY=GCO-03 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -124,7 +124,8 @@ async function startServer() {
       const dev = async () => { const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" }); ctxs.push(ctx); const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort())); await p.goto(h.base + "/index.html#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 }); return { p, ev: (f, a) => p.evaluate(f, a) }; };
       const A = await dev();
       await A.ev(([u, t]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); createTask({ title: "Sealed secret task", status: "next" }); }, [h.base, TOKEN]);
-      await A.ev(() => go("settings/sync")); await A.p.waitForSelector('[data-act="rp-open"][data-v="new"]', { timeout: 10000 });
+      // Settings → Sync draws its sections from Lazy groups it loads first: slow on a busy machine (over 10 s with the CPU slowed 6x)
+      await A.ev(() => go("settings/sync")); await A.p.waitForSelector('[data-act="rp-open"][data-v="new"]', { timeout: 30000 });
       await A.p.click('[data-act="rp-open"][data-v="new"]'); await A.p.waitForSelector('#modalWrap [data-act="rp-next"]', { timeout: 10000 });
       ok(await A.ev(u => document.querySelector("#modalWrap .rp-dlg").textContent.includes(u), h.base), "the phrase screen names this server's address for a new device");
       const words = await A.ev(() => RecoveryPhrase.test.phrase);
@@ -136,14 +137,20 @@ async function startServer() {
       ok(!raw.includes("Sealed secret task"), "the library on the server is sealed");
       // device B: only the 12 words
       const B = await dev();
-      await B.ev(() => go("settings/sync")); await B.p.waitForSelector('[data-act="rp-open"][data-v="signin"]', { timeout: 10000 });
+      await B.ev(() => go("settings/sync")); await B.p.waitForSelector('[data-act="rp-open"][data-v="signin"]', { timeout: 30000 });
       await B.p.click('[data-act="rp-open"][data-v="signin"]'); await B.p.waitForSelector('#modalWrap form[data-form="rp-signin"]');
       ok(await B.p.inputValue('#modalWrap form[data-form="rp-signin"] input[name="url"]') === h.base, "the address starts as this page's own (served by the sync server)");
       const wrong = words.split(" "); [wrong[0], wrong[1]] = [wrong[1], wrong[0]];
-      await B.p.fill("#modalWrap .rp-in", wrong.join(" ")); await B.p.click('#modalWrap form[data-form="rp-signin"] button.primary'); await B.p.waitForTimeout(400);
+      // each try waits for its own answer (every refusal redraws the dialog with an error): a slow answer to one try that came
+      // after the next try's words were typed redrew the form, and the words then sent were not the ones typed
+      const tryWords = async w => {
+        await B.ev(() => { RecoveryPhrase.test.signin = undefined; document.querySelectorAll("#modalWrap .afa-err").forEach(e => e.remove()); });
+        await B.p.fill("#modalWrap .rp-in", w); await B.p.click('#modalWrap form[data-form="rp-signin"] button.primary');
+      };
+      await tryWords(wrong.join(" ")); await B.p.waitForSelector("#modalWrap .afa-err", { timeout: 20000 });
       const other = (await B.ev(() => RecoveryPhrase.newPhrase()));
-      if (await B.ev(() => !!document.querySelector("#modalWrap .afa-err"))) ok(true, "swapped words are refused before anything is sent: " + await B.p.textContent("#modalWrap .afa-err"));
-      await B.p.fill("#modalWrap .rp-in", other); await B.p.click('#modalWrap form[data-form="rp-signin"] button.primary');
+      if (await B.ev(() => RecoveryPhrase.test.signin === undefined)) ok(true, "swapped words are refused before anything is sent: " + await B.p.textContent("#modalWrap .afa-err"));
+      await tryWords(other); await B.p.waitForSelector("#modalWrap .afa-err", { timeout: 20000 });
       await B.p.waitForFunction(() => RecoveryPhrase.test.signin === 401, null, { timeout: 10000 });
       ok(/don't sign in to that server/.test(await B.p.textContent("#modalWrap .afa-err")), "another phrase gets a clear refusal");
       await B.p.fill("#modalWrap .rp-in", words); await B.p.click('#modalWrap form[data-form="rp-signin"] button.primary');

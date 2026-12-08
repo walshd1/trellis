@@ -2,7 +2,7 @@
    and keyboard, pinned clock, every outside host blocked; optionally the real sync server (node server/src/server.js) that
    also serves the app, and several devices (contexts) on it. Not a test file itself. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -74,7 +74,7 @@ function harness(name, ho = {}) {
   return {
     T,
     async run(body) {
-      browser = await chromium.launch();
+      browser = await browserType.launch();
       try { await body(); } finally { await browser.close(); }
       if (fails.length) { console.log(`\n${name}: ${fails.length} failed\n  ` + fails.join("\n  ")); process.exit(1); }
       console.log(`\n${name}: ${n} checks passed`);

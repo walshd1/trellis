@@ -42,6 +42,9 @@ const T = async (id, fn) => {
       saveSettings();
       pxMeta().set("sync", { provider: "selfhosted-web", auto: true, url: url + "/?token=" + tok, lastSyncAt: Date.now() - 60000, lastError: { code: "auth", status: 401, message: "401 from " + url + " with " + tok } });
       pxMeta().set("w5dServer", { url, token: tok });
+      // no automatic "sync when the page opens" (js/sync/auto-sync.js, 1.2 s after boot): that sync fails against the blocked
+      // network and replaces the seeded lastError with its own, at a moment that depends on how busy the machine is
+      pxMeta().set("gxAutoSync", { onOpen: false });
       pxMeta().set("syncHistory", [{ at: Date.now() - 120000, ok: true, added: 2, updated: 1, removed: 0 }, { at: Date.now() - 60000, ok: false, code: "auth" }]);
       if (window.W11X && W11X.addSecret) { W11X.addSecret(tok); W11X.addSecret(pass); }
       // errors that carry a task title, an address and a token
@@ -88,8 +91,9 @@ async function openReport(p, ev, v) {
   });
 
   await T("KDG-03", async ({ p, ev, ok }) => {
-    // (the seeded sync configuration makes the app talk to its sync server; what matters is that the report never goes out)
+    // (the app talks to its sync server; what matters is that the report never goes out)
     await ev(() => { window.__beacons = 0; const b = navigator.sendBeacon; navigator.sendBeacon = function () { window.__beacons++; return b ? b.apply(this, arguments) : false; }; });
+    await ev(() => GXUI.autoRun("open")); // one automatic sync to the (blocked) sync server, as when the page opens
     const txt = await openReport(p, ev);
     await p.click('#modalWrap [data-act="dgr-copy"]'); await p.waitForTimeout(300);
     const clip = await ev(() => navigator.clipboard.readText());

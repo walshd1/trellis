@@ -1,7 +1,7 @@
-const { chromium } = require('playwright');
+const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require('path');
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 860 } });
+  const b = await browserType.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 860 } });
   const errs = []; p.on('pageerror', e => errs.push('pageerror: ' + e.message));
   p.on('console', m => { if (m.type() === 'error' && !/ERR_|Failed to load|net::/.test(m.text())) errs.push(m.text()); });
   await p.goto('file://' + path.resolve(__dirname, '../index.html'));

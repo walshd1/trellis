@@ -75,7 +75,7 @@
       if (x === "[") { arr = ""; continue; }
       if (x === "]") { nums.push(arr); continue; }
       if (x[0] === "(" || x[0] === "<") { const t = decodeStr(str(x), map, w); if (arr !== null) arr += t; else nums.push(t); continue; }
-      if (/^-?\d*\.?\d+$/.test(x)) { if (arr !== null && +x < -180) arr += " "; else if (arr === null) nums.push(+x); continue; }
+      if (/^-?(?:\d*\.)?\d+$/.test(x)) { if (arr !== null && +x < -180) arr += " "; else if (arr === null) nums.push(+x); continue; }
       if (x === "Tj" || x === "TJ") { const v = nums.pop(); if (typeof v === "string") out += v; arr = null; }
       else if (x === "'" || x === '"') { const v = nums.pop(); out += "\n" + (typeof v === "string" ? v : ""); }
       else if (x === "T*" || x === "ET") out += "\n";

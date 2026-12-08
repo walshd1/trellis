@@ -33,7 +33,7 @@ function splitByDay(s, e) {
 /** Read "[@n] [YYYY-MM-DD] HH:MM [-|to] HH:MM" (words joined) → {n, s, e} or {error}. */
 function parseTrack(words, now) {
   const txt = words.join(" ").trim();
-  const m = /^(?:@(\d+)\s+)?(?:(\d{4})-(\d{2})-(\d{2})\s+)?(\d{1,2}):(\d{2})\s*(?:-|–|to)?\s*(\d{1,2}):(\d{2})$/i.exec(txt);
+  const m = /^(?:@(\d+)\s+)?(?:(\d{4})-(\d{2})-(\d{2})\s+)?(\d{1,2}):(\d{2})\s*(?:(?:-|–|to)\s*)?(\d{1,2}):(\d{2})$/i.exec(txt);
   if (!m) return { error: "track needs clock times: trellis <id> track [YYYY-MM-DD] 9:00 - 10:30 (or track @2 9:00 - 10:30 to correct interval 2)" };
   const [h1, m1, h2, m2] = [m[5], m[6], m[7], m[8]].map(Number);
   if (h1 > 23 || h2 > 23 || m1 > 59 || m2 > 59) return { error: "a clock time is HH:MM, 00:00 to 23:59" };

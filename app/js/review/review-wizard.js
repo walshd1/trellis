@@ -147,7 +147,7 @@
     const ts = f.list ? f.list().sort(byDefault) : []; const ps = f.projects ? f.projects() : [];
     h += `<div class="group"><div class="group-h">${esc(f.label())}<span class="n">${ts.length + ps.length}</span>${f.route ? `<button type="button" class="btn sm" style="margin-left:auto" data-act="nav" data-route="${f.route}">${esc(L("review.openList"))}${ic("arrowr")}</button>` : ""}</div>`;
     if (ps.length) h += `<div class="list">${ps.map(p => `<div class="row" data-act="nav" data-route="project-${esc(p.id)}"><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin-top:5px"></span><div class="row-main"><div class="row-title">${esc(p.name)}</div><div class="row-meta"><span>${esc(f.id === "noNext" ? L("review.needsNext") : L("review.noActivity"))}</span></div></div></div>`).join("")}</div>`;
-    if (ts.length) h += listHTML(ts.slice(0, 50), { showStatus: f.pills ? "all" : f.id === "stale" }) + (ts.length > 50 ? `<p class="muted">${esc(L("review.more", { count: ts.length - 50 }))}</p>` : "");
+    if (ts.length) h += listHTML(ts.slice(0, 50), { showStatus: f.pills ? "all" : f.id === "stale" }, esc(f.label())) + (ts.length > 50 ? `<p class="muted">${esc(L("review.more", { count: ts.length - 50 }))}</p>` : "");
     if (!ts.length && !ps.length) h += `<p class="muted pad">${esc(L("review.empty"))}</p>`;
     return h + "</div>";
   };
@@ -179,10 +179,10 @@
     const s = stale(); const ai = U().ai || {};
     if (!s.tasks.length && !s.projects.length) return `<p class="muted">${esc(I7s("Nothing left here. Everything stale has been handled."))}</p>`;
     let h = CAP.sample && aiOn() && s.tasks.length ? `<div class="filters" style="margin:0 0 10px">${b("rv-ai", "Suggest with AI", { cls: "sm", icon: "spark" })}<span class="lbl">${esc(I7s("AI suggests; nothing changes until you click."))}</span></div>` : "";
-    if (s.tasks.length) h += `<div class="list">${s.tasks.map(t => {
+    if (s.tasks.length) h += `${listOpen()}${s.tasks.map((t, i, a) => {
       const sg = ai[t.id];
       const acts = `<div class="fl-acts">${b("rv-keep", "Keep", { id: t.id })}${b("rv-someday", "Someday", { id: t.id })}${b("rv-archive", "Archive", { id: t.id })}${b("rv-break", "Break down", { id: t.id })}</div>`;
-      return rowHTML(t, { showStatus: true, actions: acts, extra: `<span>${esc(I7("untouched", "Untouched {ago}", { ago: fmtAgo(t.updatedAt || t.createdAt) }))}</span>` }) + (sg ? `<div class="fl-ai">${ic("spark")}<b>${esc(I7s(AI_LABEL[sg.action]))}</b>${esc(sg.reason || "")}${b("rv-ai-apply", "Apply", { cls: "sm primary", id: t.id })}</div>` : "");
+      return rowHTML(t, { showStatus: true, actions: acts, ps: i + 1, sz: a.length, extra: `<span>${esc(I7("untouched", "Untouched {ago}", { ago: fmtAgo(t.updatedAt || t.createdAt) }))}</span>` }) + (sg ? `<div class="fl-ai" role="listitem">${ic("spark")}<b>${esc(I7s(AI_LABEL[sg.action]))}</b>${esc(sg.reason || "")}${b("rv-ai-apply", "Apply", { cls: "sm primary", id: t.id })}</div>` : "");
     }).join("")}</div>`;
     if (s.projects.length) h += `<h3 class="fl-h">${esc(I7s("Quiet projects"))}</h3>` + s.projects.map(p => `<div class="fl-card"><h4><span class="dot" style="background:${esc(p.color || "var(--muted)")}"></span>${esc(p.name)}</h4><div class="meta">${esc(I7s("No activity for 14 days or more"))}</div><div class="fl-inline">${b("rv-pkeep", "Still active", { cls: "sm", id: p.id })}<button type="button" class="btn sm" data-act="nav" data-route="project-${esc(p.id)}">${esc(I7s("Open project"))}</button></div></div>`).join("");
     return h;
@@ -324,7 +324,7 @@
     const star = t => `<div class="fl-acts">${b("dv-focus", VS(t, "focused") ? I7s("Remove from focus") : "Focus", { id: t.id, cls: VS(t, "focused") ? "primary" : "", icon: "focus" })}</div>`;
     let h = `<p class="muted">${esc(I7("pickUpTo", "Pick up to {n} tasks for Today's Focus.", { n: lim }))} <b>${esc(I7("nOfM", "{n} of {total}", { n: f.focus.length, total: lim }))}</b> ${esc(I7("chosen", "chosen."))}</p>`;
     if (f.focus.length) h += groupHTML("Today's Focus", f.focus, { rowOpts: t => ({ actions: star(t) }) });
-    h += f.cand.length ? `<div class="group"><div class="group-h">${esc(I7s("Candidates"))}<span class="n">${f.cand.length}</span></div>${listHTML(f.cand, t => ({ actions: star(t) }))}</div>` : `<p class="muted">${esc(I7s("No available next actions right now."))}</p>`;
+    h += f.cand.length ? groupHTML("Candidates", f.cand, { rowOpts: t => ({ actions: star(t) }) }) : `<p class="muted">${esc(I7s("No available next actions right now."))}</p>`;
     return h;
   }
   /** Add a task to Today's Focus from the daily review, or remove it; toasts when Focus is full. */

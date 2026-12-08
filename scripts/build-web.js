@@ -493,9 +493,15 @@ async function adopt(old, rt) {
     if ((await sha16(res.clone())) === LAZY[rel]) await rt.put(key, await tagged(res, LAZY[rel]));
   }
 }
+const KEEP = [CACHE, RUNTIME, FONT_CACHE];
+/** Delete this app's caches of other builds again (activate deleted them once): the worker being replaced can still finish a
+    cache write it started before it was replaced (the pre-fix worker cached every GET, the snapshot /v1/data too), and that
+    write creates its old cache anew after the cleanup. Nothing reads those caches; this keeps a poisoned answer from staying
+    on the device. Run 2 s after activate and on every page load. */
+async function sweepStale() { for (const k of await caches.keys()) if (!KEEP.includes(k) && k.startsWith("trellis-")) await caches.delete(k); }
 self.addEventListener("activate", e => {
   e.waitUntil((async () => {
-    const keep = new Set([CACHE, RUNTIME, FONT_CACHE]);
+    const keep = new Set(KEEP);
     const rt = await caches.open(RUNTIME);
     for (const k of await caches.keys()) {
       if (keep.has(k) || !k.startsWith("trellis-")) continue;
@@ -506,6 +512,7 @@ self.addEventListener("activate", e => {
     for (const r of await rt.keys()) { const u = new URL(r.url); const rel = relPath(u); if (rel == null || !own(LAZY, rel)) await rt.delete(r); }
     await self.clients.claim();
     warmLazy(); // in the background: activation does not wait for it
+    setTimeout(() => sweepStale().catch(() => null), 2000); // and again once the replaced worker's last writes have landed
   })());
 });
 self.addEventListener("message", e => { if (e.data === "skip-waiting") self.skipWaiting(); else if (e.data === "warm-lazy" && e.waitUntil) e.waitUntil(warmLazy()); });
@@ -534,6 +541,7 @@ self.addEventListener("fetch", e => {
     if (!allowed(url)) return; // the sync server's API and anything else dynamic: straight to the network, never cached
     const rel = relPath(url);
     if (req.mode === "navigate" && (rel === "" || rel === "index.html")) {
+      e.waitUntil(sweepStale().catch(() => null)); // a cache of another build that came back after activate (see sweepStale)
       e.respondWith(fromCache(BASE + "index.html").then(hit => hit || fetch(req).catch(() => fromCache(BASE + "offline.html").then(o => o || Response.error()))));
       return;
     }
@@ -710,8 +718,11 @@ function stripScripts(out) {
   }
   return r;
 }
-function listFiles(dir, base = dir) {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? listFiles(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name)).split(path.sep).join("/")]);
+/** Every file under dir as a "/"-separated path relative to it, sorted by code unit: directory order differs between
+ *  file systems and checkouts, and sw.js lists these paths, so sorting keeps the build reproducible (docs/RELEASING.md). */
+function listFiles(dir) {
+  const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.relative(dir, path.join(d, e.name)).split(path.sep).join("/")]);
+  return walk(dir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)); // once, over the whole list
 }
 
 module.exports = { APP_FILES, SW_IMPORTS, FILE_TYPES, SCREENSHOTS, WIDGET_TEMPLATES, renderScreenshot, build, buildHTML, stripScripts, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };

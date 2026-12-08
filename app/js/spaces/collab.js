@@ -25,10 +25,14 @@
  *   - Chat (Anytype 100): route space-chat, one chat per space: messages, replies, reactions, @mentions, a link to an item
  *     of the space ("Discuss in chat" in the task drawer), edit and delete own (admins delete any), unread counts.
  *     Viewers read; commenters and up post. End-to-end spaces seal every operation (spaces-e2e.js box "chat") and every attachment (sealFile, wave G).
+ *   - Library tie (hosted organisations): a space on this device's own sync server that was joined with only the invite
+ *     link is tied once to this device's library (linkLibrary: POST /v1/spaces/:id/link, on join, on open and after a
+ *     sync, never from the poll; the server and credential from W6D.syncServer()), so an organisation that
+ *     removes the person removes this membership too (server test p-accounts-org-spaces.test.js POS-05).
  * Everything other members send is shown with textContent-safe esc() only (no markup of theirs is rendered).
  * Loaded lazily (loaded by js/spaces/spaces.js). ACT: form:spc-share, spc-asg, spc-asg-me, spc-ntf, spc-space, form:spc-send,
  * spc-reply, spc-reply-x, spc-ref-x, spc-react-pick …. Registers: ROUTES, AFTER, NAV_EXTRA, DRAWER_SECTIONS, ROW_META,
- * QA_LAYERS, BODY, Store.intercept ×2. Tests: test/collab.smoke.js. */
+ * QA_LAYERS, BODY, Store.intercept ×2, Hooks sync:after. Tests: test/collab.smoke.js. */
 "use strict";
 (function () {
   if (typeof window !== "object" || typeof TrellisSpaces !== "object" || !TrellisSpaces.registerCollab) return;
@@ -36,7 +40,7 @@
   const IT = (k, fb, v) => LX("spc." + k, fb, v);
   const MID = /^m[0-9a-f]{16}$/, MSGID = /^[A-Za-z0-9_-]{6,40}$/;
   const EMOJI = ["👍", "❤️", "🎉", "😄", "👀", "✅"];
-  const T = { test: { mentionMs: 2500, pollMs: 60000 }, chat: new Map(), pending: new Map(), inboxQ: new Map(), sent: [], notices: [] };
+  const T = { test: { mentionMs: 2500, pollMs: 60000, linkMs: 60000 }, chat: new Map(), pending: new Map(), inboxQ: new Map(), sent: [], notices: [] };
   const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
   const meta = () => TrellisStorage.meta;
   const cm = wsId => { const v = meta().get("ws:" + wsId + ":collab", null); return plain(v) ? v : {}; };
@@ -640,6 +644,40 @@
     if (document.hidden && !T.test.always) return;
     active().forEach(s => { pullInbox(s.wsId); if (T.chat.has(s.wsId) || onChat()) loadChat(s.wsId); registerPush(s.wsId).catch(() => {}); });
   }
+  T.tick = tick;
+  const LB = new Map(); // wsId → {bad: the credential a 401 refused} | {n: failures, at: no retry before, t: retry timer}
+  const linking = new Set();
+  T.link = LB;
+  /**
+   * Tie this membership to this device's own library on the same server (server/src/spaces.js linkLibrary: POST
+   * /v1/spaces/:id/link with the library's credential and the member token), for a space joined with only the invite link
+   * (before this device synced with an account there): a hosted organisation that removes the person then removes this
+   * membership too. The library's server and credential come from W6D.syncServer() (js/calendar/ics-fetch.js: the web
+   * page's server, else the apps' self-hosted one). Not part of the poll: linkAll runs when a space is joined or the app
+   * opens with spaces (js/spaces/spaces.js autoCollab) and after each successful sync (the device may just have signed in).
+   * An answer that won't change (tied, tied elsewhere, unknown, an older server) is kept; a 401 is not retried with the
+   * same credential; other failures (5xx, network) back off exponentially (T.test.linkMs doubling, at most 6 h).
+   */
+  async function linkLibrary(s) {
+    const id = s.wsId; const tok = W.TrellisVault ? W.TrellisVault.peek("space:" + id) : null;
+    if (cm(id).lib || !tok || linking.has(id)) return;
+    linking.add(id);
+    try {
+      let sv = null; try { sv = W.W6D && W6D.syncServer ? await W6D.syncServer() : null; } catch (e) { /* no server */ }
+      const b = LB.get(id) || {};
+      if (!sv || !sv.token || X.cleanBase(sv.base) !== s.host || b.bad === sv.token || b.at > Date.now()) return;
+      let st = 0;
+      try { st = (await fetch(s.host + X.spacePath(id, "/link"), { method: "POST", cache: "no-store", headers: { Authorization: "Bearer " + sv.token, "Content-Type": "application/json" }, body: JSON.stringify({ memberToken: tok }) })).status; } catch (e) { /* network: back off */ }
+      clearTimeout(b.t);
+      if ([200, 403, 404, 409].includes(st)) { LB.delete(id); cmSet(id, { lib: st === 200 || st === 409 ? "tied" : "no" }); return; }
+      if (st === 401) { LB.set(id, { bad: sv.token }); return; }
+      const n = (b.n || 0) + 1, ms = Math.min(T.test.linkMs * 2 ** (n - 1), 216e5);
+      LB.set(id, { n, at: Date.now() + ms, t: X.test.noTimers ? 0 : setTimeout(() => { const x = spaceOf(id); if (x) linkLibrary(x).catch(() => {}); }, ms + 50) });
+    } finally { linking.delete(id); }
+  }
+  /** Try the library tie for every active space (see linkLibrary). */
+  const linkAll = () => { active().forEach(s => linkLibrary(s).catch(() => {})); };
+  if (typeof Hooks !== "undefined" && Hooks.on) Hooks.on("sync:after", c => { Promise.resolve(c && c.result).then(linkAll, () => {}); });
   if (!X.test.noTimers) { setInterval(tick, T.test.pollMs); setTimeout(tick, 500); }
 
   addStyle(`
@@ -663,7 +701,7 @@
 @media (max-width:480px){.spc-msgs{max-height:none}.spc-compose .hstack{flex-direction:column;align-items:stretch}}
 `);
 
-  const API = { membersOf, isMe, mentionNames, personLabel, personValue, share, copyInto, nudge, loadChat, fileBlob, pullInbox, sendNotice, flushMentions, mentionCounts, registerPush, unread, chatOf, T, test: T.test };
+  const API = { membersOf, isMe, mentionNames, personLabel, personValue, share, copyInto, nudge, loadChat, fileBlob, pullInbox, sendNotice, flushMentions, mentionCounts, registerPush, unread, chatOf, linkAll, T, test: T.test };
   W.TrellisCollab = API;
   X.registerCollab(API);
   try { renderSide(); } catch (e) { /* no sidebar yet */ }

@@ -179,7 +179,7 @@ describe("PUB-S05 intake forms", () => {
   test("a valid answer becomes an Inbox task; the reply holds nothing of the account; the honeypot keeps nothing", async () => {
     const t = tokenOf((await get(h, f.path)).text);
     const r = await post(h, f.path, { f0: "Login button broken", f1: "It does nothing\non Safari", f2: "a@b.example", f3: "App", t });
-    assert.equal(r.status, 200); assert.match(r.text, /Thanks, we got it\./); assert.doesNotMatch(r.text, /SECRET-TASK|t1/);
+    assert.equal(r.status, 200); assert.match(r.text, /Thanks, we got it\./); assert.doesNotMatch(r.text, /SECRET-TASK|\bt1\b/);
     let d = (await h.api("GET", "/v1/data")).json; let tk = Object.values(d.tasks).find(x => x.title === "Login button broken");
     assert.ok(tk && tk.status === "inbox" && !tk.projectId && /\*\*Details:\*\*\nIt does nothing/.test(tk.notes) && /Report a bug/.test(tk.notes) && tk.formSource.pub === f.id);
     const n0 = Object.keys(d.tasks).length;

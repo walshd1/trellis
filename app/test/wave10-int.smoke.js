@@ -3,7 +3,7 @@
    The sync server and the browser's push stack are replaced by in-page fakes. Test ids W10I-Sxx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-int.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const Zip = require(path.join(__dirname, "..", "js", "io", "zip.js"));
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");

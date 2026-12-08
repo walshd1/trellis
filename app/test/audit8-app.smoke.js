@@ -7,7 +7,7 @@
    A8-04 the Trellis apps keep calling the tracker directly; the Slack "Post now" shows the server's generic error.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/audit8-app.smoke.js [id-regex] */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = []; let browser;

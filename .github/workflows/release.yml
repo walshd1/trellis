@@ -1,7 +1,8 @@
 name: Release
 
 # Builds installers for Windows, macOS (universal) and Linux with Tauri, an Android APK and an iOS archive with Capacitor,
-# and attaches them to a draft GitHub Release together with SHA256SUMS, a CycloneDX SBOM and build-provenance attestations.
+# and attaches them to a draft GitHub Release together with SHA256SUMS, CycloneDX SBOMs (everything, the web app, the sync
+# server; the container image's SPDX SBOM is attached by container.yml) and build-provenance attestations (SLSA).
 # Signing is optional: every signing step runs only when its secrets are set (docs/RELEASING.md lists them).
 # Actions are pinned by commit SHA (the comment names the release); Dependabot keeps them current.
 
@@ -52,7 +53,7 @@ jobs:
           ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1)
           if [ -z "$ID" ]; then
             BODY="Desktop installers, the Android APK and the iOS archive for Trellis $TAG. What changed: CHANGELOG.md. Unsigned builds: see docs/native.md.
-          Verify a download: \`sha256sum -c SHA256SUMS --ignore-missing\` and \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`. The software bill of materials is trellis-$TAG-sbom.cdx.json (CycloneDX)."
+          Verify a download: \`sha256sum -c SHA256SUMS --ignore-missing\` and \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`. Software bills of materials (CycloneDX): trellis-$TAG-sbom.cdx.json (everything), trellis-web-$TAG-sbom.cdx.json, trellis-sync-server-$TAG-sbom.cdx.json; the container image: trellis-sync-server-image-$TAG-sbom.spdx.json (SPDX)."
             ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" -X POST -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="Trellis $TAG" -F draft=true -F prerelease="$PRE" \
               -f body="$BODY" --jq .id)
           fi
@@ -71,8 +72,9 @@ jobs:
             args: ""
           - platform: macos-latest
             args: "--target universal-apple-darwin"
+          # no .rpm while the version is a pre-release: RPM versions can't contain "-" (2.0.0-beta.1); put "" back for 2.0.0
           - platform: ubuntu-22.04
-            args: ""
+            args: "--bundles deb,appimage"
     runs-on: ${{ matrix.platform }}
     env:
       HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
@@ -173,7 +175,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21 # Capacitor 9's Android build needs JDK 21
           cache: gradle
           cache-dependency-path: mobile/package-lock.json
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
@@ -355,10 +357,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - name: Software bill of materials (CycloneDX)
+      - name: Software bills of materials (CycloneDX; everything, the web app, the sync server)
         run: |
           mkdir -p "$RUNNER_TEMP/release"
-          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" node scripts/sbom.js --out "$RUNNER_TEMP/release/trellis-$TAG-sbom.cdx.json"
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          node scripts/sbom.js --all --out "$RUNNER_TEMP/release/trellis-$TAG-sbom.cdx.json" \
+            --out-web "$RUNNER_TEMP/release/trellis-web-$TAG-sbom.cdx.json" --out-server "$RUNNER_TEMP/release/trellis-sync-server-$TAG-sbom.cdx.json"
       - name: Download the draft release's assets
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release" --clobber
@@ -377,5 +381,7 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/release/*
-      - name: Attach SHA256SUMS and the SBOM to the draft release
-        run: gh release upload "$TAG" "$RUNNER_TEMP/release/SHA256SUMS" "$RUNNER_TEMP/release/trellis-$TAG-sbom.cdx.json" --clobber --repo "$GITHUB_REPOSITORY"
+      - name: Attach SHA256SUMS and the SBOMs to the draft release
+        run: |
+          gh release upload "$TAG" "$RUNNER_TEMP/release/SHA256SUMS" "$RUNNER_TEMP/release/trellis-$TAG-sbom.cdx.json" \
+            "$RUNNER_TEMP/release/trellis-web-$TAG-sbom.cdx.json" "$RUNNER_TEMP/release/trellis-sync-server-$TAG-sbom.cdx.json" --clobber --repo "$GITHUB_REPOSITORY"

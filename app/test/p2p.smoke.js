@@ -15,7 +15,7 @@
           once A and C connect, C gets them from A and the warning goes.
    Run: node app/test/p2p.smoke.js   (ONLY=P2P-01 to run one case) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const http = require("http");

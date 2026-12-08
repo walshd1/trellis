@@ -33,9 +33,10 @@
     });
     if (!picked.length) return;
     const pg = document.createElement("div"); pg.className = "group w5u-pinned"; pg.dataset.w5uPinned = "1";
-    pg.innerHTML = `<div class="group-h">${typeof ICONS !== "undefined" && ICONS.pin ? ic("pin") : ic("star")}${esc(IT("pinned", "Pinned"))}<span class="n">${picked.length}</span></div><div class="list"></div>`;
+    const nm = esc(IT("pinned", "Pinned"));
+    pg.innerHTML = `<div class="group-h">${typeof ICONS !== "undefined" && ICONS.pin ? ic("pin") : ic("star")}${nm}<span class="n">${picked.length}</span></div>${listOpen(nm)}</div>`;
     const list = pg.querySelector(".list"); picked.forEach(b => b.forEach(el => list.appendChild(el)));
-    groups[0].parentElement.insertBefore(pg, groups[0]);
+    groups[0].parentElement.insertBefore(pg, groups[0]); // js/core/a11y.js renumbers the moved rows (its AFTER entry runs later)
   }
   AFTER.push(() => { try { pinnedGroup(); } catch (e) { console.error(e); } });
 

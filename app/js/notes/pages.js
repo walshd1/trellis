@@ -158,7 +158,7 @@ const AppflowyPages = (() => {
   const blockToken = s => (s.t === "page" ? `[[page:${s.id}${s.label ? "|" + cleanLabel(s.label) : ""}]]` : s.t === "view" ? `[[view:${s.ok}:${s.oid}:${s.vid}]]` : s.t === "toc" ? "[[toc]]" : s.md);
   const joinSegs = segs => segs.map(s => (s.t === "text" ? String(s.md || "").replace(/^\n+|\n+$/g, "") : blockToken(s))).filter(x => x && x.trim()).join("\n\n");
   /** The headings of a page's text segments (outside code fences) → [{level, text, slug}]. */
-  const headingsOf = body => segments(body).filter(s => s.t === "text").flatMap(s => { let code = false; return s.md.split("\n").filter(l => { if (/^\s*```/.test(l)) code = !code; return !code; }).map(l => /^(#{1,6})\s+(.+)$/.exec(l)).filter(Boolean).map(m => ({ level: m[1].length, text: m[2].replace(/[*_`~]|\[\[page:[^|\]]*\|?|\]\]/g, "").trim() })); });
+  const headingsOf = body => segments(body).filter(s => s.t === "text").flatMap(s => { let code = false; return s.md.split("\n").filter(l => { if (/^\s*```/.test(l)) code = !code; return !code; }).map(l => /^(#{1,6})(?:\s+(?!\s)|\s+(?=\s$))(.+)$/.exec(l)).filter(Boolean).map(m => ({ level: m[1].length, text: m[2].replace(/[*_`~]|\[\[page:[^|\]]*\|?|\]\]/g, "").trim() })); });
   /** A page body as plain text (mentions as their labels, views and markup removed) for excerpts and search. */
   const plain = md => String(md || "").replace(/<!--[\s\S]*?-->/g, "").replace(MENTION_RE, (m, id, l) => l || (get(id) ? titleOf(get(id)) : "")).replace(/\[\[(view:[^\]]+|toc)\]\]/g, "").replace(/[#>*_`~]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "");
 
@@ -352,8 +352,8 @@ const AppflowyPages = (() => {
     const tasks = ownerTasksOf(s.ok, o); let inner;
     if (!v) inner = `<p class="muted">${esc(IT("noViews", "No views yet."))}</p>`;
     else if (v.kind === "cal") inner = calHTML(tasks);
-    else if (typeof window.projectViewHTML === "function") { try { inner = window.projectViewHTML(Object.assign({}, o, { kind: s.ok }), v, tasks); } catch (e) { inner = typeof listHTML === "function" ? listHTML(tasks.filter(isOpen)) : ""; } }
-    else inner = typeof listHTML === "function" ? listHTML(tasks.filter(isOpen)) : "";
+    else if (typeof window.projectViewHTML === "function") { try { inner = window.projectViewHTML(Object.assign({}, o, { kind: s.ok }), v, tasks); } catch (e) { inner = listHTML(tasks.filter(isOpen)); } }
+    else inner = listHTML(tasks.filter(isOpen));
     return `<div class="afp-embed card" data-afp-embed="${esc(s.ok)}:${esc(o.id)}"><div class="afp-embed-h">${ic(s.ok === "project" ? "folder" : "filter")}<button type="button" class="afp-embed-name" data-act="nav" data-route="${esc(route)}" title="${esc(IT("openOwner", "Open"))}">${esc(o.name || "")}</button><span class="muted afp-small">${esc(IT("linkedView", "Linked view"))}</span><span class="sp"></span>${sel}${del}</div><div class="afp-embed-b">${inner}</div></div>`;
   }
   /** Month calendar of the tasks' due / planned dates (the "Calendar" layout of a linked view). */
@@ -375,7 +375,7 @@ const AppflowyPages = (() => {
   }
   /** The pages that link to a page (#heading links count too), each with the line around the link. */
   function backlinks(id) {
-    const re = new RegExp(`\\[\\[page:${id.replace(/[-]/g, "\\-")}(?:\\||\\]\\]|#)`); // #heading links count too (wave 11)
+    const re = new RegExp(`\\[\\[page:${String(id).replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")}(?:\\||\\]\\]|#)`); // #heading links count too (wave 11)
     const ps = pages().filter(p => p.id !== id && re.test(p.body || "")).map(p => ({ route: "page-" + p.id, label: titleOf(p), icon: navIcon(p) }));
     const ts = all().filter(t => re.test(t.notes || "")).map(t => ({ route: "taskpage-" + t.id, label: t.title, icon: ic("done") }));
     return ps.concat(ts);
@@ -863,7 +863,7 @@ const AppflowyPages = (() => {
   /** Title from a leading "# " heading (removed from the body), else from the file name. */
   function splitTitle(text, fallback) {
     const lines = String(text).replace(/\r\n?/g, "\n").split("\n"); let i = 0; while (i < lines.length && !lines[i].trim()) i++;
-    const m = i < lines.length && /^#\s+(.+)$/.exec(lines[i]);
+    const m = i < lines.length && /^#(?:\s+(?!\s)|\s+(?=\s$))(.+)$/.exec(lines[i]);
     return m ? { title: m[1].trim(), body: lines.slice(i + 1).join("\n").replace(/^\n+/, "") } : { title: fallback, body: lines.join("\n") };
   }
   /** files: [{name, text}] → pages (under parentId). [[Wiki links]] between the files become page links. */

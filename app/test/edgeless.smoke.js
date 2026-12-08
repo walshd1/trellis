@@ -204,6 +204,8 @@ function helpers(p, ctx, ok) {
     await ev(id => { Edgeless.state.sel = new Set([id]); Edgeless._.onSelect(); }, c.id);
     await p.selectOption("#viewBody .edg-insp select[data-k=mode]", "curve"); await p.selectOption("#viewBody .edg-insp select[data-k=sa]", "circle");
     c = (await els(id)).find(e => e.type === "connector"); ok(c.mode === "curve" && c.sa === "circle", "curve line with a circle at the start");
+    // the canvas is redrawn on a later frame than the change is stored: wait for it
+    await p.waitForFunction(() => /C/.test([...document.querySelectorAll(".edg-layer path")].map(x => x.getAttribute("d")).join(" ")), null, { timeout: 5000 }).catch(() => {});
     ok(/C/.test(await ev(() => [...document.querySelectorAll(".edg-layer path")].map(x => x.getAttribute("d")).join(" "))), "drawn as a Bézier curve");
     await p.selectOption("#viewBody .edg-insp select[data-k=mode]", "straight"); c = (await els(id)).find(e => e.type === "connector"); ok(c.mode === "straight", "straight line"); void p0;
     // deleting a shape detaches the connector (it keeps its last point)
@@ -387,11 +389,13 @@ function helpers(p, ctx, ok) {
       await p.selectOption("#viewBody .edg-insp select[data-k=mm-layout]", lay);
       ok((await els(id)).find(e => e.type === "mindmap").layout === lay, "layout: " + lay);
     }
-    const sides = await ev(r => { const s = Edgeless.state; return [...s.els.values()].filter(e => e.type === "mmnode" && e.parent === r).map(e => Math.sign(s.geo.get(e.id).x - s.geo.get(r).x)); }, root.id);
+    // the geometry is redrawn on the next frame: wait for it (a busy CI machine read the old layout)
+    const sides = await p.waitForFunction(r => { const s = Edgeless.state; const v = [...s.els.values()].filter(e => e.type === "mmnode" && e.parent === r).map(e => Math.sign(s.geo.get(e.id).x - s.geo.get(r).x)); return v.includes(1) && v.includes(-1) ? v : false; }, root.id, { timeout: 8000 }).then(h => h.jsonValue(), () => []);
     ok(sides.includes(1) && sides.includes(-1), "radial / balanced use both sides");
     await p.selectOption("#viewBody .edg-insp select[data-k=mm-layout]", "right");
     await p.selectOption("#viewBody .edg-insp select[data-k=mm-style]", "1"); ok((await els(id)).find(e => e.type === "mindmap").ms === 1, "style: colourful");
-    // drag Nuts onto Gear: re-parented
+    // drag Nuts onto Gear: re-parented (after the "right" layout is drawn: two frames, so the geometry is current)
+    await ev(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const geo = await ev(() => { const s = Edgeless.state; const o = {}; s.els.forEach((e, i) => { if (s.geo.has(i)) o[e.text || i] = s.geo.get(i); }); return o; });
     const c = q => scr(q.x + q.w / 2, q.y + q.h / 2);
     await drag(await c(geo.Nuts), await c(geo.Gear), { steps: 10 });

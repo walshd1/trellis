@@ -57,7 +57,7 @@ function splitHeaders(raw) {
   const i = raw.search(/\r?\n\r?\n/);
   const head = i < 0 ? raw : raw.slice(0, i), body = i < 0 ? "" : raw.slice(i).replace(/^\r?\n\r?\n/, "");
   const headers = {};
-  head.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/).forEach(l => { const m = /^([^:\s]+):\s*(.*)$/.exec(l); if (m) { const k = m[1].toLowerCase(); if (!(k in headers)) headers[k] = m[2]; } });
+  head.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/).forEach(l => { const m = /^([^:\s]+):(.*)$/.exec(l); if (m) { const k = m[1].toLowerCase(); if (!(k in headers)) headers[k] = m[2].replace(/^\s+/, ""); } });
   return { headers, body };
 }
 /** Minimal RFC 822 reader: headers plus the first text/plain part (falls back to stripped text/html). */
@@ -85,7 +85,7 @@ function parseRaw(raw) {
     return null;
   };
   const t = textOf(headers, body, 0);
-  const text = !t ? "" : t.kind === "text" ? t.value : t.value.replace(/<(br|\/p|\/div)\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  const text = !t ? "" : t.kind === "text" ? t.value : t.value.replace(/<(br|\/p|\/div)\b[^<>]*>/gi, "\n").replace(/<[^<>]*>/g, "") /* [^<>]: a run of "<" fails at once, linear */.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
   return { subject: decodeWords(headers.subject || ""), from: decodeWords(headers.from || ""), text, messageId: decodeText(bytesOf(headers["message-id"] || ""), "") };
 }
 
@@ -116,13 +116,59 @@ function readInbound(contentType, buf) {
   };
 }
 
-/** NET-02: mail text → notes text whose images stay text. The app renders notes as Markdown with HTML, and loads note images
- * as soon as a task is opened, so a sender's ![…](https://…) or <img src=…> would be a read receipt (tracking pixel) with the
- * reader's IP address. "![" becomes "!\[" and "<img" / "<image" become "&lt;img": rendered, they read as written. */
-const inertImages = s => String(s || "").replace(/!\[/g, "!\\[").replace(/<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)/gi, "&lt;")
-  // block-editor embeds: [name](url "pdf" | "card" | "video" | "audio" | "file") draw an <object>, a player or fetch a link preview
-  // when the task is opened; a link title is dropped so each stays a plain link (any title: kinds added later are covered too)
-  .replace(/(\]\(\S+?)\s+"[^"\n]*"\)/g, "$1)");
+/* NET-02: what makes text inert. The app renders notes as Markdown with HTML, and loads note images as soon as a task is opened,
+ * so a sender's ![…](https://…) or <img src=…> would be a read receipt (tracking pixel) with the reader's IP address:
+ *   "![" becomes "\!\[" (both escaped: marked unescapes "\[" inside a link label, so "[a [!\[i](h)](u)" drew an image; a
+ *   run of backslashes before it keeps its meaning: an even run gets both escapes, an odd one already escapes the "!" and gets the "[" escaped; the lookbehind starts a
+ *   match only at the first backslash of a run, so a long run stays linear),
+ *   "<img" / "<image" / "<iframe" … become "&lt;img" … (rendered, they read as written), and
+ *   block-editor embeds, [name](url "pdf" | "card" | "video" | "audio" | "file"), which draw an <object>, a player or fetch a
+ *   link preview when the task is opened, lose their link title so each stays a plain link (any title: kinds added later are
+ *   covered too). The address part stops at "]" and is bounded: a body of "](" repeated, or one long word, stays linear.
+ *   An embed is a whole line (the app's EMBED_RE, js/notes/editor-core.js: `^\s*[name](\S+ "kind")\s*$`) whose address is
+ *   any run of non-space characters, so any line that starts like a link and ends in a quoted title loses that title too,
+ *   whatever comes between: an address holding '"' or "]" or more than 2 048 characters, or a title removed earlier on the
+ *   line that joined two links into one embed shape, once kept the embed (found by scripts/fuzz/targets/inert.js). Titles
+ *   never span a line break (removing one would join two lines). The line rule starts only at a line start, and each try of
+ *   its title stops at the next quote, so it stays linear as well. */
+const TAGS_RE = /(?<!\\)\\*!\[|<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)/gi; // "![" and the media-tag openers
+const LINE_EMBED = /^([^\S\n\r]*\[[^\]\n\r]*\]\((?:[^\n\r]*?\S)?)[^\S\n\r]+"[^"\n\r]*"\)(?=[^\S\n\r]*$)/;
+const INERT_RE = new RegExp(TAGS_RE.source + "|" + LINE_EMBED.source + /|(\]\([^\s\]"]{1,2048}?)[^\S\n\r]+"[^"\n\r]{0,512}"\)/.source, "gim");
+/** The inert spelling of one TAGS_RE match: "&lt;" for a tag opener; for "![" its run of backslashes, then "\\!\\[" when the run is even
+ * (the "!" is not escaped yet) or "!\\[" when it is odd (its last backslash already escapes the "!"). */
+const inertTag = m => (m[0] === "<" ? "&lt;" : m.slice(0, -2) + ((m.length - 2) % 2 ? "!\\[" : "\\!\\["));
+/** A link's kept part (inside an embed whose title goes) with its own "![" and tag openers made inert as well. */
+const inertBits = s => s.replace(TAGS_RE, inertTag);
+/** Text split at every place inertImages changes: plain strings, and [original, inert] pairs for each changed place, in
+ * order. inertImages joins the inert sides; mergeInert uses the pairs to put the originals back after an edit. */
+function inertPieces(text) {
+  const s = String(text || ""), out = []; let last = 0;
+  s.replace(INERT_RE, (m, line, inline, off) => { out.push(s.slice(last, off), [m, line === undefined && inline === undefined ? inertTag(m) : inertBits(line === undefined ? inline : line) + ")"]); last = off + m.length; return m; });
+  out.push(s.slice(last));
+  return out;
+}
+/** Text from another system → notes whose remote images and embeds stay text (NET-02, above); the same result as replacing
+ * "![", the tag openers and then the embed titles one after the other, in one linear pass. */
+const inertImages = s => inertPieces(s).map(p => (typeof p === "string" ? p : p[1])).join("");
+/** A two-way source's note edited in Trellis → the text to write back: the edited text (as stored, inert) with each inert
+ * place of the remote's raw text that the edit kept turned back into its original markup, in order, so writing it back
+ * does not rewrite the remote's images or embed titles where the person did not touch them. Unless the edit adds image
+ * markup of its own, inertImages(result) is the edited text again, so the next sync sees no change. Places the edit
+ * removed stay removed. */
+function mergeInert(raw, edited) {
+  let out = "", rest = String(edited || "");
+  for (const p of inertPieces(raw)) {
+    // unedited stretches are consumed where they stand, so a place is matched at its own position when the edit was elsewhere
+    if (typeof p === "string") { if (rest.startsWith(p)) { out += p; rest = rest.slice(p.length); } continue; }
+    // notes stored before the spelling changed hold "![" as "!\\[": that place is found too (the nearest of the two wins)
+    let i = rest.startsWith(p[1]) ? 0 : rest.indexOf(p[1]), len = p[1].length;
+    const old = p[0] === "![" ? rest.indexOf("!\\[") : -1;
+    if (old >= 0 && (i < 0 || old < i)) { i = old; len = 3; }
+    if (i < 0) continue;
+    out += rest.slice(0, i) + p[0]; rest = rest.slice(i + len);
+  }
+  return out + rest;
+}
 
 /** Task fields for an inbound email. */
 function emailToTask(mail) {
@@ -133,9 +179,9 @@ function emailToTask(mail) {
   const title = (subject || body.split("\n").find(l => l.trim()) || "").trim().slice(0, 500);
   if (!title) throw new HttpError(400, "the email has no subject or text");
   const from = clean(mail.from).replace(/\s+/g, " ").trim().slice(0, 300);
-  const notes = inertImages([from ? `From: ${from}` : "", body].filter(Boolean).join("\n\n")).slice(0, 20000);
+  const notes = inertImages([from ? `From: ${from}` : "", body.slice(0, 20000)].filter(Boolean).join("\n\n")).slice(0, 20000); // cut before the regexes: a 10 MB body is never scanned
   const captureId = mail.messageId ? crypto.createHash("sha256").update(String(mail.messageId).trim()).digest("hex").slice(0, 32) : null;
   return { title, notes, captureId };
 }
 
-module.exports = { readInbound, emailToTask, parseRaw, decodeWords, decodeText, decodeBody, inertImages };
+module.exports = { readInbound, emailToTask, parseRaw, decodeWords, decodeText, decodeBody, inertImages, mergeInert };

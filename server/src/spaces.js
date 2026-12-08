@@ -137,6 +137,15 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     return { v: 1, spaces: {} };
   }
   const indexLock = fn => store.withLock("spaces-index", fn);
+  /* Per-library limits (hosted mode, src/accounts.js setNsLimits → a billing plan): async fn(creatorNs) → {spacesMax,
+     spaceMaxMembers} | null; null or a missing field keeps the server-wide TRELLIS_SYNC_SPACES_MAX / _SPACE_MAX_MEMBERS. */
+  let nsLimits = null;
+  /** The space limits of the library creatorNs: its plan's when a provider says so, else the server's. */
+  async function limitsOf(creatorNs) {
+    let l = null; if (nsLimits && creatorNs) { try { l = await nsLimits(creatorNs); } catch (e) { l = null; } }
+    const pick = (k, d) => (l && Number.isInteger(l[k]) && l[k] >= 0 ? l[k] : d);
+    return { spacesMax: pick("spacesMax", config.spacesMax == null ? 20 : config.spacesMax), spaceMaxMembers: pick("spaceMaxMembers", config.spaceMaxMembers || 50) };
+  }
 
   /* ---------- members and tokens ---------- */
   const newMemberId = () => "m" + crypto.randomBytes(8).toString("hex");
@@ -160,12 +169,14 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (role === "guest" && (await load(spaceNs(spaceId)) || {}).e2e) throw new HttpError(409, "an end-to-end encrypted space has no guests", { code: "encrypted", encrypted: true });
     const ns = spaceNs(spaceId); checkNodeId(node);
     const memberId = newMemberId();
+    const idx0 = nsLimits ? await readIndex() : null; // the creator's plan may set the member limit (hosted mode)
+    const maxMembers = (await limitsOf(idx0 && own(idx0.spaces, spaceId) && idx0.spaces[spaceId] ? idx0.spaces[spaceId].creator : null)).spaceMaxMembers;
     let issued = null;
     try {
       return await update(ns, async sp => {
         if (check) check(sp); // e.g. the invite is still valid (POST /v1/join)
         if (takenNodes(sp).has(node)) throw new HttpError(409, "this node id is already used in the space; use another", { code: "node_taken" });
-        if (activeCount(sp) >= (config.spaceMaxMembers || 50)) throw new HttpError(409, `the space already has the most members it can hold (${config.spaceMaxMembers || 50})`, { code: "members_max" });
+        if (activeCount(sp) >= maxMembers) throw new HttpError(409, `the space already has the most members it can hold (${maxMembers})`, { code: "members_max" });
         issued = await issueToken(ns, spaceId, memberId, name);
         const m = Object.assign({ name, role, nodes: [node] }, signPub ? { signPub } : {}, dhPub ? { dhPub } : {}, E2E.memberKeys(sp, { signPub, dhPub }), sp.e2e && joinProof ? { joinProof } : {}, { tokenId: issued.tokenId });
         if (status === "pending") sp.pending[memberId] = Object.assign(m, { inviteId, requestedAt: now() });
@@ -320,7 +331,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     return indexLock(async () => {
       const idx = await readIndex();
       const mine = Object.values(idx.spaces).filter(s => s && s.creator === auth.ns).length;
-      const max = config.spacesMax == null ? 20 : config.spacesMax;
+      const max = (await limitsOf(auth.ns)).spacesMax;
       if (mine >= max) throw new HttpError(409, `this server token already created the most spaces it may (${max})`, { code: "spaces_max" });
       let id, ns;
       for (;;) { id = crypto.randomBytes(16).toString("base64url"); ns = spaceNs(id); if (!nsSet.has(ns) && !own(idx.spaces, id) && !(await load(ns))) break; }
@@ -539,17 +550,90 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       if (!self) {
         if (actor.status !== "active" || !canManage(actor.m.role, roleOf(r))) throw forbidden(A.rankOf(actor.m.role) >= A.RANK.admin ? `a ${actor.m.role} cannot remove a ${roleOf(r)}` : "removing other members needs the admin role", A.rankOf(actor.m.role) >= A.RANK.admin ? "role_not_manageable" : "space_forbidden");
       }
-      const t = now();
-      if (r.status === "pending") { delete sp.pending[mid]; retire(sp, r.m.nodes); }
-      else { r.m.removedAt = t; r.m.removedBy = auth.memberId; retire(sp, []); }
-      SH.dropMember(sp, mid); // round 10: its page shares and project roles go with it
+      removeFrom(sp, r, mid, auth.memberId);
       record(sp, auth.ns, self ? "member.leave" : "member.remove", { by: auth.memberId, member: mid, role: roleOf(r) });
       return { m: Object.assign({}, r.m), status: r.status };
     });
-    await revokeMemberTokens(auth.ns, gone.m);
-    const dropped = service && service.deltaLog && service.deltaLog.dropNodes ? await service.deltaLog.dropNodes(auth.ns, gone.m.nodes || []) : 0;
-    if (live) live.closeMember(auth.ns, mid, self ? "left" : "removed"); // step S6: the member's live streams get `bye` and end here
+    const dropped = await afterRemove(auth.ns, mid, gone.m, self ? "left" : "removed", true);
     return send(res, 200, { ok: true, removed: mid, nodesDropped: dropped });
+  }
+
+  /** Inside update(): take member r (mid) out of sp: a pending one leaves sp.pending, an active one is marked removed
+      (removedAt/removedBy); either way a new space key is due (retire) and its page shares and project roles go (round 10). */
+  function removeFrom(sp, r, mid, by) {
+    if (r.status === "pending") { delete sp.pending[mid]; retire(sp, r.m.nodes); }
+    else { r.m.removedAt = now(); r.m.removedBy = by; retire(sp, []); }
+    SH.dropMember(sp, mid);
+  }
+
+  /** After the commit: revoke the member's token, (dropNodes) take its nodes out of the delta log's known nodes, and end
+      its live streams with `bye` (step S6). → the count of nodes dropped. */
+  async function afterRemove(ns, mid, m, reason, dropNodes) {
+    await revokeMemberTokens(ns, m);
+    const dropped = dropNodes && service && service.deltaLog && service.deltaLog.dropNodes ? await service.deltaLog.dropNodes(ns, m.nodes || []) : 0;
+    if (live) live.closeMember(ns, mid, reason);
+    return dropped;
+  }
+
+  /**
+   * Remove from space spaceId every member (active or pending) whose member token was made by library libNs: tagged lib
+   * by src/app.js on POST /v1/join with that library's token or device credential or a hosted account's session, or later
+   * by POST /v1/spaces/:id/link (linkLibrary; or viaDevice / viaRecovery). Hosted
+   * organisations call it when a member leaves or is removed (src/account-orgs.js). The owner stays. In a plain space this
+   * is DELETE …/members/:mid done by the server (removedAt, page shares and project roles dropped, the token revoked, its
+   * nodes leave the delta log, live streams end); in an end-to-end encrypted space the token is revoked and live streams
+   * end, but the signed roster and a new space key stay the admins' devices' work (the server holds no key): the member is
+   * marked revoked, the space shows it is due a new key (GET …: rekey) and an owner's or admin's device signs the removal
+   * and the rotation the next time it reads the space (a live "member" event asks it at once). → [{memberId, e2e}].
+   * secrets: optional, the store.loadSecrets() result, for a caller removing from several spaces (scanned here otherwise).
+   */
+  async function removeLibraryMembers(spaceId, libNs, by, secrets) {
+    if (!ID_RE.test(String(spaceId)) || !/^[a-f0-9]{64}$/.test(String(libNs))) return [];
+    const ns = spaceNs(spaceId); const pre = libNs + ":";
+    const all = secrets || await store.loadSecrets();
+    const mids = [...new Set(Object.values(all).filter(e => e && e.kind === "member" && e.ns === ns && e.spaceId === spaceId && (e.lib === libNs || (typeof e.viaDevice === "string" && e.viaDevice.startsWith(pre)) || e.viaRecovery === libNs)).map(e => e.memberId))];
+    if (!mids.length || !(await load(ns))) return [];
+    const gone = await update(ns, async sp => {
+      const out = [];
+      for (const mid of mids) {
+        const r = lookup(sp, mid); if (!r || (r.status === "active" && r.m.role === "owner") || r.m.revokedAt) continue;
+        // e2e: a pending member never held the key and is not in the roster, so it simply goes; an active one is marked
+        // revoked and the space due a new key (rekeyFrom: the epoch it may still hold) until an admin's device signs the
+        // removal and the rotation (src/space-e2e.js viewKeys "rekey", js/spaces/spaces-e2e.js maintain)
+        const revoke = !!sp.e2e && r.status === "active";
+        if (revoke) { r.m.revokedAt = now(); r.m.revokedBy = by; sp.rekeyFrom = Number(sp.keyEpoch) || 1; }
+        else removeFrom(sp, r, mid, by);
+        record(sp, ns, revoke ? "member.revoke" : "member.remove", { by, member: mid, role: roleOf(r) });
+        out.push({ memberId: mid, m: Object.assign({}, r.m), e2e: !!sp.e2e, revoke });
+      }
+      return out;
+    });
+    for (const g of gone) {
+      await afterRemove(ns, g.memberId, g.m, "removed", !g.revoke);
+      if (g.revoke && live) live.memberEvent(ns, g.memberId, "revoked"); // admins' devices read the space again now
+    }
+    return gone.map(g => ({ memberId: g.memberId, e2e: g.e2e }));
+  }
+
+  /**
+   * POST /v1/spaces/:id/link with a library's own token or device credential (e.g. a hosted account's device, after
+   * someone who joined with only the invite link signs in): {memberToken} of a live member of that space (proof of
+   * holding it). The member token is then tied to that library (tag lib) as if it had joined with it, so a hosted
+   * organisation removes it with the person (removeLibraryMembers). Idempotent; a token already tied to another library
+   * stays there (409 member_linked: nobody moves a membership out of an organisation's reach). Old tokens keep working.
+   */
+  async function linkLibrary(req, res, auth, sid, readJson, send) {
+    const body = await readJson(req, 4096);
+    const tok = typeof body.memberToken === "string" && /^tmem_[A-Za-z0-9_-]{40,60}$/.test(body.memberToken) ? body.memberToken : null;
+    const e = tok && ID_RE.test(String(sid)) ? await store.lookupSecret(tok) : null;
+    const a = e && e.spaceId === sid ? await authMember(e) : null;
+    if (!a) throw new HttpError(404, "no member of this space has that token", { code: "member_unknown" });
+    if (e.lib && e.lib !== auth.ns) throw new HttpError(409, "this membership is already tied to another library", { code: "member_linked" });
+    if (!e.lib) {
+      await store.updateSecret(a.ns, "member", e.id, { lib: auth.ns });
+      await update(a.ns, async sp => { record(sp, a.ns, "member.link", { by: a.memberId, member: a.memberId }); });
+    }
+    return send(res, 200, { ok: true, spaceId: sid, memberId: a.memberId, linked: true });
   }
 
   /** POST /v1/spaces/:id/transfer (owner): {to: an active member, not a guest} becomes the owner, the owner becomes an admin. */
@@ -654,6 +738,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       if (seg.length === 1 && M === "POST") return create(req, res, auth, readJson, send);
       if (seg.length === 1 && (M === "GET" || M === "HEAD")) return list(res, auth, send);
       if (seg.length === 1) throw new HttpError(405, "method not allowed");
+      if (seg.length === 3 && seg[2] === "link" && M === "POST") return linkLibrary(req, res, auth, seg[1], readJson, send);
       throw new HttpError(403, "use the member token you got for this space", { code: "member_token_needed" });
     }
     if (auth.kind !== "member") throw new HttpError(403, "shared spaces need a server token or a member token");
@@ -684,6 +769,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   const setLive = l => { live = l || null; };
   /** src/app.js hands in the Web Push sender (src/w10-int.js: cleanSub, sendRaw, keys) for pushes to members. */
   const setPush = p => { pushSender = p || null; };
+  /** src/accounts.js (hosted mode): async fn(creatorNs) → per-library {spacesMax, spaceMaxMembers} | null (a billing plan). */
+  const setNsLimits = fn => { nsLimits = typeof fn === "function" ? fn : null; };
 
   /** Whether a shared space the server token `callerNs` created holds the live (not deleted) record `id` of coll (tasks |
       projects | pages) in its plain copy: that token's publish of it is refused (src/publish.js checkPersonal). Best-effort
@@ -732,7 +819,9 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (m && !m.removedAt && h.rv > (Number(m.rv) || 0) && PeerProto && typeof m.signPub === "string" && await PeerProto.verifyHave(h, m.signPub, crypto.webcrypto))
       await update(auth.ns, async s2 => { const x = s2.members[auth.memberId]; if (x && !x.removedAt && h.rv > (Number(x.rv) || 0)) x.rv = h.rv; return { ok: true }; });
   }
-  return { enabled: true, blindTo, hiddenOf, setLive, setPush, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, lookup };
+  /** Drop a space's cached metadata (its folder was removed by an account's deletion, src/account-gdpr.js). */
+  const forget = ns => { cache.delete(ns); wsOf.delete(ns); refIds.delete(ns); };
+  return { enabled: true, forget, blindTo, hiddenOf, setLive, setPush, setNsLimits, limitsOf, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, removeLibraryMembers, lookup };
 }
 
 module.exports = { createSpaces, spaceNs, ID_RE, MID_RE, NODE_RE };

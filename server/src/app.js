@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { Store, sha256, etagOf } = require("./store");
+const { Store, sha256, etagOf, markWrote } = require("./store");
 const HAF = require("./ha-feed"); // replication change feed (package n-ha)
 const { createService, isEncrypted } = require("./service");
 const { createPublish } = require("./publish"); // docs wave: public read-only pages, views and intake forms (/p/<slug>)
@@ -21,12 +21,15 @@ const { createIcsFetcher } = require("./fetch-ics");
 const { createSafeFetch } = require("./safe-fetch"); // SSRF-safe outgoing requests (audit round 8)
 const { importTaskwarrior } = require("./tw-import"); // POST /v1/import: Taskwarrior JSON through the app's import plan
 const { createWebdavProxy } = require("./webdav-proxy"); // /v1/webdav: the web page's WebDAV folder through this server
+const { createNextcloud } = require("./int-nextcloud"); // wave Q: Nextcloud / CalDAV accounts, Talk and Matrix notices, suite presets
 const { createLinkPreview } = require("./link-preview");
 const { createUnsplash } = require("./unsplash");
 const { createConverter } = require("./convert"); // optional LibreOffice conversion (POST /v1/convert), off by default
 const { createPrSync } = require("./prsync"); // work items: pull / merge requests through the SSRF-safe fetcher
 const { createW10Int } = require("./w10-int"); // wave 10: Web Push, webhooks, plug-in download
+const { createOmniProject } = require("./int-omniproject"); // OmniProject hub: source extras, notifications, webhook
 const { createOAuthGoogle } = require("./oauth-google"); // Google sign-in for the web page's two-way calendar sync (client secret kept here)
+const { createWorkspace } = require("./int-ws"); // wave Q: Microsoft 365 / Google Workspace connections held by this server (off until configured)
 const { createW10Data } = require("./w10-data"); // wave 10: SSE push channel + presence, large-attachment blob store
 const Pages = require("./pages");
 const { createImapWatch } = require("./imap-watch"); // round 10 (244): e-mail capture by watching an IMAP folder
@@ -34,6 +37,8 @@ const { createQuota } = require("./quota"); // wave 11 (SRV-01): one storage bud
 const { createModels } = require("./models"); // wave H: speech models for the app's offline transcription (/v1/models)
 const T = require("./trellis");
 const { readBody, readJson, send, sendError, parseMultipart, parseQuery, pageWindow, truthy, HttpError } = require("./http-util");
+/** A path segment, percent-decoded; malformed encoding is a 400, not a URIError (500). */
+const decodeSeg = x => { try { return decodeURIComponent(x); } catch { throw new HttpError(400, "invalid percent-encoding in the path"); } };
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
 const { applyBaseHeaders, createLimiter, createAudit, auditSecrets, requestContext, requestGuard, safeJsonParse, forwardedIp, ipKey, safeEqual } = require("./security");
 const { createSpaces } = require("./spaces");
@@ -41,8 +46,11 @@ const { createSignal } = require("./signal"); // direct sync's signalling relay 
 const { createDevices } = require("./devices"); // per-device credentials, removal, pairing, the setup key (package j-devices)
 const { createAdmin } = require("./admin"); // server administration with a second factor, /admin (package l-auth)
 const { createOidc } = require("./oidc"); // optional single sign-on for administrators (TRELLIS_SYNC_OIDC_*)
+const GQ = { ...require("./int-gov-oidc"), ...require("./int-gov-notify"), ...require("./int-api") }; // wave Q: government sign-in presets, GOV.UK Notify, the public API /api/v1
 const { createHa } = require("./ha"); // warm standby: roles, readiness, the replica API, promotion, fencing (package n-ha)
 const OBS = require("./obs"); // request ids, request observer (package o-ops; metrics: src/node-metrics.js)
+const { createEdge } = require("./edge"); // package p-edge: public status page, abuse controls, abuse reports (all off by default)
+const { refusalError } = require("./edge-abuse"); // the standard refusal of an abuse verdict
 const { createLive } = require("./live"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
 const VERSION = require("../package.json").version;
@@ -62,7 +70,7 @@ const CLAUDE_ORIGINS = [/^https:\/\/claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*cla
 /* createLimiter: src/security.js (fixed window per key). */
 /** Routes the per-IP API limit applies to; everything else is the web app's static files (exempt: several devices installing
     the PWA behind one NAT must not hit 429), counted only when no file answered. */
-const API_PATH = /^\/(v1|dav|mcp|broker|calendar|push|hooks|admin|\.well-known)(\/|$)/;
+const API_PATH = /^\/(v1|api|dav|mcp|broker|calendar|push|hooks|admin|\.well-known)(\/|$)/;
 /** If-None-Match (round 10, N7): null when absent, ["*"], or the listed tags without W/; a malformed header is a 400. */
 function parseIfNoneMatch(h) {
   if (h === undefined || h === null || h === "") return null;
@@ -84,7 +92,10 @@ const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: 
  * DELETE /v1/recovery (or replacing the sign-in) revokes it too (store.revokeViaRecovery): a device that signed in with
  * the words keeps nothing once the phrase sign-in is off. Likewise a secret created with a device credential carries
  * viaDevice = "<ns>:<device id>" and goes when that device is removed (src/devices.js; the phrase sign-in a device
- * registered included). Device entries themselves are never tagged. The request is read from requestContext (set in route). */
+ * registered included). Device entries themselves are never tagged. A shared-space member token made by a request that
+ * presented a library's full token (POST /v1/spaces, or POST /v1/join with the optional Authorization) carries lib = that
+ * library's ns, so a hosted organisation can take the person out of its spaces when they leave it (spaces
+ * removeLibraryMembers). The request is read from requestContext (set in route). */
 function tagRecoverySecrets(store) {
   const c0 = store.createSecret.bind(store);
   store.createSecret = function (ns, kind, opts = {}) {
@@ -92,14 +103,16 @@ function tagRecoverySecrets(store) {
     const tag = {};
     if (via && kind !== "recovery" && kind !== "device") tag.viaRecovery = via;
     if (dev && kind !== "device") tag.viaDevice = dev;
+    if (kind === "member" && c && c.lib) tag.lib = c.lib; // the library a member token was made for (hosted organisations)
     return c0(ns, kind, Object.keys(tag).length ? Object.assign({}, opts, { extra: Object.assign({}, opts.extra || {}, tag) }) : opts);
   };
   return store;
 }
 
 function createApp(config, opts = {}) {
-  const { logger = createLogger(config.logLevel, undefined, { secrets: config.allowInsecureDev ? [] : config.tokens }), clock = () => new Date() } = opts;
-  const store = new Store(config.dataDir, { maxDataBytes: config.maxDataBytes });
+  // the log scrubs library tokens and, with billing on, the Stripe keys (never logged on purpose; this is the safety net)
+  const { logger = createLogger(config.logLevel, undefined, { secrets: (config.allowInsecureDev ? [] : config.tokens).concat(config.billing ? [config.billing.stripeKey].concat(config.billing.webhookSecrets) : []) }), clock = () => new Date() } = opts;
+  const store = new Store(config.dataDir, { maxDataBytes: config.maxDataBytes, secretsJournalMin: config.secretsJournalMin });
   const ha = createHa({ config, logger, store, clock, clientIp: req => clientIp(req) }); // src/ha.js
   // per request: an id (X-Request-Id, kept from a trusted proxy only) and, when opts.httpObs comes from
   // src/node-metrics.js, RED metrics; opts.trustRequestId(req) overrides who may set the id (a cluster's node-token check)
@@ -119,7 +132,8 @@ function createApp(config, opts = {}) {
   const models = createModels({ config, send }); // GET /v1/models/… from TRELLIS_SYNC_MODELS_DIR
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
   // Outgoing requests to user-supplied addresses use the SSRF-safe fetcher (src/safe-fetch.js); opts.fetch is a test seam.
-  const integrations = createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
+  const govNotify = GQ.createGovNotify({ store, service, config, clock, logger, fetchImpl: opts.notifyFetch || null, lookup: opts.icsLookup || null }); // off without TRELLIS_SYNC_NOTIFY_API_KEY
+  const integrations = govNotify.attach(createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, notify: govNotify.enabled ? govNotify : null }));
   const mcp = createMcpHandler(service, { integrations });
   const imap = createImapWatch({ store, service, config, clock, logger, env: opts.imapEnv || process.env, lookup: opts.icsLookup || null, ca: opts.imapCa || null }); // TLS only, SSRF-checked host
   const linkPreview = createLinkPreview(config, icsFetcher); // wave 9: link cards (same SSRF-safe fetch as calendar feeds)
@@ -129,12 +143,15 @@ function createApp(config, opts = {}) {
   const webapp = createWebApp(config.webDir || null);
   const broker = createBroker(service, config, clock);
   const webdav = createWebdavProxy({ store, config, fetchImpl: opts.webdavFetch || null, lookup: opts.icsLookup || null });
+  const nextcloud = createNextcloud({ store, service, config, clock, logger, audit, integrations, fetchImpl: opts.nextcloudFetch || null, lookup: opts.icsLookup || null }); // src/int-nextcloud.js
   const prsync = createPrSync({ fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, allowHosts: config.sourceAllowHosts });
   const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
+  const omni = createOmniProject({ store, service, config, clock, logger, integrations, w10i, audit, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const oauthGoogle = createOAuthGoogle({ config });
+  const ws = createWorkspace({ store, service, config, clock, logger, audit, integrations, notify: (n, ev, data) => w10d.notify(n, ev, data) }); // src/int-ws.js
+  integrations.setTokenProvider(ws.tokenFor); // Microsoft task sources may use the workspace connection's token
   const nsList = config.tokenHashes || config.tokens.map(sha256); // plain tokens hashed + TRELLIS_SYNC_TOKEN_HASHES
-  const tokenHashes = nsList.map(h => Buffer.from(h, "hex"));
-  const nsSet = new Set(nsList);
+  const nsSet = new Set(nsList); // a cluster node adds the libraries moved onto it (src/cluster/node.js)
   const spaces = config.spaces ? createSpaces({ store, config, clock, audit, nsSet, quota, service, logger }) : null; // off: no space code runs
   // the live channel of shared spaces (src/live.js): with spaces on unless TRELLIS_SYNC_LIVE=0; memory only, one process
   const live = spaces && config.live ? createLive({ spaces, config, clock, logger }) : null;
@@ -155,17 +172,43 @@ function createApp(config, opts = {}) {
 
   // behind trusted proxies: the entry the outermost trusted proxy appended (rightmost untrusted hop), never the leftmost, which
   // the client writes itself (security review v80); rate limits count IPv6 clients by their /64 (ipKey)
-  const clientIp = req => forwardedIp(req.headers["x-forwarded-for"], req.socket.remoteAddress || "unknown", config.trustProxy ? config.trustProxyHops || 1 : 0);
+  // in a cluster (src/cluster/node.js) the routing proxy's X-Trellis-Client-IP is the client, but only on a request that
+  // carried the node token (req.trellisClientIp); never a header a client sent itself
+  const clientIp = req => req.trellisClientIp || forwardedIp(req.headers["x-forwarded-for"], req.socket.remoteAddress || "unknown", config.trustProxy ? config.trustProxyHops || 1 : 0);
   const publicBase = req => {
     if (config.publicUrl) return config.publicUrl;
-    const proto = config.trustProxy && req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0] : req.socket.encrypted ? "https" : "http";
-    const host = (config.trustProxy && req.headers["x-forwarded-host"]) || req.headers.host || `localhost:${config.port}`;
+    const fwd = config.trustProxy || !!req.trellisProxied;
+    const proto = fwd && req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0] : req.socket.encrypted ? "https" : "http";
+    const host = (fwd && req.headers["x-forwarded-host"]) || req.headers.host || `localhost:${config.port}`;
     return `${proto}://${host}`;
   };
   // server administration (src/admin.js): admin accounts with TOTP, sessions, the audit log viewer; single sign-on when configured
-  const oidc = createOidc({ config, clock, fetchImpl: opts.oidcFetch || null });
+  const oidc = (GQ.wantsGovOidc(config) ? GQ.createGovOidc : createOidc)({ config, clock, fetchImpl: opts.oidcFetch || null });
+  const publicApi = GQ.createPublicApi({ store, service, config, clock, audit, authenticate, perToken, w10i }); // /api/v1 (TRELLIS_SYNC_PUBLIC_API=1)
   admin = createAdmin({ config, store, devices, spaces, audit, logger, clock, authFails, nsSet, publicBase, clientIp, oidc, ha });
   admin.startupCheck(); // a warning while the setup key still administers the server (no administrator with a second factor)
+  // package p-edge (src/edge.js): status page, abuse controls (app.edge.abuse for the accounts code), abuse reports
+  const edge = createEdge({ config, store, audit, logger, clock, admin, ha, publish, clientIp, publicBase, isDraining: () => draining, nodeMap: config.cluster ? () => (cluster ? cluster.map() : null) : null });
+  edge.start();
+  /**
+   * The hosted-service abuse check (src/edge-abuse.js; TRELLIS_SYNC_ABUSE=1, else it allows) for publishing an item and
+   * creating a webhook: the check sign-ups pass (limits per address, network and library, bans), without a proof of work
+   * (API clients and the app's publish dialog can't solve one); in a cluster the control node decides (abuse.decide).
+   * Rejects with the standard refusal (src/edge-abuse.js refusalError: 403 banned, else 429; Retry-After).
+   */
+  async function abuseGate(kind, ns) {
+    const c = requestContext.getStore();
+    const v = await edge.abuse.decide(kind, { ip: (c && c.ip) || "unknown", ns, noPow: true }); // cluster-wide when a control node decides
+    if (v.action !== "allow") throw refusalError(v);
+  }
+  w10i.setAbuseGate(ns => abuseGate("webhook", ns)); // new outgoing and incoming webhooks (/v1/hooks, /api/v1/webhooks)
+  // hosted accounts (src/accounts.js; TRELLIS_SYNC_SAAS=1): sign-up, sessions, organisations, export and deletion; null when off
+  const accountMail = opts.accountMail || ((to, subject, text, kind) => (govNotify.enabled && govNotify.emailOn() ? govNotify.sendEmail(to, subject, text, kind) : config.smtp && config.smtp.host ? require("./smtp").sendMail(Object.assign({}, config.smtp, { to, subject, text })) : Promise.reject(new Error("no mailer configured"))));
+  const accounts = config.saas ? require("./accounts").createAccounts({ store, config, clock, audit, logger, nsSet, devices, spaces, quota, service, w10d, live, ha, publicBase, clientIp, authFails, abuse: edge.abuse, mail: config.smtp || govNotify.enabled || opts.accountMail ? accountMail : null }) : null;
+  if (accounts) { admin.setAccounts(accounts); if (!config.publicUrl) logger.warn("hosted accounts are on but TRELLIS_SYNC_PUBLIC_URL is unset: account e-mails can't carry links (docs/saas.md)"); }
+  // package p-billing (src/billing.js; TRELLIS_SYNC_BILLING=stripe): plans, Stripe Checkout / portal / webhooks; null when off
+  const billing = accounts && config.billing ? require("./billing").createBilling({ config, accounts, store, audit, logger, clock, admin, publicBase, retryDelayMs: opts.billingRetryMs }) : null;
+  if (billing) { billing.start(); if (!config.billing.liveMode) logger.warn("billing runs with a Stripe test key: no real payments (docs/saas.md \"Billing\")"); }
   const originAllowed = o => !!o && (config.corsOrigins.includes("*") || config.corsOrigins.includes(o));
 
   function corsHeaders(req) {
@@ -190,7 +233,7 @@ function createApp(config, opts = {}) {
   }
   /** Full token from HTTP Basic: the password, or the user name when the password is empty. */
   function basicToken(req) {
-    for (const tok of basicCredentials(req)) { const h = Buffer.from(sha256(tok), "hex"); let ok = false; tokenHashes.forEach(x => { if (crypto.timingSafeEqual(x, h)) ok = true; }); if (ok && !devices.retired(h.toString("hex"))) return h.toString("hex"); }
+    for (const tok of basicCredentials(req)) { const h = sha256(tok); if (nsSet.has(h) && !devices.retired(h)) return h; } // a set lookup of the hash (see authenticate)
     return null;
   }
   /** CalDAV with HTTP Basic: a device credential or the setup key as the password also works (looked up by hash). */
@@ -208,10 +251,10 @@ function createApp(config, opts = {}) {
   async function authenticate(req) {
     const m = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "");
     if (!m) return null;
-    const presented = Buffer.from(sha256(m[1]), "hex");
-    let match = -1;
-    tokenHashes.forEach((h, i) => { if (crypto.timingSafeEqual(h, presented) && match < 0) match = i; });
-    if (match >= 0 && !devices.retired(presented.toString("hex"))) return { ns: presented.toString("hex"), kind: "full" }; // a retired configured token (a setup-key rotation) no longer signs in
+    // a configured token: its sha256 looked up in the set of configured namespaces (package o-scale: a node with many
+    // libraries no longer compares against every one; timing can only tell about the hash, never the token itself)
+    const presented = sha256(m[1]);
+    if (nsSet.has(presented) && !devices.retired(presented)) return { ns: presented, kind: "full" }; // a retired configured token (a setup-key rotation) no longer signs in
     const e = await store.lookupSecret(m[1]);
     // per-device credentials (src/devices.js): a live device acts as the library's own token, a removed one gets device_removed
     if (e && (e.kind === "device" || e.kind === "device-removed")) return devices.auth(e, clientIpOf());
@@ -220,6 +263,7 @@ function createApp(config, opts = {}) {
     // wave 9: in-app API tokens with scopes (read / write / capture), optional project limits and an expiry
     if (e && e.kind === "api" && nsSet.has(e.ns)) {
       if (e.expiresAt && Date.parse(e.expiresAt) <= clock().getTime()) return null;
+      publicApi.touch(e.ns, e.id); // last use, shown in Settings and the admin page (at most one write a minute)
       return { ns: e.ns, kind: "api", id: e.id, scopes: Array.isArray(e.scopes) ? e.scopes : [], projects: Array.isArray(e.projects) ? e.projects : [] };
     }
     // wave G (FULL-ANYTYPE 103): the sign-in token a recovery phrase derives acts as the library's own token while that token is configured
@@ -233,7 +277,7 @@ function createApp(config, opts = {}) {
      write: everything else on those (and PUT /v1/data, which also needs read). capture: POST /v1/capture (write includes it).
      Token management, secret URLs, capture tokens and integrations stay with the server-config (full) tokens.
      A token limited to projects sees and changes only those projects and their tasks (capture still lands in the Inbox). */
-  const API_SCOPES = ["read", "write", "capture"];
+  const API_SCOPES = ["read", "write", "capture"].concat(GQ.SCOPES); // tasks:read … webhooks:manage: the public API's scopes (src/int-api.js)
   const LIMITED_OK = new Set(["tasks", "projects", "search", "capture"]);
   function checkScope(auth, M, seg) {
     if (auth.kind !== "api") return;
@@ -324,6 +368,7 @@ function createApp(config, opts = {}) {
     checkScope(auth, M, seg);
     if (seg[0] === "models") return models.route(req, res, { seg, M }); // speech models (src/models.js): members are refused by the gate, capture tokens above
     if (seg[0] === "devices" || seg[0] === "setup-key") return devices.route(req, res, { seg, M, ns, auth, q, readJson, send, ip: clientIp(req) }); // src/devices.js (API tokens: refused by checkScope)
+    if (seg[0] === "workspace") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return ws.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); } // src/int-ws.js
     if (seg[0] === "oauth") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return oauthGoogle.route(req, res, { seg, M }); } // src/oauth-google.js
     const lim = auth.kind === "api" && auth.projects.length ? new Set(auth.projects) : null; // project-limited API token
     const limTask = t => { if (lim && !(t && lim.has(t.projectId))) throw new HttpError(404, "task not found"); return t; };
@@ -479,7 +524,7 @@ function createApp(config, opts = {}) {
         return send(res, 200, { contexts: T.listContexts(snapshot) });
       }
       if (seg.length === 1 && M === "POST") { const body = await readJson(req, config.maxJsonBody); const c = await service.mutate(ns, (s, n) => T.defineContext(s, body, n)); return send(res, 201, c); }
-      if (seg.length === 2 && M === "DELETE") { const c = await service.mutate(ns, (s, n) => T.removeContext(s, decodeURIComponent(seg[1]), n)); return send(res, 200, { ok: true, context: c }); }
+      if (seg.length === 2 && M === "DELETE") { const c = await service.mutate(ns, (s, n) => T.removeContext(s, decodeSeg(seg[1]), n)); return send(res, 200, { ok: true, context: c }); }
       throw new HttpError(405, "method not allowed");
     }
     // ---- import (Taskwarrior JSON through the app's import plan; src/tw-import.js) ----
@@ -496,6 +541,8 @@ function createApp(config, opts = {}) {
       if (auth.kind !== "full") throw new HttpError(403, "the WebDAV relay is for the server's own tokens");
       return webdav.route(req, res, { seg, M, ns, readJson, send });
     }
+
+    if (seg[0] === "nextcloud" || seg[0] === "chat-notify" || seg[0] === "suites") return nextcloud.route(req, res, { seg, M, ns, q, auth, readJson, send }); // wave Q (src/int-nextcloud.js)
 
     // ---- projects ----
     if ((seg[0] === "areas" || seg[0] === "sections") && await handleAreasSections({ M, seg, q, ns, req, res, service, readJson, send, config, truthy })) return;
@@ -586,7 +633,7 @@ function createApp(config, opts = {}) {
         const list = Pages.listPages(snapshot, { workspace: q.workspace, query: q.query || "", deleted: truthy(q.deleted), body: truthy(q.body) });
         return send(res, 200, { pages: list.slice(offset, offset + limit), total: list.length, limit, offset });
       }
-      if (seg.length === 2) { const pg = Pages.getPage(snapshot, decodeURIComponent(seg[1]), { includeDeleted: truthy(q.deleted) }); return send(res, 200, pg, { ETag: recordTag(pg) }); }
+      if (seg.length === 2) { const pg = Pages.getPage(snapshot, decodeSeg(seg[1]), { includeDeleted: truthy(q.deleted) }); return send(res, 200, pg, { ETag: recordTag(pg) }); }
       throw new HttpError(404, "not found");
     }
 
@@ -597,7 +644,7 @@ function createApp(config, opts = {}) {
         const label = typeof body.label === "string" ? body.label.trim().slice(0, 100) : "";
         if (!label) throw new HttpError(400, "send a `label` (a name for the token)");
         const scopes = [...new Set(Array.isArray(body.scopes) ? body.scopes : [])];
-        if (!scopes.length || scopes.some(s => !API_SCOPES.includes(s))) throw new HttpError(400, "`scopes` must list one or more of read, write, capture");
+        if (!scopes.length || scopes.some(s => !API_SCOPES.includes(s))) throw new HttpError(400, "`scopes` must list one or more of read, write, capture (or the /api/v1 scopes: " + GQ.SCOPES.join(", ") + ")");
         const projects = [...new Set(Array.isArray(body.projects) ? body.projects : [])];
         if (projects.some(x => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(x)) || projects.length > 100) throw new HttpError(400, "`projects` must be a list of project ids");
         let expiresAt = null;
@@ -716,6 +763,7 @@ function createApp(config, opts = {}) {
 
     // ---- publish to the web (src/publish.js): the device uploads a plain copy of one item ----
     if (seg[0] === "publish") {
+      if (seg.length === 1 && M === "POST") await abuseGate("publish", ns); // a new published item (TRELLIS_SYNC_ABUSE)
       const own = M !== "GET" ? (await store.read(ns)).snapshot : null;
       const personal = auth.kind !== "member";
       // a server token publishing a shared space's item (R3 fix): the item is not in the caller's library but in a space here
@@ -732,10 +780,12 @@ function createApp(config, opts = {}) {
 
     // ---- integrations: e-mail reminders / digest, server-side task sources ----
     if (seg[0] === "integrations" && seg[1] === "prs" && seg.length === 2) return prsync.route(req, res, { M, readJson, send, maxBody: config.maxJsonBody }); // work items: pull requests (src/prsync.js)
+    if (seg[0] === "integrations" && seg[1] === "govuk-notify") return govNotify.route(req, res, { seg, M, ns, readJson, send }); // wave Q: src/int-gov-notify.js
     if (seg[0] === "integrations" && seg[1] === "imap") return imap.route(req, res, { seg, M, ns, readJson, send }); // round 10 (244): src/imap-watch.js
     if (seg[0] === "integrations") {
       // l-auth: configuration changes made through the API go to the audit log (the area and result, never the values)
       if (M !== "GET" && M !== "HEAD") res.on("finish", () => audit("config.change", { ns, area: "integrations" + (seg[1] ? "/" + String(seg[1]).slice(0, 40) : ""), method: M, result: res.statusCode < 400 ? "ok" : "fail", status: res.statusCode }));
+      if (seg[1] === "omniproject") return omni.route(req, res, { seg, M, ns, readJson, send, base: publicBase(req) }); // src/int-omniproject.js
       return integrations.route(req, res, { seg, M, ns, readJson, send });
     }
     if (seg[0] === "push" || seg[0] === "hooks" || (seg[0] === "plugins" && seg[1] === "fetch")) return w10i.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); // wave 10 (src/w10-int.js)
@@ -799,7 +849,13 @@ function createApp(config, opts = {}) {
         const st = await fsp.stat(f.full);
         if (t0 - st.mtimeMs < ORPHAN_GRACE_MS) { skippedRecent++; continue; }
         orphans.push(f.rel);
-        if (M === "DELETE") { await fsp.unlink(f.full); HAF.noteDelete(f.full); deleted.push(f.rel); await quota.freed(ns, st.size); }
+        if (M === "DELETE") {
+          // each unlink passes the move guard under the namespace lock (cluster mode), as the single DELETE below: a long
+          // clean-up must not change a library a move has paused (its final copy taken) or that moved away meanwhile
+          const unlink = async () => { await fsp.unlink(f.full); HAF.noteDelete(f.full); };
+          if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock("ns:" + ns, unlink)); else await unlink();
+          markWrote(); deleted.push(f.rel); await quota.freed(ns, st.size);
+        }
       }
       return send(res, 200, M === "DELETE" ? { deleted, skippedRecent } : { orphans, skippedRecent, dryRun: true });
     }
@@ -833,16 +889,25 @@ function createApp(config, opts = {}) {
           req.pipe(out);
         });
         try { await requestGuard(ns); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } // a member removed meanwhile
-        await fsp.rename(tmp, full); HAF.noteWrite(full);
+        const put = async () => { if (store.writeGuard) store.writeGuard(ns); await fsp.rename(tmp, full); HAF.noteWrite(full); markWrote(); }; // the lease, at commit time
+        // a cluster node: the rename passes the move guard and is ordered with a freeze of this namespace (src/store.js _guarded)
+        if (store.clusterGuard) { try { await store._guarded(ns, "write", () => store.withLock("ns:" + ns, put)); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
+        else { try { await put(); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
       } catch (e) { await held.release(); req.resume(); throw pathClash(e); }
       const st = await fsp.stat(full);
       await held.commit(st.size, oldSize);
       return send(res, 201, { ok: true, path: rel, size: st.size });
     }
     if (M === "DELETE") {
-      let gone = 0; try { gone = (await fsp.stat(full)).size; } catch (e) { /* missing: 404 below */ }
-      try { await fsp.unlink(full); } catch (e) { if (e.code === "ENOENT" || e.code === "ENOTDIR") throw new HttpError(404, "attachment not found"); throw pathClash(e); }
-      HAF.noteDelete(full);
+      let gone = 0;
+      const unlink = async () => {
+        try { gone = (await fsp.stat(full)).size; } catch (e) { /* missing: 404 below */ }
+        try { await fsp.unlink(full); } catch (e) { if (e.code === "ENOENT" || e.code === "ENOTDIR") throw new HttpError(404, "attachment not found"); throw pathClash(e); }
+        HAF.noteDelete(full);
+      };
+      // a cluster node: the unlink passes the move guard under the namespace lock, so a freeze waits for it (src/store.js
+      // _guarded; a guard passed before the pause with the unlink after the final copy would lose the delete)
+      if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock("ns:" + ns, unlink)); else await unlink();
       await quota.freed(ns, gone);
       return send(res, 200, { ok: true });
     }
@@ -865,8 +930,28 @@ function createApp(config, opts = {}) {
     if (p === "/admin" || p.startsWith("/admin/")) {
       applyBaseHeaders(req, res, config);
       if (requests.exceeded(ip)) return tooMany(res);
+      if (edge.enabled && await edge.adminRoute(req, res, url, { readJson, send })) return; // package p-edge: /admin/api/status, /admin/api/abuse
+      if (billing && await billing.adminRoute(req, res, url, { readJson, send })) return; // package p-billing: /admin/api/billing
       if (await admin.route(req, res, url, { readJson, send })) return;
     }
+    // hosted accounts (src/accounts.js): same-origin only like /admin, never CORS headers; counted in the per-IP API limit
+    if (accounts && (p === "/account/api" || p.startsWith("/account/api/"))) {
+      applyBaseHeaders(req, res, config);
+      if (requests.exceeded(ip)) return tooMany(res);
+      if (ha.gate(req, res, p, send, true)) return;
+      if (await accounts.route(req, res, url, { readJson, send })) return;
+    }
+    // package p-billing (src/billing.js): Stripe's webhook (no session: the Stripe-Signature HMAC authenticates it)
+    if (billing && (p === "/billing/stripe/webhook" || p === "/billing/stripe/webhook/")) {
+      applyBaseHeaders(req, res, config);
+      if (requests.exceeded(ip)) return tooMany(res);
+      if (ha.gate(req, res, p, send, true)) return;
+      if (accounts) await accounts.ready;
+      return billing.webhook(req, res, send);
+    }
+    if (accounts) await accounts.ready; // account libraries join nsSet once the secret index is loaded
+    // wave Q: the public API (src/int-api.js) keeps its own CORS allowlist and answers problem+json
+    if (p === "/api" || p.startsWith("/api/")) { applyBaseHeaders(req, res, config); if (requests.exceeded(ip)) return tooMany(res); if (ha.gate(req, res, p, send, true)) return; return publicApi.route(req, res, url, { authFailed: () => authFails.hit(ip), throttled: () => authFails.over(ip) }); }
     const cors = corsHeaders(req);
     for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
     applyBaseHeaders(req, res, config); // nosniff, no-referrer, no framing, API CSP, HSTS over TLS (src/security.js)
@@ -879,6 +964,7 @@ function createApp(config, opts = {}) {
     if (p === "/health" || p === "/v1/health") {
       // role, epoch and readiness for devices, load balancers and the peer's fencing check (package n-ha)
       const out = Object.assign({ ok: true, service: "trellis-sync", version: VERSION, time: clock().toISOString() }, await ha.healthFields());
+      if (accounts) out.saas = accounts.health(); // hosted mode: the app offers sign-up and sign-in (js/sync/account.js)
       // an authenticated caller also learns what this server supports (round 10, N7); a bad token just gets the public answer
       if (p === "/v1/health" && req.headers.authorization && !authFails.over(ip)) {
         const rt = /^Bearer\s+(\S+)\s*$/.exec(req.headers.authorization || "");
@@ -899,8 +985,13 @@ function createApp(config, opts = {}) {
 
     const authFailed = () => { authFails.hit(ip); };
     const throttled = () => authFails.over(ip);
+    // package p-edge (src/edge.js): the status page, proof-of-work challenges, abuse reports on published pages
+    if (edge.enabled && await edge.publicRoute(req, res, url, { ip, send, tooMany: () => (!api && requests.exceeded(ip) ? (tooMany(res), true) : false) })) return;
 
     if ((p.startsWith("/push/action/") || p.startsWith("/hooks/in/") || p.startsWith("/slack/in/")) && await w10i.publicRoute(req, res, p, { throttled, authFailed })) return; // wave 10: push actions, incoming webhooks, Slack capture
+
+    if (p.startsWith("/omni/in/") && await omni.publicRoute(req, res, p, { send, readBody, secretNs, throttled, authFailed })) return; // OmniProject webhook (src/int-omniproject.js)
+    if ((p.startsWith("/oauth/ws/") || p.startsWith("/hooks/ws/")) && await ws.publicRoute(req, res, p, url, { throttled, authFailed })) return; // wave Q: OAuth pages, Graph / Google push (src/int-ws.js)
 
     if (p.startsWith("/p/") && await publish.publicRoute(req, res, p, { ip, throttled, authFailed })) return; // docs wave: published pages and forms
 
@@ -916,7 +1007,18 @@ function createApp(config, opts = {}) {
     }
 
     // shared spaces: joining with an invite secret (public, rate-limited; off: an ordinary unauthenticated /v1 request)
-    if (spaces && (p === "/v1/join" || p === "/v1/join/")) return spaces.join(req, res, { ip, throttled, authFailed, readJson, send });
+    if (spaces && (p === "/v1/join" || p === "/v1/join/")) {
+      // an optional Authorization with the joiner's own library token on this server ties the new member token to that
+      // library (tag lib / viaDevice): a hosted organisation removes it with the person. Not needed, never a failed attempt.
+      if (req.headers.authorization && !throttled()) {
+        const a = await authenticate(req).catch(() => null); const c = requestContext.getStore();
+        if (a && a.kind === "full" && !a.removed && a.ns && c) { c.lib = a.ns; if (a.via === "device") c.viaDevice = a.ns + ":" + a.deviceId; }
+      }
+      // hosted accounts: a live account session (the cookie on this origin, or a listed app origin's bearer) ties it to the
+      // account's library the same way, for someone joining with only the invite link (src/accounts.js sessionOfRequest)
+      { const c = requestContext.getStore(); if (accounts && c && !c.lib && !throttled()) { const s = await accounts.sessionOfRequest(req); if (s) c.lib = s.ns; } }
+      return spaces.join(req, res, { ip, throttled, authFailed, readJson, send });
+    }
     // a new device's pairing request (src/devices.js): it holds no credential yet; the pairing secret and the approval guard it
     if (p.startsWith("/v1/devices/pair-request") && await devices.publicRoute(req, res, p, { ip: clientIp(req), throttled, authFailed, readJson, send })) return;
 
@@ -931,9 +1033,11 @@ function createApp(config, opts = {}) {
       { const c = requestContext.getStore(); if (c) c.actor = actorOf(auth); } // who the audit log names (src/audit-log.js)
       if (auth.via === "recovery") { const c = requestContext.getStore(); if (c) c.viaRecovery = auth.ns; } // tagRecoverySecrets
       if (auth.via === "device") { const c = requestContext.getStore(); if (c) { c.viaDevice = auth.ns + ":" + auth.deviceId; c.deviceId = auth.deviceId; } } // tagRecoverySecrets, push subscriptions
+      if (auth.kind === "full") { const c = requestContext.getStore(); if (c) c.lib = auth.ns; } // tagRecoverySecrets: a space creator's member token
       if (liveMsg && auth.kind !== "member" && requests.exceeded(ip)) return tooMany(res);
       { const st = ha.minEpoch(req); if (st) return send(res, 409, st, { "Cache-Control": "no-store" }); } // a device saw a newer server (n-ha)
       if (!(liveMsg && auth.kind === "member") && perToken.exceeded(tokenKey(auth))) return tooMany(res, "too many requests for this token; try again later");
+      if (cluster && auth.ns) await cluster.gate(auth.ns); // a move's write pause, or a library this node no longer serves
       return v1(req, res, url, auth);
     }
 
@@ -949,6 +1053,7 @@ function createApp(config, opts = {}) {
         authFailed(); return send(res, 401, { error: "sign in with your sync token as the password" }, { "WWW-Authenticate": 'Basic realm="Trellis CalDAV", charset="UTF-8"' });
       }
       if (perToken.exceeded("ns:" + ns)) return tooMany(res, "too many requests for this token; try again later");
+      if (cluster) await cluster.gate(ns);
       return caldav.handle(req, res, ns, url);
     }
 
@@ -988,6 +1093,11 @@ function createApp(config, opts = {}) {
     throw new HttpError(404, "not found");
   }
 
+  // a node in a cluster (package o-scale, src/cluster/node.js): the node token on proxied requests, the internal
+  // /_cluster/ API, the move guard, the index feed the proxies follow; null outside a cluster
+  const cluster = config.cluster ? require("./cluster/node").createClusterNode({ config, store, logger, clock, nsSet, devices, w10d, live, ha, audit, spaces, admin }) : null;
+  // hosted accounts and abuse controls across the cluster (src/cluster/peer.js): sessions, organisations, challenges, limits
+  if (cluster) { if (accounts) accounts.attachPeer(cluster.peer); if (edge.abuse.enabled) edge.abuse.attachPeer(cluster.peer); }
   const server = http.createServer((req, res) => {
     const t0 = Date.now();
     res.req = req;
@@ -995,6 +1105,7 @@ function createApp(config, opts = {}) {
     const rid = httpObs.observe(req, res);
     if (draining) res.setHeader("Connection", "close");
     open.add(res); res.on("close", () => open.delete(res));
+    if (cluster && cluster.preRoute(req, res)) return; // a bad node token (answered), or the internal API (src/cluster/node.js)
     res.on("finish", () => {
       const ms = Date.now() - t0;
       if (config.logRequests || res.statusCode >= 500 || ms > 2000) logger[res.statusCode >= 500 ? "error" : "info"]("request", { method: req.method, path: redactPath(req.url), status: res.statusCode, ms, rid });
@@ -1010,7 +1121,11 @@ function createApp(config, opts = {}) {
   if (live) { const c1 = server.close.bind(server); server.close = function (cb) { live.closeAll(); return c1(cb); }; } // and live streams
   if (signal) { const c2 = server.close.bind(server); server.close = function (cb) { signal.close(); return c2(cb); }; } // and waiting signalling reads
   { const c3 = server.close.bind(server); server.close = function (cb) { imap.stop(); return c3(cb); }; } // IMAP watchers end with the server
-  return { server, store, service, broker, mcp, caldav, integrations, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha,
+  if (cluster) { const c4 = server.close.bind(server); server.close = function (cb) { cluster.stop(); return c4(cb); }; }
+  if (edge.enabled) { const c5 = server.close.bind(server); server.close = function (cb) { edge.stop(); return c5(cb); }; } // package p-edge: samples and bans saved
+  if (accounts) { const c5 = server.close.bind(server); server.close = function (cb) { accounts.stop(); return c5(cb); }; }
+  if (billing) { const c6 = server.close.bind(server); server.close = function (cb) { billing.stop(); return c6(cb); }; }
+  return { server, store, service, broker, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }

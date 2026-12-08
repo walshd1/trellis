@@ -3,7 +3,7 @@
    Network is blocked; connectors are fakes injected as window.claude ("Google Calendar" from test/fixtures/gcal-harness.js, which
    follows the connector's published tool schemas; "Trellis Sync" mimics the sync server's MCP tools). The clock is pinned. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.resolve(__dirname, "../index.html");

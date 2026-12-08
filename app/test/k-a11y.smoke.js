@@ -18,7 +18,7 @@
  * Run: node app/test/k-a11y.smoke.js (ONLY=KA11Y-03 runs one; A11Y_REPORT=1 prints every violation, allowlisted too,
  * and does not fail; A11Y_ROUTES=a,b limits the pages). Network is blocked. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
@@ -109,7 +109,7 @@ async function dialogs({ p, ev, ok, go }, tag) {
 }
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
   const only = process.env.A11Y_ROUTES ? process.env.A11Y_ROUTES.split(",") : null;
 
   for (const dark of [false, true]) await T("KA11Y-01" + (dark ? "-dark" : "-light"), async t => {

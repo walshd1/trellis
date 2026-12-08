@@ -65,8 +65,8 @@ test("OOPS-N02 RED metrics and the sync SLO metrics count real requests; streams
     let p = await s.scrape();
     assert.equal(val(p, "trellis_sse_connections", { channel: "events" }), 1);
     assert.equal(val(p, "trellis_http_in_flight_requests"), 1);
-    ctl.abort(); await new Promise(r => setTimeout(r, 50));
-    p = await s.scrape();
+    ctl.abort(); // the server sees the stream close a moment later (longer on a loaded machine): wait for it
+    for (const end = Date.now() + 10000; val(p = await s.scrape(), "trellis_sse_connections", { channel: "events" }) !== 0 && Date.now() < end;) await new Promise(r => setTimeout(r, 20));
     assert.equal(val(p, "trellis_http_requests_total", { group: "sync_data", code_class: "2xx" }), 2);
     assert.equal(val(p, "trellis_http_requests_total", { group: "sync_data", code_class: "4xx" }), 1);
     assert.equal(val(p, "trellis_sync_duration_seconds_count", { op: "data_get" }), 2);
@@ -99,9 +99,12 @@ test("OOPS-N03 auth failures, lock-outs and rate limits are counted", async () =
 test("OOPS-N04 jobs: runs, failures (thrown or logged) and last success; audit records of admin failures", async () => {
   const s = await start();
   try {
-    let mode = "ok";
-    s.nm.startJob("integrations", async () => { if (mode === "throw") throw new Error("x"); if (mode === "log") s.logger.warn("integrations tick failed", { err: "smtp down" }); return {}; }, 20);
-    await new Promise(r => setTimeout(r, 70)); mode = "log"; await new Promise(r => setTimeout(r, 50)); mode = "throw"; await new Promise(r => setTimeout(r, 50));
+    // each mode for at least one tick (counted here, not a fixed time a loaded machine might not give the 20 ms timer)
+    let mode = "ok"; const ticks = { ok: 0, log: 0, throw: 0 };
+    s.nm.startJob("integrations", async () => { const m = mode; ticks[m]++; if (m === "throw") throw new Error("x"); if (m === "log") s.logger.warn("integrations tick failed", { err: "smtp down" }); return {}; }, 20);
+    for (const m of ["ok", "log", "throw"]) { mode = m; for (const end = Date.now() + 10000; !ticks[m] && Date.now() < end;) await new Promise(r => setTimeout(r, 10)); assert.ok(ticks[m], "a tick in mode " + m); }
+    // a tick's outcome is counted once it has settled: wait for the throwing one
+    for (const end = Date.now() + 10000; !(val(await s.scrape(), "trellis_job_failures_total", { task: "integrations" }) >= 2) && Date.now() < end;) await new Promise(r => setTimeout(r, 10));
     s.nm.stopJobs();
     s.logger.info("audit", { event: "admin.signin", result: "fail", reason: "password" });
     s.logger.info("audit", { event: "setup-key.use", result: "fail" });

@@ -9,7 +9,7 @@
           holds nothing readable
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/delta-sync.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -60,7 +60,7 @@ const T = async (id, fn, opts = {}) => {
 };
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
   await T("DSS-01", async ({ h, ok, dev }) => {
     const A = await dev("A"), B = await dev("B");
     await A.ev(() => { for (let i = 0; i < 300; i++) { const t = createTask({ title: "Delta task " + i, status: "next", notes: "Some notes for task " + i + ". ".repeat(20) }); saveTask(t); } });

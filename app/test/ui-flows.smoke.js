@@ -3,7 +3,7 @@
    from the v1 stylesheet plus minimal stubs for functions owned by other UI files. */
 const fs = require("fs");
 const path = require("path");
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 
 const ROOT = path.join(__dirname, "..");
 const JS = ["js/core/engine.js", "js/core/recur.js", "js/core/parse.js", "js/io/importers.js", "js/core/ids.js", "js/core/store.js", "js/core/core.js", "js/core/ui-base.js", "js/review/flows.js"];

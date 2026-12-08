@@ -13,7 +13,9 @@ const Engine = require("../vendor/engine.js");
 const { QuickAdd } = require("../vendor/parse.js");
 
 const STATUSES = ["inbox", "next", "waiting", "someday", "reference", "done", "archived"];
-const DATE_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
+// a date field is "YYYY-MM-DD[THH:MM]" naming a real day and time (src/ical.js realWhen): "2026-02-31" and "T25:00" are refused on
+// every way in (REST, broker, Taskwarrior import, .ics, CalDAV), not only at CalDAV import
+const { realWhen } = require("./ical");
 const newId = () => Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
 
 class HttpError extends Error {
@@ -33,7 +35,7 @@ const strArr = v => Array.isArray(v) && v.every(x => typeof x === "string");
 // round 11 (Taskwarrior row 200): time intervals {s, e[, k]} (ms) and tracked seconds per day, as the app keeps them
 const okInterval = x => !!x && typeof x === "object" && !Array.isArray(x) && Number.isSafeInteger(x.s) && Number.isSafeInteger(x.e) && x.e > x.s && x.e - x.s <= 7 * 864e5 && (x.k === undefined || x.k === "" || x.k === "alongside") && Object.keys(x).every(k => k === "s" || k === "e" || k === "k");
 const okTsd = v => !!v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length <= 5000 && Object.entries(v).every(([d, n]) => /^\d{4}-\d{2}-\d{2}$/.test(d) && typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 86400);
-const dateOrNull = v => v === null || (typeof v === "string" && DATE_RE.test(v));
+const dateOrNull = v => v === null || (typeof v === "string" && realWhen(v));
 const TASK_FIELDS = {
   title: v => typeof v === "string" && v.trim().length > 0 && v.length <= 500,
   notes: v => typeof v === "string" && v.length <= 100000,
@@ -53,7 +55,7 @@ const TASK_FIELDS = {
   reminders: Array.isArray, steps: Array.isArray, links: Array.isArray, attachments: Array.isArray,
   taskMode: v => v === "task" || v === "list",
   focused: v => typeof v === "boolean", starred: v => typeof v === "boolean",
-  myDay: v => v === null || (typeof v === "string" && DATE_RE.test(v)),
+  myDay: dateOrNull,
   location: v => typeof v === "string", color: v => v === null || typeof v === "string",
   percent: v => typeof v === "number" && v >= 0 && v <= 100,
   pushCount: v => Number.isInteger(v) && v >= 0, timeSpent: v => typeof v === "number" && v >= 0,

@@ -6,7 +6,7 @@
    (a value of that language's own catalogue), and keys still listed in locales/pending.json (other agents' new blocks).
    Test ids IX-D1.. are cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/i18n-extra.dom.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
@@ -43,7 +43,7 @@ async function render(b, lang, routes, extras) {
   await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
   await p.goto(APP + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
   await p.evaluate(() => { const pr = createProject({ name: "Qqproj" }); createTask({ title: "Qq1", status: "next", projectId: pr.id, due: "2026-11-17" }); createTask({ title: "Qq2", status: "inbox" }); createTask({ title: "Qq3", status: "waiting", assignee: "Qqperson" }); createTask({ title: "Qq4", status: "someday" }); const r = createTask({ title: "Qq5", status: "next", due: "2026-11-18", recurrence: { freq: "week", interval: 2, byDay: [3], strategy: "strict", ends: { type: "after", count: 5 } } }); logActivity(S.tasks[r.id], "state", "Qqa", "Qqb"); logActivity(S.tasks[r.id], "snoozedUntil", null, "2026-11-20"); saveTask(S.tasks[r.id]); });
-  await p.evaluate(c => ACT["px-lang"]({ value: c }), lang); await p.waitForTimeout(250);
+  await p.evaluate(c => ACT["px-lang"]({ value: c }), lang); await p.evaluate(c => typeof I18nX !== "undefined" && I18nX.fetching[c], lang); await p.evaluate(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)))); await p.waitForTimeout(250); // wait for the catalogue and the re-render it starts (a slow sidebar redraws a frame later: renderSideSoon)
   const collect = () => p.evaluate(() => {
     const out = []; const SKIP = ".row-title,.row-notes,.notes-line,.pnav,code,pre,textarea,.md,[data-ix-skip],.kbd,.mono,option[lang],.toast"; // .fl-ex / .qa-preview (quick-add examples and chips) are scanned since wave 9
     const add = (s, w) => { s = String(s).replace(/\s+/g, " ").trim(); if (s.length >= 3 && /[A-Za-z]{2}/.test(s)) out.push(s + "\t" + w); };

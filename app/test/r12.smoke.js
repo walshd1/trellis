@@ -23,7 +23,7 @@
             space and Bob (viewer) receives nothing.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r12.smoke.js   (ONLY=R12F-01,… runs some) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");

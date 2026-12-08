@@ -172,7 +172,7 @@ const IOP = (() => {
       if (props.length) y += "properties:\n" + props.map(([k, v]) => `  ${yq(k)}: ${yq(v)}`).join("\n") + "\n";
       y += "---\n\n";
       let body = r.coll === "pages" && !rec.otype ? AFP.pageMd(rec, q => (path[q.id] ? "@@iop/" + q.id : "")) : `# ${(r.coll === "projects" ? rec.name : rec.title) || ""}\n\n${rec.notes || rec.body || ""}\n`;
-      body = body.replace(/\[([^\]]*)\]\(@@iop\/([^)]+)\)/g, (m, t, id) => link(me, id, t)).replace(/\[\[page:([^\]|]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (m, id, l) => link(me, id, l) || l || "");
+      body = body.replace(/\[([^\]]*)\]\(@@iop\/([^)]+)\)/g, (m, t, id) => link(me, id, t)).replace(/\[\[page:([^\]|]+)(?:\|([^\]]*))?\]\]/g, (m, id, l) => link(me, id, l) || l || "");
       const fdir = "files/" + fname(r.id);
       body = body.replace(/!\[([^\]\n]*)\]\((data:image\/(png|jpe?g|gif|webp);base64,[^)\s]+)\)/g, (m, alt, u, e2) => { const b = z.dataUrlBytes(u); if (!b) return m; const p = `${fdir}/image-${++nImg}.${e2.replace("jpeg", "jpg")}`; out.push({ name: p, data: b }); return `![${alt}](${rel(me, p)})`; });
       if (rec.otype === "collection" || rec.otype === "set") { const ids = rec.otype === "collection" ? DocsOrg.memberIds(rec) : OM.setRows(rec).map(x => x.id); body += "\n" + ids.map(id => "- " + (link(me, id) || titleOf(id))).filter(x => x !== "- ").join("\n") + "\n"; }
@@ -201,7 +201,7 @@ const IOP = (() => {
   /* Each row becomes an object of the chosen type in a new collection with a grid view; each column (except the title
      column) a new library property whose type is guessed from its values (number, date, checkbox, URL, e-mail, select,
      multi-select, text) and can be changed. Options: header row, delimiter, transpose. Parsing: Importers (RFC 4180). */
-  const CK = { checkbox: /^(true|false|yes|no|y|n|x|0|1|✓|✔|checked|unchecked|on|off)$/i, number: /^[-+]?(\d{1,3}([ ,.']\d{3})*|\d+)([.,]\d+)?%?$/, date: /^(\d{4}-\d{1,2}-\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})$/, url: /^(https?:\/\/|www\.)\S+$/i, email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ };
+  const CK = { checkbox: /^(true|false|yes|no|y|n|x|0|1|✓|✔|checked|unchecked|on|off)$/i, number: /^[-+]?(\d{1,3}([ ,.']\d{3})*|\d+)([.,]\d+)?%?$/, date: /^(\d{4}-\d{1,2}-\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})$/, url: /^(https?:\/\/|www\.)\S+$/i, email: /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/ };
   /** A property type for a CSV column from its values: checkbox, date, number, url, email, multi-select, select or text. */
   function csvGuess(vals) {
     const v = vals.map(x => String(x == null ? "" : x).trim()).filter(Boolean); if (!v.length) return "text";

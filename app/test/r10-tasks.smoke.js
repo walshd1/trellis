@@ -2,7 +2,7 @@
    (FULL-SUPERPROD / VIKUNJA / TASKWARRIOR / OMNIFOCUS / THINGS / MSTODO / TICKTICK / TODOIST / MINDWTR). Test ids R10T-xx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-tasks.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = []; let browser;
@@ -201,7 +201,9 @@ const T = async (id, fn, o = {}) => {
     // [[task:id|label]] in a row with Details on
     const tgt = await idOf("Pick up new cabinet handles");
     await ev(([id, tgt]) => { updateTask(id, { notes: `See [[task:${tgt}|Target task]] soon` }); closeDrawer(); S.settings.showDetails = true; lpSet("details:next", true); saveSettings(); }, [id, tgt]);
-    await go("next"); await wait(200);
+    await go("next");
+    // the list redraws after the edit, the closed editor and the settings change: wait for the row to settle on the link
+    await p.waitForFunction(id => !!document.querySelector(`#viewBody .row[data-id="${id}"] .row-desc .md-link`), id, { timeout: 10000 }).catch(() => {});
     const desc = await ev(id => { const d = document.querySelector(`#viewBody .row[data-id="${id}"] .row-desc`); return d && { text: d.textContent, link: (d.querySelector(".md-link") || {}).dataset }; }, id);
     ok(desc && desc.text === "See Target task soon" && desc.link && desc.link.id === tgt, "the row shows the label as a link: " + JSON.stringify(desc));
     // project notes as Markdown in the header

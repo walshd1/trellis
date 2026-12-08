@@ -1,7 +1,7 @@
 /* Wave-6 UI fixes (js/tasks/checklist-drag.js, js/projects/picker-groups.js, js/core/sandbox-samples.js, js/calendar/holidays.js, js/tasks/task-names.js, js/projects/sections.js, js/tasks/badge-due-soon.js, js/views/quick-open.js, js/tasks/tracking-extras.js, js/tasks/notes-preview.js, js/projects/sidebar-drag.js plus small edits in wave5-big, ui-extra, views-extra). Test ids W6U-xx are cited in
    docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave6-ui.smoke.js [id-regex] */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";

@@ -210,7 +210,7 @@ const DocsPublish = (() => {
         const f = s.fields || []; const tf = f.find(x => x.role === "title") || f[0];
         const notes = [IT("pub.fromForm", "From the form “{name}”.", { name: it.title })].concat(f.filter(x => x !== tf).map(x => `**${x.label}:** ${x.value}`)).join("\n\n");
         const fp = /^form:(.+)$/.exec(String(it.ref || "")); const proj = fp && S.projects[fp[1]] && !S.projects[fp[1]].deletedAt ? fp[1] : null; // the form's project: its intake queue
-        const mail = (f.find(x => /@/.test(String(x.value || "")) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(x.value).trim())) || {}).value;
+        const mail = (f.find(x => /@/.test(String(x.value || "")) && /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/.test(String(x.value).trim())) || {}).value;
         Store.withOrigin("import", () => createTask({ title: String((tf && tf.value) || it.title).split("\n")[0].slice(0, 500), notes, status: "inbox", projectId: proj, formSource: Object.assign({ pub: it.id, title: it.title, ref: it.ref }, mail ? { email: String(mail).trim().slice(0, 254) } : {}) }));
         done.push(s.id); n++;
       }

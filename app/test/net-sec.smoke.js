@@ -10,7 +10,7 @@
    No network: every http(s) request is aborted, and marked + DOMPurify come from node_modules.
    Run: NODE_PATH=node_modules node app/test/net-sec.smoke.js   (ONLY=NS-02 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
 const APP = "file://" + path.join(ROOT, "index.html");

@@ -1,7 +1,7 @@
 /* AppFlowy package C: user-defined properties and database views (js/projects/database.js). Test ids AFD-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-db.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -325,8 +325,12 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     ok(r.bad.e.length && /Unknown property/.test(r.bad.e[0]), "unknown property is reported: " + r.bad.e[0]);
     // a view filter uses it
     const vid = await addView(h, s.pid, "table", "Big"); await ev(([pid, vid]) => { const v = S.projects[pid].views.find(x => x.id === vid); v.filter = "cf.Budget >= 300"; saveProject(S.projects[pid]); }, [s.pid, vid]); await go("project-" + s.pid);
+    // the project page draws the new view's table after go() (the table view's code and the filter may arrive a frame or more
+    // later on a busy machine): wait for the rows to settle instead of one read 250 ms later
+    await p.waitForFunction(() => document.querySelectorAll("#viewBody table.tb tbody tr[data-id]").length === 2, null, { timeout: 10000 }).catch(() => {});
     ok(await ev(() => document.querySelectorAll("#viewBody table.tb tbody tr[data-id]").length === 2), "a view filter on a property");
-    await ev(([pid, vid]) => { const v = S.projects[pid].views.find(x => x.id === vid); v.filter = ""; saveProject(S.projects[pid]); }, [s.pid, vid]); await wait(200);
+    await ev(([pid, vid]) => { const v = S.projects[pid].views.find(x => x.id === vid); v.filter = ""; saveProject(S.projects[pid]); }, [s.pid, vid]);
+    await p.waitForFunction(() => document.querySelectorAll("#viewBody table.tb tbody tr[data-id]").length === 4, null, { timeout: 10000 }).catch(() => {}); // redrawn without the filter
     // sort by a property column (desc)
     await p.click(`#viewBody th[data-afd-col="cf:${s.budget}"]`); await wait(200); await p.click(`#viewBody th[data-afd-col="cf:${s.budget}"]`); await wait(250);
     const order = await ev(() => [...document.querySelectorAll("#viewBody table.tb tbody tr[data-id] .tb-title")].map(x => x.textContent));

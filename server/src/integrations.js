@@ -13,7 +13,7 @@ const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { sendMail } = require("./smtp");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
-const { inertImages } = require("./email-in");
+const { inertImages, mergeInert } = require("./email-in");
 const T = require("./trellis");
 const { HttpError } = T;
 let GX = null;
@@ -26,9 +26,11 @@ try { if (GX) { const W5B = (() => { try { return require("../vendor/wave5-big.j
 try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/wave12-sources.js").installSources(GX)); } catch { /* not vendored */ }
 // Bugwarrior's documented trackers: YouTrack, Bugzilla, Pagure, Taiga, Phabricator, Todoist, Kanboard, Shortcut, Trac (vendor/bw-sources.js)
 try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/bw-sources.js").installSources(GX)); } catch { /* not vendored */ }
+// OmniProject, the hub over Jira, ServiceNow, SAP … (vendor/omniproject-source.js; extras in src/int-omniproject.js)
+try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/omniproject-source.js").installSources(GX)); } catch { /* not vendored */ }
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/;
+const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:".]+(?:\.[^\s@<>(),;:".]+)+$/; // domain labels split on dots: no overlapping runs to backtrack over
 const SOURCE_TYPES = ["github", "gitlab", "mstodo", "outlookMail", "planner"].concat(W10I_SOURCES);
 const { pad, ymd: localDay, stamp: localIso } = T.Engine; // local wall-clock "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
 const toDate = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), s.length > 10 ? +s.slice(11, 13) : 0, s.length > 10 ? +s.slice(14, 16) : 0);
@@ -106,13 +108,14 @@ function digestText(d, snapshot, publicUrl) {
   return parts.filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n");
 }
 
-function createIntegrations({ store, service, config, clock = () => new Date(), fetchImpl = null, logger = null, smtp = null, lookup = null }) {
+function createIntegrations({ store, service, config, clock = () => new Date(), fetchImpl = null, logger = null, smtp = null, lookup = null, notify = null }) { // notify: GOV.UK Notify as the mailer (src/int-gov-notify.js)
   // Task-source requests (the base URL is the user's: a self-hosted Jira, Gitea, GitLab …) go through the SSRF-safe
   // fetcher (src/safe-fetch.js): every request resolves and checks the host, pins the connection to the checked address
   // and re-checks each redirect hop. TRELLIS_SYNC_SOURCE_ALLOW_HOSTS lists trackers an operator allows on a private
   // network. fetchImpl is a test seam only (the app passes none).
   const safe = createSafeFetch({ allowHosts: config.sourceAllowHosts || [], allowEnv: "TRELLIS_SYNC_SOURCE_ALLOW_HOSTS", redirect: "follow", timeoutMs: 30000, maxBytes: 20 * 1024 * 1024, agent: "TrellisSync-sources", lookup: lookup || undefined });
   fetchImpl = fetchImpl || safe.fetch;
+  let tokenProvider = null; // wave Q: (ns, sourceType) → a Microsoft 365 access token from src/int-ws.js, for sources with auth "workspace"
   /** Check the base URLs of sources about to be saved (also checked again on every request). → throws HttpError(400). */
   async function checkSources(list) {
     for (const s of Array.isArray(list) ? list : []) {
@@ -133,9 +136,9 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   /** Public view: tokens are never returned. */
   function view(c) {
     return {
-      smtpConfigured: !!(smtp && smtp.host),
+      smtpConfigured: mailOn(),
       email: { to: c.email.to, reminders: !!c.email.reminders, digest: !!c.email.digest, digestTime: c.email.digestTime, lastDigest: c.email.lastDigest || null, follow: !!c.email.follow, followEvents: Array.isArray(c.email.followEvents) ? c.email.followEvents : FOLLOW_EVENTS.slice(), followMine: !!c.email.followMine, lastFollow: c.email.lastFollow || 0 },
-      sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, user: s.user || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, includeUnassigned: !!s.includeUnassigned, hasToken: !!(s.token || s.refreshToken), lastSync: s.lastSync || null, lastError: s.lastError || null })),
+      sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, user: s.user || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, includeUnassigned: !!s.includeUnassigned, hasToken: !!(s.token || s.refreshToken || s.auth === "workspace"), auth: s.auth || null, lastSync: s.lastSync || null, lastError: s.lastError || null })),
       sourcesAuto: c.sourcesAuto || 0, lastSourceSync: c.lastSourceSync || null, lastSourceResult: c.lastSourceResult || null, sourceTypes: SOURCE_TYPES, sourcesAvailable: !!GX,
     };
   }
@@ -165,6 +168,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
           projectName: s.projectName ? String(s.projectName).slice(0, 120) : prev.projectName || "", user: typeof s.user === "string" ? s.user.trim().slice(0, 254) : prev.user || "", writeBack: "writeBack" in s ? !!s.writeBack : !!prev.writeBack,
           planId: typeof s.planId === "string" ? s.planId.slice(0, 200) : prev.planId || "", bucketId: typeof s.bucketId === "string" ? s.bucketId.slice(0, 200) : prev.bucketId || "", includeUnassigned: "includeUnassigned" in s ? !!s.includeUnassigned : !!prev.includeUnassigned,
           token: typeof s.token === "string" && s.token ? s.token.trim().slice(0, 4096) : prev.token || "", refreshToken: typeof s.refreshToken === "string" && s.refreshToken ? s.refreshToken.slice(0, 8192) : prev.refreshToken || "",
+          auth: "auth" in s ? (s.auth === "workspace" ? "workspace" : "") : prev.auth || "", // wave Q: "workspace" = use the server's Microsoft 365 connection
           clientId: s.clientId ? String(s.clientId).slice(0, 200) : prev.clientId || "", tenant: s.tenant ? String(s.tenant).slice(0, 200) : prev.tenant || "", expiresAt: prev.expiresAt || null,
           lastSync: prev.lastSync || null, lastError: null });
       }
@@ -174,8 +178,9 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   }
 
   /* ---------- e-mail ---------- */
-  const mailOn = () => !!(smtp && smtp.host);
-  async function mail(to, subject, text) {
+  const mailOn = () => !!(smtp && smtp.host) || !!(notify && notify.emailOn());
+  async function mail(to, subject, text, kind = "") {
+    if (notify && notify.emailOn()) return notify.sendEmail(to, subject, text, kind);
     if (!mailOn()) throw new HttpError(501, "e-mail isn't configured on this server: set TRELLIS_SYNC_SMTP_HOST (see README)");
     return sendMail(Object.assign({}, smtp, { to, subject, text }));
   }
@@ -189,7 +194,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     let sent = false;
     if (n || force) {
       const subject = n ? `Trellis: ${d.overdue.length ? `${d.overdue.length} overdue` : ""}${d.overdue.length && d.today.length ? ", " : ""}${d.today.length ? `${d.today.length} due today` : ""}` : "Trellis: nothing overdue";
-      await mail(c.email.to, subject, n ? digestText(d, snapshot, config.publicUrl) : "Nothing is overdue or due today.");
+      await mail(c.email.to, subject, n ? digestText(d, snapshot, config.publicUrl) : "Nothing is overdue or due today.", "digest");
       sent = true;
     }
     await update(ns, cc => { cc.email.lastDigest = localDay(now); });
@@ -238,10 +243,15 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
       const def = GX.SOURCES[src.type];
       const res = { id: src.id, type: src.type, created: 0, updated: 0, completed: 0, reopened: 0, closedRemote: 0, reopenedRemote: 0, unchanged: 0, conflicts: 0, error: null };
       try {
-        if (!src.token && !src.refreshToken) throw { code: "needs_reauth", message: "no token saved for this source" };
-        const p = Object.assign({}, src);
+        const wsTok = src.auth === "workspace" && tokenProvider ? await tokenProvider(ns, src.type) : null; // wave Q: the server's Microsoft 365 connection (src/int-ws.js); not stored here
+        if (!wsTok && !src.token && !src.refreshToken) throw { code: "needs_reauth", message: "no token saved for this source" };
+        const p = Object.assign({}, src, wsTok ? { token: wsTok, refreshToken: "" } : {});
         const o = { fetch: fetchImpl, onTokens: tok => { src.token = tok.accessToken; src.refreshToken = tok.refreshToken || src.refreshToken; src.expiresAt = tok.expiresAt || null; } };
-        const items = await def.fetch(p, o);
+        // remote notes are stored inert for every source, two-way ones too (Microsoft To Do), and only from here (planSource's
+        // create fields and update patches take notes from these items as they are): planSource compares and writes back
+        // the inert text, with the remote's own text as raw, and mergeInert puts its image markup back into an edited note
+        const items = (await def.fetch(p, o)).map(it => (it && it.notes ? Object.assign({}, it, { notes: inertImages(it.notes).slice(0, 4000), raw: it.notes }) : it));
+        const rawOf = new Map(items.filter(it => it && it.raw != null && it.raw !== it.notes).map(it => [String(it.key), it]));
         const writeBacks = []; const wbSeen = new Set();
         /* Round 3 (bug 5): a pull commits in writes of at most SOURCE_CHUNK task changes, each checked by the before-write
            hook on its own (one request may change at most 500 tasks while a hook is set), so a first pull of thousands of
@@ -259,7 +269,13 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
           };
           const dpush = typeof def.pushFor === "function" ? def.pushFor(src) : def.push; // Planner: fully two-way once a default plan is set
           const pushOn = !!(src.writeBack && dpush); // two-way sources (Microsoft To Do, Planner)
-          const plan = GX.planSource(items, Object.values(s.tasks || {}), { system: def.system, now: n.getTime(), writeBack: src.writeBack, sourceId: src.id, push: pushOn ? dpush : false, projectId: pushOn && dpush === true ? findProject() : null });
+          // a note still stored as the remote's raw text (from before notes were made inert, or a two-way source then) is made
+          // inert now, unless it was edited here since the last sync
+          if (first) for (const t of Object.values(s.tasks || {})) {
+            const it = t && !t.deletedAt && t.ext && t.ext.system === def.system && rawOf.get(String(t.ext.id));
+            if (it && t.notes === it.raw && (t.updatedAt || 0) <= (t.ext.syncedAt || 0)) { T.patchTask(s, t.id, { notes: it.notes }, n); t.ext = Object.assign({}, t.ext, { syncedAt: n.getTime() + 1 }); }
+          }
+          const plan = GX.planSource(items, Object.values(s.tasks || {}), { system: def.system, now: n.getTime(), writeBack: src.writeBack, sourceId: src.id, push: pushOn ? dpush : false, projectId: pushOn && dpush === true ? findProject() : null, restore: mergeInert });
           if (first) { res.unchanged = plan.unchanged; res.conflicts = plan.conflicts; first = false; }
           for (const op of plan.ops) {
             const t = op.id && s.tasks[op.id];
@@ -268,12 +284,10 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
             if (local) applied++;
             if (op.type === "create") {
               const f = Object.assign({}, op.fields); const done = f.status === "done"; delete f.status;
-              if (!pushOn && typeof f.notes === "string") f.notes = inertImages(f.notes); // imported text: remote images and embeds stay text (email-in.js)
               const nt = T.createTask(s, Object.assign(f, { projectId: findProject(), status: "next" }), n, { explicitStatus: true, by: def.system });
               nt.ext = op.ext; if (done) T.completeTask(s, nt.id, n); res.created++;
             } else if (op.type === "update" && t) {
-              const patch = !pushOn && typeof op.patch.notes === "string" ? Object.assign({}, op.patch, { notes: inertImages(op.patch.notes) }) : op.patch; // a two-way source would write the change back
-              if (Object.keys(patch).length) { T.patchTask(s, t.id, patch, n); res.updated++; }
+              if (Object.keys(op.patch).length) { T.patchTask(s, t.id, op.patch, n); res.updated++; }
               t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 });
             } else if (op.type === "complete" && t) { T.completeTask(s, t.id, n); t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); res.completed++; }
             else if (op.type === "reopen" && t) { T.patchTask(s, t.id, { status: "next" }, n); t.ext = Object.assign({}, t.ext, op.ext, { syncedAt: n.getTime() + 1 }); res.reopened++; }
@@ -284,8 +298,8 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
         }
         for (const op of writeBacks) {
           let ext = op.ext;
-          if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); ext = Object.assign({}, op.ext, { sig: GX.itemSig(Object.assign({}, op.item, op.fields)), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) }); }
-          else if (op.type === "create-remote") { const it = await def.create(p, op.fields, o, op.hint); ext = { system: def.system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: GX.itemSig(it), state: it.state, ref: it.ref || null, source: src.id }; }
+          if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); ext = Object.assign({}, op.ext, { sig: GX.itemSig(Object.assign({}, op.item, op.fields), def.sigNotes), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) }); }
+          else if (op.type === "create-remote") { const it = await def.create(p, op.fields, o, op.hint); ext = { system: def.system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: GX.itemSig(it, def.sigNotes), state: it.state, ref: it.ref || null, source: src.id }; }
           else if (op.type === "delete-remote") await def.remove(p, op.item, o);
           else await def[op.type === "close-remote" ? "close" : "reopen"](p, op.item, o);
           await service.mutate(ns, (s, n) => { const t = s.tasks[op.id]; if (t) { t.ext = Object.assign({}, t.ext, ext, { syncedAt: n.getTime() + 1 }); t.updatedAt = Math.max(t.updatedAt || 0, n.getTime() + 1); } return {}; });
@@ -359,6 +373,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     running = true; const out = { reminders: 0, digests: 0, sources: 0 };
     try {
       for (const ns of (config.tokenHashes || config.tokens.map(sha256))) { // wave 11: hashed tokens too
+        if (config.nsActive && !config.nsActive(ns)) continue; // a cluster node: only the libraries it serves now (not moving, not moved away)
         let c; try { c = await load(ns); } catch { continue; }
         try {
           if (mailOn() && c.email.to && c.email.reminders) out.reminders += await sendReminders(ns, c, now);
@@ -377,7 +392,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { route, tick, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, view, digestOf, reminderTimes };
+  return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, view, digestOf, reminderTimes };
 }
 
 module.exports = { createIntegrations, digestOf, reminderTimes, openTask, SOURCE_TYPES };

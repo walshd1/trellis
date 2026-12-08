@@ -194,7 +194,8 @@ const TrellisSpaces = (() => {
     if (get(wsId)) { meta().set("ws:" + wsId + ":hlcNode", TrellisHLC.newNode()); TrellisCrdt.forgetWs(wsId); meta().set("ws:" + wsId + ":deltaSync", undefined); }
     const node = TrellisCrdt.wsNode(wsId);
     const extra = j.genesis ? await e2eJoin(wsId, j, node) : {}; // step S8: this device's public keys (and a link invite's proof)
-    const r = await call(j.host, "POST", "/v1/join", { body: Object.assign({ spaceId: j.spaceId, secret: j.secret, name: String(opts.name || myName()).slice(0, 80), node }, extra) });
+    const sv = meta().get("w5dServer", {}) || {}; // on our own server, our token ties the membership to our library
+    const r = await call(j.host, "POST", "/v1/join", { token: cleanBase(sv.url) === j.host ? sv.token : null, body: Object.assign({ spaceId: j.spaceId, secret: j.secret, name: String(opts.name || myName()).slice(0, 80), node }, extra) });
     await W.TrellisVault.set(vaultKey(wsId), r.token);
     const c = Object.assign({}, conf(), { on: true }); c.list = Object.assign({}, listMap()); c.list[wsId] = Object.assign({ host: j.host, spaceId: j.spaceId, name: r.name || "", memberId: r.memberId, role: r.role, status: r.status, node, joinedAt: Date.now() }, j.genesis ? { e2e: true, genesis: j.genesis } : {}); saveConf(c);
     if (r.role !== "guest") ensureEntry(wsId, r.name, j.host, j.spaceId); // a guest's pages show under "Shared with me" only
@@ -235,7 +236,7 @@ const TrellisSpaces = (() => {
     const members = Array.isArray(v.members) ? v.members.slice(0, 500).map(x => Object.assign({ id: String(x.id || ""), name: String(x.name || "").slice(0, 80), role: String(x.role || ""), nodes: Array.isArray(x.nodes) ? x.nodes.filter(n => typeof n === "string").slice(0, 8) : [] }, keyOf(x))) : [];
     const was = s.status;
     const former = Array.isArray(v.former) ? v.former.slice(0, 200).map(x => ({ id: String((x && x.id) || ""), name: String((x && x.name) || "").slice(0, 80) })).filter(x => /^m[0-9a-f]{16}$/.test(x.id)) : [];
-    const out = patchSpace(wsId, { name: String(v.name || s.name || "").slice(0, 100), role: v.status === "pending" ? null : v.myRole, status: v.status === "pending" ? "pending" : "active", members, former, pending: Array.isArray(v.pending) ? v.pending.slice(0, 200) : undefined, settingsAllow: v.settingsAllow, checkedAt: Date.now(),
+    const out = patchSpace(wsId, { name: String(v.name || s.name || "").slice(0, 100), role: v.status === "pending" ? null : v.myRole, status: v.status === "pending" ? "pending" : "active", members, former, pending: Array.isArray(v.pending) ? v.pending.slice(0, 200) : undefined, settingsAllow: v.settingsAllow, rekey: v.rekey, checkedAt: Date.now(),
       myProjects: plain(v.myProjects) ? v.myProjects : {}, mySharedCount: Number(v.mySharedCount) || 0, projectRoles: plain(v.projectRoles) ? v.projectRoles : undefined, shares: plain(v.shares) ? v.shares : undefined }); // round 10: grants
     if (s.e2e && out.status === "active" && rank(out.role) >= RANK.admin) e2eMaintain(wsId, out).catch(() => {}); // step S8: link members in, rotations after a leave
     if (v.name && v.name !== s.name && out.role !== "guest") ensureEntry(wsId, v.name, s.host, s.spaceId);
@@ -746,17 +747,18 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   const loadCollab = () => (COL ? Promise.resolve(COL) : lzJS("spaces/collab").then(() => COL));
   /** js/spaces/share-ui.js: "Shared with me", the page viewer and editor, People with access, project roles (round 10). */
   const loadShare = () => (W.TrellisShareUI ? Promise.resolve(W.TrellisShareUI) : lzJS("spaces/share-ui").then(() => W.TrellisShareUI));
-  const autoCollab = () => { if (!T.test.noCollab && list().some(s => s.status === "active")) loadCollab().catch(() => {}); };
+  const autoCollab = () => { if (!T.test.noCollab && list().some(s => s.status === "active")) loadCollab().then(C => C.linkAll()).catch(() => {}); }; // (collab.js linkLibrary: on join and open)
   const col = (f, d) => (...a) => (COL ? COL[f](...a) : d === 1 ? a[0] : d);
 
   /* ---------- step S8: end-to-end encrypted spaces (spaces-e2e.js with lib/roster.js and identity.js, loaded on
      demand once this device holds or creates one: personal use and plain spaces load none of it) ---------- */
   let e2eP = null;
   const E2E_LIBS = [["lib/bytes.js", () => typeof TrellisBytes === "object"], ["lib/roster.js", () => typeof TrellisRoster === "object"], ["js/spaces/identity.js", () => typeof TrellisIdentity === "object"], ["lib/peer-proto.js", () => typeof TrellisPeerProto === "object"], ["lib/gc-mark.js", () => typeof TrellisGcMark === "object"], ["js/spaces/spaces-e2e.js", () => typeof TrellisSpacesE2E === "object"]];
-  /** Load the end-to-end scripts (E2E_LIBS) in order, skipping those present; one shared load, reset after a failure. */
+  /** Load the end-to-end scripts (E2E_LIBS) in order after js/sync/sync-channels.js (TrellisSync.useChannels), skipping those
+   * present; one shared load, reset after a failure. */
   function loadE2E() {
-    if (E2E_LIBS.every(x => x[1]())) return Promise.resolve(true);
-    if (!e2eP) e2eP = E2E_LIBS.reduce((p, [src, has]) => p.then(() => (has() ? null : new Promise((res, rej) => { const el = W.document.createElement("script"); el.src = src; el.async = true; el.onload = res; el.onerror = () => rej(new Error(src)); W.document.head.appendChild(el); }))), Promise.resolve())
+    if (E2E_LIBS.every(x => x[1]())) return TrellisSync.useChannels().then(() => true);
+    if (!e2eP) e2eP = E2E_LIBS.reduce((p, [src, has]) => p.then(() => (has() ? null : new Promise((res, rej) => { const el = W.document.createElement("script"); el.src = src; el.async = true; el.onload = res; el.onerror = () => rej(new Error(src)); W.document.head.appendChild(el); }))), TrellisSync.useChannels())
       .then(() => { if (!E2E_LIBS.every(x => x[1]())) throw new Error("spaces-e2e"); return true; }).catch(e => { e2eP = null; throw e; });
     return e2eP;
   }

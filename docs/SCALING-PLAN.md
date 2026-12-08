@@ -1,6 +1,8 @@
 # Scaling the sync server: the plan
 
-Status: plan for review. Nothing here is built yet except step 1.
+Status: steps 1 and 2 are built (step 2: package o-scale, see [Built](#built-package-o-scale) at the end for what
+differs from this plan). Operations: [OPERATIONS.md](OPERATIONS.md#cluster-many-nodes-behind-a-routing-proxy); sizing:
+[CAPACITY.md](CAPACITY.md).
 
 The Trellis sync server is one Node process per data directory. Everything that must agree lives in that process's
 memory or in its data directory: rate limits and lock-outs, the per-key write lock, live-update streams, background jobs
@@ -10,7 +12,7 @@ document says how it grows when one machine is no longer enough, or must not be 
 | Step | What | State |
 |------|------|-------|
 | 1 | **Warm standby**: a second server copies the first and is promoted when it fails; devices fail over by themselves | Built (package n-ha): [OPERATIONS.md](OPERATIONS.md#high-availability-warm-standby) |
-| 2 | **One library per node**: many primaries, each owning a set of libraries, behind a routing proxy; each node paired with its own standby | This plan |
+| 2 | **One library per node**: many primaries, each owning a set of libraries, behind a routing proxy; each node paired with its own standby | Built (package o-scale): [OPERATIONS.md](OPERATIONS.md#cluster-many-nodes-behind-a-routing-proxy), [CAPACITY.md](CAPACITY.md) |
 | 3–5 | Several active nodes per library, or a shared database | Not proposed now (see the end) |
 
 ## Step 2 in one paragraph
@@ -134,3 +136,32 @@ restore, replication, the encrypted envelopes and the tests are all built on, an
 secure a database. The data model does not need it: a library is small, independent and already merged on the devices,
 so one owner per library scales out cleanly. Revisit only if a single library outgrows a single machine, which no
 measurement so far suggests.
+
+## Built (package o-scale)
+
+Everything in sections 1 to 6 is built: `src/cluster/` (proxy.js, control.js, node.js, map.js, ring.js, health.js,
+lock.js, move-pull.js, map-client.js, net.js, cli.js), the `proxy`, `control` and `cluster` sub-commands, the load-test
+tool (`scripts/loadtest/`) and the capacity model ([CAPACITY.md](CAPACITY.md)). Tests: `server/test/o-cluster*.test.js`,
+`app/test/o-cluster.smoke.js`, `scripts/loadtest/loadtest.test.js`. Where the build differs from the plan above:
+
+- **The index is pulled, not pushed.** Nodes do not push additions to the proxies; each proxy loads each node's index
+  (`GET /_cluster/index`, NDJSON) at start and follows its changes with a long poll. A proxy restart rebuilds from the
+  nodes, so there is nothing to replicate between proxies. `TRELLIS_PROXY_INDEX=lookup` drops the index (lookups and a
+  cache only). Index entries are the first 128 bits of the hash.
+- **The node map lives on the control node,** not with the proxies: `map.json` plus an fsynced append-only `map.log`,
+  read by proxies and nodes with a long poll. Several control replicas take a lock (a file lock on a shared folder, or a
+  Kubernetes Lease); only the leader answers.
+- **The control node runs the admin page and single sign-on** (the same `src/admin.js`), so OIDC state needs no
+  pinning. Library, device and space views are forwarded to the owning node with the administrator's name.
+- **Placements are reported by nodes.** A node reports the namespaces it holds (at start and when it creates one); a
+  library configured on several nodes and holding data on none is placed by the control node (the ring's home among
+  the candidates). The ring decides only first homes, as planned.
+- **Pairing requests are handed over.** A pairing request lives on the node that created it; when a library on another
+  node claims its code, the proxy moves the request there (export / import with the node token).
+- **Moves copy through the replica API, scoped to a namespace,** with a freeze on the source (not a pause in the proxy):
+  the source holds writes for at most `TRELLIS_CLUSTER_PAUSE_MS`, so a proxy restart cannot leave a library paused.
+  Requests that reach the old node answer `421` and the proxy replays them on the new one.
+- **Not built:** an admin page tab for the cluster (the API and the CLI are there: `/admin/api/cluster/*`,
+  `trellis-sync-server cluster …`); stopping IMAP watchers of a moved library before the old node restarts
+  (SECURITY-MODEL §7); pairing codes started before a proxy restart and claimed after it on another node are not handed
+  over (the device starts pairing again).

@@ -5,7 +5,7 @@
  * from a Lazy group (js/core/ui-base.js Lazy, CONTRACT.md section 5 "Lazy groups") and must exist after Lazy.loadAll(). A suite
  * that reaches into a LAZY name first runs `await page.evaluate(() => Lazy.load("<group>"))`. Moving code into a Lazy group
  * moves its names from EAGER to LAZY. Run: node app/test/globals.smoke.js */
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const assert = require("node:assert");
 

@@ -5,7 +5,7 @@
    your own presets and their sync key; PRE-12 the settings file; PRE-13..14 preset files incl. hostile ones; PRE-15 layout,
    keyboard, German. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const { lazyIdle } = require("./wait-lib");

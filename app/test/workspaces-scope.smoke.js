@@ -5,7 +5,7 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/workspaces-scope.smoke.js   (ONLY=WS-S01 runs a subset)
    Network is blocked; the clock is pinned to 2026-11-16 10:00. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 const FX = path.join(__dirname, "fixtures", "io");

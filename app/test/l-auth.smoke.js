@@ -9,7 +9,7 @@
  *          (document.cookie never shows it); the setup key no longer rotates (403 admin_required)
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/l-auth.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");

@@ -1,7 +1,7 @@
 /* Round-2 audit UI fixes (fixes-ui.js (now js/core/url-scheme.js, js/projects/heading-actions.js, js/projects/project-pickers.js, js/review/reflection-card.js, js/settings/smart-nav-setting.js, js/tasks/drag-to-lists.js, js/tasks/task-menu.js) plus small edits in ui-base, ui-interact, mindwtr-gaps, platform).
    Test ids FX-xx are cited in the final report. Run: NODE_PATH=/opt/node22/lib/node_modules node test/fixes-ui.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
@@ -34,8 +34,9 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     ok(await p2.evaluate(() => S.route === "calendar-week-2026-11-23" && calMode() === "week" && calDay() === "2026-11-23"), "new tab opens Calendar week of Nov 23");
     await p2.goto(APP + "#calendar-schedule-2027-01-04"); await p2.waitForTimeout(400);
     ok(await p2.evaluate(() => calMode() === "schedule" && calDay() === "2027-01-04"), "schedule view URL");
-    await p2.goto(APP + "#tomorrow"); await p2.reload(); await p2.waitForFunction(() => typeof S !== "undefined" && S.ready); await p2.waitForTimeout(400);
-    ok(await p2.evaluate(() => S.route === "tomorrow" && /Tomorrow/.test(document.querySelector("#viewHead").textContent)), "reloading #tomorrow (a route from a later script) stays there");
+    await p2.goto(APP + "#tomorrow"); await p2.reload(); await p2.waitForFunction(() => typeof S !== "undefined" && S.ready);
+    // the route comes from a later script: wait for it rather than a fixed pause (CI once read the view too early)
+    ok(await p2.waitForFunction(() => S.route === "tomorrow" && /Tomorrow/.test(document.querySelector("#viewHead").textContent), null, { timeout: 8000 }).then(() => true, () => false), "reloading #tomorrow (a route from a later script) stays there");
     void p; void ev;
   });
 

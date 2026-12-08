@@ -5,7 +5,7 @@ const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 const net = require("node:net");
 const { sendMail } = require("../src/smtp");
-const { emailToTask, inertImages } = require("../src/email-in");
+const { emailToTask, inertImages, mergeInert } = require("../src/email-in");
 const { mailToTask, headerOnlyTask } = require("../src/imap-watch");
 const { createLinkPreview } = require("../src/link-preview");
 
@@ -61,7 +61,7 @@ describe("NET-02 mail turned into tasks: a sender's images stay text (no read-re
     const text = "Please review ![logo](https://track.example/p.gif?u=me) and <img src=\"https://track.example/q.gif\"> or <IMAGE src=https://track.example/r>.\n\\![x](https://track.example/s)";
     const f = emailToTask({ subject: "Hello", text, from: "Eve <img src=https://track.example/f.gif> <eve@example.com>" });
     assert.doesNotMatch(f.notes, beacon, f.notes);
-    assert.match(f.notes, /review !\\\[logo\]\(https:\/\/track\.example\/p\.gif\?u=me\)/);
+    assert.match(f.notes, /review \\!\\\[logo\]\(https:\/\/track\.example\/p\.gif\?u=me\)/);
     assert.match(f.notes, /&lt;img src="https:\/\/track\.example\/q\.gif">/);
     assert.match(f.notes, /^From: Eve &lt;img/);
     assert.equal(f.title, "Hello");
@@ -91,6 +91,18 @@ describe("NET-02 mail turned into tasks: a sender's images stay text (no read-re
     const m = mailToTask(Buffer.from(`From: a@example.com\r\nSubject: S\r\n\r\n[report](https://track.example/r.pdf "pdf")\r\n`));
     assert.doesNotMatch(m.notes, /"pdf"\)/, m.notes);
     assert.equal(inertImages('[a](https://example.com/x "Example")'), "[a](https://example.com/x)", "any link title goes (kinds added later included)");
+  });
+  test("NSS-02c fuzz finds (scripts/fuzz/corpus/inert): odd embed addresses, joined links and images nested in link labels stay inert", () => {
+    const EMBED_RE = /^\s*\[([^\]\n]*)\]\((\S+)\s+"(file|video|audio|pdf|card)"\)\s*$/; // app/js/notes/editor-core.js
+    const embeds = ['[x](https://track.example/a"b "pdf")', "[x](https://track.example/a]b \"card\")", `[x](https://track.example/${"a".repeat(2100)} "video")`,
+      '  [x](https://track.example/q"  "audio")  ', '[a b](<https://track.example/x> "t")[n](https://track.example/a]b\t"video")', '[a](u\n"t")[n](https://track.example/y "pdf")'];
+    for (const s of embeds) for (const l of inertImages(s).split(/\r\n?|\n/)) assert.ok(!EMBED_RE.test(l), "not an embed line: " + JSON.stringify(l.slice(0, 80)));
+    // marked unescapes "\[" inside a link label: "!\[" nested in one used to render as an <img>
+    assert.equal(inertImages("[a [![i](https://track.example/p.gif)](u)"), "[a [\\!\\[i](https://track.example/p.gif)](u)");
+    assert.equal(inertImages("\\![a](h) \\\\![b](h)"), "\\!\\[a](h) \\\\\\!\\[b](h)", "an escaped ! keeps its escape; an escaped backslash is not an escape of the !");
+    // a note stored with the old spelling still merges back to the remote's markup
+    assert.equal(mergeInert("A ![x](https://t.example/a.gif) B", "A !\\[x](https://t.example/a.gif) B!"), "A ![x](https://t.example/a.gif) B!");
+    const t = Date.now(); inertImages("[<img](https://" + " ".repeat(300000) + 'x "video")'); inertImages("\\".repeat(300000) + "!["); assert.ok(Date.now() - t < 1500, "linear");
   });
 });
 

@@ -19,7 +19,10 @@
  *    screen lock) Settings can add one next to the PIN or passphrase (after the current one is typed); the lock screen then
  *    offers "Use passkey". The credential's public key is kept in the lock record and every assertion is checked here
  *    (challenge, origin, RP id hash, user present and verified flags, the signature over authenticatorData ‖ SHA-256 of the
- *    client data). It gates the screen only, exactly like the PIN: nothing is encrypted with it (docs/SECURITY-MODEL.md).
+ *    client data). It gates the screen only, exactly like the PIN, unless encryption at rest is on: then the assertion also
+ *    evaluates the WebAuthn PRF extension and its output opens a second wrap of the data key (js/security/atrest.js addPrf /
+ *    unlockPrf, added with the current passphrase). Without that wrap (no PRF in this browser or authenticator) the lock
+ *    screen hides "Use passkey" while the data is sealed (docs/SECURITY-MODEL.md).
  * A PIN-only lock in a web page is a privacy screen, not encryption: see docs/SECURITY-MODEL.md.
  * API: AppLock = {lockNow(), lock(), unlock(secret) → Promise<"ok" | "wrong" | "wait">, fill(el), rec(), locked(), wipe({hash}), key(e),
  *   confirm(secret) / confirmPasskey() / factors() (the second factor for approving a new device, js/sync/devices-ui.js), test}
@@ -29,6 +32,9 @@ const AppLock = (() => {
   const W = globalThis; const D = document; const H = D.documentElement;
   const C = AppLockCore; // lib/applock.js, loaded first
   const T = (k, v) => L("lock." + k, v);
+  /* passkey (PRF) strings: lazy (locales/lazy.json), the English inline */
+  const PRF_ON = () => LX("lock.pkPrfOn", "The passkey also opens this device's encrypted data.");
+  const NO_PRF = () => LX("lock.pkNoPrf", "The passkey doesn't open the encrypted data yet, so the lock screen asks for the passphrase.");
   const test = { wiped: 0 };
   let locked = false, release = null, obs = null, titleObs = null, parked = [], last = Date.now(), busy = false, mode = "enter", relabel = null;
   const AR = () => W.TrellisAtRest || null; // js/security/atrest.js (encryption at rest), loaded with this file
@@ -151,9 +157,10 @@ const AppLock = (() => {
   async function pkAvailable() {
     try { return !!(W.isSecureContext && W.PublicKeyCredential && navigator.credentials && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch (e) { return false; }
   }
-  /** Make a passkey for this device's lock: {id, spki, alg}, or throws (cancelled, unsupported). */
+  /** Make a passkey for this device's lock (asking for the PRF extension, used with encryption at rest): {id, spki, alg},
+   * or throws (cancelled, unsupported). */
   async function pkCreate() {
-    const cred = await navigator.credentials.create({ publicKey: { rp: { name: "Trellis" }, user: { id: rnd(16), name: "Trellis app lock", displayName: T("pkUser") }, challenge: rnd(32), pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }], authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" }, timeout: 60000, attestation: "none" } });
+    const cred = await navigator.credentials.create({ publicKey: { rp: { name: "Trellis" }, user: { id: rnd(16), name: "Trellis app lock", displayName: T("pkUser") }, challenge: rnd(32), pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }], authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" }, timeout: 60000, attestation: "none", extensions: { prf: {} } } });
     const res = cred && cred.response; const spki = res && res.getPublicKey ? res.getPublicKey() : null; const alg = res && res.getPublicKeyAlgorithm ? res.getPublicKeyAlgorithm() : 0;
     if (!spki || (alg !== -7 && alg !== -257)) throw new Error(T("pkNoKey"));
     return { id: b64u(cred.rawId), spki: b64(spki), alg };
@@ -164,10 +171,12 @@ const AppLock = (() => {
     const part = () => { if (d[i] !== 2) throw new Error("bad sig"); const len = d[i + 1]; let v = d.slice(i + 2, i + 2 + len); i += 2 + len; while (v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
     const r = part(), s = part(); const out = new Uint8Array(64); out.set(r, 0); out.set(s, 32); return out;
   }
-  /** Ask for the lock's passkey and check the assertion against its stored public key → true when it opens the lock. */
-  async function pkVerify(pk) {
+  /** Ask for the lock's passkey and check the assertion against its stored public key → true when it opens the lock.
+   * o.prf (a PRF input, base64): the assertion also evaluates the PRF extension and o.out receives its output (bytes),
+   * when the authenticator gave one. */
+  async function pkVerify(pk, o) {
     const challenge = rnd(32);
-    const a = await navigator.credentials.get({ publicKey: { challenge, allowCredentials: [{ type: "public-key", id: unb64u(pk.id) }], userVerification: "required", timeout: 60000 } });
+    const a = await navigator.credentials.get({ publicKey: Object.assign({ challenge, allowCredentials: [{ type: "public-key", id: unb64u(pk.id) }], userVerification: "required", timeout: 60000 }, o && o.prf ? { extensions: { prf: { eval: { first: C.unb64(o.prf) } } } } : {}) });
     if (!a || b64u(a.rawId) !== pk.id) return false;
     const r = a.response; const cdj = new Uint8Array(r.clientDataJSON); const ad = new Uint8Array(r.authenticatorData);
     const cd = SafeJSON.or(new TextDecoder().decode(cdj), null);
@@ -177,8 +186,33 @@ const AppLock = (() => {
     const data = new Uint8Array(ad.length + 32); data.set(ad, 0); data.set(await sha(cdj), ad.length);
     const ec = pk.alg === -7;
     const key = await W.crypto.subtle.importKey("spki", C.unb64(pk.spki), ec ? { name: "ECDSA", namedCurve: "P-256" } : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-    return W.crypto.subtle.verify(ec ? { name: "ECDSA", hash: "SHA-256" } : { name: "RSASSA-PKCS1-v1_5" }, key, ec ? derToRaw(r.signature) : r.signature, data);
+    const good = await W.crypto.subtle.verify(ec ? { name: "ECDSA", hash: "SHA-256" } : { name: "RSASSA-PKCS1-v1_5" }, key, ec ? derToRaw(r.signature) : r.signature, data);
+    if (good && o && o.prf) { try { const f = a.getClientExtensionResults().prf.results.first; if (f) o.out = new Uint8Array(f); } catch (e) { /* no PRF output */ } }
+    return good;
   }
+  /** Encryption at rest: let passkey pk open the data key too. A fresh PRF input, an assertion that evaluates it, and the
+   * data key (opened with pass, which must be right) wrapped under a key derived from the output → true; false when this
+   * browser or authenticator gives no PRF output (then the passkey stays hidden while the data is sealed). */
+  async function pkPrf(pk, pass) {
+    const o = { prf: AR().newPrfSalt(), out: null };
+    if (!(await pkVerify(pk, o)) || !o.out) return false;
+    return AR().addPrf(pass, pk.id, o.prf, o.out);
+  }
+  /** pkPrf, then say whether the passkey opens the encrypted data now (any failure: it does not). */
+  async function pkPrfSay(pk, pass) {
+    let prf = false; try { prf = await pkPrf(pk, pass); } catch (e) { prf = false; }
+    say(prf ? PRF_ON() : NO_PRF(), !prf);
+  }
+  /** The lock screen's "Use passkey": a verified assertion opens the screen; while the data is sealed it must also give the
+   * PRF output that opens the data key (never the screen alone). → true when it opened. */
+  async function pkUnlock(r) {
+    if (!sealedNow()) return (await pkVerify(r.pk)) === true;
+    const o = { prf: AR().prfSalt(r.pk.id), out: null };
+    if (!o.prf || !(await pkVerify(r.pk, o)) || !o.out) return false;
+    return AR().unlockPrf(r.pk.id, o.out).then(() => true, () => false);
+  }
+  /** "Use passkey" is offered: a passkey is set and, while the data is sealed, it has a wrap of the data key. */
+  const pkShown = r => !!r.pk && (!sealedNow() || !!AR().prfSalt(r.pk.id));
   function bio() { try { const P = W.Capacitor && W.Capacitor.Plugins; return (P && P.NativeBiometric) || null; } catch (e) { return null; } }
   /** Draw the lock screen dialog (#appLock): the forgotten-PIN wipe warning, or the PIN / passphrase form with Unlock,
    * passkey and biometric buttons where available and Forgot. keep keeps the typed value across a redraw. */
@@ -201,7 +235,7 @@ const AppLock = (() => {
         <label for="lkIn">${esc(T(pin ? "enterPin" : "enterPass"))}</label>
         <input class="ctl" id="lkIn" type="password" ${pin ? 'inputmode="numeric" pattern="[0-9]*"' : ""} autocomplete="off" spellcheck="false" required aria-describedby="lkSt">
         <p id="lkSt" class="lk-st" role="status" aria-live="polite"></p>
-        <div class="lk-row"><button type="submit" class="btn primary" id="lkGo">${esc(L("p2p.unlock"))}</button>${bio() && !sealedNow() ? `<button type="button" class="btn" id="lkBio">${esc(T("bio"))}</button>` : ""}${r.pk && !sealedNow() ? `<button type="button" class="btn" id="lkPk">${esc(T("pkUse"))}</button>` : ""}</div>
+        <div class="lk-row"><button type="submit" class="btn primary" id="lkGo">${esc(L("p2p.unlock"))}</button>${bio() && !sealedNow() ? `<button type="button" class="btn" id="lkBio">${esc(T("bio"))}</button>` : ""}${pkShown(r) ? `<button type="button" class="btn" id="lkPk">${esc(T("pkUse"))}</button>` : ""}</div>
         <button type="button" class="btn sm afp-ghost lk-forgot" id="lkForgot">${esc(T("forgot"))}</button></form>`;
       const inp = D.getElementById("lkIn"); inp.value = prev;
       D.getElementById("lkForm").addEventListener("submit", async e => {
@@ -212,7 +246,7 @@ const AppLock = (() => {
         if (!waitStatus()) status(T("wrong", { count: (read() || {}).fails || 0 }), true);
       });
       D.getElementById("lkForgot").onclick = () => { mode = "forgot"; screen(); };
-      const pkb = D.getElementById("lkPk"); if (pkb) pkb.onclick = async () => { const r0 = read(); if (!r0 || !r0.pk || busy) return; busy = true; let ok = false; try { ok = await pkVerify(r0.pk); } catch (e) { ok = false; } busy = false; if (ok) { write(C.afterOk(read() || r0)); open(); } else status(T("pkFail"), true); };
+      const pkb = D.getElementById("lkPk"); if (pkb) pkb.onclick = async () => { const r0 = read(); if (!r0 || !r0.pk || busy) return; busy = true; let ok = false; try { ok = await pkUnlock(r0); } catch (e) { ok = false; } busy = false; if (ok) { write(C.afterOk(read() || r0)); open(); } else status(T("pkFail"), true); };
       const b = D.getElementById("lkBio"); if (b) b.onclick = () => { const P = bio(); if (!P) return; Promise.resolve(P.verifyIdentity({ reason: T("locked"), title: "Trellis" })).then(() => { const r = read(); if (r) write(C.afterOk(r)); open(); }, () => {}); };
       waitStatus(); inp.focus();
     }
@@ -283,7 +317,7 @@ const AppLock = (() => {
       <div class="fl-grid"><label>${esc(T("idle"))}<select class="ctl" data-act-change="lk-idle">${C.IDLE_CHOICES.map(opt).join("")}</select></label></div>
       <label class="switch"><input type="checkbox" data-act-change="lk-hide" ${r.hide ? "checked" : ""}><span>${esc(T("hide"))}</span></label>
       <div class="fl-inline"><button type="button" class="btn" data-act="lk-now">${esc(T("now"))} <span class="muted">Ctrl+Shift+L</span></button></div>
-      ${r.pk ? `<div class="lk-pk" data-lk-pk="on"><p>${esc(T("pkOn"))}</p><div class="fl-inline"><button type="button" class="btn sm" data-act="lk-pk-off">${esc(T("pkRemove"))}</button></div></div>` : pkOk ? `<form data-form="lk-pk-add" class="lk-pk" autocomplete="off"><p class="muted">${esc(T("pkIntro"))}</p><div class="fl-grid">${pw("c", T("current"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn">${esc(T("pkAdd"))}</button></div></form>` : ""}
+      ${r.pk ? `<div class="lk-pk" data-lk-pk="on"><p>${esc(T("pkOn"))}</p>${atr ? (AR().prfSalt(r.pk.id) ? `<p class="muted" data-lk-prf="on">${esc(PRF_ON())}</p>` : `<form data-form="lk-pk-prf" autocomplete="off"><p class="muted">${esc(NO_PRF())}</p><div class="fl-grid">${pw("c", T("current"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn sm">${esc(LX("lock.pkPrf", "Let the passkey open it"))}</button></div></form>`) : ""}<div class="fl-inline"><button type="button" class="btn sm" data-act="lk-pk-off">${esc(T("pkRemove"))}</button></div></div>` : pkOk ? `<form data-form="lk-pk-add" class="lk-pk" autocomplete="off"><p class="muted">${esc(T("pkIntro"))}</p><div class="fl-grid">${pw("c", T("current"), "current-password")}</div><div class="fl-inline"><button type="submit" class="btn">${esc(T("pkAdd"))}</button></div></form>` : ""}
       <form data-form="lk-chg" autocomplete="off"><div class="fl-grid">${pw("c", T("current"), "current-password")}${pw("a", T("new"), "new-password")}${pw("b", T("repeat"), "new-password")}</div>
       <div class="fl-field" role="radiogroup" aria-label="${esc(T("title"))}"><label class="switch"><input type="radio" name="k" value="pin" ${r.kind === "pin" ? "checked" : ""}><span>${esc(T("kindPin"))}</span></label><label class="switch"><input type="radio" name="k" value="pass" ${r.kind === "pass" ? "checked" : ""}><span>${esc(T("kindPass"))}</span></label></div>
       ${meter}<div class="fl-inline"><button type="submit" class="btn">${esc(T("change"))}</button></div></form>
@@ -330,9 +364,16 @@ const AppLock = (() => {
     "form:lk-pk-add": async f => {
       const r = await checkCur(f); if (!r) return;
       let pk; try { pk = await pkCreate(); } catch (e) { write(r); return say(T("pkErr", { msg: String((e && e.message) || e).slice(0, 120) }), true); }
-      write(Object.assign({}, read() || r, { pk })); say(T("pkDone"));
+      write(Object.assign({}, read() || r, { pk }));
+      if (!(AR() && AR().on())) return say(T("pkDone"));
+      await pkPrfSay(pk, f.c.value); // encryption at rest: a wrap of the data key for it
     },
-    "lk-pk-off": () => { const r = read(); if (!r) return; delete r.pk; write(r); say(T("pkRemoved")); },
+    /* encryption at rest: let the passkey open the data key too (the current passphrase opens it for the new wrap) */
+    "form:lk-pk-prf": async f => {
+      const r = await checkCur(f); if (!r) return; write(r); if (!r.pk || !AR()) return fill();
+      await pkPrfSay(r.pk, f.c.value);
+    },
+    "lk-pk-off": () => { const r = read(); if (!r) return; delete r.pk; try { if (AR()) AR().dropPrf(); } catch (e) { /* */ } write(r); say(T("pkRemoved")); },
   });
 
   addStyle(`#appLock{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--bg);color:var(--fg)}

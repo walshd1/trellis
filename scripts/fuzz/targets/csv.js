@@ -1,5 +1,5 @@
 /* Fuzz target "csv": js/io/importers.js parseCSV / detectDelimiter / csvDetect / csvBuild and the CSV round trip.
- * Properties: no exception; parseCSV(toCSVText(rows)) gives the rows back; csvDetect + csvBuild make a valid plan.
+ * Properties: no exception; parseCSV(toCSVText(rows, raw)) gives the rows back; a formula-like cell always gets its '; csvDetect + csvBuild make a valid plan.
  * Node only (scripts/fuzz, docs/testing-fuzz.md). Tests: app/test/fuzz.test.js. */
 "use strict";
 globalThis.Recur = require("../../../app/js/core/recur.js");
@@ -20,8 +20,10 @@ module.exports = {
     // round trip (CR dropped: CSV cannot keep a lone CR apart from a line end)
     const clean = [...rows].filter(r => r.length).map(r => r.map(c => c.replace(/\r/g, "")));
     if (clean.length && !clean.every(r => r.length === 1 && r[0] === "")) {
-      const back = [...I.parseCSV(I.toCSVText(clean), ",")];
+      const back = [...I.parseCSV(I.toCSVText(clean, ",", { raw: true }), ",")];
       assert(JSON.stringify(back) === JSON.stringify(clean), "toCSVText → parseCSV round trip keeps the rows");
+      const safe = [...I.parseCSV(I.toCSVText(clean), ",")];
+      assert(safe.every((r, i) => r.every((c, j) => (I.formulaLike(clean[i][j]) ? c === "'" + clean[i][j] : c === clean[i][j]))), "every formula-like cell (and only those) is written with a leading '");
     }
     const det = I.csvDetect(text);
     if (det && !det.error && det.suggestedMap) {

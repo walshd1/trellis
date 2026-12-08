@@ -52,14 +52,15 @@ const W11P = (() => {
   let rowBudget = Infinity;                              // rowHTML: full rows left in this renderBody
   const isPh = el => el && el.classList && el.classList.contains("w11p-ph");
   /** The placeholder markup of a light item (a row, board card, table row or page nav entry) with only its title,
-   * marked w11p-ph and aria-busy; extra is the colspan or depth. */
+   * marked w11p-ph and aria-busy; extra is the colspan, the depth (nav) or rowHTML's opts (row: depth, list place). */
   function lightHTML(kind, t, id, extra) {
     const title = esc((t && (t.title || t.name)) || "") || `<em>${esc(IT("sub.untitled", "Untitled"))}</em>`;
     const tid = esc(t.id);
     if (kind === "tr") return `<tr class="w11p-ph" data-act="open" data-id="${tid}" data-w11p="${id}" aria-busy="true"><td colspan="${extra || 1}">${title}</td></tr>`;
     if (kind === "card") return `<div class="kb-card w11p-ph" data-act="open" data-id="${tid}" data-kb-card="${tid}" data-w11p="${id}" aria-busy="true">${title}</div>`;
     if (kind === "nav") return `<div class="afp-pnav w11p-ph" style="--depth:${extra || 0}" data-w11p="${id}"><span class="twisty"></span><button class="nav" data-act="nav" data-route="page-${tid}"><span class="t">${title}</span></button></div>`;
-    return `<div class="row w11p-ph${S.sel && S.sel.has(t.id) ? " picked" : ""}${S.openId === t.id ? " sel" : ""}" data-act="open" data-id="${tid}" data-w11p="${id}" aria-busy="true"${extra ? ` data-depth="${extra}" style="--depth:${extra}"` : ""}><span class="w11p-ph-c" aria-hidden="true"></span><div class="row-main"><div class="row-title">${title}</div></div></div>`;
+    const d = extra.depth; // a row's extra: rowHTML's opts (depth, place in its list)
+    return `<div class="row w11p-ph${S.sel && S.sel.has(t.id) ? " picked" : ""}${S.openId === t.id ? " sel" : ""}" data-act="open" data-id="${tid}" data-w11p="${id}" aria-busy="true"${d ? ` data-depth="${d}" style="--depth:${d}"` : ""}${liA(d, extra.ps, extra.sz)}><span class="w11p-ph-c" aria-hidden="true"></span><div class="row-main"><div class="row-title">${title}</div></div></div>`;
   }
   /** Register a light item's full render function under a new id and return its placeholder markup. */
   function light(kind, t, render, extra) { const id = "w" + (++regN).toString(36); reg.set(id, { render, kind }); W.stats.light++; return lightHTML(kind, t, id, extra); }
@@ -77,7 +78,7 @@ const W11P = (() => {
   RenderPass.row = (inner, t, o) => {
     if (rowBudget === Infinity || !t || !t.id) return inner();
     if (rowBudget > 0 || S.openId === t.id) { rowBudget--; return inner(); }
-    return light("row", t, inner, o && o.depth);
+    return light("row", t, inner, o || {});
   };
   /** Parse html into a fragment to swap in (table rows inside a tbody). */
   const fragFor = (kind, html) => {

@@ -106,8 +106,9 @@ test("OOPS-O06 the app answers X-Request-Id; an incoming one is ignored unless T
     const r = await fetch(a.base + "/v1/data", { headers: { Authorization: "Bearer " + TOKEN, "X-Request-Id": "client-chosen-id-1" } });
     const rid = r.headers.get("x-request-id");
     assert.match(rid, OBS.RID_RE); assert.notEqual(rid, "client-chosen-id-1");
-    await new Promise(res => setTimeout(res, 20));
-    const line = a.lines.find(l => l.msg === "request" && l.path === "/v1/data");
+    const find = () => a.lines.find(l => l.msg === "request" && l.path === "/v1/data");
+    for (const end = Date.now() + 5000; !find() && Date.now() < end;) await new Promise(res => setTimeout(res, 10)); // logged as the answer finishes
+    const line = find(); assert.ok(line, "the request was logged");
     assert.equal(line.rid, rid, "the request log line carries the id");
   } finally { await a.close(); }
   const b = await startApp({ TRELLIS_SYNC_TRUST_PROXY: "1" });

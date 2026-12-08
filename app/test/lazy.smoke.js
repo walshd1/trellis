@@ -2,7 +2,7 @@
  * settings decide what loads at start-up, idle or on a settings change, stubs load on first use, failures can be retried.
  * Uses app/test/fixtures/lazy-a.js and lazy-b.js as a test group. Run: node app/test/lazy.smoke.js (ONLY=LZ-03 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const FIX = ["test/fixtures/lazy-a.js", "test/fixtures/lazy-b.js"];

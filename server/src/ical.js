@@ -71,23 +71,33 @@ function zoneOffset(zone, ms) {
     return Date.UTC(+o.year, +o.month - 1, +o.day, +o.hour % 24, +o.minute, +o.second) - Math.floor(ms / 1000) * 1000;
   } catch { return null; }
 }
+/** Date.UTC that takes years 0-99 as written (Date.UTC reads them as 1900-1999). */
+function utcMs(y, mo, d, h = 0, mi = 0, s = 0) { const t = new Date(0); t.setUTCFullYear(y, mo - 1, d); t.setUTCHours(h, mi, s, 0); return t.getTime(); }
+/** Whether date and time fields name a real wall-clock moment (month 1-12, a day of that month, 00:00:00-23:59:60). */
+const realFields = (y, mo, d, h = 0, mi = 0, s = 0) => mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(utcMs(y, mo + 1, 0)).getUTCDate() && h <= 23 && mi <= 59 && s <= 60;
+/** Whether s is a Trellis wall-clock string "YYYY-MM-DD[THH:MM]" naming a real date and time. */
+const realWhen = s => { const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(String(s)); return !!m && realFields(+m[1], +m[2], +m[3], +(m[4] || 0), +(m[5] || 0)); };
 /** UTC instant of a wall-clock time in `zone` (two passes handle DST edges). */
 function zonedToUtc(y, mo, d, h, mi, zone) {
-  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  const guess = utcMs(y, mo, d, h, mi);
   const o1 = zoneOffset(zone, guess); if (o1 === null) return null;
   const o2 = zoneOffset(zone, guess - o1);
   return guess - (o2 === null ? o1 : o2);
 }
-const localStr = dt => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+const localStr = dt => `${String(dt.getFullYear()).padStart(4, "0")}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
 
-/** DATE / DATE-TIME property → Trellis wall-clock string (null when unreadable). */
+/** DATE / DATE-TIME property → Trellis wall-clock string (null when unreadable). A date or time that does not exist
+ * ("20260231", "T250000", month 13) is unreadable too: it once came through as "2026-02-31" (fuzz target ical); a year
+ * under 100 is no longer read as 19xx. */
 function toTrellis(p) {
   if (!p) return null;
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(String(p.value || "").trim());
   if (!m) return null;
   const date = `${m[1]}-${m[2]}-${m[3]}`;
-  if (!m[4] || p.params.VALUE === "DATE") return date;
-  if (m[7]) return localStr(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0))));
+  const dateOnly = !m[4] || p.params.VALUE === "DATE"; // a VALUE=DATE value ignores any time part
+  if (!realFields(+m[1], +m[2], +m[3], ...(dateOnly ? [] : [+m[4], +m[5], +(m[6] || 0)]))) return null;
+  if (dateOnly) return date;
+  if (m[7]) return localStr(new Date(utcMs(+m[1], +m[2], +m[3], +m[4], +m[5], +(m[6] || 0))));
   const tz = p.params.TZID;
   if (tz) { const ms = zonedToUtc(+m[1], +m[2], +m[3], +m[4], +m[5], tz.replace(/^\//, "")); if (ms !== null) return localStr(new Date(ms)); }
   return `${date}T${m[4]}:${m[5]}`;
@@ -117,4 +127,4 @@ function minToDuration(min) {
   return `${neg ? "-" : ""}P${d ? d + "D" : ""}${h || mi ? "T" + (h ? h + "H" : "") + (mi ? mi + "M" : "") : ""}`;
 }
 
-module.exports = { MAX_LINES, MAX_DEPTH, MAX_COMPONENTS, escText, unescText, fold, parse, parseLine, find, prop, props, toTrellis, fromTrellis, utcStamp, parseUtc, durationMin, minToDuration, zonedToUtc, zoneOffset, pad };
+module.exports = { realWhen, localStr, MAX_LINES, MAX_DEPTH, MAX_COMPONENTS, escText, unescText, fold, parse, parseLine, find, prop, props, toTrellis, fromTrellis, utcStamp, parseUtc, durationMin, minToDuration, zonedToUtc, zoneOffset, pad };

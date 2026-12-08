@@ -97,7 +97,7 @@ const PLT = (() => {
   BODY["plt-epics"] = () => {
     const eps = all().filter(isEpic); const open = eps.filter(isOpen), done = eps.filter(t => !isOpen(t));
     if (!eps.length) return emptyHTML("module", T("noEpics", "No epics yet"), T("noEpicsSub", "Set an item's type to Epic in its details, then add sub-items to it."));
-    return `<div class="list">${open.map(epicRow).join("")}</div>` + doneToggle("plt-epics", done);
+    return flatList(0, open, epicRow) + doneToggle("plt-epics", done);
   };
 
   /* ---------------------------------------------------------------- Initiatives */
@@ -131,7 +131,7 @@ const PLT = (() => {
     if (ini.description) h += `<p class="pl-desc">${esc(ini.description)}</p>`;
     h += `<div class="card pl-sec"><div class="section-t">${esc(T("progress", "Progress"))}</div>${bar(pr)}<div>${esc(T("progressOf", "{done} of {total} done", pr))}</div></div>`;
     h += `<div class="group"><div class="group-h">${esc(T("projects", "Projects"))}<span class="n">${(ini.projectIds || []).length}</span></div><div class="list">${(ini.projectIds || []).map(pid => S.projects[pid]).filter(Boolean).map(p => { const r2 = rollup(all().filter(t => t.projectId === p.id && t.status !== "reference"), planeGroupOf); return `<div class="row" data-act="nav" data-route="project-${esc(p.id)}"><div class="row-main"><div class="row-title">${esc(p.name)}</div><div class="row-meta"><span>${esc(T("progressOf", "{done} of {total} done", r2))}</span></div></div><div class="plt-ebar">${bar(r2)}</div></div>`; }).join("")}</div></div>`;
-    h += `<div class="group"><div class="group-h">${esc(T("epics", "Epics"))}<span class="n">${(ini.epicIds || []).length}</span></div><div class="list">${(ini.epicIds || []).map(id => S.tasks[id]).filter(Boolean).map(epicRow).join("")}</div></div>`;
+    h += `<div class="group"><div class="group-h">${esc(T("epics", "Epics"))}<span class="n">${(ini.epicIds || []).length}</span></div>${flatList(esc(T("epics", "Epics")), (ini.epicIds || []).map(id => S.tasks[id]).filter(Boolean), epicRow)}</div>`;
     return h;
   };
   /** The new / edit initiative dialog: name, status, projects and epics. */

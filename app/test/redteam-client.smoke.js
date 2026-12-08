@@ -10,7 +10,7 @@
      RTC-09                  a renamed, missing or foreign security file fails closed; code a security file calls can't add a stage
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/redteam-client.smoke.js   (ONLY=RTC-02 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");

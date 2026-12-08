@@ -1,7 +1,7 @@
 /* Wave-6 data / sync / integration fixes (wave6-data.js (now js/calendar/ics-fetch.js, js/integrations/planner-plan-bucket.js, js/integrations/plugin-api-folders.js, js/review/next-action-fed.js, js/sync/http-banner.js) and targeted fixes in earlier modules). Test ids W6D-xx are
    cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave6-data.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const http = require("http");
 const fs = require("fs");

@@ -406,13 +406,17 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     await p.click("#ux-rich > p:last-child"); await type("alpha beta alpha gamma");
     let md = await save(id);
     ok(/:::: columns\n::: column\nleft side\n:::\n::: column\nmiddle\n:::\n::: column\n\n:::\n::::/.test(md), "columns stored as directive fences: " + JSON.stringify(md));
-    await p.click("#ux-rich > p:last-child"); await p.keyboard.press("Control+f"); await wait(100);
+    // each step waits for its result (not 100 ms): on a busy machine the key press is handled later, and typing the query
+    // before the find field has focus would type it into the note
+    const until = (f, a) => p.waitForFunction(f, a, { timeout: 5000 }).catch(() => {});
+    await p.click("#ux-rich > p:last-child"); await p.keyboard.press("Control+f");
+    await until(() => document.activeElement && document.activeElement.classList.contains("afe-find-q"));
     ok(await ev(() => document.activeElement && document.activeElement.classList.contains("afe-find-q")), "Ctrl+F opens a find bar in the note");
-    await p.keyboard.type("alpha"); await wait(100);
+    await p.keyboard.type("alpha"); await until(() => /1 of 2/.test((document.querySelector("#drawer .afe-find-n") || {}).textContent || ""));
     ok(await ev(() => /1 of 2/.test(document.querySelector("#drawer .afe-find-n").textContent)), "match count");
-    await p.fill("#drawer .afe-find-r", "delta"); await p.click('#drawer .afe-find [data-fd="rep"]'); await wait(100);
+    await p.fill("#drawer .afe-find-r", "delta"); await p.click('#drawer .afe-find [data-fd="rep"]'); await until(() => /delta beta alpha/.test(document.querySelector("#ux-rich").innerText));
     ok(await ev(() => /delta beta alpha/.test(document.querySelector("#ux-rich").innerText)), "Replace");
-    await p.fill("#drawer .afe-find-q", "a"); await p.fill("#drawer .afe-find-r", "A"); await p.click('#drawer .afe-find [data-fd="all"]'); await wait(100);
+    await p.fill("#drawer .afe-find-q", "a"); await p.fill("#drawer .afe-find-r", "A"); await p.click('#drawer .afe-find [data-fd="all"]'); await until(() => /deltA betA AlphA gAmmA/.test(document.querySelector("#ux-rich").innerText));
     md = await save(id); ok(/deltA betA AlphA gAmmA/.test(md), "Replace all: " + JSON.stringify(md));
     await p.click("#ux-rich > p:last-child"); await p.keyboard.press("End"); await type(["Enter", "שלום עולם"]);
     ok(await ev(() => { const ps = document.querySelectorAll("#ux-rich > p"); return getComputedStyle(ps[ps.length - 1]).direction; }) === "rtl", "a Hebrew paragraph is right-to-left automatically in an English UI");
@@ -426,10 +430,11 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
 
   /* AFE-19 AFE.mount API for document pages (package B): value, onChange, readOnly, getValue, destroy */
   await T("AFE-19", async ({ p, ok, ev, wait, type }) => {
-    // #host lives inside #viewBody, which the app redraws: a render still queued from start-up (calendar overlay, AI
-    // writer "load") used to wipe it before the first click. Wait for the page to settle, then hold redraws meanwhile.
+    // #host is its own layer on <body>, outside everything the app redraws: inside #viewBody a redraw that bypasses the
+    // render hold (a lazy group finishing, a route update) could replace it mid-click on a slow CI machine ("element was
+    // detached from the DOM" until the click timed out). Redraws are held as well, and the page is left to settle first.
     await p.waitForFunction(() => document.readyState === "complete" && !rq);
-    await ev(() => { window.__relRender = holdRender(); const host = document.createElement("div"); host.id = "host"; document.querySelector("#viewBody").prepend(host); window.__changes = []; window.__ed = AFE.mount(host, { value: "# Page\n\n- [ ] item", onChange: md => window.__changes.push(md) }); });
+    await ev(() => { window.__relRender = holdRender(); const host = document.createElement("div"); host.id = "host"; host.style.cssText = "position:fixed;inset:40px auto auto 40px;width:640px;max-height:80vh;overflow:auto;z-index:2147483000;background:var(--surface,#fff)"; document.body.appendChild(host); window.__changes = []; window.__ed = AFE.mount(host, { value: "# Page\n\n- [ ] item", onChange: md => window.__changes.push(md) }); });
     ok(await ev(() => !!document.querySelector("#host .afe-ed[contenteditable=true] h1") && typeof __ed.getValue === "function" && typeof __ed.destroy === "function"), "mount renders an editable editor and returns {getValue, destroy}");
     await p.click("#host li.ux-task"); await p.keyboard.press("End"); await type(["Enter", "second"]);
     ok(await ev(() => __ed.getValue() === "# Page\n\n- [ ] item\n- [ ] second" && __changes[__changes.length - 1] === __ed.getValue()), "typing calls onChange with Markdown");
@@ -443,7 +448,7 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     await ev(() => __ro.setReadOnly(false)); ok(await ev(() => document.querySelector("#host .afe-ed").isContentEditable), "setReadOnly(false) switches to editing");
     ok(await ev(() => { AFE.registerSlash({ id: "afetest", label: "Test item", keywords: "zzqq", icon: "📄", run: () => { window.__sub = 1; } }); return true; }), "other modules can add slash items");
     await p.click("#host .afe-ed p:last-child"); await type(["Enter", "/test item", "Enter"]); ok(await ev(() => window.__sub === 1), "a registered slash item runs");
-    await ev(() => window.__relRender());
+    await ev(() => { window.__relRender(); document.querySelector("#host").remove(); });
   });
 
   /* AFE-20 round trip of every extension and the preview of extensions with marked unavailable */

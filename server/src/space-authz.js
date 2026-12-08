@@ -92,6 +92,7 @@ const POLICY = [
   // ---- public routes: the bearer token is not read, so a member token adds nothing ----
   ["*", "join/**", deny("public route (the invite secret is the credential; answered before authentication)")],
   ["*", "health", deny("public route (answered before authentication)")],
+  ["*", "abuse/**", deny("public route (proof-of-work challenges of the abuse controls, package p-edge src/edge.js; answered before authentication)")],
   ["*", "replica/**", deny("the primary's replica API (package n-ha, src/ha.js): its own replica token, answered before authentication")],
   ["*", "email-in/**", deny("public route (a path secret of a personal library is the credential)")],
   // ---- not in spaces v1 (plan 2.3, last row) ----
@@ -121,10 +122,14 @@ const POLICY = [
   ["*", "push/**", PERSONAL],
   ["*", "hooks/**", PERSONAL],
   ["*", "oauth/**", PERSONAL], // Google token exchange for the web page (src/oauth-google.js)
+  ["*", "workspace/**", PERSONAL], // wave Q: Microsoft 365 / Google Workspace connections (src/int-ws.js)
   ["*", "plugins/**", PERSONAL],
   ["*", "fetch-ics", PERSONAL],
   ["*", "link-preview", PERSONAL],
   ["*", "unsplash/**", PERSONAL],
+  ["*", "nextcloud/**", PERSONAL], // wave Q: Nextcloud and CalDAV accounts (src/int-nextcloud.js)
+  ["*", "chat-notify/**", PERSONAL],
+  ["*", "suites/**", PERSONAL],
 ].map(([m, p, rule]) => Object.freeze({ methods: m === "*" ? null : new Set(m.split(" ")), pattern: p.split("/"), path: p, rule }));
 
 /** A guest's whole list (default deny): [methods, pattern]. */

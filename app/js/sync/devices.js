@@ -11,7 +11,7 @@
  *  - removal is taken ONLY from a 401 whose body says code "device_removed" for this device's own id (removal()): offline,
  *    5xx, a wrong address, an expired or unknown token, or a removal naming another id never stop or erase anything;
  *  - after an erase the page reloads with "#trellis-removed=…" in its address, and the notice shows from that.
- * Registers: SETTINGS_SECTIONS dv-devices (Sync); Lazy group "devices"; Lazy.act dv-*; Hooks sync:after, devices:event.
+ * Registers: SETTINGS_SECTIONS dv-devices (Sync); Lazy groups "devices" and "acct" (js/sync/account.js, hosted accounts); Lazy.act dv-*; Hooks sync:after, devices:event.
  * API: TrellisDevices = {active(), due(), ensure(), removal(e), cfg(), load(), meta(), T(key, fallback, vars), test}. Tests: test/j-devices.test.js,
  * test/j-devices.smoke.js. */
 "use strict";
@@ -68,6 +68,9 @@ const TrellisDevices = (() => {
   Hooks.on("syncEnc:switched", sw => { const c = cfg(); if (active() && !(c.rekey && !c.rekeyKeep)) M().set("w5dServer", Object.assign({}, c, { rekey: String((sw && sw.salt) || 1), rekeyKeep: true })); });
 
   Lazy.group("devices", { files: ["lib/device-auth.js", "js/sync/devices-ui.js"], area: "sync", kb: 38 });
+  // hosted accounts (package p-accounts): an account e-mail's link (#trellis-verify= / -reset= / -invite=, and the billing return #trellis-billing=) is kept here, before
+  // the router reads the address, and loads the group at once
+  { const h = /^#trellis-[vrib]/.test(location.hash) && location.hash; Lazy.group("acct", { files: ["js/sync/account.js"], eager: h ? "boot" : "idle", h, area: "sync", kb: 28 }); }
   Lazy.act("devices", "dv-pair-start", "form:dv-pair-start", "dv-add", "form:dv-claim", "dv-approve", "form:dv-approve", "dv-deny", "dv-words", "form:dv-words", "dv-lockset", "dv-rename", "form:dv-rename", "dv-remove", "dv-remove-go", "dv-wipe", "dv-notice-x", "dv-again", "dv-refresh", "dv-pk");
   /** Settings → Sync → Devices: the group's list once it is loaded (loaded on first view). */
   function sectionHTML() {

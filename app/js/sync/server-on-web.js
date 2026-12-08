@@ -2,7 +2,7 @@
  * server address (package n-ha; strings ha.*): syncs fail over to it through TrellisSyncHttp.createFailoverProvider (state in
  * META syncHa: the active address and the highest server epoch seen), Settings → Sync and the shell's sync label say
  * "Synced through the backup server", and "Use the main server again" goes back once the main address is the primary.
- * Loads at start-up (index.html). ACT w5d-srv, w5d-srv-insecure, w5d-ha-main …. Tests: test/w13-wave-e.smoke.js,
+ * Loads at start-up (index.html). Emits Hooks w5dServer:url (a new server address saved). ACT w5d-srv, w5d-srv-insecure, w5d-ha-main …. Tests: test/w13-wave-e.smoke.js,
  * test/wave11-sec.smoke.js, test/wave5-data.smoke.js, test/n-ha.smoke.js. */
 "use strict";
 (() => {
@@ -100,7 +100,7 @@
       <label>${esc(W5("srvToken", "Access token"))}<input class="ctl" type="password" data-act-change="w5d-srv" data-k="token" value="" placeholder="${c.token ? esc(W5("tokenSaved", "Saved. Type to replace")) : ""}" autocomplete="off"></label></div>
       ${backupHTML()}${insecureHTML(!!c.allowInsecure)}${msgHTML("srv")}`;
   }
-  ACT["w5d-srv"] = el => { const k = el.dataset.k; const v = el.value.trim(); if (k === "token") { if (!v) return; el.value = ""; } const go = () => { srvSet({ [k]: v }); if (k === "url" || k === "backupUrl") { const bad = v ? checkSyncUrl(v, !!srvCfg().allowInsecure) : ""; W.msg[k === "url" ? "srv" : "ha"] = bad ? { msg: bad, kind: "err" } : null; } refresh(); }; if (k === "url") syncMove({ server: v }, go, refresh); else go(); };
+  ACT["w5d-srv"] = el => { const k = el.dataset.k; const v = el.value.trim(); if (k === "token") { if (!v) return; el.value = ""; } const go = () => { srvSet({ [k]: v }); if (k === "url") Hooks.emit("w5dServer:url", v); if (k === "url" || k === "backupUrl") { const bad = v ? checkSyncUrl(v, !!srvCfg().allowInsecure) : ""; W.msg[k === "url" ? "srv" : "ha"] = bad ? { msg: bad, kind: "err" } : null; } refresh(); }; if (k === "url") syncMove({ server: v }, go, refresh); else go(); };
   ACT["w5d-srv-insecure"] = el => { srvSet({ allowInsecure: !!el.checked }); const u = srvCfg().url; W.msg.srv = u && checkSyncUrl(u, !!el.checked) ? { msg: checkSyncUrl(u, !!el.checked), kind: "err" } : null; refresh(); };
   if (typeof registerSyncProvider === "function") {
     registerSyncProvider({

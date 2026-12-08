@@ -4,6 +4,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { smtpFromEnv } = require("./smtp");
 const { findWebDir } = require("./webapp");
+const { applyOidcPreset } = require("./int-suites"); // wave Q: TRELLIS_SYNC_OIDC_PRESET / TRELLIS_SYNC_OIDC_CLAIMS
 
 const TOKEN_RE = /^[A-Za-z0-9._~+/=-]{20,512}$/;
 
@@ -31,12 +32,15 @@ function loadConfig(env = process.env) {
   const tokenHashes = list(env.TRELLIS_SYNC_TOKEN_HASHES).map(h => h.toLowerCase());
   const badHash = tokenHashes.filter(h => !/^[a-f0-9]{64}$/.test(h));
   if (badHash.length) throw new Error(`${badHash.length} entries in TRELLIS_SYNC_TOKEN_HASHES are not sha256 hex digests (64 hex characters)`);
-  if (!tokens.length && !tokenHashes.length && !allowInsecureDev) {
+  const saas = bool(env.TRELLIS_SYNC_SAAS); // hosted accounts (src/accounts.js): libraries come from sign-ups, so no token is needed
+  const saasSecret = env.TRELLIS_SYNC_SAAS_SECRET || "";
+  if (saas && saasSecret && saasSecret.length < 32) throw new Error("TRELLIS_SYNC_SAAS_SECRET must be at least 32 characters (or leave it unset: the server makes DATA_DIR/_saas.key)");
+  if (!tokens.length && !tokenHashes.length && !allowInsecureDev && !saas) {
     throw new Error("No tokens configured. Set TRELLIS_SYNC_TOKENS (comma-separated) or TRELLIS_SYNC_TOKENS_FILE. For local development only, TRELLIS_SYNC_ALLOW_INSECURE_DEV=1 starts with a fixed dev token.");
   }
-  if (!tokens.length && !tokenHashes.length) tokens.push("dev-insecure-token-change-me-0000");
+  if (!tokens.length && !tokenHashes.length && allowInsecureDev) tokens.push("dev-insecure-token-change-me-0000");
   const MB = 1024 * 1024;
-  return {
+  return applyOidcPreset(env, {
     tokens: [...new Set(tokens)],
     // every accepted token as its sha256 hex (= its namespace): plain tokens hashed here, plus TRELLIS_SYNC_TOKEN_HASHES
     tokenHashes: [...new Set(tokens.map(t => crypto.createHash("sha256").update(t).digest("hex")).concat(tokenHashes))],
@@ -49,6 +53,7 @@ function loadConfig(env = process.env) {
     maxBody: int(env.TRELLIS_SYNC_MAX_BODY, 50 * MB),
     maxJsonBody: int(env.TRELLIS_SYNC_MAX_JSON_BODY, 2 * MB),
     maxAttachment: int(env.TRELLIS_SYNC_MAX_ATTACHMENT_BYTES, 50 * MB),
+    eventsMax: int(env.TRELLIS_SYNC_EVENTS_MAX, 1000) || 1000, // open event streams (GET /v1/events) per process; docs/CAPACITY.md
     maxItems: int(env.TRELLIS_SYNC_MAX_ITEMS, 50000),
     // red team R5-02: per-item merge work one upload may need (src/merge.js mergeWork: items and text lines of the nested
     // fields merged per item, in records both copies hold); past it the upload is refused with 413; 0 = no budget. The
@@ -195,11 +200,31 @@ function loadConfig(env = process.env) {
     // be private or plain http (a NAS on the LAN); every other address must be public https
     webdavProxy: env.TRELLIS_SYNC_WEBDAV_PROXY === undefined || env.TRELLIS_SYNC_WEBDAV_PROXY === "" ? true : bool(env.TRELLIS_SYNC_WEBDAV_PROXY),
     webdavAllowHosts: list(env.TRELLIS_SYNC_WEBDAV_ALLOW_HOSTS),
+    // wave Q (src/int-nextcloud.js): Nextcloud / CalDAV accounts, Talk and Matrix notices, /v1/suites; 0 turns every route off
+    nextcloud: env.TRELLIS_SYNC_NEXTCLOUD === undefined || env.TRELLIS_SYNC_NEXTCLOUD === "" ? true : bool(env.TRELLIS_SYNC_NEXTCLOUD),
     // Google sign-in for the web page's two-way calendar sync (src/oauth-google.js, POST /v1/oauth/google/token): this server keeps
     // the OAuth client's secret and does the code exchange and refreshes; the token URL is overridable for local fakes in tests
     googleClientId: (env.TRELLIS_SYNC_GOOGLE_CLIENT_ID || "").trim(),
     googleClientSecret: (env.TRELLIS_SYNC_GOOGLE_CLIENT_SECRET || "").trim(),
     googleTokenUrl: (env.TRELLIS_SYNC_GOOGLE_TOKEN_URL || "https://oauth2.googleapis.com/token").trim(),
+    // wave Q (src/int-ws.js; docs/integrations/microsoft-365.md, google-workspace.md): organisation-grade Microsoft 365 and
+    // Google Workspace connections held by this server (delegated OAuth, tokens kept here). Microsoft: the Entra app's client
+    // id and secret, the tenant (a tenant id for one organisation, or "organizations"), which directories may connect, and the
+    // login / Graph addresses (overridable for local fakes in tests). Google: the client above, plus the authorization and API
+    // addresses, the Gmail scope (gmail.metadata, the smallest that can read a starred mail's subject, or gmail.readonly) and
+    // an optional Workspace domain. Admin sign-in: the Entra tenants and the Google Workspace domain allowed (src/oidc.js).
+    msClientId: (env.TRELLIS_SYNC_MS_CLIENT_ID || "").trim(),
+    msClientSecret: (env.TRELLIS_SYNC_MS_CLIENT_SECRET || "").trim(),
+    msTenant: (env.TRELLIS_SYNC_MS_TENANT || "organizations").trim(),
+    msTenants: list(env.TRELLIS_SYNC_MS_TENANTS).map(s => s.toLowerCase()),
+    msAuthority: (env.TRELLIS_SYNC_MS_AUTHORITY || "https://login.microsoftonline.com").trim().replace(/\/+$/, ""),
+    msGraphUrl: (env.TRELLIS_SYNC_MS_GRAPH_URL || "https://graph.microsoft.com/v1.0").trim().replace(/\/+$/, ""),
+    googleAuthUrl: (env.TRELLIS_SYNC_GOOGLE_AUTH_URL || "https://accounts.google.com/o/oauth2/v2/auth").trim(),
+    googleApiUrl: (env.TRELLIS_SYNC_GOOGLE_API_URL || "https://www.googleapis.com").trim().replace(/\/+$/, ""),
+    googleGmailScope: /^readonly$/i.test(String(env.TRELLIS_SYNC_GOOGLE_GMAIL_SCOPE || "").trim()) ? "https://www.googleapis.com/auth/gmail.readonly" : "https://www.googleapis.com/auth/gmail.metadata",
+    googleHostedDomain: (env.TRELLIS_SYNC_GOOGLE_HOSTED_DOMAIN || "").trim().toLowerCase(),
+    oidcTenants: list(env.TRELLIS_SYNC_OIDC_TENANTS).map(s => s.toLowerCase()),
+    oidcHostedDomain: (env.TRELLIS_SYNC_OIDC_HOSTED_DOMAIN || "").trim().toLowerCase(),
     vapidSubject: (env.TRELLIS_SYNC_VAPID_SUBJECT || "").trim(),
     vapidPublicKey: (env.TRELLIS_SYNC_VAPID_PUBLIC_KEY || "").trim(),
     vapidPrivateKey: (env.TRELLIS_SYNC_VAPID_PRIVATE_KEY || "").trim(),
@@ -208,6 +233,26 @@ function loadConfig(env = process.env) {
     // tokens that may create spaces (default every server token); spaces per creator; members (active + pending) per space;
     // invite lifetime (seconds: the longest allowed, and the default); failed joins per client IP and per space per window
     spaces: bool(env.TRELLIS_SYNC_SPACES),
+    // hosted accounts (src/accounts.js, docs/saas.md): off unless TRELLIS_SYNC_SAAS=1. The key that signs account links,
+    // CSRF values and passkey challenges (unset: DATA_DIR/_saas.key; a cluster's nodes need the same one), sign-up open,
+    // the service's name in mails, plain http on a non-loopback host, per-address limits per hour (sign-ups, resets) or
+    // 15 minutes (failed sign-ins), invites per account per day, the deletion grace period, organisations per account,
+    // seats per organisation (0 = no limit), and the passkey relying party, page origins and user verification
+    saas, saasSecret,
+    saasSignup: env.TRELLIS_SYNC_SAAS_SIGNUP === undefined || env.TRELLIS_SYNC_SAAS_SIGNUP === "" ? true : bool(env.TRELLIS_SYNC_SAAS_SIGNUP),
+    saasName: (env.TRELLIS_SYNC_SAAS_NAME || "").replace(/[\r\n]/g, " ").slice(0, 60),
+    saasAllowHttp: bool(env.TRELLIS_SYNC_SAAS_ALLOW_HTTP),
+    saasSignupMax: int(env.TRELLIS_SYNC_SAAS_SIGNUP_MAX, 5),
+    saasSigninMax: int(env.TRELLIS_SYNC_SAAS_SIGNIN_MAX, 20),
+    saasResetMax: int(env.TRELLIS_SYNC_SAAS_RESET_MAX, 5),
+    saasInviteMax: int(env.TRELLIS_SYNC_SAAS_INVITE_MAX, 50),
+    saasDeleteGraceDays: int(env.TRELLIS_SYNC_SAAS_DELETE_GRACE_DAYS, 7),
+    saasOrgsMax: int(env.TRELLIS_SYNC_SAAS_ORGS_MAX, 5),
+    saasOrgSeats: int(env.TRELLIS_SYNC_SAAS_ORG_SEATS, 0),
+    saasRpId: (env.TRELLIS_SYNC_SAAS_RP_ID || "").trim().toLowerCase(),
+    saasOrigins: list(env.TRELLIS_SYNC_SAAS_ORIGIN),
+    saasAppOrigins: require("./account-util").appOrigins(env.TRELLIS_SYNC_SAAS_APP_ORIGINS), // the app on other origins (bearer sessions)
+    saasPasskeyUv: env.TRELLIS_SYNC_SAAS_PASSKEY_UV === "preferred" ? "preferred" : "required",
     spaceCreators: list(env.TRELLIS_SYNC_SPACE_CREATORS).map(h => h.toLowerCase()).filter(h => /^[a-f0-9]{64}$/.test(h)),
     spacesMax: int(env.TRELLIS_SYNC_SPACES_MAX, 20),
     spaceMaxMembers: int(env.TRELLIS_SYNC_SPACE_MAX_MEMBERS, 50),
@@ -232,7 +277,13 @@ function loadConfig(env = process.env) {
     signalOnly: bool(env.TRELLIS_SYNC_SIGNAL_ONLY),
     signalRate: int(env.TRELLIS_SYNC_SIGNAL_RATE, 30),
     ...haConfig(env),
-  };
+    ...clusterConfig(env),
+    // _secrets.json: from this many entries, changes go to an append-only journal instead of rewriting the file (src/store.js)
+    secretsJournalMin: int(env.TRELLIS_SYNC_SECRETS_JOURNAL_MIN, 5000),
+    ...require("./int-gov-api-config").govApiConfig(env), // wave Q: government sign-in presets, GOV.UK Notify, the public API /api/v1
+    ...require("./edge-config").edgeConfig(env), // package p-edge: status page, abuse controls, abuse reports (src/edge.js)
+    ...require("./billing-config").billingConfig(env), // package p-billing: plans and Stripe (src/billing.js); off unless TRELLIS_SYNC_BILLING=stripe
+  });
 }
 
 /** Whether a URL is https, or http to a loopback host (or http is allowed). */
@@ -273,7 +324,51 @@ function haConfig(env) {
     replicaScanMs: int(env.TRELLIS_SYNC_REPLICA_SCAN_MS, 60000),
     replicaReconcileMs: int(env.TRELLIS_SYNC_REPLICA_RECONCILE_MS, 30 * 60 * 1000),
     readyTimeoutMs: int(env.TRELLIS_SYNC_READY_TIMEOUT_MS, 2000),
+    ...witnessClientConfig(env, replicaAllowHttp),
+  };
+}
+/**
+ * The witness a primary / standby pair asks for the write lease (src/witness.js; docs/OPERATIONS.md "Witness"): its
+ * address, the token both servers and the witness share (32 to 512 characters), and the lease length (default 10000 ms,
+ * 1000 to 120000). No address: {witnessUrl: ""}, the pair as before (no arbiter). An address without a token is an error.
+ */
+function witnessClientConfig(env, allowHttp = bool(env.TRELLIS_SYNC_REPLICA_ALLOW_HTTP)) {
+  const witnessUrl = haUrl(env.TRELLIS_SYNC_WITNESS_URL, "TRELLIS_SYNC_WITNESS_URL", allowHttp);
+  const witnessToken = String(env.TRELLIS_SYNC_WITNESS_TOKEN || "").trim();
+  const W = require("./witness");
+  if (witnessUrl && !W.witnessTokenOk(witnessToken)) throw new Error("TRELLIS_SYNC_WITNESS_URL needs TRELLIS_SYNC_WITNESS_TOKEN: 32 to 512 characters without spaces");
+  const witnessLeaseMs = W.clampTtl(int(env.TRELLIS_SYNC_WITNESS_LEASE_MS, 10000)); // the write lease's length; renewed every third of it
+  return { witnessUrl, witnessToken: witnessUrl ? witnessToken : "", witnessLeaseMs };
+}
+
+/**
+ * A node in a cluster (package o-scale; src/cluster/node.js, docs/OPERATIONS.md "Cluster"): TRELLIS_NODE_ID (this node's
+ * name in the node map: lower-case letters, digits and "-", 1 to 32), TRELLIS_PROXY_NODE_TOKEN (the secret the proxies,
+ * nodes and the control node share, 32 to 512 characters; a request carrying it may set the client address and request
+ * id), TRELLIS_NODE_CONTROL_URL (the control node, for the node map and placements), TRELLIS_CLUSTER_PAUSE_MS (the
+ * longest a request waits during a move's write pause, default 5000; then 503 + Retry-After), TRELLIS_CLUSTER_GRACE_MS (how
+ * long a moved library's old copy stays on the source, read-only, default 24 h), TRELLIS_CLUSTER_ALLOW_HTTP=1 (accept the
+ * node token over plain http from any address; by default only over TLS or from a loopback or private address). Neither id
+ * nor token set: {cluster: null}, the server as before. One without the other is a configuration error.
+ */
+function clusterConfig(env) {
+  const nodeId = String(env.TRELLIS_NODE_ID || "").trim();
+  const nodeToken = String(env.TRELLIS_PROXY_NODE_TOKEN || "").trim();
+  if (!nodeId) return { cluster: null };
+  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(nodeId)) throw new Error("TRELLIS_NODE_ID must be 1 to 32 lower-case letters, digits or -");
+  if (nodeToken.length < 32 || nodeToken.length > 512 || /\s/.test(nodeToken)) throw new Error("a node in a cluster needs TRELLIS_PROXY_NODE_TOKEN: 32 to 512 characters without spaces");
+  const controlUrl = String(env.TRELLIS_NODE_CONTROL_URL || "").trim().replace(/\/+$/, "");
+  if (controlUrl) { let u; try { u = new URL(controlUrl); } catch (e) { throw new Error("TRELLIS_NODE_CONTROL_URL is not a valid address"); } if (!/^https?:$/.test(u.protocol) || u.username || u.password) throw new Error("TRELLIS_NODE_CONTROL_URL must be a plain http(s) address"); }
+  return {
+    cluster: {
+      nodeId, nodeToken, controlUrl,
+      pauseMs: Math.max(100, int(env.TRELLIS_CLUSTER_PAUSE_MS, 5000)),
+      graceMs: int(env.TRELLIS_CLUSTER_GRACE_MS, 24 * 3600 * 1000),
+      allowHttp: bool(env.TRELLIS_CLUSTER_ALLOW_HTTP),
+      mapPollMs: Math.max(200, int(env.TRELLIS_CLUSTER_MAP_POLL_MS, 5000)),
+      controlBreakerMs: int(env.TRELLIS_CLUSTER_CONTROL_BREAKER_MS, 5000), // after a failed control-node call, decide locally this long, then probe once (0 = off)
+    },
   };
 }
 
-module.exports = { loadConfig, TOKEN_RE };
+module.exports = { loadConfig, TOKEN_RE, clusterConfig, witnessClientConfig };

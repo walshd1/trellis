@@ -157,7 +157,10 @@ describe("live channel of shared spaces", () => {
   });
 
   test("LV-03 the rate cap per member, and the stream cap per member", async () => {
-    const h2 = await startSpaces({ TRELLIS_SYNC_LIVE_RATE: "5" });
+    // the token bucket refills with the app's clock: frozen here (moved by hand below), so a burst that is slow on a loaded
+    // machine is not topped up while it runs (16 sends taking over a second let 13 through)
+    const T0 = Date.now(); let off = 0;
+    const h2 = await startSpaces({ TRELLIS_SYNC_LIVE_RATE: "5" }, { clock: () => new Date(T0 + off) });
     try {
       const s2 = await h2.mkSpace("Rate");
       const v2 = await h2.member(s2.spaceId, "viewer");
@@ -167,7 +170,7 @@ describe("live channel of shared spaces", () => {
       const r = await say(h2, v2.token, cursor());
       assert.equal(r.status, 429); assert.equal(r.json.code, "live_rate"); assert.ok(r.json.retryAfterMs > 0);
       assert.equal((await say(h2, s2.token, cursor())).status, 202, "another member has its own budget");
-      await sleep(450);
+      off += 450;
       assert.equal((await say(h2, v2.token, cursor())).status, 202, "the budget refills");
       const streams = [];
       for (let i = 0; i < 4; i++) streams.push(await openLive(h2.base, v2.token, "s" + i));

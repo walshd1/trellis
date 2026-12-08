@@ -123,7 +123,7 @@ const PROP_TYPES = {};
     render: (t, f) => { const v = getV(t, f); const u = safeUrl(v); return u ? `<a class="afd-link" href="${esc(u)}" target="_blank" rel="noopener" data-act="afd-link">${esc(String(v).replace(/^https?:\/\//, ""))}</a>` : esc(v || ""); } });
   /** checklist: [{id, text, done}] */
   def("checklist", { label: () => IT("t.checklist", "Checklist"), icon: "☷", calc: "text",
-    parse: s => { const items = String(s == null ? "" : s).split(/\s*[;\n]\s*|,\s+/).map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^\[([ xX✓])\]\s*(.*)$/); return { id: nid(), text: m ? m[2] : x, done: !!m && m[1] !== " " }; }); return items.length ? items : null; },
+    parse: s => { const items = String(s == null ? "" : s).split(/\s*[;\n]\s*|,\s+/).map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^\[([ xX✓])\]\s*(?!\s)(.*)$/); return { id: nid(), text: m ? m[2] : x, done: !!m && m[1] !== " " }; }); return items.length ? items : null; },
     text: v => (Array.isArray(v) ? v.map(i => `[${i.done ? "x" : " "}] ${i.text}`).join("; ") : ""), compare: (a, b) => { const r = x => (Array.isArray(x) && x.length ? x.filter(i => i.done).length / x.length : -1); return r(a) - r(b); },
     render: (t, f) => { const v = getV(t, f); if (!Array.isArray(v) || !v.length) return ""; const d = v.filter(i => i.done).length; const pc = Math.round((d / v.length) * 100); return `<span class="afd-clp"><span class="tb-pc"><i style="width:${pc}%"></i></span>${d}/${v.length}</span>`; } });
   /** person: a person's name (People list), or a shared space's member id (shown by name) */
@@ -563,7 +563,7 @@ const PROP_TYPES = {};
     const rowOpts = t => ({ noProject: isP, extra: W.rowProps ? W.rowProps(t, R, v) : "" });
     const level = (key, list, pre, depth) => shownGroups(key, list, R, v).map(g => {
       const k = pre + g.id; const col = S.ui.expanded[k] === false;
-      const inner = depth === 0 && sub ? `<div class="afd-subgroups">${level(sub, g.items, k + "~", 1)}</div>` : `<div class="list">${nestedRowsHTML(g.items.slice().sort(cmp), rowOpts)}</div>`;
+      const inner = depth === 0 && sub ? `<div class="afd-subgroups">${level(sub, g.items, k + "~", 1)}</div>` : `${listOpen(esc(g.label))}${nestedRowsHTML(g.items.slice().sort(cmp), rowOpts)}</div>`;
       return `<div class="group ${depth ? "afd-subg" : ""}" data-afd-lgroup="${esc(g.id)}"><div class="group-h"><button class="twisty ${col ? "" : "open"}" data-act="afd-gtwist" data-v="${esc(k)}" aria-label="${esc(IT("toggleGroup", "Show or hide {name}", { name: g.label }))}">${ic("arrowr")}</button>${W.groupIcon ? W.groupIcon(g) : g.color ? `<span class="afd-gdot" style="background:${esc(safeColor(g.color))}"></span>` : ""}<span>${esc(g.label)}</span><span class="n">${g.items.length}</span></div>${col ? "" : inner}</div>`;
     }).join("");
     return `<div class="pj-list afd-glist">${level(key0, shown, "afdg-" + v.id + "-", 0) || emptyHTML("list", IT("noRowsT", "Nothing here"), IT("noRows", "No tasks to show."))}</div>`;
@@ -628,7 +628,7 @@ const PROP_TYPES = {};
   }
 
   /* ================================================================ filters and search see properties */
-  const CF_RE = /\b(?:cf|prop)\.(?:"([^"]+)"|([\p{L}\p{N}_-]+))\s*(!=|>=|<=|=|>|<|\s+like\s+|\s+is\s+not\s+|\s+is\s+)\s*("[^"]*"|[^&|)]*?)\s*(?=&&|\|\||\)|$)/giu;
+  const CF_RE = /\b(?:cf|prop)\.(?:"([^"]+)"|([\p{L}\p{N}_-]+))\s*(!=|>=|<=|=|>|<|(?<=\s)like(?=\s)|(?<=\s)is\s+not(?=\s)|(?<=\s)is(?=\s))\s*(?!\s)("[^"]*"|(?:[^&|)\s]|\s+(?=[^&|)\s]))*)\s*(?=&&|\|\||\)|$)/giu; // value: up to the trailing blanks
   /** Every project property whose name matches name (case-insensitive; "_" may stand for a space), for queries across projects. */
   const allFieldsByName = name => { const n = lc(name), n2 = n.replace(/_/g, " "); const out = []; Object.values(S.projects).forEach(p => fieldsOf(p).forEach(f => { if (lc(f.name) === n || lc(f.name) === n2) out.push(f); })); return out; };
   /** Compile one property condition of a filter query (name op value: =, !=, <, >, contains, is empty …) into a test on tasks, with an error for an unknown property. */
@@ -638,7 +638,7 @@ const PROP_TYPES = {};
     const known = allFieldsByName(name); const error = known.length ? null : IT("unknownProp", "Unknown property '{name}'.", { name });
     const wantEmpty = /^(empty|null|none)$/i.test(val);
     const toDay = s => { if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10); try { const d = Filter.dateMath(s, (ctx && ctx.now) || new Date(), (ctx && ctx.weekStart) || 1); return d ? ymd(d) : null; } catch (e) { return null; } };
-    const like = s => new RegExp("^" + s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".") + "$", "i");
+    const like = s => Filter.wildcard(s, "%", "_"); // SQL LIKE without a RegExp from user text (js/core/parse.js)
     const cmp = (a, b) => (op === "=" ? a === b : op === "!=" ? a !== b : op === ">" ? a > b : op === ">=" ? a >= b : op === "<" ? a < b : a <= b);
     const fn = t => {
       const f = fieldsOf(projOf(t)).find(x => lc(x.name) === n || lc(x.name) === n2); const v = f ? getV(t, f) : null;

@@ -17,7 +17,10 @@
  * Providers (registerSyncProvider) decide where snapshots live. A "files" provider uses runFileSync with a transport
  *   {list() → [{id,name,modifiedTime}], read(id) → text, write(name, text, prevId?) → newId, remove(id)}.
  *   A "server" provider (e.g. Trellis Sync Server) pulls, merges and pushes itself and resolves {merged | remoteSnapshot, stats}.
- * Loads at start-up (index.html; TrellisSync; Node: module.exports). Tests: test/sync.test.js, test/crdt-converge.test.js, test/envelope4.test.js, test/sync-channels.test.js, test/wave11-sec.test.js. */
+ * Lazily loaded parts (not start-up code): js/sync/sync-channels.js (envelope v4 and the Keyring's channel handles, loaded
+ *   with the direct-sync and shared-space code through useChannels()) and js/sync/sync-transports.js (the Google Drive and WebDAV transports,
+ *   loaded on the first sync with either provider); in Node this file requires both.
+ * Loads at start-up (index.html; TrellisSync; Node: module.exports). Tests: test/sync.test.js, test/crdt-converge.test.js, test/envelope4.test.js, test/sync-channels.test.js, test/wave11-sec.test.js, test/sync-split.test.js. */
 "use strict";
 const TrellisSync = (() => {
   /* The pure merge lives in lib/sync-merge.js (TrellisSyncMerge; also vendored to the server). In Node it is required. */
@@ -195,28 +198,12 @@ const TrellisSync = (() => {
     if (!meta || meta.node !== env.node || meta.seq !== env.seq) throw { code: "tampered", node: env.node, seq: env.seq, message: "A sync batch's sealed sender or position differs from the one it was delivered under: it was not used." };
     return { text: text.slice(a + 1), meta };
   }
-  /* ---------- envelope v4: signed sealed batches on a channel (docs/P2P-MULTIUSER-PLAN.md "F-B"; CONTRACT.md "Envelope v4") ----------
-     {format:"trellis-sync-enc", v:4, ch, epoch, iv, data, node, seq, kid, sig}. Only for the new channels ("p2p:<gid>",
-     "space:<id>"), opt-in: the server relay with a passphrase keeps v3 and nothing sends v4 yet. The key is a random
-     AES-256 group key per channel and epoch (lib/roster.js rotate), never passphrase-derived. kid = the signer's identity
-     fingerprint (js/spaces/identity.js); sig = ECDSA P-256 / SHA-256 (IEEE P1363, base64) over aad4 || SHA-256(UTF-8 of data), aad4 =
-     JSON [format, v, ch, epoch, iv, node, seq, kid], which is also the AES-GCM associated data. Plaintext "TRELLIS-ENC4\n" +
-     {node, seq, prev, vector, low, at} + "\n" + payload, as v3 plus low (an HLC watermark) and at (sealing time). A group
-     key holder can still read, but can no longer forge another device's batch: the signature names the key, and the
-     roster binds the node to that key. */
-  const PT4 = "TRELLIS-ENC4\n";
-  const KID_RE = /^[a-z2-7]{26}$/, CH_RE = /^(p2p|space):[A-Za-z0-9_-]{1,64}$/, IV_RE = /^[A-Za-z0-9+/]{16}$/, SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/;
-  const isFn = f => f instanceof Function;
-  const ownKey = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k); // node ids such as "constructor" are valid
-  const ENV4_KEYS = ["format", "v", "ch", "epoch", "iv", "data", "node", "seq", "kid", "sig"];
-  const aad4 = env => new TextEncoder().encode(JSON.stringify([env.format, env.v, env.ch, env.epoch, env.iv, env.node, env.seq, env.kid]));
+  /* ---------- envelope v4 (signed sealed batches on a channel) ----------
+     The envelope, its seal and open, and the Keyring's channel handles live in js/sync/sync-channels.js (loaded with the
+     direct-sync and shared-space code through useChannels(); required in Node), built over this file's crypto by channels()
+     below. The signature check and the signature hash stay here: js/spaces/spaces-e2e.js uses verifySig / sigHash. */
   /** SHA-256 of a signature's text, base64 (a batch's identity in a hash chain, R13-06). */
   async function sigHash(sig) { return toB64(new Uint8Array(await subtle().digest("SHA-256", new TextEncoder().encode(String(sig))))); }
-  /** The bytes a v4 envelope signature covers: its AAD followed by the SHA-256 of its data. */
-  async function sigInput4(env) {
-    const a = aad4(env); const h = new Uint8Array(await subtle().digest("SHA-256", new TextEncoder().encode(env.data)));
-    const out = new Uint8Array(a.length + h.length); out.set(a, 0); out.set(h, a.length); return out;
-  }
   const pub4 = new Map();
   /** ECDSA P-256 / SHA-256 verify with a base64 SPKI public key (false on any malformed input). */
   async function verifySig(spki, bytes, sigB64) {
@@ -225,45 +212,6 @@ const TrellisSync = (() => {
       if (!k) { k = await subtle().importKey("spki", fromB64(spki), { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]); if (pub4.size > 1000) pub4.clear(); pub4.set(spki, k); }
       return !!(await subtle().verify({ name: "ECDSA", hash: "SHA-256" }, k, fromB64(sigB64), bytes));
     } catch (e) { return false; }
-  }
-  /** A flat v4 envelope with well-formed fields, on channel ch (caps: CRY-03; nothing nested: R4-01). */
-  function shape4(env) {
-    if (!isEnvelope(env) || env.v !== 4 || Array.isArray(env)) return "bad_file";
-    if (!Object.keys(env).every(k => ENV4_KEYS.includes(k))) return "bad_file";
-    if (typeof env.ch !== "string" || !CH_RE.test(env.ch) || !Number.isSafeInteger(env.epoch) || env.epoch < 1) return "bad_file";
-    if (typeof env.iv !== "string" || !IV_RE.test(env.iv) || typeof env.data !== "string" || !NODE_RE.test(String(env.node)) || typeof env.node !== "string") return "bad_file";
-    if (!Number.isSafeInteger(env.seq) || env.seq < 1 || typeof env.kid !== "string" || !KID_RE.test(env.kid) || typeof env.sig !== "string" || !SIG_RE.test(env.sig)) return "bad_file";
-    if (env.data.length > MAX_SYNC_BYTES * 1.4) return "too_large";
-    return null;
-  }
-  /** Seal and sign one v4 batch. hdr {ch, epoch}; meta {node, seq, prev, vector, low?, at?, rh?, re?, ph?, hw?}; signer {kid, sign(bytes) → Uint8Array | base64}. */
-  async function encryptBatch4(text, key, hdr, meta, signer) {
-    const iv = randBytes(12);
-    const env = { format: ENC_FORMAT, v: 4, ch: hdr.ch, epoch: hdr.epoch, iv: toB64(iv), data: "", node: meta.node, seq: meta.seq, kid: signer.kid, sig: "" };
-    const m = { node: meta.node, seq: meta.seq, prev: meta.prev || "", vector: meta.vector || {}, low: meta.low || null, at: Number.isFinite(meta.at) ? meta.at : Date.now() };
-    // red team R13-10 (E2E spaces): the writer's roster heads and epoch when it sealed, so a reader can tell a batch sealed
-    // under an epoch its writer knew was replaced from one sealed on a stale (or forked) roster
-    if (Array.isArray(meta.rh)) { m.rh = meta.rh.slice(0, 16); m.re = Number(meta.re) || 0; }
-    // red team R13-06: ph = SHA-256 (base64) of the previous batch's signature: the chain is hash-linked (prev, an IV the
-    // writer chooses, is not binding against the writer itself), so a removal's cutoff can pin a whole chain
-    if (typeof meta.ph === "string") m.ph = meta.ph;
-    // step P5: hw = the writer's own coverage (every operation of its node before hw is in this batch or an earlier one)
-    if (Number.isSafeInteger(meta.hw) && meta.hw >= 0) m.hw = meta.hw;
-    env.data = toB64(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: aad4(env) }, key, new TextEncoder().encode(PT4 + JSON.stringify(m) + "\n" + text)));
-    const s = await signer.sign(await sigInput4(env));
-    env.sig = typeof s === "string" ? s : toB64(s);
-    return env;
-  }
-  /** Decrypt a v4 batch (shape, signature and replay checked by the caller) → {text, meta}; {code:"tampered"} otherwise. */
-  async function decryptBatch4(env, key) {
-    let pt; try { pt = await subtle().decrypt({ name: "AES-GCM", iv: fromB64(env.iv), additionalData: aad4(env) }, key, fromB64(env.data)); }
-    catch (e) { throw { code: "tampered", node: env.node, seq: env.seq, message: "A signed sync batch did not decrypt under the channel key: it was not used." }; }
-    const text = new TextDecoder().decode(pt); const a = text.indexOf("\n", PT4.length);
-    let meta = null;
-    if (text.startsWith(PT4) && a > 0 && a - PT4.length <= 1048576) { meta = SJ.or(text.slice(PT4.length, a), null, { maxBytes: 1048576, maxDepth: 1024 }); }
-    if (meta && typeof meta === "object") pruneDeep(meta); // R4-01
-    if (!meta || typeof meta !== "object" || meta.node !== env.node || meta.seq !== env.seq) throw { code: "tampered", node: env.node, seq: env.seq, message: "A sync batch's sealed sender or position differs from the one it was delivered under: it was not used." };
-    return { text: text.slice(a + 1), meta };
   }
   const exportKey = async key => toB64(await subtle().exportKey("raw", key));
   const importKey = b64 => subtle().importKey("raw", fromB64(b64), { name: "AES-GCM" }, true, ["encrypt", "decrypt"]);
@@ -546,126 +494,10 @@ const TrellisSync = (() => {
       },
 
       commitBatch(env) { cfg.bseen = Object.assign({}, cfg.bseen, { [env.node]: env.seq }); cfg.bseenIv = Object.assign({}, cfg.bseenIv, { [env.node]: env.iv }); changed(); },
-      /* ---------- channels and envelope v4 (see encryptBatch4 above; CONTRACT.md "Envelope v4") ----------
-         A channel ("p2p:<gid>" | "space:<id>") has its own state {bseq, bprev, bpend, bseen, bseenIv}, persisted in the
-         Keyring state under ch[id] (device meta syncEnc.ch), so a P2P channel and the server relay never share a seq stream
-         (the server's 409 seq_conflict needs a stream without holes), and its own keys per epoch (memory only). It does not
-         depend on the passphrase or on cfg.on, and it has no plaintext path. */
-      /** The handle of channel id: {id, setKey, hasKey, epochs, forget, state, anchor, seal, accepted, pending, open, commit, peek}. */
-      channel(id) {
-        if (typeof id !== "string" || !CH_RE.test(id)) throw { code: "bad_channel", message: "Not a sync channel id." };
-        const st = () => { if (!cfg.ch || typeof cfg.ch !== "object") cfg.ch = {}; if (!ownKey(cfg.ch, id)) cfg.ch[id] = { bseq: 0, bprev: "", bpend: null, bseen: {}, bseenIv: {} }; return cfg.ch[id]; };
-        const keysOf = () => { if (!chKeys.has(id)) chKeys.set(id, new Map()); return chKeys.get(id); };
-        const seen = (o, node) => (ownKey(o, node) ? o[node] : undefined);
-        const h = {
-          id,
-          /** The group key for an epoch: a CryptoKey (AES-GCM) or 32 raw bytes (imported non-extractable). */
-          async setKey(epoch, key) {
-            if (!Number.isSafeInteger(epoch) || epoch < 1) throw { code: "bad_file", message: "Not a key epoch." };
-            const k = key instanceof Uint8Array ? (key.length === 32 ? await subtle().importKey("raw", key, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]) : null) : key;
-            if (!k || !k.type) throw { code: "bad_file", message: "Not a 256-bit channel key." };
-            keysOf().set(epoch, k); return h;
-          },
-          hasKey: epoch => keysOf().has(epoch),
-          epochs: () => [...keysOf().keys()].sort((a, b) => a - b),
-          forget() { chKeys.delete(id); },
-          state: () => JSON.parse(JSON.stringify(st())),
-          /** Start from authenticated positions (a signed HAVE or a sealed snapshot vector at pairing or join, CRY-R2-02):
-              never lowers a position this device already applied. vector {node: seq}, ivs {node: iv} optional. */
-          anchor(vector, ivs) {
-            const s = st(); let ch = false;
-            for (const n of Object.keys(vector || {})) {
-              const v = Number(vector[n]);
-              if (!NODE_RE.test(n) || !Number.isSafeInteger(v) || v < 1 || v <= (Number(seen(s.bseen, n)) || 0)) continue;
-              s.bseen = Object.assign({}, s.bseen, { [n]: v });
-              const iv = ivs && ownKey(ivs, n) && typeof ivs[n] === "string" ? ivs[n] : "";
-              const next = Object.assign({}, s.bseenIv); if (iv) next[n] = iv; else delete next[n]; s.bseenIv = next; ch = true;
-              if (s.bseenSig && ownKey(s.bseenSig, n)) { s.bseenSig = Object.assign({}, s.bseenSig); delete s.bseenSig[n]; }
-            }
-            if (ch) changed(); return h;
-          },
-          /** Seal and sign this device's next batch: seq = the last accepted + 1, prev = its IV; kept pending until accepted (a
-              caller resends pending() after a lost store or send, as with v3). m {node, vector, low?, at?, epoch? (default: the highest key held), rh?, re? (sealed: the writer's roster heads and epoch)}. */
-          async seal(text, m, signer) {
-            if (!m || typeof m.node !== "string" || !NODE_RE.test(m.node)) throw { code: "bad_file", message: "No node id for the sync batch." };
-            if (!signer || !isFn(signer.sign) || !KID_RE.test(String(signer.kid))) throw { code: "no_identity", message: "No device key to sign the sync batch with." };
-            const ep = m.epoch != null ? m.epoch : Math.max(0, ...h.epochs()); const key = keysOf().get(ep);
-            if (!key) throw { code: "needs_key", ch: id, epoch: ep, message: "This device doesn't hold the key for that sync channel." };
-            const s = st();
-            const ph = typeof s.bprevSig === "string" && s.bprevSig ? await sigHash(s.bprevSig) : undefined;
-            const env = await encryptBatch4(text, key, { ch: id, epoch: ep }, Object.assign({ node: m.node, seq: (Number(s.bseq) || 0) + 1, prev: s.bprev || "", vector: m.vector || {}, low: m.low, at: m.at }, Array.isArray(m.rh) ? { rh: m.rh, re: m.re } : {}, ph ? { ph } : {}, Number.isSafeInteger(m.hw) ? { hw: m.hw } : {}), signer);
-            s.bpend = env; changed(); return env;
-          },
-          /** This device's batch was stored (P2P: in its own batch store, the device is its own relay): the next one follows it. */
-          accepted(env) {
-            const s = st(); s.bseq = env.seq; s.bprev = env.iv; s.bprevSig = env.sig; if (s.bpend && s.bpend.iv === env.iv) s.bpend = null;
-            s.bseen = Object.assign({}, s.bseen, { [env.node]: env.seq }); s.bseenIv = Object.assign({}, s.bseenIv, { [env.node]: env.iv }); s.bseenSig = Object.assign({}, s.bseenSig, { [env.node]: env.sig }); changed();
-          },
-          pending: () => st().bpend || null,
-          /** Open a v4 batch. ctx {roster, verify?, expect?, upTo?, minEpoch?, chain?}: roster = a lib/roster.js state (member(kid),
-              nodeOwner(node), cutoffFor(node)). Checks, in order: shape and caps; channel; kid in the roster and active (a
-              removed kid only up to its cutoff for that node); node owned by kid; signature; replay / gap per channel (v3's
-              rule, CRY-R2-02); epoch key; AES-GCM and the sealed node / seq; fork (prev). → {text, meta} or {dup: true};
-              commit() once applied. The sealed vector is trimmed to well-formed roster nodes (R6-02). */
-          async open(env, ctx = {}) {
-            if (!isEnvelope(env)) throw { code: "plaintext_rejected", message: PLAIN_REJECTED };
-            const bad = shape4(env); if (bad) throw bad === "too_large" ? tooLarge(env.data.length) : { code: "bad_file", message: "Not a signed Trellis sync batch." };
-            if (env.ch !== id) throw { code: "wrong_channel", ch: env.ch, message: "A sync batch for another channel was delivered here: it was not used." };
-            const R = ctx.roster; const node = env.node, seq = env.seq;
-            if (!R || !isFn(R.member) || !isFn(R.nodeOwner)) throw { code: "no_roster", message: "No device list to check the sync batch against." };
-            const mem = R.member(env.kid);
-            if (!mem || (mem.status !== "active" && mem.status !== "removed") || typeof mem.signPub !== "string") throw { code: "unknown_signer", kid: env.kid, node, seq, message: "A sync batch was signed by a device that isn't in this group: it was not used." };
-            if (R.nodeOwner(node) !== env.kid) throw { code: "node_not_owned", kid: env.kid, node, seq, message: "A sync batch claims to come from another device than the one that signed it: it was not used." };
-            if (mem.status === "removed") {
-              const cut = isFn(R.cutoffFor) ? Number(R.cutoffFor(node)) || 0 : 0; const bad = { code: "cutoff", kid: env.kid, node, seq, cutoff: cut, message: "A sync batch from a removed device was written after it was removed: it was not used." };
-              if (seq > cut) throw bad;
-              // R13-06: a chain point {seq, iv, h?}: the batch at seq is exactly the one the remover applied (IV, and the
-              // SHA-256 of its signature); one before it only when the caller has walked its hash chain to that batch
-              const pt = isFn(R.cutoffPoint) ? R.cutoffPoint(node) : null;
-              if (pt && seq === pt.seq && (env.iv !== pt.iv || (pt.h && (await sigHash(env.sig)) !== pt.h))) throw bad;
-              if (pt && pt.h && seq < pt.seq && ctx.chainOk !== true) throw Object.assign(bad, { code: "cutoff_chain", message: "A sync batch from a removed device could not be checked against the end of its chain at the removal: it was not used." });
-            }
-            const ok = await (isFn(ctx.verify) ? ctx.verify : verifySig)(mem.signPub, await sigInput4(env), env.sig);
-            if (!ok) throw { code: "bad_signature", kid: env.kid, node, seq, message: "A sync batch's signature doesn't match the device that sent it (it was changed or forged): it was not used." };
-            const s = st(); const prev = Number(seen(s.bseen, node)) || 0, prevIv = seen(s.bseenIv, node) || "";
-            const have = Math.max(prev, Number(ctx.expect) || 0);
-            if (seq <= have) { if (seq === prev && prevIv && prevIv === env.iv) return { dup: true }; throw { code: "replay", node, seq, message: "A sync batch this device has already seen (or another one in its place) arrived again: it may have been replayed, so it was not used." }; }
-            const next = have + 1;
-            // ctx.chain {seq, iv}: a position another member's snapshot claims for this node (red team R13-05): its next
-            // batch may follow the claim instead of what this device authenticated, but only if it chains to the claimed IV
-            const ch4 = ctx.chain && Number.isSafeInteger(ctx.chain.seq) && ctx.chain.seq >= have && typeof ctx.chain.iv === "string" ? ctx.chain : null;
-            if (ch4 ? seq !== next && seq !== ch4.seq + 1 : seq !== next && !(Number(ctx.upTo) > 0 && seq <= Number(ctx.upTo))) throw { code: "gap", node, seq, expected: next, message: "A batch of changes from another device is missing, so the later ones were not used yet." };
-            if (Number(ctx.minEpoch) > 0 && env.epoch < Number(ctx.minEpoch)) throw { code: "old_epoch", epoch: env.epoch, node, seq, message: "A sync batch was sealed under a key this group no longer uses: it was not used." };
-            const key = keysOf().get(env.epoch);
-            if (!key) throw { code: "needs_key", ch: id, epoch: env.epoch, message: "This device doesn't hold the key for that sync channel." };
-            const o = await decryptBatch4(env, key);
-            if (prev && prev === seq - 1 && prevIv && o.meta.prev !== prevIv) throw { code: "fork", node, seq, message: "A batch of changes from another device does not follow the one before it: it was not used." };
-            if (prev && prev === seq - 1 && typeof o.meta.ph === "string" && ownKey(s.bseenSig, node) && (await sigHash(s.bseenSig[node])) !== o.meta.ph) throw { code: "fork", node, seq, message: "A batch of changes from another device does not follow the one before it: it was not used." };
-            if (ch4 && seq === ch4.seq + 1 && seq !== next && o.meta.prev !== ch4.iv) throw { code: "claim_chain", node, seq, message: "A snapshot claimed a position for another device's changes that its next batch does not follow: the claim was dropped." };
-            const vec = {}; const v0 = o.meta.vector && typeof o.meta.vector === "object" && !Array.isArray(o.meta.vector) ? o.meta.vector : {};
-            for (const n of Object.keys(v0)) if (NODE_RE.test(n) && Number.isSafeInteger(v0[n]) && v0[n] > 0 && R.nodeOwner(n)) vec[n] = v0[n];
-            o.meta.vector = vec;
-            return o;
-          },
-          /** A batch is applied (o.noChain: its position taken without its IV and signature, a batch whose content was refused). */
-          commit(env, o) {
-            const s = st(); s.bseen = Object.assign({}, s.bseen, { [env.node]: env.seq }); s.bseenIv = Object.assign({}, s.bseenIv, { [env.node]: env.iv }); s.bseenSig = Object.assign({}, s.bseenSig, { [env.node]: env.sig });
-            if (o && o.noChain) { delete s.bseenIv[env.node]; delete s.bseenSig[env.node]; }
-            changed();
-          },
-          /** The sealed header of a v4 batch of this channel, without any position check (R13-06: walking a chain to a
-              removal's cutoff): shape, roster signer, signature, key, seal. → meta. */
-          async peek(env, ctx = {}) {
-            if (!isEnvelope(env) || shape4(env) || env.ch !== id) throw { code: "bad_file", message: "Not a signed Trellis sync batch." };
-            const R = ctx.roster; const mem = R && isFn(R.member) ? R.member(env.kid) : null;
-            if (!mem || typeof mem.signPub !== "string" || R.nodeOwner(env.node) !== env.kid) throw { code: "unknown_signer", message: "A sync batch was signed by a device that isn't in this group." };
-            if (!(await verifySig(mem.signPub, await sigInput4(env), env.sig))) throw { code: "bad_signature", message: "A sync batch's signature doesn't match." };
-            const key = keysOf().get(env.epoch); if (!key) throw { code: "needs_key", ch: id, epoch: env.epoch, message: "This device doesn't hold the key for that sync channel." };
-            return (await decryptBatch4(env, key)).meta;
-          },
-        };
-        return h;
-      },
+      /* ---------- channels and envelope v4 (js/sync/sync-channels.js; CONTRACT.md "Envelope v4") ---------- */
+      /** The handle of channel id (js/sync/sync-channels.js channel): {id, setKey, hasKey, epochs, forget, state, anchor, seal,
+          accepted, pending, open, commit, peek}. Throws not_loaded (and starts loading it) in a page without sync-channels.js. */
+      channel(id) { return channels().channel({ cfg: () => cfg, chKeys, changed }, id); },
       /** Envelope v4 on channel ch: shorthands for channel(ch).seal / .accepted / .open / .commit. */
       sealBatch4(ch, text, m, signer) { return kr.channel(ch).seal(text, m, signer); },
       batchAccepted4(ch, env) { return kr.channel(ch).accepted(env); },
@@ -818,151 +650,40 @@ const TrellisSync = (() => {
       async remove(id) { if (files.has(id)) files.get(id).trashed = true; },
     };
   }
-  /* Google Drive through the claude.ai connector. update_file can't change content, so write = create a new file, then trash the old one. */
-  function b64ToText(s) {
-    const clean = String(s).replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(clean) || clean.length < 4) return null;
-    try {
-      const bin = typeof atob === "function" ? atob(clean.padEnd(Math.ceil(clean.length / 4) * 4, "=")) : Buffer.from(clean, "base64").toString("binary");
-      const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch (e) { return null; }
-  }
-  /** The snapshot text in a Drive connector download payload: the longest string that is JSON (directly or
-   * base64-decoded), else the payload itself when it is a snapshot, else any decodable or first string. */
-  function decodeContent(payload) {
-    const strings = [];
-    const walk = (v, d) => { if (d > 5 || v == null) return; if (typeof v === "string") strings.push(v); else if (Array.isArray(v)) v.forEach(x => walk(x, d + 1)); else if (typeof v === "object") Object.values(v).forEach(x => walk(x, d + 1)); };
-    walk(payload, 0); strings.sort((x, y) => y.length - x.length);
-    const isJson = s => { const o = SJ.or(s, null, { maxDepth: 1024 }); return !!o && typeof o === "object"; };
-    for (const s of strings) { if (isJson(s)) return s; const dec = b64ToText(s); if (dec != null && isJson(dec)) return dec; }
-    if (payload && typeof payload === "object" && payload.format === FORMAT) return JSON.stringify(payload);
-    for (const s of strings) { const dec = b64ToText(s); if (dec != null) return dec; }
-    return strings[0] || "";
-  }
-  /** The file list in a Drive connector payload, normalised to [{id, name, modifiedTime, parentId}]. */
-  function extractFiles(payload) {
-    if (!payload || typeof payload !== "object") return [];
-    const arr = Array.isArray(payload) ? payload : payload.files || payload.items || payload.results || (payload.data && (payload.data.files || payload.data.items)) || [];
-    return (Array.isArray(arr) ? arr : []).map(f => ({ id: f.id || f.fileId, name: f.title || f.name || "", modifiedTime: f.modifiedTime || f.modified_time || f.updatedTime || "", parentId: f.parentId || (Array.isArray(f.parents) ? f.parents[0] : null) })).filter(f => f.id);
-  }
-  /** The file id in a Drive connector create payload (object fields, or an id found in text), or null. */
-  function extractId(payload) {
-    if (!payload) return null; if (typeof payload === "string") { const m = /"?id"?\s*[:=]\s*"?([A-Za-z0-9_-]{10,})/.exec(payload); return m ? m[1] : null; }
-    return payload.id || payload.fileId || (payload.file && (payload.file.id || payload.file.fileId)) || (Array.isArray(payload.files) && payload.files[0] && payload.files[0].id) || null;
-  }
-  /** A files transport over the Google Drive connector in claude.ai (MCP callTool): list / read / write / remove
-   * trellis-sync-* files in the "Trellis Sync" folder (the Drive root when folders are not supported); a write creates
-   * a new file and trashes the previous one. */
-  function DriveConnectorTransport(opts = {}) {
-    const server = opts.server || "Google Drive"; const getMcp = opts.getMcp; const state = opts.state || {};
-    async function call(tool, args) {
-      const m = getMcp ? await getMcp() : null; if (!m) throw { code: "no_mcp" };
-      const r = await m.callTool(server, tool, args);
-      return r && typeof r === "object" && "payload" in r ? r.payload : r;
-    }
-    async function ensureFolder() {
-      if (state.folderId !== undefined) return state.folderId;
-      try {
-        const found = extractFiles(await call("search_files", { query: `title = '${FOLDER}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`, pageSize: 5, excludeContentSnippets: true }));
-        if (found.length) return (state.folderId = found[0].id);
-        const id = extractId(await call("create_file", { title: FOLDER, contentMimeType: "application/vnd.google-apps.folder" }));
-        return (state.folderId = id || null);
-      } catch (e) {
-        if (e && e.code && e.code !== "tool_error" && e.code !== "bad_request") throw e; // auth / consent problems surface to the user
-        return (state.folderId = null); // folders unsupported: keep files in the Drive root, still prefixed trellis-sync-
-      }
-    }
-    return {
-      kind: "gdrive", server, state,
-      async list() { return extractFiles(await call("search_files", { query: "title contains 'trellis-sync-' and trashed = false", pageSize: 100, excludeContentSnippets: true, orderBy: "modifiedTime desc" })); },
-      async read(id) { return decodeContent(await call("download_file_content", { fileId: id })); },
-      async write(name, text, prevId) {
-        const parentId = await ensureFolder();
-        const args = { title: name, textContent: text, contentMimeType: "application/json", disableConversionToGoogleType: true };
-        if (parentId) args.parentId = parentId;
-        const id = extractId(await call("create_file", args));
-        if (!id) throw { code: "tool_error", message: "Drive didn't return the new file's id." };
-        if (prevId && prevId !== id) { try { await call("trash_file", { fileId: prevId }); } catch (e) {} }
-        return id;
-      },
-      async remove(id) { await call("trash_file", { fileId: id }); },
-    };
-  }
-  /**
-   * The sync server's WebDAV relay (server/src/webdav-proxy.js) as a fetch for WebDavTransport: the plain web page reaches a
-   * WebDAV folder that sends no CORS headers through the user's own Trellis Sync server. proxy {base, token, fetch?};
-   * folder: the WebDAV folder address, saved on the server first (the relay only reaches that folder).
-   */
-  function WebDavRelay(proxy, folder) {
-    const pf = proxy.fetch || ((u, o) => globalThis.fetch(u, o));
-    const api = (p, o) => pf(String(proxy.base || "").replace(/\/+$/, "") + p, Object.assign({}, o, { headers: { Authorization: "Bearer " + proxy.token, "Content-Type": "application/json" } }));
-    let want = String(folder || ""); try { const u = new URL(want); u.pathname = u.pathname.replace(/\/*$/, "/"); want = u.href; } catch (e) { /* the server refuses it */ }
-    let ready = null;
-    const ensure = () => ready || (ready = (async () => {
-      const r = await api("/v1/webdav", { method: "GET" });
-      if (!r.ok) throw { code: r.status === 401 || r.status === 403 ? "needs_reauth" : "server_unavailable", message: r.status === 404 ? "Your sync server can't relay WebDAV (update it, or ask its admin to allow it)." : `The sync server's WebDAV relay answered HTTP ${r.status}.` };
-      const j = await r.json().catch(() => null);
-      if (!j || j.url !== want) {
-        const put = await api("/v1/webdav", { method: "PUT", body: JSON.stringify({ url: want }) });
-        if (!put.ok) { const e = await put.json().catch(() => null); throw { code: "tool_error", message: "The sync server won't relay to this WebDAV address: " + ((e && (e.message || e.error)) || "HTTP " + put.status) }; }
-      }
-    })().catch(e => { ready = null; throw e; }));
-    return async (url, init = {}) => {
-      await ensure();
-      const r = await api("/v1/webdav/request", { method: "POST", body: JSON.stringify({ method: init.method || "GET", url, headers: init.headers || {}, body: init.body == null ? undefined : String(init.body) }) });
-      const j = await r.json().catch(() => null);
-      if (!r.ok || !j) return { ok: false, status: r.status === 403 ? 403 : 502, headers: { get: () => null }, text: async () => String((j && (j.message || j.error)) || "") };
-      const h = j.headers || {};
-      return { ok: j.status >= 200 && j.status < 300, status: j.status, headers: { get: k => h[String(k).toLowerCase()] || null }, text: async () => String(j.body || "") };
-    };
-  }
-  /* WebDAV: native/PWA builds directly; the plain web page directly when the server sends CORS headers, else through the sync
-     server's relay (opts.proxy {base, token}: WebDavRelay; opts.via "auto" | "direct" | "proxy"). id = absolute file URL. */
-  function WebDavTransport(opts = {}) {
-    const direct = opts.fetch || (typeof fetch === "function" ? fetch.bind(globalThis) : null);
-    const relay = opts.proxy && opts.proxy.base && opts.proxy.token ? WebDavRelay(opts.proxy, opts.url) : null;
-    let via = relay ? opts.via || "auto" : "direct";
-    // a browser refusing a cross-origin answer (no CORS headers) throws a TypeError, like a network failure: then the relay
-    const f = async (url, init) => {
-      if (via !== "proxy") {
-        try { return await direct(url, init); }
-        catch (e) { if (!relay || via === "direct" || !(e instanceof TypeError)) throw e; via = "proxy"; }
-      }
-      return relay(url, init);
-    };
-    let base = String(opts.url || "").replace(/\/+$/, "") + "/" + encodeURIComponent(opts.folder || FOLDER) + "/";
-    const headers = extra => Object.assign({}, opts.username || opts.password ? { Authorization: "Basic " + (typeof btoa === "function" ? btoa(unescape(encodeURIComponent(`${opts.username || ""}:${opts.password || ""}`))) : Buffer.from(`${opts.username || ""}:${opts.password || ""}`).toString("base64")) } : {}, extra || {});
-    const fail = r => { throw { code: r.status === 401 || r.status === 403 ? "needs_reauth" : r.status >= 500 ? "server_unavailable" : "tool_error", message: `WebDAV ${r.status}` }; };
-    let ready = false;
-    async function ensure() { if (ready) return; const r = await f(base, { method: "MKCOL", headers: headers() }); if (!(r.ok || r.status === 405 || r.status === 301)) { if (r.status === 401 || r.status === 403) fail(r); } ready = true; }
-    return {
-      kind: "webdav",
-      /** "direct" or "proxy": how this transport reaches the folder now. */
-      get via() { return via; },
-      async list() {
-        await ensure();
-        const r = await f(base, { method: "PROPFIND", headers: headers({ Depth: "1", "Content-Type": "application/xml" }), body: `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:getlastmodified/></d:prop></d:propfind>` });
-        if (!r.ok && r.status !== 207) fail(r);
-        const xml = await r.text(); const out = [];
-        xml.split(/<(?:[a-zA-Z]+:)?response[\s>]/).slice(1).forEach(chunk => {
-          const href = (/<(?:[a-zA-Z]+:)?href>([^<]+)</.exec(chunk) || [])[1]; if (!href) return;
-          const name = decodeURIComponent(href.replace(/\/+$/, "").split("/").pop());
-          const mod = (/<(?:[a-zA-Z]+:)?getlastmodified>([^<]+)</.exec(chunk) || [])[1];
-          if (isSyncFile(name)) out.push({ id: new URL(href, base).href, name, modifiedTime: mod ? new Date(mod).toISOString() : "" });
-        });
-        return out;
-      },
-      async read(id) { const r = await f(id, { headers: headers() }); if (!r.ok) fail(r); return readCapped(r); },
-      async write(name, text) { await ensure(); const url = base + encodeURIComponent(name); const r = await f(url, { method: "PUT", headers: headers({ "Content-Type": "application/json" }), body: text }); if (!r.ok) fail(r); return url; },
-      async remove(id) { const r = await f(id, { method: "DELETE", headers: headers() }); if (!r.ok && r.status !== 404) fail(r); },
-    };
-  }
+  /* Google Drive (claude.ai connector) and WebDAV transports: js/sync/sync-transports.js, loaded on the first sync with
+     either provider (useTransports; required in Node). */
   /* Local/cloud folder (Syncthing, iCloud Drive, Dropbox…) — native builds pass a bridge {list, read, write, remove}. */
   function FolderTransport(bridge) {
     const need = () => { if (!bridge) throw { code: "server_not_connected", message: "No folder bridge on this platform" }; return bridge; };
     return { kind: "folder", list: () => need().list(), read: id => need().read(id), write: (n, t, p) => need().write(n, t, p), remove: id => need().remove(id) };
   }
+
+  /* ---------- lazily loaded parts (js/sync/sync-channels.js, js/sync/sync-transports.js) ----------
+     Each is a classic script with one global (TrellisSyncChannels, TrellisSyncTransports) whose make(I) builds its
+     functions over this file's internals I; in Node this file requires them. Their functions show on TrellisSync through
+     getters (undefined in a page until the file has loaded). */
+  const INTERNALS = { ENC_FORMAT, NODE_RE, isEnvelope, tooLarge, subtle, randBytes, toB64, fromB64, SJ, pruneDeep, maxSyncBytes, sigHash, verifySig, PLAIN_REJECTED,
+    FORMAT, FOLDER, isSyncFile, readCapped };
+  const inNode = typeof module === "object" && !!module; // CommonJS (the page has no module)
+  /** The lazily loaded part src ("js/sync/<name>.js", spelled out for scripts/codemap.js; page global: glob()) → [mod() → its
+   *  functions built over INTERNALS, or null while a page has not loaded it (Node requires it); use() → Promise of mod(),
+   *  loading the file once in a page (lzSrc)]. */
+  function lazyPart(src, glob) {
+    let M = null;
+    const mod = () => { if (!M) { const m = glob() || (inNode ? require(src.replace("js/sync/", "./")) : null); if (m) M = m.make(INTERNALS); } return M; };
+    async function use() {
+      if (!mod() && !inNode) { try { await lzSrc(src); } catch (e) { /* reported below */ } }
+      const m = mod(); if (!m) throw { code: "server_unavailable", message: "Trellis couldn't load its sync code. Check the connection and try again." };
+      return m;
+    }
+    return [mod, use];
+  }
+  /** useChannels() → Promise of {encryptBatch4, decryptBatch4, channel}: the direct-sync and shared-space loaders wait on it. */
+  const [chMod, useChannels] = lazyPart("js/sync/sync-channels.js", () => typeof TrellisSyncChannels === "object" && TrellisSyncChannels);
+  /** useTransports() → Promise of {DriveConnectorTransport, WebDavTransport, WebDavRelay, decodeContent, extractFiles, extractId, b64ToText}. */
+  const [txMod, useTransports] = lazyPart("js/sync/sync-transports.js", () => typeof TrellisSyncTransports === "object" && TrellisSyncTransports);
+  /** chMod(), or throw not_loaded after starting the load (useChannels), so a later call finds it. */
+  function channels() { const m = chMod(); if (m) return m; useChannels().catch(() => {}); throw { code: "not_loaded", message: "Trellis hasn't loaded its sync channel code yet." }; }
 
   /* ---------- provider registry ---------- */
   const providers = [];
@@ -981,11 +702,16 @@ const TrellisSync = (() => {
     return { merged, stats: Object.assign({ conflicts: 0 }, diffStats(local, merged), stats || {}), devices: r.devices || [], skipped: r.skipped || [], delta: r.delta || null };
   }
 
-  return { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
+  const api = { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, FOLDER, fileName, isSyncFile, deviceOfFile, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply, parseSnapshot, validSnapshot,
     pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage,
     runFileSync, runServerSync, runProvider, MemoryTransport,
-    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_NEW, ENC_ITER_MAX, ENC_V, kdfOf, encryptBatch, openBatch, encryptBatch4, decryptBatch4, verifySig, sigHash, runEncSnapshot, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, DriveConnectorTransport, WebDavTransport, WebDavRelay, FolderTransport, decodeContent, extractFiles, extractId, b64ToText,
+    clampFuture, SKEW_MS, ENC_FORMAT, ENC_ITER, ENC_ITER_NEW, ENC_ITER_MAX, ENC_V, kdfOf, encryptBatch, openBatch, verifySig, sigHash, runEncSnapshot, maxSyncBytes, setMaxBytes, readCapped, setWarningHook, openEnvelope, isEnvelope, asEnvelope, newSalt, deriveKey, encryptText, decryptEnvelope, exportKey, importKey, sealBlob, openBlob, sha256Hex, BLOB_MAGIC, Keyring, PLAIN, setCodec, getCodec, FolderTransport, useTransports, useChannels,
     providers, registerSyncProvider };
+  // the lazy parts' functions under their old names (undefined in a page until the file has loaded)
+  const lazyGetters = (mod, names) => names.forEach(k => Object.defineProperty(api, k, { enumerable: true, configurable: true, get: () => { const m = mod(); return m ? m[k] : undefined; } }));
+  lazyGetters(chMod, ["encryptBatch4", "decryptBatch4"]);
+  lazyGetters(txMod, ["DriveConnectorTransport", "WebDavTransport", "WebDavRelay", "decodeContent", "extractFiles", "extractId", "b64ToText"]);
+  return api;
 })();
 const SYNC_PROVIDERS = TrellisSync.providers;
 const registerSyncProvider = TrellisSync.registerSyncProvider;
@@ -1075,9 +801,10 @@ function syncGetMcp() {
 registerSyncProvider({
   id: "gdrive", label: "Google Drive (claude.ai connector)", kind: "files",
   available: () => typeof window !== "undefined" && !!window.claude && typeof window.claude.use === "function" && !window.TRELLIS_PLATFORM,
-  sync: (local, ctx) => {
+  sync: async (local, ctx) => {
     const st = (ctx.providerState = ctx.providerState || {});
-    return TrellisSync.runFileSync({ transport: TrellisSync.DriveConnectorTransport({ getMcp: syncGetMcp, state: st }), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now });
+    const T = await TrellisSync.useTransports(); // js/sync/sync-transports.js
+    return TrellisSync.runFileSync({ transport: T.DriveConnectorTransport({ getMcp: syncGetMcp, state: st }), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now });
   },
 });
 registerSyncProvider({
@@ -1090,7 +817,8 @@ registerSyncProvider({
   sync: async (local, ctx) => {
     const c = TrellisStorage.meta.get("webdav", {}); if (!c.url) throw { code: "selection_required", message: "Enter the WebDAV server URL first." };
     const proxy = !window.TRELLIS_PLATFORM && window.W6D && W6D.syncServer ? await W6D.syncServer().catch(() => null) : null;
-    return TrellisSync.runFileSync({ transport: TrellisSync.WebDavTransport(Object.assign({}, c, proxy ? { proxy } : {})), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now });
+    const T = await TrellisSync.useTransports(); // js/sync/sync-transports.js
+    return TrellisSync.runFileSync({ transport: T.WebDavTransport(Object.assign({}, c, proxy ? { proxy } : {})), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now });
   },
 });
 registerSyncProvider({
@@ -1272,8 +1000,10 @@ function syncNow(providerId) {
   if (Hooks.ask("sync:before", c)) {
     SYNC_HOOKS.start.forEach(fn => { try { fn(providerId); } catch (e) { console.error(e); } });
     c.result = Store.withOrigin("sync", () => syncNowRun(providerId));
-    // the sync location holds sealed data and encryption is off here: Settings → Sync asks for the passphrase or phrase
-    if (c.result) Promise.resolve(c.result).then(() => SyncEnc.markRemoteSealed(false), e => { if (e && e.code === "needs_passphrase" && e.encryptedOff) SyncEnc.markRemoteSealed(true); });
+    // the sync location holds sealed data and encryption is off here: Settings → Sync asks for the passphrase or phrase;
+    // the server's copy is older than one seen (rollback: restored from a backup?): js/sync/restored-notice.js says so, for
+    // automatic syncs too (once per restore, a banner that does not take the focus; a failed load of it is ignored: Boolean)
+    if (c.result) Promise.resolve(c.result).then(() => SyncEnc.markRemoteSealed(false), e => { if (e?.code === "needs_passphrase" && e.encryptedOff) SyncEnc.markRemoteSealed(true); if (e?.code === "rollback") lzJS("sync/restored-notice").then(() => RestoredNotice.raise(), Boolean); });
   }
   Hooks.emit("sync:after", c);
   return c.result;

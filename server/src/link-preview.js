@@ -15,20 +15,24 @@ const decode = s => String(s || "").replace(/&(#x[0-9a-f]+|#\d+|[a-z]+\d*);/gi, 
   if (e[0] === "#") { const n = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m; }
   return Object.hasOwn(ENT, e.toLowerCase()) ? ENT[e.toLowerCase()] : m;
 });
-const clean = (s, max) => decode(s).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, max);
+const clean = (s, max) => decode(String(s || "").slice(0, max * 8)).replace(/<[^<>]*>/g, "") /* cut first; [^<>] keeps a run of "<" linear */.replace(/\s+/g, " ").trim().slice(0, max);
 
 /** HTML → {title, description, image, siteName} (pure; exported for tests). */
 function parsePreview(html, baseUrl) {
   const head = String(html || "").slice(0, 512 * 1024);
   const metas = {};
-  const tagRe = /<meta\b[^>]*>/gi; let m;
+  const tagRe = /<meta\b[^<>]*>/gi; let m;
   while ((m = tagRe.exec(head))) {
+    if (m[0].length > 4096) continue; // no real meta tag is this long; the attribute scan below stays cheap
     const attrs = {}; const aRe = /([a-zA-Z:-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g; let a;
     while ((a = aRe.exec(m[0]))) attrs[a[1].toLowerCase()] = a[3] ?? a[4] ?? a[5] ?? "";
     const key = (attrs.property || attrs.name || attrs.itemprop || "").toLowerCase();
     if (key && attrs.content !== undefined && !(key in metas)) metas[key] = attrs.content;
   }
-  const t = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(head);
+  // <title>: found with indexOf, not a lazy regex (many "<title" with no "</title>" made that quadratic)
+  const to = /<title\b/i.exec(head); const tg = to ? head.indexOf(">", to.index) : -1;
+  const tc = /<\/title>/ig; tc.lastIndex = tg + 1; const te = tg < 0 ? null : tc.exec(head);
+  const t = te ? [null, head.slice(tg + 1, te.index)] : null;
   const abs = u => { try { const x = new URL(decode(u).trim(), baseUrl); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch (e) { return ""; } };
   const image = metas["og:image:secure_url"] || metas["og:image"] || metas["og:image:url"] || metas["twitter:image"] || metas["twitter:image:src"] || metas.image || "";
   let site = metas["og:site_name"] || metas["application-name"] || "";

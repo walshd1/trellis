@@ -15,7 +15,7 @@
 "use strict";
 const path = require("path");
 const fs = require("fs");
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const URL = "file://" + path.join(__dirname, "..", "index.html");
 const HOLD_IDLE = () => { window.requestIdleCallback = () => 0; }; // the group's idle load never fires
 let n = 0, fails = 0; const failed = [];

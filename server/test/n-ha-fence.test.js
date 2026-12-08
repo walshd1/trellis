@@ -5,7 +5,9 @@
  * higher epoch (writes stop, 503 fenced, /ready 503, audited, kept across restarts); a device's X-Trellis-Min-Epoch above
  * the server's epoch is refused (409 stale_epoch); a fenced old primary re-seeded with `standby` keeps its own files aside
  * and follows the new primary; the admin page's Availability API shows the standby and promotes it (signed-in
- * administrator, full session, kept across the promotion), account changes are refused on a standby.
+ * administrator, full session, kept across the promotion), account changes are refused on a standby; a fenced node keeps
+ * the epoch it was fenced by when promoted again or re-seeded (found by test/n-ha-model.test.js).
+ * Run: `cd server && node --test test/n-ha-fence.test.js`.
  */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -80,8 +82,10 @@ describe("fencing", () => {
     await oldP.stop();
     const s = await spawnServer({ TRELLIS_SYNC_REPLICA_TOKEN: REPLICA }, { dataDir: oldP.dataDir, args: ["standby", "--from", newP.base] }); cleanup.push(() => s.stop());
     assert.equal((await health(s)).role, "standby");
-    await waitUntil(() => fs.readdirSync(s.dataDir).some(n => n.startsWith("_before-standby-")), 10000, "moved aside");
-    const aside = fs.readdirSync(s.dataDir).find(n => n.startsWith("_before-standby-"));
+    // the folder is made first and the files are moved into it after: wait for the library's data, not just the folder
+    const asideOf = () => fs.readdirSync(s.dataDir).find(n => n.startsWith("_before-standby-") && fs.existsSync(path.join(s.dataDir, n, NS, "data.json")));
+    await waitUntil(asideOf, 10000, "moved aside");
+    const aside = asideOf();
     assert.match(fs.readFileSync(path.join(s.dataDir, aside, NS, "data.json"), "utf8"), /split brain write/, "the split-brain copy is kept for a manual look");
     await waitUntil(() => { try { return fs.readFileSync(path.join(s.dataDir, NS, "data.json"), "utf8") === fs.readFileSync(path.join(newP.dataDir, NS, "data.json"), "utf8"); } catch (e) { return false; } }, 10000, "follows the new primary");
     assert.equal((await health(s, REPLICA)).ha.epoch, 1);
@@ -120,5 +124,111 @@ describe("the admin page on a standby", () => {
     const h = await admin("GET", "ha"); assert.equal(h.status, 200, "the session moved into _admin.json"); assert.equal(h.json.role, "primary");
     assert.ok(!fs.existsSync(path.join(s.dataDir, "_admin-local.json")));
     assert.match(fs.readFileSync(path.join(s.dataDir, "_audit.log"), "utf8"), /"event":"ha.promote"/);
+  });
+});
+
+describe("a fenced node keeps the epoch it was fenced by (found by test/n-ha-model.test.js, bug 3)", () => {
+  const { promoteDir, markStandby, readEpochFile, writeEpochFile } = require("../src/ha");
+  test("promoted again, it goes above the peer's epoch; re-seeded as a standby, it remembers it", () => {
+    const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "trellis-fenced-epoch-"));
+    cleanup.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+    // the old primary at epoch 0 saw the promoted standby as primary at epoch 1 and fenced itself (ha.js fence)
+    const fenced = () => writeEpochFile(dir, { epoch: 0, fenced: { at: new Date().toISOString(), reason: "peer", peerEpoch: 1 } });
+    fenced(); markStandby(dir);
+    assert.equal(readEpochFile(dir).epoch, 1, "re-seeded: the epoch it was fenced by is kept");
+    fenced();
+    assert.equal(promoteDir(dir).epoch, 2, "promoted again: above the other primary's epoch 1, never equal to it");
+  });
+});
+describe("createHa without a server: readiness, the promotion lease, the min-epoch check, the gate, the peer check (mutation-pinned)", () => {
+  const H = require("../src/ha");
+  const os = require("node:os");
+  const tmpDir = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-ha-unit-")); cleanup.push(() => fs.rmSync(d, { recursive: true, force: true })); return d; };
+  const capture = () => { const out = {}; return { out, send: (res, status, body, headers) => Object.assign(out, { status, body, headers }) }; };
+  test("readiness: the lock file must name this process; the answers' status and headers; standby and fenced", async () => {
+    const dir = tmpDir(); const ha = H.createHa({ config: { dataDir: dir, role: "primary" } });
+    assert.deepEqual(await ha.readyAnswer(), { ready: false, role: "primary", reason: "lock" });
+    fs.writeFileSync(path.join(dir, "_server.lock"), JSON.stringify({ pid: process.pid + 1 }));
+    assert.deepEqual(await ha.readyAnswer(), { ready: false, role: "primary", reason: "lock" }, "another process's lock");
+    fs.writeFileSync(path.join(dir, "_server.lock"), JSON.stringify({ pid: process.pid }));
+    assert.deepEqual(await ha.readyAnswer(), { ready: true, role: "primary" });
+    let c = capture(); await ha.readyRoute(null, c.send);
+    assert.deepEqual(c.out, { status: 200, body: { ready: true, role: "primary" }, headers: { "Cache-Control": "no-store" } });
+    assert.deepEqual(await ha.healthFields(), { role: "primary", epoch: 0, ready: true });
+    ha.fence("test", { peerEpoch: 3 });
+    c = capture(); await ha.readyRoute(null, c.send);
+    assert.deepEqual(c.out, { status: 503, body: { ready: false, role: "fenced", reason: "fenced" }, headers: { "Cache-Control": "no-store", "Retry-After": "5" } });
+    assert.equal(H.readEpochFile(dir).fenced.reason, "test");
+    assert.equal(H.effectiveRole(dir, "primary"), "fenced", "the fence outlives the process");
+    const sb = H.createHa({ config: { dataDir: tmpDir(), role: "standby" } });
+    assert.deepEqual(await sb.readyAnswer(), { ready: false, role: "standby", reason: "standby" });
+  });
+  test("acquireForPromotion: a takeover above every epoch seen; refused → lease_held (with the witness's fields); no answer → witness_unreachable", async () => {
+    const dir = tmpDir(); H.writeEpochFile(dir, { epoch: 4, role: "standby" });
+    fs.writeFileSync(path.join(dir, H.REPLICA_FILE), JSON.stringify({ epoch: 6 }));
+    const asked = []; let answer;
+    const lease = { acquire: async o => { asked.push(o); if (answer instanceof Error) throw answer; return answer; } };
+    answer = { granted: true, epoch: 9, ttlMs: 1000 };
+    assert.deepEqual(await H.acquireForPromotion(dir, lease), { granted: true, epoch: 9, ttlMs: 1000 });
+    assert.deepEqual(asked[0], { minEpoch: 7, takeover: true }, "the followed primary's epoch 6 + 1");
+    answer = { granted: false, code: "held", retryAfterMs: 1500, epoch: 6 };
+    assert.deepEqual(await H.acquireForPromotion(dir, lease), { granted: false, code: "lease_held", retryAfterMs: 1500, epoch: 6 });
+    answer = new Error("ECONNREFUSED");
+    assert.deepEqual(await H.acquireForPromotion(dir, lease), { granted: false, code: "witness_unreachable" });
+  });
+  test("the min-epoch header: only a whole number above this server's epoch refuses", () => {
+    const dir = tmpDir(); H.writeEpochFile(dir, { epoch: 2, role: "primary" });
+    const ha = H.createHa({ config: { dataDir: dir, role: "primary" } });
+    const q = v => ha.minEpoch({ headers: v === undefined ? {} : { "x-trellis-min-epoch": v } });
+    for (const v of [undefined, "-1", "1.5", "3.5", "1e400", "x", "2", "0"]) assert.equal(q(v), null, String(v));
+    assert.deepEqual(q("3"), { error: "this device has seen a newer server than this one; it will not sync here", code: "stale_epoch", epoch: 2, seen: 3 });
+  });
+  test("the gate: what a standby, a fenced node and a primary without a write lease answer, path by path", () => {
+    const g = (ha, method, p, api) => { const c = capture(); const answered = ha.gate({ method }, null, p, c.send, api); return answered ? [c.out.status, c.out.body.code, c.out.body.reason, c.out.body.primary, c.out.headers["Retry-After"]] : false; };
+    const sb = H.createHa({ config: { dataDir: tmpDir(), role: "standby", primaryUrl: "https://primary.example" } });
+    assert.deepEqual(g(sb, "GET", "/v1/data", true), [503, "standby", undefined, "https://primary.example", "30"]);
+    assert.deepEqual(g(sb, "GET", "/p/page", false), [503, "standby", undefined, "https://primary.example", "30"], "a public page is the primary's");
+    for (const p of ["/health", "/v1/health", "/ready", "/admin", "/admin/ha"]) assert.equal(g(sb, "POST", p, true), false, p);
+    assert.equal(g(sb, "GET", "/index.html", false), false, "the web app's own files");
+    assert.equal(g(sb, "GET", "/adminx", false), false);
+    assert.deepEqual(g(sb, "GET", "/adminx", true), [503, "standby", undefined, "https://primary.example", "30"], "only /admin and /admin/… are open");
+    const fe = H.createHa({ config: { dataDir: tmpDir(), role: "primary" } }); fe.fence("test"); fe.fence("again");
+    assert.equal(fe.view().alerts.filter(a => a.code === "fenced").length, 1, "fenced once");
+    assert.deepEqual(g(fe, "GET", "/v1/data", true), [503, "fenced", undefined, undefined, "30"]);
+    const pr = H.createHa({ config: { dataDir: tmpDir(), role: "primary" } });
+    for (const [m, p] of [["PUT", "/v1/data"], ["GET", "/p/x"]]) assert.equal(g(pr, m, p, true), false, "a primary without a witness serves everything");
+    const nl = H.createHa({ config: { dataDir: tmpDir(), role: "primary", witnessUrl: "http://127.0.0.1:9", witnessToken: "w".repeat(32), witnessLeaseMs: 2000 } });
+    assert.deepEqual(g(nl, "PUT", "/v1/data", true), [503, "standby", "no_lease", undefined, "5"], "no write lease: writes refused");
+    for (const [m, p, api] of [["GET", "/v1/data", true], ["HEAD", "/v1/data", true], ["OPTIONS", "/v1/data", true], ["POST", "/admin/ha", true], ["POST", "/ready", true], ["POST", "/x", false]]) assert.equal(g(nl, m, p, api), false, m + " " + p);
+  });
+  test("promote on a primary: already; the peer check fences on a higher epoch, alerts once on the same, and notes an unreachable peer", async () => {
+    const pr = H.createHa({ config: { dataDir: tmpDir(), role: "primary" } });
+    assert.deepEqual(await pr.promote(), { epoch: 0, already: true });
+    let answer = { role: "standby", epoch: 9 };
+    const srv = http.createServer((q, s) => { s.writeHead(200, { "Content-Type": "application/json" }); s.end(JSON.stringify(answer)); });
+    await new Promise(r => srv.listen(0, "127.0.0.1", r)); cleanup.push(() => new Promise(r => srv.close(r)));
+    const peer = "http://127.0.0.1:" + srv.address().port + "/";
+    const dir = tmpDir(); H.writeEpochFile(dir, { epoch: 2, role: "primary" });
+    const ha = H.createHa({ config: { dataDir: dir, role: "primary", peer } });
+    await ha.checkPeer(); assert.equal(ha.role(), "primary", "a standby peer");
+    assert.deepEqual([ha.view().peer.role, ha.view().peer.epoch, ha.view().peer.error], ["standby", 9, null]);
+    answer = { role: "primary", epoch: 2 }; await ha.checkPeer(); await ha.checkPeer();
+    assert.equal(ha.role(), "primary"); assert.equal(ha.view().alerts.filter(a => a.code === "two_primaries").length, 1, "the same epoch: one alert");
+    answer = { role: "primary", epoch: "3" }; await ha.checkPeer(); assert.equal(ha.role(), "primary", "an epoch that is not a number");
+    assert.equal(ha.view().peer.epoch, null);
+    answer = { role: 7, epoch: 3 }; await ha.checkPeer(); assert.equal(ha.role(), "primary", "a role that is not a string");
+    answer = null; await ha.checkPeer(); assert.deepEqual([ha.view().peer.role, ha.view().peer.epoch, ha.view().peer.error], [null, null, null], "JSON null: no role, but the peer answered");
+    answer = { role: "primary", epoch: 3 }; await ha.checkPeer(); assert.equal(ha.role(), "fenced");
+    assert.equal(H.readEpochFile(dir).fenced.peerEpoch, 3);
+    const off = H.createHa({ config: { dataDir: tmpDir(), role: "primary", peer: "http://127.0.0.1:9" } });
+    await off.checkPeer(); assert.equal(off.view().peer.error, "unreachable"); assert.equal(off.role(), "primary");
+    const sbp = H.createHa({ config: { dataDir: tmpDir(), role: "standby", peer } }); answer = { role: "primary", epoch: 99 };
+    await sbp.checkPeer(); assert.equal(sbp.view().peer.lastCheck, null, "a standby does not ask");
+  });
+  test("a lease never held is not a lease lost: no alert while the witness has not answered yet", async () => {
+    const nl = H.createHa({ config: { dataDir: tmpDir(), role: "primary", witnessUrl: "http://127.0.0.1:9", witnessToken: "w".repeat(32), witnessLeaseMs: 2000 } });
+    await nl.leaseTick(true);
+    assert.equal(nl.writable(), false); assert.deepEqual(nl.view().alerts, []); assert.notEqual(nl.view().lease.lastError, null);
+    nl.stop();
   });
 });

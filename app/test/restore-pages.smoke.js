@@ -2,7 +2,7 @@
    Since wave 9 pages live in S.pages and backups carry them as settings.pages; the one-time migration used to keep
    newer local copies and skip purged pages. Run: NODE_PATH=/opt/node22/lib/node_modules node test/restore-pages.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");

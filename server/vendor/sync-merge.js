@@ -518,7 +518,7 @@ const TrellisSyncMerge = (() => {
       if ((c0 === "`" || c0 === "~") && (m = /^\s*(`{3,}|~{3,})/.exec(ln))) { const f = m[1]; const re = new RegExp("^\\s*" + (f[0] === "`" ? "`" : "~") + "{" + f.length + ",}\\s*$"); for (let j = i + 1; j < L.length; j++) if (re.test(L[j])) { end = j; break; } if (end < 0) end = L.length - 1; }
       else if (c0 === "$" && /^\s*\$\$/.test(ln) && !/^\s*\$\$.+\$\$\s*$/.test(ln)) { for (let j = i + 1; j < L.length; j++) if (/\$\$/.test(L[j])) { end = j; break; } if (end < 0) end = L.length - 1; }
       else if (c0 === "<" && /^\s*<details\b/i.test(ln) && !/<\/details>\s*$/i.test(ln)) { let d = 0; for (let j = i + 1; j < L.length; j++) { if (/^\s*<details\b/i.test(L[j]) && !/<\/details>\s*$/i.test(L[j])) d++; else if (/^\s*<\/details>\s*$/i.test(L[j])) { if (d) d--; else { end = j; break; } } } if (end < 0) end = L.length - 1; }
-      else if (ln[0] === ":" && (m = /^(:{3,})\s*[a-z]+\s*$/i.exec(ln))) { const n = m[1].length; let d = 0; for (let j = i + 1; j < L.length; j++) { const mm = /^(:{3,})\s*([a-z]*)\s*$/i.exec(L[j]); if (!mm || mm[1].length !== n) continue; if (mm[2]) d++; else if (d) d--; else { end = j; break; } } if (end < 0) end = L.length - 1; }
+      else if (ln[0] === ":" && (m = /^(:{3,})\s*[a-z]+\s*$/i.exec(ln))) { const n = m[1].length; let d = 0; for (let j = i + 1; j < L.length; j++) { const mm = /^(:{3,})\s*(?!\s)([a-z]*)\s*$/i.exec(L[j]); if (!mm || mm[1].length !== n) continue; if (mm[2]) d++; else if (d) d--; else { end = j; break; } } if (end < 0) end = L.length - 1; }
       if (end >= 0) { cur = open(L.slice(i, end + 1).join("\n")); cur.done = true; cur = null; i = end; continue; }
       const isItem = (c0 === "-" || c0 === "*" || c0 === "+" || (c0 >= "0" && c0 <= "9")) && LIST_LINE.test(ln), isHead = ln[0] === "#" && /^#{1,6}\s/.test(ln);
       if (!cur || cur.done || isItem || isHead || (cur.item && !/^\s/.test(ln))) { cur = open(ln); cur.item = isItem; }
@@ -547,9 +547,13 @@ const TrellisSyncMerge = (() => {
       o.forEach((md, id) => { if (!nIds.has(id)) out[id] = -now; });
     }
     Object.keys(out).forEach(k => { if (typeof out[k] !== "number" || !isFinite(out[k]) || now - Math.abs(out[k]) > TTL) delete out[k]; });
-    return out;
+    return sortedBlk(out);
   }
-  function mergeBlk(a, b) { const o = Object.assign({}, a || {}); Object.entries(b || {}).forEach(([k, v]) => { if (typeof v === "number" && (!(k in o) || Math.abs(v) > Math.abs(o[k]))) o[k] = v; }); return o; }
+  /** blk with its keys in sorted order: records are compared as JSON, so two copies holding the same stamps must hold them in
+      the same order (a device and the server merging in opposite argument order otherwise disagree for ever, each pushing
+      the page back whole). */
+  const sortedBlk = m => { const o = {}; Object.keys(m).sort().forEach(k => { if (k !== "__proto__") o[k] = m[k]; }); return o; };
+  function mergeBlk(a, b) { const o = Object.assign({}, a || {}); Object.entries(b || {}).forEach(([k, v]) => { if (typeof v === "number" && (!(k in o) || Math.abs(v) > Math.abs(o[k]))) o[k] = v; }); return sortedBlk(o); }
   /** Two live copies of one page → the block-merged page, or null when only the newest whole page will do. */
   function mergePageBodies(x, y) {
     if (!x.blk && !y.blk) return null; // never edited block-aware on either side

@@ -1,0 +1,9 @@
+# LF everywhere, on Windows checkouts too: the build hashes files (SRI, precache) and matches markers byte for byte.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+# fixtures keep their bytes exactly (calendar files use CRLF on purpose)
+*.ics -text
+*.eml -text
+**/fixtures/** -text

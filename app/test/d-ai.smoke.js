@@ -5,7 +5,7 @@
  * entry point is hidden while the theme files and mentions (moved out of js/ai/ai-writer.js) keep working.
  * Run: node app/test/d-ai.smoke.js (ONLY=DAI-03 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.resolve(__dirname, "..");

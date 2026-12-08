@@ -35,6 +35,9 @@ const sha256 = b => crypto.createHash("sha256").update(b).digest();
 const b64u = b => Buffer.from(b).toString("base64url");
 const FLAGS = { UP: 0x01, UV: 0x04, BE: 0x08, BS: 0x10, AT: 0x40, ED: 0x80 };
 const utf8 = new TextDecoder("utf-8", { fatal: true });
+// CBOR text strings decode to exactly their characters: a leading U+FEFF is kept (the default decoder drops it, so the text
+// "\uFEFFfmt" read as "fmt"; found by the fuzz target scripts/fuzz/targets/cbor.js)
+const utf8Exact = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /* ---------- CBOR ---------- */
 /** One CBOR item of buf at offset → {value, end}; throws WebAuthnError("cbor") on anything outside the subset above. */
@@ -70,7 +73,7 @@ function cborDecodeFirst(buf, offset = 0, depth = 0) {
     if (o + n > b.length) fail("truncated string");
     const raw = b.subarray(o, o + n); o += n;
     if (major === 2) return { value: Buffer.from(raw), end: o };
-    let s; try { s = utf8.decode(raw); } catch (e) { fail("text is not UTF-8"); }
+    let s; try { s = utf8Exact.decode(raw); } catch (e) { fail("text is not UTF-8"); }
     return { value: s, end: o };
   }
   if (major === 4) {
