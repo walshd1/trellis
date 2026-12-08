@@ -258,10 +258,11 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     else if (P.step === "code") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p>${esc(T("codeHelp", "On a device that is already set up, open Settings → Sync → Devices → Add a device and type this code:"))}</p><p class="dv-code mono" data-dv-code="${esc(P.code)}">${esc(P.code.slice(0, 4) + " " + P.code.slice(4))}</p><p class="muted" role="status">${esc(T("waiting", "Waiting for the other device…"))}</p>${btnCancel()}`;
     else if (P.step === "sas") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p>${esc(T("sasNew", "Check that the other device shows this code, then approve there:"))}</p><p class="dv-code mono" data-dv-sas="${esc(P.sas)}">${esc(P.sas)}</p><p class="muted">${esc(T("sasWarn", "If the codes differ, decline on the other device: someone may be interfering."))}</p><p class="muted" role="status">${esc(T("waitApprove", "Waiting for approval…"))}</p>${btnCancel()}`;
     else if (P.step === "working") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p role="status">${esc(T("finishing", "Approved. Setting up this device…"))}</p>`;
-    else h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p class="afa-err" role="alert" data-dv-err="1">${esc(P.err)}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div>`;
+    else h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p class="afa-err" role="alert" data-dv-err="1">${esc(P.err)}</p>${btnClose()}`;
     const box = document.querySelector("#modalWrap .dv-dlg.dv-p"); if (box) box.innerHTML = h; else openModal(`<div class="dv-dlg dv-p">${h}</div>`);
   }
   const btnCancel = () => `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button></div>`;
+  const btnClose = () => `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div>`;
   /** Open the new device's dialog (o.prev: the name this device had before it was removed, sent as a hint). */
   function startPair(o = {}) { stopP(); Object.assign(P, { step: "form", err: "", prev: o.prev || null, url: base() || (/^https?:$/.test(location.protocol) ? location.origin : ""), name: o.prev || devName() }); drawP(); }
   ACT["dv-pair-start"] = () => startPair({});
@@ -329,8 +330,8 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
         <form class="stack" data-form="dv-words" autocomplete="off"><textarea class="ctl mono" name="words" rows="3" autocapitalize="none" spellcheck="false" aria-label="${esc(T("words", "Recovery words"))}" placeholder="${esc(T("words", "Recovery words"))}"></textarea>${A.err ? `<p class="afa-err" role="alert" data-dv-ferr="1">${esc(A.err)}</p>` : ""}
         <div class="row-btns"><button type="button" class="btn" data-act="dv-deny">${esc(T("decline", "Decline"))}</button><button type="button" class="btn" data-act="dv-lockset">${esc(T("setPin", "Set a PIN"))}</button><button class="btn primary">${esc(T("useWords", "Approve with the words"))}</button></div></form>`;
     } else if (A.step === "sending") h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p role="status">${esc(T("sending", "Approving…"))}</p>`;
-    else if (A.step === "done") h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p role="status" data-dv-done="1">${esc(T("approved", "Approved. {name} is setting itself up.", { name: A.name }))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div>`;
-    else h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p class="afa-err" role="alert" data-dv-err="1">${esc(A.err)}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div>`;
+    else if (A.step === "done") h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p role="status" data-dv-done="1">${esc(T("approved", "Approved. {name} is setting itself up.", { name: A.name }))}</p>${btnClose()}`;
+    else h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p class="afa-err" role="alert" data-dv-err="1">${esc(A.err)}</p>${btnClose()}`;
     const box = document.querySelector("#modalWrap .dv-dlg.dv-a"); if (box) box.innerHTML = h; else openModal(`<div class="dv-dlg dv-a">${h}</div>`);
     const i = document.querySelector("#modalWrap .dv-a input:not([type=hidden]), #modalWrap .dv-a textarea"); if (i) i.focus();
   }
