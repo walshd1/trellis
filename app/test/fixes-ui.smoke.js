@@ -36,7 +36,10 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     ok(await p2.evaluate(() => calMode() === "schedule" && calDay() === "2027-01-04"), "schedule view URL");
     await p2.goto(APP + "#tomorrow"); await p2.reload(); await p2.waitForFunction(() => typeof S !== "undefined" && S.ready);
     // the route comes from a later script: wait for it rather than a fixed pause (CI once read the view too early)
-    ok(await p2.waitForFunction(() => S.route === "tomorrow" && /Tomorrow/.test(document.querySelector("#viewHead").textContent), null, { timeout: 8000 }).then(() => true, () => false), "reloading #tomorrow (a route from a later script) stays there");
+    const stayed = await p2.waitForFunction(() => S.route === "tomorrow" && /Tomorrow/.test(document.querySelector("#viewHead").textContent), null, { timeout: 8000 }).then(() => true, () => false);
+    // what the page showed instead, when it fails (it has on a CI runner, with nothing to say whether the route or the heading was off)
+    const saw = stayed ? "" : await p2.evaluate(() => JSON.stringify({ hash: location.hash, route: S.route, ready: S.ready, head: (document.querySelector("#viewHead") || {}).textContent, routeFn: typeof ROUTES !== "undefined" && typeof ROUTES.tomorrow })).catch(e => String(e));
+    ok(stayed, "reloading #tomorrow (a route from a later script) stays there" + (saw ? ": " + saw : ""));
     void p; void ev;
   });
 
