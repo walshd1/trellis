@@ -163,18 +163,18 @@ jobs:
         run: node scripts/run-tests.js --smoke --shard=${{ matrix.shard }}/6
 
   cross-browser:
-    # A curated subset of the smoke suites in Firefox and WebKit (app/test/browser-lib.js CROSS_BROWSER: core render, the
-    # editor, sync, accessibility, the calendar, the whiteboard; nothing that needs Chromium's CDP). New and not yet seen
-    # green in CI, so it may fail without failing the run (continue-on-error) until it has; docs/testing.md. The Chromium
-    # shards above are unchanged.
-    name: Cross-browser smoke (${{ matrix.browser }})
+    # The smoke suites that pass in Firefox and WebKit (app/test/browser-lib.js CROSS_BROWSER: 112 suites, every one that
+    # passed in both engines in the manual cross-browser-all run), four shards per engine. It may fail without failing the
+    # run (continue-on-error) until it has been green for a few runs; docs/testing.md. The Chromium shards are unchanged.
+    name: Cross-browser smoke (${{ matrix.browser }} ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
         browser: [firefox, webkit]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -186,10 +186,12 @@ jobs:
       - run: npm ci
       - name: Install Playwright ${{ matrix.browser }}
         run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Install pdfinfo (the PDF export checks open the files they write)
+        run: sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Cross-browser smoke subset
         env:
           TRELLIS_BROWSER: ${{ matrix.browser }}
-        run: node scripts/run-tests.js --smoke --cross-browser
+        run: node scripts/run-tests.js --smoke --cross-browser --shard=${{ matrix.shard }}/4
 
   cross-browser-all:
     # Manual (Actions → CI → Run workflow): every smoke suite that can run in any engine (app/test/browser-lib.js

@@ -217,11 +217,15 @@ describe("lease expiry and recovery on one primary", () => {
     assert.equal((await P.put("e1", "ok")).status, 200);
     link.cut();
     await waitUntil(async () => (await P.put("e2", "x")).status === 503, 5000, "refused once the lease ran out");
+    // writes stop as soon as the lease is no longer valid; onLease(false) comes from the expiry timer, a moment later on a
+    // loaded machine (it was read too early in a full-suite run)
+    await waitUntil(() => seen.length > 0, 5000, "onLease reported the loss");
     assert.deepEqual(seen, [false]);
     assert.equal(P.ha.view().lease.held, false);
     assert.equal((await P.get("/v1/data")).status, 200, "reads still work");
     link.heal();
     await waitUntil(async () => (await P.put("e3", "back")).status === 200, 5000, "writes again");
+    await waitUntil(() => seen.length > 1, 5000, "onLease reported the lease back");
     assert.deepEqual(seen, [false, true]);
     assert.equal(P.ha.role(), "primary");
   });
