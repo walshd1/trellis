@@ -70,7 +70,6 @@ const TrellisSpaces = (() => {
   const active = () => Object.keys(listMap()).length > 0;
   /** A space joined here, or a space workspace in the (synced) workspace list that this device has not joined. */
   const any = () => active() || wsEntries().some(w => w && plain(w.space) && !w.deleted);
-  const ID_RE = /^[A-Za-z0-9_-]{22}$/;
   const wsIdOf = spaceId => "sp" + spaceId;
   const wsEntries = () => { const st = W && S.settings; return st && Array.isArray(st.workspaces) ? st.workspaces : []; };
   /** A space workspace: joined on this device, or marked as one in the (synced) workspace list. */
