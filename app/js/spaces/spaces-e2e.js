@@ -39,10 +39,13 @@
 const TrellisSpacesE2E = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const G = /** @type {any} */ (globalThis);
-  const lib = (name, path) => (typeof G[name] === "object" && G[name]) || (typeof module === "object" && module ? require(path) : null);
+  /* A library by its page name, required in Node. get is a thunk (() => TrellisRoster): the page's libraries are top-level
+     consts of classic scripts, so they are not properties of globalThis (a lookup there found none of them in a browser,
+     and step P5 below never ran); js/spaces/spaces.js E2E_LIBS loads them before this file. */
+  const lib = (get, path) => { let v = null; try { v = get(); } catch (e) { /* not loaded */ } return (typeof v === "object" && v) || (typeof module === "object" && module ? require(path) : null); };
   const subtle = () => G.crypto.subtle;
   const te = new TextEncoder(), td = new TextDecoder();
-  // lib/bytes.js: a page global (not a property of globalThis, so not through lib()), loaded first by js/spaces/spaces.js E2E_LIBS; required in Node
+  // lib/bytes.js: a page global, loaded first by js/spaces/spaces.js E2E_LIBS; required in Node
   const { toB64, fromB64, cat, hex } = (typeof TrellisBytes === "object" && TrellisBytes) || require("../../lib/bytes.js");
   const b64u = u => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const fromB64u = s => { const t = String(s).replace(/-/g, "+").replace(/_/g, "/"); return fromB64(t + "===".slice((t.length + 3) % 4)); };
@@ -178,8 +181,8 @@ const TrellisSpacesE2E = (() => {
    * header): the signed roster, epoch keys and their rotation, invites, the snapshot / batch codec, sealed comments,
    * live messages and boxes, and garbage-collection state. Returns that API. */
   function create(env) {
-    const TS = env.Sync || lib("TrellisSync", "../sync/sync.js");
-    const R = env.Roster || lib("TrellisRoster", "../../lib/roster.js");
+    const TS = env.Sync || lib(() => TrellisSync, "../sync/sync.js");
+    const R = env.Roster || lib(() => TrellisRoster, "../../lib/roster.js");
     const ID = env.identity;
     const spaceId = env.spaceId, ch = "space:" + spaceId;
     const now = () => (env.now ? env.now() : Date.now());
@@ -335,7 +338,7 @@ const TrellisSpacesE2E = (() => {
     // an op is stamped later than every parent (red team R13-01: the roster ignores one that is not)
     const atOn = parents => (env.rosterOps && env.rosterOps.atFor ? env.rosterOps.atFor(parents, hlc()) : hlc());
     async function signOp(body, parents) { const ps = parents || heads(); return R.signOp({ ch, parents: ps, at: atOn(ps), op: body }, await signer()); }
-    async function wrapTo(dhPub, kid, epoch, raw) { return (ID.wrapFor || lib("TrellisIdentity", "./identity.js").wrapFor)(dhPub, raw, keyAad(spaceId, epoch, kid)); }
+    async function wrapTo(dhPub, kid, epoch, raw) { return (ID.wrapFor || lib(() => TrellisIdentity, "./identity.js").wrapFor)(dhPub, raw, keyAad(spaceId, epoch, kid)); }
 
     /** The creator starts the roster: epoch 1's key, wrapped to itself in the signed genesis. */
     async function genesis(name) {
@@ -496,7 +499,7 @@ const TrellisSpacesE2E = (() => {
        sealed snapshots the devices compact the relay with no longer carry those tombstones: the relay collects without
        reading anything or trusting itself. State: this space's device meta "gc" {low, hist, hwAt, ctr, peers: {kid: {have,
        seen, hist}}}. */
-    const GM = lib("TrellisGcMark", "../../lib/gc-mark.js"), PP = lib("TrellisPeerProto", "../../lib/peer-proto.js"), SMx = lib("TrellisSyncMerge", "../../lib/sync-merge.js");
+    const GM = lib(() => TrellisGcMark, "../../lib/gc-mark.js"), PP = lib(() => TrellisPeerProto, "../../lib/peer-proto.js"), SMx = lib(() => TrellisSyncMerge, "../../lib/sync-merge.js");
     const gcHw = new Map(); // "iv|sig" → hw sealed in a batch opened, until it is committed
     let gcCache = null;
     const gcSt = () => { const g = M("gc", null); return Object.assign({ low: {}, hist: [], hwAt: {}, ctr: 0, peers: {} }, plain(g) ? JSON.parse(JSON.stringify(g)) : {}); };
