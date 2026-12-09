@@ -10,6 +10,7 @@
     "edg.movedTo",
     "edg.sizeTo",
     "rsn.*",
+    "sfr.*",
     "lock.pkPrf",
     "lock.pkPrfOn",
     "lock.pkNoPrf",

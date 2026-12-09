@@ -1119,6 +1119,7 @@ Moves records between this device, other devices and servers: the snapshot merge
 - `js/sync/dropbox-files.js` (lazy, loaded by `js/tasks/link-titles.js`): Dropbox: the provider's sync, large attachments in "Trellis Sync/attachments", Test connection, first run, revoke (lazy: W13C.call; merged into W13CM; Node: the helpers; … Stored: `meta sync`. Strings: `w13c.*`, `w13e.*`. Tests: w13-wave-e.smoke.js.
 - `js/sync/kdf-worker.js` (lazy, loaded by `lib/kdf.js`): Argon2id in a dedicated worker for lib/kdf.js (package l-crypto) Tests: l-crypto.smoke.js.
 - `js/sync/move-guard.js` (lazy, loaded by `js/core/ui-base.js`; `MoveGuard`): Before sync moves to another destination. ACT: `w13e`. Stored: `meta sync`, `meta w5dServer`. Strings: `common.*`, `w13e.*`. Tests: codemap.test.js, w13-wave-e.smoke.js.
+- `js/sync/freshness.js` (lazy, loaded by `js/sync/sync-settings.js`; `SyncFresh`): Freshness signals: last confirmed writes per device, the server's claims, heartbeats and withholding warnings ([Freshness signals](#freshness-signals)). ACT: `sfr-x`, `sfr-days`. Registers: `SETTINGS_SECTIONS sfr-fresh` (from js/sync/sync-settings.js). Stored: `meta syncFresh`, `meta syncFreshCfg`. Strings: `sfr.*`. Tests: sync-freshness.test.js, sync-freshness.smoke.js.
 - `js/sync/restored-notice.js` (lazy, loaded by `js/sync/sync.js`; `RestoredNotice`): Restored-server notice. ACT: `rsn-hide`. Registers: `AFTER`. Strings: `rsn.*`. Tests: restored-notice.smoke.js.
 - `js/sync/sync-channels.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisSyncChannels`): Trellis sync channels.
 - `js/sync/sync-transports.js` (lazy, loaded by `js/sync/sync.js`; `TrellisSyncTransports`): Trellis sync transports.
@@ -1788,6 +1789,41 @@ with the page's Trellis server (provider `selfhosted-web`) signs in with a crede
   (`{salt, iterations, kdf, gen, retired, keys: {key id: raw base64}, phrase}`; kdf / gen / retired: package l-crypto).
 - Settings section `dv-devices` (category sync). Strings `dev.*`. Tests: test/j-devices.test.js (JDV-xx),
   test/j-devices.smoke.js (JDS-xx), server/test/devices.test.js (DV-xx).
+
+#### Freshness signals
+
+Withholding and freezing made visible (js/sync/freshness.js, lazy, `SyncFresh`; docs/SECURITY-MODEL.md section 5 "Withholding
+and freezing"). Device-local; the only data that leaves the device is the mark below, inside channels that are already sealed.
+
+- Keyring hook: `TrellisSync.Keyring({…, onFresh(kind, info)})` (only the library's keyring, `SyncEnc.ring`, sets it; shared
+  spaces' and direct-sync keyrings do not). `kind` `"seal"` → the mark to seal (`encode` puts it in the v2 envelope's sealed meta
+  as `fr`, `sealBatch` in the v3 batch's); `"open"` with `{deviceId, ctr, fr}` after a v2 envelope passed the rollback checks,
+  `{fr}` after a v3 batch passed seq / chain / fork; `"ack"` from `committed()` and from `batchAccepted()` of the pending batch;
+  `"due"` → `true` when an idle device should send its heartbeat. `kr.beatDue()`: js/sync/sync-delta.js seals an empty batch
+  (`{recs: [], settings: {}}`, merges nothing) in a sync's first round when it is due. A hook that throws never fails a sync.
+- Mark `fr` (sealed): `{v: 1, d: sync device id, s?: server device id (w5dServer.deviceId), n?: name, c: counter
+  (max(last + 1, now)), p: when this device last pulled, k: {device id: counter} (at most 32, the newest held)}`. Read side:
+  `v === 1`, ids `[\w.:-]{1,64}`, an envelope's `fr.d` must equal its sealed `deviceId` (else the mark is ignored), a counter
+  more than a day ahead of this device's clock is refused.
+- Device meta `syncFresh`: `{c, pend, acks: [{c, at}] (the last 40 acknowledged writes), ev: {device id: {c, got, via: "d" |
+  "r", s, n, beats, gap}}, views: {device id: {me, p, c, got}}, srv: {at, list: [{id, name, current, seen, created}]} | null,
+  syncs: [times], since, last, dismissed: {incident id: at}}`. Meta `syncFreshCfg`: `{days}` (1, 3, 7 or 14; default 3) and
+  `ms` (tests only: the threshold in ms).
+- `SyncFresh.core` (pure; CommonJS): `thresholdOf(cfg)`, `beatEvery(T)` (T / 3, at most 12 h), `margin(T)` (T / 6, at most
+  1 h), `norm(state)`, `seal(st, me, now)` → `{st, fr}`, `ack(st, now)`, `take(st, me, info, now)`, `bump(st, id, c, via, now,
+  extra)`, `server(st, list, now)` (GET /v1/devices; each lastSeenAt aged against the list's own `current` entry), `synced(st,
+  now)`, `beatDue(st, T, now)`, `assess(st, {me, T, now, e2e, plainDevs})` → `{rows, incidents}`; incidents `silent` (server
+  claim within T, its claim more than T after the newest authenticated write), `frozen` (no fresh server list: a device that
+  beat at least every 2 × beatEvery stays still for T while this device synced 3+ times over T / 2), `own` (a device's mark
+  pulled more than margin(T) after an acknowledged write of this device yet holds an older counter for it); none without
+  end-to-end encryption.
+- `SyncFresh` (page): `hook(kind, info)`, `synced(ok)` (after each sync; reads GET /v1/devices at most every min(6 h, T / 3)
+  with this device's own credential, provider `selfhosted-web` only), `statusHTML()` (Settings → Sync's status area,
+  js/sync/sync-settings.js `pxFreshHTML`), `sectionHTML()` / `title()` (Settings section `sfr-fresh`, category sync),
+  `state()`, `assess()`. With direct sync open (`TrellisP2PApp.current.devices()`, read at most every 30 s) the section also
+  lists each active peer's last contact verified with its own signature (display only). ACT: `sfr-x` (dismiss one incident), `sfr-days` (`data-act-change`). js/sync/sync-settings.js loads
+  the file in Layers `"sync:prepare"` and calls `synced` from Hooks `"sync:after"`. Strings `sfr.*` (locales/lazy.json).
+  Tests: test/sync-freshness.test.js (SFR-xx), test/sync-freshness.smoke.js (SFS-xx).
 
 #### Dropbox
 

@@ -1502,6 +1502,11 @@
    "to": "js/sync/devices.js",
    "note": "j-devices: per-device credentials, removal and pairing (start-up stub; the rest is the devices Lazy group)."
   },
+  "js/sync/freshness.js": {
+   "area": "sync",
+   "to": "js/sync/freshness.js",
+   "note": "Freshness signals: last confirmed writes, server claims, heartbeats and withholding warnings (loaded by sync-settings.js before a sync)."
+  },
   "js/sync/restored-notice.js": {
    "area": "sync",
    "to": "js/sync/restored-notice.js",

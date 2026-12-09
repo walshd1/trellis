@@ -65,7 +65,7 @@ function pxSyncHTML() {
   h += pxEncHTML(cur);
   h += `<div class="fl-inline"><button type="button" class="btn primary" data-act="px-sync-now" ${dis}>${ic("review")}${PX.syncBusy ? "Syncing…" : "Sync now"}</button>
     <label class="switch"><input type="checkbox" data-act-change="px-sync-auto" ${cfg.auto ? "checked" : ""}><span>Sync automatically while open<div class="sub">Every 5 minutes while this page is visible, after you've synced once since opening it.</div></span></label></div>`;
-  h += pxMsg(PX.syncMsg, PX.syncKind) + pxOlderHTML(cfg);
+  h += pxMsg(PX.syncMsg, PX.syncKind) + pxOlderHTML(cfg) + pxFreshHTML(cur);
   h += `<div class="px-kv"><span>Last synced</span><b>${cfg.lastSyncAt ? esc(pxWhen(cfg.lastSyncAt)) : esc(pxT("sync.never"))}</b>`;
   if (st) h += `<span>${esc(I7s("Last result"))}</span><b>${esc(pxT("sync.result", { added: st.added || 0, updated: st.updated || 0, removed: st.removed || 0 }))} · ${esc(pxT("sync.conflicts", { count: st.conflicts || 0 }))}${pxDeltaHTML(st)}</b>`;
   h += `</div>`;
@@ -241,6 +241,16 @@ function pxDiagnostics() {
 const pxDiagOpen = focus => lzJS("io/diagnostics").then(() => Diagnostics.open(focus)).catch(() => toast(pxT("diag.failed")));
 ACT["px-diag"] = () => pxDiagOpen("copy");
 ACT["px-diag-save"] = () => pxDiagOpen("save");
+/* ---------- freshness signals (js/sync/freshness.js, lazy; docs/SECURITY-MODEL.md section 5 "Withholding and freezing"):
+   loaded before a sync runs (Layers "sync:prepare": its hook seals this device's mark and takes the evidence a sync opens),
+   told how each sync ended, and drawn in Settings → Sync (the status area's warnings, the "Last confirmed writes" section) ---------- */
+const pxFresh = () => lzJS("sync/freshness");
+/** Settings → Sync's status area: the open withholding warnings (none until the file is loaded, which this starts). */
+const pxFreshHTML = cur => (!cur ? "" : globalThis.SyncFresh ? SyncFresh.statusHTML() : (pxFresh().then(() => pxRefresh(), Boolean), ""));
+Layers.add("sync:prepare", async (args, inner) => { await pxFresh().catch(Boolean); return inner(args); });
+Hooks.on("sync:after", c => { if (c && c.result) Promise.resolve(c.result).then(() => globalThis.SyncFresh && SyncFresh.synced(true), () => globalThis.SyncFresh && SyncFresh.synced(false)); });
+SETTINGS_SECTIONS.push({ id: "sfr-fresh", title: () => (globalThis.SyncFresh ? SyncFresh.title() : LX("sfr.title", "Last confirmed writes")), html: () => (globalThis.SyncFresh ? SyncFresh.sectionHTML() : (pxFresh().then(() => pxRefresh(), Boolean), "")) });
+try { SETTINGS_CATEGORY_OF["sfr-fresh"] = "sync"; } catch (e) { /* older settings layout */ }
 setInterval(() => {
   const cfg = pxSyncCfg();
   if (!cfg.auto || !cfg.provider || !PX.syncConsent || PX.syncBusy || document.hidden || !S.ready) return;

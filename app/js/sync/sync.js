@@ -281,7 +281,7 @@ const TrellisSync = (() => {
     },
   };
   /** Keyring codec: cfg {on, salt, iterations, kdf, gen, retired, ctr, seen, seenIv, seenV2, migrate, fresh, writePlain, onState,
-      onSwitch}. Keys are CryptoKeys per key id: the salt (PBKDF2 with cfg.iterations, the wave-11 form, so remembered keys keep
+      onSwitch, onFresh (freshness signals: js/sync/freshness.js hook)}. Keys are CryptoKeys per key id: the salt (PBKDF2 with cfg.iterations, the wave-11 form, so remembered keys keep
       their ids), "salt#iterations" for another iteration count, "salt#argon2id:m:t:p" for Argon2id. cfg.kdf is the write key's
       settings (absent: PBKDF2 with cfg.iterations); gen its generation, retired the salts it replaced (never written again).
       The passphrase only passes through unlock(). */
@@ -297,6 +297,9 @@ const TrellisSync = (() => {
     const writeKdf = () => (isArgon(cfg.kdf) ? cfg.kdf : cfg.kdf && iterOf(cfg.kdf.iterations) ? pbk(cfg.kdf.iterations) : pbk(ownIter()));
     const writeId = () => (cfg.salt ? keyId(cfg.salt, writeKdf()) : null);
     const changed = () => { try { if (typeof cfg.onState === "function") cfg.onState(kr.state()); } catch (e) { /* never fail a sync */ } };
+    // freshness signals (js/sync/freshness.js; the library's own keyring only, SyncEnc): kind seal → a mark to seal, open →
+    // authenticated evidence, ack → the write was stored, due → an idle device's heartbeat is due. Never fails a sync.
+    const fresh = (kind, info) => { try { return typeof cfg.onFresh === "function" ? cfg.onFresh(kind, info) : undefined; } catch (e) { return undefined; } };
     /* CRY-R2-03: join the salt of an envelope that opened (only a passphrase holder can make one) while nothing was written
        under ours yet; saved once a write under it succeeds (committed). Any KDF: the joined key's settings become ours. */
     const joinable = env => cfg.fresh && !cfg.adopted && env.salt && env.salt !== cfg.salt && !retiredHas(env.salt);
@@ -416,6 +419,7 @@ const TrellisSync = (() => {
         if (!cfg.on || cfg.writePlain) return;
         let ch = false;
         if (cfg.migrate) { cfg.migrate = false; ch = true; }
+        fresh("ack");
         if (cfg.adopted) { if (cfg.prevSalt && cfg.prevSalt !== cfg.salt) { keys.delete(cfg.prevSalt); keys.delete(keyId(cfg.prevSalt, cfg.prevKdf || pbk(ownIter()))); } cfg.adopted = false; cfg.prevSalt = null; cfg.prevKdf = null; ch = true; }
         if (ch) changed();
       },
@@ -429,9 +433,10 @@ const TrellisSync = (() => {
         cfg.fresh = false; if (ownGen() < 0 && !cfg.adopted) cfg.gen = 0;
         const ctr = Math.max((Number(cfg.ctr) || 0) + 1, Date.now()); const dev = meta && typeof meta.deviceId === "string" ? meta.deviceId : null;
         cfg.ctr = ctr; cfg.seenV2 = true; // cfg.migrate ends in committed(), once the encrypted copy was written
+        const fr = fresh("seal", { deviceId: dev });
         // vector (delta sync): the batches of each node this snapshot carries, sealed with it so the server cannot claim more;
         // gen / retired (l-crypto): this key's generation and the salts it replaced
-        const env = await encryptText(text, key, cfg.salt, writeKdf(), Object.assign({ deviceId: dev, savedAt: meta && meta.savedAt != null ? meta.savedAt : null, ctr }, meta && meta.vector && typeof meta.vector === "object" ? { vector: meta.vector } : {}, meta && meta.partial === true ? { partial: true } : {}, genMeta()));
+        const env = await encryptText(text, key, cfg.salt, writeKdf(), Object.assign({ deviceId: dev, savedAt: meta && meta.savedAt != null ? meta.savedAt : null, ctr }, meta && meta.vector && typeof meta.vector === "object" ? { vector: meta.vector } : {}, meta && meta.partial === true ? { partial: true } : {}, fr ? { fr } : {}, genMeta()));
         if (dev) { cfg.seen = Object.assign({}, cfg.seen, { [dev]: ctr }); cfg.seenIv = Object.assign({}, cfg.seenIv, { [dev]: env.iv }); }
         changed();
         return JSON.stringify(env);
@@ -462,6 +467,7 @@ const TrellisSync = (() => {
         if (dev && c && (c > prev || !seenIv[dev])) { cfg.seen = Object.assign({}, seen, { [dev]: c }); cfg.seenIv = Object.assign({}, seenIv, { [dev]: env.iv }); ch = true; }
         if (learn(env, k, o.meta, id)) ch = true;
         if (ch) changed();
+        fresh("open", { deviceId: dev, ctr: c, fr: o.meta.fr });
         return o.text;
       },
       /* ---------- sealed delta batches (envelope v3, see openBatch above) ---------- */
@@ -474,11 +480,14 @@ const TrellisSync = (() => {
         if (!key) throw { code: "needs_passphrase", salts: cfg.salt ? [writeId()] : [], message: "Enter the sync passphrase to sync." };
         if (!NODE_RE.test(String(m && m.node))) throw { code: "bad_file", message: "No node id for the sync batch." };
         cfg.fresh = false; if (ownGen() < 0 && !cfg.adopted) cfg.gen = 0;
-        const env = await encryptBatch(text, key, cfg.salt, writeKdf(), Object.assign({ node: m.node, seq: (Number(cfg.bseq) || 0) + 1, prev: cfg.bprev || "", vector: m.vector || {} }, genMeta()));
+        const fr = fresh("seal", {});
+        const env = await encryptBatch(text, key, cfg.salt, writeKdf(), Object.assign({ node: m.node, seq: (Number(cfg.bseq) || 0) + 1, prev: cfg.bprev || "", vector: m.vector || {} }, fr ? { fr } : {}, genMeta()));
         cfg.bpend = env; changed(); return env;
       },
       /** The server stored this device's batch (its vector names the seq): the next one follows it. */
-      batchAccepted(env) { cfg.bseq = env.seq; cfg.bprev = env.iv; if (cfg.bpend && cfg.bpend.iv === env.iv) cfg.bpend = null; cfg.bseen = Object.assign({}, cfg.bseen, { [env.node]: env.seq }); cfg.bseenIv = Object.assign({}, cfg.bseenIv, { [env.node]: env.iv }); changed(); },
+      /** Whether this device should seal a heartbeat batch although nothing changed (freshness signals). */
+      beatDue() { return fresh("due") === true; },
+      batchAccepted(env) { if (cfg.bpend && cfg.bpend.iv === env.iv) fresh("ack"); cfg.bseq = env.seq; cfg.bprev = env.iv; if (cfg.bpend && cfg.bpend.iv === env.iv) cfg.bpend = null; cfg.bseen = Object.assign({}, cfg.bseen, { [env.node]: env.seq }); cfg.bseenIv = Object.assign({}, cfg.bseenIv, { [env.node]: env.iv }); changed(); },
       pendingBatch() { return cfg.bpend || null; },
       /** Open a batch from the server, with replay protection per node (CRY-R2-02 extended to sequence numbers): a plain
           object is never used while encryption is on (plaintext_rejected); a seq at or below the last one applied from that
@@ -503,6 +512,7 @@ const TrellisSync = (() => {
         const o = await openBatch(env, key);
         if (prev && prev === seq - 1 && prevIv && o.meta.prev !== prevIv) throw { code: "fork", node, seq, message: "A batch of changes from another device does not follow the one before it: it was not used." };
         if (learn(env, k, o.meta, id)) changed();
+        fresh("open", { fr: o.meta.fr });
         return o;
       },
 
@@ -852,6 +862,7 @@ const SyncEnc = (() => {
   // succeeded (CRY-R2-03). Turning encryption off keeps the salt and the replay state (CRY-R2-01).
   const ring = TrellisSync.Keyring({ on: !!saved().on, salt: saved().salt || null, iterations: saved().iterations || TrellisSync.ENC_ITER, ctr: saved().ctr || 0, seen: saved().seen || {}, seenIv: saved().seenIv || {}, seenV2: !!saved().seenV2, migrate: !!saved().migrate, fresh: !!saved().fresh,
     bseq: saved().bseq || 0, bprev: saved().bprev || "", bpend: saved().bpend || null, bseen: saved().bseen || {}, bseenIv: saved().bseenIv || {}, ch: saved().ch || {}, onState: () => persist(),
+    onFresh: (kind, info) => (globalThis.SyncFresh ? SyncFresh.hook(kind, info) : undefined), // js/sync/freshness.js, loaded before a sync
     // l-crypto: Argon2id for new salts and the upgrade of a PBKDF2 key; the write key's settings, generation and retired salts
     auto: true, kdf: saved().kdf || null, gen: saved().gen, retired: saved().retired || [], oldAt: saved().oldAt || 0, onSwitch: sw => switched(sw) });
   /** The write key changed without a rotation here (it followed a newer key generation, or upgraded to Argon2id): the next
