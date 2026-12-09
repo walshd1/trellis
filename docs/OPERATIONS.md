@@ -1065,16 +1065,16 @@ in full.
 | `KUBERNETES_SERVICE_PORT` | set by Kubernetes | The in-cluster API address the Lease lock uses. |
 | `PORT` | `8787` | Listen address. |
 | `TRELLIS_AMQP_URL` | (none) | RabbitMQ address for `amqp` / `hybrid` (or `TRELLIS_AMQP_URL_FILE`): `amqps://user:pass@host:5671/vhost`; plain `amqp://` only to a loopback address or with `TRELLIS_BUS_ALLOW_PLAINTEXT=1`. |
-| `TRELLIS_AMQP_URL_FILE` | none | Read by `server/src/bus/config.js`. |
+| `TRELLIS_AMQP_URL_FILE` | none | A file holding `TRELLIS_AMQP_URL` (for a secret mount); takes precedence over it. |
 | `TRELLIS_BUS` | `memory` | The [message bus](../docs/OPERATIONS.md#message-bus): `memory` (in-process, no broker; the default), `amqp` (RabbitMQ), `kafka`, or `hybrid` (jobs and broadcasts on RabbitMQ, log events on Kafka). |
 | `TRELLIS_BUS_ALLOW_PLAINTEXT` | off | `1` allows plain TCP to a broker that is not on a loopback address (a lab only). |
 | `TRELLIS_BUS_CA_FILE` | (none) | PEM with the CA of the broker's TLS certificate (RabbitMQ and Kafka). |
 | `TRELLIS_BUS_CONCURRENCY` | 4 | Messages one subscription handles at once (the prefetch). |
 | `TRELLIS_BUS_DEDUP_SIZE` | 10000 | Message ids each subscription remembers to drop redeliveries. |
 | `TRELLIS_BUS_KEY` | (none) | Needed for any broker mode (or `TRELLIS_BUS_KEY_FILE`): 32 to 512 characters, the same on every process. |
-| `TRELLIS_BUS_KEY_FILE` | none | Read by `server/src/bus/config.js`. |
+| `TRELLIS_BUS_KEY_FILE` | none | A file holding `TRELLIS_BUS_KEY` (for a secret mount); takes precedence over it. |
 | `TRELLIS_BUS_KEY_PREVIOUS` | (none) | The key before a rotation (or `_FILE`): still accepted for verifying and opening, never used to send. |
-| `TRELLIS_BUS_KEY_PREVIOUS_FILE` | none | Read by `server/src/bus/config.js`. |
+| `TRELLIS_BUS_KEY_PREVIOUS_FILE` | none | A file holding `TRELLIS_BUS_KEY_PREVIOUS`: the key before a rotation, still accepted on received messages, never used to send. |
 | `TRELLIS_BUS_MAX_AGE_MS` | 86400000 | A job or broadcast older than this (or more than 5 minutes in the future) is refused as a replay; log events are exempt. |
 | `TRELLIS_BUS_MAX_MESSAGE_BYTES` | 262144 | Largest message the bus sends or accepts; larger ones are refused before the signature check. |
 | `TRELLIS_BUS_OUTBOX_MAX_BYTES` | 67108864 | Bytes the outbox holds while the broker is away (same behaviour when full). |
@@ -1116,7 +1116,7 @@ in full.
 | `TRELLIS_KAFKA_CLIENT_ID` | `trellis-sync` | The client id this process gives Kafka. |
 | `TRELLIS_KAFKA_SASL_MECHANISM` | (none) | `plain`, `scram-sha-256` or `scram-sha-512`, with `TRELLIS_KAFKA_SASL_USERNAME` and `TRELLIS_KAFKA_SASL_PASSWORD` (or `_FILE`). |
 | `TRELLIS_KAFKA_SASL_PASSWORD` | (none) | Kafka SASL password (or `TRELLIS_KAFKA_SASL_PASSWORD_FILE`); masked in logs. |
-| `TRELLIS_KAFKA_SASL_PASSWORD_FILE` | none | Read by `server/src/bus/config.js`. |
+| `TRELLIS_KAFKA_SASL_PASSWORD_FILE` | none | A file holding `TRELLIS_KAFKA_SASL_PASSWORD` (for a secret mount); takes precedence over it. |
 | `TRELLIS_KAFKA_SASL_USERNAME` | (none) | Kafka SASL user name. |
 | `TRELLIS_KAFKA_TLS` | TLS unless every broker is loopback | `1` / `0`: TLS to the Kafka brokers. |
 | `TRELLIS_METRICS` | off | `1` starts a Prometheus metrics listener (`GET /metrics`, text format 0.0.4) on its own address, never on the API port. |
