@@ -668,9 +668,10 @@ Make, IFTTT, Slack)*.
 ### D-03 Global quick entry and tray
 - [ ] **D-03** With the main window **closed** (tray only), press **Ctrl+Shift+Space** (macOS **Cmd+Shift+Space**) →
   type "Call Ana fri 3pm @phone" → Enter. Tray menu → *Quick capture* too. Change the shortcut in Settings and retest.
-  Open `trellis://add?text=Hello%20from%20link` from a browser.
-  *Expect:* a small always-on-top box. The task lands in the Inbox with the date and context parsed. The link opens
-  Trellis and adds the task. The tray icon works on Windows, macOS and Linux (GNOME needs the AppIndicator extension).
+  Open `trellis://add?text=Hello%20from%20link` from a browser, then pair the browser (Settings → Integrations → URL
+  scheme → Link providers → *Bookmarklet* → Pair an app, Ask each time) and open the link again with `&token=<token>`.
+  *Expect:* a small always-on-top box. The task lands in the Inbox with the date and context parsed. The first link is
+  refused with a notice pointing to Settings; the second opens Trellis, shows the task to confirm and adds it. The tray icon works on Windows, macOS and Linux (GNOME needs the AppIndicator extension).
   *Report:* the OS and desktop environment, whether the shortcut conflicts with something (e.g. the macOS input-source
   switch), and a screenshot of the tray.
 

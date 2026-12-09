@@ -442,6 +442,11 @@
    "to": "js/core/url-scheme.js",
    "note": "From js/fixes-ui.js (step 3), at its slot. Its SETTINGS_SECTIONS entry keeps its order."
   },
+  "js/core/link-providers.js": {
+   "area": "core",
+   "to": "js/core/link-providers.js",
+   "note": "Link providers for the URL scheme (pairing, provider tokens, Ask each time, the Settings list, the json schema); not a start-up script: js/core/url-scheme.js loads it with lzJS on first use."
+  },
   "js/tasks/task-menu.js": {
    "area": "tasks",
    "to": "js/tasks/task-menu.js",

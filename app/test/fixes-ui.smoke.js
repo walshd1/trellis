@@ -167,7 +167,8 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     ok(await ev(() => !document.querySelector('#side [data-nav-group="smart"] [data-route="forecast"]') && !!document.querySelector('#side [data-nav-group="extras"] [data-route="forecast"]')), "unticked list moves to Extras");
   });
 
-  /* FX-09 Things URL scheme: update needs the token, show, json, add with Things parameters (web ?link= too) */
+  /* FX-09 Things URL scheme: update needs the token, show, json, add with Things parameters (web ?link= too); json and add
+     need a paired link provider (js/core/link-providers.js; test/link-providers.test.js covers the pairing) */
   await T("FX-09", async ({ p, ctx, ev, wait, ok }) => {
     const id = await ev(() => createTask({ title: "URL target", status: "next" }).id);
     await ev(i => trellisOpenLink(`trellis://update?id=${i}&title=Renamed`), id); await wait();
@@ -183,9 +184,12 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     await ev(i => trellisOpenLink("trellis://show?id=" + i), pid); await wait(); ok(await ev(i => S.route === "project-" + i, pid), "show?id=<project> opens the project");
     const data = JSON.stringify([{ type: "project", attributes: { title: "Trip", items: [{ type: "to-do", attributes: { title: "Book hotel", when: "today" } }, { type: "heading", attributes: { title: "Packing" } }, { type: "to-do", attributes: { title: "Pack socks", "checklist-items": [{ type: "checklist-item", attributes: { title: "Wool" } }] } }] } }, { type: "to-do", attributes: { title: "Loose one", tags: ["home"] } }]);
     await ev(d => trellisOpenLink("trellis://json?data=" + encodeURIComponent(d)), data); await wait();
+    ok(await ev(() => !Object.values(S.projects).some(x => x.name === "Trip")), "json without a provider token is refused");
+    const lpTok = await ev(async () => { await lzJS("core/link-providers"); return (await LinkProviders.pair("Test", { mode: "silent" })).token; });
+    await ev(([d, k]) => { trellisOpenLink("trellis://json?data=" + encodeURIComponent(d) + "&token=" + k); return FixesUI.lastLink; }, [data, lpTok]); await wait();
     const r = await ev(() => { const p = Object.values(S.projects).find(x => x.name === "Trip"); const ts = all().filter(t => t.projectId === p.id); const sec = (p.sections || []).find(s => s.title === "Packing"); const socks = ts.find(t => t.title === "Pack socks"); return { n: ts.length, sec: !!sec && socks.sectionId === sec.id, steps: socks.steps.map(s => s.text), hotel: ts.find(t => t.title === "Book hotel").planned, loose: (all().find(t => t.title === "Loose one") || {}).tags }; });
     ok(r.n === 2 && r.sec && r.steps[0] === "Wool" && r.hotel === "2026-11-16" && r.loose[0] === "home", "json creates a project with a heading, to-dos, checklist and a loose to-do " + JSON.stringify(r));
-    await ev(() => trellisOpenLink("trellis://add?title=Milk&when=tomorrow&list=Trip&tags=shop")); await wait();
+    await ev(k => { trellisOpenLink("trellis://add?title=Milk&when=tomorrow&list=Trip&tags=shop&token=" + k); return FixesUI.lastLink; }, lpTok); await wait();
     ok(await ev(() => { const t = all().find(x => x.title === "Milk"); return t && t.planned === "2026-11-17" && S.projects[t.projectId].name === "Trip" && t.tags.includes("shop"); }), "add with when / list / tags");
     const p2 = await ctx.newPage(); await p2.route(/^https?:\/\//, r => r.abort());
     await p2.goto(APP + "?link=" + encodeURIComponent(`trellis://update?id=${id}&auth-token=${tok}&title=From web`) + "#inbox"); await p2.waitForFunction(() => typeof S !== "undefined" && S.ready); await p2.waitForTimeout(600);
