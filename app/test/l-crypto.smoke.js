@@ -72,6 +72,9 @@ async function startServer() {
       await new Promise(r => setTimeout(r, 250)); return document.querySelector('#pxEnc input[name="pass"]').value;
     });
     ok(kept2 === "password1234", "a Settings redraw while a finished keystroke is still reported as the current event keeps it too: " + JSON.stringify(kept2));
+    // and any redraw at all, even one that skips the wait (renderBody straight away), keeps the typed text, caret and focus
+    const kept3 = await ev(() => { renderBody(); const i = document.querySelector('#pxEnc input[name="pass"]'); return { v: i.value, focus: document.activeElement === i, caret: i.selectionStart }; });
+    ok(kept3.v === "password1234" && kept3.focus && kept3.caret === 12, "a redraw that does not wait keeps the typed passphrase, focus and caret: " + JSON.stringify(kept3));
     await p.waitForFunction(() => { const m = document.querySelector("#pxEnc [data-pw-meter]"); return m && m.dataset.code === "common"; }, null, { timeout: 15000 });
     ok(true, "the meter appears while typing and names a common password");
     await p.fill(F + ' input[name="pass2"]', "password1234"); await p.click(F + ' button[type="submit"]');

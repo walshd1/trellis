@@ -402,6 +402,29 @@ const Flows = (() => {
     });
   }
   AFTER.push(restoreFileInputs);
+  /* A redraw keeps what is being typed (l-crypto LCS-02): whatever started it (a lazy section, a server answer), the text
+     fields of the form the user is typing into (input since its last change or submit) keep their typed values, caret and
+     focus in their new twins (same form and key), and the "typing" mark moves to the twin so later redraws keep waiting.
+     After a submit nothing is kept, so a form still clears when its handler redraws it. */
+  let keepText = null;
+  const isText = el => el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !/^(checkbox|radio|file|button|submit|reset|hidden|image|range|color)$/.test(el.type));
+  const textKey = el => ((el.form && el.form.dataset.form) || "") + "|" + fileKey(el);
+  Hooks.on("body:guard", () => {
+    const f = isSettingsRoute() && typedIn && typedIn.isConnected && typedIn.form; const ae = document.activeElement;
+    keepText = f ? { route: S.route, typed: textKey(typedIn), focus: ae && f.contains(ae) ? textKey(ae) : "", list: [...f.elements].filter(el => isText(el) && el.value !== el.defaultValue).map(el => [textKey(el), el.value, el.selectionStart, el.selectionEnd]) } : null;
+  });
+  /** After a Settings redraw: put the kept typed values back into the new twins (see keepText above). */
+  function restoreTyped() {
+    const k = keepText; keepText = null; if (!k || k.route !== S.route || !isSettingsRoute()) return;
+    const fields = [...$("#viewBody").querySelectorAll("input, textarea")].filter(isText); const find = key => fields.find(el => textKey(el) === key);
+    k.list.forEach(([key, v, a, b]) => {
+      const nu = find(key); if (!nu || nu.value !== nu.defaultValue) return; nu.value = v;
+      if (nu.matches("[data-pw]") && globalThis.PassUI) PassUI.meter(nu); // its strength meter was redrawn empty (js/security/pass-ui.js)
+      if (key === k.focus) { nu.focus({ preventScroll: true }); try { nu.setSelectionRange(a, b); } catch (e) { /* a type without a caret */ } }
+    });
+    const t = find(k.typed); if (t) typedIn = t;
+  }
+  AFTER.push(restoreTyped);
   /** The control that has keyboard focus in the Settings page, as a selector that finds it again after a redraw (id, else
       its data-k / name / data-act / data-act-change / data-v attributes), or null when focus is elsewhere. */
   const focusSel = () => {

@@ -19,7 +19,8 @@ let passed = 0, failed = 0; const queue = [];
 const test = (name, fn) => queue.push([name, fn]);
 const sha = s => nodeCrypto.createHash("sha256").update(s).digest("hex");
 const tick = () => new Promise(r => setImmediate(r));
-async function until(fn, what) { for (let i = 0; i < 200; i++) { if (fn()) return; await tick(); } throw new Error("timed out waiting for " + what); }
+// waits by time, not by a count of turns: a loaded CI runner (coverage runs four files at once) needs more turns
+async function until(fn, what) { const end = Date.now() + 5000; while (Date.now() < end) { if (fn()) return; await tick(); } if (fn()) return; throw new Error("timed out waiting for " + what); }
 
 /** A fresh page-like context with url-scheme.js loaded (link-providers.js loads through lzJS, as in the page). */
 function makePage(opts = {}) {
