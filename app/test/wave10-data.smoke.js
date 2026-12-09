@@ -211,7 +211,7 @@ const T = async (id, fn, o = {}) => {
     // a change made while B's stream was closed (no one told B) arrives when the stream opens again: one catch-up sync
     await B.ev(() => W10D.disconnect());
     await A.ev(() => { createTask({ title: "Made while B was away", status: "inbox" }); return syncNow("selfhosted-web"); });
-    await B.ev(() => W10D.connect());
+    await B.ev(() => { W10D.connect(); }); // connect() settles only when the stream ends: not awaited
     const back = await B.until(() => Object.values(S.tasks).some(t => t.title === "Made while B was away"), null, 6000);
     ok(back >= 0 && (await B.ev(() => W10D.push.lastWhy)) === "reconnect", "a change made while B's stream was closed arrives when it reconnects (catch-up sync)");
     await sleep(1500);
