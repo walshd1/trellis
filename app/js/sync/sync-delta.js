@@ -303,7 +303,8 @@ const TrellisDeltaSync = (() => {
           list.slice(0, 500).forEach(k => { const [coll, id] = split(k); const cj = committed(k); recs.push(cj === undefined ? { coll, id, rec: null, tomb: Number(tombs[id]) || 0 } : { coll, id, rec: JSON.parse(cj) }); });
           const sn = settingsNow(); const settings = {};
           SM.SYNC_KEYS.forEach(k => { if (sn.settings[k] === undefined) return; const p = D.settingsPart(sn, k); if (st.set[k] !== D.settingsSig(p)) settings[k] = p; });
-          if (recs.length || Object.keys(settings).length) {
+          // freshness signals (js/sync/freshness.js): an idle device seals an empty batch now and then, its heartbeat
+          if (recs.length || Object.keys(settings).length || (round === 0 && typeof kr.beatDue === "function" && kr.beatDue())) {
             const hw = kr.have ? (drained ? hw0 : Number(st.hw) || 0) : 0;
             batch = await kr.sealBatch(J({ recs, settings }), Object.assign({ node: env.node, vector: st.vector }, hw ? { hw } : {}));
             cover = Object.assign({ opTo: pending.length ? pending[pending.length - 1].seq : st.opAck, keys: recs.map(x => keyOf(x.coll, x.id)), settings }, hw ? { hw } : {});
