@@ -30,7 +30,7 @@
   document.addEventListener("paste", e => {
     const el = e.target; if (!el || !/^(INPUT|TEXTAREA)$/.test(el.tagName) || !el.closest) return;
     const f = el.closest("form[data-form]"); if (!f || !(f.dataset.form in INLINE) || el.name !== INLINE[f.dataset.form]) return;
-    const text = e.clipboardData && e.clipboardData.getData("text/plain"); const lines = pasteLines(text); if (lines.length < 2) return;
+    const text = TrellisInbound.pasteText(e) || ""; const lines = pasteLines(text); if (lines.length < 2) return;
     e.preventDefault(); e.stopImmediatePropagation();
     const inModal = !!el.closest("#modalWrap");
     IP = { form: f, sel: formSel(f), name: f.dataset.form, field: INLINE[f.dataset.form], raw: text, lines, before: el.value, start: el.selectionStart, end: el.selectionEnd, inModal };

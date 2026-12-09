@@ -413,12 +413,12 @@
       g.dataset.ttDay = d;
     });
   });
-  const dragId = e => { try { return e.dataTransfer.getData("application/x-trellis-task") || e.dataTransfer.getData("text/plain"); } catch (err) { return ""; } };
+  const dragId = e => TrellisInbound.dragId(e) || ""; // inbound boundary (lib/inbound.js): another app can drop any text
   document.addEventListener("dragover", e => { const g = e.target.closest && e.target.closest("#viewBody .group[data-tt-day]"); if (!g) return; e.preventDefault(); g.classList.add("tt-over"); });
   document.addEventListener("dragleave", e => { const g = e.target.closest && e.target.closest("#viewBody .group[data-tt-day]"); if (g && !g.contains(e.relatedTarget)) g.classList.remove("tt-over"); });
   document.addEventListener("drop", e => {
     const g = e.target.closest && e.target.closest("#viewBody .group[data-tt-day]"); if (!g) return;
-    e.preventDefault(); g.classList.remove("tt-over"); const id = dragId(e); const t = S.tasks[id]; if (!t) return; moveToDay(t, g.dataset.ttDay);
+    e.preventDefault(); g.classList.remove("tt-over"); const id = dragId(e); const t = id && Object.prototype.hasOwnProperty.call(S.tasks, id) ? S.tasks[id] : null; if (!t) return; moveToDay(t, g.dataset.ttDay);
   });
   /** Move task t to day d in Upcoming: its planned date when that is what shows it there, else its due date (time kept). → whether it moved */
   function moveToDay(t, d) {

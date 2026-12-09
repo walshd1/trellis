@@ -1572,15 +1572,10 @@
    "to": "js/ai/dictation.js",
    "note": "From js/wave5-ui.js (step 3)."
   },
-  "js/review/next-action-context.js": {
-   "area": "review",
-   "to": "js/review/next-action-context.js",
-   "note": "From js/wave5-ui.js (step 3). The plan's review/next-action.js loads at #59."
-  },
   "js/review/next-action-fed.js": {
    "area": "review",
    "to": "js/review/next-action-fed.js",
-   "note": "From js/wave6-data.js (step 3), at its slot in section order. Creates window.W6D (the merged test hook); its NEXT_ACTION_SKIP predicate (fed by an integration) is asked before js/projects/single-action-lists.js's (step 5)."
+   "note": "From js/wave6-data.js (step 3), at its slot in section order; js/review/next-action-context.js (napInContext, from js/wave5-ui.js) folded in by the inbound-boundary work to keep the start-up script count. Creates window.W6D (the merged test hook); its NEXT_ACTION_SKIP predicate (fed by an integration) is asked before js/projects/single-action-lists.js's (step 5)."
   },
   "js/calendar/ics-fetch.js": {
    "area": "calendar",
@@ -1960,6 +1955,12 @@
   },
   "lib/sync-merge.js": {
    "area": "sync"
+  },
+  "lib/inbound.js": {
+   "area": "security"
+  },
+  "lib/inbound-schemas.js": {
+   "area": "security"
   },
   "lib/device-auth.js": {
    "area": "sync"

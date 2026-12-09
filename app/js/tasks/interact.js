@@ -25,7 +25,7 @@
   /** Take a #task-<id> deep link off the address bar: remember the id for openPending and put back the route that was showing. → whether there was one. */
   function takeTaskHash() {
     const m = String(location.hash || "").match(TASK_RE); if (!m) return false;
-    pendingTask = m[1];
+    pendingTask = TrellisInbound.id(m[1]); // inbound boundary (lib/inbound.js): never __proto__ / constructor / prototype
     const back = S.route && !TASK_RE.test(S.route) ? S.route : "";
     try { history.replaceState(null, "", String(location.href).split("#")[0] + (back ? "#" + back : "")); }
     catch (e) { try { location.hash = back; } catch (e2) {} }
@@ -35,7 +35,7 @@
   function openPending() {
     if (!pendingTask || !S.ready) return;
     const id = pendingTask; pendingTask = null;
-    if (S.tasks[id]) openDrawer(id); else toast(IT("interact.linkMissing"));
+    if (Object.prototype.hasOwnProperty.call(S.tasks, id)) openDrawer(id); else toast(IT("interact.linkMissing"));
   }
   takeTaskHash(); // at load, before main.js reads the hash for its first route
   window.addEventListener("hashchange", () => { if (takeTaskHash()) openPending(); }); // registered before main.js's listener

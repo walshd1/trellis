@@ -117,7 +117,7 @@ const DocsEmbeds = (() => {
   /* ---------- paste a provider address → embed ---------- */
   document.addEventListener("paste", e => {
     const ed = e.target && e.target.closest && e.target.closest("#viewBody .afp-seg .afe-ed[contenteditable=true]"); if (!ed) return;
-    const t = (e.clipboardData && e.clipboardData.getData("text/plain") || "").trim(); const p = providerOf(t); if (!p || p.generic) return;
+    const t = (TrellisInbound.pasteText(e) || "").trim(); /* inbound boundary (lib/inbound.js) */ const p = providerOf(t); if (!p || p.generic) return;
     const s = getSelection(); const r = s && s.rangeCount ? s.getRangeAt(0) : null; let line = r && r.startContainer; while (line && line.parentElement !== ed) line = line.parentElement;
     if (!line || line.tagName !== "P" || line.textContent.trim()) return;
     const st = AFE.state(ed); if (!st) return;

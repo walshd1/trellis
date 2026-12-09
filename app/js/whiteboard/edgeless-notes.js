@@ -130,7 +130,7 @@
   AFTER.push(m => { if (m && (m.kind === "afp-page" || m.kind === "afp-task")) document.querySelectorAll("#viewBody .afp-seg").forEach(chips); });
   document.addEventListener("focusout", ev => { const seg = ev.target && ev.target.closest && ev.target.closest(".afp-seg"); if (seg) setTimeout(() => chips(seg), 0); });
   // a pasted board link becomes a chip at once (not only when the editor loses focus or the page reopens)
-  document.addEventListener("paste", ev => { const seg = ev.target && ev.target.closest && ev.target.closest(".afp-seg"); let txt = ""; try { txt = ev.clipboardData ? ev.clipboardData.getData("text/plain") : ""; } catch (e) { txt = ""; } if (seg && txt.includes("[[edgeless:")) setTimeout(() => { seg.normalize(); if (chips(seg)) { const ed = seg.querySelector("[contenteditable=true]"); const st2 = ed && window.AFE && AFE.state && AFE.state(ed); if (st2) AFE.commit(st2); } }, 60); }, true); // capture: the editor handles (and stops) the paste itself
+  document.addEventListener("paste", ev => { const seg = ev.target && ev.target.closest && ev.target.closest(".afp-seg"); const txt = TrellisInbound.pasteText(ev) || ""; /* inbound boundary (lib/inbound.js) */ if (seg && txt.includes("[[edgeless:")) setTimeout(() => { seg.normalize(); if (chips(seg)) { const ed = seg.querySelector("[contenteditable=true]"); const st2 = ed && window.AFE && AFE.state && AFE.state(ed); if (st2) AFE.commit(st2); } }, 60); }, true); // capture: the editor handles (and stops) the paste itself
   // slash item: link to a frame (or any element) of a board
   function boardTargets() {
     const out = [];

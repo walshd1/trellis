@@ -28,6 +28,15 @@ const TrellisSync = (() => {
   const { FORMAT, VERSION, SYNC_KEYS, SYNC_GROUPS, skippedKeys, TTL, SKEW_MS, num, buildSnapshotFrom, trackAfterApply, mergeSnapshots, diffStats, planApply,
     validSnapshot, UNSAFE_KEY, dropProtoKeys, pruneDeep, clampFuture, pageUnits, joinUnits, stampPageBlocks, mergePageBodies, pickPage } = SM;
   const SJ = SM.safeJSON; // the safe JSON parser (CONTRACT.md "Safe JSON")
+  /* The inbound boundary (lib/inbound.js) for every snapshot a server, a peer, a folder or a file hands in: the collections
+     are maps of plain records (keys: text without control characters, at most 256), tombstones map to times, settings is
+     an object; JSON-like values only, depth / node / size capped, prototype keys dropped. Records' fields are then
+     checked by the merge (dropBadRecords, clampFuture) and the Store (cleanData). */
+  const IN = (typeof TrellisInbound === "object" && TrellisInbound) || require("../../lib/inbound.js");
+  const REC_MAP = { type: "map", optional: true, maxKeys: 1000000, key: { type: "text", min: 1, max: 256 }, values: { type: "object", extra: "allow", maxKeys: 4096 } };
+  const TIME_MAP = { type: "map", optional: true, maxKeys: 2000000, key: { type: "text", min: 1, max: 256 }, values: { type: "number", min: 0, max: 864e13 } };
+  const SNAPSHOT_IN = { type: "object", extra: "allow", maxKeys: 4096, keys: { format: { type: "text", max: 64 }, version: { type: "number", min: 0, max: 1e6 },
+    tasks: REC_MAP, projects: REC_MAP, pages: REC_MAP, tombstones: TIME_MAP, settings: { type: "object", extra: "allow", optional: true, maxKeys: 4096 } } };
   const FOLDER = "Trellis Sync", PREFIX = "trellis-sync-";
   const fileName = id => `${PREFIX}${id}.json`;
   const isSyncFile = n => typeof n === "string" && /^trellis-sync-[A-Za-z0-9_.-]+\.json$/.test(n);
@@ -40,6 +49,8 @@ const TrellisSync = (() => {
     pruneDeep(s); // R4-01: nothing nested deeper than MAX_DEPTH reaches the merge or storage
     if (s && typeof s === "object" && ["tasks", "projects", "pages"].reduce((n, k) => n + (s[k] && typeof s[k] === "object" ? Object.keys(s[k]).length : 0), 0) > MAX_RECORDS) throw { code: "too_large", message: "The sync data holds too many records, so this device didn't open it." };
     if (!validSnapshot(s)) throw { code: "bad_file", message: s && s.format === FORMAT ? "Made by a newer version of Trellis" : "Not a Trellis sync file" };
+    try { s = IN.must("sync.snapshot", s, SNAPSHOT_IN, { maxDepth: 1024, maxNodes: 2e7, maxChars: MAX_SYNC_BYTES, unsafeKeys: "drop" }); }
+    catch (e) { throw { code: "bad_file", message: "Not a Trellis sync file: " + ((e && e.path) || (e && e.reason) || "its shape is wrong") + " was refused." }; }
     return Object.assign({ projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, s);
   }
 

@@ -48,7 +48,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
   /** Which importer reads a JSON file: the settings file, another app's export (IOX.detectJSON), a Trellis backup, else the
    *  Trello reader (whose preview explains what it can't read). */
   async function jsonKind(f) {
-    let d = null; try { const r = SafeJSON.parse(await f.text()); if (r.ok) d = r.value; } catch (e) { /* the importer says why */ }
+    let d = null; try { const r = SafeJSON.parse(await TrellisInbound.fileText("launch.file", f)); if (r.ok) d = r.value; } catch (e) { /* refused or not JSON: the importer says why */ }
     if (d && d.format === "trellis-settings") return "settings";
     await Lazy.load("importers").catch(() => {});
     let det = null; try { det = d ? IOX.detectJSON(d) : null; } catch (e) { /* the importers did not load */ }
@@ -101,17 +101,20 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     const f = ACTIONS[q.pwa]; if (!f) return null;
     await f(q); return q.pwa;
   }
+  // the inbound boundary (lib/inbound.js): the launch's parameters with the same limits as the start-up address
+  // (js/platform/platform.js handleLaunchParams LP); a refused parameter reads as absent
+  const LAUNCH_MAX = { pwa: 64, shared: 128, "share-error": 64, title: 2000, url: 4096, text: 65536, link: 300000, "share-target": 16 };
   /** A launch into this window (a browser that focuses the window instead of navigating it): its address's parameters, deep link, shared text or route.
    *  The start-up address itself was handled at start-up and is skipped once. → what was done */
   function launchURL(href) {
     let u; try { u = new URL(href, location.href); } catch (e) { return null; }
     if (u.origin !== location.origin) return null;
     if (G.TRELLIS_PWA_BOOT_URL === u.href) { G.TRELLIS_PWA_BOOT_URL = null; return "boot"; }
-    const q = u.searchParams, g = k => q.get(k);
+    const q = u.searchParams, g = k => { const v = q.get(k); return v == null || !LAUNCH_MAX[k] ? null : TrellisInbound.text(v, { max: LAUNCH_MAX[k], multiline: k === "text" }); };
     if (g("pwa") || g("shared") || g("share-error")) return params({ pwa: g("pwa"), shared: g("shared"), "share-error": g("share-error"), title: g("title"), url: g("url"), text: g("text") });
     if (g("link") && TP()) { TrellisPlatform.handleDeepLink(g("link")); return "link"; }
     if (g("share-target") != null) { const text = [...new Set([g("title"), g("text"), g("url")].filter(Boolean))].join(" "); if (text) quickAdd(text.slice(0, 2000), { status: "inbox" }, { shared: true }); return "share"; }
-    const r = u.hash.slice(1); if (r) { go(decodeURIComponent(r)); return "route"; }
+    const r = TrellisInbound.route(u.hash.slice(1)); if (r) { let d = null; try { d = TrellisInbound.text(decodeURIComponent(r), { max: 512 }); } catch (e) { d = null; } if (d) { go(d); return "route"; } }
     return null;
   }
   /** The launch queue's params (set up at start-up by js/platform/platform.js): files opened with Trellis, else the launch's

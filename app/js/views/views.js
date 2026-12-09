@@ -264,7 +264,7 @@ AFTER.push(m => {
     r.addEventListener("dragend", () => { S.dragging = false; r.classList.remove("dragging"); scheduleRender(); });
     r.addEventListener("dragover", e => e.preventDefault());
     r.addEventListener("drop", e => {
-      e.preventDefault(); const from = e.dataTransfer.getData("text/plain"); const to = r.dataset.dragTask; if (!from || from === to) return;
+      e.preventDefault(); const from = TrellisInbound.dragId(e, ["text/plain"]); const to = r.dataset.dragTask; if (!from || from === to) return; // inbound boundary (lib/inbound.js)
       const ids = rows.map(x => x.dataset.dragTask).filter(x => x !== from); ids.splice(ids.indexOf(to), 0, from);
       ids.forEach((id, i) => { const t = S.tasks[id]; if (t && VS(t, "focusOrder") !== i) { t.focusOrder = i; saveTask(t); } });
     });
@@ -405,7 +405,7 @@ AFTER.push(m => {
       col.addEventListener("dragover", e => { if (!dragId) return; e.preventDefault(); clearMarks(); col.classList.add("drop"); const { i, cards } = slot(body, e.clientY); if (cards[i]) cards[i].classList.add("drop-before"); else if (cards.length) cards[cards.length - 1].classList.add("drop-after"); });
       col.addEventListener("dragleave", e => { if (!col.contains(e.relatedTarget)) col.classList.remove("drop"); });
       col.addEventListener("drop", e => {
-        e.preventDefault(); let id = dragId; try { id = id || e.dataTransfer.getData("text/plain"); } catch (err) {} if (!id || !S.tasks[id]) return;
+        e.preventDefault(); const id = dragId || TrellisInbound.dragId(e, ["text/plain"]); if (!id || !Object.prototype.hasOwnProperty.call(S.tasks, id)) return; // inbound boundary (lib/inbound.js)
         const { i, cards } = slot(body, e.clientY); clearMarks();
         const ids = cards.map(x => x.dataset.boardCard); ids.splice(i, 0, id);
         S.dragging = false; dragId = null;

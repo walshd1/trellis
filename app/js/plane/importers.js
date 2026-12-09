@@ -214,7 +214,7 @@ const PLI = (() => {
       toast(T("imported", "Imported {count, plural, one {# item} other {# items}}", { count: made.tasks.length }), () => { made.tasks.forEach(id => { if (S.tasks[id]) purgeTask(id); }); const p = S.projects[made.project]; if (p) Store.delete("projects", p); render(); });
       go("project-" + made.project);
     },
-    "pli-file": async el => { const f = el.files && el.files[0]; if (!f) return; const text = await f.text(); el.value = ""; await Lazy.use("importers"); start(text, f.name); }, // CSV: Importers.parseCSV (js/io/importers.js)
+    "pli-file": async el => { const f = el.files && el.files[0]; if (!f) return; let text; try { text = await TrellisInbound.fileText("import", f); } catch (e) { el.value = ""; toast(e.message); return; } el.value = ""; await Lazy.use("importers"); start(text, f.name); }, // CSV: Importers.parseCSV (js/io/importers.js)
   });
   /** Entry point on Settings → Import, beside the other importers. */
   AFTER.push(() => {

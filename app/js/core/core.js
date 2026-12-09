@@ -543,7 +543,7 @@ function afterProjectStepDone(t) {
   const scopeSection = p.flow === "seq-section" || (p.flow === "per-section");
   const rest = all().filter(x => x.projectId === p.id && x.status === "next" && !x.cancelled && (!scopeSection || x.sectionId === t.sectionId));
   if (rest.length) return;
-  // Only in context (js/review/next-action-context.js napInContext): not when a completion made elsewhere (API, sync) would pop over an unrelated page.
+  // Only in context (js/review/next-action-fed.js napInContext): not when a completion made elsewhere (API, sync) would pop over an unrelated page.
   const ok = typeof napInContext === "function" ? napInContext(p, t) : () => true;
   if (typeof nextActionPrompt === "function") setTimeout(() => { if (ok()) nextActionPrompt(p, scopeSection ? t.sectionId : null); }, 350);
 }

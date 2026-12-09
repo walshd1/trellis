@@ -153,8 +153,12 @@ const Zip = (() => {
   /** Text entries of a ZIP (default: CSV, JSON and text files; skips macOS resource forks). */
   async function textFiles(src, re = /\.(csv|json|txt|tsv)$/i, opts) {
     const files = await read(src, opts);
+    // the inbound boundary (lib/inbound.js): an entry whose name is not plain text or whose text holds a NUL (binary) is left out
+    // @ts-ignore: a page global (lib/inbound.js loads first), required in Node
+    const IN = /** @type {any} */ ((typeof TrellisInbound === "object" && TrellisInbound) || require("../../lib/inbound.js"));
     return files.filter(f => re.test(f.name) && !/(^|\/)__MACOSX\//.test(f.name) && !/(^|\/)\._/.test(f.name))
-      .map(f => ({ name: f.name.split("/").pop(), path: f.name, text: utf8(f.data).replace(/^﻿/, "") }));
+      .map(f => ({ name: f.name.split("/").pop(), path: f.name, text: utf8(f.data).replace(/^﻿/, "") }))
+      .filter(f => IN.text(f.path, { max: 1024 }) !== null && IN.accept("import.zip", f.text, { type: "text", max: 256 * 1048576, controls: "nul" }) !== undefined);
   }
   /* ---------- writer (stored entries; small exports such as TaskNotes) ---------- */
   let CRC = null;

@@ -239,7 +239,7 @@
   document.addEventListener("paste", e => {
     const ed = e.target && e.target.closest && e.target.closest("#ux-rich:not([data-afe])"); if (!ed || !e.clipboardData) return;
     if ([...(e.clipboardData.files || [])].length) return; // images: the attachment paste handler (js/views/view-options.js)
-    const html = e.clipboardData.getData("text/html"), text = e.clipboardData.getData("text/plain");
+    const html = TrellisInbound.pasteText(e, { type: "text/html", max: 8388608 }) || "", text = TrellisInbound.pasteText(e) || ""; // inbound boundary (lib/inbound.js); HTML then only through DOMPurify
     e.preventDefault();
     const clean = html ? purify(html) : null; // pasted HTML only with DOMPurify; otherwise its plain text
     if (clean != null && clean.trim()) document.execCommand("insertHTML", false, clean);

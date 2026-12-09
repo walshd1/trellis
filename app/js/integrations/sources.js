@@ -24,6 +24,12 @@ const GX = (() => {
   }
 
   /* ---------------- HTTP ---------------- */
+  // the inbound boundary (lib/inbound.js) for every integration answer read through http(): JSON-like values only, depth /
+  // node / size capped, no prototype keys and no NUL anywhere (rejected whole: json is then null). The server's vendored
+  // copy (vendor/integrations-extra.js) has no lib/inbound.js and keeps the safe JSON parser alone.
+  const IN = (typeof TrellisInbound === "object" && TrellisInbound) || (() => { try { return require("../../lib/inbound.js"); } catch (e) { return null; } })();
+  /** An integration answer's JSON through the inbound boundary (or SafeJSON's limits in the server copy), else null. */
+  const answerJSON = text => (IN ? (IN.json("int.http", text, { type: "any" }, { maxBytes: 16777216, maxDepth: 64, maxNodes: 4e6, maxChars: 16777216 }) ?? null) : SJ.or(text, null, { maxBytes: 16777216, maxDepth: 64 }));
   /** fetch wrapper → {status, ok, json, text}. Network failures and HTTP errors become {code, status, message}. */
   async function http(f, url, o = {}) {
     if (typeof f !== "function") throw { code: "no_network", message: "Network requests aren't available here." };
@@ -31,7 +37,7 @@ const GX = (() => {
     try { r = await f(url, { method: o.method || "GET", headers: o.headers || {}, body: o.body }); }
     catch (e) { throw { code: "no_network", message: String((e && e.message) || e || "network error") }; }
     const text = r.status === 204 ? "" : await r.text();
-    const json = text ? SJ.or(text, null, { maxBytes: 16777216, maxDepth: 64 }) : null;
+    const json = text ? answerJSON(text) : null;
     if (!r.ok && !(o.okStatus || []).includes(r.status)) {
       const msg = (json && (json.error_summary || json.message || (json.error && (json.error.message || json.error_description || json.error)))) || text.slice(0, 200) || `HTTP ${r.status}`;
       throw { code: r.status === 401 ? "needs_reauth" : r.status === 403 ? "forbidden" : r.status === 404 ? "not_found" : r.status === 429 ? "rate_limited" : r.status >= 500 ? "server_unavailable" : "tool_error", status: r.status, message: typeof msg === "string" ? msg : JSON.stringify(msg).slice(0, 200), json };

@@ -89,7 +89,8 @@ const TrellisAccount = (() => {
       if (!shown) {
         shown = true; SETTINGS_SECTIONS.push({ id: "acct", title: () => T("title", "Account"), html: sectionHTML });
         try { SETTINGS_CATEGORY_OF.acct = "sync"; } catch (e) { /* older settings layout */ }
-        window.addEventListener("hashchange", e => { try { hash(new URL(e.newURL).hash); } catch (x) { /* not a URL */ } });
+        // inbound boundary (lib/inbound.js): the #hash as a route (hash() then allows only its exact trellis-… shapes)
+        window.addEventListener("hashchange", e => { try { const h = TrellisInbound.route(new URL(e.newURL).hash); if (h) hash("#" + h); } catch (x) { /* not a URL */ } });
       }
       await loadMe(); hash((Lazy.list().find(g => g.id === "acct") || {}).h || location.hash);
     }

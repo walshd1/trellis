@@ -36,6 +36,9 @@
 const TrellisPeerRtc = (() => {
   // @ts-ignore: a page global (lib/bytes.js loads first), required in Node
   const { cat, hex: bytesToHex } = /** @type {any} */ ((typeof TrellisBytes === "object" && TrellisBytes) || require("../../lib/bytes.js")); // lib/bytes.js
+  // @ts-ignore: a page global (lib/inbound.js loads first), required in Node
+  const IN = /** @type {any} */ ((typeof TrellisInbound === "object" && TrellisInbound) || require("../../lib/inbound.js")); // the inbound boundary (lib/inbound.js)
+  const FRAME_IN = { type: "bytes", min: 1, max: 65536 + 4 }; // one peer frame at most (lib/peer-proto.js MAX_FRAME + its length); peer-proto then checks the frame and its message SHAPES
   const B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
   const PREFIX = "TRELLIS-P2P:", MAX_TEXT = 4096, V = 1, SDP_V = 1, MAX_CANDS = 8;
   const KINDS = { pairOffer: 1, pairAnswer: 2, syncOffer: 3, syncAnswer: 4, lanPair: 5 };
@@ -218,7 +221,7 @@ const TrellisPeerRtc = (() => {
     };
     end.ready = new Promise(res => { if (dc.readyState === "open") res(end); dc.onopen = () => { flush(); res(end); }; });
     dc.onbufferedamountlow = flush;
-    dc.onmessage = (/** @type {any} */ ev) => { if (closed || !(ev.data instanceof ArrayBuffer)) return; const u = new Uint8Array(ev.data); if (handler) handler(u); else if (inbox.length < 256) inbox.push(u); else end.close(); };
+    dc.onmessage = (/** @type {any} */ ev) => { if (closed) return; const u = ev.data instanceof ArrayBuffer ? IN.accept("p2p.rtc", ev.data, FRAME_IN) : undefined; if (!u) { end.close(); return; } if (handler) handler(u); else if (inbox.length < 256) inbox.push(u); else end.close(); };
     dc.onclose = () => { if (!closed) end.close(); };
     return end;
   }

@@ -308,7 +308,7 @@
   window.addEventListener("paste", e => {
     const el = e.target; if (!el || !el.id) return;
     if (el.id === "d-newstep") {
-      const txt = e.clipboardData && e.clipboardData.getData("text/plain"); if (!txt || !/\n/.test(txt.trim())) return;
+      const txt = TrellisInbound.pasteText(e); if (!txt || !/\n/.test(txt.trim())) return;
       const t = S.tasks[S.openId]; if (!t) return; e.preventDefault(); e.stopImmediatePropagation(); // replaces js/tasks/planning.js's paste handler and keeps [x] as checked
       const before = clone(t.steps || []);
       const items = checklistLines(txt); t.steps = before.concat(items.map(x => ({ id: newId(), text: x.text, done: x.done }))); saveTask(t); renderDrawer();

@@ -36,7 +36,8 @@ function setNavOpen(on) {
   if (typeof renderTabbar === "function") renderTabbar();
   if (on) { const f = side.querySelector(".nav.on") || side.querySelector(".nav"); if (f) setTimeout(() => f.focus({ preventScroll: false }), 30); }
 }
-window.addEventListener("hashchange", () => { const r = location.hash.slice(1); if (r && r !== S.route) { S.route = r; headKey = null; render(); } });
+// the address's #route is outside input (a link, a typed address): TrellisInbound.route (lib/inbound.js) allows only route characters
+window.addEventListener("hashchange", () => { const r = TrellisInbound.route(location.hash.slice(1)); if (r && r !== S.route) { S.route = r; headKey = null; render(); } });
 
 /* ---------- built-in actions ---------- */
 Object.assign(ACT, {
@@ -322,9 +323,9 @@ addStyle(`.row.kb{box-shadow:inset 3px 0 0 var(--accent);background:var(--surfac
 /* ---------- boot ---------- */
 if (!ACT.settings) ACT.settings = () => go("settings");
 if (!ACT.examples) ACT.examples = () => toast("Examples are still loading.");
-S.route = location.hash.slice(1) || S.settings.homeRoute || "focus";
+S.route = TrellisInbound.route(location.hash.slice(1)) || S.settings.homeRoute || "focus";
 // Saved settings arrive later (initBackend); remember that no hash was given so the saved start page can apply then.
-S._homePending = location.hash.slice(1) ? null : S.route;
+S._homePending = TrellisInbound.route(location.hash.slice(1)) ? null : S.route;
 render();
 initBackend();
 setInterval(checkRemindersNow, 15000); setTimeout(checkRemindersNow, 2500); // nothing in the sandbox (js/tasks/reminders.js)

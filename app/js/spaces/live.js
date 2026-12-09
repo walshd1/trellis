@@ -144,7 +144,9 @@ const TrellisLive = (() => {
       let ev = "message", data = "";
       block.split("\n").forEach(l => { if (l.startsWith("event:")) ev = l.slice(6).trim(); else if (l.startsWith("data:")) data += l.slice(5).trim(); });
       if (!data || data.length > 16384) continue;
-      const d = SafeJSON.or(data, undefined, { maxBytes: 1048576, maxDepth: 32 }); if (d === undefined) continue;
+      // the inbound boundary (lib/inbound.js): a short event name and a JSON object (keep() then checks every field it reads)
+      if (TrellisInbound.text(ev, { max: 32, pattern: /^[a-z][a-z0-9_-]*$/ }) === null) continue;
+      const d = TrellisInbound.json("live.space", data, { type: "object", extra: "allow" }, { maxBytes: 16384, maxDepth: 8 }); if (d === undefined) continue;
       if (isObj(d)) { T.recv++; try { onEvent(ws, sub, ev, d); } catch (e) { console.error(e); } }
     }
   }

@@ -91,7 +91,14 @@ const IOPS = (() => {
     W.clip = { title: q.get("ct") || "", url: q.get("cu") || "", html: "", sel: 0 };
     const nonce = (/^#clip=([a-z0-9]{16,80})$/.exec(location.hash) || [])[1] || ""; // bookmarklet nonce
     try { history.replaceState(null, "", location.pathname + (nonce ? "" : location.hash)); } catch (e) { /* keep */ }
-    addEventListener("message", e => { const d = e.data && e.data.trellisClip; if (!window.opener || e.source !== window.opener || !d || typeof d !== "object" || !nonce || d.n !== nonce || W.clip.from) return; W.clip = { title: String(d.title || "").slice(0, 300), url: String(d.url || "").slice(0, 2000), html: String(d.html || "").slice(0, 3e6), sel: d.sel ? 1 : 0, from: String(e.origin).slice(0, 200) }; if (W.shown) core().then(m => m.clipDialog()); });
+    // the clip (inbound boundary, lib/inbound.js): from our opener only, with the nonce, as {trellisClip: {n, title, url, html, sel}}
+    const CLIP = { type: "object", extra: "drop", keys: { trellisClip: { type: "object", extra: "drop", keys: { n: { type: "text", max: 80, pattern: /^[a-z0-9]{16,80}$/ }, title: { type: "text", max: 4096, optional: true }, url: { type: "text", max: 8192, optional: true },
+      html: { type: "text", max: 3e6, multiline: true, optional: true }, sel: { type: "integer", min: 0, max: 1, optional: true } } } } };
+    addEventListener("message", e => {
+      if (!window.opener || e.source !== window.opener || !nonce || W.clip.from) return;
+      const v = TrellisInbound.accept("clip", e.data, CLIP); const d = v && v.trellisClip; if (!d || d.n !== nonce) return;
+      W.clip = { title: (d.title || "").slice(0, 300), url: (d.url || "").slice(0, 2000), html: d.html || "", sel: d.sel ? 1 : 0, from: String(e.origin).slice(0, 200) }; if (W.shown) core().then(m => m.clipDialog());
+    });
     try { if (window.opener) window.opener.postMessage("trellis-clip-ready", "*"); } catch (e) { /* no opener */ }
     whenReady(() => setTimeout(() => { W.shown = true; core().then(m => m.clipDialog()); }, 600));
   }

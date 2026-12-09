@@ -98,9 +98,21 @@
   /** The "http" error of a non-OK answer r with JSON body j: the provider's own message, else the status. */
   const httpErr = (r, j) => err("http", (j && j.error && (j.error.message || j.error)) || IT("errHttp", 0, { status: r.status }));
   /** POST JSON with the configured timeout; a non-OK answer throws an "http" error with the provider's message. → Promise of the JSON body */
-  async function postJSON(url, headers, body) {
+  /** A provider answer through the inbound boundary (lib/inbound.js, shapes in lib/inbound-schemas.js): safe JSON that matches
+   *  shape, keeping only the fields read here. An answer that is not JSON is {} when it is an error (the HTTP status speaks);
+   *  an OK answer that does not match is refused. → the checked body */
+  async function replyJSON(r, shape) {
+    await TrellisInbound.load();
+    let t = ""; try { t = await r.text(); } catch (e) { t = ""; }
+    const v = t ? TrellisInbound.json(shape, t, TrellisInbound.spec(shape), shape === "ai.image" ? { maxBytes: 67108864, maxChars: 67108864, maxDepth: 64 } : { maxBytes: 4194304, maxDepth: 64 }) : undefined; // an image answer carries a base64 picture
+    if (v !== undefined) return v;
+    if (!r.ok) return {};
+    throw err("bad_reply", IT("errReply", "The AI provider's answer was refused: it isn't the reply Trellis expects."));
+  }
+  /** POST body as JSON and read the answer through replyJSON (the inbound shape named shape); throws on 429 and errors. */
+  async function postJSON(url, headers, body, shape) {
     const r = await timedFetch(url, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, headers), body: JSON.stringify(body) });
-    let j = {}; try { j = await r.json(); } catch (e) {}
+    const j = await replyJSON(r, shape);
     if (r.status === 429) throw err("rate_limited", IT("errRate"));
     if (!r.ok) throw httpErr(r, j);
     return j;
@@ -112,18 +124,18 @@
     if (!model) throw err("config", IT("errModel"));
     const system = o.system || SYS; const xp = extraParams(c); const eff = ["low", "medium", "high"].includes(c.effort) ? c.effort : "";
     if (c.provider === "openai") {
-      const j = await postJSON(base(c) + "/chat/completions", auth, Object.assign({ model, messages: [{ role: "system", content: system }].concat(toMsgs(input)) }, eff ? { reasoning_effort: eff } : {}, xp));
+      const j = await postJSON(base(c) + "/chat/completions", auth, Object.assign({ model, messages: [{ role: "system", content: system }].concat(toMsgs(input)) }, eff ? { reasoning_effort: eff } : {}, xp), "ai.openai");
       return (((j.choices || [])[0] || {}).message || {}).content || "";
     }
     if (c.provider === "gemini") {
       const gc = Object.assign({}, eff ? { thinkingConfig: { thinkingBudget: { low: 1024, medium: 8192, high: 24576 }[eff] } } : {}, xp.generationConfig || {});
       const body = Object.assign({ systemInstruction: { parts: [{ text: system }] }, contents: toMsgs(input).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: String(m.content) }] })) }, xp, Object.keys(gc).length ? { generationConfig: gc } : {});
-      const j = await postJSON(base(c) + "/models/" + encodeURIComponent(model.replace(/^models\//, "")) + ":generateContent", auth, body);
+      const j = await postJSON(base(c) + "/models/" + encodeURIComponent(model.replace(/^models\//, "")) + ":generateContent", auth, body, "ai.gemini");
       const cand = (j.candidates || [])[0] || {};
       if (!cand.content && j.promptFeedback && j.promptFeedback.blockReason) throw err("refusal", IT("errRefuse"));
       return ((cand.content || {}).parts || []).filter(p => !p.thought).map(p => p.text || "").join("");
     }
-    const j = await postJSON(base(c) + "/v1/messages", auth, Object.assign({ model, max_tokens: o.maxTokens || (eff ? 16000 : 4096), system, messages: toMsgs(input) }, eff ? { output_config: { effort: eff } } : {}, xp));
+    const j = await postJSON(base(c) + "/v1/messages", auth, Object.assign({ model, max_tokens: o.maxTokens || (eff ? 16000 : 4096), system, messages: toMsgs(input) }, eff ? { output_config: { effort: eff } } : {}, xp), "ai.anthropic");
     if (j.stop_reason === "refusal") throw err("refusal", IT("errRefuse"));
     return (j.content || []).filter(b => b.type === "text").map(b => b.text).join("");
   }
@@ -200,7 +212,7 @@
   async function generateImage(prompt) {
     const st = status(); if (!st.images) throw err("unavailable", IT("noImages"));
     const c = cfg();
-    const j = await postJSON(base(c) + "/images/generations", authHeaders(c, await KS.get()), { model: c.imageModel || "gpt-image-1", prompt, n: 1, size: "1024x1024" });
+    const j = await postJSON(base(c) + "/images/generations", authHeaders(c, await KS.get()), { model: c.imageModel || "gpt-image-1", prompt, n: 1, size: "1024x1024" }, "ai.image"); // url: https only (the shape)
     const d = (j.data || [])[0] || {};
     if (d.b64_json) { const bin = unb64(d.b64_json); return new Blob([bin], { type: "image/png" }); }
     if (d.url) { const r = await fetch(d.url); return r.blob(); }
@@ -212,14 +224,14 @@
     const c = cfg(); const auth = authHeaders(c, await KS.get()); const fd = new FormData();
     fd.append("file", blob, name || "audio.webm"); fd.append("model", c.sttModel || "whisper-1");
     const r = await timedFetch(base(c) + "/audio/transcriptions", { method: "POST", headers: auth, body: fd });
-    const j = await r.json().catch(() => null); if (!r.ok) throw httpErr(r, j);
+    const j = await replyJSON(r, "ai.transcript"); if (!r.ok) throw httpErr(r, j);
     return String((j && j.text) || "");
   }
   /** Model ids the configured endpoint offers (OpenAI-compatible GET /models, Anthropic GET /v1/models, Gemini GET /models). */
   async function listModels() {
     const c = cfg(); const headers = authHeaders(c, await KS.get());
     const list = c.provider === "openai" ? "/models" : c.provider === "gemini" ? "/models?pageSize=200" : "/v1/models?limit=100";
-    const r = await timedFetch(base(c) + list, { headers }); const j = (await r.json().catch(() => null)) || {};
+    const r = await timedFetch(base(c) + list, { headers }); const j = await replyJSON(r, "ai.models");
     if (!r.ok) throw httpErr(r, j);
     const ids = c.provider === "gemini" ? (j.models || []).filter(m => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes("generateContent")).map(m => String(m.name || "").replace(/^models\//, ""))
       : (j.data || j.models || []).map(m => typeof m === "string" ? m : m.id || m.name);
@@ -799,6 +811,6 @@
   const late = () => { registerProps(); applyWeb(true); };
   late(); setTimeout(late, 0); W.addEventListener("load", late);
 
-  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, registerProps, slashAsk, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, listModels, timedFetch, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
+  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, registerProps, slashAsk, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, listModels, timedFetch, replyJSON, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
   Object.assign(AFA, api); entryLayers(AFA, "afa:")("status", "askJSON"); // Layers "afa:status" / "afa:askJSON"; this file calls the plain functions
 })();

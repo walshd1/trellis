@@ -84,7 +84,7 @@
     host.addEventListener("wheel", ev => onWheel(ev), { passive: false });
     host.addEventListener("focusin", () => { if (R.st) R.st.wantFocus = true; });
     host.addEventListener("dragover", ev => { if (ev.dataTransfer && [...(ev.dataTransfer.types || [])].includes("Files")) ev.preventDefault(); });
-    host.addEventListener("drop", ev => { const fs = ev.dataTransfer ? [...ev.dataTransfer.files].filter(f => /^image\//.test(f.type)) : []; if (!fs.length || !R.insertImages) return; ev.preventDefault(); R.insertImages(fs, toWorld(ev)); });
+    host.addEventListener("drop", ev => { const fs = ev.dataTransfer ? [...ev.dataTransfer.files].filter(f => /^image\//.test(f.type) && TrellisInbound.fileMeta("drop.file", f)) : []; /* inbound boundary (lib/inbound.js) */ if (!fs.length || !R.insertImages) return; ev.preventDefault(); R.insertImages(fs, toWorld(ev)); });
     const mini = $q(".edg-mini", host);
     mini.addEventListener("pointerdown", ev => { ev.stopPropagation(); ev.preventDefault(); mini.setPointerCapture(ev.pointerId); miniGo(ev); mini.onpointermove = e2 => { if (e2.buttons) miniGo(e2); }; });
     mini.addEventListener("pointerup", () => { mini.onpointermove = null; });
@@ -351,8 +351,8 @@
     if (!active() || ro()) return; const cd = ev.clipboardData; if (!cd) return;
     const files = [...(cd.files || [])].filter(f => /^image\//.test(f.type));
     if (files.length && R.insertImages) { ev.preventDefault(); R.insertImages(files, viewCentre()); return; }
-    const txt = cd.getData("text/plain") || "";
-    if (txt.length > 8e6) return;
+    const txt = TrellisInbound.pasteText(ev, { max: 8e6 }); // inbound boundary (lib/inbound.js): refused text pastes nothing here
+    if (txt === null) return;
     let data = null; try { const o = SafeJSON.or(txt, null, { maxBytes: 8388608, maxDepth: 32 }); if (o && o[MARK] && Array.isArray(o.elements)) data = o.elements; } catch (e) { /* not ours */ }
     ev.preventDefault();
     if (data) { pasteEls(data, { at: viewCentre() }); return; }

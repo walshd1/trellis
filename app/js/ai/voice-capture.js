@@ -51,7 +51,7 @@
     T.lastSttPrompt = prompt;
     const body = { contents: [{ role: "user", parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: await blobB64(b) } }] }] };
     const r = await tfetch(sttBase(c) + "/models/" + encodeURIComponent(model) + ":generateContent", { method: "POST", headers: Object.assign({ "content-type": "application/json" }, key ? { "x-goog-api-key": key } : {}), body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({})); if (!r.ok) throw httpErr(r, j);
+    const j = await W.AFA.replyJSON(r, "ai.gemini"); if (!r.ok) throw httpErr(r, j); // the inbound boundary (js/ai/ai-writer.js replyJSON)
     const cand = (j.candidates || [])[0] || {};
     return ((cand.content || {}).parts || []).filter(p => !p.thought).map(p => p.text || "").join("").trim();
   }
@@ -65,7 +65,7 @@
     if (c.provider === "gemini") return geminiTranscribe(blob, c, key, lang);
     const fd = new FormData(); fd.append("file", blob, name || "audio.webm"); fd.append("model", c.sttModel || STT_DEF.openai.model); if (lang) fd.append("language", lang);
     const r = await tfetch(sttBase(c) + "/audio/transcriptions", { method: "POST", headers: key ? { Authorization: "Bearer " + key } : {}, body: fd });
-    const j = await r.json().catch(() => ({})); if (!r.ok) throw httpErr(r, j);
+    const j = await W.AFA.replyJSON(r, "ai.transcript"); if (!r.ok) throw httpErr(r, j); // the inbound boundary (js/ai/ai-writer.js replyJSON)
     return String(j.text || "");
   }
   if (W.AFA && W.AFA.status) {

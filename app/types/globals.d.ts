@@ -168,6 +168,8 @@ declare const ROW_META: ((task: Task) => string)[];
 declare const SETTINGS_SECTIONS: { id: string; title: () => string; html: () => string; [key: string]: unknown }[];
 declare const SWEEP_HOOKS: (() => void)[];
 declare const COMPLETE_HOOKS: ((task: Task, next: Task | null) => void)[];
+/** ui-base.js: load a script once (lib/inbound.js load() fetches lib/inbound-schemas.js with it) */
+declare const lzSrc: (src: string) => Promise<void>;
 
 /** Node's CommonJS footer (`if (typeof module !== "undefined") module.exports = X`) and Buffer fallbacks in pure modules. */
 declare var module: any;

@@ -136,6 +136,7 @@ document.addEventListener("dragstart", e => {
 });
 document.addEventListener("drop", e => {
   let v = ""; try { v = e.dataTransfer.getData(GHOST_MIME); } catch (err) { v = ""; }
+  if (v && TrellisInbound.text(v, { max: 300, pattern: /^[A-Za-z0-9_.:@+-]+\|\d{4}-\d{2}-\d{2}$/ }) === null) v = ""; // inbound boundary (lib/inbound.js): "<id>|<day>" only
   const grp = v && e.target.closest && e.target.closest("#viewBody .group[data-tt-day]"); if (!grp) return;
   e.preventDefault(); e.stopImmediatePropagation(); grp.classList.remove("tt-over");
   const [id, from] = v.split("|"); ghostMoveAsk(id, from, grp.dataset.ttDay);
@@ -177,7 +178,7 @@ ACT["pn-ghost-move"] = (el, e, c) => { const box = el.closest(".pn-ghostmove"); 
 /* ---------- Things: paste several lines into a checklist ---------- */
 document.addEventListener("paste", e => {
   const el = e.target; if (!el || el.id !== "d-newstep") return;
-  const txt = (e.clipboardData && e.clipboardData.getData("text/plain")) || "";
+  const txt = TrellisInbound.pasteText(e) || ""; // inbound boundary (lib/inbound.js)
   const lines = txt.split(/\r?\n/).map(x => x.replace(/^\s*(?:[-*•]|\[[ xX]?\]|\d+[.)])\s+/, "").trim()).filter(Boolean);
   if (lines.length < 2) return;
   e.preventDefault();

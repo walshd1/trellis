@@ -388,7 +388,9 @@ function workerRun(fn, n, edges, o) {
       const fd = new FormData(); fd.append("text", "x".repeat(30000));
       for (let i = 0; i < 12; i++) fd.append("files", new File(["a"], `n${i}.md`, { type: "" }));
       const r = PW.parseShare(fd);
-      assert.equal(r.text.length, 20000); assert.equal(r.files.length, PW.MAX_FILES); assert.equal(r.skipped, 2);
+      assert.equal(r.text, "", "over 20,000 characters: refused at the inbound boundary (lib/inbound.js), not cut"); assert.equal(r.files.length, PW.MAX_FILES); assert.equal(r.skipped, 2);
+      const ok = new FormData(); ok.append("title", "Line\none"); ok.append("text", "Bad\u0000text"); ok.append("url", "https://example.com/");
+      assert.deepEqual([PW.parseShare(ok).title, PW.parseShare(ok).text, PW.parseShare(ok).url], ["Line\none", "", "https://example.com/"], "a NUL refuses that field only");
       const big = new FormData(); big.append("files", new File([new Uint8Array(PW.MAX_BYTES + 1)], "huge.png", { type: "image/png" }));
       assert.deepEqual([PW.parseShare(big).files.length, PW.parseShare(big).skipped], [0, 1], "over the size limit");
     });
