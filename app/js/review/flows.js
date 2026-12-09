@@ -415,7 +415,9 @@ const Flows = (() => {
       on a control (wave7-ui W7U-11). */
   window.refreshSettings = () => {
     if (renderOff) return;
-    if (window.event == null && isSettingsRoute() && midEdit()) { bodyDeferred = true; return; }
+    // only the user's own event (a click, a key …) redraws over a field being typed into: a script's load or a stream message
+    // does not (WebKit still reports a script's load event to the code its promise resumes, which wiped a half-typed passphrase)
+    if (!byUser() && isSettingsRoute() && midEdit()) { bodyDeferred = true; return; }
     const sel = focusSel();
     refreshPage();
     if (!sel || document.activeElement !== document.body && $("#viewBody").contains(document.activeElement)) return;

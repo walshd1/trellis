@@ -311,6 +311,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Fixed
 
+- Settings: a redraw started by a lazily loaded file could wipe a field being typed into in Safari and other WebKit
+  browsers (seen on Settings → Sync → turn encryption on: the passphrase lost its first characters). The "wait while
+  typing" rule only held when no event was being handled, and WebKit still reports a script's load event to the code that
+  runs after it. It now holds for everything except the user's own clicks and keys.
 - Live sync: a change made while a device's live channel was closed (for example while it reconnected after getting its
   own credential on first sync) was not picked up until the next scheduled sync. The server's `hello` event now says when
   and by which device the space last changed, and a device that missed that change runs one catch-up sync on reconnect.

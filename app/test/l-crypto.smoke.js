@@ -3,7 +3,7 @@
  * Needs the sync server serving the page, so run it from a folder outside .claude/ (the server refuses dot-folder paths).
  *   LCS-01 Argon2id in the page: the known answer (PHC reference vector) from the worker engine; the derivation time of the
  *          default settings (printed); the main thread keeps running timers meanwhile; nothing loads at start-up
- *   LCS-02 Settings → Sync → turn encryption on: the meter appears on typing, a common password and a short one are refused
+ *   LCS-02 Settings → Sync → turn encryption on: a redraw from a script's load event keeps what is being typed; the meter appears on typing, a common password and a short one are refused
  *          with the reason; Generate a passphrase fills both fields with six words; turning on with it makes an Argon2id key
  *          and the server copy names {name: "argon2id", m: 65536, t: 3, p: 1}
  *   LCS-04 following a newer key generation (sealed under the same passphrase): the write key moves, meta deltaSnap is set, and
@@ -59,6 +59,10 @@ async function startServer() {
     await ev(() => go("settings/sync")); await p.waitForSelector('#pxEnc form[data-form="px-enc-on"]', { timeout: 15000 });
     const F = '#pxEnc form[data-form="px-enc-on"]';
     await p.type(F + ' input[name="pass"]', "password1234");
+    // a redraw started by a script's load event (WebKit reports it to the code a lazy file's promise resumes) waits while the
+    // field is being typed into, instead of replacing the form and dropping what was typed
+    const kept = await ev(() => { const t = new EventTarget(); t.addEventListener("load", () => window.refreshSettings()); t.dispatchEvent(new Event("load")); return document.querySelector('#pxEnc input[name="pass"]').value; });
+    ok(kept === "password1234", "a Settings redraw from a script's load event keeps the passphrase being typed: " + JSON.stringify(kept));
     await p.waitForFunction(() => { const m = document.querySelector("#pxEnc [data-pw-meter]"); return m && m.dataset.code === "common"; }, null, { timeout: 15000 });
     ok(true, "the meter appears while typing and names a common password");
     await p.fill(F + ' input[name="pass2"]', "password1234"); await p.click(F + ' button[type="submit"]');
