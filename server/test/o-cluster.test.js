@@ -67,7 +67,7 @@ test("o-cluster: routing, index, moves, pause and streams through the proxy", { 
     const writer = (async () => {
       while (!stop) {
         const id = "w" + (n++);
-        const r = await api(P, "POST", "/v1/tasks", { token: L1, body: { title: id, id } }).catch(() => ({ status: 0 }));
+        const r = await api(P, "POST", "/v1/tasks", { token: L1, body: { title: id } }).catch(() => ({ status: 0 }));
         if (r.status === 201 || r.status === 200) written.push(id);
         else if (r.status !== 503) failures++;
         if (r.status === 503) await new Promise(res => setTimeout(res, 100));

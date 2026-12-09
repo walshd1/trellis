@@ -304,7 +304,8 @@ test("MW-07 break-glass recovery codes under the policy", async () => {
     assert.equal((await h.adm("GET", "audit", { session: R })).json.code, "recovery_limited");
     const id = v.json.passkey.id;
     assert.equal((await h.adm("PATCH", "passkeys/" + id, { session: R, body: { name: "Spare key" } })).status, 200);
-    assert.equal((await h.adm("PATCH", "passkeys/" + id, { session: R, body: { name: " \u0001 " } })).json.code, "bad_name");
+    assert.equal((await h.adm("PATCH", "passkeys/" + id, { session: R, body: { name: " \u0001 " } })).json.reason, "control_char"); // refused by the inbound gate
+    assert.equal((await h.adm("PATCH", "passkeys/" + id, { session: R, body: { name: "   " } })).json.code, "bad_name");
     const out = await h.assert(R, spare); assert.equal(out.status, 200, out.text); assert.equal(out.json.stage, "full");
     const F2 = out.json.token; assert.deepEqual((await h.adm("GET", "state", { session: F2 })).json.session.amr, ["pwd", "rec", "hwk"]);
     assert.equal((await h.adm("GET", "audit", { session: F2 })).status, 200);

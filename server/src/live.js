@@ -170,7 +170,7 @@ function normalize(b) {
   }
 }
 
-function createLive({ spaces, config, clock = () => new Date(), logger = null }) {
+function createLive({ spaces, config, clock = () => new Date(), logger = null, checkMessage = null }) {
   const now = () => clock().getTime();
   const maxSubs = config.liveMaxSubs == null ? 200 : config.liveMaxSubs;
   const rate = config.liveRate == null || config.liveRate <= 0 ? 20 : config.liveRate;
@@ -291,7 +291,7 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     // round 10: a member with an editor grant (project role, page share; src/space-share.js) may send them too, each
     // checked on the record it names below
     if (writing && !(auth.rank >= EDITOR || (auth.grants && auth.grants.edit && body.kind !== "sealed"))) throw new HttpError(403, "editing messages need the editor role in the space", { code: "live_forbidden" });
-    const msg = normalize(body);
+    const msg = normalize(checkMessage ? checkMessage("live", body) : body); // one schema per message type (src/inbound-routes.js MESSAGES), then the rebuild
     if (writing && auth.editRec && (msg.kind === "op" || msg.kind === "sync") && !(msg.rec && await auth.editRec(msg.rec))) throw new HttpError(403, "editing this item needs the editor role on it", { code: "live_forbidden" });
     const sp = await spaces.load(auth.ns);
     if (sp && sp.e2e && msg.kind !== "changed" && msg.kind !== "sealed") throw new HttpError(403, "an end-to-end encrypted space relays sealed live messages only (step S8)", { code: "live_e2e" });

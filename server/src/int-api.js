@@ -118,7 +118,9 @@ function createPublicApi({ store, service, config, clock = () => new Date(), aud
     if (status >= 500 && status !== 507 && status !== 503) return problem(res, req, 500, "internal_error", "something went wrong on the server");
     const msg = e && e.extra && typeof e.extra.message === "string" ? e.extra.message : e && e.message;
     const code = e && e.message === "task_version_conflict" ? "version_conflict" : CODES[status] || "error";
-    return problem(res, req, status, code, msg);
+    // the inbound gate's refusals (src/inbound.js) keep their stable reason and field name (never the value)
+    const ib = e && e.extra && typeof e.extra.reason === "string" ? { reason: e.extra.reason, field: e.extra.field || undefined, limitBytes: e.extra.limitBytes } : null;
+    return problem(res, req, status, code, msg, ib);
   }
 
   /* ---------- CORS (off unless TRELLIS_SYNC_API_CORS_ORIGINS lists the origin exactly) ---------- */
@@ -448,7 +450,7 @@ function createPublicApi({ store, service, config, clock = () => new Date(), aud
     if (req.method === "GET" && headers.ETag && req.headers["if-none-match"] && String(req.headers["if-none-match"]).split(",").map(x => x.trim().replace(/^W\//, "")).includes(headers.ETag)) return send(res, 304, null, { ETag: headers.ETag, "Cache-Control": "no-store" });
     return send(res, out.status, payload, headers);
   }
-  return { enabled, route, touch, ROUTES, SCOPES };
+  return { enabled, route, touch, ROUTES, SCOPES, fail };
 }
 
 module.exports = { createPublicApi, SCOPES, LEGACY, Problem, taskOut, projectOut };

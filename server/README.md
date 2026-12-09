@@ -1357,6 +1357,7 @@ up while serving, change things, destroy the folder, restore, resync, compare).
 - Capture-only tokens are for devices that should only add tasks.
 - CORS is allowlist-only. Responses send `nosniff` and `no-referrer`, and attachments are served as `Content-Disposition: attachment`.
 - Logs are structured JSON. They redact path secrets and never include tokens or snapshot content.
+- Every request passes the inbound gate (`src/inbound.js`, table in `src/inbound-routes.js`) before any handler runs: unknown routes are 404, unknown methods 405, unknown query keys, unknown body fields, control characters, prototype keys and over-deep JSON are 400 `input_invalid`, wrong content types 415 and oversized bodies 413. Errors carry a stable `reason` and the field name, never the value. A new route needs a table entry (the IG tests fail without one). See docs/SECURITY-MODEL.md, "Inbound gate".
 
 ## Limitations
 

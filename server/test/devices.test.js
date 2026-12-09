@@ -343,7 +343,11 @@ describe("devices (/v1/devices)", () => {
     const { runCli } = require("./cli-helpers");
     const s = await startApp({ TRELLIS_SYNC_AUTH_FAILURE_MAX: "0" });
     try {
-      await addDevice(s, "CLI laptop \u001b[31mred");
+      // an escape in a name the API now refuses (the inbound gate) …
+      const refused = await s.api("POST", "/v1/devices", { body: { id: newId(), credential: newCred(), name: "CLI laptop \u001b[31mred", platform: "test" } });
+      assert.equal(refused.status, 400); assert.equal(refused.json.reason, "control_char");
+      // … but one already stored (registered before the gate, or server-side) is still stripped on the terminal
+      await s.app.devices.register(require("../src/store").sha256(TOKEN_A), { id: newId(), credential: newCred(), name: "CLI laptop \u001b[31mred", platform: "test", how: "token" });
       const l = await runCli(s, ["devices"]);
       assert.equal(l.code, 0, l.err); assert.match(l.out, /CLI laptop/); assert.ok(!l.out.includes("\u001b"), "terminal escapes stripped");
       const r = await runCli(s, ["setup-key", "rotate", "--yes"]);

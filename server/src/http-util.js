@@ -2,20 +2,35 @@
 const { HttpError } = require("./trellis");
 const { safeJsonParse } = require("./security"); // no __proto__ / constructor / prototype keys (wave 11)
 
-/** Read the whole request body, failing with 413 {error, limitBytes} past `limit`. */
-function readBody(req, limit) {
+/**
+ * Read the whole request body, failing with 413 {error, limitBytes} past `limit`. The inbound gate (src/inbound.js)
+ * keeps what it read on req.inbound: a body is read from the socket once, and a JSON route's body is checked against its
+ * schema here, before the caller sees a byte of it.
+ */
+async function readBody(req, limit) {
+  const ib = req.inbound;
+  if (ib && ib.deferred) { req.resume(); throw ib.deferred; } // a /v1 request no inbound-gate entry describes (src/inbound.js head)
+  if (ib && ib.buf) {
+    if (ib.buf.length > limit) throw new HttpError(413, "request body too large", { limitBytes: limit, code: "input_too_large" });
+    return ib.buf;
+  }
+  const buf = await readSocket(req, limit);
+  if (ib) { ib.buf = buf; if (ib.validate) ib.validate(buf); }
+  return buf;
+}
+function readSocket(req, limit) {
   return new Promise((resolve, reject) => {
     const declared = Number(req.headers["content-length"]);
     if (Number.isFinite(declared) && declared > limit) {
       req.resume();
-      return reject(new HttpError(413, "request body too large", { limitBytes: limit }));
+      return reject(new HttpError(413, "request body too large", { limitBytes: limit, code: "input_too_large" }));
     }
     const chunks = [];
     let size = 0, failed = false;
     req.on("data", c => {
       if (failed) return;
       size += c.length;
-      if (size > limit) { failed = true; req.resume(); reject(new HttpError(413, "request body too large", { limitBytes: limit })); return; }
+      if (size > limit) { failed = true; req.resume(); reject(new HttpError(413, "request body too large", { limitBytes: limit, code: "input_too_large" })); return; }
       chunks.push(c);
     });
     req.on("end", () => { if (!failed) resolve(Buffer.concat(chunks)); });
@@ -25,6 +40,8 @@ function readBody(req, limit) {
 
 async function readJson(req, limit) {
   const buf = await readBody(req, limit);
+  const ib = req.inbound;
+  if (ib && ib.done && ib.value !== undefined && ib.value !== null && typeof ib.value === "object") return ib.value; // checked and normalised by the gate
   if (!buf.length) return {};
   let v; try { v = safeJsonParse(buf.toString("utf8")); } catch { throw new HttpError(400, "invalid JSON body"); }
   // a body is an object or a list: "null", 5 or "x" reached handlers that read body.label (fuzzing: 500s on capture tokens, join)
