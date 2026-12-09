@@ -57,7 +57,7 @@ ok("ARCH-5 raw JSON.parse( calls stay inside app/test/json-parse-allow.json (unt
   if (fell.length) console.log("  note: raw JSON.parse counts fell; lower them in app/test/json-parse-allow.json: " + fell.join(", "));
   assert.deepStrictEqual(over, [], "raw JSON.parse calls rose:\n  " + over.join("\n  "));
   const total = Object.values(found).reduce((a, b) => a + b, 0);
-  assert.ok(total <= 134, "at most 134 raw JSON.parse( calls in app/js, app/lib and server/src (" + total + ")");
+  assert.ok(total <= 127, "at most 127 raw JSON.parse( calls in app/js, app/lib and server/src (" + total + ")");
 });
 
 /** Reads of window.X / globalThis.X (or a local alias of either) where X is a script's top-level const / let / class:
