@@ -155,7 +155,7 @@ ${OAUTH_SCHEMES.map(s => `                <data android:scheme="${s}" />`).join(
   write(path.join(A, "res", "xml", "trellis_shortcuts.xml"), cap.shortcuts);
   write(path.join(A, "res", "values", "trellis_capture.xml"), cap.strings);
 
-  // MainActivity: turn "Share to Trellis" (ACTION_SEND) into a trellis://add deep link that the
+  // MainActivity: turn "Share to Trellis" (ACTION_SEND) into a trellis://share deep link that the
   // Capacitor App plugin delivers to platform.js (appUrlOpen / getLaunchUrl).
   const javaDir = path.join(A, "java", ...readAppId().split("."));
   write(path.join(javaDir, "MainActivity.java"), `package ${readAppId()};
@@ -180,7 +180,7 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(toDeepLink(intent));
     }
 
-    /** ACTION_SEND text/plain → ACTION_VIEW trellis://add?text=… */
+    /** ACTION_SEND text/plain → ACTION_VIEW trellis://share?text=… (fills the capture sheet) */
     private static Intent toDeepLink(Intent intent) {
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return intent;
         String type = intent.getType();
@@ -191,7 +191,7 @@ public class MainActivity extends BridgeActivity {
         if (subject != null && !subject.trim().isEmpty() && (text == null || !text.contains(subject))) sb.append(subject.trim());
         if (text != null && !text.trim().isEmpty()) { if (sb.length() > 0) sb.append(' '); sb.append(text.trim()); }
         if (sb.length() == 0) return intent;
-        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse("trellis://add?text=" + Uri.encode(sb.toString())));
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse("trellis://share?text=" + Uri.encode(sb.toString())));
         view.setFlags(intent.getFlags());
         return view;
     }

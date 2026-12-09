@@ -304,7 +304,7 @@ hand LibreOffice an arbitrary document. Without the desktop app, a Trellis Sync 
 
 | Entry point | Status |
 |---|---|
-| Android: share text to Trellis (ACTION_SEND) | Built: becomes `trellis://add?text=…`, which is now refused like any unpaired add link (the native wrapper carries no provider token yet); a follow-up should hand the shared text to the capture sheet instead |
+| Android: share text to Trellis (ACTION_SEND) | Built: becomes `trellis://share?text=…`, which opens the capture sheet with the shared text; nothing is added until you press Add. The PWA share target and any `trellis://share` link from another app work the same way, so they need no provider token |
 | Android: Quick Settings tile *Add to Trellis*, launcher shortcuts *New task* / *Voice capture* / *Inbox* | Declared by `mobile/scripts/setup-native.js` (`TrellisCaptureTile.java`, `res/xml/trellis_shortcuts.xml`); the page side (`trellis://capture?sheet=1` / `?voice=1`) is unit-tested. Not yet run on a device. |
 | iOS: Share Extension, App Intents (*Capture in Trellis*, *Add to Trellis Inbox*, *Open list*, *Get tasks*) | Sources in `mobile/native/ios`; the Xcode targets have to be added by hand (see the header of `setup-native.js`). Not yet run on a device. |
 | Offline transcription (web, desktop) | Built in: whisper.cpp compiled to WebAssembly (`vendor/whisper-node.*`, single thread) runs in a module worker (`js/ai/stt-whisper-worker.js`). `js/ai/stt-local.js` downloads a model you host (checksum verified, kept in Cache Storage); no model is shipped or downloaded by default. Needs the app opened from a web address (the hosted web app, the sync server, the desktop and phone apps), not a file on disk. Tested end to end in Chromium with a small test model. |

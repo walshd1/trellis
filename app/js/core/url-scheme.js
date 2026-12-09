@@ -95,6 +95,8 @@
     paste: Object.assign({ content: V.paste, text: V.paste, taskpaper: V.paste, target: V.name, project: V.name }, AUTH, CB),
     pair: { client: V.client, "x-success": V.cbSoft, "x-error": V.cbSoft, "x-cancel": V.cbSoft },
     open: Object.assign({ id: V.id }, CB), go: ROUTE, view: ROUTE,
+    // the system share sheet / share target: only fills the capture sheet, the user adds it (no provider token needed)
+    share: { text: V.text, title: V.title, url: V.url },
   };
   const own = Object.hasOwn;
   const LINK_RE = /^(?:web\+)?trellis:(?:\/\/)?([a-z-]*)\/?(?:\?(.*))?$/i;
@@ -334,13 +336,13 @@
 
   /** Called by js/platform/platform.js handleDeepLink (and ?link= on the web) with the action, its parameters and the raw
    * link. Every link goes through the gate first; true when it was handled (or refused), false for the actions the caller
-   * runs itself (open, go / view, the capture sheet and voice capture). */
+   * runs itself (open, go / view, share and the capture sheet and voice capture). */
   window.trellisUrlAction = (action, params, raw) => {
     let g;
     try { g = gate(action, params, raw); } catch (e) { return refuse(e && e.gate ? e.gate : "format") || true; }
     const a = g.v, act = g.act;
     try {
-      if (act === "open" || act === "go" || act === "view") return false;
+      if (act === "open" || act === "go" || act === "view" || act === "share") return false;
       if (act === "add" && !addText(a) && !a.titles && (a.voice != null || a.sheet != null)) return false; // capture?sheet=1 / ?voice=1
       if (act === "update") return urlUpdate(a);
       if (act === "show" || act === "search") return urlShow(a);

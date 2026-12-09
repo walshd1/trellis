@@ -169,9 +169,14 @@ async function main() {
     const milk = await page.evaluate(() => Object.values(S.tasks).find(t => /^Buy milk/.test(t.title)));
     ok(milk && milk.status === "inbox" && (milk.contexts || []).includes("errands"), "deep link adds an inbox task with quick-add parsing");
     await page.goto(base + "?share-target=1&title=Article&text=Read%20this&url=https%3A%2F%2Fexample.com%2Fa"); await waitReady(page); await page.waitForTimeout(400);
-    // The GET share target becomes a trellis://add link (js/platform/platform.js handleLaunchParams), which any web page can
-    // also open: like every add link without a paired provider it is refused now (js/core/url-scheme.js), not added silently.
-    ok(await page.evaluate(() => !Object.values(S.tasks).some(t => /Read this/.test(t.title + " " + (t.notes || "") + JSON.stringify(t.links || [])))), "a GET share target (an unpaired add link) adds nothing");
+    // The GET share target becomes a trellis://share link (js/platform/platform.js handleLaunchParams). Any web page can open
+    // that address too, so it only fills the capture sheet: nothing is added until the user presses Add.
+    await page.waitForFunction(() => { const t = document.querySelector("#capSheet:not([hidden]) #capText"); return t && /Read this/.test(t.value); }, null, { timeout: 5000 }).catch(() => {});
+    ok(await page.evaluate(() => { const t = document.querySelector("#capSheet:not([hidden]) #capText"); return !!t && /Article/.test(t.value) && /Read this/.test(t.value) && /example\.com\/a/.test(t.value); }), "a GET share target fills the capture sheet");
+    ok(await page.evaluate(() => !Object.values(S.tasks).some(t => /Read this/.test(t.title + " " + (t.notes || "") + JSON.stringify(t.links || [])))), "a GET share target adds nothing by itself");
+    await page.evaluate(() => { try { closeCapture(); } catch (e) {} });
+    await page.evaluate(() => TrellisPlatform.handleDeepLink("trellis://share?text=Shared%20note&evil=1"));
+    ok(await page.evaluate(() => !document.querySelector("#capSheet:not([hidden])") || !/Shared note/.test((document.querySelector("#capText") || {}).value || "")), "a share link with an unknown parameter is refused by the gate");
     ok(await page.evaluate(() => !location.search), "share params cleaned from the URL");
     // Settings section is injected.
     await page.evaluate(() => { ACT.settings(); go("settings/sync"); }); await page.waitForTimeout(200);

@@ -82,6 +82,8 @@ const TrellisPlatform = (() => {
       const text = [params.text || params.title || "", params.url || ""].filter(Boolean).join(" ").trim();
       return { action: "add", text, notes: params.notes || "", params };
     }
+    // share: what the system share sheet or the share target hands over; it only fills the capture sheet (handleDeepLink)
+    if (action === "share") return { action, text: [params.title || "", params.text || "", params.url || ""].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" ").trim(), params };
     return { action, params };
   }
 
@@ -951,12 +953,13 @@ const TrellisPlatform = (() => {
     const ramble = cm === "voice" ? (() => { try { return ACT["w9a-ramble"]; } catch (e) { return null; } })() : null; // js/ai/ramble.js
     if (ramble) { ramble(); return; }
     if (cm && has("openCapture")) { openCapture(""); return; }
+    if (d.action === "share") { if (d.text && has("openCapture")) openCapture(d.text.slice(0, 2000)); return; } // the user confirms
     if (d.action === "add") addToInbox(d.text, d.notes);
     else if (d.action === "open" && d.params.id && has("openDrawer")) openDrawer(d.params.id);
     else if ((d.action === "go" || d.action === "view") && d.params.route && has("go")) go(d.params.route);
   }
   const ready = () => hasS() && S.ready && has("quickAdd");
-  function drainDeepLinks() { const q = DL.queue.splice(0); DL.seen.clear(); q.forEach(handleDeepLink); }
+  function drainDeepLinks() { const q = DL.queue.splice(0); DL.seen.clear(); q.forEach(x => (typeof x === "function" ? x() : handleDeepLink(x))); } // a function: trusted native input queued before start-up
   /** The start-up address's launch parameters: ?share-target (GET text, or ?shared=<id> / ?share-error from the installed app's
    *  service worker after a POST share), ?link=, ?pwa=<shortcut action> and ?file-handler (its files come through the launch
    *  queue); the installed app's ones go to js/platform/pwa-plus.js. The parameters then leave the address bar. */
@@ -964,7 +967,7 @@ const TrellisPlatform = (() => {
     const q = new URLSearchParams(W.location.search); let used = false; const pq = {};
     ["pwa", "shared", "share-error"].forEach(k => { if (q.get(k) != null) { pq[k] = q.get(k); used = true; } });
     if (pq.pwa === "quick-entry") ["title", "url", "text"].forEach(k => { if (q.get(k)) pq[k] = q.get(k); }); // Quick Entry with Autofill (pwa-plus.js)
-    if (q.get("share-target") != null && !pq.shared && !pq["share-error"]) { used = true; const text = [q.get("title"), q.get("text"), q.get("url")].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" "); if (text) DL.queue.push("trellis://add?text=" + encodeURIComponent(text)); }
+    if (q.get("share-target") != null && !pq.shared && !pq["share-error"]) { used = true; const text = [q.get("title"), q.get("text"), q.get("url")].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" "); if (text) DL.queue.push("trellis://share?text=" + encodeURIComponent(text)); } // any page can link here: fill the capture sheet, never add
     if (q.get("link")) { used = true; DL.queue.push(q.get("link")); }
     if (q.get("file-handler") != null || q.get("share-target") != null) used = true;
     if (Object.keys(pq).length && PWA.on) Lazy.use("pwaplus", () => PWAX.params(pq)); // eslint-disable-line no-undef
@@ -1229,7 +1232,7 @@ const TrellisPlatform = (() => {
     const e = env();
     // Platform event sources.
     if (e.tauri) {
-      tauriListen("trellis://capture", p => { const text = p && (p.text || p); if (ready()) addToInbox(text); else DL.queue.push("trellis://add?text=" + encodeURIComponent(text)); });
+      tauriListen("trellis://capture", p => { const text = p && (p.text || p); if (ready()) addToInbox(text); else DL.queue.push(() => addToInbox(text)); }); // the desktop shell's own quick capture (trusted IPC, not a link)
       tauriListen("trellis://deeplink", urls => (Array.isArray(urls) ? urls : [urls]).forEach(handleDeepLink));
       tauriListen("trellis://oauth", url => handleDeepLink(url));
       tauriListen("trellis://reminder-fired", () => rescheduleSoon());
