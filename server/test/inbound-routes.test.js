@@ -108,7 +108,7 @@ describe("inbound gate: route coverage", () => {
   });
 
   test("IG-04 every entry is reachable with its own methods, and the static catch-all takes no API prefix", () => {
-    const sample = (e, p) => p === "**" ? "x1" : p[0] === ":" ? ({ id: "a".repeat(22), pid: "a".repeat(22), secret: "s".repeat(24), hash: "a".repeat(64), file: e.params && e.params.file && e.params.file.source.includes("ics") ? "c".repeat(20) + ".ics" : "f.bin", tok: "a".repeat(24) + "." + "b".repeat(20), provider: e.params && e.params.provider && e.params.provider.test("graph") ? "graph" : "google" })[p.slice(1)] || (e.params && e.params[p.slice(1)] ? null : "x1") : p;
+    const sample = (e, p) => p === "**" ? "x1" : p[0] === ":" ? ({ id: ["a".repeat(22), "0123abcd-0123-4567-89ab-0123456789ab"].find(x => !(e.params && e.params.id) || e.params.id.test(x)), operation: "ping", pid: "a".repeat(22), secret: "s".repeat(24), hash: "a".repeat(64), file: e.params && e.params.file && e.params.file.source.includes("ics") ? "c".repeat(20) + ".ics" : "f.bin", tok: "a".repeat(24) + "." + "b".repeat(20), provider: e.params && e.params.provider && e.params.provider.test("graph") ? "graph" : "google" })[p.slice(1)] || (e.params && e.params[p.slice(1)] ? null : "x1") : p;
     const shadowed = [];
     for (const e of TABLE) {
       const segs = e.parts.map(p => sample(e, p));

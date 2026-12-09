@@ -95,6 +95,8 @@ const POLICY = [
   ["*", "abuse/**", deny("public route (proof-of-work challenges of the abuse controls, package p-edge src/edge.js; answered before authentication)")],
   ["*", "replica/**", deny("the primary's replica API (package n-ha, src/ha.js): its own replica token, answered before authentication")],
   ["*", "email-in/**", deny("public route (a path secret of a personal library is the credential)")],
+  ["*", "connect/**", deny("public route (the connect endpoint, src/connect.js: a connection token is the credential; answered before authentication)")],
+  ["*", "connectors/**", PERSONAL], // the connect endpoint's connections (src/connect.js manage): the library's own token
   // ---- not in spaces v1 (plan 2.3, last row) ----
   // ---- the live channel (step S6, src/live.js): every member receives, and sends presence and cursors; "op" and "changed"
   // messages need editor (checked by the route, like a delta push) ----

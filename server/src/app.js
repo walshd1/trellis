@@ -46,6 +46,7 @@ const { createSignal } = require("./signal"); // direct sync's signalling relay 
 const { createDevices } = require("./devices"); // per-device credentials, removal, pairing, the setup key (package j-devices)
 const { createAdmin } = require("./admin"); // server administration with a second factor, /admin (package l-auth)
 const { createOidc } = require("./oidc"); // optional single sign-on for administrators (TRELLIS_SYNC_OIDC_*)
+const { createConnect } = require("./connect"); // the generic, sanitised connect endpoint for outside providers (src/connect-providers.js)
 const GQ = { ...require("./int-gov-oidc"), ...require("./int-gov-notify"), ...require("./int-api") }; // wave Q: government sign-in presets, GOV.UK Notify, the public API /api/v1
 const { createHa } = require("./ha"); // warm standby: roles, readiness, the replica API, promotion, fencing (package n-ha)
 const OBS = require("./obs"); // request ids, request observer (package o-ops; metrics: src/node-metrics.js)
@@ -204,6 +205,7 @@ function createApp(config, opts = {}) {
   // server administration (src/admin.js): admin accounts with TOTP, sessions, the audit log viewer; single sign-on when configured
   const oidc = (GQ.wantsGovOidc(config) ? GQ.createGovOidc : createOidc)({ config, clock, fetchImpl: opts.oidcFetch || null });
   const publicApi = GQ.createPublicApi({ store, service, config, clock, audit, authenticate, perToken, w10i }); // /api/v1 (TRELLIS_SYNC_PUBLIC_API=1)
+  const connect = createConnect({ store, service, config, clock, audit, providers: opts.connectProviders || [] }); // /v1/connect, /v1/connectors (off per library until its owner turns it on)
   // the inbound gate (src/inbound.js, docs/SECURITY-MODEL.md "Inbound gate"): one route register for every surface
   const gate = Inbound.createGate({ routes: buildRoutes(config, { apiRoutes: publicApi.ROUTES }), messages: MESSAGES, config, logger });
   admin = createAdmin({ config, store, devices, spaces, audit, logger, clock, authFails, nsSet, publicBase, clientIp, oidc, ha });
@@ -396,6 +398,7 @@ function createApp(config, opts = {}) {
     // the inbound gate's second stage for /v1 (src/inbound.js prepare): after authentication, the role gate and the scope
     // check, before any handler: a route no entry describes is refused (404 / 405), a JSON body is read and checked here
     await gate.prepare(req);
+    if (seg[0] === "connectors") return connect.manage(req, res, { seg, M, ns, auth, readJson }); // connections of the connect endpoint (library token only)
     if (seg[0] === "models") return models.route(req, res, { seg, M }); // speech models (src/models.js): members are refused by the gate, capture tokens above
     if (seg[0] === "devices" || seg[0] === "setup-key") return devices.route(req, res, { seg, M, ns, auth, q, readJson, send, ip: clientIp(req) }); // src/devices.js (API tokens: refused by checkScope)
     if (seg[0] === "workspace") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return ws.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); } // src/int-ws.js
@@ -1028,6 +1031,7 @@ function createApp(config, opts = {}) {
     if ((p.startsWith("/oauth/ws/") || p.startsWith("/hooks/ws/")) && await ws.publicRoute(req, res, p, url, { throttled, authFailed })) return; // wave Q: OAuth pages, Graph / Google push (src/int-ws.js)
 
     if (p.startsWith("/p/") && await publish.publicRoute(req, res, p, { ip, throttled, authFailed })) return; // docs wave: published pages and forms
+    if (p.startsWith("/v1/connect/")) return connect.route(req, res, url, { throttled, authFailed }); // the connect endpoint: a connection token, not a library token
 
     // Inbound email webhook: the path secret is the credential (no bearer token; mail services can't send one).
     let em;

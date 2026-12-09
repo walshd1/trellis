@@ -170,6 +170,51 @@ entry describes never reaches a handler.
   control-node, proxy and witness listeners are separate servers with their own routers and node-token authentication; this gate
   does not cover them.
 
+### Connect endpoint: outside providers, declared as data
+
+Code: `server/src/connect.js` and `server/src/connect-providers.js`. Tests: `server/test/connect.test.js` (CN-01..12). Guide:
+server/README.md, "Connecting a new provider".
+
+- **Off by default, per library.** Only the library's own token can turn it on (`PUT /v1/connectors`) or manage
+  connections. API tokens, capture tokens and member tokens are refused (scope check, role gate POLICY `connectors/**`).
+  Turning it off refuses every call at once and keeps the connections.
+- **One credential per connection.** The token (`tcon_`, 256 bits) is shown once, kept as SHA-256 (secret kind `connect`),
+  and carries scope `connect:<provider>`. It always has an expiry (at most a year) and an optional project restriction, can
+  be rotated or revoked, and records its last use. `authenticate()` does not accept kind `connect`, so the token is useless
+  on every other route. A token for another provider is `403`.
+- **Signatures.** An optional HMAC-SHA256 signing secret (`tsig_`) covers timestamp, nonce, method, path and the exact body
+  bytes. The timestamp must be within ±5 minutes; a nonce is single use per connection for 10 minutes (bounded memory); the
+  compare is constant time. The signing secret must be readable to verify, so it sits in `_secrets.json` (0600) and is never
+  listed or logged. The manifest can require signatures.
+- **Order: nothing runs on unchecked input.** The gate comes first (path patterns, headers including the signature
+  headers' shapes, `application/json`, 64 KB). Then: the provider, the failed-sign-in throttle, the token, expiry, provider
+  match, the library switch, the connection's rate limit, the body read once, the signature, the gate's generic JSON checks
+  and the operation's exact schema (unknown keys refused), the Idempotency-Key, and only then the operation.
+- **Manifests are data.**
+  - Input fields are flat and typed.
+  - A map value is exactly `{from}` (a declared field) or `{const}` (a literal checked against its target's type).
+  - Nothing is evaluated: there are no paths, expressions or templates, and template-looking literals are refused.
+  - Targets are an allow-list. `projectId` and server-managed fields are not among them.
+  - A built-in manifest that does not validate stops start-up. A custom connection's definition is validated when it is
+    made, and again (failing closed) on every call.
+- **Blast radius.**
+  - Updates and comments reach only records the connection created (`ext.connection`). A manifest may widen that to
+    `records: "project"`, which needs a project-limited connection and stays inside its projects. Tasks made elsewhere
+    answer `404`, not `403`.
+  - Per-connection rate limit (at most 120 a minute), at most 20 connections per library, the server's per-IP limits and
+    failed sign-in throttle.
+- **Provenance.**
+  - Created tasks carry `activity[0].by: "connector"` and `ext: {system: "connector", provider, connection}`.
+  - The app's client-side hardening (`app/js/security/client-hardening.js` `RTC.ext`) already holds any task with `ext`
+    set for external-content rendering. Its `by` pattern (`webhook|capture|email|imap|form`) does not list `connector`
+    yet; adding it there would make the `by` signal count on its own.
+- **Audit.** `connect.call` for every authenticated call (result, status, code), plus `connect.enable`, `connect.disable`
+  and `connect.connection.create`, `.rotate` and `.revoke`. No bodies, tokens or signing secrets are logged.
+- **Residual.**
+  - Idempotency keys and seen nonces are kept in one process's memory. A restart, or another node in a cluster, does not
+    know them: a replay inside the 5-minute window could pass there once.
+  - The signing secret is stored readable (0600), as webhook secrets are.
+
 ### App (`app/`)
 
 | Threat | Mitigation | Where |

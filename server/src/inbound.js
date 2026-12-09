@@ -191,6 +191,10 @@ const HEADER_RULES = {
   origin: v => v.length <= 1024,
   "last-event-id": v => v.length <= 64 && /^[\x21-\x7e]*$/.test(v),
   "x-request-id": v => v.length <= 200,
+  // the connect endpoint's signature (src/connect.js)
+  "x-trellis-timestamp": v => /^\d{1,12}$/.test(v),
+  "x-trellis-nonce": v => /^[A-Za-z0-9_-]{16,128}$/.test(v),
+  "x-trellis-signature": v => /^sha256=[a-f0-9]{64}$/.test(v),
 };
 /** The headers every request may carry are checked by shape (HEADER_RULES); any header value with a control character other than tab is refused. */
 function checkHeaders(req) {
@@ -369,7 +373,8 @@ function createGate({ routes, messages = {}, config = {}, logger = null }) {
       // body: declared or refused
       const ct = String(req.headers["content-type"] || "").trim();
       if (req.method === "OPTIONS") { req.inbound = { entry, body: NONE }; return entry; }
-      const body = pickBody(entry.body || ((req.method === "GET" || req.method === "HEAD") ? NONE : null), ct);
+      // GET and HEAD never take a body, whatever the entry declares for its other methods
+      const body = pickBody((req.method === "GET" || req.method === "HEAD") ? NONE : entry.body || null, ct);
       if (!body) { if (bodyPresent(req) || ct) fail("type", "body", entry.body && entry.body.kind === "alt" ? 415 : 400); req.inbound = { entry, body: NONE }; return entry; }
       if (body.kind === "none") { if (bodyPresent(req)) fail("type", "body"); }
       else if (bodyPresent(req) || ct) {

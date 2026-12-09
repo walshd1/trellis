@@ -17,6 +17,7 @@
  * API's own route table). MESSAGES: one schema per message type of the message channels (POST /v1/live, POST /v1/signal).
  */
 const { S, PASS, NONE, json, raw, message, alt } = require("./inbound");
+const CP = require("./connect-providers");
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/; // record ids (tasks, projects, areas, sections, pages)
 const B64U = /^[A-Za-z0-9_-]+$/;
@@ -68,6 +69,10 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   /* ---------------- public routes (no bearer token; a path secret, an invite or a signature is the credential) ---------------- */
   add("POST", "/v1/email-in/:secret", { body: raw({ ct: ["*"], max: "maxAttachment" }), why: "mail services post MIME, JSON or form bodies: src/email-in.js reads them (multipart part cap, charset checks)" });
   add("POST", "/v1/join", { body: J(S.obj({ spaceId: S.id(ID, { max: 80 }), secret: S.id(B64U, { max: 200 }), preview: S.bool(), name: S.str({ max: 200, nfc: true }), node: S.str({ max: 40 }), proof: S.str({ max: 200 }), signPub: S.maybe(S.str({ max: 400 })), dhPub: S.maybe(S.str({ max: 400 })) }), 16 * 1024, { code: "invite_invalid_input" }) });
+  // the connect endpoint (src/connect.js): the connection token and, when set, an HMAC over the exact bytes are checked first;
+  // then the body is parsed with the gate's generic checks and checked against the operation's own schema (its manifest)
+  add("GET", "/v1/connect/openapi.json", { why: "the connect endpoint's OpenAPI document (src/connect.js openapi)" });
+  add("POST", "/v1/connect/:provider/:operation", { params: { provider: CP.PROVIDER_RE, operation: CP.OP_RE }, body: raw({ ct: ["application/json", "none"], max: 64 * 1024 }), why: "an HMAC may cover the exact bytes: src/connect.js verifies it, then parses them (inbound parseJson) and checks the operation's manifest schema before anything runs" });
   add("POST", "/v1/devices/pair-request", { body: J(S.obj({ pub: S.str({ max: 200 }), name: S.str({ max: 200, nfc: true }), platform: S.str({ max: 100 }), prev: S.maybe(S.str({ max: 200 })) }), 4096) });
   add("GET POST", "/v1/devices/pair-request/:pid", { params: { pid: /^[A-Za-z0-9_-]{22}$/ }, body: P("a pairing step {step, commit | nonce | …}: src/devices.js checks each field of each step", 4096) });
   add("GET POST", "/v1/abuse/challenge", { q: { kind: S.str({ max: 40 }) }, body: P("a proof-of-work answer, checked by src/edge-abuse.js", 4096) });
@@ -318,6 +323,13 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET", V + "/suites");
   // shared spaces (src/spaces.js, space-e2e.js, space-collab.js, space-share.js)
   const SPID = { id: /^[A-Za-z0-9_-]{22}$/ }; // src/spaces.js ID_RE
+  // the connect endpoint's management (src/connect.js manage; the library token only)
+  const CONN_ID = { id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/ };
+  add("GET PUT", V + "/connectors", { body: J(S.obj({ enabled: S.bool() }, { req: ["enabled"] }), 1024) });
+  add("GET POST", V + "/connectors/connections", { body: J(S.obj({ provider: S.id(CP.PROVIDER_RE, { max: 32 }), label: LABEL, projects: S.arr(S.id(ID, { max: 80 }), { max: 20 }), expiresAt: S.str({ max: 40 }), expiresInDays: S.int({ min: 1, max: 365 }), signing: S.bool(),
+    custom: S.any("a custom provider's definition: JSON data only, checked by src/connect-providers.js checkOperations (no templates or expressions)") }, { req: ["provider", "label"] }), 64 * 1024) });
+  add("DELETE", V + "/connectors/connections/:id", { params: CONN_ID, body: EMPTY });
+  add("POST", V + "/connectors/connections/:id/rotate", { params: CONN_ID, body: J(S.obj({ signing: S.bool() }), 1024) });
   add("GET POST", V + "/spaces", { body: J(S.obj({ name: S.str({ max: 200, nfc: true }), node: S.str({ max: 40 }), memberName: S.str({ max: 200, nfc: true }), e2e: S.bool(), signPub: S.maybe(S.str({ max: 400 })), dhPub: S.maybe(S.str({ max: 400 })), genesis: S.any("an e2e space's signed genesis operation (src/space-e2e.js)"), keyWrap: S.any("the owner's key wrap (src/space-e2e.js)") }), 16 * 1024) });
   add("POST", V + "/spaces/:id/link", { params: SPID, body: J(S.obj({ memberToken: S.str({ max: 200 }) }), 16 * 1024) });
   add("GET PATCH DELETE", V + "/spaces/:id", { params: SPID, body: J(S.obj({ name: S.str({ max: 200, nfc: true }), settingsAllow: S.any("checked by src/spaces.js patch") }), 16 * 1024) });
