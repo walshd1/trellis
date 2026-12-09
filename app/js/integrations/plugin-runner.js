@@ -34,9 +34,13 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   // Package plug-ins (installed from a manifest, js/integrations/plugin-packages.js) get only what their manifest asks for (wave 11): without
   // the "network" permission their frame carries a CSP that blocks every request (fetch, images, sockets), and API calls
   // outside their permissions are refused (PLG_PERM below). Pasted plug-ins keep the full API, as their warning says.
-  const NO_NET_CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">`;
+  const NO_NET_CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'">`;
+  // The page's CSP has no 'unsafe-inline' (app/index.html): the bridge and the plug-in's code sit in inert <script data-plg>
+  // blocks and this one fixed loader (its sha256 is in that policy; test/csp-hashes.test.js) runs each, in order, as a blob:
+  // script with the loader's nonce.
+  const FRAME_LOADER = "(function(){var n=document.currentScript.nonce;[].forEach.call(document.querySelectorAll('script[data-plg]'),function(t){var s=document.createElement('script');s.src=URL.createObjectURL(new Blob([t.textContent],{type:'text/javascript'}));s.async=false;if(n)s.nonce=n;document.body.appendChild(s)})})()";
   /** The sandboxed iframe document for a plug-in: CSP with a nonce (network only when allowed), the bridge script and its code. */
-  function srcdoc(code, perms) { const safe = String(code).replace(/<\/script/gi, "<\\/script"); const N = cspNonce(); const net = !Array.isArray(perms) || perms.includes("network"); return `<!doctype html><html><head><meta charset="utf-8">${net ? "" : NO_NET_CSP}<style>body{font:13px system-ui,sans-serif;margin:8px;color:#333;background:#fff}</style></head><body><script${N}>${BOOT}${PLUGIN_BOOT.join("\n").replace(/<\/script/gi, "<\\/script")}<\/script><script${N}>${safe}<\/script></body></html>`; }
+  function srcdoc(code, perms) { const safe = String(code).replace(/<\/script/gi, "<\\/script"); const N = cspNonce(); const net = !Array.isArray(perms) || perms.includes("network"); return `<!doctype html><html><head><meta charset="utf-8">${net ? "" : NO_NET_CSP}<style>body{font:13px system-ui,sans-serif;margin:8px;color:#333;background:#fff}</style></head><body><script type="text/plain" data-plg>${BOOT}${PLUGIN_BOOT.join("\n").replace(/<\/script/gi, "<\\/script")}<\/script><script type="text/plain" data-plg>${safe}<\/script><script${N}>${FRAME_LOADER}<\/script></body></html>`; }
   /** The hidden container for plug-in panels, made on first use. */
   function host() {
     let h = document.getElementById("oxPluginHost");

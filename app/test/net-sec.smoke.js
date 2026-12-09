@@ -82,7 +82,7 @@ const lib = (...c) => { for (const x of c) { try { return require.resolve(x); } 
   await T("NS-03", async ({ p, ev, ok }) => {
     const purify = lib("dompurify/dist/purify.min.js", "dompurify/dist/purify.js"), marked = lib("marked/marked.min.js", "marked/lib/marked.umd.js");
     ok(!!(purify && marked), "marked and DOMPurify found in node_modules");
-    await p.addScriptTag({ path: purify }); await p.addScriptTag({ path: marked });
+    await p.addScriptTag({ url: "file://" + purify }); await p.addScriptTag({ url: "file://" + marked }); // a file: URL, not inline: the page CSP has no 'unsafe-inline'
     const { emailToTask } = require(path.join(ROOT, "..", "server", "src", "email-in.js"));
     const text = "Agenda attached ![logo](https://track.example/p.gif?u=me)\nand <img src=\"https://track.example/q.gif\"> thanks";
     const f = emailToTask({ subject: "Meeting", text, from: "Eve <eve@example.com>" });

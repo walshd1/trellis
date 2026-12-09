@@ -329,7 +329,7 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
   /* W12N-PERF (row 23): 5,000 notes / 15,000 links (test/perf-data.js) in IndexedDB — the first [[ in a note opens fast and keys
      stay fast (round 9 measured 1.3–1.7 s to open and up to 1.7 s per key). */
   await T("W12N-PERF", async ({ p, ev, ok, wait }) => {
-    await p.addScriptTag({ path: DATA });
+    await p.addScriptTag({ url: "file://" + DATA });
     await ev(async () => { const d = PerfData.generate({ now: new Date(2026, 10, 16, 9, 0), tasks: 500, projects: 5, bigProject: 50, notes: 5000, links: 15000, pages: 100 }); const st = TrellisStorage.current; Object.values(d.projects).forEach(x => st.putProject(x)); Object.values(d.tasks).forEach(x => st.putTask(x)); Object.values(d.pages).forEach(x => st.putPage(x)); st.putSettings(Object.assign({}, S.settings, d.settings, { zk: { on: true, idStyle: "time", wordLimit: 500 } })); await st.flush(); await st.flush(); });
     await p.reload(); await ready(p, 120000); await p.addStyleTag({ content: "#alerts{display:none!important}" }); await wait(300);
     const now = () => ev(() => performance.now());
