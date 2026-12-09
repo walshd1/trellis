@@ -64,6 +64,7 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   /* ---------------- health, readiness, discovery ---------------- */
   add("GET", "/health"); add("GET", "/ready"); add("GET", "/v1/health");
   add("GET", "/.well-known/caldav");
+  add("GET", "/.well-known/trellis-server-key", { why: "the server's public identity key (src/server-key.js; docs/SECURITY-MODEL.md 5h)" });
   add("GET", "/v1", { why: "the /v1 root: authenticated, then 404" });
 
   /* ---------------- public routes (no bearer token; a path secret, an invite or a signature is the credential) ---------------- */
@@ -247,12 +248,13 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET POST DELETE", V + "/:secretUrl", { params: { secretUrl: /^(?:calendar-feed|mcp-url|broker-url|email-in)$/ }, body: EMPTY });
   // devices and the setup key (src/devices.js)
   add("GET POST", V + "/setup-key", { body: EMPTY });
-  add("GET POST", V + "/devices", { body: J(S.obj({ id: S.str({ max: 64 }), credential: S.str({ max: 200 }), name: S.str({ max: 200, nfc: true }), platform: S.str({ max: 100 }) }), 4096) });
+  add("GET POST", V + "/devices", { body: J(S.obj({ id: S.str({ max: 64 }), credential: S.str({ max: 200 }), name: S.str({ max: 200, nfc: true }), platform: S.str({ max: 100 }), proofKey: S.maybe(S.str({ max: 200 })) }), 4096) });
   add("GET", V + "/devices/activity", { q: { since: DATE } });
   add("GET PATCH PUT", V + "/devices/settings", { body: J(S.obj({ wipe: S.bool() }), 4096) });
   add("POST", V + "/devices/pair/claim", { body: J(S.obj({ code: S.str({ max: 32 }), pub: S.str({ max: 200 }) }), 4096) });
   add("GET POST DELETE", V + "/devices/pair/:pid", { params: { pid: /^[A-Za-z0-9_-]{22}$/ }, body: P("a pairing step (src/devices.js pairRoute checks each)", 4096) });
   add("PATCH DELETE", V + "/devices/:id", { body: J(S.obj({ name: S.str({ max: 200, nfc: true }) }), 4096) });
+  add("PUT", V + "/devices/:id/proof-key", { body: J(S.obj({ proofKey: S.str({ max: 200 }) }, { req: ["proofKey"] }), 4096), why: "a device binds its credential to its device key (src/devices.js; docs/SECURITY-MODEL.md 5h)" });
   add("PUT", V + "/devices/:id/credential", { body: J(S.obj({ credential: S.str({ max: 200 }), others: S.enumOf("remove", "keep") }), 4096) });
   // speech models, link previews, Unsplash, conversion, calendar fetch
   add("GET", V + "/models/:file", { params: { file: /^[^/]{1,200}$/ } });

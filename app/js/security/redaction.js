@@ -47,7 +47,9 @@ const Redaction = (function () {
   W.learn = learn; // native HTTP: platform.js
   if (typeof window.fetch === "function" && !window.fetch._w11x) {
     const f0 = window.fetch;
-    const f1 = function (url, init) { learn(url, init); return f0.apply(this, arguments); };
+    // a request to a known Trellis Sync server's API goes through its identity checks (js/sync/trellis-sync-http.js viaTrust,
+    // docs/SECURITY-MODEL.md 5h); the page keeps this one fetch wrapper
+    const f1 = function (url, init) { learn(url, init); return typeof TrellisSyncHttp !== "undefined" && TrellisSyncHttp.viaTrust ? TrellisSyncHttp.viaTrust(f0.bind(window), url, init) : f0.apply(this, arguments); };
     f1._w11x = true; window.fetch = f1;
   }
   /* the sync passphrase and the AI key pass through these on their way to being used */

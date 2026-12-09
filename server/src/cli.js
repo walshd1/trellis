@@ -55,6 +55,7 @@ function parseArgv(argv) {
       case "--color": flags.color = true; break;
       case "--no-color": flags.color = false; break;
       case "--insecure-http": flags.insecureHttp = true; break;
+      case "--trust-new-key": flags.trustNewKey = true; break;
       case "--encrypted": flags.encrypted = true; break;
       case "--store-key": flags.storeKey = true; break;
       case "--yes": case "--force": flags.yes = true; break;
@@ -133,7 +134,7 @@ Setup: trellis login [https://sync.example.com]   (token from a no-echo prompt; 
   logout | key forget (drop a stored encryption key)
 Devices: trellis devices (list this library's devices) | trellis setup-key rotate (a new setup key, shown once; the server's
   configured token then stops working for this library: log in again with the new key)
-Options: --json --color --no-color --insecure-http --encrypted --store-key --data-dir DIR [--namespace HEX] --url URL --yes
+Options: --json --color --no-color --insecure-http --trust-new-key --encrypted --store-key --data-dir DIR [--namespace HEX] --url URL --yes
 `;
 
 /* ---------- main ---------- */
@@ -217,7 +218,7 @@ function backendFor(ctx) {
   const url = flags.url || io.env.TRELLIS_URL || c.url;
   const token = io.env.TRELLIS_TOKEN || c.token;
   if (!url) throw new CliError("no server: run `trellis login https://your-sync-server`, or set TRELLIS_URL and TRELLIS_TOKEN", 2);
-  const client = createClient({ url, token, insecureHttp: !!(flags.insecureHttp || c.insecureHttp), fetchImpl: io.fetchImpl, warn: ctx.err });
+  const client = createClient({ url, token, insecureHttp: !!(flags.insecureHttp || c.insecureHttp), fetchImpl: io.fetchImpl, warn: ctx.err, pins: config.pins(), trustNewKey: !!flags.trustNewKey });
   const enc = () => B.encryptedBackend(client, { token, config, env: io.env, ask: ctx.ask, storeKey: !!flags.storeKey });
   if (flags.encrypted) return enc();
   // the REST API until a task route answers 409 {encrypted: true}: then the encrypted snapshot path, for the rest of the run
@@ -241,7 +242,7 @@ async function devicesCmd(ctx, cmd, args) {
   const { flags, io, config, out } = ctx;
   const c = config.load(); const url = flags.url || io.env.TRELLIS_URL || c.url; const token = io.env.TRELLIS_TOKEN || c.token;
   if (!url || !token) throw new CliError("no server: run `trellis login https://your-sync-server` first", 2);
-  const client = createClient({ url, token, insecureHttp: !!(flags.insecureHttp || c.insecureHttp), fetchImpl: io.fetchImpl, warn: ctx.err });
+  const client = createClient({ url, token, insecureHttp: !!(flags.insecureHttp || c.insecureHttp), fetchImpl: io.fetchImpl, warn: ctx.err, pins: config.pins(), trustNewKey: !!flags.trustNewKey });
   if (cmd === "devices") {
     const j = (await client.request("GET", "/v1/devices")).json || {};
     if (flags.json) { out(JSON.stringify(j)); return 0; }
@@ -272,7 +273,7 @@ async function login(ctx, args) {
   const { base } = checkUrl(url, { insecureHttp: !!flags.insecureHttp });
   const token = (await promptSecret("Token (input hidden): ", { input: io.stdin, output: io.stderr })).trim();
   if (!token) throw new CliError("no token entered", 2);
-  const client = createClient({ url: base, token, insecureHttp: !!flags.insecureHttp, fetchImpl: io.fetchImpl, warn: ctx.err });
+  const client = createClient({ url: base, token, insecureHttp: !!flags.insecureHttp, fetchImpl: io.fetchImpl, warn: ctx.err, pins: config.pins(), trustNewKey: !!flags.trustNewKey });
   const h = await client.request("GET", "/v1/health");
   if (!h.json || !h.json.capabilities) throw new CliError("the server did not accept that token (or is not a Trellis sync server)", 2);
   let encrypted = false;

@@ -19,12 +19,16 @@ test("PAC-01 /admin/api/features says which consoles the server has", async () =
     const s = await h.enrol();
     const f = await h.adm("GET", "features", { session: s });
     assert.equal(f.status, 200, f.text);
-    assert.deepEqual(f.json, { accounts: false, billing: false, abuse: false, reports: false, status: false, statusPath: null, cluster: false });
+    const { serverKey, ...rest } = f.json;
+    assert.match(serverKey.fingerprint, /^[a-z2-7]{4}( [a-z2-7]{4}){5}$/);
+    assert.equal(serverKey.proofPolicy, "enrolled");
+    assert.deepEqual(rest, { accounts: false, billing: false, abuse: false, reports: false, status: false, statusPath: null, cluster: false });
   } finally { await h.close(); }
   const b = await startBilling({ TRELLIS_SYNC_ABUSE: "1", TRELLIS_SYNC_STATUS_PAGE: "1" });
   try {
     const s = await b.enrol();
     const f = await b.adm("GET", "features", { session: s });
+    delete f.json.serverKey;
     assert.deepEqual(f.json, { accounts: true, billing: true, abuse: true, reports: true, status: true, statusPath: "/status", cluster: false });
   } finally { await b.close(); }
 });

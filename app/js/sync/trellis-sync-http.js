@@ -18,7 +18,12 @@
  * /v1/health and switches only to a primary whose epoch is not lower, stays there at least minStayMs, and goes back to
  * the main address only when that answers as a primary with an epoch at least the current one (checked at most every
  * backoffMs, doubling up to 30 minutes), or when goMain() finds it so.
- * Loads at start-up (index.html; TrellisSyncHttp; Node: module.exports). Tests: test/wave11-sec.test.js, test/n-ha-failover.test.js. */
+ * Server identity (docs/SECURITY-MODEL.md 5h): in the page, every request to a known Trellis Sync server's API (an address in
+ * this device's pins, or the configured server) goes through TrellisTrust (js/sync/server-trust.js, Lazy group "trust"):
+ * pinned on first use, every answer's signature checked, device proofs added. trustFor(base, fetch) wraps a fetch for one
+ * server (the sync client, failover probes; native apps pass their own fetch); viaTrust(f, input, init) is what the page's
+ * one fetch wrapper (js/security/redaction.js) calls, so every other caller's request to the server goes the same way. A pinned server whose checks can't load fails closed (status 0, never a removal); an unpinned one passes.
+ * Loads at start-up (index.html; TrellisSyncHttp; Node: module.exports). Tests: test/wave11-sec.test.js, test/n-ha-failover.test.js, test/server-trust.test.js. */
 const TrellisSyncHttp = (() => {
   "use strict";
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
@@ -49,11 +54,12 @@ const TrellisSyncHttp = (() => {
   /** A client for a Trellis Sync server at baseUrl with a bearer token: {pull, push, health, capture, delta, request}.
    * Requests time out after timeoutMs and answers are capped at maxBytes; errors carry the HTTP status. Throws without
    * baseUrl or a fetch. */
-  function createSelfHostedProvider({ baseUrl, token, fetch: fetchImpl, timeoutMs = 30000, maxBytes = DEFAULT_MAX } = {}) {
+  function createSelfHostedProvider({ baseUrl, token, fetch: fetchImpl, timeoutMs = 30000, maxBytes = DEFAULT_MAX, trusted = false } = {}) {
     if (!baseUrl) throw new Error("baseUrl is required");
     const base = String(baseUrl).replace(/\/+$/, "").replace(/\/v1$/, "");
-    const doFetch = fetchImpl || (typeof fetch !== "undefined" ? fetch.bind(globalThis) : null);
-    if (!doFetch) throw new Error("no fetch implementation available");
+    const doFetch0 = fetchImpl || (typeof fetch !== "undefined" ? fetch.bind(globalThis) : null);
+    if (!doFetch0) throw new Error("no fetch implementation available");
+    const doFetch = trusted || !API.trustFor ? doFetch0 : API.trustFor(base, doFetch0); // pin + signed answers + device proofs (5h)
 
     async function request(method, path, { body, headers = {}, auth = true } = {}) {
       const h = Object.assign({ Accept: "application/json" }, headers);
@@ -68,6 +74,7 @@ const TrellisSyncHttp = (() => {
         try {
           res = await doFetch(base + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: ctl ? ctl.signal : undefined, cache: "no-store" });
         } catch (e) {
+          if (e && e.code === "server_untrusted") throw Object.assign(httpError(e.message, 0), { code: e.code, reason: e.reason }); // a hard stop (5h), not an outage
           throw httpError(`Trellis Sync server unreachable: ${e && e.message ? e.message : e}`, 0);
         }
         try { text = await readText(res, maxBytes > 0 ? maxBytes : DEFAULT_MAX); } catch (e) {
@@ -169,16 +176,17 @@ const TrellisSyncHttp = (() => {
     const minStay = opts.minStayMs == null ? 5 * 60000 : opts.minStayMs, backoff0 = opts.backoffMs == null ? 60000 : opts.backoffMs;
     const urls = { main: String(opts.mainUrl || "").replace(/\/+$/, ""), backup: String(opts.backupUrl || "").replace(/\/+$/, "") };
     if (!urls.main) throw new Error("baseUrl is required");
-    const ef = epochFetch(raw, st);
+    // per address: the server identity checks (5h) under the epoch check, so the epoch's own 409 answer is never mistaken for an unsigned one
+    const tf = w => (API.trustFor ? API.trustFor(urls[w], raw) : raw);
     const provs = {};
     const prov = w => provs[w] || (provs[w] = API.createSelfHostedProvider({ // through the exported factory, so wrappers (live-push.js X-Trellis-Device) apply
-      baseUrl: urls[w], token: opts.token, fetch: ef, timeoutMs: opts.timeoutMs, maxBytes: opts.maxBytes }));
+      baseUrl: urls[w], token: opts.token, fetch: epochFetch(tf(w), st), timeoutMs: opts.timeoutMs, maxBytes: opts.maxBytes, trusted: true }));
     const active = () => (urls.backup && st.get().active === "backup" ? "backup" : "main");
     /** /v1/health of one address (no token) → {role, epoch} or null. */
     async function probe(w) {
       if (!urls[w]) return null;
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
-      try { const r = await raw(urls[w] + "/v1/health", { headers: { Accept: "application/json" }, signal: ctl.signal, cache: "no-store" }); const j = SJ.or(await readText(r, 65536), null, { maxDepth: 8 }); return j && typeof j === "object" ? { role: typeof j.role === "string" ? j.role : (j.ok ? "primary" : null), epoch: epochOf(j.epoch) || 0, ok: r.ok } : null; }
+      try { const r = await tf(w)(urls[w] + "/v1/health", { headers: { Accept: "application/json" }, signal: ctl.signal, cache: "no-store" }); const j = SJ.or(await readText(r, 65536), null, { maxDepth: 8 }); return j && typeof j === "object" ? { role: typeof j.role === "string" ? j.role : (j.ok ? "primary" : null), epoch: epochOf(j.epoch) || 0, ok: r.ok } : null; }
       catch (e) { return null; } finally { clearTimeout(t); }
     }
     /** Whether a health answer is a primary this device may use (not a lower epoch than it has seen). */
@@ -226,7 +234,39 @@ const TrellisSyncHttp = (() => {
     };
   }
 
-  const API = { createSelfHostedProvider, createConnectorProvider, createFailoverProvider, memoryState, failoverWorthy };
+  const API = { createSelfHostedProvider, createConnectorProvider, createFailoverProvider, memoryState, failoverWorthy, trustFor: null, serverBaseOf: null, viaTrust: null, normBase: null };
+  /* ---------- server identity in the page (see the header; the checks themselves: js/sync/server-trust.js) ---------- */
+  if (typeof window !== "undefined" && typeof window.fetch === "function") {
+    const PINS = "trellis-server-pins";
+    /** A server address as the pins record keys it: trimmed, no trailing slash (js/sync/server-trust.js keys them the same way). */
+    API.normBase = b => String(b || "").trim().replace(/\/+$/, "");
+    /** Pinned server addresses and the configured ones. */
+    const known = () => {
+      let pins = {}; try { pins = SJ.or(localStorage.getItem(PINS) || "{}", {}, { maxDepth: 4 }) || {}; } catch (e) { /* none */ }
+      const c = (() => { try { return TrellisStorage.meta.get("w5dServer", {}) || {}; } catch (e) { return {}; } })();
+      return Object.keys(pins).concat([c.url, c.backupUrl].filter(Boolean).map(API.normBase));
+    };
+    const pinned = base => { try { return !!(SJ.or(localStorage.getItem(PINS) || "{}", {}, { maxDepth: 4 }) || {})[API.normBase(base)]; } catch (e) { return false; } };
+    /** The known server whose API the address u calls, or null. */
+    API.serverBaseOf = u => { let s; try { s = new URL(String(u), location.href).href; } catch (e) { return null; } let best = null; for (const b of known()) if (b && s.startsWith(b + "/") && /^\/(?:v1(?:[/?]|$)|health(?:\?|$)|\.well-known\/trellis-server-key)/.test(s.slice(b.length)) && (!best || b.length > best.length)) best = b; return best; };
+    API.trustFor = (base, f) => async (u, init) => {
+      let TT = null;
+      try { await Lazy.load("trust"); TT = globalThis.TrellisTrust; } catch (e) { TT = null; }
+      if (!TT) { if (pinned(base)) throw Object.assign(new Error("The sync server's identity checks didn't load, so Trellis won't use it now."), { status: 0, code: "server_untrusted" }); return f(u, init); }
+      return TT.fetch(base, u, init, f);
+    };
+    const hasCh = h => !!h && (typeof h.has === "function" ? h.has("x-trellis-challenge") : Object.keys(h).some(k => k.toLowerCase() === "x-trellis-challenge"));
+    /** fetch(input, init) for the page's one fetch wrapper (js/security/redaction.js): a request to a known server's API goes
+     *  through TrellisTrust with f (the fetch underneath) for the wire; anything else, and a request that already carries a
+     *  challenge (TrellisTrust's own), goes straight to f. */
+    API.viaTrust = (f, input, init) => {
+      try {
+        const b = !hasCh(init && init.headers) && API.serverBaseOf(typeof input === "string" || input instanceof URL ? input : input && input.url);
+        if (b) return API.trustFor(b, f)(input, init);
+      } catch (e) { /* not one of ours */ }
+      return f(input, init);
+    };
+  }
   return API;
 })();
 if (typeof module !== "undefined") module.exports = TrellisSyncHttp;

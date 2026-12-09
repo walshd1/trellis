@@ -36,7 +36,7 @@ test("SEC-H01 every API answer: nosniff, no-referrer, DENY framing, locked-down 
 test("SEC-H02 HSTS behind a trusted TLS proxy (X-Forwarded-Proto: https) or when forced; never from an untrusted header", async () => {
   const h = await startApp({ TRELLIS_SYNC_TRUST_PROXY: "1" });
   try {
-    assert.match((await h.api("GET", "/health", { headers: { "X-Forwarded-Proto": "https" } })).headers.get("strict-transport-security"), /max-age=31536000/);
+    assert.match((await h.api("GET", "/health", { headers: { "X-Forwarded-Proto": "https" } })).headers.get("strict-transport-security"), /^max-age=63072000$/);
     assert.equal((await h.api("GET", "/health", { headers: { "X-Forwarded-Proto": "http" } })).headers.get("strict-transport-security"), null);
   } finally { await h.close(); }
   const u = await startApp();

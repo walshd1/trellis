@@ -217,7 +217,10 @@ const JS = `"use strict";
     if (limited) tab = "account";
     const nav = el("nav", { role: "tablist" }, tabsOf().filter(([k]) => !limited || k === "account").map(([k, label]) => el("button", { type: "button", class: "ghost", role: "tab", "aria-selected": String(k === tab), "data-tab": k, onclick: () => { tab = k; consoleView(s); } }, label)));
     const banner = limited ? el("div", { class: "banner", role: "alert", "data-test": "recovery-banner" }, "You signed in with a recovery code, bypassing the passkey this server requires. This was recorded in the audit log. Only your Account settings work now: add a new passkey or security key (or remove the lost one), then sign in with it to open the console.") : null;
-    show(banner, nav, body);
+    // the server's identity fingerprint (docs/SECURITY-MODEL.md 5h): what a device shows when it pins this server, for
+    // comparing out of band; devices still signing in with a bare token are listed as "not bound" on the Devices tab
+    const fp = feats && feats.serverKey ? el("p", { class: "mute", "data-test": "server-fingerprint" }, "Server identity fingerprint: ", el("code", {}, feats.serverKey.fingerprint), " (key " + feats.serverKey.kid + "; device proofs: " + feats.serverKey.proofPolicy + "). Devices show the same fingerprint in Settings → Sync and when pairing; compare it there.") : null;
+    show(...[banner, fp, nav, body].filter(Boolean));
     const run = { audit: auditTab, libraries: librariesTab, devices: devicesTab, spaces: spacesTab, sessions: sessionsTab, ha: haTab, account: accountTab, accounts: accountsTab, billing: billingTab, abuse: abuseTab, status: statusTab, cluster: clusterTab }[tab] || auditTab;
     run(body, s).catch(e => { if (e.status === 401 || e.code === "mfa_required" || e.code === "enrol_required") return start(); body.replaceChildren(el("p", { class: "err" }, e.message)); });
   }
@@ -257,7 +260,9 @@ const JS = `"use strict";
   }
   async function devicesTab(body) {
     const r = await api("GET", "devices");
-    body.replaceChildren(table(["Library", "Name", "Platform", "How added", "Last seen", "Network"], r.devices.map(d => el("tr", {}, el("td", {}, el("code", {}, d.library)), el("td", {}, d.name), el("td", {}, d.platform), el("td", {}, d.how), el("td", {}, when(d.lastSeenAt)), el("td", {}, d.lastIp || "")))));
+    const legacy = r.devices.filter(d => !d.bound).length;
+    body.replaceChildren(legacy ? el("p", { class: "mute", "data-test": "legacy-devices" }, legacy + " device(s) still sign in with a bare token (not bound to a device key): a token copied off the network would work for them. They bind themselves at their next sync once they run the current app; remove and pair again any that don't.") : "",
+      table(["Library", "Name", "Platform", "How added", "Last seen", "Network", "Device key"], r.devices.map(d => el("tr", {}, el("td", {}, el("code", {}, d.library)), el("td", {}, d.name), el("td", {}, d.platform), el("td", {}, d.how), el("td", {}, when(d.lastSeenAt)), el("td", {}, d.lastIp || ""), el("td", { class: d.bound ? "" : "err" }, d.bound ? "bound" : "not bound")))));
   }
   async function spacesTab(body) {
     const r = await api("GET", "spaces");
