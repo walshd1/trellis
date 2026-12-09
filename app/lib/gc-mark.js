@@ -25,11 +25,15 @@
  * back learns it from a peer's `gc` (the W it collects below): stale() is true when some W[n] − SKEW_MS is past its own
  * low[n], and js/spaces/peer-sync.js then takes a snapshot first, keeping its own copy only of the records it changed since the
  * peer last had its batches (the residual: removals it never saw, of items in those records, can come back).
+ * Red team PEER-01: a peer's gc is the peer's word (signed by its own key only), so it is taken only as far as this device
+ * can vouch for it: bound() clamps it to this device's clock, vouched() to the coverage each node's owner signed (no honest
+ * W[n] is past that), and the snapshot taken then replaces only records whose every clock lies under that vouched W.
  *
  *   TrellisGcMark.coverage({nodes: Map(node → kid), own, ownHw, vector, hwAt, haves: Map(kid → have), now?}) → {node: ms}
  *   TrellisGcMark.watermark({members: [{kid, status, nodes, addedAt, cut?: {node: seq}}], me, myLow, myLegacyAt, peers: Map(kid → {have, seen}),
  *     now, staleMs}) → {below: Map(node → ms), counted: [kid], stale: [kid], why: "" | "legacy" | "unknown"}
  *   TrellisGcMark.stale(peerGc, myLow) → bool;  raise(prev, next) → the per-node maximum;  toObj(map) / fromObj(obj);
+ *   bound(map, now) → each value clamped to now + SKEW_MS;  vouched(peerGc, cred) → peerGc clamped to cred per node (PEER-01);
  *   hlcMs(hlc) → ms;  SKEW_MS, STALE_DAYS
  *
  * Loaded on demand by js/spaces/p2p.js (LIBS) and js/spaces/spaces.js (E2E_LIBS). No ACT handlers, hooks or
@@ -123,6 +127,23 @@ const TrellisGcMark = (() => {
     return { below, counted, stale, why };
   }
 
+  /** Red team PEER-01: a peer's {node: ms} statement (its low or gc) as this device takes it: each value clamped to now +
+      SKEW_MS. No honest coverage is past its device's clock (coverage() caps it there), so a value further ahead is a wall
+      clock off by more than the merge allows, or a lie; clamped, it can only hold a watermark back. @param {any} o @param {number} now */
+  function bound(o, now) {
+    const m = fromObj(o); if (!Number.isSafeInteger(now)) return toObj(m);
+    m.forEach((v, k) => { if (v > now + SKEW_MS) m.set(k, now + SKEW_MS); }); return toObj(m);
+  }
+  /** Red team PEER-01: the part of a peer's gc this device can vouch for. A device's coverage of node n comes only from what
+      n's owner signed (the hw of its batches, low[n] of its HAVEs), so no honest watermark for n is past the highest such
+      statement: each W[n] is clamped to cred[n] (that statement as known here) and a node with none known is left out.
+      @param {any} gc @param {any} cred {node: ms} */
+  function vouched(gc, cred) {
+    const c = fromObj(cred); /** @type {Map<string, number>} */ const out = new Map();
+    fromObj(gc).forEach((v, n) => { const x = c.get(n); if (x !== undefined) out.set(n, Math.min(v, x)); });
+    return toObj(out);
+  }
+
   /** true when a peer collects below a watermark some of whose removals this device may not have applied. @param {any} peerGc @param {any} myLow */
   function stale(peerGc, myLow) {
     const g = fromObj(peerGc), l = fromObj(myLow);
@@ -135,13 +156,14 @@ const TrellisGcMark = (() => {
       its low for that node): such a copy can add nothing new, only versions whose removal this device has applied and
       maybe collected since (a writer that had not seen the removal). A record with a clock this device has not covered,
       or without current clocks (clkOf(rec) → clocks or null), or newer here by a time the clocks do not carry (updatedAt,
-      tracked time tsdAt, the trash), merges as before. @param {any} snap @param {any} local
-      @param {any} low @param {(r: any) => any} clkOf */
-  function filterKnown(snap, local, low, clkOf) {
+      tracked time tsdAt, the trash), merges as before. upTo (red team PEER-01, a device back from being stale): low is
+      a coverage ("every op of n up to low[n] applied"), so a clock at or under it counts, without the SKEW_MS margin
+      collection needs. @param {any} snap @param {any} local @param {any} low @param {(r: any) => any} clkOf @param {boolean} [upTo] */
+  function filterKnown(snap, local, low, clkOf, upTo) {
     if (!plain(snap) || !plain(local)) return snap; const cov = fromObj(low); if (!cov.size) return snap;
     const HLC = /^[0-9a-z]{13}[0-9a-z]{1,16}$/; let out = null;
     /** @param {any} c */
-    const knownAll = c => Object.keys(c).every(k => { if (k === "@") return true; const v = c[k]; return typeof v === "string" && v.split(/[~+:]/).every(p => { if (!p || !HLC.test(p)) return true; const w = cov.get(p.slice(13)); return w !== undefined && hlcMs(p) < w - SKEW_MS; }); });
+    const knownAll = c => Object.keys(c).every(k => { if (k === "@") return true; const v = c[k]; return typeof v === "string" && v.split(/[~+:]/).every(p => { if (!p || !HLC.test(p)) return true; const w = cov.get(p.slice(13)); return w !== undefined && (upTo ? hlcMs(p) <= w : hlcMs(p) < w - SKEW_MS); }); });
     for (const col of ["tasks", "projects", "pages"]) {
       const S = plain(snap[col]) ? snap[col] : null, L = plain(local[col]) ? local[col] : null; if (!S || !L) continue; let copy = null;
       for (const id of Object.keys(S)) { if (!own(L, id) || !plain(S[id])) continue; const x = S[id], y = L[id]; const c = clkOf(x);
@@ -151,6 +173,6 @@ const TrellisGcMark = (() => {
     return out || snap;
   }
 
-  return { coverage, watermark, record, filterKnown, stale, raise, toObj, fromObj, hlcMs, SKEW_MS, STALE_DAYS };
+  return { coverage, watermark, record, filterKnown, stale, bound, vouched, raise, toObj, fromObj, hlcMs, SKEW_MS, STALE_DAYS };
 })();
 if (typeof module === "object" && module) module.exports = TrellisGcMark;

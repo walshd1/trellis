@@ -16,6 +16,10 @@
      GC-05 lib/gc-mark.js and gcClk units: coverage, the minimum, the SKEW_MS margin, stale(), current clocks only.
      GC-07 GC-01 with clock faults (red team R16-06): a device's clock is set back by up to 3 h while it edits and seals.
      GC-08 GC-01 with a late joiner (red team R16-09): a device with an older copy of the library pairs half way.
+     GC-09 red team PEER-01: a member forging its watermark in a signed HAVE, then sending a snapshot that omits records,
+           deletes nothing on the honest device (bounded at the protocol, vouched for against the owners' own statements,
+           and the stale path's snapshot neither deletes what it lacks nor replaces what this device cannot vouch for).
+     GC-10 red team PEER-01 units: peer-proto's bound, gc-mark bound() / vouched(), filterKnown upTo.
      GC-06 the encrypted relay of an E2E space (the real server, app/test/fixtures/e2e-world.js): signed HAVEs relayed,
            every member collects, forged / foreign / misattributed statements refused, a late joiner gets nothing back. */
 const assert = require("node:assert");
@@ -296,6 +300,76 @@ function setTitle(D, id, t) { D.run(() => { const r = JSON.parse(JSON.stringify(
     assert.strictEqual(GM.filterKnown({ tasks: { x: rec } }, mine, { na: T0 + 10 * GM.SKEW_MS }, SM.clkOf).tasks.x, rec, "a node not covered: merged as before");
     assert.strictEqual(GM.filterKnown({ tasks: { x: Object.assign({}, rec, { tsdAt: 5 }) } }, mine, { na: T0 + 10 * GM.SKEW_MS, nz: T0 }, SM.clkOf).tasks.x.tsdAt, 5, "newer tracked time: merged");
     assert.ok("steps.a" in SM.mergeSnapshots({ tasks: { x: rec } }, { tasks: { x: rec } }, { now: T0 }).snapshot.tasks.x._clk, "without gc nothing changes");
+  });
+
+  await okA("GC-09 red team PEER-01: a group member forging its watermark (`gc`) in a signed HAVE, then answering with a snapshot that omits records, deletes nothing on the honest device: past a Date's range the HAVE is malformed; within it, a claim on the victim's own node is void and a self-vouched one only reaches the stale path, whose snapshot replaces nothing it cannot vouch for and deletes nothing it merely lacks", async () => {
+    const wc = require("node:crypto").webcrypto;
+    for (const v of ["huge", "own", "self"]) {
+      const W = World(9001, ["new", "new"]);
+      const [Hd, Md] = await PW.setup(W, W.devices, {}); // Hd: the honest victim (real peer-sync); Md: the attacker, by hand on lib/peer-proto.js
+      let seq = 0; const live = D => Object.keys(D.Store.all("tasks")).filter(id => !D.Store.get("tasks", id).deletedAt).sort();
+      const mk = (D, k) => D.run(() => { for (let i = 0; i < k; i++) { W.T += 500; D.Store.put("tasks", { id: "task" + (++seq) + D.name, createdAt: D.now(), title: "secret-" + seq }); } });
+      mk(Hd, 3); mk(Md, 5);
+      await at(W, async () => { W.T += 1000; await PW.session(W, Hd, Md, {}); });
+      const before = live(Hd); assert.strictEqual(before.length, 8, v + ": both hold every record");
+      W.T += 3600000; // an hour on: Hd's coverage of Md's node is an hour old
+      const r = await at(W, async () => {
+        const L = P.loopback({ rng: () => 0.5 }); const fails = [];
+        const hconn = Hd.ps.connect(L.a, { role: "I", hooks: { onFail: e => fails.push(e && e.code) } });
+        const Hn = Hd.crdt.node, Mn = Md.crdt.node, t = Hd.now();
+        const pruned = PW.build(Hd); ["tasks", "projects", "pages"].forEach(c => { if (pruned[c]) Object.keys(pruned[c]).forEach(id => { if (id !== before[0]) delete pruned[c][id]; }); });
+        const mSess = P.session({ role: "R", mode: "known", me: Md.id, gid: PW.GID, crypto: wc, trust: async p => p.kid === Hd.id.kid });
+        const claim = v === "huge" ? { gc: { [Hn]: 9007199254740000 }, low: {}, vector: { [Mn]: 1 } }
+          : v === "own" ? { gc: { [Hn]: t }, low: {}, vector: { [Mn]: 1 } }
+            : { gc: { [Hn]: t, [Mn]: t }, low: { [Mn]: t }, vector: { [Mn]: 50 } }; // self: Md vouches for its own node (batches it never sends)
+        let hello = false, hVec = {}; const out = { helloOk: true, snapw: 0 };
+        L.b.onmessage = async bytes => {
+          let rr; try { rr = await mSess.receive(bytes); } catch (e) { return; }
+          for (const f of rr.send) L.b.send(f);
+          for (const m of rr.msgs) {
+            if ((m.t === "HELLO" || m.t === "HAVE") && m.have) { hVec = m.have.vector; if (!hello) { hello = true;
+              const have = await P.signHave(Object.assign({ devId: Md.id.kid, node: Mn, at: t, ctr: 9e15, ch: PW.CH, cnt: 1e6 }, claim), { sign: b => Md.id.sign(b) });
+              try { for (const f of await mSess.send({ t: "HELLO", gid: PW.GID, devId: Md.id.kid, node: Mn, rosterHead: m.rosterHead || "", caps: ["batch4", "snap4"], have })) L.b.send(f); } catch (e) { out.helloOk = false; out.helloErr = e && e.code; } } }
+            else if (m.t === "SNAPW") {
+              out.snapw++;
+              const env = await P.sealSnap({ ch: PW.CH, epoch: 1, key: PW.groupKey(), node: Mn, signer: Md.id, meta: { vector: Object.assign({}, hVec), ivs: {}, at: t }, text: JSON.stringify(pruned) }, wc);
+              for (const f of await mSess.send({ t: "SNAP", env })) L.b.send(f);
+            }
+          }
+        };
+        await hconn.started; await L.drain(null, 100000); try { await hconn.close("done"); } catch (e) { /* closed */ }
+        return Object.assign(out, { fails });
+      });
+      const after = live(Hd); const tb = Hd.m.tombstones || {};
+      assert.deepStrictEqual(after, before, v + ": no honest record deleted: " + JSON.stringify(before.filter(id => !after.includes(id))));
+      assert.ok(before.every(id => !tb[id]), v + ": no tombstone minted for them (it would go out to the group)");
+      if (v === "huge") assert.strictEqual(r.helloErr, "bad_message", "a watermark past a Date's range is a malformed HAVE");
+      if (v === "own") assert.strictEqual(r.snapw, 0, "a claim on the victim's own node past its own low is void: no stale state, no snapshot");
+      if (v === "self") {
+        assert.strictEqual(r.snapw, 1, "a claim the attacker vouches for itself (its own node) still reaches the stale path: " + JSON.stringify(r));
+        assert.strictEqual(Hd.ps.status().stale, false, "the snapshot was taken (the stale state ended)");
+      }
+      // the honest device keeps syncing: the records are still everyone's
+      await at(W, async () => { W.T += 1000; await PW.session(W, Hd, Md, {}); });
+      assert.deepStrictEqual(live(Hd), before, v + ": still there after the next honest session");
+    }
+  });
+
+  await okA("GC-10 red team PEER-01 units: watermark values bounded (peer-proto refuses one past a Date's range, gc-mark bound() clamps to now + SKEW_MS), vouched() clamps a claim to its owners' statements, filterKnown upTo counts a clock at the coverage", async () => {
+    const h = { devId: "a".repeat(26), node: "na", vector: { na: 1 }, low: { na: 5 }, at: 1, ctr: 1, sig: "A".repeat(86) };
+    const okHave = x => { try { P.validate({ t: "HAVE", have: x }); return true; } catch (e) { return false; } };
+    assert.ok(okHave(h) && okHave(Object.assign({}, h, { gc: { na: 864e13 } })), "a well-formed HAVE; the latest Date is a valid time");
+    assert.ok(!okHave(Object.assign({}, h, { gc: { na: 864e13 + 1 } })), "a watermark past a Date's range: malformed");
+    assert.ok(!okHave(Object.assign({}, h, { low: { na: 9007199254740000 } })), "a low past it too");
+    const now = 1700000000000;
+    assert.deepStrictEqual(GM.bound({ a: now + GM.SKEW_MS + 1, b: now, c: -1, "x y": 3 }, now), { a: now + GM.SKEW_MS, b: now }, "clamped to now + SKEW_MS; malformed entries dropped");
+    assert.deepStrictEqual(GM.bound({ a: 5 }, NaN), { a: 5 });
+    assert.deepStrictEqual(GM.vouched({ a: 100, b: 100, c: 100 }, { a: 50, b: 200 }), { a: 50, b: 100 }, "clamped to the owner's statement; a node with none is left out");
+    assert.ok(!GM.stale(GM.vouched({ na: 9e15 }, { na: 10 }), { na: 10 }), "a claim on a node past its owner's own coverage no longer makes a device stale");
+    const t = ms => H.encode(ms, 0, "na"); const rec = { id: "x", updatedAt: 1, _clk: { "@": 1, title: t(now) } }; const theirs = { tasks: { x: Object.assign({}, rec, { title: "theirs" }) } };
+    assert.strictEqual(GM.filterKnown({ tasks: { x: rec } }, theirs, { na: now }, SM.clkOf).tasks.x, rec, "collection's margin: a clock at the watermark is not known");
+    assert.strictEqual(GM.filterKnown({ tasks: { x: rec } }, theirs, { na: now }, SM.clkOf, true).tasks.x, theirs.tasks.x, "upTo: a clock at the coverage counts");
+    assert.strictEqual(GM.filterKnown({ tasks: { x: rec } }, theirs, { na: now - 1 }, SM.clkOf, true).tasks.x, rec, "upTo: one past it does not");
   });
 
   await okA("GC-06 encrypted relay (E2E space): signed HAVEs through the server, every member collects under the watermark, a forged or another member's statement is refused, a member joining later gets nothing back", async () => {
