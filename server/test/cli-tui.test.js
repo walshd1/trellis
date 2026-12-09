@@ -14,7 +14,7 @@ describe("CLI-T full-screen terminal UI", () => {
     h = await startApp(); cfg = tmpConfig();
     await h.api("POST", "/v1/tasks", { body: { title: "Alpha task", props: { status: "next", tags: ["work"], priority: 3 } } });
     await h.api("POST", "/v1/tasks", { body: { title: "Beta task", props: { status: "next", tags: ["home"] } } });
-    await h.api("POST", "/v1/tasks", { body: { title: "Gamma \x1b]0;owned\x07\x1b[2Jtask", props: { status: "next" } } });
+    await h.plantTask("Gamma \x1b]0;owned\x07\x1b[2Jtask", { status: "next" });
     await h.api("POST", "/v1/tasks", { body: { title: "Someday dream", props: { status: "someday" } } });
   });
   after(() => h.close());

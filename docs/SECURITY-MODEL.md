@@ -54,7 +54,8 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
    is rendered through escaping renderers and the sanitiser.
 3. **Plug-in frame ↔ the app.** `<iframe sandbox="allow-scripts">` (no same origin) and a checked postMessage API.
 4. **Device ↔ sync provider.** TLS; with sync encryption on, the provider only ever sees authenticated ciphertext.
-5. **Client ↔ server API.** Bearer tokens per namespace; scopes; per-IP and per-token limits; body limits.
+5. **Client ↔ server API.** Bearer tokens per namespace; scopes; per-IP and per-token limits; body limits. Every request is
+   validated by the inbound gate before any handler runs (§4, "Inbound gate").
 6. **Server ↔ outgoing requests to user-supplied URLs** (webhooks, Slack, Web Push, task sources, calendar feeds, link previews,
    plug-in downloads): `server/src/safe-fetch.js` only.
 7. **Server process ↔ disk.** `DATA_DIR` per namespace, path checks, atomic writes, mode 0600/0700.
@@ -119,6 +120,104 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | Visitor votes and comments on published views (spam, XSS, tracking) | Off by default and switchable per view (doc.interact; off: no forms, `sandbox` back, posts refused 403); no account and no script: plain forms posting to the page (CSP unchanged except `form-action 'self'` while on, no `sandbox` then, like intake forms); honeypot, HMAC time token (comments also the minimum fill time), 32 KB body, name ≤ 60 and comment ≤ 1000 characters with control characters dropped, shown as escaped plain text (never links or Markdown), per-IP-per-view and per-view rate limits for comments and for votes (`TRELLIS_SYNC_VOTE_VIEW_MAX`, 300 an hour from every address together), ≤ 1000 shown or hidden comments per view and 100 per item, and separately ≤ 200 comments waiting for approval per view (new ones then refused with a polite page; the owner's list and moderation answer say `heldFull`), ≤ 5000 votes per view in all (taking a vote back always works); one vote per item per visitor address (IPv6: per /64), stored only as an HMAC under the server key; the vote / comment token is bound to the address that fetched the page and lasts two hours; talk files count against the namespace's storage budget (507 past it); row keys travel and show only while votes or comments are on, and the app sends per-publication opaque keys (HMAC of the task id under a salt kept with the publication on the publishing device), never task ids; owner moderation (hide / show / delete, optional approve-first) needs a write token or the space admin role; the talk file goes with unpublish | `src/publish.js`, `src/quota.js`, `app/js/notes/docs-publish-talk.js`, server/test/publish.test.js PUB-S08, PUB-S09 |
 | Publishing from an end-to-end encrypted library | The library stays an encrypted envelope; the app uploads the plain copy only after the user ticks a warning; form answers are queued for the device instead of being written into the library | `app/js/notes/docs-publish.js`, `src/publish.js`, PUB-S06, test/docs-publish.smoke.js DXP-02 |
 | Command-line client (`trellis`, run over SSH): token or passphrase leaking, terminal escape injection, downgrade, oversized answers | The token and passphrase never come from argv (`--token` / `--passphrase` are refused): `trellis login` reads the token from a no-echo prompt (or one line of standard input), the passphrase comes from a no-echo prompt or `TRELLIS_PASSPHRASE`; neither is printed, logged or put in an error message. `~/.config/trellis/config.json` and `state.json` are written 0600 in a 0700 directory, and a file with any group / other permission bit (or another owner) is refused, never read; only an opt-in derived encryption key (`--store-key`), never the passphrase, may be stored. https only: plain http to a non-loopback host is refused unless `--insecure-http` (which warns every run); redirects are not followed. Answers are read up to 16 MB (80 MB for the snapshot) and parsed with the safe JSON parser. Task text is untrusted: every escape sequence (CSI, OSC incl. OSC 52 / 8, DCS, 8-bit C1 forms), control character and bidi override is stripped before it reaches the terminal, in tables, `info`, the TUI and status lines. Edits use `If-Match`; the encrypted path re-merges on `412` with the app's merge and refuses an older sealed copy from a writer it has seen (rollback). `--data-dir` (on the server host) is read-only | `src/cli.js`, `src/cli/{config,http,term,envelope,backends,tui}.js`, test/cli.test.js CLI-07..13, cli-encrypted.test.js, cli-tui.test.js CLI-T-02 |
+
+### Inbound gate: validation before the execution path
+
+Code: `server/src/inbound.js` (the validator and gate), `server/src/inbound-routes.js` (the table). Tests: `test/inbound-routes.test.js`
+(IG-01..05: coverage), `test/inbound-gate.test.js` (rejections). The gate is an **allow-list that fails closed**. A request that no
+entry describes never reaches a handler.
+
+- **One table for every surface.** Each entry is `[methods, pattern, spec]`. It lists the query keys allowed and the body: none,
+  JSON with a schema, a declared JSON passthrough, raw bytes (signed webhooks, e-mail, DAV, cluster) or a live/signal message. The
+  table covers the public routes, `/v1/*`, `/api/v1/*` (generated from `int-api.js`'s own route list), `/admin/*`, `/account/api/*`,
+  billing, the replica API, `/_cluster/**`, `/dav/**` and the static app (a catch-all `GET` that excludes every API prefix).
+  IG-01/02 fail when a handler gains a path or a family that the table lacks, and when the table keeps an entry no handler serves.
+  IG-03 fails for any passthrough, raw or subtree entry without a written reason.
+- **Stage 1 (head), before routing.** This runs in the server callback, before the cluster pre-route, the edge abuse checks and
+  every router. It checks:
+  - the method (an allow-list; others get 405), the URL (at most 8 KB, else 414) and percent-encoding;
+  - control characters in decoded path segments;
+  - the query: at most 64 keys, key syntax, no prototype keys, values at most 8 KB, no control characters, and only the keys the
+    entry allows;
+  - the known headers' syntax and size, with no control characters in any header;
+  - the matched entry (none: 404 `route_unknown`; wrong method: 405 `method_not_allowed` with `Allow`). A path that only the
+    static app's catch-all knows answers 404, as it did before the gate;
+  - the declared body: none allowed, a content type outside the entry's list (415 `input_type`), or a declared length over the
+    entry's limit (413 `input_too_large`).
+- **Stage 2 (body).** Bytes are read once through `http-util.readBody`, which checks them against the matched entry before it
+  returns them. The parser checks depth before `JSON.parse`. A reviver rejects `__proto__`, `constructor` and `prototype` keys,
+  control characters other than tab, CR and LF, and too many nodes or keys. Then the schema runs: types, required and unknown keys
+  (unknown keys are refused unless the schema allows extras), lengths, ranges, enums and patterns. Identifiers are normalised to
+  NFC and may not hold any control character. Values come back as prototype-free objects, and handlers get that value, not their
+  own parse.
+  - `/v1/*` routes served after authentication are validated eagerly in `v1()` (`gate.prepare`). This happens after the bearer
+    check, the shared-space role gate and the scope check, and before any handler. Their stage-1 refusals (unknown route, method
+    or query key, content type, declared size) wait for that point too. So the order stays as it was before the gate: 401, then
+    403, then the gate's 400/404/405/413/415. A client without a credential cannot probe the schemas. Public `/v1` entries
+    (e-mail-in, join, pairing, the abuse challenge, replication) are refused at stage 1 like every other public route.
+  - Other routes are validated at the point the handler first reads the body, still before the handler uses it.
+  - Live and signal messages are validated per message type through `checkMessage` (one schema per type; an unknown type is
+    refused with the channel's own code).
+- **Errors.** 400 `input_invalid`, 413 `input_too_large` (with `limitBytes`), 415 `input_type`, 404 `route_unknown` and 405 `method_not_allowed`,
+  or the route's established code (`invalid_delta`, `live_bad_message`, `signal_bad`), with a stable `reason` and the field name
+  only. Neither the response nor the log line ever echoes the offending value.
+- **Schemas cannot fail open by typo.** Each schema builder throws at start-up on an option it does not know.
+- **Echoed and third-party fields.** A task or project sent back as the API returned it carries server-managed keys (`id`, `v`,
+  `createdAt`, …). These are declared `S.ignored`: accepted after the generic checks, then left out of what the handler gets.
+  The capture webhook is the one body declared `extra: "drop"`, because watches, Shortcuts and automations add their own form
+  fields. Unknown keys there pass the generic checks and are dropped, never passed on. Every other unknown key is refused.
+- **What is coarser, and why.** 66 entries are declared passthrough (`PASS(reason)`): snapshots, deltas, envelopes, plug-in and
+  integration settings, step-up proofs, MCP JSON-RPC. They keep the generic checks (depth, size, prototype keys, control
+  characters), and their handlers keep their own deep validation. 18 entries take raw bytes, either because the bytes are verified
+  as a signature (Stripe, Slack, hooks), or because they are parsed by a strict protocol module (e-mail, DAV, cluster). `_cluster/**`
+  and `dav/**` are subtree entries: the head checks apply, and the node token and DAV parser decide the rest. The cluster
+  control-node, proxy and witness listeners are separate servers with their own routers and node-token authentication; this gate
+  does not cover them.
+
+### Connect endpoint: outside providers, declared as data
+
+Code: `server/src/connect.js` and `server/src/connect-providers.js`. Tests: `server/test/connect.test.js` (CN-01..12). Guide:
+server/README.md, "Connecting a new provider".
+
+- **Off by default, per library.** Only the library's own token can turn it on (`PUT /v1/connectors`) or manage
+  connections. API tokens, capture tokens and member tokens are refused (scope check, role gate POLICY `connectors/**`).
+  Turning it off refuses every call at once and keeps the connections.
+- **One credential per connection.** The token (`tcon_`, 256 bits) is shown once, kept as SHA-256 (secret kind `connect`),
+  and carries scope `connect:<provider>`. It always has an expiry (at most a year) and an optional project restriction, can
+  be rotated or revoked, and records its last use. `authenticate()` does not accept kind `connect`, so the token is useless
+  on every other route. A token for another provider is `403`.
+- **Signatures.** An optional HMAC-SHA256 signing secret (`tsig_`) covers timestamp, nonce, method, path and the exact body
+  bytes. The timestamp must be within ±5 minutes; a nonce is single use per connection for 10 minutes (bounded memory); the
+  compare is constant time. The signing secret must be readable to verify, so it sits in `_secrets.json` (0600) and is never
+  listed or logged. The manifest can require signatures.
+- **Order: nothing runs on unchecked input.** The gate comes first (path patterns, headers including the signature
+  headers' shapes, `application/json`, 64 KB). Then: the provider, the failed-sign-in throttle, the token, expiry, provider
+  match, the library switch, the connection's rate limit, the body read once, the signature, the gate's generic JSON checks
+  and the operation's exact schema (unknown keys refused), the Idempotency-Key, and only then the operation.
+- **Manifests are data.**
+  - Input fields are flat and typed.
+  - A map value is exactly `{from}` (a declared field) or `{const}` (a literal checked against its target's type).
+  - Nothing is evaluated: there are no paths, expressions or templates, and template-looking literals are refused.
+  - Targets are an allow-list. `projectId` and server-managed fields are not among them.
+  - A built-in manifest that does not validate stops start-up. A custom connection's definition is validated when it is
+    made, and again (failing closed) on every call.
+- **Blast radius.**
+  - Updates and comments reach only records the connection created (`ext.connection`). A manifest may widen that to
+    `records: "project"`, which needs a project-limited connection and stays inside its projects. Tasks made elsewhere
+    answer `404`, not `403`.
+  - Per-connection rate limit (at most 120 a minute), at most 20 connections per library, the server's per-IP limits and
+    failed sign-in throttle.
+- **Provenance.**
+  - Created tasks carry `activity[0].by: "connector"` and `ext: {system: "connector", provider, connection}`.
+  - The app's client-side hardening (`app/js/security/client-hardening.js` `RTC.ext`) already holds any task with `ext`
+    set for external-content rendering. Its `by` pattern (`webhook|capture|email|imap|form`) does not list `connector`
+    yet; adding it there would make the `by` signal count on its own.
+- **Audit.** `connect.call` for every authenticated call (result, status, code), plus `connect.enable`, `connect.disable`
+  and `connect.connection.create`, `.rotate` and `.revoke`. No bodies, tokens or signing secrets are logged.
+- **Residual.**
+  - Idempotency keys and seen nonces are kept in one process's memory. A restart, or another node in a cluster, does not
+    know them: a replay inside the 5-minute window could pass there once.
+  - The signing secret is stored readable (0600), as webhook secrets are.
 
 ### App (`app/`)
 

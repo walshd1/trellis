@@ -968,6 +968,92 @@ await p.push(merged, { ifMatch: etag });   // on 412: pull again and repeat
 
 In each app, open Settings → Sync → Self-hosted and enter the server URL and token. For the PWA or native webviews, add their origin to `TRELLIS_SYNC_CORS_ORIGINS`.
 
+## Connecting a new provider
+
+`POST /v1/connect/:provider/:operation` lets an outside service create and update records. Each provider is a
+declarative **manifest** (`src/connect-providers.js`), so connecting one needs no new endpoint code. The endpoint is off
+for every library until its owner turns it on, and every call passes the inbound gate first (docs/SECURITY-MODEL.md,
+"Connect endpoint").
+
+**Turning it on and making a connection** (the library's own token; API tokens and member tokens get `403`):
+
+| Route | Notes |
+| --- | --- |
+| `GET /v1/connectors` | `{enabled, changedAt, providers, connections}`. |
+| `PUT /v1/connectors` | `{enabled: true \| false}`. When off, every call answers `403 connect_disabled`. Connections are kept. |
+| `GET /v1/connectors/connections` | The connections: `id, label, provider, scope ("connect:<provider>"), projects, expiresAt, expired, signing, createdAt, lastUsedAt, rotatedAt` (custom connections also return their `custom` definition). Secrets are never listed. |
+| `POST /v1/connectors/connections` | `{provider, label, expiresAt \| expiresInDays (required, 1–365), projects?, signing?, custom?}` → `201` with `token` (`tcon_…`) and, when signing, `signingSecret` (`tsig_…`). Both are **shown once**. The token is stored as its SHA-256; the signing secret stays in `DATA_DIR/_secrets.json` (0600) because the server must verify with it. At most 20 connections per library. `projects` limits the connection to those projects: new tasks land in the first one. |
+| `POST /v1/connectors/connections/:id/rotate` | `{signing?}` → a new `token` (and a new `signingSecret` if the connection signs). The old token stops working at once. The connection keeps its id, so it keeps the records it created. |
+| `DELETE /v1/connectors/connections/:id` | Revokes the connection. Its records stay. |
+
+**A call.** Send `Authorization: Bearer tcon_…` and `Content-Type: application/json`, with a body of at most 64 KB. The
+operations are `task.create`, `task.update-own`, `comment.create` and `ping`. Each manifest allows only some of them, and
+others answer `400 operation_not_allowed`. An unknown provider is `404 provider_unknown`; an operation outside that set is
+a `404` from the gate.
+
+- **Signed calls.** If the connection has a signing secret, or the manifest says `hmac: "required"`, also send these headers:
+  - `X-Trellis-Timestamp`: Unix seconds, within ±5 minutes of the server's clock;
+  - `X-Trellis-Nonce`: 16 to 128 characters of `A-Z a-z 0-9 _ -`, single use for 10 minutes;
+  - `X-Trellis-Signature: sha256=<hex>`: HMAC-SHA256 of `<ts>.<nonce>.POST.<path>.<raw body>` with the signing secret.
+
+  A missing, invalid or stale signature is `401` (`signature_required`, `signature_invalid`, `signature_stale`); a reused
+  nonce is `409 signature_replayed`.
+- **Input.** The body must match the operation's input exactly. An unknown key, a wrong type, a length, range or enum
+  violation, a control character, a prototype key or bad JSON is `400 input_invalid {reason, field}`, and nothing has run.
+- **Idempotency.** An `Idempotency-Key` header makes a retry replay the first answer, with `Idempotent-Replayed: true`, for
+  24 hours on the same connection. The same key with another body is `422`. Keys live in the server process's memory.
+- **Rate limit.** Each connection has its own limit (the manifest's `rate`, at most 120 calls a minute). Over it, the answer
+  is `429` with `Retry-After`.
+- **Which records.** `task.update-own` and `comment.create` reach only tasks this connection created. Other tasks are `404`.
+  If the manifest says `records: "project"` and the connection is limited to projects, they can also reach tasks in those
+  projects. A project-limited connection never reaches outside its projects.
+- **Provenance and audit.**
+  - New tasks carry `activity[0].by: "connector"` (with `provider`) and `ext: {system: "connector", provider, connection}`.
+    Updates are logged with `by: "connector"`.
+  - Every call is audited as `connect.call` (provider, operation, connection, status). Connection changes are audited as
+    `connect.enable`, `connect.disable` and `connect.connection.create`, `connect.connection.rotate` and
+    `connect.connection.revoke`. No bodies or secrets are logged.
+- `GET /v1/connect/openapi.json` (public) is an OpenAPI 3.1 description of the call. It gives each provider's input per
+  operation as `components.schemas["<provider>.<operation>"]`.
+
+**A manifest.** A manifest is data, never code. To add a provider, pass its manifest to `createConnect` (the server loads
+the built-in list in `src/connect-providers.js` `BUILTIN`; tests pass `opts.connectProviders`). A manifest that does not
+pass `validateManifest` stops the server at start-up.
+
+```js
+{
+  id: "acme-desk", name: "Acme Desk",
+  auth: { hmac: "required" },                 // "off" | "optional" | "required"; the connection token is always needed
+  rate: { max: 60, windowSec: 60 },           // per connection
+  operations: {
+    "task.create": {
+      input: { fields: {
+        summary:  { type: "string", max: 300, required: true },
+        details:  { type: "string", max: 5000 },
+        labels:   { type: "string-array", max: 40, maxItems: 10 },
+        severity: { type: "integer", min: 0, max: 5 } } },
+      map: { title: { from: "summary" }, notes: { from: "details" }, tags: { from: "labels" }, priority: { from: "severity" } } },
+    "comment.create": {
+      input: { fields: { ticket: { type: "string", max: 80, required: true }, text: { type: "string", max: 2000, required: true } } },
+      target: "ticket",                       // the input field that holds the task id
+      map: { text: { from: "text" } } },
+    "ping": {}
+  }
+}
+```
+
+- **Field types:** `string` (`max`, `min`, `enum`), `integer` and `number` (`min`, `max`), `boolean`, and `string-array`
+  (`max` per item, `maxItems`).
+- **Map targets:** `title`, `notes`, `due`, `start`, `priority` (0–5), `tags` and `status` (`inbox`, `next`, `waiting`,
+  `someday`) for tasks; `text` for comments. `projectId` is never mapped: it comes from the connection.
+- **Map values:** each is exactly `{from: "<declared input field>"}` or `{const: <literal>}`. There are no paths,
+  expressions or templates. A literal that looks like a template (`${…}`, `{{…}}`, `<%…%>`, backticks) is refused.
+  Values also pass the same task-field checks as `POST /v1/tasks`.
+
+**The `custom` provider** has no operations of its own. Each custom connection supplies them as data in
+`custom: {operations: {…}}`, the `operations` part of a manifest. It is checked by the same rules when the connection is
+made, and an invalid one answers `400 manifest_invalid`.
+
 ## claude.ai custom connector ("Trellis Sync")
 
 The Trellis page published on claude.ai can sync through an MCP connector:
@@ -1357,6 +1443,7 @@ up while serving, change things, destroy the folder, restore, resync, compare).
 - Capture-only tokens are for devices that should only add tasks.
 - CORS is allowlist-only. Responses send `nosniff` and `no-referrer`, and attachments are served as `Content-Disposition: attachment`.
 - Logs are structured JSON. They redact path secrets and never include tokens or snapshot content.
+- Every request passes the inbound gate (`src/inbound.js`, table in `src/inbound-routes.js`) before any handler runs: unknown routes are 404, unknown methods 405, unknown query keys, unknown body fields, control characters, prototype keys and over-deep JSON are 400 `input_invalid`, wrong content types 415 and oversized bodies 413. Errors carry a stable `reason` and the field name, never the value. A new route needs a table entry (the IG tests fail without one). See docs/SECURITY-MODEL.md, "Inbound gate".
 
 ## Limitations
 

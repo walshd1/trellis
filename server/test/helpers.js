@@ -28,7 +28,11 @@ async function startApp(env = {}, opts = {}) {
     await new Promise(r => app.server.close(r));
     for (let end = Date.now() + 15000; ;) { try { fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); return; } catch (e) { if (e.code !== "ENOTEMPTY" || Date.now() > end) throw e; await new Promise(r => setTimeout(r, 100)); } }
   };
-  return { app, base, api, close, dataDir, config };
+  // Hostile text that the inbound gate now refuses at the API (control characters) can still sit in a store written before
+  // the gate or by a non-HTTP path; tests of output-side escaping plant it here, behind the gate.
+  const plantTask = (title, props = {}, token = TOKEN_A) => app.service.mutate(require("node:crypto").createHash("sha256").update(token).digest("hex"),
+    (s, n) => require("../src/trellis").createTask(s, Object.assign({ title }, require("../src/trellis").cleanTaskFields(props, { allowTitle: false })), n, { explicitStatus: "status" in props }));
+  return { app, base, api, close, dataDir, config, plantTask };
 }
 
 /** A Trellis device snapshot helper. */

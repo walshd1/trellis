@@ -92,7 +92,10 @@ describe("live channel of shared spaces", () => {
     const so = await live(sp.token), se = await live(ed.token), sv = await live(vw.token);
     assert.equal(sv.status, 200);
     assert.equal(sv.events[0].data.me, vw.memberId);
+    // speaking as another member: the message schema refuses the fields (inbound gate, src/inbound-routes.js MESSAGES)
     let r = await say(h, vw.token, { kind: "presence", tab: "t1", view: "page", rec: { coll: "pages", id: "p1" }, member: sp.memberId, name: "Olive (fake)" });
+    assert.equal(r.status, 400, r.text); assert.equal(r.json.reason, "unknown_key");
+    r = await say(h, vw.token, { kind: "presence", tab: "t1", view: "page", rec: { coll: "pages", id: "p1" } });
     assert.equal(r.status, 202, r.text);
     const pe = await so.wait(e => e.event === "presence" && e.data.member === vw.memberId);
     assert.equal(pe.data.name, "viewer", "the name is space.json's, not the message's");
@@ -141,16 +144,21 @@ describe("live channel of shared spaces", () => {
     assert.equal(big, 413);
     await sleep(80);
     assert.equal(so.events.length, before, "nothing refused was relayed");
-    // unknown fields are dropped, control and bidi characters removed from the context text
-    const r = await say(h, vw.token, Object.assign(cursor("p2"), { html: "<script>", style: "x", a: { b: "hq-1", n: 1, i: 0, o: 0, pre: "a\u202eb\nc", evil: 1 } }));
+    // unknown fields are refused (the message schema); line breaks and bidi characters are removed from the context text
+    const u = await say(h, vw.token, Object.assign(cursor("p2"), { html: "<script>", style: "x", a: { b: "hq-1", n: 1, i: 0, o: 0, pre: "a\u202eb\nc", evil: 1 } }));
+    assert.equal(u.status, 400); assert.equal(u.json.code, "live_bad_message"); assert.equal(u.json.reason, "unknown_key");
+    const r = await say(h, vw.token, Object.assign(cursor("p2"), { a: { b: "hq-1", n: 1, i: 0, o: 0, pre: "a\u202eb\nc" } }));
     assert.equal(r.status, 202);
     const e = await so.wait(x => x.event === "cursor" && x.data.rec.id === "p2");
     assert.equal(e.data.html, undefined); assert.equal(e.data.style, undefined); assert.equal(e.data.a.evil, undefined);
     assert.equal(e.data.a.pre, "abc");
     assert.deepEqual(Object.keys(e.data).sort(), ["a", "at", "field", "h", "member", "name", "rec", "seg", "tab"]);
     // a whiteboard cursor (step S9): canvas, sel and out (only true) pass; anything else is dropped
-    for (const [id, out] of [["b1", true], ["b2", "yes"]]) {
-      assert.equal((await say(h, vw.token, { kind: "cursor", rec: { coll: "pages", id }, canvas: { x: 12.34, y: -5 }, sel: ["e1", "<x>"], out, z: 1 })).status, 202);
+    // (an unknown field or a wrong type is refused by the message schema)
+    assert.equal((await say(h, vw.token, { kind: "cursor", rec: { coll: "pages", id: "b0" }, canvas: { x: 1, y: 1 }, z: 1 })).status, 400);
+    assert.equal((await say(h, vw.token, { kind: "cursor", rec: { coll: "pages", id: "b0" }, canvas: { x: 1, y: 1 }, out: "yes" })).status, 400);
+    for (const [id, out] of [["b1", true], ["b2", false]]) {
+      assert.equal((await say(h, vw.token, { kind: "cursor", rec: { coll: "pages", id }, canvas: { x: 12.34, y: -5 }, sel: ["e1", "<x>"], out })).status, 202);
       const b = await so.wait(x => x.event === "cursor" && x.data.rec.id === id);
       assert.deepEqual(b.data.canvas, { x: 12.3, y: -5 }); assert.deepEqual(b.data.sel, ["e1"]); assert.equal(b.data.z, undefined);
       assert.equal(b.data.out, out === true ? true : undefined, "out only as true");
@@ -349,6 +357,8 @@ describe("live channel of shared spaces", () => {
     assert.equal(want.data.member, e11.memberId); assert.equal(want.data.tab, "e1");
     const snap = JSON.stringify({ v: 1, k: 9, r: [["0", 0, 5, "hello"]] });
     r = await say(h, s11.token, SYNC({ to: e11.memberId, toTab: "e1", nonce: "abc", part: 0, parts: 1, state: snap, extra: "x" }));
+    assert.equal(r.status, 400, "an unknown field is refused");
+    r = await say(h, s11.token, SYNC({ to: e11.memberId, toTab: "e1", nonce: "abc", part: 0, parts: 1, state: snap }));
     assert.equal(r.status, 202); assert.equal(r.json.delivered, 1, "one stream: the member's asking tab");
     const ans = await se1.wait(e => e.event === "sync" && e.data.to === e11.memberId);
     assert.equal(ans.data.state, snap); assert.equal(ans.data.extra, undefined); assert.equal(ans.data.member, s11.memberId);

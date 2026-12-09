@@ -223,7 +223,7 @@ describe("CLI-11..13 terminal safety and output modes", () => {
   before(async () => {
     h = await startApp(); cfg = tmpConfig();
     const evil = "Pay \x1b]0;owned\x07bill \x1b[2J\x1b[31mred\x9b31m \u202eexe.txt \x1b]52;c;ZXZpbA==\x07 \x1bP+q\x1b\\done";
-    await h.api("POST", "/v1/tasks", { body: { title: evil, props: { notes: "line1\n\x1b[1Aup\nline3", tags: ["x\x1b[5mblink"] } } });
+    await h.plantTask(evil, { notes: "line1\n\x1b[1Aup\nline3", tags: ["x\x1b[5mblink"] });
   });
   after(() => h.close());
 

@@ -398,8 +398,8 @@ function deleteProject(s, id, now) {
 
 module.exports = {
   Engine, Recur, QuickAdd, STATUSES, HttpError, newId, blankTask, isDone, liveTasks,
-  cleanTaskFields, listTasks, listProjects, textMatch, getTask, getProject, fieldsFromQuickAdd, captureFields, quickAddOptions, createTask,
+  cleanTaskFields, PROJECT_FIELDS, listTasks, listProjects, textMatch, getTask, getProject, fieldsFromQuickAdd, captureFields, quickAddOptions, createTask,
   completeTask, patchTask, archiveTask, deleteTask, createProject, patchProject, deleteProject,
   taskVersion, checkVersion, reopenTask, restoreTask, listPeople, hasLiveSuccessor, REOPEN_STATUSES, addComment, removeComment,
-  purgeTask, listContexts, defineContext, removeContext,
+  purgeTask, listContexts, defineContext, removeContext, TASK_FIELDS,
 };

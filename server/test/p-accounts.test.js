@@ -223,7 +223,9 @@ describe("sign-up, verification, sign-in", () => {
     assert.equal((await c.call("POST", "/account/api/signup", { email: "a".repeat(300) + "@example.org", passphrase: PASS })).status, 400);
     assert.equal((await c.call("POST", "/account/api/signup", "x".repeat(20000))).status, 413);
     assert.equal((await c.call("POST", "/account/api/signup", "[1]")).status, 400);
-    assert.equal((await c.call("POST", "/account/api/verify", { token: { $ne: 1 }, passphrase: PASS })).status, 410);
+    // a non-string token is refused by the inbound gate's schema before the handler runs (was 410 from the handler)
+    const tc = await c.call("POST", "/account/api/verify", { token: { $ne: 1 }, passphrase: PASS });
+    assert.equal(tc.status, 400); assert.equal(tc.json.code, "input_invalid");
     assert.equal((await c.call("GET", "/account/api/" + "a/".repeat(10))).status, 404);
   });
 });

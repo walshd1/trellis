@@ -46,12 +46,15 @@ const { createSignal } = require("./signal"); // direct sync's signalling relay 
 const { createDevices } = require("./devices"); // per-device credentials, removal, pairing, the setup key (package j-devices)
 const { createAdmin } = require("./admin"); // server administration with a second factor, /admin (package l-auth)
 const { createOidc } = require("./oidc"); // optional single sign-on for administrators (TRELLIS_SYNC_OIDC_*)
+const { createConnect } = require("./connect"); // the generic, sanitised connect endpoint for outside providers (src/connect-providers.js)
 const GQ = { ...require("./int-gov-oidc"), ...require("./int-gov-notify"), ...require("./int-api") }; // wave Q: government sign-in presets, GOV.UK Notify, the public API /api/v1
 const { createHa } = require("./ha"); // warm standby: roles, readiness, the replica API, promotion, fencing (package n-ha)
 const OBS = require("./obs"); // request ids, request observer (package o-ops; metrics: src/node-metrics.js)
 const { createEdge } = require("./edge"); // package p-edge: public status page, abuse controls, abuse reports (all off by default)
 const { refusalError } = require("./edge-abuse"); // the standard refusal of an abuse verdict
-const { createLive } = require("./live"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
+const { createLive } = require("./live");
+const Inbound = require("./inbound"); // the inbound gate: every request is checked against src/inbound-routes.js before any handler runs
+const { buildRoutes, MESSAGES } = require("./inbound-routes"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
 const VERSION = require("../package.json").version;
 const ORPHAN_GRACE_MS = 5 * 60 * 1000;
@@ -154,10 +157,11 @@ function createApp(config, opts = {}) {
   const nsSet = new Set(nsList); // a cluster node adds the libraries moved onto it (src/cluster/node.js)
   const spaces = config.spaces ? createSpaces({ store, config, clock, audit, nsSet, quota, service, logger }) : null; // off: no space code runs
   // the live channel of shared spaces (src/live.js): with spaces on unless TRELLIS_SYNC_LIVE=0; memory only, one process
-  const live = spaces && config.live ? createLive({ spaces, config, clock, logger }) : null;
+  const checkMessage = (channel, value) => gate.checkMessage(channel, value); // bound late: the gate is built below
+  const live = spaces && config.live ? createLive({ spaces, config, clock, logger, checkMessage }) : null;
   if (live) { spaces.setLive(live); w10d.watch(live.watcher); }
   if (spaces) spaces.setPush(w10i); // pushes to members (mentions; src/space-collab.js)
-  const signal = config.signal ? createSignal({ config, clock }) : null;
+  const signal = config.signal ? createSignal({ config, clock, checkMessage }) : null;
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
   let admin = null; // set below (it needs devices; devices asks it whether an administrator is enrolled)
   const devices = createDevices({ store, config, clock, audit, w10d, w10i, logger, nsSet, authFails, adminEnrolled: () => !!admin && admin.enrolled() }); // src/devices.js
@@ -201,6 +205,9 @@ function createApp(config, opts = {}) {
   // server administration (src/admin.js): admin accounts with TOTP, sessions, the audit log viewer; single sign-on when configured
   const oidc = (GQ.wantsGovOidc(config) ? GQ.createGovOidc : createOidc)({ config, clock, fetchImpl: opts.oidcFetch || null });
   const publicApi = GQ.createPublicApi({ store, service, config, clock, audit, authenticate, perToken, w10i }); // /api/v1 (TRELLIS_SYNC_PUBLIC_API=1)
+  const connect = createConnect({ store, service, config, clock, audit, providers: opts.connectProviders || [] }); // /v1/connect, /v1/connectors (off per library until its owner turns it on)
+  // the inbound gate (src/inbound.js, docs/SECURITY-MODEL.md "Inbound gate"): one route register for every surface
+  const gate = Inbound.createGate({ routes: buildRoutes(config, { apiRoutes: publicApi.ROUTES }), messages: MESSAGES, config, logger });
   admin = createAdmin({ config, store, devices, spaces, audit, logger, clock, authFails, nsSet, publicBase, clientIp, oidc, ha });
   admin.startupCheck(); // a warning while the setup key still administers the server (no administrator with a second factor)
   // package p-edge (src/edge.js): status page, abuse controls (app.edge.abuse for the accounts code), abuse reports
@@ -353,11 +360,13 @@ function createApp(config, opts = {}) {
         audio = { data: a.data, ext, name: String(a.filename || "voice-note" + ext).replace(/[^\w. -]/g, "_").slice(0, 120), type: AUDIO_TYPES[ext] };
       }
       for (const x of parts) if (x.filename === null) fields[x.name] = x.data.toString("utf8");
+      const ib = req.inbound; if (ib && ib.entry && ib.entry.schema) fields = Inbound.validate(ib.entry.schema, Object.fromEntries(Object.entries(fields).filter(([k]) => k !== "audio"))); // the route's field schema (src/inbound-routes.js)
     } else if (ctype.startsWith("application/json")) {
       try { fields = buf.length ? safeJsonParse(buf.toString("utf8")) : {}; } catch { throw new HttpError(400, "invalid JSON body"); }
       if (!fields || typeof fields !== "object") fields = {};
     } else if (ctype.startsWith("text/plain") || !ctype) {
       fields = { text: buf.toString("utf8") };
+      if (Inbound.CTRL_TEXT.test(fields.text)) throw new HttpError(400, "invalid request (control_char at text)", { code: "input_invalid", reason: "control_char", field: "text" });
     } else throw new HttpError(415, "send text/plain, application/json or multipart/form-data");
     return { fields, audio };
   }
@@ -382,10 +391,14 @@ function createApp(config, opts = {}) {
     const now = () => clock();
 
     // direct sync's signalling relay (src/signal.js; off: 404): full tokens only (members meet the role gate's 403)
-    if (seg[0] === "signal" && seg.length === 1 && auth.kind !== "member") { if (!signal) throw new HttpError(404, "not found"); return signal.route(req, res, { M, auth, q, readJson, send }); }
+    if (seg[0] === "signal" && seg.length === 1 && auth.kind !== "member") { if (!signal) throw new HttpError(404, "not found"); await gate.prepare(req); return signal.route(req, res, { M, auth, q, readJson, send }); }
     if (auth.kind === "capture" && !(seg[0] === "capture" && seg.length === 1 && M === "POST")) throw new HttpError(403, "capture-only token: accepted on POST /v1/capture only");
     if (auth.kind === "member") await spaces.authorize(auth, M, seg); // default-deny role gate of shared spaces (src/space-authz.js)
     checkScope(auth, M, seg);
+    // the inbound gate's second stage for /v1 (src/inbound.js prepare): after authentication, the role gate and the scope
+    // check, before any handler: a route no entry describes is refused (404 / 405), a JSON body is read and checked here
+    await gate.prepare(req);
+    if (seg[0] === "connectors") return connect.manage(req, res, { seg, M, ns, auth, readJson }); // connections of the connect endpoint (library token only)
     if (seg[0] === "models") return models.route(req, res, { seg, M }); // speech models (src/models.js): members are refused by the gate, capture tokens above
     if (seg[0] === "devices" || seg[0] === "setup-key") return devices.route(req, res, { seg, M, ns, auth, q, readJson, send, ip: clientIp(req) }); // src/devices.js (API tokens: refused by checkScope)
     if (seg[0] === "workspace") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return ws.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); } // src/int-ws.js
@@ -1018,6 +1031,7 @@ function createApp(config, opts = {}) {
     if ((p.startsWith("/oauth/ws/") || p.startsWith("/hooks/ws/")) && await ws.publicRoute(req, res, p, url, { throttled, authFailed })) return; // wave Q: OAuth pages, Graph / Google push (src/int-ws.js)
 
     if (p.startsWith("/p/") && await publish.publicRoute(req, res, p, { ip, throttled, authFailed })) return; // docs wave: published pages and forms
+    if (p.startsWith("/v1/connect/")) return connect.route(req, res, url, { throttled, authFailed }); // the connect endpoint: a connection token, not a library token
 
     // Inbound email webhook: the path secret is the credential (no bearer token; mail services can't send one).
     let em;
@@ -1129,6 +1143,13 @@ function createApp(config, opts = {}) {
     const rid = httpObs.observe(req, res);
     if (draining) res.setHeader("Connection", "close");
     open.add(res); res.on("close", () => open.delete(res));
+    // the inbound gate's first stage (src/inbound.js head): request line, headers, the route, its query and body declaration;
+    // nothing below (the cluster's internal API included) runs for a request it refuses
+    try { gate.head(req, new URL("http://local" + (String(req.url).startsWith("/") ? req.url : "/" + req.url))); }
+    catch (err) { if (!err.status) { err = new HttpError(400, "invalid request URL", { code: "input_invalid", reason: "pattern" }); } res.on("finish", () => { if (config.logRequests) logger.info("request", { method: req.method, path: redactPath(req.url), status: res.statusCode, rid }); }); for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v); applyBaseHeaders(req, res, config);
+      if (err.headers && err.headers.Allow) res.setHeader("Allow", err.headers.Allow);
+      if (/^\/api(?:\/|$)/.test(String(req.url))) return publicApi.fail(res, req, err); // the public API answers in problem+json
+      return sendError(res, err); }
     if (cluster && cluster.preRoute(req, res)) return; // a bad node token (answered), or the internal API (src/cluster/node.js)
     res.on("finish", () => {
       const ms = Date.now() - t0;
