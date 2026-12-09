@@ -112,4 +112,4 @@ function snapshotMerge(W) {
   let m = null; W.devices.forEach(D => { const s = build(D); m = m ? SM.mergeSnapshots(m, s, { now: W.T }).snapshot : s; });
   const o = {}; COLLS.forEach(c => { o[c] = m[c] || {}; }); return o;
 }
-module.exports = { CH, GID, admin: () => ADMIN, setup, join, session, bridged, digestOf, snapshotMerge, build, apply, clone };
+module.exports = { CH, GID, admin: () => ADMIN, groupKey: () => (SAVED ? SAVED.key : null), setup, join, session, bridged, digestOf, snapshotMerge, build, apply, clone };

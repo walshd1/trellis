@@ -185,8 +185,10 @@ const TrellisPeerProto = (() => {
   const int = (/** @type {any} */ n) => Number.isSafeInteger(n) && n >= 0;
   /** A {node: seq} map with well-formed keys (at most MAX_VECTOR). @param {any} v */
   const vectorOk = v => plain(v) && Object.keys(v).length <= LIMITS.MAX_VECTOR && Object.keys(v).every(k => NODE_RE.test(k) && Number.isSafeInteger(v[k]) && v[k] > 0);
-  /** A {node: ms} map (step P5: low, gc; at most MAX_VECTOR). @param {any} v */
-  const msMapOk = v => plain(v) && Object.keys(v).length <= LIMITS.MAX_VECTOR && Object.keys(v).every(k => NODE_RE.test(k) && int(v[k]));
+  /** A {node: ms} map (step P5: low, gc; at most MAX_VECTOR), each a time a Date can hold (red team PEER-01: the receiver
+      also clamps each to its own clock + lib/gc-mark.js SKEW_MS before using it, gc-mark bound()). @param {any} v */
+  const msMapOk = v => plain(v) && Object.keys(v).length <= LIMITS.MAX_VECTOR && Object.keys(v).every(k => NODE_RE.test(k) && int(v[k]) && v[k] <= MAX_TIME);
+  const MAX_TIME = 864e13; // the latest time a JavaScript Date holds (+275760)
   /** @param {any} h */
   const haveOk = h => plain(h) && KID_RE.test(String(h.devId)) && typeof h.devId === "string" && typeof h.node === "string" && NODE_RE.test(h.node) && vectorOk(h.vector) &&
     (h.low === null || (typeof h.low === "string" && HLC_RE.test(h.low)) || msMapOk(h.low)) && Number.isSafeInteger(h.at) && int(h.ctr) && typeof h.sig === "string" && SIG_RE.test(h.sig) &&
