@@ -288,6 +288,7 @@ function loadConfig(env = process.env) {
     ...require("./int-gov-api-config").govApiConfig(env), // wave Q: government sign-in presets, GOV.UK Notify, the public API /api/v1
     ...require("./edge-config").edgeConfig(env), // package p-edge: status page, abuse controls, abuse reports (src/edge.js)
     ...require("./billing-config").billingConfig(env), // package p-billing: plans and Stripe (src/billing.js); off unless TRELLIS_SYNC_BILLING=stripe
+    ...require("./bus/config").busConfig(env), // the message bus (src/bus/index.js): TRELLIS_BUS=memory (default) | amqp | kafka | hybrid
   });
 }
 

@@ -108,7 +108,7 @@ function digestText(d, snapshot, publicUrl) {
   return parts.filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n");
 }
 
-function createIntegrations({ store, service, config, clock = () => new Date(), fetchImpl = null, logger = null, smtp = null, lookup = null, notify = null }) { // notify: GOV.UK Notify as the mailer (src/int-gov-notify.js)
+function createIntegrations({ store, service, config, clock = () => new Date(), fetchImpl = null, logger = null, smtp = null, lookup = null, notify = null, bus = null }) { // notify: GOV.UK Notify as the mailer (src/int-gov-notify.js)
   // Task-source requests (the base URL is the user's: a self-hosted Jira, Gitea, GitLab …) go through the SSRF-safe
   // fetcher (src/safe-fetch.js): every request resolves and checks the host, pins the connection to the checked address
   // and re-checks each redirect hop. TRELLIS_SYNC_SOURCE_ALLOW_HOSTS lists trackers an operator allows on a private
@@ -179,9 +179,14 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
 
   /* ---------- e-mail ---------- */
   const mailOn = () => !!(smtp && smtp.host) || !!(notify && notify.emailOn());
-  async function mail(to, subject, text, kind = "") {
-    if (notify && notify.emailOn()) return notify.sendEmail(to, subject, text, kind);
+  /* Mail goes out as a trellis.job.email job on the message bus when src/app.js passes one (src/bus/index.js): with
+     TRELLIS_BUS=memory (the default) app.js's handler sends it right here and a failure comes back to the caller as before
+     (the reminder is not marked sent and is tried on the next tick); with a broker it is queued and the bus retries it.
+     The test mail (direct) always goes out from here, so its error reaches the person who asked for it. */
+  async function mail(to, subject, text, kind = "", { direct = false } = {}) {
     if (!mailOn()) throw new HttpError(501, "e-mail isn't configured on this server: set TRELLIS_SYNC_SMTP_HOST (see README)");
+    if (bus && !direct) return bus.job("trellis.job.email", { to: String(to), subject: String(subject), text: String(text), kind: String(kind || "").slice(0, 64) });
+    if (notify && notify.emailOn()) return notify.sendEmail(to, subject, text, kind);
     return sendMail(Object.assign({}, smtp, { to, subject, text }));
   }
   async function sendDigest(ns, { force = false } = {}) {
@@ -349,7 +354,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     return { ok: true, id: src.id, day: body.day, seconds: Math.round(seconds) };
   }
 
-  async function testMail(ns) { const c = await load(ns); if (!c.email.to) throw new HttpError(400, "set email.to first"); await mail(c.email.to, "Trellis test e-mail", "E-mail from your Trellis sync server works."); return { ok: true, to: c.email.to }; }
+  async function testMail(ns) { const c = await load(ns); if (!c.email.to) throw new HttpError(400, "set email.to first"); await mail(c.email.to, "Trellis test e-mail", "E-mail from your Trellis sync server works.", "", { direct: true }); return { ok: true, to: c.email.to }; }
 
   /* ---------- REST: /v1/integrations ---------- */
   async function route(req, res, { seg, M, ns, readJson, send }) {
@@ -392,7 +397,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, view, digestOf, reminderTimes };
+  return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, mail, view, digestOf, reminderTimes };
 }
 
 module.exports = { createIntegrations, digestOf, reminderTimes, openTask, SOURCE_TYPES };

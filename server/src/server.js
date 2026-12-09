@@ -94,6 +94,8 @@ process.on("exit", unlock);
 let app = null, restarting = false;
 // a cluster node's stats (node_libraries, …) on the same registry, read from whichever app is live (registered once)
 if (config.cluster) METRICS.registerStats(nm.registry, () => app && app.cluster ? app.cluster.stats() : {}, METRICS.STATS_SPECS.node);
+// the message bus's numbers (trellis_bus_*; src/bus/index.js) when it talks to a broker
+if (config.bus && config.bus.kind !== "memory") METRICS.registerStats(nm.registry, () => app && app.bus ? app.bus.stats() : {}, METRICS.STATS_SPECS.bus);
 /** Start the background jobs: e-mail reminders, digest, task sources, Web Push, webhook retries, IMAP watchers (a primary only). */
 function startJobs(a) {
   if (config.integrationsTickMs <= 0) return;

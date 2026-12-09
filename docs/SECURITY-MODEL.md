@@ -64,6 +64,9 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 9. **Outside input ↔ the client's code paths.** Deep links, native events, messages, push, shares, files, pastes, sync and
    peer data, AI and integration answers, the address's hash: checked by one validator where they arrive ([Client inbound
    boundary](#client-inbound-boundary)).
+10. **Server processes ↔ message broker** (only with `TRELLIS_BUS=amqp|kafka|hybrid`, §5h). Every message is an HMAC-signed
+    envelope under `TRELLIS_BUS_KEY`; jobs are also sealed (AES-256-GCM). A consumer checks size, signature, topic, age and
+    schema before any handler runs. TLS to the broker unless it is on loopback or the operator says otherwise.
 
 ## 4. Mitigations
 
@@ -124,7 +127,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 ### Inbound gate: validation before the execution path
 
 Code: `server/src/inbound.js` (the validator and gate), `server/src/inbound-routes.js` (the table). Tests: `test/inbound-routes.test.js`
-(IG-01..05: coverage), `test/inbound-gate.test.js` (rejections). The gate is an **allow-list that fails closed**. A request that no
+(IG-01..06: coverage), `test/inbound-gate.test.js` (rejections). The gate is an **allow-list that fails closed**. A request that no
 entry describes never reaches a handler.
 
 - **One table for every surface.** Each entry is `[methods, pattern, spec]`. It lists the query keys allowed and the body: none,
@@ -173,6 +176,10 @@ entry describes never reaches a handler.
   and `dav/**` are subtree entries: the head checks apply, and the node token and DAV parser decide the rest. The cluster
   control-node, proxy and witness listeners are separate servers with their own routers and node-token authentication; this gate
   does not cover them.
+- **Messages from the bus** (§5h) go through the same validator. `server/src/bus/topics.js` is an allow-list of topics, each with
+  a closed `S.obj` schema. The bus checks a payload against it before it publishes, and again before a handler sees a consumed
+  message, after the size, signature, age and decryption checks. A topic that is not listed can be neither published nor
+  consumed. IG-06 fails when a topic lacks a closed, bounded schema, or when the source names a topic that is not in the list.
 
 ### Connect endpoint: outside providers, declared as data
 
@@ -980,6 +987,45 @@ under the page's existing CSP (`script-src 'self'`, no inline script or style, `
 every value as a text node (no `innerHTML`; tests PAC-02 and the smoke's markup-in-a-title check). Every action uses the
 admin API with a full administrator session, the CSRF header and JSON, and is audited (`billing.comp`,
 `account.delete-requested`, `abuse.ban`, `status.incident-*`). `GET /admin/api/features` tells the page which tabs exist.
+
+### 5h. The message bus (RabbitMQ / Kafka)
+
+None of this applies with the default `TRELLIS_BUS=memory`: publishing is then a function call inside the process, and nothing
+leaves it. With `amqp`, `kafka` or `hybrid` (code `server/src/bus/`, operator guide docs/OPERATIONS.md "Message bus"), servers,
+proxies and the control node exchange jobs (webhook, Web Push and e-mail deliveries), cluster broadcasts (map changed,
+revocations, cache invalidation) and log events (library changed, audit, connect) through a broker. The broker is
+**infrastructure the operator runs, not a party the server trusts**: HTTP stays the source of truth, and a broadcast is only a
+hint to ask the control node or a node sooner.
+
+| Party | Holds | Must not be able to |
+| --- | --- | --- |
+| The broker, or someone with its credentials | the messages in transit and at rest | forge or alter a message (each envelope is HMAC-SHA256 over the exact bytes, `x-trellis-sig: v1=…`, with a key derived from `TRELLIS_BUS_KEY` by HKDF; the comparison is constant-time); read a job (jobs carry webhook secrets and URLs, push endpoints, e-mail text: sealed with AES-256-GCM under a second derived key, with the topic and message id as associated data, so a sealed payload cannot be moved to another topic); replay a message after the age window (24 h, `TRELLIS_BUS_MAX_AGE_MS`; log topics are exempt and rely on id dedup and idempotent handlers); deliver a message twice to the same consumer within the dedup window (an LRU of message ids, `TRELLIS_BUS_DEDUP_SIZE`); make a handler parse an oversized or malformed message (size checked before the signature, the schema after it) |
+| A process that can publish but has no key | broker credentials | get anything acted on: unsigned or wrongly signed messages are counted (`bus_rejected_total{reason="signature"}`) and dropped |
+| A server with the key | the key | (trusted, like any server process: it already holds the data) |
+| Operator | everything | (trusted) |
+
+**What the broker can still do.** It can withhold, delay or reorder messages, and replay one within the age window (the dedup
+LRU drops a replay at the same consumer while the id is still remembered). It sees topic names, message ids, sizes, timing
+and the message key. Keys are namespace ids (SHA-256 of a token, not the token) and node ids. Event payloads are signed but
+not sealed, so an operator's own consumers can read them: library-changed carries a namespace id, a sequence number and a
+kind; audit carries the event name, actor, result and a 12-character namespace prefix; connect carries the provider and
+operation. None carries a title, note, snapshot, token or secret. Withholding a job delays the delivery. The producing
+process's outbox keeps the message until the broker takes it, but cannot make the broker deliver it. Withholding a broadcast
+delays a proxy's reaction until its long poll or cache expiry catches up, which is the behaviour without a bus.
+
+**Keys and transport.** `TRELLIS_BUS_KEY` (at least 32 characters, or `_FILE`) is required for any broker mode and is checked
+at start. `TRELLIS_BUS_KEY_PREVIOUS` is accepted for verification and opening only, for rotation. Broker URLs, SASL
+passwords and the key come from the environment or `_FILE`, are masked by the logger, and are never put in an error or a
+metric label. Connections use TLS (`amqps://`, `TRELLIS_KAFKA_TLS=1`, optional `TRELLIS_BUS_CA_FILE`). A plain-text broker
+address is refused at start unless it is a loopback address or `TRELLIS_BUS_ALLOW_PLAINTEXT=1`.
+
+**Failure modes.** The broker being down never fails or delays an HTTP request that does not need a job's answer. A job or
+event goes to the fsynced outbox (`DATA_DIR/_bus-outbox.log`) first and is sent from there. A full outbox
+(`TRELLIS_BUS_OUTBOX_MAX_ENTRIES` / `_MAX_BYTES`) answers 503 `bus_outbox_full` for requests that queue a job, and drops
+events and broadcasts (counted and logged), so a broker outage cannot fill the disk. A handler that keeps failing sends the
+message to `<topic>.dlq` after `TRELLIS_BUS_RETRY_ATTEMPTS`; the dead letter is signed and sealed like the original.
+Residual: the outbox is per process and is not copied to an HA standby (§5e), so a primary lost with its disk loses what
+was still queued in it.
 
 ## 6. Plug-in sandbox
 

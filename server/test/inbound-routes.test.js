@@ -12,7 +12,9 @@
           query of "*" and every raw body carry a reason (spec.why), every passthrough schema names its reason.
    IG-04  every entry is reachable: a sample path built from its pattern matches that entry (no earlier entry shadows it
           with other methods), and the web app's catch-all never takes an API prefix.
-   IG-05  every message type of the message channels has a schema, and an unknown type is refused. */
+   IG-05  every message type of the message channels has a schema, and an unknown type is refused.
+   IG-06  every message-bus topic (src/bus/topics.js) has a closed, bounded object schema, and every topic name the source
+          publishes or subscribes to is in that catalogue. */
 const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -132,5 +134,31 @@ describe("inbound gate: route coverage", () => {
     assert.throws(() => gate.checkMessage("live", { kind: "changed", tab: "t", extra: 1 }), e => e.extra.reason === "unknown_key");
     assert.throws(() => gate.checkMessage("signal", { room: "a".repeat(43), blob: "AQ", x: 1 }), e => e.extra.code === "signal_bad");
     assert.deepEqual(gate.checkMessage("live", { kind: "changed", tab: "t" }), { kind: "changed", tab: "t" });
+  });
+
+  test("IG-06 every message-bus topic has a closed object schema, and every topic the source names is in the catalogue", () => {
+    const { TOPICS, topic, dlqOf } = require("../src/bus/topics");
+    const walk = (s, where) => {
+      assert.ok(s && typeof s.t === "string", where + ": a gate schema");
+      assert.notEqual(s.t, "any", where + ": no unchecked values");
+      if (s.t === "obj") { assert.notEqual(s.extra, true, where + ": unknown keys are not kept"); for (const [k, v] of Object.entries(s.props)) walk(v, where + "." + k); if (s.extra && typeof s.extra === "object") walk(s.extra, where + ".*"); }
+      if (s.t === "arr") walk(s.item, where + "[]");
+      if (s.t === "str") assert.ok(Number.isFinite(s.max), where + ": bounded");
+    };
+    for (const t of TOPICS) {
+      assert.equal(t.schema.t, "obj", t.name + ": an object payload");
+      walk(t.schema, t.name);
+      assert.ok(t.why && t.why.length > 10, t.name + ": says why it exists");
+      assert.throws(() => I.check(t.schema, { surprise: 1 }, []), I.InputError, t.name + ": an unknown key is refused");
+      if (t.mode !== "broadcast") assert.equal(topic(t.name + ".dlq").name, dlqOf(t).name);
+    }
+    assert.equal(topic("trellis.job.nope"), null);
+    assert.equal(topic("trellis.cluster.revoke.dlq"), null, "broadcasts have no dead letters");
+    // every literal topic name in the server's source (publish, emit, job, subscribe) is listed
+    const named = new Set();
+    const walkDir = d => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walkDir(p); else if (f.name.endsWith(".js")) for (const m of strip(fs.readFileSync(p, "utf8")).matchAll(/["'`](trellis\.(?:job|cluster|event)\.[a-z0-9.-]+)["'`]/g)) named.add(m[1]); } };
+    walkDir(SRC);
+    assert.ok(named.size >= 9, "found the topics the source names: " + [...named].join(", "));
+    for (const n of named) assert.ok(topic(n), n + " is in src/bus/topics.js");
   });
 });

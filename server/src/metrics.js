@@ -214,6 +214,23 @@ const STATS_SPECS = {
     control_nodes: { type: "gauge", help: "Nodes in the node map, by state.", label: "state", values: ["active", "draining", "down", "other"] },
     control_admin_sessions: { type: "gauge", help: "Open administrator sessions on the control node." },
   },
+  // the message bus (src/bus/index.js stats()); topic names come from the fixed catalogue (src/bus/topics.js)
+  bus: {
+    bus_up: { type: "gauge", help: "1 when every message broker the bus needs is connected (always 1 with TRELLIS_BUS=memory)." },
+    bus_published_total: { type: "counter", help: "Messages published (queued in the outbox, or delivered in-process), by topic.", label: "topic", max: 32 },
+    bus_consumed_total: { type: "counter", help: "Messages a handler finished, by topic.", label: "topic", max: 32 },
+    bus_rejected_total: { type: "counter", help: "Received messages refused before any handler (signature, age, schema …), by reason.", label: "reason", values: ["size", "signature", "json", "envelope", "topic", "future", "stale", "seal", "schema", "other"] },
+    bus_retries_total: { type: "counter", help: "Handler attempts that failed and were retried, by topic.", label: "topic", max: 32 },
+    bus_dead_letters_total: { type: "counter", help: "Messages whose handler failed every attempt, by topic.", label: "topic", max: 32 },
+    bus_dropped_total: { type: "counter", help: "Events and broadcasts not published (outbox full, invalid payload), by topic.", label: "topic", max: 32 },
+    bus_handler_errors_total: { type: "counter", help: "Handler attempts that threw, by topic.", label: "topic", max: 32 },
+    bus_duplicates_total: { type: "counter", help: "Redelivered messages dropped by their id." },
+    bus_outbox_depth: { type: "gauge", help: "Messages in the outbox waiting for the broker." },
+    bus_outbox_bytes: { type: "gauge", help: "Bytes of the messages waiting in the outbox." },
+    bus_outbox_full: { type: "gauge", help: "1 while the outbox is full (jobs answer 503, events are dropped)." },
+    bus_outbox_oldest_seconds: { type: "gauge", help: "Age of the oldest message waiting in the outbox." },
+    bus_outbox_send_errors_total: { type: "counter", help: "Attempts to hand an outbox message to the broker that failed." },
+  },
   node: {
     node_libraries: { type: "gauge", help: "Libraries this node owns." },
     node_index_publish_failures_total: { type: "counter", help: "Secret-index updates this node failed to publish to the proxies." },

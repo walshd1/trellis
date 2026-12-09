@@ -52,7 +52,7 @@ const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: 
 const BEFORE_DEADLINE_MS = 3000; // round 3: every batch of one write must be answered within this, or the write is refused (503)
 const BEFORE_BATCH = 50, BEFORE_MAX = 500; // changes per hook call; changes per client request (more: refused, 413; server producers split, src/integrations.js)
 
-function createW10Int({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = null, icsFetcher = null, lookup = null }) {
+function createW10Int({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = null, icsFetcher = null, lookup = null, bus = null }) {
   const nsSet = () => new Set(config.tokenHashes || config.tokens.map(sha256));
   // Every webhook, Slack and Web Push request goes through the SSRF-safe fetcher (src/safe-fetch.js): the address is
   // resolved and checked on every delivery, the connection is pinned to the checked address, and redirects are never
@@ -134,8 +134,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     const res = { sent: 0, failed: 0, removed: 0 };
     const out = [];
     for (const s of subs) {
-      const pushFetch = (url, init) => fetchImpl(url, Object.assign({}, init, { redirect: "manual", httpsOnly: true }));
-      let r; try { r = await WP.sendPush(s, payload, { vapid: keys(), fetchImpl: pushFetch, now: now.getTime(), ttl: 6 * 3600, topic: payload.tag ? sha256(String(payload.tag)).slice(0, 32) : null }); }
+      let r; try { r = await pushVia(s, payload, now.getTime(), ns); }
       catch (e) { r = Object.assign(failure(e), { gone: false }); }
       out.push({ id: s.id, r });
       if (r.ok) res.sent++; else if (r.gone) res.removed++; else res.failed++;
@@ -166,9 +165,27 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       members, whose subscriptions live with the space): {ok, status, gone?, error?}. */
   async function sendRaw(s, payload) {
     if (!fetchImpl) return { ok: false, status: 0, error: "push unavailable" };
-    const pushFetch = (url, init) => fetchImpl(url, Object.assign({}, init, { redirect: "manual", httpsOnly: true }));
-    try { await checkTarget(s.endpoint, { httpsOnly: true, what: "push service" }); return await WP.sendPush(s, payload, { vapid: keys(), fetchImpl: pushFetch, now: clock().getTime(), ttl: 6 * 3600, topic: payload.tag ? sha256(String(payload.tag)).slice(0, 32) : null }); }
+    try { await checkTarget(s.endpoint, { httpsOnly: true, what: "push service" }); return await pushVia(s, payload, clock().getTime(), null); }
     catch (e) { return Object.assign(failure(e), { gone: false }); }
+  }
+  /* The message bus (src/bus/index.js): each Web Push request is a trellis.job.push job, encrypted and VAPID-signed here
+     (so whichever node sends it uses this server's keys), sent by the job's handler. With TRELLIS_BUS=memory (the default)
+     the handler runs right here and its answer {status, ok, gone} comes back as before; with a broker the job is queued
+     ({queued: true}, counted as sent) and the consuming node retries it. Without a bus (tests building this module alone):
+     sent directly. */
+  const pushFetch = (url, init) => fetchImpl(url, Object.assign({}, init, { redirect: "manual", httpsOnly: true }));
+  async function pushVia(s, payload, nowMs, ns) {
+    const o = { vapid: keys(), now: nowMs, ttl: 6 * 3600, topic: payload.tag ? sha256(String(payload.tag)).slice(0, 32) : null };
+    if (!bus) return WP.sendPush(s, payload, Object.assign({ fetchImpl: pushFetch }, o));
+    const req = WP.preparePush(s, payload, o);
+    const r = await bus.job("trellis.job.push", Object.assign({ endpoint: req.endpoint, headers: req.headers, body: WP.b64u(req.body) }, ns ? { ns } : {}));
+    return r && r.queued ? { ok: true, status: 202, gone: false, queued: true } : r;
+  }
+  /** The trellis.job.push handler: one prepared push request → {status, ok, gone}. */
+  async function sendPrepared(p) {
+    const r = await pushFetch(p.endpoint, { method: "POST", headers: p.headers, body: WP.unb64u(p.body) });
+    try { await r.arrayBuffer(); } catch { /* ignore */ }
+    return { status: r.status, ok: r.status >= 200 && r.status < 300, gone: r.status === 404 || r.status === 410 };
   }
   /** Reminders that came due in the last two hours and weren't pushed yet, computed per device from its reminder
       preferences (explicit reminders, "Due now"/"Starts now", date-only reminders; server/src/push-reminders.js).
@@ -242,14 +259,38 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     return ev;
   }
   const sign = (secret, ts, body) => "sha256=" + crypto.createHmac("sha256", secret).update(`${ts}.${body}`).digest("hex");
-  async function deliver(hook, item, now) {
+  /** One webhook delivery, signed now (the trellis.job.webhook handler; each attempt gets a fresh timestamp). */
+  async function deliverNow(p, now) {
     const ts = Math.floor(now.getTime() / 1000);
-    const headers = { "Content-Type": "application/json", "User-Agent": "TrellisSync-Webhooks/1", "X-Trellis-Event": item.event, "X-Trellis-Delivery": item.id, "X-Trellis-Timestamp": String(ts), "X-Trellis-Signature": sign(hook.secret, ts, item.body) };
+    const headers = { "Content-Type": "application/json", "User-Agent": "TrellisSync-Webhooks/1", "X-Trellis-Event": p.event, "X-Trellis-Delivery": p.deliveryId, "X-Trellis-Timestamp": String(ts), "X-Trellis-Signature": sign(p.secret, ts, p.body) };
     try {
-      const r = await fetchImpl(hook.url, { method: "POST", headers, body: item.body, redirect: "manual", signal: AbortSignal.timeout(10000) });
+      const r = await fetchImpl(p.url, { method: "POST", headers, body: p.body, redirect: "manual", signal: AbortSignal.timeout(10000) });
       try { await r.arrayBuffer(); } catch { /* */ }
       return { ok: r.status >= 200 && r.status < 300, status: r.status };
     } catch (e) { return failure(e); }
+  }
+  /* Through the message bus (see pushVia): memory runs deliverNow here and returns its answer, so the queue below keeps
+     retrying on its schedule exactly as before; a broker queues it ({queued: true}: delivered as far as this queue is
+     concerned) and the bus's retries and dead-letter topic take over. A test delivery (direct) always goes out from here:
+     its answer is shown to the person who pressed the button. */
+  async function deliver(hook, item, now, { direct = false } = {}) {
+    const p = { url: hook.url, secret: hook.secret, event: item.event, deliveryId: item.id, body: item.body };
+    if (!bus || direct) return deliverNow(p, now);
+    try {
+      const r = await bus.job("trellis.job.webhook", Object.assign(p, hook.id ? { hookId: String(hook.id) } : {}), { id: item.id, key: hook.id ? String(hook.id) : null });
+      return r && r.queued ? { ok: true, status: 202, queued: true } : r;
+    } catch (e) { if (logger) logger.warn("webhook job not queued", { err: String(e && (e.code || e.name)).slice(0, 60) }); return { ok: false, status: 0, error: "the delivery could not be queued" }; }
+  }
+  if (bus) {
+    // a broker retries a job whose handler throws: failures worth retrying throw there; with memory the answer is returned
+    const retryable = r => !r.ok && (!r.status || r.status === 408 || r.status === 429 || r.status >= 500);
+    bus.subscribe("trellis.job.webhook", { group: "trellis-jobs", handler: async m => { const r = await deliverNow(m.payload, clock()); if (bus.brokered && retryable(r)) throw Object.assign(new Error("webhook delivery failed"), { status: r.status || 0 }); return r; } });
+    bus.subscribe("trellis.job.push", { group: "trellis-jobs", handler: async m => {
+      let r; try { r = await sendPrepared(m.payload); } catch (e) { r = Object.assign(failure(e), { gone: false }); }
+      if (bus.brokered && retryable(r) && !r.gone) throw Object.assign(new Error("push delivery failed"), { status: r.status || 0 });
+      if (bus.brokered && r.gone && logger) logger.info("push subscription gone (reported by the push service)", { status: r.status });
+      return r;
+    } });
   }
   /** Try every queued delivery that is due (first attempts right away, retries on schedule). */
   async function flush(ns, now = clock()) {
@@ -461,7 +502,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     const c = await load(ns); const h = c.hooks.out.find(x => x.id === id);
     if (!h) throw new HttpError(404, "webhook not found");
     const did = crypto.randomUUID();
-    const r = await deliver(h, { id: did, event: "ping", body: JSON.stringify({ id: did, event: "ping", createdAt: now.toISOString(), task: null }) }, now);
+    const r = await deliver(h, { id: did, event: "ping", body: JSON.stringify({ id: did, event: "ping", createdAt: now.toISOString(), task: null }) }, now, { direct: true });
     await update(ns, cc => { const x = cc.hooks.out.find(y => y.id === id); if (x) Object.assign(x, { lastAt: now.getTime(), lastStatus: r.status, lastError: r.ok ? null : r.error || `HTTP ${r.status}` }); });
     return { ok: r.ok, status: r.status, error: r.error || null };
   }
