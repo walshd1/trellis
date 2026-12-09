@@ -47,7 +47,9 @@ const CDN_SCRIPT = ["https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com", 
 /** Hosts of the embed players the app loads after a click, sandboxed (app/js/notes/docs-embeds.js; same list as app/index.html). */
 const EMBED_FRAMES = ["https://www.youtube-nocookie.com", "https://player.vimeo.com", "https://www.loom.com", "https://www.figma.com", "https://open.spotify.com", "https://codepen.io", "https://maps.google.com", "https://www.openstreetmap.org", "https://docs.google.com", "https://calendar.google.com", "https://www.desmos.com", "https://excalidraw.com", "https://app.diagrams.net", "https://w.soundcloud.com", "https://miro.com"];
 const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox";
-const HSTS = "max-age=31536000";
+// two years (the preload list's minimum is one); includeSubDomains + preload only with TRELLIS_SYNC_HSTS_PRELOAD=1 (docs/SECURITY-MODEL.md 5h)
+const HSTS = "max-age=63072000";
+const HSTS_PRELOAD = HSTS + "; includeSubDomains; preload";
 
 /** True when this request reached us over TLS (directly, or through a trusted proxy that says so). */
 function overTls(req, config) {
@@ -63,7 +65,9 @@ function applyBaseHeaders(req, res, config) {
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Content-Security-Policy", API_CSP);
-  if (overTls(req, config) || (config.hsts === true)) res.setHeader("Strict-Transport-Security", HSTS);
+  // over TLS, behind a trusted https proxy, when forced, or when the configured public address is https (browsers ignore it on
+  // plain http, so it costs nothing there and protects the next visit through the https name)
+  if (overTls(req, config) || config.hsts === true || /^https:/i.test(String(config.publicUrl || ""))) res.setHeader("Strict-Transport-Security", config.hstsPreload ? HSTS_PRELOAD : HSTS);
 }
 /** CSP for the served web app (index.html and other pages). */
 function webAppCsp(nonce) {
@@ -185,4 +189,4 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(x, y) && String(a).length === String(b).length;
 }
 
-module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS };
+module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };

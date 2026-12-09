@@ -117,6 +117,10 @@ function loadConfig(env = process.env) {
     pairTtlMs: int(env.TRELLIS_SYNC_PAIR_TTL_MS, 10 * 60 * 1000), maxDevices: int(env.TRELLIS_SYNC_MAX_DEVICES, 100),
     maxMcpBody: int(env.TRELLIS_SYNC_MAX_MCP_BODY, 4 * MB), // MCP connector and broker requests
     hsts: bool(env.TRELLIS_SYNC_HSTS), // force Strict-Transport-Security (it is sent anyway on TLS / a trusted https proxy)
+    // transport security (src/transport-sec.js, src/server-key.js; docs/SECURITY-MODEL.md 5h): HSTS includeSubDomains + preload
+    // (opt-in: preload lists are hard to leave), plain http from public addresses (refused with 426 unless set), the device
+    // proof policy (off | enrolled | all), its time window, and a server identity key file shared by a cluster's nodes
+    ...transportConfig(env),
     // per-namespace storage budget over all attachments, capture audio and blobs (src/quota.js); unset = 2 GB (or the older
     // TRELLIS_SYNC_BLOB_QUOTA_BYTES when only that is set)
     storageQuotaBytes: env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES ? int(env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES, undefined) : undefined,
@@ -298,6 +302,21 @@ function transportOk(u, allowHttp) {
   return u.protocol === "http:" && (allowHttp || /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(u.hostname));
 }
 /** A configured server address value of the variable name (https, or http to loopback / with allowHttp), without a trailing slash; "" when unset. */
+/** Transport security settings (see loadConfig): TRELLIS_SYNC_HSTS_PRELOAD, TRELLIS_SYNC_ALLOW_HTTP,
+ *  TRELLIS_SYNC_REQUIRE_PROOF (off | enrolled | all; default enrolled), TRELLIS_SYNC_PROOF_WINDOW_S (30 to 900, default
+ *  120), TRELLIS_SYNC_SERVER_KEY_FILE (default DATA_DIR/_server-key.json). */
+function transportConfig(env) {
+  const requireProof = String(env.TRELLIS_SYNC_REQUIRE_PROOF || "enrolled").trim().toLowerCase();
+  if (!["off", "enrolled", "all"].includes(requireProof)) throw new Error("TRELLIS_SYNC_REQUIRE_PROOF must be off, enrolled or all");
+  const keyFile = String(env.TRELLIS_SYNC_SERVER_KEY_FILE || "").trim();
+  return {
+    hstsPreload: bool(env.TRELLIS_SYNC_HSTS_PRELOAD),
+    allowHttp: bool(env.TRELLIS_SYNC_ALLOW_HTTP),
+    requireProof,
+    proofWindowS: Math.min(900, Math.max(30, int(env.TRELLIS_SYNC_PROOF_WINDOW_S, 120))),
+    serverKeyFile: keyFile ? path.resolve(keyFile) : "",
+  };
+}
 function haUrl(value, name, allowHttp) {
   const v = String(value || "").trim().replace(/\/+$/, "");
   if (!v) return "";

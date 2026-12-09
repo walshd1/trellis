@@ -1517,6 +1517,11 @@
    "to": "js/sync/e2e-setup.js",
    "note": "End-to-end encryption by default for remote sync providers: the passphrase step of a first sync, the confirmed skip and the one-time offer (loaded by the setup gate, Sync now and the status marker in sync-settings.js)."
   },
+  "js/sync/server-trust.js": {
+   "area": "sync",
+   "to": "js/sync/server-trust.js",
+   "note": "5h: server identity pinning, signed-answer checks and device proofs (the trust Lazy group, loaded by js/sync/devices.js)."
+  },
   "js/sync/devices-ui.js": {
    "area": "sync",
    "to": "js/sync/devices-ui.js",
@@ -1978,6 +1983,9 @@
    "area": "security"
   },
   "lib/device-auth.js": {
+   "area": "sync"
+  },
+  "lib/transport-sig.js": {
    "area": "sync"
   },
   "lib/tw-prio.js": {

@@ -89,7 +89,8 @@
   /** The "Allow insecure connections (HTTP)" switch, with a warning while it is on. */
   function insecureHTML(on) {
     return sw("w5d-srv-insecure", on, W5("insecure", "Allow insecure connections (HTTP)"), W5("insecureSub", "Lets this device use a plain http:// sync address on any host, such as a VPN or Tailscale name. Your tasks and access token then travel unencrypted, so use it only on a network you trust. Addresses on your local network work without it."))
-      + (on ? `<p class="px-msg err w5d-warn" role="alert">${esc(W5("insecureWarn", "Insecure connections are allowed on this device: anyone on the network path can read your tasks and token."))}</p>` : "");
+      + (on ? `<p class="px-msg err w5d-warn" role="alert">${esc(W5("insecureWarn", "Insecure connections are allowed on this device: anyone on the network path can read your tasks and token."))}</p>` : "")
+      + (window.TrellisDevices && TrellisDevices.fpLine ? TrellisDevices.fpLine(srvCfg().url) : ""); // the pinned server fingerprint: tampering on plain http shows (docs/SECURITY-MODEL.md 5h)
   }
   /** The self-hosted server form for the web page: address, access token (never shown back), the insecure switch and
    * its message. */

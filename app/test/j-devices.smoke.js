@@ -50,6 +50,8 @@ async function startServer() {
   browser = await chromium.launch();
   const ctxs = [], all = []; let h = null;
   const get = (p, tok) => fetch(h.api + p, { headers: { Authorization: "Bearer " + tok } });
+  /** A request from device d's page (its fetch adds the proof of its device key: a bound credential works only there, docs/SECURITY-MODEL.md 5h) → status. */
+  const viaPage = (d, p, tok) => d.ev(([p, t]) => fetch(location.origin + p, { headers: { Authorization: "Bearer " + t } }).then(r => r.status), [p, tok]);
   /** A device: its own browser context on the server's page, named name. */
   const dev = async (name, o = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" }); ctxs.push(ctx);
@@ -110,7 +112,7 @@ async function startServer() {
     const list0 = await (await get("/v1/devices", TOKEN)).json();
     ok(list0.devices.length === 1 && list0.devices[0].id === cA.deviceId && list0.devices[0].how === "token" && list0.settings.wipe === true, "the server lists it, added with the token; erase is on by default");
     ok(!JSON.stringify(list0).includes(cA.devGuid) && !JSON.stringify(list0).includes(cA.token), "the list holds neither the secret device id nor the credential");
-    ok((await get("/v1/data", cA.token)).status === 200, "the credential signs in");
+    ok(await viaPage(A, "/v1/data", cA.token) === 200, "the credential signs in (from its own device: it is bound to the device's key)");
     await devicesSection(A);
     ok(await A.ev(id => { const r = document.querySelector(`.dv-row[data-dv-id="${id}"]`); return !!r && /This device/.test(r.textContent) && /Sign out/.test(r.textContent); }, cA.deviceId), "Settings → Sync → Devices lists it as This device");
     // A gets an app lock PIN (and later a passkey)
@@ -278,7 +280,7 @@ async function startServer() {
     await A.p.fill('form[data-form="w11x-rot"] input[name="pass"]', "a brand new passphrase 42"); await A.p.click('form[data-form="w11x-rot"] button');
     await A.p.waitForFunction(() => !(TrellisStorage.meta.get("w5dServer", {}) || {}).rekey && /Passphrase changed/.test(document.body.textContent), null, { timeout: 20000 });
     const cA2 = await cfgOf(A);
-    ok(cA2.token !== cA.token && cA2.deviceId === cA.deviceId && (await get("/v1/data", cA2.token)).status === 200 && (await get("/v1/data", cA.token)).status === 401, "the rotating device re-registered its new credential");
+    ok(cA2.token !== cA.token && cA2.deviceId === cA.deviceId && await viaPage(A, "/v1/data", cA2.token) === 200 && (await get("/v1/data", cA.token)).status === 401, "the rotating device re-registered its new credential");
     const rC = await (await get("/v1/data", cC.token)).json();
     ok(rC.code === "device_removed" && rC.reason === "rotated" && rC.wipe === false && (await get("/v1/data", cD.token)).status === 401, "the other devices are signed out, never erased");
     await sync(C); await C.p.waitForSelector('#modalWrap [data-dv-notice="removed"]', { timeout: 15000 });

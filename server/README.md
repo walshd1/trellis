@@ -109,7 +109,12 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_TOKEN_HASHES` | none | Comma-separated sha256 hex digests of tokens, accepted like `TRELLIS_SYNC_TOKENS` without the server configuration holding the token itself. |
 | `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` | 2 GB | Storage budget per namespace over all attachments, capture recordings and large-attachment blobs, reserved before each upload (`507` past it). `TRELLIS_SYNC_BLOB_QUOTA_BYTES`, the older blob-only setting, is used when only it is set. |
 | `TRELLIS_SYNC_MAX_MCP_BODY` | 4 MB | Largest MCP connector or broker request. |
-| `TRELLIS_SYNC_HSTS` | off | Always send `Strict-Transport-Security` (it is sent anyway on TLS connections and behind a trusted proxy that reports https). |
+| `TRELLIS_SYNC_HSTS` | off | Always send `Strict-Transport-Security: max-age=63072000` (two years; it is sent anyway on TLS connections, behind a trusted proxy that reports https, and when `TRELLIS_SYNC_PUBLIC_URL` is `https://…`). |
+| `TRELLIS_SYNC_HSTS_PRELOAD` | off | `1` adds `includeSubDomains; preload` to HSTS. **Hard to undo**: once a browser has seen it, every subdomain of the host must serve HTTPS for two years, and once the domain is on the browsers' preload list (submitted at hstspreload.org, which requires these directives on the registrable domain itself), removal takes months to reach users. Turn it on only when every subdomain of the domain is HTTPS-only for good. |
+| `TRELLIS_SYNC_ALLOW_HTTP` | off | `1` accepts authenticated requests over plain http from public addresses. Without it they get `426 {code: "https_required"}` before any credential is checked (anything with an `Authorization` header or pairing secret, new pairing requests, admin and account cookies); loopback and private addresses (10/8, 172.16/12, 192.168/16, 100.64/10, link-local, IPv6 ULA) always work, and so does any request a trusted proxy (`TRELLIS_SYNC_TRUST_PROXY`) does not mark `X-Forwarded-Proto: http`. A non-loopback plain-http listener without a trusted proxy or an https public URL logs a warning at start-up either way. Lab use only. |
+| `TRELLIS_SYNC_REQUIRE_PROOF` | `enrolled` | Device proofs (docs/SECURITY-MODEL.md "5h"). `enrolled`: a device credential bound to a device key works only with an `X-Trellis-Proof` made by that key; `all`: also refuses full-library credentials without a key (configured token, setup key, phrase sign-in, unbound devices) except to register a device or bind a key, so every device must be paired or bound first; `off`: proofs are ignored. API, capture, member and connection tokens are bearer by design under every setting. |
+| `TRELLIS_SYNC_PROOF_WINDOW_S` | 120 | How far a proof's time may be from the server's, in seconds (30–900). Each proof's nonce is accepted once inside the window. |
+| `TRELLIS_SYNC_SERVER_KEY_FILE` | `DATA_DIR/_server-key.json` | The server's identity key (made on first start, mode 0600). In a cluster or with a warm standby, point every node at one shared copy so devices see one identity; keep it outside the data directory to keep it out of data backups. |
 | `TRELLIS_SYNC_WEB_CSP` | on | `off` serves the web app's pages without their Content-Security-Policy (troubleshooting only; the API's own headers stay). |
 | `TRELLIS_SYNC_TRUST_PROXY` | off | Trust `X-Forwarded-For`, `-Proto` and `-Host`. Enable it only when the proxy is the server's only peer. `1` (or `true`): one proxy, the client is the rightmost X-Forwarded-For entry; a number N: N proxies in a row (the N-th entry from the right). Entries left of that are written by the client and ignored. |
 | `TRELLIS_SYNC_BROKER_PSK` | none | Same value as OmniProject's `BROKER_PSK`. Enables PSK envelopes, request-signature checks and response signing. |
@@ -638,6 +643,13 @@ forgets the old token.
   setup key, which replaces an earlier one and retires the configured token for this library (DATA_DIR/_setup.json). Once an
   administrator is enrolled it answers `403 {code: "admin_required"}`: rotate on the administration page instead
   ([Server administration](#server-administration)).
+
+**Device keys** (docs/SECURITY-MODEL.md "5h"). `POST /v1/devices` and the pairing's `complete` step take an optional
+`proofKey` (a P-256 public key, SPKI DER in base64url; `400 bad_proof_key` otherwise). `PUT /v1/devices/:id/proof-key`
+`{proofKey}` (that device only, proven with the key it registers) binds an existing credential once: the same key again is
+`200 {already: true}`, another key `409 key_exists`. A bound credential needs `X-Trellis-Proof` on every request (also
+rejected through Basic); `GET /v1/devices` marks each device `bound`, and the admin page lists the devices still
+bearer-only. A device that lost its key is removed and paired again.
 
 **Command line.** `trellis devices [--json]` lists the devices. `trellis setup-key rotate [--yes]` makes a new setup key,
 prints it once and saves it as the client's token (not when the token came from `TRELLIS_TOKEN`).
@@ -1271,6 +1283,7 @@ trellis login https://sync.example.com   # asks for the token with a no-echo pro
 - A config file other users can read (any group / other permission bit) or that another user owns is **refused** with a message saying how to fix it (`chmod 600 …`); the same holds for `state.json` next to it.
 - Instead of the file: `TRELLIS_URL` and `TRELLIS_TOKEN` (the environment wins over the file). `trellis logout` removes the token; `trellis config` shows what is configured (never the token).
 - Plain `http://` is accepted only for a loopback host (127.0.0.1, ::1, localhost); anything else needs `--insecure-http` and prints a warning on every run. Redirects are not followed.
+- Server identity: on first contact the client fetches the server's identity key (`/.well-known/trellis-server-key`), prints its fingerprint (compare it with the admin page) and pins it per server address in `pins.json` (mode 0600, next to the config). Every answer must then be signed by that key over this request, or the command stops with exit code 3 before using it. A key the pinned one vouched for (`key rotate`) is followed silently; any other new key stops the client with both fingerprints until it runs once with `--trust-new-key`. A server without the key document (an older version) is used unpinned, with a warning.
 - Colours follow the terminal: off when the output is not a terminal, with `NO_COLOR` set or `TERM=dumb`; `--color` / `--no-color` force them. Tables fit the terminal width (columns drop in order on narrow screens; `--width N` overrides); piped output is plain text, and every read command takes `--json`.
 
 ### Over SSH
@@ -1458,7 +1471,8 @@ up while serving, change things, destroy the folder, restore, resync, compare).
 
 ## Security notes
 
-- Always serve the server over HTTPS behind a reverse proxy. The server speaks plain HTTP only.
+- Always serve the server over HTTPS behind a reverse proxy. The server speaks plain HTTP only. Authenticated requests over plain http from public addresses are refused with `426` (`TRELLIS_SYNC_ALLOW_HTTP`); HSTS (two years) is sent whenever the request is known to be https.
+- **Server identity key.** Every API answer carries `X-Trellis-Sig`, a signature by the server's identity key (`DATA_DIR/_server-key.json` or `TRELLIS_SYNC_SERVER_KEY_FILE`, mode 0600), which the apps and the command-line client pin on first use and check on every answer, so a man in the middle with a valid certificate cannot change what they read (docs/SECURITY-MODEL.md "5h"). `trellis-sync-server key show` prints its fingerprint (also on the admin page). `trellis-sync-server key rotate [--overlap-days N]` (default 30) makes a new key and a rotation statement signed by the old and the new key, which devices follow silently until the overlap ends; `key rotate --compromised` writes no statement, so every device stops and asks its user to compare the new fingerprint. Both take `--data DIR` / `--file FILE`; a running server picks the new key up within seconds. In a cluster or with a standby, give every node the same key file. Anyone with the key file can impersonate the server: keep it out of reach and out of widely shared backups.
 - Treat tokens like passwords. Comparisons use sha256 hashes and `crypto.timingSafeEqual` across every configured token. Repeated failures from one IP get `429`.
 - Calendar, MCP, broker and email-in URLs are bearer secrets of 192 random bits each. Only their hashes are stored, they are shown once, and each can be rotated or revoked. Removing a token from `TRELLIS_SYNC_TOKENS` disables every secret and capture token in its namespace.
 - Capture-only tokens are for devices that should only add tasks.

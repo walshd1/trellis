@@ -1,7 +1,7 @@
 "use strict";
 /**
  * The message bus: jobs, cluster broadcasts and events between Trellis processes, over RabbitMQ, Kafka or nothing at all
- * (docs/OPERATIONS.md "Message bus"; docs/SECURITY-MODEL.md §5h; topics: src/bus/topics.js; settings: src/bus/config.js).
+ * (docs/OPERATIONS.md "Message bus"; docs/SECURITY-MODEL.md §5i; topics: src/bus/topics.js; settings: src/bus/config.js).
  * Node built-ins only: the broker adapters (src/bus/amqp*.js, src/bus/kafka*.js) speak the wire protocols themselves.
  *
  * TRELLIS_BUS=memory (the default) changes nothing: every publish is delivered in this process, in order, before

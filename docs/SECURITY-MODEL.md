@@ -42,7 +42,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | **Malicious plug-in** | The plug-in API it was given (pasted: the documented API; package: its manifest permissions) | Touch the page, its storage, the sign-in or the sync keys; reach the network without the `network` permission (package plug-ins) |
 | **Malicious imported file** (backup JSON, Notion / Obsidian / ZIP export, ICS, plug-in ZIP) | Becoming data | Run script, pollute prototypes, exhaust memory (ZIP bombs) |
 | **Malicious web page** | Nothing | Read API answers cross-origin, frame the app, run script through rendered content |
-| **Hostile network** (incl. anyone who breaks TLS: a TLS-inspecting proxy, a corporate CA, a forged certificate) | Nothing | Read or change sync traffic: TLS, and end-to-end encryption on top, which is the default for every remote sync provider (a server not on this device, WebDAV, Dropbox, OneDrive, Google Drive; section 5, "End-to-end encryption by default"). A person who explicitly confirms "Continue without end-to-end encryption" for a destination is protected by TLS alone there, and the app keeps saying "Not end-to-end encrypted" until encryption is on |
+| **Hostile network** (an open Wi-Fi, a hostile ISP, a corporate TLS-inspection box or a rogue CA that issues a valid certificate for the server's name) | Nothing, or a position in the path with a certificate the device's TLS accepts | Read or change sync traffic, replay an answer, or reuse a token it sees: TLS first; end-to-end encryption on top for the data, which is the default for every remote sync provider (a server not on this device, WebDAV, Dropbox, OneDrive, Google Drive; section 5, "End-to-end encryption by default"); the server's identity key pinned per server address and checked on every answer (a substituted or altered answer is a hard stop, §5h); a device credential bound to the device's key, so a copy is useless elsewhere (§5h); HSTS and `426` against downgrades to plain http. A person who explicitly confirms "Continue without end-to-end encryption" for a destination keeps the signature and binding checks but not the confidentiality, and the app keeps saying "Not end-to-end encrypted" until encryption is on |
 | **Device on the same local network** (step P7a, only while "On this network" is on in the desktop app) | Seeing that a Trellis app listens (address, port, a random name) | Connect or sync without being paired, learn device ids or keys (even if it saw a pairing or sync code), recognise the group's devices (also once removed: the keys follow the epoch), crash the app with a malformed packet, use the native bridge to reach other hosts |
 | **Malicious sync server or files provider** (red team CRY) | Storing the user's (encrypted) data | With E2E on: read it, inject or delete records, roll it back, learn which task is tracked, crash the client |
 
@@ -53,7 +53,12 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 2. **Rendered content ↔ the app.** Everything a user, an import, an AI model, a link preview or another device wrote is data and
    is rendered through escaping renderers and the sanitiser.
 3. **Plug-in frame ↔ the app.** `<iframe sandbox="allow-scripts">` (no same origin) and a checked postMessage API.
-4. **Device ↔ sync provider.** TLS; with sync encryption on, the provider only ever sees authenticated ciphertext.
+4. **Device ↔ sync provider.** TLS; with sync encryption on, the provider only ever sees authenticated ciphertext. With a
+   Trellis Sync server also at the application layer, independent of the TLS certificate (§5h): every answer is signed by
+   the server's identity key, which the device pinned on first use (or received from the device that paired it), and every
+   request made with a bound device credential carries a proof made with the device's own non-extractable key. A man in the
+   middle with a valid certificate can still drop traffic and, before the first contact, present its own key (TOFU), but it
+   cannot alter or replay an answer to a device that pinned the real key, nor reuse a credential it saw.
 5. **Client ↔ server API.** Bearer tokens per namespace; scopes; per-IP and per-token limits; body limits. Every request is
    validated by the inbound gate before any handler runs (§4, "Inbound gate").
 6. **Server ↔ outgoing requests to user-supplied URLs** (webhooks, Slack, Web Push, task sources, calendar feeds, link previews,
@@ -64,7 +69,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 9. **Outside input ↔ the client's code paths.** Deep links, native events, messages, push, shares, files, pastes, sync and
    peer data, AI and integration answers, the address's hash: checked by one validator where they arrive ([Client inbound
    boundary](#client-inbound-boundary)).
-10. **Server processes ↔ message broker** (only with `TRELLIS_BUS=amqp|kafka|hybrid`, §5h). Every message is an HMAC-signed
+10. **Server processes ↔ message broker** (only with `TRELLIS_BUS=amqp|kafka|hybrid`, §5i). Every message is an HMAC-signed
     envelope under `TRELLIS_BUS_KEY`; jobs are also sealed (AES-256-GCM). A consumer checks size, signature, topic, age and
     schema before any handler runs. TLS to the broker unless it is on loopback or the operator says otherwise.
 
@@ -75,7 +80,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | Threat | Mitigation | Where |
 | --- | --- | --- |
 | Clickjacking, MIME sniffing, referrer leaks | Every answer: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox` (JSON, attachments, calendars) | `src/security.js` `applyBaseHeaders`, `src/app.js` `route` |
-| Downgrade to http | `Strict-Transport-Security: max-age=31536000` on TLS sockets, behind a trusted proxy that reports https (`TRELLIS_SYNC_TRUST_PROXY`), or with `TRELLIS_SYNC_HSTS=1`; never from an untrusted `X-Forwarded-Proto` | `src/security.js` `overTls` |
+| Downgrade to http | `Strict-Transport-Security: max-age=63072000` (two years) on TLS sockets, behind a trusted proxy that reports https (`TRELLIS_SYNC_TRUST_PROXY`), when `TRELLIS_SYNC_PUBLIC_URL` is `https://…`, or with `TRELLIS_SYNC_HSTS=1`; never from an untrusted `X-Forwarded-Proto`. `includeSubDomains; preload` only with `TRELLIS_SYNC_HSTS_PRELOAD=1` (hard to undo: see server/README.md). An authenticated request (a bearer or Basic credential, a pairing secret or a new pairing request, an admin or account cookie) over plain http from a public address is answered `426 https_required` before any credential is checked, unless `TRELLIS_SYNC_ALLOW_HTTP=1` (a start-up warning either way on a non-loopback plain-http listener without a trusted proxy or an https public address); loopback and private addresses (RFC 1918, CGNAT / Tailscale 100.64/10, link-local, IPv6 ULA) keep working. A token sent once over a public plain-http path is still exposed (the 426 only refuses the request and tells the client); a device credential bound to its key is not usable from that copy (§5h) | `src/security.js` `overTls` / `applyBaseHeaders`, `src/transport-sec.js` `plainPublic`, `src/app.js` `route`, `test/mitm-binding.test.js` MB-08 / MB-09 |
 | XSS in the served web app | CSP for HTML pages with a fresh nonce on every `<script>` per answer (`script-src 'self' 'nonce-…'` + the three CDN hosts; no `unsafe-inline`/`unsafe-eval` for scripts), `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'self'`, `worker-src 'self' blob:`. `connect-src *` because the app talks to whatever sync server, CalDAV / WebDAV folder or AI endpoint its user sets. A 304 carries no CSP, so a cached page keeps the policy whose nonce it holds. `sw.js` and assets carry no CSP (it would limit the service worker). Plug-in srcdoc frames inherit the policy; their scripts carry the page nonce. | `src/webapp.js`, `src/security.js` `webAppCsp` / `injectNonce`, `app/js/integrations/plugins.js` `cspNonce` |
 | CORS abuse | Only listed origins are echoed (with `Vary: Origin`); `*` echoes the caller's origin because `Authorization` needs it, but credentials (cookies, HTTP auth) are never allowed: auth is a bearer token the page must hold | `src/app.js` `corsHeaders` |
 | Large bodies | Every route that reads a body has a limit, checked on `Content-Length` and while streaming: snapshot `TRELLIS_SYNC_MAX_BODY`, JSON `TRELLIS_SYNC_MAX_JSON_BODY`, MCP and broker `TRELLIS_SYNC_MAX_MCP_BODY` (4 MB), attachments and capture audio `TRELLIS_SYNC_MAX_ATTACHMENT_BYTES`, presence 16 kB, push actions 4 kB, e-mail in 10 MB | `src/http-util.js` `readBody`, `src/app.js`, `src/w10-*.js` |
@@ -176,7 +181,7 @@ entry describes never reaches a handler.
   and `dav/**` are subtree entries: the head checks apply, and the node token and DAV parser decide the rest. The cluster
   control-node, proxy and witness listeners are separate servers with their own routers and node-token authentication; this gate
   does not cover them.
-- **Messages from the bus** (§5h) go through the same validator. `server/src/bus/topics.js` is an allow-list of topics, each with
+- **Messages from the bus** (§5i) go through the same validator. `server/src/bus/topics.js` is an allow-list of topics, each with
   a closed `S.obj` schema. The bus checks a payload against it before it publishes, and again before a handler sees a consumed
   message, after the size, signature, age and decryption checks. A topic that is not listed can be neither published nor
   consumed. IG-06 fails when a topic lacks a closed, bounded schema, or when the source names a topic that is not in the list.
@@ -774,6 +779,13 @@ another device's credential. The server stores only the credential's SHA-256 (ki
 lookup API tokens use), with the name, platform, how it was added, created-at and a coarse last-seen (time, and the /24 or
 /48 network, written at most every five minutes). A device credential is the library's namespace with full rights (kind
 `full`, via `device`): sync, REST, events, CalDAV (Basic) and everything else the library token opens, nothing outside it.
+A device credential can be bound to the device's own key (§5h): pairing binds it at once (the complete step carries the
+new device's public key), and an existing device binds it after its next good, signed answer (`PUT
+/v1/devices/:id/proof-key`, proven with that key, once). From then on the credential works only with a proof by that key,
+so it no longer works with Basic (CalDAV clients use an API token or a credential that is not bound), and the device
+list (and the admin page) shows which devices are still bearer-only. The pairing box also carries the approving device's
+pin of the server's identity key: the new device compares it with the key it saw itself and stops on a difference (a man
+in the middle on the new device's path only), and both screens show the server's fingerprint.
 
 **Migration.** At its next sync with the page's Trellis server a device that holds the library token (or a phrase sign-in
 token) registers itself (`POST /v1/devices` with that token: public id, credential, name, platform), then overwrites the old
@@ -1057,7 +1069,128 @@ every value as a text node (no `innerHTML`; tests PAC-02 and the smoke's markup-
 admin API with a full administrator session, the CSRF header and JSON, and is audited (`billing.comp`,
 `account.delete-requested`, `abuse.ban`, `status.incident-*`). `GET /admin/api/features` tells the page which tabs exist.
 
-### 5h. The message bus (RabbitMQ / Kafka)
+### 5h. Server identity, signed answers and proof of possession (transport hardening)
+
+**Goal.** TLS protects sync traffic only as long as every certificate authority the device trusts behaves, and only when the
+device actually uses TLS. A corporate TLS-inspection box, a rogue or compromised CA, a misissued certificate, a captive
+portal or a plain-http path to a self-hosted server put an attacker in the middle without the device noticing. This section
+makes such an attacker unable to change what a device reads, or to use the device credentials it sees, without relying on
+the certificate. Code: `app/lib/transport-sig.js` (formats; vendored to the server), `server/src/server-key.js`,
+`server/src/transport-sec.js`, `app/js/sync/server-trust.js` (Lazy group `trust`), `server/src/cli/http.js`. Tests:
+`server/test/mitm-binding.test.js` (MB-xx), `app/test/server-trust.test.js` (STR-xx), `app/test/transport-sig.test.js`
+(TSG-xx), `app/test/server-trust.smoke.js` (STS-xx).
+
+**Keys.** ES256 everywhere (ECDSA P-256 with SHA-256, signatures IEEE P1363 r‖s): the one curve WebCrypto verifies in every
+browser and WebView Trellis ships in, and the device identity's algorithm (§5a). Public keys travel as SPKI DER in base64url;
+kid = the first 16 bytes of SHA-256(SPKI); the fingerprint people compare is the base32 of SHA-256(SPKI), 24 characters
+(120 bits) in six groups of four.
+
+- **The server's identity key** is made on first start in `DATA_DIR/_server-key.json` (mode 0600, written durably;
+  `TRELLIS_SYNC_SERVER_KEY_FILE` keeps it elsewhere). `GET /.well-known/trellis-server-key` publishes `{kid, publicKey,
+  alg, createdAt, fingerprint, previous, rotation}`, signed like any answer. The admin page shows the fingerprint;
+  `trellis-sync-server key show` prints it.
+- **A device's proof key** is a non-extractable ECDSA P-256 key per server address in IndexedDB `trellis-transport`
+  (separate from the device identity, so a server cannot link the two), never synced or backed up. The command-line client
+  holds no device key (it uses the library token or an API token).
+
+**Signed answers.** Every answer to `/v1/*` (except the replica feed, mail webhooks and the connect endpoint, which no device
+calls), `/health` and the key document carries `X-Trellis-Sig: v1;k=<kid>;t=<time>;n=<nonce>;m=<b|s>;s=<sig>` over
+
+    trellis-sig-v1 \n kid \n status \n METHOD \n path+query \n nonce \n time \n mode \n SHA-256(body) \n ETag
+
+where the nonce is the request's own (`X-Trellis-Challenge`, 16–64 base64url characters, sent with every request, or the
+proof's nonce). So an answer cannot be altered (body, status, ETag), moved to another request (method, path), or replayed
+(the client checks that the nonce is the one it just sent). Bodies are built in memory and hashed at `end()`; streamed files
+(attachments, speech models) are hashed before they are sent (cached by path, size and time); Server-Sent Events
+(`/v1/events`, `/v1/live`) sign the head in stream mode (`m=s`, no body hash) and append to every frame a last line
+`sig: <sig>` over `trellis-sse-v1 \n kid \n nonce \n seq \n SHA-256(frame)`, so a frame dropped, reordered, replayed from
+another stream or altered fails on the client, which then ends the stream. CORS exposes `X-Trellis-Sig` and allows the two
+request headers; the inbound gate checks both request headers' exact shapes.
+
+**Pinning (TOFU).** Before its first request to a server address, the app fetches the key document, checks it against its
+own signature and pins `{kid, publicKey}` for that address in localStorage `trellis-server-pins` (device-local; never in
+sync or backups). Pairing hands the approving device's pin to the new device inside the sealed pairing box (§5d), so a
+paired device does not rely on TOFU alone. From then on an answer that is unsigned, signed by another key, or does not
+verify is a **hard stop**: the request fails with `status 0, code server_untrusted` (never read as a removal or a wipe),
+syncing with that server stops, and an alert dialog explains it. When the server shows a new key, the device follows it only
+through a **rotation statement** in the key document, `trellis-rotate-v1 \n oldKid \n newKid \n newPublicKey \n issuedAt \n
+overlapUntil`, signed by both the pinned key and the new one and inside its overlap window (chains are followed, at most 16
+steps). Without one the dialog shows both fingerprints and a deliberate **Trust the new key**, which works only after
+ticking "I compared the new fingerprint and it matches"; it fetches the key again and pins it only if it is the one shown.
+Settings → Sync → Server identity, the pairing screens (both devices) and the "Allow insecure connections" switch show the
+fingerprint. The command-line client pins the same way in `pins.json` (mode 0600, next to its config), prints the
+fingerprint on first contact, stops with exit code 3 and both fingerprints on a change, and accepts a new key once with
+`--trust-new-key`. A server without the key document (an older version, or a proxy page in its place) is used unpinned and
+Settings says so; once pinned, a server is never used unsigned again. An unsigned `429`, `502`, `503` or `504` (the cluster's
+routing proxy answers these itself) is treated as an outage: the client keeps the status and a numeric `Retry-After` only,
+drops the body and headers, and raises no alert.
+
+**Proof of possession.** A request with a device credential carries `X-Trellis-Proof: v1;k=<key id>;t=<time>;n=<nonce>;
+b=<SHA-256(body)>;s=<sig>` over `trellis-proof-v1 \n METHOD \n path+query \n SHA-256(body) \n time \n nonce \n
+SHA-256(bearer token)`. For a credential with a registered key the server checks the key id, the time within ±120 s
+(`TRELLIS_SYNC_PROOF_WINDOW_S`, 30–900), the nonce once per key inside the window, the signature, that `X-Trellis-Challenge`
+(if sent) equals the nonce, and the body as it is read: a body other than the signed one ends the read with `401 proof_body`
+before any handler acts. Refusals are `401` with `code` `proof_required`, `proof_invalid`, `proof_stale` (with `serverTime`:
+the app learns the offset from signed answers and retries once) or `proof_replayed`. Because the token's hash is signed, a
+proof cannot be moved to another credential, and because the key never leaves the device, a credential copied off the wire
+(a TLS-inspection log, a plain-http hop, a proxy's access log) is useless: it cannot be used as a bearer token, nor through
+Basic (CalDAV) or the public API.
+
+**Policy** (`TRELLIS_SYNC_REQUIRE_PROOF`): `enrolled` (the default) requires a proof for every credential that has a
+registered key and leaves the rest as they were; `all` also refuses full-library credentials without a key (the library
+token, the setup key, the recovery-words sign-in, unbound devices) except to register a device or bind a key, so every
+device must be paired or bound first; `off` ignores proofs (an escape hatch). **Bearer by design**: API tokens (`tapi_`),
+capture tokens, member tokens of shared spaces and connection tokens never take a proof. They are scoped and revocable, and
+meant for scripts, shortcuts, integrations and other people's devices that hold no Trellis key; use them over https only.
+Server-to-server channels (the replica feed, the cluster's node token) are outside this scheme.
+
+**Migration.** Existing devices keep working unchanged: an unbound device credential is still accepted, and after its next
+good signed answer the app binds it (`PUT /v1/devices/:id/proof-key`, proven with the key it registers; `200` once,
+`409 key_exists` if another key holds it, which the app records as a conflict and Settings asks to pair again). A paired
+device is bound at the pairing's complete step. A key is never replaced in place: a device that lost its key (a new browser
+profile, cleared site data) is removed and paired again. The library token keeps working under `enrolled` (it is how the
+first device registers); the app replaces it with a device credential at the first sync (§5d).
+
+**HSTS and plain http.** See §4 "Downgrade to http": two years of HSTS whenever the request is known to be https, preload
+only on request, `426 https_required` for authenticated requests over plain http from public addresses.
+
+**Cluster.** Every node signs with the identity key it finds; devices see one server identity only when every node and the
+standby hold the same key. Give them all `TRELLIS_SYNC_SERVER_KEY_FILE` pointing at one key file (distributed with the other
+shared key files; a cluster node started without it logs a warning). A standby never makes a key of its own: it uses the
+primary's, which arrives with the replicated data directory. Rotation runs on one copy (`trellis-sync-server key rotate
+--file …`) that is then copied to every node; nodes reload a changed file within seconds. Proof nonces are remembered per
+node; a library is served by one node at a time, so a replay sent to another node meets a node that does not serve it.
+
+**Rotation.** `trellis-sync-server key rotate [--overlap-days N]` (default 30) makes a new key, keeps the old one listed as
+previous, and writes a rotation statement signed by both: devices and the command-line client follow it silently during the
+overlap; a device that comes back after it ends asks its user. `--compromised` writes no statement and withdraws the old
+key's statements: every device stops and asks its user to compare the new fingerprint (the right outcome when the old
+private key may be in someone else's hands).
+
+| Party | Holds | Must not be able to |
+| --- | --- | --- |
+| Network attacker with a valid certificate, after first contact | The path | Change, reorder or replay an answer or event the device accepts; use a bound device credential it saw; make the device accept another key without its user comparing fingerprints |
+| Network attacker before first contact | The path | (can present its own key to that device, as with any trust-on-first-use scheme; pairing from a device that already pinned the real key, or comparing the fingerprint with the admin page, closes this) |
+| Someone holding a copied bound credential | The token | Sign in anywhere (needs the device's non-extractable key) |
+| Someone holding the server's key file | The private key | (can impersonate the server to every device: keep it 0600 and out of reach; rotate with `--compromised` if it leaks) |
+
+**Residuals.** (1) Trust on first use: the first contact of a device that is not paired (the first device of a library, a
+command-line client, a device on an unpaired server address) trusts whatever key it is shown; the fingerprint in
+Settings → Sync and on the admin page lets a careful user check. (2) A web app served by the sync server over the same
+intercepted path is code the attacker controls: pinning protects a device whose app came from elsewhere (an installed
+desktop or mobile app, a PWA already cached, the artifact page, another origin), not a page the interceptor itself served.
+(3) An existing device binds its credential after its first signed answer: a credential an attacker copied before that
+(or from an older app that never binds) stays usable as a bearer token until the device binds, and if the attacker binds it
+first with its own key, the real device gets `409 key_exists`, Settings asks to pair again, and the owner should remove the
+device from another one. Under `all` the window closes for unbound credentials, at the price of re-pairing older devices.
+(4) Bearer-by-design tokens (API, capture, member, connection) stay usable by whoever sees them. (5) The server key sits in
+the data directory, so a backup of it can impersonate the server; restrict backups, or keep the key in
+`TRELLIS_SYNC_SERVER_KEY_FILE` outside the data directory. (6) Proof nonces are kept in memory per process: a restart forgets
+them, so a captured proof could be replayed within its ±120 s window right after a restart. (7) Signatures hide nothing (TLS
+and end-to-end encryption do that), and an attacker in the path can always drop traffic. (8) A device whose clock is off by
+more than the window is corrected from the server's signed time after one `proof_stale` round trip.
+
+### 5i. The message bus (RabbitMQ / Kafka)
 
 None of this applies with the default `TRELLIS_BUS=memory`: publishing is then a function call inside the process, and nothing
 leaves it. With `amqp`, `kafka` or `hybrid` (code `server/src/bus/`, operator guide docs/OPERATIONS.md "Message bus"), servers,
@@ -1122,6 +1255,13 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
 (`app/js/integrations/plugins-api.js`; SHA-256 pinning of that approval is being added by the app red-team fixes).
 
 ## 7. Known residual risks
+
+- **Transport hardening (§5h).** First contact with an unpaired server address is trust on first use; a web app served by
+  an intercepting proxy is the proxy's code (pinning protects installed apps and pages from another origin); an existing
+  device's credential is bearer-only until its first signed answer binds it (an attacker who copied it earlier can bind it
+  first, which the device then reports as a conflict); API, capture, member and connection tokens are bearer by design;
+  the server key in the data directory travels with its backups; proof nonces are remembered per process, so a restart
+  reopens the ±120 s replay window once.
 
 - **Operations: metrics, traces, containers (package o-ops).** (1) The metrics endpoint shows operational facts to whoever holds its token: request rates per route group, the number of libraries, disk space, the HA role and lag, authentication-failure counts. That helps an attacker time an attack; keep the listener on a private network and the token secret. (2) Without a token the listener only binds to loopback, but anything that runs on the same host (or in the same pod network namespace) can read it. (3) Trace spans go to a collector the operator chooses, in the clear over `http://`; use `https://` beyond a private network. (4) The image ships the Alpine C/C++ runtime without a package manager, so a library fix needs a rebuild: watch the scan and Dependabot. (5) The Compose single-host HA pair protects against a crashed process, not a lost host. (6) The k3s test applies the manifests, not a real ingress controller, Prometheus Operator or multi-node scheduling; the cluster mode was checked by dry run only (its code is a separate package).
 - **Cluster (package o-scale, §5e).** (1) The node token is one shared secret: whoever holds it can read and move any

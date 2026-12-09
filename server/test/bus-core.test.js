@@ -1,6 +1,6 @@
 "use strict";
 /* The message bus core (src/bus/index.js, src/bus/topics.js, src/bus/config.js, src/bus/memory.js; docs/OPERATIONS.md
-   "Message bus"; docs/SECURITY-MODEL.md §5h). The broker modes run against the in-process adapter (src/bus/memory.js) on a
+   "Message bus"; docs/SECURITY-MODEL.md §5i). The broker modes run against the in-process adapter (src/bus/memory.js) on a
    shared hub: several adapters on one hub stand for several processes on one broker.
 
    BC-01  memory: queue = one delivery per group (in turn), broadcast = every subscriber, log = every group in order;

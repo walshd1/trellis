@@ -11,8 +11,12 @@
  *  - removal is taken ONLY from a 401 whose body says code "device_removed" for this device's own id (removal()): offline,
  *    5xx, a wrong address, an expired or unknown token, or a removal naming another id never stop or erase anything;
  *  - after an erase the page reloads with "#trellis-removed=…" in its address, and the notice shows from that.
- * Registers: SETTINGS_SECTIONS dv-devices (Sync); Lazy groups "devices" and "acct" (js/sync/account.js, hosted accounts); Lazy.act dv-*; Hooks sync:after, devices:event.
- * API: TrellisDevices = {active(), due(), ensure(), removal(e), cfg(), load(), meta(), T(key, fallback, vars), test}. Tests: test/j-devices.test.js,
+ * Server identity (docs/SECURITY-MODEL.md 5h): the Lazy group "trust" (lib/transport-sig.js, js/sync/server-trust.js) that
+ * js/sync/trellis-sync-http.js sends every request to a known server through, and Settings → Sync → Server identity
+ * (fingerprint, how it was trusted, whether this device's credential is bound to its key). fpLine(url) is the fingerprint
+ * line other sync settings show (read straight from the pins, no load).
+ * Registers: SETTINGS_SECTIONS dv-devices, tt-identity (Sync); Lazy groups "devices", "trust" and "acct" (js/sync/account.js, hosted accounts); Lazy.act dv-*; Hooks sync:after, devices:event.
+ * API: TrellisDevices = {active(), due(), ensure(), removal(e), cfg(), load(), meta(), T(key, fallback, vars), fpLine(url), test}. Tests: test/j-devices.test.js,
  * test/j-devices.smoke.js. */
 "use strict";
 const TrellisDevices = (() => {
@@ -68,6 +72,22 @@ const TrellisDevices = (() => {
   Hooks.on("syncEnc:switched", sw => { const c = cfg(); if (active() && !(c.rekey && !c.rekeyKeep)) M().set("w5dServer", Object.assign({}, c, { rekey: String((sw && sw.salt) || 1), rekeyKeep: true })); });
 
   Lazy.group("devices", { files: ["lib/device-auth.js", "js/sync/devices-ui.js"], area: "sync", kb: 38 });
+  Lazy.group("trust", { files: ["lib/transport-sig.js", "js/sync/server-trust.js"], area: "sync", kb: 30 });
+  /** The pinned fingerprint line for a server address ("" when none is set): from the pins, without loading anything. */
+  function fpLine(url) {
+    const b = String(url || "").trim().replace(/\/+$/, ""); if (!b) return "";
+    let p = null; try { p = (SafeJSON.or(localStorage.getItem("trellis-server-pins") || "{}", {}, { maxDepth: 4 }) || {})[b] || null; } catch (e) { p = null; }
+    return p && p.fp ? `<p class="muted dv-small" data-tt-pinned="${esc(p.fp)}">${esc(LX("trust.fpLine", "Server fingerprint: {fp}", { fp: p.fp }))}</p>` : "";
+  }
+  /** Settings → Sync → Server identity (js/sync/server-trust.js once loaded). */
+  function trustHTML() {
+    if (!cfg().url) return `<p class="muted dv-small">${esc(LX("trust.none", "Connect a Trellis Sync server to see its identity here."))}</p>`;
+    if (globalThis.TrellisTrust) return TrellisTrust.settingsHTML();
+    Lazy.load("trust").then(() => { if (window.refreshSettings) refreshSettings(); }, () => {});
+    return fpLine(cfg().url) || `<p class="muted">${esc(T("loading", "Loading…"))}</p>`;
+  }
+  SETTINGS_SECTIONS.push({ id: "tt-identity", title: () => LX("trust.secTitle", "Server identity"), html: trustHTML });
+  try { SETTINGS_CATEGORY_OF["tt-identity"] = "sync"; } catch (e) { /* older settings layout */ }
   // hosted accounts (package p-accounts): an account e-mail's link (#trellis-verify= / -reset= / -invite=, and the billing return #trellis-billing=) is kept here, before
   // the router reads the address, and loads the group at once
   { const h = /^#trellis-[vrib]/.test(location.hash) && location.hash; Lazy.group("acct", { files: ["js/sync/account.js"], eager: h ? "boot" : "idle", h, area: "sync", kb: 28 }); }
@@ -83,6 +103,6 @@ const TrellisDevices = (() => {
   try { SETTINGS_CATEGORY_OF["dv-devices"] = "sync"; } catch (e) { /* older settings layout */ }
   // after an erase (the page reloaded empty): the notice, from the address
   if (/^#trellis-removed=/.test(location.hash || "")) { const h = location.hash; const go = () => { if (S.ready) load().then(U => U.afterWipe(h)); else setTimeout(go, 200); }; setTimeout(go, 0); }
-  return { active, due, ensure, removal, cfg, load, meta: M, T, test };
+  return { active, due, ensure, removal, cfg, load, meta: M, T, fpLine, test };
 })();
 globalThis.TrellisDevices = TrellisDevices;

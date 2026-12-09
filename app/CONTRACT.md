@@ -1116,6 +1116,7 @@ Moves records between this device, other devices and servers: the snapshot merge
 - `js/sync/live-upload-switch.js` (start-up; `W12C`): Trellis wave 12, builder A. ACT: `w12c-live`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: w12c-live`. Stored: `meta w11pLiveUpload`. Strings: `w12c.*`. Tests: storage-full.smoke.js*, wave12-core.smoke.js, wave12-core.test.js.
 - `js/sync/account.js` (lazy, loaded by `js/sync/devices.js Lazy.group("acct")`; `TrellisAccount`): Hosted accounts: sign-up, sign-in, the account settings and organisations (prefix acct, strings acct.*; package p-accounts; docs/saas.md; server routes in … ACT: `form:acct-verify`, `form:acct-reset`, `acct-accept`, `acct-view`, `form:acct-signin`, `form:acct-signup`, `form:acct-forgot`, `acct-pk-signin`, `form:acct-pk-add`, `acct-pk-add`, `acct-pk-rm`, `acct-use`, `acct-dev-rm`, `acct-signout`, `acct-step`, `form:acct-step`, `acct-del-cancel`, `form:acct-org-new`, `acct-org`, `form:acct-invite`, `acct-irm`, `acct-role`, `acct-mrm`, `acct-transfer`, `acct-org-del`, `acct-buy`, `acct-portal`. Registers: `SETTINGS_SECTIONS`, `Hooks: w5dServer:url`, `SETTINGS_CATEGORY_OF: acct`. Strings: `common.*`. Tests: features.smoke.js, p-accounts.smoke.js, p-billing.smoke.js.
 - `js/sync/devices-ui.js` (lazy, loaded by `js/sync/devices.js Lazy.group("devices")`; `DevicesUI`): Devices: the "devices" Lazy group's main file (prefix dv, strings dev.*; package j-devices; loaded by js/sync/devices.js after lib/device-auth.js). … ACT: `dv-again`, `dv-notice-x`, `dv-refresh`, `dv-wipe`, `dv-rename`, `form:dv-rename`, `dv-remove`, `dv-remove-go`, `dv-pair-start`, `form:dv-pair-start`, `dv-add`, `form:dv-claim`, `dv-deny`, `dv-approve`, `form:dv-approve`, `dv-pk`, `dv-lockset`, `form:dv-words`. Strings: `common.*`, `w5d.*`. Tests: features.smoke.js, j-devices.smoke.js*.
+- `js/sync/server-trust.js` (lazy, loaded by `js/sync/devices.js Lazy.group("trust")`; `TrellisTrust`): Server identity pinning and device proofs for requests to a Trellis Sync server. ACT: `tt-show`. Stored: `IndexedDB trellis-transport`, `meta sync`, `meta w5dServer`. Tests: server-trust.test.js.
 - `js/sync/dropbox-files.js` (lazy, loaded by `js/tasks/link-titles.js`): Dropbox: the provider's sync, large attachments in "Trellis Sync/attachments", Test connection, first run, revoke (lazy: W13C.call; merged into W13CM; Node: the helpers; … Stored: `meta sync`. Strings: `w13c.*`, `w13e.*`. Tests: w13-wave-e.smoke.js.
 - `js/sync/kdf-worker.js` (lazy, loaded by `lib/kdf.js`): Argon2id in a dedicated worker for lib/kdf.js (package l-crypto) Tests: l-crypto.smoke.js.
 - `js/sync/move-guard.js` (lazy, loaded by `js/core/ui-base.js`; `MoveGuard`): Before sync moves to another destination. ACT: `w13e`. Stored: `meta sync`, `meta w5dServer`. Strings: `common.*`, `w13e.*`. Tests: codemap.test.js, w13-wave-e.smoke.js.
@@ -1125,6 +1126,7 @@ Moves records between this device, other devices and servers: the snapshot merge
 - `js/sync/sync-channels.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisSyncChannels`): Trellis sync channels.
 - `js/sync/sync-transports.js` (lazy, loaded by `js/sync/sync.js`; `TrellisSyncTransports`): Trellis sync transports.
 - `lib/device-auth.js` (lazy, loaded by `js/sync/devices.js Lazy.group("devices")`; `TrellisDeviceAuth`): Device credentials and pairing crypto (package j-devices. Stored: `trellis-device-auth-v1`. Tests: features.smoke.js, j-devices.smoke.js*, j-devices.test.js.
+- `lib/transport-sig.js` (lazy, loaded by `js/sync/devices.js Lazy.group("trust")`; `TrellisTransportSig`): Transport signatures between Trellis clients and the Trellis Sync server (docs/SECURITY-MODEL.md "5h. Stored: `trellis-proof-v1`, `trellis-rotate-v1`, `trellis-sig-v1`, `trellis-sse-v1`. Tests: server-trust.test.js, transport-sig.test.js.
 - `lib/kdf.js` (lazy, loaded by `js/sync/sync.js`; `TrellisKdf`): Argon2id passphrase stretching for end-to-end sync encryption (package l-crypto. Tests: l-crypto.smoke.js, l-crypto.test.js, wave12-core.test.js.
 
 **See also:** the Store's "Sync snapshot" and `Store.applyRemote` ([section 4](#4-store-contract)); [Identity, envelope v4 and the signed roster](#identity-envelope-v4-and-the-signed-roster) and [Peer sync](#peer-sync-direct-between-one-users-devices) (spaces); [Workspace isolation](#workspace-isolation) (projects: a workspace with its own sync target); [Large attachments](#large-attachments) (tasks: the blob store).
@@ -1830,6 +1832,22 @@ with the page's Trellis server (provider `selfhosted-web`) signs in with a crede
   (`{salt, iterations, kdf, gen, retired, keys: {key id: raw base64}, phrase}`; kdf / gen / retired: package l-crypto).
 - Settings section `dv-devices` (category sync). Strings `dev.*`. Tests: test/j-devices.test.js (JDV-xx),
   test/j-devices.smoke.js (JDS-xx), server/test/devices.test.js (DV-xx).
+- Server identity and device proofs (docs/SECURITY-MODEL.md "5h"; Lazy group `"trust"`: lib/transport-sig.js,
+  js/sync/server-trust.js). js/sync/trellis-sync-http.js routes every request to a known server's API (`w5dServer.url` /
+  `backupUrl`, or a pinned address) through `TrellisTrust.fetch`: its providers through `TrellisSyncHttp.trustFor(base,
+  fetch)` (`createSelfHostedProvider({trusted: true})` skips it), every other caller through the page's one fetch wrapper
+  (js/security/redaction.js), which calls `TrellisSyncHttp.viaTrust(fetch, input, init)`. The fetch underneath gets plain
+  header objects.
+  Device-local, never synced or backed up: localStorage `trellis-server-pins` (`{<base>: {kid, publicKey, fp, pinnedAt,
+  how: "first-use" | "rotation" | "trusted", rotatedFrom?, trustedOver?}}`), localStorage
+  `trellis-server-bound` (`{<base>: {<SHA-256 of the credential>: <key id> | "conflict"}}`), IndexedDB
+  `trellis-transport` store `keys` (per base `{priv (non-extractable ECDSA P-256), spki, keyId, at}`). A hard stop throws
+  `{status: 0, code: "server_untrusted", reason: "bad_sig" | "unsigned" | "bad_doc" | "key_changed"}` (never a removal) and
+  shows `#ttAlert` (`role="alertdialog"`; "Trust the new key" needs `[data-tt="confirm"]` ticked). The pairing box gains
+  `serverKey: {kid, publicKey}` (the approver's pin; the new device stops when its own differs) and the complete step
+  sends `proofKey`. Settings section `tt-identity` (category sync); `TrellisDevices.fpLine(url)` (the fingerprint line,
+  also under "Allow insecure connections"). Strings `trust.*`. Tests: test/server-trust.test.js (STR-xx),
+  test/transport-sig.test.js (TSG-xx), test/server-trust.smoke.js (STS-xx), server/test/mitm-binding.test.js (MB-xx).
 
 #### Freshness signals
 

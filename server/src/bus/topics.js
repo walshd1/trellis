@@ -1,6 +1,6 @@
 "use strict";
 /**
- * The message bus's topic catalogue (src/bus/index.js; docs/OPERATIONS.md "Message bus"; docs/SECURITY-MODEL.md §5h).
+ * The message bus's topic catalogue (src/bus/index.js; docs/OPERATIONS.md "Message bus"; docs/SECURITY-MODEL.md §5i).
  * Node built-ins only. A topic that is not listed here can be neither published nor consumed: the bus refuses it (the same
  * allow-list rule as the inbound gate, src/inbound.js), and every payload is checked against its topic's schema with the
  * gate's validator before it is sent and again before a handler sees it.

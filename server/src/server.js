@@ -11,6 +11,10 @@ if (["admin", "audit"].includes(process.argv[2])) {
   require("./admin-cli").main(process.argv.slice(2)).then(code => process.exit(code), e => { console.error(`trellis-sync: ${e.message}`); process.exit(1); });
   return;
 }
+// trellis-sync-server key show | rotate [--compromised]: the server's identity key (src/server-key.js; docs/SECURITY-MODEL.md 5h)
+if (process.argv[2] === "key") {
+  try { process.exit(require("./server-key").main(process.argv.slice(3))); } catch (e) { console.error(`trellis-sync: ${e.message}`); process.exit(1); }
+}
 // trellis-sync-server account export | delete <email>: hosted accounts on the host, no server started (src/account-cli.js)
 if (process.argv[2] === "account") {
   require("./account-cli").main(process.argv.slice(3)).then(code => process.exit(code), e => { console.error(`trellis-sync: ${e.message}`); process.exit(1); });

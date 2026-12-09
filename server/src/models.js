@@ -72,6 +72,7 @@ function createModels({ config, send }) {
     }
     const f = await fileOf(name);
     if (!f) throw new HttpError(404, "not found");
+    if (M === "GET" && res.trellisFileHash) res.trellisBodyHash = await res.trellisFileHash(f.full, f.st); // the signed answer's body hash (src/transport-sec.js)
     res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": String(f.st.size), "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", ETag: `"${f.st.size.toString(16)}-${Math.floor(f.st.mtimeMs).toString(16)}"` });
     if (M === "HEAD") return res.end();
     return fs.createReadStream(f.full).on("error", () => res.destroy()).pipe(res);

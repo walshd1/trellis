@@ -255,12 +255,14 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
       <label>${esc(LX("w5d.srvUrl", "Server address"))}<input class="ctl" type="url" name="url" value="${esc(P.url || "")}" placeholder="https://sync.example.com" spellcheck="false" required></label>
       <label>${esc(T("name", "Device name"))}<input class="ctl" name="name" maxlength="80" value="${esc(P.name || devName())}" required></label>${P.err ? `<p class="afa-err" role="alert">${esc(P.err)}</p>` : ""}
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(T("pairGo", "Get a code"))}</button></div></form>`;
-    else if (P.step === "code") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p>${esc(T("codeHelp", "On a device that is already set up, open Settings → Sync → Devices → Add a device and type this code:"))}</p><p class="dv-code mono" data-dv-code="${esc(P.code)}">${esc(P.code.slice(0, 4) + " " + P.code.slice(4))}</p><p class="muted" role="status">${esc(T("waiting", "Waiting for the other device…"))}</p>${btnCancel()}`;
-    else if (P.step === "sas") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p>${esc(T("sasNew", "Check that the other device shows this code, then approve there:"))}</p><p class="dv-code mono" data-dv-sas="${esc(P.sas)}">${esc(P.sas)}</p><p class="muted">${esc(T("sasWarn", "If the codes differ, decline on the other device: someone may be interfering."))}</p><p class="muted" role="status">${esc(T("waitApprove", "Waiting for approval…"))}</p>${btnCancel()}`;
+    else if (P.step === "code") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p>${esc(T("codeHelp", "On a device that is already set up, open Settings → Sync → Devices → Add a device and type this code:"))}</p><p class="dv-code mono" data-dv-code="${esc(P.code)}">${esc(P.code.slice(0, 4) + " " + P.code.slice(4))}</p>${srvFp(P.url)}<p class="muted" role="status">${esc(T("waiting", "Waiting for the other device…"))}</p>${btnCancel()}`;
+    else if (P.step === "sas") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p>${esc(T("sasNew", "Check that the other device shows this code, then approve there:"))}</p><p class="dv-code mono" data-dv-sas="${esc(P.sas)}">${esc(P.sas)}</p>${srvFp(P.url)}<p class="muted">${esc(T("sasWarn", "If the codes differ, decline on the other device: someone may be interfering."))}</p><p class="muted" role="status">${esc(T("waitApprove", "Waiting for approval…"))}</p>${btnCancel()}`;
     else if (P.step === "working") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p role="status">${esc(T("finishing", "Approved. Setting up this device…"))}</p>`;
     else h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p class="afa-err" role="alert" data-dv-err="1">${esc(P.err)}</p>${btnClose()}`;
     const box = document.querySelector("#modalWrap .dv-dlg.dv-p"); if (box) box.innerHTML = h; else openModal(`<div class="dv-dlg dv-p">${h}</div>`);
   }
+  /** The server's pinned fingerprint on a pairing screen (both devices show it: they should match; docs/SECURITY-MODEL.md 5h). */
+  const srvFp = url => { const f = globalThis.TrellisTrust && TrellisTrust.fp(url); return f ? `<p class="muted dv-small" data-dv-srvfp="${esc(f)}">${esc(LX("trust.pairFp", "Server fingerprint (the same on both devices): {fp}", { fp: f }))}</p>` : ""; };
   const btnCancel = () => `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button></div>`;
   const btnClose = () => `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div>`;
   /** Open the new device's dialog (o.prev: the name this device had before it was removed, sent as a hint). */
@@ -270,6 +272,8 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     const url = String(f.url.value || "").trim().replace(/\/+$/, ""); P.url = url; P.name = f.name.value.trim();
     const bad = typeof W5D === "object" && W5D.checkSyncUrl ? W5D.checkSyncUrl(url, !!cfg().allowInsecure) : (/^https?:\/\//.test(url) ? "" : "bad address");
     if (bad) { P.err = bad; drawP(); return; }
+    // pin the server on first use before anything is sent (5h): a key-document failure (tampering) stops here
+    try { await Lazy.load("trust"); await TrellisTrust.ensurePin(url); } catch (e) { P.err = (e && e.message) || String(e); drawP(); return; }
     P.kp = await DA.keyPair();
     const r = await api("/v1/devices/pair-request", { url, token: null, method: "POST", body: Object.assign({ pub: P.kp.pub, name: P.name, platform: platform() }, P.prev ? { prev: P.prev } : {}) });
     if (r.status !== 201 || !r.json) { P.err = r.status === 0 ? T("offline", "The sync server can't be reached.") : r.status === 429 || r.status === 503 ? tooMany(r) : r.status === 404 ? T("oldServer", "This sync server doesn't support adding devices yet. Update it.") : T("srvErr", "The server answered {status}.", { status: r.status }); drawP(); return; }
@@ -300,10 +304,15 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     try {
       const ctx = { id: P.id, pubN: P.kp.pub, pubA: P.pubA, nonceN: P.nonceN, nonceA: P.nonceA };
       const pay = await DA.open(P.kp.priv, P.pubA, ctx, box);
+      // the approving device's pinned server key came in the box (authenticated by the compared code): a different key here
+      // means this device reached another server than the one the approver trusts (5h)
+      if (globalThis.TrellisTrust && !TrellisTrust.matchPin(P.url, pay && pay.serverKey)) throw new Error(LX("trust.pairMismatch", "This device reached a server with a different identity than the device approving it trusts. Someone may be intercepting this device's connection: nothing was added."));
       if (pay && pay.enc) await SyncEnc.adopt(pay.enc);
       const guid = DA.newGuid(); const cred = await credFor(guid); const id = await DA.publicId(guid);
-      const r = await api("/v1/devices/pair-request/" + P.id, { url: P.url, token: null, headers: { "X-Pair-Secret": P.secret }, method: "POST", body: { step: "complete", id, credential: cred } });
+      const pk = globalThis.TrellisTrust ? await TrellisTrust.proofKey(P.url).catch(() => null) : null; // bound to this device's key at once (5h)
+      const r = await api("/v1/devices/pair-request/" + P.id, { url: P.url, token: null, headers: { "X-Pair-Secret": P.secret }, method: "POST", body: Object.assign({ step: "complete", id, credential: cred }, pk ? { proofKey: pk.spki } : {}) });
       if (r.status !== 201) throw new Error(T("srvErr", "The server answered {status}.", { status: r.status }));
+      if (pk && r.json && r.json.device && r.json.device.bound) await TrellisTrust.markBound(P.url, cred);
       M().set("w5dServer", Object.assign({}, cfg(), { url: P.url, token: cred, deviceId: id, devGuid: guid, devCred: null, removed: null, rekey: null, actSince: new Date().toISOString() }));
       M().patch("sync", { provider: "selfhosted-web" });
       if (P.name) M().set("deviceName", P.name);
@@ -320,7 +329,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     let h; const prev = A.prev ? `<p class="dv-prev">${esc(T("prev", "Previously removed: {name}", { name: A.prev }))}</p>` : "";
     if (A.step === "code") h = `<form class="stack" data-form="dv-claim" autocomplete="off"><h2>${esc(T("addTitle", "Add a device"))}</h2><p class="muted">${esc(T("addHelp", "On the new device, choose “Add this device with another device”. Type the code it shows."))}</p><input class="ctl mono dv-in" name="code" inputmode="numeric" maxlength="12" required aria-label="${esc(T("codeLbl", "Code from the new device"))}">${A.err ? `<p class="afa-err" role="alert">${esc(A.err)}</p>` : ""}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(T("next", "Next"))}</button></div></form>`;
     else if (A.step === "wait") h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p role="status">${esc(T("waitNew", "Waiting for the new device…"))}</p>${btnDeny()}`;
-    else if (A.step === "confirm") h = `<h2>${esc(T("approveTitle", "Approve new device: {name}?", { name: A.name }))}</h2>${A.platform ? `<p class="muted">${esc(A.platform)}</p>` : ""}${prev}<p>${esc(T("sasApprover", "Check that the new device shows this code:"))}</p><p class="dv-code mono" data-dv-sas="${esc(A.sas)}">${esc(A.sas)}</p><p class="muted">${esc(T("approveWarn", "Approving gives it full access to this library, and the encryption key if you use one."))}</p>
+    else if (A.step === "confirm") h = `<h2>${esc(T("approveTitle", "Approve new device: {name}?", { name: A.name }))}</h2>${A.platform ? `<p class="muted">${esc(A.platform)}</p>` : ""}${prev}<p>${esc(T("sasApprover", "Check that the new device shows this code:"))}</p><p class="dv-code mono" data-dv-sas="${esc(A.sas)}">${esc(A.sas)}</p>${srvFp(base())}<p class="muted">${esc(T("approveWarn", "Approving gives it full access to this library, and the encryption key if you use one."))}</p>
       <div class="row-btns"><button type="button" class="btn" data-act="dv-deny">${esc(T("noMatch", "Codes differ: decline"))}</button><button type="button" class="btn primary" data-act="dv-approve">${esc(T("match", "Codes match: approve…"))}</button></div>`;
     else if (A.step === "factor") {
       const f = A.factors || {};
@@ -399,11 +408,13 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
    * check (factorOk, cleared here), so a wrong PIN or a failed passkey never sends anything. */
   async function approve() {
     if (!A.factorOk) return; A.factorOk = false;
+    try { await Lazy.load("trust"); } catch (e) { /* no pin to hand over */ }
     A.step = "sending"; drawA();
     let enc = null;
     if (SyncEnc.state().on) { enc = await SyncEnc.exportFor(); if (!enc) { A.step = "err"; A.err = T("unlockFirst", "Unlock sync encryption on this device first, then add the device again."); await deny(); drawA(); return; } }
     const ctx = { id: A.id, pubN: A.pubN, pubA: A.kp.pub, nonceN: A.nonceN, nonceA: A.nonceA };
-    const box = await DA.seal(A.kp.priv, A.pubN, ctx, { v: 1, enc, url: base() });
+    const sp = globalThis.TrellisTrust && TrellisTrust.pin(base()); // this device's pinned server key, handed to the new device (5h)
+    const box = await DA.seal(A.kp.priv, A.pubN, ctx, Object.assign({ v: 1, enc, url: base() }, sp ? { serverKey: { kid: sp.kid, publicKey: sp.publicKey } } : {}));
     const r = await api("/v1/devices/pair/" + A.id, { method: "POST", body: { step: "approve", box } });
     test.sent.push(r.status);
     if (r.status !== 200) { A.step = "err"; A.err = T("srvErr", "The server answered {status}.", { status: r.status || "offline" }); drawA(); return; }

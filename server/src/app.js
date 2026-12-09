@@ -57,6 +57,8 @@ const { createBus } = require("./bus"); // the message bus: jobs, cluster broadc
 const { createWiring } = require("./bus/wire");
 const { busSecrets } = require("./bus/config");
 const Inbound = require("./inbound"); // the inbound gate: every request is checked against src/inbound-routes.js before any handler runs
+const { createServerKey } = require("./server-key"); // the server's identity key (docs/SECURITY-MODEL.md 5h)
+const { createTransportSec } = require("./transport-sec"); // signed answers, device proofs, plain-http refusal (5h)
 const { buildRoutes, MESSAGES } = require("./inbound-routes"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
 const VERSION = require("../package.json").version;
@@ -132,6 +134,12 @@ function createApp(config, opts = {}) {
   const trustRid = opts.trustRequestId || (() => !!config.trustProxy);
   let draining = false; // src/drain.js: SIGTERM received; /ready answers 503 and every answer closes its connection
   const open = new Set(); // responses not finished yet (setDraining marks those whose headers are not out yet)
+  // the server's identity key and the request / answer security layer (src/server-key.js, src/transport-sec.js); a standby
+  // never makes a key of its own: it serves the primary's, replicated with the data directory
+  const serverKey = opts.serverKey || createServerKey({ config, logger, clock, canCreate: () => ha.role() !== "standby" });
+  const tsec = createTransportSec({ config, logger, clock, serverKey });
+  { const w = tsec.startupWarning(); if (w) logger.warn(w); }
+  if (config.cluster && !config.serverKeyFile) logger.warn("a cluster node without TRELLIS_SYNC_SERVER_KEY_FILE has an identity key of its own: give every node the same key file so devices see one server identity");
   // a standby logs its events but writes no audit line of its own; each chained line is also a trellis.event.audit event,
   // connect events a trellis.event.connect, and revocations a trellis.cluster.revoke broadcast (src/bus/wire.js)
   const audit = busWiring.audit(ha.wrapAudit(createAudit(config, logger)));
@@ -220,11 +228,11 @@ function createApp(config, opts = {}) {
   };
   // server administration (src/admin.js): admin accounts with TOTP, sessions, the audit log viewer; single sign-on when configured
   const oidc = (GQ.wantsGovOidc(config) ? GQ.createGovOidc : createOidc)({ config, clock, fetchImpl: opts.oidcFetch || null });
-  const publicApi = GQ.createPublicApi({ store, service, config, clock, audit, authenticate, perToken, w10i }); // /api/v1 (TRELLIS_SYNC_PUBLIC_API=1)
+  const publicApi = GQ.createPublicApi({ store, service, config, clock, audit, authenticate: authenticateProven, perToken, w10i }); // /api/v1 (TRELLIS_SYNC_PUBLIC_API=1); a credential bound to a device key needs its proof there too (5h)
   const connect = createConnect({ store, service, config, clock, audit, providers: opts.connectProviders || [] }); // /v1/connect, /v1/connectors (off per library until its owner turns it on)
   // the inbound gate (src/inbound.js, docs/SECURITY-MODEL.md "Inbound gate"): one route register for every surface
   const gate = Inbound.createGate({ routes: buildRoutes(config, { apiRoutes: publicApi.ROUTES }), messages: MESSAGES, config, logger });
-  admin = createAdmin({ config, store, devices, spaces, audit, logger, clock, authFails, nsSet, publicBase, clientIp, oidc, ha });
+  admin = createAdmin({ config, store, devices, spaces, audit, logger, clock, authFails, nsSet, publicBase, clientIp, oidc, ha, serverKey });
   admin.startupCheck(); // a warning while the setup key still administers the server (no administrator with a second factor)
   // package p-edge (src/edge.js): status page, abuse controls (app.edge.abuse for the accounts code), abuse reports
   const edge = createEdge({ config, store, audit, logger, clock, admin, ha, publish, clientIp, publicBase, isDraining: () => draining, nodeMap: config.cluster ? () => (cluster ? cluster.map() : null) : null });
@@ -257,8 +265,8 @@ function createApp(config, opts = {}) {
     return {
       "Access-Control-Allow-Origin": o, Vary: "Origin",
       "Access-Control-Allow-Methods": "GET, HEAD, PUT, POST, PATCH, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, X-Trellis-Device, X-Trellis-Min-Epoch",
-      "Access-Control-Expose-Headers": "ETag, Mcp-Session-Id, Retry-After, X-Trellis-Epoch",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, X-Trellis-Device, X-Trellis-Min-Epoch, X-Trellis-Proof, X-Trellis-Challenge",
+      "Access-Control-Expose-Headers": "ETag, Mcp-Session-Id, Retry-After, X-Trellis-Epoch, X-Trellis-Sig",
       "Access-Control-Max-Age": "600",
     };
   }
@@ -282,11 +290,19 @@ function createApp(config, opts = {}) {
       const e = await store.lookupSecret(tok);
       if (e && e.kind === "setup" && nsSet.has(e.ns)) return e.ns;
       const a = e && (e.kind === "device" || e.kind === "device-removed") ? devices.auth(e, clientIpOf()) : null;
-      if (a && a.ns) return a.ns;
+      if (a && a.ns && !(a.proofKey && tsec.policy !== "off")) return a.ns; // a credential bound to a device key needs its proof (5h): no Basic downgrade
     }
     return null;
   }
   const clientIpOf = () => { const c = requestContext.getStore(); return c ? c.ip : null; };
+  /** The bearer token of a request ("" without one): what a device proof binds (src/transport-sec.js). */
+  const bearerOf = req => { const m = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || ""); return m ? m[1] : ""; };
+  /** authenticate, then the device proof rule: a refused proof answers like a missing token (null), never as the credential. */
+  async function authenticateProven(req) {
+    const a = await authenticate(req);
+    if (!a || a.removed) return a;
+    try { tsec.checkProof(req, a, bearerOf(req)); return a; } catch (e) { return null; }
+  }
   /** Bearer auth: full tokens (constant-time over every configured token) or capture-only tokens. */
   async function authenticate(req) {
     const m = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "");
@@ -417,7 +433,7 @@ function createApp(config, opts = {}) {
     await gate.prepare(req);
     if (seg[0] === "connectors") return connect.manage(req, res, { seg, M, ns, auth, readJson }); // connections of the connect endpoint (library token only)
     if (seg[0] === "models") return models.route(req, res, { seg, M }); // speech models (src/models.js): members are refused by the gate, capture tokens above
-    if (seg[0] === "devices" || seg[0] === "setup-key") return devices.route(req, res, { seg, M, ns, auth, q, readJson, send, ip: clientIp(req) }); // src/devices.js (API tokens: refused by checkScope)
+    if (seg[0] === "devices" || seg[0] === "setup-key") return devices.route(req, res, { seg, M, ns, auth, q, readJson, send, ip: clientIp(req), proveKey: (spki, keyId) => tsec.verifyProof(req, spki, keyId, bearerOf(req)) }); // src/devices.js (API tokens: refused by checkScope)
     if (seg[0] === "workspace") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return ws.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); } // src/int-ws.js
     if (seg[0] === "oauth") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return oauthGoogle.route(req, res, { seg, M }); } // src/oauth-google.js
     const lim = auth.kind === "api" && auth.projects.length ? new Set(auth.projects) : null; // project-limited API token
@@ -916,6 +932,7 @@ function createApp(config, opts = {}) {
       try { st = await fsp.stat(full); } catch { throw new HttpError(404, "attachment not found"); }
       if (!st.isFile()) throw new HttpError(404, "attachment not found");
       const headers = { "Content-Type": MIME[path.extname(full).toLowerCase()] || "application/octet-stream", "Content-Length": String(st.size), ETag: `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`, "X-Content-Type-Options": "nosniff", "Content-Disposition": "attachment", "Cache-Control": "private, no-store" };
+      if (M === "GET" && res.trellisFileHash) res.trellisBodyHash = await res.trellisFileHash(full, st); // the signed answer's body hash (5h)
       res.writeHead(200, Object.assign(corsHeaders(req), headers));
       if (M === "HEAD") return res.end();
       return fs.createReadStream(full).pipe(res);
@@ -976,6 +993,13 @@ function createApp(config, opts = {}) {
     const p = url.pathname;
     const ip = ipKey(clientIp(req)); // the rate-limit key (IPv6: its /64); the audit trail keeps the address itself
     res.setHeader("X-Trellis-Epoch", String(ha.epoch())); // devices remember the highest epoch they saw (package n-ha)
+    // docs/SECURITY-MODEL.md 5h (src/transport-sec.js): answers to the API are signed with the server's identity key; an
+    // authenticated request over plain http from a public address is refused (426) unless TRELLIS_SYNC_ALLOW_HTTP=1
+    if (tsec.wantsSig(p)) { tsec.signAnswers(req, res); res.trellisFileHash = tsec.fileHash; }
+    if ((req.headers.authorization || req.headers["x-pair-secret"] || p.startsWith("/v1/devices/pair-request") || (req.headers.cookie && /^\/(?:admin|account\/api)(?:\/|$)/.test(p))) && tsec.plainPublic(req, clientIp(req))) {
+      applyBaseHeaders(req, res, config);
+      return send(res, 426, { error: "this server accepts sign-ins only over https: use its https:// address (plain http works only from local and private networks)", code: "https_required" }, { Upgrade: "TLS/1.3, HTTP/1.1", "Cache-Control": "no-store" });
+    }
     // server administration (src/admin.js): same-origin only, never CORS headers; counted in the per-IP API limit
     if (p === "/admin" || p.startsWith("/admin/")) {
       applyBaseHeaders(req, res, config);
@@ -1066,7 +1090,7 @@ function createApp(config, opts = {}) {
       // an optional Authorization with the joiner's own library token on this server ties the new member token to that
       // library (tag lib / viaDevice): a hosted organisation removes it with the person. Not needed, never a failed attempt.
       if (req.headers.authorization && !throttled()) {
-        const a = await authenticate(req).catch(() => null); const c = requestContext.getStore();
+        const a = await authenticateProven(req).catch(() => null); const c = requestContext.getStore();
         if (a && a.kind === "full" && !a.removed && a.ns && c) { c.lib = a.ns; if (a.via === "device") c.viaDevice = a.ns + ":" + a.deviceId; }
       }
       // hosted accounts: a live account session (the cookie on this origin, or a listed app origin's bearer) ties it to the
@@ -1085,6 +1109,10 @@ function createApp(config, opts = {}) {
       // a removed device (src/devices.js): 401 naming its own id, and whether it should erase its local data (the library's
       // setting when it was removed); the app erases only on exactly this answer for its own id
       if (auth.removed) return send(res, 401, { error: "this device was removed from the library", code: "device_removed", device: auth.removed.device, wipe: auth.removed.wipe, reason: auth.removed.reason }, { "WWW-Authenticate": 'Bearer realm="trellis-sync"', "Cache-Control": "no-store" });
+      // the device proof (src/transport-sec.js; TRELLIS_SYNC_REQUIRE_PROOF): a credential bound to a device key works only with
+      // that key's proof; under "all" a library credential without a key may only register a device or enrol its key
+      { const sg = p.replace(/\/+$/, "").split("/"); const boot = (sg[2] === "devices" && sg.length === 3 && req.method === "POST") || (sg[2] === "devices" && sg[4] === "proof-key" && sg.length === 5);
+        try { tsec.checkProof(req, auth, bearerOf(req), { bootstrap: boot }); } catch (e) { authFailed(); throw e; } }
       { const c = requestContext.getStore(); if (c) c.actor = actorOf(auth); } // who the audit log names (src/audit-log.js)
       if (auth.via === "recovery") { const c = requestContext.getStore(); if (c) c.viaRecovery = auth.ns; } // tagRecoverySecrets
       if (auth.via === "device") { const c = requestContext.getStore(); if (c) { c.viaDevice = auth.ns + ":" + auth.deviceId; c.deviceId = auth.deviceId; } } // tagRecoverySecrets, push subscriptions
@@ -1098,11 +1126,13 @@ function createApp(config, opts = {}) {
 
     // CalDAV (VTODO collections per project) for Apple Reminders, Thunderbird, DAVx5 / Tasks.org …
     if (p === "/.well-known/caldav" || p === "/.well-known/caldav/") return send(res, 301, "", { Location: "/dav/" });
+    // the server's public identity key (src/server-key.js): clients pin it on first use and compare its fingerprint
+    if (p === "/.well-known/trellis-server-key" || p === "/.well-known/trellis-server-key/") { const d = serverKey.document(); return d ? send(res, 200, d, { "Cache-Control": "no-store" }) : send(res, 503, { error: "this server has no identity key yet", code: "no_server_key" }, { "Retry-After": "5" }); }
     if (p === "/dav" || p.startsWith("/dav/")) {
       if (throttled()) return send(res, 429, { error: "too many failed authentication attempts; try again later" });
       const bm = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "");
       let ns = basicToken(req) || await basicSecret(req);
-      if (!ns && bm) { const a = await authenticate(req); if (a && a.kind === "full") ns = a.ns; }
+      if (!ns && bm) { const a = await authenticateProven(req); if (a && a.kind === "full") ns = a.ns; }
       if (!ns) {
         if (req.method === "OPTIONS") return send(res, 200, "", { DAV: "1, 2, 3, calendar-access" });
         authFailed(); return send(res, 401, { error: "sign in with your sync token as the password" }, { "WWW-Authenticate": 'Basic realm="Trellis CalDAV", charset="UTF-8"' });
@@ -1188,7 +1218,7 @@ function createApp(config, opts = {}) {
   if (accounts) { const c5 = server.close.bind(server); server.close = function (cb) { accounts.stop(); return c5(cb); }; }
   if (billing) { const c6 = server.close.bind(server); server.close = function (cb) { billing.stop(); return c6(cb); }; }
   if (!opts.bus) { const c7 = server.close.bind(server); server.close = function (cb) { bus.stop().catch(() => {}); return c7(cb); }; } // the bus drains (its outbox keeps the rest)
-  return { server, store, service, broker, bus, busReady, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
+  return { server, serverKey, tsec, store, service, broker, bus, busReady, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }
