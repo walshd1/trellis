@@ -223,8 +223,11 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
     await go("settings/import"); await wait(300);
     let inp = await p.$("[data-pli-entry] input[type=file]"); if (!inp) { await go("settings"); inp = await p.$("[data-pli-entry] input[type=file]"); }
     ok(!!inp, "Settings → Import offers Jira, Linear or Asana");
-    await inp.setInputFiles(f); await wait(400); fs.unlinkSync(f);
-    ok(await ev(() => /Import from Jira/.test(document.getElementById("modalWrap").textContent) && document.querySelectorAll("#modalWrap .pli-step").length === 5), "the wizard shows the five mapping steps");
+    await inp.setInputFiles(f);
+    // the importer is loaded on demand: wait for the wizard (WebKit in CI took longer than a fixed 400 ms) rather than a set time
+    const wiz = () => /Import from Jira/.test(document.getElementById("modalWrap").textContent) && document.querySelectorAll("#modalWrap .pli-step").length === 5;
+    await p.waitForFunction(wiz, null, { timeout: 10000 }).catch(() => {}); fs.unlinkSync(f);
+    ok(await ev(wiz), "the wizard shows the five mapping steps");
     await p.selectOption('#modalWrap [data-act-change="pli-map"][data-k="stateGroup"][data-v="Ready"]', "backlog"); await wait(100);
     await p.selectOption('#modalWrap [data-act-change="pli-map"][data-k="prio"][data-v="High"]', "4"); await wait(100);
     await p.fill('#modalWrap [data-k="label"][data-v="urgent"]', ""); await p.press('#modalWrap [data-k="label"][data-v="urgent"]', "Tab");

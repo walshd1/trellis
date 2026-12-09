@@ -32,6 +32,10 @@ let id = "SFS-00"; const ok = (c, m) => { n++; if (!c) throw new Error("check fa
     p.on("pageerror", e => D.errs.push(e.message));
     await p.clock.install();
     await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
+    // The withholding below is played by a proxy in front of the server. A real withholding server signs its own answers
+    // (docs/SECURITY-MODEL.md 5h stops a network attacker, not the server), so the devices meet it as a server without a
+    // key document (unpinned) and the proxy's edits stand in for the server's own.
+    await p.route("**/.well-known/trellis-server-key", r => r.fulfill({ status: 404, contentType: "application/json", body: "{\"error\":\"not found\"}" }));
     await p.goto(h.base + "/index.html#inbox");
     await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
     await D.ev(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); TrellisStorage.meta.set("syncFreshCfg", { ms: 3600000 }); }, [h.base, TOKEN, name]);

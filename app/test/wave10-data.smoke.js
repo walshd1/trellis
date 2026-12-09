@@ -193,7 +193,9 @@ const T = async (id, fn, o = {}) => {
     const t0 = Date.now();
     await A.ev(() => { createTask({ title: "Pushed from the laptop", status: "inbox" }); return syncNow("selfhosted-web"); });
     const got = await B.until(() => Object.values(S.tasks).some(t => t.title === "Pushed from the laptop"), null, 6000);
-    ok(got >= 0 && Date.now() - t0 < 4000, `B has A's new task ${Date.now() - t0} ms after A's sync, without a manual sync`);
+    // on a miss, say what each device's push channel saw (CI only: this failed there and passed on every local run)
+    const why = got >= 0 ? "" : " — push A " + J(await A.ev(() => ({ state: W10D.push.state, nudges: W10D.push.nudges, syncs: W10D.push.syncs, err: W10D.push.lastError }))) + ", B " + J(await B.ev(() => ({ state: W10D.push.state, nudges: W10D.push.nudges, syncs: W10D.push.syncs, err: W10D.push.lastError, polls: W9D.polls })));
+    ok(got >= 0 && Date.now() - t0 < 4000, `B has A's new task ${Date.now() - t0} ms after A's sync, without a manual sync${why}`);
     ok((await B.ev(() => W9D.polls)) === pollsB && (await B.ev(() => W10D.push.syncs)) >= 1, "it came through the push channel, not a poll");
     // no ping-pong: the answering sync uploads nothing new, so nobody is nudged again
     await sleep(1500);
@@ -213,7 +215,8 @@ const T = async (id, fn, o = {}) => {
     const gone = await B.until(() => !W9D.othersTracking().length, null, 6000);
     ok(gone >= 0 && Date.now() - q0 < 4000, `A's stop disappears from B after ${Date.now() - q0} ms`);
     // fallback: a device whose stream can't open (older server) keeps polling / manual sync and works
-    const C = await dev("Tablet", { route: p => p.route(/\/v1\/events/, r => r.fulfill({ status: 404, contentType: "application/json", body: '{"error":"not found"}' })) });
+    // a stream that can't open: the connection drops (an unsigned 404 from a stand-in would be refused as an interception)
+    const C = await dev("Tablet", { route: p => p.route(/\/v1\/events/, r => r.abort()) });
     await sleep(800);
     ok(await C.ev(() => W10D.push.state) === "polling", "without the stream: state polling, " + await C.ev(() => W10D.push.lastError));
     await C.sync();

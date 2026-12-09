@@ -9,7 +9,7 @@
  *   device". Every request of the browser context to that origin is forwarded to the local sync server at base (route.fetch)
  *   and its answer returned, so the page can be served from, and sync with, an address that is neither loopback nor
  *   plain http (a secure context, so WebCrypto works) without DNS, certificates or launch options. Event streams (live push)
- *   get a 404: route.fetch waits for a whole body. The app is not changed for it.
+ *   are dropped (route.fetch waits for a whole body); live push then falls back to polling. The app is not changed for it.
  * Used by: e2e-default.smoke.js, w13-cal.smoke.js, w13-wave-e.smoke.js. */
 "use strict";
 
@@ -21,7 +21,7 @@ async function aliasRemote(ctx, base, host = "trellis-remote.test") {
   const origin = "https://" + host;
   await ctx.route(u => u.origin === origin, async route => {
     const req = route.request();
-    if (/text\/event-stream/.test(req.headers().accept || "")) return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+    if (/text\/event-stream/.test(req.headers().accept || "")) return route.abort(); // no stream: a dropped connection, not an unsigned answer (the app would stop on that)
     const headers = Object.assign({}, req.headers()); if (headers.origin) headers.origin = base;
     try { const res = await route.fetch({ url: base + req.url().slice(origin.length), headers }); await route.fulfill({ response: res }); }
     catch (e) { await route.abort().catch(() => {}); }
