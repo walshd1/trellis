@@ -13,6 +13,7 @@ const ROUTES = [];   // fns(route) → meta | null   (meta: {kind, title, sub, d
 const BODY = {};     // kind → (meta) → html
 const ACT = {};      // data-act name → (el, event, ctx {id, v, task}) → void
 const AFTER = [];    // fns(meta) run after body render (bind non-delegated widgets)
+const AFTER_LAST = []; // fns(meta) run after every AFTER fn, also those of files loaded later (put back what a redraw replaced)
 const NAV_EXTRA = []; // sidebar items: {group, route, label, icon, count?: () => n}
 const DRAWER_SECTIONS = []; // fns(task) → html inserted in the task drawer (after Relations)
 const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
@@ -715,7 +716,7 @@ function renderBody() { return RenderPass.outer("body", () => RenderPass.pass(()
   const fn = BODY[m.kind];
   h += fn ? fn(m) : `<p class="muted">This view is loading.</p>`;
   vb.innerHTML = h;
-  AFTER.forEach(f => { try { f(m); } catch (e) { console.error(e); } });
+  AFTER.concat(AFTER_LAST).forEach(f => { try { f(m); } catch (e) { console.error(e); } });
 })); }
 /** The empty-library callout (load examples or open getting started); empty once there are tasks or projects. */
 function onboarding() {

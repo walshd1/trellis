@@ -316,6 +316,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   typing" rule only held when no event was being handled, and WebKit still reports a finished event (a script's load, a
   keystroke) to the code that runs after it. It now holds for everything except a click or key that is being handled, and
   any redraw that does happen puts the typed text, caret and focus back.
+- Settings → Import: choosing a Jira, Linear or Asana file could do nothing when the page redrew just before (more often in
+  WebKit): the importer adds its file input after the step that puts kept file inputs back had already run. That step now
+  runs after every other, including those of files loaded later (`AFTER_LAST`).
 - Settings: redraws after background work are batched into one per frame. Opening Settings → Sync redrew the whole page
   about 80 times in a second as its sections and server answers arrived; it now redraws a handful of times. A click or key
   still redraws at once.

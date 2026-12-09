@@ -401,7 +401,9 @@ const Flows = (() => {
       nu.replaceWith(old);
     });
   }
-  AFTER.push(restoreFileInputs);
+  // after every AFTER fn: a lazy file's fn can add a file input (the Jira / Linear / Asana import, js/plane/importers.js), and
+  // this one ran before it, so its new input never got the kept one back (plane-b PLB-93 in WebKit, which redraws more often)
+  AFTER_LAST.push(restoreFileInputs);
   /* A redraw keeps what is being typed (l-crypto LCS-02): whatever started it (a lazy section, a server answer), the text
      fields of the form the user is typing into (input since its last change or submit) keep their typed values, caret and
      focus in their new twins (same form and key), and the "typing" mark moves to the twin so later redraws keep waiting.
@@ -424,7 +426,7 @@ const Flows = (() => {
     });
     const t = find(k.typed); if (t) typedIn = t;
   }
-  AFTER.push(restoreTyped);
+  AFTER_LAST.push(restoreTyped);
   /** The control that has keyboard focus in the Settings page, as a selector that finds it again after a redraw (id, else
       its data-k / name / data-act / data-act-change / data-v attributes), or null when focus is elsewhere. */
   const focusSel = () => {

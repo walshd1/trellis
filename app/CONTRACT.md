@@ -568,6 +568,7 @@ load order (empty since batch 7: every wrapper became a named extension point).
 | `BODY` | js/core/ui-base.js | `BODY[kind] = meta → html` | The body of a view kind, re-rendered on every state change |
 | `ACT` | js/core/ui-base.js | `ACT[name] = (el, event, ctx) → void` | Delegated `data-act`, `data-act-change` and `data-form` (`ACT["form:" + name]`) handlers |
 | `AFTER` | js/core/ui-base.js | `fn(meta)` | Runs after each body render (bind widgets) |
+| `AFTER_LAST` | js/core/ui-base.js | `fn(meta)` | Runs after every `AFTER` fn, those of files loaded later included: for code that puts back what the redraw replaced (Settings' kept file inputs and typed text, js/review/flows.js), so it also sees inputs a lazy file's `AFTER` fn adds (plane-b PLB-93) |
 | `NAV_EXTRA` | js/core/ui-base.js | `{group, route, label, icon, count?, lazy?}` | Sidebar items (`lazy`: a Lazy group id; hidden while that group is off) |
 | `Lazy` | js/core/ui-base.js | `Lazy.group(id, {files, key?, def?, when?, eager?, eagerWhen?, label?, …})`, stubs `Lazy.act` / `.body` / `.settings` / `.nav` | Feature code loaded on first use, at start-up or when idle as the settings say ("Lazy groups" below) |
 | `SIDE_AFTER` | js/core/ui-base.js | `fn(side)` | Runs in push order (= load order) at the end of `renderSide`, once `#side` is filled: add, regroup or decorate sidebar entries (pages, slip box, saved searches, tags, nested areas, look-and-feel groups). Replaced 12 `renderSide` wrappers |

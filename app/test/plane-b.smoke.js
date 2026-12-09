@@ -223,6 +223,10 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
     await go("settings/import"); await wait(300);
     let inp = await p.$("[data-pli-entry] input[type=file]"); if (!inp) { await go("settings"); inp = await p.$("[data-pli-entry] input[type=file]"); }
     ok(!!inp, "Settings → Import offers Jira, Linear or Asana");
+    // a redraw after the input was found (lazy sections arriving; WebKit has more of them) must not leave it detached: the kept
+    // file input goes back in place of the one the importer's late AFTER fn adds (AFTER_LAST, js/review/flows.js)
+    await ev(() => renderBody());
+    ok(await inp.evaluate(el => el.isConnected), "the import's file input is still on the page after a redraw");
     await inp.setInputFiles(f);
     // the importer is loaded on demand: wait for the wizard (WebKit in CI took longer than a fixed 400 ms) rather than a set time
     const wiz = () => /Import from Jira/.test(document.getElementById("modalWrap").textContent) && document.querySelectorAll("#modalWrap .pli-step").length === 5;

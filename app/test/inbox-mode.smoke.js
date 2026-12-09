@@ -44,7 +44,8 @@ const filterTitles = (ev, q) => ev(q => all().filter(compileFilter(q).test).map(
     ok(await ev(() => typeof TrellisInbox === "undefined" && !document.querySelector('script[src$="inbox-project.js"]')), "status mode: the project-mode module is not loaded at start-up");
     await qa(p, "Call the plumber");
     ok(JSON.stringify(await byTitle(ev, "Call the plumber")) === JSON.stringify({ status: "inbox", projectId: null, sectionId: null }), "quick add in the Inbox: status inbox, no project");
-    ok(await ev(() => counts().inbox === 1 && /Call the plumber/.test(document.querySelector("#viewBody").innerText)), "Inbox count and list");
+    // the list redraws in the next frame after quick add (WebKit in CI read it before that): wait for it, don't read at once
+    ok(await p.waitForFunction(() => counts().inbox === 1 && /Call the plumber/.test(document.querySelector("#viewBody").innerText), null, { timeout: 5000 }).then(() => true, () => false), "Inbox count and list");
     ok(await ev(() => S.route) === "inbox" && await ev(() => !Object.values(S.projects).length), "route stays #inbox and no project was made");
     ok(await filterTitles(ev, "#inbox") === "Call the plumber" && await filterTitles(ev, "status:inbox") === "Call the plumber", "#inbox and status:inbox");
     ok(await ev(async () => { await lzJS("core/link-providers"); const token = (await LinkProviders.pair("Test", { mode: "silent" })).token; trellisUrlAction("add", { title: "From a link", list: "inbox", token }); await FixesUI.lastLink; const t = Object.values(S.tasks).find(x => x.title === "From a link"); return t.status === "inbox" && !t.projectId; }), "URL scheme add list=inbox");
