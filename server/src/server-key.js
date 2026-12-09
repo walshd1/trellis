@@ -20,7 +20,10 @@
  * retiredAt, until}], rotations: [statement]}. The running server reads it again when its modification time changes
  * (checked at most every 5 s), so a rotation needs no restart; a warm standby (TRELLIS_SYNC_ROLE=standby) never makes a key:
  * it serves the primary's, replicated with the data directory, so a promotion keeps the identity.
+ * A cluster node never makes a key either: it needs TRELLIS_SYNC_SERVER_KEY_FILE pointing at one file every node shares, made
+ * once with `trellis-sync-server key init --file FILE`, and refuses to start without it (src/config.js, src/app.js).
  * API: createServerKey({config, logger, clock, canCreate}) → {get(), sign(text), document(), fingerprint(), kid(), file};
+ *      init(file, {clock}) → {kid, fingerprint} (a new key file; refuses to overwrite one);
  *      rotate(file, {compromised, overlapDays, clock}) → {old, current, statement}; main(argv, io) (the CLI).
  */
 const fs = require("node:fs");
@@ -71,12 +74,11 @@ function writeKeyFile(file, rec) {
   try { fs.chmodSync(file, 0o600); } catch { /* not every platform */ }
 }
 
-function createServerKey({ config, logger = null, clock = () => new Date(), canCreate = () => true, none = false }) {
+function createServerKey({ config, logger = null, clock = () => new Date(), canCreate = () => true }) {
   const file = config.serverKeyFile || path.join(config.dataDir, FILE);
   let rec = null, priv = null, mtime = -1, checkedAt = 0;
   const now = () => clock().getTime();
   function load(force) {
-    if (none) return null; // a cluster node without the shared key file: no identity at all (src/app.js)
     const t = Date.now();
     if (!force && rec && t - checkedAt < RECHECK_MS) return rec;
     checkedAt = t;
@@ -116,6 +118,14 @@ function createServerKey({ config, logger = null, clock = () => new Date(), canC
   return { get, sign, document, fingerprint, kid: () => { const k = get(); return k ? k.kid : null; }, file, load: () => load(true) };
 }
 
+/** A new key file at file (mode 0600) → {kid, fingerprint}; refuses when one is already there (rotate it instead). */
+function init(file, { clock = () => new Date() } = {}) {
+  if (fs.existsSync(file)) throw new Error(`${file} already exists: use \`key rotate\` to replace its key`);
+  const rec = { v: 1, alg: ALG, current: newKey(clock().getTime()), previous: [], rotations: [] };
+  writeKeyFile(file, rec);
+  return { kid: rec.current.kid, fingerprint: fingerprintOfDer(Buffer.from(rec.current.publicKey, "base64url")) };
+}
+
 /** Rotate the key in file: a new current key, the old one listed as previous until the overlap ends and (unless
  * compromised) a rotation statement signed by both. → {old, current, statement}. */
 function rotate(file, { compromised = false, overlapDays = 30, clock = () => new Date() } = {}) {
@@ -138,7 +148,7 @@ function rotate(file, { compromised = false, overlapDays = 30, clock = () => new
   return { old: { kid: old.kid, fingerprint: fingerprintOfDer(Buffer.from(old.publicKey, "base64url")) }, current: { kid: cur.kid, fingerprint: fingerprintOfDer(Buffer.from(cur.publicKey, "base64url")) }, statement };
 }
 
-/** `trellis-sync-server key show | rotate [--compromised] [--overlap-days N] [--data DIR] [--file FILE]`. → exit code. */
+/** `trellis-sync-server key init | show | rotate [--compromised] [--overlap-days N] [--data DIR] [--file FILE]`. → exit code. */
 function main(argv, io = {}) {
   const out = io.out || (s => process.stdout.write(s + "\n")), err = io.err || (s => process.stderr.write(s + "\n"));
   const env = io.env || process.env;
@@ -146,6 +156,10 @@ function main(argv, io = {}) {
   const opt = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
   const dataDir = path.resolve(opt("--data") || opt("--data-dir") || env.TRELLIS_SYNC_DATA_DIR || "./data");
   const file = path.resolve(opt("--file") || env.TRELLIS_SYNC_SERVER_KEY_FILE || path.join(dataDir, FILE));
+  if (cmd === "init") {
+    try { const r = init(file); out(`kid ${r.kid}\nfingerprint ${r.fingerprint}\nfile ${file}`); out("Give every node of the cluster this same file (TRELLIS_SYNC_SERVER_KEY_FILE)."); return 0; }
+    catch (e) { err(e.message); return 1; }
+  }
   if (cmd === "show") {
     const rec = readKeyFile(file);
     if (!rec) { err(`no server key at ${file} yet (it is made when the server first starts)`); return 1; }
@@ -162,8 +176,8 @@ function main(argv, io = {}) {
     out("A running server picks the new key up within a few seconds.");
     return 0;
   }
-  err("usage: trellis-sync-server key show | rotate [--compromised] [--overlap-days N] [--data DIR] [--file FILE]");
+  err("usage: trellis-sync-server key init | show | rotate [--compromised] [--overlap-days N] [--data DIR] [--file FILE]");
   return 2;
 }
 
-module.exports = { createServerKey, rotate, main, readKeyFile, signWith, verifyWith, kidOfDer, fingerprintOfDer, FILE, ALG };
+module.exports = { createServerKey, init, rotate, main, readKeyFile, signWith, verifyWith, kidOfDer, fingerprintOfDer, FILE, ALG };

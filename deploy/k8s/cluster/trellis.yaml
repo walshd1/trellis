@@ -975,6 +975,9 @@ spec:
             - name: TRELLIS_PROXY_NODE_TOKEN
               valueFrom:
                 secretKeyRef: { name: trellis-secrets, key: node-token }
+            # the server identity key every node shares (a cluster node refuses to start without it); rotate it in the Secret
+            - name: TRELLIS_SYNC_SERVER_KEY_FILE
+              value: /run/secrets/trellis/server-key
           startupProbe:
             httpGet: { path: /health, port: http }
             periodSeconds: 2
@@ -1022,6 +1025,7 @@ spec:
             defaultMode: 288  # 0440 (written in decimal: YAML 1.1 and 1.2 parsers read a leading 0 differently)
             items:
               - { key: tokens, path: tokens }
+              - { key: server-key, path: server-key }
               - { key: metrics-token, path: metrics-token }
         - name: tmp
           emptyDir:
@@ -1171,6 +1175,9 @@ spec:
             - name: TRELLIS_PROXY_NODE_TOKEN
               valueFrom:
                 secretKeyRef: { name: trellis-secrets, key: node-token }
+            # the server identity key every node shares (a cluster node refuses to start without it); rotate it in the Secret
+            - name: TRELLIS_SYNC_SERVER_KEY_FILE
+              value: /run/secrets/trellis/server-key
           startupProbe:
             httpGet: { path: /health, port: http }
             periodSeconds: 2
@@ -1218,6 +1225,7 @@ spec:
             defaultMode: 288  # 0440 (written in decimal: YAML 1.1 and 1.2 parsers read a leading 0 differently)
             items:
               - { key: tokens, path: tokens }
+              - { key: server-key, path: server-key }
               - { key: metrics-token, path: metrics-token }
         - name: tmp
           emptyDir:

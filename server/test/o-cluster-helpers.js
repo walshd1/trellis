@@ -2,7 +2,8 @@
 /**
  * Helpers for the cluster tests (package o-scale): real node, control and proxy processes on temporary folders and free
  * ports. spawnProc(args, env, {readyPath}) → {base, port, proc, logs(), stop(signal), exited()}; startCluster({nodes, tokens,
- * control, standby, env}) → {nodes: [{id, base, dataDir, proc}], control, proxy, stop()}; NODE_TOKEN; libToken(i).
+ * control, standby, env}) → {nodes: [{id, base, dataDir, proc}], control, proxy, stop()}; NODE_TOKEN; libToken(i);
+ * KEY_FILE (the shared server key, passed to every process).
  * Tests: test/o-cluster*.test.js.
  */
 const fs = require("node:fs");
@@ -13,7 +14,10 @@ const { freePort, waitUntil, api, tmpDir, snapWith } = require("./n-ha-helpers")
 const SERVER = path.join(__dirname, "..", "src", "server.js");
 const NODE_TOKEN = "cluster-node-token-0123456789-abcdefghijklmnopqrstuv";
 const libToken = i => `cluster-library-token-${String(i).padStart(4, "0")}-abcdefghij`;
-const BASE_ENV = { TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_LOG_LEVEL: "warn", TRELLIS_SYNC_LIBREOFFICE: "", TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_PROXY_HOST: "127.0.0.1", TRELLIS_CONTROL_HOST: "127.0.0.1" };
+// the server identity key every node of a test cluster shares (a cluster node refuses to start without one: src/config.js)
+const KEY_FILE = path.join(tmpDir("cluster-key"), "server-key.json");
+require("../src/server-key").init(KEY_FILE);
+const BASE_ENV = { TRELLIS_SYNC_SERVER_KEY_FILE: KEY_FILE, TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_LOG_LEVEL: "warn", TRELLIS_SYNC_LIBREOFFICE: "", TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_PROXY_HOST: "127.0.0.1", TRELLIS_CONTROL_HOST: "127.0.0.1" };
 
 /** Start one process of the server binary (args: e.g. ["proxy"]) and wait until readyPath answers (any status < 500). */
 async function spawnProc(args, env, { readyPath = "/health", port = null, portVar = "PORT", okStatus = s => s < 500 } = {}) {
@@ -62,4 +66,4 @@ async function waitMoves(c, ms = 30000) {
   return waitUntil(async () => { const r = await c.ctl("GET", "/cluster/moves"); return r.json && r.json.queue.length === 0 && r.json.done.length ? r.json : null; }, ms, "moves did not finish");
 }
 
-module.exports = { spawnProc, startNode, startCluster, waitMoves, NODE_TOKEN, libToken, api, waitUntil, tmpDir, freePort, snapWith, fs, path };
+module.exports = { spawnProc, startNode, startCluster, waitMoves, NODE_TOKEN, KEY_FILE, libToken, api, waitUntil, tmpDir, freePort, snapWith, fs, path };

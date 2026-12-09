@@ -374,7 +374,9 @@ function witnessClientConfig(env, allowHttp = bool(env.TRELLIS_SYNC_REPLICA_ALLO
  * longest a request waits during a move's write pause, default 5000; then 503 + Retry-After), TRELLIS_CLUSTER_GRACE_MS (how
  * long a moved library's old copy stays on the source, read-only, default 24 h), TRELLIS_CLUSTER_ALLOW_HTTP=1 (accept the
  * node token over plain http from any address; by default only over TLS or from a loopback or private address). Neither id
- * nor token set: {cluster: null}, the server as before. One without the other is a configuration error.
+ * nor token set: {cluster: null}, the server as before. One without the other is a configuration error. A node also needs
+ * TRELLIS_SYNC_SERVER_KEY_FILE: the server identity key every node shares (made once with `trellis-sync-server key init
+ * --file FILE`); a node signing with a key of its own would look like an interception the moment a library moved.
  */
 function clusterConfig(env) {
   const nodeId = String(env.TRELLIS_NODE_ID || "").trim();
@@ -382,6 +384,7 @@ function clusterConfig(env) {
   if (!nodeId) return { cluster: null };
   if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(nodeId)) throw new Error("TRELLIS_NODE_ID must be 1 to 32 lower-case letters, digits or -");
   if (nodeToken.length < 32 || nodeToken.length > 512 || /\s/.test(nodeToken)) throw new Error("a node in a cluster needs TRELLIS_PROXY_NODE_TOKEN: 32 to 512 characters without spaces");
+  if (!String(env.TRELLIS_SYNC_SERVER_KEY_FILE || "").trim()) throw new Error("a node in a cluster needs TRELLIS_SYNC_SERVER_KEY_FILE: the same server identity key file on every node (make it once with `trellis-sync-server key init --file FILE`)");
   const controlUrl = String(env.TRELLIS_NODE_CONTROL_URL || "").trim().replace(/\/+$/, "");
   if (controlUrl) { let u; try { u = new URL(controlUrl); } catch (e) { throw new Error("TRELLIS_NODE_CONTROL_URL is not a valid address"); } if (!/^https?:$/.test(u.protocol) || u.username || u.password) throw new Error("TRELLIS_NODE_CONTROL_URL must be a plain http(s) address"); }
   return {

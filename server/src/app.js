@@ -136,13 +136,12 @@ function createApp(config, opts = {}) {
   const open = new Set(); // responses not finished yet (setDraining marks those whose headers are not out yet)
   // the server's identity key and the request / answer security layer (src/server-key.js, src/transport-sec.js); a standby
   // never makes a key of its own: it serves the primary's, replicated with the data directory
-  // a cluster node without the shared key file makes no key and uses none it finds: one node signing with a key of its own
-  // would stop every device the moment its library moves to another node (a changed key looks like an interception)
-  const keyless = !!(config.cluster && !config.serverKeyFile);
-  const serverKey = opts.serverKey || createServerKey({ config, logger, clock, canCreate: () => ha.role() !== "standby", none: keyless });
+  // a cluster node makes no key either: every node signs with the one shared file (TRELLIS_SYNC_SERVER_KEY_FILE, required by
+  // src/config.js), so a library moving to another node keeps its identity; a missing or unreadable file stops the start
+  const serverKey = opts.serverKey || createServerKey({ config, logger, clock, canCreate: () => !config.cluster && ha.role() !== "standby" });
+  if (config.cluster && !opts.serverKey && !serverKey.load()) throw new Error(`no server identity key at ${config.serverKeyFile}: make it once with \`trellis-sync-server key init --file ${config.serverKeyFile}\` and give every node of the cluster that same file`);
   const tsec = createTransportSec({ config, logger, clock, serverKey });
   { const w = tsec.startupWarning(); if (w) logger.warn(w); }
-  if (keyless) logger.warn("a cluster node without TRELLIS_SYNC_SERVER_KEY_FILE has no identity key: devices use this cluster unpinned (no signed answers, no device proofs) until every node gets the same key file");
   // a standby logs its events but writes no audit line of its own; each chained line is also a trellis.event.audit event,
   // connect events a trellis.event.connect, and revocations a trellis.cluster.revoke broadcast (src/bus/wire.js)
   const audit = busWiring.audit(ha.wrapAudit(createAudit(config, logger)));
@@ -1130,7 +1129,7 @@ function createApp(config, opts = {}) {
     // CalDAV (VTODO collections per project) for Apple Reminders, Thunderbird, DAVx5 / Tasks.org …
     if (p === "/.well-known/caldav" || p === "/.well-known/caldav/") return send(res, 301, "", { Location: "/dav/" });
     // the server's public identity key (src/server-key.js): clients pin it on first use and compare its fingerprint
-    if (p === "/.well-known/trellis-server-key" || p === "/.well-known/trellis-server-key/") { const d = serverKey.document(); return d ? send(res, 200, d, { "Cache-Control": "no-store" }) : keyless ? send(res, 404, { error: "this cluster node has no identity key (TRELLIS_SYNC_SERVER_KEY_FILE is not set)", code: "no_server_key" }) : send(res, 503, { error: "this server has no identity key yet", code: "no_server_key" }, { "Retry-After": "5" }); } // keyless: devices use it unpinned (404, as an older server); a promoted standby waiting for the primary's key: try again
+    if (p === "/.well-known/trellis-server-key" || p === "/.well-known/trellis-server-key/") { const d = serverKey.document(); return d ? send(res, 200, d, { "Cache-Control": "no-store" }) : send(res, 503, { error: "this server has no identity key yet", code: "no_server_key" }, { "Retry-After": "5" }); } // a promoted standby waiting for the primary's key: try again
     if (p === "/dav" || p.startsWith("/dav/")) {
       if (throttled()) return send(res, 429, { error: "too many failed authentication attempts; try again later" });
       const bm = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "");

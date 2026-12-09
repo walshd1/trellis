@@ -109,7 +109,7 @@ lifecycle:
 {{- end }}
 {{- end -}}
 
-{{/* the secret files volume: tokens (nodes) and the metrics token */}}
+{{/* the secret files volume: tokens and, in cluster mode, the shared server key (nodes) and the metrics token */}}
 {{- define "trellis.secretVolume" -}}
 - name: secrets
   secret:
@@ -118,6 +118,9 @@ lifecycle:
     items:
       {{- if .tokens }}
       - { key: tokens, path: tokens }
+      {{- if eq .ctx.Values.mode "cluster" }}
+      - { key: server-key, path: server-key }
+      {{- end }}
       {{- end }}
       {{- if .ctx.Values.metrics.enabled }}
       - { key: metrics-token, path: metrics-token }
@@ -191,6 +194,9 @@ lifecycle:
     - name: TRELLIS_PROXY_NODE_TOKEN
       valueFrom:
         secretKeyRef: { name: {{ include "trellis.secretName" $ctx }}, key: node-token }
+    # the server identity key every node shares (a cluster node refuses to start without it); rotate it in the Secret
+    - name: TRELLIS_SYNC_SERVER_KEY_FILE
+      value: /run/secrets/trellis/server-key
     {{- end }}
     {{- with $ctx.Values.node.extraEnv }}
     {{- toYaml . | nindent 4 }}

@@ -23,6 +23,7 @@
         "tokens": { "type": "string" },
         "replicaToken": { "type": "string" },
         "nodeToken": { "type": "string" },
+        "serverKey": { "type": "string" },
         "metricsToken": { "type": "string" }
       },
       "additionalProperties": false

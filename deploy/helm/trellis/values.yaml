@@ -3,7 +3,7 @@
 # Install (docs/OPERATIONS.md "Kubernetes"):
 #   kubectl create namespace trellis
 #   kubectl -n trellis create secret generic trellis-secrets --from-file=tokens=./tokens.txt \
-#       --from-literal=metrics-token="$(openssl rand -hex 32)"          # + replica-token (ha) / node-token (cluster)
+#       --from-literal=metrics-token="$(openssl rand -hex 32)"          # + replica-token (ha) / node-token + server-key (cluster)
 #   helm install trellis deploy/helm/trellis -n trellis --set mode=single --set existingSecret=trellis-secrets
 # No secret ever has a default here: the chart refuses to render without existingSecret (or the secrets.* values).
 
@@ -31,6 +31,9 @@ fullnameOverride: ""
 #                  of plain tokens if you prefer (config.TRELLIS_SYNC_TOKEN_HASHES).
 #   replica-token  mode ha (and cluster with standbys): the replication token, 32+ characters
 #   node-token     mode cluster: shared secret between proxies, nodes and control, 32+ characters
+#   server-key     mode cluster: the server identity key every node signs with, made once with
+#                  `trellis-sync-server key init --file server-key.json` (--from-file=server-key=./server-key.json); a
+#                  cluster node refuses to start without it (docs/SECURITY-MODEL.md "5h")
 #   metrics-token  when metrics.enabled: bearer token Prometheus sends to the metrics listener, 16+ characters
 existingSecret: ""
 
@@ -41,6 +44,7 @@ secrets:
   tokens: ""
   replicaToken: ""
   nodeToken: ""
+  serverKey: ""
   metricsToken: ""
 
 # -- plain (non-secret) environment for every node, as a ConfigMap. Any TRELLIS_SYNC_* variable from

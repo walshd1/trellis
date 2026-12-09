@@ -105,6 +105,7 @@ kubectl -n trellis create secret generic trellis-secrets \
   --from-file=tokens=./tokens.txt \
   --from-literal=metrics-token="$(openssl rand -hex 24)" \
   --from-literal=replica-token="$(openssl rand -hex 32)"      # ha (and cluster standbys); cluster also needs node-token
+                                                              # and server-key (below)
 helm install trellis deploy/helm/trellis -n trellis --set mode=ha --set existingSecret=trellis-secrets \
   --set ingress.enabled=true --set ingress.host=sync.example.com
 ```
@@ -535,6 +536,19 @@ component and is how they trust each other. It travels only over TLS or between 
 (`TRELLIS_CLUSTER_ALLOW_HTTP=1` lifts that for a lab). Treat it like the replica token: it reads and moves whole
 libraries. A small installation can run the control node inside the proxy (`TRELLIS_PROXY_WITH_CONTROL=1`, control on
 loopback port 8788).
+
+Every node (and each node's standby) also needs the **server identity key** every device pins
+(`TRELLIS_SYNC_SERVER_KEY_FILE`, docs/SECURITY-MODEL.md "5h"): one file, made once and given to every node. A node refuses
+to start without it, or when the file is missing, and never makes a key of its own.
+
+```bash
+trellis-sync-server key init --file ./server-key.json        # prints the fingerprint devices will see
+kubectl -n trellis create secret generic trellis-secrets ... --from-file=server-key=./server-key.json   # Helm, cluster mode
+```
+
+The Compose cluster file shares it through the `trellis-cluster-key` volume (its header shows the one-off `key init`).
+Rotate it with `trellis-sync-server key rotate --file ./server-key.json` and update the Secret (or the volume's file): the
+nodes read it again within seconds and devices follow the signed rotation statement.
 
 What the proxy routes, and how: library and device tokens, API, capture and path secrets (calendar feeds, MCP, e-mail in,
 webhooks, push action links) through a hash index the nodes publish (`TRELLIS_PROXY_INDEX=lookup` keeps no index and asks

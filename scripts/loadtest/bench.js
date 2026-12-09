@@ -72,6 +72,8 @@ async function startTopology(kind, dir, tokens) {
   const common = { TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_LIBREOFFICE: "", TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_PROXY_HOST: "127.0.0.1", TRELLIS_CONTROL_HOST: "127.0.0.1", TRELLIS_SYNC_EVENTS_MAX: "50000",
     TRELLIS_SYNC_PAIR_RATE_MAX: "1000000", TRELLIS_SYNC_PAIR_PENDING_PER_IP: "1000000", TRELLIS_SYNC_PAIR_MAX_PENDING: "1000000", TRELLIS_SYNC_PAIR_POLL_MAX: "1000000", TRELLIS_SYNC_PAIR_STEP_MAX: "1000000", TRELLIS_SYNC_PAIR_CLAIM_MAX: "1000000", TRELLIS_SYNC_PAIR_PENDING_PER_LIBRARY: "1000000", TRELLIS_SYNC_PAIR_LIBRARY_HOURLY: "1000000", TRELLIS_SYNC_PAIR_LIMITER_KEYS: "1000000" };
   const nNodes = kind === "proxy2" ? 2 : 1; const procs = {}; const all = [];
+  // the server identity key every cluster node shares (a cluster node refuses to start without one)
+  const keyFile = path.join(dir, "server-key.json"); if (kind !== "node" && !fs.existsSync(keyFile)) require(path.join(ROOT, "server", "src", "server-key.js")).init(keyFile);
   const tokFile = i => { const f = path.join(dir, `tokens-${i}.txt`); fs.writeFileSync(f, tokens.filter((_, k) => k % nNodes === i).join("\n")); return f; };
   try {
     if (kind === "node") {
@@ -82,7 +84,7 @@ async function startTopology(kind, dir, tokens) {
     procs.control = await startProc(["control"], Object.assign({}, common, { TRELLIS_CONTROL_DATA_DIR: path.join(dir, "control"), TRELLIS_PROXY_NODE_TOKEN: nodeToken, TRELLIS_CONTROL_MOVE_GAP_MS: "100" })); all.push(procs.control);
     for (let i = 0; i < nNodes; i++) {
       const id = "n" + (i + 1);
-      procs["node" + (i + 1)] = await startProc([], Object.assign({}, common, { TRELLIS_SYNC_TOKENS_FILE: tokFile(i), TRELLIS_SYNC_DATA_DIR: path.join(dir, id), TRELLIS_NODE_ID: id, TRELLIS_PROXY_NODE_TOKEN: nodeToken, TRELLIS_NODE_CONTROL_URL: procs.control.base }));
+      procs["node" + (i + 1)] = await startProc([], Object.assign({}, common, { TRELLIS_SYNC_TOKENS_FILE: tokFile(i), TRELLIS_SYNC_DATA_DIR: path.join(dir, id), TRELLIS_NODE_ID: id, TRELLIS_PROXY_NODE_TOKEN: nodeToken, TRELLIS_SYNC_SERVER_KEY_FILE: keyFile, TRELLIS_NODE_CONTROL_URL: procs.control.base }));
       all.push(procs["node" + (i + 1)]);
     }
     await ctl(procs.control.base, "POST", "/cluster/init", nodeToken, { node: "n1", url: procs.node1.base });

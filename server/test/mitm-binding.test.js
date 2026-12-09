@@ -3,7 +3,7 @@
    identity, signed answers and proof of possession"; src/server-key.js, src/transport-sec.js, app/lib/transport-sig.js).
 
    MB-01  the server key: made on first start (mode 0600), kept across restarts, the key document is signed by itself; a cluster
-          node without the shared key file has none (404 no_server_key, nothing signed)
+          node refuses to start without the shared key file (or when it is missing) and never makes one; `key init` makes it
    MB-02  rotation: `key rotate` writes a statement signed by the old and the new key that a pinned client follows;
           --compromised writes none (a pinned client stays on the old key and must ask its user)
    MB-03  every answer to the API, the pairing routes and /health carries X-Trellis-Sig over status, method, target, the
@@ -111,15 +111,24 @@ describe("MB-01..02 the server identity key", () => {
       const feat = h.app.serverKey.document();
       assert.deepEqual(feat.previous, []); assert.deepEqual(feat.rotation, []);
     } finally { await h.close(); }
-    // a cluster node without the shared key file has no identity key: 404 for the key document (devices use it unpinned, as
-    // an older server), nothing signed, no key made in its data directory
-    const hc = await startApp({ TRELLIS_NODE_ID: "mb-node", TRELLIS_PROXY_NODE_TOKEN: "mb-node-token-0123456789abcdef0123456789" });
+    // a cluster node refuses to start without the shared key file, or when that file is missing: one node signing with a key
+    // of its own would look like an interception the moment a library moved; with the file, every node signs with the same key
+    const NODE = { TRELLIS_NODE_ID: "mb-node", TRELLIS_PROXY_NODE_TOKEN: "mb-node-token-0123456789abcdef0123456789" };
+    await assert.rejects(startApp(NODE), /needs TRELLIS_SYNC_SERVER_KEY_FILE/);
+    const kdir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-sk-cluster-")); const kf = path.join(kdir, "key.json");
     try {
-      const r = await fetch(hc.base + "/.well-known/trellis-server-key");
-      assert.equal(r.status, 404); assert.equal((await r.json()).code, "no_server_key");
-      assert.equal(hc.app.serverKey.get(), null);
-      assert.equal((await fetch(hc.base + "/health")).headers.get("x-trellis-sig"), null, "nothing signed");
-    } finally { await hc.close(); }
+      await assert.rejects(startApp(Object.assign({ TRELLIS_SYNC_SERVER_KEY_FILE: kf }, NODE)), /no server identity key at .*key init/);
+      assert.ok(!fs.existsSync(kf), "a cluster node makes no key of its own");
+      const made = SK.init(kf);
+      assert.throws(() => SK.init(kf), /already exists/);
+      const n1 = await startApp(Object.assign({ TRELLIS_SYNC_SERVER_KEY_FILE: kf }, NODE));
+      const n2 = await startApp(Object.assign({ TRELLIS_SYNC_SERVER_KEY_FILE: kf }, NODE, { TRELLIS_NODE_ID: "mb-node-2" }));
+      try {
+        assert.equal(n1.app.serverKey.kid(), made.kid); assert.equal(n2.app.serverKey.kid(), made.kid);
+        const r = await fetch(n2.base + "/.well-known/trellis-server-key");
+        assert.equal(r.status, 200); assert.equal((await r.json()).fingerprint, made.fingerprint);
+      } finally { await n1.close(); await n2.close(); }
+    } finally { fs.rmSync(kdir, { recursive: true, force: true }); }
   });
 
   test("MB-02 rotation: a statement signed by both keys that a pinned client follows; --compromised writes none", async () => {

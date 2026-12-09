@@ -101,7 +101,8 @@ test("O-UN-05 settings: the node token is required and long; the map source is r
   assert.deepEqual(clusterConfig({}), { cluster: null });
   assert.throws(() => clusterConfig({ TRELLIS_NODE_ID: "Bad Id", TRELLIS_PROXY_NODE_TOKEN: TOKEN }));
   assert.throws(() => clusterConfig({ TRELLIS_NODE_ID: "n1", TRELLIS_PROXY_NODE_TOKEN: "short" }));
-  assert.equal(clusterConfig({ TRELLIS_NODE_ID: "n1", TRELLIS_PROXY_NODE_TOKEN: TOKEN }).cluster.pauseMs, 5000);
+  assert.throws(() => clusterConfig({ TRELLIS_NODE_ID: "n1", TRELLIS_PROXY_NODE_TOKEN: TOKEN }), /TRELLIS_SYNC_SERVER_KEY_FILE/); // the shared server key is required
+  assert.equal(clusterConfig({ TRELLIS_NODE_ID: "n1", TRELLIS_PROXY_NODE_TOKEN: TOKEN, TRELLIS_SYNC_SERVER_KEY_FILE: "/run/k.json" }).cluster.pauseMs, 5000);
 });
 
 test("O-UN-06 secrets journal: appends past the threshold, survives a reopen and a torn line, compacts; small files stay whole", async () => {

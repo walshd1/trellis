@@ -1160,10 +1160,11 @@ key generation replaces the credential (`PUT /v1/devices/:id/credential`) and ke
 only on request, `426 https_required` for authenticated requests over plain http from public addresses.
 
 **Cluster.** Devices see one server identity only when every node and the standby hold the same key. Give them all
-`TRELLIS_SYNC_SERVER_KEY_FILE` pointing at one key file (distributed with the other shared key files). A cluster node
-started without it has no identity key at all (it makes none and ignores one left in its data directory, logs a warning at
-start, and answers the key document with `404 no_server_key`): devices then use the cluster unpinned, as an older server,
-instead of meeting a different key on each node, which would stop them as an interception the moment their library moves.
+`TRELLIS_SYNC_SERVER_KEY_FILE` pointing at one key file, made once with `trellis-sync-server key init --file FILE` and
+distributed with the other shared key files (the Helm chart's `server-key` Secret key, the Compose file's shared volume). A
+cluster node refuses to start without that variable, or when the file is missing or unreadable, and never makes a key of
+its own: nodes signing with different keys would stop every device as an interception the moment its library moved, and a
+cluster without identity checks would give up pinning and device proofs without anyone noticing.
 A standby never makes a key of its own: it uses the primary's, which arrives with the replicated data directory; while a
 standby (or a promoted one still waiting for the key) answers `503`, devices treat that as an outage and ask again, never as
 "no key document". Each device keeps one proof key per server identity, so its credential, bound once, works through the

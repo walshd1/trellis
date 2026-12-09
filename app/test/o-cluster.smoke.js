@@ -18,6 +18,9 @@ const crypto = require("crypto");
 const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
 const SERVER = path.resolve(APP_DIR, "../server/src/server.js");
+// the server identity key both nodes share (a cluster node refuses to start without one)
+const KEY_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ocl-key-")), "server-key.json");
+require(path.resolve(APP_DIR, "../server/src/server-key.js")).init(KEY_FILE);
 const TOKEN = "ocl-smoke-library-token-0123456789abcdef";
 const NODE_TOKEN = "ocl-smoke-node-token-0123456789-abcdefghijklmnop";
 const NS = crypto.createHash("sha256").update(TOKEN).digest("hex");
@@ -29,7 +32,7 @@ const until = async (f, ms = 20000) => { const t = Date.now(); while (Date.now()
 
 /** One process of the server binary (args) with env; waits for readyPath to answer 200. */
 async function start(args, env, port, readyPath = "/health") {
-  const ch = spawn(process.execPath, [SERVER, ...args], { env: Object.assign({}, process.env, { TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_PROXY_HOST: "127.0.0.1", TRELLIS_CONTROL_HOST: "127.0.0.1", TRELLIS_PROXY_NODE_TOKEN: NODE_TOKEN }, env), stdio: ["ignore", "pipe", "pipe"] });
+  const ch = spawn(process.execPath, [SERVER, ...args], { env: Object.assign({}, process.env, { TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_PROXY_HOST: "127.0.0.1", TRELLIS_CONTROL_HOST: "127.0.0.1", TRELLIS_PROXY_NODE_TOKEN: NODE_TOKEN, TRELLIS_SYNC_SERVER_KEY_FILE: KEY_FILE }, env), stdio: ["ignore", "pipe", "pipe"] });
   let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
   for (let i = 0; i < 150; i++) { if (await fetch(`http://127.0.0.1:${port}${readyPath}`).then(r => r.status === 200, () => false)) return { stop: () => new Promise(r => { if (ch.exitCode !== null || ch.signalCode !== null) return r(); ch.once("exit", r); ch.kill("SIGTERM"); }), log: () => log }; await sleep(100); }
   ch.kill(); throw new Error((args[0] || "node") + " did not start: " + log);
