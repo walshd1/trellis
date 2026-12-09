@@ -227,6 +227,19 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   reason. docs/testing.md lists the tiers and what CI runs; CI has a manual "All test tiers" run.
 
 ### Security
+- Sync server and app: protection against an attacker in the network path, even one with a valid certificate (a TLS
+  inspection box, a rogue CA). The server has an identity key (`DATA_DIR/_server-key.json`, or
+  `TRELLIS_SYNC_SERVER_KEY_FILE`; `trellis-sync-server key show | rotate`) and signs every sync answer and every live event
+  frame, bound to the request's own nonce. The app and the `trellis` CLI pin that key per server address, the first time
+  or through pairing, and stop with a clear alert, never a wipe, on an unsigned, altered or replayed answer. Key rotation
+  is followed automatically through a statement both keys signed; any other key change needs the user to compare
+  fingerprints (shown in Settings → Sync → Server identity, on both pairing screens and on the admin page). Device
+  credentials are bound to a non-extractable key on the device: each request carries a signed proof covering method, path,
+  body, time and nonce, so a token copied off the wire is useless (`TRELLIS_SYNC_REQUIRE_PROOF`, default `enrolled`;
+  existing devices bind themselves after their next signed answer). HSTS is sent for two years whenever the request is
+  known to be https, with preload only on request (`TRELLIS_SYNC_HSTS_PRELOAD=1`). Authenticated requests over plain http
+  from public addresses get `426 https_required` (`TRELLIS_SYNC_ALLOW_HTTP=1` to allow them). See
+  docs/SECURITY-MODEL.md 5h.
 - Sync: end-to-end encryption is on by default for remote sync providers (a sync server that isn't on this device, WebDAV,
   Dropbox, OneDrive, Google Drive and connectors). Setting one up asks for a sync passphrase in the same flow, or offers to
   join a library that already has one; nothing syncs until you choose. Skipping takes an explicit "Continue without
