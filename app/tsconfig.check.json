@@ -36,6 +36,8 @@
     "lib/applock.js",
     "lib/fileobj.js",
     "lib/uda.js",
-    "lib/bw-sources.js"
+    "lib/bw-sources.js",
+    "lib/inbound.js",
+    "lib/inbound-schemas.js"
   ]
 }

@@ -125,7 +125,8 @@ const AppLock = (() => {
   /** What this device can approve with: {pin: lock set ("pin" | "pass"), passkey: a passkey registered}. */
   const factors = () => { const r = read(); return { pin: r ? r.kind : null, passkey: !!(r && r.pk) }; };
   /* "Lock now" locks every open tab of the app (idle and hidden locks stay per tab) */
-  let bc = null; try { bc = new BroadcastChannel("trellis-lock"); bc.onmessage = m => { if (m.data === "lock") lock(); }; } catch (e) { /* no BroadcastChannel */ }
+  // another tab's "Lock now" (inbound boundary, lib/inbound.js): the literal "lock" only
+  let bc = null; try { bc = new BroadcastChannel("trellis-lock"); bc.onmessage = TrellisInbound.guard("bc.lock", { type: "literal", value: "lock" }, () => lock()); } catch (e) { /* no BroadcastChannel */ }
   /** Lock this tab and tell the other tabs (BroadcastChannel). Without a lock set, toasts and opens Settings → General
    * instead. Returns whether it locked. */
   function lockNow() {

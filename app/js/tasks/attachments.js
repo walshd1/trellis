@@ -112,7 +112,7 @@
   window.addEventListener("drop", e => {
     if (!hasFiles(e)) return; const d = dropTarget(e); if (!d || !canAttach()) return;
     e.preventDefault(); e.stopImmediatePropagation(); unmark();
-    const files = [...(e.dataTransfer.files || [])]; if (!files.length) return;
+    const files = [...(e.dataTransfer.files || [])].filter(f => TrellisInbound.fileMeta("drop.file", f, { max: 2147483648 })); if (!files.length) return; // inbound boundary (lib/inbound.js): name and size; uploadFiles keeps its own limits
     const t = S.tasks[d.id];
     Promise.resolve(uploadFiles(t, files)).then(() => { const c = S.tasks[d.id]; toast(FD("dropped", "Attached {count, plural, one {# file} other {# files}} to “{title}”", { count: files.length, title: ((c || t).title || "").slice(0, 40) })); scheduleRender(); });
   }, true);

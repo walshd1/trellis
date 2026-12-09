@@ -24,7 +24,7 @@
     const f = UI10().fetch || fetch.bind(window);
     let r; try { r = await f(s.base + path, { method, headers: Object.assign({ Authorization: "Bearer " + s.token, Accept: "application/json" }, body !== undefined ? { "Content-Type": "application/json" } : {}), body: body !== undefined ? JSON.stringify(body) : undefined }); }
     catch (e) { throw { code: "server_unavailable", message: IT("srvDown", "Your Trellis Sync server couldn't be reached.") }; }
-    let j = null; try { j = await r.json(); } catch (e) { j = null; }
+    let j = null; try { j = TrellisInbound.json("server.api", await r.text(), { type: "any" }, { maxBytes: 16777216, maxDepth: 64 }) ?? null; } catch (e) { j = null; } // inbound boundary (lib/inbound.js)
     if (!r.ok) throw { status: r.status, message: r.status === 404 && !(j && j.error) ? IT("srvOld", "Your Trellis Sync server can't upload worklogs yet; update it.") : (j && j.error) || "HTTP " + r.status };
     return j;
   }

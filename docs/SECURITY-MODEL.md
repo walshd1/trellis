@@ -60,6 +60,9 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 7. **Server process ↔ disk.** `DATA_DIR` per namespace, path checks, atomic writes, mode 0600/0700.
 8. **Routing proxy ↔ nodes ↔ control node** (cluster mode, §5e). The node token; only over TLS or private addresses; headers
    the nodes believe are set by the proxy and stripped from clients; internal paths never forwarded.
+9. **Outside input ↔ the client's code paths.** Deep links, native events, messages, push, shares, files, pastes, sync and
+   peer data, AI and integration answers, the address's hash: checked by one validator where they arrive ([Client inbound
+   boundary](#client-inbound-boundary)).
 
 ## 4. Mitigations
 
@@ -133,6 +136,52 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 
 | Native LibreOffice bridge (desktop) | `office_convert` (declared in build.rs, granted to the main window only) takes the raw ODF bytes and re-checks them before soffice runs: a stored `mimetype` first naming the expected kind, stored entries only, part names limited to content / styles / meta / manifest / pictures, no DTDs, scripts, event listeners, objects, forms, DDE, linked sections / tables / fonts / templates or formulas in any tag; the XML is checked by resolved namespace (aliased or re-bound prefixes, default namespaces, near-miss URIs, undeclared prefixes and namespaces Trellis doesn't write are refused), and every URI attribute (`*:href`, `text:url`, `xml:base`, `draw:engine`, external cell references, office schemes anywhere) may only name a package picture or (on links) http(s) / mailto; then soffice runs without a shell in a fresh 0700 temp directory with fixed names, a fresh macro-free profile without network content providers, an empty environment (proxies at a closed port), a 90 s timeout that kills its process group, and the directory removed. The app re-packs its file through `TrellisOdf.clean()` first. | `desktop/src-tauri/src/office.rs`, `app/js/platform/platform.js` |
 | Injection through office exports | ODT / ODS / ODP / DOCX / XLSX are written by the app's own writers: every user string is XML-escaped (illegal XML characters dropped), links keep only http(s), mailto and #fragments, spreadsheet text is always a text cell (ODS `office:value-type="string"`, XLSX inline strings) and no formula is ever written, so `=`, `+`, `-`, `@` values stay text; web images in a page are linked, never fetched. | `app/lib/docmodel.js`, `app/lib/odf.js`, `app/lib/ooxml.js` |
+
+### Client inbound boundary
+
+Everything the client receives from outside its own code is checked at the point it arrives, by one validator, before any
+handler acts on it: `app/lib/inbound.js` (`TrellisInbound`; named shapes for AI answers in `app/lib/inbound-schemas.js`,
+loaded on first use; API in CONTRACT.md "Inbound boundary"). The rule is **allow-list, reject by default, fail closed**:
+
+- A value matches its shape exactly or is refused whole. Objects are rebuilt from the keys the shape names (`extra: "drop"`
+  for third-party answers that carry fields the app never reads, `"reject"` for Trellis's own messages), so prototypes,
+  getters, class instances and unknown keys never cross. `__proto__` / `constructor` / `prototype` keys refuse the value
+  (sync snapshots drop them instead, as before). Strings have no C0 / DEL control characters unless the shape says they are
+  multi-line (tab, LF, CR) or a file / paste body (only NUL refused: file formats carry other controls as data); no unpaired
+  surrogates; ids are NFC with no bidi controls. Depth, node count, total characters, list and map sizes are capped.
+- URLs are parsed, not matched: allowed schemes (https only by default; loopback http only where a local server is
+  expected), no embedded credentials, no controls or backslashes, optional origin / host allow-lists.
+- A refused value is counted under its family (`TrellisInbound.stats()` / `recent()`: family, code, path, time; never the
+  value, which may be private or hostile). The caller then does nothing (listeners), shows its generic fallback (a push shows
+  the generic reminder text; a refused share field is empty) or reports a plain error (`bad_input`, `bad_file`, `bad_reply`).
+- If the validator is missing where it should be loaded, the code that needs it does not use the input (the push handler
+  shows the generic reminder; the share target keeps no fields). The only optional use is the server's vendored copy of
+  `app/js/integrations/sources.js`, which falls back to SafeJSON's limits.
+
+| Entry | Check | Where |
+| --- | --- | --- |
+| Deep links (`trellis://`, `web+trellis:`), launch parameters, OAuth return | `deepLink` (scheme, parameter names, one value per name, id / route / size checks); launch parameters `LP` (and `LAUNCH_MAX` for a later launch into an open window) | `app/js/platform/platform.js` `parseDeepLink`, `handleLaunchParams`; `app/js/platform/pwa-plus.js` `launchURL` |
+| Native bridge (Tauri events, Capacitor notification actions, the native queue, local API bodies) | per-event shapes (`NOTIF_ACTION`, `QUEUE_ITEM`); JSON through `TrellisInbound.json` | `app/js/platform/platform.js`, `app/js/platform/native-shell.js` |
+| postMessage, service-worker messages, BroadcastChannel, `storage` events | `guard` / `accept` after the origin / frame-source check; signals whose payload is never read are allow-listed in the coverage test with the reason | `app/js/integrations/plugin-runner.js` (`CALL`), `app/js/io/export-zip.js`, `app/js/io/trello-handoff.js`, `app/js/security/applock.js`, `app/js/platform/pwa-sw.js`, `app/js/platform/web-push-settings.js` |
+| Push and `notificationclick` | `PUSH`; addresses then limited to this origin or a subscribed sync server | `app/js/platform/web-push.js` |
+| Share target | text fields ≤ 20,000 characters; files by `fileMeta`, type and total size | `app/js/platform/pwa-sw.js` `parseShare` |
+| Address `#hash` (routes, `#task=`, `#join=`) | `route`, `id`, the join pattern | `app/js/core/main.js`, `app/js/tasks/interact.js`, `app/js/spaces/spaces.js` |
+| Imported, dropped, pasted and opened files (the launch queue) and text | `fileText` (size, name, NUL / binary refused), `dragId`, `pasteText`; pasted HTML then goes through the sanitiser | importers, settings file, ZIP, whiteboard, notes, quick add, attachments |
+| Sync pull, backups | `SNAPSHOT_IN` / `BACKUP_IN`: collections must be maps / lists of records, clocks numbers | `app/js/sync/sync.js` `parseSnapshot`, `app/js/io/importers.js` `backup` |
+| Live channel, P2P frames | event names and event data (`EV_NAME`, `LIVE`); peer frames are bytes of at most one frame (`FRAME_IN`, `RECV`), then `lib/peer-proto.js` checks each message | `app/js/sync/live-push.js`, `app/js/spaces/live.js`, `app/js/spaces/peer-rtc.js`, `app/js/spaces/p2p-lan.js` |
+| AI replies | per-provider shapes (`ai.openai`, `ai.anthropic`, `ai.gemini`, `ai.image` with https / base64 only, `ai.transcript`, `ai.models`) | `app/js/ai/ai-writer.js` `replyJSON`, `app/js/ai/voice-capture.js`, `app/js/platform/platform.js` `aiText` |
+| Integration answers, calendar feeds | `TrellisInbound.json` with a generic `any` shape (JSON-like, capped, no prototype keys); feeds as text without NUL, capped | `app/js/integrations/sources.js`, `app/js/integrations/issue-providers.js`, `app/js/calendar/ics-fetch.js` |
+
+**Enforcement.** `app/test/inbound-coverage.test.js` scans `app/js` for listeners of outside data (`message`,
+`onmessage`, `storage`, `hashchange`, `paste`, `drop`, `push`, `notificationclick`, native events, the launch queue) and
+for the named entry functions, and fails when one neither calls the validator nor is on its commented allow-list. Unit
+tests: `app/test/inbound.test.js`.
+
+**Not covered yet (residual).** `app/js/core/url-scheme.js` (the web `?link=` and `trellis://` actions in the page) is being
+rebuilt separately and does not call `TrellisInbound.deepLink` yet. Answers from the user's own sync server and the
+first-party services Trellis calls (accounts, attachments, docs publishing, signalling, recovery, link titles) still use
+SafeJSON's limits and per-field checks, not declared shapes. Integration answers get the generic shape, not one per
+provider. Pasted HTML relies on DOMPurify and the sanitiser above, not on a shape.
 
 ### Data safety
 

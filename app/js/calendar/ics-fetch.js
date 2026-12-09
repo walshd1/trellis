@@ -47,11 +47,17 @@
       try { r = await (W.fetch || fetch)(`${srv.base}/v1/fetch-ics?url=${encodeURIComponent(url)}`, { headers: Object.assign({ Authorization: "Bearer " + srv.token }, ACCEPT) }); }
       catch (e) { throw new Error(IT("icsServerDown", "This page couldn't download the calendar, and your Trellis Sync server couldn't be reached either. Download the .ics file and use Import .ics file instead.")); }
       if (r.ok) { via("server"); return r.text(); }
-      let msg = ""; try { msg = ((await r.json()) || {}).error || ""; } catch (e) {}
+      let msg = ""; try { msg = (TrellisInbound.json("server.api", await r.text(), { type: "object", extra: "drop", keys: { error: { type: "text", max: 500, optional: true } } }, { maxBytes: 65536, maxDepth: 8 }) || {}).error || ""; } catch (e) {} // inbound boundary (lib/inbound.js)
       throw new Error(r.status === 404 && !msg ? IT("icsServerOld", "Your Trellis Sync server can't fetch calendars yet (update it), so this calendar can't be loaded here.") : IT("icsServerErr", "Your Trellis Sync server couldn't fetch the calendar: {msg}", { msg: (msg || "HTTP " + r.status).slice(0, 160) }));
     }
     throw firstErr || new Error("network error");
   }
-  window.icsFetchText = icsFetchText;
-  W.icsFetchText = icsFetchText;
+  /** icsFetchText through the inbound boundary (lib/inbound.js): a calendar's text within 20 MB and with no NUL (not a
+   *  binary file), else an error; the ICS parser then reads only what it knows. */
+  const icsFetchChecked = (...a) => icsFetchText(...a).then(t => {
+    if (TrellisInbound.accept("ics.feed", t, { type: "text", max: 20 * 1048576, controls: "nul" }) === undefined) throw new Error(IT("icsRefused", "This calendar address didn't give a calendar file, so nothing was read from it."));
+    return t;
+  });
+  window.icsFetchText = icsFetchChecked;
+  W.icsFetchText = icsFetchChecked;
 })();

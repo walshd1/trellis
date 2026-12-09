@@ -22,7 +22,7 @@
         if (typeof Zip === "undefined") throw new Error(IT("noZip", "ZIP files can't be read here."));
         const inner = await Zip.textFiles(f, /\.(json|md|markdown|ics|csv|txt|taskpaper)$/i);
         inner.forEach(x => out.push({ name: x.name, path: x.path, text: x.text, zip: f.name }));
-      } else out.push({ name: f.name, path: rel, text: await f.text() });
+      } else out.push({ name: f.name, path: rel, text: await TrellisInbound.fileText("import", f) }); // inbound boundary (lib/inbound.js): size, name, no binary
       if (/\.zip$/i.test(f.name)) out.forEach(x => { if (x.zip === f.name && !x.zipSrc) Object.defineProperty(x, "zipSrc", { value: f, enumerable: false }); }); // binary entries (Vikunja attachments)
     }
     return out;

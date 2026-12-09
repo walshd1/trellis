@@ -95,9 +95,14 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     command: ([id, label], r) => { id = String(id).slice(0, 40); r.commands = r.commands.filter(c => c.id !== id).concat([{ id, label: String(label).slice(0, 60) }]).slice(0, 10); if (/^settings/.test(curRoute())) renderBody(); return true; },
   };
   entryLayers(API, "plugin:")("command");
+  // a plug-in frame's call (inbound boundary, lib/inbound.js): only from one of our running frames, and only
+  // {oxCall: a call name, id, args: up to 3 JSON-like values}; anything else is dropped before the API sees it
+  const CALL = { type: "object", extra: "drop", keys: { oxCall: { type: "text", max: 64, pattern: /^[A-Za-z][\w.:-]*$/ }, id: { type: "oneOf", of: [{ type: "integer", min: 0 }, { type: "text", max: 64 }] },
+    args: { type: "array", max: 8, optional: true, items: { type: "any" } } } };
   window.addEventListener("message", e => {
-    const d = e.data; if (!d || typeof d !== "object" || !d.oxCall) return;
+    if (!e.data || typeof e.data !== "object" || !e.data.oxCall) return; // not a plug-in call: another listener's message
     const id = Object.keys(running).find(k => running[k].frame.contentWindow === e.source); if (!id) return;
+    const d = TrellisInbound.accept("plugin.call", e.data, CALL, { maxDepth: 16, maxNodes: 20000, maxChars: 1048576 }); if (!d) return;
     const r = running[id]; const reply = o => { try { e.source.postMessage(Object.assign({ oxReply: d.id }, o), "*"); } catch (x) {} };
     if (!mayRun()) return reply({ error: "plugins are turned off" });
     const now = Date.now(); if (now - r.windowStart > 1000) { r.windowStart = now; r.calls = 0; } if (++r.calls > 60) return reply({ error: "too many calls" });

@@ -14,6 +14,12 @@
 const Importers = (() => {
   "use strict";
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
+  // the inbound boundary (lib/inbound.js): a JSON backup's outer shape (lists of plain records, a settings object, a version)
+  // with depth / node / size caps and no prototype keys anywhere, before anything below reads it
+  const IN = (typeof TrellisInbound === "object" && TrellisInbound) || require("../../lib/inbound.js");
+  const RECS = { type: "array", max: 1000000, optional: true, nullable: true, items: { type: "object", extra: "allow", maxKeys: 4096 } };
+  const BACKUP_IN = { type: "object", extra: "allow", maxKeys: 4096, keys: { tasks: RECS, projects: RECS, areas: RECS, sections: RECS, pages: RECS,
+    settings: { type: "object", extra: "allow", maxKeys: 8192, optional: true, nullable: true }, version: { type: "number", min: 0, max: 1e9, optional: true, nullable: true } } };
 
   // ---------------------------------------------------------------- utils
   const pad2 = (n) => String(n).padStart(2, "0");
@@ -1046,6 +1052,7 @@ const Importers = (() => {
     }
     if (!data || typeof data !== "object" || Array.isArray(data)) return { ok: false, error: "The backup must be a JSON object." };
     if (!Array.isArray(data.tasks)) return { ok: false, error: "The backup has no tasks list." };
+    { const c = IN.check(data, BACKUP_IN, { maxDepth: 1024, maxNodes: 2e7, maxChars: 256 * 1048576 }); if (!c.ok) { IN.accept("import.backup", data, BACKUP_IN, { maxDepth: 1024, maxNodes: 2e7, maxChars: 256 * 1048576 }); return { ok: false, error: `The backup was refused: ${c.path || "its shape"} is not what a Trellis backup holds.` }; } data = c.value; }
     if (data.projects != null && !Array.isArray(data.projects)) return { ok: false, error: "The backup's projects field is not a list." };
     for (const k of ["areas", "sections"]) if (data[k] != null && !Array.isArray(data[k])) return { ok: false, error: `The backup's ${k} field is not a list.` };
     if (data.settings != null && (typeof data.settings !== "object" || Array.isArray(data.settings))) return { ok: false, error: "The backup's settings field is not an object." };

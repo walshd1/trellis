@@ -39,7 +39,7 @@ test("SSP-01 Node: the lazy parts show on TrellisSync under their old names", ()
 function pageContext() {
   const ctx = vm.createContext({ crypto: globalThis.crypto, TextEncoder, TextDecoder, atob, btoa, console, setTimeout, clearTimeout, URL, Date, Promise });
   ctx.globalThis = ctx;
-  for (const f of ["lib/crdt-fields.js", "lib/sync-merge.js", "js/sync/sync.js"]) vm.runInContext(read(f), ctx, { filename: f });
+  for (const f of ["lib/crdt-fields.js", "lib/sync-merge.js", "lib/inbound.js", "js/sync/sync.js"]) vm.runInContext(read(f), ctx, { filename: f });
   return ctx;
 }
 

@@ -49,6 +49,7 @@
 "use strict";
 const TrellisP2PLan = (() => {
   const P = (typeof TrellisPeerProto === "object" && TrellisPeerProto) || require("../../lib/peer-proto.js");
+  const IN = (typeof TrellisInbound === "object" && TrellisInbound) || require("../../lib/inbound.js"); // the inbound boundary (lib/inbound.js)
   const te = new TextEncoder();
   const LIM = { HS_MS: 10000, QUEUE: 64 * 1048576, SEND_MAX: 196608, INBOX: 64, TICK_MS: 4000, OTHER_MS: 20000, POLL_MS: 500, IDLE_MS: 3000, RETRY_MS: 15000, PAIR_MS: 600000, FIND_MS: 30000, BUSY_MS: 25 };
   const B32 = "abcdefghijklmnopqrstuvwxyz234567";
@@ -108,6 +109,11 @@ const TrellisP2PLan = (() => {
   }
 
   /* ---------- a link end over one native connection ---------- */
+  // the native shell's p2p_recv answer (inbound boundary): base64 text within the queue cap, and whether the socket closed;
+  // the deframer and lib/peer-proto.js (frame lengths, handshake, message SHAPES) check the bytes after it
+  const RECV = { type: "object", extra: "drop", keys: { data: { type: "text", max: 8 * 1048576, pattern: /^[A-Za-z0-9+/=_-]*$/, optional: true, nullable: true }, closed: { type: "boolean", optional: true } } };
+  /** The link end over native connection conn (send, onmessage, whenClosed, hold, close): what p2p_recv answers passes RECV,
+   *  then the deframer, before onmessage sees a frame. */
   function link(nat, conn) {
     const df = P.deframer(); const q = []; let qBytes = 0, closed = false, flushing = false, pumping = false, handler = null; const inbox = [], closers = [];
     const deliver = f => { if (closed) return; if (handler) handler(f); else if (inbox.length < LIM.INBOX) inbox.push(f); else end.close(); };
@@ -140,7 +146,8 @@ const TrellisP2PLan = (() => {
         try {
           for (let i = 0; i < 64 && !closed; i++) {
             let r; try { r = await nat.call("p2p_recv", { conn }); } catch (e) { end.close(); return; }
-            const data = r && typeof r.data === "string" ? r.data : "";
+            r = IN.accept("p2p.lan", r || {}, RECV); if (!r) { end.close(); return; } // inbound boundary (lib/inbound.js): {data: base64, closed}
+            const data = r.data || "";
             if (data) { let frames; try { frames = df.push(P.fromB64(data)); } catch (e) { end.close(); return; } frames.forEach(deliver); } // a malformed length or base64: the link ends
             if (r && r.closed) { end.close(); return; }
             if (!data) return;

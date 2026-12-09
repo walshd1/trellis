@@ -129,7 +129,9 @@ const SYNC = ["https://sync.example"]; // the lock flag's origins: the sync serv
     await g.fire("notificationclick", { action: "", notification: { data: p.data, close() {} } });
     assert.deepEqual(g.opened, ["https://app.example/trellis/#today"]);
     await g.fire("notificationclick", { action: "snooze", notification: { data: Object.assign({}, p.data, { snoozeMin: "5&a=complete" }), close() {} } });
-    assert.deepEqual(g.fetched.map(x => x.u), ["https://sync.example/push/action/k?a=snooze&m=10"], "the snooze minutes are a number");
+    assert.deepEqual(g.fetched.map(x => x.u), [], "the snooze minutes must be a number: other data is refused at the inbound boundary (lib/inbound.js), nothing is posted");
+    await g.fire("notificationclick", { action: "snooze", notification: { data: Object.assign({}, p.data, { snoozeMin: 5 }), close() {} } });
+    assert.deepEqual(g.fetched.map(x => x.u), ["https://sync.example/push/action/k?a=snooze&m=5"], "a numeric snooze is used");
     // Trellis's own origin is always allowed for actions (a sync server that serves the app); nothing else without the flag
     assert.equal(W10I.pushUrl("/push/action/k", g.sw, []), "https://app.example/push/action/k");
     assert.equal(W10I.pushUrl("https://sync.example/push/action/k", g.sw, undefined), null);

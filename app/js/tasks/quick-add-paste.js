@@ -23,7 +23,7 @@
   let PASTE = null;
   document.addEventListener("paste", e => {
     const el = e.target; if (!el || el.id !== "qa") return;
-    const text = e.clipboardData && e.clipboardData.getData("text/plain"); const lines = pasteLines(text); if (lines.length < 2) return;
+    const text = TrellisInbound.pasteText(e) || ""; const lines = pasteLines(text); if (lines.length < 2) return;
     e.preventDefault(); e.stopImmediatePropagation();
     PASTE = { raw: text, lines, start: el.selectionStart, end: el.selectionEnd, before: el.value };
     if (S.settings.pasteLinesDirect) { ACT["w9u-paste"](null, null, { v: "many" }); return; } // Settings → Choose how Trellis works (C08; Vikunja preset): one task per line, no question

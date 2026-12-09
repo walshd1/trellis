@@ -201,7 +201,8 @@
   async function importFile(f) {
     styles(); FILE_NAME = String(f.name || "").slice(0, 120);
     if (f.size > 1048576) { PLAN = null; openModal(`<h2>${esc(T("previewTitle"))}</h2><p class="fl-err">${esc(T("tooBig"))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.close"))}</button></div>`); return null; }
-    return importText(await f.text());
+    let text; try { text = await TrellisInbound.fileText("import.settings", f, { max: 1048576 }); } catch (e) { text = "\u0000"; } // inbound boundary (lib/inbound.js); plan() refuses what is left
+    return importText(text);
   }
   /** Plan a settings file's text and show its preview (or the error). */
   function importText(src) {

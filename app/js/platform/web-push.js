@@ -33,15 +33,27 @@ const W10I = (() => {
       return ok ? x.href : null;
     } catch (e) { return null; }
   }
+  // the inbound boundary (lib/inbound.js, imported first by the worker): the push payload and a notification's data must
+  // match PUSH (other keys dropped) before anything reads them; without the validator nothing from the payload is used
+  const IN = typeof TrellisInbound === "object" && TrellisInbound ? TrellisInbound : typeof require === "function" ? require("../../lib/inbound.js") : null;
+  const T = IN ? IN.optText : () => null; // without the validator PUSH is never used (pushData gives null)
+  const PUSH = { type: "object", extra: "drop", keys: { title: T(512), body: T(4096, true), tag: T(256), taskId: { type: "id", max: 256, optional: true }, at: T(64),
+    actionUrl: T(4096), openUrl: T(4096), icon: T(4096), badge: T(4096), private: { type: "boolean", optional: true }, local: { type: "boolean", optional: true },
+    snoozeMin: { type: "number", min: 0, max: 10080, optional: true }, labels: { type: "object", extra: "drop", optional: true, keys: { complete: T(128), snooze: T(128), private: T(256) } } } };
+  /** A payload or notification's data as PUSH allows it, or null. */
+  const pushData = (/** @type {any} */ d, /** @type {string} */ fam) => { if (!IN) return null; const v = IN.accept(fam, d, PUSH); return v === undefined ? null : v; };
   /** Install the push and notificationclick handlers described above on service worker global sw; flag reads the app
    * lock flag (a failed read counts as locked). Returns false when sw cannot take listeners. */
   function swInstall(sw, flag = () => lockFlag(undefined, sw)) {
     if (!sw || typeof sw.addEventListener !== "function") return false;
     const readFlag = () => Promise.resolve().then(flag).catch(() => ({ locked: true }));
     sw.addEventListener("push", e => {
-      let d = {};
-      try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data && e.data.text ? e.data.text() : "" }; }
-      if (!d || typeof d !== "object") d = {};
+      // inbound boundary: JSON matching PUSH, or plain text as the body; anything else shows the generic reminder text only
+      // (a push must still show a notification)
+      let raw = null, plain = null;
+      try { raw = e.data ? e.data.json() : {}; } catch (err) { try { plain = IN && e.data && e.data.text ? IN.text(e.data.text(), { max: 4096, multiline: true }) : null; } catch (x) { plain = null; } }
+      let d = raw !== null ? pushData(raw, "push") : plain !== null ? { body: plain } : null;
+      if (!d) d = { private: true };
       const L = d.labels || {};
       e.waitUntil(readFlag().then(f => {
         // only addresses on this origin (openUrl, icon, badge) or a sync server this device subscribed with (actionUrl)
@@ -54,7 +66,7 @@ const W10I = (() => {
       }));
     });
     sw.addEventListener("notificationclick", e => {
-      const n = e.notification; const d = (n && n.data) || {};
+      const n = e.notification; const d = pushData((n && n.data) || {}, "push.click") || {}; // inbound boundary: notification data can come from elsewhere
       if (n && n.close) n.close();
       if ((e.action === "complete" || e.action === "snooze") && d.actionUrl) {
         // checked again here: notification data can come from elsewhere than the push handler above
@@ -77,6 +89,6 @@ const W10I = (() => {
     });
     return true;
   }
-  return { swInstall, lockFlag, pushUrl }; // js/integrations/tracker-sources.js and plugin-packages.js add theirs
+  return { swInstall, lockFlag, pushUrl, PUSH }; // js/integrations/tracker-sources.js and plugin-packages.js add theirs
 })();
 if (typeof module !== "undefined") module.exports = W10I;

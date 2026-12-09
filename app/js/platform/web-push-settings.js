@@ -122,8 +122,11 @@
   } });
   cat("w10i-push", "reminders");
   // A click on a pushed reminder (service worker → page): open the task.
-  try { if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) navigator.serviceWorker.addEventListener("message", e => { const d = e && e.data; if (d && d.type === "trellis-open-task" && d.id && S.tasks[d.id] && typeof openDrawer === "function") openDrawer(d.id); }); } catch (e) { /* */ }
-  (function openFromHash() { const m = /^#task\/([^/?#]+)/.exec(location.hash || ""); if (m && typeof openDrawer === "function") setTimeout(() => { const id = decodeURIComponent(m[1]); if (S.tasks[id]) openDrawer(id); }, 400); })();
+  // inbound boundary (lib/inbound.js): {type: "trellis-open-task", id} with a well-formed id of a task this device has
+  const OPEN_TASK = { type: "object", extra: "drop", keys: { type: { type: "literal", value: "trellis-open-task" }, id: { type: "id", max: 256 } } };
+  const openTask = id => { if (Object.prototype.hasOwnProperty.call(S.tasks, id) && typeof openDrawer === "function") openDrawer(id); };
+  try { if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) navigator.serviceWorker.addEventListener("message", TrellisInbound.guard("sw.openTask", OPEN_TASK, d => openTask(d.id))); } catch (e) { /* */ }
+  (function openFromHash() { const m = /^#task\/([^/?#]+)/.exec(location.hash || ""); if (m) setTimeout(() => { let id = null; try { id = TrellisInbound.id(decodeURIComponent(m[1]), { max: 256 }); } catch (e) { id = null; } if (id) openTask(id); }, 400); })();
   W._h = { $1, IT, META, api, apps, artifact, refresh, server, cat, errMsg, msgHTML, say, PF, env };
   // the w10i files' shared styles (here since js/integrations/plugin-packages.js, which had them, loads with the plug-ins)
   addStyle(`.w10i-small{font-size:12px}.w10i-grow{flex:1;min-width:0}.w10i-wrap{overflow-wrap:anywhere;word-break:break-word}.w10i-row{gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line);border-radius:8px}

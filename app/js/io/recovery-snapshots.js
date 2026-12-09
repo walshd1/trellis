@@ -34,7 +34,7 @@
     const orig = console[k];
     console[k] = function (...a) { try { dlog(k, a.map(x => x && x.message ? x.message : typeof x === "string" ? x : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })()).join(" ")); } catch (e) {} return orig.apply(console, a); };
   });
-  window.addEventListener("hashchange", () => dlog("info", "Opened view " + String(location.hash.slice(1)).replace(/^task-.*/, "task")));
+  window.addEventListener("hashchange", () => dlog("info", "Opened view " + String(TrellisInbound.route(location.hash.slice(1)) || "(refused)").slice(0, 120).replace(/^task-.*/, "task"))); // inbound boundary (lib/inbound.js): only a route is logged
   const fmtStamp = ms => new Date(ms).toISOString().replace("T", " ").slice(0, 19);
   /** The debug log as text, with the build and browser, for copying. */
   const dlogText = () => ["Trellis debug log", "Exported " + new Date().toISOString(), `Build: ${(window.TRELLIS_BUILD && window.TRELLIS_BUILD.version) || (typeof TRELLIS_VERSION !== "undefined" ? TRELLIS_VERSION : "page")} · ${window.TRELLIS_PLATFORM || "web page"}`, ""].concat(dlogRead().map(e => `${fmtStamp(e.at)} [${e.level}] ${e.msg}`)).join("\n");

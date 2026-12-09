@@ -701,7 +701,7 @@
     const files = [...(e.clipboardData.files || [])];
     if (files.length) { if (st.opts.attach || st.opts.task) { e.preventDefault(); e.stopPropagation(); files.forEach(f => attachAndInsert(st, f, /^image\//.test(f.type) ? "image" : /^video\//.test(f.type) ? "video" : /^audio\//.test(f.type) ? "audio" : f.type === "application/pdf" ? "pdf" : "file")); } return; }
     e.preventDefault(); e.stopPropagation();
-    const html = e.clipboardData.getData("text/html"), text = e.clipboardData.getData("text/plain");
+    const html = TrellisInbound.pasteText(e, { type: "text/html", max: 8388608 }) || "", text = TrellisInbound.pasteText(e) || ""; // inbound boundary (lib/inbound.js); HTML then only through the sanitiser
     const r = selRange(st.ed); const inPre = r && r.startContainer.parentElement && r.startContainer.parentElement.closest("pre");
     if (inPre) { document.execCommand("insertText", false, text); commit(st, true); return; }
     const url = text.trim();

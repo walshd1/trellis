@@ -31,7 +31,7 @@ const VERSION_FILE = path.join(APP, "js", "core", "version.js");
  * inject a tag; a missing languages file would skip the strip step). scripts/codemap.js --check checks the list too. */
 const APP_FILES = { storage: "js/core/storage.js", sync: "js/sync/sync.js", syncHttp: "js/sync/trellis-sync-http.js", platform: "js/platform/platform.js", languages: "js/i18n/languages.js" };
 /* Scripts the generated service worker loads with importScripts (relative to the build root). */
-const SW_IMPORTS = ["js/platform/web-push.js", "js/platform/pwa-sw.js"];
+const SW_IMPORTS = ["lib/inbound.js", "js/platform/web-push.js", "js/platform/pwa-sw.js"]; // lib/inbound.js first: the inbound boundary the other two check pushes and shares with
 /** The absolute path of an app file this script names (under app/, or under a build's output folder); throws when missing. */
 function appFile(rel, base = APP) {
   const f = path.join(base, ...rel.split("/"));

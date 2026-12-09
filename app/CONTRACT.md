@@ -2600,6 +2600,8 @@ settings.calLunar: true             // show Chinese lunisolar dates (Intl "zh-u-
 
 - `window.icsFetchText(url, feed)`: browser fetch → Tauri `fetch_ics` → the user's sync server `GET /v1/fetch-ics`
   (`W6D.icsVia[feedId]` = "browser" | "desktop" | "server"). js/calendar/subscriptions.js uses it for iCal subscriptions.
+  The answer is checked at the [inbound boundary](#inbound-boundary) (`icsFetchChecked`: text, no NUL, size capped; a refused
+  feed throws with `w6d.icsRefused`; a server error body is read with `TrellisInbound.json`).
 
 *From the old contract, "Wave 9 data (wave9-data.js, prefix w9d)":*
 
@@ -2683,8 +2685,7 @@ The guided GTD flows: Clarify, Weekly / Daily Review (with the optional Contexts
 
 - `js/review/flows.js` (start-up; `Flows`): Trellis UI flows, the start-up core. ACT: `fl-change`, `form:fl`, `tab-slot`, `nav-hide`, `about-update`, `fl`, `settings`, `examples`. Registers: `ROUTES ×3`, `Hooks: body:guard`, `Layer points: body:contexts`. Settings written: `areas`, `contexts`, `people`, `pomo (not in SYNC_KEYS)`, `quickAddModeChosen (not in SYNC_KEYS)`, `tagColors`, `trashDaysSet (not in SYNC_KEYS)`. Stored: `layout navHidden`, `layout tabSlot`, `layout theme`. Strings: `cho.*`, `diag.*`, `nav.*`, `pomo.*`, `review.*`, `settings.*`, `shell.*`, `w13e.*`. Routes: `review`, `daily`, `review-home`, `people`, `contexts`. Tests: appflowy-ai.smoke.js, features.smoke.js, ui-flows.smoke.js, w13-wave-e.smoke.js, wave5-data.smoke.js, wave9-ai.smoke.js.
 - `js/review/reflection-card.js` (start-up): The weekly review's reflection card. ACT: `fx-card-style`, `rv-share-card`. Registers: `AFTER`. Stored: `layout cardStyle`. Tests: fixes-ui.smoke.js.
-- `js/review/next-action-context.js` (start-up): "What's the next action?" only in context (napInContext) Tests: wave5-ui.smoke.js.
-- `js/review/next-action-fed.js` (start-up; `W6D`): No "What's the next action?" prompt for projects an integration keeps in step (W6D. Registers: `NEXT_ACTION_SKIP`. Stored: `localStorage w6d-`. Tests: extension-order.smoke.js*, globals.smoke.js*, office-export.smoke.js*, wave5-big.smoke.js*, wave6-data.smoke.js.
+- `js/review/next-action-fed.js` (start-up; `W6D`): No "What's the next action?" prompt for projects an integration keeps in step, and "What's the next action?" only in context (napInContext, folded in from the former next-action-context script) (W6D. Registers: `NEXT_ACTION_SKIP`. Stored: `localStorage w6d-`. Tests: extension-order.smoke.js*, globals.smoke.js*, office-export.smoke.js*, wave5-big.smoke.js*, wave6-data.smoke.js.
 - `js/review/clarify.js` (lazy, loaded by `js/review/flows.js Lazy.group("clarify")`): Clarify (process inbox), prefix fl, data-do cl-*. ACT: `process`. Tests: features.smoke.js.
 - `js/review/review-wizard.js` (lazy, loaded by `js/review/flows.js Lazy.group("review")`): Weekly and Daily Review, prefix fl, data-do rv-*, dv-*, rh-*, wf-*, sd-*. Registers: `BODY`. Settings written: `lastDailyReview (not in SYNC_KEYS)`, `lastReview (not in SYNC_KEYS)`, `reviewNotes (not in SYNC_KEYS)`, `reviewState (not in SYNC_KEYS)`. Strings: `nav.*`, `review.*`. Tests: features.smoke.js.
 - `js/review/mind-sweep.js` (lazy, loaded by `js/review/flows.js Lazy.group("sweep")`): Mind Sweep and Paste list (brain dump), prefix fl, data-do sweep-*, bd-*. ACT: `mindsweep`, `braindump`. Tests: features.smoke.js.
@@ -4265,6 +4266,8 @@ Code whose job is to make other code safe: the sanitiser and DOM safety net, sec
 - `js/security/pow-solve.js` (lazy, loaded by `js/sync/account.js` when the server's abuse controls answer 401 `pow_required` / `pow_invalid`; `TrellisPow`): the proof of work a hosted sync server asks for instead of a third-party CAPTCHA (package p-edge, server/src/edge-abuse.js). `solve(challenge, bits)` finds the counter with SubtleCrypto SHA-256, yielding to the page; `fetchChallenge`, `withPow(send)`, `label()`. The account screen's `api()` solves and sends the request once more with `X-Trellis-Pow`. Strings `pow.*`. Tests: server p-abuse-pow.test.js PW-03/04, p-accounts-abuse.test.js PAB-04.
 - `js/security/recovery-phrase.js` (lazy, loaded by `js/sync/sync-settings.js` and the direct-sync screens; `RecoveryPhrase`): the generated 12-word recovery phrase (BIP-39 English wordlist encoding of 128 random bits + 4-bit SHA-256 checksum). The normalised phrase is the sync encryption passphrase (same PBKDF2 → AES-256-GCM path); shown once, confirmed by re-entry, restores on any device; the P2P recovery code (16 bytes) is also shown and accepted as 12 words. ACT: `rp-next`, `form:rp-confirm`, `form:rp-restore`, `form:rp-signin`, `form:rp-regon`, `rp-off-go`, `rp-retry`, `rp-status` (`rp-open`, `px-rp-off` stubs in sync-settings.js). Wave G (FULL-ANYTYPE 103, phrase sign-in): `RecoveryPhrase.signInToken(words)` = `trp_` + base64url(HKDF-SHA256(the 16 bytes, info `trellis-recovery-signin-v1`)); with the web sync server as the provider (`selfhosted-web`, meta `w5dServer`), the confirm and restore forms carry a "Let these words sign in…" switch, **off by default** (package i-phrase: nothing registers a token unless the person turns it on), that registers it (`PUT /v1/recovery`); Settings → Sync offers "Sign in with a recovery phrase" (`open("signin")`: server address, prefilled with the saved one or the page's origin, and the words, or a pasted line with both, `splitJoin`) while no provider or no web token is set. Package i-phrase: once the web server has a token, `pxRpHTML` (sync-settings.js) draws `RecoveryPhrase.settingsHTML()` (`.px-rp-signin[data-rp-state=checking|on|off|error]`): the server's state from `GET /v1/recovery` (`refreshStatus`, cached a minute) as "On since <date>" / "Off", with "Turn on phrase sign-in…" (`open("regon")`: the words typed and checked against this device's key with `SyncEnc.ring`), "Update phrase sign-in…" and "Turn off phrase sign-in" (`px-rp-off` → `open("off")`, a confirmation saying signed-in devices lose access at once, then `DELETE`); a warning when device meta `rpSignin.salt` (the salt when the words were registered) differs from the current one. "Change recovery phrase…" (encryption section, when `SyncEnc.state().phrase`; `open("change")`): a new phrase shown and typed back, then `SyncEnc.rotate(words, {phrase: true})` (which also sets meta `deltaSnap` so the next sync rewrites the whole sealed copy), `pxRunSync`, and when sign-in is on `PUT` of the new token; a failure keeps the dialog with Try again (`rp-retry`) / Turn off. `SyncEnc` keeps `phrase` (encryption from a recovery phrase) in meta `syncEnc` (`enable`/`unlock`/`rotate` take `{phrase}`). Tests: g-collab.smoke.js GCO-04, i-phrase.smoke.js IPH-01…06. Strings `rp.*`. Round 10 (FULL-ANYTYPE bug 2): "Use your recovery phrase" is offered whenever encryption is off too; a sync that finds the location sealed while encryption is off sets device meta `syncEnc.remoteSealed` (`SyncEnc.markRemoteSealed`, `SyncEnc.state().remoteSealed`; cleared by a plain sync or turning encryption on), and Settings → Sync then shows "Locked" with a passphrase form (`form:px-enc-join`) and the phrase; either turns encryption on (`SyncEnc.enable`) and the sync that follows restores the data. Tests: r3-affine.smoke.js PGS-103, r10-collab.smoke.js R10C-01.
 - `lib/applock.js` (lazy, loaded by `js/core/ui-base.js`; `AppLockCore`): Trellis app lock, pure part (CONTRACT.md "App lock". Stored: `trellis-lock-v1`. Tests: applock.smoke.js, applock.test.js.
+- `lib/inbound.js` (start-up; `TrellisInbound`): Trellis inbound boundary: the one validator for input from outside the app ([Inbound boundary](#inbound-boundary); docs/SECURITY-MODEL.md "Client inbound boundary"). Also a service-worker import. Tests: inbound.test.js, inbound-coverage.test.js, sync-split.test.js, wave10-int.test.js.
+- `lib/inbound-schemas.js` (lazy, loaded by `lib/inbound.js` `TrellisInbound.load()`): The inbound boundary's named shapes for AI provider answers. Tests: inbound.test.js.
 - `lib/atrest.js` (lazy, loaded by `js/core/storage.js`; `AtRestCore`): Trellis encryption at rest, pure part (CONTRACT.md "Encryption at rest"). Stored: `trellis-atrest-v1`. Tests: l-atrest.test.js.
 - `lib/common-passwords.js` (lazy, loaded by `js/sync/sync-settings.js Lazy.group("passcheck")`): The 10,000 most common passwords, most frequent first (package l-crypto)
 - `lib/pass-strength.js` (lazy, loaded by `js/sync/sync-settings.js Lazy.group("passcheck")`; `TrellisPassStrength`): Passphrase strength rules for NEW sync and app-lock passphrases (package l-crypto. Tests: l-crypto.test.js.
@@ -4302,6 +4305,57 @@ vendors (`server/src/security.js` `safeJsonParse` uses it). Node modules take it
   objects (`JSON.parse(JSON.stringify(x))`, `JSON.parse(J(x))`), the Store's committed JSON and op-journal `prev` JSON,
   memo copies, Node-only reads of the repository's own files, `lib/roster.js` (signed ops in which `constructor` is a legal
   node name; depth checked first, strict shapes), and the server's own files in `DATA_DIR`. Tests: app/test/safe-json.test.js (SJ-*).
+
+#### Inbound boundary
+
+One validator for every input the client receives from outside its own code (docs/SECURITY-MODEL.md "Client inbound
+boundary"): `lib/inbound.js` (`TrellisInbound`, start-up, right after `lib/sync-merge.js`; also the first service-worker
+import, scripts/build-web.js `SW_IMPORTS`; CommonJS in Node) and its lazily loaded named shapes `lib/inbound-schemas.js`
+(`TrellisInbound.load()`: `lzSrc` in the page, `require` in Node; a failed load fails closed). Rule: allow-list, reject by
+default, fail closed; an object is rebuilt from the keys its shape names, so prototypes, getters and unknown keys never reach
+the handler. Rejections are counted per family (`stats()`, `recent()`: family, code, path and time only, never the value).
+
+- `check(value, spec, opts?) → {ok: true, value} | {ok: false, code, path}`; `accept(family, …)` → the clean value or
+  `undefined`; `must(family, …)` throws `{code: "bad_input", message, path, reason}`; `guard(family, spec, fn, pick?)` → a
+  listener that calls `fn(clean, event)` only when `pick(event)` (default `event.data`) passes; `json(family, text, spec,
+  opts?)` parses with SafeJSON (above) and refuses the whole text when it held a `__proto__` / `constructor` / `prototype` key
+  or a NUL; `message(e, {origins, source})` checks a postMessage's origin and window.
+- Spec types: `text` (no C0 / DEL controls, tab / LF / CR only when `multiline`, `controls: "nul"` for file and paste bodies;
+  no unpaired surrogates; `max` default 4096; `pattern`, `enum`, `nfc`), `id` (NFC, `^[A-Za-z0-9_.:@+-]+$`, never a prototype
+  name, no bidi controls), `number` / `integer` (`min`, `max`; finite), `boolean`, `null`, `literal`, `enum`, `url`, `bytes`,
+  `array` (`items`, `max` default 10,000), `object` (`keys`, `extra: "reject"` default / `"drop"` / `"allow"`, `maxKeys`),
+  `map` (`key`, `values`), `oneOf`, `custom`, `any` (JSON-like, still walked). `optional`, `nullable` on any. `opts`:
+  `maxDepth` 32, `maxNodes` 100,000, `maxChars` 16 MiB, `unsafeKeys: "reject" | "drop"`.
+- Helpers: `url(u, {schemes = ["https:"], origins, hosts, base, loopbackHttp, max, credentials})` → normalised href or "";
+  `origin(u)`; `route(s)` (the address's `#hash` and a link's `route`: ASCII route characters, ≤ 512); `deepLink(raw)` →
+  `{action, params}` for `trellis://` / `web+trellis:` (keys `[a-z][a-z0-9_-]{0,40}`, each once; `id` / `list-id` /
+  `area-id` checked as ids; `data` ≤ 256 KiB; other values ≤ 64 KiB) or null; `fileMeta(family, file, {max = 64 MB, ext})`,
+  `fileText(family, file, opts)` (refuses NUL / binary text, throws `bad_input`); `dragId(e, types?)`; `pasteText(e, {type,
+  max = 1 MB})` ("" when nothing was pasted, null when refused); `optText(max, multiline?)` (an optional, nullable text
+  spec); `UNSAFE(k)` / `UNSAFE_KEYS`.
+- Named shapes (`define`, `spec`): `ai.openai`, `ai.anthropic`, `ai.gemini`, `ai.image` (https URL or base64 only),
+  `ai.transcript`, `ai.models`, used by js/ai/ai-writer.js `replyJSON(r, shape)` / `postJSON(url, headers, body, shape)`
+  (also on `AFA`; js/ai/voice-capture.js uses `AFA.replyJSON`) and js/platform/platform.js `aiText` (`aiReply`). A refused
+  answer throws `bad_reply` (strings `afa.errReply`).
+- Entry points and their shapes: js/platform/platform.js `parseDeepLink` (calls `deepLink`), `handleLaunchParams`
+  (`LP`), `onNotificationAction` (`NOTIF_ACTION`), Tauri / Capacitor events, service-worker messages (`SWMSG`);
+  js/platform/web-push.js `PUSH` (push payload and notification data; a refused payload shows the generic reminder);
+  js/platform/pwa-sw.js `parseShare` (refused fields become "", refused files are skipped), `widgetClick`, worker messages; js/platform/pwa-plus.js `launchURL` (`LAUNCH_MAX`);
+  js/platform/web-push-settings.js (`OPEN_TASK`); js/platform/native-shell.js (local API bodies, the native queue
+  `QUEUE_ITEM`, IMAP answers); js/integrations/plugin-runner.js `CALL` (after the frame-source check); js/io/export-zip.js
+  (`CLIP`); js/io/trello-handoff.js (`TOKEN`, `HANDOFF`); js/security/applock.js (BroadcastChannel); js/core/main.js,
+  js/sync/account.js, js/io/recovery-snapshots.js (`route`); js/tasks/interact.js, js/spaces/spaces.js (`#task=`, `#join=`);
+  js/sync/live-push.js (`EV_NAME`, `LIVE`), js/spaces/live.js; js/spaces/peer-rtc.js (`FRAME_IN`), js/spaces/p2p-lan.js
+  (`RECV`); js/sync/sync.js `parseSnapshot` (`SNAPSHOT_IN`; unsafe keys dropped, failures are `bad_file`);
+  js/io/importers.js `backup` (`BACKUP_IN`); file imports through `fileText` (js/io/settings-file.js, import-preview.js,
+  io-more-core.js, js/review/flows-data.js, js/plane/importers.js; ZIP entries in js/io/zip.js); drops through `dragId` and
+  pastes through `pasteText` (whiteboard, notes, docs embeds, quick add, planning, views, time tracking, attachments);
+  js/integrations/sources.js `answerJSON` (optional in the server's vendored copy), issue-providers.js;
+  js/calendar/ics-fetch.js (`icsFetchChecked`, string `w6d.icsRefused`).
+- Coverage: app/test/inbound-coverage.test.js (IBC-01…04) scans app/js for listeners of outside data (`message`,
+  `onmessage`, `storage`, `hashchange`, `paste`, `drop`, `push`, `notificationclick`, native events, the launch queue) and
+  the named entry functions, and fails on one that neither calls the validator nor sits on its commented `ALLOW` list
+  (`--list` prints them all). Unit tests: app/test/inbound.test.js (IN-01…19).
 
 #### One-time secrets
 

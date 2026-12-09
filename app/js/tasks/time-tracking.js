@@ -892,7 +892,7 @@ AFTER.push(m => {
   $$("[data-sp-panel]").forEach(col => {
     col.addEventListener("dragover", e => { e.preventDefault(); col.classList.add("drop"); });
     col.addEventListener("dragleave", () => col.classList.remove("drop"));
-    col.addEventListener("drop", e => { e.preventDefault(); col.classList.remove("drop"); S.dragging = false; spApplyPanel(e.dataTransfer.getData("text/plain"), m.board.id, col.dataset.spPanel); scheduleRender(); });
+    col.addEventListener("drop", e => { e.preventDefault(); col.classList.remove("drop"); S.dragging = false; const did = TrellisInbound.dragId(e, ["text/plain"]); if (did && Object.prototype.hasOwnProperty.call(S.tasks, did)) spApplyPanel(did, m.board.id, col.dataset.spPanel); /* inbound boundary (lib/inbound.js) */ scheduleRender(); });
   });
 });
 const spPanelIds = b => { b.panels.forEach(p => { if (!p.id) p.id = newId(); }); return b; };

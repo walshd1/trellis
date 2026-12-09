@@ -66,7 +66,7 @@ const IOP = (() => {
   async function bear(fs, parentId) {
     const notes = [];
     for (const f of fs) {
-      if (/\.(md|markdown|txt)$/i.test(f.name)) { notes.push(await bearNote(await f.text(), f.name, async () => "", null)); continue; }
+      if (/\.(md|markdown|txt)$/i.test(f.name)) { notes.push(await bearNote(await TrellisInbound.fileText("import", f), f.name, async () => "", null)); continue; }
       const ents = await readZip(f); const by = new Map(ents.map(e => [norm(e.name).toLowerCase(), e]));
       const roots = new Set(); ents.forEach(e => { const m = bundleRe.exec(e.name); if (m) roots.add(m[1] + "/"); else if (/^(text\.(md|markdown|txt))$/i.test(e.name)) roots.add(""); });
       if (!roots.size) ents.filter(e => /\.(md|markdown)$/i.test(e.name)).forEach(e => roots.add({ md: e }));
@@ -121,7 +121,7 @@ const IOP = (() => {
     const pages = [];
     for (const f of fs) {
       if (/\.docx$/i.test(f.name)) pages.push(await DXI.importDocx(f, parentId));
-      else if (/\.html?$/i.test(f.name)) pages.push(DXI.htmlToPage(await f.text(), f.name, parentId));
+      else if (/\.html?$/i.test(f.name)) pages.push(DXI.htmlToPage(await TrellisInbound.fileText("import", f), f.name, parentId));
       else { const r = await mht(new Uint8Array(await f.arrayBuffer())); pages.push(DXI.htmlToPage(r.html, f.name.replace(/\.mht(ml)?$/i, ""), parentId)); }
     }
     pages.forEach(p => mark(p, "onenote"));
@@ -299,7 +299,7 @@ const IOP = (() => {
     return { coll: coll.id, objects, props };
   }
   W.csvCreate = csvCreate;
-  W.act["iop-csv"] = async el => { const [f] = files(el); if (!f) return; const t = await f.text(); await Lazy.use("importers"); csvOpen(t, f.name); }; // Importers.parseCSV (Lazy group "importers")
+  W.act["iop-csv"] = async el => { const [f] = files(el); if (!f) return; let t; try { t = await TrellisInbound.fileText("import", f); } catch (e) { toast(e.message); return; } await Lazy.use("importers"); csvOpen(t, f.name); }; // Importers.parseCSV (Lazy group "importers")
 
   /* ================================================================ web clipper */
   /* The bookmarklet (Settings → Data) runs on the page being read: the selection, else the main element (<article>,

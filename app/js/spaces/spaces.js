@@ -778,7 +778,8 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     // a #join= link: read and cleared at once (the secret is in the fragment: it never reaches a server log or the history)
     // (the address as the event names it: the app's router may already have replaced an unknown #route by then)
     const takeJoin = ev => {
-      const url = String((ev && ev.newURL) || W.location.href); const at = url.indexOf("#join="); if (at < 0) return;
+      // inbound boundary (lib/inbound.js): the address as text within 8 KB; parseJoin then allows only the invite's exact shape
+      const url = TrellisInbound.text(String((ev && ev.newURL) || W.location.href), { max: 8192 }); if (!url) return; const at = url.indexOf("#join="); if (at < 0) return;
       const j = parseJoin(url.slice(at));
       try { if (String(W.location.hash || "").startsWith("#join=")) W.history.replaceState(null, "", W.location.pathname + W.location.search + "#" + (S.route || "")); } catch (e) { /* keep going */ }
       if (!j) { toastOnce(SP("badLink", "This is not a Trellis invite link.")); return; }
