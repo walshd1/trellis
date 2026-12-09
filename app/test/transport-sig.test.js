@@ -44,7 +44,7 @@ const sign = (key, text) => crypto.sign("sha256", Buffer.from(text), { key, dsaE
     assert.strictEqual(await TS.verify(k.spki, "hello", sig), true);
     assert.strictEqual(await TS.verify(k.spki, "hellO", sig), false);
     assert.strictEqual(await TS.verify(pair().spki, "hello", sig), false);
-    assert.strictEqual(await TS.verify(k.spki, "hello", sig.slice(0, 85) + (sig[85] === "A" ? "B" : "A")), false);
+    assert.strictEqual(await TS.verify(k.spki, "hello", sig.slice(0, 10) + (sig[10] === "A" ? "g" : "A") + sig.slice(11)), false); // (a middle character: the last one carries 4 unused bits)
     assert.strictEqual(await TS.verify("not-a-key", "hello", sig), false);
     assert.strictEqual(await TS.verify(k.spki, "hello", "x"), false);
   });

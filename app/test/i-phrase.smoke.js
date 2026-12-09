@@ -112,18 +112,20 @@ async function startServer() {
     // IPH-04 turn off
     id = "IPH-04"; ok = ok0(id);
     const cTok = await C.ev(() => TrellisStorage.meta.get("w5dServer", {}).token);
-    ok((await get("/v1/data", cTok)).status === 200, "(the third device is signed in)");
+    // the third device's own credential is bound to its device key (docs/SECURITY-MODEL.md 5h): it is used from that device
+    const viaC = p => C.ev(([p, t]) => fetch(location.origin + p, { headers: { Authorization: "Bearer " + t } }).then(async r => ({ status: r.status, body: SafeJSON.or(await r.text(), {}) || {} })), [p, cTok]);
+    ok((await viaC("/v1/data")).status === 200, "(the third device is signed in)");
     await A.ev(() => go("settings/sync")); await A.p.waitForSelector('.px-rp-signin [data-act="px-rp-off"]', { timeout: 10000 }); await A.p.click('.px-rp-signin [data-act="px-rp-off"]');
     await A.p.waitForSelector('#modalWrap [data-act="rp-off-go"]');
     const cDev = ((await (await get("/v1/devices", TOKEN)).json()).devices || []).find(d => d.how === "recovery");
     ok(!!cDev, "(the third device is listed as added with the recovery words)");
     await A.p.waitForSelector('#modalWrap [data-rp-off-devices="1"]', { timeout: 10000 });
     const offText = await A.p.textContent("#modalWrap .rp-dlg");
-    ok(/lose access at once/.test(offText) && (await get("/v1/data", cTok)).status === 200, "Turn off asks first, saying signed-in devices lose access; nothing changed yet");
+    ok(/lose access at once/.test(offText) && (await viaC("/v1/data")).status === 200, "Turn off asks first, saying signed-in devices lose access; nothing changed yet");
     ok(offText.includes(cDev.name) && /will be removed too/.test(offText) && /added by approval/.test(offText), "the confirmation lists the device the words added (" + cDev.name + ") and says approved devices stay");
     await A.p.click('#modalWrap [data-act="rp-off-go"]'); await A.p.waitForFunction(() => RecoveryPhrase.test.unregistered === 200, null, { timeout: 10000 });
     ok((await get("/v1/data", newTok)).status === 401 && (await get("/v1/events", newTok)).status === 401, "the words' sign-in token gets 401 at once");
-    const cGone = await get("/v1/data", cTok); const cBody = await cGone.json().catch(() => ({}));
+    const cGone = await viaC("/v1/data"); const cBody = cGone.body;
     ok(cGone.status === 401 && cBody.code === "device_removed" && cBody.reason === "phrase-off", "the device the words added is removed with them (k-data): " + cGone.status + " " + cBody.reason);
     ok(await A.ev(() => RecoveryPhrase.test.removedDevices === 1) && (await A.ev(() => syncNow("selfhosted-web").then(() => "ok", e => "err:" + e))) === "ok", "the turning-off device says one device was removed and keeps syncing");
     await C.ev(() => syncNow("selfhosted-web").catch(() => 0));

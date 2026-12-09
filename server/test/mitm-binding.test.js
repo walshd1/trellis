@@ -2,7 +2,8 @@
 /* Server identity, signed answers, device proofs, HSTS and plain-http refusal (docs/SECURITY-MODEL.md "5h. Server
    identity, signed answers and proof of possession"; src/server-key.js, src/transport-sec.js, app/lib/transport-sig.js).
 
-   MB-01  the server key: made on first start (mode 0600), kept across restarts, the key document is signed by itself
+   MB-01  the server key: made on first start (mode 0600), kept across restarts, the key document is signed by itself; a cluster
+          node without the shared key file has none (404 no_server_key, nothing signed)
    MB-02  rotation: `key rotate` writes a statement signed by the old and the new key that a pinned client follows;
           --compromised writes none (a pinned client stays on the old key and must ask its user)
    MB-03  every answer to the API, the pairing routes and /health carries X-Trellis-Sig over status, method, target, the
@@ -13,7 +14,8 @@
    MB-06  policy: "enrolled" (default) lets bearer-only credentials through; "all" refuses full credentials without a key
           except to register a device; "off" ignores proofs
    MB-07  binding later: PUT /v1/devices/:id/proof-key (proven with that key) binds once; afterwards bearer use is refused,
-          another key 409; Basic (CalDAV) with a bound credential is refused (no downgrade); the device list says bound
+          another key 409; Basic (CalDAV) with a bound credential is refused (no downgrade); the device list says bound;
+          a credential change (PUT …/credential) keeps the key bound: the new credential needs the proof
    MB-08  HSTS: none on plain http to loopback; max-age=63072000 behind a trusted https proxy or with an https public URL;
           includeSubDomains; preload only with TRELLIS_SYNC_HSTS_PRELOAD=1
    MB-09  426 https_required for an authenticated request over plain http from a public address (through a trusted proxy
@@ -109,6 +111,15 @@ describe("MB-01..02 the server identity key", () => {
       const feat = h.app.serverKey.document();
       assert.deepEqual(feat.previous, []); assert.deepEqual(feat.rotation, []);
     } finally { await h.close(); }
+    // a cluster node without the shared key file has no identity key: 404 for the key document (devices use it unpinned, as
+    // an older server), nothing signed, no key made in its data directory
+    const hc = await startApp({ TRELLIS_NODE_ID: "mb-node", TRELLIS_PROXY_NODE_TOKEN: "mb-node-token-0123456789abcdef0123456789" });
+    try {
+      const r = await fetch(hc.base + "/.well-known/trellis-server-key");
+      assert.equal(r.status, 404); assert.equal((await r.json()).code, "no_server_key");
+      assert.equal(hc.app.serverKey.get(), null);
+      assert.equal((await fetch(hc.base + "/health")).headers.get("x-trellis-sig"), null, "nothing signed");
+    } finally { await hc.close(); }
   });
 
   test("MB-02 rotation: a statement signed by both keys that a pinned client follows; --compromised writes none", async () => {
@@ -182,6 +193,11 @@ describe("MB-03..07 signed answers and device proofs", () => {
     assert.equal(TS.parseSig(plain.headers.get("x-trellis-sig")).nonce, null);
     // the web app and the admin page are not API answers
     assert.equal((await fetch(h.base + "/")).headers.get("x-trellis-sig"), null);
+    // the capture address is made by the app (signed); the mail webhook a mail service posts to is not
+    const ei = await fetch(h.base + "/v1/email-in", { method: "POST", headers: { Authorization: "Bearer " + TOKEN_A } });
+    assert.equal(ei.status, 201); assert.ok(TS.parseSig(ei.headers.get("x-trellis-sig")), "POST /v1/email-in is signed");
+    const hook = await fetch(h.base + "/v1/email-in/tmail_doesnotexist000000", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{\"subject\":\"x\"}" });
+    assert.equal(hook.headers.get("x-trellis-sig"), null, "the mail webhook is not");
     // CORS lets a browser read the signature and send the proof
     const c2 = await startApp({ TRELLIS_SYNC_CORS_ORIGINS: "https://app.example" });
     try {
@@ -246,10 +262,11 @@ describe("MB-03..07 signed answers and device proofs", () => {
     // body: the signed one works, another is refused before the handler acts
     r = await proven(h, k, dev.credential, "POST", "/v1/tasks", { title: "proven" });
     assert.equal(r.status, 201, r.bytes.toString());
-    const before = (await h.api("GET", "/v1/tasks?limit=50")).json.tasks.length;
+    const proven0 = (await h.api("GET", "/v1/tasks?limit=50")).json.tasks.filter(t => t.title === "proven").length; // (titles: MB-04 posts "event" on a timer)
     r = await proven(h, k, dev.credential, "POST", "/v1/tasks", { title: "proven" }, { sendBody: JSON.stringify({ title: "evil!!" }) });
     await nope(r, "proof_body", "a changed body");
-    assert.equal((await h.api("GET", "/v1/tasks?limit=50")).json.tasks.length, before, "no task was made from the changed body");
+    const after = (await h.api("GET", "/v1/tasks?limit=50")).json.tasks;
+    assert.ok(!after.some(t => t.title === "evil!!") && after.filter(t => t.title === "proven").length === proven0, "no task was made from the changed body");
     r = await proven(h, k, dev.credential, "GET", "/v1/devices", undefined, { sendBody: undefined, bodyHash: sha(Buffer.from("x")) });
     await nope(r, "proof_invalid", "a proof over a body the request lacks");
     await nope(await proven(h, k, dev.credential, "GET", "/v1/devices", undefined, { challenge: TS.nonce() }), "proof_invalid", "challenge ≠ proof nonce");
@@ -284,6 +301,14 @@ describe("MB-03..07 signed answers and device proofs", () => {
     assert.equal(r.status, 409); assert.equal(r.json.code, "key_exists");
     list = (await proven(h, k, dev.credential, "GET", "/v1/devices")).json.devices;
     assert.equal(list.find(x => x.id === dev.id).bound, true);
+    // a credential change (key rotation, newer key generation) keeps the device key: the new credential needs its proof
+    const cred2 = newCred();
+    r = await proven(h, k, dev.credential, "PUT", `/v1/devices/${dev.id}/credential`, { credential: cred2 });
+    assert.equal(r.status, 200, r.bytes.toString());
+    assert.equal((await h.api("GET", "/v1/devices", { token: cred2 })).json.code, "proof_required", "the new credential alone is not enough");
+    r = await proven(h, k, cred2, "GET", "/v1/devices");
+    assert.equal(r.status, 200, r.bytes.toString()); assert.equal(r.json.devices.find(x => x.id === dev.id).bound, true);
+    assert.equal((await proven(h, k, dev.credential, "GET", "/v1/devices")).status, 401, "the old credential is gone");
   });
 });
 

@@ -34,9 +34,10 @@ const { HttpError } = require("./http-util");
 const { overTls } = require("./security");
 
 const SIGNED = /^\/(?:v1(?:\/|$)|health\/?$|\.well-known\/trellis-server-key\/?$)/;
-// bearer-only or self-authenticated: the replica feed (its own token, a long NDJSON stream), mail webhooks, the connect
-// endpoint (its own HMAC); none of them is called by a device
-const UNSIGNED = /^\/v1\/(?:replica|email-in|connect)(?:\/|$)/;
+// bearer-only or self-authenticated: the replica feed (its own token, a long NDJSON stream), the mail webhook a mail service
+// posts to (/v1/email-in/<secret>; creating and turning off that address, POST / DELETE /v1/email-in, is signed: the app
+// calls it), the connect endpoint (its own HMAC); none of them is called by a device
+const UNSIGNED = /^\/v1\/(?:(?:replica|connect)(?:\/|$)|email-in\/[^/])/;
 const BUFFER_MAX = 80 * 1024 * 1024; // an answer held for hashing larger than this is cut (none is: files are hashed first)
 const sha = b => crypto.createHash("sha256").update(b).digest("base64url");
 
@@ -129,10 +130,11 @@ function createTransportSec({ config, logger = null, clock = () => new Date(), s
       return oend.call(res, body.length ? body : undefined, cb);
     };
   }
-  /** SHA-256 (base64url) of a file, cached by path, size and modification time (attachments and models are streamed). */
+  /** SHA-256 (base64url) of a file, cached by path, inode, size, modification and change time (attachments and models are
+   *  streamed; a stale hash would make the answer fail its signature check on the device). */
   const fileHashes = new Map();
   async function fileHash(full, st) {
-    const k = `${full}|${st.size}|${st.mtimeMs}`; const hit = fileHashes.get(k); if (hit) return hit;
+    const k = `${full}|${st.ino}|${st.size}|${st.mtimeMs}|${st.ctimeMs}`; const hit = fileHashes.get(k); if (hit) return hit;
     const h = crypto.createHash("sha256");
     await new Promise((resolve, reject) => fs.createReadStream(full).on("data", d => h.update(d)).on("error", reject).on("end", resolve));
     const v = h.digest("base64url"); if (fileHashes.size > 2000) fileHashes.clear(); fileHashes.set(k, v); return v;

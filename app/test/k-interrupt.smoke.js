@@ -97,7 +97,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok((await sync(A)) === "ok", "the next sync registers again with the same id and credential");
     const ca = await cfgOf(A);
     ok(/^tdv_/.test(ca.token || "") && !!ca.deviceId, "A now signs in with its own credential");
-    const list = await (await fetch(base + "/v1/devices", { headers: { Authorization: "Bearer " + ca.token } })).json();
+    const list = await (await fetch(base + "/v1/devices", { headers: { Authorization: "Bearer " + TOKEN } })).json(); // (A's own credential is bound to its device key: 5h)
     ok(list.devices && list.devices.length === 1, "the server lists the device once: " + JSON.stringify((list.devices || []).map(x => x.name)));
     ok((await join(B, TOKEN)) === "ok" && (await sync(B)) === "ok" && (await sync(A)) === "ok", "B joins; both sync (delta from here on)");
     ok(same(await titles(B, "^KI "), ["KI A1"]), "B has A's task");

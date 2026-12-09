@@ -35,7 +35,7 @@ const tamper = fn => async (u, i) => { const r = await fetch(u, i); const hd = n
       assert.strictEqual(r2.status, 404, "a signed refusal is passed on");
       assert.match(TT.fpHTML(base), new RegExp(p.fp));
     });
-    await ok("STR-02 a changed body, a stripped signature or a replayed answer is a hard stop that blocks the server", async () => {
+    await ok("STR-02 a changed body, a stripped signature or another request's answer is a hard stop that blocks the server; a cached copy of this one is refused softly", async () => {
       await untrusted(TT.fetch(base, base + "/v1/tasks", auth(TOKEN_A), tamper(t => t.replace('"tasks":[', '"tasks":[{"id":"evil"},'))), "bad_sig");
       assert.strictEqual(TT.alert(base).code, "bad_sig");
       await untrusted(TT.fetch(base, base + "/v1/tasks", auth(TOKEN_A), raw), "bad_sig"); // blocked until the user looks
@@ -45,7 +45,17 @@ const tamper = fn => async (u, i) => { const r = await fetch(u, i); const hd = n
       // replay: an earlier signed answer (another nonce) served again
       let saved = null;
       await TT.fetch(base, base + "/v1/tasks", auth(TOKEN_A), async (u, i) => { const r = await fetch(u, i); saved = { body: await r.arrayBuffer(), status: r.status, headers: new Headers(r.headers) }; return new Response(saved.body, saved); });
-      await untrusted(TT.fetch(base, base + "/v1/tasks", auth(TOKEN_A), async () => new Response(saved.body, saved)), "bad_sig"); TT.alerts.delete(base);
+      // a genuine earlier answer (a cache replaying it) is refused like a lost connection: never used, no warning, no block
+      await assert.rejects(TT.fetch(base, base + "/v1/tasks", auth(TOKEN_A), async () => new Response(saved.body, saved)), e => e.code === "stale_answer" && e.status === 0);
+      assert.strictEqual(TT.alert(base), null, "no warning for a replayed genuine answer");
+      // the same replay with its body changed is a forgery: a hard stop
+      const forged = new TextEncoder().encode(new TextDecoder().decode(saved.body).replace('"tasks":[', '"tasks":[{"id":"evil"},'));
+      const fh = new Headers(saved.headers); fh.delete("content-length");
+      await untrusted(TT.fetch(base, base + "/v1/tasks", auth(TOKEN_A), async () => new Response(forged, { status: saved.status, headers: fh })), "bad_sig"); TT.alerts.delete(base);
+      // a genuine answer to another path, replayed: a hard stop (not a cached copy of this request)
+      let other = null;
+      await TT.fetch(base, base + "/v1/projects", auth(TOKEN_A), async (u, i) => { const r = await fetch(u, i); other = { body: await r.arrayBuffer(), status: r.status, headers: new Headers(r.headers) }; return new Response(other.body, other); });
+      await untrusted(TT.fetch(base, base + "/v1/tasks", auth(TOKEN_A), async () => new Response(other.body, other)), "bad_sig"); TT.alerts.delete(base);
       // another path's signed answer
       const swap = async (u, i) => fetch(u.replace("/v1/tasks", "/v1/projects"), i);
       await untrusted(TT.fetch(base, base + "/v1/tasks", auth(TOKEN_A), swap), "bad_sig"); TT.alerts.delete(base);
@@ -149,6 +159,27 @@ const tamper = fn => async (u, i) => { const r = await fetch(u, i); const hd = n
       const r = await TT.fetch(base, base + "/v1/tasks", auth(TOKEN_A), wrapper);
       assert.strictEqual(r.status, 200);
       assert.strictEqual(seen.authorization, "Bearer " + TOKEN_A); assert.match(seen["x-trellis-challenge"], TS.RE.nonce);
+    });
+    await ok("STR-11 another address of the same server identity (a backup, a cluster node) shares the proof key; a 503 key document is an outage, not an older server", async () => {
+      const h3 = await startApp({ TRELLIS_SYNC_AUTH_FAILURE_MAX: "0" });
+      try {
+        TT.test.now = null; TT.alerts.clear();
+        const dev = { id: crypto.randomBytes(16).toString("base64url"), credential: "tdv_" + crypto.randomBytes(32).toString("base64url"), name: "Failover", platform: "test" };
+        assert.strictEqual((await h3.api("POST", "/v1/devices", { body: dev })).status, 201);
+        assert.strictEqual(await TT.enroll(h3.base, dev.credential, dev.id, raw), 200);
+        const alt = "http://backup.invalid:8443"; const via = (u, i) => fetch(h3.base + String(u).slice(alt.length), i); // the same server under a second address
+        const r = await TT.fetch(alt, alt + "/v1/devices", auth(dev.credential), via);
+        assert.strictEqual(r.status, 200, "the credential bound at the first address works at the second");
+        assert.strictEqual(TT.pin(alt).group, TT.pin(h3.base).group, "one identity group");
+        assert.strictEqual((await TT.proofKey(alt)).keyId, (await TT.proofKey(h3.base)).keyId, "one proof key");
+        // a warm standby's 503 for the key document: the request fails as unavailable and nothing is pinned or marked old
+        const sb = "http://standby.invalid:8443";
+        const busy = async () => new Response('{"error":"standby"}', { status: 503, headers: { "content-type": "application/json" } });
+        await assert.rejects(TT.fetch(sb, sb + "/v1/tasks", auth(dev.credential), busy), e => e.code === "unavailable" && e.status === 503);
+        assert.strictEqual(TT.pin(sb), null); assert.strictEqual(TT.alert(sb), null);
+        const r2 = await TT.fetch(sb, sb + "/v1/devices", auth(dev.credential), (u, i) => fetch(h3.base + String(u).slice(sb.length), i));
+        assert.strictEqual(r2.status, 200, "once it answers, it is pinned (no 10-minute unpinned spell) and the proof works");
+      } finally { await h3.close(); }
     });
   } finally { await h.close(); }
   console.log(`server-trust: ${n} passed`);

@@ -126,6 +126,11 @@ const T = async (id, fn) => {
       const flip = s => { const i = 200; return s.slice(0, i) + (s[i] === "A" ? "B" : "A") + s.slice(i + 1); };
       const before = await sig(A); const sess0 = await sessions(A);
       let served = false;
+      // The hostile relay is the server itself, which signs its own answers (docs/SECURITY-MODEL.md 5h stops a network
+      // attacker, not the server): A meets the server unpinned from here (no key document, pin forgotten), so the rewritten
+      // reads stand in for the server's own and the blobs' seals are what refuses them.
+      await A.p.route("**/.well-known/trellis-server-key", r => r.fulfill({ status: 404, contentType: "application/json", body: "{\"error\":\"not found\"}" }));
+      await A.ev(() => localStorage.removeItem("trellis-server-pins"));
       await A.p.route(/\/v1\/signal\?/, async r => {
         if (served) return r.continue(); served = true;
         const after = Number(new URL(r.request().url()).searchParams.get("after")) || 0;

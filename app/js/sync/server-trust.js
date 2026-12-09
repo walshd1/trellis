@@ -14,7 +14,8 @@
  *    code server_untrusted: never a removal, never a wipe) and a warning shows both fingerprints, with a deliberate
  *    "Trust the new key" that needs a confirmation box ticked.
  *  - Device proofs: a request with a device credential (tdv_) carries X-Trellis-Proof, signed with this device's
- *    non-extractable ECDSA P-256 key for that server (IndexedDB "trellis-transport", per server address; the same key type
+ *    non-extractable ECDSA P-256 key for that server (IndexedDB "trellis-transport", one per server identity: addresses pinned to
+ *    the same key, a backup server or cluster nodes, share it; the same key type
  *    and storage as the device identity, lib §5a, but a separate key). After a good answer the device binds its credential
  *    to that key once (PUT /v1/devices/<id>/proof-key); pairing binds it at once. The clock offset is learnt from signed
  *    answers; a proof_stale answer is retried once with the server's time.
@@ -30,7 +31,7 @@ const TrellisTrust = (() => {
   const T = (k, fb, v) => (typeof LX === "function" ? LX("trust." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && v[n] != null ? v[n] : m)));
   const PINS = "trellis-server-pins", BOUND = "trellis-server-bound";
   const norm = b => String(b || "").trim().replace(/\/+$/, "");
-  const test = { stores: null, now: null, verified: 0, refused: 0, proofs: 0, enrolled: 0 };
+  const test = { stores: null, now: null, verified: 0, refused: 0, proofs: 0, enrolled: 0, stale: 0 };
   const now = () => (test.now ? test.now() : Date.now());
   /* ---------- device-local records (localStorage; tests replace them) ---------- */
   const ls = () => { try { return G.localStorage || null; } catch (e) { return null; } };
@@ -40,9 +41,15 @@ const TrellisTrust = (() => {
   /** Save a device-local record (memory only when localStorage refuses). */
   function writeRec(key, v) { if (test.stores) { test.stores[key] = v; return; } mem[key] = v; try { if (ls()) ls().setItem(key, JSON.stringify(v)); } catch (e) { /* memory only */ } }
   const pin = base => { const p = readRec(PINS)[norm(base)]; return p && p.kid && p.publicKey ? p : null; };
-  /** Pin key d {kid, publicKey} for base (how: first-use | rotation | trusted) → the stored pin. */
+  /** Pin key d {kid, publicKey} for base (how: first-use | rotation | trusted) → the stored pin. Its group names the server
+   *  identity this device's proof key belongs to: kept from the address's previous pin (a signed rotation, or "Trust the new
+   *  key"), else taken from another address pinned to the same key (a backup server or another node of the same cluster,
+   *  which share the key file), else the key id; so a credential bound at one address keeps working at the others. */
   async function setPin(base, d, how, extra) {
-    const all = readRec(PINS); all[norm(base)] = Object.assign({ kid: d.kid, publicKey: d.publicKey, fp: await TS.fingerprintOf(d.publicKey), pinnedAt: new Date(now()).toISOString(), how }, extra || {});
+    const all = readRec(PINS); const prev = all[norm(base)];
+    const same = Object.values(all).find(p => p && p.kid === d.kid && p.publicKey === d.publicKey);
+    const group = (prev && (prev.group || prev.kid)) || (same && (same.group || same.kid)) || d.kid;
+    all[norm(base)] = Object.assign({ kid: d.kid, publicKey: d.publicKey, fp: await TS.fingerprintOf(d.publicKey), pinnedAt: new Date(now()).toISOString(), how, group }, extra || {});
     writeRec(PINS, all); return all[norm(base)];
   }
   const fp = base => { const p = pin(base); return p ? p.fp : null; };
@@ -54,20 +61,24 @@ const TrellisTrust = (() => {
   }
   /** Run fn(store) in one transaction of mode → the request's result once it completed. */
   const idbDo = (mode, fn) => idb().then(db => new Promise((res, rej) => { const tx = db.transaction("keys", mode); const q = fn(tx.objectStore("keys")); tx.oncomplete = () => { res(q && q.result); db.close(); }; tx.onerror = () => { rej(tx.error); db.close(); }; }));
-  /** This device's proof key for base → {priv, spki, keyId} (made on first use; memory only without IndexedDB). */
+  /** This device's proof key for base → {priv, spki, keyId} (made on first use; memory only without IndexedDB). One key per
+   *  server identity (the pin's group, see setPin; the address while unpinned), so failover and cluster addresses share it. */
   async function proofKey(base) {
-    base = norm(base); if (keys.has(base)) return keys.get(base);
+    base = norm(base); const pn = pin(base); const id = pn ? "id:" + (pn.group || pn.kid) : base;
+    if (!keys.has(id) && id !== base && keys.has(base)) keys.set(id, keys.get(base)); // the key made here while unpinned (as below)
+    if (keys.has(id)) return keys.get(id);
     const p = (async () => {
-      let rec = null; if (G.indexedDB && !test.stores) { try { rec = await idbDo("readonly", s => s.get(base)); } catch (e) { rec = null; } }
+      let rec = null; if (G.indexedDB && !test.stores) { try { rec = (await idbDo("readonly", s => s.get(id))) || (id !== base ? await idbDo("readonly", s => s.get(base)) : null); } catch (e) { rec = null; } } // (a key an earlier build kept per address)
+      if (rec && rec.priv && id !== base && G.indexedDB && !test.stores) { try { await idbDo("readwrite", s => s.put(rec, id)); } catch (e) { /* read again next time */ } }
       if (!rec || !rec.priv) {
         const k = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
         const spki = TS.b64u(new Uint8Array(await crypto.subtle.exportKey("spki", k.publicKey)));
         rec = { priv: k.privateKey, spki, keyId: await TS.kidOf(spki), at: now() };
-        if (G.indexedDB && !test.stores) { try { await idbDo("readwrite", s => s.put(rec, base)); } catch (e) { /* memory only */ } }
+        if (G.indexedDB && !test.stores) { try { await idbDo("readwrite", s => s.put(rec, id)); } catch (e) { /* memory only */ } }
       }
       return rec;
     })();
-    keys.set(base, p); p.catch(() => keys.delete(base));
+    keys.set(id, p); p.catch(() => keys.delete(id));
     return p;
   }
   const bound = (base, th) => (readRec(BOUND)[norm(base)] || {})[th] || null;
@@ -82,11 +93,19 @@ const TrellisTrust = (() => {
     return Object.assign(new Error(code === "key_changed" ? T("errKey", "The sync server's identity key changed. Trellis stopped syncing until you check it.") : T("errSig", "An answer from the sync server wasn't signed by its key. Trellis didn't use it: someone may be intercepting the connection.")), { status: 0, code: "server_untrusted", reason: code });
   };
   /* ---------- the key document ---------- */
-  /** GET base/.well-known/trellis-server-key, checked against its own signature → {kid, publicKey, rotation} | null (none). */
+  const NO_DOC = new Set([404, 405, 410]); // the answers of a server that has no key document route
+  /** GET base/.well-known/trellis-server-key, checked against its own signature → {kid, publicKey, rotation} | null (none);
+   *  throws {status, code: "unavailable"} on another failure. */
   async function keyDoc(base, raw) {
     const nonce = TS.nonce(); const target = "/.well-known/trellis-server-key";
     const r = await raw(norm(base) + target, { headers: { Accept: "application/json", "X-Trellis-Challenge": nonce }, cache: "no-store" });
-    if (!r.ok) return null;
+    if (!r.ok) {
+      try { if (r.body) r.body.cancel().catch(() => {}); } catch (e) { /* gone */ }
+      if (NO_DOC.has(r.status)) return null; // no such route: an older server
+      // anything else (a warm standby's 503, a server starting, a proxy's 502) says nothing about the key: this request fails
+      // as unavailable and the next one asks again, instead of using the server unpinned (and without proofs) for a while
+      throw Object.assign(new Error(T("unavail", "The sync server is unavailable (HTTP {s}); try again shortly.", { s: r.status })), { status: r.status, code: "unavailable" });
+    }
     const bytes = new Uint8Array(await r.arrayBuffer());
     const d = SJ.or(new TextDecoder().decode(bytes), null, { maxDepth: 8 });
     if (!d || typeof d !== "object" || !("publicKey" in d)) return null; // not a key document (an older server, a proxy page): unpinned; a pinned server never takes this path
@@ -168,12 +187,21 @@ const TrellisTrust = (() => {
     const r = await raw(url, i);
     const s = TS.parseSig(r.headers.get("x-trellis-sig"));
     if (!s && OUTAGE.has(r.status)) return outage(r); // a cluster proxy's own busy / moving / no-node answer: an outage, never data
-    if (!s) throw untrusted(base, "unsigned");
     let key = pin(base);
-    if (s.kid !== key.kid) key = await newKid(base, s.kid, raw);
-    if (s.nonce !== nonce) throw untrusted(base, "bad_sig");
+    try { // a refused answer's body is cancelled: left unread it keeps the request open (a connection, a service worker waiting to take over)
+      if (!s) throw untrusted(base, "unsigned");
+      if (s.kid !== key.kid) key = await newKid(base, s.kid, raw);
+      if (s.nonce !== nonce) {
+        // a genuine answer to an earlier request (signed by the pinned key, for this method and path, another nonce) is a
+        // replay: a cache did it (an old service worker, a proxy) as easily as an attacker, and refusing its content is all
+        // that matters, so it fails like a lost connection (retried later) instead of stopping the sync with a warning
+        const old = s.mode === "b" ? new Uint8Array(await r.arrayBuffer()) : null;
+        if (old && s.kid === key.kid && (await answerOk(r, old, key, { method, target, nonce: s.nonce }))) { test.stale++; throw Object.assign(new Error(T("stale", "The sync server's answer was an old copy (a cache replayed it). Trellis didn't use it; it will ask again.")), { status: 0, code: "stale_answer" }); }
+        throw untrusted(base, "bad_sig");
+      }
+      if (s.mode === "s" && (!/^text\/event-stream/i.test(r.headers.get("content-type") || "") || !(await TS.verify(key.publicKey, TS.respText({ kid: s.kid, status: r.status, method, target, nonce, t: s.t, mode: "s", etag: r.headers.get("etag") || "" }), s.sig)))) throw untrusted(base, "bad_sig");
+    } catch (e) { try { if (r.body && !r.bodyUsed) r.body.cancel().catch(() => {}); } catch (x) { /* gone */ } throw e; }
     if (s.mode === "s") {
-      if (!/^text\/event-stream/i.test(r.headers.get("content-type") || "") || !(await TS.verify(key.publicKey, TS.respText({ kid: s.kid, status: r.status, method, target, nonce, t: s.t, mode: "s", etag: r.headers.get("etag") || "" }), s.sig))) throw untrusted(base, "bad_sig");
       offsets.set(base, s.t - Math.floor(now() / 1000)); test.verified++;
       return new Response(frames(base, r.body, key, nonce, s.kid), { status: r.status, statusText: r.statusText, headers: r.headers });
     }
@@ -224,7 +252,7 @@ const TrellisTrust = (() => {
   }
   /** Bind the device credential tok of device deviceId to this device's key at base → the answer's status. */
   async function enroll(base, tok, deviceId, raw) {
-    const k = await proofKey(base);
+    await ensurePin(base, raw); const k = await proofKey(base); // pinned first: the key belongs to the server's identity
     const r = await trustedFetch(base, base + "/v1/devices/" + encodeURIComponent(deviceId) + "/proof-key", { method: "PUT", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify({ proofKey: k.spki }) }, raw);
     if (r.status === 200) { await markBound(base, tok); test.enrolled++; }
     else if (r.status === 409) await markBound(base, tok, "conflict");

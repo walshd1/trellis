@@ -23,6 +23,9 @@ async function startServer() {
   // the hostile server: records live POSTs; rewrites hello (downgrade), the member list (swap); can write into streams
   const pport = await freePort();
   const proxy = http.createServer((req, res) => {
+    // a hostile server signs its own rewrites (docs/SECURITY-MODEL.md 5h stops a network attacker, not the server): the
+    // proxy plays one, so the devices meet it as a server without a key document (unpinned) and its edits stand in for its own
+    if (req.url.startsWith("/.well-known/trellis-server-key")) { req.resume(); res.writeHead(404, { "content-type": "application/json" }); res.end('{"error":"not found"}'); return; }
     const chunks = []; req.on("data", c => chunks.push(c)); req.on("end", () => {
       const body = Buffer.concat(chunks);
       if (req.method === "POST" && req.url.startsWith("/v1/live")) { try { MODE.posts.push(JSON.parse(body.toString())); } catch (e) { /* not JSON */ } }

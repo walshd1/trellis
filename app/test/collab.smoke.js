@@ -376,7 +376,8 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     await A.ev(ws => { OrgWs.switchTo(ws); go("space-chat"); }, ws); await A.p.waitForSelector('form[data-form="spc-send"] input[type=file]', { state: "attached", timeout: 20000 });
     await A.p.setInputFiles('form[data-form="spc-send"] input[type=file]', { name: "secret-plan.txt", mimeType: "text/plain", buffer: Buffer.from("TOP SECRET CONTENT 42") });
     await A.p.fill("#spc-text", "The plan is attached"); await A.p.click('form[data-form="spc-send"] button.primary');
-    await A.p.waitForSelector(".spc-msg .spc-file", { timeout: 20000 });
+    await A.p.waitForSelector(".spc-msg .spc-file", { timeout: 20000 }).catch(async e => { // (intermittent under load: say what the page saw)
+      console.log("  COLL-06c diag: " + await A.ev(() => JSON.stringify({ trust: typeof TrellisTrust === "object" ? { t: TrellisTrust.test, alerts: [...TrellisTrust.alerts] } : null, msgs: document.querySelectorAll(".spc-msg").length, status: (document.querySelector("#viewBody [role=status], .toast") || {}).textContent || "" })).catch(x => String(x))); throw e; });
     const dir = fs.readdirSync(h.dataDir).map(d => path.join(h.dataDir, d)).filter(d => fs.statSync(d).isDirectory() && fs.existsSync(path.join(d, "space.json")) && JSON.parse(fs.readFileSync(path.join(d, "space.json"), "utf8")).id === sid)[0];
     const chat = fs.readFileSync(path.join(dir, "chat.json"), "utf8");
     const files = fs.readdirSync(path.join(dir, "attachments", "chat"));
@@ -423,6 +424,11 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     const ws = await team(A, [[B, "editor"]], "Tied team");
     await collab(B);
     const sid = ws.slice(2); const posts = []; let answer = 401;
+    // The stub below plays the server's 401 and 500. A real server signs those (docs/SECURITY-MODEL.md 5h stops a network
+    // attacker, not the server), so Bob's device meets this server unpinned here: no key document, pin forgotten (an unsigned
+    // stand-in answer to a pinned device is an interception and stops syncing with that server).
+    await B.p.route("**/.well-known/trellis-server-key", r => r.fulfill({ status: 404, contentType: "application/json", body: "{\"error\":\"not found\"}" }));
+    await B.ev(() => localStorage.removeItem("trellis-server-pins"));
     await B.p.route(new RegExp("/v1/spaces/" + sid + "/link$"), r => { posts.push(r.request().headers().authorization || ""); if (answer === "net") return r.abort(); if (answer) return r.fulfill({ status: answer, contentType: "application/json", body: "{}" }); return r.continue(); });
     await B.ev(([ws, base, tok]) => {
       TrellisStorage.meta.set("w5dServer", {}); TrellisStorage.meta.set("ws:" + ws + ":collab", {}); if (TrellisCollab.T.link) TrellisCollab.T.link.clear();

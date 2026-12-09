@@ -187,7 +187,9 @@ async function main() {
       // GET /v1/data straight from the page (what the snapshot pull asks; the old worker caches it and answers it from its
       // cache from then on). The sync's own result proves nothing either way: the snapshot exchange may PUT first and take
       // the merged answer of the PUT, and the first sync of a fresh device asks no GET at all.
-      const restSeen = () => C.evaluate(tok => fetch("/v1/data", { headers: { Authorization: "Bearer " + tok } }).then(r => r.text()).then(t => t.includes("REST before update")), TOK);
+      // A stale answer the old worker replays from its cache fails today's signature check (docs/SECURITY-MODEL.md 5h: it
+      // answers an earlier request's nonce), so the page refuses it (stale_answer, like a lost connection): refused counts as not seen.
+      const restSeen = () => C.evaluate(tok => fetch("/v1/data", { headers: { Authorization: "Bearer " + tok } }).then(r => r.text()).then(t => t.includes("REST before update"), e => { if (e && e.code === "stale_answer") return false; throw e; }), TOK);
       await restSeen(); // poisons the old worker's cache with the snapshot before the REST task
       await api("POST", "/v1/tasks", { title: "REST before update" });
       await snap(); await C.sync();

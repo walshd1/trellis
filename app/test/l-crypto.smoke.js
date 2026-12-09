@@ -82,6 +82,11 @@ async function startServer() {
     // credential is re-registered keeping the other devices (Hooks "syncEnc:switched" → js/sync/devices.js rekeyKeep)
     id = "LCS-04"; ok = ok0(id);
     const puts = [];
+    // The stub below plays the server's answer to the re-registration. A real server signs its answers (docs/SECURITY-MODEL.md
+    // 5h stops a network attacker, not the server), so the device meets this server unpinned for it: no key document, pin
+    // forgotten (an unsigned stand-in answer to a pinned device is an interception and stops the sync).
+    await p.route("**/.well-known/trellis-server-key", r => r.fulfill({ status: 404, contentType: "application/json", body: "{\"error\":\"not found\"}" }));
+    await ev(() => localStorage.removeItem("trellis-server-pins"));
     await p.route(/\/v1\/devices\/dev-lcs\/credential$/, r => { puts.push({ method: r.request().method(), body: JSON.parse(r.request().postData() || "{}") }); r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }); });
     const fol = await ev(async pass => {
       TrellisStorage.meta.set("deltaSnap", false);

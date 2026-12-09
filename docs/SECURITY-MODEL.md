@@ -1100,8 +1100,11 @@ calls), `/health` and the key document carries `X-Trellis-Sig: v1;k=<kid>;t=<tim
 
 where the nonce is the request's own (`X-Trellis-Challenge`, 16–64 base64url characters, sent with every request, or the
 proof's nonce). So an answer cannot be altered (body, status, ETag), moved to another request (method, path), or replayed
-(the client checks that the nonce is the one it just sent). Bodies are built in memory and hashed at `end()`; streamed files
-(attachments, speech models) are hashed before they are sent (cached by path, size and time); Server-Sent Events
+(the client checks that the nonce is the one it just sent; a genuine answer to an earlier request of the same method and
+path, which a cache such as an old service worker replays as easily as an attacker, is refused like a lost connection and
+asked again, without the warning: its content is never used, so the replay gains nothing over dropping the request).
+Bodies are built in memory and hashed at `end()`; streamed files (attachments, speech models) are hashed before they are
+sent (cached by path, inode, size and times); Server-Sent Events
 (`/v1/events`, `/v1/live`) sign the head in stream mode (`m=s`, no body hash) and append to every frame a last line
 `sig: <sig>` over `trellis-sse-v1 \n kid \n nonce \n seq \n SHA-256(frame)`, so a frame dropped, reordered, replayed from
 another stream or altered fails on the client, which then ends the stream. CORS exposes `X-Trellis-Sig` and allows the two
@@ -1149,15 +1152,22 @@ good signed answer the app binds it (`PUT /v1/devices/:id/proof-key`, proven wit
 `409 key_exists` if another key holds it, which the app records as a conflict and Settings asks to pair again). A paired
 device is bound at the pairing's complete step. A key is never replaced in place: a device that lost its key (a new browser
 profile, cleared site data) is removed and paired again. The library token keeps working under `enrolled` (it is how the
-first device registers); the app replaces it with a device credential at the first sync (§5d).
+first device registers); the app replaces it with a device credential at the first sync (§5d), sending its device key with
+that registration when the server is pinned, so the new credential is bound from its first use. A key rotation or a newer
+key generation replaces the credential (`PUT /v1/devices/:id/credential`) and keeps the device key bound.
 
 **HSTS and plain http.** See §4 "Downgrade to http": two years of HSTS whenever the request is known to be https, preload
 only on request, `426 https_required` for authenticated requests over plain http from public addresses.
 
-**Cluster.** Every node signs with the identity key it finds; devices see one server identity only when every node and the
-standby hold the same key. Give them all `TRELLIS_SYNC_SERVER_KEY_FILE` pointing at one key file (distributed with the other
-shared key files; a cluster node started without it logs a warning). A standby never makes a key of its own: it uses the
-primary's, which arrives with the replicated data directory. Rotation runs on one copy (`trellis-sync-server key rotate
+**Cluster.** Devices see one server identity only when every node and the standby hold the same key. Give them all
+`TRELLIS_SYNC_SERVER_KEY_FILE` pointing at one key file (distributed with the other shared key files). A cluster node
+started without it has no identity key at all (it makes none and ignores one left in its data directory, logs a warning at
+start, and answers the key document with `404 no_server_key`): devices then use the cluster unpinned, as an older server,
+instead of meeting a different key on each node, which would stop them as an interception the moment their library moves.
+A standby never makes a key of its own: it uses the primary's, which arrives with the replicated data directory; while a
+standby (or a promoted one still waiting for the key) answers `503`, devices treat that as an outage and ask again, never as
+"no key document". Each device keeps one proof key per server identity, so its credential, bound once, works through the
+backup address and every node pinned to the same key. Rotation runs on one copy (`trellis-sync-server key rotate
 --file …`) that is then copied to every node; nodes reload a changed file within seconds. Proof nonces are remembered per
 node; a library is served by one node at a time, so a replay sent to another node meets a node that does not serve it.
 

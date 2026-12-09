@@ -85,7 +85,11 @@ function createClient({ url, token, insecureHttp = false, fetchImpl = globalThis
   async function keyDoc() {
     const nonce = TS.nonce(); const target = "/.well-known/trellis-server-key";
     let res; try { res = await fetchImpl(base + target, { headers: { Accept: "application/json", "X-Trellis-Challenge": nonce }, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) }); } catch (e) { throw reach(e); }
-    if (!res.ok) { try { await res.body?.cancel(); } catch { /* ignore */ } return null; }
+    if (!res.ok) {
+      try { await res.body?.cancel(); } catch { /* ignore */ }
+      if ([404, 405, 410].includes(res.status) || (res.status >= 300 && res.status < 400)) return null; // no such route (an older server, used unpinned); a redirect: the request itself refuses it below
+      throw new ApiError(res.status, `the server is unavailable (HTTP ${res.status}); try again`); // a standby, a restart: never unpinned for it
+    }
     const body = await readCapped(res, 256 * 1024);
     let d = null; try { d = safeJsonParse(body.toString("utf8"), { maxDepth: 8 }); } catch { d = null; }
     // Not a key document at all (an older server, a proxy page): unpinned, as with a 404. This is first contact either

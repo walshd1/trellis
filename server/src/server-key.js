@@ -71,11 +71,12 @@ function writeKeyFile(file, rec) {
   try { fs.chmodSync(file, 0o600); } catch { /* not every platform */ }
 }
 
-function createServerKey({ config, logger = null, clock = () => new Date(), canCreate = () => true }) {
+function createServerKey({ config, logger = null, clock = () => new Date(), canCreate = () => true, none = false }) {
   const file = config.serverKeyFile || path.join(config.dataDir, FILE);
   let rec = null, priv = null, mtime = -1, checkedAt = 0;
   const now = () => clock().getTime();
   function load(force) {
+    if (none) return null; // a cluster node without the shared key file: no identity at all (src/app.js)
     const t = Date.now();
     if (!force && rec && t - checkedAt < RECHECK_MS) return rec;
     checkedAt = t;

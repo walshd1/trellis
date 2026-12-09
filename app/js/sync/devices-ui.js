@@ -81,7 +81,9 @@ const DevicesUI = (() => {
     if (!cred) return; // encryption locked: later
     save({ devGuid: guid, devCred: cred });
     const id = await DA.publicId(guid);
-    const r = await api("/v1/devices", { method: "POST", token: old, body: { id, credential: cred, name: devName(), platform: platform() } });
+    const url = base(); const pk = globalThis.TrellisTrust && TrellisTrust.pin(url) ? await TrellisTrust.proofKey(url).catch(() => null) : null; // bound to this device's key at once (5h)
+    const r = await api("/v1/devices", { method: "POST", token: old, body: Object.assign({ id, credential: cred, name: devName(), platform: platform() }, pk ? { proofKey: pk.spki } : {}) });
+    if (pk && (r.status === 200 || r.status === 201) && r.json && r.json.device && r.json.device.bound) await TrellisTrust.markBound(url, cred).catch(() => {});
     if (r.status === 200 || r.status === 201) {
       save({ token: cred, deviceId: id, devCred: null, devTryAt: null, removed: null, actSince: new Date().toISOString() }); // the library token is gone from this device
       test.migrated++;
