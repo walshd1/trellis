@@ -7,6 +7,21 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Sync server: an optional message bus for work between processes and nodes (`TRELLIS_BUS`): `memory` (in-process, the
+  default, unchanged behaviour), `amqp` (RabbitMQ), `kafka`, or `hybrid` (jobs and cluster broadcasts on RabbitMQ, events on
+  Kafka). Webhook, push and email jobs go through a durable outbox, so a broker outage delays them instead of losing them;
+  cluster map changes, revocations and cache invalidation reach every node; library changes, audit and connect events go to
+  a replayable log. Every message is signed (HMAC, keys derived from `TRELLIS_BUS_KEY`), job payloads are sealed with
+  AES-GCM, and the receiver checks size, age, topic and payload shape before any handler runs; failed jobs retry with
+  back-off and then go to a dead-letter queue. The RabbitMQ (AMQP 0-9-1) and Kafka clients are written from the public
+  protocol specifications, with no new dependencies. Plain TCP to a remote broker needs `TRELLIS_BUS_ALLOW_PLAINTEXT=1`.
+  See docs/OPERATIONS.md "Message bus". CI runs the adapters against real RabbitMQ and Kafka (a non-blocking job for now).
+- Sync: freshness signals, so a sync server that holds back or freezes data gets noticed. Each device seals a small
+  confirmed-write mark into its encrypted batches and sends an empty encrypted heartbeat at least every 12 hours. Settings →
+  Sync → "Last confirmed writes" lists each of your devices with the last time this device could verify it end to end, next
+  to what the server claims. Sync warns when a device the server reports as active stays silent here, when a device that
+  used to sync regularly freezes, or when your own changes don't reach your other devices (threshold adjustable). Without
+  end-to-end encryption the list says the times are only the server's word.
 - Link providers: creating tasks from `trellis://add`, `add-project`, `paste` and the JSON command's create is off until you
   pair an app (`trellis://pair?client=…`, a dialog you answer; Settings → Integrations → Link providers). Each app gets its
   own token (expires after 7, 30, 90 or 365 days, revocable, kept on this device only as a hash, never synced or exported),
@@ -212,6 +227,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   reason. docs/testing.md lists the tiers and what CI runs; CI has a manual "All test tiers" run.
 
 ### Security
+- Sync: end-to-end encryption is on by default for remote sync providers (a sync server that isn't on this device, WebDAV,
+  Dropbox, OneDrive, Google Drive and connectors). Setting one up asks for a sync passphrase in the same flow, or offers to
+  join a library that already has one; nothing syncs until you choose. Skipping takes an explicit "Continue without
+  end-to-end encryption" with a plain consequence and a confirmation, and a "Not end-to-end encrypted" marker then stays in
+  sync status, settings and shared spaces. Existing unencrypted remote setups get the choice once. Local folders and servers
+  on this device are unchanged.
 - Red team (December): a malicious direct-sync peer could make an honest device delete records by signing a forged
   tombstone watermark and answering with a pruned snapshot (PEER-01, high). A peer's watermark is now bounded by the
   clock and trusted only up to what its owner has signed, and coming back from the stale state never deletes a record just
