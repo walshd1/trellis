@@ -81,11 +81,13 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_ALLOW_INSECURE_DEV` | off | Allows starting with no tokens, using a fixed dev token. Development only. |
 | `TRELLIS_SYNC_DATA_DIR` | `./data` (`/data` in Docker) | Storage root. |
 | `PORT` / `TRELLIS_SYNC_HOST` | `8787` / `0.0.0.0` | Listen address. |
-| `TRELLIS_SYNC_PUBLIC_URL` | derived from the request | Base for generated calendar, MCP and broker URLs, e.g. `https://sync.example.com`. |
+| `TRELLIS_SYNC_PUBLIC_URL` | derived from the request | Base for generated calendar, MCP and broker URLs, e.g. `https://sync.example.com`. Without it the base comes from a trusted proxy (`TRELLIS_SYNC_TRUST_PROXY`), else from the request's Host header only when that names this server (loopback, the listen host, this machine's own name or addresses, or `TRELLIS_SYNC_ALLOWED_HOSTS`); any other Host gives `http://localhost:<port>` links and a warning, so a client cannot point links at another site. Set it on any server reached through a public name. |
+| `TRELLIS_SYNC_ALLOWED_HOSTS` | none | Without `TRELLIS_SYNC_PUBLIC_URL`: further host names (comma-separated; `*.example.com` covers subdomains) a request's Host may name for generated links, e.g. a LAN name such as `nas.lan`. |
 | `TRELLIS_SYNC_CORS_ORIGINS` | none | Exact browser origins allowed by CORS, e.g. the PWA origin, `capacitor://localhost`, `tauri://localhost`. Use `*` only for testing. |
 | `TRELLIS_SYNC_MAX_BODY` | 50 MB | Largest `PUT /v1/data` request. Larger requests get `413 {error, limitBytes}`. |
 | `TRELLIS_SYNC_MAX_JSON_BODY` | 2 MB | Largest REST, capture or token request. |
 | `TRELLIS_SYNC_MAX_ATTACHMENT_BYTES` | 50 MB | Largest attachment upload. |
+| `TRELLIS_SYNC_MULTIPART_MAX_PARTS` | 1000 | Parts one `multipart/form-data` body (capture, e-mail in) or MIME message (e-mail in) may hold; past it `413 {error, code: "multipart_parts", limit}`. A capture form's text fields together are held to `TRELLIS_SYNC_MAX_JSON_BODY`; only the recording may use the attachment limit. |
 | `TRELLIS_SYNC_MAX_ITEMS` | 50000 | Largest number of tasks, projects or pages per uploaded snapshot, and the ceiling for the merged library: an upload whose merge would pass it, and records created on the server (REST, capture, e-mail in, webhooks, CalDAV, MCP), get `507`. |
 | `TRELLIS_SYNC_DELTA` | on | `off` (or `0`) answers `POST /v1/delta` with `404`, as an older server does: devices use the snapshot exchange. |
 | `TRELLIS_SYNC_DELTA_MAX_ENTRIES` | 5000 | Entries the delta log of one sync space keeps (`delta.json`); past it the oldest go, and a device whose version vector needs one of them falls back to the snapshot exchange (`fallback: "truncated"`). |

@@ -219,3 +219,130 @@ test("SEC-L09 merge budget (red team R5-02): an upload needing more per-item mer
     assert.equal((await h2.api("PUT", "/v1/data", { body: up("y", NOW - 4000) })).status, 200, "the default budget is far above real data");
   } finally { await h2.close(); }
 });
+
+/* pentest 2026-12: multipart and MIME bodies are read in one linear pass with a cap on their parts (413 past it), and a
+   capture form's text fields are held to the JSON limit; only the recording may use the attachment limit. */
+const HU = require("../src/http-util");
+const EM = require("../src/email-in");
+const multipart = n => Buffer.from(Array.from({ length: n }, (_, i) => `--b\r\nContent-Disposition: form-data; name="f${i}"\r\n\r\nv${i}\r\n`).join("") + "--b--\r\n");
+
+test("SEC-L10 multipart part cap (TRELLIS_SYNC_MULTIPART_MAX_PARTS): 413 as soon as it is passed, linear scan, capture fields held to the JSON limit", async () => {
+  // the parser: the cap counts while scanning; the closing delimiter is not a part
+  assert.equal(HU.parseMultipart(multipart(1000), "multipart/form-data; boundary=b").length, 1000, "the default cap (1000) fits");
+  assert.throws(() => HU.parseMultipart(multipart(1001), "multipart/form-data; boundary=b"), e => e.status === 413 && e.extra.code === "multipart_parts" && e.extra.limit === 1000);
+  assert.equal(HU.parseMultipart(multipart(3), "multipart/form-data; boundary=b", { maxParts: 3 }).length, 3);
+  assert.throws(() => HU.parseMultipart(multipart(4), "multipart/form-data; boundary=b", { maxParts: 3 }), e => e.status === 413);
+  const ps = HU.parseMultipart(multipart(2), "multipart/form-data; boundary=b");
+  assert.deepEqual(ps.map(p => [p.name, p.data.toString()]), [["f0", "v0"], ["f1", "v1"]]);
+  assert.throws(() => HU.parseMultipart(Buffer.from(`--b\r\nX-Pad: ${"a".repeat(20000)}\r\n\r\nv\r\n--b--\r\n`), "multipart/form-data; boundary=b"), e => e.status === 400, "a part's header block is bounded");
+  // the PoC shape: a million empty parts in 50 MB is refused at part 1001, without building the rest
+  const unit = "--b\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\n\r\n";
+  const big = Buffer.from(unit.repeat(Math.floor(50 * 1024 * 1024 / unit.length)) + "--b--\r\n");
+  const t0 = process.hrtime.bigint();
+  assert.throws(() => HU.parseMultipart(big, "multipart/form-data; boundary=b"), e => e.status === 413);
+  assert.ok(Number(process.hrtime.bigint() - t0) / 1e6 < 100, "fails fast");
+
+  const h = await startApp({ TRELLIS_SYNC_MULTIPART_MAX_PARTS: "20", TRELLIS_SYNC_MAX_JSON_BODY: "4096" });
+  try {
+    assert.equal(h.config.multipartMaxParts, 20);
+    const cap = (await h.api("POST", "/v1/capture-tokens", { body: { label: "phone" } })).json.token;
+    const post = body => h.api("POST", "/v1/capture", { token: cap, headers: { "Content-Type": "multipart/form-data; boundary=b" }, raw: body });
+    const ok = await post(Buffer.from(`--b\r\nContent-Disposition: form-data; name="text"\r\n\r\nbuy milk\r\n--b--\r\n`));
+    assert.equal(ok.status, 201, ok.text);
+    const many = await post(multipart(21));
+    assert.equal(many.status, 413); assert.equal(many.json.code, "multipart_parts"); assert.equal(many.json.limit, 20);
+    const fat = await post(Buffer.from(`--b\r\nContent-Disposition: form-data; name="text"\r\n\r\n${"x".repeat(5000)}\r\n--b--\r\n`));
+    assert.equal(fat.status, 413, "text fields past TRELLIS_SYNC_MAX_JSON_BODY"); assert.equal(fat.json.limitBytes, 4096);
+    const voice = await post(Buffer.concat([Buffer.from(`--b\r\nContent-Disposition: form-data; name="text"\r\n\r\nnote\r\n--b\r\nContent-Disposition: form-data; name="audio"; filename="v.m4a"\r\nContent-Type: audio/mp4\r\n\r\n`), Buffer.alloc(8000, 1), Buffer.from("\r\n--b--\r\n")]));
+    assert.equal(voice.status, 201, "a recording larger than the JSON limit is still accepted: " + voice.text);
+    // e-mail in: a multipart webhook and a raw MIME message are capped the same way
+    const mail = (await h.api("POST", "/v1/email-in")).json.email.path;
+    const r1 = await h.api("POST", mail, { token: null, headers: { "Content-Type": "multipart/form-data; boundary=b" }, raw: multipart(21) });
+    assert.equal(r1.status, 413);
+    const mime = n => "Subject: hi\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n" + Array.from({ length: n }, () => "--m\r\nContent-Type: application/octet-stream\r\n\r\nx\r\n").join("") + "--m\r\nContent-Type: text/plain\r\n\r\nthe body\r\n--m--\r\n";
+    const r2 = await h.api("POST", mail, { token: null, headers: { "Content-Type": "message/rfc822" }, raw: mime(25) });
+    assert.equal(r2.status, 413); assert.equal(r2.json.code, "multipart_parts");
+    const r3 = await h.api("POST", mail, { token: null, headers: { "Content-Type": "message/rfc822" }, raw: mime(5) });
+    assert.equal(r3.status, 201, r3.text);
+  } finally { await h.close(); }
+});
+
+test("SEC-L11 MIME reader (e-mail in, IMAP capture): linear part scan with one budget for the whole message, nested parts included", () => {
+  const msg = (n, nested) => "Subject: s\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n" + Array.from({ length: n }, () => "--m\r\nContent-Type: image/png\r\n\r\nx\r\n").join("") +
+    (nested ? "--m\r\nContent-Type: multipart/alternative; boundary=n\r\n\r\n--n\r\nContent-Type: text/plain\r\n\r\ninner text\r\n--n--\r\n" : "--m\r\nContent-Type: text/plain\r\n\r\nouter text\r\n") + "--m--\r\n";
+  assert.equal(EM.parseRaw(msg(3)).text.trim(), "outer text");
+  assert.equal(EM.parseRaw(msg(3, true)).text.trim(), "inner text");
+  assert.equal(EM.parseRaw(msg(3, true), { maxParts: 5 }).text.trim(), "inner text", "3 + the nested container + its text part = 5");
+  assert.throws(() => EM.parseRaw(msg(3, true), { maxParts: 4, strict: true }), e => e.status === 413);
+  // lenient (IMAP capture): past the budget the remaining parts are skipped, the headers still read: one odd message never stops the folder
+  const lenient = EM.parseRaw(msg(2000));
+  assert.equal(lenient.subject, "s"); assert.equal(lenient.text, "");
+  // the first text part ends the scan: a million trailing parts are never visited
+  const head = "Subject: s\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: text/plain\r\n\r\nfirst\r\n";
+  const t0 = process.hrtime.bigint();
+  assert.equal(EM.parseRaw(head + "--m\r\n\r\n".repeat(1000000) + "--m--\r\n", { strict: true }).text.trim(), "first");
+  assert.throws(() => EM.parseRaw("Subject: s\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n" + "--m\r\nContent-Type: image/png\r\n\r\n".repeat(1000000) + "--m--\r\n", { strict: true }), e => e.status === 413);
+  assert.ok(Number(process.hrtime.bigint() - t0) / 1e6 < 1000, "linear");
+  // readInbound passes the cap and is strict
+  assert.throws(() => EM.readInbound("message/rfc822", Buffer.from(msg(30)), { maxParts: 10 }), e => e.status === 413);
+});
+
+test("SEC-L12 GET /v1/health: a wrong bearer token counts as a failed sign-in like on every other route", async () => {
+  const REPLICA = "replica-token-0123456789abcdef-xyz";
+  const h = await startApp({ TRELLIS_SYNC_AUTH_FAILURE_MAX: "3", TRELLIS_SYNC_REPLICA_TOKEN: REPLICA });
+  try {
+    const good = await h.api("GET", "/v1/health");
+    assert.ok(good.json.capabilities, "a valid token learns the capabilities");
+    for (let i = 0; i < 3; i++) { const r = await h.api("GET", "/v1/health", { token: "wrong-replica-token-0123456789abcdef" }); assert.equal(r.status, 200); assert.equal(r.json.capabilities, undefined); assert.equal(r.json.ha, undefined); }
+    // the address is now over the limit: authenticated routes answer 429, and even a valid token gets only the public health answer
+    assert.equal((await h.api("GET", "/v1/data")).status, 429);
+    const after = await h.api("GET", "/v1/health");
+    assert.equal(after.status, 200); assert.equal(after.json.capabilities, undefined);
+    assert.equal((await h.api("GET", "/v1/health", { token: REPLICA })).json.ha, undefined, "no more guesses at the replica token either");
+  } finally { await h.close(); }
+});
+
+test("SEC-L13 links built without TRELLIS_SYNC_PUBLIC_URL never take a host the client made up (Host header poisoning)", async () => {
+  const http = require("node:http");
+  const withHost = (h, host, p, extra = {}) => new Promise((resolve, reject) => {
+    const u = new URL(h.base + p);
+    const req = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: "POST", headers: Object.assign({ Host: host, Authorization: `Bearer ${TOKEN_A}` }, extra) }, res => {
+      let b = ""; res.on("data", c => { b += c; }); res.on("end", () => resolve({ status: res.statusCode, json: JSON.parse(b || "null") }));
+    });
+    req.on("error", reject); req.end();
+  });
+  const feed = async (h, host, extra) => (await withHost(h, host, "/v1/calendar-feed", extra)).json.calendar.url;
+  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const h = await startApp({});
+  try {
+    const port = new URL(h.base).port, me = os.hostname().toLowerCase();
+    assert.match(await feed(h, `127.0.0.1:${port}`), new RegExp(`^http://127\\.0\\.0\\.1:${port}/calendar/tcal_`), "loopback kept");
+    assert.match(await feed(h, `localhost:${port}`), /^http:\/\/localhost:\d+\/calendar\//);
+    if (HU.hostnameOf(me)) assert.match(await feed(h, `${me}:${port}`), new RegExp(`^http://${esc(me)}:${port}/`, "i"), "this machine's own name kept");
+    assert.match(await feed(h, "evil.example"), new RegExp(`^http://localhost:${h.config.port}/calendar/`), "an unknown host falls back to localhost");
+    assert.match(await feed(h, "6.6.6.6:80"), /^http:\/\/localhost:/, "an address that is not this machine's falls back");
+    assert.match(await feed(h, "evil.example", { "X-Forwarded-Host": "evil.example", "X-Forwarded-Proto": "https" }), /^http:\/\/localhost:/, "forwarded headers need a trusted proxy");
+  } finally { await h.close(); }
+  const h2 = await startApp({ TRELLIS_SYNC_ALLOWED_HOSTS: "tasks.example.org, *.lan.example" });
+  try {
+    assert.match(await feed(h2, "tasks.example.org"), /^http:\/\/tasks\.example\.org\/calendar\//, "an allowed host");
+    assert.match(await feed(h2, "nas.lan.example:8787"), /^http:\/\/nas\.lan\.example:8787\//, "a wildcard subdomain");
+    assert.match(await feed(h2, "lan.example.evil.example"), /^http:\/\/localhost:/);
+  } finally { await h2.close(); }
+  const h3 = await startApp({ TRELLIS_SYNC_TRUST_PROXY: "1" });
+  try {
+    assert.match(await feed(h3, "internal:8787", { "X-Forwarded-Host": "sync.example.com", "X-Forwarded-Proto": "https" }), /^https:\/\/sync\.example\.com\/calendar\//, "a trusted proxy's forwarded host, as before");
+    assert.match(await feed(h3, "sync.example.com"), /^http:\/\/sync\.example\.com\//, "the Host a trusted proxy passed on, as before");
+    assert.match(await feed(h3, "sync.example.com", { "X-Forwarded-Host": "a b/c" }), /^http:\/\/sync\.example\.com\//, "a malformed forwarded host is ignored");
+  } finally { await h3.close(); }
+  const h4 = await startApp({ TRELLIS_SYNC_PUBLIC_URL: "https://sync.example.net/" });
+  try { assert.match(await feed(h4, "evil.example"), /^https:\/\/sync\.example\.net\/calendar\//, "the public URL always wins"); } finally { await h4.close(); }
+  // the check itself
+  const chk = HU.createSelfHostCheck({ host: "0.0.0.0", allowedHosts: ["*.corp.example"] }, { osImpl: { hostname: () => "box.home", networkInterfaces: () => ({ eth0: [{ address: "192.168.1.20" }, { address: "fe80::1%eth0" }] }) } });
+  for (const ok of ["localhost", "127.0.0.5", "[::1]", "box.home", "box.local", "192.168.1.20", "[fe80::1]", "a.corp.example"]) assert.equal(chk(ok), true, ok);
+  for (const no of ["corp.example", "evil.example", "192.168.1.21", "box.home.evil", ""]) assert.equal(chk(no), false, no);
+  const pinned = HU.createSelfHostCheck({ host: "10.0.0.5" }, { osImpl: { hostname: () => "box", networkInterfaces: () => ({ eth0: [{ address: "192.168.1.20" }] }) } });
+  assert.equal(pinned("10.0.0.5"), true, "the listen host"); assert.equal(pinned("192.168.1.20"), false, "other interfaces only when listening on every address");
+  assert.equal(HU.hostnameOf("Sync.Example.com:443"), "Sync.Example.com"); assert.equal(HU.hostnameOf("[::1]:8787"), "[::1]");
+  for (const bad of ["a b", "evil.example/x", "u@evil.example", "evil.example:99999999", "evil.example?x"]) assert.equal(HU.hostnameOf(bad), null, bad);
+});

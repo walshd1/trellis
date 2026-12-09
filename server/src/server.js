@@ -26,6 +26,7 @@ if (process.argv[2] === "witness") {
   let logger;
   try { logger = require("./log").createLogger(process.env.TRELLIS_SYNC_LOG_LEVEL || "info", undefined, { secrets: [String(process.env.TRELLIS_SYNC_WITNESS_TOKEN || "")].filter(s => s.length >= 16) }); }
   catch (e) { console.error(`trellis-sync: ${e.message}`); process.exit(1); }
+  require("./process-guard").installProcessGuard({ logger }); // uncaught exception: log, exit 1 (the supervisor restarts); stray rejection: log
   require("./witness").runWitness(process.env, logger).catch(e => { console.error(`trellis-sync: ${e && e.message}`); process.exit(1); });
   return;
 }
@@ -38,6 +39,7 @@ if (["proxy", "control", "cluster"].includes(process.argv[2])) {
   if (cmd === "control" && env.PORT && !env.TRELLIS_CONTROL_PORT) env.TRELLIS_CONTROL_PORT = env.PORT;
   const mtok = (() => { try { const m = require("./metrics").metricsConfig(env); return m && m.token || ""; } catch (e) { console.error(`trellis-sync: ${e.message}`); process.exit(1); } })();
   const logger = require("./obs").wrapLogger(require("./log").createLogger(env.TRELLIS_SYNC_LOG_LEVEL || "info", undefined, { secrets: [env.TRELLIS_PROXY_NODE_TOKEN || "", mtok].filter(s => s.length >= 16) }));
+  require("./process-guard").installProcessGuard({ logger }); // as for the node, below
   (cmd === "proxy" ? C.runProxy(env, logger) : C.runControl(env, logger)).catch(e => { console.error(`trellis-sync: ${e && e.message}`); process.exit(1); });
   return;
 }
@@ -72,6 +74,9 @@ try { metricsCfg = METRICS.metricsConfig(); } catch (e) { console.error(`trellis
 // and sign-in failures
 const logSecrets = (config.allowInsecureDev ? [] : config.tokens).concat(config.replicaToken ? [config.replicaToken] : [], config.witnessToken ? [config.witnessToken] : [], metricsCfg && metricsCfg.token ? [metricsCfg.token] : []);
 const logger = OBS.wrapLogger(createLogger(config.logLevel, undefined, { secrets: logSecrets }));
+// process-wide failure policy (src/process-guard.js): an uncaught exception is logged and the process exits 1 so the
+// supervisor restarts a clean one (the exit handler below still releases the data-dir lock); an unhandled rejection is logged
+require("./process-guard").installProcessGuard({ logger });
 // metrics (src/node-metrics.js; served only by the separate listener, TRELLIS_METRICS=1) and traces (off by default)
 const nm = createNodeMetrics({ config, version: VERSION });
 nm.watchLogger(logger);

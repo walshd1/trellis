@@ -78,7 +78,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   /** Called after anything that may have changed the stored data. Coalesces bursts (100 ms) and drops no-op writes. */
   function dataTouched(ns, by) {
     let p = pending.get(ns);
-    if (!p) { p = { by: new Set(), members: new Set() }; pending.set(ns, p); p.timer = setTimeout(() => flush(ns), 100); if (p.timer.unref) p.timer.unref(); }
+    if (!p) { p = { by: new Set(), members: new Set() }; pending.set(ns, p); p.timer = setTimeout(() => { flush(ns).catch(e => { if (logger) logger.warn("change nudge failed", { err: String(e && e.message || e).slice(0, 200) }); }); }, 100); if (p.timer.unref) p.timer.unref(); }
     p.by.add(by || "");
     const c = requestContext.getStore(); p.members.add(c && typeof c.member === "string" ? c.member : ""); // a shared space's member (src/spaces.js authorize)
   }

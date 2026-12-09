@@ -12,7 +12,7 @@
  */
 const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON)
-const { parseMultipart, HttpError } = require("./http-util");
+const { parseMultipart, MULTIPART_MAX_PARTS, HttpError } = require("./http-util");
 
 const first = (...vals) => { for (const v of vals) if (typeof v === "string" && v.trim()) return v; return ""; };
 
@@ -60,17 +60,42 @@ function splitHeaders(raw) {
   head.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/).forEach(l => { const m = /^([^:\s]+):(.*)$/.exec(l); if (m) { const k = m[1].toLowerCase(); if (!(k in headers)) headers[k] = m[2].replace(/^\s+/, ""); } });
   return { headers, body };
 }
-/** Minimal RFC 822 reader: headers plus the first text/plain part (falls back to stripped text/html). */
-function parseRaw(raw) {
+/**
+ * The parts of a multipart body (a byte string) between "--boundary" delimiters, found in one linear pass (indexOf from the
+ * last position; nothing is split up front, and the scan stops once the caller has what it needs). budget.left counts the
+ * parts of the whole message, nested ones included: past it a strict read fails with 413 and a lenient one stops reading
+ * parts (IMAP capture: one odd message must not stop the folder). The body was once split into all its parts first, so a
+ * message of a million empty parts built a million strings before the first was read.
+ */
+function* mimeParts(b, boundary, budget) {
+  const delim = "--" + boundary;
+  let pos = b.indexOf(delim);
+  while (pos !== -1) {
+    const start = pos + delim.length;
+    if (b.startsWith("--", start)) return; // the closing delimiter
+    if (budget.left <= 0) {
+      if (budget.strict) throw new HttpError(413, "too many MIME parts", { code: "multipart_parts", limit: budget.max });
+      return;
+    }
+    budget.left--;
+    const next = b.indexOf(delim, start);
+    yield b.slice(start, next === -1 ? b.length : next);
+    pos = next;
+  }
+}
+/** Minimal RFC 822 reader: headers plus the first text/plain part (falls back to stripped text/html). opts.maxParts: parts
+ * read over the whole message (default MULTIPART_MAX_PARTS); opts.strict: 413 past it (the webhook), else the rest is skipped. */
+function parseRaw(raw, opts = {}) {
   // a Buffer keeps the message's own bytes (8-bit bodies in any charset); a string is taken as already decoded UTF-8 text
   const { headers, body } = splitHeaders(Buffer.isBuffer(raw) ? raw.toString("latin1") : Buffer.from(String(raw || ""), "utf8").toString("latin1"));
+  const max = opts.maxParts > 0 ? opts.maxParts : MULTIPART_MAX_PARTS;
+  const budget = { left: max, max, strict: !!opts.strict };
   const textOf = (hdrs, b, depth) => {
     const ct = hdrs["content-type"] || "text/plain";
     const bm = /boundary="?([^";]+)"?/i.exec(ct);
     if (/^multipart\//i.test(ct) && bm && depth < 4) {
-      const parts = b.split("--" + bm[1]).slice(1).filter(p => !/^--/.test(p));
       let html = "";
-      for (const p of parts) {
+      for (const p of mimeParts(b, bm[1], budget)) {
         const sub = splitHeaders(p.replace(/^\r?\n/, ""));
         const t = textOf(sub.headers, sub.body, depth + 1);
         if (t && t.kind === "text") return t;
@@ -89,8 +114,9 @@ function parseRaw(raw) {
   return { subject: decodeWords(headers.subject || ""), from: decodeWords(headers.from || ""), text, messageId: decodeText(bytesOf(headers["message-id"] || ""), "") };
 }
 
-/** Normalise any supported webhook body to {subject, text, from, messageId}. */
-function readInbound(contentType, buf) {
+/** Normalise any supported webhook body to {subject, text, from, messageId}. opts.maxParts: multipart / MIME parts accepted (413 past it). */
+function readInbound(contentType, buf, opts = {}) {
+  const maxParts = opts.maxParts > 0 ? opts.maxParts : MULTIPART_MAX_PARTS; // 413 past it (config.multipartMaxParts)
   const ct = String(contentType || "").toLowerCase();
   let f = {};
   if (ct.startsWith("application/json") || (!ct && /^\s*\{/.test(buf.toString("utf8", 0, 64)))) {
@@ -99,12 +125,12 @@ function readInbound(contentType, buf) {
   } else if (ct.startsWith("application/x-www-form-urlencoded")) {
     for (const [k, v] of new URLSearchParams(buf.toString("utf8"))) f[k] = v;
   } else if (ct.startsWith("multipart/form-data")) {
-    for (const p of parseMultipart(buf, contentType)) if (p.filename === null) f[p.name] = p.data.toString("utf8");
+    for (const p of parseMultipart(buf, contentType, { maxParts })) if (p.filename === null) f[p.name] = p.data.toString("utf8");
   } else if (ct.startsWith("message/rfc822") || ct.startsWith("text/plain") || !ct) {
     f = { raw: buf };
   } else throw new HttpError(415, "send application/json, application/x-www-form-urlencoded, multipart/form-data or message/rfc822");
 
-  const raw = (Buffer.isBuffer(f.raw) && f.raw.length) || (typeof f.raw === "string" && f.raw.trim()) ? parseRaw(f.raw) : null;
+  const raw = (Buffer.isBuffer(f.raw) && f.raw.length) || (typeof f.raw === "string" && f.raw.trim()) ? parseRaw(f.raw, { maxParts, strict: true }) : null;
   const fromFull = f.FromFull && typeof f.FromFull === "object" ? (f.FromFull.Name ? `${f.FromFull.Name} <${f.FromFull.Email}>` : f.FromFull.Email) : "";
   let headerMsgId = "";
   if (typeof f["message-headers"] === "string") { try { const h = safeJsonParse(f["message-headers"], { maxDepth: 4 }); const e = (h || []).find(x => Array.isArray(x) && /^message-id$/i.test(x[0])); if (e) headerMsgId = e[1]; } catch { /* ignore */ } }

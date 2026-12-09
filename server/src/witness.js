@@ -185,7 +185,7 @@ async function runWitness(env, logger) {
   const w = createWitness({ token: cfg.token, dataDir: cfg.dataDir, allowHttp: cfg.allowHttp, logger });
   const port = await w.start(cfg.port, cfg.host);
   logger.info("witness listening", { port, host: cfg.host, dataDir: cfg.dataDir, epoch: w.state().epoch });
-  const stop = () => { w.stop().then(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
+  const stop = () => { w.stop().then(() => process.exit(0), e => { logger.error("witness stop failed", { err: String(e && e.message || e) }); process.exit(1); }); setTimeout(() => process.exit(0), 3000).unref(); };
   process.on("SIGTERM", stop); process.on("SIGINT", stop);
   return w;
 }

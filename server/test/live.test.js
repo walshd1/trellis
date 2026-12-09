@@ -22,7 +22,8 @@
          reaches the others, a sync answer only the member and tab it names
   LV-12  (step S7) op and sync messages have their own per-member budget (TRELLIS_SYNC_LIVE_OP_RATE), separate from presence
          and cursors; each budget caps its own kind; size caps stay (4 KB body, 200 ops, 3,600-character sync pieces)
-  LV-13  (step S7) end-to-end spaces: no op or sync is relayed (403 live_e2e, nothing fanned out) until step S8 */
+  LV-13  (step S7) end-to-end spaces: no op or sync is relayed (403 live_e2e, nothing fanned out) until step S8
+  LV-14  (pentest 2026-12) a throw or rejection in the keep-alive ping's member check is caught and logged */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -395,4 +396,40 @@ describe("live channel of shared spaces", () => {
     await sleep(150);
     assert.ok(!watcher.events.some(e => e.event === "op" || e.event === "sync"), "nothing fanned out: " + JSON.stringify(watcher.events.map(e => e.event)));
   });
+});
+
+/* LV-14 (pentest 2026-12): the keep-alive ping re-checks the member on every tick; a throw anywhere in that check (the space
+   lookup, ending the stream, writing) is caught and logged, never an unhandled rejection that the process-wide policy
+   (src/process-guard.js) would have to log as a bug. Unit test: createLive with a fake spaces object and mocked timers. */
+test("LV-14 a failing ping check is caught and logged, not an unhandled rejection; a load failure skips one ping", async t => {
+  const { EventEmitter } = require("node:events");
+  const { createLive } = require("../src/live");
+  const warns = [];
+  let mode = "throw-lookup";
+  const spaces = {
+    load: async () => { if (mode === "reject-load") throw new Error("disk gone"); return { members: {} }; },
+    lookup: () => { if (mode === "throw-lookup") throw new Error("lookup exploded"); return { status: "active", m: { tokenId: "tok1" } }; },
+  };
+  const unhandled = [];
+  const onUnhandled = e => unhandled.push(e);
+  process.on("unhandledRejection", onUnhandled);
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); };
+  try {
+    const live = createLive({ spaces, config: {}, logger: { warn: (m, f) => warns.push([m, f]), debug() {} } });
+    const req = Object.assign(new EventEmitter(), { headers: {}, socket: null });
+    const written = [];
+    const res = Object.assign(new EventEmitter(), { writableLength: 0, writeHead() {}, write: s => { written.push(s); return true; }, end() {}, socket: null });
+    await live.route(req, res, { M: "GET", auth: { kind: "member", ns: "a".repeat(64), memberId: "m1", id: "tok1", rank: 0 }, q: { tab: "t1" }, send() {} });
+    t.mock.timers.tick(25000); await settle();
+    assert.ok(warns.some(([m, f]) => /ping check failed/.test(m) && /lookup exploded/.test(f.err)), JSON.stringify(warns));
+    mode = "reject-load"; warns.length = 0;
+    t.mock.timers.tick(25000); await settle();
+    assert.ok(warns.some(([, f]) => /disk gone/.test(f.err)), "a load failure is logged and the stream stays");
+    mode = "ok"; const before = written.length;
+    t.mock.timers.tick(25000); await settle();
+    assert.ok(written.slice(before).some(s => /event: ping/.test(s)), "the next ping goes out");
+    assert.equal(unhandled.length, 0, String(unhandled[0]));
+    live.closeAll();
+  } finally { process.removeListener("unhandledRejection", onUnhandled); }
 });

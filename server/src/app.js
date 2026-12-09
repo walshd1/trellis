@@ -36,7 +36,7 @@ const { createImapWatch } = require("./imap-watch"); // round 10 (244): e-mail c
 const { createQuota } = require("./quota"); // wave 11 (SRV-01): one storage budget per namespace over all of attachments/
 const { createModels } = require("./models"); // wave H: speech models for the app's offline transcription (/v1/models)
 const T = require("./trellis");
-const { readBody, readJson, send, sendError, parseMultipart, parseQuery, pageWindow, truthy, HttpError } = require("./http-util");
+const { readBody, readJson, send, sendError, parseMultipart, parseQuery, pageWindow, truthy, HttpError, createSelfHostCheck, hostnameOf } = require("./http-util");
 /** A path segment, percent-decoded; malformed encoding is a 400, not a URIError (500). */
 const decodeSeg = x => { try { return decodeURIComponent(x); } catch { throw new HttpError(400, "invalid percent-encoding in the path"); } };
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
@@ -175,12 +175,28 @@ function createApp(config, opts = {}) {
   // in a cluster (src/cluster/node.js) the routing proxy's X-Trellis-Client-IP is the client, but only on a request that
   // carried the node token (req.trellisClientIp); never a header a client sent itself
   const clientIp = req => req.trellisClientIp || forwardedIp(req.headers["x-forwarded-for"], req.socket.remoteAddress || "unknown", config.trustProxy ? config.trustProxyHops || 1 : 0);
+  /**
+   * The base of absolute links this server builds (calendar, webhook, push and published-page addresses, the status feed,
+   * the admin sign-in redirect): TRELLIS_SYNC_PUBLIC_URL when set. Else, behind a trusted proxy, its X-Forwarded-Host /
+   * -Proto or the Host it passed on (when well formed); else the request's Host, but only a host this server is known by (src/http-util.js
+   * createSelfHostCheck: loopback, the listen host, this machine's names and addresses, TRELLIS_SYNC_ALLOWED_HOSTS). Any
+   * other Host is the client's own invention (Host header poisoning: a cached public status feed or a stored webhook
+   * address pointing at another site), so the base is then http://localhost:<port> and a warning names the fix once.
+   */
+  const selfHost = createSelfHostCheck(config);
+  let warnedHost = false;
   const publicBase = req => {
     if (config.publicUrl) return config.publicUrl;
     const fwd = config.trustProxy || !!req.trellisProxied;
-    const proto = fwd && req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0] : req.socket.encrypted ? "https" : "http";
-    const host = (fwd && req.headers["x-forwarded-host"]) || req.headers.host || `localhost:${config.port}`;
-    return `${proto}://${host}`;
+    const fproto = fwd && req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim().toLowerCase() : "";
+    const proto = fproto === "https" || fproto === "http" ? fproto : req.socket.encrypted ? "https" : "http";
+    const fhost = fwd && req.headers["x-forwarded-host"] ? String(req.headers["x-forwarded-host"]).split(",")[0].trim() : "";
+    if (fhost && hostnameOf(fhost)) return `${proto}://${fhost}`; // set by a proxy the operator trusts
+    const host = String(req.headers.host || "").trim(), name = hostnameOf(host);
+    // behind a trusted proxy the Host it passes on is the site it served (Caddy, nginx `proxy_set_header Host $host`)
+    if (name && (fwd || selfHost(name))) return `${proto}://${host}`;
+    if (host && !warnedHost) { warnedHost = true; logger.warn("a request named a host this server does not know; links use localhost. Set TRELLIS_SYNC_PUBLIC_URL (or TRELLIS_SYNC_ALLOWED_HOSTS)", { host: host.slice(0, 100) }); }
+    return `${proto}://localhost:${config.port}`;
   };
   // server administration (src/admin.js): admin accounts with TOTP, sessions, the audit log viewer; single sign-on when configured
   const oidc = (GQ.wantsGovOidc(config) ? GQ.createGovOidc : createOidc)({ config, clock, fetchImpl: opts.oidcFetch || null });
@@ -323,7 +339,11 @@ function createApp(config, opts = {}) {
     const buf = await readBody(req, ctype.startsWith("multipart/") ? config.maxAttachment : config.maxJsonBody);
     let fields = {}, audio = null;
     if (ctype.startsWith("multipart/form-data")) {
-      const parts = parseMultipart(buf, req.headers["content-type"]);
+      const parts = parseMultipart(buf, req.headers["content-type"], { maxParts: config.multipartMaxParts }); // 413 past the part cap
+      // the text fields of a form are held to the JSON limit: only the recording may use the attachment limit
+      let fieldBytes = 0;
+      for (const x of parts) if (x.filename === null) fieldBytes += x.data.length;
+      if (fieldBytes > config.maxJsonBody) throw new HttpError(413, "capture fields too large", { limitBytes: config.maxJsonBody });
       // Mindwtr: an `audio` part (m4a, mp4, aac, mp3, wav, ogg, webm) is attached to the created task; no transcription.
       const a = parts.find(x => x.name === "audio" || (x.filename !== null && /^(audio|video)\//.test(x.contentType || "")));
       if (a && a.data.length) {
@@ -969,7 +989,11 @@ function createApp(config, opts = {}) {
       if (p === "/v1/health" && req.headers.authorization && !authFails.over(ip)) {
         const rt = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "");
         if (rt && config.replicaToken && safeEqual(rt[1], config.replicaToken)) out.ha = ha.view(); // monitoring with the replica token: lag
-        else if (ha.role() === "primary") { const a = await authenticate(req).catch(() => null); if (a && a.ns) out.capabilities = CAPABILITIES; }
+        else if (ha.role() === "primary") {
+          const a = await authenticate(req).catch(() => null);
+          if (a && a.ns) out.capabilities = CAPABILITIES;
+          else authFails.hit(ip); // a wrong token counts like on every other route (it would otherwise be a free guessing oracle)
+        } else if (!(rt && nsSet.has(sha256(rt[1])))) authFails.hit(ip); // a standby checks the replica and configured tokens only
       }
       if (p === "/v1/health" && !out.ha && admin && await admin.fullSession(req)) out.ha = ha.view(); // a signed-in administrator: lag
       return send(res, 200, out);
@@ -1002,7 +1026,7 @@ function createApp(config, opts = {}) {
       if (req.method !== "POST") return send(res, 405, { error: "POST only" }, { Allow: "POST" });
       const ctype = String(req.headers["content-type"] || "");
       const buf = await readBody(req, /^multipart\//i.test(ctype) ? config.maxAttachment : Math.max(config.maxJsonBody, 10 * 1024 * 1024));
-      const r = await service.emailIn(ns, emailToTask(readInbound(ctype, buf)));
+      const r = await service.emailIn(ns, emailToTask(readInbound(ctype, buf, { maxParts: config.multipartMaxParts })));
       return send(res, r.replayed ? 200 : 201, { ok: true, id: r.task.id, replayed: !!r.replayed });
     }
 

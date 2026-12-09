@@ -242,7 +242,10 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     write(sub, "hello", { me: auth.memberId, tab, e2e: !!(auth.space && auth.space.e2e), peers: others.filter(v => v.presence).map(v => v.presence), cursors: others.filter(v => v.cursor).map(v => v.cursor), at: now() }, false);
     sub.ping = setInterval(() => {
       // a member no longer in the space (or a token replaced) loses its stream even if no hook ran
-      Promise.resolve(spaces.load(ns)).then(sp => { const r = sp && spaces.lookup(sp, sub.member); if (!r || r.status !== "active" || r.m.tokenId !== sub.token) end(sub, { reason: "removed" }); else write(sub, "ping", { at: now() }, true); }, () => {});
+      // the whole chain ends in .catch: a throw in the check itself (lookup, end, write) is logged, never an unhandled rejection
+      // (a load failure skips this ping; the next one tries again)
+      Promise.resolve().then(() => spaces.load(ns)).then(sp => { const r = sp && spaces.lookup(sp, sub.member); if (!r || r.status !== "active" || r.m.tokenId !== sub.token) end(sub, { reason: "removed" }); else write(sub, "ping", { at: now() }, true); })
+        .catch(e => { if (logger && logger.warn) logger.warn("live stream ping check failed", { err: String(e && e.message || e) }); });
     }, PING_MS);
     if (sub.ping.unref) sub.ping.unref();
     const gone = () => end(sub, null);

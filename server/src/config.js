@@ -49,10 +49,15 @@ function loadConfig(env = process.env) {
     host: env.TRELLIS_SYNC_HOST || "0.0.0.0",
     dataDir: path.resolve(env.TRELLIS_SYNC_DATA_DIR || "./data"),
     publicUrl: (env.TRELLIS_SYNC_PUBLIC_URL || "").replace(/\/+$/, ""),
+    // without a public URL: the host names (Host header) links may be built from besides loopback, the listen host and this
+    // machine's own names and addresses (src/http-util.js createSelfHostCheck); "*.example.com" covers subdomains
+    allowedHosts: list(env.TRELLIS_SYNC_ALLOWED_HOSTS).map(h => h.toLowerCase()),
     corsOrigins: list(env.TRELLIS_SYNC_CORS_ORIGINS),
     maxBody: int(env.TRELLIS_SYNC_MAX_BODY, 50 * MB),
     maxJsonBody: int(env.TRELLIS_SYNC_MAX_JSON_BODY, 2 * MB),
     maxAttachment: int(env.TRELLIS_SYNC_MAX_ATTACHMENT_BYTES, 50 * MB),
+    // parts one multipart/form-data body (capture, e-mail in) or MIME message (e-mail in) may hold; past it 413 (src/http-util.js parseMultipart; IMAP capture stops reading parts there)
+    multipartMaxParts: int(env.TRELLIS_SYNC_MULTIPART_MAX_PARTS, 1000) || 1000,
     eventsMax: int(env.TRELLIS_SYNC_EVENTS_MAX, 1000) || 1000, // open event streams (GET /v1/events) per process; docs/CAPACITY.md
     maxItems: int(env.TRELLIS_SYNC_MAX_ITEMS, 50000),
     // red team R5-02: per-item merge work one upload may need (src/merge.js mergeWork: items and text lines of the nested
