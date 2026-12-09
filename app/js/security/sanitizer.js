@@ -122,7 +122,9 @@ const Sanitizer = (function () {
      ====================================================================== */
   const EVENTS = ("abort afterprint animationend animationiteration animationstart auxclick beforecopy beforecut beforeinput beforepaste beforeprint beforeunload begin blur cancel canplay canplaythrough change click close contextmenu copy cuechange cut dblclick drag dragend dragenter dragleave dragover dragstart drop durationchange emptied end ended error focus focusin focusout formdata fullscreenchange gotpointercapture hashchange input invalid keydown keypress keyup load loadeddata loadedmetadata loadend loadstart lostpointercapture message mousedown mouseenter mouseleave mousemove mouseout mouseover mouseup mousewheel offline online pagehide pageshow paste pause play playing pointercancel pointerdown pointerenter pointerleave pointermove pointerout pointerover pointerrawupdate pointerup popstate progress ratechange repeat reset resize scroll scrollend search securitypolicyviolation seeked seeking select selectionchange selectstart show slotchange stalled storage submit suspend timeupdate toggle touchcancel touchend touchmove touchstart transitioncancel transitionend transitionrun transitionstart unload volumechange waiting webkitanimationend webkitanimationiteration webkitanimationstart webkittransitionend wheel").split(" ").map(e => "on" + e);
   const URL_ATTRS = ["href", "xlink:href", "src", "action", "formaction", "data", "poster", "background", "srcdoc"];
-  const SEL = EVENTS.map(e => `[${e}]`).concat(["[*|href]", "[src]", "[action]", "[formaction]", "[data]", "[poster]", "[background]", "[srcdoc]", "iframe", "frame", "object", "embed", "base", "meta[http-equiv]", "link[rel~=import]"]).join(",");
+  // zero-click remote loads the app's own markup never uses: removed wherever they appear (quietMedia does the same in rendered Markdown)
+  const QUIET = ["srcset", "background", "ping", "lowsrc", "dynsrc"];
+  const SEL = EVENTS.map(e => `[${e}]`).concat(["[*|href]", "[src]", "[action]", "[formaction]", "[data]", "[poster]", "[srcdoc]", "iframe", "frame", "object", "embed", "base", "meta[http-equiv]", "link[rel~=import]", "input[type=image i]"], QUIET.map(a => `[${a}]`)).join(",");
   const inPlugin = el => !!(el.closest && el.closest("#oxPluginHost"));
   /* Embeds (js/notes/docs-embeds.js): an iframe the app made after a click, which a checker registered here vouches for (an https
      address of an allow-listed player, sandboxed without allow-same-origin). Every other iframe is still removed. */
@@ -133,18 +135,18 @@ const Sanitizer = (function () {
   // its class and its exact prefix for this page's address.
   const ownBookmarklet = el => { try { return el.tagName === "A" && el.classList.contains("spv-bm-link") && String(el.getAttribute("href") || "").startsWith("javascript:(function(){var u=" + JSON.stringify(String(location.href).split(/[?#]/)[0]) + ";"); } catch (e) { return false; } };
   /** DOM safety net for one element outside the plug-in host: removes frames (unless a registered checker vouches for
-   * the iframe), base, meta refresh, link imports and object / embed with a dangerous URL; strips on* handlers, srcdoc
-   * and dangerous URLs (the app's own bookmarklet link keeps its href). */
+   * the iframe), base, meta refresh, link imports, <input type=image> and object / embed with a dangerous URL; strips on*
+   * handlers, srcdoc, QUIET attributes and dangerous URLs (the app's own bookmarklet link keeps its href). */
   function fix(el) {
     if (inPlugin(el)) return;
     const bm = ownBookmarklet(el);
     const tag = el.tagName ? el.tagName.toUpperCase() : "";
     if (tag === "IFRAME" && vouched(el)) return;
-    if (tag === "IFRAME" || tag === "FRAME" || tag === "BASE" || (tag === "META" && el.hasAttribute("http-equiv")) || (tag === "LINK" && /\bimport\b/i.test(el.getAttribute("rel") || ""))) { el.remove(); stats.removed++; return; }
+    if (tag === "IFRAME" || tag === "FRAME" || tag === "BASE" || (tag === "META" && el.hasAttribute("http-equiv")) || (tag === "LINK" && /\bimport\b/i.test(el.getAttribute("rel") || "")) || (tag === "INPUT" && /^image$/i.test(el.getAttribute("type") || ""))) { el.remove(); stats.removed++; return; }
     if ((tag === "OBJECT" || tag === "EMBED") && dangerousUrl(el.getAttribute("data") || el.getAttribute("src") || "")) { el.remove(); stats.removed++; return; }
     for (const a of [...el.attributes]) {
       const nm = a.name.toLowerCase();
-      if (nm.startsWith("on") || nm === "srcdoc" || (URL_ATTRS.includes(nm) && dangerousUrl(a.value) && !(bm && nm === "href"))) { el.removeAttribute(a.name); stats.scrubbed++; }
+      if (nm.startsWith("on") || nm === "srcdoc" || QUIET.includes(nm) || (URL_ATTRS.includes(nm) && dangerousUrl(a.value) && !(bm && nm === "href"))) { el.removeAttribute(a.name); stats.scrubbed++; }
     }
   }
   /* WEB-R2-01 backstop: inside read-only rendered notes and AI answers, CSS and media get the same treatment as in

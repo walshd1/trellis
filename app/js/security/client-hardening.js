@@ -35,7 +35,29 @@
   RTC.held = 0;
   RTC.ext = t => !!(t && (t.ext || t.importId || t.importBatch || t.formSource || /^(webhook|capture|email|imap|form)$/.test(((t.activity || [])[0] || {}).by)));
   RTC.hold = (t, fn) => { if (!RTC.ext(t)) return fn(); RTC.held++; try { return fn(); } finally { RTC.held--; } };
-  RTC.holdHTML = (t, h) => (RTC.ext(t) ? h.replace(/<img src="(https?:[^"]*)" alt="([^"]*)"/g, (m, u, a) => `<img class="rtc-img-ph" data-act="rtc-img-load" data-src="${u}" data-alt="${a}" alt="${esc(LX("rtc.imgHeld", "Image from {host} (not loaded). Load it", { host: u.split("/")[2] }))}"`) : h);
+  /* The one rule for both holds: src resolved as the browser would ("//host", "HTTP:", whitespace) → null when it loads
+     nothing from another machine (data:, blob:, attachment:, host-less file:, this origin, localhost), else the absolute
+     address the Load button fetches (unparsable: held). */
+  const remote = RTC.remote = src => {
+    let u; try { u = new URL(String(src == null ? "" : src), document.baseURI); } catch (e) { return String(src); }
+    const p = u.protocol;
+    if (p === "data:" || p === "blob:" || p === "attachment:" || (p === "file:" && !u.host)) return null;
+    return /^https?:$/.test(p) && (u.origin === location.origin || /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(u.hostname)) ? null : u.href;
+  };
+  const heldLabel = u => { let host = "?"; try { host = new URL(u).host || "?"; } catch (e) { /* ? */ } return LX("rtc.imgHeld", "Image from {host} (not loaded). Load it", { host }); };
+  const spaceHold = () => typeof TrellisSpaces === "object" && TrellisSpaces.holdImages(); // js/spaces/spaces.js
+  // editor HTML of imported text or of a space workspace: remote images keep no src until clicked
+  RTC.holdHTML = (t, h) => {
+    if (typeof h !== "string" || !/<img\b/i.test(h)) return h;
+    let on = RTC.ext(t); try { on = on || spaceHold(); } catch (e) { on = true; }
+    if (!on) return h;
+    const tpl = document.createElement("template"); tpl.innerHTML = h; let n = 0;
+    tpl.content.querySelectorAll("img").forEach(i => {
+      i.removeAttribute("srcset"); const far = remote(i.getAttribute("src")); if (!far) return;
+      n++; i.removeAttribute("src"); i.className = "rtc-img-ph"; i.dataset.act = "rtc-img-load"; i.dataset.src = far; i.dataset.alt = i.getAttribute("alt") || ""; i.alt = heldLabel(far);
+    });
+    return n ? tpl.innerHTML : h;
+  };
 
   /* ---------- 2. note images without a referrer ---------- */
   // a Pipes "md:out" SECURITY stage (js/tasks/markdown-notes.js), after js/security/sanitizer.js's scrub (it loads earlier): a throw
@@ -44,15 +66,14 @@
     if (typeof html !== "string" || !/<(img|a|video|audio|source)\b/i.test(html) || typeof document === "undefined") return html;
     const tpl = document.createElement("template"); tpl.innerHTML = html;
     // shared spaces (js/spaces/spaces.js): in a space workspace a member's remote image waits for a click (no zero-click beacon)
-    const hold = RTC.held > 0 || (typeof TrellisSpaces === "object" && TrellisSpaces.holdImages());
+    const hold = RTC.held > 0 || spaceHold();
     if (RTC.held) tpl.content.querySelectorAll("video,audio,source").forEach(m => m.remove());
     tpl.content.querySelectorAll("img").forEach(i => {
-      const src = i.getAttribute("src") || "";
-      if (hold && /^https?:/i.test(src) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(src)) {
-        const b = document.createElement("button"); b.type = "button"; b.className = "btn sm rtc-img-ph"; b.dataset.act = "rtc-img-load"; b.dataset.src = src; b.title = src.slice(0, 300);
+      const far = hold && remote(i.getAttribute("src"));
+      if (far) {
+        const b = document.createElement("button"); b.type = "button"; b.className = "btn sm rtc-img-ph"; b.dataset.act = "rtc-img-load"; b.dataset.src = far; b.title = far.slice(0, 300);
         if (i.getAttribute("alt")) b.dataset.alt = i.getAttribute("alt").slice(0, 200);
-        let host = "?"; try { host = new URL(src).host; } catch (e) { /* ? */ }
-        b.textContent = LX("rtc.imgHeld", "Image from {host} (not loaded). Load it", { host });
+        b.textContent = heldLabel(far);
         i.replaceWith(b); return;
       }
       i.setAttribute("referrerpolicy", "no-referrer"); if (!i.getAttribute("loading")) i.setAttribute("loading", "lazy"); i.removeAttribute("srcset");

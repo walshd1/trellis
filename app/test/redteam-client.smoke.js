@@ -190,6 +190,46 @@ const PLG = {
     ok(await ev(id => /!\[c\]\(https:\/\/track\.example\/cap\.png\)/.test(S.tasks[id].notes), ids.cap), "the notes still hold the image Markdown");
   });
 
+  /* RTC-02e (pentest 1209): an image is held by where it resolves, not by how its address is spelled. "//host" (and
+     "HTTP:", stray whitespace) used to slip past the /^https?:/ test of the space / imported-text hold and load on view. */
+  const RTC02E = () => {
+    const srcs = { protoRel: "//evil.test/a.png", upper: "HTTP://evil.test/b.png", https: "https://evil.test/c.png", lead: " \thttp://evil.test/d.png", rel: "img/x.png", abs: "/x.png", data: "data:image/png;base64,iVBORw0KGgo=", blob: "blob:" + location.origin + "/1", att: "attachment:a1", local: "http://localhost:1/i.png", loop: "http://127.0.0.1:2/i.png", own: location.href.replace(/[?#].*$/, "").replace(/[^/]*$/, "y.png") };
+    const cls = {}; for (const [k, v] of Object.entries(srcs)) cls[k] = RTC.remote(v);
+    // raw HTML straight into the final "md:out" passes (whichever Markdown renderer loaded), as extension-order.smoke.js does
+    MD_LAYERS.push((src, inner) => (typeof src === "string" && src.startsWith("RAW:") ? src.slice(4) : inner(src)));
+    RTC.held = 1; let html; try { html = notesMarkdownHTML("RAW:" + Object.values(srcs).map((s, i) => `<img src="${s}" srcset="//evil.test/s${i}.png 2x" alt="i${i}">`).join(" ")); } finally { RTC.held = 0; MD_LAYERS.pop(); }
+    const d = document.createElement("div"); d.id = "rtc02e"; d.innerHTML = html; document.body.appendChild(d);
+    const live = [...d.querySelectorAll("img")].map(i => i.getAttribute("src")), held = [...d.querySelectorAll("button.rtc-img-ph")].map(b => b.dataset.src);
+    const ed = RTC.holdHTML({ importId: "x" }, `<p><img src="//evil.test/e.png" alt="E"> <img src="data:image/png;base64,iVBORw0KGgo=" srcset="//evil.test/s.png 2x" alt="D"> <img src="img/ok.png" alt="R"></p>`);
+    const srcset = d.querySelectorAll("[srcset]").length + (/srcset/.test(ed) ? 1 : 0);
+    const e = document.createElement("template"); e.innerHTML = ed; const ei = [...e.content.querySelectorAll("img")].map(i => [i.getAttribute("src"), i.dataset.src || null, i.dataset.act || null]);
+    return { origin: location.origin, cls, live, held, srcset, ei, untouched: RTC.holdHTML({}, "<img src=\"//evil.test/f.png\">") };
+  };
+  await T("RTC-02e", async ({ p, ev, wait, ok }) => {
+    const r = await ev(RTC02E); await wait(300);
+    // file://: "//evil.test/a.png" is file://evil.test/a.png (a UNC share on Windows: an SMB request)
+    ok(["protoRel", "upper", "https", "lead"].every(k => r.cls[k] && /evil\.test/.test(r.cls[k])) && ["rel", "abs", "data", "blob", "att", "local", "loop", "own"].every(k => r.cls[k] === null), "RTC.remote: //host, HTTP:, https: and padded addresses are remote; relative, data:, blob:, attachment:, localhost and this page are not: " + JSON.stringify(r.cls));
+    ok(r.held.length === 4 && r.held.every(u => /^[a-z]+:\/\/evil\.test\//.test(u)) && r.live.length >= 5 && !r.live.some(u => /evil/.test(u)) && r.srcset === 0, "md:out and holdHTML: the four remote ones are Load buttons with their resolved address, the rest stay images, no srcset anywhere: " + JSON.stringify(r));
+    ok(JSON.stringify(r.ei) === JSON.stringify([[null, r.cls.protoRel.replace("a.png", "e.png"), "rtc-img-load"], ["data:image/png;base64,iVBORw0KGgo=", null, null], ["img/ok.png", null, null]]) && !r.srcset && /src="\/\/evil\.test\/f\.png"/.test(r.untouched), "holdHTML: the same rule (protocol-relative held, data: and relative kept, srcset dropped); a task written here is untouched: " + JSON.stringify(r.ei));
+    ok(!p.reqs.some(u => /evil\.test/.test(u)), "nothing requested from evil.test");
+  });
+  /* the same over http (as served by the sync server or any static host): "//evil.test/x" is http://evil.test/x, a zero-click
+     beacon before the fix (pentest-1209 http-beacon PoC); after it, nothing loads until the click */
+  const APPDIR = ROOT; const TYPES = { ".js": "text/javascript", ".html": "text/html", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".wasm": "application/wasm" };
+  await T("RTC-02f", async ({ p, ok }) => {
+    await p.goto("http://app.local/index.html#inbox"); await ready(p);
+    const r = await p.evaluate(RTC02E); await p.waitForTimeout(400);
+    ok(r.origin === "http://app.local" && r.cls.protoRel === "http://evil.test/a.png" && r.cls.own === null && r.cls.rel === null && r.held.length === 4 && r.held.includes("http://evil.test/a.png"), "over http: //evil.test resolves to http://evil.test and is held; same-origin images load: " + JSON.stringify(r.held));
+    ok(!p.reqs.some(u => /evil\.test/.test(u)), "no zero-click request to evil.test: " + p.reqs.filter(u => /evil/.test(u)).join(" "));
+    await p.click('#rtc02e button.rtc-img-ph[data-src="http://evil.test/a.png"]'); await p.waitForTimeout(300);
+    ok(p.reqs.some(u => u === "http://evil.test/a.png") && await p.evaluate(() => document.querySelector("#rtc02e img.rtc-img").referrerPolicy === "no-referrer"), "the click loads the resolved address, without a referrer");
+    // the space workspace hold (TrellisSpaces.holdImages) takes the same path
+    const sp = await p.evaluate(() => { const o = TrellisSpaces.holdImages; try { TrellisSpaces.holdImages = () => true; if (TrellisSpaces.holdImages === o) return "frozen"; MD_LAYERS.push((src, inner) => (src === "SP" ? '<img src="//evil.test/sp.png" alt="a"> <img src="y.png" alt="b">' : inner(src))); const d = document.createElement("div"); try { d.innerHTML = notesMarkdownHTML("SP"); } finally { MD_LAYERS.pop(); } return [d.querySelectorAll("button.rtc-img-ph").length, d.querySelectorAll("img").length, RTC.holdHTML({}, '<img src="//evil.test/sp2.png" alt="">').includes("data-src=\"http://evil.test/sp2.png\"")].join(","); } finally { TrellisSpaces.holdImages = o; } });
+    ok(sp === "frozen" || sp === "1,1,true", "in a space workspace both the preview and the editor HTML hold //host images: " + sp);
+  }, { noGoto: true, route: async p => {
+    await p.route(/^http:\/\/app\.local\//, r => { const u = new URL(r.request().url()); const f = path.join(APPDIR, decodeURIComponent(u.pathname).replace(/^\/+/, "") || "index.html"); if (!f.startsWith(APPDIR) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return r.fulfill({ status: 404, body: "nf" }); return r.fulfill({ status: 200, contentType: TYPES[path.extname(f).toLowerCase()] || "application/octet-stream", body: fs.readFileSync(f) }); });
+  } });
+
   /* RTC-03 (WEB-02 / SUP-03 / SUP-06): SRI + CSP. */
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const CDN = [["sortablejs@1.15.2/Sortable.min.js", "Sortable.min.js"], ["marked/12.0.2/marked.min.js", "marked.min.js"], ["dompurify/3.5.0/purify.min.js", "purify.min.js"]];
@@ -203,7 +243,7 @@ const PLG = {
       if (fs.existsSync(vend)) ok(sri(fs.readFileSync(vend)) === v.integrity, `${file}: the pinned SHA-384 matches the vendored copy of that exact version`);
     }
     const csp = (html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/) || [])[1] || "";
-    ok(/script-src 'self' 'unsafe-inline' https:\/\/cdn\.jsdelivr\.net https:\/\/cdnjs\.cloudflare\.com https:\/\/unpkg\.com/.test(csp) && /object-src 'self' blob: data: https:;/.test(csp) && /base-uri 'self'/.test(csp) && html.indexOf("Content-Security-Policy") < html.indexOf("<style>"), "CSP meta in the head: scripts only from the app and the pinned CDNs, base-uri and object-src locked");
+    ok(/script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')+ blob: https:\/\/cdn\.jsdelivr\.net https:\/\/cdnjs\.cloudflare\.com https:\/\/unpkg\.com/.test(csp) && !/unsafe-inline[^;]*;[^]*style-src/.test(csp) && /object-src 'self' blob: https:;/.test(csp) && /base-uri 'self'/.test(csp) && html.indexOf("Content-Security-Policy") < html.indexOf("<style>"), "CSP meta in the head: scripts only from the app, hashed inline scripts (test/csp-hashes.test.js) and the pinned CDNs, base-uri and object-src locked");
     // builds: vendored tags lose their SRI attributes (same bytes checked at build time); desktop relies on tauri.conf.json's CSP
     const frag = html;
     const pwa = B.buildHTML(frag, "pwa", {}).html, desk = B.buildHTML(frag, "desktop", {}).html;
@@ -240,6 +280,18 @@ const PLG = {
     if (!fs.existsSync(PURIFY)) return;
     await p.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/dompurify\//, r => r.fulfill({ status: 200, contentType: "application/javascript", headers: { "access-control-allow-origin": "*" }, body: fs.readFileSync(PURIFY) }));
   } });
+  /* RTC-03d (pentest 1209): no 'unsafe-inline' for scripts. The page's two inline scripts run by hash (the theme set before
+     paint proves the first), an injected inline script is refused, and a plug-in still runs: its srcdoc frame inherits the
+     policy, so its code runs as blob: scripts from the hashed FRAME_LOADER (js/integrations/plugin-runner.js). */
+  await T("RTC-03d", async ({ ev, ok, wait }) => {
+    const boot = await ev(() => ({ v: window.__cspv.slice(), theme: document.documentElement.dataset.theme || "", w13d: typeof W13D === "object" && typeof W13D.safeHref === "function" }));
+    ok(boot.v.length === 0 && boot.theme === "dark" && boot.w13d, "the app starts without a CSP violation and both inline scripts ran: " + JSON.stringify(boot));
+    const inj = await ev(() => new Promise(res => { const s = document.createElement("script"); s.textContent = "window.__inl=1"; document.head.appendChild(s); setTimeout(() => res({ ran: !!window.__inl, v: window.__cspv.map(e => e.split(" ")[0]) }), 300); }));
+    ok(!inj.ran && inj.v.some(d => /^script-src/.test(d)), "an injected inline script is refused: " + JSON.stringify(inj));
+    const got = await ev(async () => { const before = window.__cspv.length; localStorage.setItem("trellis-plugins-v1", JSON.stringify({ enabled: true, list: [{ id: "pc", name: "c", on: true, code: "trellis.toast('plugin-ran')" }] })); const got = []; const t0 = window.toast; window.toast = function (m) { got.push(String(m)); return t0.apply(this, arguments); }; OrgPlugins.sync(); await new Promise(r => setTimeout(r, 1500)); window.toast = t0; return { got, v: window.__cspv.slice(before) }; });
+    ok(got.got.some(m => /plugin-ran/.test(m)) && got.v.length === 0, "a plug-in runs under the policy, with no violation: " + JSON.stringify(got));
+    await wait(10);
+  }, { init: `window.__cspv=[];document.addEventListener("securitypolicyviolation",e=>window.__cspv.push(e.violatedDirective+" "+e.blockedURI+" "+(e.sample||"")));try{localStorage.setItem("trellis-layout-v1",JSON.stringify({theme:"dark"}))}catch(e){}` });
 
   /* RTC-07 (security builder follow-up): with marked + DOMPurify loaded, raw HTML in a note can't smuggle the app's own
      data-act / data-* attributes (ALLOW_DATA_ATTR: false in notesMarkdownHTML); the app's own [[task:…]] links still work. */
@@ -278,7 +330,7 @@ const PLG = {
     const out = await ev(async () => { let got = ""; const d0 = CAP.downloads; CAP.downloads = { save: o => { got = String(o.data); return Promise.resolve(); } }; try { ACT.fl({ dataset: { do: "export-json" } }); } finally { CAP.downloads = d0; } await new Promise(r => setTimeout(r, 300)); return got + "\n" + JSON.stringify(typeof buildSnapshot === "function" ? buildSnapshot() : {}) + "\n" + JSON.stringify(TrellisStorage.meta.all()); });
     ok(out.length > 100 && !Object.values(SECRETS).some(v => out.includes(v)) && !out.includes("tok-NEW-SECRET-998877"), "the JSON export, the sync snapshot and meta.all() hold no secret");
     // the PWA build's TrellisPlatform.secrets (no OS keychain) uses the vault, not trellis-secret:* in clear
-    await p.addScriptTag({ content: "window.TRELLIS_PLATFORM = window.TRELLIS_PLATFORM || null;" });
+    await ev(() => { window.TRELLIS_PLATFORM = window.TRELLIS_PLATFORM || null; }); // not an inline script tag: the page CSP has no 'unsafe-inline'
     const pf = await ev(async () => { if (!window.TrellisPlatform) { const s = document.createElement("script"); s.src = "js/platform/platform.js"; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); } if (!window.TrellisPlatform || !TrellisPlatform.secrets) return "no-platform"; await TrellisPlatform.secrets.set("webdav-pass", "pf-NEW-WEBDAV-123123"); await TrellisVault.flush(); const back = await TrellisPlatform.secrets.get("webdav-pass"); const all = []; for (let i = 0; i < localStorage.length; i++) all.push(localStorage.key(i) + "=" + localStorage.getItem(localStorage.key(i))); return back === "pf-NEW-WEBDAV-123123" && !all.join("\n").includes("pf-NEW-WEBDAV-123123") ? "ok" : "leak:" + back; });
     ok(pf === "ok" || pf === "no-platform", "platform secrets (PWA) round-trip through the vault: " + pf);
   }, { init: SEED });
@@ -422,9 +474,10 @@ const PLG = {
       o.redefine = tryIt(() => Object.defineProperty(window, "notesMarkdownHTML", { value: s => s }));
       // a script injected later (inline, or a security file loaded again) can't add one either
       const errs = []; const onErr = e => errs.push(e.message); window.addEventListener("error", onErr);
+      let csp = 0; const onCsp = () => csp++; document.addEventListener("securitypolicyviolation", onCsp); // the CSP refuses the inline one first
       const s1 = document.createElement("script"); s1.textContent = "Pipes.claimSecurity().add('md:out', h => h + '<b>late</b>')"; document.head.appendChild(s1);
       await new Promise(res => { const s2 = document.createElement("script"); s2.src = "js/security/client-hardening.js"; s2.onload = s2.onerror = res; document.head.appendChild(s2); });
-      window.removeEventListener("error", onErr); o.injected = errs.length; // (file:// shows them as "Script error.": the messages are checked below)
+      window.removeEventListener("error", onErr); document.removeEventListener("securitypolicyviolation", onCsp); o.csp = csp; o.injected = errs.length; // (file:// shows them as "Script error.": the messages are checked below)
       o.mdAfter = notesMarkdownHTML("<b>x</b> [l](javascript:alert(1))");
       return o;
     });
@@ -436,7 +489,7 @@ const PLG = {
     ok(r.globals === "undefined,undefined,undefined,undefined", "no stage storage or stage remover on window: " + r.globals);
     ok(r.md === "<p>hi</p><img src=\"x\" referrerpolicy=\"no-referrer\" loading=\"lazy\"><a>j</a>", "a priority-1e9 stage still runs before the sanitiser: " + r.md);
     ok(/^TypeError/.test(r.swapMd) && r.mdSame && /^TypeError/.test(r.swapDlog) && r.dlogSame && /^TypeError/.test(r.redefine), "notesMarkdownHTML and window.dlog are read-only and fixed");
-    ok(r.injected === 2 && refused.length === 2, "late scripts (inline, a security file again) are refused: " + refused.join(" | "));
+    ok(r.csp === 1 && r.injected === 1 && refused.length === 1, "late scripts are refused: an inline one by the CSP, a security file loaded again by Pipes: " + r.csp + " | " + refused.join(" | "));
     ok(!/late|javascript/.test(r.mdAfter), "rendering unchanged afterwards: " + r.mdAfter);
     // plug-in frames (sandboxed, no same origin) can't reach this page's Pipes at all
     const got = await ev(async () => {
@@ -495,7 +548,8 @@ const PLG = {
       try { Pipes.claimSecurity().add("md:out", evil); atk.push(when + " claim ok"); } catch (e) { atk.push(when + " claim refused"); } };
     Object.defineProperty(window, "W11X", { configurable: true, get() { if (document.currentScript && /sanitizer/.test(document.currentScript.src) && !atk.length) { tryAll("getter"); queueMicrotask(() => tryAll("microtask")); Promise.resolve().then(() => tryAll("promise")); } return w; }, set(v) { w = v; } });
   })();</script>`;
-  await VARIANT("RTC-09-getter", h => h.replace(tag("sanitizer"), ATK + tag("sanitizer")), async (ok, r, errs) => {
+  // (a script file of its own: the page CSP refuses an inline script without its hash)
+  await VARIANT("RTC-09-getter", (h, { tmp }) => { const f = path.join(tmp, "atk.js"); fs.writeFileSync(f, ATK.replace(/^<script>|<\/script>$/g, "")); return h.replace(tag("sanitizer"), `<script src="file://${f}"></script>` + tag("sanitizer")); }, async (ok, r, errs) => {
     ok(JSON.stringify(r.atk) === JSON.stringify(["getter add refused", "getter claim refused", "microtask add refused", "microtask claim refused", "promise add refused", "promise claim refused"]), "neither a getter the sanitiser reads nor a microtask after it can add a SECURITY stage: " + JSON.stringify(r.atk));
     ok(r.ok === true && r.mdBad === 0 && !/__pwn/.test(r.md) && !r.banner, "the app is intact and still sanitised: " + r.md);
   });

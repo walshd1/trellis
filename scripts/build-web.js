@@ -225,6 +225,13 @@ function platformScript(target) {
     : JSON.stringify(TARGETS[target].platform);
   return `<script>window.TRELLIS_PLATFORM = ${plat};window.TRELLIS_BUILD = ${JSON.stringify(build)};</script>`;
 }
+/** The page's meta CSP allows inline scripts only by their sha256 (no 'unsafe-inline'; app/test/csp-hashes.test.js): add the
+ *  hashes of the inline scripts a build writes (platform settings, service worker registration) to its script-src. */
+function cspHashInline(html) {
+  const sha = s => `'sha256-${crypto.createHash("sha256").update(s, "utf8").digest("base64")}'`;
+  const want = new Set([...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m => sha(m[1])));
+  return html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*?script-src 'self')([^;"]*)/i, (all, a, b) => a + [...want].filter(h => !b.includes(h)).map(h => " " + h).join("") + b);
+}
 /**
  * Build the full document for a target.
  * @returns {{html: string, scripts: string[]}} scripts = local script paths referenced
@@ -277,7 +284,7 @@ function buildHTML(fragment, target, extras = {}) {
     `<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">`,
   ];
   if (target === "pwa") meta.push(`<link rel="manifest" href="manifest.webmanifest">`, `<meta name="apple-mobile-web-app-capable" content="yes">`, `<meta name="mobile-web-app-capable" content="yes">`, `<meta name="apple-mobile-web-app-title" content="Trellis">`);
-  const html = `<!doctype html>\n<html lang="en">\n<head>\n${meta.join("\n")}\n${rest.join("\n")}\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+  const html = cspHashInline(`<!doctype html>\n<html lang="en">\n<head>\n${meta.join("\n")}\n${rest.join("\n")}\n</head>\n<body>\n${body}\n</body>\n</html>\n`);
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/gi)].map(m => m[1]).filter(s => !/^https?:/i.test(s));
   return { html, scripts };
 }
@@ -725,7 +732,7 @@ function listFiles(dir) {
   return walk(dir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)); // once, over the whole list
 }
 
-module.exports = { APP_FILES, SW_IMPORTS, FILE_TYPES, SCREENSHOTS, WIDGET_TEMPLATES, renderScreenshot, build, buildHTML, stripScripts, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
+module.exports = { APP_FILES, SW_IMPORTS, FILE_TYPES, SCREENSHOTS, WIDGET_TEMPLATES, renderScreenshot, build, buildHTML, cspHashInline, stripScripts, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
 
 if (require.main === module) {
   const args = process.argv.slice(2); const oi = args.indexOf("--out"); const out = oi >= 0 ? args.splice(oi, 2)[1] : undefined;

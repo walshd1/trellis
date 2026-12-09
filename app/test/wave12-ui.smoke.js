@@ -288,7 +288,7 @@ const openGap = async (p, ev, id) => {
   /* W12U-10 (Todoist / To Do gap 3, SP week view): with 10,000 tasks — tick a task in the 2,000-task project, quick add there,
      open the calendar week. Timings are machine-dependent: the checks use generous ceilings and the log shows the numbers. */
   await T("W12U-10", async ({ p, ev, ok, wait }) => {
-    await p.addScriptTag({ path: path.join(__dirname, "perf-data.js") });
+    await p.addScriptTag({ url: "file://" + path.join(__dirname, "perf-data.js") });
     const stats = await ev(async () => { const d = PerfData.generate({ now: new Date(2026, 10, 17, 9), notes: 0, links: 0, pages: 0 }); const st = TrellisStorage.current; Object.values(d.projects).forEach(x => st.putProject(x)); Object.values(d.tasks).forEach(x => st.putTask(x)); st.putSettings(Object.assign({}, S.settings, d.settings)); await st.flush(); await st.flush(); return d.stats; });
     await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && Object.keys(S.tasks).length >= 10000, null, { timeout: 120000 }); await p.addStyleTag({ content: "#alerts{display:none!important}" });
     const big = stats.bigProject;
