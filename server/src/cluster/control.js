@@ -147,7 +147,7 @@ function createMapStore(dir, logger) {
   };
 }
 
-function createControl({ cfg, logger = null, app = null }) {
+function createControl({ cfg, logger = null, app = null, bus = null }) {
   const log = optionalLog(logger);
   fs.mkdirSync(cfg.dataDir, { recursive: true, mode: 0o700 });
   const store = createMapStore(cfg.dataDir, logger);
@@ -172,7 +172,10 @@ function createControl({ cfg, logger = null, app = null }) {
     let out;
     try { out = store.commit(op); }
     catch (e) { if (e.code === "EIO" || e.code === "ENOSPC" || e.syscall) throw e; throw Object.assign(new Error(e.message), { status: 409, code: "map_refused", expose: true }); }
-    if (out && op.op !== "ns.place") audit("cluster.map", { op: op.op, version: out.version, node: op.node || op.to || undefined, from: op.from || undefined, ns: op.ns ? op.ns.slice(0, 12) : undefined, set: op.set ? Object.keys(op.set).join(",") : undefined, actor: actor || "control" });
+    // the message bus (src/bus/index.js): proxies and nodes ask for the new map at once; map.log (fsynced above) and the
+    // long poll stay the source of truth, so a lost or late broadcast only costs the usual long-poll delay
+    if (out && bus) bus.emit("trellis.cluster.map-changed", { version: out.version, op: String(op.op || "").slice(0, 40) });
+    if (out && op.op !== "ns.place") audit("cluster.map",{ op: op.op, version: out.version, node: op.node || op.to || undefined, from: op.from || undefined, ns: op.ns ? op.ns.slice(0, 12) : undefined, set: op.set ? Object.keys(op.set).join(",") : undefined, actor: actor || "control" });
     return out;
   }
   const map = () => store.map;

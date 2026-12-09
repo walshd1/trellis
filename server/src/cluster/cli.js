@@ -112,32 +112,47 @@ async function startMetrics(parts, env, logger) {
   const srv = await M.startMetricsServer({ registry: reg, env, logger });
   return () => { proc.stop(); if (srv) srv.close(); };
 }
+/**
+ * The message bus of a proxy or control process (src/bus/index.js; TRELLIS_BUS and friends, the same settings as the
+ * nodes'): null with TRELLIS_BUS unset or memory (nothing to share between processes). dataDir: where its outbox lives (the
+ * control node publishes; a proxy only listens and has none).
+ */
+async function startBus(env, logger, { dataDir = null, role }) {
+  const { busConfig } = require("../bus/config");
+  const { bus: cfg } = busConfig(env);
+  if (cfg.kind === "memory") return null;
+  const bus = require("../bus").createBus(cfg, { logger, dataDir, role });
+  await bus.start();
+  return bus;
+}
 /** `trellis-sync-server control`. */
 async function runControl(env, logger) {
   const { controlConfig, createControl, controlAdminApp } = require("./control");
   const cfg = controlConfig(env);
   const app = controlAdminApp(cfg, env, logger);
-  const control = createControl({ cfg, logger, app });
+  const bus = await startBus(env, logger, { dataDir: cfg.dataDir, role: "control" });
+  const control = createControl({ cfg, logger, app, bus });
   await control.start();
-  const stopMetrics = await startMetrics([["control", control]], env, logger);
-  onSignals(async () => { await control.stop(); stopMetrics(); }, logger);
+  const stopMetrics = await startMetrics([["control", control]].concat(bus ? [["bus", bus]] : []), env, logger);
+  onSignals(async () => { await control.stop(); if (bus) await bus.stop(); stopMetrics(); }, logger);
   return control;
 }
 /** `trellis-sync-server proxy` (with the control node inside when TRELLIS_PROXY_WITH_CONTROL=1). */
 async function runProxy(env, logger) {
   const { proxyConfig, createProxy } = require("./proxy");
   const cfg = proxyConfig(env);
-  let control = null;
+  let control = null, bus = null;
   if (cfg.withControl) {
     const { controlConfig, createControl, controlAdminApp } = require("./control");
     const ccfg = controlConfig(Object.assign({}, env, { TRELLIS_CONTROL_HOST: env.TRELLIS_CONTROL_HOST || "127.0.0.1" }));
-    control = createControl({ cfg: ccfg, logger, app: controlAdminApp(ccfg, env, logger) });
+    bus = await startBus(env, logger, { dataDir: ccfg.dataDir, role: "proxy" }); // one bus for both parts of this process
+    control = createControl({ cfg: ccfg, logger, app: controlAdminApp(ccfg, env, logger), bus });
     await control.start();
-  }
-  const proxy = createProxy({ cfg, logger });
+  } else bus = await startBus(env, logger, { role: "proxy" });
+  const proxy = createProxy({ cfg, logger, bus });
   await proxy.start();
-  const stopMetrics = await startMetrics([["proxy", proxy]].concat(control ? [["control", control]] : []), env, logger);
-  onSignals(async () => { await proxy.stop(); if (control) await control.stop(); stopMetrics(); }, logger);
+  const stopMetrics = await startMetrics([["proxy", proxy]].concat(control ? [["control", control]] : [], bus ? [["bus", bus]] : []), env, logger);
+  onSignals(async () => { await proxy.stop(); if (control) await control.stop(); if (bus) await bus.stop(); stopMetrics(); }, logger);
   return { proxy, control };
 }
 

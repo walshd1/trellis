@@ -639,6 +639,125 @@ Each component's `stats()` uses the metric names of the shared contract: proxy `
 `control_admin_sessions`. `cluster history` lists every map change; the control node's audit log records who made it.
 Load-test a deployment with `scripts/loadtest/` before real traffic ([CAPACITY.md](CAPACITY.md#validate-on-your-own-infrastructure)).
 
+## Message bus
+
+The server's background work and the cluster's signals can go through a message broker: RabbitMQ, Kafka, or both. **A single
+server needs none of this.** The default, `TRELLIS_BUS=memory`, keeps everything in the process, exactly as before: a webhook,
+push or e-mail job is a function call, and nothing leaves the machine. Code: `server/src/bus/` (`index.js` the bus,
+`topics.js` the catalogue, `outbox.js` the durable outbox, `wire.js` where the server publishes). The broker adapters are
+`server/src/bus/amqp.js` and `server/src/bus/kafka.js`; a mode whose adapter is missing refuses to start with
+`bus_adapter_missing`. Trust boundary: [SECURITY-MODEL.md §5h](SECURITY-MODEL.md#5h-the-message-bus-rabbitmq--kafka).
+
+### When to use which
+
+| `TRELLIS_BUS` | Use it when | What goes where |
+| --- | --- | --- |
+| `memory` (default) | one server, or an HA pair | everything in-process; HTTP and the existing retry queues as before |
+| `amqp` | a cluster where jobs should run on whichever node is free, and proxies should react to map changes and revocations at once | jobs on work queues (one consumer per message), broadcasts on fan-out exchanges, log events on a topic exchange |
+| `kafka` | you already run Kafka and want the library-changed / audit / connect streams in it, ordered and replayable | every topic on Kafka; jobs use one consumer group, broadcasts a group per process |
+| `hybrid` | both: RabbitMQ for work, Kafka for the event log | queue and broadcast topics → RabbitMQ, log topics → Kafka (needs both addresses) |
+
+Every process that should take part needs the same `TRELLIS_BUS`, `TRELLIS_BUS_KEY` and broker addresses: nodes, routing
+proxies and the control node (`trellis-sync-server proxy` / `control` read the same variables). HTTP stays the source of truth
+for the node map, secrets and placements. A broadcast only makes a proxy or node ask the control node sooner than its long
+poll would.
+
+### Topics
+
+| Topic | Mode | Sealed | Published by | Consumed by |
+| --- | --- | --- | --- | --- |
+| `trellis.job.webhook` | queue | yes | outgoing webhooks (`src/w10-int.js`), keyed by hook | any node: signs and sends the request |
+| `trellis.job.push` | queue | yes | Web Push (encrypted and VAPID-signed by the producer) | any node: sends the prepared request |
+| `trellis.job.email` | queue | yes | reminders, digests, follow notices, account mail (`src/integrations.js`, `src/app.js`) | any node: SMTP or GOV.UK Notify |
+| `trellis.cluster.map-changed` | broadcast | no | the control node after each map commit | proxies and nodes: fetch the map now |
+| `trellis.cluster.revoke` | broadcast | no | secret revoke, device removal, admin session revoke (the audit wrapper) | proxies: forget cached lookups for the namespace |
+| `trellis.cluster.cache-invalidate` | broadcast | yes | a node in a cluster after a secret is created | proxies: drop a cached "unknown" for its hash, or refresh the map |
+| `trellis.event.library-changed` | log (key: namespace) | no | every write (put, mutate, capture, e-mail in, a delta that changed something) | your own consumers (ids and a sequence number only) |
+| `trellis.event.audit` | log (key: node) | no | every hash-chained audit line | your own consumers (SIEM) |
+| `trellis.event.connect` | log (key: namespace) | no | connect-endpoint calls and connection changes | your own consumers |
+
+Queue and log topics have dead letters. A message goes there after `TRELLIS_BUS_RETRY_ATTEMPTS` failed
+handler attempts (default 5, back-off from `TRELLIS_BUS_RETRY_BASE_MS` to `TRELLIS_BUS_RETRY_MAX_MS`): on RabbitMQ the message is refused and the broker moves the original to the durable queue `trellis.q.<group>.<topic>.dlq` (through the `trellis.dlx` exchange); on Kafka the bus publishes `<topic>.dlq` (payload `{topic, id, attempts, error, failedAt, payload}`). A broadcast that keeps
+failing is dropped, since the long poll covers it. Kafka topics are created on first use (3 partitions, replication up to 3) when the broker allows it; otherwise create them, and their `.dlq` topics, beforehand. Event payloads are signed but not sealed, so your own consumers can read
+them after checking `x-trellis-sig` (HMAC-SHA256 over the message bytes with the key that `server/src/bus/index.js`
+`deriveKeys` derives). They never carry a title, note, token or secret.
+
+### Envelope and checks
+
+Each message is JSON `{v: 1, id, topic, key, at, payload}` (sealed topics carry `sealed` in place of `payload`),
+signed in the `x-trellis-sig: v1=<hex>` header. A consumer refuses, counts (`bus_rejected_total{reason}`) and
+acknowledges, without retrying, a message that fails any of these checks, in this order: larger than
+`TRELLIS_BUS_MAX_MESSAGE_BYTES`, a bad signature, bad JSON or envelope, an unknown topic, more than 5 minutes in the future,
+older than `TRELLIS_BUS_MAX_AGE_MS` (log topics exempt), a sealed payload that does not open, a payload that fails the
+topic's schema. Redeliveries of an id the subscription has already handled are dropped (`bus_duplicates_total`).
+
+### Failure behaviour
+
+- **The broker is down at start.** The server starts anyway and connects in the background (log line "message broker not
+  reachable; retrying in the background"; `bus_up 0`).
+- **The broker is down while running.** Published messages are appended to `DATA_DIR/_bus-outbox.log` and fsynced before the
+  publish returns. A relay sends them in order per topic and key when the broker is back, then truncates the file. A
+  restart in between loses nothing: the next process sends what the last one left.
+- **The outbox is full** (`TRELLIS_BUS_OUTBOX_MAX_ENTRIES`, `_MAX_BYTES`). Requests that queue a job answer
+  `503 bus_outbox_full` with `Retry-After: 30`. Events and broadcasts are dropped (`bus_dropped_total`; one error log line
+  when it fills, one info line when it has room again).
+- **A handler fails** (a webhook receiver is down, SMTP refuses). The message is redelivered with back-off, then goes to the
+  dead-letter queue. With `memory` the existing behaviour stays: the webhook queue in each library retries on its own schedule.
+- **Duplicates.** Delivery is at least once. Handlers are idempotent or dedup by id: a webhook delivery has its delivery id
+  (`X-Trellis-Delivery`), and an e-mail may in rare cases go out twice after a crash between sending and acknowledging.
+- **Shutdown.** SIGTERM stops the consumers, waits for handlers in flight, sends what it can from the outbox within the grace
+  period, and leaves the rest on disk.
+
+Metrics (with a broker only): `bus_up`, `bus_published_total{topic}`, `bus_consumed_total{topic}`,
+`bus_rejected_total{reason}`, `bus_retries_total{topic}`, `bus_dead_letters_total{topic}`, `bus_dropped_total{topic}`,
+`bus_handler_errors_total{topic}`, `bus_duplicates_total`, `bus_outbox_depth`, `bus_outbox_bytes`, `bus_outbox_full`,
+`bus_outbox_oldest_seconds`, `bus_outbox_send_errors_total`. Alert on `bus_outbox_full == 1`, on `bus_outbox_oldest_seconds`
+over a few minutes, and on any rise of `bus_rejected_total{reason="signature"}` (a misconfigured key or a forged message).
+
+### Docker Compose (a lab on one private network)
+
+```yaml
+services:
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    environment:
+      RABBITMQ_DEFAULT_USER: trellis
+      RABBITMQ_DEFAULT_PASS: change-me                      # the same password as in secrets/amqp_url
+    healthcheck: { test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"], interval: 10s, retries: 10 }
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+  trellis:
+    image: ghcr.io/walshd1/trellis-sync-server:<version>
+    environment:
+      TRELLIS_BUS: hybrid
+      TRELLIS_BUS_KEY_FILE: /run/secrets/bus_key            # openssl rand -base64 48
+      TRELLIS_AMQP_URL_FILE: /run/secrets/amqp_url          # amqp://trellis:<password>@rabbitmq:5672/
+      TRELLIS_KAFKA_BROKERS: kafka:9092
+      TRELLIS_BUS_ALLOW_PLAINTEXT: "1"                       # lab only: in production use amqps:// and Kafka TLS
+    secrets: [bus_key, amqp_url]
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      kafka: { condition: service_started }
+secrets:
+  bus_key: { file: ./secrets/bus_key }
+  amqp_url: { file: ./secrets/amqp_url }
+```
+
+In production, run the brokers with TLS (`amqps://…:5671`, `TRELLIS_KAFKA_TLS=1`, `TRELLIS_BUS_CA_FILE` for a private CA),
+give the server its own broker user limited to the `trellis.*` names, and drop `TRELLIS_BUS_ALLOW_PLAINTEXT`. CI runs the
+adapter tests against these two images (`bus-integration` job in `.github/workflows/ci.yml`).
+
 ## Health checks and monitoring
 
 - **`GET /health`** (and `/v1/health`) needs no token and answers `200 {"ok": true, "service": "trellis-sync", "version",
@@ -935,7 +1054,7 @@ in full.
 
 <!-- env-reference:start (generated by node scripts/env-reference.js; do not edit by hand) -->
 
-### Sync server (296 variables)
+### Sync server (321 variables)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -943,6 +1062,24 @@ in full.
 | `KUBERNETES_SERVICE_HOST` | set by Kubernetes | The in-cluster API address the Lease lock uses. |
 | `KUBERNETES_SERVICE_PORT` | set by Kubernetes | The in-cluster API address the Lease lock uses. |
 | `PORT` | `8787` | Listen address. |
+| `TRELLIS_AMQP_URL` | (none) | RabbitMQ address for `amqp` / `hybrid` (or `TRELLIS_AMQP_URL_FILE`): `amqps://user:pass@host:5671/vhost`; plain `amqp://` only to a loopback address or with `TRELLIS_BUS_ALLOW_PLAINTEXT=1`. |
+| `TRELLIS_AMQP_URL_FILE` | none | Read by `server/src/bus/config.js`. |
+| `TRELLIS_BUS` | `memory` | The [message bus](../docs/OPERATIONS.md#message-bus): `memory` (in-process, no broker; the default), `amqp` (RabbitMQ), `kafka`, or `hybrid` (jobs and broadcasts on RabbitMQ, log events on Kafka). |
+| `TRELLIS_BUS_ALLOW_PLAINTEXT` | off | `1` allows plain TCP to a broker that is not on a loopback address (a lab only). |
+| `TRELLIS_BUS_CA_FILE` | (none) | PEM with the CA of the broker's TLS certificate (RabbitMQ and Kafka). |
+| `TRELLIS_BUS_CONCURRENCY` | 4 | Messages one subscription handles at once (the prefetch). |
+| `TRELLIS_BUS_DEDUP_SIZE` | 10000 | Message ids each subscription remembers to drop redeliveries. |
+| `TRELLIS_BUS_KEY` | (none) | Needed for any broker mode (or `TRELLIS_BUS_KEY_FILE`): 32 to 512 characters, the same on every process. |
+| `TRELLIS_BUS_KEY_FILE` | none | Read by `server/src/bus/config.js`. |
+| `TRELLIS_BUS_KEY_PREVIOUS` | (none) | The key before a rotation (or `_FILE`): still accepted for verifying and opening, never used to send. |
+| `TRELLIS_BUS_KEY_PREVIOUS_FILE` | none | Read by `server/src/bus/config.js`. |
+| `TRELLIS_BUS_MAX_AGE_MS` | 86400000 | A job or broadcast older than this (or more than 5 minutes in the future) is refused as a replay; log events are exempt. |
+| `TRELLIS_BUS_MAX_MESSAGE_BYTES` | 262144 | Largest message the bus sends or accepts; larger ones are refused before the signature check. |
+| `TRELLIS_BUS_OUTBOX_MAX_BYTES` | 67108864 | Bytes the outbox holds while the broker is away (same behaviour when full). |
+| `TRELLIS_BUS_OUTBOX_MAX_ENTRIES` | 50000 | Messages the outbox (`DATA_DIR/_bus-outbox.log`) holds while the broker is away; when full, requests that queue a job get 503 and events are dropped. |
+| `TRELLIS_BUS_RETRY_ATTEMPTS` | 5 | Attempts of a failing handler before the message is dead-lettered (RabbitMQ: the broker's `<queue>.dlq`; Kafka: `<topic>.dlq`; broadcasts are dropped). |
+| `TRELLIS_BUS_RETRY_BASE_MS` | 1000 | First retry delay of a failing handler; doubles each time, with ±20 % jitter. |
+| `TRELLIS_BUS_RETRY_MAX_MS` | 60000 | Longest retry delay of a failing handler. |
 | `TRELLIS_CLUSTER_ALLOW_HTTP` | off | `1` accepts the node token over plain http from any address (default: TLS, or a loopback / private address). |
 | `TRELLIS_CLUSTER_CA_FILE` | (none) | PEM with the CA of https node, proxy and control addresses inside the cluster. |
 | `TRELLIS_CLUSTER_CONTROL_BREAKER_MS` | 5000 | After a failed control-node call (shared limits, abuse checks), a node decides locally this long without asking, then lets one call through as a probe (`0` = no circuit breaker). |
@@ -973,6 +1110,13 @@ in full.
 | `TRELLIS_K8S_CA_FILE` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
 | `TRELLIS_K8S_NAMESPACE_FILE` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
 | `TRELLIS_K8S_TOKEN_FILE` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
+| `TRELLIS_KAFKA_BROKERS` | (none) | Kafka bootstrap brokers for `kafka` / `hybrid`, `host:port` comma-separated. |
+| `TRELLIS_KAFKA_CLIENT_ID` | `trellis-sync` | The client id this process gives Kafka. |
+| `TRELLIS_KAFKA_SASL_MECHANISM` | (none) | `plain`, `scram-sha-256` or `scram-sha-512`, with `TRELLIS_KAFKA_SASL_USERNAME` and `TRELLIS_KAFKA_SASL_PASSWORD` (or `_FILE`). |
+| `TRELLIS_KAFKA_SASL_PASSWORD` | (none) | Kafka SASL password (or `TRELLIS_KAFKA_SASL_PASSWORD_FILE`); masked in logs. |
+| `TRELLIS_KAFKA_SASL_PASSWORD_FILE` | none | Read by `server/src/bus/config.js`. |
+| `TRELLIS_KAFKA_SASL_USERNAME` | (none) | Kafka SASL user name. |
+| `TRELLIS_KAFKA_TLS` | TLS unless every broker is loopback | `1` / `0`: TLS to the Kafka brokers. |
 | `TRELLIS_METRICS` | off | `1` starts a Prometheus metrics listener (`GET /metrics`, text format 0.0.4) on its own address, never on the API port. |
 | `TRELLIS_METRICS_ADDR` | `127.0.0.1:9464` | Address of the metrics listener (`host:port`). |
 | `TRELLIS_METRICS_AUDIT_VERIFY_MS` | 900000 | How often the metrics module verifies the audit log's hash chain (`trellis_audit_chain_ok`). |

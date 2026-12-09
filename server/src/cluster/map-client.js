@@ -89,6 +89,12 @@ function createMapClient({ source, controlUrls = [], token = "", pollMs = 5000, 
       if (!inflight) inflight = fetchOnce(0).catch(e => { st.failures++; st.lastError = String(e.message).slice(0, 200); }).finally(() => { inflight = null; });
       return inflight;
     },
+    /** A message on the bus (trellis.cluster.map-changed, src/bus/index.js) says the control node is at `version`: ask now
+     *  when that is newer than ours. Only a hint: what the control node answers is what counts. → true when it asked. */
+    hint(version) {
+      if (stopped || !(Number.isSafeInteger(version) && (!loaded || version > map.version))) return false;
+      this.refresh(); return true;
+    },
     /** The node for an unplaced namespace: the control node places it (idempotent); without one, the ring's home. */
     async place(ns) {
       const cur = map.lookup(ns); if (cur) return cur;

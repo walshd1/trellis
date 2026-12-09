@@ -174,6 +174,9 @@ function createIndex({ nodes, base, token, logger, intern, follow: following = t
     nodeOf(h32) { for (const [id, st] of per) if (st.map.has(h32)) return id; return null; },
     /** Add an answer from a node's lookup (until that node's own feed says otherwise). */
     learn(id, h32, ns) { const st = per.get(id); if (st) st.map.set(h32, intern(ns)); },
+    /** Forget every entry pointing at ns that came from a lookup, not a node's feed (a revocation on the bus; lookup mode
+     *  only: a followed feed removes its own entries). → the number dropped; the next use asks the node again. */
+    forgetNs(ns) { if (following) return 0; let n = 0; for (const st of per.values()) for (const [h, v] of st.map) if (v === ns) { st.map.delete(h); n++; } return n; },
     size() { let n = 0; for (const st of per.values()) n += st.map.size; return n; },
     loaded: id => !!(per.get(id) || {}).instance,
     view: () => Object.fromEntries([...per].map(([id, s]) => [id, { entries: s.map.size, loaded: !!s.instance, seq: s.seq, errors: s.errors }])),
@@ -181,7 +184,7 @@ function createIndex({ nodes, base, token, logger, intern, follow: following = t
   };
 }
 
-function createProxy({ cfg, logger = null }) {
+function createProxy({ cfg, logger = null, bus = null }) {
   const log = optionalLog(logger);
   const pool = new Map(); // namespace strings shared between the index and the caches
   const intern = s => { let v = pool.get(s); if (!v) { pool.set(s, s); v = s; } return v; };
@@ -201,6 +204,16 @@ function createProxy({ cfg, logger = null }) {
   let stopping = false;
   const inflight = new Set();
 
+  /* The message bus (src/bus/index.js; optional): broadcasts make this proxy act before its long polls would tell it. The
+     map's and the index's long polls stay the source of truth; every handler only refreshes or forgets. */
+  const busSubs = [];
+  const counters2 = { busHints: 0, busForgotten: 0 };
+  if (bus) {
+    const sub = (topic, handler) => bus.subscribe(topic, { group: "trellis-proxy", handler }).then(h => busSubs.push(h), e => log("warn", "bus subscription failed", { topic, err: String(e && e.code || e) }));
+    sub("trellis.cluster.map-changed", m => { if (mapc.hint(m.payload.version)) counters2.busHints++; });
+    sub("trellis.cluster.revoke", m => { if (m.payload.ns) counters2.busForgotten += index.forgetNs(m.payload.ns); });
+    sub("trellis.cluster.cache-invalidate", m => { if (m.payload.scope === "lookup" && m.payload.h) { if (negative.delete(m.payload.h)) counters2.busForgotten++; } else if (m.payload.scope === "map") mapc.refresh(); });
+  }
   /** A map change: follow new nodes; end the event streams of libraries whose node changed. */
   function onMapChange(ops) {
     index.sync(); health.check().catch(() => {});
@@ -578,7 +591,7 @@ function createProxy({ cfg, logger = null }) {
   server.on("clientError", (err, socket) => { if (socket.writable) socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"); else socket.destroy(); });
 
   return {
-    server, index, mapc, health,
+    server, index, mapc, health, bus: counters2,
     /** Load the map, start health checks and the index followers, listen. */
     async start() {
       await mapc.start();
@@ -598,6 +611,7 @@ function createProxy({ cfg, logger = null }) {
       while (inflight.size && Date.now() < deadline) await new Promise(r => setTimeout(r, 50));
       for (const s of conns) s.destroy();
       mapc.stop(); health.stop(); index.stop(); net.closeAgents();
+      for (const h of busSubs.splice(0)) await h.close().catch(() => {});
     },
     /** The proxy's numbers for the metrics layer (see the header). */
     stats() {

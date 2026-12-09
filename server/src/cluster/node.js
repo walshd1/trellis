@@ -80,7 +80,7 @@ function clusterError(status, code, message, headers = {}) {
   return Object.assign(new Error(message), { status, expose: true, extra: { code }, headers: Object.assign({ "Cache-Control": "no-store" }, headers) });
 }
 
-function createClusterNode({ config, store, logger = null, clock = () => new Date(), nsSet, devices = null, w10d = null, live = null, ha = null, audit = () => {}, spaces = null }) {
+function createClusterNode({ config, store, logger = null, clock = () => new Date(), nsSet, devices = null, w10d = null, live = null, ha = null, audit = () => {}, spaces = null, bus = null }) {
   const C = config.cluster; const me = C.nodeId; const token = C.nodeToken; const dir = config.dataDir;
   const log = optionalLog(logger);
   const now = () => clock().getTime();
@@ -111,6 +111,10 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
   const owned = new Map(); // ns → the map version from which this node serves it (a move's activate)
   const mapc = C.controlUrl ? createMapClient({ source: "control", controlUrls: [C.controlUrl], token, pollMs: C.mapPollMs, logger }) : null;
   if (mapc) mapc.start().then(() => reportLocal(), e => log("warn", "node map not loaded", { err: String(e.message) }));
+  // the message bus (src/bus/index.js): the control node's trellis.cluster.map-changed broadcast makes this node ask for
+  // the new map at once; the long poll above stays the source of truth (and the fallback without a broker)
+  let busMap = null;
+  if (mapc && bus) bus.subscribe("trellis.cluster.map-changed", { group: "trellis-node", handler: m => { mapc.hint(m.payload.version); } }).then(h => { busMap = h; if (stopped) h.close(); }, () => {});
   // calls to the other members for the hosted service (src/cluster/peer.js): sessions, organisations, challenges, limits
   const peer = createPeer({ config, store, mapc, logger });
   /** Report the namespaces held here that the map does not list yet (a server that joined, a restart): placed on this node. */
@@ -616,7 +620,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
     stats: () => ({ node_libraries: counters.libraries, node_index_publish_failures_total: counters.publishFailures }),
     stop() {
       stopped = true; unhook(); clearInterval(cleanTimer); clearInterval(countTimer); clearTimeout(flushTimer);
-      if (mapc) mapc.stop(); index.close();
+      if (mapc) mapc.stop(); index.close(); if (busMap) busMap.close();
       for (const ns of [...frozen.keys()]) { const f = frozen.get(ns); clearTimeout(f.timer); }
       for (const job of pullers.values()) for (const p of job.pulls) p.stop().catch(() => {});
     },

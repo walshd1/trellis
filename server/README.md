@@ -167,6 +167,27 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_CLUSTER_CA_FILE` | (none) | PEM with the CA of https node, proxy and control addresses inside the cluster. |
 | `TRELLIS_CLUSTER_CONTROL_URL` | `http://127.0.0.1:8788` | The control node the `trellis-sync-server cluster …` commands talk to. |
 | `TRELLIS_CLUSTER_TEST_SLOW_FINAL_MS` | (none) | Tests only: slows a move's final copy by this many ms. |
+| `TRELLIS_BUS` | `memory` | The [message bus](../docs/OPERATIONS.md#message-bus): `memory` (in-process, no broker; the default), `amqp` (RabbitMQ), `kafka`, or `hybrid` (jobs and broadcasts on RabbitMQ, log events on Kafka). Any other value refuses to start. |
+| `TRELLIS_BUS_KEY` | (none) | Needed for any broker mode (or `TRELLIS_BUS_KEY_FILE`): 32 to 512 characters, the same on every process. Signs every message (HMAC-SHA256) and seals jobs (AES-256-GCM). |
+| `TRELLIS_BUS_KEY_PREVIOUS` | (none) | The key before a rotation (or `_FILE`): still accepted for verifying and opening, never used to send. |
+| `TRELLIS_AMQP_URL` | (none) | RabbitMQ address for `amqp` / `hybrid` (or `TRELLIS_AMQP_URL_FILE`): `amqps://user:pass@host:5671/vhost`; plain `amqp://` only to a loopback address or with `TRELLIS_BUS_ALLOW_PLAINTEXT=1`. |
+| `TRELLIS_KAFKA_BROKERS` | (none) | Kafka bootstrap brokers for `kafka` / `hybrid`, `host:port` comma-separated. |
+| `TRELLIS_KAFKA_CLIENT_ID` | `trellis-sync` | The client id this process gives Kafka. |
+| `TRELLIS_KAFKA_TLS` | TLS unless every broker is loopback | `1` / `0`: TLS to the Kafka brokers. `0` off loopback also needs `TRELLIS_BUS_ALLOW_PLAINTEXT=1`. |
+| `TRELLIS_KAFKA_SASL_MECHANISM` | (none) | `plain`, `scram-sha-256` or `scram-sha-512`, with `TRELLIS_KAFKA_SASL_USERNAME` and `TRELLIS_KAFKA_SASL_PASSWORD` (or `_FILE`). PLAIN needs TLS off loopback. |
+| `TRELLIS_KAFKA_SASL_USERNAME` | (none) | Kafka SASL user name. |
+| `TRELLIS_KAFKA_SASL_PASSWORD` | (none) | Kafka SASL password (or `TRELLIS_KAFKA_SASL_PASSWORD_FILE`); masked in logs. |
+| `TRELLIS_BUS_CA_FILE` | (none) | PEM with the CA of the broker's TLS certificate (RabbitMQ and Kafka). |
+| `TRELLIS_BUS_ALLOW_PLAINTEXT` | off | `1` allows plain TCP to a broker that is not on a loopback address (a lab only). |
+| `TRELLIS_BUS_MAX_MESSAGE_BYTES` | 262144 | Largest message the bus sends or accepts; larger ones are refused before the signature check. |
+| `TRELLIS_BUS_MAX_AGE_MS` | 86400000 | A job or broadcast older than this (or more than 5 minutes in the future) is refused as a replay; log events are exempt. |
+| `TRELLIS_BUS_RETRY_ATTEMPTS` | 5 | Attempts of a failing handler before the message is dead-lettered (RabbitMQ: the broker's `<queue>.dlq`; Kafka: `<topic>.dlq`; broadcasts are dropped). |
+| `TRELLIS_BUS_RETRY_BASE_MS` | 1000 | First retry delay of a failing handler; doubles each time, with ±20 % jitter. |
+| `TRELLIS_BUS_RETRY_MAX_MS` | 60000 | Longest retry delay of a failing handler. |
+| `TRELLIS_BUS_CONCURRENCY` | 4 | Messages one subscription handles at once (the prefetch). |
+| `TRELLIS_BUS_DEDUP_SIZE` | 10000 | Message ids each subscription remembers to drop redeliveries. |
+| `TRELLIS_BUS_OUTBOX_MAX_ENTRIES` | 50000 | Messages the outbox (`DATA_DIR/_bus-outbox.log`) holds while the broker is away; when full, requests that queue a job get 503 and events are dropped. |
+| `TRELLIS_BUS_OUTBOX_MAX_BYTES` | 67108864 | Bytes the outbox holds while the broker is away (same behaviour when full). |
 | `TRELLIS_SYNC_SECRETS_JOURNAL_MIN` | 5000 | From this many secrets on, secret changes are appended to `_secrets.journal` instead of rewriting `_secrets.json`. |
 | `TRELLIS_SYNC_EVENTS_MAX` | 1000 | Open event streams (`GET /v1/events`, live updates) per server process; past it 503. A cluster node sized as in docs/CAPACITY.md takes 10000 or more (raise the open-file limit with it). |
 | `UV_THREADPOOL_SIZE` | 16 | Threads for file reads, fsync and crypto (Node default 4, too few for many libraries: docs/CAPACITY.md). |

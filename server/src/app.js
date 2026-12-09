@@ -53,6 +53,9 @@ const OBS = require("./obs"); // request ids, request observer (package o-ops; m
 const { createEdge } = require("./edge"); // package p-edge: public status page, abuse controls, abuse reports (all off by default)
 const { refusalError } = require("./edge-abuse"); // the standard refusal of an abuse verdict
 const { createLive } = require("./live");
+const { createBus } = require("./bus"); // the message bus: jobs, cluster broadcasts and events (TRELLIS_BUS; memory by default)
+const { createWiring } = require("./bus/wire");
+const { busSecrets } = require("./bus/config");
 const Inbound = require("./inbound"); // the inbound gate: every request is checked against src/inbound-routes.js before any handler runs
 const { buildRoutes, MESSAGES } = require("./inbound-routes"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
@@ -114,8 +117,14 @@ function tagRecoverySecrets(store) {
 
 function createApp(config, opts = {}) {
   // the log scrubs library tokens and, with billing on, the Stripe keys (never logged on purpose; this is the safety net)
-  const { logger = createLogger(config.logLevel, undefined, { secrets: (config.allowInsecureDev ? [] : config.tokens).concat(config.billing ? [config.billing.stripeKey].concat(config.billing.webhookSecrets) : []) }), clock = () => new Date() } = opts;
+  const { logger = createLogger(config.logLevel, undefined, { secrets: (config.allowInsecureDev ? [] : config.tokens).concat(config.billing ? [config.billing.stripeKey].concat(config.billing.webhookSecrets) : []).concat(busSecrets(config.bus)) }), clock = () => new Date() } = opts;
   const store = new Store(config.dataDir, { maxDataBytes: config.maxDataBytes, secretsJournalMin: config.secretsJournalMin });
+  // the message bus (src/bus/index.js; docs/OPERATIONS.md "Message bus"): TRELLIS_BUS=memory (the default) keeps every job,
+  // broadcast and event in this process with today's behaviour; amqp / kafka / hybrid add a durable outbox and brokers.
+  // opts.bus / opts.busAdapters are test seams (an injected bus, or fake adapters).
+  const bus = opts.bus || createBus(config.bus || { kind: "memory" }, { logger, dataDir: config.dataDir, nodeId: config.cluster ? config.cluster.nodeId : null, role: "server", adapters: opts.busAdapters || null });
+  const busReady = opts.bus ? Promise.resolve() : bus.start().catch(e => logger.error("message bus did not start", { err: String(e && (e.code || e.message)).slice(0, 200) }));
+  const busWiring = createWiring({ bus, config, logger });
   const ha = createHa({ config, logger, store, clock, clientIp: req => clientIp(req) }); // src/ha.js
   // per request: an id (X-Request-Id, kept from a trusted proxy only) and, when opts.httpObs comes from
   // src/node-metrics.js, RED metrics; opts.trustRequestId(req) overrides who may set the id (a cluster's node-token check)
@@ -123,10 +132,13 @@ function createApp(config, opts = {}) {
   const trustRid = opts.trustRequestId || (() => !!config.trustProxy);
   let draining = false; // src/drain.js: SIGTERM received; /ready answers 503 and every answer closes its connection
   const open = new Set(); // responses not finished yet (setDraining marks those whose headers are not out yet)
-  const audit = ha.wrapAudit(createAudit(config, logger)); // a standby logs its events but writes no audit line of its own
+  // a standby logs its events but writes no audit line of its own; each chained line is also a trellis.event.audit event,
+  // connect events a trellis.event.connect, and revocations a trellis.cluster.revoke broadcast (src/bus/wire.js)
+  const audit = busWiring.audit(ha.wrapAudit(createAudit(config, logger)));
   auditSecrets(store, audit); // every token / secret address created or revoked lands in DATA_DIR/_audit.log
   tagRecoverySecrets(store); // secrets made through a phrase sign-in go when it is turned off or replaced
-  const service = createService(store, config, clock);
+  busWiring.secretsCreated(store); // a cluster with a broker: proxies forget a cached "unknown" for a new secret's hash
+  const service = busWiring.libraryChanged(createService(store, config, clock)); // every write: trellis.event.library-changed (ids only)
   const quota = createQuota({ store, config });
   const publish = createPublish({ store, service, config, clock, quota }); // visitor talk files count against the storage budget
   /** A published item's ref ("page:<id>", "board:<id>", "view:project:<id>", "form:<id>") → the record it copies. */
@@ -136,7 +148,11 @@ function createApp(config, opts = {}) {
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
   // Outgoing requests to user-supplied addresses use the SSRF-safe fetcher (src/safe-fetch.js); opts.fetch is a test seam.
   const govNotify = GQ.createGovNotify({ store, service, config, clock, logger, fetchImpl: opts.notifyFetch || null, lookup: opts.icsLookup || null }); // off without TRELLIS_SYNC_NOTIFY_API_KEY
-  const integrations = govNotify.attach(createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, notify: govNotify.enabled ? govNotify : null }));
+  const integrations = govNotify.attach(createIntegrations({ store, service, config, clock, logger, smtp: config.smtp || null, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, notify: govNotify.enabled ? govNotify : null, bus }));
+  // the trellis.job.email handler: the server's mailer (GOV.UK Notify when on, else SMTP); account mail goes to the
+  // opts.accountMail test seam when one is given. With TRELLIS_BUS=memory it runs inside the publisher's call.
+  const sendEmailNow = (to, subject, text, kind) => (govNotify.enabled && govNotify.emailOn() ? govNotify.sendEmail(to, subject, text, kind) : config.smtp && config.smtp.host ? require("./smtp").sendMail(Object.assign({}, config.smtp, { to, subject, text })) : Promise.reject(new Error("no mailer configured")));
+  busWiring.email((to, subject, text, kind) => (opts.accountMail && /^account-/.test(kind) ? opts.accountMail(to, subject, text, kind) : sendEmailNow(to, subject, text, kind)));
   const mcp = createMcpHandler(service, { integrations });
   const imap = createImapWatch({ store, service, config, clock, logger, env: opts.imapEnv || process.env, lookup: opts.icsLookup || null, ca: opts.imapCa || null }); // TLS only, SSRF-checked host
   const linkPreview = createLinkPreview(config, icsFetcher); // wave 9: link cards (same SSRF-safe fetch as calendar feeds)
@@ -148,7 +164,7 @@ function createApp(config, opts = {}) {
   const webdav = createWebdavProxy({ store, config, fetchImpl: opts.webdavFetch || null, lookup: opts.icsLookup || null });
   const nextcloud = createNextcloud({ store, service, config, clock, logger, audit, integrations, fetchImpl: opts.nextcloudFetch || null, lookup: opts.icsLookup || null }); // src/int-nextcloud.js
   const prsync = createPrSync({ fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, allowHosts: config.sourceAllowHosts });
-  const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
+  const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, bus }); // webhooks and Web Push as bus jobs
   const omni = createOmniProject({ store, service, config, clock, logger, integrations, w10i, audit, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const oauthGoogle = createOAuthGoogle({ config });
   const ws = createWorkspace({ store, service, config, clock, logger, audit, integrations, notify: (n, ev, data) => w10d.notify(n, ev, data) }); // src/int-ws.js
@@ -226,7 +242,8 @@ function createApp(config, opts = {}) {
   }
   w10i.setAbuseGate(ns => abuseGate("webhook", ns)); // new outgoing and incoming webhooks (/v1/hooks, /api/v1/webhooks)
   // hosted accounts (src/accounts.js; TRELLIS_SYNC_SAAS=1): sign-up, sessions, organisations, export and deletion; null when off
-  const accountMail = opts.accountMail || ((to, subject, text, kind) => (govNotify.enabled && govNotify.emailOn() ? govNotify.sendEmail(to, subject, text, kind) : config.smtp && config.smtp.host ? require("./smtp").sendMail(Object.assign({}, config.smtp, { to, subject, text })) : Promise.reject(new Error("no mailer configured"))));
+  // account mail is a trellis.job.email job too (kind "account-…"); the handler above sends it (or hands it to opts.accountMail)
+  const accountMail = (to, subject, text, kind) => bus.job("trellis.job.email", { to: String(to), subject: String(subject), text: String(text), kind: String(kind || "").slice(0, 64) });
   const accounts = config.saas ? require("./accounts").createAccounts({ store, config, clock, audit, logger, nsSet, devices, spaces, quota, service, w10d, live, ha, publicBase, clientIp, authFails, abuse: edge.abuse, mail: config.smtp || govNotify.enabled || opts.accountMail ? accountMail : null }) : null;
   if (accounts) { admin.setAccounts(accounts); if (!config.publicUrl) logger.warn("hosted accounts are on but TRELLIS_SYNC_PUBLIC_URL is unset: account e-mails can't carry links (docs/saas.md)"); }
   // package p-billing (src/billing.js; TRELLIS_SYNC_BILLING=stripe): plans, Stripe Checkout / portal / webhooks; null when off
@@ -1133,7 +1150,7 @@ function createApp(config, opts = {}) {
 
   // a node in a cluster (package o-scale, src/cluster/node.js): the node token on proxied requests, the internal
   // /_cluster/ API, the move guard, the index feed the proxies follow; null outside a cluster
-  const cluster = config.cluster ? require("./cluster/node").createClusterNode({ config, store, logger, clock, nsSet, devices, w10d, live, ha, audit, spaces, admin }) : null;
+  const cluster = config.cluster ? require("./cluster/node").createClusterNode({ config, store, logger, clock, nsSet, devices, w10d, live, ha, audit, spaces, admin, bus }) : null;
   // hosted accounts and abuse controls across the cluster (src/cluster/peer.js): sessions, organisations, challenges, limits
   if (cluster) { if (accounts) accounts.attachPeer(cluster.peer); if (edge.abuse.enabled) edge.abuse.attachPeer(cluster.peer); }
   const server = http.createServer((req, res) => {
@@ -1170,7 +1187,8 @@ function createApp(config, opts = {}) {
   if (edge.enabled) { const c5 = server.close.bind(server); server.close = function (cb) { edge.stop(); return c5(cb); }; } // package p-edge: samples and bans saved
   if (accounts) { const c5 = server.close.bind(server); server.close = function (cb) { accounts.stop(); return c5(cb); }; }
   if (billing) { const c6 = server.close.bind(server); server.close = function (cb) { billing.stop(); return c6(cb); }; }
-  return { server, store, service, broker, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
+  if (!opts.bus) { const c7 = server.close.bind(server); server.close = function (cb) { bus.stop().catch(() => {}); return c7(cb); }; } // the bus drains (its outbox keeps the rest)
+  return { server, store, service, broker, bus, busReady, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }
