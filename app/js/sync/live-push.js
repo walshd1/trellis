@@ -60,7 +60,9 @@
    * are skipped). */
   function onEvent(ev, data) {
     P.last = { ev, at: Date.now() };
-    if (ev === "hello") { P.state = "live"; P.hello = data; try { P.events = new URL(P.base, location.href).origin; } catch (e) { /* keep */ } (data.presence || []).forEach(p => { if (p.device !== wireDevice()) P.presence[p.device] = p; }); refresh(); return; }
+    // a stream opened again (a dropped connection, a new credential after the first sync, failover): changes made while it was
+    // closed were announced to nobody, so catch up with one sync
+    if (ev === "hello") { P.hellos = (P.hellos || 0) + 1; if (P.hellos > 1 && !pushTimer) pushTimer = setTimeout(() => runPushSync("reconnect"), 150 + Math.floor(Math.random() * 250)); P.state = "live"; P.hello = data; try { P.events = new URL(P.base, location.href).origin; } catch (e) { /* keep */ } (data.presence || []).forEach(p => { if (p.device !== wireDevice()) P.presence[p.device] = p; }); refresh(); return; }
     if (ev === "devices") { Hooks.emit("devices:event", data); return; } // a device added, removed, renamed … (js/sync/devices.js)
     if (ev === "presence") { if (data.device === wireDevice()) return; P.presence[data.device] = data; P.nudges++; runPushSync("presence"); return; }
     if (ev === "changed") {

@@ -6,7 +6,8 @@
    W10D-05 a task created while a sync is in flight is kept and uploaded by a follow-up sync; 30-run stress across two
            devices with random server delays (FULL-MINDWTR 223 note)
    W10D-06 live push: a change on device A reaches device B within seconds without a manual sync or polling; presence
-           start / stop arrive at once; no sync ping-pong; polling fallback when the stream is unavailable (SP-X05)
+           start / stop arrive at once; no sync ping-pong; a change made while the stream was closed arrives with one catch-up sync on reconnect; polling fallback
+           when the stream is unavailable (SP-X05)
    W10D-07 Ramble in Todoist style stores a spoken day as the task date (planned), Mindwtr style as due (Todoist 148)
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-data.smoke.js */
 "use strict";
@@ -186,23 +187,34 @@ const T = async (id, fn, o = {}) => {
   await T("W10D-06", async ({ h, ok, dev }) => {
     const A = await dev("Laptop"), B = await dev("Phone");
     await A.sync(); await B.sync();
+    // the first sync gives each device its own credential, which reopens the stream (and runs one catch-up sync): do that
+    // now rather than when the 3-second check gets to it in the middle of the test (it raced the push in CI)
+    await A.ev(() => W10D.pushTick()); await B.ev(() => W10D.pushTick());
     const live = await B.until(() => W10D.push.state === "live", null, 8000);
     ok(live >= 0, "B's live stream is connected");
     ok(await A.until(() => W10D.push.state === "live", null, 8000) >= 0, "A's too");
-    const pollsB = await B.ev(() => W9D.polls);
+    await sleep(1500); // the catch-up syncs of the reopened streams
+    const pollsB = await B.ev(() => W9D.polls), syncsB = await B.ev(() => W10D.push.syncs);
     const t0 = Date.now();
     await A.ev(() => { createTask({ title: "Pushed from the laptop", status: "inbox" }); return syncNow("selfhosted-web"); });
     const got = await B.until(() => Object.values(S.tasks).some(t => t.title === "Pushed from the laptop"), null, 6000);
     // on a miss, say what each device's push channel saw (CI only: this failed there and passed on every local run)
     const why = got >= 0 ? "" : " — push A " + J(await A.ev(() => ({ state: W10D.push.state, nudges: W10D.push.nudges, syncs: W10D.push.syncs, err: W10D.push.lastError }))) + ", B " + J(await B.ev(() => ({ state: W10D.push.state, nudges: W10D.push.nudges, syncs: W10D.push.syncs, err: W10D.push.lastError, polls: W9D.polls })));
     ok(got >= 0 && Date.now() - t0 < 4000, `B has A's new task ${Date.now() - t0} ms after A's sync, without a manual sync${why}`);
-    ok((await B.ev(() => W9D.polls)) === pollsB && (await B.ev(() => W10D.push.syncs)) >= 1, "it came through the push channel, not a poll");
+    ok((await B.ev(() => W9D.polls)) === pollsB && (await B.ev(() => W10D.push.syncs)) > syncsB, "it came through the push channel, not a poll");
     // no ping-pong: the answering sync uploads nothing new, so nobody is nudged again
     await sleep(1500);
     const s1 = await Promise.all([A.ev(() => W10D.push.syncs), B.ev(() => W10D.push.syncs)]);
     await sleep(3000);
     const s2 = await Promise.all([A.ev(() => W10D.push.syncs), B.ev(() => W10D.push.syncs)]);
     ok(J(s1) === J(s2), `devices settle: push syncs ${J(s1)} → ${J(s2)} over 3 s`);
+    // a change made while B's stream was closed (no one told B) arrives when the stream opens again: one catch-up sync
+    await B.ev(() => W10D.disconnect());
+    await A.ev(() => { createTask({ title: "Made while B was away", status: "inbox" }); return syncNow("selfhosted-web"); });
+    await B.ev(() => W10D.connect());
+    const back = await B.until(() => Object.values(S.tasks).some(t => t.title === "Made while B was away"), null, 6000);
+    ok(back >= 0 && (await B.ev(() => W10D.push.lastWhy)) === "reconnect", "a change made while B's stream was closed arrives when it reconnects (catch-up sync)");
+    await sleep(1500);
     // presence: starting the timer on A shows on B at once
     const tid = await A.ev(() => Object.values(S.tasks).find(t => t.title === "Pushed from the laptop").id);
     const p0 = Date.now();
