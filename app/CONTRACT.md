@@ -4383,7 +4383,8 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
   they are sent again (at most three rounds). The server pushes `title: "Trellis"`,
   `body: labels.private` (else "You have a reminder."), `private: true` with no task text, keeping `taskId`, `tag` and `actionUrl`
   (server/src/w10-int.js `pushReminders`, server/src/push-reminders.js `cleanPrefs`). Second layer: the page writes
-  `{locked, text: L("lock.notif")}` to IndexedDB `trellis-lockflag` (store `f`, key `lock`; `W10I.lockFlag(v)`) before it
+  `{locked, text: L("lock.notif"), origins}` (`origins`: the sync servers this device subscribed with; the only origins besides its
+  own that a push's Complete/Snooze `actionUrl` may name, `W10I.pushUrl`) to IndexedDB `trellis-lockflag` (store `f`, key `lock`; `W10I.lockFlag(v)`) before it
   re-sends, and when it subscribes; the service worker reads it on every push (`W10I.swInstall(sw, flag)`) and, while locked or
   for a `private` payload, shows "Trellis" / that text and keeps no task text in the notification's `data`. It fails closed: a
   read that errors or is blocked (`onerror`, `onblocked`, an aborted transaction, no IndexedDB) counts as locked. Complete and Snooze
