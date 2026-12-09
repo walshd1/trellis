@@ -40,7 +40,7 @@
       <p class="muted">${esc(srv ? SP("createOn", "On your sync server {host}. You become its owner.", { host: X.hostLabel(X.cleanBase(srv)) }) : SP("needServer", "Set up a Trellis Sync server in Settings → Sync first: a space is created there."))}</p>
       ${srv ? plainWarn(X.cleanBase(srv)) : ""}
       <form data-form="spu-create" class="stack"><div class="hstack"><input class="ctl" name="name" maxlength="100" placeholder="${esc(SP("namePh", "Space name"))}" aria-label="${esc(SP("namePh", "Space name"))}" ${srv ? "" : "disabled"}><button class="btn primary" ${srv ? "" : "disabled"}>${esc(SP("create", "Create"))}</button></div>
-      <label class="switch"><input type="checkbox" name="e2e" data-spu-e2e-opt ${srv ? "" : "disabled"}><span>${esc(SP("e2eOpt", "End-to-end encrypted: the server stores only sealed data (Labs)"))}</span></label></form>
+      <label class="switch"><input type="checkbox" name="e2e" data-spu-e2e-opt ${srv ? (SyncE2E.classify("selfhosted-web", srv).remote ? "checked" : "") : "disabled"}><span>${esc(SP("e2eOpt", "End-to-end encrypted: the server stores only sealed data (Labs)"))}</span></label></form>
       <h3>${esc(SP("joinTitle", "Join with an invite link"))}</h3>
       <form data-form="spu-paste" class="hstack"><input class="ctl" name="link" placeholder="${esc(SP("linkPh", "Paste the invite link"))}" aria-label="${esc(SP("linkPh", "Paste the invite link"))}"><button class="btn">${esc(SP("next", "Continue"))}</button></form>
       <label class="switch"><input type="checkbox" data-act-change="spu-export" ${X.conf().exportSpaces === true ? "checked" : ""}><span>${esc(SP("export", "Include shared spaces in exports and backups"))}</span></label>
@@ -139,6 +139,8 @@
     let h = `<h2>${esc(s.name || s.spaceId)}</h2><p class="muted">${esc(X.hostLabel(s.host))} · ${esc(role ? SP("yourRole", "Your role: {role}", { role: roleName(role) }) : SP("st." + s.status, s.status))}</p>`;
     if (s.status === "pending") h += `<p class="spu-msg" role="status">${esc(SP("waiting", "Waiting for an admin to let you in. This device checks every few seconds."))}</p>`;
     if (s.e2e) h += e2eNotesHTML(s);
+    // a plain space on a server that is not this device: the same quiet marker as the sync status (js/sync/sync-settings.js)
+    else if (SyncE2E.classify("selfhosted-web", s.host).remote) h += `<p class="muted spu-mark" role="note" data-e2e-mark="space">${ic("lock")}<span><b>${esc(LX("e2e.mark", "Not end-to-end encrypted"))}.</b> ${esc(LX("e2e.spacePlain", "Whoever runs {host}, and anyone who intercepts the connection, can read and change this space.", { host: X.hostLabel(s.host) }))}</span></p>`;
     if (s.status === "removed") h += `<p class="spu-msg" role="status">${esc(SP("removedNote", "You are no longer a member. What was synced stays on this device, read-only."))}</p><div class="row-btns">${btn("spu-forget", SP("forget", "Remove from this device"), `data-v="${esc(wsId)}"`)}</div>`;
     if (s.status === "unavailable") h += `<p class="spu-msg" role="status">${esc(SP("noSpaces", "This server does not offer shared spaces (any more)."))}</p>`;
     if (role) {
@@ -226,6 +228,7 @@
 .spu-audit{font-size:12px;max-height:240px;overflow:auto;padding-left:18px}
 .spu :is(.btn,.ctl):disabled{opacity:.5;cursor:not-allowed;filter:saturate(.4)}
 .spu-note{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}.spu-note .i{flex:none;margin-top:2px}
-.spu-warn{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}.spu-warn .i{flex:none;margin-top:2px}`);
+.spu-warn{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}.spu-warn .i{flex:none;margin-top:2px}
+.spu-mark{display:flex;gap:6px;align-items:flex-start;margin:4px 0;font-size:12.5px}.spu-mark .i{flex:none;margin-top:2px}`);
   X.registerUI({ open, joinFlow, view: V });
 })();

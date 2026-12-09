@@ -90,12 +90,13 @@ If you only have a few minutes, run these. They cover the riskiest unverified pa
   *Expect:* the app opens in its own window and still opens with Wi-Fi off.
   *Report:* browser and OS, a screenshot, and DevTools → Application → Service workers status.
 - [ ] **SM-3 Two devices sync.** In the PWA: Settings → Sync → *Sync with* **Trellis Sync server** → address `$SYNC`,
-  token `$TOKEN` → Sync now. Do the same on a phone (PWA or native app). Add the task "smoke A" on the computer.
+  token `$TOKEN` → Sync now. The first sync asks for a sync passphrase (end-to-end encryption by default): set one on the
+  computer; on the phone choose "This library already has a sync passphrase" and enter it. Add the task "smoke A" on the computer.
   *Expect:* it appears on the phone within about 5 s (live updates) or after Sync now. Complete it on the phone and it
   shows done on the computer.
   *Report:* the Settings → Sync status line on both devices, and the Settings → Data → *Live updates* line.
-- [ ] **SM-4 Encryption round trip.** Settings → Sync → Encryption → passphrase → **Turn on encryption** on the computer,
-  then enter the same passphrase on the phone. Add "smoke B".
+- [ ] **SM-4 Encryption round trip.** With the passphrase set in SM-3 (or Settings → Sync → Encryption → passphrase →
+  **Turn on encryption** on the computer, then the same passphrase on the phone). Add "smoke B".
   *Expect:* it syncs both ways. `curl -s -H "Authorization: Bearer $TOKEN" $SYNC/v1/data | head -c 200` shows
   `"format":"trellis-sync-enc"` and no task titles.
   *Report:* the error text and which device showed it.
@@ -283,8 +284,10 @@ If you only have a few minutes, run these. They cover the riskiest unverified pa
 
 ## 3. Sync providers (each with end-to-end encryption on)
 
-For each provider: set it up on **two** devices, sync, then turn on Settings → Sync → **Encryption** with the same
-passphrase on both, add a task, and sync again. Also try a **wrong passphrase** on a third device or profile.
+For each provider: set it up on **two** devices. The first sync asks for a sync passphrase (end-to-end encryption by default
+for remote providers): set it on the first device and enter the same one on the second ("This library already has a sync
+passphrase"), add a task, and sync again. Also try a **wrong passphrase** on a third device or profile, and once "Continue
+without end-to-end encryption" (it asks for confirmation; the sync status then shows "Not end-to-end encrypted").
 
 *Expected for every provider:* tasks flow both ways. After encryption is on, the remote file
 (`Trellis Sync/trellis-sync-<device>.json`) contains `trellis-sync-enc` and no readable titles. A wrong passphrase shows

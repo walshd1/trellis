@@ -992,6 +992,69 @@ const SyncEnc = (() => {
   };
 })();
 
+/* ---------- end-to-end encryption by default for remote sync providers (docs/SECURITY-MODEL.md section 5) ----------
+   Which sync providers are remote (a sync server not on this device, a WebDAV folder, Dropbox, OneDrive, Google Drive, the
+   claude.ai connector to a server; not the folder provider nor a loopback server address), what this device decided for
+   each destination (device meta e2eChoice {key: {skip, seen}}: never synced, no secret in it), the setup gate (a first sync
+   to a remote destination waits until encryption is on or the person chose to go without) and the status marker. The UI
+   is js/sync/sync-settings.js (gate, marker) and js/sync/e2e-setup.js (the dialog, lazy). Tests: test/e2e-default.test.js. */
+const SyncE2E = (() => {
+  const M = () => globalThis.TrellisStorage && TrellisStorage.meta;
+  const FIXED = { dropbox: "Dropbox", onedrive: "OneDrive", gdrive: "Google Drive", "trellis-connector": "" }; // remote by nature
+  const URLS = ["selfhosted-web", "selfhosted", "webdav"]; // remote unless their address is this device
+  /** Whether host names this device: localhost, *.localhost, 127.0.0.0/8, ::1, ::ffff:127.x (as URL writes it). */
+  function loopback(host) {
+    const h = String(host || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+    return h === "localhost" || h.endsWith(".localhost") || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h) || h === "::1" || /^::ffff:(127\.|7f[0-9a-f]{2}:)/.test(h);
+  }
+  /** Provider id with address url → {remote, key, where}: key names the destination ("id|address", or the id for a
+   * provider without one), where is what to call it in the interface (the host, or the service's name); key null when
+   * the provider is not covered (folder, unknown ids) or no usable address is set. */
+  function classify(id, url) {
+    id = String(id || "");
+    if (Object.prototype.hasOwnProperty.call(FIXED, id)) return { remote: true, key: id, where: FIXED[id] };
+    const none = { remote: false, key: null, where: "" };
+    if (!URLS.includes(id)) return none;
+    let u; try { u = new URL(String(url || "").trim()); } catch (e) { return none; }
+    if (u.protocol !== "https:" && u.protocol !== "http:") return none;
+    return { remote: !loopback(u.hostname), key: id + "|" + (u.origin + u.pathname).replace(/\/+$/, ""), where: u.host };
+  }
+  /** The address provider id syncs with on this device ("" when none): device meta, or the apps' configuration. */
+  function address(id) {
+    const m = M(); let pc = {};
+    try { pc = TrellisPlatform.config().sync || {}; } catch (e) { pc = {}; } // the apps only (js/platform/platform.js)
+    if (id === "selfhosted-web") return ((m && m.get("w5dServer", {})) || {}).url || "";
+    if (id === "selfhosted") return (pc.selfhosted || {}).url || "";
+    if (id === "webdav") return ((m && m.get("webdav", {})) || {}).url || (pc.webdav || {}).url || "";
+    return "";
+  }
+  const choices = () => (M() && M().get("e2eChoice", null)) || {};
+  /** The decision for one destination, pure: s = {remote, on, unlocked, sealed, rec, existing} → {gate, marker}.
+   * gate "setup": hold the sync until encryption is on or the person chose to go without; "prompt": an existing plain sync,
+   * offer encryption once; "none". marker "plain" (not end-to-end encrypted), "locked" (sealed: enter the passphrase), null. */
+  function decide(s) {
+    if (!s.remote) return { gate: "none", marker: null };
+    if (s.on) return { gate: "none", marker: s.unlocked ? null : "locked" };
+    if (s.sealed) return { gate: "none", marker: "locked" };
+    const rec = s.rec || {};
+    return { gate: rec.skip ? "none" : rec.seen || s.existing ? "prompt" : "setup", marker: "plain" };
+  }
+  /** Everything about provider id (default: the chosen one) on this device: {id, remote, key, where, gate, marker, rec}. */
+  function status(id) {
+    const cfg = (M() && M().get("sync", {})) || {}; id = id || cfg.provider || "";
+    const c = classify(id, address(id)); const all = choices(); const rec = c.key ? all[c.key] || null : null;
+    const enc = SyncEnc.state();
+    // a plain sync from before this existed (nothing recorded yet): it gets the one-time offer, not the gate
+    const existing = !Object.keys(all).length && !!cfg.lastSyncAt && (cfg.lastProvider || id) === id;
+    const d = c.key ? decide({ remote: c.remote, on: enc.on, unlocked: enc.unlocked, sealed: enc.remoteSealed, rec, existing }) : { gate: "none", marker: null };
+    return Object.assign({ id }, c, d, { rec });
+  }
+  /** Record kind ("skip": go without, asked and confirmed; "seen": a plain sync to it worked) for destination key, on
+   * this device only. */
+  function record(key, kind) { if (!key || !M()) return; const all = choices(); M().set("e2eChoice", Object.assign({}, all, { [key]: Object.assign({}, all[key], { [kind]: Date.now() }) })); }
+  return { loopback, classify, address, decide, status, record };
+})();
+
 /** Sync now with a provider id (default: the one chosen in device meta). Resolves {merged, stats, devices}; rejects with {code}. */
 let _syncInFlight = null;
 /** Run a sync; concurrent callers (manual button, web auto-sync, native auto-sync) share one in-flight run.
@@ -1028,7 +1091,8 @@ function syncNow(providerId) {
     // the sync location holds sealed data and encryption is off here: Settings → Sync asks for the passphrase or phrase;
     // the server's copy is older than one seen (rollback: restored from a backup?): js/sync/restored-notice.js says so, for
     // automatic syncs too (once per restore, a banner that does not take the focus; a failed load of it is ignored: Boolean)
-    if (c.result) Promise.resolve(c.result).then(() => SyncEnc.markRemoteSealed(false), e => { if (e?.code === "needs_passphrase" && e.encryptedOff) SyncEnc.markRemoteSealed(true); if (e?.code === "rollback") lzJS("sync/restored-notice").then(() => RestoredNotice.raise(), Boolean); });
+    // (file sync names no encryptedOff: with encryption off here, any needs_passphrase means the files are sealed)
+    if (c.result) Promise.resolve(c.result).then(() => SyncEnc.markRemoteSealed(false), e => { if (e?.code === "needs_passphrase" && (e.encryptedOff || !SyncEnc.state().on)) SyncEnc.markRemoteSealed(true); if (e?.code === "rollback") lzJS("sync/restored-notice").then(() => RestoredNotice.raise(), Boolean); });
   }
   Hooks.emit("sync:after", c);
   return c.result;
@@ -1185,5 +1249,5 @@ async function syncChannelsRun(providerId, impl) {
   if (failure) throw Object.assign(failure, { channels: out });
   return Object.assign(r || { merged: null, stats: {}, devices: [] }, { channels: out });
 }
-if (typeof module !== "undefined") module.exports = Object.assign({}, TrellisSync, { TrellisSync, buildSnapshot: TrellisSync.buildSnapshotFrom,
+if (typeof module !== "undefined") module.exports = Object.assign({}, TrellisSync, { TrellisSync, SyncEnc, SyncE2E, buildSnapshot: TrellisSync.buildSnapshotFrom,
   channels: { syncChannelsOn, syncEnabledChannels, syncRegisterChannel, syncInstallCursors, syncChannelsFeed, syncChannelsRun, SYNC_CHANNELS } }); // app/test/sync-channels.test.js

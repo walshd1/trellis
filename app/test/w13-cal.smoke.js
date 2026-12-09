@@ -11,7 +11,7 @@
      W13C-07 225 Dropbox: a large attachment syncs to attachments/<id> and a second device downloads the same bytes; sealed
              (TRB1) with sync encryption on; upload sessions; purge (acceptance 2, 3)
      W13C-08 225 Dropbox: 401 then refresh ok / refresh refused; first sign-in makes Dropbox the provider (acceptance 4, 5)
-     W13C-10 owner decision 7: Dropbox sync without sync encryption: a hint and a one-time suggestion that open the setting
+     W13C-10 owner decision 7: Dropbox sync without sync encryption: the first sync waits for the passphrase step, a hint opens the setting
      W13C-09 29 offline transcription with a fake engine: no request before Download, a wrong checksum is refused, Ramble
              makes "buy milk" due tomorrow with no request while transcribing, Remove model empties the cache (acceptance 1–4) */
 "use strict";
@@ -20,6 +20,7 @@ const path = require("path");
 const http = require("http");
 const crypto = require("crypto");
 const { lazyIdle } = require("./wait-lib");
+const { skipE2E } = require("./e2e-lib.js");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -246,7 +247,9 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     return out(404, { error: "no such endpoint" });
   });
   const dbxAcct = (extra = {}) => Object.assign({ clientId: "appkey", accessToken: "at1", refreshToken: "rt1", tokenUrl: dbxSrv.base + "/oauth2/token", apiBase: dbxSrv.base, contentBase: dbxSrv.base }, extra);
-  const useDbx = (p, acct) => p.ev(a => { TrellisStorage.meta.set("gxDropbox", a); TrellisStorage.meta.patch("sync", { provider: "dropbox" }); }, acct);
+  // Dropbox as the provider; the end-to-end step (a first sync to a remote provider waits for a choice) is answered with the
+  // confirmed skip unless ask (W13C-10 tests the step itself)
+  const useDbx = async (p, acct, ask) => { await p.ev(a => { TrellisStorage.meta.set("gxDropbox", a); TrellisStorage.meta.patch("sync", { provider: "dropbox" }); }, acct); if (!ask) await skipE2E(p, "dropbox"); };
   const closed = await serve(() => ({})); const closedBase = closed.base; await new Promise(r => closed.close(r));
 
   await T("W13C-06", async ({ ok, open }) => {
@@ -305,8 +308,6 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     await useDbx(p, dbxAcct({ accessToken: "stale-token" }));
     let r = await p.ev(() => syncNow("dropbox").then(() => "ok", e => e.message || e.code));
     ok(r === "ok" && dbx.refreshes === r0 + 1, "401, then a refresh that works: the sync is fine (" + r + ", " + (dbx.refreshes - r0) + " refresh)");
-    // sync encryption is off: the one-time suggestion (W13C-10) comes after this first sync; "Not now"
-    await p.waitForSelector('#modalWrap:not([hidden]) [data-op="dbxEncOpen"]', { timeout: 3000 }); await p.click('#modalWrap [data-act="close-modal"]');
     dbx.refreshOk = false;
     await useDbx(p, dbxAcct({ accessToken: "stale-token" }));
     await p.go("settings/sync"); await p.ev(() => pxRunSync(true)); await p.wait(300);
@@ -326,23 +327,28 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     ok(await p.ev(() => { const a = TrellisStorage.meta.get("gxDropbox", {}); return !a.accessToken && !a.refreshToken && a.clientId === "appkey"; }) && dbx.files.size === files0 && files0 > 0, "Sign out clears this device's tokens and leaves the Dropbox files alone");
   }, { clock: false });
 
-  /* W13C-10 (owner decision 7): Dropbox sync with sync encryption off: a hint in the Dropbox section while it stays off and a
-     one-time suggestion after a sync, both opening the encryption setting; nothing is forced */
+  /* W13C-10 (owner decision 7, now end-to-end encryption by default, docs/SECURITY-MODEL.md section 5): Dropbox sync with sync
+     encryption off: the first sync waits for a passphrase or a confirmed "without" (js/sync/e2e-setup.js) and writes nothing
+     before; a hint in the Dropbox section opens the encryption setting while it stays off; nothing is turned on by itself */
   await T("W13C-10", async ({ ok, open }) => {
     const p = await open([dbxSrv.base]);
     dbx.files.clear(); dbx.refreshOk = true; dbx.tokens.add("at1");
-    await useDbx(p, dbxAcct());
+    await useDbx(p, dbxAcct(), true);
     await p.go("settings/sync"); await p.wait(500);
     ok(await p.locator("[data-w13c-enc] [data-op=dbxEncOpen]").count() === 1 && /Sync encryption is off/.test(await p.locator("[data-w13c-enc]").innerText()), "the Dropbox section shows the hint with a button while encryption is off");
-    const r = await p.ev(() => syncNow("dropbox").then(() => "ok", e => e.message || e.code));
-    await p.waitForSelector('#modalWrap:not([hidden]) [data-op="dbxEncOpen"]', { timeout: 3000 });
-    ok(r === "ok" && /Turn on sync encryption/.test(await p.locator("#modalWrap").innerText()) && /Dropbox can read/.test(await p.locator("#modalWrap").innerText()), "after a sync: the one-time suggestion (" + r + ")");
-    await p.ev(() => go("inbox")); await p.wait(200);
-    await p.click('#modalWrap [data-op="dbxEncOpen"]'); await p.wait(700);
-    ok(await p.ev(() => location.hash === "#settings/sync" && document.getElementById("modalWrap").hidden && !!document.activeElement && !!document.activeElement.closest("#pxEnc")), "its button opens Settings → Sync at the encryption setting (the passphrase field has focus)");
-    ok(await p.ev(() => !SyncEnc.state().on), "nothing was turned on by itself");
+    const r = await p.ev(() => syncNow("dropbox").then(() => "ok", e => e.code));
+    await p.waitForSelector('#modalWrap:not([hidden]) .e2e-dlg[data-e2e="setup"]', { timeout: 5000 });
+    ok(r === "e2e_choice" && dbx.files.size === 0 && /Dropbox/.test(await p.locator("#modalWrap").innerText()), "the first sync waits for the passphrase step and writes nothing to Dropbox (" + r + ")");
+    await p.click('#modalWrap [data-e2e-skip]'); await p.waitForSelector('#modalWrap [data-e2e-view="skip"]');
+    ok(/Dropbox can read and change/.test(await p.locator("#modalWrap [data-e2e-consequence]").innerText()), "going without needs a confirmation that says what it means");
+    await p.click('#modalWrap [data-e2e-skip-go]');
+    await p.waitForFunction(() => !PX.syncBusy && !!(TrellisStorage.meta.get("sync", {}) || {}).lastSyncAt, null, { timeout: 8000 });
+    ok(dbx.files.size > 0 && await p.ev(() => !SyncEnc.state().on), "confirmed: the sync runs; nothing was turned on by itself");
     await p.ev(() => syncNow("dropbox")); await p.wait(400);
-    ok(await p.ev(() => document.getElementById("modalWrap").hidden && !!TrellisStorage.meta.get("dbxEncTip", null)), "the suggestion shows only once (remembered on this device)");
+    ok(await p.ev(() => document.getElementById("modalWrap").hidden), "the next sync does not ask again (recorded on this device)");
+    await p.go("inbox"); await p.go("settings/sync"); await p.wait(400);
+    await p.click("[data-w13c-enc] [data-op=dbxEncOpen]"); await p.wait(700);
+    ok(await p.ev(() => location.hash === "#settings/sync" && !!document.activeElement && !!document.activeElement.closest("#pxEnc")), "the hint's button opens Settings → Sync at the encryption setting (the passphrase field has focus)");
     await p.ev(() => SyncEnc.enable("dropbox hint passphrase", { remember: true, derive: false }));
     await p.go("inbox"); await p.go("settings/sync"); await p.wait(400);
     ok(await p.locator("[data-w13c-enc]").count() === 0, "with sync encryption on the hint is gone");

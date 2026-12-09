@@ -248,7 +248,9 @@ from another address (for example your PWA's origin), never `*` in production.
 ## First devices and the setup key
 
 1. Start the server with a configured token (`TRELLIS_SYNC_TOKENS`, `_TOKENS_FILE` or `_TOKEN_HASHES`).
-2. Connect the first device with that token (Settings → Sync → Trellis Sync Server). Each device registers a credential of
+2. Connect the first device with that token (Settings → Sync → Trellis Sync Server). Its first sync asks for a sync
+   passphrase (end-to-end encryption is the default for a server that is not on the same computer; going without needs an
+   explicit, confirmed choice); further devices enter the same passphrase. Each device registers a credential of
    its own on its next sync; add further devices by pairing from an existing one (Settings → Sync → Devices: PIN, passkey
    or recovery words).
 3. **Once your devices are set up, retire the configured token:** run `trellis setup-key rotate` (with the `trellis` CLI

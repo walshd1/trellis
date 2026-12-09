@@ -1120,6 +1120,7 @@ Moves records between this device, other devices and servers: the snapshot merge
 - `js/sync/kdf-worker.js` (lazy, loaded by `lib/kdf.js`): Argon2id in a dedicated worker for lib/kdf.js (package l-crypto) Tests: l-crypto.smoke.js.
 - `js/sync/move-guard.js` (lazy, loaded by `js/core/ui-base.js`; `MoveGuard`): Before sync moves to another destination. ACT: `w13e`. Stored: `meta sync`, `meta w5dServer`. Strings: `common.*`, `w13e.*`. Tests: codemap.test.js, w13-wave-e.smoke.js.
 - `js/sync/freshness.js` (lazy, loaded by `js/sync/sync-settings.js`; `SyncFresh`): Freshness signals: last confirmed writes per device, the server's claims, heartbeats and withholding warnings ([Freshness signals](#freshness-signals)). ACT: `sfr-x`, `sfr-days`. Registers: `SETTINGS_SECTIONS sfr-fresh` (from js/sync/sync-settings.js). Stored: `meta syncFresh`, `meta syncFreshCfg`. Strings: `sfr.*`. Tests: sync-freshness.test.js, sync-freshness.smoke.js.
+- `js/sync/e2e-setup.js` (lazy, loaded by `js/sync/sync-settings.js`; `E2ESetup`): End-to-end encryption by default for remote sync providers. ACT: `e2e-view`, `form:e2e-on`, `form:e2e-join`, `e2e-skip-go`. Strings: `common.*`, `e2e.*`, `enc.*`, `pwq.*`, `rp.*`. Tests: e2e-default.smoke.js, w13-cal.smoke.js.
 - `js/sync/restored-notice.js` (lazy, loaded by `js/sync/sync.js`; `RestoredNotice`): Restored-server notice. ACT: `rsn-hide`. Registers: `AFTER`. Strings: `rsn.*`. Tests: restored-notice.smoke.js.
 - `js/sync/sync-channels.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisSyncChannels`): Trellis sync channels.
 - `js/sync/sync-transports.js` (lazy, loaded by `js/sync/sync.js`; `TrellisSyncTransports`): Trellis sync transports.
@@ -1127,6 +1128,46 @@ Moves records between this device, other devices and servers: the snapshot merge
 - `lib/kdf.js` (lazy, loaded by `js/sync/sync.js`; `TrellisKdf`): Argon2id passphrase stretching for end-to-end sync encryption (package l-crypto. Tests: l-crypto.smoke.js, l-crypto.test.js, wave12-core.test.js.
 
 **See also:** the Store's "Sync snapshot" and `Store.applyRemote` ([section 4](#4-store-contract)); [Identity, envelope v4 and the signed roster](#identity-envelope-v4-and-the-signed-roster) and [Peer sync](#peer-sync-direct-between-one-users-devices) (spaces); [Workspace isolation](#workspace-isolation) (projects: a workspace with its own sync target); [Large attachments](#large-attachments) (tasks: the blob store).
+
+#### End-to-end encryption by default
+
+js/sync/sync.js `SyncE2E` (start-up; docs/SECURITY-MODEL.md section 5 "End-to-end encryption by default"); UI in
+js/sync/sync-settings.js (gate, marker) and js/sync/e2e-setup.js (`E2ESetup`, lazy). Tests: e2e-default.test.js E2D-01…05,
+e2e-default.smoke.js E2S-01…07; test/e2e-lib.js `skipE2E(page, id)` answers the step for suites that test something else
+over a remote provider, `aliasRemote(ctx, base)` serves a local sync server as `https://trellis-remote.test`.
+
+- `SyncE2E.classify(id, url) → {remote, key, where}`: remote providers are `selfhosted-web`, `selfhosted` and `webdav` unless
+  the address's host is loopback (`SyncE2E.loopback(host)`: localhost, `*.localhost`, 127.0.0.0/8, ::1, ::ffff:127.x), and
+  `dropbox`, `onedrive`, `gdrive`, `trellis-connector` always. `folder` and any other id are not covered (key null), as is a
+  provider without a usable http(s) address. `key` = `"id|origin+path"` (trailing slashes dropped) or the id; `where` = the
+  host or the service's name, for the interface.
+- `SyncE2E.address(id)`: the address a provider uses on this device (meta `w5dServer.url`, meta `webdav.url`, the apps'
+  `TrellisPlatform.config().sync`). js/sync/http-banner.js reads it too.
+- `SyncE2E.decide({remote, on, unlocked, sealed, rec, existing}) → {gate, marker}` (pure) and `SyncE2E.status(id?)` (the
+  chosen provider by default; adds `id`, `key`, `where`, `rec`). gate `"setup"`: a remote destination with encryption off and
+  nothing recorded; `"prompt"`: the same after a plain sync (`rec.seen`, or `existing`: meta `sync.lastSyncAt` with
+  `lastProvider` this id while no choice is recorded at all, an install from before); `"none"` after a skip, with encryption
+  on, a sealed location (`SyncEnc.state().remoteSealed`) or a local provider. marker `"plain"` while a remote destination is
+  not encrypted (a skip does not hide it), `"locked"` while encryption is on but locked or the location is sealed, else null.
+- `SyncE2E.record(key, kind)`: device meta `e2eChoice` `{key: {skip?: time, seen?: time}}`, device-local (not a synced key, no
+  secret). `skip` only from the dialog's confirmed "Continue without end-to-end encryption"; `seen` after a successful plain
+  sync to a remote destination (Hooks `"sync:after"`).
+- The gate, Hooks `"sync:before"` (sync-settings.js): gate `"setup"` refuses the sync with `c.result` rejected
+  `{code: "e2e_choice", message}` (`pxErr` shows the message) before anything is sent, `sync:prepare` included; gate
+  `"prompt"` lets it run. Either opens the dialog by itself once per session and destination (`pxE2EAuto`; not over another
+  dialog or the app lock; the offer after 1.5 s); `pxRunSync(true)` opens it again on `e2e_choice`; `pxE2EOpen(mode)` loads
+  js/sync/e2e-setup.js and calls `E2ESetup.open(mode)` (`"setup"`, `"prompt"`, `"enable"`; false when the destination needs no
+  choice). `render:after` keeps `#sync .e2e-mark[data-e2e-mark=plain|locked]` (a button, ACT `e2e-open`: the dialog for
+  plain, Settings → Sync's passphrase form for locked) and starts the offer; `pxEncHTML` shows `[data-e2e-mark=plain]`.
+- The dialog: a new passphrase (`form:e2e-on`: confirm, `pxPwBlock` strength rules, `pxPwExtras`, `pxRememberHTML`), the
+  library's passphrase (`form:e2e-join`, no rules, the recovery phrase button), and the skip confirmation
+  (`[data-e2e-consequence]`, ACT `e2e-skip-go`: record skip, then `pxRunSync(true)` in setup mode). Both forms run
+  `pxEncRun(pass, derive => SyncEnc.enable(…))`, which now resolves `{ok, error}`; a new passphrase refused by a sealed
+  location (`bad_passphrase` / `needs_passphrase`) turns encryption off again (`SyncEnc.disable()`) and shows the join view.
+  Escape records nothing.
+- syncNow marks `remoteSealed` on any `needs_passphrase` while encryption is off (file providers name no `encryptedOff`).
+- js/spaces/spaces-ui.js: a plain space on a remote host shows `[data-e2e-mark=space]` on its screen; "End-to-end encrypted"
+  is ticked by default when creating a space on a remote server.
 
 #### Settings sync groups
 
@@ -1845,10 +1886,11 @@ and freezing"). Device-local; the only data that leaves the device is the mark b
   `gxDropbox` fields kept in the vault (and the refresh token in the apps' keychain: "Refresh tokens in the keychain").
   `GXUI.dbxDeps()` hands the lazy module the fetch / auth / account.
 - **Sync encryption suggested (owner decision).** While the sync provider is Dropbox and `SyncEnc.state().on` is false,
-  `dbxHTML` shows `[data-w13c-enc]` (`w13c.dbxEncHint` and the button `w13c.dbxEncGo`, `data-op="dbxEncOpen"`); after the first
-  run and after any successful `dbxSync`, once per device (device meta `dbxEncTip` = time shown), a modal with the same text,
-  "Not now" (`w13c.dbxEncLater`) and that button, unless a modal is open or the app is locked. `dbxEncOpen` closes the modal,
-  goes to `settings/sync`, scrolls to `#pxEnc` and focuses its first field. Nothing is turned on by itself.
+  `dbxHTML` shows `[data-w13c-enc]` (`w13c.dbxEncHint` and the button `w13c.dbxEncGo`, `data-op="dbxEncOpen"`). `dbxEncOpen`
+  closes any modal, goes to `settings/sync`, scrolls to `#pxEnc` and focuses its first field. Nothing is turned on by itself.
+  The one-time modal after a sync (device meta `dbxEncTip`) is gone: Dropbox is a remote provider, so its first sync waits for
+  the passphrase step ("End-to-end encryption by default", section 6.2); a first run held by it (`e2e_choice`) makes Dropbox
+  the provider with automatic sync on and opens that step, whose choice runs the first sync.
 
 *From the old contract, "Round 10 follow-up hooks (js/tasks/drawer.js linkAdd / attA / attOpen / ACT "att-open"; core.js calLong; server/src/email-in.js)":*
 

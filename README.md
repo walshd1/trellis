@@ -36,6 +36,12 @@ Trellis runs in four places from one codebase:
 | WebDAV / Nextcloud | — | yes |
 | A folder synced by Dropbox, iCloud or OneDrive | — | desktop |
 
+End-to-end encryption is the default for every sync option that leaves the device (a sync server elsewhere, WebDAV, Dropbox,
+OneDrive, Google Drive): the first sync asks for a sync passphrase, and Trellis encrypts your data on the device before it is
+sent. Going without takes an explicit, confirmed choice, and Settings and the sync status then say "Not end-to-end encrypted".
+A sync server on the same computer (localhost) and a local folder are not asked. Details: [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md)
+section 5.
+
 ## Running the tests
 
 ```bash
