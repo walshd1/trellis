@@ -409,12 +409,10 @@ const Flows = (() => {
     const at = ["data-k", "name", "data-act", "data-act-change", "data-v"].filter(n => a.hasAttribute(n)).map(n => `[${n}="${CSS.escape(a.getAttribute(n))}"]`).join("");
     return at ? a.tagName.toLowerCase() + at : null;
   };
-  /** Redraw Settings in place after async work (CONTRACT.md section 5); waits while a field is being typed into. A redraw
-      keeps keyboard focus on the same control: lazy sections arriving after the page is shown (Choices, user shortcuts,
-      the bookmarklet …) each redraw it, and used to drop the focus a keyboard user or "Change the default" had just put
-      on a control (wave7-ui W7U-11). */
-  window.refreshSettings = () => {
-    if (renderOff) return;
+  /** Redraw Settings now, keeping keyboard focus on the same control: lazy sections arriving after the page is shown
+      (Choices, user shortcuts, the bookmarklet …) used to drop the focus a keyboard user or "Change the default" had just
+      put on a control (wave7-ui W7U-11). Waits while a field is being typed into, unless the user's own event asked. */
+  function redrawSettings() {
     // only the user's own event (a click, a key …) redraws over a field being typed into: a script's load or a stream message
     // does not (WebKit still reports a script's load event to the code its promise resumes, which wiped a half-typed passphrase)
     if (!byUser() && isSettingsRoute() && midEdit()) { bodyDeferred = true; return; }
@@ -422,6 +420,19 @@ const Flows = (() => {
     refreshPage();
     if (!sel || document.activeElement !== document.body && $("#viewBody").contains(document.activeElement)) return;
     const again = $("#viewBody").querySelectorAll(sel); if (again.length === 1 && !again[0].disabled) again[0].focus({ preventScroll: true });
+  }
+  /* Async redraws are batched: opening Settings → Sync redrew the whole page about 80 times in a second as its lazy files and
+     server answers arrived. Those now make one redraw in the next frame (or after 100 ms where frames are paused, as in a
+     hidden tab); the user's own click or key still redraws at once, so a handler sees its result straight away. */
+  let rsFrame = 0, rsTimer = 0;
+  /** Drop the batched redraw → whether one was due. */
+  const rsCancel = () => { const due = !!rsFrame; cancelAnimationFrame(rsFrame); clearTimeout(rsTimer); rsFrame = rsTimer = 0; return due; };
+  const rsFlush = () => { if (rsCancel()) redrawSettings(); };
+  /** Redraw Settings in place after async work (CONTRACT.md section 5): at once for the user's own event, else batched. */
+  window.refreshSettings = () => {
+    if (renderOff) return;
+    if (byUser()) { rsCancel(); redrawSettings(); return; }
+    if (!rsFrame) { rsFrame = requestAnimationFrame(rsFlush); rsTimer = setTimeout(rsFlush, 100); }
   };
   /** Open Settings at a section: its category's page, scrolled to the section. */
   window.openSettingsAt = id => { U().confirm = null; go("settings/" + catOf(id)); setTimeout(() => { const el = $(`#viewBody [data-sec="${id}"]`); if (el) el.scrollIntoView({ block: "start" }); }, 30); };

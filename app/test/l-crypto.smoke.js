@@ -61,7 +61,7 @@ async function startServer() {
     await p.type(F + ' input[name="pass"]', "password1234");
     // a redraw started by a script's load event (WebKit reports it to the code a lazy file's promise resumes) waits while the
     // field is being typed into, instead of replacing the form and dropping what was typed
-    const kept = await ev(() => { const t = new EventTarget(); t.addEventListener("load", () => window.refreshSettings()); t.dispatchEvent(new Event("load")); return document.querySelector('#pxEnc input[name="pass"]').value; });
+    const kept = await ev(async () => { const t = new EventTarget(); t.addEventListener("load", () => window.refreshSettings()); t.dispatchEvent(new Event("load")); await new Promise(r => setTimeout(r, 250)); return document.querySelector('#pxEnc input[name="pass"]').value; }); // after the batched redraw (100 ms at most)
     ok(kept === "password1234", "a Settings redraw from a script's load event keeps the passphrase being typed: " + JSON.stringify(kept));
     await p.waitForFunction(() => { const m = document.querySelector("#pxEnc [data-pw-meter]"); return m && m.dataset.code === "common"; }, null, { timeout: 15000 });
     ok(true, "the meter appears while typing and names a common password");

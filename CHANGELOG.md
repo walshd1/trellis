@@ -315,6 +315,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   browsers (seen on Settings → Sync → turn encryption on: the passphrase lost its first characters). The "wait while
   typing" rule only held when no event was being handled, and WebKit still reports a script's load event to the code that
   runs after it. It now holds for everything except the user's own clicks and keys.
+- Settings: redraws after background work are batched into one per frame. Opening Settings → Sync redrew the whole page
+  about 80 times in a second as its sections and server answers arrived; it now redraws a handful of times. A click or key
+  still redraws at once.
 - Live sync: a change made while a device's live channel was closed (for example while it reconnected after getting its
   own credential on first sync) was not picked up until the next scheduled sync. The server's `hello` event now says when
   and by which device the space last changed, and a device that missed that change runs one catch-up sync on reconnect.

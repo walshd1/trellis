@@ -161,7 +161,8 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
   await T("GX-S05", async ({ p, ev, ok, wait }) => {
     await p.waitForFunction(() => GXUI.autoRuns.length >= 1, null, { timeout: 8000 });
     ok(await ev(() => GXUI.autoRuns[0].reason === "open"), "synced on open without a click");
-    ok(await ev(() => __ts.calls.some(c => c.tool === "trellis_put_data")), "through the Trellis Sync connector");
+    // autoRuns records the run when it starts; the upload through the connector follows
+    ok(await p.waitForFunction(() => __ts.calls.some(c => c.tool === "trellis_put_data"), null, { timeout: 8000 }).then(() => true, () => false), "through the Trellis Sync connector");
     await ev(() => { __ts.fail = 2; });
     const r = await ev(() => GXUI.autoRun("test"));
     ok(r === false && await ev(() => TrellisStorage.meta.get("gxAutoSync").failures === 1), "a failed automatic sync is counted");
