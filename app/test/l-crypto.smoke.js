@@ -63,6 +63,15 @@ async function startServer() {
     // field is being typed into, instead of replacing the form and dropping what was typed
     const kept = await ev(async () => { const t = new EventTarget(); t.addEventListener("load", () => window.refreshSettings()); t.dispatchEvent(new Event("load")); await new Promise(r => setTimeout(r, 250)); return document.querySelector('#pxEnc input[name="pass"]').value; }); // after the batched redraw (100 ms at most)
     ok(kept === "password1234", "a Settings redraw from a script's load event keeps the passphrase being typed: " + JSON.stringify(kept));
+    // WebKit also reports a finished event (a keystroke's) as window.event to code that runs after it: that is not the user's own
+    // action either, so the redraw is batched and waits, instead of drawing at once over the field (CI: "sword1234" was left)
+    const kept2 = await ev(async () => {
+      const done = new Event("input", { bubbles: true }); document.querySelector('#pxEnc input[name="pass"]').dispatchEvent(done); // finished: eventPhase NONE
+      Object.defineProperty(window, "event", { configurable: true, get: () => done });
+      try { window.refreshSettings(); } finally { delete window.event; }
+      await new Promise(r => setTimeout(r, 250)); return document.querySelector('#pxEnc input[name="pass"]').value;
+    });
+    ok(kept2 === "password1234", "a Settings redraw while a finished keystroke is still reported as the current event keeps it too: " + JSON.stringify(kept2));
     await p.waitForFunction(() => { const m = document.querySelector("#pxEnc [data-pw-meter]"); return m && m.dataset.code === "common"; }, null, { timeout: 15000 });
     ok(true, "the meter appears while typing and names a common password");
     await p.fill(F + ' input[name="pass2"]', "password1234"); await p.click(F + ' button[type="submit"]');

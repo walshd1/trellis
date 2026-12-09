@@ -379,7 +379,9 @@ const Flows = (() => {
   /** Whether the user is still typing into a Settings field (input since its last change, focus in it or its form): refreshSettings waits then. */
   const midEdit = () => { const ae = document.activeElement; return !!(typedIn && ae && typedIn.isConnected && (ae === typedIn || (ae.form && ae.form === typedIn.form)) && typingIn($("#viewBody"))); };
   /** Whether the event being handled now is the user's own (a click, key, input …), not a script's load. */
-  const byUser = () => { const e = window.event; return !!(e && /^(click|dbl|submit|reset|input|change|key|pointer|mouse|touch|drop|paste|cut|hash|pop)/.test(e.type)); }; // not a script's load
+  // eventPhase NONE: the event has finished; WebKit still reports it as window.event to a promise callback that runs after it
+  // (a keystroke's, or a script's load), which is not the user's own action (l-crypto LCS-02: a half-typed passphrase was lost)
+  const byUser = () => { const e = window.event; return !!(e && e.eventPhase !== 0 && /^(click|dbl|submit|reset|input|change|key|pointer|mouse|touch|drop|paste|cut|hash|pop)/.test(e.type)); }; // not a script's load
   const held = () => !byUser() && isSettingsRoute() && S.route === heldOn && ((picked && picked.isConnected) || (picking && picking.isConnected));
   Hooks.on("body:guard", () => { if (!held()) return; bodyDeferred = true; return false; });
   /* A redraw keeps the Settings page's empty file inputs (FULL-MINDWTR round-11 observation 5; test/g-notes.smoke.js GN-01):
