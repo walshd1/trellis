@@ -10,11 +10,18 @@
  *   and its answer returned, so the page can be served from, and sync with, an address that is neither loopback nor
  *   plain http (a secure context, so WebCrypto works) without DNS, certificates or launch options. Event streams (live push)
  *   are dropped (route.fetch waits for a whole body); live push then falls back to polling. The app is not changed for it.
- * Used by: e2e-default.smoke.js, w13-cal.smoke.js, w13-wave-e.smoke.js. */
+ * Used by: e2e-default.smoke.js, w13-cal.smoke.js, w13-wave-e.smoke.js; skipFixedE2E by wave5-data, wave6-data,
+ * integrations-extra and parity. */
 "use strict";
 
 async function skipE2E(page, providerId) {
   return page.evaluate(id => { const st = SyncE2E.status(id); if (st.key) SyncE2E.record(st.key, "skip"); return st.key; }, providerId || null);
+}
+
+/** skipFixedE2E(page): skipE2E for every provider that is remote by nature and keyed by its id alone (Dropbox, OneDrive, Google
+ * Drive, the Trellis connector), for suites written before encryption by default that sync with them to test something else. */
+async function skipFixedE2E(page) {
+  return page.evaluate(() => ["dropbox", "onedrive", "gdrive", "trellis-connector"].forEach(k => SyncE2E.record(k, "skip")));
 }
 
 async function aliasRemote(ctx, base, host = "trellis-remote.test") {
@@ -29,4 +36,4 @@ async function aliasRemote(ctx, base, host = "trellis-remote.test") {
   return origin;
 }
 
-module.exports = { skipE2E, aliasRemote };
+module.exports = { skipE2E, skipFixedE2E, aliasRemote };

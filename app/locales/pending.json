@@ -21,6 +21,7 @@
     "fx.urlViaToken",
     "fx.lpLoading",
     "fx.urlSub2",
-    "e2e.*"
+    "e2e.*",
+    "trust.*"
   ]
 }

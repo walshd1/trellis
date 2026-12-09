@@ -628,6 +628,7 @@
     "r10v.pomoH",
     "r10v.rhAll",
     "lp.*",
-    "e2e.*"
+    "e2e.*",
+    "trust.*"
   ]
 }

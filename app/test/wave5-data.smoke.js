@@ -3,6 +3,7 @@
 "use strict";
 const { chromium } = require("playwright");
 const path = require("path");
+const { skipE2E, skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = []; let browser;
 const T = async (id, fn, o = {}) => {
@@ -12,7 +13,7 @@ const T = async (id, fn, o = {}) => {
   await p.route(/^https?:\/\//, r => r.abort());
   if (o.init) await p.addInitScript(o.init);
   if (o.clock !== false) await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
-  await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
+  await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await skipFixedE2E(p);
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(200)).then(() => (/^settings/.test(r) ? settle(p) : null));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
@@ -140,6 +141,7 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
     await p.route("https://sync.example.test/**", async r => {
       const u = new URL(r.request().url()); const m = r.request().method(); const H = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
       if (m === "OPTIONS") return r.fulfill({ status: 204, headers: H });
+      if (u.pathname === "/.well-known/trellis-server-key") return r.fulfill({ status: 404, headers: H, body: "{}" }); // an older server: used unpinned
       if (r.request().headers().authorization !== "Bearer tok-1") return r.fulfill({ status: 401, headers: H, body: '{"error":"bad token"}' });
       const J = b => r.fulfill({ status: 200, headers: Object.assign({ "content-type": "application/json" }, H), body: JSON.stringify(b) });
       if (u.pathname === "/v1/integrations" && m === "PATCH") { const b = JSON.parse(r.request().postData()); srv.patches.push(b); Object.assign(srv.email, b.email); }
@@ -220,11 +222,14 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
     ok(await ev(() => W5D.checkSyncUrl("http://nas.tail1234.ts.net:8787", false) !== "" && W5D.checkSyncUrl("http://nas.tail1234.ts.net:8787", true) === "" && W5D.checkSyncUrl("http://192.168.1.4", false) === "" && W5D.checkSyncUrl("https://sync.example.com", false) === ""), "http to a non-private host only with the override");
     const srv = { puts: 0 };
     await p.route("http://nas.example.test/**", async r => { const m = r.request().method(); const H = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "content-type": "application/json" };
-      if (m === "OPTIONS") return r.fulfill({ status: 204, headers: H }); if (m === "PUT") { srv.puts++; return r.fulfill({ status: 200, headers: H, body: JSON.stringify({ ok: true, stats: { added: 1 } }) }); }
+      if (m === "OPTIONS") return r.fulfill({ status: 204, headers: H });
+      if (/\/\.well-known\/trellis-server-key$/.test(r.request().url())) return r.fulfill({ status: 404, headers: H, body: "{}" }); // an older server: used unpinned
+      if (m === "PUT") { srv.puts++; return r.fulfill({ status: 200, headers: H, body: JSON.stringify({ ok: true, stats: { added: 1 } }) }); }
       return r.fulfill({ status: 200, headers: H, body: JSON.stringify({ format: "trellis-sync", version: 1, tasks: {}, projects: {}, settings: {}, tombstones: {} }) }); });
     await p.fill('input[data-act-change="w5d-srv"][data-k="url"]', "http://nas.example.test"); await p.locator('input[data-act-change="w5d-srv"][data-k="url"]').dispatchEvent("change");
     await p.fill('input[data-act-change="w5d-srv"][data-k="token"]', "tok"); await p.locator('input[data-act-change="w5d-srv"][data-k="token"]').dispatchEvent("change"); await wait(200);
     ok(/Plain http only works/.test(await p.textContent("#viewBody")), "plain http to a non-private host is refused by default");
+    await skipE2E(p, "selfhosted-web"); // the encryption step answered "without": this checks the http override
     let err = await ev(() => syncNow("selfhosted-web").then(() => "", e => e.message || e.code));
     ok(/https/.test(err) && srv.puts === 0, "sync refused without the override: " + err);
     await p.check('input[data-act-change="w5d-srv-insecure"]'); await wait(200);

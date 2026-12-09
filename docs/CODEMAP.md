@@ -537,7 +537,7 @@ Server identity pinning and device proofs for requests to a Trellis Sync server
 
 - 326 lines, lazy, loaded by `js/sync/devices.js Lazy.group("trust")`; 5h: server identity pinning, signed-answer checks and device proofs (the trust Lazy group, loaded by js/sync/devices.js).
 - Defines (main: `TrellisTrust`): `TrellisTrust`
-- Tests: collab.smoke.js*, server-trust.smoke.js, server-trust.test.js
+- Tests: collab.smoke.js*, features.smoke.js, server-trust.smoke.js, server-trust.test.js
 
 <a id="f-js-sync-sync-channels-js"></a>
 ### js/sync/sync-channels.js
@@ -582,7 +582,7 @@ Transport signatures between Trellis clients and the Trellis Sync server (docs/S
 
 - 120 lines, lazy, loaded by `js/sync/devices.js Lazy.group("trust")`
 - Defines (main: `TrellisTransportSig`): `TrellisTransportSig`
-- Tests: server-trust.smoke.js, server-trust.test.js, transport-sig.test.js
+- Tests: features.smoke.js, server-trust.smoke.js, server-trust.test.js, transport-sig.test.js
 
 <a id="area-tasks"></a>
 ## tasks: Task rows, drawer, quick add and capture, subtasks, reminders, dates, attachments, time tracking, templates

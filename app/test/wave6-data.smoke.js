@@ -3,6 +3,7 @@
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
+const { skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const http = require("http");
 const fs = require("fs");
 const APP_DIR = path.resolve(__dirname, "..");
@@ -17,7 +18,7 @@ const T = async (id, fn, o = {}) => {
   if (o.routes) await o.routes(p);
   if (o.init) await p.addInitScript(o.init);
   if (o.clock !== false) await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
-  await p.goto((o.url || APP) + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await p.evaluate(() => Lazy.load("plugins"));
+  await p.goto((o.url || APP) + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await p.evaluate(() => Lazy.load("plugins")); await skipFixedE2E(p);
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(200));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };

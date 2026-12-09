@@ -5,6 +5,7 @@
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
+const { skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const fs = require("fs");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 const HARNESS = fs.readFileSync(path.join(__dirname, "fixtures", "gcal-harness.js"), "utf8");
@@ -40,7 +41,7 @@ const T = async (id, fn, o = {}) => {
   if (o.claude) await p.addInitScript(CLAUDE_FAKE);
   if (o.init) await p.addInitScript(o.init);
   await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
-  await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof GXUI !== "undefined");
+  await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof GXUI !== "undefined"); await skipFixedE2E(p);
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(250));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };

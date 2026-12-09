@@ -126,7 +126,7 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   await ev(() => {
     window.__calls = [];
     window.TrellisPlatform = { config: () => ({ sync: { selfhosted: { url: "https://sync.example.com" } } }), secrets: { get: async () => "tok-123" }, env: () => ({ app: true }),
-      nativeFetch: async (u, init) => { window.__calls.push([init.method, u, init.headers.Authorization]); const body = init.method === "POST" ? { email: { url: "https://sync.example.com/v1/email-in/tmail_SECRET", path: "/v1/email-in/tmail_SECRET" } } : { ok: true }; return new Response(JSON.stringify(body), { status: init.method === "POST" ? 201 : 200, headers: { "Content-Type": "application/json" } }); } };
+      nativeFetch: async (u, init) => { if (/\/\.well-known\/trellis-server-key$/.test(String(u))) return new Response(JSON.stringify({ error: "not_found" }), { status: 404, headers: { "Content-Type": "application/json" } }); /* an older server: no identity key, so its unsigned answers are used unpinned */ window.__calls.push([init.method, u, init.headers.Authorization]); const body = init.method === "POST" ? { email: { url: "https://sync.example.com/v1/email-in/tmail_SECRET", path: "/v1/email-in/tmail_SECRET" } } : { ok: true }; return new Response(JSON.stringify(body), { status: init.method === "POST" ? 201 : 200, headers: { "Content-Type": "application/json" } }); } };
     go("settings/integrations");
   }); await wait(200);
   ok(await ev(() => /Email to Trellis/.test($("#viewBody").textContent) && /sync\.example\.com/.test($("#viewBody [data-sec='emailin']").textContent)), "Settings → Integrations shows Email to Trellis for the configured server");
