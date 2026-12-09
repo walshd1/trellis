@@ -157,8 +157,11 @@ const many = (count, extra) => `(() => { const ids = []; for (let i = 0; i < ${c
     };
     const A = await dev("Laptop"), B = await dev("Phone");
     await A.ev(() => syncNow("selfhosted-web")); await B.ev(() => syncNow("selfhosted-web"));
+    // the first sync gives each device its own credential, which reopens its stream (and may run one catch-up sync for a
+    // change it missed meanwhile): do that now, not in the middle of the timed edit below
+    await A.ev(() => W10D.pushTick()); await B.ev(() => W10D.pushTick());
     ok(await A.until(() => W10D.push.state === "live", null, 8000) >= 0 && await B.until(() => W10D.push.state === "live", null, 8000) >= 0, "both devices have the live channel");
-    await sleep(800);
+    await sleep(1500);
     const a0 = A.puts(), b0 = B.puts(), r0 = await A.ev(() => W11P.upload.runs);
     // one edit: uploaded about 1.5 s later with no Sync now; B gets it through the push channel
     const t0 = Date.now();

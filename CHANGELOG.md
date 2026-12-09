@@ -311,6 +311,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Fixed
 
+- Live sync: a change made while a device's live channel was closed (for example while it reconnected after getting its
+  own credential on first sync) was not picked up until the next scheduled sync. The server's `hello` event now says when
+  and by which device the space last changed, and a device that missed that change runs one catch-up sync on reconnect.
+  Writes that change nothing are not counted, so reconnecting does not cause needless syncs.
 - Shared spaces (end-to-end encrypted): the clean-up of removed-item markers (a removed checklist step or page block)
   never ran in a browser, only in Node: `spaces-e2e.js` looked its libraries up on `globalThis`, where a classic script's
   top-level `const` is not found, so no device stated what it had applied and nothing was ever collected. It runs now.

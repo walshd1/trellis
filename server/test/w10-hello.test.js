@@ -1,7 +1,8 @@
 "use strict";
 /* The live push stream's hello names the library's latest write (src/w10-data.js), so a device that reconnects knows
    whether it missed a change made while its stream was closed (app/js/sync/live-push.js; app test W10D-06).
-   W10H-01  hello.last is null before any write, then {by, at} of the latest write, made with or without a stream open. */
+   W10H-01  hello.last is null before any write, then {by, at} of a write made while no stream was open; while a stream is
+            open, a write that changes nothing (no "changed" event) leaves it as it was. */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
@@ -30,5 +31,14 @@ test("W10H-01 hello.last: null before any write, then the latest write's device 
     const next = await hello(h, "devB");
     assert.equal(next.last.by, "devA");
     assert.ok(next.last.at >= first.at, "the write is later than the first stream's hello");
+    // a stream stays open; the same snapshot again changes nothing, announces nothing, and is not a missed change
+    const held = http.get({ hostname: new URL(h.base).hostname, port: new URL(h.base).port, path: "/v1/events?device=devC", headers: { Authorization: "Bearer " + TOKEN_A } }, res => res.resume());
+    held.on("error", () => {});
+    try {
+      await new Promise(r => setTimeout(r, 300));
+      assert.equal((await h.api("PUT", "/v1/data", { body: snap("devA") })).status, 200);
+      await new Promise(r => setTimeout(r, 400)); // the 100 ms coalescing and the content check
+      assert.deepEqual((await hello(h, "devB")).last, next.last, "a no-op write is not reported");
+    } finally { held.destroy(); }
   } finally { await h.close(); }
 });
