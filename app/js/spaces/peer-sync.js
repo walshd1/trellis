@@ -382,7 +382,7 @@ const TrellisPeerSync = (() => {
       const local = {}, theirs = {};
       COLLS.forEach(c => {
         local[c] = {}; theirs[c] = plain(snap[c]) ? snap[c] : {};
-        Object.keys(theirs[c]).forEach(id => { const k = kit.keyOf(c, id); if (keep.has(k) || !plain(theirs[c][id])) return; const cj = kit.committed(k); if (cj !== undefined && cj !== J(theirs[c][id])) local[c][id] = JSON.parse(cj); });
+        Object.keys(theirs[c]).forEach(id => { const k = kit.keyOf(c, id); if (keep.has(k) || !plain(theirs[c][id])) return; const cj = kit.committed(k); if (cj !== undefined && cj !== J(theirs[c][id])) { const v = SM.safeJSON.or(cj, null); if (v) local[c][id] = v; }; });
       });
       const out = GM.filterKnown(local, theirs, cover, SM.clkOf, true); const ops = [];
       COLLS.forEach(c => Object.keys(local[c]).forEach(id => { if (out[c] && out[c][id] !== local[c][id]) ops.push({ coll: c, rec: theirs[c][id] }); }));
