@@ -1023,7 +1023,7 @@ address is refused at start unless it is a loopback address or `TRELLIS_BUS_ALLO
 event goes to the fsynced outbox (`DATA_DIR/_bus-outbox.log`) first and is sent from there. A full outbox
 (`TRELLIS_BUS_OUTBOX_MAX_ENTRIES` / `_MAX_BYTES`) answers 503 `bus_outbox_full` for requests that queue a job, and drops
 events and broadcasts (counted and logged), so a broker outage cannot fill the disk. A handler that keeps failing sends the
-message to `<topic>.dlq` after `TRELLIS_BUS_RETRY_ATTEMPTS`; the dead letter is signed and sealed like the original.
+message to a dead-letter queue after `TRELLIS_BUS_RETRY_ATTEMPTS` (RabbitMQ: the broker keeps the original message; Kafka: the bus publishes `<topic>.dlq`); either way it is signed and sealed like the original.
 Residual: the outbox is per process and is not copied to an HA standby (§5e), so a primary lost with its disk loses what
 was still queued in it.
 

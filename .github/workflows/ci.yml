@@ -45,6 +45,60 @@ jobs:
         working-directory: server
         run: node --test test/*.test.js
 
+  bus-integration:
+    # The message bus adapters (server/src/bus/amqp.js, kafka.js) against a real RabbitMQ and a single-node KRaft Kafka
+    # (docs/OPERATIONS.md "Message bus"). Without these variables the same files skip, so the server job above stays
+    # broker-free. Allowed to fail for now (continue-on-error) while the broker images and timings settle on hosted
+    # runners; the server job's fakes (test/fixtures/fake-amqp.js, fake-kafka.js) cover the protocol on every push.
+    name: Message bus integration (RabbitMQ, Kafka)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    services:
+      rabbitmq:
+        image: rabbitmq:3.13-management
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 12
+      kafka:
+        image: apache/kafka:3.9.1
+        ports:
+          - 9092:9092
+        env:
+          KAFKA_NODE_ID: 1
+          KAFKA_PROCESS_ROLES: broker,controller
+          KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://127.0.0.1:9092
+          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+          KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+        options: >-
+          --health-cmd "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092"
+          --health-interval 10s
+          --health-timeout 20s
+          --health-retries 12
+    env:
+      TRELLIS_TEST_AMQP_URL: amqp://guest:guest@127.0.0.1:5672/
+      TRELLIS_TEST_KAFKA_BROKERS: 127.0.0.1:9092
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Adapter integration tests
+        working-directory: server
+        run: node --test test/bus-amqp.integration.test.js test/bus-kafka.integration.test.js
+
   deploy:
     # Helm chart and rendered manifests (Kubernetes v1.31.4 schemas + policy), Compose / Dockerfile hardening, alert rules,
     # runbooks and dashboards; promtool, amtool and caddy validate from their pinned images. The image itself is built,

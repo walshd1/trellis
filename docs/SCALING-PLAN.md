@@ -83,6 +83,14 @@ that the **node map** (below) is the truth, so a library never moves just becaus
 | Live updates (SSE) fan-out | In memory | All devices of a library reach the same node through the proxy, so fan-out stays in one process. The proxy only needs to keep long-lived connections open (and close them on a map flip). |
 | Secrets index, publish slugs, pairing requests | In the data directory | The proxy's index (section 1), fed by the nodes. |
 
+**Optional message bus.** `TRELLIS_BUS=amqp|kafka|hybrid` (docs/OPERATIONS.md "Message bus", `server/src/bus/`) adds a broker
+to this picture without changing it. Webhook, Web Push and e-mail jobs can run on any node. Proxies hear about map changes,
+revocations and new secrets at once instead of at the next long poll or cache expiry. Library-changed, audit and connect
+events stream to Kafka for outside consumers. HTTP stays the source of truth: every broadcast is a hint, and a node without a
+broker behaves exactly as described above. Each process keeps an fsynced outbox, so a broker outage delays jobs and never
+fails requests until the outbox is full (then 503 for requests that queue a job). The outbox is per process and is not
+copied to an HA standby.
+
 ## 4. Failure handling per node
 
 Each node is paired with its own warm standby (step 1): same replication, same promote runbook, same fencing. The proxy

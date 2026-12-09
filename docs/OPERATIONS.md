@@ -676,16 +676,16 @@ poll would.
 | `trellis.event.audit` | log (key: node) | no | every hash-chained audit line | your own consumers (SIEM) |
 | `trellis.event.connect` | log (key: namespace) | no | connect-endpoint calls and connection changes | your own consumers |
 
-Queue and log topics have a dead-letter topic `<name>.dlq`. A message goes there after `TRELLIS_BUS_RETRY_ATTEMPTS` failed
-handler attempts (default 5, back-off from `TRELLIS_BUS_RETRY_BASE_MS` to `TRELLIS_BUS_RETRY_MAX_MS`). A broadcast that keeps
-failing is dropped, since the long poll covers it. Event payloads are signed but not sealed, so your own consumers can read
+Queue and log topics have dead letters. A message goes there after `TRELLIS_BUS_RETRY_ATTEMPTS` failed
+handler attempts (default 5, back-off from `TRELLIS_BUS_RETRY_BASE_MS` to `TRELLIS_BUS_RETRY_MAX_MS`): on RabbitMQ the message is refused and the broker moves the original to the durable queue `trellis.q.<group>.<topic>.dlq` (through the `trellis.dlx` exchange); on Kafka the bus publishes `<topic>.dlq` (payload `{topic, id, attempts, error, failedAt, payload}`). A broadcast that keeps
+failing is dropped, since the long poll covers it. Kafka topics are created on first use (3 partitions, replication up to 3) when the broker allows it; otherwise create them, and their `.dlq` topics, beforehand. Event payloads are signed but not sealed, so your own consumers can read
 them after checking `x-trellis-sig` (HMAC-SHA256 over the message bytes with the key that `server/src/bus/index.js`
 `deriveKeys` derives). They never carry a title, note, token or secret.
 
 ### Envelope and checks
 
 Each message is JSON `{v: 1, id, topic, key, at, payload}` (sealed topics carry `sealed` in place of `payload`),
-signed in the `x-trellis-sig: v1=<hex>` header. A consumer refuses, counts (`bus_rejected_total{topic,reason}`) and
+signed in the `x-trellis-sig: v1=<hex>` header. A consumer refuses, counts (`bus_rejected_total{reason}`) and
 acknowledges, without retrying, a message that fails any of these checks, in this order: larger than
 `TRELLIS_BUS_MAX_MESSAGE_BYTES`, a bad signature, bad JSON or envelope, an unknown topic, more than 5 minutes in the future,
 older than `TRELLIS_BUS_MAX_AGE_MS` (log topics exempt), a sealed payload that does not open, a payload that fails the
@@ -701,15 +701,15 @@ topic's schema. Redeliveries of an id the subscription has already handled are d
 - **The outbox is full** (`TRELLIS_BUS_OUTBOX_MAX_ENTRIES`, `_MAX_BYTES`). Requests that queue a job answer
   `503 bus_outbox_full` with `Retry-After: 30`. Events and broadcasts are dropped (`bus_dropped_total`; one error log line
   when it fills, one info line when it has room again).
-- **A handler fails** (a webhook receiver is down, SMTP refuses). The message is redelivered with back-off, then goes to
-  `<topic>.dlq`. With `memory` the existing behaviour stays: the webhook queue in each library retries on its own schedule.
+- **A handler fails** (a webhook receiver is down, SMTP refuses). The message is redelivered with back-off, then goes to the
+  dead-letter queue. With `memory` the existing behaviour stays: the webhook queue in each library retries on its own schedule.
 - **Duplicates.** Delivery is at least once. Handlers are idempotent or dedup by id: a webhook delivery has its delivery id
   (`X-Trellis-Delivery`), and an e-mail may in rare cases go out twice after a crash between sending and acknowledging.
 - **Shutdown.** SIGTERM stops the consumers, waits for handlers in flight, sends what it can from the outbox within the grace
   period, and leaves the rest on disk.
 
 Metrics (with a broker only): `bus_up`, `bus_published_total{topic}`, `bus_consumed_total{topic}`,
-`bus_rejected_total{topic,reason}`, `bus_retries_total{topic}`, `bus_dead_letters_total{topic}`, `bus_dropped_total{topic}`,
+`bus_rejected_total{reason}`, `bus_retries_total{topic}`, `bus_dead_letters_total{topic}`, `bus_dropped_total{topic}`,
 `bus_handler_errors_total{topic}`, `bus_duplicates_total`, `bus_outbox_depth`, `bus_outbox_bytes`, `bus_outbox_full`,
 `bus_outbox_oldest_seconds`, `bus_outbox_send_errors_total`. Alert on `bus_outbox_full == 1`, on `bus_outbox_oldest_seconds`
 over a few minutes, and on any rise of `bus_rejected_total{reason="signature"}` (a misconfigured key or a forged message).
@@ -1077,7 +1077,7 @@ in full.
 | `TRELLIS_BUS_MAX_MESSAGE_BYTES` | 262144 | Largest message the bus sends or accepts; larger ones are refused before the signature check. |
 | `TRELLIS_BUS_OUTBOX_MAX_BYTES` | 67108864 | Bytes the outbox holds while the broker is away (same behaviour when full). |
 | `TRELLIS_BUS_OUTBOX_MAX_ENTRIES` | 50000 | Messages the outbox (`DATA_DIR/_bus-outbox.log`) holds while the broker is away; when full, requests that queue a job get 503 and events are dropped. |
-| `TRELLIS_BUS_RETRY_ATTEMPTS` | 5 | Attempts of a failing handler before the message goes to `<topic>.dlq` (broadcasts are dropped). |
+| `TRELLIS_BUS_RETRY_ATTEMPTS` | 5 | Attempts of a failing handler before the message is dead-lettered (RabbitMQ: the broker's `<queue>.dlq`; Kafka: `<topic>.dlq`; broadcasts are dropped). |
 | `TRELLIS_BUS_RETRY_BASE_MS` | 1000 | First retry delay of a failing handler; doubles each time, with ±20 % jitter. |
 | `TRELLIS_BUS_RETRY_MAX_MS` | 60000 | Longest retry delay of a failing handler. |
 | `TRELLIS_CLUSTER_ALLOW_HTTP` | off | `1` accepts the node token over plain http from any address (default: TLS, or a loopback / private address). |

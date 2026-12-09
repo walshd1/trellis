@@ -17,8 +17,11 @@
    BC-07  hybrid: queue and broadcast topics go to the amqp adapter, log topics to kafka; broadcast reaches every instance
    BC-08  a broker that is down at start: start() resolves, publish() resolves (outbox), delivery once it is back; health
    BC-09  settings: defaults, required key, TLS rules (loopback, lab flag), SASL, _FILE secrets, nothing echoed
-   BC-10  a missing adapter module is a clear start-up error; the catalogue's modes and dead-letter topics */
-const { test, describe } = require("node:test");
+   BC-10  a missing adapter module is a clear start-up error; the catalogue's modes and dead-letter topics
+   BC-11  the real adapters' semantics: on RabbitMQ the last failed attempt refuses the message (the broker dead-letters
+          it); a message that arrives while the bus stops is let go only after the adapter closed; an object health
+          detail; the settings map onto both adapters' option names */
+const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -198,7 +201,7 @@ describe("BC-03..08 broker modes (the in-process adapter as the broker)", () => 
 
   test("BC-06 retries with back-off, then <topic>.dlq; adapter redeliveries count as attempts; broadcasts are not dead-lettered", async () => {
     const hub = M.createHub();
-    const bus = brokerBus(hub, { retryAttempts: 4 }); await bus.start();
+    const bus = brokerBus(hub, { retryAttempts: 4, kind: "kafka" }); await bus.start(); // Kafka: the bus publishes <topic>.dlq itself (RabbitMQ: BC-11)
     const times = []; const dead = [];
     await bus.subscribe("trellis.job.email", { group: "jobs", handler: () => { times.push(Date.now()); throw Object.assign(new Error("smtp said no to someone@example.com"), { code: "ECONNREFUSED" }); } });
     await bus.subscribe("trellis.job.email.dlq", { group: "ops", handler: m => { dead.push(m); } });
@@ -306,5 +309,54 @@ describe("BC-09/10 settings and the catalogue", () => {
       if (t.mode !== "broadcast") assert.equal(T.topic(t.name + ".dlq").mode, "queue");
     }
     assert.equal(T.topic("trellis.event.library-changed").schema.props.title, undefined, "library events carry no content field");
+  });
+});
+
+/** A recording adapter: onMessage outcomes (acked / refused) per delivery, and a health detail object like RabbitMQ's. */
+function recordingAdapter(log) {
+  let handler = null, up = false;
+  return {
+    create: () => ({
+      async start() { up = true; }, async stop() { up = false; log.push("stopped"); },
+      async publish() {}, health: () => ({ ok: up, detail: { adapter: "x", url: "amqp://user:***@h", state: "open", reconnects: 2, subscriptions: { nested: 1 } } }),
+      async subscribe(topic, o) { handler = o.onMessage; return { close: async () => {} }; },
+    }),
+    deliver: (m) => handler(m).then(() => { log.push("ack " + m.id); }, e => { log.push((up ? "refused " : "refused-after-close ") + m.id + " " + (e.code || "")); }),
+  };
+}
+
+describe("BC-11 the real adapters' semantics", () => {
+  let keep; before(() => { keep = setInterval(() => {}, 1000); }); after(() => clearInterval(keep)); // back-off timers are unref'd
+  test("RabbitMQ: the last failed attempt refuses the message (the broker dead-letters it); no <topic>.dlq publish", async () => {
+    const log = []; const ra = recordingAdapter(log);
+    const bus = createBus({ kind: "amqp", key: KEY, retryAttempts: 3, retryBaseMs: 1, retryMaxMs: 2 }, { adapters: { amqp: ra }, dataDir: tmp() });
+    await bus.start();
+    let calls = 0;
+    await bus.subscribe("trellis.job.email", { group: "jobs", handler: () => { calls++; throw new Error("no"); } });
+    // a properly built (signed, sealed) message: publish through a second bus on a memory hub and lift the bytes
+    const hub = M.createHub(); const src = brokerBus(hub); await src.start();
+    const raw = await tap(hub, "trellis.job.email");
+    await src.publish("trellis.job.email", EMAIL, { id: "d1" });
+    assert.ok(await until(() => raw.length === 1));
+    await ra.deliver({ id: "d1", key: null, value: raw[0].value, headers: raw[0].headers, attempt: 1 });
+    assert.equal(calls, 3); assert.deepEqual(log, ["refused d1 bus_dead_letter"]);
+    assert.equal(bus.stats().bus_dead_letters_total["trellis.job.email"], 1);
+    assert.equal(bus.outbox.pending(), 0, "nothing published to trellis.job.email.dlq");
+    assert.match(bus.health().detail, /amqp: ok \(state open, reconnects 2\)/, "an object detail becomes a short line");
+    assert.equal(bus.health().detail.includes("***"), false, "the URL is not shown");
+    // while the bus stops, a message that arrives is held until the adapter has closed, then let go (no refusal on an open channel)
+    const late = ra.deliver({ id: "d2", key: null, value: raw[0].value, headers: raw[0].headers, attempt: 1 });
+    await bus.stop({ drainMs: 50 }); await late;
+    assert.deepEqual(log.slice(1), ["stopped", "refused-after-close d2 bus_stopping"], "let go only after the adapter closed");
+    await src.stop();
+  });
+
+  test("the bus settings map onto the adapters' own options (both adapters accept them)", () => {
+    const amqpBus = createBus(busConfig({ TRELLIS_BUS: "hybrid", TRELLIS_BUS_KEY: KEY, TRELLIS_AMQP_URL: "amqp://u:p@127.0.0.1:5672", TRELLIS_KAFKA_BROKERS: "127.0.0.1:9092" }).bus, { dataDir: null });
+    assert.equal(amqpBus.health().ok, false); assert.match(amqpBus.health().detail, /amqp: down.*kafka: down/);
+    const k = createBus(busConfig({ TRELLIS_BUS: "kafka", TRELLIS_BUS_KEY: KEY, TRELLIS_KAFKA_BROKERS: "k1.example:9093", TRELLIS_KAFKA_SASL_MECHANISM: "scram-sha-512", TRELLIS_KAFKA_SASL_USERNAME: "u", TRELLIS_KAFKA_SASL_PASSWORD: "p" }).bus, {});
+    assert.equal(k.kind, "kafka");
+    const lab = createBus(busConfig({ TRELLIS_BUS: "amqp", TRELLIS_BUS_KEY: KEY, TRELLIS_AMQP_URL: "amqp://u:p@rabbit:5672", TRELLIS_BUS_ALLOW_PLAINTEXT: "1" }).bus, {});
+    assert.equal(lab.kind, "amqp");
   });
 });
