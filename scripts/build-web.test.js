@@ -368,8 +368,8 @@ function workerRun(fn, n, edges, o) {
       wins = [win]; posted.length = 0; await fire("periodicsync", { tag: "trellis-refresh" }); await fire("sync", { tag: "trellis-flush" }); await fire("sync", { tag: "other" });
       assert.deepEqual(posted.map(m => m.what), ["periodic", "flush"], "with a window open it refreshes and flushes itself");
       // a Web Push reminder still goes to its sync server (the same handler), not the queue
-      fetched.length = 0; await note("complete", { actionUrl: "https://sync.example/a/1", taskId: "t9" });
-      assert.ok(fetched.some(u => u.startsWith("https://sync.example/a/1?a=complete")) && vm.runInContext("__db.queue.length", ctx) === 2, "Web Push Complete posts to the sync server");
+      fetched.length = 0; await note("complete", { actionUrl: "https://app.example/push/action/1", taskId: "t9" }); // the sync server that serves the app (another server must be in the lock flag's origins: test/wave10-int.test.js)
+      assert.ok(fetched.some(u => u.startsWith("https://app.example/push/action/1?a=complete")) && vm.runInContext("__db.queue.length", ctx) === 2, "Web Push Complete posts to the sync server");
       // Windows widgets: the data answered from kv, Quick add queued as a capture, the widgets refreshed through self.widgets
       vm.runInContext(`__db.kv["widget-today"] = { title: "Today", items: [{ title: "Pay rent", when: "Today" }] }; __db.kv["widget-labels"] = { add: "Add" };`, ctx);
       const wd = await fire("fetch", { request: new Request("https://app.example/widgets/today-data.json") });

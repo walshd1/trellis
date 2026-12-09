@@ -59,9 +59,13 @@
   const pushPrefs = () => { const st = S.settings || {}; const d = st.w10dDateRem; return { remindAtStart: st.remindAtStart !== false, remindAtDue: st.remindAtDue !== false, off: !!st.spvRemOff, dateRem: d && typeof d === "object" && /^\d{2}:\d{2}$/.test(d.time || "") ? { time: d.time, start: d.start !== false, due: d.due !== false } : null, ...(locked() ? { private: true } : {}) }; };
   // app lock: private previews, and the worker's lock flag
   const locked = () => { try { return !!localStorage.getItem("trellis-lock-v1"); } catch (e) { return false; } };
-  const lockFlag = () => W10I.lockFlag({ locked: locked(), text: L("lock.notif") });
+  // origins: the sync servers this device's subscription is on (w10iPush.servers, plus base while subscribing), the only
+  // ones besides Trellis's own origin whose action URLs the service worker calls (js/platform/web-push.js pushUrl)
+  const origin = u => { try { return new URL(u).origin; } catch (e) { return null; } };
+  const pushOrigins = base => [...new Set([base, ...((META().get("w10iPush", null) || {}).servers || []).map(x => x && x.base)].map(origin).filter(o => o && o !== "null"))];
+  const lockFlag = base => W10I.lockFlag({ locked: locked(), text: L("lock.notif"), origins: pushOrigins(base) });
   // subscribed: the lock flag, then the servers' copies of the prefs (web-push-sync.js)
-  const pushPrefsSync = () => (META().get("w10iPush", null) && !W.busy.push && !pushBlocker() ? lockFlag().then(() => W13C.call("pushSync", W)).catch(() => 0) : Promise.resolve(0));
+  const pushPrefsSync = () => (META().get("w10iPush", null) && !W.busy.push && !pushBlocker() ? lockFlag().then(() => W13C.call("pushSync", W)).then(n => lockFlag().then(() => n)).catch(() => 0) : Promise.resolve(0));
   Object.assign(W, { pushPrefs, pushPrefsSync, labels, lockFlag });
   Hooks.on("settings:saved", () => { clearTimeout(W.prefsTimer); W.prefsTimer = setTimeout(pushPrefsSync, 1500); });
   setTimeout(pushPrefsSync, 5000);
@@ -72,7 +76,7 @@
     if (W.busy.push) return; W.busy.push = true; say("push", IT("pushWorking", "Setting up…"));
     try {
       const why = pushBlocker(); if (why) throw { message: why };
-      if (!(await server())) throw { code: "no_server" };
+      const srv = await server(); if (!srv) throw { code: "no_server" };
       const perm = env().permission() === "granted" ? "granted" : await env().requestPermission();
       if (perm !== "granted") throw { message: IT("pushDenied", "Notifications are blocked for Trellis. Allow them in the browser's site settings, then try again.") };
       const reg = await env().registration(); if (!reg || !reg.pushManager) throw { message: IT("pushNoSw", "The Trellis service worker isn't running. Reload the installed web app and try again.") };
@@ -80,7 +84,7 @@
       let sub = await reg.pushManager.getSubscription();
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesFromB64(v.publicKey) });
       const json = typeof sub.toJSON === "function" ? sub.toJSON() : sub;
-      await lockFlag();
+      await lockFlag(srv.base);
       const name = (navigator.userAgentData && navigator.userAgentData.platform) || (/Android/.test(navigator.userAgent) ? "Android" : /iPhone|iPad/.test(navigator.userAgent) ? "iOS" : /Mac/.test(navigator.userAgent) ? "Mac" : /Windows/.test(navigator.userAgent) ? "Windows" : "Browser");
       const r = await api("POST", "/v1/push/subscriptions", { subscription: json, label: IT("pushDevice", "{name} web app", { name }), labels: labels(), prefs: pushPrefs() });
       await W13C.call("pushAdd", W, json, r.id);

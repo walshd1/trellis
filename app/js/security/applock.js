@@ -293,10 +293,21 @@ const AppLock = (() => {
   });
 
   /* ---------------------------------------------------------------- idle and hidden */
-  const touch = () => { last = Date.now(); };
+  /* The 5 s tick is throttled or frozen in a background tab, a frozen page, the back/forward cache or a suspended app, so the
+     idle time is also checked the moment the page is back (visible, pageshow, resume, focus) and before input counts: the
+     first input after the idle time locks rather than restarting the timer. Locking never waits for a reload. */
+  const idleCheck = () => { if (locked) return false; const r = read(); if (r && r.idle && Date.now() - last >= r.idle * 60000) return lock(); return false; };
+  const hideCheck = () => { if (locked) return; const r = read(); if (r && r.hide) lock(); };
+  const touch = () => { const n = Date.now(); if (n - last >= 60000 && idleCheck()) return; last = n; }; // 1 minute: the shortest idle choice
   ["pointerdown", "keydown", "wheel", "touchstart", "mousemove"].forEach(n => W.addEventListener(n, touch, { capture: true, passive: true }));
-  setInterval(() => { if (locked) return; const r = read(); if (r && r.idle && Date.now() - last >= r.idle * 60000) lock(); }, 5000);
-  D.addEventListener("visibilitychange", () => { if (D.visibilityState === "hidden" && !locked) { const r = read(); if (r && r.hide) lock(); } });
+  setInterval(idleCheck, 5000);
+  D.addEventListener("visibilitychange", () => { if (D.visibilityState === "hidden") hideCheck(); else idleCheck(); });
+  // leaving into the back/forward cache: locked first when "lock when hidden" is on, so the kept page is the lock screen
+  W.addEventListener("pagehide", hideCheck);
+  W.addEventListener("pageshow", e => { if (e && e.persisted) { hideCheck(); idleCheck(); } });
+  D.addEventListener("resume", idleCheck); // Page Lifecycle: a frozen tab thawed
+  W.addEventListener("focus", idleCheck);
+  try { if (typeof TrellisPlatform !== "undefined" && TrellisPlatform.onResume) TrellisPlatform.onResume(idleCheck); } catch (e) { /* the native apps' resume */ }
 
   /* ---------------------------------------------------------------- Settings → General → App lock */
   let msg = "", msgErr = false;

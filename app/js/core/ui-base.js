@@ -263,6 +263,8 @@ let lkP = null;
 const appLock = () => lkP || (lkP = ["lib/applock.js", "js/security/applock.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { lkP = null; rej(Error(src)); }; document.head.appendChild(s); })), TrellisStorage.loadAtRest().catch(String)).then(() => AppLock));
 if (isLocked()) appLock();
 window.addEventListener("storage", e => { if (e.key === "trellis-lock-v1" && e.newValue && !lkP) appLock(); }); // a lock set in another tab
+// back from the back/forward cache, which gets no storage events: a lock set meanwhile is loaded, and locks when hidden counts
+window.addEventListener("pageshow", e => { let set = false; try { set = !!localStorage.getItem("trellis-lock-v1"); } catch (x) { /* */ } if (e.persisted && set && !lkP) appLock().then(A => { const r = A.rec(); if (r && r.hide) A.lock(); }, String); });
 // (a failed load, e.g. the server that serves the page is down, leaves the section empty and the next render tries again: no unhandled rejection)
 SETTINGS_SECTIONS.push({ id: "lock", title: () => L("lock.title"), html: () => { let h = ""; try { h = AppLock.html(); } catch (e) { appLock().then(A => A.fill(), String); } return `<div id="lkSet">${h}</div>`; } });
 PALETTE_PROVIDERS.push(() => [{ group: "Commands", label: () => L("lock.now"), hint: "Ctrl+Shift+L", run: () => setTimeout(() => appLock().then(A => A.lockNow()), 0) }]);

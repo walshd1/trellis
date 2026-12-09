@@ -71,6 +71,31 @@ H.run(async () => {
     ok((await leak(ev)).lockScreen, "locks when the page is hidden");
   });
 
+  /* LK-15 (pentest 1209): the idle lock must not wait for its 5 s tick (throttled or frozen in a background tab, a frozen page,
+     the back/forward cache, a suspended app) nor a reload: coming back past the idle time locks at once, the first input
+     after it locks instead of restarting the timer, and leaving into the back/forward cache locks first when "lock when
+     hidden" is on. setSystemTime moves the clock without running any timer, like a frozen page. */
+  await T("LK-15", async ({ p, ev, ok, wait }) => {
+    await seed(ev); await setPin(ev, "1357", { idle: 1, hide: false }); await wait(200);
+    const later = async ms => { const now = await ev(() => Date.now()); await p.clock.setSystemTime(now + ms); };
+    await later(120000);
+    await ev(() => { const e = new Event("pageshow"); Object.defineProperty(e, "persisted", { value: true }); window.dispatchEvent(e); });
+    let l = await leak(ev); ok(l.lockScreen && !l.dom, "restored from the back/forward cache after the idle time: locked at once: " + JSON.stringify(l));
+    await unlockWith(p, "1357");
+    await later(120000);
+    await ev(() => document.dispatchEvent(new Event("visibilitychange")));
+    ok((await leak(ev)).lockScreen, "visible again after the idle time: locked at once");
+    await unlockWith(p, "1357");
+    await later(120000);
+    await p.mouse.move(150, 150); await p.mouse.move(160, 170);
+    ok((await leak(ev)).lockScreen, "the first input after the idle time locks instead of restarting the timer");
+    await unlockWith(p, "1357");
+    await later(20000); await p.mouse.move(100, 100);
+    ok(!(await leak(ev)).lockScreen, "input within the idle time does not lock");
+    await ev(() => { const r = JSON.parse(localStorage.getItem("trellis-lock-v1")); r.hide = true; localStorage.setItem("trellis-lock-v1", JSON.stringify(r)); window.dispatchEvent(new Event("pagehide")); });
+    ok((await leak(ev)).lockScreen, "leaving the page with “lock when hidden” on locks before it goes into the back/forward cache");
+  });
+
   /* LK-03: wrong PINs back off exponentially; the count and the wait survive a reload; the right PIN is refused while waiting. */
   await T("LK-03", async ({ p, ev, ok, wait }) => {
     await seed(ev); await setPin(ev, "9090"); await wait(200);

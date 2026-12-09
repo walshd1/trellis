@@ -79,7 +79,7 @@ const PWASW = (() => {
     return out;
   }
   /** The share id for a new share: time plus random letters. */
-  const newId = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const newId = () => "s" + Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(8)), x => (x % 36).toString(36)).join("");
   /** Handle a share-target POST: keep what was shared, then send the browser to the app (303) to make the task. */
   async function onShare(g, req) {
     let id = null;
