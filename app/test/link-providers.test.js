@@ -130,7 +130,7 @@ test("LPV-05 Add silently: the task is made, marked by: link / via: client, and 
   await P.run(null, null, "trellis://add?text=Two%0ALines&token=" + tok); assert.strictEqual(P.count(), 2, "a raw add link with text (quick add)"); assert.strictEqual(Object.values(P.S.tasks)[1].activity[0].via, "Tasker");
   // RTC.ext from js/security/client-hardening.js
   const src = read("js/security/client-hardening.js"); const line = /RTC\.ext = (t => [^\n]+);\n/.exec(src)[1];
-  const ext = vm.runInNewContext("(" + line + ")"); assert.strictEqual(ext(t), true, "RTC.ext sees a link task as external"); assert.strictEqual(ext({ activity: [{ by: "you" }] }), false);
+  const ext = vm.runInNewContext("(" + line + ")"); assert.strictEqual(ext(t), true, "RTC.ext sees a link task as external"); assert.strictEqual(ext({ activity: [{ by: "you" }] }), false); assert.strictEqual(ext({ activity: [{ by: "connector" }] }), true, "RTC.ext sees a task from the server's connect endpoint as external, by provenance alone");
 });
 
 test("LPV-06 Ask each time: the confirmation shows the (escaped) task; Don't add makes nothing, Add makes it", async () => {

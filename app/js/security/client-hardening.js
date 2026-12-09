@@ -33,7 +33,7 @@
 
   // imported text holds remote images too
   RTC.held = 0;
-  RTC.ext = t => !!(t && (t.ext || t.importId || t.importBatch || t.formSource || /^(webhook|capture|email|imap|form|link)$/.test(((t.activity || [])[0] || {}).by)));
+  RTC.ext = t => !!(t && (t.ext || t.importId || t.importBatch || t.formSource || /^(webhook|capture|email|imap|form|link|connector)$/.test(((t.activity || [])[0] || {}).by)));
   RTC.hold = (t, fn) => { if (!RTC.ext(t)) return fn(); RTC.held++; try { return fn(); } finally { RTC.held--; } };
   /* The one rule for both holds: src resolved as the browser would ("//host", "HTTP:", whitespace) → null when it loads
      nothing from another machine (data:, blob:, attachment:, host-less file:, this origin, localhost), else the absolute
