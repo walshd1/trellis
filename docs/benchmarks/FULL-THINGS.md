@@ -90,7 +90,7 @@ Evidence lists every test that backs the row, with its round-11 result and file.
 | 49 | Navigation | Multi-select and drag several items | knowledge-based | **Present** | TH-49 pass (41-things2.js:K-th-nav) |  |
 | 50 | Navigation | Slim mode (hide sidebar) | knowledge-based | **Present** | TH-50 pass (41-things2.js:K-th-nav) |  |
 | 51 | Navigation | Drag to-dos onto sidebar lists (Today, Someday, a project) | knowledge-based | **Present** | TH-51 pass (41-things2.js:K-th-nav); TH-49 pass (41-things2.js:K-th-nav) |  |
-| 52 | Automation | URL scheme (add, update, show, json) | knowledge-based | **Present** | OF-63 pass (24-of-platform.js:G-url-taskpaper) | trellis:// instead of things:///; update needs the URL token. |
+| 52 | Automation | URL scheme (add, update, show, json) | knowledge-based | **Present** | OF-63 pass (24-of-platform.js:G-url-taskpaper) | trellis:// instead of things:///; update needs the URL token; add / json create need a paired link provider's token (or the URL token). |
 | 53 | Automation | Shortcuts actions | knowledge-based | **Native — not testable here** | OF-63 pass (24-of-platform.js:G-url-taskpaper) | New since round 9: App Intents (Capture, Add to Inbox, Open list, Get tasks) in mobile/native/ios/Intents; no edit / complete action; not built or run here. PWA: no. |
 | 54 | Automation | AppleScript | knowledge-based | **Different by design** | X-rest pass (26-of-misc.js:I-rest-api) | REST API / MCP connector instead. |
 | 55 | Automation | Siri | knowledge-based | **Native — not testable here** | – | The same App Intents are Siri phrases on iOS 16+ (native, not testable). PWA: no (no Siri / assistant integration for web apps). |

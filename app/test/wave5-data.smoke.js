@@ -281,7 +281,9 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
     await go("review"); // Weekly review "no next action" list leaves it out
     const stalled = await ev(() => typeof Engine !== "undefined" && Object.values(S.projects).filter(p => !p.deletedAt && p.status === "active" && !Engine.projectHasNextAction(p, all())).map(p => p.name));
     ok(!stalled.includes("Errands list"), "not in the stalled list: " + stalled.join(","));
-    await ev(() => window.trellisOpenLink("trellis://paste?target=Shopping&content=" + encodeURIComponent("- Buy milk @due(2026-11-20)\n- Call Ana @flagged"))); await wait(200);
+    // paste creates tasks, so it needs a paired link provider (js/core/link-providers.js)
+    const lpTok = await ev(async () => { await lzJS("core/link-providers"); return (await LinkProviders.pair("Test", { mode: "silent" })).token; });
+    await ev(async k => { window.trellisOpenLink("trellis://paste?target=Shopping&token=" + k + "&content=" + encodeURIComponent("- Buy milk @due(2026-11-20)\n- Call Ana @flagged")); await FixesUI.lastLink; }, lpTok); await wait(200);
     const pasted = await ev(() => { const sp = Object.values(S.projects).find(x => x.name === "Shopping"); return all().filter(t => /Buy milk|Call Ana/.test(t.title)).map(t => [t.title, t.due, !!t.starred, t.projectId === (sp && sp.id)]); });
     ok(pasted.length === 2 && pasted.every(x => x[3]) && pasted.some(x => x[0] === "Buy milk" && x[1] === "2026-11-20") && pasted.some(x => x[0] === "Call Ana" && x[2]), "paste command imports TaskPaper text into the target project: " + JSON.stringify(pasted));
     const id = await ev(() => createTask({ title: "Defer me", status: "next" }).id);

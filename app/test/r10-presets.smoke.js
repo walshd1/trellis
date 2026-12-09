@@ -104,7 +104,9 @@ H.run(async () => {
   });
 
   await T("R10P-07", async ({ ev, ok }) => {
-    const add = txt => ev(t => { trellisOpenLink("trellis://add?text=" + encodeURIComponent(t)); const x = Object.values(S.tasks).find(y => y.title.startsWith(t.split(" ")[0])); return x && { title: x.title, tags: x.tags || [] }; }, txt);
+    // adding from a link needs a paired link provider (js/core/link-providers.js): pair one that adds silently
+    const tok = await ev(async () => { await lzJS("core/link-providers"); return (await LinkProviders.pair("Test", { mode: "silent" })).token; });
+    const add = txt => ev(async ([t, k]) => { trellisOpenLink("trellis://add?text=" + encodeURIComponent(t) + "&token=" + k); await FixesUI.lastLink; const x = Object.values(S.tasks).find(y => y.title.startsWith(t.split(" ")[0])); return x && { title: x.title, tags: x.tags || [] }; }, [txt, tok]);
     const a = await add("Parsed tomorrow #reading");
     ok(a && a.title === "Parsed" && a.tags.includes("reading"), "off: a shared title goes through quick-add syntax: " + JSON.stringify(a));
     await ev(() => { S.settings.shareLiteral = true; saveSettings(); });

@@ -625,6 +625,7 @@
     "r10p.warnDayH",
     "r10p.cLine",
     "r10v.pomoH",
-    "r10v.rhAll"
+    "r10v.rhAll",
+    "lp.*"
   ]
 }
