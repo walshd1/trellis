@@ -10,18 +10,12 @@
   /* ======================================================================
      5. HTTP SYNC BANNER (Mindwtr A19): dismissible per destination
      ====================================================================== */
-  const loopback = h => { h = String(h || "").toLowerCase().replace(/^\[|\]$/g, ""); return h === "localhost" || h.endsWith(".localhost") || /^127\./.test(h) || h === "::1"; };
-  /** The address the chosen sync provider talks to, when it is plain http to a host other than this computer. */
+  /** The address the chosen sync provider talks to, when it is plain http to a host other than this computer (the address
+   * and the loopback test are js/sync/sync.js SyncE2E's, which also decides end-to-end encryption by default). */
   function insecureDest() {
     let prov = ""; try { prov = (META().get("sync", {}) || {}).provider || ""; } catch (e) {}
-    let url = "";
-    try {
-      if (prov === "selfhosted-web") url = (META().get("w5dServer", {}) || {}).url || "";
-      else if (prov === "selfhosted" && typeof TrellisPlatform !== "undefined" && TrellisPlatform.config) url = ((TrellisPlatform.config().sync || {}).selfhosted || {}).url || "";
-      else if (prov === "webdav") url = (META().get("webdav", {}) || {}).url || (typeof TrellisPlatform !== "undefined" && TrellisPlatform.config ? ((TrellisPlatform.config().sync || {}).webdav || {}).url || "" : "");
-    } catch (e) { url = ""; }
-    let u; try { u = new URL(String(url).trim()); } catch (e) { return null; }
-    if (u.protocol !== "http:" || loopback(u.hostname)) return null;
+    let u; try { u = new URL(String(SyncE2E.address(prov)).trim()); } catch (e) { return null; }
+    if (u.protocol !== "http:" || SyncE2E.loopback(u.hostname)) return null;
     return u.origin;
   }
   W.insecureDest = insecureDest;

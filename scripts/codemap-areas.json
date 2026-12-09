@@ -1507,6 +1507,11 @@
    "to": "js/sync/restored-notice.js",
    "note": "The restored-server banner for automatic syncs (loaded by syncNow on a rollback refusal)."
   },
+  "js/sync/e2e-setup.js": {
+   "area": "sync",
+   "to": "js/sync/e2e-setup.js",
+   "note": "End-to-end encryption by default for remote sync providers: the passphrase step of a first sync, the confirmed skip and the one-time offer (loaded by the setup gate, Sync now and the status marker in sync-settings.js)."
+  },
   "js/sync/devices-ui.js": {
    "area": "sync",
    "to": "js/sync/devices-ui.js",

@@ -19,6 +19,7 @@
     "fx.urlRate",
     "fx.urlViaToken",
     "fx.lpLoading",
-    "fx.urlSub2"
+    "fx.urlSub2",
+    "e2e.*"
   ]
 }

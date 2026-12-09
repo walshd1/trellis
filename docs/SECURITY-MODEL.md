@@ -42,7 +42,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | **Malicious plug-in** | The plug-in API it was given (pasted: the documented API; package: its manifest permissions) | Touch the page, its storage, the sign-in or the sync keys; reach the network without the `network` permission (package plug-ins) |
 | **Malicious imported file** (backup JSON, Notion / Obsidian / ZIP export, ICS, plug-in ZIP) | Becoming data | Run script, pollute prototypes, exhaust memory (ZIP bombs) |
 | **Malicious web page** | Nothing | Read API answers cross-origin, frame the app, run script through rendered content |
-| **Hostile network** | Nothing | Read or change sync traffic (TLS; E2E encryption on top) |
+| **Hostile network** (incl. anyone who breaks TLS: a TLS-inspecting proxy, a corporate CA, a forged certificate) | Nothing | Read or change sync traffic: TLS, and end-to-end encryption on top, which is the default for every remote sync provider (a server not on this device, WebDAV, Dropbox, OneDrive, Google Drive; section 5, "End-to-end encryption by default"). A person who explicitly confirms "Continue without end-to-end encryption" for a destination is protected by TLS alone there, and the app keeps saying "Not end-to-end encrypted" until encryption is on |
 | **Device on the same local network** (step P7a, only while "On this network" is on in the desktop app) | Seeing that a Trellis app listens (address, port, a random name) | Connect or sync without being paired, learn device ids or keys (even if it saw a pairing or sync code), recognise the group's devices (also once removed: the keys follow the epoch), crash the app with a malformed packet, use the native bridge to reach other hosts |
 | **Malicious sync server or files provider** (red team CRY) | Storing the user's (encrypted) data | With E2E on: read it, inject or delete records, roll it back, learn which task is tracked, crash the client |
 
@@ -441,6 +441,45 @@ start). A copy of the profile without the IndexedDB key cannot open them (AR4-02
 keychain entry (AR4-04, AR4-05); backups, exports, recovery snapshots and sync snapshots never carry them. Residual: script running in
 the page can use the keys (non-extractable stops copying them out, not using them); a browser without IndexedDB / WebCrypto
 keeps them in memory only, so they are not remembered there.
+
+**End-to-end encryption by default for remote providers** (package e2e-default; code `app/js/sync/sync.js` `SyncE2E`,
+`app/js/sync/sync-settings.js`, `app/js/sync/e2e-setup.js`). Before, encryption was optional and off until someone turned it on,
+so whoever could break TLS on the path (a TLS-terminating proxy, a corporate CA, a rogue certificate) or ran the provider saw
+and could change the sync data. Now:
+
+- **Which providers.** Remote: a sync server whose address is not this device (`selfhosted-web`, `selfhosted`; loopback is
+  `localhost`, `*.localhost`, 127.0.0.0/8, `::1`), a WebDAV folder (same rule), Dropbox, OneDrive, Google Drive and the
+  claude.ai connector to a server. Not covered, so unchanged: the folder provider (a folder on this device; whatever syncs that
+  folder is outside Trellis), a loopback server, direct device-to-device sync (its own encryption, section 5c) and provider ids
+  Trellis does not know (a plug-in's). A server on the local network (192.168.x, a `.local` name) counts as remote: it is
+  another machine, and TLS to it is the kind most often intercepted or left unchecked.
+- **Setup.** The first sync to a remote destination is held before anything is sent (Hooks `"sync:before"`, before device
+  registration; error `e2e_choice`) and a dialog asks for a sync passphrase: the strength rules of package l-crypto, a
+  confirmation, Generate, "Remember on this device" as before; "This library already has a sync passphrase" takes an existing
+  one without the rules (older passphrases keep working). A new passphrase over a location already sealed under another one is
+  refused (the data does not open), encryption is turned off again on that device and the dialog asks for the library's
+  passphrase, so a second device cannot fork the library under a new key by mistake.
+- **Skipping** needs the secondary action "Continue without end-to-end encryption" and a confirmation saying who can then read
+  and change the data (the provider, and anyone who breaks or intercepts the connection, for example a TLS-inspecting proxy or
+  a forged certificate). It is recorded for that destination (provider and address) in device meta `e2eChoice`, never synced,
+  so another server or WebDAV folder asks again, and the app does not ask again at each start. Escape or a click outside is not
+  a choice.
+- **Existing plain syncs** keep working: the same dialog is offered once by itself (it never holds the sync); Escape brings it
+  back at the next start, the confirmed "Keep syncing without end-to-end encryption" ends it. The marker "Not end-to-end
+  encrypted" stays in the shell's sync label and in Settings → Sync while a remote destination is not encrypted, whatever was
+  chosen; it opens the same flow and nothing opens by itself after the choice. Plain shared spaces on a remote server show the
+  same marker on their screen, and creating a space on a remote server has "End-to-end encrypted" ticked by default.
+- **Other devices.** A device that joins a library already sealed is asked for the passphrase (the dialog, or Settings → Sync
+  once a sync found the location sealed); when one device turns encryption on, the server refuses the others' plain uploads
+  (`409 encrypted`; file providers: the sealed files do not open), their next sync stops with "The sync data is encrypted…",
+  marks the location sealed (`remoteSealed`, now also for file providers) and the marker asks for the passphrase.
+- **Nothing leaves the device.** The passphrase and the keys stay in the existing flow (`SyncEnc.enable`, derivation on the
+  device); the recorded choice holds a destination name and times, no secret; there is no telemetry.
+- **What the skip path means.** The data on such a destination is protected only by TLS and by the provider's own access
+  control, exactly as every sync was before. With E2E on, the server's task API, capture, calendar feed and connector search
+  still stop working (unchanged trade-off, said in the dialog for servers). Tests: `app/test/e2e-default.test.js` E2D-01…05,
+  `app/test/e2e-default.smoke.js` E2S-01…07 (a local server served as `https://trellis-remote.test` through a Playwright
+  route, `app/test/e2e-lib.js`).
 
 ### 5a. Device identity, signed batches and the signed roster (foundation for P2P sync and E2E spaces)
 
