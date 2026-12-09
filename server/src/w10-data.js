@@ -3,7 +3,9 @@
  * Wave 10 data features of the sync server (prefix w10d; app side: app/js/sync/live-push.js, app/js/tasks/attachments-server.js). Node built-ins only.
  *
  *  1. Push channel (FULL-SUPERPROD SP-X05): GET /v1/events is a Server-Sent Events stream per namespace.
- *       event: hello     {device, presence:[…]}                    once, on connect
+ *       event: hello     {device, presence:[…], at, last}          once, on connect; last = {by, at} of the latest write to
+ *                                                                  the library (null: none since the server started), so a
+ *                                                                  device that reconnects knows whether it missed a change
  *       event: changed   {by, at, enc}                             the stored data changed (snapshot PUT, REST, MCP,
  *                                                                  capture, e-mail in, task sources…); `by` = the device
  *                                                                  that wrote it (X-Trellis-Device header or the
@@ -54,6 +56,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   const pending = new Map(); // ns -> {timer, by:Set}
   let total = 0, seq = 0;
   const now = () => clock().getTime();
+  const lastWrite = new Map(); // ns → {by, at}: the latest write, whether or not a stream was open (no content check)
   /* other listeners of the same nudges (src/live.js: a shared space's live streams): {has(ns), changed(ns, {by, member, at, enc})} */
   const watchers = [];
   const watched = ns => subs.has(ns) || watchers.some(w => w.has(ns));
@@ -101,6 +104,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
       try {
         if (name === "delta" && !(r && r.changed)) return r; // a delta pull (or a resend) changed nothing: no nudge, no hash read
         const by = name === "putData" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].deviceId)) : name === "delta" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].device)) : null;
+        lastWrite.set(ns, { by: by || null, at: now() }); // for the hello of a stream opened later (the reconnect catch-up)
         if (watched(ns)) dataTouched(ns, by); else hashes.delete(ns);
       } catch (e) { /* never fail the write */ }
       return r;
@@ -122,7 +126,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     const sub = { res, device, via };
     set.add(sub); subs.set(ns, set); total++;
     res.write(`retry: 5000\n\n`);
-    write(sub, "hello", { device, presence: livePresence(ns), at: now() });
+    write(sub, "hello", { device, presence: livePresence(ns), at: now(), last: lastWrite.get(ns) || null });
     if (!hashes.has(ns)) currentHash(ns).then(h => { if (h !== undefined && h !== null && !hashes.has(ns)) hashes.set(ns, h); });
     startPinger();
     let done = false;
