@@ -7,6 +7,18 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Link providers: creating tasks from `trellis://add`, `add-project`, `paste` and the JSON command's create is off until you
+  pair an app (`trellis://pair?client=…`, a dialog you answer; Settings → Integrations → Link providers). Each app gets its
+  own token (expires after 7, 30, 90 or 365 days, revocable, kept on this device only as a hash, never synced or exported),
+  "Ask each time" (default) or "Add silently", create-only scope, at most 30 links a minute and 50 items a batch; created
+  tasks record which app made them. The token goes back only to an app callback scheme, never to a web, script or file
+  address. Updates keep the existing URL token. See docs/native.md.
+- Sync server: a generic connect endpoint for future providers (`POST /v1/connect/:provider/:operation`). A provider is a
+  declarative manifest (auth, operations, typed inputs, a mapping of `{from}` / `{const}` values only), with a built-in
+  `custom` provider configured as data. Off by default per library; each connection has its own token (shown once, stored
+  hashed, expiry required, optional project limit, revocable), optional HMAC signing with a 5-minute window and single-use
+  nonces, Idempotency-Key replays, a per-connection rate limit, provenance and an audit entry; operations touch only
+  records the connection created. `GET /v1/connect/openapi.json` describes it; server/README.md "Connecting a new provider".
 - Tests: an exhaustive model check of the warm-standby failover rules (`server/test/n-ha-model.test.js`): every ordering of
   lease requests, renewals, expiry, partitions, crashes, restarts, promotions and bounded clock drift between two servers
   and a witness, about 1.4 million states in four scenarios, checking that at most one server takes writes, that epochs
@@ -200,6 +212,32 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   reason. docs/testing.md lists the tiers and what CI runs; CI has a manual "All test tiers" run.
 
 ### Security
+- Red team (December): a malicious direct-sync peer could make an honest device delete records by signing a forged
+  tombstone watermark and answering with a pruned snapshot (PEER-01, high). A peer's watermark is now bounded by the
+  clock and trusted only up to what its owner has signed, and coming back from the stale state never deletes a record just
+  because the snapshot lacks it.
+- Sync server: one inbound gate checks every request before any handler runs (method, URL, encoding, control characters,
+  query keys, headers, content type, size, then each route's body schema with unknown keys and prototype keys refused);
+  live-channel and signalling messages have one schema per type. A route-coverage test fails if a route has no schema.
+- App: one shared validator (`app/lib/inbound.js`) checks every outside input where it arrives (deep links, launch
+  parameters, native events, window and tab messages, push data, the share target, files, drops and pastes, sync and
+  backup data, the live channel, peer frames, AI and integration answers); a coverage test fails on an unchecked listener.
+  The URL scheme has its own allow-list gate before every action.
+- Sync server: a capture upload made of many tiny multipart parts could stall the server for over a second from a
+  capture-only token; parts are now capped (`TRELLIS_SYNC_MULTIPART_MAX_PARTS`, default 1000, 413) and the e-mail parser
+  reads parts one at a time. Uncaught exceptions now log and exit for the supervisor to restart; a live-channel ping can no
+  longer leave an unhandled rejection. Wrong tokens on `/v1/health` count towards the auth-failure limit.
+- Sync server: generated links no longer trust an unknown `Host` header; without `TRELLIS_SYNC_PUBLIC_URL` a Host must name
+  this server or be listed in the new `TRELLIS_SYNC_ALLOWED_HOSTS`, else links use localhost.
+- App: a space member could plant a zero-click tracking image with a protocol-relative address (`//host/x.png`); every
+  image is now held unless it resolves to this page's origin or localhost, in notes and in the editors.
+- App: the static page's Content-Security-Policy no longer allows inline scripts (its two inline scripts are allowed by
+  hash, checked by a test); `data:` is gone from object-src and frame-src. Plug-ins load their code as blob: scripts.
+- App: notification clicks, icons and badges accept only same-origin addresses, and Complete / Snooze only call a sync
+  server this device subscribed with. Tokens and ids use crypto randomness with no `Math.random` fallback. A forged
+  sign-in redirect can no longer cancel or finish a Google sign-in. The idle app lock engages when the page returns from the
+  back/forward cache or comes back into view, not only on the next timer tick.
+- Android: app data is excluded from cloud backup and device-to-device transfer (`mobile/scripts/setup-native.js`).
 - Inbound mail and task sources (NET-02): remote images could still load from an embed line whose address held a
   `"`, `]` or more than 2048 characters, from two links joined into an embed once their titles were removed, or from
   `!\[` inside a link label (the Markdown renderer unescapes it); such images are now written `\!\[`, which shows the
@@ -319,6 +357,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- The system share sheet, the installed app's share target and Android "Share to Trellis" now open the capture sheet with
+  the shared text (`trellis://share`); nothing is added until you press Add.
+- Sync server: behind a proxy without `TRELLIS_SYNC_TRUST_PROXY`, or reached by a LAN name that isn't listed, generated
+  links fall back to localhost until `TRELLIS_SYNC_PUBLIC_URL` or `TRELLIS_SYNC_ALLOWED_HOSTS` is set.
 - Tidy wave (no behaviour change): private copies of shared helpers now call the shared one across the app, the
   shared library, the server and the tests (for example ten `isObj` copies and nine logger wrappers in the server, the
   `$1` / `$all` DOM helpers in about 40 app files, base64 helpers in the peer-to-peer and shared-space code); dead
