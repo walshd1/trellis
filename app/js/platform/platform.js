@@ -330,7 +330,7 @@ const TrellisPlatform = (() => {
   /** The default platform configuration: a new device id, notifications on, no sync provider, capture off, no calendar
    * feeds, AI off. */
   const defaults = () => ({
-    deviceId: (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).replace(/[^a-z0-9]/g, ""),
+    deviceId: Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(6)), x => (x % 36).toString(36)).join(""),
     deviceName: "",
     notify: { enabled: true },
     sync: { provider: "", webdav: { url: "", user: "" }, gdrive: { clientId: "", clientSecretSet: false, fullDrive: false, folderId: "", email: "" }, selfhosted: { url: "", backupUrl: "", ha: null }, lastSync: 0, lastError: "" },
@@ -726,7 +726,9 @@ const TrellisPlatform = (() => {
     else if (e.cap) redirect = gRedirectMobile();
     else throw new Error("Google Drive sign-in is available in the desktop and mobile apps.");
     const url = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: "code", scope: o.scope || gScope(), code_challenge: challenge, code_challenge_method: "S256", state, access_type: "offline", prompt: "consent" });
-    const got = new Promise((resolve, reject) => { G.pending = { resolve, reject, redirect }; setTimeout(() => { if (G.pending) { G.pending = null; reject(new Error("Google sign-in timed out.")); } }, 300000); });
+    // one pending sign-in, bound to its state (and so its verifier), used once, for 5 minutes; a new one ends the old one
+    const prev = G.pending; if (prev) { G.pending = null; clearTimeout(prev.timer); prev.reject(new Error("Google sign-in was started again.")); }
+    const got = new Promise((resolve, reject) => { const p = G.pending = { resolve, reject, redirect, state, exp: Date.now() + 300000, timer: 0 }; p.timer = setTimeout(() => { if (G.pending === p) { G.pending = null; reject(new Error("Google sign-in timed out.")); } }, 300000); });
     if (e.tauri) await invoke("open_url", { url });
     else { const B = capPlugin("Browser"); if (B) await B.open({ url }); else W.open(url, "_system"); }
     const back = new URL(await got); try { const B = capPlugin("Browser"); if (B && e.cap) B.close(); } catch (x) {}
@@ -925,13 +927,22 @@ const TrellisPlatform = (() => {
     const task = W.quickAdd(t.slice(0, 2000), Object.assign({ status: "inbox" }, notes ? { notes } : {}), { shared: true });
     rescheduleSoon(); return task;
   }
+  /** Is link s the redirect the pending Google sign-in p waits for? "ours": p's redirect address with p's state, in time;
+   * "stray": p's redirect address otherwise (dropped, so a forged or stale link neither finishes nor cancels the sign-in);
+   * "": not a redirect. */
+  function oauthMatch(s, p) {
+    if (!p || !s.startsWith(p.redirect) || !/^($|[?#])/.test(s.slice(p.redirect.length))) return "";
+    let st = null; try { st = new URL(s).searchParams.get("state"); } catch (e) { st = null; }
+    return st && st === p.state && Date.now() < p.exp ? "ours" : "stray";
+  }
   /** Handle a trellis:// link (or the OAuth redirect a pending Google sign-in waits for), ignoring a repeat within 3 s
    * and queueing it until the app is ready: Things-style commands go to js/core/url-scheme.js, capture intents open
    * voice or quick capture, and add / open / go do what they say. */
   function handleDeepLink(url) {
     const s = String(url || ""); const now = Date.now();
     if (DL.seen.has(s) && now - DL.seen.get(s) < 3000) return; DL.seen.set(s, now);
-    if (G.pending && (s.startsWith(G.pending.redirect) || /^http:\/\/127\.0\.0\.1:\d+\/oauth2redirect/.test(s))) { const p = G.pending; G.pending = null; p.resolve(s); return; }
+    const om = oauthMatch(s, G.pending); if (om === "stray") return;
+    if (om === "ours") { const p = G.pending; G.pending = null; clearTimeout(p.timer); p.resolve(s); return; }
     const d = parseDeepLink(s); if (!d) return;
     if (!ready()) { DL.queue.push(s); return; }
     // Things-style commands (update / show / json, and add with when/list/tags…) live in js/core/url-scheme.js.

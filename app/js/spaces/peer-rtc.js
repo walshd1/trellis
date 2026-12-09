@@ -159,7 +159,7 @@ const TrellisPeerRtc = (() => {
   /** Bytes → a minimal SDP for a data-channel connection. @param {Uint8Array} bytes */
   function expand(bytes) {
     const m = parseMin(bytes); if (m.rest) throw bad();
-    const rnd = String(Math.floor(Math.random() * 9e15) + 1e15);
+    const r2 = crypto.getRandomValues(new Uint32Array(2)), rnd = String(1e15 + (r2[0] % 1048576) * 4294967296 + r2[1]); // the SDP session id, 16 digits
     const L = ["v=0", "o=- " + rnd + " 2 IN IP4 127.0.0.1", "s=-", "t=0 0", "a=group:BUNDLE 0", "a=msid-semantic: WMS", "m=application 9 UDP/DTLS/SCTP webrtc-datachannel", "c=IN IP4 0.0.0.0",
       "a=ice-ufrag:" + m.ufrag, "a=ice-pwd:" + m.pwd, "a=ice-options:trickle", "a=fingerprint:sha-256 " + m.fp, "a=setup:" + m.setup, "a=mid:0", "a=sctp-port:5000", "a=max-message-size:262144"];
     m.cands.forEach((c, i) => {

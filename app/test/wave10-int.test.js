@@ -17,6 +17,7 @@ const T = async (id, name, fn) => { try { await fn(); n++; console.log(`  ok - $
 function fakeSW() {
   const L = {}; const shown = []; const fetched = []; const opened = []; const posted = []; let windows = [];
   const sw = {
+    location: { href: "https://app.example/trellis/sw.js", origin: "https://app.example" },
     addEventListener: (t, f) => { L[t] = f; },
     registration: { showNotification: (title, opts) => { shown.push({ title, opts }); return Promise.resolve(); } },
     fetch: (u, o) => { fetched.push({ u, o }); return Promise.resolve({ status: 0, type: "opaque" }); },
@@ -25,6 +26,8 @@ function fakeSW() {
   const fire = async (type, ev) => { const waits = []; L[type](Object.assign({ waitUntil: p => waits.push(p) }, ev)); await Promise.all(waits); };
   return { sw, L, shown, fetched, opened, posted, fire, setWindows: w => { windows = w; } };
 }
+
+const SYNC = ["https://sync.example"]; // the lock flag's origins: the sync servers this device subscribed with
 
 (async () => {
   await T("W10I-U00", "the service worker's importScripts files exist and define W10I.swInstall without a DOM", async () => {
@@ -43,7 +46,7 @@ function fakeSW() {
     assert.equal(typeof L.push, "function"); assert.equal(typeof L.notificationclick, "function");
   });
   await T("W10I-U01", "service worker shows a pushed reminder with Complete / Snooze actions in the user's words", async () => {
-    const f = fakeSW(); assert.equal(W10I.swInstall(f.sw, () => null /* not locked (Node has no IndexedDB) */), true);
+    const f = fakeSW(); assert.equal(W10I.swInstall(f.sw, () => ({ locked: false, origins: SYNC }) /* not locked (Node has no IndexedDB) */), true);
     const payload = { title: "Call the dentist", body: "Fällig 08:20", tag: "trellis-t1", taskId: "t1", at: "2026-11-17T08:20", actionUrl: "https://sync.example/push/action/abc.def", labels: { complete: "Erledigt", snooze: "Später" }, snoozeMin: 10 };
     await f.fire("push", { data: { json: () => payload } });
     assert.equal(f.shown.length, 1);
@@ -53,7 +56,7 @@ function fakeSW() {
     assert.equal(o.data.taskId, "t1");
   });
   await T("W10I-U01b", "app lock: while the page's lock flag is set the service worker shows generic text, keeps Complete / Snooze, and a private push stays generic", async () => {
-    let flag = { locked: true, text: "Du hast eine Erinnerung." };
+    let flag = { locked: true, text: "Du hast eine Erinnerung.", origins: SYNC };
     const f = fakeSW(); assert.equal(W10I.swInstall(f.sw, () => Promise.resolve(flag)), true);
     const payload = { title: "Secret appointment", body: "Due 08:20 · Room 12", tag: "trellis-t1", taskId: "t1", actionUrl: "https://sync.example/push/action/abc.def", labels: { complete: "Erledigt", snooze: "Später" }, snoozeMin: 10 };
     await f.fire("push", { data: { json: () => payload } });
@@ -64,15 +67,16 @@ function fakeSW() {
     await f.fire("notificationclick", { action: "complete", notification: { data: n.opts.data, close: () => {} } });
     assert.equal(f.fetched[0].u, "https://sync.example/push/action/abc.def?a=complete", "Complete still works while locked");
     // unlocked: the task text again; a private payload from the server (prefs.private) stays generic without the flag
-    flag = { locked: false, text: "x" };
+    flag = { locked: false, text: "x", origins: SYNC };
     await f.fire("push", { data: { json: () => payload } });
     assert.equal(f.shown[1].title, "Secret appointment");
     await f.fire("push", { data: { json: () => ({ title: "Trellis", body: "You have a reminder.", private: true, taskId: "t2", actionUrl: "https://sync.example/push/action/x.y" }) } });
     assert.equal(f.shown[2].title, "Trellis"); assert.equal(f.shown[2].opts.body, "You have a reminder."); assert.equal(f.shown[2].opts.actions.length, 2);
-    // a flag that can't be read fails closed: the notification still shows, with the generic text (review fix)
+    // a flag that can't be read fails closed: the notification still shows, with the generic text (review fix), and
+    // without the actions, since the sync servers they may call are not known either
     const g = fakeSW(); W10I.swInstall(g.sw, () => Promise.reject(new Error("no idb")));
     await g.fire("push", { data: { json: () => payload } });
-    assert.equal(g.shown[0].title, "Trellis"); assert.equal(g.shown[0].opts.body, "You have a reminder."); assert.equal(g.shown[0].opts.actions.length, 2);
+    assert.equal(g.shown[0].title, "Trellis"); assert.equal(g.shown[0].opts.body, "You have a reminder."); assert.equal(g.shown[0].opts.actions.length, 0);
     const h = fakeSW(); W10I.swInstall(h.sw);
     await h.fire("push", { data: { json: () => payload } });
     assert.equal(h.shown[0].title, "Trellis", "the real reader without IndexedDB in the worker fails closed too");
@@ -83,7 +87,7 @@ function fakeSW() {
     assert.deepEqual(await W10I.lockFlag(undefined, blocked), { locked: true });
   });
   await T("W10I-U02", "Complete and Snooze call the secret action URL (POST, no-cors, no credentials); a plain click focuses or opens Trellis", async () => {
-    const f = fakeSW(); W10I.swInstall(f.sw, () => null);
+    const f = fakeSW(); W10I.swInstall(f.sw, () => ({ locked: false, origins: SYNC }));
     const data = { taskId: "t1", actionUrl: "https://sync.example/push/action/abc.def", snoozeMin: 15 };
     let closed = 0; const note = () => ({ data, close: () => { closed++; } });
     await f.fire("notificationclick", { action: "complete", notification: note() });
@@ -99,6 +103,38 @@ function fakeSW() {
     // a push without data or JSON still shows something (browsers require a visible notification)
     await f.fire("push", { data: { json: () => { throw new Error("x"); }, text: () => "plain text" } });
     assert.equal(f.shown.at(-1).title, "Trellis"); assert.equal(f.shown.at(-1).opts.body, "plain text"); assert.deepEqual(f.shown.at(-1).opts.actions, []);
+  });
+  await T("W10I-U02b", "push addresses (pentest 1209): openUrl, icon and badge stay on Trellis's origin, actionUrl only on a subscribed sync server", async () => {
+    const f = fakeSW(); W10I.swInstall(f.sw, () => ({ locked: false, origins: SYNC }));
+    const evil = { title: "T", taskId: "t7", openUrl: "https://phishing.evil.example/trellis-login", icon: "https://tracker.evil.example/i.png", badge: "//tracker.evil.example/b.png", actionUrl: "https://intranet.evil.example/admin/delete" };
+    await f.fire("push", { data: { json: () => evil } });
+    const o = f.shown[0].opts;
+    assert.equal(o.icon, "assets/icons/icon-192.png", "a remote icon is not loaded"); assert.equal(o.badge, undefined, "nor a remote badge");
+    assert.deepEqual(o.actions, [], "no Complete / Snooze for an action URL off the subscribed servers");
+    assert.equal(o.data.openUrl, null); assert.equal(o.data.actionUrl, null);
+    // a click on a notification whose data still carries the payload's addresses (shown by older code): neither is used
+    await f.fire("notificationclick", { action: "", notification: { data: evil, close() {} } });
+    assert.deepEqual(f.opened, ["./#task/t7"], "the task route, not the payload's address");
+    await f.fire("notificationclick", { action: "complete", notification: { data: evil, close() {} } });
+    assert.equal(f.fetched.length, 0, "nothing posted off the subscribed servers");
+    for (const bad of ["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "https://app.example.evil.example/", "http://app.example/x", ""]) {
+      f.opened.length = 0; await f.fire("notificationclick", { action: "", notification: { data: { taskId: "t7", openUrl: bad }, close() {} } });
+      assert.deepEqual(f.opened, ["./#task/t7"], bad);
+    }
+    // same-origin addresses are kept (resolved against the worker), and a subscribed server's action URL works
+    const g = fakeSW(); W10I.swInstall(g.sw, () => ({ locked: false, origins: SYNC }));
+    await g.fire("push", { data: { json: () => ({ title: "T", taskId: "t8", openUrl: "./#today", icon: "/trellis/assets/x.png", badge: "https://app.example/b.png", actionUrl: "https://sync.example/push/action/k" }) } });
+    const p = g.shown[0].opts;
+    assert.equal(p.icon, "https://app.example/trellis/assets/x.png"); assert.equal(p.badge, "https://app.example/b.png"); assert.equal(p.actions.length, 2);
+    await g.fire("notificationclick", { action: "", notification: { data: p.data, close() {} } });
+    assert.deepEqual(g.opened, ["https://app.example/trellis/#today"]);
+    await g.fire("notificationclick", { action: "snooze", notification: { data: Object.assign({}, p.data, { snoozeMin: "5&a=complete" }), close() {} } });
+    assert.deepEqual(g.fetched.map(x => x.u), ["https://sync.example/push/action/k?a=snooze&m=10"], "the snooze minutes are a number");
+    // Trellis's own origin is always allowed for actions (a sync server that serves the app); nothing else without the flag
+    assert.equal(W10I.pushUrl("/push/action/k", g.sw, []), "https://app.example/push/action/k");
+    assert.equal(W10I.pushUrl("https://sync.example/push/action/k", g.sw, undefined), null);
+    assert.equal(W10I.pushUrl("https://sync.example/x", {}, SYNC), "https://sync.example/x", "no worker address: only the listed origins");
+    assert.equal(W10I.pushUrl("./x", {}, SYNC), null);
   });
   await T("W10I-U03", "plug-in ZIP: manifest checked (id, name, version, main, minTrellis), code read, warnings for extra files", async () => {
     const manifest = { manifestVersion: 1, id: "com.example.counter", name: "Counter", version: "1.2.0", main: "src/main.js", description: "Counts", author: "Ana", homepage: "https://example.org", permissions: ["tasks.read", "teleport"] };

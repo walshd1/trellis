@@ -9,7 +9,8 @@
  *    Android: trellis:// deep links, OAuth redirect scheme, "Share to Trellis" (ACTION_SEND text), the "Add to Trellis"
  *             Quick Settings tile (TrellisCaptureTile.java) and launcher shortcuts New task / Voice capture / Inbox
  *             (res/xml/trellis_shortcuts.xml; androidCaptureXml below, exported for test/d-integrations.test.js),
- *             notification permissions, launcher + notification icons, optional release signing
+ *             notification permissions, no backups (androidNoBackup: allowBackup false and data extraction rules that
+ *             exclude all app data), launcher + notification icons, optional release signing
  *             from ANDROID_KEYSTORE_PATH / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD.
  *    iOS:     URL schemes (trellis, com.trellis.app, optional Google reversed client id from
  *             TRELLIS_GOOGLE_IOS_SCHEME), app icon and splash.
@@ -29,7 +30,7 @@
  *    Version: Android versionName / versionCode and iOS MARKETING_VERSION / CURRENT_PROJECT_VERSION from the root
  *             package.json (scripts/version.js androidVersion / appleVersion).
  * 4. `npx cap sync <platform>`.
- * Pass --no-sync to skip step 4 (used by tests). Required as a module (tests), it only exports androidCaptureXml.
+ * Pass --no-sync to skip step 4 (used by tests). Required as a module (tests), it only exports its pure helpers.
  */
 "use strict";
 const fs = require("node:fs");
@@ -86,6 +87,25 @@ ${[sc("new", "trellis://capture?sheet=1"), sc("voice", "trellis://capture?voice=
 `,
   };
 }
+/* No backups: the app's WebView storage holds the task data, the vault (sync passphrase, API tokens) and the app lock,
+ * so none of it goes to Google Drive backups or a device-to-device transfer. android:allowBackup="false" stops cloud
+ * backup and, up to Android 11, adb backup; Android 12+ still copies app data in a device-to-device transfer unless
+ * android:dataExtractionRules excludes it, so the rules below exclude every domain for both. */
+const BACKUP_DOMAINS = ["root", "file", "database", "sharedpref", "external", "device_root", "device_file", "device_database", "device_sharedpref"];
+const ANDROID_DATA_RULES = `<?xml version="1.0" encoding="utf-8"?>
+<!-- trellis: no app data in cloud backups or device-to-device transfers (mobile/scripts/setup-native.js) -->
+<data-extraction-rules>
+${["cloud-backup", "device-transfer"].map(k => `    <${k}>\n${BACKUP_DOMAINS.map(d => `        <exclude domain="${d}" path="." />`).join("\n")}\n    </${k}>`).join("\n")}
+</data-extraction-rules>
+`;
+/** The generated AndroidManifest.xml text with backups off on <application>: allowBackup false, fullBackupContent false
+ *  (Android 6-11) and dataExtractionRules @xml/trellis_data_extraction (ANDROID_DATA_RULES, Android 12+). Idempotent. */
+function androidNoBackup(m) {
+  return m.replace(/<application\b[^>]*>/, tag => {
+    let t = tag.replace(/\s+android:(allowBackup|fullBackupContent|dataExtractionRules)="[^"]*"/g, "");
+    return t.replace(/^<application\b/, `<application\n        android:allowBackup="false"\n        android:fullBackupContent="false"\n        android:dataExtractionRules="@xml/trellis_data_extraction"`);
+  });
+}
 /* App version (scripts/version.js: the root package.json is the single source of truth). */
 const V = require(path.join(ROOT, "scripts", "version.js"));
 /** Set versionName / versionCode in the generated android/app/build.gradle text to version v (default: the root version). */
@@ -98,7 +118,7 @@ function pbxprojWithVersion(pbx, v = V.rootVersion()) {
   const { marketingVersion, buildNumber } = V.appleVersion(v);
   return pbx.replace(/(MARKETING_VERSION = )[^;]+;/g, `$1${marketingVersion};`).replace(/(CURRENT_PROJECT_VERSION = )[^;]+;/g, `$1${buildNumber};`);
 }
-if (require.main !== module) { module.exports = { androidCaptureXml, gradleWithVersion, pbxprojWithVersion }; return; }
+if (require.main !== module) { module.exports = { androidCaptureXml, androidNoBackup, ANDROID_DATA_RULES, gradleWithVersion, pbxprojWithVersion }; return; }
 
 function patchAndroid() {
   const A = path.join(MOBILE, "android", "app", "src", "main");
@@ -129,7 +149,9 @@ ${OAUTH_SCHEMES.map(s => `                <data android:scheme="${s}" />`).join(
   const cap = androidCaptureXml(readAppId()); // Quick Settings tile and launcher shortcuts
   m = once(m, "<!-- trellis:shortcuts -->", s => s.replace(/(<!-- trellis:intents -->)/, `${cap.meta.trim()}\n            $1`));
   m = once(m, "<!-- trellis:tile -->", s => s.replace(/(\s*<\/application>)/, `\n${cap.service}$1`));
+  m = androidNoBackup(m);
   write(manifestFile, m);
+  write(path.join(A, "res", "xml", "trellis_data_extraction.xml"), ANDROID_DATA_RULES);
   write(path.join(A, "res", "xml", "trellis_shortcuts.xml"), cap.shortcuts);
   write(path.join(A, "res", "values", "trellis_capture.xml"), cap.strings);
 
