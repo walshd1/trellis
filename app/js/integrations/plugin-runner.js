@@ -97,12 +97,19 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   entryLayers(API, "plugin:")("command");
   // a plug-in frame's call (inbound boundary, lib/inbound.js): only from one of our running frames, and only
   // {oxCall: a call name, id, args: up to 3 JSON-like values}; anything else is dropped before the API sees it
+  const REFUSED = { proto: "that name isn't allowed: __proto__, constructor and prototype keys are refused", depth: "the call is nested too deeply", nodes: "the call is too large", size: "the call is too large", other: "the call was refused: it isn't plain JSON-like data" };
   const CALL = { type: "object", extra: "drop", keys: { oxCall: { type: "text", max: 64, pattern: /^[A-Za-z][\w.:-]*$/ }, id: { type: "oneOf", of: [{ type: "integer", min: 0 }, { type: "text", max: 64 }] },
     args: { type: "array", max: 8, optional: true, items: { type: "any" } } } };
   window.addEventListener("message", e => {
     if (!e.data || typeof e.data !== "object" || !e.data.oxCall) return; // not a plug-in call: another listener's message
     const id = Object.keys(running).find(k => running[k].frame.contentWindow === e.source); if (!id) return;
-    const d = TrellisInbound.accept("plugin.call", e.data, CALL, { maxDepth: 16, maxNodes: 20000, maxChars: 1048576 }); if (!d) return;
+    const chk = TrellisInbound.check(e.data, CALL, { maxDepth: 16, maxNodes: 20000, maxChars: 1048576 });
+    if (!chk.ok) { // refused before the API sees it; still answer a well-formed call id, so the plug-in's await ends with the reason
+      TrellisInbound.accept("plugin.call", e.data, CALL, { maxDepth: 16, maxNodes: 20000, maxChars: 1048576 }); // counts the rejection
+      const rid = e.data.id; if ((Number.isSafeInteger(rid) && rid >= 0) || (typeof rid === "string" && /^[\w.:-]{1,64}$/.test(rid))) { try { e.source.postMessage({ oxReply: rid, error: REFUSED[chk.code] || REFUSED.other }, "*"); } catch (x) {} }
+      return;
+    }
+    const d = chk.value;
     const r = running[id]; const reply = o => { try { e.source.postMessage(Object.assign({ oxReply: d.id }, o), "*"); } catch (x) {} };
     if (!mayRun()) return reply({ error: "plugins are turned off" });
     const now = Date.now(); if (now - r.windowStart > 1000) { r.windowStart = now; r.calls = 0; } if (++r.calls > 60) return reply({ error: "too many calls" });

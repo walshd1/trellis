@@ -179,7 +179,7 @@ function parseJson(text, opts = {}) {
 const HEADER_RULES = {
   "content-type": v => v.length <= 256 && /^[A-Za-z0-9!#$&^_.+-]+\/[A-Za-z0-9!#$&^_.+-]+\s*(?:;.*)?$/.test(v),
   "content-length": v => /^\d{1,15}$/.test(v),
-  authorization: v => v.length <= 8192 && /^[A-Za-z][A-Za-z0-9._-]{0,30}(?: +[\x21-\x7e]+(?: *[\x21-\x7e]+)*)? *$/.test(v),
+  authorization: v => v.length <= 8192 && /^[A-Za-z][A-Za-z0-9._-]{0,30}(?: +[\x21-\x7e][\x20-\x7e]*| *)$/.test(v),
   cookie: v => v.length <= 8192 && v.split(";").length <= 64,
   "x-trellis-device": v => v.length <= 200 && /^[\x20-\x7e]*$/.test(v),
   "x-trellis-min-epoch": v => /^\d{1,15}$/.test(v.trim()),
