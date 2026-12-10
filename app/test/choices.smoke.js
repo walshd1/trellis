@@ -312,7 +312,8 @@ const T = async (id, fn, o = {}) => {
     ok(await ev(() => S.settings.quickAddMode === "superprod"), "and picking it sets quickAddMode");
   });
   await T("CHO-F3", async ({ ev, ok }) => {
-    const bad = await ev(() => { go("settings"); const cats = [...document.querySelectorAll(".st-cats [data-route]")].map(b => b.dataset.route.split("/")[1]); return Object.entries(SETTINGS_CATEGORY_OF).filter(([, c]) => c && !cats.includes(c)).map(([k, c]) => k + "→" + c); });
+    // the Settings page is the "settingspage" Lazy group (js/settings/settings-page.js): loaded first, so go() draws it at once
+    const bad = await ev(async () => { await Lazy.load("settingspage"); go("settings"); const cats = [...document.querySelectorAll(".st-cats [data-route]")].map(b => b.dataset.route.split("/")[1]); return Object.entries(SETTINGS_CATEGORY_OF).filter(([, c]) => c && !cats.includes(c)).map(([k, c]) => k + "→" + c); });
     ok(bad.length === 0, "every section's Settings category exists (dxe-diagrams was “editor”): " + bad.join(","));
     ok(await ev(() => SETTINGS_CATEGORY_OF["dxe-diagrams"] === "integrations" && SETTINGS_CATEGORY_OF["w9d-track"] === "time"), "Diagrams under Integrations; the tracked-task section under Time");
   });

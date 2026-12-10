@@ -31,6 +31,11 @@
     if (building) return IDX || []; // re-entry: a section rendered for the index reads the palette, which reads this index
     const key = lang() + "|" + (typeof SETTINGS_SECTIONS !== "undefined" ? SETTINGS_SECTIONS.length : 0) + "|" + CHOICES.length;
     if (IDX && !force && key === IDXKey) return IDX;
+    // the Settings page is a Lazy group (js/settings/settings-page.js): load it first; the palette asks again once it is in
+    if (typeof Lazy !== "undefined" && !Lazy.loaded("settingspage")) {
+      Lazy.load("settingspage").then(() => { const q = document.getElementById("pl-pal-q"); if (q) q.dispatchEvent(new Event("input", { bubbles: true })); }, () => {});
+      return IDX || [];
+    }
     const fn = BODY.settings; if (typeof fn !== "function") return (IDX = []);
     building = true;
     const out = []; const seen = new Set(); const box = document.createElement("div");

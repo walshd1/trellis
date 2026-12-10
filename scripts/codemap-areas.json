@@ -962,6 +962,11 @@
    "area": "review",
    "to": "js/review/flows.js"
   },
+  "js/settings/settings-page.js": {
+   "area": "settings",
+   "to": "js/settings/settings-page.js",
+   "note": "The Settings page (sections, targeted redraws, redraw guards, refreshSettings), moved out of js/review/flows.js; the Lazy group \"settingspage\" of js/review/flows.js."
+  },
   "js/review/flows-data.js": {
    "area": "review",
    "to": "js/review/flows-data.js",

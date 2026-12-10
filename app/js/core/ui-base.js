@@ -2,7 +2,7 @@
  * Loaded by a classic script tag in index.html after core.js. Declares the registries other files add to (Hooks, Pipes
  * with the sealed SECURITY stages, Layers, Lazy groups, ROUTES, AFTER, SETTINGS_SECTIONS, CHOICES …; CONTRACT.md section
  * 5) and the render loop (render, scheduleRender, renderSide, renderHead, rowHTML).
- * Fires render:guard, render:before, render:after, render:end, body:guard; pipes areas:filter, quickadd:chips,
+ * Fires render:guard, render:before, render:after, render:end, body:guard, body:draw; pipes areas:filter, quickadd:chips,
  * quickadd:fields, row:html, tasks:sort, toolbar:html; layers routeMeta, filterState, areaFiltered, activeFilterCount,
  * quickAdd. Settings sections: Projects and areas (w13b), App lock. No ACT handlers (those are in main.js).
  * Tests: test/hooks-pipes.test.js, test/lazy.smoke.js, test/e-lazy.smoke.js, test/features.smoke.js, test/ui-flows.smoke.js,
@@ -715,7 +715,7 @@ function renderBody() { return RenderPass.outer("body", () => RenderPass.pass(()
   if (S.mode === "local" && !S.ui.bannerHidden) h += `<div class="banner local-banner"><span>${esc(L("shell.localBanner"))}</span><button type="button" class="icon-btn sm" data-act="banner-hide" aria-label="${esc(L("shell.hideBanner"))}" title="${esc(L("shell.hideBanner"))}">${ic("x")}</button></div>`;
   const fn = BODY[m.kind];
   h += fn ? fn(m) : `<p class="muted">This view is loading.</p>`;
-  vb.innerHTML = h;
+  if (Hooks.ask("body:draw", { vb, html: h, meta: m })) vb.innerHTML = h; // a "body:draw" listener that returns false drew it itself (js/settings/settings-page.js: only the changed Settings sections)
   AFTER.concat(AFTER_LAST).forEach(f => { try { f(m); } catch (e) { console.error(e); } });
 })); }
 /** The empty-library callout (load examples or open getting started); empty once there are tasks or projects. */

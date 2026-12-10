@@ -1,4 +1,4 @@
-/* Trellis UI flows, the start-up core (prefix fl): the Settings page frame (categories, sections, switches, the redraw guard),
+/* Trellis UI flows, the start-up core (prefix fl): the Settings route and categories (the page is a Lazy group),
    the next-action prompt, People, Contexts & Tags, the Examples loader, the helpers the flows share, and the routes and stubs
    of the flows that load on first use. Clean-room implementation from Mindwtr's user documentation (behaviour only).
    Loads at start-up (an index.html script). The big flows are Lazy groups registered here (CONTRACT.md section 5 "Lazy
@@ -9,16 +9,16 @@
      "sweep"     js/review/mind-sweep.js     Mind Sweep and Paste list: ACT mindsweep, braindump, data-do sweep-*, bd-*
      "flowsdata" js/review/flows-data.js     Settings → Data's export, restore and import plans: data-do export-*,
                                                copy-export, restore-*, imp-*, csv-*, back-settings
+     "settingspage" js/settings/settings-page.js  The Settings page: BODY settings, data-do set, set-btn, pomo, gcal-sync
    Globals: Flows (a global const: the internals the group files share: DO, U, b, mShow, plural, …; startClarify loads "clarify" first),
      nextActionPrompt, refreshSettings, openSettingsAt, SETTINGS_CATEGORY_OF.
-   ACT handlers: fl, fl-change, form:fl (data-do handlers in DO; one of a group not loaded yet loads the group first), tab-slot,
-     nav-hide, about-update, settings, examples; stubs: process, mindsweep, braindump.
-     Registers: ROUTES ×3, BODY (settings, people, contexts; stubs review, daily, review-home), Lazy groups,
-     Hooks: body:guard, Layer points: body:contexts.
+   ACT handlers: fl, fl-change, form:fl (data-do handlers in DO; one of a group not loaded yet loads the group first), settings, examples; stubs: process, mindsweep, braindump.
+     Registers: ROUTES ×3, BODY (people, contexts; stubs settings, review, daily, review-home), Lazy groups,
+     Layer points: body:contexts.
    Settings written (here and by the group files): areas, contexts, lastDailyReview (not in SYNC_KEYS), lastReview (not in
      SYNC_KEYS), people, pomo (not in SYNC_KEYS), quickAddModeChosen (not in SYNC_KEYS), reviewNotes (not in SYNC_KEYS),
-     reviewState (not in SYNC_KEYS), tagColors, trashDaysSet (not in SYNC_KEYS). Stored: layout navHidden, layout tabSlot,
-     layout theme, meta tombstones.
+     reviewState (not in SYNC_KEYS), tagColors, trashDaysSet (not in SYNC_KEYS). Stored (here and by the group
+     files): layout navHidden, layout tabSlot, meta tombstones.
      Strings: cho.*, diag.*, nav.*, plx.*, pomo.*, review.*, settings.*, shell.*, w11x.*, w13e.*. Routes: review,
      daily, review-home, object, people, contexts.
    Tests: appflowy-ai.smoke.js, ui-flows.smoke.js, w13-wave-e.smoke.js, wave5-data.smoke.js, wave9-ai.smoke.js,
@@ -29,7 +29,7 @@ const Flows = (() => {
   const DO = {}, F = {}; // DO: the data-do handlers of ACT.fl / fl-change / form:fl; F: Flows (returned at the end)
   /* data-do names whose handlers live in this file's Lazy groups (the rest are here). One clicked before its group is loaded
      loads the group, then runs. */
-  const LZ_DO = [[/^cl-/, "clarify"], [/^(rv|dv|rh|wf|sd)-/, "review"], [/^(sweep|bd)-/, "sweep"], [/^(export-|copy-export$|restore-|imp-|csv-|back-settings$)/, "flowsdata"]];
+  const LZ_DO = [[/^cl-/, "clarify"], [/^(rv|dv|rh|wf|sd)-/, "review"], [/^(sweep|bd)-/, "sweep"], [/^(export-|copy-export$|restore-|imp-|csv-|back-settings$)/, "flowsdata"], [/^(set|set-btn|pomo|gcal-sync)$/, "settingspage"]];
   /** Run the DO handler named by el.dataset.do (a button, field or form). One owned by a Lazy group that isn't loaded yet runs once
    *  the group is (→ that Promise, for callers that wait); an unknown name does nothing. */
   function run(el, ev, c) {
@@ -224,15 +224,17 @@ const Flows = (() => {
   }
   /** A Settings switch for dotted key k (data-do="set", boolean), with an optional sub-line. */
   const swc = (k, label, sub, def = false) => `<label class="switch"><input type="checkbox" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="bool" ${getK(k, def) ? "checked" : ""}><span>${I7h(label)}${sub ? `<div class="sub">${I7h(sub)}</div>` : ""}</span></label>`;
-  /** A Settings select for dotted key k, its options [[value, label]], typed str / num / bool. */
-  const selc = (k, label, opts, type = "str", def) => { const cur = getK(k, def); return `<label>${I7h(label)}<select class="ctl" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="${type}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(cur ?? "") === String(v) ? "selected" : ""}>${esc(I7s(l))}</option>`).join("")}</select></label>`; };
-  /** A Settings number field for dotted key k, between min and max. */
-  const numc = (k, label, min, max, def) => `<label>${I7h(label)}<input class="ctl" type="number" min="${min}" max="${max}" value="${esc(getK(k, def) ?? "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="num" data-min="${min}" data-max="${max}" style="max-width:140px"></label>`;
-  /** A Settings time field for dotted key k (empty means none). */
-  const timec = (k, label) => `<label>${I7h(label)}<input class="ctl" type="time" value="${esc(getK(k, "") || "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="strnull" style="max-width:160px"></label>`;
   /* Settings is a routed page (#settings/<category>): category list on the left (a drill-in list on phones), sections on the right.
-     Sections keep their ids; SEC_CAT maps each id (including SETTINGS_SECTIONS from other modules) to a category; unknown ids go to General. */
-  const secBox = (id, title, body) => `<section class="fl-sec st-sec" data-sec="${id}"><h3>${title}</h3><div class="stack">${body}</div></section>`;
+     Sections keep their ids; SEC_CAT maps each id (including SETTINGS_SECTIONS from other modules) to a category; unknown ids go to General.
+     The page itself (its sections, redraws and data-do handlers) is js/settings/settings-page.js, the "settingspage" Lazy group:
+     it loads when a Settings route opens (the BODY stub), when settings search or Export / Import settings need it, when a
+     data-do handler of it runs (run() above), and when the browser is idle after start-up. What stays here is what other pages
+     and start-up need: the route, the categories (openSettingsAt, settingsCategory) and the small helpers the review shares. */
+  Lazy.group("settingspage", { files: ["js/settings/settings-page.js"], eager: "idle", kb: 28, area: "settings" });
+  Lazy.body("settingspage", "settings");
+  // js/settings/settings-page.js redraws the page; until it has loaded there is no Settings page on screen to redraw (the
+  // BODY stub draws it once the group is in)
+  window.refreshSettings = () => { if (F.refreshSettings) F.refreshSettings(); };
   const SETTINGS_CATS = [["general", "sliders"], ["choices", "gear"], ["appearance", "sun"], ["quickadd", "plus"], ["focus", "focus"], ["reminders", "bell"], ["time", "clock"], ["calendar", "cal"], ["sync", "repeat"], ["integrations", "link"], ["ai", "spark"], ["data", "archive"], ["keyboard", "list"], ["about", "note"]];
   const SEC_CAT = { home: "general", prio: "general", manage: "general", look: "appearance", appearance: "appearance", sidebar: "appearance", qa: "quickadd", focus: "focus", clarify: "focus", goal: "focus",
     rem: "reminders", pomo: "time", sp: "time", cal: "calendar", gcal: "calendar", sync: "sync", native: "sync", integrations: "integrations", email: "integrations", ai: "ai",
@@ -240,258 +242,11 @@ const Flows = (() => {
   window.SETTINGS_CATEGORY_OF = SEC_CAT;
   const catOf = id => SETTINGS_CATS.some(c => c[0] === SEC_CAT[id]) ? SEC_CAT[id] : "general";
   const isSettingsRoute = () => /^settings(\/|$)/.test(S.route || "") && !S.search;
-  const CAT_ALIAS = { import: "data", export: "data", backup: "data" }; // #settings/import etc. (js/io/import-ui.js) open Data
-  /** The Settings category the route names (#settings/<cat>, with the import / export / backup aliases), or null for the
-   * category list. */
-  const routeCat = () => { const c0 = String(S.route || "").split("/")[1]; const c = CAT_ALIAS[c0] || c0; return SETTINGS_CATS.some(x => x[0] === c) ? c : null; };
   ROUTES.push(route => /^settings(\/|$)/.test(route) ? { kind: "settings", title: L("settings.title"), sub: L("settings.sub"), noQuickAdd: true, headKey: route } : null);
-  const QA_EX = {
-    trellis: "Call Ana fri 3pm @phone +work #Launch p2",
-    mindwtr: "Call Ana @phone #work +Launch /due:friday /priority:high",
-    vikunja: "Call Ana friday at 15:00 *work +Launch !3",
-    todoist: "Call Ana friday 3pm @work #Launch p2",
-    ticktick: "Call Ana friday 3pm-4pm #work ~Launch !high", // js/tasks/todoist-ticktick-extras.js
-    superprod: "Call Ana @friday 15:00 #work +Launch p2 30m",
-  };
-  const qaEx = m => (typeof W9A !== "undefined" && W9A.qaExample ? W9A.qaExample(QA_EX[m]) : QA_EX[m]); // localised example title (js/i18n/leftovers.js)
-  /** A file picker button that runs data-do=doName on change (accept, multiple). */
-  const fileBtn = (doName, label, accept, multi) => `<label class="btn" style="cursor:pointer">${ic("note")}${label}<input type="file" hidden accept="${accept}" ${multi ? "multiple" : ""} data-act-change="fl-change" data-do="${doName}"></label>`;
-  /** HTML of the settings sections in one category (all categories when `only` is empty), in display order. */
-  function settingsSections(only) {
-    const st = S.settings; const o = () => false; const want = id => !only || catOf(id) === only;
-    const sec = (id, title, body) => want(id) ? secBox(id, title, body) : "";
-    let h = "";
-    const mode = st.quickAddMode || "mindwtr";
-    const exChips = m => { if (typeof QuickAdd === "undefined") return ""; try { const p = QuickAdd.parse(qaEx(m), Object.assign(qaOpts(), { mode: m })); return `<span class="qa-preview" style="display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:6px">${previewChips(p)}</span>`; } catch (e) { return ""; } };
-    const pomo = st.pomo || {}; const preset = pomo.preset || `${pomo.work || 25}/${pomo.brk || 5}`;
-    const examples = liveTasks().filter(t => (t.tags || []).includes("example")).length;
-    const homeOpts = [["focus", L("nav.focus")], ["inbox", L("nav.inbox")], ["next", L("nav.next")], ["myday", L("nav.myday")], ["today", L("nav.today")], ["calendar", L("nav.calendar")]];
-    if (want("home")) h += sec("home", esc(L("settings.home")), `<div class="fl-grid">${selc("homeRoute", L("settings.homeRoute"), homeOpts.concat(homeOpts.some(x => x[0] === st.homeRoute) || !st.homeRoute ? [] : [[st.homeRoute, (routeMeta(st.homeRoute) || {}).title || st.homeRoute]]), "str", "focus")}</div>`);
-    if (want("look")) h += sec("look", esc(L("settings.theme")), themeHTML());
-    if (want("keys")) h += sec("keys", esc(L("settings.keys")), `<div class="fl-grid">${selc("keyPreset", L("settings.keyPreset"), [["standard", L("settings.keyStandard")], ["vim", L("settings.keyVim")], ["emacs", L("settings.keyEmacs")]].concat(typeof KEY_PRESET_LABELS !== "undefined" ? KEY_PRESET_IDS.filter(k => !["standard", "vim", "emacs"].includes(k)).map(k => [k, KEY_PRESET_LABELS[k] || k]) : []), "str", "standard")}</div><div><button type="button" class="btn" data-act="help">${ic("list")}${esc(L("settings.keyShow"))}</button></div>`);
-    if (want("about")) h += sec("about", esc(L("settings.about")), aboutHTML());
-    h += sec("qa", esc(L("settings.qa")), `<div class="fl-field">Syntax style${["mindwtr", "trellis", "vikunja", "todoist", "ticktick", "superprod"].map(m => `<label class="switch" style="margin-top:4px"><input type="radio" name="flQaMode" value="${m}" ${mode === m ? "checked" : ""} data-act-change="fl-change" data-do="set" data-k="quickAddMode" data-type="str"><span>${m === "superprod" ? "Super Productivity" : m[0].toUpperCase() + m.slice(1)}<div class="fl-ex">${esc(qaEx(m))}</div>${mode === m ? exChips(m) : ""}</span></label>`).join("")}</div>
-      ${swc("detectDates", "Detect natural dates", "Words like “tomorrow” or “next fri 3pm” set the date.", true)}
-      ${swc("cleanDates", "Clean up date text", "Remove recognised date words from the title.", true)}
-      ${timec("defaultDueTime", "Default due time (leave empty for date-only)")}`, o("qa"));
-    h += sec("prio", esc(L("settings.prio")), `${swc("priorities", "Show priorities", "Priority flags on tasks and in sorting.", true)}${swc("estimates", esc(L("settings.estimates")), esc(L("settings.estimatesSub")), true)}
-      <div class="fl-grid">${selc("priorityStyle", "Style", [["todoist", "Todoist (P1–P4)"], ["mindwtr", "Mindwtr (Low–Urgent)"], ["vikunja", "Vikunja (1–5)"]])}
-      ${selc("minPriorityBadge", "Show the badge from", [[1, "Low and up"], [2, "Medium and up"], [3, "High and up"], [4, "Urgent and up"]], "num", 1)}</div>`, o("prio"));
-    h += sec("focus", esc(L("settings.focus")), `<div class="fl-grid">${numc("focusLimit", "Today's Focus limit", 1, 20, 5)}</div>
-      ${swc("includeStartingToday", "Include tasks starting today in Today", "", true)}
-      ${swc("includeFocusStep", "Include the Focus step in Daily Review", "", true)}${rvCtxSw()}`, o("focus"));
-    const cs = steps();
-    h += sec("clarify", esc(L("settings.clarify")), `<div class="fl-field">Mode<span class="seg">${[["guided", "Guided"], ["quick", "Quick"]].map(([v, l]) => `<button type="button" class="${(st.clarifyMode || "guided") === v ? "on" : ""}" data-act="fl" data-do="set-btn" data-k="clarifyMode" data-v="${v}">${l}</button>`).join("")}</span><div class="sub" style="margin-top:4px">Guided walks through each GTD question; Quick shows one compact screen.</div></div>
-      ${[["twoMin", "Show the 2-minute question"], ["projectEarly", "Ask “More than one step?” early"], ["contexts", "Pick contexts and tags"], ["schedule", "Offer scheduling (start later, due dates)"], ["reference", "Offer Reference"]].map(([k, l]) => `<label class="switch"><input type="checkbox" data-act-change="fl-change" data-do="set" data-k="clarifySteps.${k}" data-type="bool" ${cs[k] ? "checked" : ""}><span>${l}</span></label>`).join("")}`, o("clarify"));
-    h += sec("life", esc(L("settings.life")), `<div class="fl-grid">${selc("autoArchiveDays", "Archive done tasks after", [["", "Never"], [1, "1 day"], [3, "3 days"], [7, "7 days"], [14, "14 days"], [30, "30 days"]], "numnull", 7)}
-      ${numc("trashDays", "Keep trash for (days)", 1, 365, 90)}
-      ${selc("archiveRetentionDays", "Delete archived tasks after", [["", "Never"], [30, "30 days"], [90, "90 days"], [180, "180 days"], [365, "1 year"]], "numnull", null)}</div>`, o("life"));
-    const dg = st.digests || {};
-    h += sec("rem", esc(L("settings.rem")), `${swc("remindAtStart", "Remind at a timed start", "", true)}${swc("remindAtDue", "Remind at a timed due date", "", true)}${swc("remindAtPlanned", "Remind at a timed planned date", "", false)}${swc("sound", "Play a chime", "", true)}
-      ${swc("gcal", "Add reminders to Google Calendar", "New and changed reminders create calendar events.", false)}
-      ${st.gcal && typeof gcalSyncAll === "function" ? `<div>${b("gcal-sync", "Sync existing reminders", { cls: "sm", icon: "cal" })}</div>` : ""}
-      <div class="fl-grid">${timec("digests.morning", "Morning briefing")}${timec("digests.evening", "Evening review")}
-      ${selc("digests.weeklyDay", "Weekly review reminder", [["", "Off"], [0, "Sunday"], [1, "Monday"], [2, "Tuesday"], [3, "Wednesday"], [4, "Thursday"], [5, "Friday"], [6, "Saturday"]], "str", dg.weeklyDay ?? "")}
-      ${dg.weeklyDay !== "" && dg.weeklyDay != null ? timec("digests.weeklyTime", "Weekly reminder time") : ""}</div>`, o("rem"));
-    h += sec("pomo", esc(L("settings.pomo")), `${swc("pomo.enabled", "Enable the focus timer", "", true)}${swc("pomo.link", L("pomo.linkSetting"), L("pomo.linkSettingSub"), true)}${swc("pomo.alert", L("pomo.alertSetting"), L("pomo.alertSettingSub"), true)}
-      <div class="fl-field">Work / break minutes<span class="seg">${["15/3", "25/5", "50/10", "custom"].map(v => `<button type="button" class="${preset === v ? "on" : ""}" data-act="fl" data-do="pomo" data-v="${v}">${v === "custom" ? "Custom" : v.replace("/", " / ")}</button>`).join("")}</span></div>
-      ${preset === "custom" ? `<div class="fl-grid">${numc("pomo.custom.work", "Work minutes", 5, 180, 45)}${numc("pomo.custom.brk", "Break minutes", 1, 60, 10)}</div>` : ""}`, o("pomo"));
-    h += sec("cal", esc(L("settings.cal")), `${swc("showFutureRecurrence", "Show future occurrences of repeating tasks", "", true)}
-      <div class="fl-grid">${selc("weekStart", "Week starts on", [[1, "Monday"], [0, "Sunday"], [6, "Saturday"]], "num", 1)}</div>`, o("cal"));
-    h += sec("manage", esc(L("settings.manage")), `<p class="muted" style="margin:0">Rename, merge, colour and delete them on their own pages.</p><div class="fl-inline"><button type="button" class="btn" data-act="nav" data-route="contexts">${ic("at")}Contexts &amp; tags</button><button type="button" class="btn" data-act="nav" data-route="people">${ic("people")}People</button><button type="button" class="btn" data-act="nav" data-route="projects">${ic("area")}${esc(L("settings.manageAreas"))}</button><button type="button" class="btn" data-act="nav" data-route="someday">${ic("someday")}${esc(L("settings.manageSomeday"))}</button></div>`, o("manage"));
-    h += sec("goal", esc(L("settings.goal")), `<div class="fl-grid">${numc("dailyGoal", "Tasks completed per day", 1, 100, 5)}</div>`, o("goal"));
-    h += sec("data", esc(L("settings.data")), `<div class="fl-inline">${b("export-json", "Export backup (JSON)", { icon: "archive" })}${fileBtn("restore-file", "Restore from backup", ".json,application/json")}</div>
-      <p class="muted" style="margin:0;font-size:12px">Restore checks the file first, then lets you replace your data or merge it in. You can undo right after.</p>
-      ${examples ? `<div>${U().confirm === "rm-examples" ? b("rm-examples", `Confirm: remove ${plural(examples, "example task")}`, { cls: "danger", icon: "trash" }) : b("rm-examples", "Remove example tasks", { icon: "trash" })}</div>` : `<div>${b("load-examples", "Load example tasks", { icon: "plus" })}</div>`}`, o("data"));
-    h += sec("import", esc(L("settings.import")), `<p class="muted" style="margin:0;font-size:12px">Every import shows a preview with counts and warnings first, and can be undone afterwards.</p>
-      <div class="fl-inline">${fileBtn("imp-todoist", "Todoist CSV or ZIP", ".csv,.zip,text/csv,application/zip", true)}${fileBtn("imp-ticktick", "TickTick CSV or ZIP", ".csv,.zip,text/csv,application/zip")}${fileBtn("imp-mindwtr", "Mindwtr CSV", ".csv,text/csv")}${fileBtn("imp-generic", "Other CSV…", ".csv,.tsv,.txt,text/csv")}${fileBtn("imp-dgt", "DGT GTD (JSON or ZIP)", ".json,.zip,application/json,application/zip")}</div>
-      <p class="muted" style="margin:0;font-size:12px">Todoist: choose a backup ZIP, or one or more “Export as CSV” files (one per project). ZIP backups from TickTick and DGT GTD work too; they are unpacked on this device.</p>
-      <div>${b("export-mwcsv", "Export Mindwtr CSV", { icon: "table" })}</div>`, o("import"));
-    if (typeof Integrations !== "undefined" && Integrations.settingsHTML) h += sec("integrations", esc(L("settings.integrations")), Integrations.settingsHTML(), o("integrations"));
-    if (typeof spSettingsHTML === "function") h += sec("sp", esc(L("settings.sp")), spSettingsHTML(), o("sp"));
-    if (typeof SETTINGS_SECTIONS !== "undefined") SETTINGS_SECTIONS.forEach(x => { if (!want(x.id) || !lazyShown(x)) return; try { h += sec(x.id, esc(x.title()), x.html()); } catch (e) { console.error(e); } });
-    if (want("sidebar")) h += sec("sidebar", esc(L("settings.sidebar")), sidebarHTML());
-    return h;
-  }
-  /** Settings → Theme (System / Light / Dark) as a radio group. */
-  function themeHTML() {
-    const cur = lpGet("theme", "system");
-    return `<div class="fl-field">${esc(L("settings.themeLabel"))}<span class="seg theme-seg" role="radiogroup" aria-label="${esc(L("settings.themeLabel"))}">${[["system", L("settings.themeSystem")], ["light", L("settings.themeLight")], ["dark", L("settings.themeDark")]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" data-act="set-theme" data-v="${v}">${esc(l)}</button>`).join("")}</span><div class="sub" style="margin-top:4px">${esc(L("settings.themeSub"))}</div></div>${typeof paletteHTML === "function" ? paletteHTML() : ""}`;
-  }
-  /** Settings → Sidebar: a switch per sidebar entry to show or hide it (navCatalog / navHidden). */
-  function sidebarHTML() {
-    if (typeof navCatalog !== "function") return "";
-    const cat = navCatalog(); const hid = navHidden();
-    const keys = [...cat.groups.top, ...cat.groups.lists, ...(cat.groups.smart || []), ...cat.groups.organize, ...(cat.groups.work || []), ...cat.groups.extras].filter(k => cat.items[k] && !cat.items[k].fixed);
-    const slot = lpGet("tabSlot", "review");
-    const slotKeys = Object.keys(cat.items).filter(k => !["inbox", "focus"].includes(k));
-    const slotHTML = `<label class="fl-field">${esc(L("settings.tabSlot"))}<select class="ctl" data-act-change="tab-slot" style="max-width:240px">${slotKeys.map(k => `<option value="${esc(k)}" ${slot === k ? "selected" : ""}>${esc(cat.items[k].label)}</option>`).join("")}</select><span class="sub">${esc(L("settings.tabSlotSub"))}</span></label>`;
-    return slotHTML + `<p class="muted" style="margin:0;font-size:12px">${esc(L("settings.sidebarSub"))}</p><div class="st-check">${keys.map(k => `<label class="switch"><input type="checkbox" data-act-change="nav-hide" data-v="${esc(k)}" ${hid.includes(k) ? "" : "checked"}><span>${esc(cat.items[k].label)}</span></label>`).join("")}</div>${typeof smartNavSettingsHTML === "function" ? smartNavSettingsHTML(cat) : ""}`;
-  }
-  ACT["tab-slot"] = el => { lpSet("tabSlot", el.value === "review" ? null : el.value); if (typeof renderTabbar === "function") renderTabbar(); };
-  /** Settings → Sidebar: show or hide one sidebar entry (layout pref navHidden) and redraw the sidebar. */
-  ACT["nav-hide"] = el => { const k = el.dataset.v; const hid = navHidden().filter(x => x !== k); if (!el.checked) hid.push(k); lpSet("navHidden", hid.length ? hid : null); renderSide(); };
-  /** Settings → About: the version (and a check for a newer release), where the data is kept, the task count, keyboard shortcuts, diagnostics to copy, backup and report links. */
-  function aboutHTML() {
-    const b = window.TRELLIS_BUILD || {};
-    const store = S.mode === "db" ? L("shell.synced") : S.mode === "device" ? L("shell.device") : S.mode === "local" ? L("shell.local") : L("shell.opening");
-    const ver = b.version || (typeof TRELLIS_VERSION !== "undefined" ? TRELLIS_VERSION : "");
-    const P = typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null; const native = !!(P && P.env && P.env().app);
-    const up = U().update;
-    const upd = native ? `<button type="button" class="btn" data-act="about-update" ${up === "busy" ? "disabled" : ""}>${ic("review")}${esc(LX("settings.aboutCheck", "Check for updates"))}</button>`
-      : `<a class="btn" href="${RELEASES_URL}" target="_blank" rel="noopener">${ic("review")}${esc(LX("settings.aboutReleases", "Releases and updates"))}</a>`;
-    const upMsg = up && up !== "busy" ? `<p class="muted about-upd" role="status" style="margin:0;font-size:13px">${up.error ? esc(LX("settings.aboutCheckFail", "Couldn't check for updates: {msg}", { msg: up.error })) : up.newer ? `${esc(LX("settings.aboutNewer", "Version {v} is available.", { v: up.latest }))} <a href="${esc(up.url || RELEASES_URL)}" target="_blank" rel="noopener">${esc(LX("settings.aboutGet", "Get it"))}</a>` : esc(LX("settings.aboutLatest", "You have the latest version ({v}).", { v: ver }))}</p>` : "";
-    return `<div class="px-kv"><span>${esc(L("settings.aboutApp"))}</span><b>Trellis Tasks</b><span>${esc(LX("settings.aboutVersion", "Version"))}</span><b class="mono about-ver">${esc(ver || "unknown")}</b><span>${esc(L("settings.aboutStorage"))}</span><b>${esc(store)}</b><span>${esc(L("settings.aboutTasks"))}</span><b>${all().length}</b></div>
-      <p class="muted" style="margin:0;font-size:13px">${esc(L("settings.aboutText"))}</p><div class="fl-inline"><button type="button" class="btn" data-act="help">${ic("list")}${esc(L("settings.keyShow"))}</button>${ACT["px-diag"] ? `<button type="button" class="btn" data-act="px-diag" title="${esc(LX("dgr.btnSub", "Shows a report for a bug report first: app version, settings, sync status, storage and recent errors, without task text, names or secrets. Nothing is sent."))}">${ic("copy")}${esc(LX("dgr.copy", "Copy diagnostic report"))}</button><button type="button" class="btn" data-act="px-diag-save">${ic("archive")}${esc(LX("dgr.save", "Save as file"))}</button>` : ""}<button type="button" class="btn" data-act="nav" data-route="settings/data">${ic("archive")}${esc(L("settings.aboutBackup"))}</button></div>
-      <div class="fl-inline"><a class="btn about-issue" href="${ISSUES_URL}" target="_blank" rel="noopener">${ic("note")}${esc(LX("settings.aboutReport", "Report a problem"))}</a>${upd}</div>${upMsg}`;
-  }
-  const ISSUES_URL = "https://github.com/walshd1/trellis/issues", RELEASES_URL = "https://github.com/walshd1/trellis/releases";
-  /** Settings → About's Check for updates (desktop and mobile apps): shows busy, then the result or the error. */
-  ACT["about-update"] = async () => {
-    const P = typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null; if (!P || !P.checkForUpdates) return;
-    U().update = "busy"; refreshPage();
-    try { U().update = await P.checkForUpdates(); } catch (e) { U().update = { error: (e && e.message) || String(e) }; }
-    refreshPage();
-  };
-  /** The Settings page: the category list and the open category's sections (SETTINGS_SECTIONS filed under it by SETTINGS_CATEGORY_OF). */
-  function settingsPage() {
-    const cat = routeCat(); const shown = cat || "general";
-    const label = c => L("settings.cat." + c);
-    const nav = SETTINGS_CATS.filter(([c]) => c !== "ai" || aiOn()).map(([c, icon]) => /* AI: hidden while Features → AI is off */ `<button type="button" class="nav ${cat ? (c === cat ? "on" : "") : (c === "general" ? "on desk-on" : "")}" data-act="nav" data-route="settings/${c}" ${c === shown ? 'aria-current="page"' : ""}>${ic(icon)}<span class="t">${esc(label(c))}</span></button>`).join("");
-    const secs = settingsSections(shown);
-    return `<div class="st-page ${cat ? "has-cat" : ""}"><nav class="st-cats" aria-label="${esc(L("settings.cats"))}">${nav}</nav>
-      <div class="st-pane" data-cat="${shown}" ${shown === "sync" ? 'data-flm="settings"' : ""}><button type="button" class="btn sm st-back" data-act="nav" data-route="settings">${ic("back")}${esc(L("settings.allSettings"))}</button><h2>${esc(label(shown))}</h2>${secs || `<p class="muted">${esc(L("settings.empty"))}</p>`}</div></div>`;
-  }
-  BODY.settings = () => settingsPage();
-  function openSettings() { if (isSettingsRoute()) renderBody(); else go("settings"); }
   const refreshPage = () => { if (isSettingsRoute()) renderBody(); };
   ACT.settings = () => { U().confirm = null; go("settings"); };
-  /* Async redraws of Settings wait while a field is being typed into, a choice in a form is not submitted yet, or a file
-     picker is open (CONTRACT.md section 5, window.refreshSettings). */
-  let typedIn = null, picked = null, picking = null, heldOn = "";
-  const pickable = t => t && t.closest && t.closest("#viewBody") && (t.tagName === "SELECT" || /^(checkbox|radio|file)$/.test(t.type));
-  const onCap = (n, f) => document.addEventListener(n, f, true);
-  onCap("input", e => { const t = e.target; typedIn = t && t.closest && t.closest("#viewBody") ? t : null; });
-  onCap("change", e => { const t = e.target; typedIn = null; if (t === picking) picking = null; if (pickable(t) && !t.dataset.actChange && t.closest("form[data-form]")) { picked = t.closest("form"); heldOn = S.route; } });
-  ["submit", "reset"].forEach(n => onCap(n, e => { if (n === "submit") typedIn = null; if (e.target === picked) picked = null; }));
-  onCap("click", e => { const t = e.target; if (pickable(t) && t.type === "file") { picking = t; heldOn = S.route; } });
-  onCap("cancel", e => { if (e.target === picking) picking = null; });
-  /** Whether the user is still typing into a Settings field (input since its last change, focus in it or its form): refreshSettings waits then. */
-  const midEdit = () => { const ae = document.activeElement; return !!(typedIn && ae && typedIn.isConnected && (ae === typedIn || (ae.form && ae.form === typedIn.form)) && typingIn($("#viewBody"))); };
-  /** Whether the event being handled now is the user's own (a click, key, input …), not a script's load. */
-  // eventPhase NONE: the event has finished; WebKit still reports it as window.event to a promise callback that runs after it
-  // (a keystroke's, or a script's load), which is not the user's own action (l-crypto LCS-02: a half-typed passphrase was lost)
-  const byUser = () => { const e = window.event; return !!(e && e.eventPhase !== 0 && /^(click|dbl|submit|reset|input|change|key|pointer|mouse|touch|drop|paste|cut|hash|pop)/.test(e.type)); }; // not a script's load
-  const held = () => !byUser() && isSettingsRoute() && S.route === heldOn && ((picked && picked.isConnected) || (picking && picking.isConnected));
-  Hooks.on("body:guard", () => { if (!held()) return; bodyDeferred = true; return false; });
-  /* A redraw keeps the Settings page's empty file inputs (FULL-MINDWTR round-11 observation 5; test/g-notes.smoke.js GN-01):
-     lazy sections redraw the page as they arrive, and a file given to an input that a redraw had replaced (a picker opened
-     before it, a dropped file) went nowhere. The old node takes the place of the new one with the same key, with the new
-     attributes, so the pick still reaches its change handler (main.js data-act-change). */
-  let keepFiles = null;
-  const fileKey = el => ["data-act-change", "data-do", "data-v", "id", "name"].map(n => el.getAttribute(n) || "").join("|");
-  Hooks.on("body:guard", () => { const vb = $("#viewBody"); keepFiles = isSettingsRoute() && vb ? { route: S.route, list: [...vb.querySelectorAll("input[type=file]")].filter(el => !el.files || !el.files.length) } : null; });
-  /** After a Settings redraw: put the kept file inputs back in place of their new twins (see keepFiles above). */
-  function restoreFileInputs() {
-    const k = keepFiles; keepFiles = null; if (!k || !k.list.length || k.route !== S.route || !isSettingsRoute()) return;
-    const byKey = new Map(); k.list.forEach(el => { const key = fileKey(el); byKey.set(key, (byKey.get(key) || []).concat([el])); });
-    $("#viewBody").querySelectorAll("input[type=file]").forEach(nu => {
-      const old = (byKey.get(fileKey(nu)) || []).shift(); if (!old || old.isConnected) return;
-      [...old.attributes].forEach(a => { if (!nu.hasAttribute(a.name)) old.removeAttribute(a.name); }); [...nu.attributes].forEach(a => old.setAttribute(a.name, a.value));
-      nu.replaceWith(old);
-    });
-  }
-  // after every AFTER fn: a lazy file's fn can add a file input (the Jira / Linear / Asana import, js/plane/importers.js), and
-  // this one ran before it, so its new input never got the kept one back (plane-b PLB-93 in WebKit, which redraws more often)
-  AFTER_LAST.push(restoreFileInputs);
-  /* A redraw keeps what is being typed (l-crypto LCS-02): whatever started it (a lazy section, a server answer), the text
-     fields of the form the user is typing into (input since its last change or submit) keep their typed values, caret and
-     focus in their new twins (same form and key), and the "typing" mark moves to the twin so later redraws keep waiting.
-     After a submit nothing is kept, so a form still clears when its handler redraws it. */
-  let keepText = null;
-  const isText = el => el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !/^(checkbox|radio|file|button|submit|reset|hidden|image|range|color)$/.test(el.type));
-  const textKey = el => ((el.form && el.form.dataset.form) || "") + "|" + fileKey(el);
-  Hooks.on("body:guard", () => {
-    const f = isSettingsRoute() && typedIn && typedIn.isConnected && typedIn.form; const ae = document.activeElement;
-    keepText = f ? { route: S.route, typed: textKey(typedIn), focus: ae && f.contains(ae) ? textKey(ae) : "", list: [...f.elements].filter(el => isText(el) && el.value !== el.defaultValue).map(el => [textKey(el), el.value, el.selectionStart, el.selectionEnd]) } : null;
-  });
-  /** After a Settings redraw: put the kept typed values back into the new twins (see keepText above). */
-  function restoreTyped() {
-    const k = keepText; keepText = null; if (!k || k.route !== S.route || !isSettingsRoute()) return;
-    const fields = [...$("#viewBody").querySelectorAll("input, textarea")].filter(isText); const find = key => fields.find(el => textKey(el) === key);
-    k.list.forEach(([key, v, a, b]) => {
-      const nu = find(key); if (!nu || nu.value !== nu.defaultValue) return; nu.value = v;
-      if (nu.matches("[data-pw]") && globalThis.PassUI) PassUI.meter(nu); // its strength meter was redrawn empty (js/security/pass-ui.js)
-      if (key === k.focus) { nu.focus({ preventScroll: true }); try { nu.setSelectionRange(a, b); } catch (e) { /* a type without a caret */ } }
-    });
-    const t = find(k.typed); if (t) typedIn = t;
-  }
-  AFTER_LAST.push(restoreTyped);
-  /** The control that has keyboard focus in the Settings page, as a selector that finds it again after a redraw (id, else
-      its data-k / name / data-act / data-act-change / data-v attributes), or null when focus is elsewhere. */
-  const focusSel = () => {
-    const a = document.activeElement, vb = $("#viewBody");
-    if (!a || !vb || a === vb || !vb.contains(a)) return null;
-    if (a.id) return "#" + CSS.escape(a.id);
-    const at = ["data-k", "name", "data-act", "data-act-change", "data-v"].filter(n => a.hasAttribute(n)).map(n => `[${n}="${CSS.escape(a.getAttribute(n))}"]`).join("");
-    return at ? a.tagName.toLowerCase() + at : null;
-  };
-  /** Redraw Settings now, keeping keyboard focus on the same control: lazy sections arriving after the page is shown
-      (Choices, user shortcuts, the bookmarklet …) used to drop the focus a keyboard user or "Change the default" had just
-      put on a control (wave7-ui W7U-11). Waits while a field is being typed into, unless the user's own event asked. */
-  function redrawSettings() {
-    // only the user's own event (a click, a key …) redraws over a field being typed into: a script's load or a stream message
-    // does not (WebKit still reports a script's load event to the code its promise resumes, which wiped a half-typed passphrase)
-    if (!byUser() && isSettingsRoute() && midEdit()) { bodyDeferred = true; return; }
-    const sel = focusSel();
-    refreshPage();
-    if (!sel || document.activeElement !== document.body && $("#viewBody").contains(document.activeElement)) return;
-    const again = $("#viewBody").querySelectorAll(sel); if (again.length === 1 && !again[0].disabled) again[0].focus({ preventScroll: true });
-  }
-  /* Async redraws are batched: opening Settings → Sync redrew the whole page about 80 times in a second as its lazy files and
-     server answers arrived. Those now make one redraw in the next frame (or after 100 ms where frames are paused, as in a
-     hidden tab); the user's own click or key still redraws at once, so a handler sees its result straight away. */
-  let rsFrame = 0, rsTimer = 0;
-  /** Drop the batched redraw → whether one was due. */
-  const rsCancel = () => { const due = !!rsFrame; cancelAnimationFrame(rsFrame); clearTimeout(rsTimer); rsFrame = rsTimer = 0; return due; };
-  const rsFlush = () => { if (rsCancel()) redrawSettings(); };
-  /** Redraw Settings in place after async work (CONTRACT.md section 5): at once for the user's own event, else batched. */
-  window.refreshSettings = () => {
-    if (renderOff) return;
-    if (byUser()) { rsCancel(); redrawSettings(); return; }
-    if (!rsFrame) { rsFrame = requestAnimationFrame(rsFlush); rsTimer = setTimeout(rsFlush, 100); }
-  };
-  /** Open Settings at a section: its category's page, scrolled to the section. */
-  window.openSettingsAt = id => { U().confirm = null; go("settings/" + catOf(id)); setTimeout(() => { const el = $(`#viewBody [data-sec="${id}"]`); if (el) el.scrollIntoView({ block: "start" }); }, 30); };
-  /** Save one Settings field (data-k, typed by data-type bool / num / numnull / strnull / str), asking first where a change
-   * would delete archived items, then redraw. */
-  DO["set"] = (el) => {
-    const k = el.dataset.k, ty = el.dataset.type; let v;
-    if (ty === "bool") v = el.checked;
-    else if (ty === "num") { v = Number(el.value); if (!Number.isFinite(v) || el.value === "") v = Number(el.dataset.min || 0) || getK(k, 0); if (el.dataset.min) v = Math.max(+el.dataset.min, v); if (el.dataset.max) v = Math.min(+el.dataset.max, v); }
-    else if (ty === "numnull") v = el.value === "" ? null : Number(el.value);
-    else if (ty === "strnull") v = el.value || null;
-    else v = el.value;
-    // Mindwtr: turning on (or shortening) archive retention asks first, listing what would be deleted (js/io/recovery-snapshots.js).
-    if (k === "archiveRetentionDays" && typeof confirmRetention === "function" && confirmRetention(v)) { refreshPage(); return; }
-    setK(k, v);
-    if (k === "quickAddMode") S.settings.quickAddModeChosen = true; // an explicit choice is never migrated (core.js migrateQuickAddMode)
-    if (k === "trashDays") S.settings.trashDaysSet = true; // an explicit choice is never migrated to a new default
-    if (k === "pomo.custom.work" || k === "pomo.custom.brk") { const p = S.settings.pomo; if (p.preset === "custom") { p.work = p.custom.work; p.brk = p.custom.brk; } }
-    saveSettings();
-    if (/^(autoArchiveDays|trashDays|archiveRetentionDays)$/.test(k) && typeof sweep === "function") sweep();
-    headKey = null;
-    refreshPage();
-  };
-  DO["set-btn"] = (el) => { setK(el.dataset.k, el.dataset.v); saveSettings(); refreshPage(); };
-  /** Pick a focus-timer preset (25/5, 50/10 … or custom): work and break minutes; saves and redraws. */
-  DO["pomo"] = (el) => {
-    const v = el.dataset.v; const p = Object.assign({ enabled: true, work: 25, brk: 5, custom: { work: 45, brk: 10 } }, S.settings.pomo || {});
-    p.preset = v;
-    if (v === "custom") { p.work = (p.custom || {}).work || 45; p.brk = (p.custom || {}).brk || 10; } else { const [w, r] = v.split("/").map(Number); p.work = w; p.brk = r; }
-    S.settings.pomo = p; saveSettings(); refreshPage();
-  };
-  DO["gcal-sync"] = (el) => { if (typeof gcalSyncAll === "function") gcalSyncAll(el); };
+  /** Open Settings at a section: its category's page, scrolled to the section (once the page has loaded and drawn). */
+  window.openSettingsAt = id => { U().confirm = null; go("settings/" + catOf(id)); Lazy.use("settingspage", () => setTimeout(() => { const el = $(`#viewBody [data-sec="${id}"]`); if (el) el.scrollIntoView({ block: "start" }); }, 30)); };
   /* ---------- data: export, restore and imports: js/review/flows-data.js, the "flowsdata" Lazy group ----------
      Settings → Data's buttons run their data-do handlers from there (run() loads the group first). */
   Lazy.group("flowsdata", { files: ["js/review/flows-data.js"], eager: "idle", kb: 23, area: "review" });
@@ -687,5 +442,5 @@ const Flows = (() => {
     saveSettings(); toast("Example tasks removed."); refreshPage();
   };
   /* The internals the Lazy group files (js/review/clarify.js, review-wizard.js, mind-sweep.js, flows-data.js) share. */
-  return Object.assign(F, { DO, T0, U, aiErr, b, isSettingsRoute, liveTasks, mShow, modalKind, plural, rvCtxSw, startClarify, steps, uniq });
+  return Object.assign(F, { DO, SEC_CAT, SETTINGS_CATS, T0, U, aiErr, b, catOf, getK, isSettingsRoute, liveTasks, mShow, modalKind, plural, refreshPage, rvCtxSw, setK, startClarify, steps, swc, uniq });
 })();

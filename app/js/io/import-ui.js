@@ -450,7 +450,7 @@
     return vals.length ? { type: types.length === 1 ? types[0] : types, enum: vals } : null;
   };
   /** Load the settings file module (js/io/settings-file.js) and, once, add the Choose how Trellis works keys it doesn't list yet with their row's shape. → Promise of SettingsFile */
-  const sfLoad = () => Promise.all([lzJS("io/settings-file"), lzJS("settings/choices").then(() => lzJS("settings/presets")).catch(() => 0)]).then(() => {
+  const sfLoad = () => Promise.all([lzJS("io/settings-file"), Lazy.load("settingspage") /* its preview reads the labels of the Settings page */, lzJS("settings/choices").then(() => lzJS("settings/presets")).catch(() => 0)]).then(() => {
     if (!sfLoad.done) {
       sfLoad.done = true;
       const have = k => k in SettingsFile.KEYS || k in SettingsFile.DEVICE || SettingsFile.extra.some(x => x.key === k);

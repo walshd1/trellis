@@ -28,9 +28,11 @@ H.run(async () => {
     await ev(() => { window.__gnDraws = 0; new MutationObserver(() => window.__gnDraws++).observe(document.getElementById("viewBody"), { childList: true }); go("settings/data"); });
     const h = await p.waitForSelector(SEL, { state: "attached", timeout: 10000 }); // no wait for the lazy sections: they are still arriving
     const d0 = await ev(() => window.__gnDraws);
-    // the user takes a moment in the file picker; Settings redraws meanwhile (a lazy section arriving; one is forced if none came)
-    if (!(await until(p, d => window.__gnDraws > d, d0, 1500))) await ev(() => window.refreshSettings());
-    ok(await ev(d => window.__gnDraws > d, d0), "Settings → Data redrew after the input was found");
+    // the user takes a moment in the file picker; Settings redraws the whole page meanwhile (a lazy section arriving; one is
+    // forced if none came). Redraws are targeted (js/settings/settings-page.js): refreshSettings alone keeps an unchanged
+    // section, input included, so the forced one adds a section to Data, which draws the whole page again.
+    if (!(await until(p, d => window.__gnDraws > d, d0, 1500))) await ev(() => { SETTINGS_CATEGORY_OF["gn-x"] = "data"; SETTINGS_SECTIONS.push({ id: "gn-x", title: () => "GN", html: () => "<p>gn</p>" }); window.refreshSettings(); });
+    ok(await until(p, d => window.__gnDraws > d, d0, 3000), "Settings → Data redrew after the input was found");
     await h.setInputFiles({ name: "t.csv", mimeType: "text/csv", buffer: Buffer.from("TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE\ntask,Pick up parcel,,4,1,Me (1),,,en,UTC\n") });
     ok(await until(p, () => !!document.querySelector('#modalWrap [data-do="imp-apply"]'), null, 10000), "the import dialog appears for the file picked across the redraw");
   });
