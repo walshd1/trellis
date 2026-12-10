@@ -51,7 +51,7 @@
     "app/js/tasks/template-gallery-categories.js": 1,
     "app/js/tasks/template-gallery.js": 1,
     "app/js/taskwarrior/hooks.js": 3,
-    "app/js/taskwarrior/taskwarrior.js": 1,
+    "app/js/taskwarrior/tw-format.js": 1,
     "app/js/taskwarrior/undo.js": 1,
     "app/js/taskwarrior/virtual-tags-and-timers.js": 1,
     "app/js/whiteboard/edgeless.js": 3,

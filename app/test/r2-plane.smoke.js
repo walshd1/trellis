@@ -53,6 +53,7 @@ H.run(async () => {
   /* R2P-03 (116, 117): pull requests page past 100 and are checked again automatically; settings show the last run. */
   await T("R2P-03", async ({ p, ev, ok, wait }) => {
     const s = await ev(SEED);
+    await ev(() => Lazy.load("planeimport")); // PLI (js/plane/importers.js) loads on first use since the start-up split (js/plane/pr-links.js)
     await ev(([pid, tid]) => {
       const pj = S.projects[pid]; pj.prLink = { provider: "github", repo: "o/r", base: "", map: {} }; saveProject(pj); localStorage.setItem("trellis-plx-pr-token:" + pid, "tok");
       const num = S.tasks[tid].num; window.__pages = [];

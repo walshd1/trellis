@@ -24,7 +24,7 @@ const GROUPS = {
   obsidian: { files: ["js/integrations/obsidian-watch.js"], key: "featObsidian" },
   calsync: { files: ["js/calendar/google-calendar.js", "js/calendar/two-way-sync.js"], key: "featCalSync" },
   planehome: { files: ["js/plane/home-ui.js", "js/plane/home-widgets.js"], key: "featPlaneHome" },
-  importers: { files: ["js/io/importers.js", "js/io/importers-more.js", "js/io/import-preview.js", "js/io/export-formats.js"], global: "IOX", key: "featImporters" },
+  importers: { files: ["js/taskwarrior/tw-format.js", "js/io/importers.js", "js/io/importers-more.js", "js/io/import-preview.js", "js/io/export-formats.js"], global: "IOX", key: "featImporters" },
   history: { files: ["js/notes/docs-history-ui.js"], key: "featDocsHistory" },
   publish: { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js"], global: "TrellisDocRender", key: "featPublish" },
   comments: { files: ["js/notes/docs-comments-ui.js"], key: "featDocComments" },
@@ -53,6 +53,9 @@ const GROUPS = {
   a11y: { files: ["js/core/a11y.js"], always: true }, // no switch: dialog names and focus, row focus, the sync live region (js/core/ui-layout.js; loaded when idle)
   passcheck: { files: ["lib/common-passwords.js", "lib/pass-strength.js", "js/security/pass-ui.js"], always: true }, // no switch: the passphrase rules and meter (js/sync/sync-settings.js; loaded on the first keystroke in a new-passphrase field)
   trust: { files: ["lib/transport-sig.js", "js/sync/server-trust.js"], always: true }, // no switch: signed-answer checks and the server pin (js/sync/devices.js; loaded with the first Trellis Sync request)
+  gantt: { files: ["js/projects/project-gantt.js"], always: true }, // no switch: the Gantt view and the Timeline page (js/projects/project-pages.js; split out for the start-up weight)
+  planeimport: { files: ["js/plane/importers.js"], always: true }, // no switch: the Jira / Linear / Asana import wizard and pull-request linking (js/plane/pr-links.js; loaded on first use)
+  planepages: { files: ["js/plane/plane-pages.js", "js/plane/types-pages.js"], always: true }, // no switch: the Plane-style project settings, cycle, module, analytics and stickies pages (js/plane/plane.js; split out for the start-up weight)
   gtasks: { files: ["js/integrations/google-tasks.js", "js/integrations/google-tasks-ui.js"] }, // no switch of its own: on while featCalSync is (Google Tasks sync, js/sync/auto-sync.js)
 };
 const ALL = Object.values(GROUPS).filter(g => !g.always).flatMap(g => g.files); // the files of the optional features
@@ -174,11 +177,12 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.on("zkview") && !Lazy.list().find(g => g.id === "zkview").key), "zkview: always on (no switch; at boot while Zettelkasten mode is on, else on first use)");
     ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
     ok(await ev(() => Lazy.on("calendar") && !Lazy.list().find(g => g.id === "calendar").key), "calendar: always on (no key; the calendar page, loaded on first draw or when idle)");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "zkview", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "settingspage", "calendar", "cite", "slack", "omniproject", "workspace", "nextcloud", "gtasks", "devices", "acct", "a11y", "passcheck", "trust"])), "every group's when is covered above");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "zkview", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "settingspage", "calendar", "cite", "slack", "omniproject", "workspace", "nextcloud", "gtasks", "devices", "acct", "a11y", "passcheck", "trust", "gantt", "planeimport", "planepages"])), "every group's when is covered above");
     ok(await ev(() => Lazy.on("nextcloud") && !Lazy.list().find(g => g.id === "nextcloud").key), "nextcloud: always on (no key; the Settings section, loaded on first use)");
     ok(await ev(() => Lazy.on("trust") && !Lazy.list().find(g => g.id === "trust").key), "trust: always on (no key; signed-answer checks and the server pin, loaded with the first Trellis Sync request)");
     ok(await ev(() => Lazy.on("passcheck") && !Lazy.list().find(g => g.id === "passcheck").key), "passcheck: always on (no key; the passphrase rules and meter, loaded on the first keystroke)");
     ok(await ev(() => Lazy.on("a11y") && !Lazy.list().find(g => g.id === "a11y").key), "a11y: always on (no key; dialog focus, row focus and the live region, loaded when idle)");
+    ok(await ev(() => ["gantt", "planeimport", "planepages"].every(id => Lazy.on(id) && !Lazy.list().find(g => g.id === id).key)), "gantt, planeimport, planepages: always on (no key; split out of start-up, loaded when idle or on first use)");
     ok(await ev(() => { const keep = S.settings; const at = s => { S.settings = s; try { return Lazy.on("gtasks"); } finally { S.settings = keep; } }; return [at({}), at({ featCalSync: false }), at({ featCalSync: true })].join(); }) === "true,false,true" && await ev(() => !Lazy.list().find(g => g.id === "gtasks").key), "gtasks: no switch of its own, on unless featCalSync is false");
   });
 
