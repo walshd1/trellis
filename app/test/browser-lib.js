@@ -7,7 +7,7 @@
  * Used by: test/docs-lib.js (every docs-*.smoke.js) and every smoke suite that needs no Chromium-only API (chromiumOnly
  * below); scripts/run-tests.js (--cross-browser runs CROSS_BROWSER, --cross-browser-all every suite crossEligible accepts:
  * the manual "cross-browser-all" CI job that finds suites ready to join the subset). Tests: test/browser-lib.test.js
- * (BRL-01…07). docs/testing.md. */
+ * (BRL-01…08). docs/testing.md. */
 "use strict";
 
 const ENGINES = ["chromium", "firefox", "webkit"];
@@ -75,6 +75,24 @@ let type = null;
 /** The Playwright BrowserType for the selected engine (playwright is required on first use, so select() needs no install). */
 const playwrightType = () => type || (type = require("playwright")[name]);
 
+/* Firefox and WebKit leave the text of rows that content-visibility:auto skips (off-screen list rows and board cards,
+ * core/render-perf.js) out of innerText, which Chromium keeps; the suites read innerText, so in those engines every
+ * page renders the rows. The rule only changes when rows are painted, not what they hold. */
+const ALL_ROWS = "#viewBody .list > .row, #viewBody .kb-body > .kb-card { content-visibility: visible !important }";
+/** Init script: adds the ALL_ROWS style once the document has a root element. */
+function renderAllRows(css) {
+  const add = () => { if (document.getElementById("pw-all-rows")) return; const st = document.createElement("style"); st.id = "pw-all-rows"; st.textContent = css; (document.head || document.documentElement).appendChild(st); };
+  if (document.documentElement) add(); else document.addEventListener("DOMContentLoaded", add);
+}
+/** Launches the selected engine; outside Chromium every new context gets the ALL_ROWS init script. */
+async function launch(...a) {
+  const b = await playwrightType().launch(...a);
+  if (name === "chromium") return b;
+  const newContext = b.newContext.bind(b), newPage = b.newPage.bind(b);
+  b.newContext = async (...o) => { const c = await newContext(...o); await c.addInitScript(renderAllRows, ALL_ROWS); return c; };
+  b.newPage = async (...o) => { const pg = await newPage(...o); await pg.addInitScript(renderAllRows, ALL_ROWS); return pg; };
+  return b;
+}
 /** {launch(...), name}: launches the selected engine (not necessarily Chromium). */
-const browserType = { launch: (...a) => playwrightType().launch(...a), get name() { return name; } };
-module.exports = { name, browserType, select, ENGINES, CROSS_BROWSER, chromiumOnly, crossEligible };
+const browserType = { launch, get name() { return name; } };
+module.exports = { name, browserType, select, ENGINES, CROSS_BROWSER, ALL_ROWS, chromiumOnly, crossEligible };

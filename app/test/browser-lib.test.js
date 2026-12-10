@@ -10,6 +10,8 @@
  *          ci.yml's manual "cross-browser-all" job runs it for firefox and webkit without gating.
  *   BRL-07 a smoke suite launches Playwright's chromium directly only when it needs a Chromium-only feature (chromiumOnly
  *          names it): every other suite takes its browser from browser-lib.js, so it can be tried in Firefox and WebKit.
+ *   BRL-08 outside Chromium, ALL_ROWS renders every row core/render-perf.js lets the browser skip (content-visibility:auto),
+ *          because Firefox and WebKit leave skipped rows out of innerText.
  * Run: node app/test/browser-lib.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -29,7 +31,7 @@ ok("BRL-01 TRELLIS_BROWSER: default chromium, firefox and webkit accepted, anyth
   assert.strictEqual(BL.select({ TRELLIS_BROWSER: "webkit" }), "webkit");
   assert.throws(() => BL.select({ TRELLIS_BROWSER: "edge" }), /not one of chromium, firefox, webkit/);
   if (!process.env.TRELLIS_BROWSER) { assert.strictEqual(BL.name, "chromium"); assert.strictEqual(BL.browserType.name, "chromium"); }
-  assert.deepStrictEqual(Object.keys(BL).sort(), ["CROSS_BROWSER", "ENGINES", "browserType", "chromiumOnly", "crossEligible", "name", "select"], "one launcher export (no `chromium` alias that may launch another engine)");
+  assert.deepStrictEqual(Object.keys(BL).sort(), ["ALL_ROWS", "CROSS_BROWSER", "ENGINES", "browserType", "chromiumOnly", "crossEligible", "name", "select"], "one launcher export (no `chromium` alias that may launch another engine)");
 });
 
 ok("BRL-02 a fresh process without TRELLIS_BROWSER gets Playwright's chromium", () => {
@@ -113,6 +115,14 @@ ok("BRL-07 only suites that need a Chromium-only feature launch Playwright's chr
   const direct = SMOKES.filter(f => /require\(["']playwright["']\)/.test(SRC(f)));
   const needless = direct.filter(f => !BL.chromiumOnly(SRC(f)).length);
   assert.deepStrictEqual(needless, [], "take the browser from browser-lib.js instead: " + needless.join(", "));
+});
+
+ok("BRL-08 outside Chromium, every row core/render-perf.js lets the browser skip is rendered, so innerText holds its text", () => {
+  const perf = fs.readFileSync(path.join(ROOT, "app/js/core/render-perf.js"), "utf8");
+  const skipped = [...perf.matchAll(/([^{}\n]+)\{content-visibility:auto/g)].map(m => m[1].replace(/:not\([^)]*\)/g, "").trim());
+  assert.ok(skipped.length >= 2, "render-perf.js rules found: " + skipped.join(" | "));
+  for (const sel of skipped) assert.ok(BL.ALL_ROWS.includes(sel), `ALL_ROWS covers "${sel}"`);
+  assert.match(BL.ALL_ROWS, /content-visibility: visible !important/);
 });
 
 console.log(`browser-lib.test.js: ${n} checks passed`);
