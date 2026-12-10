@@ -3,7 +3,7 @@
  * requests none of their files; turning one on loads it without a reload; every group's `when` is covered; presets switch
  * groups; the feature keys survive a settings file round trip. Run: node app/test/features.smoke.js (ONLY=FT-03 runs one) */
 "use strict";
-const { browserType: chromium, onLoad } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, onLoad, appPath, bundled } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -76,7 +76,7 @@ const T = async (id, fn, o = {}) => {
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   try {
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-    p.loaded = []; await onLoad(p, u => { const i = u.indexOf("/app/"); if (u.startsWith("file:") && i >= 0) p.loaded.push(u.slice(i + 5)); });
+    p.loaded = []; await onLoad(p, u => { const r = appPath(u); if (r) p.loaded.push(r); });
     await p.route(/^https?:\/\//, r => r.abort());
     if (o.settings) await p.addInitScript(profile(o.settings), [o.settings, o.pages || null]);
     await p.goto(APP + "#inbox"); await ready(p);
@@ -87,8 +87,9 @@ const T = async (id, fn, o = {}) => {
   } catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }
   await ctx.close();
 };
-const requested = (p, files) => files.filter(f => p.loaded.includes(f));
-const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`script[src="${f}"]`)), files);
+/* through bundled(): in a bundled build (TRELLIS_APP_DIR) a file counts as requested, or as having its tag, when its bundle does */
+const requested = (p, files) => files.filter(f => p.loaded.includes(bundled(f)));
+const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`script[src="${f}"]`)), files.map(f => bundled(f)));
 
 (async () => {
   browser = await chromium.launch();

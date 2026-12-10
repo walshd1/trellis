@@ -4,7 +4,7 @@
    search, German). CHO-K*: each new key switches its behaviour and its unset default is today's behaviour. CHO-S*: sync
    group, shapes, shared spaces. CHO-F*: the fixes made on the way. */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, buildSkip } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
@@ -13,6 +13,7 @@ let n = 0; const fails = []; let browser;
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").some(x => id.startsWith(x))) return;
+  if (buildSkip(id)) return; // against a build (TRELLIS_APP_DIR): checks only the plain page can pass
   const ctx = await browser.newContext(Object.assign({ viewport: { width: o.width || 1280, height: 900 }, locale: "en-US", colorScheme: o.scheme || "light" }, o.ctx || {}));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   let p;

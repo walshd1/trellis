@@ -179,6 +179,11 @@ function scriptOrder(html) {
   return [...html.replace(/<!-- w12c:preload:begin[\s\S]*?w12c:preload:end -->/, "").matchAll(/<script\b[^>]*\bsrc="((?:js|lib)\/[^"]+)"/g)].map(m => m[1]);
 }
 
+/** The Lazy.group("id", {files: […]}) registrations in one source, in order: [{id, files}] (files as listed, js/ and lib/
+ *  paths only). Shared with scripts/bundle.js, which bundles each group's files. */
+function lazyGroups(s) {
+  return [...String(s).matchAll(/\bLazy\.group\(\s*["'`]([\w-]+)["'`]\s*,\s*\{[^}]*?\bfiles:\s*\[([^\]]*)\]/g)].map(g => ({ id: g[1], files: [...g[2].matchAll(/["'`]((?:js|lib)\/[\w./-]+\.js)["'`]/g)].map(m => m[1]) }));
+}
 /** Lazy loaders: Lazy.group("id", {files: […]}) registrations (shown as `file` Lazy.group("id")), "js/x.js" / "lib/x.js"
  *  string literals and lzJS("x") calls → {file: [loader, …]}. */
 function lazyLoads(srcs, html) {
@@ -186,7 +191,7 @@ function lazyLoads(srcs, html) {
   const add = (f, by) => { (out[f] = out[f] || []).includes(by) || out[f].push(by); };
   const scan = (s, by) => {
     const inGroup = new Set();
-    for (const g of s.matchAll(/\bLazy\.group\(\s*["'`]([\w-]+)["'`]\s*,\s*\{[^}]*?\bfiles:\s*\[([^\]]*)\]/g)) for (const m of g[2].matchAll(/["'`]((?:js|lib)\/[\w./-]+\.js)["'`]/g)) { add(m[1], `${by} Lazy.group("${g[1]}")`); inGroup.add(m[1]); }
+    for (const g of lazyGroups(s)) for (const f of g.files) { add(f, `${by} Lazy.group("${g.id}")`); inGroup.add(f); }
     for (const m of s.matchAll(/["'`]((?:js|lib)\/[\w./-]+\.js)["'`]/g)) if (!inGroup.has(m[1])) add(m[1], by);
     for (const m of s.matchAll(/\blzJS\(\s*["'`]([\w./-]+)["'`]/g)) add("js/" + m[1] + ".js", by);
   };
@@ -538,7 +543,7 @@ function fingerprintDiff(a, b) {
   return { lines: o, bad: lost.length > 0 || orderDiffs > 0 || counts > 0 || !lazyEq };
 }
 
-module.exports = { fingerprint, fingerprintDiff, layersOf, analyse, render, namedPaths, missingPaths, sectionsOf, globalsOf, purposeOf, mask, listFiles, OUT, AREAS };
+module.exports = { lazyGroups, lazyLoads, scriptOrder, fingerprint, fingerprintDiff, layersOf, analyse, render, namedPaths, missingPaths, sectionsOf, globalsOf, purposeOf, mask, listFiles, OUT, AREAS };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);

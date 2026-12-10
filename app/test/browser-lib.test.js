@@ -19,6 +19,11 @@
  *          skipChromiumOnly prints the skip line.
  *   BRL-10 outside Chromium, ALL_ROWS renders every row core/render-perf.js lets the browser skip (content-visibility:auto),
  *          because Firefox and WebKit leave skipped rows out of innerText.
+ *   BRL-11 bundled builds: mapAppUrl moves only app/ file:// URLs to TRELLIS_APP_DIR; bundled() reads the build's map;
+ *          every BUNDLE_SKIP suite exists and says why; ci.yml's "smoke-bundled" job builds dist/web and runs
+ *          scripts/run-tests.js --smoke --bundled in 6 shards, and --bundled leaves out exactly BUNDLE_SKIP;
+ *          buildSkip skips a BUILD_SKIP check group only with TRELLIS_APP_DIR set, and every BUILD_SKIP id is a
+ *          check group of a suite whose check runner calls buildSkip.
  * Run: node app/test/browser-lib.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -38,7 +43,7 @@ ok("BRL-01 TRELLIS_BROWSER: default chromium, firefox and webkit accepted, anyth
   assert.strictEqual(BL.select({ TRELLIS_BROWSER: "webkit" }), "webkit");
   assert.throws(() => BL.select({ TRELLIS_BROWSER: "edge" }), /not one of chromium, firefox, webkit/);
   if (!process.env.TRELLIS_BROWSER) { assert.strictEqual(BL.name, "chromium"); assert.strictEqual(BL.browserType.name, "chromium"); }
-  assert.deepStrictEqual(Object.keys(BL).sort(), ["ALL_ROWS", "CROSS_BROWSER", "ENGINES", "browserType", "chromiumOnly", "clipboardStandIn", "crossEligible", "firePaste", "grantClipboard", "isChromium", "launchOptions", "name", "onLoad", "select", "skipChromiumOnly", "stripGuarded"], "one launcher export (no `chromium` alias that may launch another engine)");
+  assert.deepStrictEqual(Object.keys(BL).sort(), ["ALL_ROWS", "BUILD_SKIP", "BUNDLE_SKIP", "CROSS_BROWSER", "ENGINES", "appDir", "appPath", "browserType", "buildSkip", "bundled", "chromiumOnly", "clipboardStandIn", "crossEligible", "firePaste", "grantClipboard", "isChromium", "launchOptions", "mapAppUrl", "name", "onLoad", "select", "skipChromiumOnly", "stripGuarded"], "one launcher export (no `chromium` alias that may launch another engine)");
   assert.strictEqual(BL.isChromium, BL.name === "chromium");
 });
 
@@ -206,6 +211,37 @@ ok("BRL-10 outside Chromium, every row core/render-perf.js lets the browser skip
   assert.ok(skipped.length >= 2, "render-perf.js rules found: " + skipped.join(" | "));
   for (const sel of skipped) assert.ok(BL.ALL_ROWS.includes(sel), `ALL_ROWS covers "${sel}"`);
   assert.match(BL.ALL_ROWS, /content-visibility: visible !important/);
+});
+
+ok("BRL-11 bundled builds: URL mapping, the skip list, the smoke-bundled CI job and run-tests --bundled", () => {
+  const app = path.join(ROOT, "app"), d = path.join(ROOT, "dist", "x");
+  assert.strictEqual(BL.mapAppUrl("file://" + app + "/index.html#inbox", d), "file://" + d + "/index.html#inbox");
+  assert.strictEqual(BL.mapAppUrl("file://" + app + "/test/fixtures/a.html", d), "file://" + d + "/test/fixtures/a.html");
+  for (const u of ["file:///elsewhere/index.html", "http://127.0.0.1:1/index.html", "file://" + app + "x/index.html"]) assert.strictEqual(BL.mapAppUrl(u, d), u, u);
+  assert.strictEqual(BL.mapAppUrl("file://" + app + "/index.html", null), "file://" + app + "/index.html", "no TRELLIS_APP_DIR: unchanged");
+  assert.strictEqual(BL.appDir({}), null); assert.strictEqual(BL.appDir({ TRELLIS_APP_DIR: "dist/web" }), path.resolve("dist/web"));
+  assert.strictEqual(BL.appPath("file://" + app + "/js/core/core.js"), "js/core/core.js"); assert.strictEqual(BL.appPath("https://x.test/js/a.js"), null);
+  assert.strictEqual(BL.bundled("js/core/core.js", null), "js/core/core.js", "no build: the file itself");
+  const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "brl-")); fs.mkdirSync(path.join(tmp, "b"));
+  fs.writeFileSync(path.join(tmp, "b", "manifest.json"), JSON.stringify({ map: { "js/x.js": "b/lz-x.12345678.js" } }));
+  try { const r = spawnSync(process.execPath, ["-e", `const B = require(${JSON.stringify(path.join(__dirname, "browser-lib.js"))}); console.log(B.bundled("js/x.js"), B.bundled("js/y.js"))`], { env: Object.assign({}, process.env, { TRELLIS_APP_DIR: tmp }), encoding: "utf8" });
+    assert.strictEqual(r.stdout.trim(), "b/lz-x.12345678.js js/y.js", r.stderr); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  for (const [f, why] of Object.entries(BL.BUNDLE_SKIP)) { assert.ok(fs.existsSync(path.join(__dirname, f)), f + " exists"); assert.ok(String(why).length > 20, f + " says why"); }
+  const runners = ["extension-order.smoke.js", "choices.smoke.js", "applock.smoke.js"].map(f => fs.readFileSync(path.join(__dirname, f), "utf8"));
+  for (const s of [runners[0], runners[1], fs.readFileSync(path.join(__dirname, "docs-lib.js"), "utf8")]) assert.match(s, /if \(buildSkip\(id\)\) return;/, "the check runners of extension-order, choices and docs-lib (applock) call buildSkip");
+  for (const [id, why] of Object.entries(BL.BUILD_SKIP)) {
+    assert.ok(String(why).length > 20, id + " says why");
+    assert.ok(runners.some(s => s.includes(`T("${id}"`)), id + " is a check group of a suite that calls buildSkip");
+    assert.strictEqual(BL.buildSkip(id, {}), "", id + " runs against the source app");
+    assert.strictEqual(BL.buildSkip(id, { TRELLIS_APP_DIR: "dist/web" }), why, id + " is skipped against a build");
+  }
+  assert.strictEqual(BL.buildSkip("XO-01", { TRELLIS_APP_DIR: "dist/web" }), "", "other check groups run against a build");
+  const ci = fs.readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8"), job = (ci.split(/\n  smoke-bundled:\n/)[1] || "").split(/\n  [\w-]+:\n/)[0];
+  assert.ok(job, "ci.yml has a smoke-bundled job");
+  assert.match(job, /node scripts\/build-web\.js web\n/); assert.match(job, /TRELLIS_APP_DIR: dist\/web/); assert.match(job, /shard: \[1, 2, 3, 4, 5, 6\]/);
+  assert.match(job, /node scripts\/run-tests\.js --smoke --bundled --shard=\$\{\{ matrix\.shard \}\}\/6/);
+  const rt = fs.readFileSync(path.join(ROOT, "scripts/run-tests.js"), "utf8");
+  assert.match(rt, /!bundledRun \|\| !Object\.prototype\.hasOwnProperty\.call\(BL\.BUNDLE_SKIP, f\)/, "run-tests --bundled leaves out BUNDLE_SKIP (read from browser-lib.js)");
 });
 
 console.log(`browser-lib.test.js: ${n} checks passed`);

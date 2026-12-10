@@ -54,6 +54,7 @@ smoke run).
 |---|---|---|
 | unit, typecheck | `app-unit` job | yes (fast) |
 | smoke | `smoke` job, 6 shards (Chromium) | yes, or rely on CI |
+| smoke against the bundled build | `smoke-bundled` job: builds `dist/web`, then the smoke suites against it, 6 shards (see [The bundled build](#the-bundled-build)) | after changes to the bundler, script order or lazy groups |
 | smoke in Firefox and WebKit | `cross-browser` job: the 127 suites in `CROSS_BROWSER`, allowed to fail for now (see below) | optional: `TRELLIS_BROWSER=firefox` |
 | server | `server` job (all of `server/test`, `n-ha*` included) | yes (fast) |
 | build | `build` job (plus the PWA build and platform smoke) | yes |
@@ -69,6 +70,37 @@ smoke run).
 | performance | nightly and on demand, `.github/workflows/perf.yml`, informative (see [Performance in CI](#performance-in-ci)) | `node scripts/perf.js --quick` after performance work |
 | coverage | `coverage` job: `node scripts/coverage.js --check`, the ratchet (see "Coverage" below) | `node scripts/coverage.js --files` |
 | mutation | nightly, `.github/workflows/mutation.yml`, not gating (see "Mutation testing" below) | `node scripts/mutate.js --preset=<module>` after changing one |
+
+### The bundled build
+
+A build joins the app's scripts into bundles ([build.md](build.md)), so a bug can exist only in a build: a file that
+probes a later global, a duplicate declaration, a lazy file missing from the map. The smoke suites can therefore run
+against a built output folder instead of `app/`:
+
+```sh
+node scripts/build-web.js web                         # dist/web, bundled
+node scripts/run-tests.js --smoke --bundled           # TRELLIS_APP_DIR=dist/web, minus BUNDLE_SKIP
+TRELLIS_APP_DIR=dist/web node app/test/lazy.smoke.js  # one suite
+```
+
+With `TRELLIS_APP_DIR` set, `app/test/browser-lib.js` rewrites every `file://.../app/...` navigation of every engine
+to the same path in that folder, points the sync-server helpers (`TRELLIS_SYNC_WEB_DIR`) at it, and links
+`<dir>/test` to `app/test` so fixtures load. `appPath(url)` and `bundled(file)` let a suite that counts requests or
+script tags translate a source file to the bundle that holds it (`features.smoke.js`, `lazy.smoke.js` do).
+`node scripts/build-web.js web --no-bundle` gives the same build without bundles, which separates "the build" from
+"the bundling" when a check fails.
+
+What does not run against a build, and why:
+
+| Left out | Where | Why |
+|---|---|---|
+| `e-lazy.smoke.js` | `BUNDLE_SKIP` (whole suite) | it counts the requests and preload hints of individual lazy-group files; a build loads one bundle per group |
+| XO-15, CHO-07, LK-04 | `BUILD_SKIP` (check groups, through `buildSkip(id)`) | they switch the interface language; a build loads languages with `fetch()` only, which a `file://` page cannot use |
+| XO-25, XO-52 | `BUILD_SKIP` | they block the CDN to see the fallback Markdown renderer; a build ships marked and DOMPurify in `vendor/` |
+
+The `BUILD_SKIP` checks fail the same way against a `--no-bundle` build, so they are about builds opened from
+`file://`, not about bundling (`TRELLIS_BUILD_SKIP=0` runs them anyway to check that). `scripts/run-tests.js --bundled` checks that every `BUNDLE_SKIP` suite exists, and
+`browser-lib.test.js` (BRL-11) that every `BUILD_SKIP` id is a check group of a suite whose runner calls `buildSkip`.
 
 ### Firefox and WebKit
 

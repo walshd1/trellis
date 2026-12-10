@@ -111,7 +111,7 @@
      XO-60 Focus: the companion card
      XO-61 duplicate a project with sub-projects, alert notes, note-list route meta, the planner's view filters */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, buildSkip } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const PRINT = !!process.env.PRINT;
@@ -120,6 +120,7 @@ const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, 
 const VENDOR = n => path.join(path.resolve(__dirname, ".."), "vendor", n);
 const T = async (id, fn, opt = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").some(x => id.startsWith(x))) return;
+  if (buildSkip(id)) return; // against a build (TRELLIS_APP_DIR): checks only the plain page can pass
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   const same = (got, want, m) => { if (PRINT) { console.log("@@" + id + "|" + m + "|" + JSON.stringify(got)); return; } ok(JSON.stringify(got) === JSON.stringify(want), m + (JSON.stringify(got) === JSON.stringify(want) ? "" : "\n    got:  " + JSON.stringify(got) + "\n    want: " + JSON.stringify(want))); };

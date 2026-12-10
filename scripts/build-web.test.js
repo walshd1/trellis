@@ -196,6 +196,9 @@ function workerRun(fn, n, edges, o) {
   try {
     const pwa = await B.build("pwa", { out: path.join(tmp, "pwa"), quiet: true });
     const files = f => fs.existsSync(path.join(pwa, f));
+    /* the build's bundles (scripts/bundle.js b/manifest.json): the bundle that holds file f, else f itself */
+    const man = JSON.parse(fs.readFileSync(path.join(pwa, "b/manifest.json"), "utf8"));
+    const holder = f => Object.keys(man.bundles).find(b => man.bundles[b].files.includes(f)) || f;
     t("pwa files", () => {
       for (const f of ["index.html", "manifest.webmanifest", "sw.js", "offline.html", ".nojekyll", "js/platform/platform.js", "js/core/core.js", "vendor/Sortable.min.js", "vendor/marked.min.js", "vendor/purify.min.js", "assets/icons/icon-192.png"]) assert.ok(files(f), f);
       assert.ok(!fs.readdirSync(path.join(pwa, "js")).some(f => /\.(test|smoke)\.js$/.test(f)), "no tests shipped");
@@ -240,7 +243,9 @@ function workerRun(fn, n, edges, o) {
       assert.ok(sw.includes(`const RUNTIME = "trellis-rt-r${B.SW_REV}"`), "versioned runtime cache");
       const shell = JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]);
       for (const f of shell) if (f !== "./") assert.ok(files(f.slice(2)), `precached ${f} exists`);
-      for (const f of ["./", "./index.html", "./offline.html", "./js/platform/platform.js", "./js/core/core.js", "./js/i18n/i18n.js", "./vendor/Sortable.min.js", "./manifest.webmanifest", "./assets/icons/icon-192.png"]) assert.ok(shell.includes(f), f);
+      for (const f of ["./", "./index.html", "./offline.html", "./js/platform/platform.js", "./js/core/core.js", "./js/i18n/i18n.js", "./vendor/Sortable.min.js", "./manifest.webmanifest", "./assets/icons/icon-192.png"]) assert.ok(shell.includes(f.length > 2 ? "./" + holder(f.slice(2)) : f), f);
+      assert.ok(holder("js/core/core.js").startsWith("b/startup-"), "core.js is precached as part of its start-up bundle");
+      for (const f of man.covered) assert.ok(!shell.includes("./" + f), `${f} is not precached (its bundle is)`);
       const html = fs.readFileSync(path.join(pwa, "index.html"), "utf8");
       for (const m of html.matchAll(/<script[^>]+src="([^"]+)"/g)) assert.ok(shell.includes("./" + m[1]), `the preload block's ${m[1]} is precached`);
       new Function(sw); // parses
@@ -257,7 +262,10 @@ function workerRun(fn, n, edges, o) {
       // app/test/startup.test.js SU-03 through scripts/startup-metrics.js precacheCount, which must agree with the build)
       const base = JSON.parse(fs.readFileSync(path.join(ROOT, "app/test/startup-baseline.json"), "utf8")).precache;
       assert.ok(shell.length <= base, `precache holds ${shell.length} files, over the ratchet's ${base}: load new start-up code lazily`);
-      assert.equal(require("./startup-metrics.js").precacheCount(), shell.length, "startup-metrics precacheCount() matches the build");
+      // precacheCount() measures the source page (its individual start-up files): compare with the plan for the unbundled page
+      const plainShell = B.precachePlan(pwa, B.buildHTML(fs.readFileSync(path.join(ROOT, "app/index.html"), "utf8"), "pwa", { storage: true, sync: true, syncHttp: false }).html).shell;
+      assert.equal(require("./startup-metrics.js").precacheCount(), plainShell.length, "startup-metrics precacheCount() matches the build's unbundled plan");
+      assert.ok(shell.length < plainShell.length / 2, `bundled: ${shell.length} precached files (unbundled ${plainShell.length})`);
       console.log(`  note: PWA precache ${shell.length + 1} entries, ${(bytes / 1048576).toFixed(2)} MB (budget ${(B.PRECACHE_BUDGET / 1048576).toFixed(0)} MB)`);
     });
     t("everything else is cached on first use, by content hash", () => {
@@ -266,8 +274,10 @@ function workerRun(fn, n, edges, o) {
       const lazy = JSON.parse(sw.match(/const LAZY = (\{.*\});/)[1]);
       const all = []; const walk = d => fs.readdirSync(path.join(pwa, d), { withFileTypes: true }).forEach(e => e.isDirectory() ? walk(path.join(d, e.name)) : all.push(path.join(d, e.name).split(path.sep).join("/")));
       walk("");
-      for (const f of all) if (f !== "sw.js" && f !== ".nojekyll") assert.ok(shell.has(f) !== Object.prototype.hasOwnProperty.call(lazy, f), `${f} is either precached or loaded on first use`);
-      for (const f of ["locales/de.json", "locales/ja.json", "js/spaces/live.js", "js/taskwarrior/reports-ui.js"]) assert.ok(lazy[f], f);
+      const covered = new Set(man.covered);
+      for (const f of all) if (f !== "sw.js" && f !== ".nojekyll") assert.ok(covered.has(f) ? !shell.has(f) && !Object.prototype.hasOwnProperty.call(lazy, f) : shell.has(f) !== Object.prototype.hasOwnProperty.call(lazy, f), `${f} is either precached or loaded on first use (or, covered by a bundle, neither)`);
+      for (const f of ["locales/de.json", "locales/ja.json", "js/spaces/live.js", holder("js/taskwarrior/reports-ui.js")]) assert.ok(lazy[f], f);
+      assert.ok(holder("js/taskwarrior/reports-ui.js").startsWith("b/") && !lazy["js/taskwarrior/reports-ui.js"], "the worker lists the bundle, not the file it covers");
       const crypto = require("node:crypto");
       for (const [f, h] of Object.entries(lazy)) assert.equal(h, crypto.createHash("sha256").update(fs.readFileSync(path.join(pwa, f))).digest("hex").slice(0, 16), f);
       const locales = JSON.parse(sw.match(/const LOCALES = (\[.*\]);/)[1]);
@@ -307,9 +317,9 @@ function workerRun(fn, n, edges, o) {
     await ta("service worker warms every lazily loaded js/ and lib/ module into the runtime cache (offline after the first visit)", async () => {
       const sw = fs.readFileSync(path.join(pwa, "sw.js"), "utf8");
       const shell = JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]); const lazy = JSON.parse(sw.match(/const LAZY = (\{.*\});/)[1]);
-      const want = Object.keys(lazy).filter(f => /^(js|lib)\//.test(f));
-      assert.ok(want.includes("js/notes/office-export.js") && want.includes("lib/ooxml.js") && want.includes("js/taskwarrior/reports-ui.js"), "the Lazy groups' files are in LAZY");
-      assert.ok(!shell.includes("./js/notes/office-export.js"), "and not precached");
+      const want = Object.keys(lazy).filter(f => /^(js|lib|b)\//.test(f)), office = holder("js/notes/office-export.js");
+      assert.ok(office.startsWith("b/lz-office") && holder("lib/ooxml.js") === office && want.includes(office) && want.includes(holder("js/taskwarrior/reports-ui.js")), "the Lazy groups' bundles are in LAZY");
+      assert.ok(!shell.includes("./" + office), "and not precached");
       const caches = new Map(); const open = n => { if (!caches.has(n)) { const m = new Map(); caches.set(n, { m, match: async r => m.get(typeof r === "string" ? r : r.url) || undefined, put: async (r, res) => { m.set(typeof r === "string" ? r : r.url, res); }, keys: async () => [...m.keys()].map(url => ({ url })), delete: async r => m.delete(r.url) }); } return caches.get(n); };
       const H = {}; const fetched = [];
       const self = { location: new URL("https://app.example/"), addEventListener: (k, f) => { H[k] = f; }, skipWaiting: async () => {}, clients: { claim: async () => {} }, navigator: { languages: ["en"] } };
@@ -322,7 +332,7 @@ function workerRun(fn, n, edges, o) {
       for (let i = 0; i < 200 && open(rt).m.size < want.length; i++) await new Promise(r => setTimeout(r, 5));
       const got = new Set([...open(rt).m.keys()].map(u => u.slice("https://app.example/".length)));
       assert.deepEqual(want.filter(f => !got.has(f)), [], "every js/ and lib/ LAZY file is in the runtime cache after activate");
-      assert.equal(open(rt).m.get("https://app.example/js/notes/office-export.js").headers.get("x-trellis-hash"), lazy["js/notes/office-export.js"], "tagged with this build's hash");
+      assert.equal(open(rt).m.get("https://app.example/" + office).headers.get("x-trellis-hash"), lazy[office], "tagged with this build's hash");
       const n0 = fetched.length; await fire("message", "warm-lazy"); assert.equal(fetched.length, n0, "warming again fetches nothing already warm");
       const html = fs.readFileSync(path.join(pwa, "index.html"), "utf8"); assert.ok(html.includes('postMessage("warm-lazy")'), "the page asks the worker to warm when idle");
     });
@@ -414,7 +424,8 @@ function workerRun(fn, n, edges, o) {
     t("version file matches package.json and ships", () => {
       const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
       const src = fs.readFileSync(B.VERSION_FILE, "utf8"); assert.equal(src, B.versionSource(pkg)); assert.equal(require(B.VERSION_FILE), pkg);
-      assert.ok(fs.existsSync(path.join(web, "js", "core", "version.js")) && /src="js\/core\/version\.js"/.test(fs.readFileSync(path.join(web, "index.html"), "utf8")));
+      const wm = JSON.parse(fs.readFileSync(path.join(web, "b/manifest.json"), "utf8")), vb = wm.startup.find(b => wm.bundles[b].files.includes("js/core/version.js"));
+      assert.ok(fs.existsSync(path.join(web, "js", "core", "version.js")) && vb && fs.readFileSync(path.join(web, "index.html"), "utf8").includes(`src="${vb}"`), "version.js ships and loads at start-up (in its start-up bundle)");
       assert.equal(B.syncVersionFile(), false, "already in sync after a build");
     });
     const V = require("./version.js");

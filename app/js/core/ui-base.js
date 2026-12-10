@@ -113,12 +113,15 @@ let W13B = null, W13E = null; const lzP = {};
    script has run or failed (lzUnhint), or when the group's load fails before reaching it. Without preload support the files
    simply download one by one as before. Relative URLs resolve like the script's (file://, http(s), the artifact, the builds). */
 const lzHints = {}, lzPre = (() => { try { return document.createElement("link").relList.supports("preload"); } catch (e) { return false; } })();
+/* A built page maps each lazily loaded file to the bundle that holds it (window.TRELLIS_BUNDLES, scripts/bundle.js): the
+   files of one bundle share its one load and hint; the plain page has no map and loads each file itself. */
+const lzB = src => (window.TRELLIS_BUNDLES || {})[src] || src;
 /** Hint each app script of srcs that is neither loading, loaded nor hinted. */
-const lzHint = srcs => { if (lzPre) srcs.forEach(src => { if (lzP[src] || lzHints[src]) return; const l = lzHints[src] = document.createElement("link"); l.rel = "preload"; l.as = "script"; l.href = src; l.dataset.lz = ""; document.head.appendChild(l); }); };
+const lzHint = srcs => { if (lzPre) srcs.forEach(src => { src = lzB(src); if (lzP[src] || lzHints[src]) return; const l = lzHints[src] = document.createElement("link"); l.rel = "preload"; l.as = "script"; l.href = src; l.dataset.lz = ""; document.head.appendChild(l); }); };
 /** Drop the hint for src, if any. */
-const lzUnhint = src => { const l = lzHints[src]; if (l) { delete lzHints[src]; l.remove(); } };
+const lzUnhint = src => { const l = lzHints[src = lzB(src)]; if (l) { delete lzHints[src]; l.remove(); } };
 /** Load one app script ("js/…" / "lib/…") once: one memo per path, shared by lzJS and Lazy (no script runs twice); a failed load can be retried. */
-const lzSrc = src => lzP[src] || (lzP[src] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = () => { lzUnhint(src); res(); }; s.onerror = () => { lzUnhint(src); delete lzP[src]; rej(Error(src)); }; document.head.appendChild(s); }));
+const lzSrc = src => lzP[src = lzB(src)] || (lzP[src] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = () => { lzUnhint(src); res(); }; s.onerror = () => { lzUnhint(src); delete lzP[src]; rej(Error(src)); }; document.head.appendChild(s); }));
 const lzJS = f => lzSrc("js/" + f + ".js");
 /* Lazy groups (CONTRACT.md section 5 "Lazy groups"; tests: test/lazy.smoke.js LZ-*). Lazy.group(id, {files, key?, def?(s), when?(s),
    eager?, eagerWhen?(s), needs?, label?, help?, area?, kb?}) names files loaded in order, once (lzSrc), after the groups in needs. when(S.settings) (default: the

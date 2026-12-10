@@ -436,6 +436,15 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- Builds ship bundles (every target of `scripts/build-web.js`; `scripts/bundle.js`, docs/build.md): the ~240 start-up
+  scripts become about 30 minified, content-hashed chunks (`b/startup-N.<hash>.js`; each file keeps its strictness and its
+  global declarations, nothing is renamed), each Lazy group one bundle and every other lazily loaded file a bundle of its
+  own, with `b/manifest.json` and a `window.TRELLIS_BUNDLES` map that lazy loading goes through. The web build's start-up
+  falls from 242 script requests to 36 and from 4.12 MB to 3.60 MB (1.34 MB to 1.16 MB gzip); the PWA precaches 48 files
+  instead of about 250. The service worker lists the bundles (cache revision 6). `--no-bundle` builds the old way for
+  debugging. New build target `artifact` (`dist/artifact`): the page kept as the artifact fragment, bundled, about 220
+  files instead of about 900. The smoke suites can run against a build (`TRELLIS_APP_DIR`, `run-tests.js --bundled`; new
+  CI job "smoke-bundled").
 - Start-up: 415 KB less code runs before the first screen (4.43 MB to 4.01 MB, comments excluded) and one script fewer.
   The Settings page, the slip-box views, page bodies, diagrams, saved-search dialogs, the Plane pages and importer, the
   Gantt and Timeline, the Taskwarrior formats, the task and view pages (Habits, Boards, Planned, Countdowns, Recurring,

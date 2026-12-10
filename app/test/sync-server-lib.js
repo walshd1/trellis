@@ -32,7 +32,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /** The child's environment: process.env, then this file's three settings, then the suite's own (see the header). */
 function serverEnv(env, at, parent = process.env) {
   const own = { TRELLIS_SYNC_PORT: String(at.port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: at.dataDir };
-  return Object.assign({}, parent, own, typeof env === "function" ? env(at) : env);
+  const e = Object.assign({}, parent, own, typeof env === "function" ? env(at) : env);
+  // a bundled-build run (TRELLIS_APP_DIR, test/browser-lib.js appDir): serve that folder where the suite serves app/
+  if (parent.TRELLIS_APP_DIR && e.TRELLIS_SYNC_WEB_DIR && path.resolve(e.TRELLIS_SYNC_WEB_DIR) === path.resolve(__dirname, "..")) e.TRELLIS_SYNC_WEB_DIR = path.resolve(parent.TRELLIS_APP_DIR);
+  return e;
 }
 
 /** Whether anything answers HTTP at url within TRIES polls. */
