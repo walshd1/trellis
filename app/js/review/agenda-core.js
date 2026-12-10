@@ -113,7 +113,7 @@ const AgendaCore = (() => {
     const out = [];
     String(text || "").split(/\r?\n/).forEach(raw => {
       const l = raw.trim(); if (!l) return;
-      const m = /^[-*•]\s*(.*)$/.exec(l);
+      const m = /^[-*•](.*)$/.exec(l);
       if (m) { if (!m[1].trim()) return; if (!out.length) out.push({ title: "Topics", items: [] }); out[out.length - 1].items.push(str(m[1].trim(), 500)); }
       else out.push({ title: str(l, 200), items: [] });
     });
@@ -160,7 +160,7 @@ const AgendaCore = (() => {
     let s = String(text || "").replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
     const ext = (/\.(\w+)$/.exec(String(name || "")) || [])[1] || "";
     const timing = /^\s*(?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3}\s*-->\s*(?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3}/;
-    const isVtt = /^WEBVTT\b/.test(s) || /^vtt$/i.test(ext), isSrt = !isVtt && (/^srt$/i.test(ext) || /^\s*\d+\s*\n\s*\d{1,2}:\d{2}:\d{2},\d{3}\s*-->/.test(s));
+    const isVtt = /^WEBVTT\b/.test(s) || /^vtt$/i.test(ext), isSrt = !isVtt && (/^srt$/i.test(ext) || /^\s*\d+[ \t]*\n[ \t]*\d{1,2}:\d{2}:\d{2},\d{3}[ \t]*-->/.test(s));
     if (!isVtt && !isSrt) return clean(s, MAX_TX, true).replace(/\n{3,}/g, "\n\n");
     const ent = x => x.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
     const turns = [];
@@ -168,9 +168,9 @@ const AgendaCore = (() => {
       const lines = block.split("\n"); const ti = lines.findIndex(l => timing.test(l)); if (ti < 0) return; // headers, NOTE and STYLE blocks
       let who = ""; const words = [];
       lines.slice(ti + 1).forEach(l => {
-        const v = /<v(?:\.[\w.-]+)?\s+([^>]+)>/.exec(l); if (v) who = v[1].trim();
+        const v = /<v(?:\.[\w.-]+)?[ \t]([^>]+)>/.exec(l); if (v) who = v[1].trim();
         let t = ent(l.replace(/<[^>]*>/g, "")).trim(); if (!t) return;
-        const sp = !who && /^([\p{L}][\p{L}\p{N} .'-]{0,40}):\s+(.*)$/u.exec(t); if (sp) { who = sp[1].trim(); t = sp[2]; }
+        const sp = !who && /^([\p{L}][\p{L}\p{N} .'-]{0,40}):\s(.*)$/u.exec(t); if (sp) { who = sp[1].trim(); t = sp[2].trim(); }
         words.push(t);
       });
       if (!words.length) return;
