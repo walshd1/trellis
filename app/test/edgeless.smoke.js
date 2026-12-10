@@ -1,8 +1,9 @@
-/* Edgeless whiteboards (js/edgeless*.js): real mouse, keyboard and touch in Chromium. Test ids EDG-xx are cited in
-   docs/benchmarks/FULL-AFFINE.md and app/CONTRACT.md "Edgeless whiteboards".
+/* Edgeless whiteboards (js/edgeless*.js): real mouse, keyboard and touch. Test ids EDG-xx are cited in
+   docs/benchmarks/FULL-AFFINE.md and app/CONTRACT.md "Edgeless whiteboards". Runs in any engine (TRELLIS_BROWSER,
+   test/browser-lib.js); EDG-05's finger drag and pinch-zoom need CDP touch input, so only Chromium checks them.
    Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/edgeless.smoke.js   (ONLY=EDG-01,EDG-02 runs some) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, grantClipboard, isChromium, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -12,7 +13,7 @@ let n = 0; const fails = []; let browser;
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 }).then(() => p.evaluate(() => Lazy.load("whiteboard"))); // the canvas is a Lazy group
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const ctx = await browser.newContext(Object.assign({ viewport: { width: o.width || 1280, height: o.height || 860 }, locale: "en-US", colorScheme: o.dark ? "dark" : "light", acceptDownloads: true, hasTouch: !!o.touch, permissions: ["clipboard-read", "clipboard-write"] }, o.ctx || {}));
+  const ctx = await browser.newContext(Object.assign({ viewport: { width: o.width || 1280, height: o.height || 860 }, locale: "en-US", colorScheme: o.dark ? "dark" : "light", acceptDownloads: true, hasTouch: !!o.touch }, o.ctx || {})); await grantClipboard(ctx); // clipboard permissions in Chromium, a navigator.clipboard stand-in elsewhere (browser-lib.js)
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   let p; const t0 = Date.now();
   try {
@@ -50,7 +51,7 @@ function helpers(p, ctx, ok) {
 }
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
 
   await T("EDG-01", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag }) => {
     const id = await board();
@@ -149,13 +150,15 @@ function helpers(p, ctx, ok) {
     const id = await board();
     ok(await ev(() => { const t = document.querySelector(".edg-tools").getBoundingClientRect(); return t.right <= innerWidth && t.left >= 0 && document.documentElement.scrollWidth <= innerWidth; }), "the toolbar fits at 400 px (no page scroll)");
     await p.tap("#viewBody .edg-tools [data-v=shape]"); await wait();
-    const cdp = await p.context().newCDPSession(p);
-    const touch = async (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map((q, i) => ({ x: q.x, y: q.y, id: i })) });
-    await touch("touchStart", [{ x: 100, y: 300 }]); for (let i = 1; i <= 6; i++) await touch("touchMove", [{ x: 100 + i * 20, y: 300 + i * 15 }]); await touch("touchEnd", []); await wait(200);
-    const L = await els(id); ok(L.length === 1 && L[0].w > 100, "a finger drag draws a shape: " + (L[0] && Math.round(L[0].w)));
-    const s0 = (await st()).view.s;
-    await touch("touchStart", [{ x: 150, y: 400 }, { x: 250, y: 400 }]); for (let i = 1; i <= 5; i++) await touch("touchMove", [{ x: 150 - i * 15, y: 400 }, { x: 250 + i * 15, y: 400 }]); await touch("touchEnd", []); await wait(150);
-    ok((await st()).view.s > s0 * 1.5, "two fingers pinch-zoom: " + (await st()).view.s.toFixed(2));
+    if (isChromium) { // touch moves and two-finger touches need CDP Input.dispatchTouchEvent (Playwright's tap is one touch)
+      const cdp = await p.context().newCDPSession(p);
+      const touch = async (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map((q, i) => ({ x: q.x, y: q.y, id: i })) });
+      await touch("touchStart", [{ x: 100, y: 300 }]); for (let i = 1; i <= 6; i++) await touch("touchMove", [{ x: 100 + i * 20, y: 300 + i * 15 }]); await touch("touchEnd", []); await wait(200);
+      const L = await els(id); ok(L.length === 1 && L[0].w > 100, "a finger drag draws a shape: " + (L[0] && Math.round(L[0].w)));
+      const s0 = (await st()).view.s;
+      await touch("touchStart", [{ x: 150, y: 400 }, { x: 250, y: 400 }]); for (let i = 1; i <= 5; i++) await touch("touchMove", [{ x: 150 - i * 15, y: 400 }, { x: 250 + i * 15, y: 400 }]); await touch("touchEnd", []); await wait(150);
+      ok((await st()).view.s > s0 * 1.5, "two fingers pinch-zoom: " + (await st()).view.s.toFixed(2));
+    } else skipChromiumOnly("EDG-05", "CDP touch input: finger drag and pinch-zoom");
   }, { width: 400, height: 800, touch: true });
 
   await T("EDG-10", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre, tool }) => {

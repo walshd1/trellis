@@ -27,9 +27,11 @@
  *          removing the passkey removes its wrap (no button while sealed); adding a passkey while on wraps the key at once
  *   AR5-12 an authenticator without PRF: the passkey is added for the screen only, no wrap is written, and "Use passkey" is
  *          hidden while the data is sealed
+ * Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); AR5-11 and AR5-12 need Chromium's virtual authenticator
+ * (CDP), so other engines print a "skip - <id>: needs Chromium" line for them.
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/l-atrest.smoke.js   (ONLY=AR5-01 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const http = require("http");
@@ -69,6 +71,7 @@ const titles = p => p.evaluate(() => Object.values(Store.state().tasks).map(t =>
 
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").some(x => id.startsWith(x))) return;
+  if (o.webauthn && !isChromium) return skipChromiumOnly(id, "CDP virtual authenticator with or without PRF");
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   let p;
@@ -77,7 +80,7 @@ const T = async (id, fn, o = {}) => {
     const base = o.webauthn ? (srv = srv || await serveApp()).base : null;
     await p.route(/^https?:\/\//, r => (base && r.request().url().startsWith(base + "/") ? r.continue() : r.abort()));
     if (o.init) await p.addInitScript(o.init);
-    if (o.webauthn) { // a virtual platform authenticator (CDP), with or without the PRF extension
+    if (isChromium && o.webauthn) { // a virtual platform authenticator (CDP), with or without the PRF extension
       p.cdp = await ctx.newCDPSession(p); await p.cdp.send("WebAuthn.enable");
       p.auth = (await p.cdp.send("WebAuthn.addVirtualAuthenticator", { options: Object.assign({ protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true }, o.webauthn) })).authenticatorId;
     }
@@ -99,7 +102,7 @@ const LEGACY = `(() => { if (sessionStorage.getItem("ar4-seeded")) return; sessi
 const SECRETS = [RAW_KEY, TDV, SRVTOK, NODEKEY, PRTOK, "guid-PLAIN-5566"];
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
   try {
     await T("AR4-01", async ({ p, ev, ok, wait }) => {
       await ev(() => TrellisVault.ready); await ev(() => TrellisVault.flush()); await wait(300);

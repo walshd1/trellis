@@ -13,7 +13,7 @@
           on in the OmniFocus and Todoist tool presets).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/g-platform.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, grantClipboard } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -38,7 +38,7 @@ async function startServer() {
 /** One device: the app from the server, outside hosts blocked; connected = the server set up in Settings → Sync. */
 async function device(h, connected) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
-  await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: h.base });
+  await grantClipboard(ctx, h.base); // clipboard permissions in Chromium, a navigator.clipboard stand-in elsewhere (browser-lib.js)
   const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
   await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
   await p.goto(h.base + "/index.html#inbox");
@@ -59,7 +59,7 @@ const T = async (id, fn) => {
 const secText = D => D.ev(() => (document.querySelector("#viewBody [data-sec='emailin']") || {}).textContent || "");
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
 
   await T("GPL-01", async ({ h, ok, dev }) => {
     const off = await dev(false);

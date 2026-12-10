@@ -10,7 +10,7 @@
  *   and its answer returned, so the page can be served from, and sync with, an address that is neither loopback nor
  *   plain http (a secure context, so WebCrypto works) without DNS, certificates or launch options. Event streams (live push)
  *   are dropped (route.fetch waits for a whole body); live push then falls back to polling. The app is not changed for it.
- * Used by: e2e-default.smoke.js, w13-cal.smoke.js, w13-wave-e.smoke.js; skipFixedE2E by wave5-data, wave6-data,
+ * Used by: e2e-default.smoke.js, w13-cal.smoke.js, w13-wave-e.smoke.js, k-diag.smoke.js; skipFixedE2E by wave5-data, wave6-data,
  * integrations-extra and parity. */
 "use strict";
 

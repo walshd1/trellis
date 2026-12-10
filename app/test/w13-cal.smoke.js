@@ -13,9 +13,11 @@
      W13C-08 225 Dropbox: 401 then refresh ok / refresh refused; first sign-in makes Dropbox the provider (acceptance 4, 5)
      W13C-10 owner decision 7: Dropbox sync without sync encryption: the first sync waits for the passphrase step, a hint opens the setting
      W13C-09 29 offline transcription with a fake engine: no request before Download, a wrong checksum is refused, Ramble
-             makes "buy milk" due tomorrow with no request while transcribing, Remove model empties the cache (acceptance 1–4) */
+             makes "buy milk" due tomorrow with no request while transcribing, Remove model empties the cache (acceptance 1–4)
+   Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W13C-09's Ramble recording needs Chromium's fake microphone,
+   so other engines skip that part (a "skip - W13C-09: needs Chromium" line). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");
 const http = require("http");
 const crypto = require("crypto");
@@ -61,7 +63,7 @@ const T = async (id, fn, o = {}) => {
 const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["BEGIN:VEVENT"].concat(e, ["END:VEVENT"])), ["END:VCALENDAR"]).join("\r\n") + "\r\n";
 
 (async () => {
-  browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+  browser = await browserType.launch(launchOptions(["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"]));
 
   /* W13C-ASK: page titles ask once; No means no request ever, and nothing asks again */
   const asked = { hits: 0 };
@@ -366,7 +368,7 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     return { status: 404 };
   });
   await T("W13C-09", async ({ ok, open, ctx }) => {
-    await ctx.grantPermissions(["microphone"]);
+    if (isChromium) await ctx.grantPermissions(["microphone"]);
     const p = await open([modelSrv.base]);
     await p.go("settings/ai"); await p.wait(300);
     const m0 = p.reqs.length; await p.selectOption('select[data-op="sttProv"]', "local"); await p.wait(600);
@@ -379,16 +381,18 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     await p.fill('input[data-op="sttSrc"]', modelSrv.base + "/good"); await p.locator('input[data-op="sttSrc"]').dispatchEvent("change");
     await p.click('button[data-op="sttDl"]'); await p.waitForFunction(() => lpGet("sttLocalReady") === "tiny", null, { timeout: 8000 });
     ok(await p.ev(async () => (await (await caches.open("trellis-stt-v1")).keys()).length === 3), "Download verifies and keeps the runtime, the model and its record in the Cache API store");
-    await p.go("inbox"); await p.wait(300);
-    await p.click("#w13cMic"); await p.wait(300);
-    await p.click('[data-act="w9a-rb-start"]'); await p.waitForTimeout(1500);
-    const mark = p.reqs.length;
-    await p.click('[data-act="w9a-rb-stop"]');
-    await p.waitForSelector('[data-act="w9a-rb-add"]', { timeout: 15000 });
-    ok(p.reqs.length === mark, "transcribing and finding the tasks made no request (" + p.reqs.slice(mark).join(", ") + ")");
-    await p.click('[data-act="w9a-rb-add"]'); await p.wait(300);
-    const t = await p.ev(() => Object.values(S.tasks).find(x => x.title === "buy milk"));
-    ok(t && t.due === "2026-11-18", "the recording became the task “buy milk” due 2026-11-18");
+    if (isChromium) { // Ramble records from Chromium's fake microphone (launch flags)
+      await p.go("inbox"); await p.wait(300);
+      await p.click("#w13cMic"); await p.wait(300);
+      await p.click('[data-act="w9a-rb-start"]'); await p.waitForTimeout(1500);
+      const mark = p.reqs.length;
+      await p.click('[data-act="w9a-rb-stop"]');
+      await p.waitForSelector('[data-act="w9a-rb-add"]', { timeout: 15000 });
+      ok(p.reqs.length === mark, "transcribing and finding the tasks made no request (" + p.reqs.slice(mark).join(", ") + ")");
+      await p.click('[data-act="w9a-rb-add"]'); await p.wait(300);
+      const t = await p.ev(() => Object.values(S.tasks).find(x => x.title === "buy milk"));
+      ok(t && t.due === "2026-11-18", "the recording became the task “buy milk” due 2026-11-18");
+    } else skipChromiumOnly("W13C-09", "fake microphone: Ramble transcribes offline into a task");
     await p.go("settings/ai"); await p.wait(300);
     await p.click('button[data-op="sttRm"]'); await p.wait(500);
     ok(await p.ev(async () => !lpGet("sttLocalReady") && !(await (await caches.open("trellis-stt-v1")).keys()).length), "Remove model deletes the cache entries");

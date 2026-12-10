@@ -1,9 +1,11 @@
 /* Wave 10 builder C (wave10-ai.js (now js/ai/chat.js, js/ai/voice-capture.js, js/io/pdf-unicode.js, js/notes/app-link-previews.js, js/tasks/template-gallery-categories.js) plus one-line hooks in js/ai/ai-writer.js and js/notes/editor.js).
    Test ids W10A-xx are cited in docs/benchmarks/FULL-*.md. Every model call is mocked (host `sample` capability or a routed
    fake endpoint). The PDF font is served from the system's DejaVu Sans when present (CDN requests are otherwise blocked).
+   Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W10A-02 (from its recording on) and W10A-03 record from
+   Chromium's fake microphone, so other engines skip those checks (a "skip - <id>: needs Chromium" line).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-ai.smoke.js [id-regex] */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, launchOptions, grantClipboard, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -25,7 +27,9 @@ const HOST = `(() => {
 
 const T = async (id, fn, o = {}) => {
   if (only && !only.test(id)) return;
-  const b = await chromium.launch(o.launch || {}); const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: o.height || 900 }, locale: "en-US", timezoneId: "UTC", permissions: o.permissions || [], colorScheme: o.dark ? "dark" : "light" });
+  if (o.chromiumOnly && !isChromium) return skipChromiumOnly(id, o.chromiumOnly); // o.chromiumOnly: what the test needs that only Chromium has
+  const b = await browserType.launch(o.launch || {}); const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: o.height || 900 }, locale: "en-US", timezoneId: "UTC", permissions: o.permissions || [], colorScheme: o.dark ? "dark" : "light" });
+  if (o.clipboard) await grantClipboard(ctx); // clipboard permissions in Chromium, a navigator.clipboard stand-in elsewhere (browser-lib.js)
   const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", e => errs.push(e.message));
   await p.route(/^https?:\/\//, r => r.abort());
@@ -58,7 +62,8 @@ const setupWeb = async (ev, wait, provider, extra = {}) => {
   await ev(async ([provider, extra]) => { await AFA.keyStore.set("sk-w10a-secret"); AFA.setCfg(Object.assign({ enabled: true, provider, baseUrl: "https://ai.test" + (provider === "openai" ? "/v1" : ""), model: provider === "gemini" ? "" : "m-1" }, extra)); }, [provider, extra]);
   await wait(200);
 };
-const MIC = { clock: false, launch: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] }, permissions: ["microphone"] };
+// recording needs Chromium's fake microphone (launch flags): other engines skip those checks with a skip line
+const MIC = { clock: false, launch: launchOptions(["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]), permissions: isChromium ? ["microphone"] : [] };
 const FONT = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"];
 const haveFont = fs.existsSync(FONT[0]);
 // The app checks the pinned CDN fonts by SRI (red-team SUP-06); this machine's DejaVu stands in for them, so the test tells
@@ -130,7 +135,7 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
     await p.click(`.w10a-chat-list [data-act="w10a-chat-del"][data-v="${first}"]`); await wait(200);
     ok(await ev(() => W10A.chats().length === 1 && AFA.chat.st.msgs.length === 0), "the second click deletes it (and closes it)");
     ok(await ev(() => !/sk-|apiKey|key/i.test(localStorage.getItem("w10a-chats-v1"))), "saved chats hold only questions and answers");
-  }, { init: HOST, clock: false, permissions: ["clipboard-read", "clipboard-write"] });
+  }, { init: HOST, clock: false, clipboard: true });
 
   /* W10A-02 (Mindwtr 29): voice capture settings; Ramble through Gemini; keep the recording as an attachment. */
   await T("W10A-02", async ({ p, ev, wait, ok, go, modal }) => {
@@ -145,6 +150,7 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
     await go("inbox"); await wait(300);
     ok(await ev(() => !!document.querySelector('#qaForm [data-act="w9a-ramble"]')), "Quick add has the Ramble button with Gemini");
     await p.click('#qaForm [data-act="w9a-ramble"]'); await wait(200);
+    if (!isChromium) return skipChromiumOnly("W10A-02", "fake microphone: recording, Gemini transcription, keeping the recording, Anthropic note");
     await p.click('#modalWrap [data-act="w9a-rb-start"]'); await wait(1800);
     await p.click('#modalWrap [data-act="w9a-rb-stop"]'); await wait(2500);
     const stt = await ev(() => (window.__req || []).find(r => /:generateContent$/.test(r.path) && r.mime));
@@ -178,7 +184,7 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
     const fd = await ev(() => window.__fd || []);
     ok(r && fd.includes("model=whisper-large-v3") && fd.includes("language=fr") && fd.some(x => /^file=\(blob /.test(x)), "multipart request has the audio, model=whisper-large-v3 and language=fr: " + fd.join(", "));
     ok(/Acheter du pain/.test(await ev(() => document.querySelector("#w9aRbTx").value)), "transcript shown");
-  }, Object.assign({}, MIC, { init: `const f0 = window.fetch; window.fetch = function (u, i) { if (i && i.body instanceof FormData) window.__fd = [...i.body.entries()].map(([k, v]) => k + "=" + (typeof v === "string" ? v : "(blob " + v.size + ")")); return f0.apply(this, arguments); };`, route: fakeAI(e => e.path === "/v1/audio/transcriptions" ? { text: "Acheter du pain demain." } : { choices: [{ message: { content: JSON.stringify([{ title: "Acheter du pain", due: null, project: null }]) } }] }) }));
+  }, Object.assign({}, MIC, { chromiumOnly: "fake microphone: OpenAI-compatible transcription", init: `const f0 = window.fetch; window.fetch = function (u, i) { if (i && i.body instanceof FormData) window.__fd = [...i.body.entries()].map(([k, v]) => k + "=" + (typeof v === "string" ? v : "(blob " + v.size + ")")); return f0.apply(this, arguments); };`, route: fakeAI(e => e.path === "/v1/audio/transcriptions" ? { text: "Acheter du pain demain." } : { choices: [{ message: { content: JSON.stringify([{ title: "Acheter du pain", due: null, project: null }]) } }] }) }));
 
   /* W10A-04 (Todoist 147): a larger categorised gallery with search and preview. */
   await T("W10A-04", async ({ p, ev, wait, ok, go, modal }) => {

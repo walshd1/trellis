@@ -26,9 +26,11 @@
            line and type different words at the same moment, several rounds (some right after a session ended, which used
            to start two sessions whose words were lined up letter by letter); every round both bodies converge with both words
            whole. The pure counterpart is test/seq-text.test.js SQ-R10a/b.
+   Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); R10C-06 needs Chromium's virtual authenticator (CDP), so other
+   engines print a "skip - R10C-06: needs Chromium" line for it.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-collab.smoke.js (ONLY=R10C-01,… runs some) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, skipChromiumOnly } = require("./browser-lib.js");
 const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
 const APP_DIR = path.resolve(__dirname, "..");
@@ -83,7 +85,7 @@ const T = async (id, fn) => {
 };
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
 
   await T("R10C-01", async ({ ok, dev }) => {
     const A = await dev("Alice", TOKEN_A, { spaces: false });
@@ -260,11 +262,14 @@ const T = async (id, fn) => {
   });
 
   await T("R10C-06", async ({ h, ok }) => {
+    if (!isChromium) return skipChromiumOnly("R10C-06", "CDP virtual authenticator: app lock passkey");
     const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 }, locale: "en-US" }); const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
     try {
       const base = h.base.replace("127.0.0.1", "localhost");
       await p.route(/^https?:\/\//, r => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
-      const cdp = await ctx.newCDPSession(p); await cdp.send("WebAuthn.enable");
+      let cdp = null;
+      if (isChromium) cdp = await ctx.newCDPSession(p); // (only Chromium gets here: the skip above)
+      await cdp.send("WebAuthn.enable");
       const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
       await p.goto(base + "/index.html#next"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
       await p.evaluate(() => createTask({ title: "Private plan", status: "next" }));

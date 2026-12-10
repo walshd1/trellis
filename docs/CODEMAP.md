@@ -493,7 +493,7 @@ End-to-end encryption by default for remote sync providers
 
 - 89 lines, lazy, loaded by `js/sync/sync-settings.js`; End-to-end encryption by default for remote sync providers: the passphrase step of a first sync, the confirmed skip and the one-time offer (loaded by the setup gate, Sync now and the status marker in sync-settings.js).
 - Defines (main: `E2ESetup`): `E2ESetup`
-- Tests: e2e-default.smoke.js, w13-cal.smoke.js
+- Tests: e2e-default.smoke.js, k-diag.smoke.js, w13-cal.smoke.js
 
 <a id="f-js-sync-freshness-js"></a>
 ### js/sync/freshness.js

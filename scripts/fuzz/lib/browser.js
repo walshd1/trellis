@@ -33,10 +33,10 @@ async function routeLibs(ctx) {
   });
 }
 
-/** Chromium with the app loaded from disk. */
+/** The browser TRELLIS_BROWSER names (app/test/browser-lib.js; Chromium by default) with the app loaded from disk. */
 async function open() {
-  const { chromium } = require("playwright");
-  const b = await chromium.launch();
+  const { browserType } = require(path.join(__dirname, "..", "..", "..", "app", "test", "browser-lib.js"));
+  const b = await browserType.launch();
   const ctx = await b.newContext({ locale: "en-US", viewport: { width: 400, height: 800 } });
   await routeLibs(ctx);
   const page = await ctx.newPage();

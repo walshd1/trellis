@@ -76,10 +76,10 @@ The smoke suites run in Chromium. `TRELLIS_BROWSER=firefox` or `TRELLIS_BROWSER=
 else stops the suite) switches the suites that take their browser from `app/test/browser-lib.js`: the cross-browser
 subset listed there as `CROSS_BROWSER` (shell, ui-layout, calendar-reload, ui-calendar, docs-editor, delta-sync,
 crdt-sync, edgeless-sync, k-a11y, a11y-gaps: core render, the editor, sync, accessibility, the calendar and the
-whiteboard) and every suite built on `app/test/docs-lib.js`. Suites that need Chromium-only features (CDP sessions such
-as touch input or CPU throttling, clipboard permissions, Chromium launch flags) stay Chromium-only (such suites keep
-Playwright's own `chromium`; cross-browser ones import `browserType`). `app/test/browser-lib.test.js` checks that the
-subset avoids those APIs and that `run-tests.js --cross-browser` (the CI job) runs exactly that list.
+whiteboard) and every suite built on `app/test/docs-lib.js`. Chromium-only features (CDP sessions such as touch input or
+a virtual authenticator, clipboard permissions, Chromium launch flags) are used only behind the guards described below,
+so the rest of such a suite runs in every engine. `app/test/browser-lib.test.js` checks that the subset avoids unguarded
+uses of those APIs and that `run-tests.js --cross-browser` (the CI job) runs exactly that list.
 
 ```sh
 npx playwright install firefox webkit     # once
@@ -87,10 +87,31 @@ TRELLIS_BROWSER=firefox node scripts/run-tests.js --smoke --cross-browser
 ```
 
 Every other smoke suite also takes its browser from `browser-lib.js` unless it needs a Chromium-only feature
-(`chromiumOnly`: CDP sessions, clipboard permissions, launch flags, `page.pdf`, service-worker or coverage APIs;
-`browser-lib.test.js` BRL-07 keeps it that way). `node scripts/run-tests.js --smoke --cross-browser-all` runs all of them
-with `TRELLIS_BROWSER`; the manual `cross-browser-all` CI job (Actions → CI → Run workflow) does that in Firefox and WebKit,
-four shards each, without gating, to show which suites can join `CROSS_BROWSER`.
+(`chromiumOnly`: CDP sessions, clipboard permissions, launch flags, microphone / camera permissions, `page.pdf`,
+service-worker or coverage APIs; `browser-lib.test.js` BRL-07 keeps it that way). `node scripts/run-tests.js --smoke
+--cross-browser-all` runs all of them with `TRELLIS_BROWSER`; the manual `cross-browser-all` CI job (Actions → CI → Run
+workflow) does that in Firefox and WebKit, four shards each, without gating, to show which suites can join
+`CROSS_BROWSER`.
+
+A suite that needs a Chromium-only feature for some checks keeps them for Chromium and runs the rest everywhere, with
+these from `browser-lib.js` (`chromiumOnly` does not count a use guarded this way; BRL-08 tests the rules):
+
+- `isChromium`: put the Chromium-only checks in `if (isChromium) { ... } else skipChromiumOnly(id, what);` (or a one-line
+  `if (isChromium) ...;`, `isChromium ? ... : ...`, `isChromium && ...`). `skipChromiumOnly` prints
+  `skip - <id>: needs Chromium (<what>)`, so the log of a Firefox or WebKit run shows what was not checked. `!isChromium`
+  guards nothing: a CDP session in the `else` of `if (!isChromium)` still counts.
+- `launchOptions(chromiumArgs, opts)`: launch options with Chromium's command-line flags (for example the fake microphone)
+  only when the engine is Chromium.
+- `grantClipboard(context, origin)`: the clipboard permissions in Chromium; in Firefox and WebKit, which have no such
+  permission, a `navigator.clipboard` stand-in on every page of the context, so the app's copy and paste code still runs
+  and its result can be read back. A real Ctrl+V reads the system clipboard, which the stand-in does not fill: outside
+  Chromium a suite sends what Ctrl+V would (`page.evaluate(firePaste, text)`: the paste event, then the default insertion
+  unless the app cancels it).
+
+Prefer a standard Playwright feature that works in every engine where one exists (`context.setOffline` rather than CDP
+network emulation, `page.clock` rather than CDP time). What stays Chromium-only in the converted suites: CDP touch input
+(swipes, pinch-zoom), the CDP virtual WebAuthn authenticator (passkeys), the fake microphone (recordings) and Playwright's
+service-worker objects (`context.serviceWorkers()`).
 
 **Retry.** `run-tests.js` runs a smoke suite that failed once more (`scripts/retry-lib.js`). Failing twice fails the
 run. Failing then passing is reported as `FLAKY` in the log and in the CI job summary, and the run passes: the
