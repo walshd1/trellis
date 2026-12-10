@@ -97,6 +97,7 @@ What does not run against a build, and why:
 | `e-lazy.smoke.js` | `BUNDLE_SKIP` (whole suite) | it counts the requests and preload hints of individual lazy-group files; a build loads one bundle per group |
 | XO-15, CHO-07, LK-04 | `BUILD_SKIP` (check groups, through `buildSkip(id)`) | they switch the interface language; a build loads languages with `fetch()` only, which a `file://` page cannot use |
 | XO-25, XO-52 | `BUILD_SKIP` | they block the CDN to see the fallback Markdown renderer; a build ships marked and DOMPurify in `vendor/` |
+| AR4-05 | `BUILD_SKIP` | it loads `js/platform/platform.js` to stand in for the apps; the web build injects that file only into app targets |
 
 The `BUILD_SKIP` checks fail the same way against a `--no-bundle` build, so they are about builds opened from
 `file://`, not about bundling (`TRELLIS_BUILD_SKIP=0` runs them anyway to check that). `scripts/run-tests.js --bundled` checks that every `BUNDLE_SKIP` suite exists, and

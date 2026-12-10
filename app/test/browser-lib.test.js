@@ -227,8 +227,8 @@ ok("BRL-11 bundled builds: URL mapping, the skip list, the smoke-bundled CI job 
   try { const r = spawnSync(process.execPath, ["-e", `const B = require(${JSON.stringify(path.join(__dirname, "browser-lib.js"))}); console.log(B.bundled("js/x.js"), B.bundled("js/y.js"))`], { env: Object.assign({}, process.env, { TRELLIS_APP_DIR: tmp }), encoding: "utf8" });
     assert.strictEqual(r.stdout.trim(), "b/lz-x.12345678.js js/y.js", r.stderr); } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   for (const [f, why] of Object.entries(BL.BUNDLE_SKIP)) { assert.ok(fs.existsSync(path.join(__dirname, f)), f + " exists"); assert.ok(String(why).length > 20, f + " says why"); }
-  const runners = ["extension-order.smoke.js", "choices.smoke.js", "applock.smoke.js"].map(f => fs.readFileSync(path.join(__dirname, f), "utf8"));
-  for (const s of [runners[0], runners[1], fs.readFileSync(path.join(__dirname, "docs-lib.js"), "utf8")]) assert.match(s, /if \(buildSkip\(id\)\) return;/, "the check runners of extension-order, choices and docs-lib (applock) call buildSkip");
+  const runners = ["extension-order.smoke.js", "choices.smoke.js", "applock.smoke.js", "l-atrest.smoke.js"].map(f => fs.readFileSync(path.join(__dirname, f), "utf8"));
+  for (const s of [runners[0], runners[1], runners[3], fs.readFileSync(path.join(__dirname, "docs-lib.js"), "utf8")]) assert.match(s, /if \(buildSkip\(id\)\) return;/, "the check runners of extension-order, choices and docs-lib (applock) call buildSkip");
   for (const [id, why] of Object.entries(BL.BUILD_SKIP)) {
     assert.ok(String(why).length > 20, id + " says why");
     assert.ok(runners.some(s => s.includes(`T("${id}"`)), id + " is a check group of a suite that calls buildSkip");

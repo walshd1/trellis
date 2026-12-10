@@ -31,7 +31,7 @@
  * (CDP), so other engines print a "skip - <id>: needs Chromium" line for them.
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/l-atrest.smoke.js   (ONLY=AR5-01 runs one) */
 "use strict";
-const { browserType, isChromium, skipChromiumOnly } = require("./browser-lib.js");
+const { browserType, isChromium, skipChromiumOnly, buildSkip } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const http = require("http");
@@ -71,6 +71,7 @@ const titles = p => p.evaluate(() => Object.values(Store.state().tasks).map(t =>
 
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").some(x => id.startsWith(x))) return;
+  if (buildSkip(id)) return; // against a build (TRELLIS_APP_DIR): checks only the plain page can pass
   if (o.webauthn && !isChromium) return skipChromiumOnly(id, "CDP virtual authenticator with or without PRF");
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };

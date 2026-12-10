@@ -256,6 +256,7 @@ const BUILD_SKIP = {
   "XO-15": LANG, "CHO-07": LANG, "LK-04": LANG,
   "XO-25": "a build ships marked and DOMPurify in vendor/, so blocking the CDN does not bring up the fallback renderer",
   "XO-52": "a build ships marked and DOMPurify in vendor/, so blocking the CDN does not bring up the fallback renderer",
+  "AR4-05": "it loads js/platform/platform.js to stand in for the apps, and the web build injects that file only into app targets",
 };
 /** With TRELLIS_APP_DIR set: the reason check group id cannot run against a build (BUILD_SKIP), after printing the skip
  *  line; otherwise "". A suite's check runner returns early when it is not "".
