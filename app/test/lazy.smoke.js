@@ -101,7 +101,7 @@ const tags = (ev, f) => ev(f => document.querySelectorAll(`script[src="${f}"]`).
     await ev(f => { Lazy.group("lza1", { files: [f[0]] }); Lazy.group("lza2", { files: [f[1]] }); }, FIX);
     await ev(() => Lazy.loadAll());
     ok(await ev(() => Lazy.list().every(g => Lazy.loaded(g.id))), "loadAll() loads every group");
-    ok(await ev(() => lzJS("review/contexts-step").then(() => lzSrc("js/review/contexts-step.js")).then(() => document.querySelectorAll('script[src="js/review/contexts-step.js"]').length === 1)), "lzJS and Lazy share one memo per file");
+    ok(await ev(() => lzJS("review/contexts-step").then(() => lzSrc("js/review/contexts-step.js")).then(() => document.querySelectorAll(`script[src="${(window.TRELLIS_BUNDLES || {})["js/review/contexts-step.js"] || "js/review/contexts-step.js"}"]`).length === 1)), "lzJS and Lazy share one memo per file (its bundle's, in a build)");
   });
 
   await T("LZ-08", async ({ ok, ev, wait }) => {

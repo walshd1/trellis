@@ -8,7 +8,11 @@
  * Used by: test/docs-lib.js (every docs-*.smoke.js) and every smoke suite that needs no Chromium-only API (chromiumOnly
  * below); scripts/run-tests.js (--cross-browser runs CROSS_BROWSER, --cross-browser-all every suite crossEligible accepts:
  * the manual "cross-browser-all" CI job that finds suites ready to join the subset). Tests: test/browser-lib.test.js
- * (BRL-01…10). docs/testing.md. */
+ * (BRL-01…11). docs/testing.md.
+ * Built output: with TRELLIS_APP_DIR=<folder> (a build, e.g. dist/web from scripts/build-web.js), every page a suite opens
+ * on app/ (file://…/app/…, or the sync server's TRELLIS_SYNC_WEB_DIR=app) opens the same path in that folder instead, so
+ * the suites run against the bundled build (appDir, mapAppUrl; scripts/run-tests.js --bundled; BUNDLE_SKIP lists the
+ * suites that cannot, with the reason). */
 "use strict";
 
 const ENGINES = ["chromium", "firefox", "webkit"];
@@ -236,4 +240,71 @@ function firePaste(text) {
 /** Prints the line that tells a reader a Chromium-only check did not run in this engine. */
 function skipChromiumOnly(id, what) { console.log(`skip - ${id}: needs Chromium (${what})`); }
 
-module.exports = { name, browserType, isChromium, launchOptions, grantClipboard, clipboardStandIn, firePaste, skipChromiumOnly, select, ENGINES, CROSS_BROWSER, ALL_ROWS, onLoad, chromiumOnly, stripGuarded, crossEligible };
+/* The smoke suites that cannot run against a bundled build (TRELLIS_APP_DIR; scripts/run-tests.js --bundled skips them; CI
+ * job "smoke-bundled"), each with the reason: they check the source tree itself (file paths, per-file requests and
+ * preload hints, the plain page's file:// fallbacks), which the build replaces by design. */
+const BUNDLE_SKIP = {
+  "e-lazy.smoke.js": "counts the requests and preload hints of individual group files (ELZ-xx); a build loads one bundle per group",
+};
+
+/* Check groups that cannot pass against any build opened from file://, bundled or not (`node scripts/build-web.js web
+ * --no-bundle` fails them the same way), so a run with TRELLIS_APP_DIR skips them with the reason (buildSkip): a build
+ * loads interface languages with fetch() only (its locales/<code>.js fallback for file:// pages is dropped), and ships
+ * marked and DOMPurify in vendor/, so a check that blocks the CDN to see the fallback renderer gets the real libraries. */
+const LANG = "a build loads languages with fetch(), which a file:// page cannot use";
+const BUILD_SKIP = {
+  "XO-15": LANG, "CHO-07": LANG, "LK-04": LANG,
+  "XO-25": "a build ships marked and DOMPurify in vendor/, so blocking the CDN does not bring up the fallback renderer",
+  "XO-52": "a build ships marked and DOMPurify in vendor/, so blocking the CDN does not bring up the fallback renderer",
+};
+/** With TRELLIS_APP_DIR set: the reason check group id cannot run against a build (BUILD_SKIP), after printing the skip
+ *  line; otherwise "". A suite's check runner returns early when it is not "".
+ *  TRELLIS_BUILD_SKIP=0 runs them anyway (to see them fail the same way against a --no-bundle build). */
+function buildSkip(id, env = process.env) {
+  const why = appDir(env) && env.TRELLIS_BUILD_SKIP !== "0" && BUILD_SKIP[id];
+  if (why) console.log(`skip - ${id}: not against a build (${why})`);
+  return why || "";
+}
+
+const APP_SRC = require("node:path").resolve(__dirname, "..");
+/** The folder the suites open the app from: TRELLIS_APP_DIR (resolved) when set, else null (app/ itself). */
+const appDir = (env = process.env) => (env.TRELLIS_APP_DIR ? require("node:path").resolve(env.TRELLIS_APP_DIR) : null);
+/** url with an app/ file:// prefix moved to dir (appDir()); anything else unchanged. */
+function mapAppUrl(url, dir = appDir()) {
+  const from = "file://" + APP_SRC + "/";
+  return dir && typeof url === "string" && url.startsWith(from) ? "file://" + dir + "/" + url.slice(from.length) : url;
+}
+/** The path of url relative to the app folder the suites open (app/, or TRELLIS_APP_DIR), or null for any other URL. */
+function appPath(url, dir = appDir() || APP_SRC) { const b = "file://" + dir + "/"; return typeof url === "string" && url.startsWith(b) ? url.slice(b.length) : null; }
+let bundleMap = null;
+/** The src a page loads app file f from: in a bundled build its bundle (TRELLIS_BUNDLES, from the build's b/manifest.json),
+ *  else f itself. A suite that counts requests or script tags per file compares through this. */
+function bundled(f, dir = appDir()) {
+  if (!dir) return f;
+  if (!bundleMap) { try { bundleMap = JSON.parse(require("node:fs").readFileSync(dir + "/b/manifest.json", "utf8")).map || {}; } catch (e) { bundleMap = {}; } }
+  return bundleMap[f] || f;
+}
+if (appDir()) {
+  const D = appDir(), cp = require("node:child_process"), fs = require("node:fs");
+  // the suites' fixture pages and scripts (test/fixtures/…) load relative to the page: link them into the build folder
+  try { if (!fs.existsSync(D + "/test")) fs.symlinkSync(APP_SRC + "/test", D + "/test", "dir"); } catch (e) { /* read-only build folder: fixtures missing */ }
+  /** page.goto through mapAppUrl, patched once on the Page prototype (every page of every context). */
+  const patchPage = pg => { const P = Object.getPrototypeOf(pg); if (P.__appDir) return pg; const goto = P.goto; P.goto = function (url, ...o) { return goto.call(this, mapAppUrl(url, D), ...o); }; P.__appDir = true; return pg; };
+  /** A browser whose new pages (directly or through a new context) open app/ files from D. */
+  const wrap = b => {
+    if (b.__appDir) return b; b.__appDir = true;
+    const np = b.newPage.bind(b), nc = b.newContext.bind(b);
+    b.newPage = async (...o) => patchPage(await np(...o));
+    b.newContext = async (...o) => { const c = await nc(...o); const cp2 = c.newPage.bind(c); c.newPage = async () => patchPage(await cp2()); return c; };
+    return b;
+  };
+  const pw = require("playwright");
+  for (const e of ENGINES) { const t = pw[e], l = t.launch.bind(t); t.launch = async (...a) => wrap(await l(...a)); }
+  // a sync server started to serve app/ (TRELLIS_SYNC_WEB_DIR) serves D instead (test/sync-server-lib.js does the same)
+  for (const k of ["spawn", "fork", "execFile"]) {
+    const f = cp[k];
+    cp[k] = function (...a) { for (const x of a) if (x && typeof x === "object" && !Array.isArray(x) && x.env && x.env.TRELLIS_SYNC_WEB_DIR && require("node:path").resolve(x.env.TRELLIS_SYNC_WEB_DIR) === APP_SRC) x.env = Object.assign({}, x.env, { TRELLIS_SYNC_WEB_DIR: D }); return f.apply(this, a); };
+  }
+}
+
+module.exports = { name, browserType, isChromium, launchOptions, grantClipboard, clipboardStandIn, firePaste, skipChromiumOnly, select, ENGINES, CROSS_BROWSER, ALL_ROWS, onLoad, chromiumOnly, stripGuarded, crossEligible, BUNDLE_SKIP, BUILD_SKIP, buildSkip, appDir, mapAppUrl, appPath, bundled };

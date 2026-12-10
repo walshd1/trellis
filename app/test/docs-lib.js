@@ -2,7 +2,7 @@
    and keyboard, pinned clock, every outside host blocked; optionally the real sync server (node server/src/server.js) that
    also serves the app, and several devices (contexts) on it. Not a test file itself. */
 "use strict";
-const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType, buildSkip } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
 const APP_DIR = path.resolve(__dirname, "..");
@@ -34,6 +34,7 @@ function harness(name, ho = {}) {
   /** T(id, fn, {width, dark, server, serverEnv, devices}) — fn({p, ev, ok, wait, go, h, dev}) */
   const T = async (id, fn, o = {}) => {
     if (process.env.ONLY && !process.env.ONLY.split(",").some(x => id === x)) return;
+    if (buildSkip(id)) return; // against a build (TRELLIS_APP_DIR): checks only the plain page can pass
     const h = o.server ? await startServer(o.serverEnv) : null; const ctxs = []; const pages = [];
     const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
     const newCtx = async () => { const c = await browser.newContext({ viewport: { width: o.width || 1280, height: 860 }, locale: "en-US", colorScheme: o.dark ? "dark" : "light", acceptDownloads: true }); ctxs.push(c); return c; };

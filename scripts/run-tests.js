@@ -2,7 +2,7 @@
 // Runs every app/test/*.test.js (Node unit tests) and app/test/*.smoke.js (Playwright smoke tests). Other files in
 // app/test (the *-lib.js helpers, perf-*.js, fixtures) are not suites.
 // Usage: node scripts/run-tests.js [--unit|--smoke] [--shard=K/N] [--match=<regex>] [--cross-browser | --cross-browser-all]
-//          [--no-retry]
+//          [--no-retry] [--bundled]
 //   A smoke suite that fails is run once more (scripts/retry-lib.js): failing twice fails the run; failing then passing
 //   is reported as FLAKY in the log and the CI job summary, and the run passes. Unit suites are never run again.
 //   --no-retry: a first failure is final (to reproduce an intermittent failure).
@@ -12,8 +12,11 @@
 //   comes from TRELLIS_BROWSER); a listed suite that does not exist stops the run.
 //   --cross-browser-all: every smoke suite browser-lib.js crossEligible accepts (takes its browser from browser-lib.js and
 //   uses no Chromium-only API): the manual CI job "cross-browser-all" that shows which suites can join CROSS_BROWSER.
-const { readdirSync, readFileSync, appendFileSync } = require("node:fs");
-const { join } = require("node:path");
+//   --bundled: the smoke suites against a bundled build (CI job "smoke-bundled"): TRELLIS_APP_DIR names the build folder
+//   (default dist/web, which must exist: node scripts/build-web.js web); the suites of browser-lib.js BUNDLE_SKIP (they
+//   check the source tree's files) are left out and listed.
+const { readdirSync, readFileSync, appendFileSync, existsSync } = require("node:fs");
+const { join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const dir = join(__dirname, "..", "app", "test");
@@ -35,10 +38,19 @@ function eligible() {
 }
 const cross = argv.includes("--cross-browser-all") ? eligible() : argv.includes("--cross-browser") ? BL.CROSS_BROWSER : null;
 if (cross) { const gone = cross.filter(f => !all.includes(f)); if (gone.length) { console.log("CROSS_BROWSER names missing suites: " + gone.join(", ")); process.exit(1); } }
+const bundledRun = argv.includes("--bundled");
+if (bundledRun) {
+  const out = resolve(process.env.TRELLIS_APP_DIR || join(__dirname, "..", "dist", "web"));
+  if (!existsSync(join(out, "b", "manifest.json"))) { console.log(`${out} is not a bundled build: run node scripts/build-web.js web first (or set TRELLIS_APP_DIR)`); process.exit(1); }
+  process.env.TRELLIS_APP_DIR = out; // the suites inherit it (browser-lib.js appDir)
+  const gone = Object.keys(BL.BUNDLE_SKIP).filter(f => !all.includes(f)); if (gone.length) { console.log("BUNDLE_SKIP names missing suites: " + gone.join(", ")); process.exit(1); }
+  console.log(`bundled build ${out}; left out (browser-lib.js BUNDLE_SKIP): ${Object.keys(BL.BUNDLE_SKIP).join(", ")}`);
+}
 
 const files = all.filter(f => (tier !== "--smoke" && isUnit(f)) || (tier !== "--unit" && isSmoke(f))).sort()
   .filter(f => !match || match.test(f))
   .filter(f => !cross || cross.includes(f))
+  .filter(f => !bundledRun || !Object.prototype.hasOwnProperty.call(BL.BUNDLE_SKIP, f))
   .filter((f, i) => !(shardN > 1) || i % shardN === shardK - 1);
 if ((match || cross) && !files.length) { console.log("No suites match " + (match || "--cross-browser")); process.exit(1); }
 
