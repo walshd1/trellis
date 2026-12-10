@@ -93,6 +93,25 @@ async function launch(...a) {
   b.newPage = async (...o) => { const pg = await newPage(...o); await pg.addInitScript(renderAllRows, ALL_ROWS); return pg; };
   return b;
 }
+/** Init script for onLoad in Firefox: reports each script element and stylesheet link the page adds, and each fetch(), to
+ * the exposed __pwLoad(url, type). */
+function reportLoads() {
+  const seen = new WeakSet(), tell = (u, t) => { try { window.__pwLoad(new URL(u, location.href).href, t); } catch (e) { /* page gone */ } };
+  const add = n => {
+    if (n.nodeType !== 1 || seen.has(n)) return;
+    if (n.tagName === "SCRIPT" && n.src) { seen.add(n); tell(n.src, "script"); } else if (n.tagName === "LINK" && /stylesheet/.test(n.rel) && n.href) { seen.add(n); tell(n.href, "stylesheet"); }
+  };
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(add))).observe(document, { childList: true, subtree: true });
+  const f = window.fetch; if (f) window.fetch = function (r, o) { tell(typeof r === "string" ? r : (r && r.url) || String(r), "fetch"); return f.call(this, r, o); };
+}
+/** Calls fn(url, resourceType) for each file the page asks for. Firefox reports no request events for file:// pages, so
+ * there an init script reports each script and stylesheet element the page adds and each fetch() (what the lazy-loading
+ * checks count; a file preloaded and then run is reported once, when its script element is added). */
+async function onLoad(page, fn) {
+  if (name !== "firefox") { page.on("request", r => fn(r.url(), r.resourceType())); return; }
+  await page.exposeFunction("__pwLoad", (u, t) => fn(u, t));
+  await page.addInitScript(reportLoads);
+}
 /** {launch(...), name}: launches the selected engine (not necessarily Chromium). */
 const browserType = { launch, get name() { return name; } };
-module.exports = { name, browserType, select, ENGINES, CROSS_BROWSER, ALL_ROWS, chromiumOnly, crossEligible };
+module.exports = { name, browserType, select, ENGINES, CROSS_BROWSER, ALL_ROWS, onLoad, chromiumOnly, crossEligible };

@@ -11,7 +11,7 @@
  *   DPL-05 bug: the whiteboard's Share button shows only while Publishing (featPublish) is on
  * Run: node app/test/d-plugins.smoke.js (ONLY=DPL-02 runs one). Network is blocked. */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, onLoad } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -31,7 +31,7 @@ const T = async (id, fn, o = {}) => {
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   try {
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-    p.loaded = []; p.on("request", r => { const u = r.url(); const i = u.indexOf("/app/"); if (u.startsWith("file:") && i >= 0) p.loaded.push(u.slice(i + 5)); });
+    p.loaded = []; await onLoad(p, u => { const i = u.indexOf("/app/"); if (u.startsWith("file:") && i >= 0) p.loaded.push(u.slice(i + 5)); });
     await p.route(/^https?:\/\//, r => r.abort());
     await p.addInitScript(init, [o.settings || null, o.pages || null, o.plugins || null]);
     await p.goto(APP + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });

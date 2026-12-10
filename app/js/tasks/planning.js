@@ -474,7 +474,7 @@ addStyle(`
   .tagbar .tb-jump{margin-left:auto}
   .tj-list{display:flex;flex-direction:column;gap:2px;margin-top:10px;max-height:50vh;overflow:auto}
   .tj-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border:0;background:none;border-radius:8px;text-align:left;font:inherit;color:var(--fg);cursor:pointer}
-  .tj-item.on,.tj-item:hover{background:var(--accent-soft);color:var(--accent-ink)}
+  .tj-item.on,.tj-item:hover{background:var(--accent-soft);color:var(--accent)}
   .tj-item .i{margin-left:auto;width:16px;height:16px}
   .tj-nokey{opacity:.4}
   .pn-when{margin:4px 0 10px}
@@ -499,7 +499,7 @@ addStyle(`
   .fc-strip-wrap{overflow-x:auto;margin:0 0 14px;padding-bottom:4px}
   .fc-strip{display:flex;gap:6px;min-width:max-content}
   .fc-day{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:54px;padding:6px 4px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--fg);font:inherit;cursor:pointer}
-  .fc-day.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+  .fc-day.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
   .fc-day.fc-over .fc-n{color:var(--warn)}
   .fc-wd{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
   .fc-num{font-family:var(--f-display);font-size:18px;line-height:1.1}

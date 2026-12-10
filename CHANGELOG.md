@@ -311,6 +311,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Fixed
 
+- Attachments over 5 MB couldn't be stored in Safari Private Browsing or other WebKit sessions that keep no data: the
+  device's large-file store saved each 4 MB chunk as a Blob, which WebKit refuses to put in IndexedDB there. Chunks are
+  now stored as bytes (chunks already stored as Blobs still open), and turning encryption at rest on or off reseals them
+  the same way. Found by the Firefox / WebKit run of wave7-data, wave10-data, wave12-notes and redteam-crypto2.
+- Forecast, Planning and Outline: the selected day, the selected journal item and the held outline row drew white (light
+  theme) or near-black (dark theme) text on the pale accent background, below the WCAG contrast minimum; they now use the
+  accent colour, as other selected items do (k-a11y KA11Y-01 / KA11Y-04 on the Forecast page).
 - Settings: a redraw started by a lazily loaded file could wipe a field being typed into in Safari and other WebKit
   browsers (seen on Settings → Sync → turn encryption on: the passphrase lost its first characters). The "wait while
   typing" rule only held when no event was being handled, and WebKit still reports a finished event (a script's load, a

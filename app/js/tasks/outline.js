@@ -391,7 +391,7 @@ addStyle(`
   .sub-twist-sp{flex:0 0 18px}
   .sub-crumb{color:var(--muted);font-weight:400}
   .ol-held{opacity:.6;text-decoration:line-through}
-  .ol-hold.on{background:var(--accent-soft);color:var(--accent-ink);border-color:var(--accent)}
+  .ol-hold.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
   .ol-toast button+button{margin-left:4px}
   .ol-rv{align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
   .ol-rp{align-items:center}

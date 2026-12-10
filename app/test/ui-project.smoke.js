@@ -8,7 +8,7 @@ const assert = require('node:assert');
   const p = await b.newPage({ viewport: { width: 1280, height: 860 } });
   const errs = [];
   p.on('pageerror', e => errs.push('pageerror: ' + e.message));
-  p.on('console', m => { if (m.type() === 'error' && !/ERR_|Failed to load|net::/.test(m.text())) errs.push('console: ' + m.text()); });
+  p.on('console', m => { if (m.type() === 'error' && !/ERR_|Failed to load|net::|CORS request did not succeed/.test(m.text())) errs.push('console: ' + m.text()); });
   await p.route(/^https?:\/\//, r => r.abort()); // offline: exercise the HTML5 DnD fallback
   await p.goto('file://' + path.resolve(__dirname, '../index.html'));
   await p.waitForTimeout(500);

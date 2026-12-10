@@ -5,7 +5,7 @@
  * entry point is hidden while the theme files and mentions (moved out of js/ai/ai-writer.js) keep working.
  * Run: node app/test/d-ai.smoke.js (ONLY=DAI-03 runs one) */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, onLoad } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
@@ -24,8 +24,8 @@ const T = async (id, fn, o = {}) => {
   try {
     const p = await ctx.newPage(); p.errs = []; p.cons = [];
     p.on("pageerror", e => p.errs.push(e.message));
-    p.on("console", m => { if (m.type() === "error" && !/Failed to load resource|ERR_|net::/.test(m.text())) p.cons.push(m.text()); });
-    p.loaded = []; p.on("request", r => { const u = r.url(); const i = u.indexOf("/app/"); if (u.startsWith("file:") && i >= 0) p.loaded.push(u.slice(i + 5)); });
+    p.on("console", m => { if (m.type() === "error" && !/Failed to load resource|ERR_|net::|CORS request did not succeed/.test(m.text())) p.cons.push(m.text()); });
+    p.loaded = []; await onLoad(p, u => { const i = u.indexOf("/app/"); if (u.startsWith("file:") && i >= 0) p.loaded.push(u.slice(i + 5)); });
     await p.route(/^https?:\/\//, r => r.abort());
     if (o.settings) await p.addInitScript(profile, [o.settings]);
     if (o.noIdle) await p.addInitScript(() => { window.requestIdleCallback = () => 0; }); // only first use loads the group

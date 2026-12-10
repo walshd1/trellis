@@ -31,7 +31,7 @@ ok("BRL-01 TRELLIS_BROWSER: default chromium, firefox and webkit accepted, anyth
   assert.strictEqual(BL.select({ TRELLIS_BROWSER: "webkit" }), "webkit");
   assert.throws(() => BL.select({ TRELLIS_BROWSER: "edge" }), /not one of chromium, firefox, webkit/);
   if (!process.env.TRELLIS_BROWSER) { assert.strictEqual(BL.name, "chromium"); assert.strictEqual(BL.browserType.name, "chromium"); }
-  assert.deepStrictEqual(Object.keys(BL).sort(), ["ALL_ROWS", "CROSS_BROWSER", "ENGINES", "browserType", "chromiumOnly", "crossEligible", "name", "select"], "one launcher export (no `chromium` alias that may launch another engine)");
+  assert.deepStrictEqual(Object.keys(BL).sort(), ["ALL_ROWS", "CROSS_BROWSER", "ENGINES", "browserType", "chromiumOnly", "crossEligible", "name", "onLoad", "select"], "one launcher export (no `chromium` alias that may launch another engine)");
 });
 
 ok("BRL-02 a fresh process without TRELLIS_BROWSER gets Playwright's chromium", () => {

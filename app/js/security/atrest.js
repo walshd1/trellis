@@ -167,8 +167,8 @@
         try {
           for (let i = 0; i < m.n; i++) {
             const b = await reqP(db.transaction("chunks").objectStore("chunks").get(m.id + ":" + i)); if (!b) throw code("missing");
-            const u = new Uint8Array(await b.arrayBuffer()), aad = "file|" + m.id + "|" + i;
-            parts.push(new Blob([on ? await C.sealBytes(key, aad, u) : await C.openBytes(key, aad, u)]));
+            const u = new Uint8Array(b instanceof Blob ? await b.arrayBuffer() : b), aad = "file|" + m.id + "|" + i; // bytes (older chunks: Blobs)
+            parts.push(on ? await C.sealBytes(key, aad, u) : await C.openBytes(key, aad, u));
           }
         } catch (e) { continue; } // a file that is incomplete or doesn't open stays as it is
         const rec = Object.assign({}, m); if (on) rec.enc = 1; else delete rec.enc;
