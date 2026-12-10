@@ -57,6 +57,7 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
   /* W5D-03 Todoist 96/97: Todoist-style dates (planned) reach the calendar sync; event moves update the planned date */
   await T("W5D-03", async ({ p, ev, ok, wait }) => {
     await ev(() => { S.settings.quickAddMode = "todoist"; saveSettings(); const g = createProject({ name: "Gym" }); g.gxCalSync = true; saveProject(g); go("inbox"); });
+    await ev(() => Lazy.load("calsync")); // GX.cal's engine is js/integrations/sources-cal.js, in the "calsync" Lazy group since it left start-up
     await wait(200); await p.fill("#qa", "Arm day tomorrow at 7am for 1h #Gym"); await p.press("#qa", "Escape").catch(() => {}); await p.press("#qa", "Enter"); await wait(300);
     const r = await ev(() => {
       const t = all().find(x => x.title === "Arm day"); if (!t) return null;

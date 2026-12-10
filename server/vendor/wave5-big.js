@@ -1,7 +1,7 @@
 /* Vendored from the Trellis app (js/integrations/issue-sources.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
 /* Gitea and Redmine issue sources; worklog upload to GitHub / GitLab / Gitea comments and Redmine time entries (pure: W5B; Node,
  * server vendor; prefix w5b). Loads at start-up (index.html). ACT: w5b-wl-up, w5b-wl-task. Registers: DRAWER_SECTIONS,
- * SETTINGS_SECTIONS, SOURCE_LABELS, GX.SOURCES: gitea, redmine. Tests: test/wave5-big.smoke.js. */
+ * SETTINGS_SECTIONS, SOURCE_LABELS (also the labels of the lazily loaded trackers), GX.SOURCES: gitea, redmine. Tests: test/wave5-big.smoke.js. */
 "use strict";
 (() => {
   const msOf = s => { const n = Date.parse(s || ""); return isNaN(n) ? 0 : n; };
@@ -69,6 +69,12 @@
     if (sbGuard) ["gitea", "redmine"].forEach(k => { const d = GX.SOURCES[k]; ["fetch", "close", "reopen"].forEach(m => { d[m] = sbGuard(d[m]); }); });
   }
   SOURCE_LABELS.push(() => ({ gitea: IT("srcGitea", "Gitea issues assigned to me"), redmine: IT("srcRedmine", "Redmine issues assigned to me") }));
+  // The Jira / OpenProject / Azure DevOps / Linear, Bugwarrior-style and wave 12 labels: here at start-up, after Gitea and
+  // Redmine as before, because js/integrations/tracker-sources.js (their runners) loads lazily and Add source lists them all.
+  const IT10 = LXP("w10i."); // their strings keep tracker-sources.js's w10i.* keys
+  SOURCE_LABELS.push(() => Object.assign({ jira: IT10("srcJira", "Jira issues assigned to me"), openproject: IT10("srcOp", "OpenProject work packages assigned to me"), azdo: IT10("srcAz", "Azure DevOps work items assigned to me"), linear: IT10("srcLin", "Linear issues assigned to me") },
+      Object.fromEntries(Object.entries(GX.SOURCES).filter(e => e[1].bw).map(([k, d]) => [k, LX("w12u.srcBw", "{name}: assigned to me", { name: d.webName })])), // lib/bw-sources.js (js/integrations/issue-providers.js)
+      (() => { try { return GX.SOURCES.clickup; } catch (e) { return null; } })() ? { clickup: LX("w12u.srcClickup", "ClickUp tasks assigned to me"), trello: LX("w12u.srcTrello", "Trello cards I'm a member of"), deck: LX("w12u.srcDeck", "Nextcloud Deck cards assigned to me") } : {})); // wave 12 (js/integrations/issue-sources-more.js)
 
   /* Worklog upload: tracked time per day (task.tsd, js/tasks/time-tracking.js) on tasks linked to an issue goes up once:
      GitHub / GitLab / Gitea as a comment, Redmine as a time entry. Sent amounts live on the task (task.wlSent {day: seconds}). */
@@ -81,6 +87,7 @@
   async function uploadWorklog(ids) {
     if (W.wlBusy) return null; W.wlBusy = true; const res = { posted: 0, tasks: 0, errors: [] };
     try {
+      if (window.GXUI && GXUI.trackersReady) await GXUI.trackersReady(); // Jira's timeEntry (js/integrations/tracker-sources.js, the "trackers" Lazy group)
       for (const t0 of wlTasks().filter(t => !ids || ids.includes(t.id))) {
         const src = srcFor(t0); const def = src && GX.SOURCES[src.type]; if (!def) { res.errors.push(IT("wlNoSrc", "{title}: its issue source was removed", { title: t0.title.slice(0, 40) })); continue; }
         const o = { fetch: net() }; const delta = W5B.worklogDelta(t0.tsd, t0.wlSent); let did = 0;

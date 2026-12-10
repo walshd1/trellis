@@ -1,6 +1,8 @@
 /* Vendored from the Trellis app (js/integrations/tracker-sources.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
-/* Jira, OpenProject, Azure DevOps, Linear sources (pure: W10I; Node, server vendor) and Settings rows (prefix w10i). Loads at
- * start-up (index.html). Registers: AFTER, SOURCE_LABELS, Layers: act:form:gx-src-add. Tests: test/wave10-int.smoke.js,
+/* Jira, OpenProject, Azure DevOps, Linear sources (pure: W10I; Node, server vendor) and Settings rows (prefix w10i).
+ * Loads lazily (lazy, loaded by js/integrations/task-sources.js Lazy.group("trackers")), not at start-up: at boot once the
+ * device has a task source or a task linked to one of these trackers, else when the browser is idle, and before any source
+ * sync, worklog upload or the Task sources section. Registers: AFTER, Layers: act:form:gx-src-add. Tests: test/wave10-int.smoke.js,
  * test/wave10-int.test.js. */
 "use strict";
 (() => {
@@ -261,10 +263,10 @@
     const added = W10I.installSources(GX, typeof W5B !== "undefined" ? W5B : null);
     // like js/core/sandbox.js: integrations that reach outside stay off in the sample-data sandbox
     added.forEach(k => { const d = GX.SOURCES[k]; ["fetch", "close", "reopen"].forEach(m => { const fn = d[m]; if (typeof fn === "function" && !d["w5b" + m]) { d[m] = function () { if (window.W5BUI && W5BUI.sandbox) return Promise.reject({ code: "sandbox", message: IT("sandbox", "Sync is off in the sandbox.") }); return fn.apply(this, arguments); }; d["w5b" + m] = true; } }); });
+    // A web page sends Jira / OpenProject worklogs through the sync server. js/integrations/issue-providers.js routes them
+    // at start-up, but that ran before this file (lazy since the start-up split), so route the entries added here now.
+    if (typeof W12U !== "undefined" && typeof W12U.routeWorklogs === "function") W12U.routeWorklogs(); // W12U: a top-level const (js/settings/look-presets.js)
   }
-  SOURCE_LABELS.push(() => Object.assign({ jira: IT("srcJira", "Jira issues assigned to me"), openproject: IT("srcOp", "OpenProject work packages assigned to me"), azdo: IT("srcAz", "Azure DevOps work items assigned to me"), linear: IT("srcLin", "Linear issues assigned to me") },
-      Object.fromEntries(Object.entries(GX.SOURCES).filter(e => e[1].bw).map(([k, d]) => [k, LX("w12u.srcBw", "{name}: assigned to me", { name: d.webName })])), // lib/bw-sources.js (js/integrations/issue-providers.js)
-      (() => { try { return GX.SOURCES.clickup; } catch (e) { return null; } })() ? { clickup: LX("w12u.srcClickup", "ClickUp tasks assigned to me"), trello: LX("w12u.srcTrello", "Trello cards I'm a member of"), deck: LX("w12u.srcDeck", "Nextcloud Deck cards assigned to me") } : {})); // wave 12 (js/integrations/issue-sources-more.js)
   AFTER.push(() => {
     const f = $1('form[data-form="gx-src-add"]'); if (!f || f.querySelector('[name="w10iUser"]')) return;
     const grid = f.querySelector(".fl-grid") || f;
