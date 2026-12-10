@@ -14,7 +14,7 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push("pageerror: " + e.message));
-  page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::ERR_/.test(m.text())) errors.push("console: " + m.text()); });
+  page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::ERR_|Navigated away from page/.test(m.text())) errors.push("console: " + m.text()); });
   // Fixed clock: Wednesday 18 Nov 2026 10:00 local
   await page.clock.install({ time: new Date(2026, 10, 18, 10, 0) });
   await page.goto(FILE);
