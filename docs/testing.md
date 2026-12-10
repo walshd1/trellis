@@ -204,9 +204,9 @@ baseline. After fixing some, `node scripts/typecheck.js --update` lowers the cou
 `--update` refuses to raise a count or add a file; `--update --allow-increase` does it anyway, for a deliberate reset
 (say, a TypeScript upgrade). A strict-tier file has no baseline entry: any error there fails. Shared types and the
 declarations of cross-file globals are in `app/types/globals.d.ts` (its header says where a new one goes). `app/lib` is
-generated from `app/src/lib` without comments (`scripts/esm-lib.js`), so its own baseline entries are what tsc infers
-from the generated code; fix types in the sources, not there. It is its own include entry in the check config, which
-keeps its globals in scope for `app/js`.
+generated from `app/src/lib` (`scripts/esm-lib.js`) and is not in the whole-app check: `globals.d.ts` declares each lib
+global as `typeof import("../src/lib/<name>.js").default`, so `app/js` is checked against the strictly typed sources
+(`app/src/tsconfig.json`, zero errors) rather than the generated code.
 `scripts/typecheck.test.js` tests the ratchet logic with fixtures (no `tsc` run).
 
 ## Visual regression

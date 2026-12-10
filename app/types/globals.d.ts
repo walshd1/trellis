@@ -1,6 +1,7 @@
 /* Shared types for the type check (npm run typecheck = scripts/typecheck.js; docs/testing.md "Type check"). Types only:
  * nothing here exists at run time.
- * - app/tsconfig.check.json checks every app/js and app/lib script (checkJs, not strict). What it still reports is held
+ * - app/tsconfig.check.json checks every app/js script (checkJs, not strict); the lib globals below come from the
+ *   strictly checked ES-module sources in app/src/lib (app/src/tsconfig.json), not the generated app/lib copies. What it still reports is held
  *   by the per-file ratchet app/types/tsc-baseline.json: a file may not get more errors; `node scripts/typecheck.js
  *   --update` lowers the baseline after a fix. app/tsconfig.strict.json checks the critical sync / security / store files
  *   with strict on and must stay at zero errors.
@@ -280,33 +281,33 @@ declare var TrellisSyncHttp: typeof import("../js/sync/trellis-sync-http.js");
 declare var Template: typeof import("../js/tasks/templates.js");
 declare var SP: typeof import("../js/tasks/time-tracking.js");
 declare var TWA: typeof import("../js/taskwarrior/taskwarrior.js");
-declare var AppLockCore: typeof import("../lib/applock.js");
-declare var AtRestCore: typeof import("../lib/atrest.js");
-declare var TrellisBytes: typeof import("../lib/bytes.js");
-declare var TRELLIS_COMMON_PW: typeof import("../lib/common-passwords.js");
-declare var TrellisCrdtFields: typeof import("../lib/crdt-fields.js");
-declare var TrellisDeviceAuth: typeof import("../lib/device-auth.js");
-declare var TrellisDocRender: typeof import("../lib/doc-render.js");
-declare var TrellisDocModel: typeof import("../lib/docmodel.js");
-declare var TrellisEdgelessGeom: typeof import("../lib/edgeless-geom.js");
-declare var TrellisEdgeless: typeof import("../lib/edgeless-model.js");
-declare var FileObj: typeof import("../lib/fileobj.js");
-declare var TrellisGcMark: typeof import("../lib/gc-mark.js");
-declare var TrellisHLC: typeof import("../lib/hlc.js");
-declare var TrellisInbound: typeof import("../lib/inbound.js");
-declare var TrellisKdf: typeof import("../lib/kdf.js");
-declare var ObjModel: typeof import("../lib/objmodel.js");
-declare var TrellisOdf: typeof import("../lib/odf.js");
-declare var TrellisOoxml: typeof import("../lib/ooxml.js");
-declare var TrellisRdv: typeof import("../lib/p2p-rdv.js");
-declare var TrellisPassStrength: typeof import("../lib/pass-strength.js");
-declare var TrellisPeerProto: typeof import("../lib/peer-proto.js");
-declare var TrellisQR: typeof import("../lib/qr.js");
-declare var TrellisRoster: typeof import("../lib/roster.js");
-declare var TrellisSeqText: typeof import("../lib/seq-text.js");
-declare var TrellisSyncDelta: typeof import("../lib/sync-delta.js");
-declare var TrellisSyncMerge: typeof import("../lib/sync-merge.js");
-declare var TrellisTransportSig: typeof import("../lib/transport-sig.js");
+declare var AppLockCore: typeof import("../src/lib/applock.js").default;
+declare var AtRestCore: typeof import("../src/lib/atrest.js").default;
+declare var TrellisBytes: typeof import("../src/lib/bytes.js").default;
+declare var TRELLIS_COMMON_PW: typeof import("../src/lib/common-passwords.js").default;
+declare var TrellisCrdtFields: typeof import("../src/lib/crdt-fields.js").default;
+declare var TrellisDeviceAuth: typeof import("../src/lib/device-auth.js").default;
+declare var TrellisDocRender: typeof import("../src/lib/doc-render.js").default;
+declare var TrellisDocModel: typeof import("../src/lib/docmodel.js").default;
+declare var TrellisEdgelessGeom: typeof import("../src/lib/edgeless-geom.js").default;
+declare var TrellisEdgeless: typeof import("../src/lib/edgeless-model.js").default;
+declare var FileObj: typeof import("../src/lib/fileobj.js").default;
+declare var TrellisGcMark: typeof import("../src/lib/gc-mark.js").default;
+declare var TrellisHLC: typeof import("../src/lib/hlc.js").default;
+declare var TrellisInbound: typeof import("../src/lib/inbound.js").default;
+declare var TrellisKdf: typeof import("../src/lib/kdf.js").default;
+declare var ObjModel: typeof import("../src/lib/objmodel.js").default;
+declare var TrellisOdf: typeof import("../src/lib/odf.js").default;
+declare var TrellisOoxml: typeof import("../src/lib/ooxml.js").default;
+declare var TrellisRdv: typeof import("../src/lib/p2p-rdv.js").default;
+declare var TrellisPassStrength: typeof import("../src/lib/pass-strength.js").default;
+declare var TrellisPeerProto: typeof import("../src/lib/peer-proto.js").default;
+declare var TrellisQR: typeof import("../src/lib/qr.js").default;
+declare var TrellisRoster: typeof import("../src/lib/roster.js").default;
+declare var TrellisSeqText: typeof import("../src/lib/seq-text.js").default;
+declare var TrellisSyncDelta: typeof import("../src/lib/sync-delta.js").default;
+declare var TrellisSyncMerge: typeof import("../src/lib/sync-merge.js").default;
+declare var TrellisTransportSig: typeof import("../src/lib/transport-sig.js").default;
 declare var I7: import("../js/i18n/i18n.js").Globals["I7"];
 declare var I7h: import("../js/i18n/i18n.js").Globals["I7h"];
 declare var I7p: import("../js/i18n/i18n.js").Globals["I7p"];
@@ -325,7 +326,7 @@ declare var syncGetMcp: import("../js/sync/sync.js").Globals["syncGetMcp"];
 declare var syncLiveState: import("../js/sync/sync.js").Globals["syncLiveState"];
 declare var syncNow: import("../js/sync/sync.js").Globals["syncNow"];
 /** lib/sync-merge.js safeJSON (its JSDoc makes or()'s opts required; callers leave it out). */
-declare var SafeJSON: Omit<typeof import("../lib/sync-merge.js")["safeJSON"], "or"> & { or(text: any, fallback: any, opts?: any): any };
+declare var SafeJSON: Omit<typeof import("../src/lib/sync-merge.js").default["safeJSON"], "or"> & { or(text: any, fallback: any, opts?: any): any };
 
 /* ---------- globals a file sets on window inside its IIFE (`window.X = …`) ----------
  * tsc cannot see the type of a value built inside a function scope, so these are `any` until someone writes their
@@ -441,11 +442,11 @@ declare var __dirname: string;
 /** Node-only branches (`if (typeof module …) require(…)`). */
 declare function require(id: string): any;
 /* UMD files in lib/ (`module.exports = api` in Node, root.X = api in the page). */
-declare var TrellisBwSources: typeof import("../lib/bw-sources.js");
-declare var TwbLib: typeof import("../lib/twb.js");
-declare var TwPrio: typeof import("../lib/tw-prio.js");
-declare var TwR2Lib: typeof import("../lib/tw-r2.js");
-declare var UrgencyLib: typeof import("../lib/urgency.js");
+declare var TrellisBwSources: typeof import("../src/lib/bw-sources.js").default;
+declare var TwbLib: typeof import("../src/lib/twb.js").default;
+declare var TwPrio: typeof import("../src/lib/tw-prio.js").default;
+declare var TwR2Lib: typeof import("../src/lib/tw-r2.js").default;
+declare var UrgencyLib: typeof import("../src/lib/urgency.js").default;
 /** app/vendor/purify.min.js (DOMPurify), loaded lazily. */
 declare var DOMPurify: { sanitize(dirty: string | Node, cfg?: object): any; addHook(name: string, fn: (...args: any[]) => void): void; removeHook(name: string): void; [key: string]: any };
 

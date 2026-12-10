@@ -252,8 +252,8 @@
   }
   const sealText = /** @param {string} aad @param {string} text */ async (aad, text) => { if (!live.key) throw code("locked"); return C.seal(live.key, aad, text); };
   const openText = /** @param {string} aad @param {string} s */ async (aad, s) => (C.isSealed(s) ? (live.key ? C.open(live.key, aad, s) : Promise.reject(code("locked"))) : s);
-  const sealBytes = /** @param {string} aad @param {Uint8Array} u */ async (aad, u) => { if (!live.key) throw code("locked"); return C.sealBytes(live.key, aad, u); };
-  const openBytes = /** @param {string} aad @param {Uint8Array} u */ async (aad, u) => { if (!live.key) throw code("locked"); return C.openBytes(live.key, aad, u); };
+  const sealBytes = /** @param {string} aad @param {Uint8Array<ArrayBuffer>} u */ async (aad, u) => { if (!live.key) throw code("locked"); return C.sealBytes(live.key, aad, u); };
+  const openBytes = /** @param {string} aad @param {Uint8Array<ArrayBuffer>} u */ async (aad, u) => { if (!live.key) throw code("locked"); return C.openBytes(live.key, aad, u); };
 
   /* ---------------------------------------------------------------- turning it on and off */
   /** Whether this page can encrypt its library: IndexedDB and WebCrypto, a local backend (not the claude.ai host

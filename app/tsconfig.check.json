@@ -1,5 +1,5 @@
 {
-  "//": "Type check of every app script (npm run typecheck = scripts/typecheck.js; docs/testing.md \"Type check\"). Nothing is emitted: the app stays plain classic scripts. checkJs is on for all of js/ and lib/; the errors left are held per file by the ratchet app/types/tsc-baseline.json. lib/ is generated from the ES modules in src/lib (scripts/esm-lib.js), which src/tsconfig.json checks strictly; it is its own include entry here so the classic scripts see its globals and it can be dropped or swapped without touching the js/ entry. The two Web Worker scripts run in their own global scope: tsconfig.worker.json. Shared types: types/globals.d.ts.",
+  "//": "Type check of every app script (npm run typecheck = scripts/typecheck.js; docs/testing.md \"Type check\"). Nothing is emitted: the app stays plain classic scripts. checkJs is on for all of js/; the errors left are held per file by the ratchet app/types/tsc-baseline.json. lib/ is generated from the ES modules in src/lib (scripts/esm-lib.js) and is not checked here: types/globals.d.ts declares its globals from the src/lib sources, which src/tsconfig.json checks strictly. The two Web Worker scripts run in their own global scope: tsconfig.worker.json. Shared types: types/globals.d.ts.",
   "compilerOptions": {
     "allowJs": true,
     "checkJs": true,
@@ -12,8 +12,7 @@
   },
   "include": [
     "types/globals.d.ts",
-    "js/**/*.js",
-    "lib/**/*.js"
+    "js/**/*.js"
   ],
   "exclude": [
     "js/ai/stt-whisper-worker.js",

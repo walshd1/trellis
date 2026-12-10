@@ -1,6 +1,6 @@
 {
   "note": "Per-file tsc error counts for app/tsconfig.check.json + app/tsconfig.worker.json (scripts/typecheck.js). A file may not go above its count, and a file not listed must have none. Lower it after a fix: node scripts/typecheck.js --update. Raising a count needs --allow-increase and a reason in the pull request.",
-  "total": 905,
+  "total": 880,
   "files": {
     "app/js/ai/ai-build.js": 2,
     "app/js/ai/ai-canvas.js": 2,
@@ -183,30 +183,21 @@
     "app/js/taskwarrior/taskwarrior.js": 8,
     "app/js/taskwarrior/tw-format.js": 7,
     "app/js/taskwarrior/undo.js": 1,
-    "app/js/taskwarrior/urgency.js": 6,
-    "app/js/taskwarrior/virtual-tags-and-timers.js": 8,
+    "app/js/taskwarrior/urgency.js": 7,
+    "app/js/taskwarrior/virtual-tags-and-timers.js": 10,
     "app/js/views/karma-and-filter-colors.js": 1,
     "app/js/views/palette-pages.js": 1,
     "app/js/views/quick-open.js": 3,
     "app/js/views/view-options.js": 6,
     "app/js/views/views-pages.js": 1,
-    "app/js/whiteboard/edgeless-export.js": 3,
+    "app/js/whiteboard/edgeless-export.js": 4,
     "app/js/whiteboard/edgeless-inspector.js": 1,
     "app/js/whiteboard/edgeless-mindmap.js": 1,
     "app/js/whiteboard/edgeless-notes.js": 1,
     "app/js/whiteboard/edgeless-templates.js": 1,
     "app/js/whiteboard/edgeless.js": 7,
     "app/js/whiteboard/whiteboard.js": 2,
-    "app/lib/atrest.js": 1,
     "app/lib/crdt-fields.js": 6,
-    "app/lib/device-auth.js": 1,
-    "app/lib/docmodel.js": 3,
-    "app/lib/edgeless-model.js": 1,
-    "app/lib/ics-expand.js": 15,
-    "app/lib/objmodel.js": 3,
-    "app/lib/roster.js": 1,
-    "app/lib/seq-text.js": 1,
-    "app/lib/transport-sig.js": 2,
-    "app/lib/urgency.js": 3
+    "app/lib/transport-sig.js": 2
   }
 }

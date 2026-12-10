@@ -1,10 +1,10 @@
 {
   "note": "Ratchet for scripts/bundle.test.js BND-06: what the built web index.html (node scripts/build-web.js web, bundled) loads at start-up: the page itself plus every local script it names (the vendored libraries, the start-up bundles and the files that keep their own tag), raw bytes and gzip (level 9, each file on its own). requests counts those scripts. rawLimit = raw + rawHeadroom and gzipLimit = gzip + gzipHeadroom; when a number falls (the test prints it), lower it here and keep the limits = value + headroom. Set when bundling landed (2026-12-10): source mode loaded 242 scripts, 4,124,468 B raw, 1,342,268 B gzip; bundled 36 scripts, 3,595,259 B raw, 1,161,634 B gzip. app/test/startup-baseline.json still limits the source start-up code.",
   "requests": 36,
-  "raw": 3595259,
+  "raw": 3595242,
   "gzip": 1161634,
   "rawHeadroom": 8192,
   "gzipHeadroom": 2048,
-  "rawLimit": 3603451,
+  "rawLimit": 3603434,
   "gzipLimit": 1163682
 }
