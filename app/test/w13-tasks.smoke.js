@@ -12,7 +12,7 @@
            12 px under its row (plain In-row mode and the Mindwtr look).
    Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/w13-tasks.smoke.js   (ONLY=W13A-01 runs one). */
 "use strict";
-const { browserType: chromium, onLoad } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, onLoad, appPath, bundled } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -29,7 +29,7 @@ const T = async (id, fn, o = {}) => {
   try {
     p = await ctx.newPage(); p.errs = []; p.scripts = [];
     p.on("pageerror", e => p.errs.push(e.message + " " + (e.stack || "").split("\n").slice(1, 3).join(" ")));
-    await onLoad(p, (u, t) => { if (t === "script") p.scripts.push(u.replace(/^.*\/app\//, "")); });
+    await onLoad(p, (u, t) => { if (t === "script") p.scripts.push(appPath(u) || u); });
     await p.route(/^https?:\/\//, r => r.abort());
     await p.clock.install({ time: new Date(o.clock || "2026-11-17T10:00:00") });
     await p.goto(APP + "#inbox"); await ready(p);
@@ -213,7 +213,7 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     ok(await until(p, i => !!document.querySelector(`#viewBody .row[data-id="${i}"] input.w13a-rename`), sel3), "Mindwtr look: F2 renames in the row by default");
     await p.keyboard.type("Mindwtr renamed"); await p.keyboard.press("Enter"); await wait(200);
     ok(await ev(i => S.tasks[i].title === "Mindwtr renamed", sel3), "and Enter saves there too");
-    ok(sel && p.scripts.includes("js/tasks/inline-rename.js"), "js/tasks/inline-rename.js loaded on first use");
+    ok(sel && p.scripts.includes(bundled("js/tasks/inline-rename.js")), "js/tasks/inline-rename.js loaded on first use"); // a bundled build: the bundle that holds it
   });
 
   await T("W13A-05", async ({ p, ev, ok, wait, go }) => {

@@ -3599,7 +3599,7 @@ Trellis platform glue
 
 - 1342 lines, native / PWA builds only (injected by `scripts/build-web.js`)
 - Defines (main: `TrellisPlatform`): `TrellisPlatform`
-- Tests: arch.test.js*, bench-features.smoke.js*, collab.smoke.js*, d-integrations.test.js, inbound-coverage.test.js, inbound.test.js, l-atrest.smoke.js, link-preview-net.test.js, net-sec.smoke.js*, parity3.smoke.js*, platform.smoke.js, pwa-plus.smoke.js*, redteam-client.smoke.js, wave10-ai.smoke.js
+- Tests: arch.test.js*, bench-features.smoke.js*, browser-lib.test.js, collab.smoke.js*, d-integrations.test.js, inbound-coverage.test.js, inbound.test.js, l-atrest.smoke.js, link-preview-net.test.js, net-sec.smoke.js*, parity3.smoke.js*, platform.smoke.js, pwa-plus.smoke.js*, redteam-client.smoke.js, wave10-ai.smoke.js
 
 <a id="f-js-platform-pwa-plus-js"></a>
 ### js/platform/pwa-plus.js

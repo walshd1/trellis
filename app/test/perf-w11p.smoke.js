@@ -13,7 +13,7 @@
    W11P-07 a no-op sync does not download the whole snapshot again (the server answers upToDate)
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/perf-w11p.smoke.js */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, appDir } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
 const APP_DIR = path.resolve(__dirname, "..");
@@ -129,14 +129,17 @@ const many = (count, extra) => `(() => { const ids = []; for (let i = 0; i < ${c
   });
 
   await T("W11P-05", async ({ ok, page, h }) => {
-    // file:// page (what the smoke tests and a downloaded copy open): no catalogue at start, German from locales/de.js
+    // file:// page (what the smoke tests and a downloaded copy open): no catalogue at start, German from locales/de.js.
+    // Against a build (TRELLIS_APP_DIR, served over HTTP) the builds drop that fallback: German comes from locales/de.json.
+    const built = !!appDir();
     let p = await page(APP + "#inbox");
     ok(await p.ev(() => !document.querySelector('script[src*="locales/"]') && I18n.lang === "en" && !Object.keys(I18nX.fetching).length), "English start: no language file requested");
-    ok(await p.ev(() => !I18nX.CATS.__keys && I18nX.CATS.__fetch && I18nX.CATS.__script), "js/i18n/languages.js carries no catalogue");
+    ok(await p.ev(b => !I18nX.CATS.__keys && I18nX.CATS.__fetch && !I18nX.CATS.__script === b, built), "js/i18n/languages.js carries no catalogue" + (built ? " (and, built, no locales/<code>.js fallback)" : ""));
     const de = { fn: () => { try { if (!localStorage.getItem("trellis-tasks-v1")) localStorage.setItem("trellis-tasks-v1", JSON.stringify({ tasks: {}, projects: {}, pages: {}, settings: { language: "de" } })); } catch (e) {} }, arg: null };
     p = await page(APP + "#inbox", { init: de });
     ok(await p.ev(() => I18n.lang === "de" && /Eingang/.test(document.querySelector("#side").textContent)), "German saved: the first screen is German (no English flash)");
-    ok(await p.ev(() => !!document.querySelector('script[src="locales/de.js"]')), "the file:// page loaded locales/de.js");
+    if (built) ok(p.reqs.some(r => /\/locales\/de\.json$/.test(r)) && !(await p.ev(() => !!document.querySelector('script[src*="locales/"]'))), "the built page fetched locales/de.json (no script fallback)");
+    else ok(await p.ev(() => !!document.querySelector('script[src="locales/de.js"]')), "the file:// page loaded locales/de.js");
     ok(await p.ev(() => I18n.t("nav.inbox") === "Eingang" && document.documentElement.lang === "de"), "catalogue registered, html lang=de");
   });
   await T("W11P-05b", async ({ ok, page, h }) => {

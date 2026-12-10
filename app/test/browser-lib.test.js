@@ -19,11 +19,13 @@
  *          skipChromiumOnly prints the skip line.
  *   BRL-10 outside Chromium, ALL_ROWS renders every row core/render-perf.js lets the browser skip (content-visibility:auto),
  *          because Firefox and WebKit leave skipped rows out of innerText.
- *   BRL-11 bundled builds: mapAppUrl moves only app/ file:// URLs to TRELLIS_APP_DIR; bundled() reads the build's map;
+ *   BRL-11 bundled builds: mapAppUrl moves only app/ file:// URLs to the served build; appPath reads both; bundled() reads the build's map;
  *          every BUNDLE_SKIP suite exists and says why; ci.yml's "smoke-bundled" job builds dist/web and runs
  *          scripts/run-tests.js --smoke --bundled in 6 shards, and --bundled leaves out exactly BUNDLE_SKIP;
  *          buildSkip skips a BUILD_SKIP check group only with TRELLIS_APP_DIR set, and every BUILD_SKIP id is a
  *          check group of a suite whose check runner calls buildSkip.
+ *   BRL-12 serveApp serves a build folder over HTTP (content types, index.html, test/ from app/test, 404 outside it) and
+ *          servedRoute hands a request for it to a suite's route only when the matcher matches the file:// URL.
  * Run: node app/test/browser-lib.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -43,7 +45,7 @@ ok("BRL-01 TRELLIS_BROWSER: default chromium, firefox and webkit accepted, anyth
   assert.strictEqual(BL.select({ TRELLIS_BROWSER: "webkit" }), "webkit");
   assert.throws(() => BL.select({ TRELLIS_BROWSER: "edge" }), /not one of chromium, firefox, webkit/);
   if (!process.env.TRELLIS_BROWSER) { assert.strictEqual(BL.name, "chromium"); assert.strictEqual(BL.browserType.name, "chromium"); }
-  assert.deepStrictEqual(Object.keys(BL).sort(), ["ALL_ROWS", "BUILD_SKIP", "BUNDLE_SKIP", "CROSS_BROWSER", "ENGINES", "appDir", "appPath", "browserType", "buildSkip", "bundled", "chromiumOnly", "clipboardStandIn", "crossEligible", "firePaste", "grantClipboard", "isChromium", "launchOptions", "mapAppUrl", "name", "onLoad", "select", "skipChromiumOnly", "stripGuarded"], "one launcher export (no `chromium` alias that may launch another engine)");
+  assert.deepStrictEqual(Object.keys(BL).sort(), ["ALL_ROWS", "BUILD_SKIP", "BUNDLE_SKIP", "CROSS_BROWSER", "ENGINES", "appDir", "appPath", "appUrl", "browserType", "buildSkip", "bundled", "chromiumOnly", "clipboardStandIn", "crossEligible", "firePaste", "grantClipboard", "isChromium", "launchOptions", "mapAppUrl", "name", "onLoad", "select", "serveApp", "servedFile", "servedRoute", "skipChromiumOnly", "sourceUrl", "stripGuarded"], "one launcher export (no `chromium` alias that may launch another engine)");
   assert.strictEqual(BL.isChromium, BL.name === "chromium");
 });
 
@@ -214,13 +216,15 @@ ok("BRL-10 outside Chromium, every row core/render-perf.js lets the browser skip
 });
 
 ok("BRL-11 bundled builds: URL mapping, the skip list, the smoke-bundled CI job and run-tests --bundled", () => {
-  const app = path.join(ROOT, "app"), d = path.join(ROOT, "dist", "x");
-  assert.strictEqual(BL.mapAppUrl("file://" + app + "/index.html#inbox", d), "file://" + d + "/index.html#inbox");
-  assert.strictEqual(BL.mapAppUrl("file://" + app + "/test/fixtures/a.html", d), "file://" + d + "/test/fixtures/a.html");
+  const app = path.join(ROOT, "app"), d = "http://127.0.0.1:4321";
+  assert.strictEqual(BL.mapAppUrl("file://" + app + "/index.html#inbox", d), d + "/index.html#inbox");
+  assert.strictEqual(BL.mapAppUrl("file://" + app + "/test/fixtures/a.html", d), d + "/test/fixtures/a.html");
   for (const u of ["file:///elsewhere/index.html", "http://127.0.0.1:1/index.html", "file://" + app + "x/index.html"]) assert.strictEqual(BL.mapAppUrl(u, d), u, u);
   assert.strictEqual(BL.mapAppUrl("file://" + app + "/index.html", null), "file://" + app + "/index.html", "no TRELLIS_APP_DIR: unchanged");
+  assert.strictEqual(BL.appUrl(), null, "no build: nothing served");
   assert.strictEqual(BL.appDir({}), null); assert.strictEqual(BL.appDir({ TRELLIS_APP_DIR: "dist/web" }), path.resolve("dist/web"));
   assert.strictEqual(BL.appPath("file://" + app + "/js/core/core.js"), "js/core/core.js"); assert.strictEqual(BL.appPath("https://x.test/js/a.js"), null);
+  assert.strictEqual(BL.appPath(d + "/b/lz-x.1.js?v=2", d), "b/lz-x.1.js", "the served build's URLs too, without the query"); assert.strictEqual(BL.appPath("http://127.0.0.1:1/js/a.js", d), null);
   assert.strictEqual(BL.bundled("js/core/core.js", null), "js/core/core.js", "no build: the file itself");
   const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "brl-")); fs.mkdirSync(path.join(tmp, "b"));
   fs.writeFileSync(path.join(tmp, "b", "manifest.json"), JSON.stringify({ map: { "js/x.js": "b/lz-x.12345678.js" } }));
@@ -244,4 +248,36 @@ ok("BRL-11 bundled builds: URL mapping, the skip list, the smoke-bundled CI job 
   assert.match(rt, /!bundledRun \|\| !Object\.prototype\.hasOwnProperty\.call\(BL\.BUNDLE_SKIP, f\)/, "run-tests --bundled leaves out BUNDLE_SKIP (read from browser-lib.js)");
 });
 
-console.log(`browser-lib.test.js: ${n} checks passed`);
+(async () => {
+  // BRL-12 the bundled build is served over HTTP (serveApp), not opened from file://
+  const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "brl12-"));
+  fs.mkdirSync(path.join(tmp, "locales")); fs.writeFileSync(path.join(tmp, "index.html"), "<p>hi</p>"); fs.writeFileSync(path.join(tmp, "locales", "de.json"), "{}");
+  fs.writeFileSync(path.join(tmp, "a.wasm"), "x"); fs.writeFileSync(path.join(tmp, "b.js"), "1");
+  const srv = await BL.serveApp(tmp);
+  try {
+    const base = "http://127.0.0.1:" + srv.address().port, get = async (u, o) => { const r = await fetch(base + u, o); return [r.status, r.headers.get("content-type"), await r.text()]; };
+    assert.deepStrictEqual(await get("/"), [200, "text/html; charset=utf-8", "<p>hi</p>"], "a folder answers with its index.html");
+    assert.deepStrictEqual((await get("/locales/de.json")).slice(0, 2), [200, "application/json; charset=utf-8"]);
+    assert.strictEqual((await get("/b.js?x=1"))[1], "text/javascript; charset=utf-8"); assert.strictEqual((await get("/a.wasm"))[1], "application/wasm");
+    assert.strictEqual((await get("/test/browser-lib.test.js"))[0], 200, "test/… comes from app/test (the suites' fixtures)");
+    for (const u of ["/missing.js", "/%2e%2e/package.json", "/..%2fpackage.json", "/locales/%00"]) assert.strictEqual((await get(u))[0], 404, u);
+    assert.strictEqual((await get("/b.js", { method: "POST" }))[0], 405);
+    assert.strictEqual(BL.servedFile("/../../etc/passwd", tmp), null);
+    assert.strictEqual((await get("/js/platform/platform.js"))[0], 200, "js/platform/platform.js, which only the app targets ship: the source copy");
+    assert.strictEqual((await get("/__repo/package.json"))[0], 200, "__repo/ serves what a suite injects from the repository");
+    const app = path.join(ROOT, "app");
+    assert.strictEqual(BL.sourceUrl("file://" + app + "/b.js", tmp, base), base + "/b.js", "an app file the build has: from the build");
+    assert.strictEqual(BL.sourceUrl("file://" + app + "/js/platform/platform.js", tmp, base), base + "/__repo/app/js/platform/platform.js", "one it leaves out: the source file");
+    assert.strictEqual(BL.sourceUrl("file:///etc/hosts", tmp, base), "file:///etc/hosts"); assert.strictEqual(BL.sourceUrl("file://" + app + "/b.js", tmp, null), "file://" + app + "/b.js");
+    // a route sees a request for the served build only when its matcher matches the same file over file://
+    const req = u => { const r = { done: "", request: () => ({ url: () => u }), fallback: () => { r.done = "fallback"; } }; return r; };
+    const run = (m, u) => { const r = req(u); BL.servedRoute(m, x => { x.done = "handler"; }, () => base)(r); return r.done; };
+    assert.strictEqual(run(/^https?:\/\//, base + "/index.html"), "fallback", "a network block does not block the app");
+    assert.strictEqual(run(/^https?:\/\//, "https://cdn.test/x.js"), "handler", "it still blocks the network");
+    assert.strictEqual(run("**/vendor/{marked,purify}.min.js", base + "/vendor/purify.min.js"), "handler", "a glob for an app file still matches it");
+    assert.strictEqual(run(u => u.pathname.endsWith("/de.json"), base + "/locales/de.json"), "handler", "a predicate gets the file:// URL");
+    assert.strictEqual(run("**/v1/data*", base + "/index.html"), "fallback");
+    n++; console.log("  ok - BRL-12 a bundled build is served over HTTP: content types, index.html, test/ fixtures, nothing outside; routes keep file:// matching");
+  } finally { srv.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+  console.log(`browser-lib.test.js: ${n} checks passed`);
+})().catch(e => { console.error(e); process.exit(1); });

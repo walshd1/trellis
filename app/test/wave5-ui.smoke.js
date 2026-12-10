@@ -181,7 +181,7 @@ const T = async (id, fn, o = {}) => {
     ok(pitches[0] < pitches[1] && pitches[1] < pitches[2], "pitch rises for completions in a row: " + pitches.map(x => x.toFixed(3)));
     await p.clock.fastForward(180000); ok(await ev(() => w5uDonePitch()) === 1, "back to normal after a pause");
     await ev(() => { S.settings.doneSoundRise = false; saveSettings(); }); ok(await ev(() => [w5uDonePitch(), w5uDonePitch()].every(x => x === 1)), "switch off: constant pitch");
-    ok(await ev(() => /pitch/.test(chime.toString())), "chime() takes a pitch");
+    ok(await ev(() => /pitch/.test(String(SOUNDS.chime))), "chime() takes a pitch"); // the sound itself: a build strips the comment in chime()
     // complete project: choose what happens to open tasks, then a summary
     const r = await ev(() => { const pj = createProject({ name: "Garage" }); const other = createProject({ name: "House" }); const a = createTask({ title: "Sweep", status: "next", projectId: pj.id }); const b = createTask({ title: "Sort tools", status: "next", projectId: pj.id }); const c = createTask({ title: "Buy shelves", status: "next", projectId: pj.id }); completeTask(c.id); return { pj: pj.id, other: other.id, a: a.id, b: b.id }; });
     await ev(() => closeModal()); await go("project-" + r.pj);

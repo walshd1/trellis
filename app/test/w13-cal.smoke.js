@@ -17,7 +17,7 @@
    Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W13C-09's Ramble recording needs Chromium's fake microphone,
    so other engines skip that part (a "skip - W13C-09: needs Chromium" line). */
 "use strict";
-const { browserType, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js");
+const { browserType, isChromium, launchOptions, skipChromiumOnly, appPath } = require("./browser-lib.js");
 const path = require("path");
 const http = require("http");
 const crypto = require("crypto");
@@ -374,7 +374,7 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     const m0 = p.reqs.length; await p.selectOption('select[data-op="sttProv"]', "local"); await p.wait(600);
     const sec = () => p.ev(() => document.querySelector('[data-sec="w10a-voice"]').innerText);
     ok(/tiny/.test(await sec()) && /base/.test(await sec()) && /Download/.test(await sec()), "choosing “On this device (offline)” shows the models with their sizes and a Download button");
-    ok(!modelSrv.hits.length && p.reqs.slice(m0).every(u => /^file:.*\/app\/(js|lib)\/[\w./-]+\.js$/.test(u)), "before Download nothing is requested (only the app's own scripts load: " + p.reqs.slice(m0).map(u => u.split("/").pop()).join(", ") + ")");
+    ok(!modelSrv.hits.length && p.reqs.slice(m0).every(u => /^(js|lib|b)\/[\w./-]+\.js$/.test(appPath(u) || "")), "before Download nothing is requested (only the app's own scripts load: " + p.reqs.slice(m0).map(u => u.split("/").pop()).join(", ") + ")");
     await p.fill('input[data-op="sttSrc"]', modelSrv.base + "/bad"); await p.locator('input[data-op="sttSrc"]').dispatchEvent("change");
     await p.click('button[data-op="sttDl"]'); await p.waitForFunction(() => /checksum/.test(document.querySelector('[data-sec="w10a-voice"]').innerText), null, { timeout: 8000 });
     ok(await p.ev(async () => !lpGet("sttLocalReady") && !(await (await caches.open("trellis-stt-v1")).keys()).length), "a model whose hash doesn't match is refused and nothing is kept");

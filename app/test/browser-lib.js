@@ -8,10 +8,11 @@
  * Used by: test/docs-lib.js (every docs-*.smoke.js) and every smoke suite that needs no Chromium-only API (chromiumOnly
  * below); scripts/run-tests.js (--cross-browser runs CROSS_BROWSER, --cross-browser-all every suite crossEligible accepts:
  * the manual "cross-browser-all" CI job that finds suites ready to join the subset). Tests: test/browser-lib.test.js
- * (BRL-01…11). docs/testing.md.
- * Built output: with TRELLIS_APP_DIR=<folder> (a build, e.g. dist/web from scripts/build-web.js), every page a suite opens
- * on app/ (file://…/app/…, or the sync server's TRELLIS_SYNC_WEB_DIR=app) opens the same path in that folder instead, so
- * the suites run against the bundled build (appDir, mapAppUrl; scripts/run-tests.js --bundled; BUNDLE_SKIP lists the
+ * (BRL-01…12). docs/testing.md.
+ * Built output: with TRELLIS_APP_DIR=<folder> (a build, e.g. dist/web from scripts/build-web.js), that folder is served
+ * over HTTP on 127.0.0.1 (serveApp) and every page a suite opens on app/ (file://…/app/…) opens the same path there
+ * instead (the sync server's TRELLIS_SYNC_WEB_DIR=app serves the folder), so the suites run against the bundled build as
+ * a deployment serves it (appDir, appUrl, mapAppUrl, servedRoute; scripts/run-tests.js --bundled; BUNDLE_SKIP lists the
  * suites that cannot, with the reason). */
 "use strict";
 
@@ -247,17 +248,12 @@ const BUNDLE_SKIP = {
   "e-lazy.smoke.js": "counts the requests and preload hints of individual group files (ELZ-xx); a build loads one bundle per group",
 };
 
-/* Check groups that cannot pass against any build opened from file://, bundled or not (`node scripts/build-web.js web
- * --no-bundle` fails them the same way), so a run with TRELLIS_APP_DIR skips them with the reason (buildSkip): a build
- * loads interface languages with fetch() only (its locales/<code>.js fallback for file:// pages is dropped), and ships
- * marked and DOMPurify in vendor/, so a check that blocks the CDN to see the fallback renderer gets the real libraries. */
-const LANG = "a build loads languages with fetch(), which a file:// page cannot use";
-const BUILD_SKIP = {
-  "XO-15": LANG, "CHO-07": LANG, "LK-04": LANG,
-  "XO-25": "a build ships marked and DOMPurify in vendor/, so blocking the CDN does not bring up the fallback renderer",
-  "XO-52": "a build ships marked and DOMPurify in vendor/, so blocking the CDN does not bring up the fallback renderer",
-  "AR4-05": "it loads js/platform/platform.js to stand in for the apps, and the web build injects that file only into app targets",
-};
+/* Check groups that cannot pass against a build, bundled or not, each with the reason; a run with TRELLIS_APP_DIR skips
+ * them (buildSkip). Empty since the build is served over HTTP (serveApp): the language checks (XO-15, CHO-07, LK-04) fetch
+ * locales/<code>.json as a deployment does; the checks that want the fallback Markdown renderer block vendor/ marked and
+ * DOMPurify as well as the CDN (XO-25, XO-52); js/platform/platform.js, which only the app targets ship, is a STAND_IN
+ * (AR4-05). Add an id here only for a check that truly cannot apply to a build. */
+const BUILD_SKIP = {};
 /** With TRELLIS_APP_DIR set: the reason check group id cannot run against a build (BUILD_SKIP), after printing the skip
  *  line; otherwise "". A suite's check runner returns early when it is not "".
  *  TRELLIS_BUILD_SKIP=0 runs them anyway (to see them fail the same way against a --no-bundle build). */
@@ -270,13 +266,107 @@ function buildSkip(id, env = process.env) {
 const APP_SRC = require("node:path").resolve(__dirname, "..");
 /** The folder the suites open the app from: TRELLIS_APP_DIR (resolved) when set, else null (app/ itself). */
 const appDir = (env = process.env) => (env.TRELLIS_APP_DIR ? require("node:path").resolve(env.TRELLIS_APP_DIR) : null);
-/** url with an app/ file:// prefix moved to dir (appDir()); anything else unchanged. */
-function mapAppUrl(url, dir = appDir()) {
-  const from = "file://" + APP_SRC + "/";
-  return dir && typeof url === "string" && url.startsWith(from) ? "file://" + dir + "/" + url.slice(from.length) : url;
+
+/* With TRELLIS_APP_DIR set, the build is served over HTTP on 127.0.0.1 (serveApp), as a deployment serves it, instead of
+ * being opened from file://: a build fetches its interface languages (locales/<code>.json), which a file:// page cannot.
+ * appUrl() is that server's origin once it listens (every browser launch waits for it). */
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".webmanifest": "application/manifest+json",
+  ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+  ".ico": "image/x-icon", ".wasm": "application/wasm", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf",
+  ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".csv": "text/csv; charset=utf-8",
+  ".ics": "text/calendar; charset=utf-8", ".xml": "application/xml", ".pdf": "application/pdf", ".zip": "application/zip",
+  ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4", ".webm": "video/webm" };
+/* Source files a suite loads by hand to stand in for an app target (the apps load js/platform/platform.js right after
+ * core.js; l-atrest AR4-05, redteam-client RTC-04c/d, wave10-ai W10A-08). The web build ships it only in the app targets,
+ * so a build without it is served the source copy at that path. */
+const STAND_IN = ["js/platform/platform.js"];
+/** The file a request path names: test/… from app/test (the suites' fixtures, also those a suite writes at run time),
+ *  __repo/… from the repository (only what a suite injects itself: sourceUrl), a STAND_IN file the build lacks from app/,
+ *  anything else from dir; null outside them (no "..", no NUL). A directory answers with its index.html. */
+function servedFile(urlPath, dir, src = APP_SRC) {
+  const path = require("node:path"), fs = require("node:fs");
+  let p; try { p = decodeURIComponent(String(urlPath).split(/[?#]/)[0]); } catch (e) { return null; }
+  if (p.includes("\0") || p.split("/").includes("..")) return null;
+  const rel = path.posix.normalize("/" + p).slice(1);
+  let root = dir, r = rel;
+  if (rel === "test" || rel.startsWith("test/")) root = src;
+  else if (rel.startsWith("__repo/")) { root = path.dirname(src); r = rel.slice(7); }
+  else if (STAND_IN.includes(rel) && !fs.existsSync(path.join(dir, rel))) root = src;
+  let f = path.join(root, r);
+  if (f !== root && !f.startsWith(root + path.sep)) return null;
+  try { if (fs.statSync(f).isDirectory()) f = path.join(f, "index.html"); } catch (e) { return null; }
+  return f;
 }
-/** The path of url relative to the app folder the suites open (app/, or TRELLIS_APP_DIR), or null for any other URL. */
-function appPath(url, dir = appDir() || APP_SRC) { const b = "file://" + dir + "/"; return typeof url === "string" && url.startsWith(b) ? url.slice(b.length) : null; }
+/** A static server for dir on 127.0.0.1 (an ephemeral port): GET and HEAD, content types by extension, no-cache, 404 for
+ *  anything missing. Unreferenced, so it never keeps a suite's process alive. → Promise of the listening server. */
+function serveApp(dir, src = APP_SRC) {
+  const http = require("node:http"), fs = require("node:fs"), path = require("node:path");
+  const srv = http.createServer((req, res) => {
+    const read = req.method === "GET" || req.method === "HEAD", f = read ? servedFile(req.url, dir, src) : null;
+    const fail = () => { res.writeHead(read ? 404 : 405, { "Content-Type": "text/plain; charset=utf-8" }); res.end("not found"); };
+    if (!f) return fail();
+    fs.readFile(f, (err, buf) => {
+      if (err) return fail();
+      res.writeHead(200, { "Content-Type": TYPES[path.extname(f).toLowerCase()] || "application/octet-stream", "Content-Length": buf.length, "Cache-Control": "no-cache" });
+      res.end(req.method === "HEAD" ? undefined : buf);
+    });
+  });
+  srv.on("connection", s => s.unref());
+  return new Promise((ok, no) => { srv.once("error", no); srv.listen(0, "127.0.0.1", () => { srv.unref(); ok(srv); }); });
+}
+let served = null; // "http://127.0.0.1:<port>" once serveApp listens
+/** The origin the build (TRELLIS_APP_DIR) is served at; null without a build or before its server listens. */
+const appUrl = () => served;
+/** url with an app/ file:// prefix moved to the same path under `to` (the served build, appUrl()); anything else unchanged. */
+function mapAppUrl(url, to = appUrl()) {
+  const from = "file://" + APP_SRC + "/";
+  return to && typeof url === "string" && url.startsWith(from) ? to.replace(/\/$/, "") + "/" + url.slice(from.length) : url;
+}
+/** For a script or style sheet a suite injects itself (page.addScriptTag / addStyleTag with a file:// url): an app/ file
+ *  the build has comes from the build (mapAppUrl), any other file of the repository from the served __repo/ (a source
+ *  file the web build leaves out, such as js/platform/platform.js, or a fixture); anything else unchanged. */
+function sourceUrl(url, dir = appDir(), to = appUrl()) {
+  const path = require("node:path"), fs = require("node:fs"), repo = path.dirname(APP_SRC);
+  if (!to || typeof url !== "string" || !url.startsWith("file://")) return url;
+  const f = path.resolve(decodeURIComponent(url.slice(7).split(/[?#]/)[0]));
+  if (dir && f.startsWith(APP_SRC + path.sep) && !f.startsWith(path.join(APP_SRC, "test") + path.sep) && fs.existsSync(path.join(dir, path.relative(APP_SRC, f)))) return mapAppUrl("file://" + f, to);
+  return f.startsWith(repo + path.sep) ? to.replace(/\/$/, "") + "/__repo/" + path.relative(repo, f).split(path.sep).map(encodeURIComponent).join("/") : url;
+}
+/** The path of url relative to the app the suites open (app/ over file://, or the served build), without query or hash;
+ *  null for any other URL. */
+function appPath(url, base = appUrl()) {
+  if (typeof url !== "string") return null;
+  for (const b of [base && base.replace(/\/$/, "") + "/", "file://" + APP_SRC + "/"]) if (b && url.startsWith(b)) return url.slice(b.length).split(/[?#]/)[0];
+  return null;
+}
+/** Playwright's URL glob as a RegExp: ** any characters, * any but "/", {a,b} either; everything else literal. */
+function globRe(g) {
+  let re = "", alt = false;
+  for (let i = 0; i < g.length; i++) {
+    const c = g[i];
+    if (c === "*") { if (g[i + 1] === "*") { re += ".*"; i++; } else re += "[^/]*"; }
+    else if (c === "{") { alt = true; re += "("; } else if (c === "}" && alt) { alt = false; re += ")"; } else if (c === "," && alt) re += "|";
+    else re += c.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  }
+  return new RegExp("^" + re + "$");
+}
+/** Whether a page.route matcher (glob string, RegExp or predicate) matches url. */
+function routeMatches(m, url) {
+  if (typeof m === "function") { try { return !!m(new URL(url)); } catch (e) { return false; } }
+  if (m instanceof RegExp) { m.lastIndex = 0; return m.test(url); }
+  return typeof m === "string" && globRe(m).test(url);
+}
+/** A route handler that sees a request for the served build (appUrl()) only when its matcher would match the same file
+ *  opened from app/ over file:// (a suite's `route(/^https?:\/\//, r => r.abort())` blocks the network, not the app);
+ *  any other such request falls through to the next handler or the network, as a file:// load would. */
+function servedRoute(matcher, handler, base = () => appUrl()) {
+  return function (route, ...a) {
+    const b = base(), url = route.request().url();
+    if (b && appPath(url, b) !== null && !routeMatches(matcher, "file://" + APP_SRC + "/" + url.slice(b.length + 1))) return route.fallback();
+    return handler.call(this, route, ...a);
+  };
+}
 let bundleMap = null;
 /** The src a page loads app file f from: in a bundled build its bundle (TRELLIS_BUNDLES, from the build's b/manifest.json),
  *  else f itself. A suite that counts requests or script tags per file compares through this. */
@@ -287,20 +377,33 @@ function bundled(f, dir = appDir()) {
 }
 if (appDir()) {
   const D = appDir(), cp = require("node:child_process"), fs = require("node:fs");
-  // the suites' fixture pages and scripts (test/fixtures/…) load relative to the page: link them into the build folder
+  const ready = serveApp(D).then(s => { served = "http://127.0.0.1:" + s.address().port; });
+  // a sync server serving the build (below) serves the suites' fixtures (test/…) from it too: link them into the build folder
   try { if (!fs.existsSync(D + "/test")) fs.symlinkSync(APP_SRC + "/test", D + "/test", "dir"); } catch (e) { /* read-only build folder: fixtures missing */ }
-  /** page.goto through mapAppUrl, patched once on the Page prototype (every page of every context). */
-  const patchPage = pg => { const P = Object.getPrototypeOf(pg); if (P.__appDir) return pg; const goto = P.goto; P.goto = function (url, ...o) { return goto.call(this, mapAppUrl(url, D), ...o); }; P.__appDir = true; return pg; };
-  /** A browser whose new pages (directly or through a new context) open app/ files from D. */
+  /** page.goto through mapAppUrl and page.route / context.route through servedRoute, patched once on the Page and
+   *  BrowserContext prototypes (every page of every context). */
+  const patchProto = (o, goto) => {
+    const P = Object.getPrototypeOf(o); if (P.__appDir) return o; P.__appDir = true;
+    if (goto) {
+      const g = P.goto; P.goto = function (url, ...a) { return g.call(this, mapAppUrl(url), ...a); };
+      for (const k of ["addScriptTag", "addStyleTag"]) { const f = P[k]; P[k] = function (o, ...a) { return f.call(this, o && o.url ? Object.assign({}, o, { url: sourceUrl(o.url) }) : o, ...a); }; }
+    }
+    const r = P.route, u = P.unroute, handlers = new WeakMap();
+    P.route = function (url, handler, ...a) { if (!handlers.has(handler)) handlers.set(handler, servedRoute(url, handler)); return r.call(this, url, handlers.get(handler), ...a); };
+    P.unroute = function (url, handler, ...a) { return u.call(this, url, handler && handlers.has(handler) ? handlers.get(handler) : handler, ...a); };
+    return o;
+  };
+  const patchPage = pg => { patchProto(pg, true); patchProto(pg.context()); return pg; };
+  /** A browser whose new pages (directly or through a new context) open app/ files from the served build. */
   const wrap = b => {
     if (b.__appDir) return b; b.__appDir = true;
     const np = b.newPage.bind(b), nc = b.newContext.bind(b);
     b.newPage = async (...o) => patchPage(await np(...o));
-    b.newContext = async (...o) => { const c = await nc(...o); const cp2 = c.newPage.bind(c); c.newPage = async () => patchPage(await cp2()); return c; };
+    b.newContext = async (...o) => { const c = patchProto(await nc(...o)); const cp2 = c.newPage.bind(c); c.newPage = async () => patchPage(await cp2()); return c; };
     return b;
   };
   const pw = require("playwright");
-  for (const e of ENGINES) { const t = pw[e], l = t.launch.bind(t); t.launch = async (...a) => wrap(await l(...a)); }
+  for (const e of ENGINES) { const t = pw[e], l = t.launch.bind(t); t.launch = async (...a) => { await ready; return wrap(await l(...a)); }; }
   // a sync server started to serve app/ (TRELLIS_SYNC_WEB_DIR) serves D instead (test/sync-server-lib.js does the same)
   for (const k of ["spawn", "fork", "execFile"]) {
     const f = cp[k];
@@ -308,4 +411,4 @@ if (appDir()) {
   }
 }
 
-module.exports = { name, browserType, isChromium, launchOptions, grantClipboard, clipboardStandIn, firePaste, skipChromiumOnly, select, ENGINES, CROSS_BROWSER, ALL_ROWS, onLoad, chromiumOnly, stripGuarded, crossEligible, BUNDLE_SKIP, BUILD_SKIP, buildSkip, appDir, mapAppUrl, appPath, bundled };
+module.exports = { name, browserType, isChromium, launchOptions, grantClipboard, clipboardStandIn, firePaste, skipChromiumOnly, select, ENGINES, CROSS_BROWSER, ALL_ROWS, onLoad, chromiumOnly, stripGuarded, crossEligible, BUNDLE_SKIP, BUILD_SKIP, buildSkip, appDir, appUrl, mapAppUrl, appPath, bundled, serveApp, servedFile, servedRoute, sourceUrl };

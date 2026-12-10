@@ -13,6 +13,7 @@ const T = async (id, fn, o = {}) => {
   const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", e => errs.push(e.message + " @ " + String(e.stack || "").split("\n").slice(1, 3).join(" < ")));
   await p.route(/^https?:\/\//, r => r.abort());
+  await p.route("**/vendor/{marked,purify}.min.js", r => r.abort()); // a build (TRELLIS_APP_DIR) ships them in vendor/: blocked like the CDN
   if (o.init) await p.addInitScript(o.init);
   await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
   await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof AFE !== "undefined"); await p.evaluate(() => Lazy.load("editor"));

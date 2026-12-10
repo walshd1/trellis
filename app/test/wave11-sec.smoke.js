@@ -41,6 +41,7 @@ async function page(ctx, o = {}) {
   const p = await ctx.newPage(); p.errs = [];
   p.on("pageerror", e => p.errs.push(e.message));
   await p.route(/^https?:\/\//, r => r.abort());
+  await p.route("**/vendor/{marked,purify}.min.js", r => r.abort()); // a build (TRELLIS_APP_DIR) ships them in vendor/: blocked like the CDN
   if (o.init) await p.addInitScript(o.init);
   await p.goto(APP + "#" + (o.hash || "inbox")); await ready(p);
   await p.evaluate(a => { window.__AUDIT = new Function("root", "return (" + a + ")(root)"); }, AUDIT.toString());
