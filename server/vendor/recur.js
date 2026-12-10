@@ -1,5 +1,4 @@
 /* Vendored from the Trellis app (js/core/recur.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
-// @ts-check
 /* Trellis — recurrence engine (pure). Clean-room implementation from public docs.
  * Global Recur: next, skip, occurrences (through the layer recur:occurrences), describe, fromRRule, toRRule, fromSimple.
  * A rule is {freq, interval, byDay?, byMonthDay?, nthWeekday?, lastWeekdayOfMonth?, anchorDay?, strategy
