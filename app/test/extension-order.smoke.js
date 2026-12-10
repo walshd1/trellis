@@ -434,6 +434,7 @@ const sideSig = p => p.ev(() => {
   });
 
   await T("XO-21", async (p, ok, same) => {
+    await p.ev(() => Lazy.load("pnpages")); // forecastData is js/tasks/planning-pages.js's (the "pnpages" Lazy group) since it left start-up
     await p.ev(() => {
       createTask({ title: "Due today", status: "next", due: "2026-11-17" }); createTask({ title: "Tagged", status: "next", tags: ["fc"] }); createTask({ title: "Tagged due", status: "next", tags: ["fc"], due: "2026-11-17" });
       createTask({ title: "Tagged later", status: "next", tags: ["fc"], start: "2026-11-25" }); createTask({ title: "Tagged someday", status: "someday", tags: ["fc"] }); createTask({ title: "Planned", status: "next", planned: "2026-11-18" });

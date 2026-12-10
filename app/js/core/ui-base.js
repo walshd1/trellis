@@ -187,6 +187,17 @@ const lazyLayer = (group, point, fn, after) => Layers.add(point, (args, inner, s
   if (after) { Lazy.use(group, after); return inner(args); }
   return Lazy.use(group, () => fn(args, inner, self));
 });
+/* A BODY entry that keeps its place for the Layers wrapped around it (bodyLayers / Layers.add("body:kind") in other files)
+   while its renderer loads with a Lazy group: BODY[kind] = lazyBody(group, kind) stays the entry those layers wrap, and the
+   group's file puts the renderer in LZ_BODY[kind]. Before the load: "Loading…" (the layers see that), the group loads and
+   the body is drawn again (test/startup-split.test.js). */
+const LZ_BODY = {};
+/** The BODY entry for kind: LZ_BODY[kind] once the group is in, else "Loading…" while it loads. */
+const lazyBody = (group, kind) => function () {
+  if (LZ_BODY[kind]) return LZ_BODY[kind].apply(this, arguments);
+  Lazy.use(group, () => { if (LZ_BODY[kind]) renderBody(); });
+  return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
+};
 const w13b = () => lzJS("projects/project-tools").then(() => W13B);
 const w13h = (f, ...a) => (W13B ? W13B[f](...a) : (w13b().then(() => render(), () => {}), ""));
 const w13eJS = f => (f === "moveGuard" || f === "missingFor" ? lzJS("sync/move-guard") : lzJS("review/contexts-step")); // W13E function → its file

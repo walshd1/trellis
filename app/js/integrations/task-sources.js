@@ -9,6 +9,16 @@
   /* ---------------- Task sources: GitHub / GitLab / Microsoft 365 (SP-D07, MS To Do 47 / 12 / 48) ---------------- */
   const srcList = () => META().get("gxSources", []) || [];
   const srcSave = l => META().set("gxSources", l);
+  /* Jira, OpenProject, Azure DevOps and Linear (js/integrations/tracker-sources.js: their GX.SOURCES entries, labels, the
+     sync-server runner and the Add source fields) left start-up: the Lazy group "trackers" loads at boot once this device has a
+     task source or a task linked to one of those trackers, else when the browser is idle, and always before a sync, a worklog
+     upload or the Task sources section (test/startup-split.test.js, wave10-int.smoke.js). */
+  const TRACKERS = ["jira", "openproject", "azdo", "linear"];
+  Lazy.group("trackers", { files: ["js/integrations/tracker-sources.js"], eager: "idle", kb: 25, area: "integrations",
+    eagerWhen: () => srcList().length > 0 || Object.values(S.tasks || {}).some(t => t && t.ext && TRACKERS.includes(t.ext.system)) });
+  /** → Promise, resolved once the tracker sources are in (also when they could not load: the built-in sources still run). */
+  const trackersReady = () => Lazy.load("trackers").catch(() => {});
+  W.trackersReady = trackersReady;
   const SRC_LABEL = () => Object.assign({ github: IT("srcGithub", "GitHub issues assigned to me"), gitlab: IT("srcGitlab", "GitLab issues assigned to me"), mstodo: IT("srcTodo", "Microsoft To Do"), outlookMail: IT("srcMail", "Flagged email (Outlook)"), planner: IT("srcPlanner", "Microsoft Planner") }, ...SOURCE_LABELS.map(f => f())); // + SOURCE_LABELS in push order: Gitea / Redmine (js/integrations/issue-sources.js), trackers
   /** The project a source's tasks go into (its own name, else the source's label; a Microsoft To Do list: the list's name), made on first use. */
   function srcProject(src, def, item) {
@@ -47,6 +57,7 @@
   /** Sync the chosen task sources (ids, else all), one at a time; manual shows the progress. */
   async function syncSources(ids, manual) {
     if (W.busy.src) return; W.busy.src = true; if (manual) say("src", IT("syncing", "Syncing…"));
+    await trackersReady(); // their GX.SOURCES entries and serverRunner (a web page hands Jira / OpenProject to the sync server)
     const list = srcList().filter(s => !ids || ids.includes(s.id)); const out = [];
     try {
       for (const s of list) {
@@ -85,6 +96,7 @@
   }
   /** Settings → Task sources: the list with sync, edit and remove, and the add form. */
   function sourcesHTML() {
+    if (!Lazy.loaded("trackers")) Lazy.use("trackers", refresh); // their labels in Source and the Jira account field
     const L = SRC_LABEL(); const list = srcList();
     const row = s => `<div class="gx-src" data-gx-src="${esc(s.id)}"><b>${esc(L[s.type] || s.type)}</b>${s.baseUrl ? `<span class="muted mono">${esc(s.baseUrl.replace(/^https?:\/\//, ""))}</span>` : ""}<span class="muted">${esc(IT("intoProject", "into {name}", { name: s.projectName || GX.SOURCES[s.type].label }))}</span>
       ${s.lastError ? `<span class="chip warnchip">${esc(s.lastError)}</span>` : s.lastSync ? `<span class="muted">${esc(IT("lastRun", "Last run: {when}", { when: when(s.lastSync) }))}</span>` : ""}

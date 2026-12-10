@@ -490,6 +490,11 @@
    "to": "js/integrations/sources.js",
    "note": "From js/integrations-extra.js (step 3), at its slot in section order. The pure part, whole: GX keeps module.exports (integrations-extra.test.js and the lazy wave13-cal-more.js require this path) and GX.SOURCES stays the issue-source registry. server/scripts/vendor.js vendors it under its old name, vendor/integrations-extra.js, which server/src/integrations.js requires."
   },
+  "js/integrations/sources-cal.js": {
+   "area": "integrations",
+   "to": "js/integrations/sources-cal.js",
+   "note": "The two-way calendar sync engine (GX.cal), split from js/integrations/sources.js for the start-up weight: the first file of the \"calsync\" Lazy group."
+  },
   "js/integrations/accounts.js": {
    "area": "integrations",
    "to": "js/integrations/accounts.js",
@@ -755,6 +760,11 @@
    "area": "core",
    "to": "js/core/parse.js"
   },
+  "js/core/parse-langs.js": {
+   "area": "core",
+   "to": "js/core/parse-langs.js",
+   "note": "The quick-add date words and time phrases of the interface languages (LOC_WORDS, TIME_WORDS), split from js/core/parse.js for the start-up weight: js/i18n/languages.js loads it with a non-English catalogue; Node requires it from parse.js and the server vendors it."
+  },
   "js/spaces/peer-rtc.js": {
    "area": "spaces",
    "to": "js/spaces/peer-rtc.js"
@@ -1011,6 +1021,11 @@
    "area": "tasks",
    "to": "js/tasks/planning.js"
   },
+  "js/tasks/planning-pages.js": {
+   "area": "tasks",
+   "to": "js/tasks/planning-pages.js",
+   "note": "The Forecast and Projects outline pages, split from js/tasks/planning.js for the start-up weight: the \"pnpages\" Lazy group."
+  },
   "js/plane/plane.js": {
    "area": "plane",
    "to": "js/plane/plane.js"
@@ -1024,6 +1039,11 @@
    "to": "js/tasks/sp-vikunja-extras.js",
    "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
   },
+  "js/tasks/sp-vikunja-pages.js": {
+   "area": "tasks",
+   "to": "js/tasks/sp-vikunja-pages.js",
+   "note": "Actions and the Recurring tasks page split from js/tasks/sp-vikunja-extras.js for the start-up weight: the \"spvpages\" Lazy group."
+  },
   "js/tasks/time-tracking.js": {
    "area": "tasks",
    "to": "js/tasks/time-tracking.js"
@@ -1033,14 +1053,29 @@
    "to": "js/tasks/time-tracking-ui.js",
    "note": "Finish day, the Worklog and its export and the time-tracking Settings section, split from js/tasks/time-tracking.js: the \"timetracking\" Lazy group."
   },
+  "js/tasks/time-tracking-pages.js": {
+   "area": "tasks",
+   "to": "js/tasks/time-tracking-pages.js",
+   "note": "The Habits and Boards pages, split from js/tasks/time-tracking.js for the start-up weight: the \"sppages\" Lazy group."
+  },
   "js/tasks/todoist-ticktick-extras.js": {
    "area": "tasks",
    "to": "js/tasks/todoist-ticktick-extras.js",
    "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
   },
+  "js/tasks/todoist-ticktick-pages.js": {
+   "area": "tasks",
+   "to": "js/tasks/todoist-ticktick-pages.js",
+   "note": "Pages and dialogs split from js/tasks/todoist-ticktick-extras.js for the start-up weight: the \"ttpages\" Lazy group."
+  },
   "js/views/views.js": {
    "area": "views",
    "to": "js/views/views.js"
+  },
+  "js/views/views-pages.js": {
+   "area": "views",
+   "to": "js/views/views-pages.js",
+   "note": "The History, Trash and Progress pages, split from js/views/views.js for the start-up weight: the \"vwpages\" Lazy group."
   },
   "js/core/version.js": {
    "area": "core",
