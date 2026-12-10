@@ -105,10 +105,10 @@
   /** File text → {ok: false, error} or {ok: true, meta, changes: [{scope, key, from, to}], skipped: [{scope, key, why}], unknown: [{scope, key}], newer}. */
   function plan(src) {
     const r = SJ.parse(src, { maxBytes: 1048576, maxDepth: 16, want: "object" });
-    if (!r.ok) return { ok: false, error: r.error.code === "schema" || r.error.code === "syntax" ? T("badJson") : r.error.code === "size" ? T("tooBig") : T("badJson") };
+    if (!r.ok) return { ok: false, error: r.error.code === "schema" || r.error.code === "syntax" ? LX("sf.badJson", "This file couldn't be read as JSON.") : r.error.code === "size" ? LX("sf.tooBig", "This file is too large for a settings file.") : LX("sf.badJson", "This file couldn't be read as JSON.") };
     const f = r.value;
-    if (f.format !== FORMAT) return { ok: false, error: T("badFile") };
-    if (!Number.isInteger(f.version) || f.version < 1) return { ok: false, error: T("badVersion") };
+    if (f.format !== FORMAT) return { ok: false, error: LX("sf.badFile", "This isn't a Trellis settings file.") };
+    if (!Number.isInteger(f.version) || f.version < 1) return { ok: false, error: LX("sf.badVersion", "This settings file's version isn't supported.") };
     const out = { ok: true, meta: { exportedAt: typeof f.exportedAt === "string" ? f.exportedAt.slice(0, 40) : "", app: typeof f.app === "string" ? f.app.slice(0, 20) : "" }, changes: [], skipped: [], unknown: [], newer: f.version > VERSION };
     [["settings", false, curSetting], ["device", true, curDevice]].forEach(([scope, device, cur]) => {
       const part = f[scope]; if (part === undefined || part === null) return;
@@ -142,7 +142,7 @@
     };
     p.changes.forEach(c => put(c.scope, c.key, c.to));
     after();
-    return () => { before.forEach(b => put(b.c.scope, b.c.key, b.v, b.had)); after(); toast(T("undone")); };
+    return () => { before.forEach(b => put(b.c.scope, b.c.key, b.v, b.had)); after(); toast(LX("sf.undone", "Settings put back as they were")); };
   }
 
   /* ---------- preview ---------- */
@@ -175,24 +175,24 @@
     return map;
   }
   /** A setting's value shortened for the preview table ("unset" when empty). */
-  const short = v => { if (v === undefined || v === null || v === "") return T("unset"); const s = typeof v === "string" ? v : J(sorted(v)); return s.length > 60 ? s.slice(0, 57) + "…" : s; };
+  const short = v => { if (v === undefined || v === null || v === "") return LX("sf.unset", "(not set)"); const s = typeof v === "string" ? v : J(sorted(v)); return s.length > 60 ? s.slice(0, 57) + "…" : s; };
   /** A preview row's key cell: its label and the key. */
   const keyCell = (c, map) => { const lab = map[(c.scope === "device" ? "device." : "") + c.key]; return `${lab ? `${esc(lab)}<br>` : ""}<code class="sf-k">${esc((c.scope === "device" ? "device." : "") + c.key)}</code>`; };
   let PLAN = null, FILE_NAME = "";
   /** The import preview: what each key changes from and to, what is skipped and why. */
   function previewHTML(p) {
     const map = labels();
-    const sub = T("from", { file: FILE_NAME || FILE, date: (p.meta.exportedAt || "").slice(0, 10) || "?", app: p.meta.app || "?" });
+    const sub = LX("sf.from", "{file} · exported {date} by Trellis {app}", { file: FILE_NAME || FILE, date: (p.meta.exportedAt || "").slice(0, 10) || "?", app: p.meta.app || "?" });
     const obj = v => !!v && typeof v === "object" && !Array.isArray(v);
     const only = (v, ks) => ks.reduce((o, k) => { o[k] = v[k]; return o; }, {}); // an object's changed fields only
     const rows = p.changes.map(c => { let f = c.from, t = c.to; if (obj(f) && obj(t)) { const ks = Object.keys(Object.assign({}, f, t)).filter(k => J(sorted(f[k])) !== J(sorted(t[k]))).sort(); f = only(f, ks); t = only(t, ks); }
       return `<tr><th scope="row">${keyCell(c, map)}</th><td>${esc(short(f))}</td><td class="sf-ar" aria-hidden="true">→</td><td>${esc(short(t))}</td></tr>`; }).join("");
     const list = (title, items, why) => (items.length ? `<details class="sf-more"><summary>${esc(title)} (${items.length})</summary><ul>${items.map(x => `<li>${keyCell(x, map)}${why ? ` <span class="muted">${esc(T("why." + (["enum", "range", "type", "value"].includes(x.why) ? x.why : "type")))}</span>` : ""}</li>`).join("")}</ul></details>` : "");
-    return `<h2 id="sfTitle">${esc(T("previewTitle"))}</h2><p class="sub">${esc(sub)}</p>
-      ${p.newer ? `<p class="fl-warn">${esc(T("newer"))}</p>` : ""}
-      ${p.changes.length ? `<p>${esc(T("count", { n: p.changes.length }))}</p><div class="sf-scroll"><table class="sf-tab" aria-labelledby="sfTitle"><thead><tr><th scope="col" class="sf-c1">${esc(T("colSetting"))}</th><th scope="col">${esc(T("colNow"))}</th><th class="sf-ar" aria-hidden="true"></th><th scope="col">${esc(T("colNew"))}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p>${esc(T("none"))}</p>`}
-      ${list(T("skipped"), p.skipped, true)}${list(T("unknown"), p.unknown, false)}
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.cancel"))}</button>${p.changes.length ? `<button type="button" class="btn primary" data-act="sf-apply">${esc(T("apply"))}</button>` : ""}</div>`;
+    return `<h2 id="sfTitle">${esc(LX("sf.previewTitle", "Import settings"))}</h2><p class="sub">${esc(sub)}</p>
+      ${p.newer ? `<p class="fl-warn">${esc(LX("sf.newer", "This file comes from a newer version of Trellis. Settings this version doesn't know are ignored."))}</p>` : ""}
+      ${p.changes.length ? `<p>${esc(LX("sf.count", "Settings that change: {n}", { n: p.changes.length }))}</p><div class="sf-scroll"><table class="sf-tab" aria-labelledby="sfTitle"><thead><tr><th scope="col" class="sf-c1">${esc(LX("sf.colSetting", "Setting"))}</th><th scope="col">${esc(LX("sf.colNow", "Now"))}</th><th class="sf-ar" aria-hidden="true"></th><th scope="col">${esc(LX("sf.colNew", "After import"))}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p>${esc(LX("sf.none", "Nothing to change: these settings already match yours."))}</p>`}
+      ${list(LX("sf.skipped", "Skipped"), p.skipped, true)}${list(LX("sf.unknown", "Ignored (not a setting Trellis imports)"), p.unknown, false)}
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.cancel"))}</button>${p.changes.length ? `<button type="button" class="btn primary" data-act="sf-apply">${esc(LX("sf.apply", "Apply"))}</button>` : ""}</div>`;
   }
   const CSS = ".sf-scroll{max-height:50vh;overflow:auto}.sf-tab{border-collapse:collapse;width:100%;font-size:13px;table-layout:fixed}.sf-tab .sf-c1{width:36%}.sf-tab .sf-ar{width:1.4em;padding:4px 0}.sf-tab th,.sf-tab td{text-align:start;vertical-align:top;padding:4px 6px;border-bottom:1px solid var(--line,#ddd4);overflow-wrap:anywhere}.sf-tab th{overflow-wrap:break-word}.sf-tab thead th{font-weight:600}.sf-k{font-size:11px;opacity:.75}.sf-more{margin:6px 0}.sf-more ul{margin:4px 0;padding-inline-start:18px;font-size:13px}";
   /** Add the settings-file styles once. */
@@ -200,20 +200,20 @@
   /** Read a picked settings file (at most 1 MB) and show its preview. */
   async function importFile(f) {
     styles(); FILE_NAME = String(f.name || "").slice(0, 120);
-    if (f.size > 1048576) { PLAN = null; openModal(`<h2>${esc(T("previewTitle"))}</h2><p class="fl-err">${esc(T("tooBig"))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.close"))}</button></div>`); return null; }
+    if (f.size > 1048576) { PLAN = null; openModal(`<h2>${esc(LX("sf.previewTitle", "Import settings"))}</h2><p class="fl-err">${esc(LX("sf.tooBig", "This file is too large for a settings file."))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.close"))}</button></div>`); return null; }
     let text; try { text = await TrellisInbound.fileText("import.settings", f, { max: 1048576 }); } catch (e) { text = "\u0000"; } // inbound boundary (lib/inbound.js); plan() refuses what is left
     return importText(text);
   }
   /** Plan a settings file's text and show its preview (or the error). */
   function importText(src) {
     styles(); const p = plan(src);
-    if (!p.ok) { PLAN = null; openModal(`<h2>${esc(T("previewTitle"))}</h2><p class="fl-err" role="alert">${esc(p.error)}</p><p class="sub">${esc(T("unchanged"))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.close"))}</button></div>`); return p; }
+    if (!p.ok) { PLAN = null; openModal(`<h2>${esc(LX("sf.previewTitle", "Import settings"))}</h2><p class="fl-err" role="alert">${esc(p.error)}</p><p class="sub">${esc(LX("sf.unchanged", "Your settings haven't changed."))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.close"))}</button></div>`); return p; }
     PLAN = p; openModal(previewHTML(p)); return p;
   }
   ACT["sf-apply"] = () => {
     const p = PLAN; PLAN = null; if (!p) return;
     closeModal(); const undo = apply(p);
-    toast(T("applied", { n: p.changes.length }), undo, true);
+    toast(LX("sf.applied", "Settings imported ({n} changed)", { n: p.changes.length }), undo, true);
   };
 
   Object.assign(SettingsFile, { FORMAT, VERSION, KEYS, DEVICE, refused, keysOf, build, text, plan, apply, exportFile, importFile, importText, labels });

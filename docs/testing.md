@@ -54,7 +54,7 @@ smoke run).
 |---|---|---|
 | unit, typecheck | `app-unit` job | yes (fast) |
 | smoke | `smoke` job, 6 shards (Chromium) | yes, or rely on CI |
-| smoke in Firefox and WebKit | `cross-browser` job: a curated subset, allowed to fail for now (see below) | optional: `TRELLIS_BROWSER=firefox` |
+| smoke in Firefox and WebKit | `cross-browser` job: the 112 suites in `CROSS_BROWSER`, allowed to fail for now (see below) | optional: `TRELLIS_BROWSER=firefox` |
 | server | `server` job (all of `server/test`, `n-ha*` included) | yes (fast) |
 | build | `build` job (plus the PWA build and platform smoke) | yes |
 | fuzz | through `app/test/fuzz.test.js` in the unit run (fixed seed, a few seconds per target); nightly, `.github/workflows/fuzz.yml` runs every target for a time budget with a fresh seed and uploads failing inputs | `node scripts/fuzz/run.js --long` now and then |
@@ -112,6 +112,16 @@ Prefer a standard Playwright feature that works in every engine where one exists
 network emulation, `page.clock` rather than CDP time). What stays Chromium-only in the converted suites: CDP touch input
 (swipes, pinch-zoom), the CDP virtual WebAuthn authenticator (passkeys), the fake microphone (recordings) and Playwright's
 service-worker objects (`context.serviceWorkers()`).
+
+Two engine differences the harness evens out, so a suite need not:
+
+- Firefox and WebKit leave rows styled `content-visibility: auto` (long lists and kanban cards, js/core/render-perf.js) out
+  of `innerText` until they are scrolled near. Outside Chromium, `launch()` adds `ALL_ROWS` to every page as a constructed
+  stylesheet (`adoptedStyleSheets`, which a strict `style-src` allows where an injected `<style>` would be a CSP
+  violation); BRL-10 checks it covers each such rule.
+- Firefox emits no Playwright `request` events for `file://` pages. A suite that checks which scripts or files a page loads
+  uses `onLoad(page, (url, type) => ...)`: request events where they exist, and in Firefox an init script that reports
+  added `<script>` and stylesheet elements and `fetch` calls.
 
 **Retry.** `run-tests.js` runs a smoke suite that failed once more (`scripts/retry-lib.js`). Failing twice fails the
 run. Failing then passing is reported as `FLAKY` in the log and in the CI job summary, and the run passes: the

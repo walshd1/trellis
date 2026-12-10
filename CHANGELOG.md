@@ -52,9 +52,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   docs/testing.md.
 - CI: the performance benchmark (`scripts/perf.js`) runs nightly and on demand (`.github/workflows/perf.yml`) with a
   summary table against the budgets; informative until a few runs show the runners' spread.
-- CI: 129 more smoke suites take their browser from `app/test/browser-lib.js`, so they can run in any engine (18 need a
-  Chromium-only feature and stay on Chromium). The Firefox / WebKit job now runs the 105 suites that passed in both engines
-  in the manual run and later CI runs (was 10), in four shards per engine; a manual `cross-browser-all` job runs every eligible suite to find more.
+- CI: 148 more smoke suites take their browser from `app/test/browser-lib.js`, so they can run in any engine; Chromium-only
+  checks (clipboard permissions, CDP, media permissions) are guarded per check instead of keeping a whole suite on Chromium.
+  The Firefox / WebKit job now runs the 112 suites that pass in both engines (was 10), in four shards per engine; a manual
+  `cross-browser-all` job runs every eligible suite to find more. The harness shows every list row in Firefox and WebKit
+  (they leave `content-visibility: auto` rows out of `innerText`) through a constructed stylesheet that a strict CSP
+  allows, and tracks script and fetch loads on `file://` pages, where Firefox reports no request events.
 - Sync server: an optional witness for a primary / standby pair (`trellis-sync-server witness`, then
   `TRELLIS_SYNC_WITNESS_URL`, `TRELLIS_SYNC_WITNESS_TOKEN` and `TRELLIS_SYNC_WITNESS_LEASE_MS` on both servers). A primary
   takes writes only while it holds the witness's time-bounded write lease (else `503 standby`, reason `no_lease`, which
@@ -417,6 +420,17 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- Start-up: 417 KB less code runs before the first screen (4.43 MB to 4.01 MB, comments excluded) and one script fewer.
+  The Settings page, the slip-box views, page bodies, diagrams, saved-search dialogs, the Plane pages and importer, the
+  Gantt and Timeline, the Taskwarrior formats, the task and view pages (Habits, Boards, Planned, Countdowns, Recurring,
+  Forecast, History, Trash, Progress), the Jira / OpenProject / Azure DevOps / Linear sources, the quick-add words of other
+  languages and the two-way calendar sync engine now load on first use or when the browser is idle; each start-up file
+  keeps a small stand-in that loads its group, so routes, keys and menus work as before. 374 more English strings used only
+  by lazily loaded code moved to `locales/lazy.json`. The start-up budget (`app/test/startup-baseline.json`) was lowered
+  with it, to the measured weight plus 4 KB, so it cannot creep back.
+- Settings: a redraw of the page on screen replaces only the sections whose content changed and keeps the others as they
+  are, so typing in one section survives updates to another (a sync answer, a lazily loaded section); opening another
+  Settings page still draws it whole.
 - The system share sheet, the installed app's share target and Android "Share to Trellis" now open the capture sheet with
   the shared text (`trellis://share`); nothing is added until you press Add.
 - Sync server: behind a proxy without `TRELLIS_SYNC_TRUST_PROXY`, or reached by a LAN name that isn't listed, generated

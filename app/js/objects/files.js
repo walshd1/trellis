@@ -110,10 +110,10 @@ const FilesUI = (() => {
     const th = (k, label) => `<th scope="col" aria-sort="${u.sort === k ? (u.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" data-act="fo-sort" data-v="${k}">${esc(label)}${u.sort === k ? (u.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`;
     return `<div class="fo-lib"><div class="hstack fo-bar">
       <input class="ctl" id="foQ" type="search" value="${esc(u.q)}" placeholder="${esc(IT("fSearch", "Search file names"))}" aria-label="${esc(IT("fSearch", "Search file names"))}" autocomplete="off">
-      <select class="ctl" data-act-change="fo-kind" aria-label="${esc(L("i7.s.Type"))}"><option value="">${esc(L("tt.navAll"))}</option>${Object.keys(KIND).map(k => `<option value="${k}" ${u.kind === k ? "selected" : ""}>${esc(kindName(k))}</option>`).join("")}</select>
+      <select class="ctl" data-act-change="fo-kind" aria-label="${esc(LX("i7.s.Type", "Type"))}"><option value="">${esc(L("tt.navAll"))}</option>${Object.keys(KIND).map(k => `<option value="${k}" ${u.kind === k ? "selected" : ""}>${esc(kindName(k))}</option>`).join("")}</select>
       ${tags.length ? `<select class="ctl" data-act-change="fo-tag" aria-label="${esc(L("filters.tags"))}"><option value="">${esc(L("filters.tags"))}</option>${tags.map(t => `<option value="${esc(t)}" ${u.tag === t ? "selected" : ""}>#${esc(t)}</option>`).join("")}</select>` : ""}
       <label class="btn primary">${ic("plus")}${esc(L("om.upload"))}<input type="file" multiple hidden data-act-change="fo-add"></label></div>
-      <div class="fo-scroll"><table class="fo-tbl"><caption class="sr-only">${esc(LX("om.g.files", "Files"))}</caption><thead><tr>${th("name", L("mg.name"))}${th("kind", L("i7.s.Type"))}${th("size", IT("fSize", "Size"))}${th("added", L("dx.hist.added"))}${th("uses", IT("fUsedBy", "Used by"))}</tr></thead><tbody id="foRows">${rowsHTML()}</tbody></table></div></div>`;
+      <div class="fo-scroll"><table class="fo-tbl"><caption class="sr-only">${esc(LX("om.g.files", "Files"))}</caption><thead><tr>${th("name", L("mg.name"))}${th("kind", LX("i7.s.Type", "Type"))}${th("size", IT("fSize", "Size"))}${th("added", L("dx.hist.added"))}${th("uses", IT("fUsedBy", "Used by"))}</tr></thead><tbody id="foRows">${rowsHTML()}</tbody></table></div></div>`;
   }
 
   /* ---------------------------------------------------------------- a file page */

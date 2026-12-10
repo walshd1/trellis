@@ -227,7 +227,7 @@
   /** No sync while the library is sealed and closed (Hooks "sync:before"): there is nothing to sync from. */
   function hookSync() {
     if (hooked) return; hooked = true; // Hooks: js/core/ui-base.js, loaded before main.js starts the backend
-    Hooks.on("sync:before", c => { if (!live.waiting) return; c.result = Promise.reject({ code: "locked", message: T("syncLocked") }); return false; });
+    Hooks.on("sync:before", c => { if (!live.waiting) return; c.result = Promise.reject({ code: "locked", message: LX("atrest.syncLocked", "Unlock Trellis to sync: this device's data is encrypted.") }); return false; });
   }
   const sealText = async (aad, text) => { if (!live.key) throw code("locked"); return C.seal(live.key, aad, text); };
   const openText = async (aad, s) => (C.isSealed(s) ? (live.key ? C.open(live.key, aad, s) : Promise.reject(code("locked"))) : s);
@@ -317,12 +317,12 @@
   function html(r) {
     ui();
     const note = live.busy ? `<p class="lk-note" role="status">${esc(live.busy)}</p>` : live.msg ? `<p class="lk-note ${live.err ? "lk-err" : ""}" role="status">${esc(live.msg)}</p>` : "";
-    const head = `<h3 class="atr-h">${esc(T("title"))}</h3>`;
-    if (on()) return `<div class="atr" data-atr="on">${head}<p>${esc(T("isOn"))}</p><p class="muted">${esc(T("locked"))}</p>${note}<form data-form="atrest-off" autocomplete="off"><div class="fl-grid">${pw("c", L("lock.current"))}</div><div class="fl-inline"><button type="submit" class="btn" ${live.busy ? "disabled" : ""}>${esc(T("off"))}</button></div></form></div>`;
-    if (!available()) return `<div class="atr" data-atr="na">${head}<p class="muted">${esc(T("noHere"))}</p></div>`;
-    if (!r || r.kind !== "pass") return `<div class="atr" data-atr="pin">${head}<p class="muted">${esc(T("needPass"))}</p></div>`;
-    return `<div class="atr" data-atr="off">${head}<p class="muted">${esc(T("intro"))}</p><p class="muted">${esc(T("locked"))}</p><p class="muted">${esc(T("plain"))}</p><p class="atr-warn">${esc(T("forget"))}</p>${note}
-      <form data-form="atrest-on" autocomplete="off"><div class="fl-grid">${pw("c", L("lock.current"))}</div><label class="switch"><input type="checkbox" name="ack"><span>${esc(T("ack"))}</span></label><div class="fl-inline"><button type="submit" class="btn primary" ${live.busy ? "disabled" : ""}>${esc(T("on"))}</button></div></form></div>`;
+    const head = `<h3 class="atr-h">${esc(LX("atrest.title", "Encrypt this device's data"))}</h3>`;
+    if (on()) return `<div class="atr" data-atr="on">${head}<p>${esc(LX("atrest.isOn", "This device's data is encrypted with your lock passphrase."))}</p><p class="muted">${esc(LX("atrest.locked", "While Trellis is locked nothing can read them: sync and backups wait until you unlock, and locking closes the data (the page reloads). Reminders scheduled with the system say only “You have a reminder.”"))}</p>${note}<form data-form="atrest-off" autocomplete="off"><div class="fl-grid">${pw("c", LX("lock.current", "Current PIN or passphrase"))}</div><div class="fl-inline"><button type="submit" class="btn" ${live.busy ? "disabled" : ""}>${esc(LX("atrest.off", "Stop encrypting this device's data"))}</button></div></form></div>`;
+    if (!available()) return `<div class="atr" data-atr="na">${head}<p class="muted">${esc(LX("atrest.noHere", "Encryption on this device isn't available here: it needs IndexedDB and Web Crypto, and it doesn't apply to the claude.ai artifact or the sandbox."))}</p></div>`;
+    if (!r || r.kind !== "pass") return `<div class="atr" data-atr="pin">${head}<p class="muted">${esc(LX("atrest.needPass", "This needs a passphrase lock. A 4–12 digit PIN is too easy to guess to protect data on disk: change the lock to a passphrase first."))}</p></div>`;
+    return `<div class="atr" data-atr="off">${head}<p class="muted">${esc(LX("atrest.intro", "Encrypt this device's data with the lock passphrase: tasks, projects, pages, settings, the change log, page versions, large files kept on this device and automatic backups are stored encrypted, so someone who copies this device's storage can't read them."))}</p><p class="muted">${esc(LX("atrest.locked", "While Trellis is locked nothing can read them: sync and backups wait until you unlock, and locking closes the data (the page reloads). Reminders scheduled with the system say only “You have a reminder.”"))}</p><p class="muted">${esc(LX("atrest.plain", "Recovery snapshots and the undo history are kept only until Trellis closes. Not covered: backups you save to a folder or download, a live Markdown folder, the AI chat history and device settings such as the sync setup (their secrets are already sealed separately)."))}</p><p class="atr-warn">${esc(LX("atrest.forget", "If you forget the passphrase, the only way back in is to erase this device. Copies on your sync server, in your sync folder or on other devices stay; set up sync again to get them back."))}</p>${note}
+      <form data-form="atrest-on" autocomplete="off"><div class="fl-grid">${pw("c", LX("lock.current", "Current PIN or passphrase"))}</div><label class="switch"><input type="checkbox" name="ack"><span>${esc(LX("atrest.ack", "I understand: a forgotten passphrase means erasing this device's data."))}</span></label><div class="fl-inline"><button type="submit" class="btn primary" ${live.busy ? "disabled" : ""}>${esc(LX("atrest.on", "Encrypt this device's data"))}</button></div></form></div>`;
   }
   const refill = () => { try { AppLock.fill(); } catch (e) { /* section closed */ } };
   const say = (m, err) => { live.msg = m; live.err = !!err; refill(); setTimeout(() => { live.msg = ""; }, 0); };
@@ -330,7 +330,7 @@
   async function checked(f) {
     const v = await AppLock.confirm(f.c.value);
     if (v === "ok") return true;
-    say(v === "wait" ? L("lock.wait", { time: "…" }) : L("lock.errWrong"), true); return false;
+    say(v === "wait" ? LX("lock.wait", "Too many wrong attempts. Try again in {time}.", { time: "…" }) : LX("lock.errWrong", "The current PIN or passphrase is wrong."), true); return false;
   }
   let uiDone = false;
   /** Register the Settings actions once, when the section first renders (ACT: js/core/ui-base.js). */
@@ -338,22 +338,22 @@
     if (uiDone) return; uiDone = true;
     ACT["form:atrest-on"] = async f => {
       if (live.busy) return;
-      if (!f.ack || !f.ack.checked) return say(T("ackNeeded"), true);
+      if (!f.ack || !f.ack.checked) return say(LX("atrest.ackNeeded", "Tick the box to confirm you understand what a forgotten passphrase means."), true);
       if (!(await checked(f))) return;
-      live.busy = T("busyOn"); refill();
-      try { await enable(f.c.value); live.busy = ""; say(T("done")); }
-      catch (e) { live.busy = ""; say(T("err", { msg: e && e.code === "need_pass" ? T("needPass") : String((e && (e.code || e.message)) || e).slice(0, 120) }), true); }
+      live.busy = LX("atrest.busyOn", "Encrypting this device's data… Keep Trellis open."); refill();
+      try { await enable(f.c.value); live.busy = ""; say(LX("atrest.done", "This device's data is now encrypted.")); }
+      catch (e) { live.busy = ""; say(LX("atrest.err", "Encryption wasn't turned on: {msg}. Your data is unchanged.", { msg: e && e.code === "need_pass" ? LX("atrest.needPass", "This needs a passphrase lock. A 4–12 digit PIN is too easy to guess to protect data on disk: change the lock to a passphrase first.") : String((e && (e.code || e.message)) || e).slice(0, 120) }), true); }
     };
     ACT["form:atrest-off"] = async f => {
       if (live.busy) return;
       if (!(await checked(f))) return;
-      live.busy = T("busyOff"); refill();
-      try { await disable(f.c.value); live.busy = ""; say(T("offDone")); }
-      catch (e) { live.busy = ""; say(T("errOff", { msg: String((e && (e.code || e.message)) || e).slice(0, 120) }), true); }
+      live.busy = LX("atrest.busyOff", "Decrypting this device's data… Keep Trellis open."); refill();
+      try { await disable(f.c.value); live.busy = ""; say(LX("atrest.offDone", "This device's data is stored unencrypted again.")); }
+      catch (e) { live.busy = ""; say(LX("atrest.errOff", "Encryption wasn't turned off: {msg}. Your data stays encrypted.", { msg: String((e && (e.code || e.message)) || e).slice(0, 120) }), true); }
     };
-    if (live.notice === "interrupted") { live.notice = ""; setTimeout(() => { try { toast(T("interrupted")); } catch (e) { /* */ } }, 0); }
+    if (live.notice === "interrupted") { live.notice = ""; setTimeout(() => { try { toast(LX("atrest.interrupted", "Turning on encryption was interrupted. Your data is unchanged and not encrypted; you can try again in Settings → General → App lock.")); } catch (e) { /* */ } }, 0); }
   }
   // the interrupted-start notice once the app is ready (whenReady: js/core/core.js)
-  try { whenReady(() => { if (live.notice === "interrupted") { live.notice = ""; try { toast(T("interrupted")); } catch (e) { /* */ } } }); } catch (e) { /* */ }
+  try { whenReady(() => { if (live.notice === "interrupted") { live.notice = ""; try { toast(LX("atrest.interrupted", "Turning on encryption was interrupted. Your data is unchanged and not encrypted; you can try again in Settings → General → App lock.")); } catch (e) { /* */ } } }); } catch (e) { /* */ }
   W.TrellisAtRest = { boot, unlock, waiting: () => live.waiting && !live.key, on, active, enable, disable, rewrap, prfSalt, newPrfSalt: C.prfSalt, addPrf, dropPrf, unlockPrf, drop, sealText, openText, sealBytes, openBytes, html, available, erasePlain, stats, test, Sealed };
 })();
