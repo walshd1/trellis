@@ -289,7 +289,7 @@ jobs:
           retention-days: 14
 
   cross-browser:
-    # The smoke suites that pass in Firefox and WebKit (app/test/browser-lib.js CROSS_BROWSER: 112 suites, the ones that passed
+    # The smoke suites that pass in Firefox and WebKit (app/test/browser-lib.js CROSS_BROWSER: 127 suites, the ones that passed
     # in both engines in the manual cross-browser-all run and in later CI runs), four shards per engine. It may fail without failing the
     # run (continue-on-error) until it has been green for a few runs; docs/testing.md. The Chromium shards are unchanged.
     name: Cross-browser smoke (${{ matrix.browser }} ${{ matrix.shard }}/4)

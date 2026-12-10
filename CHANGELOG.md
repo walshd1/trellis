@@ -54,7 +54,7 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   summary table against the budgets; informative until a few runs show the runners' spread.
 - CI: 148 more smoke suites take their browser from `app/test/browser-lib.js`, so they can run in any engine; Chromium-only
   checks (clipboard permissions, CDP, media permissions) are guarded per check instead of keeping a whole suite on Chromium.
-  The Firefox / WebKit job now runs the 112 suites that pass in both engines (was 10), in four shards per engine; a manual
+  The Firefox / WebKit job now runs the 127 suites that pass in both engines (was 10), in four shards per engine; a manual
   `cross-browser-all` job runs every eligible suite to find more. The harness shows every list row in Firefox and WebKit
   (they leave `content-visibility: auto` rows out of `innerText`) through a constructed stylesheet that a strict CSP
   allows, and tracks script and fetch loads on `file://` pages, where Firefox reports no request events.
