@@ -41,6 +41,7 @@ const GROUPS = {
   clarify: { files: ["js/review/clarify.js"], always: true }, // no switch: Clarify (process inbox) (js/review/flows.js)
   review: { files: ["js/review/review-wizard.js"], always: true }, // no switch: Weekly / Daily Review and the review overview (js/review/flows.js)
   sweep: { files: ["js/review/mind-sweep.js"], always: true }, // no switch: Mind Sweep and Paste list (js/review/flows.js)
+  agendas: { files: ["js/review/agenda-core.js", "js/review/agendas.js"], always: true }, // no switch: the agenda builder (js/review/flows.js; on first use or when idle)
   flowsdata: { files: ["js/review/flows-data.js"], always: true }, // no switch: Settings → Data's export, restore and import plans (js/review/flows.js)
   settingspage: { files: ["js/settings/settings-page.js"], always: true }, // no switch: the Settings page, moved out of start-up (js/review/flows.js)
   calendar: { files: ["js/calendar/calendar-page.js", "js/calendar/lunar-festivals.js", "js/calendar/holidays.js", "js/calendar/week-numbers.js", "js/calendar/subscriptions-ui.js", "js/calendar/external-calendars-ui.js"], always: true }, // no switch: the calendar page, its decorations and Settings UI (js/calendar/calendar.js)
@@ -185,7 +186,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
     ok(await ev(() => Lazy.on("calendar") && !Lazy.list().find(g => g.id === "calendar").key), "calendar: always on (no key; the calendar page, loaded on first draw or when idle)");
     // The page and tracker groups that left start-up (startup-split.test.js): no switch; loaded on first use or when idle.
-    const PAGES = ["sppages", "ttpages", "spvpages", "pnpages", "vwpages", "trackers"];
+    const PAGES = ["sppages", "ttpages", "spvpages", "pnpages", "vwpages", "trackers", "agendas"];
     ok(await ev(ids => ids.every(id => Lazy.on(id) && !Lazy.list().find(g => g.id === id).key), PAGES), "page and tracker groups: always on (no key; loaded on first use)");
     ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "settingspage", "calendar", "cite", "slack", "omniproject", "workspace", "nextcloud", "gtasks", "devices", "acct", "a11y", "passcheck", "trust", "zkview", "gantt", "planeimport", "planepages"]).concat(PAGES)), "every group's when is covered above");
     ok(await ev(() => Lazy.on("nextcloud") && !Lazy.list().find(g => g.id === "nextcloud").key), "nextcloud: always on (no key; the Settings section, loaded on first use)");

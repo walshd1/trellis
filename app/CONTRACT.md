@@ -1037,6 +1037,12 @@ code only when it is needed, and only what the user's settings ask for.
   fetched catalogue only once the words are in, the start-up preload waits for both; Node and the server's vendored
   copy require it from parse.js) and the two-way calendar sync engine (js/integrations/sources-cal.js, the first file of
   "calsync"; `GX.cal.MARKER` / `markerLine` stay in sources.js for the gcal:raw filter; it applies the sandbox guard).
+- "agendas" (js/review/flows.js; no switch, `eager: "idle"`): js/review/agenda-core.js and js/review/agendas.js, the agenda
+  builder (section 6.7 "Agendas"). Start-up keeps the routes `agendas`, `agenda-templates` and `agenda-<id>` (kind `agenda`,
+  a `Lazy.body` stub), the Agendas sidebar entry and the `agd-` data-do prefix of `ACT.fl` / `fl-change` / `form:fl` (LZ_DO);
+  the agendas' data is plain settings, so it syncs and backs up while the group is not loaded. The group registers the task
+  menu item, the drawer's More-menu item and section, the People page's Agenda buttons and `DocsPublish.kinds.agenda`
+  (js/notes/docs-publish.js: `kinds[name] = id → {kind: "page", title, doc}` publishes `name:<id>` as a page).
 - "a11y" (js/core/ui-layout.js, its last line; no switch, `eager: "idle"`; package k-a11y, docs/ACCESSIBILITY.md):
   js/core/a11y.js (`A11y`), the keyboard and screen-reader glue. A MODAL_AFTER step names the open dialog after its first
   heading (`aria-labelledby`, else `aria-label`) and moves focus into it; a `modal:html` Pipes step and the capture:open /
@@ -2865,6 +2871,8 @@ The guided GTD flows: Clarify, Weekly / Daily Review (with the optional Contexts
 - `js/review/review-wizard.js` (lazy, loaded by `js/review/flows.js Lazy.group("review")`): Weekly and Daily Review, prefix fl, data-do rv-*, dv-*, rh-*, wf-*, sd-*. Registers: `BODY`. Settings written: `lastDailyReview (not in SYNC_KEYS)`, `lastReview (not in SYNC_KEYS)`, `reviewNotes (not in SYNC_KEYS)`, `reviewState (not in SYNC_KEYS)`. Strings: `nav.*`, `review.*`. Tests: features.smoke.js.
 - `js/review/mind-sweep.js` (lazy, loaded by `js/review/flows.js Lazy.group("sweep")`): Mind Sweep and Paste list (brain dump), prefix fl, data-do sweep-*, bd-*. ACT: `mindsweep`, `braindump`. Tests: features.smoke.js.
 - `js/review/flows-data.js` (lazy, loaded by `js/review/flows.js Lazy.group("flowsdata")`): Settings → Data's export, restore and import plans, prefix fl. Settings written: `areas`. Stored: `meta tombstones`. Strings: `plx.*`, `w11x.*`. Tests: features.smoke.js.
+- `js/review/agenda-core.js` (lazy, loaded by `js/review/flows.js Lazy.group("agendas")`; `AgendaCore`): Agendas, the pure part: templates, capture rules, Finish meeting's roll-over, the published Markdown, transcript parsing and the checks on drafted minutes. Strings: `agd.*`. Tests: agenda-core.test.js, agendas.smoke.js.
+- `js/review/agendas.js` (lazy, loaded by `js/review/flows.js Lazy.group("agendas")`; `Agendas`): Agendas: the agenda builder with templates and optional AI minutes, prefix agd, data-do agd-*. Registers: `BODY.agenda`, `AFTER`, `DRAWER_SECTIONS`, `DRAWER_AFTER`, `TASK_MENU`, `DocsPublish.kinds.agenda`. Settings written: `agendaTemplates`, `agendas`, `people`. Strings: `agd.*`. Tests: agendas.smoke.js, agenda-core.test.js.
 - `js/review/contexts-step.js` (lazy, loaded by `js/core/ui-base.js`; `ContextsStep`): Weekly review: the optional Contexts step (ContextsStep, merged into W13E; strings w13e.*). Lazy: js/core/ui-base.js w13eh("ctxStep"). S.settings.reviewContexts adds … ACT: `w13e`. Strings: `afp.*`, `filters.*`, `ix.*`, `nav.*`, `review.*`, `w13e.*`. Tests: codemap.test.js, w13-wave-e.smoke.js.
 
 **Loading.** js/review/flows.js stays at start-up: the Settings route, its categories (`SETTINGS_CATEGORY_OF`, `openSettingsAt`) and
@@ -2878,6 +2886,45 @@ are `Lazy.act` / `Lazy.body` stubs, and a `data-do` button of a group that isn't
 calls into a group's code right after start-up first runs `Lazy.load("<group>")`.
 
 **See also:** [Settings added by the bench-gap work](#settings-added-by-the-bench-gap-work) (section 3: review interval, `autoCompleteParent`).
+
+#### Agendas
+
+An agenda builder with templates, for "I must raise x with y" (js/review/agenda-core.js, js/review/agendas.js; the Lazy group
+"agendas" of js/review/flows.js, no switch, `eager: "idle"`; tests test/agendas.smoke.js AGD-xx, test/agenda-core.test.js AGC-xx).
+
+- Data: `settings.agendas` and `settings.agendaTemplates`, both in lib/sync-merge.js `SYNC_KEYS` (library data in no sync
+  group, so always synced to the user's own devices, merged per item id by `updatedAt`; like `people`, never sent into a
+  shared space) and refused by the settings file (library data), kept in backups and exports with the rest of the settings.
+  The record shapes are in js/review/agenda-core.js's header. An agenda belongs to a person (`kind: "person"`, `personId`:
+  a `settings.people` entry, at most one open agenda each), a recurring meeting (`"meeting"`, `tag`: its hyphenated handle,
+  unique among open agendas) or a one-off meeting (`"oneoff"`, closed by Finish meeting).
+- Capture: an open task with an @context equal to the person's name (lower case, spaces as hyphens, the `person:` filter's
+  rule) or the meeting's handle shows on that agenda; nothing is copied and quick add is unchanged. Its per-agenda state
+  (discussed, outcome, section) is `marks[taskId]`. "Add to agenda…" (`TASK_MENU`, the drawer's More menu) adds a live
+  reference (`items[].task`: the task's current title, status and due date; a click opens it). Talking points are
+  `items[].text`; template items are `standing` (kept, emptied, after each meeting).
+- Finish meeting (`AgendaCore.finish`): a dated record of every item in `history` (newest first, at most 100), discussed
+  items leave (captured tasks are completed or lose the @context, as the dialog chooses), undiscussed ones roll over, a
+  repeating agenda's `next` moves past today, a one-off agenda is `closed`.
+- Templates: built-ins (`AgendaCore.BUILTINS`, ids `b:…`: 1:1, Team sync, Board meeting, Project review, Simple list) and
+  the user's own, edited as an outline (a section per line, "- " before a standing item); Save as template copies an agenda's
+  sections and standing items; `cap` is the section captured and referenced items land in.
+- Sharing: the agenda page's Share… opens the publish dialog (js/notes/docs-publish.js) for `agenda:<id>`;
+  `DocsPublish.kinds.agenda` builds a `page` copy whose Markdown holds sections, talking points with outcomes, referenced
+  and captured tasks with their title and status only (no notes, no outcome against a task, no task of a shared space), and
+  the latest minutes' summary and action titles and status (the kept transcript only when the agenda's `pubTx` is on; never
+  audio). The server renders it with lib/doc-render.js like any published page; auto-update follows task and settings changes.
+- Minutes (optional; shown only while Features → AI is on, after the "ai" group loaded): a recording made on the page or an
+  audio file is transcribed by `AFA.transcribe` (the offline engine or `TrellisSttEngines` entry when chosen in Settings → AI →
+  Voice capture, else the provider's speech to text); a .vtt / .srt / .txt transcript from a meeting service is parsed by
+  `AgendaCore.parseTranscript` without AI. Draft minutes calls `AFA.meetingJSON` (js/ai/ai-writer.js, shared with the
+  drawer's Meeting notes) with the agenda as context and checks the answer with `AgendaCore.cleanMinutes` (unknown item keys,
+  wrong types and empty entries dropped, texts cleaned and capped, at most 20 topics and 30 actions). A review form shows
+  everything editable; only Apply changes data: outcomes and discussed boxes, new topics as talking points, actions as
+  tasks (owner me) or waiting-fors (`assignee` = the owner, also referenced on that person's open agenda), and
+  `agendas[].minutes` (moved into the record by Finish meeting). The page names the provider audio and text go to; the audio
+  is dropped after transcription unless "Keep the recording" (default from Voice capture's keep setting) saves it as a file;
+  the transcript is kept only when asked.
 
 #### Next-action prompt
 

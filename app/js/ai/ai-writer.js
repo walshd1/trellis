@@ -722,6 +722,13 @@
     } catch (x) { toast(errText(x)); }
     if (typeof renderDrawer === "function") renderDrawer();
   };
+  /** Ask for meeting notes as JSON from a meeting transcript (askJSON, so the same providers and gate): the drawer's Meeting
+   *  notes below and the Draft minutes of js/review/agendas.js. o: {schema (the JSON shape asked for), rules? (more
+   *  instructions), context? (text placed before the transcript, e.g. the agenda), max? (transcript characters, 12000)}.
+   *  The answer is untrusted model output: callers check every field. → Promise of the parsed value */
+  function meetingJSON(tx, o) {
+    return askJSON(`Turn this meeting transcript into meeting notes. Reply with only JSON: ${o.schema}. ${o.rules ? o.rules + " " : ""}Action items start with a verb, under 90 characters; due dates only when stated (YYYY-MM-DD; today is ${typeof today === "function" ? today() : ""}).${o.context ? "\n\n" + o.context : ""}\n\nTranscript:\n"""\n${String(tx).slice(0, o.max || 12000)}\n"""`);
+  }
   ACT["afa-meet"] = async el => {
     const t = S.tasks[S.openId]; if (!t) return; const tx = (TX()[t.id] || "").trim();
     if (!tx) { toast(IT("txEmpty")); return; }
@@ -729,7 +736,7 @@
     const tgt = drawerTarget(null); tgt.text = tx; tgt.sel = null; // results go into the notes; the transcript is the source
     WS.target = tgt; WS.action = "meeting"; WS.result = ""; WS.items = null; WS.error = ""; WS.busy = true; renderWriter();
     try {
-      const r = await askJSON(`Turn this meeting transcript into meeting notes. Reply with only JSON: {"notes": string (Markdown: a "## Meeting notes" heading, a short summary, key decisions as bullets), "items": [{"title": string, "due": string|null}]}. Action items start with a verb, under 90 characters; due dates only when stated (YYYY-MM-DD; today is ${typeof today === "function" ? today() : ""}).\n\nTranscript:\n"""\n${tx.slice(0, 12000)}\n"""`);
+      const r = await meetingJSON(tx, { schema: '{"notes": string (Markdown: a "## Meeting notes" heading, a short summary, key decisions as bullets), "items": [{"title": string, "due": string|null}]}' });
       const notes = String((r && r.notes) || "").trim(); const items = ((r && r.items) || []).filter(x => x && x.title).map(x => ({ title: String(x.title).slice(0, 200), due: /^\d{4}-\d{2}-\d{2}$/.test(x.due || "") ? x.due : null }));
       if (notes) { const x = S.tasks[t.id]; x.notes = insertText(x.notes || "", { sel: null }, notes); saveTask(x); }
       WS.items = items; WS.busy = false; WS.action = "items"; renderWriter();
@@ -811,6 +818,6 @@
   const late = () => { registerProps(); applyWeb(true); };
   late(); setTimeout(late, 0); W.addEventListener("load", late);
 
-  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, registerProps, slashAsk, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, listModels, timedFetch, replyJSON, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
+  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, registerProps, slashAsk, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, meetingJSON, listModels, timedFetch, replyJSON, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
   Object.assign(AFA, api); entryLayers(AFA, "afa:")("status", "askJSON"); // Layers "afa:status" / "afa:askJSON"; this file calls the plain functions
 })();

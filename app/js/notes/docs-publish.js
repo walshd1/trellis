@@ -24,6 +24,8 @@
  * Publishing, featPublish, on by default; strings lzf.pub*). This file keeps what must run while that is off: building the
  * copies, publishing, the auto-update (Store.on), the form answers (SWEEP_HOOKS), and the menu entries, header button and
  * Settings section at their places (hidden while off). lib/doc-render.js is loaded (lzSrc) before a copy is built.
+ * More kinds: DXP.kinds[name] = id → {kind: "page", title, doc} publishes "name:<id>" as a page (js/review/agendas.js adds
+ * "agenda"; the copy is built there, the publishing, auto-update and server rendering are the ones above).
  * API: DXP = {pageDoc(pid), viewDoc(kind, id), formDoc(pid), docFor(ref), publish(o), unpublish(id), rotate(id), list(),
  *   listAll(), pullAnswers(), mayPublish(ref), spaceOf(ref), mine(), call(), open(ref), exportHTML(ref), test}; htmlOf(ref),
  *   draw() once the group is loaded. Loads at start-up.
@@ -32,7 +34,7 @@
 const DocsPublish = (() => {
   if (!globalThis.document) return {};
   const { IT, esc, $1 } = DX;
-  const W = { test: {}, last: null };
+  const W = { test: {}, last: null, kinds: {} }; // kinds: more references a lazy feature publishes as a page ({kind: id → {kind: "page", title, doc}}; js/review/agendas.js: "agenda:<id>")
   const MAX_IMG_TOTAL = 4 * 1024 * 1024;
   const PKEY = "dxp-pubs-v1";
   const mine = () => DX.dl(PKEY, {}) || {};
@@ -175,6 +177,7 @@ const DocsPublish = (() => {
   /** What a publish reference ("page:<id>", "board:<id>", "view:<kind>:<id>", "form:<id>") publishes: {kind, title, doc}, or null. */
   function docFor(ref) {
     const [kind, a, b] = String(ref).split(":");
+    if (W.kinds[kind]) return W.kinds[kind](a);
     if (kind === "page") { const p = DX.page(a); return p ? { kind: "page", title: DX.titleOf(p), doc: pageDoc(a) } : null; }
     if (kind === "board") { const p = DX.page(a); const b = p && boardSrc(a); return b ? { kind: "page", title: DX.titleOf(p), doc: { md: "", images: {}, board: b } } : null; }
     if (kind === "view") { const v = viewDoc(a, b); return v ? { kind: "view", title: v.title, doc: v.doc, recs: v.recs } : null; }
@@ -240,7 +243,7 @@ const DocsPublish = (() => {
     if (kind === "form") return op.coll === "projects" && op.id === a;
     if (kind === "view" && a === "project") return (op.coll === "projects" && op.id === b) || (op.coll === "tasks" && ((op.rec && op.rec.projectId === b) || projOfJson(op.prev) === b));
     if (kind === "view" && a === "filter") return op.coll === "tasks" || op.coll === "settings";
-    return false;
+    return !!W.kinds[kind] && (op.coll === "tasks" || op.coll === "settings"); // a kinds copy (an agenda) shows tasks and settings
   }
   /** Re-publish a reference after its content changed (not for a personal view of a space's items or an end-to-end encrypted space), unless the copy is unchanged. */
   function autoPublish(ref) {
