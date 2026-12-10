@@ -280,6 +280,7 @@ const tagInk = n => inkColor(tagColor(n)); // tag n's colour for text (inkColor)
 const tx = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // i18n lookup; see js/i18n/i18n.js for how to migrate strings
 const LS_KEY = "trellis-tasks-v1";
 const debTimers = {};
+/** @type {StorageBackend | null} */
 let store = null; // active TrellisStorage backend
 /* The sample-data sandbox (js/core/sandbox.js): active while it is open (W5BUI.sandbox reads and sets it); then syncNow is refused
    (its "sync:before" listener), no recovery snapshot is taken and no reminder or digest fires (js/io/recovery-snapshots.js,

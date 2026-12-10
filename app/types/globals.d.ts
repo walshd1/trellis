@@ -162,6 +162,38 @@ interface StorageBackend {
 }
 
 
+/* ---------- Store (js/core/store.js keeps its own copies of these inside its IIFE) ---------- */
+/** Where a change came from (Store.withOrigin). */
+type StoreOrigin = "local" | "remote" | "sync" | "load" | "migrate" | "restore" | "import" | "sandbox" | "timer" | "system";
+/** The record collections. */
+type RecColl = "tasks" | "projects" | "pages";
+/** One write in a change set (store.js Op). */
+interface StoreOp {
+  coll: RecColl | "settings";
+  id?: string;
+  kind: "put" | "delete" | "replace";
+  rec?: any;
+  ts?: number;
+  touch?: boolean;
+  stored?: boolean;
+  origins?: StoreOrigin[];
+  /** The record's committed JSON before this write. */
+  prev?: string;
+  fields?: string[] | null;
+  keys?: string[];
+  reject?: string | boolean;
+}
+/** What Store.on("change") listeners get (store.js ChangeSet). */
+interface StoreChangeSet {
+  seq: number;
+  origin: StoreOrigin;
+  origins: StoreOrigin[];
+  at: number;
+  ops: StoreOp[];
+}
+/** spaceOf(coll, rec, prevJSON) → the space workspace a record belongs to, or null (js/spaces/spaces.js; js/sync/crdt.js). */
+type SpaceOf = (coll: string, rec: any, prev?: string) => string | null | undefined;
+
 /* ---------- registry shapes (js/core/ui-base.js and js/core/core.js type their registries with these) ---------- */
 /** A route's meta (ROUTES; js/core/ui-base.js): {kind, title, sub, defaults, placeholder, wide, noQuickAdd, …}. */
 interface RouteMeta {

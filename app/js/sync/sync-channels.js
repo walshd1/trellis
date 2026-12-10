@@ -21,27 +21,40 @@
  * Tests: test/envelope4.test.js, test/spaces-e2e.test.js, test/peer-proto.test.js, test/r13.test.js … test/r17.test.js,
  * test/p2p.smoke.js, test/sync-split.test.js. */
 "use strict";
+/** @typedef {{format: string, v: number, ch: string, epoch: number, iv: string, data: string, node: string, seq: number, kid: string, sig: string}} Env4 a v4 envelope */
+/** @typedef {{node: string, seq: number, prev: string, vector: Record<string, number>, low: unknown, at: number, rh?: string[], re?: number, ph?: string, hw?: number}} Meta4 the sealed header */
+/** @typedef {{kid: string, sign(bytes: Uint8Array): Promise<Uint8Array | string> | Uint8Array | string}} Signer4 */
+/** @typedef {{member(kid: string): {status: string, signPub?: unknown} | null | undefined, nodeOwner(node: string): string | null | undefined, cutoffFor?(node: string): unknown, cutoffPoint?(node: string): {seq: number, iv: string, h?: string} | null}} Roster4 the lib/roster.js state calls used here */
+/** @typedef {{roster?: Roster4, verify?: (pub: string, bytes: Uint8Array, sig: string) => Promise<boolean> | boolean, expect?: number, upTo?: number, minEpoch?: number, chain?: {seq: number, iv: string} | null, chainOk?: boolean}} OpenCtx4 */
+/** @typedef {{has(id: string): boolean, set(id: string, keys: Map<number, CryptoKey>): unknown, get(id: string): Map<number, CryptoKey>, delete(id: string): unknown}} KeyMap */
+/** @typedef {{bseq: number, bprev: string, bpend: Env4 | null, bseen: Record<string, number>, bseenIv: Record<string, string>, bseenSig?: Record<string, string>, bprevSig?: string}} ChanState */
+/** @typedef {{ENC_FORMAT: string, NODE_RE: RegExp, isEnvelope(x: unknown): boolean, tooLarge(n: number): object, subtle(): SubtleCrypto, randBytes(n: number): Uint8Array<ArrayBuffer>, toB64(b: Uint8Array | ArrayBuffer): string, fromB64(s: string): Uint8Array<ArrayBuffer>, SJ: {or(text: string, fallback: unknown, opts?: object): any}, pruneDeep(o: object): void, maxSyncBytes(): number, sigHash(sig: string): Promise<string>, verifySig(pub: string, bytes: Uint8Array, sig: string): Promise<boolean>, PLAIN_REJECTED: string}} SyncInternals js/sync/sync.js's crypto internals */
 const TrellisSyncChannels = (() => {
   const KID_RE = /^[a-z2-7]{26}$/, CH_RE = /^(p2p|space):[A-Za-z0-9_-]{1,64}$/; // an identity fingerprint, a channel id
+  /** @param {unknown} f @returns {f is Function} */
   const isFn = f => f instanceof Function;
+  /** @param {unknown} o @param {string} k @returns {o is Record<string, any>} */
   const ownKey = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k); // node ids such as "constructor" are valid
   /** A batch that does not chain to the node's previous one (a fork or a substitute). */
+  /** @param {string} node @param {number} seq */
   const forked = (node, seq) => ({ code: "fork", node, seq, message: "A batch of changes from another device does not follow the one before it: it was not used." });
   /** A channel batch sealed under an epoch whose key this device does not hold. */
+  /** @param {string} ch @param {number} epoch */
   const noChannelKey = (ch, epoch) => ({ code: "needs_key", ch, epoch, message: "This device doesn't hold the key for that sync channel." });
-  /** The v4 envelope functions and the channel handle factory over js/sync/sync.js's internals I. */
+  /** The v4 envelope functions and the channel handle factory over js/sync/sync.js's internals I. @param {SyncInternals} I */
   function make(I) {
     const { ENC_FORMAT, NODE_RE, isEnvelope, tooLarge, subtle, randBytes, toB64, fromB64, SJ, pruneDeep, maxSyncBytes, sigHash, verifySig, PLAIN_REJECTED } = I;
     const PT4 = "TRELLIS-ENC4\n";
     const IV_RE = /^[A-Za-z0-9+/]{16}$/, SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/;
     const ENV4_KEYS = ["format", "v", "ch", "epoch", "iv", "data", "node", "seq", "kid", "sig"];
+    /** @param {Env4} env */
     const aad4 = env => new TextEncoder().encode(JSON.stringify([env.format, env.v, env.ch, env.epoch, env.iv, env.node, env.seq, env.kid]));
-    /** The bytes a v4 envelope signature covers: its AAD followed by the SHA-256 of its data. */
+    /** The bytes a v4 envelope signature covers: its AAD followed by the SHA-256 of its data. @param {Env4} env */
     async function sigInput4(env) {
       const a = aad4(env); const h = new Uint8Array(await subtle().digest("SHA-256", new TextEncoder().encode(env.data)));
       const out = new Uint8Array(a.length + h.length); out.set(a, 0); out.set(h, a.length); return out;
     }
-    /** A flat v4 envelope with well-formed fields, on channel ch (caps: CRY-03; nothing nested: R4-01). */
+    /** A flat v4 envelope with well-formed fields, on channel ch (caps: CRY-03; nothing nested: R4-01). @param {any} env untrusted @returns {"bad_file" | "too_large" | null} */
     function shape4(env) {
       if (!isEnvelope(env) || env.v !== 4 || Array.isArray(env)) return "bad_file";
       if (!Object.keys(env).every(k => ENV4_KEYS.includes(k))) return "bad_file";
@@ -51,10 +64,12 @@ const TrellisSyncChannels = (() => {
       if (env.data.length > maxSyncBytes() * 1.4) return "too_large";
       return null;
     }
-    /** Seal and sign one v4 batch. hdr {ch, epoch}; meta {node, seq, prev, vector, low?, at?, rh?, re?, ph?, hw?}; signer {kid, sign(bytes) → Uint8Array | base64}. */
+    /** Seal and sign one v4 batch. hdr {ch, epoch}; meta {node, seq, prev, vector, low?, at?, rh?, re?, ph?, hw?}; signer {kid, sign(bytes) → Uint8Array | base64}.
+        @param {string} text @param {CryptoKey} key @param {{ch: string, epoch: number}} hdr @param {{node: string, seq: number, prev?: string, vector?: Record<string, number>, low?: unknown, at?: any, rh?: unknown, re?: unknown, ph?: unknown, hw?: any}} meta @param {Signer4} signer @returns {Promise<Env4>} */
     async function encryptBatch4(text, key, hdr, meta, signer) {
       const iv = randBytes(12);
       const env = { format: ENC_FORMAT, v: 4, ch: hdr.ch, epoch: hdr.epoch, iv: toB64(iv), data: "", node: meta.node, seq: meta.seq, kid: signer.kid, sig: "" };
+      /** @type {Meta4} */
       const m = { node: meta.node, seq: meta.seq, prev: meta.prev || "", vector: meta.vector || {}, low: meta.low || null, at: Number.isFinite(meta.at) ? meta.at : Date.now() };
       // red team R13-10 (E2E spaces): the writer's roster heads and epoch when it sealed, so a reader can tell a batch sealed
       // under an epoch its writer knew was replaced from one sealed on a stale (or forked) roster
@@ -69,7 +84,7 @@ const TrellisSyncChannels = (() => {
       env.sig = typeof s === "string" ? s : toB64(s);
       return env;
     }
-    /** Decrypt a v4 batch (shape, signature and replay checked by the caller) → {text, meta}; {code:"tampered"} otherwise. */
+    /** Decrypt a v4 batch (shape, signature and replay checked by the caller) → {text, meta}; {code:"tampered"} otherwise. @param {Env4} env @param {CryptoKey} key @returns {Promise<{text: string, meta: Meta4}>} */
     async function decryptBatch4(env, key) {
       let pt; try { pt = await subtle().decrypt({ name: "AES-GCM", iv: fromB64(env.iv), additionalData: aad4(env) }, key, fromB64(env.data)); }
       catch (e) { throw { code: "tampered", node: env.node, seq: env.seq, message: "A signed sync batch did not decrypt under the channel key: it was not used." }; }
@@ -81,28 +96,35 @@ const TrellisSyncChannels = (() => {
       return { text: text.slice(a + 1), meta };
     }
     /** The handle of channel id over a Keyring's state K {cfg() → its cfg, chKeys: Map(channel id → Map(epoch → key)),
-        changed()}: {id, setKey, hasKey, epochs, forget, state, anchor, seal, accepted, pending, open, commit, peek}. */
+        changed()}: {id, setKey, hasKey, epochs, forget, state, anchor, seal, accepted, pending, open, commit, peek}.
+        @param {{cfg: () => {ch: Record<string, ChanState>}, chKeys: KeyMap, changed: () => void}} K @param {string} id
+        cfg().ch is made here when missing; chKeys is a Map, read with get only after has / set. */
     function channel(K, id) {
       const C = K.cfg, chKeys = K.chKeys, changed = K.changed;
       if (typeof id !== "string" || !CH_RE.test(id)) throw { code: "bad_channel", message: "Not a sync channel id." };
+      /** @returns {ChanState} */
       const st = () => { if (!C().ch || typeof C().ch !== "object") C().ch = {}; if (!ownKey(C().ch, id)) C().ch[id] = { bseq: 0, bprev: "", bpend: null, bseen: {}, bseenIv: {} }; return C().ch[id]; };
+      /** @returns {Map<number, CryptoKey>} */
       const keysOf = () => { if (!chKeys.has(id)) chKeys.set(id, new Map()); return chKeys.get(id); };
+      /** @template T @param {Record<string, T> | undefined} o @param {string} node @returns {T | undefined} */
       const seen = (o, node) => (ownKey(o, node) ? o[node] : undefined);
       const h = {
         id,
         /** The group key for an epoch: a CryptoKey (AES-GCM) or 32 raw bytes (imported non-extractable). */
+        /** @param {number} epoch @param {CryptoKey | Uint8Array<ArrayBuffer>} key */
         async setKey(epoch, key) {
           if (!Number.isSafeInteger(epoch) || epoch < 1) throw { code: "bad_file", message: "Not a key epoch." };
           const k = key instanceof Uint8Array ? (key.length === 32 ? await subtle().importKey("raw", key, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]) : null) : key;
           if (!k || !k.type) throw { code: "bad_file", message: "Not a 256-bit channel key." };
           keysOf().set(epoch, k); return h;
         },
-        hasKey: epoch => keysOf().has(epoch),
+        hasKey: /** @param {number} epoch */ epoch => keysOf().has(epoch),
         epochs: () => [...keysOf().keys()].sort((a, b) => a - b),
         forget() { chKeys.delete(id); },
         state: () => JSON.parse(JSON.stringify(st())),
         /** Start from authenticated positions (a signed HAVE or a sealed snapshot vector at pairing or join, CRY-R2-02):
-            never lowers a position this device already applied. vector {node: seq}, ivs {node: iv} optional. */
+            never lowers a position this device already applied. vector {node: seq}, ivs {node: iv} optional.
+            @param {Record<string, unknown>} vector @param {Record<string, unknown> | null} [ivs] */
         anchor(vector, ivs) {
           const s = st(); let ch = false;
           for (const n of Object.keys(vector || {})) {
@@ -116,7 +138,8 @@ const TrellisSyncChannels = (() => {
           if (ch) changed(); return h;
         },
         /** Seal and sign this device's next batch: seq = the last accepted + 1, prev = its IV; kept pending until accepted (a
-            caller resends pending() after a lost store or send, as with v3). m {node, vector, low?, at?, epoch? (default: the highest key held), rh?, re? (sealed: the writer's roster heads and epoch)}. */
+            caller resends pending() after a lost store or send, as with v3). m {node, vector, low?, at?, epoch? (default: the highest key held), rh?, re? (sealed: the writer's roster heads and epoch)}.
+            @param {string} text @param {{node: string, vector?: Record<string, number>, low?: unknown, at?: number, epoch?: number, rh?: string[], re?: number, hw?: number}} m @param {Signer4} signer */
         async seal(text, m, signer) {
           if (!m || typeof m.node !== "string" || !NODE_RE.test(m.node)) throw { code: "bad_file", message: "No node id for the sync batch." };
           if (!signer || !isFn(signer.sign) || !KID_RE.test(String(signer.kid))) throw { code: "no_identity", message: "No device key to sign the sync batch with." };
@@ -127,7 +150,7 @@ const TrellisSyncChannels = (() => {
           const env = await encryptBatch4(text, key, { ch: id, epoch: ep }, Object.assign({ node: m.node, seq: (Number(s.bseq) || 0) + 1, prev: s.bprev || "", vector: m.vector || {}, low: m.low, at: m.at }, Array.isArray(m.rh) ? { rh: m.rh, re: m.re } : {}, ph ? { ph } : {}, Number.isSafeInteger(m.hw) ? { hw: m.hw } : {}), signer);
           s.bpend = env; changed(); return env;
         },
-        /** This device's batch was stored (P2P: in its own batch store, the device is its own relay): the next one follows it. */
+        /** This device's batch was stored (P2P: in its own batch store, the device is its own relay): the next one follows it. @param {Env4} env */
         accepted(env) {
           const s = st(); s.bseq = env.seq; s.bprev = env.iv; s.bprevSig = env.sig; if (s.bpend && s.bpend.iv === env.iv) s.bpend = null;
           s.bseen = Object.assign({}, s.bseen, { [env.node]: env.seq }); s.bseenIv = Object.assign({}, s.bseenIv, { [env.node]: env.iv }); s.bseenSig = Object.assign({}, s.bseenSig, { [env.node]: env.sig }); changed();
@@ -137,7 +160,8 @@ const TrellisSyncChannels = (() => {
             nodeOwner(node), cutoffFor(node)). Checks, in order: shape and caps; channel; kid in the roster and active (a
             removed kid only up to its cutoff for that node); node owned by kid; signature; replay / gap per channel (v3's
             rule, CRY-R2-02); epoch key; AES-GCM and the sealed node / seq; fork (prev). → {text, meta} or {dup: true};
-            commit() once applied. The sealed vector is trimmed to well-formed roster nodes (R6-02). */
+            commit() once applied. The sealed vector is trimmed to well-formed roster nodes (R6-02).
+            @param {any} env untrusted @param {OpenCtx4} [ctx] @returns {Promise<{text: string, meta: Meta4} | {dup: true}>} */
         async open(env, ctx = {}) {
           if (!isEnvelope(env)) throw { code: "plaintext_rejected", message: PLAIN_REJECTED };
           const bad = shape4(env); if (bad) throw bad === "too_large" ? tooLarge(env.data.length) : { code: "bad_file", message: "Not a signed Trellis sync batch." };
@@ -173,19 +197,20 @@ const TrellisSyncChannels = (() => {
           if (prev && prev === seq - 1 && prevIv && o.meta.prev !== prevIv) throw forked(node, seq);
           if (prev && prev === seq - 1 && typeof o.meta.ph === "string" && ownKey(s.bseenSig, node) && (await sigHash(s.bseenSig[node])) !== o.meta.ph) throw forked(node, seq);
           if (ch4 && seq === ch4.seq + 1 && seq !== next && o.meta.prev !== ch4.iv) throw { code: "claim_chain", node, seq, message: "A snapshot claimed a position for another device's changes that its next batch does not follow: the claim was dropped." };
+          /** @type {Record<string, number>} */
           const vec = {}; const v0 = o.meta.vector && typeof o.meta.vector === "object" && !Array.isArray(o.meta.vector) ? o.meta.vector : {};
           for (const n of Object.keys(v0)) if (NODE_RE.test(n) && Number.isSafeInteger(v0[n]) && v0[n] > 0 && R.nodeOwner(n)) vec[n] = v0[n];
           o.meta.vector = vec;
           return o;
         },
-        /** A batch is applied (o.noChain: its position taken without its IV and signature, a batch whose content was refused). */
+        /** A batch is applied (o.noChain: its position taken without its IV and signature, a batch whose content was refused). @param {Env4} env @param {{noChain?: boolean}} [o] */
         commit(env, o) {
           const s = st(); s.bseen = Object.assign({}, s.bseen, { [env.node]: env.seq }); s.bseenIv = Object.assign({}, s.bseenIv, { [env.node]: env.iv }); s.bseenSig = Object.assign({}, s.bseenSig, { [env.node]: env.sig });
           if (o && o.noChain) { delete s.bseenIv[env.node]; delete s.bseenSig[env.node]; }
           changed();
         },
         /** The sealed header of a v4 batch of this channel, without any position check (R13-06: walking a chain to a
-            removal's cutoff): shape, roster signer, signature, key, seal. → meta. */
+            removal's cutoff): shape, roster signer, signature, key, seal. → meta. @param {any} env untrusted @param {{roster?: any}} [ctx] roster: as open()'s, checked here */
         async peek(env, ctx = {}) {
           if (!isEnvelope(env) || shape4(env) || env.ch !== id) throw { code: "bad_file", message: "Not a signed Trellis sync batch." };
           const R = ctx.roster; const mem = R && isFn(R.member) ? R.member(env.kid) : null;
