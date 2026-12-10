@@ -35,7 +35,8 @@ const GROUPS = {
   ai: { files: ["js/ai/speech-and-suggestions.js", "js/ai/dictation.js", "js/ai/ai-writer.js", "js/ai/copilot.js", "js/ai/ramble.js", "js/ai/chat.js", "js/ai/voice-capture.js"], key: "featAI" }, // Features → AI (js/settings/ai-switch.js; test/d-ai.smoke.js)
   filterbuilder: { files: ["js/views/filter-builder.js"], always: true }, // no switch: part of the saved filter dialog
   database: { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js"], always: true }, // no switch: the database views (Tier 2)
-  editor: { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js"], always: true }, // no switch: the block editor's editing part, wiki links, slip-box note tools, block selection, docs views and code-block tools
+  editor: { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/pages-view.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js"], always: true }, // no switch: the block editor's editing part, wiki links, slip-box note tools, block selection, docs views and code-block tools
+  zkview: { files: ["js/notes/zettel-views.js"], always: true }, // no switch: the slip-box views (js/notes/zettel.js, notes start-up split; at boot while Zettelkasten mode is on, else on first use)
   cite: { files: ["js/notes/citations.js", "js/notes/csl.js", "js/notes/citation-styles.js"], always: true }, // no switch: citations (js/notes/search.js; at boot once the bibliography has references)
   clarify: { files: ["js/review/clarify.js"], always: true }, // no switch: Clarify (process inbox) (js/review/flows.js)
   review: { files: ["js/review/review-wizard.js"], always: true }, // no switch: Weekly / Daily Review and the review overview (js/review/flows.js)
@@ -98,6 +99,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => !!document.querySelector("#viewBody .vx-metrics") && !!document.querySelector('#side [data-route="summary"]')), "Progress shows the metrics charts; the Summary entry shows");
     await ev(() => go("inbox"));
     ok(!(await ev(() => Lazy.loaded("zettelkasten"))) && requested(p, GROUPS.zettelkasten.files).length === 0, "slip box tools do not load while Zettelkasten is off");
+    ok(!(await ev(() => Lazy.loaded("zkview"))) && requested(p, GROUPS.zkview.files).length === 0, "the slip-box views do not load while Zettelkasten is off (notes start-up split)");
     ok(await ev(() => /Burndown and history/.test(document.querySelector("#side").textContent)), "the Taskwarrior sidebar entry shows by default");
     await p.waitForFunction(() => Lazy.loaded("whiteboard"), null, { timeout: 15000 }).catch(() => {}); // 13 files, idle-loaded beside the "ai" group
     ok(await ev(() => Lazy.loaded("whiteboard") && typeof Edgeless.mount === "function" && typeof TrellisEdgelessGeom === "object"), "default profile: the whiteboard loads when the browser is idle");
@@ -169,9 +171,10 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(JSON.stringify(cases.zettelkasten) === "[false,true,false,true]", "zettelkasten: unset follows zk.on; the feature key wins once set");
     ok(await ev(() => Lazy.on("filterbuilder") && !Lazy.list().find(g => g.id === "filterbuilder").key), "filterbuilder: always on (no key)");
     ok(await ev(() => Lazy.on("docsorg") && !Lazy.list().find(g => g.id === "docsorg").key), "docsorg: always on (no switch; loaded on first use)");
+    ok(await ev(() => Lazy.on("zkview") && !Lazy.list().find(g => g.id === "zkview").key), "zkview: always on (no switch; at boot while Zettelkasten mode is on, else on first use)");
     ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
     ok(await ev(() => Lazy.on("calendar") && !Lazy.list().find(g => g.id === "calendar").key), "calendar: always on (no key; the calendar page, loaded on first draw or when idle)");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "settingspage", "calendar", "cite", "slack", "omniproject", "workspace", "nextcloud", "gtasks", "devices", "acct", "a11y", "passcheck", "trust"])), "every group's when is covered above");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "zkview", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "settingspage", "calendar", "cite", "slack", "omniproject", "workspace", "nextcloud", "gtasks", "devices", "acct", "a11y", "passcheck", "trust"])), "every group's when is covered above");
     ok(await ev(() => Lazy.on("nextcloud") && !Lazy.list().find(g => g.id === "nextcloud").key), "nextcloud: always on (no key; the Settings section, loaded on first use)");
     ok(await ev(() => Lazy.on("trust") && !Lazy.list().find(g => g.id === "trust").key), "trust: always on (no key; signed-answer checks and the server pin, loaded with the first Trellis Sync request)");
     ok(await ev(() => Lazy.on("passcheck") && !Lazy.list().find(g => g.id === "passcheck").key), "passcheck: always on (no key; the passphrase rules and meter, loaded on the first keystroke)");

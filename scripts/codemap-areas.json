@@ -170,6 +170,10 @@
    "area": "notes",
    "to": "js/notes/pages.js"
   },
+  "js/notes/pages-view.js": {
+   "area": "notes",
+   "to": "js/notes/pages-view.js"
+  },
   "js/security/atrest.js": {
    "area": "security",
    "to": "js/security/atrest.js"
@@ -230,6 +234,10 @@
   "js/notes/docs-embeds.js": {
    "area": "notes",
    "to": "js/notes/docs-embeds.js"
+  },
+  "js/notes/docs-diagrams.js": {
+   "area": "notes",
+   "to": "js/notes/docs-diagrams.js"
   },
   "js/notes/drawing-editor.js": {
    "area": "notes",
@@ -1303,6 +1311,10 @@
    "to": "js/notes/search.js",
    "note": "From js/wave11-search.js (step 3), at its slot in section order. Creates W11S (null without the app). Routes task queries through its SEARCH_DIALECTS entry and decorates the sidebar through SIDE_AFTER (step 5), adds the saved-search ROUTES / BODY entries."
   },
+  "js/notes/search-dialogs.js": {
+   "area": "notes",
+   "to": "js/notes/search-dialogs.js"
+  },
   "js/notes/citations.js": {
    "area": "notes",
    "to": "js/notes/citations.js",
@@ -1904,6 +1916,10 @@
   "js/notes/zettel.js": {
    "area": "notes",
    "to": "js/notes/zettel.js"
+  },
+  "js/notes/zettel-views.js": {
+   "area": "notes",
+   "to": "js/notes/zettel-views.js"
   },
   "js/io/zip.js": {
    "area": "io",
