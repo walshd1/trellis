@@ -235,6 +235,10 @@
    "area": "notes",
    "to": "js/notes/docs-embeds.js"
   },
+  "js/notes/docs-diagrams.js": {
+   "area": "notes",
+   "to": "js/notes/docs-diagrams.js"
+  },
   "js/notes/drawing-editor.js": {
    "area": "notes",
    "to": "js/notes/drawing-editor.js",
@@ -1301,6 +1305,10 @@
    "area": "notes",
    "to": "js/notes/search.js",
    "note": "From js/wave11-search.js (step 3), at its slot in section order. Creates W11S (null without the app). Routes task queries through its SEARCH_DIALECTS entry and decorates the sidebar through SIDE_AFTER (step 5), adds the saved-search ROUTES / BODY entries."
+  },
+  "js/notes/search-dialogs.js": {
+   "area": "notes",
+   "to": "js/notes/search-dialogs.js"
   },
   "js/notes/citations.js": {
    "area": "notes",

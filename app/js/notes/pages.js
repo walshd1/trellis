@@ -216,19 +216,20 @@ const AppflowyPages = (() => {
     return s ? `<span class="afp-ico-emo ${cls}">${esc(s)}</span>` : "";
   }
   const navIcon = p => iconHTML(p.icon) || ic("afpage");
+  /** The project or saved filter a linked view shows, or null when it is gone. */
   const ownerOf = (ok, id) => (ok === "project" ? (S.projects[id] && !S.projects[id].deletedAt ? S.projects[id] : null) : (S.settings.filters || []).find(f => f.id === id) || null);
   /** The tasks of a linked view's owner (a project's tasks, or a saved filter's matches). */
   const ownerTasksOf = (ok, o) => {
     if (ok === "project") return all().filter(t => t.projectId === o.id);
     try { return all().filter(compileFilter(o.query || "").test); } catch (e) { return []; }
   };
+  /** The pages that link to a page (#heading links count too), each with the line around the link. */
   function backlinks(id) {
     const re = new RegExp(`\\[\\[page:${String(id).replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")}(?:\\||\\]\\]|#)`); // #heading links count too (wave 11)
     const ps = pages().filter(p => p.id !== id && re.test(p.body || "")).map(p => ({ route: "page-" + p.id, label: titleOf(p), icon: navIcon(p) }));
     const ts = all().filter(t => re.test(t.notes || "")).map(t => ({ route: "taskpage-" + t.id, label: t.title, icon: ic("done") }));
     return ps.concat(ts);
   }
-  /** A page: breadcrumbs, cover, icon, title, properties, head extras (registered), tools, the body and the page extras (backlinks, sub-pages). */
   /* ---------- routes ---------- */
   ROUTES.push(route => {
     let m = /^page-(.+)$/.exec(String(route || ""));
@@ -238,14 +239,14 @@ const AppflowyPages = (() => {
     if (route === "pages") return { kind: "afp-index", title: IT("nav", "Pages"), noQuickAdd: true, get actions() { return `<button type="button" class="btn sm" data-act="afp-import">${ic("copy")}${esc(IT("import", "Import"))}</button><button type="button" class="btn sm primary" data-act="afp-new">${ic("plus")}${esc(IT("newPage", "New page"))}</button>`; } };
     return null;
   });
-  /** Whether the block editor's editing part (js/notes/editor.js, Lazy group "editor" of js/notes/editor-core.js) is there; if
-   *  not, it loads now and the view renders again (a page opened before the idle prefetch shows "Loading…" until then). */
   /* The page bodies, the editors in them and the page actions are js/notes/pages-view.js, in the same Lazy group (AFP._v once it
      ran): a page waits for both. Its ACT handlers are stubs until then. */
+  /** Whether the block editor's editing part (js/notes/editor.js, Lazy group "editor" of js/notes/editor-core.js) is there; if
+   *  not, it loads now and the view renders again (a page opened before the idle prefetch shows "Loading…" until then). */
   const edReady = () => { if (hasAFE() && W._v) return true; Lazy.use("editor", () => renderBody()); return false; };
   const pageHTML = p => W._v.pageHTML(p), taskPageHTML = t => W._v.taskPageHTML(t);
   const pagePicker = o => Lazy.use("editor", () => W._v.pagePicker(o)); // the [[ link slash item
-  Lazy.act("editor", "afp-cal", "afp-new", "afp-sub", "afp-fav", "afp-full", "afp-lock", "afp-toc", "afp-toc-go", "afp-block-del", "afp-embed-view", "afp-restore", "afp-purge", "afp-more", "afp-trash", "afp-dup", "afp-move-ws", "afp-move", "afp-move-to", "afp-turn", "afp-turn-do", "afp-pick", "afp-pick-new", "afp-link", "afp-view", "afp-view-own", "afp-view-add", "afp-view-new", "afp-icon", "afp-icon-set", "form:afp-icon-own", "afp-icon-file", "afp-cover", "afp-cover-set", "afp-cover-file", "afp-cover-pos", "afp-cover-pos-ok");
+  Lazy.act("editor", "afp-import", "afp-import-files", "afp-cal", "afp-new", "afp-sub", "afp-fav", "afp-full", "afp-lock", "afp-toc", "afp-toc-go", "afp-block-del", "afp-embed-view", "afp-restore", "afp-purge", "afp-more", "afp-trash", "afp-dup", "afp-move-ws", "afp-move", "afp-move-to", "afp-turn", "afp-turn-do", "afp-pick", "afp-pick-new", "afp-link", "afp-view", "afp-view-own", "afp-view-add", "afp-view-new", "afp-icon", "afp-icon-set", "form:afp-icon-own", "afp-icon-file", "afp-cover", "afp-cover-set", "afp-cover-file", "afp-cover-pos", "afp-cover-pos-ok");
   const edWait = () => `<p class="muted afp-wait" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
   BODY["afp-page"] = m => { const p = get(m.pageId); return !p ? "" : edReady() ? pageHTML(p) : edWait(); }; bodyLayers("afp-page");
   BODY["afp-task"] = m => { const t = S.tasks[m.taskId]; return !t ? "" : edReady() ? taskPageHTML(t) : edWait(); };
@@ -292,6 +293,7 @@ const AppflowyPages = (() => {
       s.md.split("\n").forEach(l => { if (/^\s*```/.test(l)) code = !code; if (!code && !l.trim()) push(); else cur.push(l); }); push(); });
     return out;
   }
+  /** Turn a text block of a page into a sub-page (its first line the title, the rest the body), leaving a link to it. */
   function turnIntoSubpage(pageId, idx) {
     const p = get(pageId); if (!p) return null; const bl = textBlocks(p.body)[idx]; if (!bl) return null;
     const lines = bl.md.split("\n"); const first = lines[0].replace(/^\s*(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+|>\s?)/, "").trim();
@@ -320,7 +322,9 @@ const AppflowyPages = (() => {
   }
   regSlash(); document.addEventListener("DOMContentLoaded", regSlash);
 
+  /** A linked view owner's views (the defaults made and saved when it has none). */
   const ensureOwnerViews = (ok, o) => { if (!Array.isArray(o.views) || !o.views.length) { o.views = defaultViews(); o.viewId = o.views[0].id; ok === "project" ? saveProject(o) : saveSettings(); } return o.views; };
+  // Unsplash (wave-7 helper): its "use" button carries our pseudo route; we keep the photo URL + credit on the page.
   let unsOn = false; // Layers "act:w7d-uns-use" (js/settings/list-backgrounds.js), added once the entry exists
   /** Layer the Unsplash picker's "use" action so a pick for a page cover (route afpcover-…) sets the cover instead. */
   const wrapUns = () => {
@@ -498,91 +502,7 @@ const AppflowyPages = (() => {
   /* ======================================================================
      9. IMPORT (Markdown files, Notion export ZIP) AND EXPORT (Markdown, ZIP, print / PDF)
      ====================================================================== */
-  const utf8 = b => new TextDecoder("utf-8").decode(b).replace(/^﻿/, "");
-  const stripHex = s => String(s).replace(/\s+[0-9a-f]{32}$/i, "").trim();
-  const { decodePath, normPath } = Zip; // js/io/zip.js
   const dirOf = p => p.split("/").slice(0, -1).join("/");
-  /** Title from a leading "# " heading (removed from the body), else from the file name. */
-  function splitTitle(text, fallback) {
-    const lines = String(text).replace(/\r\n?/g, "\n").split("\n"); let i = 0; while (i < lines.length && !lines[i].trim()) i++;
-    const m = i < lines.length && /^#(?:\s+(?!\s)|\s+(?=\s$))(.+)$/.exec(lines[i]);
-    return m ? { title: m[1].trim(), body: lines.slice(i + 1).join("\n").replace(/^\n+/, "") } : { title: fallback, body: lines.join("\n") };
-  }
-  /** files: [{name, text}] → pages (under parentId). [[Wiki links]] between the files become page links. */
-  function importMarkdown(files, parentId) {
-    const made = [];
-    files.forEach(f => { const base = stripHex(f.name.split("/").pop().replace(/\.(md|markdown|txt)$/i, "")); const st = splitTitle(f.text, base); made.push(create({ title: st.title, body: st.body, parentId: parentId || null, soon: true })); });
-    const byTitle = {}; made.forEach(p => { byTitle[titleOf(p).toLowerCase()] = p; });
-    made.forEach(p => { p.body = String(p.body).replace(/\[\[([^\]|:\n]+)(?:\|([^\]\n]+))?\]\]/g, (m, t, l) => { const q = byTitle[t.trim().toLowerCase()]; return q ? `[[page:${q.id}|${cleanLabel(l || titleOf(q))}]]` : m; }); });
-    persistNow(); return made;
-  }
-  /** Notion "Markdown & CSV" export: nested pages (folders named like their page), links between pages, CSV databases as projects. */
-  function importNotion(files, parentId) {
-    const md = files.filter(f => /\.md$/i.test(f.name) && !/(^|\/)__MACOSX\//.test(f.name)), csv = files.filter(f => /\.csv$/i.test(f.name) && !/(^|\/)__MACOSX\//.test(f.name));
-    const csvBase = n => n.replace(/(_all)?\.csv$/i, "");
-    const dbs = {}; csv.forEach(f => { const b = csvBase(f.name); if (!dbs[b] || /_all\.csv$/i.test(f.name)) dbs[b] = f; });
-    const dbDirs = new Set(Object.keys(dbs)); // a database's row pages live in a folder named like the CSV
-    const rowFiles = {}, pageFiles = [];
-    md.forEach(f => { const d = dirOf(f.name); if (dbDirs.has(d)) (rowFiles[d] = rowFiles[d] || []).push(f); else pageFiles.push(f); });
-    const pathToPage = {}, pathToView = {}; const made = [], projects = [];
-    // pages: parents first (shorter paths)
-    pageFiles.sort((a, b) => a.name.split("/").length - b.name.split("/").length).forEach(f => {
-      const key = f.name.replace(/\.md$/i, ""); const parentKey = dirOf(f.name); const par = pathToPage[parentKey];
-      const st = splitTitle(f.text, stripHex(key.split("/").pop()));
-      const p = create({ title: st.title, body: st.body, parentId: par ? par.id : parentId || null, soon: true }); pathToPage[key] = p; p._src = f.name; made.push(p);
-    });
-    Object.keys(dbs).forEach(b => {
-      const f = dbs[b]; const rows = typeof Importers !== "undefined" && Importers.parseCSV ? Importers.parseCSV(f.text, ",") : f.text.split("\n").map(l => l.split(","));
-      const head = (rows[0] || []).map(x => String(x || "").trim()); if (!head.length) return;
-      const pj = createProject({ name: stripHex(b.split("/").pop()) }); projects.push(pj);
-      const doneCol = head.findIndex(x => /^(done|completed|status|complete)$/i.test(x));
-      const rowNotes = {}; (rowFiles[b] || []).forEach(rf => { const st = splitTitle(rf.text, stripHex(rf.name.split("/").pop().replace(/\.md$/i, ""))); rowNotes[st.title.toLowerCase()] = st.body.replace(/^(\w[\w ]*:.*\n)+\n?/, "").trim(); });
-      rows.slice(1).filter(r => r.some(x => String(x || "").trim())).forEach(r => {
-        const title = String(r[0] || "").trim() || IT("untitled", "Untitled");
-        const props = head.slice(1).map((h, i) => [h, String(r[i + 1] || "").trim()]).filter(([h, v]) => v && head.indexOf(h) !== doneCol).map(([h, v]) => `- **${h.replace(/[*\n]/g, "")}:** ${v.replace(/\n/g, " ")}`);
-        const notes = [props.join("\n"), rowNotes[title.toLowerCase()] || ""].filter(Boolean).join("\n\n");
-        const done = doneCol >= 0 && /^(yes|true|done|completed|complete|✓|x)$/i.test(String(r[doneCol] || "").trim());
-        createTask({ title, notes, status: done ? "done" : "next", completedAt: done ? Date.now() : null, projectId: pj.id });
-      });
-      const views = ensureOwnerViews("project", pj); const v = views.find(x => x.kind === "table") || views[0]; pathToView[b] = `[[view:project:${pj.id}:${v.id}]]`;
-    });
-    // links between exported files
-    made.forEach(p => {
-      const here = dirOf(p._src); delete p._src;
-      p.body = String(p.body).replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, u) => (/^(https:\/\/|data:image\/(png|jpe?g|gif|webp);)/.test(u) ? m : alt ? `*${alt}*` : "")) // images inlined from the ZIP (docs-io.js) stay
-        .replace(/^[ \t]*\[([^\]]*)\]\(([^)\s]+\.csv)\)[ \t]*$/gim, (m, t, u) => { const k = csvBase(normPath((here ? here + "/" : "") + decodePath(u))); return pathToView[k] || m; })
-        .replace(/\[([^\]]*)\]\(([^)\s]+\.md)\)/gi, (m, t, u) => { if (/^[a-z]+:/i.test(u)) return m; const k = normPath((here ? here + "/" : "") + decodePath(u)).replace(/\.md$/i, ""); const q = pathToPage[k]; return q ? `[[page:${q.id}|${cleanLabel(t || titleOf(q))}]]` : t; });
-    });
-    persistNow(); return { pages: made, projects };
-  }
-  W.importMarkdown = importMarkdown; W.importNotion = importNotion;
-  ACT["afp-import"] = (el, e, c) => {
-    if (e) e.stopPropagation(); const parent = c && c.v && get(c.v) ? c.v : "";
-    openModal(`<h2>${esc(IT("importTitle", "Import pages"))}</h2><p class="sub">${esc(IT("importSub", "Markdown or text files become pages (a leading # heading becomes the title). A Notion export (.zip, “Markdown & CSV”) keeps its page tree and links; its databases become projects."))}</p><label class="btn primary">${esc(IT("pickFiles", "Choose files"))}<input type="file" multiple accept=".md,.markdown,.txt,.zip,.html,.htm,.docx,text/markdown,text/plain,text/html,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden data-act-change="afp-import-files" data-v="${esc(parent)}"></label><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
-  };
-  /** Import files as pages: Markdown and Notion exports (with sub-folders as parents), CSV as databases, and the registered importers (AFP.importers); toasts what was made. */
-  async function importFiles(fileList, parentId) {
-    const mdFiles = []; let res = { pages: [], projects: [] };
-    for (const f of fileList) {
-      let hook = null; for (const x of W.importers) { try { if (x.match && await x.match(f)) { hook = x; break; } } catch (e) { /* not this one */ } }
-      if (hook) { const r = await hook.run(f, parentId) || {}; res.pages.push(...(r.pages || [])); res.projects.push(...(r.projects || [])); continue; }
-      if (/\.zip$/i.test(f.name)) {
-        if (typeof Zip === "undefined") throw new Error("zip");
-        const ents = await Zip.read(f); const inner = []; let left = Zip.LIMITS.maxTotal; for (const x of ents) { if (/\.zip$/i.test(x.name)) { const sub = await Zip.read(x.data, { maxTotal: Math.max(1, left) }); sub.forEach(y => { left -= y.data.length; }); inner.push(...sub); } else inner.push(x); } // Notion nests a ZIP in the ZIP for large exports (the nested ones share one budget: NAT-02)
-        let all = inner; for (const x of W.importers) if (x.prepZip) all = await x.prepZip(all); // e.g. images next to the Markdown become data: images
-        await Lazy.load("importers").catch(() => {}); // Importers.parseCSV for the databases (js/io/importers.js)
-        const r = importNotion(all.filter(x => /\.(md|csv)$/i.test(x.name)).map(x => ({ name: x.name, text: x.text != null ? x.text : utf8(x.data) })), parentId); res.pages.push(...r.pages); res.projects.push(...r.projects);
-      } else mdFiles.push({ name: f.name, text: await f.text() });
-    }
-    if (mdFiles.length) res.pages.push(...importMarkdown(mdFiles, parentId));
-    return res;
-  }
-  W.importFiles = importFiles;
-  ACT["afp-import-files"] = async el => {
-    const fs = [...(el.files || [])]; const parent = el.dataset.v || null; el.value = ""; if (!fs.length) return; closeModal();
-    try { const r = await importFiles(fs, parent); toast(IT("imported", "Imported {pages, plural, one {# page} other {# pages}} and {projects, plural, one {# project} other {# projects}}.", { pages: r.pages.length, projects: r.projects.length })); if (r.pages[0]) go2("page-" + (parent || (r.pages.find(p => !p.parentId || p.parentId === parent) || r.pages[0]).id)); }
-    catch (e) { console.error(e); toast(IT("importErr", "Those files couldn't be imported.")); }
-  };
   /* ---------- export ---------- */
   const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|#]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80).replace(/^\.+$/, "_") || "Untitled"; // R19-10
   /** A page body as portable Markdown: mentions as links (linkFor) or titles, linked views as task lists. */
@@ -693,8 +613,8 @@ const AppflowyPages = (() => {
     body.afp-printing,body.afp-printing #view{background:#fff!important;color:#000!important}body.afp-printing .app{display:block}body.afp-printing #view{margin:0!important;max-width:none!important}body.afp-printing .afp-embed-b{max-height:none;overflow:visible}}
   `);
 
-  W._h = { $q, $qa, COLORS, DEF, GRADS, IT, MENTION_RE, W, activeWs, ancestors, appendToDoc, backlinks, blockToken, children, coverCSS, create, descendants, docOf, docSegs, duplicate, ensureOwnerViews, get, go2, hasAFE, headingsOf, iconHTML, insertBlockAfter, joinSegs, move, moveWs, multiWs, navIcon, ownerOf, ownerTasksOf, pageToken, pages, plain, purge, restore, segments, setBlocks, setSeg, textBlocks, titleOf, trash, turnIntoSubpage, update, wsOf }; // for js/notes/pages-view.js
-  const api = { pages, get, create, update, trash, restore, purge, move, moveWs, duplicate, segments, joinSegs, headingsOf, backlinks, turnIntoSubpage, importMarkdown, importNotion, pageMd, search: pageHits, titleOf, children, iconHTML, coverCSS };
+  W._h = { $q, $qa, COLORS, DEF, GRADS, IT, MENTION_RE, W, activeWs, ancestors, appendToDoc, backlinks, blockToken, children, cleanLabel, coverCSS, create, descendants, dirOf, docOf, docSegs, duplicate, ensureOwnerViews, get, go2, hasAFE, headingsOf, iconHTML, insertBlockAfter, joinSegs, move, moveWs, multiWs, navIcon, ownerOf, ownerTasksOf, pageToken, pages, persistNow, plain, purge, restore, segments, setBlocks, setSeg, textBlocks, titleOf, trash, turnIntoSubpage, update, wsOf }; // for js/notes/pages-view.js
+  const api = { pages, get, create, update, trash, restore, purge, move, moveWs, duplicate, segments, joinSegs, headingsOf, backlinks, turnIntoSubpage, importMarkdown: (...a) => W._v.importMarkdown(...a), importNotion: (...a) => W._v.importNotion(...a), pageMd, search: pageHits, titleOf, children, iconHTML, coverCSS };
   // Layers "afp:write" on window.AFP's writes (js/core/render-perf.js); AppflowyPages and this file use the plain functions
   const afpWrite = f => function () { return Layers.run("afp:write", f, arguments, this); };
   Object.assign(W, api, { create: afpWrite(create), update: afpWrite(update), trash: afpWrite(trash), restore: afpWrite(restore), purge: afpWrite(purge), move: afpWrite(move), duplicate: afpWrite(duplicate) });

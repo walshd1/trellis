@@ -165,7 +165,6 @@
      ====================================================================== */
   /** A list of notes (at most lim rows, then a count of the rest). */
   const listOf = (ps, lim = 200) => (ps.length ? `<div class="list zk-list">${ps.slice(0, lim).map(p => noteRow(p)).join("")}</div>${ps.length > lim ? `<p class="muted zk-small">${esc(IT("moreN", "{count, plural, one {# more note} other {# more notes}}. Search to narrow the list.", { count: ps.length - lim }))}</p>` : ""}` : `<p class="muted zk-small">${esc(IT("none", "No notes here."))}</p>`);
-  /** The slip box header's actions: Random note and New note. */
   /** The slip box tabs (route, label). */
   const TABS = () => [["zk", IT("tabNotes", "Notes")], ["zk-inbox", IT("tabInbox", "Inbox")], ["zk-graph", IT("tabGraph", "Graph")], ["zk-tree", IT("tabTree", "Sequences")], ["zk-review", IT("tabReview", "Review")], ["zk-tags", IT("tabTags", "Tags")]].concat(W.tabs.map(t => [t.r, t.label()]));
   /** The slip box tab bar, with the current tab marked. */

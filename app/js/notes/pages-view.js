@@ -9,7 +9,7 @@
  * already waits for the editor group, so the file joins that group (idle after start-up, else on first use). */
 "use strict";
 (() => {
-  const { $q, $qa, COLORS, DEF, GRADS, IT, MENTION_RE, W, activeWs, ancestors, appendToDoc, backlinks, blockToken, children, coverCSS, create, descendants, docOf, docSegs, duplicate, ensureOwnerViews, get, go2, hasAFE, headingsOf, iconHTML, insertBlockAfter, joinSegs, move, moveWs, multiWs, navIcon, ownerOf, ownerTasksOf, pageToken, pages, plain, purge, restore, segments, setBlocks, setSeg, textBlocks, titleOf, trash, turnIntoSubpage, update, wsOf } = AFP._h;
+  const { $q, $qa, COLORS, DEF, GRADS, IT, MENTION_RE, W, activeWs, ancestors, appendToDoc, backlinks, blockToken, children, cleanLabel, coverCSS, create, descendants, dirOf, docOf, docSegs, duplicate, ensureOwnerViews, get, go2, hasAFE, headingsOf, iconHTML, insertBlockAfter, joinSegs, move, moveWs, multiWs, navIcon, ownerOf, ownerTasksOf, pageToken, pages, persistNow, plain, purge, restore, segments, setBlocks, setSeg, textBlocks, titleOf, trash, turnIntoSubpage, update, wsOf } = AFP._h;
   const UXc = () => (window.UX && typeof UX.mdToHtml === "function" && typeof UX.htmlToMd === "function" ? UX : null);
   const purifyHTML = h => (window.DOMPurify && DOMPurify.sanitize ? DOMPurify.sanitize(h, { ALLOWED_TAGS: ["p", "br", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "s", "del", "code", "pre", "a", "ul", "ol", "li", "blockquote", "hr", "input", "span", "table", "thead", "tbody", "tr", "th", "td", "img"], ALLOWED_ATTR: ["href", "type", "checked", "class", "src", "alt", "data-att", "data-act", "data-route", "data-afp-tok", "contenteditable"] }) : window.TrellisSanitize ? TrellisSanitize.html(h, { data: { "data-att": /^[\w-]{1,80}$/, "data-act": /^[\w-]{1,60}$/, "data-route": /^[\w-]{1,120}$/, "data-afp-tok": /^[\w:-]{1,120}$/ } }) : h); // no DOMPurify: the allow-list sanitiser (js/security/sanitizer.js, wave 11)
   /** Markdown → fallback editor HTML: js/tasks/rich-text-editor.js's escape-based renderer; page mentions become non-editable links. */
@@ -128,7 +128,6 @@
     if (s.t === "view") return embedHTML(key, s, i, del, locked);
     return "";
   }
-  /** The project or saved filter a linked view shows, or null when it is gone. */
   const viewLabel = v => (v.id === "cal" ? IT("calView", "Calendar") : v.title || v.name || v.kind);
   /** A linked view block: the project's or saved filter's tasks in the chosen view (list, board, table) with its tabs, or a notice when the owner is gone. */
   function embedHTML(key, s, i, del, locked) {
@@ -161,7 +160,7 @@
     const d = docOf(key); const segs = segments(d.body); docSegs[key] = segs;
     return `<div class="afp-body${hasAFE() ? " afp-afe" : ""}" data-afp-doc="${esc(key)}">${segs.map((s, i) => (s.t === "text" ? ((d.locked && !s.md.trim()) ? "" : `<div data-afp-slot="${i}" data-afp-doc="${esc(key)}"></div>`) : blockHTML(key, s, i, d.locked))).join("")}</div>`;
   }
-  /** The pages that link to a page (#heading links count too), each with the line around the link. */
+  /** A page: breadcrumbs, cover, icon, title, properties, head extras (registered), tools, the body and the page extras (backlinks, sub-pages). */
   function pageHTML(p) {
     const key = p.id; const locked = !!p.locked || !!p.deletedAt; const cov = coverCSS(p.cover);
     const crumbs = ancestors(p).map(a => `<button type="button" class="afp-crumb" data-act="nav" data-route="page-${esc(a.id)}">${navIcon(a)}<span>${esc(titleOf(a))}</span></button>`).join(`<span class="muted">/</span>`);
@@ -270,7 +269,6 @@
     const p = get(c.v); if (!p || p.locked) return; const bl = textBlocks(p.body);
     openModal(`<h2>${esc(IT("turnInto", "Turn a block into a sub-page"))}</h2><p class="sub">${esc(IT("turnSub", "The block becomes a new sub-page and a link to it takes its place. Its first line becomes the title."))}</p><div class="stack afp-menu">${bl.length ? bl.map((b, i) => `<button type="button" class="choice afp-turn-b" data-act="afp-turn-do" data-v="${esc(p.id)}" data-i="${i}"><span>${esc(plain(b.md).replace(/\s+/g, " ").trim().slice(0, 120))}</span></button>`).join("") : `<p class="muted">${esc(IT("turnNone", "This page has no text blocks yet."))}</p>`}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
   };
-  /** Turn a text block of a page into a sub-page (its first line the title, the rest the body), leaving a link to it. */
   ACT["afp-turn-do"] = el => { const k = turnIntoSubpage(el.dataset.v, +el.dataset.i); closeModal(); if (k) toast(IT("turned", "Made the sub-page {title}.", { title: titleOf(k) })); scheduleRender(); };
 
   /* ---------- link to a page (card block, inline mention via [[) ---------- */
@@ -320,7 +318,6 @@
       <div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
     const q = $q("#afp-vq"); q.addEventListener("input", () => { const v = q.value.toLowerCase().trim(); $qa("#afp-vres [data-name]").forEach(b => { b.hidden = !!v && !b.dataset.name.includes(v); }); });
   };
-  /** A linked view owner's views (the defaults made and saved when it has none). */
   ACT["afp-view-own"] = el => {
     const ok = el.dataset.ok, o = ownerOf(ok, el.dataset.v); if (!o) return; const views = ensureOwnerViews(ok, o);
     openModal(`<h2>${esc(o.name)}</h2><p class="sub">${esc(IT("pickLayout", "Pick the layout to show in the page."))}</p><div class="choice-grid">${views.concat([{ id: "cal", kind: "cal" }]).map(v => `<button type="button" class="choice" data-act="afp-view-add" data-doc="${esc(el.dataset.doc)}" data-ok="${esc(ok)}" data-o="${esc(o.id)}" data-v="${esc(v.id)}">${ic({ list: "list", kanban: "kanban", table: "table", gantt: "gantt", cal: "cal" }[v.kind] || "list")}<b>${esc(viewLabel(v))}</b></button>`).join("")}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
@@ -377,7 +374,91 @@
     const r = $q("#afp-cy"); r.addEventListener("input", () => { const pv = $q("#afp-cprev"); if (pv) pv.style.backgroundPosition = `center ${r.value}%`; });
   };
   ACT["afp-cover-pos-ok"] = (el, e, c) => { const p = get(c.v); const r = $q("#afp-cy"); if (p && p.cover && r) update(p.id, { cover: Object.assign({}, p.cover, { y: +r.value }) }); closeModal(); };
-  // Unsplash (wave-7 helper): its "use" button carries our pseudo route; we keep the photo URL + credit on the page.
+  /* ---------- import (Markdown files, a Notion export ZIP) ---------- */
+  const utf8 = b => new TextDecoder("utf-8").decode(b).replace(/^﻿/, "");
+  const stripHex = s => String(s).replace(/\s+[0-9a-f]{32}$/i, "").trim();
+  const { decodePath, normPath } = Zip; // js/io/zip.js
+  /** Title from a leading "# " heading (removed from the body), else from the file name. */
+  function splitTitle(text, fallback) {
+    const lines = String(text).replace(/\r\n?/g, "\n").split("\n"); let i = 0; while (i < lines.length && !lines[i].trim()) i++;
+    const m = i < lines.length && /^#(?:\s+(?!\s)|\s+(?=\s$))(.+)$/.exec(lines[i]);
+    return m ? { title: m[1].trim(), body: lines.slice(i + 1).join("\n").replace(/^\n+/, "") } : { title: fallback, body: lines.join("\n") };
+  }
+  /** files: [{name, text}] → pages (under parentId). [[Wiki links]] between the files become page links. */
+  function importMarkdown(files, parentId) {
+    const made = [];
+    files.forEach(f => { const base = stripHex(f.name.split("/").pop().replace(/\.(md|markdown|txt)$/i, "")); const st = splitTitle(f.text, base); made.push(create({ title: st.title, body: st.body, parentId: parentId || null, soon: true })); });
+    const byTitle = {}; made.forEach(p => { byTitle[titleOf(p).toLowerCase()] = p; });
+    made.forEach(p => { p.body = String(p.body).replace(/\[\[([^\]|:\n]+)(?:\|([^\]\n]+))?\]\]/g, (m, t, l) => { const q = byTitle[t.trim().toLowerCase()]; return q ? `[[page:${q.id}|${cleanLabel(l || titleOf(q))}]]` : m; }); });
+    persistNow(); return made;
+  }
+  /** Notion "Markdown & CSV" export: nested pages (folders named like their page), links between pages, CSV databases as projects. */
+  function importNotion(files, parentId) {
+    const md = files.filter(f => /\.md$/i.test(f.name) && !/(^|\/)__MACOSX\//.test(f.name)), csv = files.filter(f => /\.csv$/i.test(f.name) && !/(^|\/)__MACOSX\//.test(f.name));
+    const csvBase = n => n.replace(/(_all)?\.csv$/i, "");
+    const dbs = {}; csv.forEach(f => { const b = csvBase(f.name); if (!dbs[b] || /_all\.csv$/i.test(f.name)) dbs[b] = f; });
+    const dbDirs = new Set(Object.keys(dbs)); // a database's row pages live in a folder named like the CSV
+    const rowFiles = {}, pageFiles = [];
+    md.forEach(f => { const d = dirOf(f.name); if (dbDirs.has(d)) (rowFiles[d] = rowFiles[d] || []).push(f); else pageFiles.push(f); });
+    const pathToPage = {}, pathToView = {}; const made = [], projects = [];
+    // pages: parents first (shorter paths)
+    pageFiles.sort((a, b) => a.name.split("/").length - b.name.split("/").length).forEach(f => {
+      const key = f.name.replace(/\.md$/i, ""); const parentKey = dirOf(f.name); const par = pathToPage[parentKey];
+      const st = splitTitle(f.text, stripHex(key.split("/").pop()));
+      const p = create({ title: st.title, body: st.body, parentId: par ? par.id : parentId || null, soon: true }); pathToPage[key] = p; p._src = f.name; made.push(p);
+    });
+    Object.keys(dbs).forEach(b => {
+      const f = dbs[b]; const rows = typeof Importers !== "undefined" && Importers.parseCSV ? Importers.parseCSV(f.text, ",") : f.text.split("\n").map(l => l.split(","));
+      const head = (rows[0] || []).map(x => String(x || "").trim()); if (!head.length) return;
+      const pj = createProject({ name: stripHex(b.split("/").pop()) }); projects.push(pj);
+      const doneCol = head.findIndex(x => /^(done|completed|status|complete)$/i.test(x));
+      const rowNotes = {}; (rowFiles[b] || []).forEach(rf => { const st = splitTitle(rf.text, stripHex(rf.name.split("/").pop().replace(/\.md$/i, ""))); rowNotes[st.title.toLowerCase()] = st.body.replace(/^(\w[\w ]*:.*\n)+\n?/, "").trim(); });
+      rows.slice(1).filter(r => r.some(x => String(x || "").trim())).forEach(r => {
+        const title = String(r[0] || "").trim() || IT("untitled", "Untitled");
+        const props = head.slice(1).map((h, i) => [h, String(r[i + 1] || "").trim()]).filter(([h, v]) => v && head.indexOf(h) !== doneCol).map(([h, v]) => `- **${h.replace(/[*\n]/g, "")}:** ${v.replace(/\n/g, " ")}`);
+        const notes = [props.join("\n"), rowNotes[title.toLowerCase()] || ""].filter(Boolean).join("\n\n");
+        const done = doneCol >= 0 && /^(yes|true|done|completed|complete|✓|x)$/i.test(String(r[doneCol] || "").trim());
+        createTask({ title, notes, status: done ? "done" : "next", completedAt: done ? Date.now() : null, projectId: pj.id });
+      });
+      const views = ensureOwnerViews("project", pj); const v = views.find(x => x.kind === "table") || views[0]; pathToView[b] = `[[view:project:${pj.id}:${v.id}]]`;
+    });
+    // links between exported files
+    made.forEach(p => {
+      const here = dirOf(p._src); delete p._src;
+      p.body = String(p.body).replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, u) => (/^(https:\/\/|data:image\/(png|jpe?g|gif|webp);)/.test(u) ? m : alt ? `*${alt}*` : "")) // images inlined from the ZIP (docs-io.js) stay
+        .replace(/^[ \t]*\[([^\]]*)\]\(([^)\s]+\.csv)\)[ \t]*$/gim, (m, t, u) => { const k = csvBase(normPath((here ? here + "/" : "") + decodePath(u))); return pathToView[k] || m; })
+        .replace(/\[([^\]]*)\]\(([^)\s]+\.md)\)/gi, (m, t, u) => { if (/^[a-z]+:/i.test(u)) return m; const k = normPath((here ? here + "/" : "") + decodePath(u)).replace(/\.md$/i, ""); const q = pathToPage[k]; return q ? `[[page:${q.id}|${cleanLabel(t || titleOf(q))}]]` : t; });
+    });
+    persistNow(); return { pages: made, projects };
+  }
+  W.importMarkdown = importMarkdown; W.importNotion = importNotion;
+  ACT["afp-import"] = (el, e, c) => {
+    if (e) e.stopPropagation(); const parent = c && c.v && get(c.v) ? c.v : "";
+    openModal(`<h2>${esc(IT("importTitle", "Import pages"))}</h2><p class="sub">${esc(IT("importSub", "Markdown or text files become pages (a leading # heading becomes the title). A Notion export (.zip, “Markdown & CSV”) keeps its page tree and links; its databases become projects."))}</p><label class="btn primary">${esc(IT("pickFiles", "Choose files"))}<input type="file" multiple accept=".md,.markdown,.txt,.zip,.html,.htm,.docx,text/markdown,text/plain,text/html,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden data-act-change="afp-import-files" data-v="${esc(parent)}"></label><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
+  };
+  /** Import files as pages: Markdown and Notion exports (with sub-folders as parents), CSV as databases, and the registered importers (AFP.importers); toasts what was made. */
+  async function importFiles(fileList, parentId) {
+    const mdFiles = []; let res = { pages: [], projects: [] };
+    for (const f of fileList) {
+      let hook = null; for (const x of W.importers) { try { if (x.match && await x.match(f)) { hook = x; break; } } catch (e) { /* not this one */ } }
+      if (hook) { const r = await hook.run(f, parentId) || {}; res.pages.push(...(r.pages || [])); res.projects.push(...(r.projects || [])); continue; }
+      if (/\.zip$/i.test(f.name)) {
+        if (typeof Zip === "undefined") throw new Error("zip");
+        const ents = await Zip.read(f); const inner = []; let left = Zip.LIMITS.maxTotal; for (const x of ents) { if (/\.zip$/i.test(x.name)) { const sub = await Zip.read(x.data, { maxTotal: Math.max(1, left) }); sub.forEach(y => { left -= y.data.length; }); inner.push(...sub); } else inner.push(x); } // Notion nests a ZIP in the ZIP for large exports (the nested ones share one budget: NAT-02)
+        let all = inner; for (const x of W.importers) if (x.prepZip) all = await x.prepZip(all); // e.g. images next to the Markdown become data: images
+        await Lazy.load("importers").catch(() => {}); // Importers.parseCSV for the databases (js/io/importers.js)
+        const r = importNotion(all.filter(x => /\.(md|csv)$/i.test(x.name)).map(x => ({ name: x.name, text: x.text != null ? x.text : utf8(x.data) })), parentId); res.pages.push(...r.pages); res.projects.push(...r.projects);
+      } else mdFiles.push({ name: f.name, text: await f.text() });
+    }
+    if (mdFiles.length) res.pages.push(...importMarkdown(mdFiles, parentId));
+    return res;
+  }
+  W.importFiles = importFiles;
+  ACT["afp-import-files"] = async el => {
+    const fs = [...(el.files || [])]; const parent = el.dataset.v || null; el.value = ""; if (!fs.length) return; closeModal();
+    try { const r = await importFiles(fs, parent); toast(IT("imported", "Imported {pages, plural, one {# page} other {# pages}} and {projects, plural, one {# project} other {# projects}}.", { pages: r.pages.length, projects: r.projects.length })); if (r.pages[0]) go2("page-" + (parent || (r.pages.find(p => !p.parentId || p.parentId === parent) || r.pages[0]).id)); }
+    catch (e) { console.error(e); toast(IT("importErr", "Those files couldn't be imported.")); }
+  };
   /* the rules only these page bodies use (the sidebar tree, search, Trash, print and other files use the rest, in js/notes/pages.js) */
   addStyle(`
   .afp-cover-acts{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;opacity:0;transition:opacity .15s}
@@ -428,5 +509,5 @@
   .afp-swb{width:44px;height:28px;border-radius:6px;border:1px solid var(--line)}
   .afp-turn-b span{white-space:normal;text-align:left}
   `);
-  W._v = { pageHTML, taskPageHTML, mountSlots, bindEmbeds, pagePicker }; // for js/notes/pages.js
+  W._v = { pageHTML, taskPageHTML, mountSlots, bindEmbeds, pagePicker, importMarkdown, importNotion }; // for js/notes/pages.js
 })();

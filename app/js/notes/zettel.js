@@ -579,6 +579,7 @@ const Zettel = (() => {
     const ix = index(); const tags = (ix.tags.get(p.id) || []).slice(0, 4);
     return `<div class="row zk-row" data-act="zk-open" data-v="${esc(p.id)}" role="button" tabindex="0"${prevAttr(p)}><div class="row-main"><div class="row-title"><span class="zk-id mono">${esc(p.zk.id)}</span> ${esc(titleOf(p))}</div><div class="row-meta">${typeChip(p)}${tags.map(t => `<span class="zk-tag">#${esc(t)}</span>`).join("")}<span>${esc(IT("linksN", "{out} out · {in} in", { out: ix.out.get(p.id).size, in: ix.inn.get(p.id).size }))}</span>${extra}</div></div></div>`;
   }
+  /** The slip box header's actions: Random note and New note. */
   const ACTIONS_HTML = () => `<button type="button" class="btn sm" data-act="zk-random">${ic("zkdice")}<span>${esc(IT("random", "Random note"))}</span></button><button type="button" class="btn sm primary" data-act="zk-new">${ic("plus")}<span>${esc(IT("newNote", "New note"))}</span></button>`;
   /** More slip-box tabs (js/notes/zettel-tools.js): {r: route, label(), title(), body()}. */
   W.tabs = [];

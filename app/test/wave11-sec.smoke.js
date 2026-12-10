@@ -91,6 +91,7 @@ const T = async (id, fn, o = {}) => {
 
   await T("W11X-S03", async ({ ev, wait, ok }) => {
     // pages: a document page, a Notion import and an Obsidian-style Markdown import, each opened
+    await ev(() => Lazy.load("editor")); // the page importers are js/notes/pages-view.js, in the editor group
     const ids = await ev(P => {
       const a = AFP.create({ title: "XSS page", body: P });
       const nr = AFP.importNotion([{ name: "Evil Notion abc123.md", text: "# Evil Notion\n\n" + P }]);
