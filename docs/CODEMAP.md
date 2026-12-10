@@ -3517,7 +3517,7 @@ Trellis i18n: tiny message catalogue with {name} interpolation and ICU-style plu
 
 - 8520 lines, start-up #9
 - Defines (main: `I18n`): `I7`, `I7s`, `I7p`, `I7h`, `I18n`, `i7slug`
-- Tests: extension-order.smoke.js*, globals.smoke.js*, i18n-extra.build.test.js, i18n-extra.smoke.js*, i18n-extra.test.js, list-markup.smoke.js*, parity.smoke.js, perf-app.js*, perf-w11p.smoke.js*, r16.smoke.js*, sw-cache.smoke.js*, sync-split.test.js, wave10-ai.smoke.js*, wave10-ui.smoke.js*, wave6-ui.smoke.js*, wave7-ui.smoke.js*
+- Tests: extension-order.smoke.js*, globals.smoke.js*, i18n-extra.build.test.js, i18n-extra.smoke.js*, i18n-extra.test.js, i18n-sweep.test.js*, list-markup.smoke.js*, parity.smoke.js, perf-app.js*, perf-w11p.smoke.js*, r16.smoke.js*, sw-cache.smoke.js*, sync-split.test.js, wave10-ai.smoke.js*, wave10-ui.smoke.js*, wave6-ui.smoke.js*, wave7-ui.smoke.js*
 
 <a id="f-js-i18n-languages-js"></a>
 ### js/i18n/languages.js
