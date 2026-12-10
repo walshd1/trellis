@@ -16,6 +16,7 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   const p = await ctx.newPage();
   p.on("pageerror", e => errs.push(e.message));
   await p.route(/^https?:\/\//, r => r.abort()); // CDN blocked: SortableJS absent, so the HTML5 fallbacks are what we test
+  await p.route("**/vendor/{Sortable,marked,purify}.min.js", r => r.abort()); // a build (TRELLIS_APP_DIR) ships them in vendor/: blocked like the CDN
   await p.goto(url + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 120) => p.waitForTimeout(ms);
   await ev(() => ACT.examples()); await wait(300);

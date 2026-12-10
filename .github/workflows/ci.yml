@@ -257,9 +257,9 @@ jobs:
 
   smoke-bundled:
     # The same smoke suites against the bundled web build (scripts/bundle.js: start-up chunks, Lazy group bundles,
-    # window.TRELLIS_BUNDLES): every page a suite opens on app/ opens the same path in dist/web (app/test/browser-lib.js
-    # TRELLIS_APP_DIR). The suites of browser-lib.js BUNDLE_SKIP check the source tree's own files and are left out;
-    # docs/testing.md "Bundled build".
+    # window.TRELLIS_BUNDLES): dist/web is served over HTTP on 127.0.0.1 and every page a suite opens on app/ opens the same
+    # path there (app/test/browser-lib.js TRELLIS_APP_DIR). The suites of browser-lib.js BUNDLE_SKIP check the source
+    # tree's own files and are left out; docs/testing.md "The bundled build".
     name: App smoke tests, bundled build (shard ${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
     timeout-minutes: 60

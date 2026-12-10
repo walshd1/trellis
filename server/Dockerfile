@@ -28,13 +28,15 @@ WORKDIR /src
 COPY package.json ./
 COPY scripts ./scripts
 # Only the browser libraries the build vendors, at the exact versions scripts/build-web.js VENDOR pins (it checks each file
-# against its SHA-384, so a drifting version here would make the build fetch from the CDN instead); no app dependencies.
+# against its SHA-384, so a drifting version here would make the build fetch from the CDN instead), plus `typescript` at
+# the exact version package.json's devDependencies pin: scripts/bundle.js reads the scripts with its parser to bundle
+# and minify them (docs/build.md). No app dependencies.
 # Behind a TLS-inspecting proxy, pass its CA as a build secret (never baked into a layer) and the proxy as a build arg:
 #   docker build --secret id=build_ca,src=/path/ca.pem --build-arg HTTPS_PROXY=http://proxy:3128 --network host …
 RUN --mount=type=secret,id=build_ca,required=false \
     if [ -f /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi; \
     mkdir /deps && cd /deps && npm install --no-audit --no-fund --ignore-scripts --loglevel=error \
-      $(node -p 'require("/src/scripts/build-web.js").VENDOR.filter(v => !v.optional).map(v => v.pkg + "@" + v.version).join(" ")')
+      $(node -p 'require("/src/scripts/build-web.js").VENDOR.filter(v => !v.optional).map(v => v.pkg + "@" + v.version).concat("typescript@" + require("/src/package.json").devDependencies.typescript).join(" ")')
 COPY app ./app
 COPY server/client ./server/client
 RUN cp -r /deps/node_modules ./node_modules && node scripts/build-web.js pwa --out /web

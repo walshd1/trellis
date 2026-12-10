@@ -10,7 +10,7 @@
      RTC-09                  a renamed, missing or foreign security file fails closed; code a security file calls can't add a stage
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/redteam-client.smoke.js   (ONLY=RTC-02 runs one) */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, appDir } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const crypto = require("crypto");
@@ -28,6 +28,8 @@ const T = async (id, fn, o = {}) => {
     p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
     p.reqs = []; p.on("request", r => p.reqs.push(r.url()));
     await p.route(/^https?:\/\//, r => r.abort());
+    // a build (TRELLIS_APP_DIR) ships them in vendor/: blocked like the CDN, except for a check that serves the genuine libraries (o.libs)
+    if (!o.libs) await p.route("**/vendor/{Sortable,marked,purify}.min.js", r => r.abort());
     if (o.route) await o.route(p); // registered last: Playwright tries the newest route first
     if (o.init) await p.addInitScript(o.init);
     if (o.noGoto) { await fn({ p, ctx, ok }); return; }
@@ -276,7 +278,7 @@ const PLG = {
   // the honest file passes: the integrity value is right for the real DOMPurify 3.5.0
   await T("RTC-03c", async ({ ev, ok }) => {
     ok(await ev(() => !!(window.DOMPurify && DOMPurify.version === "3.5.0")), "the genuine DOMPurify 3.5.0 matches its SRI and loads");
-  }, { route: async p => {
+  }, { libs: true, route: async p => {
     if (!fs.existsSync(PURIFY)) return;
     await p.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/dompurify\//, r => r.fulfill({ status: 200, contentType: "application/javascript", headers: { "access-control-allow-origin": "*" }, body: fs.readFileSync(PURIFY) }));
   } });
@@ -299,7 +301,7 @@ const PLG = {
     const r = await ev(() => { const id = createTask({ title: "Linked task", status: "next" }).id; const h = notesMarkdownHTML('<a href="#x" data-act="open" data-id="' + id + '">raw</a> <span data-act="nav" data-route="project-p1" data-foo="1">s</span> <button data-act="md-restore" data-v="task:' + id + '">b</button>\n\n[[task:' + id + '|my link]] **bold**'); const d = document.createElement("div"); d.innerHTML = h; return { libs: !!(window.marked && window.DOMPurify), acts: [...d.querySelectorAll("[data-act]")].map(e => e.textContent + ":" + e.dataset.act), anyData: [...d.querySelectorAll("*")].filter(e => [...e.attributes].some(a => /^data-/.test(a.name)) && !e.classList.contains("md-link")).length, bold: !!d.querySelector("strong") }; });
     ok(r.libs, "marked and DOMPurify (the genuine pinned files) are loaded for this test");
     ok(JSON.stringify(r.acts) === '["my link:open"]' && r.anyData === 0 && r.bold, "only the app's own [[task:…]] link carries data-act; raw HTML's data-* attributes are gone: " + JSON.stringify(r.acts));
-  }, { route: async p => {
+  }, { libs: true, route: async p => {
     const V = n => path.join(ROOT, "vendor", n); if (!fs.existsSync(V("purify.min.js")) || !fs.existsSync(V("marked.min.js"))) return;
     await p.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/dompurify\//, r => r.fulfill({ status: 200, contentType: "application/javascript", headers: { "access-control-allow-origin": "*" }, body: fs.readFileSync(V("purify.min.js")) }));
     await p.route(/cdnjs\.cloudflare\.com\/ajax\/libs\/marked\//, r => r.fulfill({ status: 200, contentType: "application/javascript", headers: { "access-control-allow-origin": "*" }, body: fs.readFileSync(V("marked.min.js")) }));
@@ -504,14 +506,17 @@ const PLG = {
   /* RTC-09 index.html with one script tag changed (a copy next to it, removed afterwards): a security file that is renamed,
      missing or served from another folder fails closed (plain-text notes, built-in redaction, a banner) and the DOM safety
      net still starts; code a security file calls (a getter it reads) or a microtask right after it can't claim or add. */
+  // Against a build (TRELLIS_APP_DIR, served over HTTP) the copy is of the build's own index.html, written into the build
+  // folder, and "another folder" is a folder inside it (an http page cannot load a file:// script): SRC, at(f).
+  const SRC = appDir() || ROOT, at = f => (appDir() ? path.relative(SRC, f).split(path.sep).join("/") : "file://" + f);
   const VARIANT = (name, edit, extra) => T(name, async ({ ok }) => {
-    const page = path.join(ROOT, `_${name.toLowerCase()}.html`); const made = [page];
-    const tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "rtc09-"));
+    const page = path.join(SRC, `_${name.toLowerCase()}.html`); const made = [page];
+    const tmp = fs.mkdtempSync(appDir() ? path.join(SRC, "_rtc09-") : path.join(require("os").tmpdir(), "rtc09-"));
     try {
-      fs.writeFileSync(page, edit(html, { made, tmp }));
+      fs.writeFileSync(page, edit(fs.readFileSync(path.join(SRC, "index.html"), "utf8"), { made, tmp }));
       const ctx2 = await browser.newContext(); const q = await ctx2.newPage(); const errs = []; q.on("pageerror", e => errs.push(e.message));
       await q.route(/^https?:\/\//, r => r.abort());
-      await q.goto("file://" + page + "#inbox"); await ready(q); await q.waitForTimeout(150);
+      await q.goto("file://" + path.join(ROOT, path.basename(page)) + "#inbox"); // (a build: the same name in the served folder) await ready(q); await q.waitForTimeout(150);
       const r = await q.evaluate(() => {
         const out = { ok: Pipes.securityOk, sealed: Pipes.sealed, banner: (document.getElementById("sec-broken") || {}).textContent || "" };
         try { out.md = notesMarkdownHTML("<img src=x onerror=alert(1)> **bold** [j](javascript:alert(2)) <a href=\"javascript:1\">a</a>"); } catch (e) { out.md = "threw " + e.message; }
@@ -535,12 +540,12 @@ const PLG = {
   const redactedAnyway = (ok, r, which) => ok(!/abcdefghijklmnop|sk-ant/.test(r.toast + r.dlog), which + ": toasts and the debug log still redacted: " + r.toast + " / " + r.dlog);
   const netRuns = (ok, r, which) => ok(!/onerror|javascript:/.test(r.net), which + ": the DOM safety net runs: " + r.net);
   for (const n of ["redaction", "sanitizer", "client-hardening"]) {
-    await VARIANT(`RTC-09-${n}-renamed`, (h, { made }) => { const f = path.join(ROOT, "js", "security", n + ".v2.js"); fs.copyFileSync(path.join(ROOT, "js", "security", n + ".js"), f); made.push(f); return h.replace(tag(n), tag(n + ".v2")); },
+    await VARIANT(`RTC-09-${n}-renamed`, (h, { made }) => { const f = path.join(SRC, "js", "security", n + ".v2.js"); fs.copyFileSync(path.join(SRC, "js", "security", n + ".js"), f); made.push(f); return h.replace(tag(n), tag(n + ".v2")); },
       async (ok, r) => { failedClosed(ok, r, n + " renamed", n !== "redaction"); redactedAnyway(ok, r, n + " renamed"); if (n !== "sanitizer") netRuns(ok, r, n + " renamed"); });
     await VARIANT(`RTC-09-${n}-missing`, h => h.replace(tag(n), ""),
       async (ok, r) => { failedClosed(ok, r, n + " missing", n !== "redaction"); redactedAnyway(ok, r, n + " missing"); if (n !== "sanitizer") netRuns(ok, r, n + " missing"); });
   }
-  await VARIANT("RTC-09-other-folder", (h, { tmp }) => { const d = path.join(tmp, "js", "security"); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(path.join(ROOT, "js", "security", "sanitizer.js"), path.join(d, "sanitizer.js")); return h.replace(tag("sanitizer"), `<script src="file://${d}/sanitizer.js"></script>`); },
+  await VARIANT("RTC-09-other-folder", (h, { tmp }) => { const d = path.join(tmp, "js", "security"); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(path.join(SRC, "js", "security", "sanitizer.js"), path.join(d, "sanitizer.js")); return h.replace(tag("sanitizer"), `<script src="${at(d)}/sanitizer.js"></script>`); },
     async (ok, r) => { failedClosed(ok, r, "sanitizer from another folder", true); redactedAnyway(ok, r, "sanitizer from another folder"); });
   // B2: a getter the sanitiser reads while it runs, and a microtask right after it, try to slip a stage in after the scrub
   const ATK = `<script>(() => { let w = window.W11X; const atk = window.__atk = []; const evil = h => h + "<img src=x onerror=window.__pwn=1>";
@@ -549,7 +554,7 @@ const PLG = {
     Object.defineProperty(window, "W11X", { configurable: true, get() { if (document.currentScript && /sanitizer/.test(document.currentScript.src) && !atk.length) { tryAll("getter"); queueMicrotask(() => tryAll("microtask")); Promise.resolve().then(() => tryAll("promise")); } return w; }, set(v) { w = v; } });
   })();</script>`;
   // (a script file of its own: the page CSP refuses an inline script without its hash)
-  await VARIANT("RTC-09-getter", (h, { tmp }) => { const f = path.join(tmp, "atk.js"); fs.writeFileSync(f, ATK.replace(/^<script>|<\/script>$/g, "")); return h.replace(tag("sanitizer"), `<script src="file://${f}"></script>` + tag("sanitizer")); }, async (ok, r, errs) => {
+  await VARIANT("RTC-09-getter", (h, { tmp }) => { const f = path.join(tmp, "atk.js"); fs.writeFileSync(f, ATK.replace(/^<script>|<\/script>$/g, "")); return h.replace(tag("sanitizer"), `<script src="${at(f)}"></script>` + tag("sanitizer")); }, async (ok, r, errs) => {
     ok(JSON.stringify(r.atk) === JSON.stringify(["getter add refused", "getter claim refused", "microtask add refused", "microtask claim refused", "promise add refused", "promise claim refused"]), "neither a getter the sanitiser reads nor a microtask after it can add a SECURITY stage: " + JSON.stringify(r.atk));
     ok(r.ok === true && r.mdBad === 0 && !/__pwn/.test(r.md) && !r.banner, "the app is intact and still sanitised: " + r.md);
   });

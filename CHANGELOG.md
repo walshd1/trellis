@@ -444,7 +444,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   instead of about 250. The service worker lists the bundles (cache revision 6). `--no-bundle` builds the old way for
   debugging. New build target `artifact` (`dist/artifact`): the page kept as the artifact fragment, bundled, about 220
   files instead of about 900. The smoke suites can run against a build (`TRELLIS_APP_DIR`, `run-tests.js --bundled`; new
-  CI job "smoke-bundled").
+  CI job "smoke-bundled"). The harness serves the build over HTTP on 127.0.0.1, as a deployment does, so the language
+  switches fetch `locales/<code>.json` instead of failing on `file://`; the build-only skip list is empty again, and
+  suites that count files or block the CDN look through the bundles and the vendored libraries. The container image's
+  web stage also installs `typescript` (the bundler's parser) at the version `package.json` pins, so the image builds again.
 - Developers: the pure library layer (`app/lib/`, 36 modules) is now written as ES modules in `app/src/lib/` with real
   `import` / `export`, and `scripts/esm-lib.js` generates each `app/lib/` file from its source (the same page global,
   declared the same way, and the same `module.exports` in Node; no build step for the app, and file:// still works). The

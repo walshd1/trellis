@@ -5,7 +5,7 @@
  * entry point is hidden while the theme files and mentions (moved out of js/ai/ai-writer.js) keep working.
  * Run: node app/test/d-ai.smoke.js (ONLY=DAI-03 runs one) */
 "use strict";
-const { browserType: chromium, onLoad } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, onLoad, appPath } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const fs = require("fs");
 const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
@@ -25,7 +25,7 @@ const T = async (id, fn, o = {}) => {
     const p = await ctx.newPage(); p.errs = []; p.cons = [];
     p.on("pageerror", e => p.errs.push(e.message));
     p.on("console", m => { if (m.type() === "error" && !/Failed to load resource|ERR_|net::|CORS request did not succeed/.test(m.text())) p.cons.push(m.text()); });
-    p.loaded = []; await onLoad(p, u => { const i = u.indexOf("/app/"); if (u.startsWith("file:") && i >= 0) p.loaded.push(u.slice(i + 5)); });
+    p.loaded = []; await onLoad(p, u => { const r = appPath(u); if (r) p.loaded.push(r); });
     await p.route(/^https?:\/\//, r => r.abort());
     if (o.settings) await p.addInitScript(profile, [o.settings]);
     if (o.noIdle) await p.addInitScript(() => { window.requestIdleCallback = () => 0; }); // only first use loads the group
@@ -38,7 +38,7 @@ const T = async (id, fn, o = {}) => {
   } catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }
   await ctx.close();
 };
-const aiReq = p => p.loaded.filter(f => f.startsWith("js/ai/"));
+const aiReq = p => p.loaded.filter(f => f.startsWith("js/ai/") || /^b\/(lz-ai[.-]|f-js-ai-)/.test(f)); // a bundled build loads the group's bundle(s)
 /* Visit the main pages, a search, a task drawer and a page; returns nothing (errors are caught by T) */
 async function tour(ev, wait) {
   for (const r of ["inbox", "today", "upcoming", "next", "projects", "mentions", "settings", "settings/appearance", "settings/quickadd", "settings/choices"]) { await ev(r => go(r), r); await wait(120); }

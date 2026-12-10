@@ -83,10 +83,34 @@ node scripts/run-tests.js --smoke --bundled           # TRELLIS_APP_DIR=dist/web
 TRELLIS_APP_DIR=dist/web node app/test/lazy.smoke.js  # one suite
 ```
 
-With `TRELLIS_APP_DIR` set, `app/test/browser-lib.js` rewrites every `file://.../app/...` navigation of every engine
-to the same path in that folder, points the sync-server helpers (`TRELLIS_SYNC_WEB_DIR`) at it, and links
-`<dir>/test` to `app/test` so fixtures load. `appPath(url)` and `bundled(file)` let a suite that counts requests or
-script tags translate a source file to the bundle that holds it (`features.smoke.js`, `lazy.smoke.js` do).
+With `TRELLIS_APP_DIR` set, `app/test/browser-lib.js` serves that folder over HTTP, as a deployment serves it, and
+opens it there instead of from `file://`: a build loads its interface languages with `fetch()` from
+`locales/<code>.json` (it drops the plain page's `locales/<code>.js` script fallback), which a `file://` page cannot do.
+
+- **The server** (`serveApp`): a small static server on `127.0.0.1` with an ephemeral port, started when the suite
+  loads `browser-lib.js` (every browser launch waits for it), unreferenced so it never keeps the suite running. GET and
+  HEAD only, a content type per extension (`.js`, `.json`, `.wasm`, `.webmanifest`, fonts, images, ...), `no-cache`,
+  404 for anything missing and for any path outside its roots. It serves the build's own files, `test/...` from
+  `app/test` (the suites' fixtures, also those a suite writes at run time), `js/platform/platform.js` from `app/` when
+  the build lacks it (`STAND_IN`: suites load it by hand to stand in for an app target; the web build ships it only in
+  the app targets), and `__repo/...` from the repository for a script or style sheet a suite injects itself.
+- **URLs**: every `page.goto` of `file://.../app/<path>` in every engine goes to `http://127.0.0.1:<port>/<path>`
+  (`mapAppUrl`; `appUrl()` is the origin), and `page.addScriptTag` / `addStyleTag` with a `file://` URL go to the
+  build's copy or to `__repo/` (`sourceUrl`). The sync-server helpers (`TRELLIS_SYNC_WEB_DIR=app`) serve the build
+  folder instead, and `<dir>/test` is linked to `app/test` for them.
+- **Routes**: most suites block the network with `page.route(/^https?:\/\//, r => r.abort())`, which would now block
+  the app too. A `page.route` / `context.route` handler sees a request for the served build only when its matcher
+  (glob, RegExp or predicate) matches the same file's `file://.../app/...` URL; any other such request falls through
+  (`servedRoute`), so routes behave as they did on the `file://` page (`"**/vendor/purify.min.js"` still matches).
+- **Origin**: pages run at `http://127.0.0.1:<port>`, a secure context with its own storage, like a deployment. The
+  built web page registers no service worker (the PWA does; `sw-cache.smoke.js` builds and serves its own), and its CSP
+  (`script-src 'self'` plus hashes) allows the served fixtures, which are same-origin.
+
+`appPath(url)` (the path of a `file://` app URL or a served one) and `bundled(file)` (the bundle that holds a file, from
+`b/manifest.json`) let a suite that counts requests or script tags translate a source file to what the build loads
+(`features`, `lazy`, `d-plugins`, `d-ai`, `w13-org`, `w13-tasks`, `w13-cal` do). A build also ships SortableJS, marked
+and DOMPurify in `vendor/`; a suite that blocks the CDN to test the app without them blocks `**/vendor/...min.js` too
+(`appflowy-editor`, `extension-order`, `parity3`, `redteam-client`, `ui-extra`, `w13-hooks`, `wave6-ui`, `wave11-sec`).
 `node scripts/build-web.js web --no-bundle` gives the same build without bundles, which separates "the build" from
 "the bundling" when a check fails.
 
@@ -95,13 +119,13 @@ What does not run against a build, and why:
 | Left out | Where | Why |
 |---|---|---|
 | `e-lazy.smoke.js` | `BUNDLE_SKIP` (whole suite) | it counts the requests and preload hints of individual lazy-group files; a build loads one bundle per group |
-| XO-15, CHO-07, LK-04 | `BUILD_SKIP` (check groups, through `buildSkip(id)`) | they switch the interface language; a build loads languages with `fetch()` only, which a `file://` page cannot use |
-| XO-25, XO-52 | `BUILD_SKIP` | they block the CDN to see the fallback Markdown renderer; a build ships marked and DOMPurify in `vendor/` |
-| AR4-05 | `BUILD_SKIP` | it loads `js/platform/platform.js` to stand in for the apps; the web build injects that file only into app targets |
 
-The `BUILD_SKIP` checks fail the same way against a `--no-bundle` build, so they are about builds opened from
-`file://`, not about bundling (`TRELLIS_BUILD_SKIP=0` runs them anyway to check that). `scripts/run-tests.js --bundled` checks that every `BUNDLE_SKIP` suite exists, and
-`browser-lib.test.js` (BRL-11) that every `BUILD_SKIP` id is a check group of a suite whose runner calls `buildSkip`.
+`BUILD_SKIP` (check groups a suite's runner skips through `buildSkip(id)` with `TRELLIS_APP_DIR` set) is empty: the
+language switches (XO-15, CHO-07, LK-04), the fallback-renderer checks (XO-25, XO-52) and AR4-05 run against the served
+build. Add an id only for a check that truly cannot apply to a build, with the reason (`TRELLIS_BUILD_SKIP=0` runs the
+listed ones anyway). `scripts/run-tests.js --bundled` checks that every `BUNDLE_SKIP` suite exists, `browser-lib.test.js`
+BRL-11 that every `BUILD_SKIP` id is a check group of a suite whose runner calls `buildSkip`, and BRL-12 the server
+(content types, roots, nothing outside them) and the route matching.
 
 ### Firefox and WebKit
 

@@ -8,7 +8,7 @@
    W13B-05  N3  weekly review look-back details
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/w13-org.smoke.js   (ONLY=W13B-02 runs one). */
 "use strict";
-const { browserType: chromium, onLoad } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, onLoad, appPath, bundled } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -21,7 +21,7 @@ const T = async (id, fn, o = {}) => {
   try {
     p = await ctx.newPage(); p.errs = []; p.scripts = [];
     p.on("pageerror", e => p.errs.push(e.message + " " + (e.stack || "").split("\n").slice(1, 3).join(" ")));
-    await onLoad(p, (u, t) => { if (t === "script") p.scripts.push(u.replace(/^.*\/app\//, "")); });
+    await onLoad(p, (u, t) => { if (t === "script") p.scripts.push(appPath(u) || u); });
     await p.route(/^https?:\/\//, r => r.abort());
     await p.clock.install({ time: new Date("2026-11-17T10:00:00") });
     await p.goto(APP + "#inbox"); await ready(p);
@@ -44,9 +44,9 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
   browser = await chromium.launch();
 
   await T("W13B-00", async ({ p, ev, ok, go, loaded }) => {
-    ok(!p.scripts.some(s => /wave13-org/.test(s)) && await ev(() => W13B === null), "js/projects/project-tools.js is not loaded at start");
+    ok(!p.scripts.includes(bundled("js/projects/project-tools.js")) && await ev(() => W13B === null), "js/projects/project-tools.js is not loaded at start");
     await go("settings/general"); await loaded();
-    ok(p.scripts.some(s => /js\/projects\/project-tools\.js/.test(s)), "it loads on first use (the settings section)");
+    ok(p.scripts.includes(bundled("js/projects/project-tools.js")), "it loads on first use (the settings section)"); // a bundled build: the bundle that holds it
     ok(await p.locator('#viewBody [data-act-change="w13b-set-del"]').count() === 1 && await p.locator('#viewBody [data-act-change="w13b-set-asw"]').count() === 1, "Settings shows both choices");
     await p.selectOption('#viewBody [data-act-change="w13b-set-del"]', "keep");
     ok(await ev(() => S.settings.projectDeleteTasks === "keep"), "the delete choice is a synced setting");

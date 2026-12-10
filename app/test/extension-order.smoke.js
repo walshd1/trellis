@@ -126,6 +126,9 @@ const T = async (id, fn, opt = {}) => {
   const same = (got, want, m) => { if (PRINT) { console.log("@@" + id + "|" + m + "|" + JSON.stringify(got)); return; } ok(JSON.stringify(got) === JSON.stringify(want), m + (JSON.stringify(got) === JSON.stringify(want) ? "" : "\n    got:  " + JSON.stringify(got) + "\n    want: " + JSON.stringify(want))); };
   const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
   await p.route(/^https?:\/\//, r => r.abort());
+  // a build (TRELLIS_APP_DIR) also ships marked and DOMPurify in vendor/: blocked like the CDN, so the page renders Markdown
+  // as the pins were recorded (the fallback renderer, or the libraries a check serves itself with opt.libs)
+  if (!opt.libs) await p.route("**/vendor/{marked,purify}.min.js", r => r.abort());
   if (opt.libs) for (const [re, f] of [[/cdnjs\.cloudflare\.com\/ajax\/libs\/marked\//, "marked.min.js"], [/cdnjs\.cloudflare\.com\/ajax\/libs\/dompurify\//, "purify.min.js"]]) await p.route(re, r => !require("fs").existsSync(VENDOR(f)) ? r.abort() : r.fulfill({ status: 200, contentType: "application/javascript", headers: { "access-control-allow-origin": "*" }, body: require("fs").readFileSync(VENDOR(f)) }));
   await p.clock.install({ time: new Date("2026-11-17T10:00:00") });
   await p.goto(APP + "#inbox"); await ready(p);

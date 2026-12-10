@@ -73,7 +73,11 @@ token stream equals its files' token streams joined by `;`.
 ## Service worker (PWA)
 
 The precache list names the start-up bundles; the first-use list names the other bundles and leaves out the files in
-`covered`. Bundles are warmed in the background like the lazily loaded js/ and lib/ files (`SW_REV` 6).
+`covered`. Bundles are warmed in the background like the lazily loaded js/ and lib/ files (`SW_REV` 6). They are static
+app files (the `b/` folder is on the worker's allow-list), never dynamic answers. On an update, a bundle whose content is
+unchanged keeps its name and hash, so it moves over from the old cache into the runtime cache like any unchanged lazily
+loaded file; a changed bundle has a new name and is fetched on first use. A file a bundle covers is in neither list (a
+stray request for it by path is still cached as a static file). `app/test/sw-cache.smoke.js` checks all of this.
 
 ## The `artifact` target
 
@@ -91,4 +95,4 @@ page and has about 220 files where `app/` has about 900.
   writing: 242 start-up scripts, 4,124,468 B raw, 1,342,268 B gzip unbundled; 36 scripts, 3,595,259 B raw, 1,161,634 B
   gzip bundled. `app/test/startup-baseline.json` still limits the source start-up code.
 - The smoke suites can run against a build: `TRELLIS_APP_DIR=dist/web node scripts/run-tests.js --smoke --bundled`
-  (docs/testing.md "Bundled build").
+  serves the folder over HTTP on 127.0.0.1 and runs them there (docs/testing.md "The bundled build").
