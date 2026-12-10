@@ -79,10 +79,11 @@ const playwrightType = () => type || (type = require("playwright")[name]);
  * core/render-perf.js) out of innerText, which Chromium keeps; the suites read innerText, so in those engines every
  * page renders the rows. The rule only changes when rows are painted, not what they hold. */
 const ALL_ROWS = "#viewBody .list > .row, #viewBody .kb-body > .kb-card { content-visibility: visible !important }";
-/** Init script: adds the ALL_ROWS style once the document has a root element. */
+/** Init script: adopts the ALL_ROWS rule as a constructed stylesheet (not a <style> element, which a page's strict
+ * Content-Security-Policy would block and report as a violation the suites count). */
 function renderAllRows(css) {
-  const add = () => { if (document.getElementById("pw-all-rows")) return; const st = document.createElement("style"); st.id = "pw-all-rows"; st.textContent = css; (document.head || document.documentElement).appendChild(st); };
-  if (document.documentElement) add(); else document.addEventListener("DOMContentLoaded", add);
+  if (window.__pwAllRows) return; window.__pwAllRows = true;
+  try { const sh = new CSSStyleSheet(); sh.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; } catch (e) { /* no constructed stylesheets */ }
 }
 /** Launches the selected engine; outside Chromium every new context gets the ALL_ROWS init script. */
 async function launch(...a) {
