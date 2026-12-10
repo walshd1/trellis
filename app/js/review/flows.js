@@ -10,26 +10,28 @@
      "flowsdata" js/review/flows-data.js     Settings → Data's export, restore and import plans: data-do export-*,
                                                copy-export, restore-*, imp-*, csv-*, back-settings
      "settingspage" js/settings/settings-page.js  The Settings page: BODY settings, data-do set, set-btn, pomo, gcal-sync
+     "agendas"   js/review/agenda-core.js, js/review/agendas.js  Agendas and agenda templates: BODY agenda (routes agendas,
+                                               agenda-templates, agenda-<id>), data-do agd-*, the Agendas sidebar entry
    Globals: Flows (a global const: the internals the group files share: DO, U, b, mShow, plural, …; startClarify loads "clarify" first),
      nextActionPrompt, refreshSettings, openSettingsAt, SETTINGS_CATEGORY_OF.
    ACT handlers: fl, fl-change, form:fl (data-do handlers in DO; one of a group not loaded yet loads the group first), settings, examples; stubs: process, mindsweep, braindump.
-     Registers: ROUTES ×3, BODY (people, contexts; stubs settings, review, daily, review-home), Lazy groups,
+     Registers: ROUTES ×4, BODY (people, contexts; stubs settings, review, daily, review-home, agenda), NAV_EXTRA, Lazy groups,
      Layer points: body:contexts.
    Settings written (here and by the group files): areas, contexts, lastDailyReview (not in SYNC_KEYS), lastReview (not in
      SYNC_KEYS), people, pomo (not in SYNC_KEYS), quickAddModeChosen (not in SYNC_KEYS), reviewNotes (not in SYNC_KEYS),
      reviewState (not in SYNC_KEYS), tagColors, trashDaysSet (not in SYNC_KEYS). Stored (here and by the group
      files): layout navHidden, layout tabSlot, meta tombstones.
      Strings: cho.*, diag.*, nav.*, plx.*, pomo.*, review.*, settings.*, shell.*, w11x.*, w13e.*. Routes: review,
-     daily, review-home, object, people, contexts.
+     daily, review-home, object, people, contexts, agendas, agenda-templates, agenda-<id>.
    Tests: appflowy-ai.smoke.js, ui-flows.smoke.js, w13-wave-e.smoke.js, wave5-data.smoke.js, wave9-ai.smoke.js,
-     features.smoke.js and features.test.js (the groups, always on), lazy.smoke.js. */
+     features.smoke.js and features.test.js (the groups, always on), lazy.smoke.js, agendas.smoke.js. */
 "use strict";
 const Flows = (() => {
   /* ---------- small helpers ---------- */
   const DO = {}, F = {}; // DO: the data-do handlers of ACT.fl / fl-change / form:fl; F: Flows (returned at the end)
   /* data-do names whose handlers live in this file's Lazy groups (the rest are here). One clicked before its group is loaded
      loads the group, then runs. */
-  const LZ_DO = [[/^cl-/, "clarify"], [/^(rv|dv|rh|wf|sd)-/, "review"], [/^(sweep|bd)-/, "sweep"], [/^(export-|copy-export$|restore-|imp-|csv-|back-settings$)/, "flowsdata"], [/^(set|set-btn|pomo|gcal-sync)$/, "settingspage"]];
+  const LZ_DO = [[/^cl-/, "clarify"], [/^(rv|dv|rh|wf|sd)-/, "review"], [/^(sweep|bd)-/, "sweep"], [/^(export-|copy-export$|restore-|imp-|csv-|back-settings$)/, "flowsdata"], [/^(set|set-btn|pomo|gcal-sync)$/, "settingspage"], [/^agd-/, "agendas"]];
   /** Run the DO handler named by el.dataset.do (a button, field or form). One owned by a Lazy group that isn't loaded yet runs once
    *  the group is (→ that Promise, for callers that wait); an unknown name does nothing. */
   function run(el, ev, c) {
@@ -303,6 +305,14 @@ const Flows = (() => {
     S.settings.people = S.settings.people.filter(x => x.id !== id); saveSettings();
     toast(I7("t.RemovedTheirtasksarekept", "Removed {name}. Their tasks are kept.", { name: p.name }));
   };
+
+  /* ---------- 8b. AGENDAS (Lazy group "agendas": js/review/agenda-core.js, js/review/agendas.js) ----------
+     A standing agenda per person and recurring meeting, one-off meeting agendas and their templates. Start-up keeps the routes
+     (agendas, agenda-templates, agenda-<id>), the BODY stub, the sidebar entry and the data-do prefix agd- (LZ_DO above). */
+  Lazy.group("agendas", { files: ["js/review/agenda-core.js", "js/review/agendas.js"], eager: "idle", kb: 58, area: "review" });
+  Lazy.body("agendas", "agenda");
+  ROUTES.push(r => (/^agenda(s|-[\w-]+)$/.test(r) ? { kind: "agenda", noQuickAdd: true, headKey: r, get title() { return Lazy.loaded("agendas") ? Agendas.title(r) : LX("agd.title", "Agendas"); } } : null));
+  NAV_EXTRA.push({ group: "more", route: "agendas", label: LX("agd.title", "Agendas"), icon: "people" });
 
   /* ---------- 9. CONTEXTS & TAGS ---------- */
   const under = (c, root) => c === root || c.startsWith(root + "/");

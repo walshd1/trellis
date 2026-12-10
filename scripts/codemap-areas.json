@@ -2125,6 +2125,16 @@
    "area": "taskwarrior",
    "to": "js/taskwarrior/tw-format.js",
    "note": "Was js/taskwarrior/taskwarrior.js: the Taskwarrior import and export formats, loaded with the \"importers\" Lazy group and by ACT twa-export."
+  },
+  "js/review/agenda-core.js": {
+   "area": "review",
+   "to": "js/review/agenda-core.js",
+   "note": "New: the agenda builder's pure data rules (AgendaCore), the first file of the \"agendas\" Lazy group of js/review/flows.js."
+  },
+  "js/review/agendas.js": {
+   "area": "review",
+   "to": "js/review/agendas.js",
+   "note": "New: the agenda builder with templates and optional AI minutes, the \"agendas\" Lazy group of js/review/flows.js."
   }
  },
  "split": {}

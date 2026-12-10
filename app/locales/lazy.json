@@ -1,6 +1,7 @@
 {
   "_note": "Strings of lazily loaded screens: in locales/en.json (so every language translates them) but not in the English catalogue embedded in js/i18n/i18n.js, which loads at start-up and has no room left (app/test/startup.test.js). Code that uses them must carry the English inline, LX(\"key\", \"English\"), and test/parity.smoke.js checks it does (test/sync-split.test.js SSP-04 also checks no start-up script quotes an exact key). Entries are exact keys or a prefix ending in \"*\". The exact keys after \"lock.pkNoPrf\" (about 600) were moved out of the embedded catalogue to free start-up room: only lazily loaded code used them, each time with its English inline.",
   "keys": [
+    "agd.*",
     "omni.*",
     "qws.*",
     "qnc.*",
