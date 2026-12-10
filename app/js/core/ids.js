@@ -1,4 +1,3 @@
-// @ts-check
 /* Trellis record ids (docs/REFACTOR-PLAN.md section 5, "collision-safe ids"; CONTRACT.md "Store contract"). Classic script,
  * loaded before store.js and core.js; also requireable from Node.
  *

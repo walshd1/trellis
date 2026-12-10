@@ -324,7 +324,8 @@ declare var syncFlushSaves: import("../js/sync/sync.js").Globals["syncFlushSaves
 declare var syncGetMcp: import("../js/sync/sync.js").Globals["syncGetMcp"];
 declare var syncLiveState: import("../js/sync/sync.js").Globals["syncLiveState"];
 declare var syncNow: import("../js/sync/sync.js").Globals["syncNow"];
-declare var SafeJSON: typeof import("../lib/sync-merge.js")["safeJSON"];
+/** lib/sync-merge.js safeJSON (its JSDoc makes or()'s opts required; callers leave it out). */
+declare var SafeJSON: Omit<typeof import("../lib/sync-merge.js")["safeJSON"], "or"> & { or(text: any, fallback: any, opts?: any): any };
 
 /* ---------- globals a file sets on window inside its IIFE (`window.X = …`) ----------
  * tsc cannot see the type of a value built inside a function scope, so these are `any` until someone writes their

@@ -196,7 +196,7 @@ const Sanitizer = (function () {
 
   scrubNotes(); // after section 2 (scrubHTML uses its selector)
   // notesMarkdownHTML can't be swapped for a renderer that skips Pipes "md:out" (the global becomes read-only and fixed)
-  // @ts-expect-error -- always defined to tsc (every script is one program); at run time js/tasks/markdown-notes.js may not have loaded
+  // @ts-ignore: strict tier only (an error there, none in the check tier) -- always defined to tsc (every script is one program); at run time js/tasks/markdown-notes.js may not have loaded
   if (window.notesMarkdownHTML) Object.defineProperty(window, "notesMarkdownHTML", { writable: false, configurable: false });
   // start the safety net last: it uses the redaction state defined above
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);

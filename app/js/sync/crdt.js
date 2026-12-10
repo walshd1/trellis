@@ -281,7 +281,7 @@ const TrellisCrdt = (() => {
     // the backend core.js writes to (`store`; the sandbox swaps in one without an op log, so nothing is logged there)
     inst = create({ store: Store, meta: TrellisStorage.meta, backend: () => (typeof store === "object" && store ? store : null) });
     inst.install();
-    // @ts-expect-error -- inst was set just above; tsc does not carry that into the listener
+    // @ts-ignore: strict tier only -- inst was set just above; tsc does not carry that into the listener
     window.addEventListener("pagehide", () => inst.oplog.flush());
   }
   const noLog = { ready: () => false, read: () => Promise.resolve([]), mark: () => "", compact: () => Promise.resolve(0), flush: () => {}, stats: () => ({ entries: 0, chars: 0, truncatedBefore: "" }), hold: () => {}, holders: () => [] };

@@ -35,7 +35,7 @@ The exit status is 1 when any tier that ran failed. A skipped tier never fails t
 | `build` | build script tests (bundles, version, SBOM, notices) | `npm ci` | `node scripts/build-web.test.js` |
 | `fuzz` | the fuzzers' regression corpus and a fixed-seed run per target | Node 22 | `node scripts/fuzz/run.js --ci` |
 | `regex-lint` | ESLint with `eslint-plugin-regexp` over app and server code (where the branch has it) | `npm ci` | `npm run lint:regex` |
-| `typecheck` | TypeScript over the `// @ts-check` files | `npm ci` | `npm run typecheck` |
+| `typecheck` | TypeScript over every app script: per-file ratchet, strict tier at zero (see [Type check](#type-check)) | `npm ci` | `npm run typecheck`, `node scripts/typecheck.test.js` |
 | `deploy` | Helm chart and rendered manifests against the Kubernetes schemas and policy, Compose / Dockerfile hardening, alert rules and dashboards | `npm ci` | `node --test deploy/test/{k8s,observability,docker-static}.test.js` |
 | `containers` (slow) | promtool / amtool / caddy in their pinned images; with the image built, the image itself and real Compose stacks (single and HA: sync round trip, drain, promotion, fencing) | Docker (and `trellis-sync-server:local`) | `node --test deploy/test/tools.test.js deploy/test/container.test.js` |
 | `k3s` (slow) | k3s in a privileged container: the single and HA manifests under the restricted Pod Security Standard | Docker, the image | `OOPS_K3S=1 node --test deploy/test/k3s.test.js` |
@@ -185,6 +185,25 @@ the full matrix. Tiers a runner cannot do (no Terraform binary, no image) show u
 
 Nothing in any tier talks to a real cloud: Terraform runs against mock providers, the container and k3s tests use
 local images, and the integrations are tested against local fakes.
+
+## Type check
+
+`npm run typecheck` runs `scripts/typecheck.js`, which runs TypeScript (`tsc`, no emit) over three configs at once:
+
+| Config | What it checks | Rule |
+|---|---|---|
+| `app/tsconfig.check.json` | every script under `app/js` and `app/lib` (`checkJs`; no `// @ts-check` line needed) | ratchet |
+| `app/tsconfig.worker.json` | the two Web Worker scripts, against the worker library instead of the DOM | ratchet |
+| `app/tsconfig.strict.json` | its `strictFiles` list (store, storage, ids, sync merge and channels, the CRDT, delta sync, encryption at rest, app lock, the sanitizer) with `strict` on | zero errors |
+
+The ratchet is per file: `app/types/tsc-baseline.json` holds each file's error count. The check fails when a file has
+more errors than its count, or a file not in the baseline has any; it prints how many errors were fixed against the
+baseline. After fixing some, `node scripts/typecheck.js --update` lowers the counts (and drops clean files).
+`--update` refuses to raise a count or add a file; `--update --allow-increase` does it anyway, for a deliberate reset
+(say, a TypeScript upgrade). A strict-tier file has no baseline entry: any error there fails. Shared types and the
+declarations of cross-file globals are in `app/types/globals.d.ts` (its header says where a new one goes). `app/lib` is
+its own include entry in the check config, so it can be swapped for generated files without touching the rest.
+`scripts/typecheck.test.js` tests the ratchet logic with fixtures (no `tsc` run).
 
 ## Visual regression
 

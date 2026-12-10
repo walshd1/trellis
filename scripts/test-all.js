@@ -93,9 +93,9 @@ const TIERS = [
     steps: () => [{ argv: [NODE, path.join(ROOT, "node_modules", "eslint", "bin", "eslint.js"), ...npmScriptArgs("lint:regex", "eslint")] }],
   },
   {
-    name: "typecheck", what: "TypeScript check of // @ts-check files and the lib/ sources (npm run typecheck)",
+    name: "typecheck", what: "TypeScript over every app script: per-file ratchet and strict tier (npm run typecheck), and its tests",
     need: () => !(pkg.scripts || {}).typecheck ? "no typecheck script" : !resolvable("typescript/package.json") ? "typescript missing: npm ci" : "",
-    steps: () => npmScriptRuns("typecheck", "tsc").map(args => ({ argv: [NODE, path.join(ROOT, "node_modules", "typescript", "bin", "tsc"), ...args] })),
+    steps: () => [{ argv: [NODE, ...npmScriptArgs("typecheck", "node")] }, { argv: [NODE, path.join(ROOT, "scripts", "typecheck.test.js")] }],
   },
   {
     name: "deploy", what: "deploy configuration: chart schemas and policy, Compose / Dockerfile hardening, alert rules (no Docker needed)",

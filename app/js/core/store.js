@@ -1,4 +1,3 @@
-// @ts-check
 /* Trellis store: the write funnel for synced data and the canonical record state. Design notes and the API list:
  * CONTRACT.md "Module notes kept out of start-up files". Loaded after storage.js and before core.js. Test hook: window.TSTORE. */
 "use strict";
