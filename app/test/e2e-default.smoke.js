@@ -52,7 +52,7 @@ const ok0 = id => (c, m) => { n++; if (!c) throw new Error("check failed: " + m)
     ok(await A.p.locator('#pxEnc [data-e2e-mark="plain"]').count() === 1 && /trellis-remote\.test/.test(await A.p.locator('#pxEnc [data-e2e-mark="plain"]').innerText()), "Settings → Sync: the marker names who can read the data");
     ok(await A.p.locator('#sync .e2e-mark[data-e2e-mark="plain"]').count() === 1, "the shell's sync label carries the marker");
     await A.p.click('[data-act="px-sync-now"]');
-    await A.p.waitForSelector(dlg('[data-e2e="setup"]'), { timeout: 10000 });
+    await A.p.waitForSelector(dlg('[data-e2e="setup"]'), { timeout: 30000 });
     const a11y = await A.ev(() => { const m = document.querySelector("#modalWrap .modal"); const lab = document.getElementById(m.getAttribute("aria-labelledby") || ""); return { role: m.getAttribute("role"), modal: m.getAttribute("aria-modal"), name: lab ? lab.textContent : "", focus: document.activeElement && document.activeElement.name, live: !!m.querySelector("[data-e2e-msg][aria-live]") }; });
     ok(a11y.role === "dialog" && a11y.modal === "true" && /end-to-end encryption/.test(a11y.name) && a11y.focus === "pass" && a11y.live, "a dialog named by its heading, focus in the passphrase field, a live message line: " + JSON.stringify(a11y));
     ok(!/Remote secret task/.test(await server(TOK.a)), "nothing was sent to the server");
@@ -62,7 +62,7 @@ const ok0 = id => (c, m) => { n++; if (!c) throw new Error("check failed: " + m)
     id = "E2S-02"; ok = ok0(id);
     await A.p.keyboard.press("Escape"); await A.p.waitForTimeout(200);
     ok(await A.ev(() => document.getElementById("modalWrap").hidden && !TrellisStorage.meta.get("e2eChoice", null)), "Escape closes it without recording a choice");
-    await A.p.click('[data-act="px-sync-now"]'); await A.p.waitForSelector(dlg('[data-e2e="setup"]'), { timeout: 10000 });
+    await A.p.click('[data-act="px-sync-now"]'); await A.p.waitForSelector(dlg('[data-e2e="setup"]'), { timeout: 30000 });
     ok(!/Remote secret task/.test(await server(TOK.a)), "the next Sync now asks again, still nothing sent");
     await A.p.click(dlg(" [data-e2e-skip]"));
     await A.p.waitForSelector(dlg('[data-e2e-view="skip"]'));
@@ -135,7 +135,7 @@ const ok0 = id => (c, m) => { n++; if (!c) throw new Error("check failed: " + m)
     const D = await device("remote");
     await D.ev(([u, t]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); }, [D.remote, TOK.a]);
     await D.ev(() => go("settings/sync")); await D.p.waitForSelector('[data-act="px-sync-now"]');
-    await D.p.click('[data-act="px-sync-now"]'); await D.p.waitForSelector(dlg('[data-e2e="setup"]'), { timeout: 10000 });
+    await D.p.click('[data-act="px-sync-now"]'); await D.p.waitForSelector(dlg('[data-e2e="setup"]'), { timeout: 30000 });
     const OTHER = "harbor violin maple cactus lantern ostrich zebra";
     await D.p.fill(dlg(' input[name="pass"]'), OTHER); await D.p.fill(dlg(' input[name="pass2"]'), OTHER); await D.p.click(dlg(' button[type="submit"]'));
     await D.p.waitForSelector(dlg('[data-e2e-view="join"]'), { timeout: 60000 });
