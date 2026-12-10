@@ -213,15 +213,20 @@
         onStart: () => { S.dragging = true; }, onEnd: ev => { S.dragging = false; ProjectUI.kanbanMove(kind, oid, vid, ev.item.dataset.kbCard, ev.to.dataset.bucket, ev.newDraggableIndex ?? ev.newIndex); renderBody(); } })));
     });
   }
+  /** Focus a new page's title once it is drawn (a slow device draws it later than the next frame), for up to 2 s. */
+  function focusTitle(id, n = 0) {
+    const el = $q(`[data-afp-title="${CSS.escape(id)}"]`);
+    if (el) { if (document.activeElement !== el) el.focus(); } else if (n < 40 && S.route === "page-" + id) setTimeout(() => focusTitle(id, n + 1), 50);
+  }
   /** Create a page (under a parent, which opens in the sidebar) and open it with its title focused. */
   function newPage(parentId, title) {
     const p = create({ parentId: parentId || null, title: title || "" });
     if (parentId) { S.ui.expanded["pg-" + parentId] = true; }
-    go2("page-" + p.id); setTimeout(() => { const t = $q(`[data-afp-title="${CSS.escape(p.id)}"]`); if (t) t.focus(); }, 60);
+    go2("page-" + p.id); focusTitle(p.id);
     return p;
   }
   ACT["afp-new"] = (el, e, c) => { if (e) e.stopPropagation(); newPage(c.v || null); };
-  ACT["afp-sub"] = (el, e, c) => { const p = get(c.v); if (!p || p.locked) return; const k = create({ parentId: p.id }); appendToDoc(p.id, pageToken(k)); S.ui.expanded["pg-" + p.id] = true; go2("page-" + k.id); setTimeout(() => { const t = $q(`[data-afp-title="${CSS.escape(k.id)}"]`); if (t) t.focus(); }, 60); };
+  ACT["afp-sub"] = (el, e, c) => { const p = get(c.v); if (!p || p.locked) return; const k = create({ parentId: p.id }); appendToDoc(p.id, pageToken(k)); S.ui.expanded["pg-" + p.id] = true; go2("page-" + k.id); focusTitle(k.id); };
   ACT["afp-fav"] = (el, e, c) => { const p = get(c.v); if (p) { update(p.id, { favorite: !p.favorite }); } };
   ACT["afp-full"] = (el, e, c) => { const p = get(c.v); if (p) { update(p.id, { full: !p.full }); headKey = null; render(); } };
   ACT["afp-lock"] = (el, e, c) => { const p = get(c.v); if (p) { update(p.id, { locked: !p.locked }); toast(p.locked ? IT("lockedT", "Page locked. Unlock it to edit.") : IT("unlockedT", "Page unlocked.")); } };

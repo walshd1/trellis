@@ -39,7 +39,22 @@ t("I18S-04 plan: start-up use, prefixes, plurals and unused keys stay; a lazy-on
   const files = [{ file: "lazy.js", src: 'L("a.lazy"); L("a.boot"); L("c.pl"); L("b." + k);' }];
   const p = S.plan({ EN, files, startup: ['L("a.boot");'] });
   assert.deepEqual(p.move, ["a.lazy"]);
-  assert.deepEqual(p.why, { startup: 1, unused: 1, dynamic: 1, plural: 1, odd: 0 });
+  assert.deepEqual(p.why, { startup: 1, unused: 1, dynamic: 1, plural: 1, odd: 0, literal: 0 });
+});
+
+t("I18S-05 plan: keys an L helper builds at run time stay, also in a lazy file (Settings search showed settings.cat.keyboard)", () => {
+  const EN = { "cat.keys": "Keyboard", "cat.data": "Data" };
+  const files = [{ file: "page.js", src: 'const label = c => L("cat." + c); cats.map(c => label(c));' }, { file: "other.js", src: 'LX("cat.keys", "Keyboard"); L("cat.data");' }];
+  assert.deepEqual(S.plan({ EN, files, startup: [] }).move, []);
+  const lit = [{ file: "page.js", src: 'const label = c => L("cat." + c); label("keys");' }, files[1]];
+  assert.deepEqual(S.plan({ EN, files: lit, startup: [] }).move.sort(), ["cat.data", "cat.keys"], "only literal calls: both may move");
+});
+
+t("I18S-06 plan: an English value used as a bare literal stays (I7s and I18nX.lits translate it by value: Done today, Style)", () => {
+  const EN = { "rv.today": "Done today", "ix.style": "Style", "x.only": "Only here" };
+  const files = [{ file: "p.js", src: 'LX("rv.today", "Done today"); LX("ix.style", "Style"); LX("x.only", "Only here"); I7s("Done today"); selc("prioStyle", "Style", []); /* I7s("Only here") */' }];
+  const p = S.plan({ EN, files, startup: [] });
+  assert.deepEqual(p.move, ["x.only"], "a commented-out use does not count"); assert.equal(p.why.literal, 2);
 });
 
 console.log(`i18n-sweep.test.js: ${n} checks passed`);

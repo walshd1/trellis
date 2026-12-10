@@ -263,8 +263,8 @@ const Presets = (() => {
   }
 
   /* ---------- labels ---------- */
-  const AREAS = [["capture", () => LX("settings.cat.quickadd", "Quick add")], ["today", () => LX("cho.aToday", "Inbox and today")], ["tasks", () => LX("cho.aTasks", "Tasks and dates")], ["repeats", () => E("Repeats")], ["projects", () => L("nav.projects")],
-    ["views", () => LX("cho.aViews", "Lists and sorting")], ["review", () => L("nav.review")], ["notes", () => E("Notes")], ["keys", () => LX("settings.cat.keyboard", "Keyboard")], ["time", () => LX("cho.aTime", "Time and reminders")], ["look", () => L("lf.title")]];
+  const AREAS = [["capture", () => L("settings.cat.quickadd")], ["today", () => LX("cho.aToday", "Inbox and today")], ["tasks", () => LX("cho.aTasks", "Tasks and dates")], ["repeats", () => E("Repeats")], ["projects", () => L("nav.projects")],
+    ["views", () => LX("cho.aViews", "Lists and sorting")], ["review", () => L("nav.review")], ["notes", () => E("Notes")], ["keys", () => L("settings.cat.keyboard")], ["time", () => LX("cho.aTime", "Time and reminders")], ["look", () => L("lf.title")]];
   const KEY_LABEL = { lookFeel: () => L("lf.title"), notesLook: () => L("lf.notesTitle"), keyPreset: () => LX("settings.keyPreset", "Shortcut preset"), density: () => E("Density"), dateFormat: () => L("mg.dateFmt"),
     priorities: () => E("Show priorities"), estimates: () => LX("settings.estimates", "Time estimates"), urgencyBadge: () => L("twb.u.badge"), focusLimit: () => E("Today's Focus limit"), reviewEvery: () => L("settings.reviewEvery"),
     reviewContexts: () => L("w13e.rvCtx"), navHidden: () => E("Sidebar") };
@@ -278,7 +278,7 @@ const Presets = (() => {
     if (typeof v === "boolean") return E(v ? "On" : "Off");
     if (c.key === "lookFeel") return LF.MODES[v] ? LF.MODES[v].label() : String(v);
     if (c.key === "notesLook") return LF.NOTES[v] ? LF.NOTES[v].label() : String(v);
-    if (c.key === "keyPreset") return ({ standard: LX("settings.keyStandard", "Standard"), vim: LX("settings.keyVim", "Vim"), emacs: LX("settings.keyEmacs", "Emacs") })[v] || KEY_PRESET_LABELS[v] || String(v);
+    if (c.key === "keyPreset") return ({ standard: L("settings.keyStandard"), vim: LX("settings.keyVim", "Vim"), emacs: LX("settings.keyEmacs", "Emacs") })[v] || KEY_PRESET_LABELS[v] || String(v);
     if (c.key === "density") return L("density." + v);
     if (c.key === "dateFormat") return v ? DATES[v] || String(v) : E("Automatic");
     if (c.key === "reviewEvery") return !v || (v.n === 1 && v.unit === "week") ? E("Every week") : `${v.n} × ${v.unit}`;
@@ -303,7 +303,7 @@ const Presets = (() => {
     const title = p.user || p.reset ? nameOf(p) : LX("cho.ofTitle", "Work like {tool}", { tool: p.name });
     const groups = AREAS.map(([a, lab]) => { const rs = ch.filter(c => c.area === a); return rs.length ? `<fieldset class="pst-area"><legend>${esc(lab())}</legend>${rs.map(c => `<label class="switch pst-pl"><input type="checkbox" checked data-pst-pick="${esc(c.id)}"><span>${esc(labelOf(c))}<div class="sub">${esc(valueOf(c, c.from))} → <b>${esc(valueOf(c, c.to))}</b></div></span></label>`).join("")}</fieldset>` : ""; }).join("");
     openModal(`<div class="pst-offer cho-offer"><h2 id="pstT">${esc(title)}</h2>${ch.length ? `<p class="muted">${esc(LX("cho.ofSub", "Untick what you want to keep."))} ${esc(T("changes", "{count, plural, one {Changes # setting} other {Changes # settings}}", { count: ch.length }))}</p><div class="stack pst-list" role="group" aria-labelledby="pstT">${groups}</div>` : `<p class="muted">${esc(LX("cho.ofNone", "You already work this way."))}</p>`}${inboxNote(p)}
-      <div class="row-btns">${ch.length ? `<button type="button" class="btn primary" data-act="pst-apply">${esc(LX("sf.apply", "Apply"))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${esc(ch.length ? L("common.cancel") : L("common.close"))}</button></div></div>`);
+      <div class="row-btns">${ch.length ? `<button type="button" class="btn primary" data-act="pst-apply">${esc(L("sf.apply"))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${esc(ch.length ? L("common.cancel") : L("common.close"))}</button></div></div>`);
     return ch;
   }
   ACT["pst-preview"] = el => preview(el.dataset.v);

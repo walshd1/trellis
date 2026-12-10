@@ -233,10 +233,10 @@ const AppLock = (() => {
       el.removeAttribute("aria-describedby");
       const pin = r.kind === "pin";
       el.innerHTML = `<form class="lk-box" id="lkForm" autocomplete="off" novalidate><div class="lk-ic" aria-hidden="true">🔒</div><h1 id="lkT">${esc(LX("lock.locked", "Trellis is locked"))}</h1>
-        <label for="lkIn">${esc(T(pin ? "enterPin" : "enterPass"))}</label>
+        <label for="lkIn">${esc((pin ? LX("lock.enterPin", "Enter your PIN") : LX("lock.enterPass", "Enter your passphrase")))}</label>
         <input class="ctl" id="lkIn" type="password" ${pin ? 'inputmode="numeric" pattern="[0-9]*"' : ""} autocomplete="off" spellcheck="false" required aria-describedby="lkSt">
         <p id="lkSt" class="lk-st" role="status" aria-live="polite"></p>
-        <div class="lk-row"><button type="submit" class="btn primary" id="lkGo">${esc(L("p2p.unlock"))}</button>${bio() && !sealedNow() ? `<button type="button" class="btn" id="lkBio">${esc(LX("lock.bio", "Use biometrics"))}</button>` : ""}${pkShown(r) ? `<button type="button" class="btn" id="lkPk">${esc(LX("lock.pkUse", "Use passkey"))}</button>` : ""}</div>
+        <div class="lk-row"><button type="submit" class="btn primary" id="lkGo">${esc(L("p2p.unlock"))}</button>${bio() && !sealedNow() ? `<button type="button" class="btn" id="lkBio">${esc(LX("lock.bio", "Use biometrics"))}</button>` : ""}${pkShown(r) ? `<button type="button" class="btn" id="lkPk">${esc(T("pkUse"))}</button>` : ""}</div>
         <button type="button" class="btn sm afp-ghost lk-forgot" id="lkForgot">${esc(LX("lock.forgot", "Forgot it?"))}</button></form>`;
       const inp = D.getElementById("lkIn"); inp.value = prev;
       D.getElementById("lkForm").addEventListener("submit", async e => {
@@ -314,7 +314,7 @@ const AppLock = (() => {
   let msg = "", msgErr = false;
   const kindOf = f => (f.k && f.k.value === "pass" ? "pass" : "pin");
   /** The form error for a new PIN or passphrase and its repeat: too short or weak, or the two differ; "" when fine. */
-  const errOf = (kind, a, b) => { const c = C.check(kind, a); return c ? T(c === "pin" ? "errPin" : "errPass") : a !== b ? LX("lock.errMatch", "The two entries don't match.") : ""; };
+  const errOf = (kind, a, b) => { const c = C.check(kind, a); return c ? (c === "pin" ? LX("lock.errPin", "A PIN is 4 to 12 digits.") : LX("lock.errPass", "Use a passphrase of at least 6 characters.")) : a !== b ? LX("lock.errMatch", "The two entries don't match.") : ""; };
   /** Settings → General → App lock: without a lock, the form to set a PIN or passphrase; with one, idle minutes, lock
    * when hidden, Lock now, passkey add / remove, change and remove forms, and the current message. */
   function setHTML() {

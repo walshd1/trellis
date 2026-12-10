@@ -121,7 +121,7 @@
   BODY.review = () => wizardHTML("weekly");
   BODY.daily = () => wizardHTML("daily");
   /* Review overview (Mindwtr Review screen): Daily + Weekly cards with last-done dates, and status quick filters. */
-  const lastLabel = d => d ? (diffDays(d, T0()) === 0 ? LX("review.today", "Done today") : LX("review.lastDone", "Last done {when}", { when: fmtDate(d) })) : LX("review.never", "Not done yet");
+  const lastLabel = d => d ? (diffDays(d, T0()) === 0 ? L("review.today") : LX("review.lastDone", "Last done {when}", { when: fmtDate(d) })) : LX("review.never", "Not done yet");
   const RH_FILTERS = [
     { id: "all", label: () => LX("r10v.rhAll", "All tasks"), list: () => liveTasks().filter(t => isOpen(t) && t.status !== "reference"), pills: true }, // Mindwtr review workspace (round 10)
     { id: "inbox", label: () => L("nav.inbox"), list: () => liveTasks().filter(t => t.status === "inbox"), route: "inbox" },
@@ -138,16 +138,16 @@
     const wDue = !st.lastReview || diffDays(st.lastReview, T) >= 7;
     const rs = st.reviewState || {}; const dIn = rs.daily && rs.daily.date === T; const wIn = !!rs.weekly;
     const card = (kind, icon, title, desc, last, due, inProg) => `<div class="card rh-card"><h3>${ic(icon)}${esc(title)}</h3><p>${esc(desc)}</p><p>${due ? `<span class="rh-due">${esc(L("review.due"))}</span> · ` : ""}${esc(last)}</p>
-      <div class="hstack"><button type="button" class="btn primary" data-act="nav" data-route="${kind}">${ic(inProg ? "arrowr" : "play")}${esc(inProg ? LX("review.continue", "Continue") : LX("review.start", "Start"))}</button></div></div>`;
-    let h = `<div class="rh-cards">${card("daily", "sun", LX("review.daily", "Daily review"), LX("review.dailyDesc", "Today and calendar, new captures, waiting items, then today's focus."), lastLabel(st.lastDailyReview), false, dIn)}${card("review", "review", LX("review.weekly", "Weekly review"), LX("review.weeklyDesc", "Inbox, stale items, calendar, waiting, projects and someday, one step at a time."), lastLabel(st.lastReview), wDue, wIn)}</div>${rvCtxSw()}`;
+      <div class="hstack"><button type="button" class="btn primary" data-act="nav" data-route="${kind}">${ic(inProg ? "arrowr" : "play")}${esc(inProg ? L("review.continue") : L("review.start"))}</button></div></div>`;
+    let h = `<div class="rh-cards">${card("daily", "sun", LX("review.daily", "Daily review"), LX("review.dailyDesc", "Today and calendar, new captures, waiting items, then today's focus."), lastLabel(st.lastDailyReview), false, dIn)}${card("review", "review", L("review.weekly"), LX("review.weeklyDesc", "Inbox, stale items, calendar, waiting, projects and someday, one step at a time."), lastLabel(st.lastReview), wDue, wIn)}</div>${rvCtxSw()}`;
     const cur = U().rh || "all";
     const counts = RH_FILTERS.map(f => (f.list ? f.list().length : 0) + (f.projects ? f.projects().length : 0));
-    h += `<div class="rh-pills" role="tablist" aria-label="${esc(LX("review.filters", "Status"))}">${RH_FILTERS.map((f, i) => `<button type="button" role="tab" class="rh-pill ${cur === f.id ? "on" : ""} ${f.warn && counts[i] ? "warn" : ""}" aria-selected="${cur === f.id}" data-act="fl" data-do="rh-pick" data-v="${f.id}">${esc(f.label())}<span class="n">${counts[i]}</span></button>`).join("")}</div>`;
+    h += `<div class="rh-pills" role="tablist" aria-label="${esc(L("review.filters"))}">${RH_FILTERS.map((f, i) => `<button type="button" role="tab" class="rh-pill ${cur === f.id ? "on" : ""} ${f.warn && counts[i] ? "warn" : ""}" aria-selected="${cur === f.id}" data-act="fl" data-do="rh-pick" data-v="${f.id}">${esc(f.label())}<span class="n">${counts[i]}</span></button>`).join("")}</div>`;
     const f = RH_FILTERS.find(x => x.id === cur) || RH_FILTERS[0];
     const ts = f.list ? f.list().sort(byDefault) : []; const ps = f.projects ? f.projects() : [];
     h += `<div class="group"><div class="group-h">${esc(f.label())}<span class="n">${ts.length + ps.length}</span>${f.route ? `<button type="button" class="btn sm" style="margin-left:auto" data-act="nav" data-route="${f.route}">${esc(L("review.openList"))}${ic("arrowr")}</button>` : ""}</div>`;
     if (ps.length) h += `<div class="list">${ps.map(p => `<div class="row" data-act="nav" data-route="project-${esc(p.id)}"><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin-top:5px"></span><div class="row-main"><div class="row-title">${esc(p.name)}</div><div class="row-meta"><span>${esc(f.id === "noNext" ? LX("review.needsNext", "Needs a next action") : LX("review.noActivity", "No recent activity"))}</span></div></div></div>`).join("")}</div>`;
-    if (ts.length) h += listHTML(ts.slice(0, 50), { showStatus: f.pills ? "all" : f.id === "stale" }, esc(f.label())) + (ts.length > 50 ? `<p class="muted">${esc(LX("review.more", "and {count} more", { count: ts.length - 50 }))}</p>` : "");
+    if (ts.length) h += listHTML(ts.slice(0, 50), { showStatus: f.pills ? "all" : f.id === "stale" }, esc(f.label())) + (ts.length > 50 ? `<p class="muted">${esc(L("review.more", { count: ts.length - 50 }))}</p>` : "");
     if (!ts.length && !ps.length) h += `<p class="muted pad">${esc(LX("review.empty", "Nothing here right now."))}</p>`;
     return h + "</div>";
   };

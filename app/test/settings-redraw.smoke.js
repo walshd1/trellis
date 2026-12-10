@@ -124,6 +124,11 @@ const assert = require("node:assert");
   await q.type("#pl-pal-q", "Week starts");
   await q.waitForFunction(() => /Week starts on/.test((document.querySelector(".pl-pal") || {}).textContent || ""), null, { timeout: 15000 }).catch(() => {});
   ok(await q.evaluate(() => Lazy.loaded("settingspage") && /Week starts on/.test(document.querySelector(".pl-pal").textContent)), "RD-10 settings in Ctrl+K load the page and list the matching setting");
+  // RD-12: a section of a group whose start-up script has not run yet (a lazy file can run before later start-up scripts) is
+  // left out instead of breaking the page; it shows on the next draw once the group is registered
+  ok(await q.evaluate(() => { SETTINGS_SECTIONS.push({ id: "rd-early", lazy: "rd-not-yet", title: () => "Early", html: () => "<p>early</p>" });
+    go("settings/general"); renderBody(); const fine = !!document.querySelector("#viewBody .fl-sec") && !document.querySelector('[data-sec="rd-early"]');
+    SETTINGS_SECTIONS.pop(); return fine; }), "RD-12 a section of a not yet registered group is left out; the page still draws");
   await q.close();
 
   await b.close();

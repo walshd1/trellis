@@ -420,14 +420,15 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
-- Start-up: 417 KB less code runs before the first screen (4.43 MB to 4.01 MB, comments excluded) and one script fewer.
+- Start-up: 415 KB less code runs before the first screen (4.43 MB to 4.01 MB, comments excluded) and one script fewer.
   The Settings page, the slip-box views, page bodies, diagrams, saved-search dialogs, the Plane pages and importer, the
   Gantt and Timeline, the Taskwarrior formats, the task and view pages (Habits, Boards, Planned, Countdowns, Recurring,
   Forecast, History, Trash, Progress), the Jira / OpenProject / Azure DevOps / Linear sources, the quick-add words of other
   languages and the two-way calendar sync engine now load on first use or when the browser is idle; each start-up file
-  keeps a small stand-in that loads its group, so routes, keys and menus work as before. 374 more English strings used only
-  by lazily loaded code moved to `locales/lazy.json`. The start-up budget (`app/test/startup-baseline.json`) was lowered
-  with it, to the measured weight plus 4 KB, so it cannot creep back.
+  keeps a small stand-in that loads its group, so routes, keys and menus work as before. 303 more English strings used only
+  by lazily loaded code moved to `locales/lazy.json`; the string sweep (`scripts/i18n-sweep.js`) now keeps keys that code
+  builds at run time or translates by their English value. The start-up budget (`app/test/startup-baseline.json`) was
+  lowered with it, to within 2 KB of the measured weight, so it cannot creep back.
 - Settings: a redraw of the page on screen replaces only the sections whose content changed and keeps the others as they
   are, so typing in one section survives updates to another (a sync answer, a lazily loaded section); opening another
   Settings page still draws it whole.

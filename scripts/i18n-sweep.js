@@ -10,7 +10,11 @@
  *    (rewritten to LX("key", "English" …)); a key in an array, an attribute or a table stays;
  *  - no script builds keys under it from a prefix ("sync." + k, `sync.${k}`, LXP("sync.") …), since such calls cannot be
  *    seen to carry their English;
- *  - its English has no plural or select form (LX's inline fallback fills {name} only).
+ *  - its English has no plural or select form (LX's inline fallback fills {name} only);
+ *  - no L-kind helper of its prefix is called with anything but a literal (label(c) builds the key at run time, in any
+ *    file, lazy ones included);
+ *  - its English does not appear as a bare literal elsewhere (I7s("Done today"), a table label): I7s and the literal
+ *    translation (I18nX.lits, js/i18n/languages.js) find the translation through the embedded English value.
  * app/test/lazy-strings.test.js and app/test/parity.smoke.js check the result; app/test/i18n-sweep.test.js the scan. */
 "use strict";
 const fs = require("node:fs");
@@ -18,6 +22,7 @@ const path = require("node:path");
 const APP = path.join(__dirname, "..", "app");
 const I18N = path.join(APP, "js", "i18n", "i18n.js");
 const LAZY = path.join(APP, "locales", "lazy.json");
+const { strip: stripComments } = require("./strip-comments.js");
 
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".js") ? [path.join(d, e.name)] : []));
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -87,11 +92,26 @@ function plan({ EN, files, startup }) {
   const prefixes = new Set(); files.forEach(f => dynamicPrefixes(f.src, f.hs).forEach(p => prefixes.add(p))); startup.forEach(src => dynamicPrefixes(src).forEach(p => prefixes.add(p)));
   // a helper defined in start-up code: its prefix's keys are shown by start-up code
   const startupHelperPrefixes = startup.flatMap(src => helpers(src).map(h => h.prefix));
+  // an L-kind helper called with a non-literal (label(c), .map(label)) builds keys at run time
+  files.concat(startup.map(src => ({ src, hs: helpers(src) }))).forEach(f => f.hs.forEach(h => {
+    if (h.kind !== "l") return;
+    const body = f.src.slice(0, h.span[0]) + f.src.slice(h.span[1]);
+    for (const m of body.matchAll(new RegExp("(?<![\\w.$])" + reEsc(h.name) + "\\b(\\s*\\(\\s*[\"'`])?", "g"))) if (!m[1]) { prefixes.add(h.prefix); break; }
+  }));
   const pre = [...prefixes].filter(p => p.length > 1);
-  const move = [], edits = new Map(), why = { startup: 0, unused: 0, dynamic: 0, plural: 0, odd: 0 };
+  // English values used as bare literals (not as the English of an LX call): I7s / I18nX.lits look them up by value
+  const bare = new Map();
+  files.concat(startup.map(src => ({ src, hs: helpers(src) }))).forEach(({ src, hs }) => {
+    const carriers = new Set(["LX", "I7", "LXP"].concat(hs.map(h => h.name)));
+    const code = stripComments(src); const lit = "([\"'])((?:\\\\.|(?!\\3)[^\\\\\\n])*)\\3";
+    for (const m of code.matchAll(new RegExp("(?<![\\w.$])(I7s)\\(\\s*()" + lit, "g"))) bare.set(m[4], (bare.get(m[4]) || 0) + 1);
+    for (const m of code.matchAll(new RegExp("(?<![\\w.$])(\\w+)\\(\\s*[\"'][\\w.-]+[\"']\\s*,\\s*()" + lit, "g"))) if (!carriers.has(m[1])) bare.set(m[4], (bare.get(m[4]) || 0) + 1);
+  });
+  const move = [], edits = new Map(), why = { startup: 0, unused: 0, dynamic: 0, plural: 0, odd: 0, literal: 0 };
   for (const [k, en] of Object.entries(EN)) {
     if (/\{\s*\w+\s*,\s*(plural|select|selectordinal)\s*,/.test(en)) { why.plural++; continue; }
     if (pre.some(p => k.startsWith(p))) { why.dynamic++; continue; }
+    if (en.length > 1 && bare.get(en)) { why.literal++; continue; }
     if (startupHelperPrefixes.some(p => k.startsWith(p))) { why.startup++; continue; }
     if (startup.some(s => new RegExp("[\"'`]" + reEsc(k) + "[\"'`]").test(s))) { why.startup++; continue; }
     const found = files.map(f => [f, uses(f.src, k, en, f.hs)]).filter(([, u]) => u.n);

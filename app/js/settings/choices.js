@@ -16,8 +16,8 @@ const Choices = (() => {
   const T = (k, fb, v) => LX("cho." + k, fb, v);
   const E = s => I7s(s); // an English label another part of the app already shows (its translation is found by its text)
   const TOOLS = { mindwtr: "Mindwtr", todoist: "Todoist", things: "Things", mstodo: "Microsoft To Do", ticktick: "TickTick", superprod: "Super Productivity", vikunja: "Vikunja", omnifocus: "OmniFocus", taskwarrior: "Taskwarrior", plane: "Plane", obsidian: "Obsidian", affine: "AFFiNE", anytype: "Anytype", zettlr: "Zettlr" };
-  const AREAS = [["features", () => LX("lzf.area", "Features")], ["capture", () => LX("settings.cat.quickadd", "Quick add")], ["today", () => T("aToday", "Inbox and today")], ["tasks", () => T("aTasks", "Tasks and dates")], ["repeats", () => E("Repeats")],
-    ["projects", () => L("nav.projects")], ["views", () => T("aViews", "Lists and sorting")], ["review", () => L("nav.review")], ["notes", () => E("Notes")], ["keys", () => LX("settings.cat.keyboard", "Keyboard")], ["time", () => T("aTime", "Time and reminders")]];
+  const AREAS = [["features", () => LX("lzf.area", "Features")], ["capture", () => L("settings.cat.quickadd")], ["today", () => T("aToday", "Inbox and today")], ["tasks", () => T("aTasks", "Tasks and dates")], ["repeats", () => E("Repeats")],
+    ["projects", () => L("nav.projects")], ["views", () => T("aViews", "Lists and sorting")], ["review", () => L("nav.review")], ["notes", () => E("Notes")], ["keys", () => L("settings.cat.keyboard")], ["time", () => T("aTime", "Time and reminders")]];
   const ON = () => E("On"), OFF = () => E("Off"), AUTO = () => T("auto", "Automatic (follows the quick-add style)");
   const o = (value, label, tools) => ({ value, label: label instanceof Function ? label : () => label, tools: tools || [] });
   const yes = (tOn, tOff) => [o(true, ON, tOn), o(false, OFF, tOff)];
@@ -109,7 +109,7 @@ const Choices = (() => {
     { id: "C61", area: "notes", key: "zk.idStyle", def: "time", label: () => L("zk.setIds"), options: [o("time", () => L("zk.idTime"), ["zettlr"]), o("luhmann", () => L("zk.idLuhmann"))] },
     // Keyboard
     { id: "C64", area: "keys", key: "keyPreset", def: "standard", label: () => LX("settings.keyPreset", "Shortcut preset"), apply: v => { setTimeout(() => offerKeys(v), 0); }, // To Do and Things offer their behaviours (C65)
-      options: KEY_PRESET_IDS.map(k => o(k, () => ({ standard: LX("settings.keyStandard", "Standard"), vim: LX("settings.keyVim", "Vim"), emacs: LX("settings.keyEmacs", "Emacs") })[k] || KEY_PRESET_LABELS[k] || k, KEY_TOOL[k] ? [KEY_TOOL[k]] : [])) },
+      options: KEY_PRESET_IDS.map(k => o(k, () => ({ standard: L("settings.keyStandard"), vim: LX("settings.keyVim", "Vim"), emacs: LX("settings.keyEmacs", "Emacs") })[k] || KEY_PRESET_LABELS[k] || k, KEY_TOOL[k] ? [KEY_TOOL[k]] : [])) },
     { id: "C66", area: "keys", key: "undoModel", def: "", label: () => T("un", "Ctrl+Z undoes"), options: [o("", () => T("unHist", "Step by step (last 100 changes)"), ["taskwarrior"]), o("last", () => T("unLast", "Only the last action"), ["todoist", "things"])] },
     // Time and reminders
     { id: "C73", area: "time", key: "keepTrackingOnDone", def: false, label: () => L("w9d.trackTitle"), help: () => L("w9d.trackKeep"), options: yes(["superprod"], ["ticktick"]) },
@@ -262,7 +262,7 @@ const Choices = (() => {
   function html() {
     const u = U();
     const groups = AREAS.map(([a, lab]) => { const rs = CHOICES.filter(c => c.area === a); return rs.length ? `<div class="cho-area" data-cho-area="${a}"><h4>${esc(lab())}</h4>${rs.map(rowHTML).join("")}</div>` : ""; }).join("")
-      + (() => { const rs = CHOICES.filter(c => !AREAS.some(([a]) => a === c.area)); return rs.length ? `<div class="cho-area"><h4>${esc(LX("settings.cat.general", "General"))}</h4>${rs.map(rowHTML).join("")}</div>` : ""; })();
+      + (() => { const rs = CHOICES.filter(c => !AREAS.some(([a]) => a === c.area)); return rs.length ? `<div class="cho-area"><h4>${esc(L("settings.cat.general"))}</h4>${rs.map(rowHTML).join("")}</div>` : ""; })();
     const tools = presets();
     const pre = `<div class="cho-pre"><label class="lbl" for="cho-tool">${esc(T("pre", "Start from a tool"))}<select class="ctl" id="cho-tool" data-act-change="cho-tool">${["", ...tools].map(t => `<option value="${esc(t)}" ${u.tool === t ? "selected" : ""}>${esc(t ? TOOLS[t] : "—")}</option>`).join("")}</select></label><button type="button" class="btn sm" data-act="cho-offer" ${u.tool ? "" : "disabled"}>${esc(T("preShow", "Show what would change"))}</button><button type="button" class="btn sm" data-act="pst-open">${esc(L("pst.sec"))}</button></div>`; // the full presets (look, keys, your own): js/settings/presets.js
     setTimeout(filterRows, 0);

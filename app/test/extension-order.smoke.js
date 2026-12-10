@@ -132,6 +132,8 @@ const T = async (id, fn, opt = {}) => {
   p.ev = (f, a) => p.evaluate(f, a); p.wait = (ms = 150) => p.waitForTimeout(ms);
   await p.ev(() => Lazy.load("a11y")); // dialog names (aria-labelledby) are in the pins; the group loads when idle, which raced the first dialog (XO-69)
   await p.ev(() => Lazy.load("plugins")); // the plug-in files were start-up scripts when these pins were recorded (Lazy group "plugins" since d-plugins)
+  // wave R moved these from start-up into idle-loaded groups (the fake clock holds idle callbacks); the pins were recorded with them loaded
+  await p.ev(() => Promise.all(["settingspage", "zkview", "editor", "planepages", "gantt", "sppages", "ttpages", "spvpages", "pnpages", "vwpages", "trackers"].filter(g => Lazy.list().some(x => x.id === g)).map(g => Lazy.load(g))));
   try { await fn(p, ok, same); if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | ")); }
   catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }
   finally { await ctx.close(); }
