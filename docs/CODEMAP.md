@@ -1916,7 +1916,7 @@ Trellis block editor for notes and pages (AFE
 
 - 1013 lines, start-up #146; The start-up part of the block editor (renderer, registries, preview layer, drawer and block-link hooks), at js/notes/editor.js's old place; it registers the Lazy group "editor" (js/notes/editor.js, js/notes/editor-tables.js).
 - Defines (main: `W9UTable`): `W9UTable`, `AFE`
-- Tests: fuzz.test.js, wave12-core.test.js
+- Tests: fuzz.test.js, notes-split.test.js, wave12-core.test.js
 
 <a id="f-js-notes-pages-js"></a>
 ### js/notes/pages.js
@@ -1925,7 +1925,7 @@ AppFlowy parity, package B
 
 - 623 lines, start-up #147
 - Defines (main: `AppflowyPages`): `AppflowyPages`, `AFP`
-- Tests: appflowy-ai.smoke.js, appflowy-pages.smoke.js, docs-io.smoke.js, globals.smoke.js*, hooks-pipes.test.js, inbound-coverage.test.js, restore-pages.smoke.js*, track-sync.smoke.js*, ui-layout.smoke.js, wave11-notes.smoke.js, wave12-notes.smoke.js
+- Tests: appflowy-ai.smoke.js, appflowy-pages.smoke.js, docs-io.smoke.js, globals.smoke.js*, hooks-pipes.test.js, inbound-coverage.test.js, notes-split.test.js, restore-pages.smoke.js*, track-sync.smoke.js*, ui-layout.smoke.js, wave11-notes.smoke.js, wave12-notes.smoke.js
 
 <a id="f-js-notes-mentions-page-js"></a>
 ### js/notes/mentions-page.js
@@ -1967,7 +1967,7 @@ Trellis Zettelkasten mode
 
 - 719 lines, start-up #172
 - Defines (main: `ZettelCore`): `ZettelCore`, `Zettel`, `ZK`
-- Tests: features.smoke.js, perf-data.js, wave11-notes.smoke.js, wave12-notes.smoke.js, zettel.smoke.js, zk-more.smoke.js
+- Tests: features.smoke.js, notes-split.test.js, perf-data.js, wave11-notes.smoke.js, wave12-notes.smoke.js, zettel.smoke.js, zk-more.smoke.js
 
 <a id="f-js-notes-app-link-previews-js"></a>
 ### js/notes/app-link-previews.js
@@ -2028,7 +2028,7 @@ App-wide search (W11S
 
 - 310 lines, start-up #193; From js/wave11-search.js (step 3), at its slot in section order. Creates W11S (null without the app). Routes task queries through its SEARCH_DIALECTS entry and decorates the sidebar through SIDE_AFTER (step 5), adds the saved-search ROUTES / BODY entries.
 - Defines (main: `W11S`): `W11S`, `zkResultsHTML`
-- Tests: d-notes.smoke.js*, extension-order.smoke.js*, features.smoke.js, globals.smoke.js*, wave11-search.smoke.js, wave12-notes.smoke.js
+- Tests: d-notes.smoke.js*, extension-order.smoke.js*, features.smoke.js, globals.smoke.js*, notes-split.test.js, wave11-search.smoke.js, wave12-notes.smoke.js
 
 <a id="f-js-notes-zettel-tools-js"></a>
 ### js/notes/zettel-tools.js
@@ -2037,7 +2037,7 @@ Slip-box tools, start-up part (W12N
 
 - 54 lines, start-up #200; From js/wave12-notes.js (step 3), at its slot in section order. Creates W12N (null without the slip box). Sections 2 to 7: the footnotes / query section stays here (the plan's notes/footnotes-and-queries.js): its AFTER entry also mounts source mode, warms the index and draws the local graph.
 - Defines (main: `ZKX`): `W12N`, `ZKX`
-- Tests: wave12-notes.smoke.js, zk-more.smoke.js
+- Tests: notes-split.test.js, wave12-notes.smoke.js, zk-more.smoke.js
 
 <a id="f-js-notes-docs-core-js"></a>
 ### js/notes/docs-core.js
@@ -2082,7 +2082,7 @@ Embeds, link cards and diagrams
 
 - 258 lines, start-up #215
 - Defines (main: `DocsEmbeds`): `DocsEmbeds`, `DXE`
-- Tests: docs-embeds.smoke.js
+- Tests: docs-embeds.smoke.js, notes-split.test.js
 
 <a id="f-js-notes-docs-editor-js"></a>
 ### js/notes/docs-editor.js
@@ -2192,7 +2192,7 @@ Comments on page text, the UI
 Built-in diagram renderers of js/notes/docs-embeds.js
 
 - 99 lines, lazy, loaded by `js/notes/docs-embeds.js`
-- Tests: none found
+- Tests: notes-split.test.js
 
 <a id="f-js-notes-docs-history-ui-js"></a>
 ### js/notes/docs-history-ui.js
@@ -2272,7 +2272,7 @@ Block editor: pop-ups survive a pending save; tables get column widths and row /
 Trellis block editor, the editing part (AFE.mount)
 
 - 1374 lines, lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`; The editing part of the block editor (AFE.mount), the Lazy group "editor" of js/notes/editor-core.js.
-- Tests: appflowy-editor.smoke.js, appflowy-pages.smoke.js, docs-editor.smoke.js, docs-embeds.smoke.js, features.smoke.js, inbound-coverage.test.js, redteam-client3.smoke.js, ui-extra.smoke.js, wave10-ai.smoke.js, wave10-ui.smoke.js, wave11-notes.smoke.js
+- Tests: appflowy-editor.smoke.js, appflowy-pages.smoke.js, docs-editor.smoke.js, docs-embeds.smoke.js, features.smoke.js, inbound-coverage.test.js, notes-split.test.js, redteam-client3.smoke.js, ui-extra.smoke.js, wave10-ai.smoke.js, wave10-ui.smoke.js, wave11-notes.smoke.js
 
 <a id="f-js-notes-office-export-js"></a>
 ### js/notes/office-export.js
@@ -2298,7 +2298,7 @@ Page and editor extras loaded on first use
 Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/appflowy-pages.smoke.js (AFP-xx). Split out of js/notes/pages.js for …
 
 - 513 lines, lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`
-- Tests: features.smoke.js, wave11-sec.smoke.js
+- Tests: appflowy-pages.smoke.js, features.smoke.js, notes-split.test.js, wave11-sec.smoke.js
 
 <a id="f-js-notes-search-dialogs-js"></a>
 ### js/notes/search-dialogs.js
@@ -2306,7 +2306,7 @@ Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core
 App-wide search dialogs (W11S
 
 - 40 lines, lazy, loaded by `js/notes/search.js`
-- Tests: none found
+- Tests: notes-split.test.js, wave11-search.smoke.js
 
 <a id="f-js-notes-wikilinks-js"></a>
 ### js/notes/wikilinks.js
@@ -2347,7 +2347,7 @@ Slip-box note tools (W12N
 Slip-box views (prefix zk; the Lazy group "zkview" of js/notes/zettel.js). Tests: test/zettel.smoke.js (ZK-xx). Split out of js/notes/zettel.js for the start-up weight: …
 
 - 531 lines, lazy, loaded by `js/notes/zettel.js Lazy.group("zkview")`
-- Tests: features.smoke.js, features.test.js, zettel.smoke.js
+- Tests: features.smoke.js, features.test.js, notes-split.test.js, zettel.smoke.js
 
 <a id="f-lib-doc-render-js"></a>
 ### lib/doc-render.js

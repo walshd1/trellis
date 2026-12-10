@@ -324,6 +324,8 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
   await T("AFP-15", async ({ p, ev, ok, wait, go }) => {
     const [a, b] = await ev(() => { const a = AFP.create({ title: "Target" }); const b = AFP.create({ title: "Notes hub", body: "Intro line with [[page:" + a.id + "|Target]] inside" }); return [a.id, b.id]; });
     await go("page-" + b);
+    // the page body waits for the lazy "editor" group (which now also holds js/notes/pages-view.js), so give it time to arrive
+    await p.waitForFunction(a => !!document.querySelector(`.afp-seg .afp-mention[data-route="page-${a}"]`), a, { timeout: 10000 }).catch(() => {});
     ok(await ev(a => { const c = document.querySelector(`.afp-seg .afp-mention[data-route="page-${a}"]`); return !!c && c.getAttribute("contenteditable") === "false" && /Target/.test(c.textContent); }, a), "a page mention shows as a chip inside the editor");
     await typeBody(p, " more"); await blur(p); await wait(600);
     ok(await ev(([a, b]) => new RegExp("\\[\\[page:" + a + "\\|Target\\]\\]").test(AFP.get(b).body) && /more/.test(AFP.get(b).body), [a, b]), "editing around the chip keeps the token: " + await ev(b => AFP.get(b).body, b));
