@@ -444,6 +444,14 @@ const DELETE_WINDOW = 30 * 1000;
 const TRASH_FIELDS = ["updatedAt", "deletedAt", "focused", "activity", "trashedWith", "firedKeys", "calEvents", "rev"];
 /** @param {any} r */
 const bodyOf = r => { const o = Object.assign({}, r); TRASH_FIELDS.forEach(k => { delete o[k]; }); return J(o); };
+/* bodyOf without the clocks' "@" (the record's updatedAt again): what a deleted copy with stale clocks is compared with.
+   A per-field merge whose result equals neither input moves updatedAt and "@" 1 ms on (mergeRecords), so two devices
+   that merged the same writes in different orders can hold the version a delete was trashed from relabelled, newer than
+   trashedFrom and equal to it in every field and field clock. That copy is no concurrent edit; compared with "@" it
+   passed for one and undid a delete made after every write (sync-model SMC-01 at the large bound, sync-props SPR-R5).
+   overruled keeps bodyOf: it predicts older clients, whose comparison includes "@". */
+/** @param {any} r */
+const contentOf = r => { const c = r && r._clk; if (!c || typeof c !== "object" || Array.isArray(c) || !("@" in c)) return bodyOf(r); const o = Object.assign({}, r, { _clk: Object.assign({}, c) }); delete o._clk["@"]; return bodyOf(o); };
 /** The updatedAt of the version a deleted copy was trashed from, when its clocks are stale ones that say so (see above), else 0. @param {any} del */
 function trashedFrom(del) {
   const c = del && del._clk; if (!c || typeof c !== "object" || Array.isArray(c)) return 0;
@@ -455,7 +463,7 @@ function liveSurvives(live, delAt, del) {
   if (Math.abs(lt - delAt) > DELETE_WINDOW) return lt > delAt;
   if (del && (num(del.rev) || num(live.rev)) && num(del.rev) !== num(live.rev)) return num(live.rev) > num(del.rev);
   const from = del ? trashedFrom(del) : 0;
-  if (from) return lt > from && (lt > delAt || bodyOf(del) !== bodyOf(live));
+  if (from) return lt > from && (lt > delAt || contentOf(del) !== contentOf(live));
   if (del && bodyOf(del) === bodyOf(live)) return false;
   return true;
 }
@@ -525,10 +533,14 @@ const BID_RE = /\s\^([a-z0-9]{4,12})\s*$/;
 const LIST_LINE = /^\s*(?:[-*+]|\d{1,9}[.)])\s+/;
 /** FNV-1a hash of a string, base 36 (block ids here; js/io/importers-more.js uses it for imported record ids). @param {string} s @returns {string} */
 function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+/** s without the trailing characters in chars, by a scan (sync-props SPR-15: the regular expressions /\n+$/ and /[ \t]+$/gm
+    did this before, and a run of 40,000 newlines or spaces before the last character cost them seconds, on every device
+    and the server: they retry the run from each of its positions). @param {string} s @param {string} chars */
+function trimEnd(s, chars) { let e = s.length; while (e > 0 && chars.indexOf(s[e - 1]) >= 0) e--; return e === s.length ? s : s.slice(0, e); }
 /** Body → [{id, md, sep, explicit}] (sep = the newlines before the unit). noIds (lib/crdt-fields.js, which keys other blocks
     itself): a block without its own " ^id" gets id "" (no hash work).  @param {any} body @param {boolean} [noIds] */
 function pageUnits(body, noIds) {
-  const L = String(body || "").replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
+  const L = trimEnd(String(body || "").replace(/\r\n?/g, "\n"), "\n").split("\n");
   /** @typedef {{lines: string[], sep: string, done?: boolean, item?: boolean}} RawUnit */
   /** @type {RawUnit[]} */ const raw = []; let cur = /** @type {RawUnit | null} */ (null); let blank = 0;
   /** @param {string} ln @returns {RawUnit} */ const open = ln => { const u = { lines: [ln], sep: raw.length ? "\n".repeat(blank + 1) : "\n".repeat(blank) }; raw.push(u); blank = 0; return u; };
@@ -551,7 +563,7 @@ function pageUnits(body, noIds) {
   const seen = /** @type {Record<string, number>} */ ({}), ids = new Set();
   return raw.map(r => {
     let md = r.lines.length === 1 ? r.lines[0] : r.lines.join("\n");
-    if (md.indexOf(" \n") >= 0 || md.indexOf("\t") >= 0 || md[md.length - 1] === " ") md = md.replace(/[ \t]+$/gm, "");
+    if (md.indexOf(" \n") >= 0 || md.indexOf("\t") >= 0 || md[md.length - 1] === " ") md = md.split("\n").map(l => trimEnd(l, " \t")).join("\n");
     const m = md.indexOf("^") >= 0 ? BID_RE.exec(md.slice(md.lastIndexOf("\n") + 1)) : null;
     let id = m ? "b" + m[1] : null;
     if (noIds) { if (id && ids.has(id)) id = null; if (id) ids.add(id); return { id: id || "", md, sep: r.sep, explicit: !!id }; }

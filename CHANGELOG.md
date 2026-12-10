@@ -244,6 +244,16 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   parallel, server, build, fuzz, regex lint, typecheck, deploy, containers, k3s, Terraform, load-test smoke, HA chaos)
   with a summary table, `--only`, `--skip`, `--fast` and a `--json` report; tiers that cannot run are skipped with the
   reason. docs/testing.md lists the tiers and what CI runs; CI has a manual "All test tiers" run.
+- Property-based and model-based tests of sync and merge (docs/testing.md "Property-based and model-based tests"). A
+  zero-dependency property harness (`scripts/prop/prop.js`: seeded generators that compose, shrinking to a minimal
+  counterexample, `PROP_SEED` / `PROP_RUNS` / `PROP_ONLY`, and a reproduce line on failure) drives app/test/sync-props.test.js:
+  the hybrid logical clock (monotonic, causal, clamped), the merge laws (commutative, idempotent, associative up to the
+  operation-time bump), convergence in any delivery order, no lost writes, deletes that win and never come back, delta
+  sync = snapshot sync, seq-text convergence and intent, the tombstone collection watermark and clamping of future times,
+  all on Trellis-shaped records with hostile strings and clock skew. An explicit-state model checker
+  (`scripts/prop/model-check.js`) explores every interleaving of 2 or 3 replicas with bounded edits and deletes over a
+  network that reorders, duplicates and drops messages (app/test/sync-model.test.js), with a larger bound in the nightly
+  fuzz run.
 
 ### Security
 - Sync server and app: protection against an attacker in the network path, even one with a valid certificate (a TLS
@@ -330,6 +340,18 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Fixed
 
+- Sync: a task, project or page trashed in the same millisecond as its last edit, or trashed on a device whose clock runs
+  behind the device that made that edit, came back at the next sync (the very version it trashed undid the delete). A
+  trash now takes an `updatedAt` 1 ms past the version it trashes. Found by the new merge property tests.
+- Sync: a restore made on a device whose clock runs behind the device that trashed the item was undone at the next
+  snapshot sync, while delta sync kept it restored, so devices could disagree. A restore now takes an `updatedAt` 1 ms
+  past the trash it undoes.
+- Sync: a delete made after seeing every edit could still be undone when two devices had merged the same edits in a
+  different order: one held the deleted version under a newer timestamp (a merge's 1 ms bump), and that copy passed for a
+  concurrent edit. The delete window now compares the copies' contents without that timestamp. Found by the new sync
+  model checker.
+- Sync: merging a page whose body held a very long run of spaces, tabs or blank lines took seconds on every device and
+  on the server (two regular expressions in the block splitter backtracked quadratically); it is linear now.
 - Attachments over 5 MB couldn't be stored in Safari Private Browsing or other WebKit sessions that keep no data: the
   device's large-file store saved each 4 MB chunk as a Blob, which WebKit refuses to put in IndexedDB there. Chunks are
   now stored as bytes (chunks already stored as Blobs still open), and turning encryption at rest on or off reseals them

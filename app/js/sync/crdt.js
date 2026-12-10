@@ -233,22 +233,32 @@ const TrellisCrdt = (() => {
       const logged = [];
       todo.forEach(x => {
         const r = x.op.rec; let at = num(r.updatedAt);
+        /** the record before this write (parsed once, on first use) @type {any} */
+        let prevRec; const prevOf = () => { if (prevRec === undefined) { try { prevRec = x.op.prev ? JSON.parse(x.op.prev) : null; } catch (e) { prevRec = null; } } return prevRec; };
         // nothing to stamp: no field changed and "@" is current, or the record has no clocks at all (it stays without: a
         // clockless copy merges by the whole-record rule, so a save that changed nothing adds no "@"-only map)
         const stamp = !x.trash && (x.fields.length > 0 || (plain(r._clk) && r._clk["@"] !== at));
+        // a trash is later than the version it trashes too (the floor rule below, for a write that stamps nothing): made
+        // in the same millisecond as that version's "@" it left the clocks current, so they could not name the version
+        // (sync-merge.js trashedFrom), and made on a device whose clock is behind it lost to it by time; either way that
+        // very version undid the delete at the next sync (sync-props SPR-R1, SPR-R2). updatedAt moves 1 ms past "@"
+        if (x.trash && plain(r._clk)) { const floor = Math.max(num(r.createdAt), num(r._clk["@"])); if (at <= floor) { r.updatedAt = floor + 1; store.recommit(x.op.coll, r); } }
         if (stamp) {
           // a write is later than the version it changes: when this device's clock is behind the record's createdAt or its
           // last stamped write ("@"), updatedAt moves 1 ms past them. Else the whole-record rule (an older client, a copy
           // without clocks) could prefer the version this one was made from, and with the delete window's unchanged-copy
           // rule three copies went round in a circle (crdt-converge CC-10)
-          const floor = Math.max(num(r.createdAt), plain(r._clk) ? num(r._clk["@"]) : 0);
+          let floor = Math.max(num(r.createdAt), plain(r._clk) ? num(r._clk["@"]) : 0);
+          // a restore is later than the trash it undoes, whose time is the deleted copy's updatedAt ("@" stayed stale):
+          // made on a device whose clock is behind the trash it lost to it by time (sync-props SPR-R4)
+          if (!r.deletedAt && x.op.prev && x.op.prev.indexOf('"deletedAt"') >= 0) { const p = prevOf(); if (p && p.deletedAt) floor = Math.max(floor, num(p.updatedAt), num(p.deletedAt)); }
           if (at <= floor) { r.updatedAt = floor + 1; at = floor + 1; }
           /** @type {Record<string, any>} */
           const clk = plain(r._clk) ? Object.assign({}, r._clk) : {};
           x.fields.forEach(k => { clk[k] = hlc; });
           // CRDT step 2: nested arrays per item (ids for id-less items, item clocks, tombstones, order clock, digest)
           if (x.fields.some(k => CF.kindOf(x.op.coll, k))) {
-            let prev = null; try { prev = x.op.prev ? JSON.parse(x.op.prev) : null; } catch (e) { prev = null; }
+            const prev = prevOf();
             x.fields.forEach(k => { if (CF.kindOf(x.op.coll, k)) CF.stamp(x.op.coll, k, prev ? prev[k] : undefined, r, clk, hlc, { newId: IDS.newId, now }); });
             CF.fit(clk, x.op.coll);
           }

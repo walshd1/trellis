@@ -327,6 +327,105 @@ Current numbers (December 2026, the baseline):
 | `app/js` | 29.92% (20821 / 69594) | 76.33% | 73.4% | 63 of 381 |
 | `server/src` | 93.15% (20060 / 21536) | 76.93% | 88.7% | 119 of 121 |
 
+## Property-based and model-based tests
+
+The sync core (the hybrid logical clock, the snapshot and per-field merge, delta sync, seq-text, tombstone collection)
+has two suites that check its guarantees on generated inputs instead of hand-picked examples. Both run in the unit tier
+(`node scripts/run-tests.js --unit`) and need no dependencies.
+
+| File | IDs | What it checks | Default time |
+|---|---|---|---|
+| `app/test/sync-props.test.js` | SPR-01…16, SPR-R1…R5 | properties of the real modules on generated Trellis-shaped data | under 10 s |
+| `app/test/sync-model.test.js` | SMC-01…05, SMC-K1 | every interleaving of a small system of replicas, up to a bound | about 20 s |
+| `scripts/prop.test.js` | PRP-01…06, MC-01…03 | the harness and the model checker themselves | under 1 s |
+
+### The harness
+
+`scripts/prop/prop.js` is a small property-testing library written for this repository (fast-check is not a
+dependency). It follows the Hypothesis design:
+
+- **Generators** (`G.int`, `G.nat`, `G.bool`, `G.elements`, `G.oneOf`, `G.frequency`, `G.array`, `G.uniqueArray`,
+  `G.string`, `G.record`, `G.tuple`, `G.option`, `G.shuffle`, `G.subset`, `G.lazy`, and `.map`, `.chain`, `.filter`) turn
+  a sequence of small integers ("choices") into a value. The choices come from a seeded PRNG (sfc32 seeded through
+  splitmix32), and the harness records them.
+- **Shrinking** edits the recorded choice list, not the value. It deletes spans, zeroes spans, lowers single choices
+  (binary search, then every small value), lowers equal choices together and moves value between nearby choices. It
+  replays the generator on each edited list and keeps any edit for which the property still fails. Every generator gives
+  a simpler value for fewer and smaller choices, so composed generators (records of arrays of strings, `chain`) shrink
+  with no shrinking code of their own.
+- **Strings** include hostile cases on purpose: NUL, CRLF, combining marks, right-to-left text, zero-width joiners, lone
+  surrogates, `__proto__`, block-id lookalikes (` ^b1x`) and, in some properties, 20,000-character values.
+
+The sync properties drive replicas through `app/test/fixtures/sync-replica.js`. A simulated replica writes through the
+real stamper (`js/sync/crdt.js`) and receives through the real `mergeSnapshots` and delta `incoming()`. Each replica has
+its own clock skew (pairwise within `SKEW_MS`).
+
+### Seeds and reproducing a failure
+
+Each property's runs are seeded from `PROP_SEED` (default 1, so CI is reproducible), the property's name and the run
+number, so adding or reordering properties never changes another property's inputs. A failure prints the seed, a
+reproduce line and the shrunk counterexample:
+
+```
+PropertyFailure: property "SPR-11 delta sync: …" failed on run 2197 (base seed 12; 4000 shrink steps)
+  reproduce: PROP_SEED=12 PROP_ONLY='SPR-11 delta sync: …' node app/test/sync-props.test.js
+  counterexample: { … }
+  error: delta = snapshot …
+```
+
+Run the reproduce line to replay that exact failure. Then turn the counterexample into a fixed regression test next to
+the others (SPR-R1…R5 were found this way) before you fix the code.
+
+| Variable | Meaning |
+|---|---|
+| `PROP_SEED=<n>` | base seed (default 1) |
+| `PROP_RUNS=<n>` | runs per property, overriding each property's own count |
+| `PROP_SCALE=<x>` | multiplies each property's own count instead (`PROP_SCALE=20` is the nightly run) |
+| `PROP_ONLY=<regex>` | only properties whose name matches |
+| `PROP_SHRINKS=<n>` | most evaluations spent shrinking one failure (default 4000) |
+
+To look for bugs locally, run with a few new seeds and a larger scale:
+
+```sh
+for s in 101 102 103; do PROP_SEED=$s PROP_SCALE=8 node app/test/sync-props.test.js || break; done   # about 45 s each
+```
+
+### The model checker
+
+`scripts/prop/model-check.js` is an explicit-state, breadth-first model checker. It hashes each state (SHA-1 of its
+canonical JSON) so that each distinct state is explored once. It checks an invariant on every reachable state and, on a
+violation, prints the shortest trace of actions that reaches it. `app/test/sync-model.test.js` models 2 or 3 replicas
+of one task with:
+
+- bounded local edits (title, tags) and deletes (trash or purge), each through the real stamper;
+- a network that delivers messages in any order, delivers a message twice, or drops it (a sender may send again);
+- snapshot exchange (SMC-01…03) or delta ops with the WANT fallback and retransmission (SMC-04).
+
+Its invariants are convergence once quiescent (within 4 anti-entropy rounds), no lost writes, a delete made after every
+write wins, and no resurrection on any state. SMC-05 plants a broken merge and checks that the checker finds it.
+
+The checker is exhaustive, so it has no seed. The bound is set per configuration:
+
+| Bound | How | Size |
+|---|---|---|
+| `ci` (default) | every push | about 50,000 states in all, about 20 s |
+| `large` | `SMC_BOUND=large`; nightly in `.github/workflows/fuzz.yml` | about 1,060,000 states in all (SMC-01 279k, SMC-02 106k, SMC-03 133k, SMC-04 545k), about 10 min on a loaded 4-core machine |
+
+`SMC_MAX_STATES` caps each configuration (default 400,000; a configuration that reaches it fails as incomplete),
+`SMC_ONLY=<regex>` picks configurations and `SMC_CFG='{"edits":3,"sends":3}'` overrides the bound of the selected ones.
+The large bound found a real bug that the CI bound is too small to reach (sync-props SPR-R5).
+
+SMC-K1 pins a known open issue rather than a guarantee. A second trash, made after every write, can come back live when
+the trashing device's own earlier edit was replaced whole by a newer concurrent edit (deletes merge whole-record) and
+another device then merges both edits per field. That needs a decision on the delete rule, so the model's bounds stop at
+one delete in SMC-02, where it shows up. When the rule changes, flip the assertion in SMC-K1 and raise the bound.
+
+### Nightly
+
+The Fuzz workflow (`.github/workflows/fuzz.yml`) runs `sync-props.test.js` with `PROP_SCALE=20` and the night's seed,
+then `sync-model.test.js` with `SMC_BOUND=large`. A failure there prints the same reproduce line; replay it locally with
+that seed.
+
 ## Mutation testing
 
 `scripts/mutate.js` is a small mutation tester for the critical modules, written with Node built-ins only. Its tests are

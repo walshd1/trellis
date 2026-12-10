@@ -1305,13 +1305,20 @@ of one whole record winning.
   always beats the earlier one it followed. Likewise a stamped write's `updatedAt` is past the version it changes: when
   the device's clock is at or behind the record's `createdAt` or its previous `"@"`, `updatedAt` (and `"@"`) becomes 1 ms
   past the larger of them, so the whole-record rule (older clients, copies without clocks) never prefers the version an
-  edit was made from (crdt-converge CC-10). Never stamped: `id`, `updatedAt`, `deletedAt`, `_clk`, tracked time (`tsd`,
+  edit was made from (crdt-converge CC-10). A restore's floor includes the trash it undoes (the deleted copy's `updatedAt`
+  and `deletedAt`; its `"@"` is stale), so a restore made on a device whose clock is behind that trash still beats it, by
+  snapshot and by delta (sync-props SPR-R4). Never stamped: `id`, `updatedAt`, `deletedAt`, `_clk`, tracked time (`tsd`,
   `timeSpent`, `tsdAt`; `TrellisSyncMerge.CLOCK_SKIP`), deletes, settings. A write that changes no stamped field (a
   time-tracking tick, a save of an unchanged record) takes no new HLC; it refreshes `"@"` when `updatedAt` moved on a
   record that has clocks, and leaves a record without clocks without them. A write to a soft-deleted record that changes
   nothing but the trash's own fields (`TrellisSyncMerge.TRASH_FIELDS`: `deletedAt`, `updatedAt`, `focused`, `activity`,
   `trashedWith`, `firedKeys`, `calEvents`, `rev`), the trash itself above all, stamps nothing and leaves `"@"` alone, so the
   deleted copy's clocks go stale and name the version it trashed, exactly as an older client's trash does (see Deletes).
+  Such a trash still takes the floor rule: when the device's clock is at or behind the record's `createdAt` or `"@"`, its
+  `updatedAt` becomes 1 ms past the larger of them (`"@"` stays). Without it a trash made in the same millisecond as the
+  version it trashed left the clocks current (`trashedFrom` could not name that version), and a trash made on a device
+  whose clock is behind that version lost to it by time: either way the very version it trashed undid the delete at the
+  next sync (sync-props SPR-R1, SPR-R2).
   Switch: device meta `crdt = {clocks: false}`
   (`TrellisCrdt.setEnabled(false)`) stops stamping on this device; default on.
 - **Merge** (`TrellisSyncMerge.pickRecord(x, y, coll)`, used by `mergeSnapshots` and `planApply`, so the server merges the
@@ -1338,7 +1345,10 @@ of one whole record winning.
   `updatedAt` of the version it trashed (`trashedFrom`). An older client's trash does this because it writes no clocks; a
   device with clocks does it on purpose (the trash stamps nothing, see Stamping). A live copy not newer than that version
   loses to the delete; one newer than both it and the delete (a restore) wins; anything else follows the body comparison
-  as before. So **a delete is never undone by the version it was made from**: before, a device with clocks stamped its
+  as before, made without the clocks' `"@"` (`contentOf`): a per-field merge moves `updatedAt` and `"@"` 1 ms on, so a
+  device that merged the same writes in another order can hold the trashed version relabelled, newer than `trashedFrom`
+  but equal to it in every field and field clock, and that copy is no concurrent edit (sync-model SMC-01 at the large
+  bound, sync-props SPR-R5). `overruled` (below) still compares with `"@"`, as older clients do. So **a delete is never undone by the version it was made from**: before, a device with clocks stamped its
   own trash (`"@"` moved; `activity`, `focused`, `trashedWith` got clocks), its deleted copy's `_clk` never matched the
   live copy's, the body comparison took the server's copy of the very version that was trashed for a concurrent edit,
   and any record edited (or synced in an edit) less than 30 s before it was trashed came back live at the next sync, on

@@ -151,6 +151,8 @@ jobs:
         run: |
           node scripts/esm-lib.js --check
           node scripts/esm-lib.test.js
+      - name: Property-testing harness and model checker self-tests (scripts/prop.test.js)
+        run: node scripts/prop.test.js
       - name: Unit tests (app/test/*.test.js, including the architecture ratchet arch.test.js)
         run: node scripts/run-tests.js --unit
 

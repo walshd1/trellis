@@ -110,6 +110,8 @@ function opTime(r, clock) { return Math.max(clock.ts(r.updatedAt, r.id), r.delet
 const DELETE_WINDOW_MS = 30 * 1000;
 const TRASH_FIELDS = ["updatedAt", "deletedAt", "focused", "activity", "trashedWith", "firedKeys", "calEvents", "rev"];
 const bodyOf = r => { const o = Object.assign({}, r); TRASH_FIELDS.forEach(k => { delete o[k]; }); return stable(o); };
+/* bodyOf without the clocks' "@": a merge-relabelled copy of the trashed version is no concurrent edit (the app's contentOf) */
+const contentOf = r => { const c = r && r._clk; if (!isObj(c) || !("@" in c)) return bodyOf(r); const o = Object.assign({}, r, { _clk: Object.assign({}, c) }); delete o._clk["@"]; return bodyOf(o); };
 function trashedFrom(del, clock) {
   const c = del && del._clk; if (!isObj(c)) return 0;
   const a = c["@"]; return typeof a === "number" && Number.isFinite(a) && a > 0 && a !== clock.ts(del.updatedAt, del.id) ? a : 0;
@@ -120,7 +122,7 @@ function liveSurvives(live, delAt, del, clock) {
   const rl = Number(live.rev) || 0, rd = del ? Number(del.rev) || 0 : 0;
   if (del && (rl || rd) && rl !== rd) return rl > rd;
   const from = del ? trashedFrom(del, clock) : 0;
-  if (from) return lt > from && (lt > delAt || bodyOf(del) !== bodyOf(live));
+  if (from) return lt > from && (lt > delAt || contentOf(del) !== contentOf(live));
   if (del && bodyOf(del) === bodyOf(live)) return false;
   return true;
 }

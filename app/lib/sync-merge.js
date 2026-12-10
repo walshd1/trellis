@@ -275,6 +275,7 @@ const opTime = r => Math.max(num(r.updatedAt), num(r.deletedAt), num(r.createdAt
 const DELETE_WINDOW = 30 * 1000;
 const TRASH_FIELDS = ["updatedAt", "deletedAt", "focused", "activity", "trashedWith", "firedKeys", "calEvents", "rev"];
 const bodyOf = r => { const o = Object.assign({}, r); TRASH_FIELDS.forEach(k => { delete o[k]; }); return J(o); };
+const contentOf = r => { const c = r && r._clk; if (!c || typeof c !== "object" || Array.isArray(c) || !("@" in c)) return bodyOf(r); const o = Object.assign({}, r, { _clk: Object.assign({}, c) }); delete o._clk["@"]; return bodyOf(o); };
 function trashedFrom(del) {
   const c = del && del._clk; if (!c || typeof c !== "object" || Array.isArray(c)) return 0;
   const a = c["@"]; return typeof a === "number" && isFinite(a) && a > 0 && a !== timeOf(del.updatedAt) ? a : 0;
@@ -284,7 +285,7 @@ function liveSurvives(live, delAt, del) {
   if (Math.abs(lt - delAt) > DELETE_WINDOW) return lt > delAt;
   if (del && (num(del.rev) || num(live.rev)) && num(del.rev) !== num(live.rev)) return num(live.rev) > num(del.rev);
   const from = del ? trashedFrom(del) : 0;
-  if (from) return lt > from && (lt > delAt || bodyOf(del) !== bodyOf(live));
+  if (from) return lt > from && (lt > delAt || contentOf(del) !== contentOf(live));
   if (del && bodyOf(del) === bodyOf(live)) return false;
   return true;
 }
@@ -322,8 +323,9 @@ function pick(x, y) {
 const BID_RE = /\s\^([a-z0-9]{4,12})\s*$/;
 const LIST_LINE = /^\s*(?:[-*+]|\d{1,9}[.)])\s+/;
 function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); }
+function trimEnd(s, chars) { let e = s.length; while (e > 0 && chars.indexOf(s[e - 1]) >= 0) e--; return e === s.length ? s : s.slice(0, e); }
 function pageUnits(body, noIds) {
-  const L = String(body || "").replace(/\r\n?/g, "\n").replace(/\n+$/, "").split("\n");
+  const L = trimEnd(String(body || "").replace(/\r\n?/g, "\n"), "\n").split("\n");
  const raw = []; let cur = (null); let blank = 0;
  const open = ln => { const u = { lines: [ln], sep: raw.length ? "\n".repeat(blank + 1) : "\n".repeat(blank) }; raw.push(u); blank = 0; return u; };
   for (let i = 0; i < L.length; i++) {
@@ -343,7 +345,7 @@ function pageUnits(body, noIds) {
   const seen = ({}), ids = new Set();
   return raw.map(r => {
     let md = r.lines.length === 1 ? r.lines[0] : r.lines.join("\n");
-    if (md.indexOf(" \n") >= 0 || md.indexOf("\t") >= 0 || md[md.length - 1] === " ") md = md.replace(/[ \t]+$/gm, "");
+    if (md.indexOf(" \n") >= 0 || md.indexOf("\t") >= 0 || md[md.length - 1] === " ") md = md.split("\n").map(l => trimEnd(l, " \t")).join("\n");
     const m = md.indexOf("^") >= 0 ? BID_RE.exec(md.slice(md.lastIndexOf("\n") + 1)) : null;
     let id = m ? "b" + m[1] : null;
     if (noIds) { if (id && ids.has(id)) id = null; if (id) ids.add(id); return { id: id || "", md, sep: r.sep, explicit: !!id }; }
