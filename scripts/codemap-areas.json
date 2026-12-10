@@ -762,7 +762,7 @@
   "js/plane/importers.js": {
    "area": "plane",
    "to": "js/plane/importers.js",
-   "note": "Ends with plane-r2.js's pull-requests-through-the-server line (step 3)."
+   "note": "Ends with plane-r2.js's pull-requests-through-the-server line (step 3). Loaded with the \"planeimport\" Lazy group (js/plane/pr-links.js)."
   },
   "js/plane/work-items.js": {
    "area": "plane",
@@ -2049,6 +2049,31 @@
   "lib/pass-strength.js": {
    "area": "security",
    "note": "Lazy (group passcheck): rules for new passphrases (12 characters, blocklist, names, e-mail), estimate and generator (package l-crypto)."
+  },
+  "js/plane/plane-pages.js": {
+   "area": "plane",
+   "to": "js/plane/plane-pages.js",
+   "note": "Was js/plane/plane.js: project settings, the cycle, module, analytics and stickies pages and their dialogs, loaded with the \"planepages\" Lazy group; plane.js keeps routes, drawer, chips, sweeps, the palette and the stubs."
+  },
+  "js/plane/types-pages.js": {
+   "area": "plane",
+   "to": "js/plane/types-pages.js",
+   "note": "Was js/plane/types.js: the Work item types settings section, the Epics and Initiatives pages, loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/pr-links.js": {
+   "area": "plane",
+   "to": "js/plane/pr-links.js",
+   "note": "Was js/plane/importers.js: the start-up part (Settings → Import card, project-settings Pull requests section, drawer chips, the PR timer) that registers the \"planeimport\" Lazy group."
+  },
+  "js/projects/project-gantt.js": {
+   "area": "projects",
+   "to": "js/projects/project-gantt.js",
+   "note": "Was js/projects/project-pages.js: the Gantt view drawing and bar dragging and the Timeline page, loaded with the \"gantt\" Lazy group."
+  },
+  "js/taskwarrior/tw-format.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/tw-format.js",
+   "note": "Was js/taskwarrior/taskwarrior.js: the Taskwarrior import and export formats, loaded with the \"importers\" Lazy group and by ACT twa-export."
   }
  },
  "split": {}

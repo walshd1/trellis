@@ -270,7 +270,7 @@ const T = async (id, fn, opts = {}) => {
     const t = await A.ev(() => { const t = Object.values(S.tasks).find(x => x.title === "Proto keys"); return t && { due: t.due || null, priority: t.priority, raw: t.ext.raw.task.due }; });
     ok(t && t.due === null && t.priority === 0 && t.raw === "2026-99-99", "imported with no rolled-over date and no function priority: " + JSON.stringify(t));
     // an importer that throws: the preview shows the error, nothing is imported, no uncaught exception
-    const e = await A.ev(async () => { const orig = TWA.toPlan; TWA.toPlan = () => { throw new TypeError("boom"); }; try { const f = new File(['[{"uuid":"u","description":"d","status":"pending"}]'], "x.json", { type: "application/json" }); await ACT["io-import-taskwarrior"]({ dataset: {}, files: [f], value: "" }); return { err: IOXUI.pending && IOXUI.pending.plan.error, shown: !!document.querySelector(".modal .io-err") }; } finally { TWA.toPlan = orig; closeModal(); } });
+    const e = await A.ev(async () => { await Lazy.load("importers"); /* TWA.toPlan: js/taskwarrior/tw-format.js, with the importers */ const orig = TWA.toPlan; TWA.toPlan = () => { throw new TypeError("boom"); }; try { const f = new File(['[{"uuid":"u","description":"d","status":"pending"}]'], "x.json", { type: "application/json" }); await ACT["io-import-taskwarrior"]({ dataset: {}, files: [f], value: "" }); return { err: IOXUI.pending && IOXUI.pending.plan.error, shown: !!document.querySelector(".modal .io-err") }; } finally { TWA.toPlan = orig; closeModal(); } });
     ok(e.shown && /could not be read: boom/.test(e.err || ""), "a failing importer is an error in the preview: " + JSON.stringify(e));
   });
 
