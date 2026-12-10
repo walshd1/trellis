@@ -170,6 +170,10 @@
    "area": "notes",
    "to": "js/notes/pages.js"
   },
+  "js/notes/pages-view.js": {
+   "area": "notes",
+   "to": "js/notes/pages-view.js"
+  },
   "js/security/atrest.js": {
    "area": "security",
    "to": "js/security/atrest.js"
@@ -1899,6 +1903,10 @@
   "js/notes/zettel.js": {
    "area": "notes",
    "to": "js/notes/zettel.js"
+  },
+  "js/notes/zettel-views.js": {
+   "area": "notes",
+   "to": "js/notes/zettel-views.js"
   },
   "js/io/zip.js": {
    "area": "io",
