@@ -3,7 +3,7 @@
 "use strict";
 const Redaction = (function () {
   const SEC = Pipes.claimSecurity("redaction"); // first: before any other global is read (js/core/ui-base.js Pipes)
-  const W = window.W11X = window.W11X || {};
+  /** @type {any} open namespace: other code adds members (window.W11X is any in app/types/globals.d.ts) */ const W = window.W11X = window.W11X || {};
 
   /* ======================================================================
      3. SECRET REDACTION

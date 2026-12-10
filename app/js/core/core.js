@@ -228,6 +228,7 @@ const defaultSettings = () => ({
   timeZone: "", // js/i18n/languages.js: "" = this device's zone (see CONTRACT.md "Time zone"); language: "auto" when unset
   confirmDelete: false, rowPlay: "track", dueSoonDays: 2, tagDropped: {}, // js/tasks/delete-confirm-setting.js, play-button.js, due-soon.js; js/projects/dropped-tags.js (plannedOverdue: unset = on in the Todoist quick-add style)
 });
+/** @type {AppState} */
 const S = {
   settings: defaultSettings(), mode: "loading", ready: false, openId: null, route: "focus", search: "",
   alerts: [], sel: new Set(), dragging: false, calStatus: "",
@@ -279,6 +280,7 @@ const tagInk = n => inkColor(tagColor(n)); // tag n's colour for text (inkColor)
 const tx = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // i18n lookup; see js/i18n/i18n.js for how to migrate strings
 const LS_KEY = "trellis-tasks-v1";
 const debTimers = {};
+/** @type {StorageBackend | null} */
 let store = null; // active TrellisStorage backend
 /* The sample-data sandbox (js/core/sandbox.js): active while it is open (W5BUI.sandbox reads and sets it); then syncNow is refused
    (its "sync:before" listener), no recovery snapshot is taken and no reminder or digest fires (js/io/recovery-snapshots.js,
@@ -744,7 +746,9 @@ function taskLabelChoices(t) {
 function allContexts(opts) { const set = new Set(S.settings.contexts || []); all().forEach(t => (t.contexts || []).forEach(x => { set.add(x); const parts = x.split("/"); for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join("/")); })); return Pipes.run("contexts:all", [...set].sort(), opts); }
 
 /* -- lifecycle sweep (auto-archive, trash purge) -- */
+/** @type {(() => void)[]} */
 const SWEEP_HOOKS = []; // fns() run on each sweep (hourly + on load)
+/** @type {((task: Task, next: Task | null) => void)[]} */
 const COMPLETE_HOOKS = []; // fns(task, nextInstance|null) after a task is completed
 let sweepDepth = 0;
 /** True while the lifecycle sweep runs: its writes are housekeeping, not user actions (js/taskwarrior/undo.js does not journal them). */

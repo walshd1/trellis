@@ -1,4 +1,3 @@
-// @ts-check
 /* Trellis ZIP reader for imports (Todoist, TickTick, DGT GTD and OmniFocus backups).
  * Reads the central directory, then inflates each entry with DecompressionStream("deflate-raw") where the browser has
  * it, else with the small pure-JS inflate below (RFC 1951: stored, fixed and dynamic Huffman blocks). No libraries.

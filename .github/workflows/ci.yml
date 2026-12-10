@@ -139,8 +139,10 @@ jobs:
       - run: npm ci
       - name: One version everywhere (scripts/version.js --check)
         run: node scripts/version.js --check
-      - name: Type check (files opted in with // @ts-check, app/tsconfig.check.json; lib/ sources strictly, app/src/tsconfig.json)
+      - name: Type check (every app script with a per-file ratchet, app/types/tsc-baseline.json; strict tier and the lib/ sources, app/src/tsconfig.json, at zero)
         run: npm run typecheck
+      - name: Type-check ratchet tests (scripts/typecheck.test.js)
+        run: node scripts/typecheck.test.js
       - name: No super-linear regex backtracking (eslint-plugin-regexp, eslint.regex.config.mjs)
         run: npm run lint:regex
       - name: Code map is current (docs/CODEMAP.md, scripts/codemap-areas.json)

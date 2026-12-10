@@ -123,6 +123,9 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
   - `app/types/globals.d.ts` with `Task`, `Project`, `Page`, `Settings` and `Rule` types taken from CONTRACT.md, plus declarations for `S`, the registries and `TrellisStorage`.
   - Opt in with `// @ts-check` on `recur.js`, `zip.js`, `version.js` and `storage.js` first.
   - Risk: none at runtime.
+  - Done, and taken further: `checkJs` now covers every `app/js` and `app/lib` script (no per-file opt-in), held by a
+    per-file ratchet (`scripts/typecheck.js`, baseline `app/types/tsc-baseline.json`), with a strict tier
+    (`app/tsconfig.strict.json`) at zero errors for the store, storage, sync and security files. docs/testing.md "Type check".
 - **0.4 Docs (S).** Fix CONTRACT.md's stale "Code layout" section, add a "Module map / layering" section and a "Store contract" placeholder.
 
 **Phase 1: Store (the CRDT unlock), in observer-first order**
@@ -319,7 +322,8 @@ loading the generated classic scripts, so file:// and `importScripts` are unaffe
 over TypeScript's parse, not `ts.transpileModule` (its CommonJS emit reprints every line and adds `exports.x`
 boilerplate, several KB over the start-up budget). CI: `node scripts/esm-lib.js --check` and `scripts/esm-lib.test.js`
 (Node and classic-script shapes match the source). The sources pass `strict` TypeScript (`app/src/tsconfig.json`, in
-`npm run typecheck`); `app/tsconfig.check.json` no longer lists lib/ files. `js/` stays classic scripts.
+`npm run typecheck`); `app/tsconfig.check.json` checks the generated lib/ only as part of the whole app (per-file
+ratchet; step 0.3). `js/` stays classic scripts.
 
 ## 5. Store and change-event design for the later CRDT step
 

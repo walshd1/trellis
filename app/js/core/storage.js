@@ -1,4 +1,3 @@
-// @ts-check
 /* Trellis storage seam. Loaded before core.js.
  *
  * A storage backend implements:
@@ -29,23 +28,28 @@
  * test/wave9-pages.test.js, test/wave12-core.smoke.js, test/platform.smoke.js, test/fixes-data.test.js.
  */
 "use strict";
+/** @typedef {{ or(text: any, fallback: any, opts?: any): any }} SafeJ the part of lib/sync-merge.js safeJSON used here */
+/** @typedef {Record<string, any>} Rec a record map or a loose object */
+/** @typedef {{ putTask?(t: Task): any, deleteTask(id: string, ts?: number): any, putProject?(p: Project): any, deleteProject(id: string, ts?: number): any, putPage?(g: Page): any, deletePage(id: string, ts?: number): any, putSettings?(s: Settings): any, putOps?(entries: any): any, delOps?(ids: any): any, subscribe?(fn: (part: Rec) => void): any, _replaceAll?(d: Rec): any, [k: string]: any }} Backend what a backend object literal may hold (the header lists the contract) */
 const TrellisStorage = (() => {
   // @ts-ignore: a page global (lib/sync-merge.js loads first), required in Node
+  /** @type {SafeJ} */
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const LS_KEY = "trellis-tasks-v1";
   const META_KEY = "trellis-device-v1";
   const OPLOG_KEY = "trellis-oplog-v1";
   const IDB_VERSION = 3; // v2: + "pages"; v3: + "oplog" (CRDT step 1)
   /** Entries as stored: objects with a string id (anything else is dropped on read). */
-  const validOps = list => (Array.isArray(list) ? list.filter(e => e && typeof e === "object" && typeof e.id === "string" && Array.isArray(e.ops)) : []);
+  const validOps = /** @param {any} list @returns {any[]} */ list => (Array.isArray(list) ? list.filter(e => e && typeof e === "object" && typeof e.id === "string" && Array.isArray(e.ops)) : []);
   const TOMBSTONE_TTL = 90 * 864e5;
-  const clone = o => JSON.parse(JSON.stringify(o));
+  const clone = /** @param {any} o */ o => JSON.parse(JSON.stringify(o));
   const hasLS = () => { try { return typeof localStorage !== "undefined" && !!localStorage; } catch (e) { return false; } };
 
   /* ---------- device meta ---------- */
-  let metaObj = null, metaMirror = null;
+  let /** @type {any} device meta (a loose object) once read */ metaObj = null, /** @type {((m: Rec) => void) | null} */ metaMirror = null;
   /** The device meta object, read once from localStorage (META_KEY; empty when missing or unreadable) and then kept in
    * memory. */
+  /** @returns {Rec} */
   function loadMeta() {
     if (metaObj) return metaObj;
     metaObj = {};
@@ -64,15 +68,19 @@ const TrellisStorage = (() => {
   /** The key prefix of the open workspace when it syncs on its own ("ws:<id>:"); empty for the default or a shared
    * workspace. */
   function wsPrefix() { const o = loadMeta(); const w = o.workspace; const c = w && w !== "default" && o.wsConf && o.wsConf[w]; return c && c.sync === "own" ? "ws:" + w + ":" : ""; }
-  const mk = k => (WS_KEYS.includes(k) ? wsPrefix() + k : k);
+  const mk = /** @param {string} k */ k => (WS_KEYS.includes(k) ? wsPrefix() + k : k);
   /** Tombstones recorded in this task, not yet in the meta: resolved meta key → Map(id → deleted at). @type {Map<string, Map<string, number>> | null} */
   let tbPending = null;
   const meta = {
+    /** @param {string} k @param {any} [def] */
     get(k, def) { if (tbPending) flushTombstones(); const v = loadMeta()[mk(k)]; return v === undefined ? def : v; },
+    /** @param {string} k @param {any} v */
     set(k, v) { if (tbPending) flushTombstones(); loadMeta()[mk(k)] = v; saveMeta(); return v; },
+    /** @param {string} k @param {Rec} obj */
     patch(k, obj) { const cur = Object.assign({}, meta.get(k) || {}, obj); return meta.set(k, cur); },
     all() { if (tbPending) flushTombstones(); const o = clone(loadMeta()); const p = wsPrefix(); if (p) WS_KEYS.forEach(k => { if (o[p + k] === undefined) delete o[k]; else o[k] = o[p + k]; }); return o; },
     wsPrefix, WS_KEYS,
+    /** @param {Rec} o */
     _replace(o) { metaObj = o || {}; },
   };
   /** This device's id from device meta, made and stored on first use. */
@@ -84,6 +92,7 @@ const TrellisStorage = (() => {
   /* A purge records a tombstone. The purges of one task (undoing a 5,000-task import) are written to the device meta
      once, at the end of the task or on the next meta read / write, whichever comes first: one copy of the map and one
      write each was quadratic (8 s for 5,000, Taskwarrior round-2 bug 11). */
+  /** @param {string} id @param {number} [ts] */
   function recordTombstone(id, ts) {
     const k = mk("tombstones");
     if (!tbPending) { tbPending = new Map(); queueMicrotask(flushTombstones); }
@@ -104,10 +113,10 @@ const TrellisStorage = (() => {
   }
   /** Wrap a backend's deleteTask / deleteProject / deletePage so each deletion also records a sync tombstone (ts: its
    * time). Returns the same object. */
-  const withTombstones = store => Object.assign(store, {
-    deleteTask: (orig => (id, ts) => { recordTombstone(id, ts); return orig(id); })(store.deleteTask),
-    deleteProject: (orig => (id, ts) => { recordTombstone(id, ts); return orig(id); })(store.deleteProject),
-    deletePage: (orig => (id, ts) => { recordTombstone(id, ts); return orig(id); })(store.deletePage),
+  const withTombstones = /** @param {Backend} store @returns {any} */ store => Object.assign(store, {
+    deleteTask: (orig => /** @param {string} id @param {number} [ts] */ (id, ts) => { recordTombstone(id, ts); return orig(id); })(store.deleteTask),
+    deleteProject: (orig => /** @param {string} id @param {number} [ts] */ (id, ts) => { recordTombstone(id, ts); return orig(id); })(store.deleteProject),
+    deletePage: (orig => /** @param {string} id @param {number} [ts] */ (id, ts) => { recordTombstone(id, ts); return orig(id); })(store.deletePage),
   });
 
   /* ---------- localStorage: one blob, debounced; moves itself to IndexedDB when the blob outgrows the quota ---------- */
@@ -122,20 +131,22 @@ const TrellisStorage = (() => {
   const SHRINK_BELOW = 1024 * 1024; // characters of JSON
   /** The localStorage backend: the whole library as one JSON blob, written 250 ms after a change (and on flush). On a
    * quota error it moves the data to IndexedDB "trellis-web" and marks BACKEND_KEY, and moves it back at load when it
-   * has shrunk; the op log lives under its own key until then. opts: getState, indexedDB, idbName, onWriteError. */
+   * has shrunk; the op log lives under its own key until then. opts: getState, indexedDB, idbName, onWriteError.
+   * @param {any} [opts] */
   function LocalStorageStorage(opts = {}) {
     const getState = opts.getState || (() => ({ tasks: {}, projects: {}, settings: {} }));
     const idbFactory = opts.indexedDB !== undefined ? opts.indexedDB : (globalThis.indexedDB || null);
-    let timer = null, dirty = false;
+    let /** @type {any} */ timer = null, dirty = false;
     /** "ls" (the blob) | "moving" (copying into IndexedDB; writes queue there) | "idb" */
-    let mode = "ls", idb = null, idbErr = null, moving = null;
-    const report = e => { if (opts.onWriteError) opts.onWriteError(e); };
+    let mode = "ls", /** @type {any} */ idb = null, /** @type {any} */ idbErr = null, /** @type {any} the move in progress */ moving = null;
+    const report = /** @param {any} e */ e => { if (opts.onWriteError) opts.onWriteError(e); };
     const inner = () => idb || (idb = IndexedDbStorage({ name: opts.idbName || WEB_IDB, indexedDB: idbFactory, noMeta: true, adoptLocal: false, noTombstones: true,
-      onWriteError: e => { idbErr = e; if (mode === "idb") report(e); } }));
+      onWriteError: /** @param {any} e */ e => { idbErr = e; if (mode === "idb") report(e); } }));
     const marked = () => { try { return hasLS() && localStorage.getItem(BACKEND_KEY) === "idb"; } catch (e) { return false; } };
     const snapshot = () => { const s = getState(); return { tasks: s.tasks || {}, projects: s.projects || {}, pages: s.pages || {}, settings: s.settings || null }; };
     const save = () => { dirty = true; clearTimeout(timer); timer = setTimeout(flush, 250); };
     /** Copy everything into IndexedDB, then point the next load there and free localStorage. Rejects (and stays on the blob) on failure. */
+    /** @param {any} cause */
     function moveToIdb(cause) {
       if (moving) return moving;
       if (!idbFactory) return Promise.reject(cause || new Error("IndexedDB unavailable"));
@@ -145,7 +156,7 @@ const TrellisStorage = (() => {
         try { localStorage.setItem(BACKEND_KEY, "idb"); } catch (e) { localStorage.removeItem(LS_KEY); localStorage.setItem(BACKEND_KEY, "idb"); }
         try { localStorage.removeItem(LS_KEY); } catch (e) { /* the marker wins at load */ }
         mode = "idb"; moving = null; dirty = false;
-      }).catch(e => { mode = "ls"; moving = null; dirty = true; throw (cause || e); });
+      }).catch(/** @param {any} e */ e => { mode = "ls"; moving = null; dirty = true; throw (cause || e); });
       return moving;
     }
     // flush() writes only when a save is pending (pagehide calls it; data written by someone else is left alone otherwise)
@@ -155,12 +166,13 @@ const TrellisStorage = (() => {
       if (mode !== "ls") return moving || inner().flush();
       clearTimeout(timer); timer = null; if (!dirty || !hasLS()) return; dirty = false;
       try { localStorage.setItem(LS_KEY, JSON.stringify(snapshot())); }
-      catch (e) {
+      catch (/** @type {any} */ e) {
         if (!(e && (e.code === 22 || e.code === 1014 || e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED")) || !idbFactory) { report(e); return; }
-        return moveToIdb(e).catch(err => report(err)); // the blob outgrew localStorage: IndexedDB, or "Storage is full" when that fails too
+        return moveToIdb(e).catch(/** @param {any} err */ err => report(err)); // the blob outgrew localStorage: IndexedDB, or "Storage is full" when that fails too
       }
     }
     /** Small data in IndexedDB goes back to the blob (written first; IndexedDB is cleared only after the marker is gone). */
+    /** @param {any} d */
     function maybeMoveBack(d) {
       if (!hasLS() || Object.keys(d.tasks).length + Object.keys(d.pages).length > 4000) return;
       let json; try { json = JSON.stringify(d); } catch (e) { return; }
@@ -169,14 +181,14 @@ const TrellisStorage = (() => {
       catch (e) { try { if (marked()) localStorage.removeItem(LS_KEY); } catch (x) { /* stays in IndexedDB */ } return; }
       mode = "ls"; inner()._replaceAll({ tasks: {}, projects: {}, pages: {}, settings: null });
     }
-    const via = (k, rec) => { if (mode === "ls") save(); else inner()[k](rec); };
+    const via = /** @param {string} k @param {any} rec */ (k, rec) => { if (mode === "ls") save(); else inner()[k](rec); };
     /* op log: its own localStorage key while the data is the blob (kept in memory, written 250 ms after a change and on
        flush); IndexedDB "trellis-web" once the data moved there (entries still under the key move over on the next read).
        Best effort: a full localStorage drops the log write silently, it never reports a failed save. */
-    /** @type {any[] | null} */ let opsMem = null; let opsTimer = null;
+    /** @type {any[] | null} */ let opsMem = null; let /** @type {any} */ opsTimer = null;
     const lsOps = () => { if (opsMem) return opsMem; let l = []; if (hasLS()) { try { l = validOps(SJ.or(localStorage.getItem(OPLOG_KEY), [])); } catch (e) { l = []; } } return (opsMem = l); };
     const opsFlush = () => { clearTimeout(opsTimer); opsTimer = null; if (!opsMem || !hasLS() || frozen) return; try { if (opsMem.length) localStorage.setItem(OPLOG_KEY, JSON.stringify(opsMem)); else localStorage.removeItem(OPLOG_KEY); } catch (e) { /* best effort */ } };
-    const lsOpsWrite = list => { opsMem = list; clearTimeout(opsTimer); opsTimer = setTimeout(opsFlush, 250); };
+    const lsOpsWrite = /** @param {any[]} list */ list => { opsMem = list; clearTimeout(opsTimer); opsTimer = setTimeout(opsFlush, 250); };
     return withTombstones({
       kind: "local",
       where: () => (mode === "ls" ? "localStorage" : "indexeddb"),
@@ -209,7 +221,7 @@ const TrellisStorage = (() => {
         const ls = lsOps().slice(); if (mode === "ls") return ls;
         const db = await inner().readOps();
         if (ls.length) { await inner().putOps(ls); lsOpsWrite([]); opsFlush(); }
-        const m = new Map(db.map(e => [e.id, e])); ls.forEach(e => m.set(e.id, e));
+        const m = new Map(db.map(/** @param {any} e */ e => [e.id, e])); ls.forEach(e => m.set(e.id, e));
         return [...m.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
       },
       _moveToIdb: () => moveToIdb(null),
@@ -217,10 +229,11 @@ const TrellisStorage = (() => {
   }
 
   /* ---------- IndexedDB: per-record stores (native / PWA) ---------- */
+  /** @param {any} [opts] */
   function IndexedDbStorage(opts = {}) {
     const name = opts.name || "trellis";
     const idb = opts.indexedDB || (typeof indexedDB !== "undefined" ? indexedDB : null);
-    let dbp = null;
+    /** @type {Promise<IDBDatabase> | null} */ let dbp = null;
     const req2p = idbReq;
     function open() {
       if (dbp) return dbp;
@@ -236,8 +249,9 @@ const TrellisStorage = (() => {
     /* A put's record is copied as it is queued (JSON: a settings object's toJSON applies), not when the queue is written:
        a bulk import queued thousands of records while a transaction was open and copied them all in one 0.5 s task after
        it (Taskwarrior round-2 bug 11); queued, each copy falls in the write that made it. */
-    const queue = []; let flushing = null;
-    const queued = op => (op[1] === "put" ? [op[0], op[1], clone(op[2]), op[3]] : op);
+    /** @type {any[][]} */ const queue = []; let /** @type {Promise<void> | null} */ flushing = null;
+    const queued = /** @param {any[]} op */ op => (op[1] === "put" ? [op[0], op[1], clone(op[2]), op[3]] : op);
+    /** @param {any[]} op */
     function enqueue(op) { if (frozen) return Promise.resolve(); queue.push(queued(op)); if (!flushing) flushing = Promise.resolve().then(drain); return flushing; }
     async function drain() {
       let d; try { d = await open(); } catch (e) { queue.length = 0; flushing = null; if (opts.onWriteError) opts.onWriteError(e); return; }
@@ -245,21 +259,22 @@ const TrellisStorage = (() => {
         const ops = queue.splice(0, queue.length);
         await new Promise((res, rej) => {
           const tx = d.transaction(["tasks", "projects", "pages", "kv", "oplog"], "readwrite");
-          const oss = {}; ops.forEach(([store, kind, v, key]) => { if (kind === "noop") return; const os = oss[store] || (oss[store] = tx.objectStore(store)); if (kind === "put") os.put(v, key); else if (kind === "clear") os.clear(); else os.delete(key); });
+          const /** @type {Record<string, IDBObjectStore>} */ oss = {}; ops.forEach(([store, kind, v, key]) => { if (kind === "noop") return; const os = oss[store] || (oss[store] = tx.objectStore(store)); if (kind === "put") os.put(v, key); else if (kind === "clear") os.clear(); else os.delete(key); });
           tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
         }).catch(e => { if (opts.onWriteError) opts.onWriteError(e); });
       }
       flushing = null;
     }
-    if (!opts.noMeta) metaMirror = m => enqueue(["kv", "put", m, "meta"]);
-    return (opts.noTombstones ? (x => x) : withTombstones)({
+    if (!opts.noMeta) metaMirror = /** @param {Rec} m */ m => enqueue(["kv", "put", m, "meta"]);
+    return (opts.noTombstones ? (/** @param {any} x */ x => x) : withTombstones)({
       kind: "indexeddb",
       async init() {
         const d = await open();
         const tx = d.transaction(["tasks", "projects", "pages", "kv"], "readonly");
+        /** @type {[any[], any[], any[], any, any]} */
         const [ts, ps, gs, settings, m] = await Promise.all([req2p(tx.objectStore("tasks").getAll()), req2p(tx.objectStore("projects").getAll()), req2p(tx.objectStore("pages").getAll()), req2p(tx.objectStore("kv").get("settings")), req2p(tx.objectStore("kv").get("meta"))]);
         if (m && !Object.keys(loadMeta()).length) { meta._replace(m); saveMeta(); }
-        const tasks = {}, projects = {}, pages = {}; ts.forEach(t => { tasks[t.id] = t; }); ps.forEach(p => { projects[p.id] = p; }); gs.forEach(g => { pages[g.id] = g; });
+        /** @type {Rec} */ const tasks = {}, /** @type {Rec} */ projects = {}, /** @type {Rec} */ pages = {}; ts.forEach(t => { tasks[t.id] = t; }); ps.forEach(p => { projects[p.id] = p; }); gs.forEach(g => { pages[g.id] = g; });
         if (opts.adoptLocal !== false && !ts.length && !ps.length && !settings && hasLS()) {
           // first run of an app build on an origin that used the browser fallback: adopt that data once
           try { const o = SJ.or(localStorage.getItem(LS_KEY), null); if (o && (Object.keys(o.tasks || {}).length || Object.keys(o.projects || {}).length)) {
@@ -297,18 +312,19 @@ const TrellisStorage = (() => {
   }
 
   /* ---------- claude.ai db capability (live snapshots; wraps the original core code) ---------- */
+  /** @param {any} opts */
   function ClaudeDbStorage(opts) {
     const { db, uid } = opts;
     const current = opts.current || (() => ({ tasks: {}, projects: {} }));
     const keepLocal = opts.keepLocal || (() => false);
     const ws = db.doc(`data/users/${uid}/ws`);
     const tasksCol = ws.collection("tasks"), projCol = ws.collection("projects"), pagesCol = ws.collection("pages"), settingsDoc = db.doc(`data/users/${uid}/settings`);
-    let opsCol = null; const oplog = () => { if (!opsCol) opsCol = ws.collection("oplog"); return opsCol; }; // CRDT step 1: opened on first use
-    const inflight = {}, pendingW = {};
+    let /** @type {any} */ opsCol = null; const oplog = () => { if (!opsCol) opsCol = ws.collection("oplog"); return opsCol; }; // CRDT step 1: opened on first use
+    const /** @type {Rec} */ inflight = {}, /** @type {Rec} */ pendingW = {};
     /* Write journal: task/project writes not yet acknowledged by the db are mirrored to localStorage (on pagehide via
        flush(), else within a second), so a capture made just before the tab closes is re-sent on the next load. */
     const JKEY = "trellis-db-journal-v1:" + uid;
-    let journal = {}; let jTimer = null, jSeq = 0;
+    let /** @type {Rec} */ journal = {}; let /** @type {any} */ jTimer = null, jSeq = 0;
     if (hasLS()) { try { journal = SJ.or(localStorage.getItem(JKEY), {}) || {}; } catch (e) { journal = {}; } }
     Object.values(journal).forEach(j => { if (j) j.seq = 0; });
     const replayFrom = clone(journal);
@@ -317,6 +333,7 @@ const TrellisStorage = (() => {
       try { if (Object.keys(journal).length) localStorage.setItem(JKEY, JSON.stringify(journal)); else localStorage.removeItem(JKEY); } catch (e) {}
     }
     const jLater = () => { if (!jTimer) jTimer = setTimeout(jSave, 1000); };
+    /** @param {any} ref @param {any} data @param {any} [jr] */
     function dbWrite(ref, data, jr) {
       const key = ref.path;
       if (jr) { journal[key] = { c: jr.c, id: jr.id, data: data || null, at: Date.now(), seq: ++jSeq }; jLater(); }
@@ -328,6 +345,7 @@ const TrellisStorage = (() => {
         .finally(() => { inflight[key] = false; if (pendingW[key]) { const n = pendingW[key]; delete pendingW[key]; dbWrite(n.ref, n.data); } });
     }
     /** Re-send journaled writes that the stored data doesn't have yet (newer updatedAt, or a delete of an older doc). */
+    /** @param {any} state */
     function replay(state) {
       Object.keys(journal).forEach(k => { if (!journal[k] || !journal[k].seq) delete journal[k]; }); // entries from the last session
       jLater();
@@ -338,47 +356,49 @@ const TrellisStorage = (() => {
         else if (remote && (remote.updatedAt || 0) <= j.at) { delete coll[j.id]; dbWrite(col.doc(j.id), null, j); }
       });
     }
-    const busy = ref => !!(inflight[ref.path] || pendingW[ref.path]);
-    let listener = null, resolved = false;
+    const busy = /** @param {any} ref */ ref => !!(inflight[ref.path] || pendingW[ref.path]);
+    let /** @type {any} */ listener = null, resolved = false;
+    /** @type {any} */
     const latest = { tasks: {}, projects: {}, pages: {}, settings: null };
     return withTombstones({
       kind: "db",
       init() {
         return new Promise((resolve, reject) => {
           const got = { t: false, p: false, g: false, s: false };
-          const emit = part => {
+          const emit = /** @param {any} part */ part => {
             if (resolved) { if (listener) listener(part); return; }
             Object.assign(latest, part);
             if (got.t && got.p && got.g && got.s) { resolved = true; try { replay(latest); } catch (e) {} resolve(latest); }
           };
-          const onErr = e => { if (!resolved) reject(e || new Error("load failed")); else if (opts.onError) opts.onError(e); };
-          tasksCol.onSnapshot(snap => {
-            const cur = resolved ? current().tasks : latest.tasks; const next = {};
-            snap.docs.forEach(d => { const r = tasksCol.doc(d.id); next[d.id] = (busy(r) || keepLocal(d.id)) && cur[d.id] ? cur[d.id] : d.data(); });
+          const onErr = /** @param {any} e */ e => { if (!resolved) reject(e || new Error("load failed")); else if (opts.onError) opts.onError(e); };
+          tasksCol.onSnapshot(/** @param {any} snap */ snap => {
+            const cur = resolved ? current().tasks : latest.tasks; const /** @type {Rec} */ next = {};
+            snap.docs.forEach(/** @param {any} d */ d => { const r = tasksCol.doc(d.id); next[d.id] = (busy(r) || keepLocal(d.id)) && cur[d.id] ? cur[d.id] : d.data(); });
             Object.keys(cur).forEach(id => { if (!next[id] && busy(tasksCol.doc(id))) next[id] = cur[id]; });
             got.t = true; emit({ tasks: next });
           }, onErr);
-          projCol.onSnapshot(snap => {
-            const cur = resolved ? current().projects : latest.projects; const next = {};
-            snap.docs.forEach(d => { const r = projCol.doc(d.id); next[d.id] = busy(r) && cur[d.id] ? cur[d.id] : d.data(); });
+          projCol.onSnapshot(/** @param {any} snap */ snap => {
+            const cur = resolved ? current().projects : latest.projects; const /** @type {Rec} */ next = {};
+            snap.docs.forEach(/** @param {any} d */ d => { const r = projCol.doc(d.id); next[d.id] = busy(r) && cur[d.id] ? cur[d.id] : d.data(); });
             got.p = true; emit({ projects: next });
           }, onErr);
-          const pagesOff = e => { if (!got.g) { got.g = true; emit({ pages: {} }); } else if (opts.onError) opts.onError(e); }; // a db without the pages collection must not block the load
+          const pagesOff = /** @param {any} e */ e => { if (!got.g) { got.g = true; emit({ pages: {} }); } else if (opts.onError) opts.onError(e); }; // a db without the pages collection must not block the load
           try {
-            pagesCol.onSnapshot(snap => {
-              const cur = resolved ? (current().pages || {}) : latest.pages; const next = {};
-              snap.docs.forEach(d => { const r = pagesCol.doc(d.id); next[d.id] = busy(r) && cur[d.id] ? cur[d.id] : d.data(); });
+            pagesCol.onSnapshot(/** @param {any} snap */ snap => {
+              const cur = resolved ? (current().pages || {}) : latest.pages; const /** @type {Rec} */ next = {};
+              snap.docs.forEach(/** @param {any} d */ d => { const r = pagesCol.doc(d.id); next[d.id] = busy(r) && cur[d.id] ? cur[d.id] : d.data(); });
               Object.keys(cur).forEach(id => { if (!next[id] && busy(pagesCol.doc(id))) next[id] = cur[id]; });
               got.g = true; emit({ pages: next });
             }, pagesOff);
           } catch (e) { pagesOff(e); }
-          settingsDoc.onSnapshot(snap => {
+          settingsDoc.onSnapshot(/** @param {any} snap */ snap => {
             const skip = busy(settingsDoc); got.s = true;
             if (skip && resolved) return;
             emit({ settings: snap.exists ? snap.data() : null });
           }, onErr);
         });
       },
+      /** @param {any} fn */
       subscribe(fn) { listener = fn; },
       putTask: t => dbWrite(tasksCol.doc(t.id), t, { c: "t", id: t.id }), deleteTask: id => dbWrite(tasksCol.doc(id), null, { c: "t", id }),
       putProject: p => dbWrite(projCol.doc(p.id), p, { c: "p", id: p.id }), deleteProject: id => dbWrite(projCol.doc(id), null, { c: "p", id }),
@@ -389,10 +409,10 @@ const TrellisStorage = (() => {
       /** One snapshot of ws/oplog (the subscription ends at once; nothing after 5 s or on an error: []). */
       readOps() {
         return new Promise(resolve => {
-          let off = null, done = false;
-          const finish = list => { if (done) return; done = true; clearTimeout(t); try { if (off && off.call) off(); } catch (e) { /* closed */ } resolve(validOps(list).sort((a, b) => (a.id < b.id ? -1 : 1))); };
+          let /** @type {any} */ off = null, done = false;
+          const finish = /** @param {any[]} list */ list => { if (done) return; done = true; clearTimeout(t); try { if (off && off.call) off(); } catch (e) { /* closed */ } resolve(validOps(list).sort((a, b) => (a.id < b.id ? -1 : 1))); };
           const t = setTimeout(() => finish([]), 5000);
-          try { off = oplog().onSnapshot(snap => finish((snap && snap.docs ? snap.docs : []).map(d => d.data())), () => finish([])); } catch (e) { finish([]); }
+          try { off = oplog().onSnapshot(/** @param {any} snap */ snap => finish((snap && snap.docs ? snap.docs : []).map(/** @param {any} d */ d => d.data())), () => finish([])); } catch (e) { finish([]); }
           if (done && off && off.call) { try { off(); } catch (e) { /* closed */ } }
         });
       },
@@ -420,8 +440,9 @@ const TrellisStorage = (() => {
     return atRestP || (atRestP = ["lib/atrest.js", "js/security/atrest.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = () => res(undefined); s.onerror = () => { atRestP = null; rej(new Error(src)); }; document.head.appendChild(s); })), Promise.resolve()).then(() => g.TrellisAtRest));
   }
   /** The stand-in backend while the library is sealed (see above): writes queue until the sealed store is open. */
+  /** @param {any} o */
   function AtRestBoot(o) {
-    /** @type {any} */ let real = null; /** @type {any[][] | null} */ let q = [];
+    /** @type {any} */ let real = null; let /** @type {any[][] | null} */ q = [];
     /** @type {any} */
     const px = { kind: o.platform ? "indexeddb" : "local", sealed: true, where: () => "sealed",
       async init() { const A = await loadAtRest(); real = await A.boot(o); const d = await real.init(); const w = q || []; q = null; w.forEach(([k, a]) => real[k](...a)); return d; },
@@ -436,6 +457,7 @@ const TrellisStorage = (() => {
 
   /** Pick a backend. platform: window.TRELLIS_PLATFORM ("desktop"|"android"|"ios"|"pwa") → IndexedDB; else claude db; else
    * localStorage. With the at-rest wrap record present (and o.atrest !== false) the sealed stand-in (AtRestBoot). */
+  /** @param {any} [o] */
   function choose(o = {}) {
     if (o.atrest !== false) api.opts = o;
     if (!(o.db && o.uid) && o.atrest !== false && atRestOn()) return AtRestBoot(o);

@@ -4,7 +4,7 @@
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined" || typeof ACT === "undefined" || typeof S === "undefined") return;
   const IT = LXP("gx.");
-  const W = window.GXUI = { msg: {}, busy: {}, calRuns: 0, last: {}, hiddenAreaCap: 0, autoRuns: [], fetch: null };
+  /** @type {any} open namespace: other code adds members (window.GXUI is any in app/types/globals.d.ts) */ const W = window.GXUI = { msg: {}, busy: {}, calRuns: 0, last: {}, hiddenAreaCap: 0, autoRuns: [], fetch: null };
   /** Device meta (TrellisStorage.meta, else localStorage under "gx-meta-"): account tokens stay on this device. */
   const META = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : { get: (k, d) => { try { const v = SafeJSON.or(localStorage.getItem("gx-meta-" + k), null); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("gx-meta-" + k, JSON.stringify(v)); } catch (e) {} }, patch(k, v) { this.set(k, Object.assign({}, this.get(k, {}), v)); } });
   const apps = () => !!window.TRELLIS_PLATFORM;

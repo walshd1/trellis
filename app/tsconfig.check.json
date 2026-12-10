@@ -1,23 +1,22 @@
 {
-  "//": "Type check only (npm run typecheck; docs/REFACTOR-PLAN.md step 0.3). Nothing is emitted: the app stays plain classic scripts. Only the files listed here that start with // @ts-check are checked; add a file to both to opt it in. Shared types: types/globals.d.ts. lib/ is checked strictly from its ES module sources: src/tsconfig.json.",
+  "//": "Type check of every app script (npm run typecheck = scripts/typecheck.js; docs/testing.md \"Type check\"). Nothing is emitted: the app stays plain classic scripts. checkJs is on for all of js/ and lib/; the errors left are held per file by the ratchet app/types/tsc-baseline.json. lib/ is generated from the ES modules in src/lib (scripts/esm-lib.js), which src/tsconfig.json checks strictly; it is its own include entry here so the classic scripts see its globals and it can be dropped or swapped without touching the js/ entry. The two Web Worker scripts run in their own global scope: tsconfig.worker.json. Shared types: types/globals.d.ts.",
   "compilerOptions": {
     "allowJs": true,
-    "checkJs": false,
+    "checkJs": true,
     "noEmit": true,
     "target": "es2022",
-    "lib": ["dom", "es2022"],
+    "lib": ["dom", "dom.iterable", "es2022"],
     "types": [],
     "strict": false,
     "skipLibCheck": true
   },
-  "files": [
+  "include": [
     "types/globals.d.ts",
-    "js/core/recur.js",
-    "js/io/zip.js",
-    "js/core/storage.js",
-    "js/core/store.js",
-    "js/core/ids.js",
-    "js/spaces/identity.js",
-    "js/spaces/peer-rtc.js"
+    "js/**/*.js",
+    "lib/**/*.js"
+  ],
+  "exclude": [
+    "js/ai/stt-whisper-worker.js",
+    "js/sync/kdf-worker.js"
   ]
 }

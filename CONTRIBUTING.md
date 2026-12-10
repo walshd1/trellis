@@ -25,7 +25,7 @@ public issue.
 | Suites matching a pattern | `node scripts/run-tests.js --match='^docs-'` |
 | Build scripts, version, SBOM, notices | `node scripts/build-web.test.js` |
 | Sync server | `cd server && node --test test/*.test.js` |
-| Type check | `npm run typecheck` |
+| Type check: every app script, per-file ratchet, strict tier at zero ([docs/testing.md](docs/testing.md#type-check)) | `npm run typecheck` (`node scripts/typecheck.js --update` after fixing errors) |
 | Desktop Rust code | `cd desktop/src-tauri && cargo test --lib` |
 
 The smoke suites need Chromium: `npx playwright install chromium` once. Suites that serve the page through the sync server

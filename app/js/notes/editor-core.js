@@ -884,7 +884,7 @@
     renderMermaid, runPreviews, sanitizeHTML, stats, textOf, todayStr, wantKatex,
     get pendingBlock() { return pendingBlock; }, set pendingBlock(v) { pendingBlock = v; }
   };
-  const AFE = window.AFE = {
+  /** @type {any} open namespace: other code adds members (window.AFE is any in app/types/globals.d.ts) */ const AFE = window.AFE = {
     parse, renderHTML, mdToHtml, htmlToMd: root => htmlToMd(root), toMarkdown: html => { const d = document.createElement("div"); d.innerHTML = html; return htmlToMd(d); },
     roundTrip: md => { const d = document.createElement("div"); d.innerHTML = mdToHtml(md); return htmlToMd(d); },
     stats, parseWhen, highlight, texToMathML, sanitizeHTML, fallbackRender,

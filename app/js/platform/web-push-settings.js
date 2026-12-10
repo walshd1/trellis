@@ -8,7 +8,7 @@
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined" || typeof ACT === "undefined" || typeof S === "undefined") return;
   const IT = LXP("w10i.");
-  const W = window.W10IUI = { msg: {}, busy: {}, push: { subs: null, here: null }, hooks: null, plg: { review: null, index: null }, fetch: null, env: null, newSecret: null, newIncoming: null, test: {} };
+  /** @type {any} open namespace: other code adds members (window.W10IUI is any in app/types/globals.d.ts) */ const W = window.W10IUI = { msg: {}, busy: {}, push: { subs: null, here: null }, hooks: null, plg: { review: null, index: null }, fetch: null, env: null, newSecret: null, newIncoming: null, test: {} };
   const $1 = $; // js/core/core.js
   const { META, refresh, say, msgHTML, cat } = settingsKit(W, "w10i"); // js/core/core.js
   const PF = () => (typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null);

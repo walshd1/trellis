@@ -7,7 +7,7 @@
 (function () {
   if (typeof window === "undefined" || typeof ACT === "undefined") return;
   const UT = LXP("ux.");
-  const W = window.UX = { rec: null, imgs: new Map(), imgMeta: [], drawerHooks: [] };
+  /** @type {any} open namespace: other code adds members (window.UX is any in app/types/globals.d.ts) */ const W = window.UX = { rec: null, imgs: new Map(), imgMeta: [], drawerHooks: [] };
   const refresh = () => { if (typeof refreshSettings === "function") refreshSettings(); };
   Object.assign(ICONS, Object.assign({
     palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/>',

@@ -452,6 +452,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file is stale (`node scripts/esm-lib.js --check`, tested by `scripts/esm-lib.test.js`). Edit `app/src/lib/<name>.js`, then
   run `node scripts/esm-lib.js` (and `cd server && node scripts/vendor.js ../app` for the vendored ones). The generated
   files carry no comments, so start-up code is about 4 KB lighter.
+- Development: `npm run typecheck` now checks every app script (`app/js` and `app/lib`, no `// @ts-check` opt-in), not
+  only the files that opted in. Shared declarations in `app/types/globals.d.ts` took the reported errors from about 10,300
+  to 905; a per-file ratchet (`app/types/tsc-baseline.json`) keeps any file from getting more, and `node
+  scripts/typecheck.js --update` lowers the baseline after a fix. A strict tier (`app/tsconfig.strict.json`, `strict` on)
+  holds the store, storage, ids, CRDT, sync channels, delta sync, edit merge, encryption at rest, app lock and sanitizer
+  at zero errors, next to the strict check of the `app/src/lib` sources. CI runs them all, plus the ratchet's own tests
+  (`scripts/typecheck.test.js`). Types only: no change at run time.
 - Start-up: 415 KB less code runs before the first screen (4.43 MB to 4.01 MB, comments excluded) and one script fewer.
   The Settings page, the slip-box views, page bodies, diagrams, saved-search dialogs, the Plane pages and importer, the
   Gantt and Timeline, the Taskwarrior formats, the task and view pages (Habits, Boards, Planned, Countdowns, Recurring,

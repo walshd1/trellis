@@ -1,0 +1,18 @@
+{
+  "//": "Type check of the Web Worker scripts (npm run typecheck = scripts/typecheck.js): their own global scope (WorkerGlobalScope, no DOM), so they are not in tsconfig.check.json, where their top-level names would clash with the page's. Errors are held by the same ratchet, app/types/tsc-baseline.json.",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "es2022",
+    "lib": ["webworker", "es2022"],
+    "types": [],
+    "strict": false,
+    "skipLibCheck": true
+  },
+  "files": [
+    "types/worker.d.ts",
+    "js/ai/stt-whisper-worker.js",
+    "js/sync/kdf-worker.js"
+  ]
+}

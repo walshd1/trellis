@@ -8214,4 +8214,6 @@ function I7p(n, one, many) { const k = "i7.p." + i7slug(one); let r = null; try 
 /** I7s for a string that goes into HTML as-is (labels passed to emptyHTML, groupHTML, buttons…): unchanged when there is
  * no translation (it may already hold markup), escaped when there is. */
 function I7h(s) { if (typeof s !== "string" || !s) return s; const t = I7s(s); return t === s ? s : t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+/** Globals this file defines for the other scripts (app/types/globals.d.ts reads them from here):
+ * @typedef {{ I7: typeof I7, I7h: typeof I7h, I7p: typeof I7p, I7s: typeof I7s }} Globals */
 if (typeof module !== "undefined") module.exports = I18n;

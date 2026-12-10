@@ -11,7 +11,7 @@
 "use strict";
 const W11S = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return null;
-  const W = window.W11S = { Q: W11Query, B: W11Bib, test: {}, files: [], perf: {} };
+  /** @type {any} open namespace: other code adds members (window.W11S is any in app/types/globals.d.ts) */ const W = window.W11S = { Q: W11Query, B: W11Bib, test: {}, files: [], perf: {} };
   const IT = LXP("w11s.");
   const $q = $; // core.js
   const $qa = $$;

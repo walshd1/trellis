@@ -172,7 +172,7 @@ const Zettel = (() => {
   const C = ZettelCore;
   const IT = LXP("zk.");
   const IW = LXP("w12n."); // wave 12 strings (w12n block in js/i18n/i18n.js)
-  const W = window.ZK = { core: C, test: {}, saved: [], perf: {} };
+  /** @type {any} open namespace: other code adds members (window.ZK is any in app/types/globals.d.ts) */ const W = window.ZK = { core: C, test: {}, saved: [], perf: {} };
   const $q = $; // core.js
   const $qa = $$;
   const DEF = "default";

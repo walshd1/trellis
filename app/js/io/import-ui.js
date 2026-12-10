@@ -6,7 +6,7 @@
 (function () {
   if (typeof window === "undefined" || typeof ACT === "undefined" || typeof SETTINGS_SECTIONS === "undefined") return;
   const IT = LXP("io.");
-  const W = window.IOXUI = { pending: null, last: null, saved: [], list: [], backups: 0, idb: null, msg: "", folder: null }; // state + test hooks
+  /** @type {any} open namespace: other code adds members (window.IOXUI is any in app/types/globals.d.ts) */ const W = window.IOXUI = { pending: null, last: null, saved: [], list: [], backups: 0, idb: null, msg: "", folder: null }; // state + test hooks
   const refresh = refreshSettingsPage; // js/core/core.js
   const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   /** A local timestamp for file names: YYYY-MM-DD-HHMM. */

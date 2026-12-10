@@ -1,4 +1,3 @@
-// @ts-check
 /* Trellis direct sync over WebRTC with manual signalling (docs/P2P-MULTIUSER-PLAN.md 1.2 and step P4; CONTRACT.md "Peer
  * sync"). A classic script (loaded on demand by js/spaces/p2p.js, never at start-up) and a CommonJS module (app/test/peer-rtc.test.js
  * runs the codecs in Node; the transport needs a browser).

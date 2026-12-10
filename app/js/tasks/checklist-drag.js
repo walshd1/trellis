@@ -6,7 +6,7 @@
 "use strict";
 (() => {
   const IT = LXP("w6u.");
-  const W = window.W6U = { test: {} };
+  /** @type {any} open namespace: other code adds members (window.W6U is any in app/types/globals.d.ts) */ const W = window.W6U = { test: {} };
 
   /* ======================================================================
      2. REORDER CHECKLIST STEPS (Microsoft To Do #76)
