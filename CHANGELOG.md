@@ -7,6 +7,22 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Agendas: a standing agenda for each person and each recurring meeting (with its next date and how often it meets), and
+  one-off meeting agendas, all started from a template (1:1, team, board, review, simple, or your own: edit one as an
+  outline or save any agenda as a template). Items arrive three ways: a quick add with `@Name` for a person or a meeting's
+  @handle ("Raise the budget overrun @Sam"), "Add to agenda…" on any task (a live link that shows the task's current title,
+  status and due date), or talking points typed on the agenda. In the meeting, tick items as discussed, note the outcome
+  and turn any item into a task or a waiting-for on that person; Finish meeting keeps a dated record, rolls undiscussed
+  items over to next time and can complete the discussed tasks. An agenda can be shared as a read-only link (tasks show
+  their title and status only). Agendas sync between your devices and stay out of shared spaces. More → Agendas, or the
+  Agenda button on a person.
+- Agendas, with Features → AI on: minutes and actions from the meeting. Record it, upload the audio (transcribed by the
+  offline model when chosen, else your AI provider) or import a transcript from Zoom, Teams, Meet or Otter (.vtt, .srt,
+  .txt; no AI needed); Draft minutes returns a summary, an outcome per agenda item, new topics and actions with owners and
+  dates, which you review and edit before anything changes. Applying fills in the outcomes, creates your tasks and other
+  people's waiting-fors and keeps the minutes with the meeting record; shared minutes leave out the transcript unless you
+  include it, and never the audio. The panel says where audio and transcripts go before they are sent; recordings are
+  discarded unless you keep them.
 - Sync server: an optional message bus for work between processes and nodes (`TRELLIS_BUS`): `memory` (in-process, the
   default, unchanged behaviour), `amqp` (RabbitMQ), `kafka`, or `hybrid` (jobs and cluster broadcasts on RabbitMQ, events on
   Kafka). Webhook, push and email jobs go through a durable outbox, so a broker outage delays them instead of losing them;
