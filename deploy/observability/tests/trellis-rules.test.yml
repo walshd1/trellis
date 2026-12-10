@@ -170,3 +170,102 @@ tests:
       - { eval_time: 30m, alertname: TrellisNoReadyPrimary, exp_alerts: [] }
       - { eval_time: 30m, alertname: TrellisTwoPrimaries, exp_alerts: [] }
       - { eval_time: 30m, alertname: TrellisSyncAvailabilityBurnFast, exp_alerts: [] }
+      - { eval_time: 30m, alertname: TrellisNodeTargetMissing, exp_alerts: [] }
+      - { eval_time: 30m, alertname: TrellisSyncWriteErrors, exp_alerts: [] }
+      - { eval_time: 30m, alertname: TrellisFailoverOccurred, exp_alerts: [] }
+
+  # Prometheus lost every trellis-node target (only the proxy job is left): the meta-alert fires after 10 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="trellis-proxy", instance="p"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: TrellisNodeTargetMissing
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: TrellisNodeTargetMissing
+        exp_alerts:
+          - exp_labels: { severity: critical, job: trellis-node }
+            exp_annotations:
+              summary: Prometheus has no Trellis node target at all
+              description: "No target of job trellis-node exists: the ServiceMonitor, scrape config or service discovery lost every node, so no other node alert can fire."
+              runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisnodetargetmissing
+
+  # 10 % of uploads failing on one node for 10 minutes; a promotion (the epoch rises) warns at once.
+  - interval: 1m
+    input_series:
+      - series: 'trellis_sync_requests_total{op="data_put", outcome="ok", instance="n"}'
+        values: '0+90x30'
+      - series: 'trellis_sync_requests_total{op="data_put", outcome="error", instance="n"}'
+        values: '0+10x30'
+      - series: 'trellis_ha_epoch{job="trellis-node", instance="b"}'
+        values: '1 1 1 2 2 2'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: TrellisSyncWriteErrors
+        exp_alerts:
+          - exp_labels: { severity: warning, instance: n }
+            exp_annotations:
+              summary: More than 1 % of sync uploads to a Trellis server fail
+              description: "n: 10% of snapshot PUT and delta uploads end in a server error; devices keep their edits and retry."
+              runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellissyncwriteerrors
+      - eval_time: 2m
+        alertname: TrellisFailoverOccurred
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: TrellisFailoverOccurred
+        exp_alerts:
+          - exp_labels: { severity: warning, job: trellis-node, instance: b }
+            exp_annotations:
+              summary: A Trellis standby was promoted (the epoch changed)
+              description: "b changed its epoch within the last 30 minutes (a promotion): find out why the old primary failed and rebuild it as a standby."
+              runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisfailoveroccurred
+
+  # Saturation: memory at 95 % of the container limit (silent without a limit), event streams at 90 % of the cap.
+  - interval: 1m
+    input_series:
+      - series: 'process_resident_memory_bytes{job="trellis-node", instance="n"}'
+        values: '950x20'
+      - series: 'process_memory_limit_bytes{job="trellis-node", instance="n"}'
+        values: '1000x20'
+      - series: 'process_resident_memory_bytes{job="trellis-node", instance="nolimit"}'
+        values: '950x20'
+      - series: 'process_memory_limit_bytes{job="trellis-node", instance="nolimit"}'
+        values: '0x20'
+      - series: 'trellis_sse_connections{channel="events", instance="n"}'
+        values: '900x20'
+      - series: 'trellis_sse_connections_limit{channel="events", instance="n"}'
+        values: '1000x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: TrellisMemoryNearLimit
+        exp_alerts:
+          - exp_labels: { severity: warning, job: trellis-node, instance: n }
+            exp_annotations:
+              summary: A Trellis node uses more than 90 % of its container memory limit
+              description: "n: 95% of the memory limit; the kernel kills the process when it reaches it."
+              runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellismemorynearlimit
+      - eval_time: 15m
+        alertname: TrellisSseStreamsNearLimit
+        exp_alerts:
+          - exp_labels: { severity: warning, channel: events, instance: n }
+            exp_annotations:
+              summary: Open live-update streams of a Trellis server are near the cap
+              description: "n: the events channel uses 90% of its stream cap; new streams get 503 beyond it."
+              runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisssestreamsnearlimit
+
+  # A server clock a minute ahead of Prometheus' (each sample's value is its timestamp + 60 s) warns after 10 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'trellis_time_seconds{job="trellis-node", instance="n"}'
+        values: '60+60x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: TrellisClockSkew
+        exp_alerts:
+          - exp_labels: { severity: warning, job: trellis-node, instance: n }
+            exp_annotations:
+              summary: The clock of a Trellis server is more than 30 seconds off
+              description: "n: its wall clock differs from Prometheus' by 1m 0s; merging, sign-in codes, OIDC and TLS depend on it."
+              runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisclockskew

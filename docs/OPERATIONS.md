@@ -517,6 +517,10 @@ agents ever become label values, every metric has a series cap, and anything ove
 | `trellis_sync_requests_total` | counter | `op` (`data_get`, `data_put`, `delta`), `outcome` (`ok`, `client_error`, `error`) |
 | `trellis_sync_duration_seconds` | histogram | `op` (the latency SLO; buckets include 0.3 s) |
 | `trellis_sse_connections` | gauge | `channel` (`events`, `live`) |
+| `trellis_sse_connections_limit` | gauge | `channel`: the per-process stream cap (1000 events, `TRELLIS_SYNC_LIVE_MAX_SUBS` live) |
+| `trellis_sync_clock_skew_warnings_total` | counter | uploads answered with a clock-skew warning (device clock off) |
+| `trellis_webhook_deliveries_total` | counter | `outcome` (`ok`, `retry`, `gave_up`, `overflow`): outgoing webhooks |
+| `trellis_webhook_queue_depth` | gauge | outgoing webhook deliveries waiting, at the last scheduler run |
 | `trellis_ratelimited_total` | counter | `reason` (`ip`, `token`) |
 | `trellis_auth_failures_total`, `trellis_auth_lockouts_total` | counter | |
 | `trellis_admin_auth_failures_total`, `trellis_admin_lockouts_total` | counter | |
@@ -534,6 +538,8 @@ agents ever become label values, every metric has a series cap, and anything ove
 | `trellis_build_info` | gauge | `component`, `version` |
 | `trellis_metrics_series_dropped_total` | counter | `metric` |
 | `process_cpu_seconds_total`, `process_resident_memory_bytes`, `process_start_time_seconds`, `nodejs_heap_used_bytes`, `nodejs_eventloop_lag_p99_seconds`, `nodejs_eventloop_lag_max_seconds` | counter / gauge | |
+| `nodejs_heap_size_limit_bytes`, `process_memory_limit_bytes` | gauge | V8's heap limit; the container (cgroup) memory limit, 0 when there is none |
+| `trellis_time_seconds` | gauge | the server's wall clock at scrape time (clock-drift alert) |
 | `nodejs_gc_runs_total`, `nodejs_gc_duration_seconds_total` | counter | `kind` |
 
 Cluster mode adds `trellis_proxy_*` (requests by `node` and `code_class`, upstream errors, node readiness, index size,
@@ -570,13 +576,73 @@ docker compose -f docker-compose.yml -f docker-compose.observability.yml --profi
 
 (The secret files are world-readable inside the `700` folder because the Prometheus and Grafana images run as their own
 users.) Set your receivers in `deploy/observability/alertmanager/alertmanager.yml` and the public URL to probe in
-`deploy/observability/prometheus/targets/blackbox.yml`. On Kubernetes, enable `metrics.serviceMonitor` and
-`metrics.prometheusRule` in the chart instead; the dashboards import from the JSON files.
+`deploy/observability/prometheus/targets/blackbox.yml`. On Kubernetes, enable `metrics.serviceMonitor`,
+`metrics.prometheusRule` and `metrics.grafanaDashboards` in the chart instead ([Monitoring setup](#monitoring-setup)).
 
 **Objectives** (30 days): 99.9 % of sync requests succeed, and 99 % finish within 300 ms (p99 < 300 ms). The alerts use
 multi-window burn rates: page at 14.4× (1 h and 5 min) or 6× (6 h and 30 min), ticket at 3× (1 day and 2 h) or 1× (3 days
 and 6 h). Every alert has a severity (`critical` pages, `warning` is a ticket, `info`) and a `runbook_url` into
 [RUNBOOKS.md](RUNBOOKS.md); `promtool test rules deploy/observability/tests/trellis-rules.test.yml` checks them.
+
+### Monitoring setup
+
+What has to be true for the alerts to work, whichever way you run Prometheus:
+
+1. **Metrics on.** Every node and standby runs with `TRELLIS_METRICS=1`, `TRELLIS_METRICS_ADDR=0.0.0.0:9464` and a token
+   file (`TRELLIS_METRICS_TOKEN_FILE`). The chart does this when `metrics.enabled` (the default) and reads the token from
+   the Secret's `metrics-token`.
+2. **Job names.** Prometheus scrapes nodes and standbys as job `trellis-node` (proxies `trellis-proxy`, control
+   `trellis-control`) and labels a node and its standby with the same `trellis_pair`. The Compose `prometheus.yml` and the
+   chart's ServiceMonitor set both; with a hand-written scrape config, copy the relabelling from
+   `deploy/observability/prometheus/prometheus.yml`.
+3. **Rules loaded.** The two files in `deploy/observability/rules/` (alerts and SLO recording rules). Without the
+   recording rules the SLO alerts and dashboards stay empty.
+4. **Alertmanager routes** `severity=critical` to a pager and `warning` to a ticket queue
+   (`deploy/observability/alertmanager/alertmanager.yml`); `info` alerts are for the dashboards.
+
+**Kubernetes with the Prometheus Operator** (kube-prometheus-stack):
+
+```bash
+helm upgrade --install trellis deploy/helm/trellis -n trellis --reuse-values \
+  --set metrics.serviceMonitor.enabled=true --set metrics.serviceMonitor.labels.release=kube-prometheus-stack \
+  --set metrics.prometheusRule.enabled=true --set metrics.prometheusRule.labels.release=kube-prometheus-stack \
+  --set metrics.grafanaDashboards.enabled=true
+```
+
+The `release` label is whatever your Prometheus selects ServiceMonitors and rules by (`serviceMonitorSelector`,
+`ruleSelector`). `metrics.grafanaDashboards` creates the ConfigMap `trellis-dashboards` with the label
+`grafana_dashboard: "1"`, which the Grafana sidecar of kube-prometheus-stack (or the grafana chart's
+`sidecar.dashboards.enabled=true`) loads; change `metrics.grafanaDashboards.labels` to the label your sidecar watches, and
+set `metrics.grafanaDashboards.namespace` when it only searches Grafana's own namespace. The monitoring namespace must
+match `networkPolicy.metricsNamespaceSelector` or the NetworkPolicy blocks the scrapes. All three are off by default.
+
+**Without the Operator**: add the rule files to `rule_files`, a scrape job per role as in
+`deploy/observability/prometheus/prometheus.yml`, and import the dashboards from
+`deploy/observability/grafana/dashboards/*.json` (each asks for a Prometheus data source).
+
+**Check it works.** Prometheus → Status → Targets shows every node `UP` in job `trellis-node` (a `401` means the token
+differs); Alerts lists the `Trellis*` rules as inactive; the "Trellis: overview" dashboard's "Per node" row has one line per
+node. `TrellisNodeTargetMissing` fires when the `trellis-node` job disappears altogether, so a broken scrape setup does not
+go unnoticed.
+
+**What is covered** (every alert has a section in [RUNBOOKS.md](RUNBOOKS.md)):
+
+| Signal | Alerts | Dashboard |
+| --- | --- | --- |
+| Availability | `TrellisNodeDown`, `TrellisNodeTargetMissing`, `TrellisNodeRestarting`, `TrellisNotReady`, `TrellisNoReadyPrimary`, `TrellisReadyFlapping`, `TrellisTLSProbeFailing` | overview, node |
+| Errors | `TrellisErrorRateHigh` (5xx ratio), `TrellisSyncWriteErrors` (failed uploads), SLO availability burn | overview "Per node", SLOs |
+| Latency | `TrellisHttpLatencyP95High`, `TrellisSyncLatencyP99High`, SLO latency burn (p99 < 300 ms) | node, SLOs |
+| Saturation | `TrellisEventLoopLag`, `TrellisMemoryNearLimit`, `TrellisHeapNearLimit`, `TrellisSseStreamsNearLimit`, `TrellisDiskUsageHigh` / `Critical`, `TrellisQuotaNearLimit` | node |
+| Sync and security | `TrellisAuthFailureSpike`, `TrellisLockoutSpike`, `TrellisAdminSignInFailures`, `TrellisRateLimitingHigh`, `TrellisAuditChainBroken` | node, overview |
+| HA | `TrellisFailoverOccurred`, `TrellisStandbyLagHigh`, `TrellisPeerUnreachable`, `TrellisFenced`, `TrellisTwoPrimaries`, `TrellisReplicationAlert` | replication and HA |
+| Cluster | `TrellisProxyDown`, `TrellisControlNoLeader`, `TrellisControlLeaseRenewFailures`, `TrellisProxyNodeNotReady`, `TrellisProxyUpstreamErrors`, `TrellisLibraryMoveStuck` | proxy and cluster |
+| Outgoing webhooks (the server's only outbox) | `TrellisWebhookBacklog`, `TrellisWebhookDeadLetters`, `TrellisJobFailing` | node |
+| Clock and certificates | `TrellisClockSkew` (server clock against Prometheus'), `TrellisClientClockSkew`, `TrellisTLSCertExpiringSoon` | node |
+| Operations | `TrellisBackupTooOld`, `TrellisJobFailing`, `TrellisMetricsSeriesDropped` | node |
+
+`node --test deploy/test/monitoring-live.test.js` starts the real server, sends traffic, scrapes `/metrics` and checks
+that every metric the rules and dashboards use is exported (cluster-only `trellis_proxy_*`, `trellis_control_*` and
+`trellis_node_*` come from the proxy and control processes and are checked against `STATS_SPECS`).
 
 ## Logs
 

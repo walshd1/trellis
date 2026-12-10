@@ -361,7 +361,7 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
   const watcher = { has: ns => streams.has(ns), changed: (ns, d) => fan(ns, "changed", { by: d.member || null, at: d.at }, null, false) };
   /** Every stream ends (server.close would otherwise wait for them). */
   function closeAll() { for (const set of [...streams.values()]) for (const s of [...set]) end(s, null); }
-  const stats = () => ({ streams: total, spaces: streams.size, remembered: [...state.values()].reduce((a, m) => a + m.size, 0), sent, dropped });
+  const stats = () => ({ streams: total, max: maxSubs, spaces: streams.size, remembered: [...state.values()].reduce((a, m) => a + m.size, 0), sent, dropped });
   /** The member id of the request being handled (src/spaces.js authorize puts it in the request context). */
   const requestMember = () => { const c = requestContext.getStore(); return c && typeof c.member === "string" ? c.member : null; };
 

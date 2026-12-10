@@ -175,6 +175,18 @@ metrics:
     # -- the alert and SLO rules of deploy/observability/rules (needs the Prometheus Operator CRDs)
     enabled: false
     labels: {}
+  grafanaDashboards:
+    # -- a ConfigMap with the Grafana dashboards of deploy/observability/grafana/dashboards, for Grafana's dashboard
+    # sidecar (grafana chart sidecar.dashboards, kube-prometheus-stack)
+    enabled: false
+    # -- the label the sidecar watches (its sidecar.dashboards.label / labelValue)
+    labels:
+      grafana_dashboard: "1"
+    # -- e.g. grafana_folder: Trellis (the sidecar's folderAnnotation)
+    annotations: {}
+    # -- "" = the release namespace; set Grafana's namespace if the sidecar only watches its own
+    # (sidecar.dashboards.searchNamespace)
+    namespace: ""
 
 networkPolicy:
   # -- restrict ingress: clients reach only the entry point (nodes in single / ha, proxies in cluster), nodes and

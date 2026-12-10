@@ -33,6 +33,9 @@ function createService(store, config, clock = () => new Date()) {
      record that workspace, so records created over REST and records a member pushed with another workspace are the space's
      like the rest, and members' copies (which take the space's workspace on apply) stay identical to the server's. */
   let nsWorkspace = null;
+  // uploads answered with a clock-skew warning (the device's clock is more than SKEW_MS off, or records dated in the
+  // future were clamped): counted for trellis_sync_clock_skew_warnings_total (src/node-metrics.js), never per device
+  let clockSkewWarnings = 0;
   /* the content rules of a shared space's member making this request (src/space-content.js, set by src/spaces.js authorize),
      or null: every write path of the request (delta, PUT /v1/data, REST) applies them */
   const content = () => { const c = requestContext.getStore(); return (c && c.content) || null; };
@@ -151,6 +154,7 @@ function createService(store, config, clock = () => new Date()) {
       let clockSkewWarning = null;
       if (Math.abs(skew) > SKEW_MS || stats.futureTimestampClamps > 0) {
         const ms = Math.max(Math.abs(skew), stats.maxClockSkewMs);
+        clockSkewWarnings++;
         clockSkewWarning = { skewMs: ms, message: `This device's clock looks about ${Math.round(ms / 60000)} minute(s) off the server's. Fix the device clock: newest-edit-wins merging depends on it.` };
       }
       snapshot.lastWriter = { deviceId: incoming.deviceId ?? null, deviceName: incoming.deviceName ?? null, at: now };
@@ -321,7 +325,7 @@ function createService(store, config, clock = () => new Date()) {
     return delta.handle(ns, body, Object.assign({}, opts, { view: v ? { hidden: v.hidden, recHidden: v.recHidden, epoch: e => viewEpoch(e, v) } : null, check: opts.hook ? (stored, merged, now) => checkWrite(ns, stored.tasks, merged, now) : null }));
   }
 
-  return { getData, getPlain, putData, mutate, withHookBudget, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta, setNsWorkspace: fn => { nsWorkspace = fn || null; }, setBeforeWrite: h => { beforeWrite = h || null; } };
+  return { stats: () => ({ clockSkewWarnings }), getData, getPlain, putData, mutate, withHookBudget, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta, setNsWorkspace: fn => { nsWorkspace = fn || null; }, setBeforeWrite: h => { beforeWrite = h || null; } };
 }
 
 module.exports = { createService, isEncrypted, ENC_FORMAT };

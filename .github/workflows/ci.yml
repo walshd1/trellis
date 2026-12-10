@@ -64,8 +64,9 @@ jobs:
           node scripts/k8s-render.js --check
           node scripts/k8s-schemas.js --check
           node scripts/grafana-dashboards.js --check
+          node scripts/helm-toyaml.js --check
       - name: Deploy tests
-        run: node --test deploy/test/k8s.test.js deploy/test/observability.test.js deploy/test/docker-static.test.js deploy/test/tools.test.js
+        run: node --test deploy/test/k8s.test.js deploy/test/observability.test.js deploy/test/monitoring-live.test.js deploy/test/docker-static.test.js deploy/test/tools.test.js
 
   app-unit:
     name: App unit tests

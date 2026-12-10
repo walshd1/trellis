@@ -27,6 +27,7 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
+const v8 = require("node:v8");
 const { monitorEventLoopDelay, PerformanceObserver, constants: perfConstants } = require("node:perf_hooks");
 
 const CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8";
@@ -161,7 +162,8 @@ function createRegistry(opts = {}) {
 }
 
 /**
- * Process and Node.js runtime metrics on reg: CPU, memory, start time, event-loop delay, GC, and
+ * Process and Node.js runtime metrics on reg: CPU, memory (and its heap / container limits), start time, event-loop delay,
+ * GC, the wall clock (trellis_time_seconds) and
  * trellis_build_info{component,version}. → stop() (ends the event-loop monitor and the GC observer).
  * @param {ReturnType<typeof createRegistry>} reg @param {{component: string, version?: string}} o
  */
@@ -170,6 +172,13 @@ function registerProcessMetrics(reg, o) {
   const rss = reg.gauge("process_resident_memory_bytes", "Resident memory size in bytes.");
   const start = reg.gauge("process_start_time_seconds", "Start time of the process since the Unix epoch, in seconds.");
   const heap = reg.gauge("nodejs_heap_used_bytes", "V8 heap in use, in bytes.");
+  // the ceilings the two memory gauges above run into, so alerts can use ratios instead of fixed sizes: V8's heap limit
+  // (--max-old-space-size or its default) and the container / cgroup memory limit (0 when there is none)
+  const heapLimit = reg.gauge("nodejs_heap_size_limit_bytes", "V8 heap size limit, in bytes; the process fails with out-of-memory past it.");
+  const memLimit = reg.gauge("process_memory_limit_bytes", "Memory limit of the process's container (cgroup), in bytes; 0 when there is none.");
+  // the server's wall clock at scrape time: compared with Prometheus' own scrape timestamp, it shows a server clock that
+  // drifted (newest-edit-wins merging, sign-in codes, OIDC and TLS all depend on it)
+  const clock = reg.gauge("trellis_time_seconds", "The server's wall-clock time when it was scraped, in seconds since the Unix epoch.");
   const lagP99 = reg.gauge("nodejs_eventloop_lag_p99_seconds", "99th percentile of the event-loop delay since the previous scrape, in seconds.");
   const lagMax = reg.gauge("nodejs_eventloop_lag_max_seconds", "Largest event-loop delay since the previous scrape, in seconds.");
   const KINDS = ["minor", "major", "incremental", "weakcb", "other"];
@@ -188,9 +197,22 @@ function registerProcessMetrics(reg, o) {
   reg.addCollector(() => {
     const u = process.cpuUsage(); cpu.set({}, (u.user + u.system) / 1e6);
     const mem = process.memoryUsage(); rss.set({}, mem.rss); heap.set({}, mem.heapUsed);
+    heapLimit.set({}, v8.getHeapStatistics().heap_size_limit);
+    memLimit.set({}, memoryLimit());
+    clock.set({}, Date.now() / 1000);
     lagP99.set({}, loop.percentile(99) / 1e9); lagMax.set({}, loop.max / 1e9); loop.reset();
   });
   return { stop() { loop.disable(); if (obs) obs.disconnect(); } };
+}
+
+/**
+ * The container memory limit in bytes, 0 when there is none. process.constrainedMemory() reads the cgroup limit (it
+ * answers 0, undefined, or a huge "unlimited" value such as 2^63 when there is no limit, depending on the Node version).
+ */
+function memoryLimit() {
+  let n = 0;
+  try { n = typeof process.constrainedMemory === "function" ? Number(process.constrainedMemory()) || 0 : 0; } catch (e) { n = 0; }
+  return n > 0 && n < 2 ** 52 ? n : 0;
 }
 
 /* ---------- component stats() → metrics (contract names; the lead wires proxy and control after merging) ---------- */
@@ -303,4 +325,4 @@ async function startMetricsServer({ registry, env = process.env, logger = null }
   return server;
 }
 
-module.exports = { createRegistry, safeLabelValue, registerProcessMetrics, registerStats, STATS_SPECS, startMetricsServer, metricsConfig, CONTENT_TYPE, DEFAULT_BUCKETS };
+module.exports = { memoryLimit, createRegistry, safeLabelValue, registerProcessMetrics, registerStats, STATS_SPECS, startMetricsServer, metricsConfig, CONTENT_TYPE, DEFAULT_BUCKETS };

@@ -331,7 +331,7 @@
   },
   {
    "type": "timeseries",
-   "title": "Latency p50 / p99 by group",
+   "title": "Latency p50 / p95 / p99 by group",
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
@@ -369,6 +369,15 @@
     },
     {
      "refId": "B",
+     "expr": "histogram_quantile(0.95, sum by (le, group) (rate(trellis_http_request_duration_seconds_bucket{instance=~\"$instance\"}[5m])))",
+     "legendFormat": "p95 {{group}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     }
+    },
+    {
+     "refId": "C",
      "expr": "histogram_quantile(0.99, sum by (le, group) (rate(trellis_http_request_duration_seconds_bucket{instance=~\"$instance\"}[5m])))",
      "legendFormat": "p99 {{group}}",
      "datasource": {
@@ -381,7 +390,7 @@
   },
   {
    "type": "timeseries",
-   "title": "Sync latency p99 by operation",
+   "title": "Sync latency p95 / p99 by operation",
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
@@ -410,8 +419,17 @@
    "targets": [
     {
      "refId": "A",
+     "expr": "histogram_quantile(0.95, sum by (le, op) (rate(trellis_sync_duration_seconds_bucket{instance=~\"$instance\"}[5m])))",
+     "legendFormat": "p95 {{op}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     }
+    },
+    {
+     "refId": "B",
      "expr": "histogram_quantile(0.99, sum by (le, op) (rate(trellis_sync_duration_seconds_bucket{instance=~\"$instance\"}[5m])))",
-     "legendFormat": "{{op}}",
+     "legendFormat": "p99 {{op}}",
      "datasource": {
       "type": "prometheus",
       "uid": "${datasource}"
@@ -422,7 +440,7 @@
   },
   {
    "type": "timeseries",
-   "title": "In-flight requests",
+   "title": "Sync requests by operation and outcome",
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
@@ -430,6 +448,138 @@
    "gridPos": {
     "x": 0,
     "y": 21,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (op, outcome) (rate(trellis_sync_requests_total{instance=~\"$instance\"}[5m]))",
+     "legendFormat": "{{op}} {{outcome}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     }
+    }
+   ],
+   "id": 9
+  },
+  {
+   "type": "timeseries",
+   "title": "Rate-limited requests by limit",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${datasource}"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 21,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (instance, reason) (rate(trellis_ratelimited_total{instance=~\"$instance\"}[5m]))",
+     "legendFormat": "{{instance}} {{reason}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     }
+    }
+   ],
+   "id": 10
+  },
+  {
+   "type": "timeseries",
+   "title": "Open live-update streams against the cap",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${datasource}"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 29,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "trellis_sse_connections{instance=~\"$instance\"}",
+     "legendFormat": "{{instance}} {{channel}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "trellis_sse_connections_limit{instance=~\"$instance\"}",
+     "legendFormat": "cap {{instance}} {{channel}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     }
+    }
+   ],
+   "id": 11
+  },
+  {
+   "type": "timeseries",
+   "title": "In-flight requests",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${datasource}"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 29,
     "w": 12,
     "h": 8
    },
@@ -459,7 +609,7 @@
      }
     }
    ],
-   "id": 9
+   "id": 12
   },
   {
    "type": "timeseries",
@@ -469,8 +619,8 @@
     "uid": "${datasource}"
    },
    "gridPos": {
-    "x": 12,
-    "y": 21,
+    "x": 0,
+    "y": 37,
     "w": 12,
     "h": 8
    },
@@ -518,7 +668,7 @@
      }
     }
    ],
-   "id": 10
+   "id": 13
   },
   {
    "type": "row",
@@ -526,12 +676,12 @@
    "collapsed": false,
    "gridPos": {
     "x": 0,
-    "y": 29,
+    "y": 45,
     "w": 24,
     "h": 1
    },
    "panels": [],
-   "id": 11
+   "id": 14
   },
   {
    "type": "timeseries",
@@ -542,7 +692,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 30,
+    "y": 46,
     "w": 12,
     "h": 8
    },
@@ -581,7 +731,7 @@
      }
     }
    ],
-   "id": 12
+   "id": 15
   },
   {
    "type": "timeseries",
@@ -592,7 +742,7 @@
    },
    "gridPos": {
     "x": 12,
-    "y": 30,
+    "y": 46,
     "w": 12,
     "h": 8
    },
@@ -622,7 +772,107 @@
      }
     }
    ],
-   "id": 13
+   "id": 16
+  },
+  {
+   "type": "timeseries",
+   "title": "Outgoing webhooks",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${datasource}"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 54,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (outcome) (increase(trellis_webhook_deliveries_total{instance=~\"$instance\"}[15m]))",
+     "legendFormat": "{{outcome}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "sum(trellis_webhook_queue_depth{instance=~\"$instance\"})",
+     "legendFormat": "waiting",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     }
+    }
+   ],
+   "id": 17
+  },
+  {
+   "type": "timeseries",
+   "title": "Clock offset from Prometheus, and client clock warnings",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${datasource}"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 54,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "trellis_time_seconds{instance=~\"$instance\"} - timestamp(trellis_time_seconds{instance=~\"$instance\"})",
+     "legendFormat": "offset {{instance}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "sum(increase(trellis_sync_clock_skew_warnings_total{instance=~\"$instance\"}[1h]))",
+     "legendFormat": "client warnings / h",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     }
+    }
+   ],
+   "id": 18
   },
   {
    "type": "row",
@@ -630,12 +880,12 @@
    "collapsed": false,
    "gridPos": {
     "x": 0,
-    "y": 38,
+    "y": 62,
     "w": 24,
     "h": 1
    },
    "panels": [],
-   "id": 14
+   "id": 19
   },
   {
    "type": "timeseries",
@@ -646,7 +896,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 39,
+    "y": 63,
     "w": 12,
     "h": 8
    },
@@ -685,18 +935,18 @@
      }
     }
    ],
-   "id": 15
+   "id": 20
   },
   {
    "type": "timeseries",
-   "title": "Memory",
+   "title": "Memory against its limits",
    "datasource": {
     "type": "prometheus",
     "uid": "${datasource}"
    },
    "gridPos": {
     "x": 12,
-    "y": 39,
+    "y": 63,
     "w": 12,
     "h": 8
    },
@@ -727,15 +977,74 @@
     },
     {
      "refId": "B",
+     "expr": "process_memory_limit_bytes{instance=~\"$instance\"} > 0",
+     "legendFormat": "container limit {{instance}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     }
+    },
+    {
+     "refId": "C",
      "expr": "nodejs_heap_used_bytes{instance=~\"$instance\"}",
      "legendFormat": "heap {{instance}}",
      "datasource": {
       "type": "prometheus",
       "uid": "${datasource}"
      }
+    },
+    {
+     "refId": "D",
+     "expr": "nodejs_heap_size_limit_bytes{instance=~\"$instance\"}",
+     "legendFormat": "heap limit {{instance}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     }
     }
    ],
-   "id": 16
+   "id": 21
+  },
+  {
+   "type": "timeseries",
+   "title": "Process restarts (1 h)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "${datasource}"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 71,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "changes(process_start_time_seconds{instance=~\"$instance\"}[1h])",
+     "legendFormat": "{{instance}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "${datasource}"
+     }
+    }
+   ],
+   "id": 22
   },
   {
    "type": "timeseries",
@@ -745,8 +1054,8 @@
     "uid": "${datasource}"
    },
    "gridPos": {
-    "x": 0,
-    "y": 47,
+    "x": 12,
+    "y": 71,
     "w": 12,
     "h": 8
    },
@@ -776,7 +1085,7 @@
      }
     }
    ],
-   "id": 17
+   "id": 23
   },
   {
    "type": "timeseries",
@@ -786,8 +1095,8 @@
     "uid": "${datasource}"
    },
    "gridPos": {
-    "x": 12,
-    "y": 47,
+    "x": 0,
+    "y": 79,
     "w": 12,
     "h": 8
    },
@@ -817,7 +1126,7 @@
      }
     }
    ],
-   "id": 18
+   "id": 24
   }
  ]
 }
