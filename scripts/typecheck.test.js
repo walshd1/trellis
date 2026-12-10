@@ -84,10 +84,12 @@ t("strictOnly keeps the strictFiles' errors (paths relative to the config) and e
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-t("the tiers: the ratchet covers the check and worker configs, the strict config has strictFiles", () => {
+t("the tiers: the ratchet covers the check and worker configs, the strict config has strictFiles, the lib/ sources count whole", () => {
   const root = path.join(__dirname, "..");
   assert.deepEqual(T.TIERS.filter(x => x.ratchet).map(x => x.config), ["app/tsconfig.check.json", "app/tsconfig.worker.json"]);
-  const strict = T.TIERS.find(x => !x.ratchet);
+  assert.deepEqual(T.TIERS.filter(x => x.whole).map(x => x.config), ["app/src/tsconfig.json"]);
+  for (const t of T.TIERS) assert.ok(fs.existsSync(path.join(root, t.config)), t.config);
+  const strict = T.TIERS.find(x => !x.ratchet && !x.whole);
   const cfg = JSON.parse(fs.readFileSync(path.join(root, strict.config), "utf8"));
   assert.ok(Array.isArray(cfg.strictFiles) && cfg.strictFiles.length > 0);
   for (const f of cfg.strictFiles) assert.ok(fs.existsSync(path.join(root, "app", f)), f);

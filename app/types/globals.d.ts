@@ -563,6 +563,8 @@ interface Window {
   tourExtraSteps?: any;
   TRELLIS_AI?: any;
   TRELLIS_BUILD?: any;
+  /** Bundled builds (scripts/bundle.js): file → bundle map that lazy loading goes through. */
+  TRELLIS_BUNDLES?: any;
   TRELLIS_CALENDAR_OVERLAYS?: any;
   TRELLIS_DEBUG?: any;
   TRELLIS_PLATFORM_AUTOSYNC?: any;

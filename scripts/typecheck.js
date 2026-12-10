@@ -3,8 +3,9 @@
  * Runs tsc (the repo's typescript dev dependency) on:
  *   app/tsconfig.check.json   every app/js and app/lib script, checkJs, not strict   } errors held per file by
  *   app/tsconfig.worker.json  the Web Worker scripts (their own global scope)        } app/types/tsc-baseline.json
- *   app/tsconfig.strict.json  the whole app with strict on; only its "strictFiles"     must have no errors at all
- *                             (the critical sync / security / store files) count
+ *   app/tsconfig.strict.json  the whole app with strict on; only its "strictFiles"   } must have no errors at all
+ *                             (the critical sync / security / store files) count     }
+ *   app/src/tsconfig.json     the ES-module sources of app/lib, strict (every file)  }
  * Fails when a file has more errors than its baseline count, a file missing from the baseline has errors, the strict
  * tier has any error, or tsc reports an error outside a file (a config error). Prints how many errors were fixed
  * against the baseline; lower it then with --update.
@@ -24,6 +25,7 @@ const TIERS = [
   { config: "app/tsconfig.check.json", ratchet: true },
   { config: "app/tsconfig.worker.json", ratchet: true },
   { config: "app/tsconfig.strict.json", ratchet: false },
+  { config: "app/src/tsconfig.json", ratchet: false, whole: true },
 ];
 const NOTE = "Per-file tsc error counts for app/tsconfig.check.json + app/tsconfig.worker.json (scripts/typecheck.js). A file may not go above its count, and a file not listed must have none. Lower it after a fix: node scripts/typecheck.js --update. Raising a count needs --allow-increase and a reason in the pull request.";
 
@@ -105,8 +107,8 @@ async function main(argv) {
   let failed = false;
   for (const r of runs) if (r.code && !r.errs.length) { console.error(`typecheck: tsc -p ${r.config} failed without reporting an error:\n${r.out.slice(0, 2000)}`); failed = true; }
   const ratchet = runs.filter(r => r.ratchet).flatMap(r => r.errs);
-  const strict = runs.filter(r => !r.ratchet).flatMap(r => strictOnly(r.config, r.errs));
-  for (const t of TIERS.filter(x => !x.ratchet)) {
+  const strict = runs.filter(r => !r.ratchet).flatMap(r => (r.whole ? r.errs : strictOnly(r.config, r.errs)));
+  for (const t of TIERS.filter(x => !x.ratchet && !x.whole)) {
     const abs = path.join(ROOT, t.config);
     for (const f of JSON.parse(fs.readFileSync(abs, "utf8")).strictFiles || []) if (!fs.existsSync(path.resolve(path.dirname(abs), f))) { console.error(`typecheck: ${t.config} strictFiles lists ${f}, which does not exist`); failed = true; }
   }

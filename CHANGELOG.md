@@ -457,8 +457,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   to 905; a per-file ratchet (`app/types/tsc-baseline.json`) keeps any file from getting more, and `node
   scripts/typecheck.js --update` lowers the baseline after a fix. A strict tier (`app/tsconfig.strict.json`, `strict` on)
   holds the store, storage, ids, CRDT, sync channels, delta sync, edit merge, encryption at rest, app lock and sanitizer
-  at zero errors. CI runs both, plus the ratchet's own tests (`scripts/typecheck.test.js`). Types only: no change at run
-  time.
+  at zero errors, next to the strict check of the `app/src/lib` sources. CI runs them all, plus the ratchet's own tests
+  (`scripts/typecheck.test.js`). Types only: no change at run time.
 - Start-up: 415 KB less code runs before the first screen (4.43 MB to 4.01 MB, comments excluded) and one script fewer.
   The Settings page, the slip-box views, page bodies, diagrams, saved-search dialogs, the Plane pages and importer, the
   Gantt and Timeline, the Taskwarrior formats, the task and view pages (Habits, Boards, Planned, Countdowns, Recurring,

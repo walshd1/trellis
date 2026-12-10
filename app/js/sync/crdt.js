@@ -129,7 +129,7 @@ const TrellisCrdt = (() => {
    */
   function create(o) {
     const store = o.store, meta = o.meta; const wall = o.now || (() => Date.now());
-    const /** @type {Record<string, unknown>} */ SKIP = (o.merge || M).CLOCK_SKIP, CF = (o.merge && o.merge.CF) || M.CF;
+    const /** @type {Record<string, unknown>} */ SKIP = (o.merge || M).CLOCK_SKIP, /** @type {any} lib/crdt-fields.js (two declared copies of its type: page global and require) */ CF = (o.merge && o.merge.CF) || M.CF;
     /** @type {Record<string, boolean>} */ const TRASH = {}; ((o.merge || M).TRASH_FIELDS || M.TRASH_FIELDS).forEach((/** @type {string} */ k) => { TRASH[k] = true; });
     const node = H.deviceNode(meta);
     const clock = H.create({ node, now: wall, last: meta.get("hlcLast", ""), floor: meta.get("hlcFloor", "") });
@@ -227,7 +227,7 @@ const TrellisCrdt = (() => {
       // a new HLC only when a field changed or a record was purged (a time-tracking tick changes neither: "@" only)
       const ticks = dels.length > 0 || todo.some(x => !x.trash && x.fields.length > 0);
       const now = wall();
-      if (ticks) todo.forEach(({ op }) => { const c = op.rec._clk; if (plain(c)) Object.keys(c).forEach(k => { if (k !== "@") CF.clocksIn(c[k]).forEach(h => ck.recv(h, now)); }); });
+      if (ticks) todo.forEach(({ op }) => { const c = op.rec._clk; if (plain(c)) Object.keys(c).forEach(k => { if (k !== "@") CF.clocksIn(c[k]).forEach(/** @param {string} h */ h => ck.recv(h, now)); }); });
       const hlc = ticks ? ck.tick(now) : "";
       /** @type {any[]} */
       const logged = [];

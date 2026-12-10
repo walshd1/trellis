@@ -188,13 +188,14 @@ local images, and the integrations are tested against local fakes.
 
 ## Type check
 
-`npm run typecheck` runs `scripts/typecheck.js`, which runs TypeScript (`tsc`, no emit) over three configs at once:
+`npm run typecheck` runs `scripts/typecheck.js`, which runs TypeScript (`tsc`, no emit) over four configs at once:
 
 | Config | What it checks | Rule |
 |---|---|---|
 | `app/tsconfig.check.json` | every script under `app/js` and `app/lib` (`checkJs`; no `// @ts-check` line needed) | ratchet |
 | `app/tsconfig.worker.json` | the two Web Worker scripts, against the worker library instead of the DOM | ratchet |
 | `app/tsconfig.strict.json` | its `strictFiles` list (store, storage, ids, sync merge and channels, the CRDT, delta sync, encryption at rest, app lock, the sanitizer) with `strict` on | zero errors |
+| `app/src/tsconfig.json` | the ES-module sources of `app/lib` (`app/src/lib`), `strict` | zero errors |
 
 The ratchet is per file: `app/types/tsc-baseline.json` holds each file's error count. The check fails when a file has
 more errors than its count, or a file not in the baseline has any; it prints how many errors were fixed against the
@@ -202,7 +203,9 @@ baseline. After fixing some, `node scripts/typecheck.js --update` lowers the cou
 `--update` refuses to raise a count or add a file; `--update --allow-increase` does it anyway, for a deliberate reset
 (say, a TypeScript upgrade). A strict-tier file has no baseline entry: any error there fails. Shared types and the
 declarations of cross-file globals are in `app/types/globals.d.ts` (its header says where a new one goes). `app/lib` is
-its own include entry in the check config, so it can be swapped for generated files without touching the rest.
+generated from `app/src/lib` without comments (`scripts/esm-lib.js`), so its own baseline entries are what tsc infers
+from the generated code; fix types in the sources, not there. It is its own include entry in the check config, which
+keeps its globals in scope for `app/js`.
 `scripts/typecheck.test.js` tests the ratchet logic with fixtures (no `tsc` run).
 
 ## Visual regression

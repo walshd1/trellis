@@ -322,7 +322,8 @@ loading the generated classic scripts, so file:// and `importScripts` are unaffe
 over TypeScript's parse, not `ts.transpileModule` (its CommonJS emit reprints every line and adds `exports.x`
 boilerplate, several KB over the start-up budget). CI: `node scripts/esm-lib.js --check` and `scripts/esm-lib.test.js`
 (Node and classic-script shapes match the source). The sources pass `strict` TypeScript (`app/src/tsconfig.json`, in
-`npm run typecheck`); `app/tsconfig.check.json` no longer lists lib/ files. `js/` stays classic scripts.
+`npm run typecheck`); `app/tsconfig.check.json` checks the generated lib/ only as part of the whole app (per-file
+ratchet; step 0.3). `js/` stays classic scripts.
 
 ## 5. Store and change-event design for the later CRDT step
 
