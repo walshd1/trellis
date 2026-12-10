@@ -93,8 +93,11 @@ The 20 feature folders of `app/js` (from `scripts/codemap-areas.json`; section 6
   section 5 "Lazy groups"), `lzJS(name)` / `lzSrc(path)` (js/core/ui-base.js; one memo per file, shared by all three)
   or a per-module loader (`W13B` / `w13b()`, `W13E` / `w13e()`, `W13C.call`, `TrellisSpaces.loadLive()`, …); CODEMAP.md
   "Lazy loaders" lists each lazy file and what loads it.
-- `app/lib/` is the pure layer: UMD or CommonJS modules with no DOM, requireable from Node, mostly `// @ts-check`;
-  `server/scripts/vendor.js` vendors part of it (and a few js/ pure modules) to the server.
+- `app/lib/` is the pure layer: modules with no DOM, requireable from Node. Its source is the ES modules in
+  `app/src/lib/` (named exports plus a default export; siblings imported with `import`; strict TypeScript,
+  `app/src/tsconfig.json`): `node scripts/esm-lib.js` generates each `app/lib/` file (a classic script with one global and
+  `module.exports`; do not edit it), and CI fails when one is stale. `server/scripts/vendor.js` vendors part of it (and a
+  few js/ pure modules) to the server.
 
 ### Code layout
 

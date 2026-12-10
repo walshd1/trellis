@@ -17,7 +17,9 @@
  *        node scripts/codemap.js --fingerprint-diff a.json b.json   compare two fingerprints; exit 1 on a lost global or
  *                                           a per-category order difference (restructure step 3: a split must show none)
  * app/test/codemap.test.js and CI (app-unit job) run the check. After adding, moving or splitting a script: update
- * scripts/codemap-areas.json, then run this. */
+ * scripts/codemap-areas.json, then run this.
+ * lib/ files are generated from the ES modules in app/src/lib (scripts/esm-lib.js): their purpose, size and test references
+ * come from that source, and their globals from scripts/esm-lib.js LIBS (what the generated file declares). */
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -27,6 +29,18 @@ const ROOT = path.join(__dirname, "..");
 const APP = path.join(ROOT, "app");
 const OUT = path.join(ROOT, "docs", "CODEMAP.md");
 const AREAS = path.join(__dirname, "codemap-areas.json");
+/** A script's authored text: app/src/lib/x.js for the generated lib/x.js (scripts/esm-lib.js), else the file itself. */
+function readSource(f) {
+  const m = /^lib\/([\w-]+\.js)$/.exec(f); const src = m && path.join(APP, "src", "lib", m[1]);
+  return fs.readFileSync(src && fs.existsSync(src) ? src : path.join(APP, f), "utf8");
+}
+/** The globals a generated lib/ file defines (scripts/esm-lib.js LIBS), or null for other files. */
+function libGlobals(f) {
+  const m = /^lib\/([\w-]+)\.js$/.exec(f); const lib = m && require("./esm-lib.js").LIBS[m[1]];
+  if (!lib) return null;
+  const how = lib.kind === "prop" || lib.kind === "both" ? "window" : "var";
+  return (lib.global ? [{ name: lib.global, line: 1, how }] : []).concat(lib.extra ? [{ name: /^const (\w+)/.exec(lib.extra)[1], line: 1, how: "var" }] : []);
+}
 const ID = "[A-Za-z_$][\\w$]*";
 const REGISTRIES = ["ROUTES", "AFTER", "NAV_EXTRA", "DRAWER_SECTIONS", "ROW_META", "SETTINGS_SECTIONS", "COMPLETE_HOOKS", "SWEEP_HOOKS", "UNDO_WRAP", "BULK_EXTRA", "PAL_EXTRA", "SIDE_AFTER", "ALERT_AFTER", "HELP_SECTIONS", "PALETTE_PROVIDERS", "DRAWER_BEFORE", "DRAWER_AFTER", "BULK_AFTER", "TASK_MENU", "BUCKET_MENU", "TYPING_TARGETS", "MD_LAYERS", "QA_LAYERS", "SEARCH_DIALECTS", "DICTATION_TARGETS", "ATTACHMENT_STORES", "DROP_TARGETS", "NEXT_ACTION_SKIP", "URL_ACTIONS", "MODAL_AFTER", "PLUGIN_BOOT", "SOURCE_LABELS"];
 const posix = p => p.split(path.sep).join("/");
@@ -205,7 +219,7 @@ function namedPaths() {
   const add = (p, by) => out.push({ path: posix(p).replace(/^\.\//, ""), by });
   const html = fs.readFileSync(path.join(APP, "index.html"), "utf8");
   for (const m of html.matchAll(/<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)="((?:js|lib)\/[^"#?]+)"/g)) add(m[1], "app/index.html");
-  const srcs = new Map(listFiles().map(f => [f, fs.readFileSync(path.join(APP, f), "utf8")]));
+  const srcs = new Map(listFiles().map(f => [f, readSource(f)]));
   for (const [f, by] of Object.entries(lazyLoads(srcs, html))) for (const b of by) add(f, b === "index.html (inline)" ? "app/index.html (inline)" : "app/" + b);
   const BW = require("./build-web.js");
   const bwSrc = fs.readFileSync(path.join(__dirname, "build-web.js"), "utf8");
@@ -227,7 +241,7 @@ function analyse() {
   const html = fs.readFileSync(path.join(APP, "index.html"), "utf8");
   const order = scriptOrder(html);
   const files = listFiles();
-  const srcs = new Map(files.map(f => [f, fs.readFileSync(path.join(APP, f), "utf8")]));
+  const srcs = new Map(files.map(f => [f, readSource(f)]));
   const masked = new Map([...srcs].map(([f, s]) => [f, mask(s)]));
   const lazy = lazyLoads(srcs, html);
   let buildWeb = ""; try { buildWeb = fs.readFileSync(path.join(__dirname, "build-web.js"), "utf8"); } catch (e) { /* none */ }
@@ -251,7 +265,7 @@ function analyse() {
   for (const f of files) {
     const s = srcs.get(f);
     const own = sites.filter(x => x.file === f);
-    const globals = globalsOf(masked.get(f), { strict: /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*["']use strict["']/.test(s) }).filter(g => !own.some(x => x.fn === g.name && x.line === g.line)); // window.x = … over an existing global is a patch
+    const globals = libGlobals(f) || globalsOf(masked.get(f), { strict: /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*["']use strict["']/.test(s) }).filter(g => !own.some(x => x.fn === g.name && x.line === g.line)); // window.x = … over an existing global is a patch
     for (const m of s.matchAll(new RegExp(`^Object\\.defineProperty\\(\\s*(?:window|globalThis)\\s*,\\s*["'](${ID})["']`, "gm"))) if (!globals.some(g => g.name === m[1])) globals.push({ name: m[1], line: lineAt(s, m.index), how: "window" }); // a top-level accessor global (PAL_EXTRA)
     const main = mainGlobalOf(s, globals);
     const base = path.basename(f, ".js");

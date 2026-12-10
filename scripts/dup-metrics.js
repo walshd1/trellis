@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Duplicate-function ratchet (docs: app/CONTRACT.md "Ratchets"; test: app/test/dups.test.js). Counts the module-level
- * named functions of app/js and app/lib (scripts/fn-scan.js) whose body, with its locals renamed and at least MIN_TOKENS
+ * named functions of app/js and app/src/lib (scripts/fn-scan.js; the lib/ sources) whose body, with its locals renamed and at least MIN_TOKENS
  * tokens long, equals another one's: each cluster of n copies counts n - 1. A copy marked `// dup-ok: <reason>` (on the
  * line before the declaration or at its end: a Node / vendored module that must stay self-contained, or a security
  * validator that must not share code) does not count; every marker is listed in the baseline so the allow-list is reviewed.

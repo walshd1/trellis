@@ -436,6 +436,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- Developers: the pure library layer (`app/lib/`, 36 modules) is now written as ES modules in `app/src/lib/` with real
+  `import` / `export`, and `scripts/esm-lib.js` generates each `app/lib/` file from its source (the same page global,
+  declared the same way, and the same `module.exports` in Node; no build step for the app, and file:// still works). The
+  sources pass a strict TypeScript check (`app/src/tsconfig.json`, part of `npm run typecheck`); CI fails when a generated
+  file is stale (`node scripts/esm-lib.js --check`, tested by `scripts/esm-lib.test.js`). Edit `app/src/lib/<name>.js`, then
+  run `node scripts/esm-lib.js` (and `cd server && node scripts/vendor.js ../app` for the vendored ones). The generated
+  files carry no comments, so start-up code is about 4 KB lighter.
 - Start-up: 415 KB less code runs before the first screen (4.43 MB to 4.01 MB, comments excluded) and one script fewer.
   The Settings page, the slip-box views, page bodies, diagrams, saved-search dialogs, the Plane pages and importer, the
   Gantt and Timeline, the Taskwarrior formats, the task and view pages (Habits, Boards, Planned, Countdowns, Recurring,
