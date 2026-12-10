@@ -10,6 +10,7 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-notes.smoke.js   (ONLY=R10N-01,… runs some) */
 "use strict";
 const { harness, typeIn, body, newPage, ED } = require("./docs-lib");
+const { appUrl } = require("./browser-lib.js");
 const H = harness("r10-notes.smoke.js");
 const { T } = H;
 const TOK2 = "r10-notes-bo-0123456789abcdef01";
@@ -226,7 +227,7 @@ H.run(async () => {
     await p.waitForFunction(() => { const m = document.querySelector("#viewBody .afe-mermaid"); return m && /ok|off|err/.test(m.dataset.state || ""); }, null, { timeout: 20000 }).catch(() => {});
     const r = await ev(() => { const m = document.querySelector("#viewBody .afe-mermaid"); return m ? { st: m.dataset.state, svg: !!m.querySelector("svg"), txt: [...m.querySelectorAll("svg .nodeLabel, svg text, svg foreignObject")].map(x => x.textContent).join(" ").slice(0, 80) } : null; });
     ok(r && r.st === "ok" && r.svg && /Start/.test(r.txt) && /Finish/.test(r.txt), "the diagram is drawn offline: " + JSON.stringify(r));
-    ok(!ext.some(u => /mermaid/.test(u)), "no CDN request for Mermaid: " + JSON.stringify(ext));
+    ok(!ext.some(u => /mermaid/.test(u) && !(appUrl() && u.startsWith(appUrl()))), "no CDN request for Mermaid: " + JSON.stringify(ext)); // a served build fetches its own vendor/ copy
     await wait(100);
   });
 

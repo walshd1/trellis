@@ -72,7 +72,7 @@ task,Buy milk,,2,1,,,every week,en,
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   const errors = []; global.__errs = errors;
   page.on("pageerror", e => errors.push("pageerror: " + e.message));
-  page.on("console", m => { if (m.type() === "error" && !/fonts\.g|ERR_|net::/.test(m.text())) errors.push("console: " + m.text()); });
+  page.on("console", m => { if (m.type() === "error" && !/fonts\.g|ERR_|net::/.test(m.text()) && !/\/account\/api\/info$/.test((m.location() || {}).url || "")) errors.push("console: " + m.text()); }); // a served build probes the hosted account server, which a static host answers 404
   await page.goto("file://" + file);
   await page.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 8000 }).catch(e => { console.error(errors.join("\n")); throw e; });
   await page.addStyleTag({ content: "#alerts{display:none!important}" }); // reminder alerts (other module) must not block clicks

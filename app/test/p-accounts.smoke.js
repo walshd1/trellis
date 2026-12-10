@@ -11,7 +11,7 @@
           set in Settings: the Account section appears, sign-in works with a bearer session in sessionStorage, no cookie.
    Run: node app/test/p-accounts.smoke.js */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, appDir } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -30,7 +30,7 @@ let id = "PAS-00"; const ok = (c, m) => { n++; if (!c) throw new Error("check fa
     id = "PAS-01";
     {
       const c0 = await browser.newContext(); const p0 = await c0.newPage();
-      await p0.goto("file://" + path.join(APP_DIR, "index.html"));
+      await p0.goto("file://" + path.join(appDir() || APP_DIR, "index.html")); // a build's own folder is not mapped to the served origin, so this stays a real file:// page
       await p0.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
       const r = await p0.evaluate(async () => { await Lazy.load("acct"); await TrellisAccount.probe(); return { info: TrellisAccount.info(), calls: TrellisAccount.test.calls, sec: SETTINGS_SECTIONS.some(s => s.id === "acct") }; });
       ok(r.info === null && r.calls === 0 && !r.sec, "no Account section and no request on a file:// page");

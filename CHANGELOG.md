@@ -469,7 +469,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   CI job "smoke-bundled"). The harness serves the build over HTTP on 127.0.0.1, as a deployment does, so the language
   switches fetch `locales/<code>.json` instead of failing on `file://`; the build-only skip list is empty again, and
   suites that count files or block the CDN look through the bundles and the vendored libraries. The container image's
-  web stage also installs `typescript` (the bundler's parser) at the version `package.json` pins, so the image builds again.
+  web stage also installs `typescript` (the bundler's parser) at the version `package.json` pins, so the image builds again. Four more
+  suites assumed a `file://` page: against a served build p-accounts opens the build's own folder for its file:// check,
+  wave10-int takes push support away for its no-push check, r10-notes allows the build's own `vendor/mermaid.min.js`, and
+  ui-flows ignores the 404 a static host gives the hosted-account probe (`/account/api/info`).
 - Developers: the pure library layer (`app/lib/`, 36 modules) is now written as ES modules in `app/src/lib/` with real
   `import` / `export`, and `scripts/esm-lib.js` generates each `app/lib/` file from its source (the same page global,
   declared the same way, and the same `module.exports` in Node; no build step for the app, and file:// still works). The
