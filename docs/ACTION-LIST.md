@@ -317,8 +317,8 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
 
 ## Known gaps that are not blocking
 
-- **Firefox and WebKit run 105 of the 182 smoke suites, and may still fail.** The `cross-browser` CI job runs them in both
-  engines, but it is allowed to fail until it has run green a few times (step 1). Of the rest, 57 failed in at least one
+- **Firefox and WebKit run 112 of the 182 smoke suites, and may still fail.** The `cross-browser` CI job runs them in both
+  engines, but it is allowed to fail until it has run green a few times (step 1). Of the rest, 52 failed in at least one
   engine at least once and 18 need Chromium-only features; Safari on macOS and iOS still needs the manual checks in
   [ACCESSIBILITY.md](ACCESSIBILITY.md) and [REAL-WORLD-CHECKLIST.md](REAL-WORLD-CHECKLIST.md).
 - **The sync server cluster is measured on one machine only.** The capacity model's per-node and per-proxy numbers come
