@@ -26,9 +26,11 @@
    JDS-11 pairing limits (package k-pairrate): wrong codes lock the library's pairing; the claim dialog says how long to
           wait ("Try again in N seconds", from Retry-After) and the open device shows "Several wrong pairing codes were
           entered" (the server here locks after 3 wrong codes).
+   Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); JDS-04's passkey needs Chromium's virtual authenticator (CDP),
+   so other engines approve that device with the PIN instead (a "skip - JDS-04: needs Chromium" line).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/j-devices.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");
 const { startSyncServer } = require("./sync-server-lib.js");
 const APP_DIR = path.resolve(__dirname, "..");
@@ -47,7 +49,7 @@ async function startServer() {
 }
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
   const ctxs = [], all = []; let h = null;
   const get = (p, tok) => fetch(h.api + p, { headers: { Authorization: "Bearer " + tok } });
   /** A request from device d's page (its fetch adds the proof of its device key: a bound credential works only there, docs/SECURITY-MODEL.md 5h) → status. */
@@ -58,7 +60,7 @@ async function startServer() {
     const p = await ctx.newPage(); const d = { p, ctx, name, errs: [], ev: (f, a) => p.evaluate(f, a) };
     p.on("pageerror", e => d.errs.push(e.message)); all.push(d);
     await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
-    if (o.webauthn) { d.cdp = await ctx.newCDPSession(p); await d.cdp.send("WebAuthn.enable"); d.auth = (await d.cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } })).authenticatorId; }
+    if (isChromium && o.webauthn) { d.cdp = await ctx.newCDPSession(p); await d.cdp.send("WebAuthn.enable"); d.auth = (await d.cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } })).authenticatorId; }
     await d.ev(() => 0).catch(() => 0);
     await open(d);
     return d;
@@ -161,24 +163,33 @@ async function startServer() {
 
     // ---------------------------------------------------------------- JDS-04 passkey
     id = "JDS-04";
-    await A.ev(() => go("settings/general")); await A.p.waitForSelector('#lkSet form[data-form="lk-pk-add"]', { timeout: 15000 });
-    await A.p.fill('#lkSet form[data-form="lk-pk-add"] input[name="c"]', PIN); await A.p.click('#lkSet form[data-form="lk-pk-add"] button[type="submit"]');
-    await A.p.waitForSelector('#lkSet [data-lk-pk="on"]', { timeout: 15000 });
+    if (isChromium) { // the app lock's passkey: made with the CDP virtual authenticator
+      await A.ev(() => go("settings/general")); await A.p.waitForSelector('#lkSet form[data-form="lk-pk-add"]', { timeout: 15000 });
+      await A.p.fill('#lkSet form[data-form="lk-pk-add"] input[name="c"]', PIN); await A.p.click('#lkSet form[data-form="lk-pk-add"] button[type="submit"]');
+      await A.p.waitForSelector('#lkSet [data-lk-pk="on"]', { timeout: 15000 });
+    }
     const Dd = await dev("Desktop D");
-    await pairToCodes(Dd, A); await A.p.click('#modalWrap [data-act="dv-approve"]'); await A.p.waitForSelector('#modalWrap [data-act="dv-pk"]', { timeout: 10000 });
-    ok(await A.ev(() => !!document.querySelector('#modalWrap form[data-form="dv-approve"] input[name="pin"]')), "the approver offers Use passkey and Enter PIN");
-    await A.cdp.send("WebAuthn.setUserVerified", { authenticatorId: A.auth, isUserVerified: false });
-    await A.p.click('#modalWrap [data-act="dv-pk"]'); await A.p.waitForSelector("#modalWrap [data-dv-ferr]", { timeout: 15000 });
-    ok(/passkey wasn't confirmed/.test(await A.p.textContent("#modalWrap [data-dv-ferr]")) && await sentCount(A) === 2 && await reqState(Dd) === "revealed", "user verification off: refused, nothing sent");
-    await A.cdp.send("WebAuthn.setUserVerified", { authenticatorId: A.auth, isUserVerified: true });
-    await A.ev(() => { window.__get0 = navigator.credentials.get; navigator.credentials.get = () => Promise.reject(new DOMException("cancelled", "NotAllowedError")); });
-    await A.ev(() => { const e = document.querySelector("#modalWrap [data-dv-ferr]"); if (e) e.remove(); });
-    await A.p.click('#modalWrap [data-act="dv-pk"]'); await A.p.waitForSelector("#modalWrap [data-dv-ferr]", { timeout: 15000 });
-    ok(await sentCount(A) === 2 && await reqState(Dd) === "revealed", "a cancelled assertion sends nothing");
-    await A.ev(() => { navigator.credentials.get = window.__get0; });
-    await A.p.click('#modalWrap [data-act="dv-pk"]'); await A.p.waitForSelector("#modalWrap [data-dv-done]", { timeout: 15000 });
-    ok(await A.ev(() => DevicesUI.test.factor) === "pk", "a verified passkey assertion approves");
-    await waitPaired(Dd, "Sealed devices task"); ok(true, "D decrypts the library");
+    if (isChromium) {
+      await pairToCodes(Dd, A); await A.p.click('#modalWrap [data-act="dv-approve"]'); await A.p.waitForSelector('#modalWrap [data-act="dv-pk"]', { timeout: 10000 });
+      ok(await A.ev(() => !!document.querySelector('#modalWrap form[data-form="dv-approve"] input[name="pin"]')), "the approver offers Use passkey and Enter PIN");
+      await A.cdp.send("WebAuthn.setUserVerified", { authenticatorId: A.auth, isUserVerified: false });
+      await A.p.click('#modalWrap [data-act="dv-pk"]'); await A.p.waitForSelector("#modalWrap [data-dv-ferr]", { timeout: 15000 });
+      ok(/passkey wasn't confirmed/.test(await A.p.textContent("#modalWrap [data-dv-ferr]")) && await sentCount(A) === 2 && await reqState(Dd) === "revealed", "user verification off: refused, nothing sent");
+      await A.cdp.send("WebAuthn.setUserVerified", { authenticatorId: A.auth, isUserVerified: true });
+      await A.ev(() => { window.__get0 = navigator.credentials.get; navigator.credentials.get = () => Promise.reject(new DOMException("cancelled", "NotAllowedError")); });
+      await A.ev(() => { const e = document.querySelector("#modalWrap [data-dv-ferr]"); if (e) e.remove(); });
+      await A.p.click('#modalWrap [data-act="dv-pk"]'); await A.p.waitForSelector("#modalWrap [data-dv-ferr]", { timeout: 15000 });
+      ok(await sentCount(A) === 2 && await reqState(Dd) === "revealed", "a cancelled assertion sends nothing");
+      await A.ev(() => { navigator.credentials.get = window.__get0; });
+      await A.p.click('#modalWrap [data-act="dv-pk"]'); await A.p.waitForSelector("#modalWrap [data-dv-done]", { timeout: 15000 });
+      ok(await A.ev(() => DevicesUI.test.factor) === "pk", "a verified passkey assertion approves");
+      await waitPaired(Dd, "Sealed devices task"); ok(true, "D decrypts the library");
+    } else { // no virtual authenticator: D is approved with the PIN so the later steps have it
+      skipChromiumOnly("JDS-04", "CDP virtual authenticator: adding a passkey and approving with it");
+      await pairToCodes(Dd, A); await A.p.click('#modalWrap [data-act="dv-approve"]'); await A.p.waitForSelector('#modalWrap form[data-form="dv-approve"] input[name="pin"]', { timeout: 10000 });
+      await approvePin(A, PIN); await A.p.waitForSelector("#modalWrap [data-dv-done]", { timeout: 15000 });
+      await waitPaired(Dd, "Sealed devices task"); ok(true, "D (approved with the PIN) decrypts the library");
+    }
     await A.ev(() => closeModal());
 
     // ---------------------------------------------------------------- JDS-05 no PIN, no passkey: set one up or the words; JDS-06 the addition notice

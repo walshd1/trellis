@@ -1,14 +1,16 @@
 /* Smoke test for the second Mindwtr parity pass: Trash retention + multi-select, quick-add Enter keys, bulk dates,
    saved-filter list toolbar, swipe actions + row actions button, phone tab slot, sync encryption (UI + file sync),
    Emacs preset, s-chord undo, History completion grouping, Focus-only folding, Add to checklist, reference archive filter.
+   Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); the swipe actions need CDP touch input, so only Chromium
+   checks them (other engines print a "skip - parity2 swipe actions: needs Chromium" line).
    Run: node test/parity2.smoke.js */
 const path = require("path");
-const { chromium } = require("playwright");
+const { browserType, isChromium, skipChromiumOnly } = require("./browser-lib.js");
 const url = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; console.log("  ok -", m); };
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await browserType.launch();
   const errs = [];
   const p = await b.newPage({ viewport: { width: 1280, height: 860 } });
   p.on("pageerror", e => errs.push(e.message));
@@ -206,28 +208,30 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   await m.selectOption('[data-act-change="tab-slot"]', "projects"); await m.waitForTimeout(150);
   ok(await m.locator('#tabbar [data-route="projects"]').count() === 1 && await m.locator('#tabbar [data-route="review-home"]').count() === 0, "the fourth tab can be changed to Projects");
   await m.evaluate(() => go("next")); await m.waitForTimeout(200);
-  const row = m.locator("#viewBody .row[data-id]").first(); const rid = await row.getAttribute("data-id");
-  const box = await row.boundingBox();
-  const swipe = async (dx) => {
-    const cdp = await m.context().newCDPSession(m);
-    const y = box.y + box.height / 2, x0 = box.x + box.width / 2;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y }] });
-    for (let i = 1; i <= 6; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + dx * i / 6, y }] });
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await m.waitForTimeout(150);
-  };
-  await swipe(150);
-  ok(await m.locator(".swipe-tray [data-sw-act='done']").count() === 1 && await m.locator(".swipe-tray [data-sw-act='focus']").count() === 1, "swipe right reveals Done and Focus");
-  await m.click(".swipe-tray [data-sw-act='done']"); await m.waitForTimeout(150);
-  ok(await m.evaluate(i => isDoneStatus(S.tasks[i]), rid), "tapping Done completes the task");
-  const row2 = m.locator("#viewBody .row[data-id]").first(); const rid2 = await row2.getAttribute("data-id");
-  Object.assign(box, await row2.boundingBox());
-  await swipe(-150);
-  ok(await m.locator(".swipe-tray [data-sw-act='organize']").count() === 1 && await m.locator(".swipe-tray [data-sw-act='dates']").count() === 1 && await m.locator(".swipe-tray [data-sw-act='delete']").count() === 1, "swipe left reveals Organize, Dates and Delete");
-  await m.click(".swipe-tray [data-sw-act='dates']"); await m.waitForTimeout(150);
-  ok(await m.evaluate(() => !document.getElementById("ctxMenu").hidden && !!document.querySelector('#ctxMenu [data-cm="date"]')), "Dates opens the dates menu");
-  await m.evaluate(() => Interact.closeMenu());
-  ok(await m.evaluate(i => !S.tasks[i].deletedAt, rid2), "swiping alone changes nothing");
+  if (isChromium) { // a finger swipe needs CDP touch input (Input.dispatchTouchEvent): Playwright's tap is one touch
+    const row = m.locator("#viewBody .row[data-id]").first(); const rid = await row.getAttribute("data-id");
+    const box = await row.boundingBox();
+    const swipe = async (dx) => {
+      const cdp = await m.context().newCDPSession(m);
+      const y = box.y + box.height / 2, x0 = box.x + box.width / 2;
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y }] });
+      for (let i = 1; i <= 6; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + dx * i / 6, y }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await m.waitForTimeout(150);
+    };
+    await swipe(150);
+    ok(await m.locator(".swipe-tray [data-sw-act='done']").count() === 1 && await m.locator(".swipe-tray [data-sw-act='focus']").count() === 1, "swipe right reveals Done and Focus");
+    await m.click(".swipe-tray [data-sw-act='done']"); await m.waitForTimeout(150);
+    ok(await m.evaluate(i => isDoneStatus(S.tasks[i]), rid), "tapping Done completes the task");
+    const row2 = m.locator("#viewBody .row[data-id]").first(); const rid2 = await row2.getAttribute("data-id");
+    Object.assign(box, await row2.boundingBox());
+    await swipe(-150);
+    ok(await m.locator(".swipe-tray [data-sw-act='organize']").count() === 1 && await m.locator(".swipe-tray [data-sw-act='dates']").count() === 1 && await m.locator(".swipe-tray [data-sw-act='delete']").count() === 1, "swipe left reveals Organize, Dates and Delete");
+    await m.click(".swipe-tray [data-sw-act='dates']"); await m.waitForTimeout(150);
+    ok(await m.evaluate(() => !document.getElementById("ctxMenu").hidden && !!document.querySelector('#ctxMenu [data-cm="date"]')), "Dates opens the dates menu");
+    await m.evaluate(() => Interact.closeMenu());
+    ok(await m.evaluate(i => !S.tasks[i].deletedAt, rid2), "swiping alone changes nothing");
+  } else skipChromiumOnly("parity2 swipe actions", "CDP touch input: swipe right / left trays");
   ok(await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "no horizontal page scroll at 400px");
 
   ok(errs.length === 0, "no page errors" + (errs.length ? ": " + errs.join(" | ") : ""));

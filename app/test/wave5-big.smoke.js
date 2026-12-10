@@ -1,15 +1,17 @@
 /* Wave 5 larger gap closers in the real page (wave5-big.js (now js/core/sandbox.js, js/integrations/issue-sources.js, js/integrations/obsidian-vault.js, js/integrations/plugins-api.js, js/io/sign-in-import.js, js/projects/bookmarks.js, js/projects/workspace-isolation.js, js/tasks/comments.js, js/tasks/rich-notes.js, js/tasks/time-zones.js)). Test ids W5B-Sxx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave5-big.smoke.js   (ONLY=W5B-S01,W5B-S03 runs a subset)
-   Network is blocked except the fake services each test routes; the clock is pinned to 2026-11-16 10:00; locale en-US. */
+   Network is blocked except the fake services each test routes; the clock is pinned to 2026-11-16 10:00; locale en-US.
+   Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W5B-S04's voice-note comment needs Chromium's fake
+   microphone, so other engines stop that test before it (a "skip - W5B-S04: needs Chromium" line). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
-  const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: 900 }, colorScheme: o.dark ? "dark" : "light", locale: "en-US", permissions: ["microphone"] }); const p = await ctx.newPage(); const errs = [];
+  const b = await browserType.launch(launchOptions(["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]));
+  const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: 900 }, colorScheme: o.dark ? "dark" : "light", locale: "en-US", permissions: isChromium ? ["microphone"] : [] }); const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", e => errs.push(e.message));
   const routes = o.routes || {};
   await p.route(/^https?:\/\//, async r => {
@@ -166,6 +168,7 @@ const T = async (id, fn, o = {}) => {
     ok(await ev(id => JSON.stringify(S.tasks[id].comments[0].reactions), id) === '{"👍":["you"]}' && /👍 1/.test(await p.locator("#drawer .cmt .w5b-reacts").innerText()), "reaction added and shown");
     await p.click('#drawer .cmt .w5b-react[data-v="👍"]'); await wait(200);
     ok(await ev(id => JSON.stringify(S.tasks[id].comments[0].reactions), id) === "{}", "clicking it again removes it");
+    if (!isChromium) return skipChromiumOnly("W5B-S04", "fake microphone: voice-note comments");
     const supported = await ev(() => !!(window.fdRecorder && fdRecorder.supported()));
     ok(supported, "audio recording is available (fake microphone)");
     await p.click('#drawer [data-act="w5b-cmt-voice"]'); await wait(1300);

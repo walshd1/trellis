@@ -1,7 +1,7 @@
 /* Wave-9 UI fixes (js/core/render-fixes.js, js/views/palette-pages.js, js/projects/database-calendar.js, js/notes/editor-tables.js, js/projects/project-cover.js, js/tasks/select-mode.js, js/tasks/quick-add-paste.js, js/settings/things-keys.js, js/tasks/checklist.js, js/settings/quick-tour.js plus small edits in mindwtr-gaps, wave6-ui, wave7-ui, appflowy-pages). Test ids W9U-xx are
    cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave9-ui.smoke.js [id-regex] */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, grantClipboard } = require("./browser-lib.js");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
@@ -9,7 +9,7 @@ const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
 let browser;
 const T = async (id, fn, o = {}) => {
   if (only && !only.test(id)) return;
-  const ctx = await browser.newContext({ viewport: { width: o.width || 1280, height: o.height || 900 }, colorScheme: o.dark ? "dark" : "light", locale: o.locale || "en-US", permissions: ["clipboard-read", "clipboard-write"] });
+  const ctx = await browser.newContext({ viewport: { width: o.width || 1280, height: o.height || 900 }, colorScheme: o.dark ? "dark" : "light", locale: o.locale || "en-US" }); await grantClipboard(ctx); // clipboard permissions in Chromium, a navigator.clipboard stand-in elsewhere (browser-lib.js)
   const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", e => errs.push(e.message));
   await p.route(/^https?:\/\//, r => r.abort());
@@ -36,7 +36,7 @@ const dbSetup = h => h.ev(() => {
 const addView = (h, pid, kind, title) => h.ev(([pid, kind, title]) => { const p = S.projects[pid]; const v = ProjectUI.makeView(title, kind, ""); p.views.push(v); p.viewId = v.id; saveProject(p); return v.id; }, [pid, kind, title]);
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
 
   /* W9U-01 AppFlowy row 63 (bug 1): ← in a grid cell moves to the cell on the left, not to the sidebar */
   await T("W9U-01", async ({ p, ev, ok, go, wait }) => {

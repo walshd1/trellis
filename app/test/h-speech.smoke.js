@@ -10,7 +10,9 @@
      - the model is synthetic (test/fixtures/whisper-tiny-model.js, made in memory): a valid ggml "tiny" model that turns any
        audio into "hello world". No real speech model could be downloaded here, so recognition quality is not exercised.
      - the microphone is Chromium's fake device (a beep); the Ramble cancel check (HSP-05) uses a stub engine in
-       window.TrellisSttEngines that waits until cancelled, so Cancel is clicked while it is surely running.
+       window.TrellisSttEngines that waits until cancelled, so Cancel is clicked while it is surely running. In Firefox and
+       WebKit (TRELLIS_BROWSER, test/browser-lib.js) there is no fake microphone: the Ramble parts of HSP-03 and HSP-05 are
+       skipped with a "skip - <id>: needs Chromium" line; everything else runs.
      HSP-01 Features → AI off: no js/ai/ or vendor/whisper file loads, nothing is requested from the model address, no cache
             (and with AI on, nothing before Download; index.html names none of the new files)
      HSP-02 a model whose bytes don't match the manifest's SHA-256 is refused; nothing is kept
@@ -23,7 +25,7 @@
             Settings hint names it); without the token the server refuses
      HSP-07 the phone app (stub Capacitor + TrellisSpeech plugin): js/ai/stt-native.js offers and uses the on-device engine */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const http = require("http");
@@ -92,7 +94,7 @@ async function setSource(p, url) { await p.fill('input[data-op="sttSrc"]', url);
 
 let app, models, sync;
 (async () => {
-  browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+  browser = await browserType.launch(launchOptions(["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"]));
   app = await appSrv();
   models = await serve(req => {
     const m = /^\/(good|bad|slow|multi)(\/.*)$/.exec(req.url); if (!m) return { status: 404 };
@@ -135,7 +137,7 @@ let app, models, sync;
   /* HSP-03: Download, then the real runtime transcribes in its worker */
   await T("HSP-03", async ({ ctx, ok, open, skip }) => {
     if (!HAVE_RT) return skip("no runtime in app/vendor");
-    await ctx.grantPermissions(["microphone"]);
+    if (isChromium) await ctx.grantPermissions(["microphone"]);
     const p = await open(); await offlineSettings(p); await setSource(p, models.base + "/good");
     models.hits.length = 0;
     await p.click('button[data-op="sttDl"]');
@@ -154,6 +156,7 @@ let app, models, sync;
     const during = p.reqs.slice(mark);
     ok(during.every(u => u === app.base + "/js/ai/stt-whisper-worker.js"), "transcribing requested nothing but the app's own worker script: " + during.join(", "));
     // Ramble, end to end: microphone → stop → offline transcription → the task
+    if (!isChromium) return skipChromiumOnly("HSP-03", "fake microphone: Ramble end to end");
     await p.go("inbox"); await p.wait(300);
     await p.click("#w13cMic"); await p.wait(300);
     await p.click('[data-act="w9a-rb-start"]'); await p.waitForTimeout(1200);
@@ -183,7 +186,7 @@ let app, models, sync;
 
   /* HSP-05: cancel */
   await T("HSP-05", async ({ ctx, ok, open, skip }) => {
-    await ctx.grantPermissions(["microphone"]);
+    if (isChromium) await ctx.grantPermissions(["microphone"]);
     const p = await open(); await offlineSettings(p); await setSource(p, models.base + "/slow");
     await p.click('button[data-op="sttDl"]');
     await until(p, () => { const pg = document.querySelector('[data-sec="w10a-voice"] progress'); return pg && pg.value > 0; }, null, 10000);
@@ -198,6 +201,7 @@ let app, models, sync;
       ok(again === HELLO_WORLD, "the next transcription starts the engine again and works");
     } else console.log("  skip - HSP-05: transcription cancel with the real runtime (no runtime in app/vendor)");
     // Ramble's Cancel button: a stub engine that runs until it is cancelled
+    if (!isChromium) return skipChromiumOnly("HSP-05", "fake microphone: Ramble's Cancel button during a transcription");
     await p.ev(() => { window.__aborted = 0; window.TrellisSttEngines = [{ id: "slow", label: "Slow test engine", available: () => true, transcribe: (b, o) => new Promise((res, rej) => { o.onProgress && o.onProgress(0.3); o.signal.addEventListener("abort", () => { window.__aborted++; rej(Object.assign(new Error("Transcription cancelled."), { name: "AbortError" })); }); }) }]; lpSet("sttEngine", "slow"); lpSet("sttLocalReady", "tiny"); });
     await p.go("inbox"); await p.wait(300);
     await p.click("#w13cMic"); await p.wait(300);

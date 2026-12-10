@@ -1,7 +1,9 @@
 /* Wave-5 data / sync / integration fixes (wave5-data.js (now js/calendar/bookmark-hash.js, js/projects/single-action-lists.js, js/sync/server-on-web.js, js/tasks/email-reminders.js, js/tasks/tracking-switch.js, js/views/karma-and-filter-colors.js) and targeted fixes in earlier modules). Test ids W5D-xx are
-   cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave5-data.smoke.js */
+   cited in docs/benchmarks/FULL-*.md. Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W5D-01's recordings
+   need Chromium's fake microphone, so other engines check its button only (a "skip - W5D-01: needs Chromium" line).
+   Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave5-data.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");
 const { skipE2E, skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const APP = "file://" + path.resolve(__dirname, "../index.html");
@@ -34,18 +36,19 @@ const settle = async p => {
 const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap === "mcp" ? { callTool: async (server, tool, args) => { window.__mcpCalls.push([server, tool, args]); if (tool === "trellis_notifications") { const e = Object.assign({ to: "", reminders: false, digest: false, digestTime: "08:00", lastDigest: null }, (window.__mail = Object.assign(window.__mail || {}, (args && args.email) || {}))); return { structuredContent: { ok: true, smtpConfigured: true, email: e, test: args && args.test ? { ok: true, to: e.to } : undefined } }; } return { structuredContent: {} }; } } : null };`;
 
 (async () => {
-  browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+  browser = await browserType.launch(launchOptions(["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"]));
 
   /* W5D-01 Mindwtr 30: recording from the quick-add bar creates the Inbox task with the audio attached (no page error) */
   await T("W5D-01", async ({ p, ev, ok, go, wait }) => {
     await go("inbox");
     const b = p.locator('#qaForm [data-act="fd-record"]'); ok(await b.count() === 1, "record button in the quick-add bar");
+    if (!isChromium) return skipChromiumOnly("W5D-01", "fake microphone: recording from the quick-add bar");
     await p.fill("#qa", "Voice memo about the garage"); await b.click(); await wait(1500); await b.click(); await wait(1500);
     const t = await ev(() => { const t = all().find(x => /garage/.test(x.title)); return t && { title: t.title, status: t.status, att: (t.attachments || []).map(a => a.name) }; });
     ok(t && t.status === "inbox" && t.att.length === 1 && /\.(webm|ogg|m4a)$/.test(t.att[0]), "task created in the Inbox with the recording: " + JSON.stringify(t));
     await b.click(); await wait(1200); await b.click(); await wait(1500);
     ok(await ev(() => all().some(x => /^Voice note/.test(x.title) && (x.attachments || []).length === 1)), "with an empty bar the recording becomes a “Voice note” Inbox task");
-  }, { perms: ["microphone"], clock: false });
+  }, { perms: isChromium ? ["microphone"] : null, clock: false });
 
   /* W5D-02 Mindwtr bug 232/250: the quick-add style syncs so the server parses captures the same way */
   await T("W5D-02", async ({ ev, ok }) => {

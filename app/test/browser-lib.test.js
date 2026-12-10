@@ -10,6 +10,13 @@
  *          ci.yml's manual "cross-browser-all" job runs it for firefox and webkit without gating.
  *   BRL-07 a smoke suite launches Playwright's chromium directly only when it needs a Chromium-only feature (chromiumOnly
  *          names it): every other suite takes its browser from browser-lib.js, so it can be tried in Firefox and WebKit.
+ *   BRL-08 chromiumOnly does not count a Chromium-only use guarded by isChromium (an `if (isChromium ...)` block or
+ *          statement, `isChromium ?` / `isChromium &&`) or passed through launchOptions(...), and still counts the same use
+ *          unguarded, after the guarded statement, in an `else`, behind `!isChromium`, or behind a guard in a comment or a
+ *          string; media permissions and launch flags in an options object count too.
+ *   BRL-09 launchOptions adds the flags in Chromium only; grantClipboard grants the permissions in Chromium and installs the
+ *          navigator.clipboard stand-in (on open pages and later ones) elsewhere; the stand-in keeps text and items;
+ *          skipChromiumOnly prints the skip line.
  * Run: node app/test/browser-lib.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -29,7 +36,8 @@ ok("BRL-01 TRELLIS_BROWSER: default chromium, firefox and webkit accepted, anyth
   assert.strictEqual(BL.select({ TRELLIS_BROWSER: "webkit" }), "webkit");
   assert.throws(() => BL.select({ TRELLIS_BROWSER: "edge" }), /not one of chromium, firefox, webkit/);
   if (!process.env.TRELLIS_BROWSER) { assert.strictEqual(BL.name, "chromium"); assert.strictEqual(BL.browserType.name, "chromium"); }
-  assert.deepStrictEqual(Object.keys(BL).sort(), ["CROSS_BROWSER", "ENGINES", "browserType", "chromiumOnly", "crossEligible", "name", "select"], "one launcher export (no `chromium` alias that may launch another engine)");
+  assert.deepStrictEqual(Object.keys(BL).sort(), ["CROSS_BROWSER", "ENGINES", "browserType", "chromiumOnly", "clipboardStandIn", "crossEligible", "firePaste", "grantClipboard", "isChromium", "launchOptions", "name", "select", "skipChromiumOnly", "stripGuarded"], "one launcher export (no `chromium` alias that may launch another engine)");
+  assert.strictEqual(BL.isChromium, BL.name === "chromium");
 });
 
 ok("BRL-02 a fresh process without TRELLIS_BROWSER gets Playwright's chromium", () => {
@@ -115,4 +123,77 @@ ok("BRL-07 only suites that need a Chromium-only feature launch Playwright's chr
   assert.deepStrictEqual(needless, [], "take the browser from browser-lib.js instead: " + needless.join(", "));
 });
 
-console.log(`browser-lib.test.js: ${n} checks passed`);
+ok("BRL-08 chromiumOnly ignores uses guarded by isChromium or launchOptions, and only those", () => {
+  const none = [
+    "if (isChromium) { const c = await ctx.newCDPSession(p); const s = \"}\"; const r = /[}\"]/; }",
+    "if (isChromium && o.webauthn) { d.cdp = await ctx.newCDPSession(p); }",
+    "if (isChromium) d.cdp = await ctx.newCDPSession(p);",
+    "if (isChromium)\n  await ctx.grantPermissions([\"microphone\"]);",
+    "const cdp = isChromium ? await ctx.newCDPSession(p) : null;",
+    "const o = { permissions: isChromium ? [\"microphone\"] : [], x: 1 };",
+    "isChromium && await ctx.grantPermissions([\"clipboard-read\"]);",
+    "const b = await browserType.launch(launchOptions([\"--use-fake-ui-for-media-stream\"]));",
+    "const MIC = { launch: launchOptions([\"--use-fake-device-for-media-stream\"]) };",
+    "if (isChromium) { const sw = ctx.serviceWorkers()[0]; } else skipChromiumOnly(\"X-01\", \"service worker\");",
+  ];
+  for (const src of none) assert.deepStrictEqual(BL.chromiumOnly(src), [], "guarded: " + src);
+  const some = [
+    ["await ctx.newCDPSession(p);", "CDP session"],
+    ["if (!isChromium) { await ctx.newCDPSession(p); }", "CDP session"],
+    ["if (isChromium) x(); else { await ctx.newCDPSession(p);\n}", "CDP session"],
+    ["if (isChromium) x(); await ctx.newCDPSession(p);", "CDP session"],
+    ["f(isChromium && a(), ctx.newCDPSession(q));", "CDP session"],
+    ["// if (isChromium) {\nawait ctx.newCDPSession(p);", "CDP session"],
+    ["const s = \"if (isChromium) {\"; await ctx.newCDPSession(p); }", "CDP session"],
+    ["await ctx.grantPermissions([\"clipboard-read\", \"clipboard-write\"]);", "clipboard permission"],
+    ["browser.launch({ args: [\"--x\"] })", "launch flags"],
+    ["const L = { launch: { args: [\"--use-fake-ui-for-media-stream\"] } };", "launch flags"],
+    ["await ctx.grantPermissions([\"microphone\"]);", "media permission"],
+    ["browser.newContext({ permissions: [\"camera\"] });", "media permission"],
+    ["const sw = ctx.serviceWorkers()[0];", "Chromium-only API"],
+  ];
+  for (const [src, what] of some) assert.ok(BL.chromiumOnly(src).includes(what), "unguarded (" + what + "): " + src);
+  assert.strictEqual(BL.stripGuarded("a\nif (isChromium) {\n  b();\n}\nc").length, "a\nif (isChromium) {\n  b();\n}\nc".length, "same length, lines kept");
+  assert.deepStrictEqual(BL.chromiumOnly('const program = { args: ["run", "build"] };'), [], "an args array that is not command-line flags");
+  assert.ok(BL.crossEligible('const { browserType, isChromium } = require("./browser-lib.js");\nif (isChromium) { await ctx.newCDPSession(p); }'));
+  assert.ok(!BL.crossEligible('const { browserType } = require("./browser-lib.js");\nawait ctx.newCDPSession(p);'));
+});
+
+(async () => {
+  const okA = async (name, fn) => { await fn(); n++; console.log("  ok - " + name); };
+  await okA("BRL-09 launchOptions, grantClipboard, the clipboard stand-in and skipChromiumOnly", async () => {
+    const flags = ["--use-fake-ui-for-media-stream"];
+    assert.deepStrictEqual(BL.launchOptions(flags, { headless: true }, "chromium"), { headless: true, args: flags });
+    assert.deepStrictEqual(BL.launchOptions(flags, { headless: true, args: ["--a"] }, "chromium"), { headless: true, args: ["--a"].concat(flags) });
+    assert.deepStrictEqual(BL.launchOptions(flags, { headless: true }, "firefox"), { headless: true });
+    assert.deepStrictEqual(BL.launchOptions(flags, {}, "webkit"), {});
+    assert.deepStrictEqual(BL.launchOptions([], {}, "chromium"), {}, "no flags: no args key");
+    // a stand-in context records what grantClipboard does with it
+    const fakeCtx = () => { const log = []; return { log, grantPermissions: async (perms, o) => log.push(["grant", perms, o]), addInitScript: async fn => log.push(["init", fn]), pages: () => [{ evaluate: async fn => log.push(["eval", fn]) }] }; };
+    let c = fakeCtx(); await BL.grantClipboard(c, undefined, "chromium");
+    assert.deepStrictEqual(c.log, [["grant", ["clipboard-read", "clipboard-write"], undefined]]);
+    c = fakeCtx(); await BL.grantClipboard(c, "http://127.0.0.1:9", "chromium");
+    assert.deepStrictEqual(c.log, [["grant", ["clipboard-read", "clipboard-write"], { origin: "http://127.0.0.1:9" }]]);
+    for (const engine of ["firefox", "webkit"]) {
+      c = fakeCtx(); await BL.grantClipboard(c, "http://127.0.0.1:9", engine);
+      assert.deepStrictEqual(c.log.map(x => x[0]), ["init", "eval"], engine + ": no permission, the stand-in on later and open pages");
+      assert.ok(c.log.every(x => x[1] === BL.clipboardStandIn));
+    }
+    // the stand-in itself, in a small fake page (Navigator.prototype, window, ClipboardItem)
+    const vm = require("node:vm");
+    class Navigator {} class ClipboardItem { constructor(o) { this.o = o; this.types = Object.keys(o); } async getType(t) { return this.o[t]; } }
+    const page = { Navigator, ClipboardItem, Blob, navigator: new Navigator() }; page.window = page;
+    vm.runInNewContext("(" + BL.clipboardStandIn.toString() + ")(); (" + BL.clipboardStandIn.toString() + ")();", page);
+    const cb = page.navigator.clipboard;
+    assert.ok(cb && page.window.__clipboardStandIn, "navigator.clipboard installed (twice is harmless)");
+    await cb.writeText("copied text"); assert.strictEqual(await cb.readText(), "copied text");
+    const items = await cb.read(); assert.strictEqual(items.length, 1); assert.strictEqual(await (await items[0].getType("text/plain")).text(), "copied text");
+    await cb.write([new ClipboardItem({ "text/plain": new Blob(["from item"], { type: "text/plain" }), "text/html": new Blob(["<b>x</b>"]) })]);
+    assert.strictEqual(await cb.readText(), "from item"); assert.deepStrictEqual((await cb.read())[0].types, ["text/plain", "text/html"]);
+    // skipChromiumOnly's line
+    const lines = []; const log0 = console.log; console.log = s => lines.push(s);
+    try { BL.skipChromiumOnly("EDG-05", "CDP touch input"); } finally { console.log = log0; }
+    assert.deepStrictEqual(lines, ["skip - EDG-05: needs Chromium (CDP touch input)"]);
+  });
+  console.log(`browser-lib.test.js: ${n} checks passed`);
+})().catch(e => { console.error(e); process.exit(1); });

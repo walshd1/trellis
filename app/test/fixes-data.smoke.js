@@ -1,13 +1,15 @@
 /* Round-2 audit fixes: data safety, capture/parsing, time tracking, tasks (fixes-data.js (now js/core/flush-pending-writes.js, js/projects/dropped-tags.js, js/projects/project-completion.js, js/tasks/attachments.js, js/tasks/delete-confirm-setting.js, js/tasks/due-soon.js, js/tasks/planned-overdue.js, js/tasks/play-button.js) and the small edits it relies
    on in parse.js, engine.js, storage.js, js/tasks/sp-vikunja-extras.js, mindwtr-gaps.js, ui-base.js, js/tasks/todoist-ticktick-extras.js). Test ids FD-xx.
+   Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); FD-07's recordings need Chromium's fake microphone, so other
+   engines check its buttons and the no-MediaRecorder message only (a "skip - FD-07: needs Chromium" line).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/fixes-data.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
 const T = async (id, fn, o = {}) => {
-  const b = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+  const b = await browserType.launch(launchOptions(["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"]));
   const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: 860 } }); const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", e => errs.push(e.message));
   await p.route(/^https?:\/\//, r => r.abort());
@@ -115,17 +117,21 @@ const T = async (id, fn, o = {}) => {
   await T("FD-07", async ({ ev, ok, p }) => {
     const id = await ev(() => createTask({ title: "Voice memo task" }).id); await ev(i => openDrawer(i), id); await p.waitForTimeout(200);
     ok(await p.locator('#drawer [data-act="fd-record"]').count() === 1, "Record audio button next to Attach");
-    await p.click('#drawer [data-act="fd-record"]'); await p.waitForTimeout(1500);
-    ok(await ev(() => fdRecorder.state() === "recording"), "recording started");
-    await p.click('#drawer [data-act="fd-record"]'); await p.waitForFunction(i => (S.tasks[i].attachments || []).length === 1, id, { timeout: 5000 });
-    const a = await ev(i => S.tasks[i].attachments[0], id);
-    ok(/^audio\//.test(a.type) && /^Voice note/.test(a.name) && /^data:audio\//.test(a.data || "") && a.size < 5 * 1024 * 1024, "kept as a local audio attachment: " + a.name + " " + a.type + " " + a.size);
-    ok(await p.locator("#drawer audio").count() === 1, "drawer shows an audio player");
+    if (isChromium) { // recording needs Chromium's fake microphone (launch flags)
+      await p.click('#drawer [data-act="fd-record"]'); await p.waitForTimeout(1500);
+      ok(await ev(() => fdRecorder.state() === "recording"), "recording started");
+      await p.click('#drawer [data-act="fd-record"]'); await p.waitForFunction(i => (S.tasks[i].attachments || []).length === 1, id, { timeout: 5000 });
+      const a = await ev(i => S.tasks[i].attachments[0], id);
+      ok(/^audio\//.test(a.type) && /^Voice note/.test(a.name) && /^data:audio\//.test(a.data || "") && a.size < 5 * 1024 * 1024, "kept as a local audio attachment: " + a.name + " " + a.type + " " + a.size);
+      ok(await p.locator("#drawer audio").count() === 1, "drawer shows an audio player");
+    } else skipChromiumOnly("FD-07", "fake microphone: recording into a task attachment and a quick-add voice note");
     await ev(() => closeDrawer()); await p.waitForTimeout(100);
     ok(await p.locator('#qaForm [data-act="fd-record"]').count() === 1, "quick-add bar has a voice-note button");
-    await p.click('#qaForm [data-act="fd-record"]'); await p.waitForTimeout(1200); await p.click('#qaForm [data-act="fd-record"]');
-    await p.waitForFunction(() => all().some(t => /^Voice note/.test(t.title) && (t.attachments || []).length === 1), null, { timeout: 5000 });
-    ok(await ev(() => all().find(t => /^Voice note/.test(t.title)).status === "inbox"), "voice capture makes an Inbox task with the recording");
+    if (isChromium) {
+      await p.click('#qaForm [data-act="fd-record"]'); await p.waitForTimeout(1200); await p.click('#qaForm [data-act="fd-record"]');
+      await p.waitForFunction(() => all().some(t => /^Voice note/.test(t.title) && (t.attachments || []).length === 1), null, { timeout: 5000 });
+      ok(await ev(() => all().find(t => /^Voice note/.test(t.title)).status === "inbox"), "voice capture makes an Inbox task with the recording");
+    }
     await ev(() => { window.__mr = window.MediaRecorder; window.MediaRecorder = undefined; });
     await ev(i => { openDrawer(i); ACT["fd-record"](document.createElement("button"), null); }, id); await p.waitForTimeout(200);
     ok(/Audio recording isn.t available here/.test(await ev(() => document.body.innerText)) && await ev(() => fdRecorder.state() === "idle"), "without MediaRecorder: a clear message, no error");

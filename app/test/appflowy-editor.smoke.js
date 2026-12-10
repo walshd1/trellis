@@ -1,7 +1,7 @@
 /* Wave 8 package A: AppFlowy-style block editor (js/notes/editor.js). Test ids AFE-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-editor.smoke.js [id-regex] */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, grantClipboard } = require("./browser-lib.js");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 const { until } = require("./wait-lib"); // AFE-17: wait for the menus
@@ -9,7 +9,7 @@ let n = 0; const fails = [];
 const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
 const T = async (id, fn, o = {}) => {
   if (only && !only.test(id)) return;
-  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: o.height || 900 }, colorScheme: o.dark ? "dark" : "light", locale: "en-US", permissions: ["clipboard-read", "clipboard-write"] });
+  const b = await browserType.launch(); const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: o.height || 900 }, colorScheme: o.dark ? "dark" : "light", locale: "en-US" }); await grantClipboard(ctx); // clipboard permissions in Chromium, a navigator.clipboard stand-in elsewhere (browser-lib.js)
   const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", e => errs.push(e.message + " @ " + String(e.stack || "").split("\n").slice(1, 3).join(" < ")));
   await p.route(/^https?:\/\//, r => r.abort());

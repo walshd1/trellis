@@ -1,7 +1,7 @@
 /* Wave-10 UI fixes (js/settings/settings-search.js, js/settings/date-display.js, js/core/save-safety.js, js/tasks/multi-select.js, js/tasks/inline-paste.js plus the table-toolbar fix in js/notes/editor.js). Test ids W10U-xx are cited in
    docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-ui.smoke.js [id-regex] */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, grantClipboard, isChromium, firePaste } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
@@ -10,7 +10,7 @@ const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
 let browser;
 const T = async (id, fn, o = {}) => {
   if (only && !only.test(id)) return;
-  const ctx = await browser.newContext({ viewport: { width: o.width || 1280, height: o.height || 860 }, colorScheme: o.dark ? "dark" : "light", locale: o.locale || "en-US", permissions: ["clipboard-read", "clipboard-write"], acceptDownloads: true, hasTouch: !!o.touch });
+  const ctx = await browser.newContext({ viewport: { width: o.width || 1280, height: o.height || 860 }, colorScheme: o.dark ? "dark" : "light", locale: o.locale || "en-US", acceptDownloads: true, hasTouch: !!o.touch }); await grantClipboard(ctx); // clipboard permissions in Chromium, a navigator.clipboard stand-in elsewhere (browser-lib.js)
   const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", e => errs.push(e.message));
   await p.route(/^https?:\/\//, r => r.abort());
@@ -26,10 +26,16 @@ const T = async (id, fn, o = {}) => {
   finally { await ctx.close(); }
 };
 const toasts = h => h.ev(() => [...document.querySelectorAll("#toasts .toast")].map(t => t.textContent).join(" | "));
-const paste = async (h, sel, text) => { await h.ev(t => navigator.clipboard.writeText(t), text); await h.p.focus(sel); await h.p.keyboard.press("Control+V"); await h.wait(250); };
+// Chromium: the real clipboard and Ctrl+V. Firefox / WebKit: the page cannot fill the system clipboard, so what Ctrl+V does
+// with the text (browser-lib.js firePaste: the paste event, then the default insertion unless the app cancels it).
+const paste = async (h, sel, text) => {
+  if (isChromium) { await h.ev(t => navigator.clipboard.writeText(t), text); await h.p.focus(sel); await h.p.keyboard.press("Control+V"); }
+  else { await h.p.focus(sel); await h.ev(firePaste, text); }
+  await h.wait(250);
+};
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
 
   /* W10U-01 Mindwtr A24: a search box on the Settings pages finds a setting; Enter opens its page and highlights it */
   await T("W10U-01", async ({ p, ev, ok, go, wait }) => {
