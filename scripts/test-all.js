@@ -93,9 +93,9 @@ const TIERS = [
     steps: () => [{ argv: [NODE, path.join(ROOT, "node_modules", "eslint", "bin", "eslint.js"), ...npmScriptArgs("lint:regex", "eslint")] }],
   },
   {
-    name: "typecheck", what: "TypeScript check of // @ts-check files (npm run typecheck)",
+    name: "typecheck", what: "TypeScript check of // @ts-check files and the lib/ sources (npm run typecheck)",
     need: () => !(pkg.scripts || {}).typecheck ? "no typecheck script" : !resolvable("typescript/package.json") ? "typescript missing: npm ci" : "",
-    steps: () => [{ argv: [NODE, path.join(ROOT, "node_modules", "typescript", "bin", "tsc"), ...npmScriptArgs("typecheck", "tsc")] }],
+    steps: () => npmScriptRuns("typecheck", "tsc").map(args => ({ argv: [NODE, path.join(ROOT, "node_modules", "typescript", "bin", "tsc"), ...args] })),
   },
   {
     name: "deploy", what: "deploy configuration: chart schemas and policy, Compose / Dockerfile hardening, alert rules (no Docker needed)",
@@ -133,7 +133,14 @@ const TIERS = [
 
 /** The arguments of an npm script that calls `bin`, so it runs without npm (which may not be on PATH next to node). */
 function npmScriptArgs(script, bin) {
-  const words = String(pkg.scripts[script]).trim().split(/\s+/);
+  return argsOf(String(pkg.scripts[script]), script, bin);
+}
+/** The same for a script of one or more `bin` calls joined by && (npm run typecheck: two tsc projects), one list per call. */
+function npmScriptRuns(script, bin) {
+  return String(pkg.scripts[script]).split("&&").map(cmd => argsOf(cmd, script, bin));
+}
+function argsOf(cmd, script, bin) {
+  const words = cmd.trim().split(/\s+/);
   if (words[0] !== bin) throw new Error(`package.json script ${script} no longer starts with ${bin}`);
   return words.slice(1);
 }

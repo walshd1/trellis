@@ -310,6 +310,17 @@ The convention:
 - If a bundler is accepted later, this shape converts mechanically to ESM.
 - Avoid a runtime module loader: it adds async ordering problems for no gain.
 
+**Done for `lib/`: ES modules without a build step for the app.** The pure layer is written as ES modules in
+`app/src/lib/<name>.js` (named exports plus a default export, the public object; sibling modules imported with `import`).
+`scripts/esm-lib.js` generates `app/lib/<name>.js` from each: the same global, declared the same way (`const` or a global
+property for the former UMD files), `module.exports` in Node, an import becoming the sibling's global or
+`require("./x.js")`, comments stripped. The page, the service worker, Node tests and `server/scripts/vendor.js` keep
+loading the generated classic scripts, so file:// and `importScripts` are unaffected. The generator is a text splice
+over TypeScript's parse, not `ts.transpileModule` (its CommonJS emit reprints every line and adds `exports.x`
+boilerplate, several KB over the start-up budget). CI: `node scripts/esm-lib.js --check` and `scripts/esm-lib.test.js`
+(Node and classic-script shapes match the source). The sources pass `strict` TypeScript (`app/src/tsconfig.json`, in
+`npm run typecheck`); `app/tsconfig.check.json` no longer lists lib/ files. `js/` stays classic scripts.
+
 ## 5. Store and change-event design for the later CRDT step
 
 ```js

@@ -139,12 +139,16 @@ jobs:
       - run: npm ci
       - name: One version everywhere (scripts/version.js --check)
         run: node scripts/version.js --check
-      - name: Type check (files opted in with // @ts-check, app/tsconfig.check.json)
+      - name: Type check (files opted in with // @ts-check, app/tsconfig.check.json; lib/ sources strictly, app/src/tsconfig.json)
         run: npm run typecheck
       - name: No super-linear regex backtracking (eslint-plugin-regexp, eslint.regex.config.mjs)
         run: npm run lint:regex
       - name: Code map is current (docs/CODEMAP.md, scripts/codemap-areas.json)
         run: node scripts/codemap.js --check
+      - name: Generated app/lib is current (scripts/esm-lib.js, from the ES modules in app/src/lib)
+        run: |
+          node scripts/esm-lib.js --check
+          node scripts/esm-lib.test.js
       - name: Unit tests (app/test/*.test.js, including the architecture ratchet arch.test.js)
         run: node scripts/run-tests.js --unit
 

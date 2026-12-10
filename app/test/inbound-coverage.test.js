@@ -1,6 +1,6 @@
 /* Inbound boundary coverage (docs/SECURITY-MODEL.md "Client inbound boundary"; lib/inbound.js). A static, grep-based
- * check like test/arch.test.js: it finds every place in app/js and app/lib where data from outside the app's own code
- * enters (message / storage / push / notificationclick / widgetclick / hashchange / popstate / drop / paste listeners,
+ * check like test/arch.test.js: it finds every place in app/js and app/src/lib (the lib/ sources) where data from
+ * outside the app's own code enters (message / storage / push / notificationclick / widgetclick / hashchange / popstate / drop / paste listeners,
  * .onmessage handlers, BroadcastChannel, native shell events: tauriListen, Capacitor addListener, the launch queue) and
  * fails unless the statement that registers it passes the data through the shared validator (a TrellisInbound.* or IN.*
  * call: guard, accept, must, json, check, text, id, route, deepLink, dragId, pasteText, fileText, fileMeta, url, message)
@@ -23,7 +23,7 @@ const ALLOW = {
   "js/ai/stt-local.js#onmessage#1": "own Whisper worker (js/ai/stt-whisper-worker.js) answering this page",
   "js/ai/stt-whisper-worker.js#onmessage#1": "worker side: messages come only from the page that created it",
   "js/sync/kdf-worker.js#onmessage#1": "worker side: messages come only from lib/kdf.js in the page that created it",
-  "lib/kdf.js#onmessage#1": "own KDF worker's answer; the key is checked to be a 32-byte Uint8Array before use",
+  "src/lib/kdf.js#onmessage#1": "own KDF worker's answer; the key is checked to be a 32-byte Uint8Array before use",
   "js/core/render-perf.js#onmessage#1": "own layout worker (a Blob URL made from the page's own function) answering this page",
   "js/io/import-ui.js#onmessage#1": "a private MessageChannel used to yield to the event loop; carries nothing",
   // ---- link ends inside the peer stack: the bytes were checked where they entered (peer-rtc / p2p-lan) and by lib/peer-proto.js ----
@@ -33,8 +33,8 @@ const ALLOW = {
   "js/spaces/p2p-lan.js#onmessage#2": "the first frame of a LAN link: its bytes passed RECV in pump(); firstMode() parses it with lib/peer-proto.js limits",
   "js/spaces/peer-rtc.js#onmessage#1": "the link end's own setter (end.onmessage getter / setter), not a listener: dc.onmessage below is the boundary",
   "js/spaces/p2p-lan.js#capacitor#1": "the native LAN plug-in's \"lan\" event carries nothing used: it only wakes pump(), which checks what it reads (RECV)",
-  "lib/peer-proto.js#onmessage#1": "the in-memory loopback link of lib/peer-proto.js (tests and the pairing loopback): our own frames",
-  "lib/peer-proto.js#onmessage#2": "the in-memory loopback link: hands our own frames to the session, which checks them",
+  "src/lib/peer-proto.js#onmessage#1": "the in-memory loopback link of lib/peer-proto.js (tests and the pairing loopback): our own frames",
+  "src/lib/peer-proto.js#onmessage#2": "the in-memory loopback link: hands our own frames to the session, which checks them",
   // ---- code that runs in another context (a string the app writes into a plug-in frame or a bookmarklet) ----
   "js/integrations/plugin-runner.js#message#1": "frame-side boot script (a string run inside the sandboxed plug-in frame); it accepts only messages from its parent",
   "js/integrations/plugin-commands.js#message#1": "frame-side boot script for plug-in commands (runs inside the sandboxed frame)",
@@ -130,7 +130,7 @@ function scan() {
       }
     }
   };
-  walk(path.join(APP, "js")); walk(path.join(APP, "lib"));
+  walk(path.join(APP, "js")); walk(path.join(APP, "src", "lib")); // lib/: its ES module sources (app/lib is generated)
   return out;
 }
 
