@@ -222,7 +222,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   function closeAll() { for (const set of subs.values()) for (const s of [...set]) { try { s.res.write(`retry: 1000\n\n`); write(s, "bye", { reason: "shutdown", at: now() }); s.res.end(); } catch (e) { /* ignore */ } } }
   /** End every open event stream of ns (a cluster move: the devices reconnect through the proxy to the new node). */
   function endNs(ns) { const set = subs.get(ns); let n = 0; if (set) for (const s of [...set]) { try { s.res.write("retry: 1000\n\n"); s.res.end(); n++; } catch (e) { /* closed */ } } return n; }
-  const stats = () => ({ streams: total, namespaces: subs.size });
+  const stats = () => ({ streams: total, max: MAX_TOTAL, namespaces: subs.size }); // max: the stream cap (503 beyond)
 
   /** Another channel that wants the same "changed" nudges (after the same content-hash check): src/live.js. */
   const watch = w => { if (w && typeof w.has === "function" && typeof w.changed === "function") watchers.push(w); };

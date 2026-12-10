@@ -26,6 +26,7 @@ const GROUPS = ["sync_data", "sync_delta", "events", "live", "attachments", "tas
 const STREAMS = new Set(["events", "live"]);
 const JOBS = ["integrations", "push_webhooks", "imap", "audit_verify", "omniproject"];
 const ROLES = ["primary", "standby", "fenced"];
+const HOOK_OUTCOMES = ["ok", "retry", "gave_up", "overflow"];
 const HA_ALERTS = ["fenced", "two_primaries", "not_configured", "primary_epoch_lower", "primary_unavailable", "other"];
 
 /** The route group of a request: a fixed name from its path (never the path itself). */
@@ -76,6 +77,7 @@ function createNodeMetrics(o) {
   const syncDur = reg.histogram("trellis_sync_duration_seconds", "Time to answer a sync request (snapshot GET / PUT, delta), by operation; the latency SLO is on this.", { labels: { op: ["data_get", "data_put", "delta"] }, maxSeries: 3 });
   const syncReq = reg.counter("trellis_sync_requests_total", "Sync requests by operation and outcome (error = 5xx or aborted by the server).", { labels: { op: ["data_get", "data_put", "delta"], outcome: ["ok", "client_error", "error"] }, maxSeries: 9 });
   const sse = reg.gauge("trellis_sse_connections", "Open live-update streams (events channel and shared spaces' live channel).", { labels: { channel: ["events", "live"] }, maxSeries: 2 });
+  const sseLimit = reg.gauge("trellis_sse_connections_limit", "Most live-update streams this process accepts per channel (503 beyond).", { labels: { channel: ["events", "live"] }, maxSeries: 2 });
   const rateLimited = reg.counter("trellis_ratelimited_total", "Requests refused with 429 by a rate limit, by limit.", { labels: { reason: ["ip", "token"] }, maxSeries: 2 });
   const authFail = reg.counter("trellis_auth_failures_total", "Failed authentications (bad token, unknown secret address, wrong pairing code).");
   const lockouts = reg.counter("trellis_auth_lockouts_total", "Client addresses locked out after too many failed authentications.");
@@ -98,6 +100,9 @@ function createNodeMetrics(o) {
   const jobRuns = reg.counter("trellis_job_runs_total", "Background job runs, by task (job name).", { labels: { task: JOBS }, maxSeries: JOBS.length });
   const jobFails = reg.counter("trellis_job_failures_total", "Background job runs that failed (or logged a failure), by task (job name).", { labels: { task: JOBS }, maxSeries: JOBS.length });
   const jobLast = reg.gauge("trellis_job_last_success_timestamp_seconds", "Time of the last successful run, by task (job name).", { labels: { task: JOBS }, maxSeries: JOBS.length });
+  const skewWarn = reg.counter("trellis_sync_clock_skew_warnings_total", "Sync uploads answered with a clock-skew warning (the device clock is more than 5 minutes off, or future-dated records were clamped).");
+  const hookOut = reg.counter("trellis_webhook_deliveries_total", "Outgoing webhook delivery attempts by outcome: ok, retry (will try again), gave_up (dropped after the last retry: dead letters), overflow (dropped unsent, queue full).", { labels: { outcome: HOOK_OUTCOMES }, maxSeries: HOOK_OUTCOMES.length });
+  const hookQueue = reg.gauge("trellis_webhook_queue_depth", "Outgoing webhook deliveries waiting (first attempts and retries), summed over libraries at the last scheduler run.");
   const auditOk = reg.gauge("trellis_audit_chain_ok", "1 when the audit log's hash chain verified at the last check, 0 when it is broken.");
   const auditAt = reg.gauge("trellis_audit_chain_last_verify_timestamp_seconds", "Time of the last audit chain check.");
   const backupAt = reg.gauge("trellis_backup_last_success_timestamp_seconds", "Time of the last successful backup (DATA_DIR/_backup-status.json; 0 when none is recorded).");
@@ -194,8 +199,15 @@ function createNodeMetrics(o) {
       auditAt.set({}, Math.round(auditCheckedAt / 1000));
     }
     if (!app) return;
-    try { const w = app.w10d && app.w10d.stats ? app.w10d.stats() : null; sse.set({ channel: "events" }, w ? w.streams : 0); } catch (e) { /* */ }
-    try { const l = app.live && app.live.stats ? app.live.stats() : null; sse.set({ channel: "live" }, l ? l.streams : 0); } catch (e) { /* */ }
+    try { const w = app.w10d && app.w10d.stats ? app.w10d.stats() : null; sse.set({ channel: "events" }, w ? w.streams : 0); if (w && w.max > 0) sseLimit.set({ channel: "events" }, w.max); } catch (e) { /* */ }
+    try { const l = app.live && app.live.stats ? app.live.stats() : null; sse.set({ channel: "live" }, l ? l.streams : 0); if (l && l.max > 0) sseLimit.set({ channel: "live" }, l.max); } catch (e) { /* */ }
+    // totals kept by the modules themselves: they live as long as the app, and a promotion builds a new app, which
+    // Prometheus' rate() / increase() treat as a counter reset
+    try { const st = app.service && app.service.stats ? app.service.stats() : null; if (st) skewWarn.set({}, st.clockSkewWarnings); } catch (e) { /* */ }
+    try {
+      const h = app.w10i && app.w10i.stats ? app.w10i.stats() : null;
+      if (h) { for (const k of HOOK_OUTCOMES) hookOut.set({ outcome: k }, h[k] || 0); if (h.queued !== null && h.queued !== undefined) hookQueue.set({}, h.queued); }
+    } catch (e) { /* */ }
     try { const q = app.quota && app.quota.stats ? app.quota.stats() : null; if (q) { quotaMax.set({}, q.maxUsedRatio); quotaNear.set({}, q.nearLimit); } } catch (e) { /* */ }
     const ha = app.ha; if (!ha) return;
     const r = ha.role();

@@ -27,6 +27,8 @@ guide is [docs/OPERATIONS.md](../docs/OPERATIONS.md); alerts link to [docs/RUNBO
    public URL in the ConfigMap first).
 4. With the Prometheus Operator: `--set metrics.serviceMonitor.enabled=true --set metrics.prometheusRule.enabled=true`; the
    monitoring namespace must carry `kubernetes.io/metadata.name: monitoring` (or set `networkPolicy.metricsNamespaceSelector`).
+   `--set metrics.grafanaDashboards.enabled=true` adds a ConfigMap of the dashboards for the Grafana sidecar
+   ([OPERATIONS.md "Monitoring setup"](../docs/OPERATIONS.md#monitoring-setup)).
 
 Requirements: Kubernetes 1.30+ (the `preStop` sleep action), a default StorageClass with ReadWriteOnce volumes, a
 NetworkPolicy-enforcing CNI for the policies to take effect, and an ingress controller (the example is ingress-nginx).
@@ -40,6 +42,10 @@ chart runs the image with `proxy` / `control` / `serve` arguments.
   CRD schemas, then policy: non-root, read-only root, capabilities dropped, seccomp, limits, probes, preStop, grace,
   pinned images, no secrets in ConfigMaps / env / values, Services selecting pods, NetworkPolicies, RBAC limited to one
   Lease; `helm lint --strict` and the chart's refusals.
+- The rendered manifests embed the alert rules (the example values turn the PrometheusRule on). After changing
+  `deploy/observability/rules/`, copy them to the chart's `files/rules/` and run `node scripts/k8s-render.js`; where
+  neither helm nor Docker is available, `node scripts/helm-toyaml.js` rewrites just the PrometheusRule groups the way
+  Helm's `toYaml` prints them (CI still compares against a real `helm template`).
 - `deploy/test/k3s.test.js` (`OOPS_K3S=1`): the single and ha manifests applied to a real k3s v1.31.4 under the
   `restricted` Pod Security Standard, pods Ready (the standby live but not Ready), replication through the policies,
   drain on delete; the cluster manifests by server-side dry run.

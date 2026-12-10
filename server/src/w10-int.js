@@ -54,6 +54,12 @@ const BEFORE_BATCH = 50, BEFORE_MAX = 500; // changes per hook call; changes per
 
 function createW10Int({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = null, icsFetcher = null, lookup = null, bus = null }) {
   const nsSet = () => new Set(config.tokenHashes || config.tokens.map(sha256));
+  // outgoing webhook queue counters for the metrics (src/node-metrics.js: trellis_webhook_deliveries_total{outcome},
+  // trellis_webhook_queue_depth): ok, retry (failed, will try again), gave_up (dropped after the last retry or because its
+  // webhook is gone: the dead letters), overflow (dropped unsent because a library's queue passed 1000). queued is the
+  // depth summed over every library as the last scheduler run (tick) found it, before that run's deliveries; null before
+  // the first run.
+  const hookStats = { ok: 0, retry: 0, gave_up: 0, overflow: 0, queued: null };
   // Every webhook, Slack and Web Push request goes through the SSRF-safe fetcher (src/safe-fetch.js): the address is
   // resolved and checked on every delivery, the connection is pinned to the checked address, and redirects are never
   // followed. TRELLIS_SYNC_HOOK_ALLOW_HOSTS lists receivers an operator allows on a private network (or over plain http).
@@ -307,6 +313,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
         const h = cc.hooks.out.find(x => x.id === q.hookId);
         if (h) Object.assign(h, { lastAt: now.getTime(), lastStatus: r.status, lastError: r.ok ? null : r.error || `HTTP ${r.status}` });
         const gaveUp = !r.ok && (r.dropped || cur.attempt > RETRY_MIN.length);
+        hookStats[r.ok ? "ok" : gaveUp ? "gave_up" : "retry"]++;
         // wave Q: a receiver whose deliveries keep giving up is turned off (TRELLIS_SYNC_HOOK_DISABLE_AFTER in a row; 0 = never)
         if (h && r.ok) h.failStreak = 0;
         else if (h && gaveUp && !r.dropped && (h.failStreak = (h.failStreak || 0) + 1) >= (config.hookDisableAfter == null ? 3 : config.hookDisableAfter) && config.hookDisableAfter !== 0) Object.assign(h, { active: false, disabledAt: now.getTime(), disabledReason: "repeated_failures" });
@@ -326,7 +333,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
         c.hooks.queue.push({ id, hookId: h.id, event: e.event, attempt: 0, nextAt: now.getTime(), body: JSON.stringify({ id, event: e.event, createdAt: now.toISOString(), task: brief(e.t, s) }) });
       }
     }
-    if (c.hooks.queue.length > 1000) c.hooks.queue = c.hooks.queue.slice(-1000);
+    if (c.hooks.queue.length > 1000) { hookStats.overflow += c.hooks.queue.length - 1000; c.hooks.queue = c.hooks.queue.slice(-1000); }
   };
   /** After every snapshot write: diff against the stored index and queue events for the namespace's webhooks. */
   async function onWrite(ns, snapshot) {
@@ -752,10 +759,12 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   async function tick(now = clock()) {
     if (running) return { skipped: true };
     running = true; const out = { pushed: 0, delivered: 0, slack: 0 };
+    let queued = 0;
     try {
       for (const ns of (config.tokenHashes || config.tokens.map(sha256))) { // wave 11: hashed tokens too
         if (config.nsActive && !config.nsActive(ns)) continue; // a cluster node: only the libraries it serves now (not moving, not moved away)
         let c; try { c = await load(ns); } catch { continue; }
+        try { queued += c.hooks.queue.length; } catch { /* */ }
         try {
           out.pushed += await pushReminders(ns, c, now);
           if (c.hooks.queue.length) out.delivered += await flush(ns, now);
@@ -766,6 +775,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
           if (logger) logger.warn("w10i tick failed", { err: String(e && e.message || e).slice(0, 300) });
         }
       }
+      hookStats.queued = queued;
     } finally { running = false; }
     return out;
   }
@@ -773,9 +783,11 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
+  /** Delivery counters and queue depth for /metrics (trellis_webhook_*). */
+  const stats = () => Object.assign({}, hookStats);
   /** Clear a webhook's failure streak (turned on again through /api/v1/webhooks). */
   const resetFailures = (ns, id) => update(ns, cc => { const h = cc.hooks.out.find(x => x.id === id); if (h) { h.failStreak = 0; delete h.disabledAt; delete h.disabledReason; } });
-  return { setAbuseGate: fn => { abuseGate = typeof fn === "function" ? fn : null; }, patchHooks, testHook, resetFailures, route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, pushNotice, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
+  return { stats, setAbuseGate: fn => { abuseGate = typeof fn === "function" ? fn : null; }, patchHooks, testHook, resetFailures, route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, pushNotice, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
 }
 
 module.exports = { createW10Int, EVENTS };
