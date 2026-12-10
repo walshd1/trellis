@@ -157,6 +157,17 @@
   const redraws = { full: 0, sections: 0, kept: 0 }; // counted for tests and measurements (Flows.redraws)
   /** The section nodes of the drawn page, in order (null if they do not match the parts drawn). */
   const secNodes = (root, n) => { const pane = root && root.querySelector(".st-pane"); const l = pane ? [...pane.children].filter(el => el.matches("section[data-sec]")) : []; return l.length === n ? l : null; };
+  /** Whether control c shows something other than what its HTML drew (a value, tick or choice the user changed). A file
+      input never counts (a kept one is the point, restoreFileInputs below). */
+  const changed = c => {
+    if (c.tagName === "SELECT") { const o = [...c.options]; if (c.multiple) return o.some(x => x.selected !== x.defaultSelected); const d = o.findIndex(x => x.defaultSelected); return c.selectedIndex !== (d < 0 ? (o.length ? 0 : -1) : d); }
+    if (c.type === "checkbox" || c.type === "radio") return c.checked !== c.defaultChecked;
+    return c.type !== "file" && c.value !== c.defaultValue;
+  };
+  /** Whether a section has a control the user changed that is not in the form being typed into: a full redraw put such a
+      control back to its drawn state (a choice its handler refused, like Settings → Sync's destination after Cancel,
+      w13-wave-e W13E-05), so the section is drawn again even when its HTML is the same. */
+  const dirtyIn = sec => [...sec.querySelectorAll("input, select, textarea")].some(c => c !== typedIn && !(typedIn && typedIn.form && c.form === typedIn.form) && changed(c));
   Hooks.on("body:draw", d => {
     const was = onScreen; onScreen = null;
     const b = built; if (!d.meta || d.meta.kind !== "settings" || !b || !b.frame || !d.html.endsWith(b.page)) return;
@@ -171,8 +182,8 @@
     }
     now.root = was.root; now.nodes = was.nodes.slice();
     now.html.forEach((h, i) => {
-      if (h === was.html[i]) { redraws.kept++; return; }
       const old = was.nodes[i];
+      if (h === was.html[i] && !dirtyIn(old)) { redraws.kept++; return; }
       // the section being typed into keeps its old HTML (and is drawn by the next render, bodyDeferred)
       if (holdSec && old.contains(holdSec)) { now.html[i] = was.html[i]; bodyDeferred = true; return; }
       const t = document.createElement("template"); t.innerHTML = h; const el = t.content.firstElementChild;

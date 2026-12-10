@@ -29,6 +29,7 @@ const assert = require("node:assert");
     window.__rdB = 0;
     SETTINGS_SECTIONS.push({ id: "rdA", title: () => "Redraw A", html: () => `<form data-form="rd-a" autocomplete="off"><input class="ctl" name="q" aria-label="q"><input type="file" data-act-change="rd-file" hidden></form>` });
     SETTINGS_SECTIONS.push({ id: "rdB", title: () => "Redraw B", html: () => `<p class="rd-b">count ${window.__rdB}</p>` });
+    SETTINGS_SECTIONS.push({ id: "rdC", title: () => "Redraw C", html: () => `<select class="ctl rd-sel" aria-label="c"><option value="a" selected>a</option><option value="b">b</option></select><input class="ctl rd-c2" aria-label="c2" value="x">` });
   });
   await open("settings/general");
   const ids = () => ev(() => [...document.querySelectorAll("#viewBody .st-pane > section[data-sec]")].map(el => el.dataset.sec));
@@ -91,6 +92,13 @@ const assert = require("node:assert");
     if (again.html !== full || again.full) bad.push(c + (again.full ? " (full redraw)" : " (differs)"));
   }
   ok(cats.length >= 10 && !bad.length, "RD-06 every category redraws in place to the same page: " + (bad.join(", ") || cats.length + " categories"));
+
+  // RD-11: a section whose HTML is the same but whose control the user changed (a choice its handler refused) is drawn
+  // again, as the whole-page redraw did (w13-wave-e W13E-05: Cancel leaves Settings → Sync's destination picker as it was)
+  await open("settings/general"); await mark();
+  await ev(() => { document.querySelector("#viewBody .rd-sel").value = "b"; refreshSettings(); }); await frames();
+  r = await same();
+  ok(await ev(() => document.querySelector("#viewBody .rd-sel").value) === "a" && r.find(x => x[0] === "rdC")[1] === false && r.filter(x => x[0] !== "rdC").every(x => x[1]), "RD-11 a changed control not being typed into is put back by redrawing its section only");
 
   // RD-07..10: the Settings page is the "settingspage" Lazy group (js/settings/settings-page.js), out of start-up. With the
   // idle prefetch held back, everything that needs it loads it first: a deep link, openSettingsAt, settings in Ctrl+K.

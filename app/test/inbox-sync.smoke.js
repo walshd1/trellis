@@ -59,7 +59,7 @@ const T = async (id, fn) => {
     const b = await state(B);
     ok(b.mode === "project" && b.inboxProjects.join() === "inbox:active", "B follows: the Inbox is a project (its module loaded by itself) " + JSON.stringify(b));
     ok(b.tasks.join() === "Buy milk|inbox|inbox,Call Sam|inbox|inbox", "B: the tasks are in the Inbox project, still unprocessed");
-    ok(await B.ev(() => { go("settings/general"); return document.querySelector('select[data-act-change="ibx-mode"]').value; }) === "project", "B's Settings show 'a project'");
+    ok(await B.ev(async () => { await Lazy.load("settingspage"); go("settings/general"); return document.querySelector('select[data-act-change="ibx-mode"]').value; }) === "project", "B's Settings show 'a project'");
     await B.ev(() => quickAdd("From B", { status: "inbox" })); await sync(B); await sync(A);
     ok((await state(A)).tasks.includes("From B|inbox|inbox"), "B's capture reaches A in the Inbox project");
   });
