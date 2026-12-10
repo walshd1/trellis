@@ -1249,5 +1249,7 @@ async function syncChannelsRun(providerId, impl) {
   if (failure) throw Object.assign(failure, { channels: out });
   return Object.assign(r || { merged: null, stats: {}, devices: [] }, { channels: out });
 }
+/** Globals this file defines for the other scripts (app/types/globals.d.ts reads them from here):
+ * @typedef {{ SYNC_HOOKS: typeof SYNC_HOOKS, SYNC_PROVIDERS: typeof SYNC_PROVIDERS, _syncInFlight: typeof _syncInFlight, applySnapshot: typeof applySnapshot, defaultDeviceName: typeof defaultDeviceName, registerSyncProvider: typeof registerSyncProvider, syncFlushSaves: typeof syncFlushSaves, syncGetMcp: typeof syncGetMcp, syncLiveState: typeof syncLiveState, syncNow: typeof syncNow }} Globals */
 if (typeof module !== "undefined") module.exports = Object.assign({}, TrellisSync, { TrellisSync, SyncEnc, SyncE2E, buildSnapshot: TrellisSync.buildSnapshotFrom,
   channels: { syncChannelsOn, syncEnabledChannels, syncRegisterChannel, syncInstallCursors, syncChannelsFeed, syncChannelsRun, SYNC_CHANNELS } }); // app/test/sync-channels.test.js

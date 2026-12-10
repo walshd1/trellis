@@ -4,7 +4,7 @@ const W11N = (() => {
   if (typeof window === "undefined" || typeof document === "undefined" || typeof S === "undefined" || typeof ACT === "undefined" || typeof AFP === "undefined" || !AFP.create) return { core: W11NCore };
   const C = W11NCore;
   const IT = LXP("w11n.");
-  const W = window.W11N = { core: C, test: {} };
+  /** @type {any} open namespace: other code adds members (window.W11N is any in app/types/globals.d.ts) */ const W = window.W11N = { core: C, test: {} };
   const $q = $; // core.js
   const $qa = $$;
   const ZKo = () => (window.ZK && typeof ZK.on === "function" ? ZK : null);

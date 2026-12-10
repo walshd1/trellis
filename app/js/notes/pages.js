@@ -5,7 +5,7 @@
 const AppflowyPages = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return {};
   const IT = LXP("afp.");
-  const W = window.AFP = { saved: [], test: {}, editors: new Map(), moreItems: [], pageExtras: [], headExtras: [], importers: [] }; // headExtras: (record, coll "pages" | "tasks") => html under the title of a page or task page (js/objects/objects.js: type and properties) // importers: [{match(file) → bool | Promise<bool>, run(file, parentId) → {pages, projects}} | {prepZip(entries) → entries}] (docs-io.js) // moreItems: (page, btn) => html for the More dialog; pageExtras: page => html after the backlinks (js/docs-*.js)
+  /** @type {any} open namespace: other code adds members (window.AFP is any in app/types/globals.d.ts) */ const W = window.AFP = { saved: [], test: {}, editors: new Map(), moreItems: [], pageExtras: [], headExtras: [], importers: [] }; // headExtras: (record, coll "pages" | "tasks") => html under the title of a page or task page (js/objects/objects.js: type and properties) // importers: [{match(file) → bool | Promise<bool>, run(file, parentId) → {pages, projects}} | {prepZip(entries) → entries}] (docs-io.js) // moreItems: (page, btn) => html for the More dialog; pageExtras: page => html after the backlinks (js/docs-*.js)
   const $q = $; // core.js
   const $qa = $$;
   const DEF = "default";

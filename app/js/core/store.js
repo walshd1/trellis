@@ -41,9 +41,13 @@ const Store = (() => {
 
   const origin = () => /** @type {Origin} */ (stack.length ? stack[stack.length - 1] : "local");
   const origins = () => (stack.length ? stack.slice() : /** @type {Origin[]} */ (["local"]));
+  /** @param {{prio: number, n: number}} a @param {{prio: number, n: number}} b */
   const byPrio = (a, b) => a.prio - b.prio || a.n - b.n;
+  /** @param {unknown} f */
   const isFn = f => typeof f === "function";
+  /** @param {unknown} e */
   const report = e => { stats.errors++; try { console.error(e); } catch (x) { /* no console */ } };
+  /** @param {object} o @param {string} k */
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   /** @param {any} c @returns {c is RecColl} */
   const isRec = c => c === "tasks" || c === "projects" || c === "pages";
@@ -68,10 +72,11 @@ const Store = (() => {
     if (!below || !isFn(f)) return below;
     try { return !!(/** @type {Function} */ (f))(r); } catch (e) { report(e); return true; }
   }
-  /** The view at temp level i (built on first use). @param {number} i @param {RecColl} coll */
+  /** The view at temp level i (built on first use). @param {number} i @param {RecColl} coll @returns {Record<string, any>} */
   function tempView(i, coll) {
     const t = temps[i];
     if (t.views[coll]) return t.views[coll];
+    /** @type {Record<string, any>} */
     let v;
     if (!t.filter) v = canon[coll];
     else if (!isFn(t.filter[coll])) v = i > 0 ? tempView(i - 1, coll) : views[coll];
@@ -216,7 +221,7 @@ const Store = (() => {
           const was = /** @type {{op: Op, origins: Origin[]}} */ (queue[at]); queue[at] = null;
           const p0 = was.op.prev; if (p0 === undefined) delete o.prev; else o.prev = p0;
           if (was.op.touch) o.touch = true;
-          const next = committed[/** @type {RecColl} */ (o.coll)].get(o.id); /** @type {string[] | null | undefined} */ let memo;
+          /** @type {string[] | null | undefined} */ let memo; const next = committed[/** @type {RecColl} */ (o.coll)].get(o.id);
           Object.defineProperty(o, "fields", { configurable: true, enumerable: false, get: () => (memo !== undefined ? memo : (memo = diffFields(p0, next))) });
           os = was.origins.concat(os.filter(x => !was.origins.includes(x)));
           coalesce.set(k, queue.length);
@@ -377,11 +382,12 @@ const Store = (() => {
    * collection handed back (code that saved S.tasks and assigns it again) leaves the state as it is.
    * @param {Partial<Record<Coll, any>>} next
    * @param {{origin?: Origin}} [opts]
+   * @returns {void}
    */
   function replaceAll(next, opts) {
     if (opts && opts.origin) { const o = opts.origin; return withOrigin(o, () => replaceAll(next)); }
     if (!next) return;
-    const os = origins(); /** @type {Op[]} */ const ops = [];
+    /** @type {Op[]} */ const ops = []; const os = origins();
     for (const coll of REPLACEABLE) {
       if (!(coll in next) || !next[coll] || typeof next[coll] !== "object") continue;
       if (isRec(coll) && next[coll] !== canon[coll] && collOf(next[coll]) === coll) continue; // a view handed back: nothing changes

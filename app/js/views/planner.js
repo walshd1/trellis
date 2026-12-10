@@ -10,7 +10,7 @@
   const VT = LXP("vx.");
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = $$;
-  const W = window.VX = { spoken: [], celebrations: 0, badge: [], sound: null };
+  /** @type {any} open namespace: other code adds members (window.VX is any in app/types/globals.d.ts) */ const W = window.VX = { spoken: [], celebrations: 0, badge: [], sound: null };
   const icn = (name, fb) => ic(ICONS[name] ? name : fb || "list");
   Object.assign(ICONS, Object.assign({
     pin: '<path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/>',

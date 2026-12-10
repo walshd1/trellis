@@ -4,7 +4,7 @@
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
   const IT = LXP("w7d.");
-  const W = window.W7D = { msg: {}, busy: {}, test: {} };
+  /** @type {any} open namespace: other code adds members (window.W7D is any in app/types/globals.d.ts) */ const W = window.W7D = { msg: {}, busy: {}, test: {} };
   const { META, refresh, say, msgHTML, cat, deviceId } = settingsKit(W, "w7d"); // js/core/core.js
   const $q = $, $qa = $$; // js/core/core.js
   const deviceName = () => META().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "") || IT("thisDevice", "another device");

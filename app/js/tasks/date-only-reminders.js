@@ -9,7 +9,7 @@
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
   const IT = LXP("w10d.");
-  const W = window.W10D = { msg: {}, blob: { up: 0, down: 0, err: {}, busy: {} }, push: { state: "off", nudges: 0, syncs: 0, presence: {} } };
+  /** @type {any} open namespace: other code adds members (window.W10D is any in app/types/globals.d.ts) */ const W = window.W10D = { msg: {}, blob: { up: 0, down: 0, err: {}, busy: {} }, push: { state: "off", nudges: 0, syncs: 0, presence: {} } };
   const META = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.meta ? TrellisStorage.meta : { get: (k, d) => d, set: () => {}, patch: () => {} });
   const { deviceId } = settingsKit(W, "w10d");
   const deviceName = () => META().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "") || "";

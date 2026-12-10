@@ -11,7 +11,7 @@
     "test:build": "node scripts/build-web.test.js",
     "test:all": "node scripts/run-tests.js && node scripts/build-web.test.js",
     "test:all-tiers": "node scripts/test-all.js",
-    "typecheck": "tsc -p app/tsconfig.check.json && tsc -p app/src/tsconfig.json",
+    "typecheck": "node scripts/typecheck.js",
     "lint:regex": "eslint --no-config-lookup -c eslint.regex.config.mjs app/js app/lib app/src server/src",
     "arch": "node scripts/arch-metrics.js",
     "codemap": "node scripts/codemap.js",

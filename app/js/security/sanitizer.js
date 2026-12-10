@@ -1,8 +1,10 @@
 /* One HTML sanitiser for everything rendered from Markdown or HTML (window.TrellisSanitize, notesMarkdownHTML's final scrub)
  * and the DOM safety net (Sanitizer; W11X is the merged test hook; strings w11x.*). Threat model: docs/SECURITY-MODEL.md. */
 "use strict";
+// @ts-expect-error -- lib.dom declares the HTML Sanitizer API as a global Sanitizer; this classic script's top-level const shadows it, which is legal at run time
 const Sanitizer = (function () {
   const SEC = Pipes.claimSecurity("sanitizer"); // first: before any other global is read (js/core/ui-base.js Pipes)
+  /** The merged test hook (redaction.js, this file, client-hardening.js add to it). @type {{frameOk: ((el: Element) => unknown)[], [k: string]: any}} */
   const W = window.W11X || (globalThis.W11X = {}); // (js/security/redaction.js made it, unless it failed)
 
   /* ======================================================================
@@ -11,9 +13,10 @@ const Sanitizer = (function () {
   const KEEP = new Set("P BR H1 H2 H3 H4 H5 H6 STRONG B EM I U S DEL INS STRIKE CODE PRE KBD SAMP A UL OL LI BLOCKQUOTE HR TABLE THEAD TBODY TFOOT TR TH TD CAPTION COLGROUP COL IMG MARK SUB SUP SPAN DIV INPUT DETAILS SUMMARY LABEL BUTTON FIGURE FIGCAPTION SMALL ABBR TIME DL DT DD".split(" "));
   const DROP = new Set("SCRIPT STYLE IFRAME FRAME FRAMESET OBJECT EMBED APPLET META LINK BASE TITLE HEAD NOSCRIPT NOEMBED NOFRAMES TEMPLATE SVG MATH FORM SELECT TEXTAREA OPTION XMP PLAINTEXT LISTING PORTAL PARAM SOURCE TRACK AUDIO VIDEO CANVAS DIALOG".split(" "));
   const GLOBAL_ATTR = new Set(["class", "title", "dir", "lang", "role", "id"]);
+  /** @type {Record<string, string[]>} */
   const TAG_ATTR = { A: ["href", "target", "rel"], IMG: ["src", "alt", "width", "height", "loading"], INPUT: ["type", "checked", "disabled"], TD: ["colspan", "rowspan", "align"], TH: ["colspan", "rowspan", "align", "scope"], OL: ["start", "type"], LI: ["value"], DETAILS: ["open"], BUTTON: ["type", "disabled"], COL: ["span"], TIME: ["datetime"], ABBR: [] };
   const CTRL = /[\u0000-\u0020\u007f-\u00a0\u1680\u180e\u2000-\u2029\u205f\u3000\ufeff]/g;
-  /** A link target that is safe to keep: http(s), mailto, tel, in-page and relative links, attachment:<id>. */
+  /** A link target that is safe to keep: http(s), mailto, tel, in-page and relative links, attachment:<id>. @param {unknown} u */
   function safeLink(u) {
     const s = String(u == null ? "" : u).replace(CTRL, "");
     if (!s) return false;
@@ -21,7 +24,7 @@ const Sanitizer = (function () {
     if (!m) return !/^\/\//.test(s) || /^\/\/[^/]/.test(s); // relative or protocol-relative
     return /^(https?|mailto|tel|attachment)$/i.test(m[1]);
   }
-  /** An image source that is safe to keep: http(s), blob:, raster data: images (and SVG as an <img>, where scripts never run). */
+  /** An image source that is safe to keep: http(s), blob:, raster data: images (and SVG as an <img>, where scripts never run). @param {unknown} u */
   function safeImg(u) {
     const s = String(u == null ? "" : u).replace(CTRL, "");
     const m = /^([a-z][a-z0-9+.-]*):/i.exec(s);
@@ -29,7 +32,7 @@ const Sanitizer = (function () {
     if (/^(https?|blob|attachment)$/i.test(m[1])) return true;
     return /^data:image\/(png|jpe?g|gif|webp|bmp|avif|svg\+xml)[;,]/i.test(s);
   }
-  /** A URL that must never reach an attribute the browser navigates to or loads (javascript:, vbscript:, data:text/html …). */
+  /** A URL that must never reach an attribute the browser navigates to or loads (javascript:, vbscript:, data:text/html …). @param {unknown} u */
   function dangerousUrl(u) {
     const s = String(u == null ? "" : u).replace(CTRL, "").toLowerCase();
     return /^(javascript|vbscript|livescript|mocha):/.test(s) || /^data:(?!image\/(png|jpe?g|gif|webp|bmp|avif)[;,]|application\/pdf[;,]|audio\/|video\/)/.test(s);
@@ -40,19 +43,20 @@ const Sanitizer = (function () {
      left open; markup with more than MAX_OPEN of them is shown as text instead (8,000 parse in about 0.1 s). */
   const MAX_OPEN = 8000;
   const VOID = new Set("AREA BASE BR COL EMBED HR IMG INPUT LINK META PARAM SOURCE TRACK WBR".split(" "));
-  /** True when html leaves more than MAX_OPEN non-void tags open (too costly for the browser to parse). */
+  /** True when html leaves more than MAX_OPEN non-void tags open (too costly for the browser to parse). @param {string} html */
   function tooDeep(html) {
     if (html.length < MAX_OPEN * 3) return false;
     let open = 0;
     for (const m of html.matchAll(/<(\/?)([a-zA-Z][a-zA-Z0-9-]*)/g)) { if (m[1]) open--; else if (!VOID.has(m[2].toUpperCase())) open++; }
     return open > MAX_OPEN;
   }
-  /** html as inert text. */
+  /** html as inert text. @param {string} html */
   const asText = html => html.replace(/[&<>]/g, c => "&#" + c.charCodeAt(0) + ";");
 
   /**
    * html(str, {data: {name: RegExp}}) → sanitised HTML. data lists the data-* attributes a caller's own markup uses, with
    * the values allowed for each; every other data-* attribute is dropped.
+   * @param {unknown} html @param {{data?: Record<string, RegExp>}} [opts]
    */
   function sanitizeHTML(html, opts = {}) {
     let src = String(html == null ? "" : html);
@@ -64,6 +68,7 @@ const Sanitizer = (function () {
     if (tooDeep(src)) return asText(src);
     const tpl = document.createElement("template"); tpl.innerHTML = src;
     const allowData = opts.data || {};
+    /** @param {{childNodes: Iterable<any>}} el */
     const walk = el => {
       [...el.childNodes].forEach(n => {
         if (n.nodeType === 8 || n.nodeType === 7) { n.remove(); return; }
@@ -100,6 +105,7 @@ const Sanitizer = (function () {
   /* Its renderers (marked + DOMPurify, the page editor's preview, the slip-box) build rich markup on purpose (players, MathML,
      cards, mentions, in-app buttons), so this pass removes only what can act on its own: scripts, frames, unsafe objects,
      event handlers, script URLs, srcdoc, <base> / <meta> / <link>. */
+  /** @param {unknown} html */
   function scrubHTML(html) {
     if (typeof document === "undefined") return String(html == null ? "" : html);
     if (tooDeep(String(html == null ? "" : html))) return asText(String(html));
@@ -115,7 +121,7 @@ const Sanitizer = (function () {
   }
   W.scrubHTML = scrubHTML;
   // the first Pipes "md:out" stage (js/tasks/markdown-notes.js), after every MD_LAYERS layer; SECURITY: a throw leaves the call
-  const scrubNotes = () => SEC.add("md:out", html => scrubHTML(html));
+  const scrubNotes = () => SEC.add("md:out", /** @param {string} html */ html => scrubHTML(html));
 
   /* ======================================================================
      2. DOM SAFETY NET
@@ -125,18 +131,21 @@ const Sanitizer = (function () {
   // zero-click remote loads the app's own markup never uses: removed wherever they appear (quietMedia does the same in rendered Markdown)
   const QUIET = ["srcset", "background", "ping", "lowsrc", "dynsrc"];
   const SEL = EVENTS.map(e => `[${e}]`).concat(["[*|href]", "[src]", "[action]", "[formaction]", "[data]", "[poster]", "[srcdoc]", "iframe", "frame", "object", "embed", "base", "meta[http-equiv]", "link[rel~=import]", "input[type=image i]"], QUIET.map(a => `[${a}]`)).join(",");
+  /** @param {Element} el */
   const inPlugin = el => !!(el.closest && el.closest("#oxPluginHost"));
   /* Embeds (js/notes/docs-embeds.js): an iframe the app made after a click, which a checker registered here vouches for (an https
      address of an allow-listed player, sandboxed without allow-same-origin). Every other iframe is still removed. */
   W.frameOk = W.frameOk || [];
+  /** @param {Element} el */
   const vouched = el => W.frameOk.some(f => { try { return f(el) === true; } catch (e) { return false; } });
   const stats = W.stats = { scrubbed: 0, removed: 0 };
   // The one script URL the app makes on purpose: the "add to Trellis" bookmarklet in Settings (js/tasks/sp-vikunja-extras.js), recognised by
   // its class and its exact prefix for this page's address.
+  /** @param {Element} el */
   const ownBookmarklet = el => { try { return el.tagName === "A" && el.classList.contains("spv-bm-link") && String(el.getAttribute("href") || "").startsWith("javascript:(function(){var u=" + JSON.stringify(String(location.href).split(/[?#]/)[0]) + ";"); } catch (e) { return false; } };
   /** DOM safety net for one element outside the plug-in host: removes frames (unless a registered checker vouches for
    * the iframe), base, meta refresh, link imports, <input type=image> and object / embed with a dangerous URL; strips on*
-   * handlers, srcdoc, QUIET attributes and dangerous URLs (the app's own bookmarklet link keeps its href). */
+   * handlers, srcdoc, QUIET attributes and dangerous URLs (the app's own bookmarklet link keeps its href). @param {Element} el */
   function fix(el) {
     if (inPlugin(el)) return;
     const bm = ownBookmarklet(el);
@@ -153,9 +162,10 @@ const Sanitizer = (function () {
      scrubHTML even when a renderer skipped it. Diagrams (Mermaid draws its own SVG with <style> after rendering) are left
      alone; the rest of the app keeps its inline styles. */
   const RENDERED = "#d-notes-preview, .afa-msg, .afa-ov-t";
+  /** @param {Element} el */
   const keepCss = el => !!(el.closest && el.closest(".afe-mermaid"));
   /** CSS safety net inside rendered areas (RENDERED) under root: drops <style> elements that are not the app's own,
-   * cleans style attributes through TrellisSafe.css (removing them when nothing is left) and quiets media rules. */
+   * cleans style attributes through TrellisSafe.css (removing them when nothing is left) and quiets media rules. @param {Element} root */
   function cssNet(root) {
     const TS = window.TrellisSafe; if (!TS || !TS.css) return;
     const inside = root.closest && root.closest(RENDERED);
@@ -170,7 +180,7 @@ const Sanitizer = (function () {
       stats.scrubbed += TS.quietMedia(a);
     });
   }
-  /** Scrub one subtree (also called directly by tests and by renderers that want it synchronously). */
+  /** Scrub one subtree (also called directly by tests and by renderers that want it synchronously). @param {any} root a Node; anything else is skipped */
   function scrub(root) {
     if (!root || root.nodeType !== 1) return 0;
     const before = stats.scrubbed + stats.removed;
@@ -186,6 +196,7 @@ const Sanitizer = (function () {
 
   scrubNotes(); // after section 2 (scrubHTML uses its selector)
   // notesMarkdownHTML can't be swapped for a renderer that skips Pipes "md:out" (the global becomes read-only and fixed)
+  // @ts-expect-error -- always defined to tsc (every script is one program); at run time js/tasks/markdown-notes.js may not have loaded
   if (window.notesMarkdownHTML) Object.defineProperty(window, "notesMarkdownHTML", { writable: false, configurable: false });
   // start the safety net last: it uses the redaction state defined above
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);

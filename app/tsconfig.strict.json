@@ -1,0 +1,19 @@
+{
+  "//": "Strict tier of the type check (npm run typecheck = scripts/typecheck.js): the critical sync, security and store files listed under strictFiles must have no errors with strict on. The program is the whole app (the same include as tsconfig.check.json, so every classic-script global is in scope), but only errors in strictFiles count: the other files' errors belong to tsconfig.check.json's ratchet. lib/ strictness comes from its ES-module sources. Add a file to strictFiles once it is clean.",
+  "extends": "./tsconfig.check.json",
+  "compilerOptions": {
+    "strict": true
+  },
+  "strictFiles": [
+    "js/core/ids.js",
+    "js/core/storage.js",
+    "js/core/store.js",
+    "js/security/applock.js",
+    "js/security/atrest.js",
+    "js/security/sanitizer.js",
+    "js/sync/crdt.js",
+    "js/sync/edit-merge.js",
+    "js/sync/sync-channels.js",
+    "js/sync/sync-delta.js"
+  ]
+}

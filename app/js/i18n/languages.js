@@ -413,6 +413,8 @@ const I18nX = (() => {
 function tzWallNow() { return I18nX.wallNowTz(); }
 /** Language picker for Settings → Appearance (js/integrations/google-connectors.js). */
 function ixLangPickerHTML() { return I18nX.pickerHTML(); }
+/** Globals this file defines for the other scripts (app/types/globals.d.ts reads them from here):
+ * @typedef {{ ixLangPickerHTML: typeof ixLangPickerHTML, tzWallNow: typeof tzWallNow }} Globals */
 if (typeof module !== "undefined") module.exports = I18nX;
 // core.js may be waiting for this script before the first screen (a language other than English; wave 11)
 try { if (typeof window !== "undefined" && typeof Event === "function") window.dispatchEvent(new Event("trellis-i18nx")); } catch (e) { /* */ }

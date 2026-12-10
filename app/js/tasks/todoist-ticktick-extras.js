@@ -27,7 +27,7 @@
 "use strict";
 (function () {
   const TT = (k, fb, v) => (typeof LX === "function" ? LX("tt." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
-  const W = window.TTX = { opened: [], printed: 0, sounds: 0 }; // test hooks
+  /** @type {any} open namespace: other code adds members (window.TTX is any in app/types/globals.d.ts) */ const W = window.TTX = { opened: [], printed: 0, sounds: 0 }; // test hooks
   const openUrl = url => { W.opened.push(url); if (!W.noNav) { try { window.open(url, "_blank"); } catch (e) {} } };
   const dayKey = t => (t.due ? dateOf(t.due) : t.planned ? dateOf(t.planned) : null);
   const weekStart = () => calWeekStart();

@@ -20,7 +20,7 @@
 })();
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
-  const W = window.W6D = { msg: {}, busy: {}, icsVia: {}, planner: {}, calls: [] };
+  /** @type {any} open namespace: other code adds members (window.W6D is any in app/types/globals.d.ts) */ const W = window.W6D = { msg: {}, busy: {}, icsVia: {}, planner: {}, calls: [] };
   const { META, refresh, say, msgHTML, cat } = settingsKit(W, "w6d");
 
   /* ======================================================================

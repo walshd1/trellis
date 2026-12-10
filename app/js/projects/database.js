@@ -37,7 +37,7 @@ const PROP_TYPES = {};
   /** Whether a property value counts as empty: null, "", false, [] or an object with no filled value (checkbox false included). */
   const isEmpty = v => v == null || v === "" || v === false || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.values(v).some(x => x != null && x !== ""));
   const msDay = ms => (ms ? ymd(new Date(ms)) : "");
-  const W = window.AFDB = { saved: [], pmExtras: [] }; // pmExtras: [project → html] in the property manager (js/objects/objects.js: add a property from the space's library)
+  /** @type {any} open namespace: other code adds members (window.AFDB is any in app/types/globals.d.ts) */ const W = window.AFDB = { saved: [], pmExtras: [] }; // pmExtras: [project → html] in the property manager (js/objects/objects.js: add a property from the space's library)
 
   /* ================================================================ values */
   const fieldsOf = p => (p && Array.isArray(p.fields) ? p.fields : []);

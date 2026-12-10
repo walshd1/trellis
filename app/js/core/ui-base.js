@@ -9,14 +9,23 @@
  * test/globals.smoke.js, test/redteam-client.smoke.js. */
 "use strict";
 /* ---------- plug-in registries ---------- */
+/** @type {((route: string) => RouteMeta | null)[]} */
 const ROUTES = [];   // fns(route) → meta | null   (meta: {kind, title, sub, defaults, placeholder, wide, noQuickAdd})
+/** @type {Record<string, (meta: RouteMeta) => string>} */
 const BODY = {};     // kind → (meta) → html
+/** @type {Record<string, ActHandler>} */
 const ACT = {};      // data-act name → (el, event, ctx {id, v, task}) → void
+/** @type {((meta: RouteMeta) => void)[]} */
 const AFTER = [];    // fns(meta) run after body render (bind non-delegated widgets)
+/** @type {((meta: RouteMeta) => void)[]} */
 const AFTER_LAST = []; // fns(meta) run after every AFTER fn, also those of files loaded later (put back what a redraw replaced)
+/** @type {{ group?: string, route: string, label: string | (() => string), icon?: string, count?: () => number, [key: string]: any }[]} */
 const NAV_EXTRA = []; // sidebar items: {group, route, label, icon, count?: () => n}
+/** @type {((task: Task) => string)[]} */
 const DRAWER_SECTIONS = []; // fns(task) → html inserted in the task drawer (after Relations)
+/** @type {((task: Task) => string)[]} */
 const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
+/** @type {SettingsSection[]} */
 const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by js/review/flows.js)
 /* Settings file (js/io/settings-file.js, lazy; CONTRACT.md "Settings file"): SettingsFile.allow(key, shape, {device, label})
    adds an S.settings key (device: a lpGet key) with its SafeJSON.check shape to Export / Import settings; false for a name

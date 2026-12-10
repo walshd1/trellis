@@ -111,7 +111,7 @@
   `);
 })();
 (() => {
-  const W = window.W9U = { test: {} }; // the merged test hook: wave9-ui.js's other files add to it
+  /** @type {any} open namespace: other code adds members (window.W9U is any in app/types/globals.d.ts) */ const W = window.W9U = { test: {} }; // the merged test hook: wave9-ui.js's other files add to it
 
   /* ======================================================================
      9. CHECKLIST: Alt+Enter THEN Esc LEAVES NO EMPTY ITEM (Mindwtr A23)
