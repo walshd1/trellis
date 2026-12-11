@@ -50,7 +50,8 @@ t("W12C-N03", "the preload block lists every script, in order, after the meta CS
   const at = s => html.indexOf(s);
   assert.ok(at('http-equiv="Content-Security-Policy"') < at(P.BEGIN), "the policy comes first, so it covers the preloads");
   const links = [...html.matchAll(/<link rel="preload" as="script" href="((?:js|lib)\/[^"]+)">/g)].map(m => m[1]);
-  assert.deepStrictEqual(links, P.localScripts(html));
+  // plus one preload that is not a start-up script: the whole English catalogue, run by js/i18n/i18n.js (docs/build.md "Start-up weight")
+  assert.deepStrictEqual(links, P.localScripts(html).concat(["js/i18n/i18n-en.js"]));
   assert.ok(links.includes("js/sync/live-upload-switch.js") && links.length > 60, links.length + " scripts");
   for (const c of P.cdnScripts(html)) assert.ok(html.includes(`<link rel="preload" as="script" href="${c.src}" integrity="${c.integrity}" crossorigin="anonymous">`), c.src);
 });

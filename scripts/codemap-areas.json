@@ -473,6 +473,11 @@
    "area": "i18n",
    "to": "js/i18n/i18n.js"
   },
+  "js/i18n/i18n-en.js": {
+   "area": "i18n",
+   "to": "js/i18n/i18n-en.js",
+   "note": "The whole English catalogue, moved out of js/i18n/i18n.js (start-up weight, step 2): preloaded by index.html beside the start-up scripts and run before the first screen (I18n.whenFull, core.js); js/i18n/i18n.js keeps the first screens' strings, its en-core block written from this file by scripts/i18n-embed.js."
+  },
   "js/spaces/identity.js": {
    "area": "spaces",
    "to": "js/spaces/identity.js"

@@ -392,6 +392,10 @@ async function initBackend() {
   // Start page (Settings → General, or a saved filter set as home): apply once saved settings are known, unless the
   // app was opened with a hash or the user has already navigated.
   if (S._homePending != null) { const home = S.settings.homeRoute; if (home && S.route === S._homePending && home !== S.route) { S.route = home; headKey = null; } S._homePending = null; }
+  // The whole English catalogue (js/i18n/i18n-en.js, preloaded beside the start-up scripts; I18n.whenFull) runs before the
+  // first screen, waiting briefly as for a language's catalogue above: a look, layout or feature can show strings beyond
+  // the first screens' subset in js/i18n/i18n.js, and drawing without them would show them late.
+  try { if (!I18n.full) await I18n.whenFull(4000); } catch (e) { /* no i18n.js: nothing to wait for */ }
   S.ready = true; S.loadError = false; migrateIfNeeded(); sweep(); render();
   { const q = READY_Q.splice(0); q.forEach(fn => { try { fn(); } catch (e) { console.error(e); } }); }
   if (store.subscribe) store.subscribe(part => Store.withOrigin("load", () => { // a live snapshot from the storage backend

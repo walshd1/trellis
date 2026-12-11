@@ -78,7 +78,8 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
     });
 
     /* IX-B3: the plain page (the artifact) fetches its published locales/<code>.json; where fetch fails it loads the
-       generated locales/<code>.js with a script tag; English needs neither. (Updated in wave 11: it used to embed them.) */
+       generated locales/<code>.js with a script tag; English needs neither, only its own whole catalogue (js/i18n/i18n-en.js,
+       one script, run when start-up asks). (Updated in wave 11: it used to embed them.) */
     await T("IX-B3 the plain page loads a language by fetch, else by script", async () => {
       const mk = fetchImpl => {
         const fetched = [], scripts = [];
@@ -89,19 +90,22 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
         vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n/i18n.js"), "utf8"), ctx);
         vm.runInContext(UI_BASE + "var S = { settings: { language: 'auto' } }; function render() { Hooks.emit('render:before'); Hooks.emit('render:after'); }", ctx);
         vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n/languages.js"), "utf8"), ctx);
-        return { run: c => vm.runInContext(c, ctx), fetched, scripts };
+        // the whole English catalogue (js/i18n/i18n-en.js) is one script the page always runs at start; the rest are languages
+        return { run: c => vm.runInContext(c, ctx), fetched, scripts, langs: () => scripts.filter(s => s !== "js/i18n/i18n-en.js") };
       };
       const ok = url => { const txt = fs.readFileSync(path.join(ROOT, url), "utf8"); return { ok: true, status: 200, json: async () => JSON.parse(txt) }; };
       let a = mk(ok);
-      assert.strictEqual(a.run("I18n.t('nav.today')"), "Today"); assert.deepStrictEqual(a.fetched, [], "English loads nothing");
+      assert.strictEqual(a.run("I18n.t('nav.today')"), "Today"); assert.deepStrictEqual(a.fetched, [], "English fetches nothing");
+      assert.ok(await a.run("I18n.whenFull(2000)") && a.run("I18n.t('sync.devices', { count: 2 })") === "2 devices", "asked for (core.js initBackend does), English runs its whole catalogue");
+      assert.deepStrictEqual(a.scripts, ["js/i18n/i18n-en.js"], "one script, once");
       a.run("S.settings.language = 'es'; render();"); await a.run("I18nX.fetching.es");
-      assert.strictEqual(a.run("I18n.t('nav.today')"), "Hoy"); assert.deepStrictEqual(a.fetched, ["locales/es.json"]); assert.deepStrictEqual(a.scripts, []);
+      assert.strictEqual(a.run("I18n.t('nav.today')"), "Hoy"); assert.deepStrictEqual(a.fetched, ["locales/es.json"]); assert.deepStrictEqual(a.langs(), []);
       a = mk(async () => { throw new TypeError("Failed to fetch"); });
       a.run("S.settings.language = 'de'; render();"); await a.run("I18nX.fetching.de");
-      assert.strictEqual(a.run("I18n.t('nav.inbox')"), "Eingang", "fetch refused → locales/de.js"); assert.deepStrictEqual(a.scripts, ["locales/de.js"]);
+      assert.strictEqual(a.run("I18n.t('nav.inbox')"), "Eingang", "fetch refused → locales/de.js"); assert.deepStrictEqual(a.langs(), ["locales/de.js"]);
       a = mk(null); // no fetch at all
       assert.strictEqual(await a.run("S.settings.language = 'fr'; I18nX.preload()"), "fr", "preload waits for the catalogue");
-      assert.strictEqual(a.run("render(); I18n.t('nav.inbox')"), "Boîte de réception", "the first render after start-up is French"); assert.deepStrictEqual(a.scripts, ["locales/fr.js"]);
+      assert.strictEqual(a.run("render(); I18n.t('nav.inbox')"), "Boîte de réception", "the first render after start-up is French"); assert.deepStrictEqual(a.langs(), ["locales/fr.js"]);
     });
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   console.log(fails.length ? `\n${fails.length} failed, ${n} passed` : `i18n-extra.build.test.js: ${n} checks passed`);

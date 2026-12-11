@@ -144,7 +144,7 @@ App root: `app/` in the repository (`app/index.html` is the page: the claude.ai 
 
 Load order in `index.html`, by layer (a file may use only what loads before it; later files extend earlier ones):
 - **Pure libraries** (Node-requireable): `engine.js` (Engine), `recur.js` (Recur), `parse.js` (QuickAdd, Filter),
-  `importers.js`, `zip.js`, `i18n.js` (I18n, English catalogue), `version.js`.
+  `importers.js`, `zip.js`, `i18n.js` (I18n, the first screens' English; the rest is `i18n-en.js`, lazy), `version.js`.
 - **Core**: `storage.js` (TrellisStorage backends: localStorage, IndexedDB, claude.ai db), `ids.js` (TrellisIds: record
   ids, see "Store contract"), `store.js` (Store: the write funnel with origins and change events, see "Store contract"), `core.js` (state `S`,
   the storage adapter (a Store listener) and its `persist*` compat shims, mutations `saveTask` / `saveProject` /
@@ -4996,7 +4996,7 @@ Pure parts (tests: `test/w13-native.test.js`, `test/w13-native.smoke.js`): `safe
 
 Folder `app/js/i18n` ([code map](../docs/CODEMAP.md#area-i18n)). Referenced by path from scripts/i18n-embed.js and scripts/build-web.js.
 
-The English catalogue (`I18n`, js/i18n/i18n.js), interface languages loaded on demand (`I18nX`, js/i18n/languages.js; app/locales/*.json) and leftover strings. Every user-facing string goes through `I18n.t`; the strings prefixes of each feature are in its "At a glance" list.
+The English catalogue (`I18n`, js/i18n/i18n.js, which keeps only the strings the first screens read, its "en-core" block written by scripts/i18n-embed.js; the whole catalogue is js/i18n/i18n-en.js, preloaded by index.html beside the start-up scripts and run by `I18n.whenFull`, which core.js initBackend waits for (at most 4 s) before the first screen; `I18n.fill` takes it, `I18n.onFull` listeners redraw when a string was looked up before it came), interface languages loaded on demand (`I18nX`, js/i18n/languages.js; app/locales/*.json) and leftover strings. Every user-facing string goes through `I18n.t`; the strings prefixes of each feature are in its "At a glance" list.
 
 **At a glance** (`node scripts/contract-check.js --glance i18n` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
 

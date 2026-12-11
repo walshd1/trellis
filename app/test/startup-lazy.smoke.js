@@ -10,22 +10,29 @@
  *          open draws at once
  *   SLZ-04 an ACT stub called before its group loaded (new-project) loads the group and runs the real handler once
  *   SLZ-05 the idle warm-up still loads both groups when the browser is idle (eager: "idle")
+ *   SLZ-06 English catalogue split: with js/i18n/i18n-en.js unavailable, each first screen (Focus, Inbox, Today, Upcoming,
+ *          Next, Waiting, Someday, My Day) is drawn after the wait from js/i18n/i18n.js's subset alone, no key missed, no
+ *          raw key shown
+ *   SLZ-07 the whole catalogue runs before the first screen and is asked for once
+ *   SLZ-08 a start in another language has it too
  * Works against a build too (TRELLIS_APP_DIR): the checks use Lazy.loaded and the groups' globals, not file names.
  * Run: node app/test/startup-lazy.smoke.js (ONLY=SLZ-02 runs one) */
 "use strict";
 const path = require("path");
 const { browserType: chromium, appDir } = require("./browser-lib.js");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
+const FULL_EN = require("../js/i18n/i18n.js").EN; // in Node: every English string (js/i18n/i18n-en.js)
 const NO_IDLE = () => { window.requestIdleCallback = () => 0; };
 let n = 0; const fails = []; let browser;
 
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: o.locale || "en-US" });
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   try {
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
     await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
+    if (o.block) await p.route(u => o.block.test(String(u)), r => r.abort());
     if (o.idle !== true) await p.addInitScript(NO_IDLE);
     await p.goto(APP + "#" + (o.route || "focus"));
     await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
@@ -90,6 +97,22 @@ const state = ev => ev(() => ({
     await p.waitForFunction(() => Lazy.loaded("pjpages") && Lazy.loaded("drawer"), null, { timeout: 15000 });
     ok(true, "both groups load when the browser is idle");
   }, { idle: true });
+
+  /* The English catalogue split (js/i18n/i18n-en.js; js/i18n/i18n.js keeps the first screens' strings). */
+  for (const route of ["focus", "inbox", "today", "upcoming", "next", "waiting", "someday", "myday"]) {
+    await T("SLZ-06", async ({ ok, ev }) => {
+      const missed = await ev(() => !I18n.full && I18n.missed);
+      ok(Array.isArray(missed) && missed.every(k => !(k in FULL_EN)), route + ": with the whole catalogue unavailable, drawn in English from the start-up subset after the wait, no string missing" + (missed && missed.length ? ": " + missed.filter(k => k in FULL_EN).slice(0, 8).join(", ") : ""));
+      ok(await ev(() => !/\b(nav|route|toast|i7)\.[A-Za-z]/.test(document.body.innerText)), route + ": no raw key on screen");
+    }, { route, block: /i18n-en/ });
+  }
+  await T("SLZ-07", async ({ ok, ev }) => {
+    ok(await ev(() => I18n.full && Object.keys(I18n.EN).length > 5000 && I18n.t("sync.devices", { count: 2 }) === "2 devices"), "the whole catalogue ran before the first screen (EN is whole at S.ready)");
+    ok(await ev(() => document.querySelectorAll('script[src*="i18n-en"]').length) === 1, "it is asked for once");
+  }, { route: "focus" });
+  await T("SLZ-08", async ({ ok, ev }) => {
+    ok(await ev(() => I18n.full && I18n.lang === "de"), "a start in another language has the whole English catalogue too (its fallback)");
+  }, { route: "focus", locale: "de-DE" });
 
   await browser.close();
   console.log(fails.length ? `\n${fails.length} FAILED (of ${n} checks)\n` + fails.join("\n") : `\nALL PASSED (${n} checks)`);

@@ -92,7 +92,7 @@ page and has about 220 files where `app/` has about 900.
 - `node scripts/bundle.js DIR` bundles an existing build folder in place.
 - `scripts/bundle.test.js` BND-06 keeps the bundled start-up within `scripts/bundle-baseline.json` (requests, raw and gzip
   bytes of what the built web `index.html` loads at start-up) and prints the unbundled numbers beside it. At the time of
-  writing: 242 start-up scripts, 3,990,266 B raw, 1,308,831 B gzip unbundled; 35 scripts, 3,479,073 B raw, 1,129,906 B
+  writing: 242 start-up scripts, 3,576,788 B raw, 1,185,936 B gzip unbundled; 35 scripts, 3,111,135 B raw, 1,009,881 B
   gzip bundled (see "Start-up weight" below). `app/test/startup-baseline.json` still limits the source start-up code.
 - The smoke suites can run against a build: `TRELLIS_APP_DIR=dist/web node scripts/run-tests.js --smoke --bundled`
   serves the folder over HTTP on 127.0.0.1 and runs them there (docs/testing.md "The bundled build").
@@ -108,35 +108,66 @@ files with the least use were:
 
 | File (source, with comments) | Bytes | Ran at first screen | Outcome |
 | --- | ---: | ---: | --- |
-| js/core/parse.js | 176,489 | 30 % | kept: QuickAdd and Filter are called synchronously (quick add, saved filters, sync) |
-| js/projects/project-pages.js | 135,029 | 27 % | split: 55,827 B stay, the rest is the Lazy group "pjpages" |
+| js/i18n/i18n.js | 444,519 | data, read whole | split (step 2): 484 strings stay, the rest is js/i18n/i18n-en.js |
+| js/core/parse.js | 176,489 | 30 % | kept: QuickAdd and Filter are synchronous (see below) |
+| js/projects/project-pages.js | 135,029 | 27 % | split (step 1): 55,827 B stay, the rest is the Lazy group "pjpages" |
 | js/sync/sync.js | 116,906 | 42 % | kept: the sync engine and keyring run at start-up |
 | js/notes/editor-core.js | 100,924 | 35 % | kept: the block renderer is used by rows and notes previews |
-| js/tasks/drawer.js | 73,487 | 15 % | split: 14,124 B stay, the rest is the Lazy group "drawer" |
+| js/tasks/drawer.js | 73,487 | 15 % | split (step 1): 14,124 B stay, the rest is the Lazy group "drawer" |
 | js/tasks/time-tracking.js | 80,818 | 30 % | kept (timers, row chips, Settings) |
 | js/views/view-options.js | 63,813 | 23 % | kept (view menus and layers other files wrap) |
-| js/i18n/i18n.js | 440,975 code | 100 % | kept: the embedded English catalogue is data, read whole |
 
-How the splits work: the start-up file keeps everything that registers something (routes, BODY entries, AFTER hooks,
+**Step 1, Lazy groups.** The start-up file keeps everything that registers something (routes, BODY entries, AFTER hooks,
 Layers points, CSS, globals other files read) and every ACT name as a forwarder that loads the group and then calls the
 real handler; views drawn before the group is in show "Loading…" and draw again when it arrives (as the other wave R
-groups). Both groups are `eager: "idle"`, so after the first screen they arrive without a click. `app/test/startup-lazy.smoke.js`
-checks they are not loaded at start-up (Focus and Inbox, idle warm-up held back), load on first use (the Projects page,
-New project, opening a task) and still load when idle.
+groups). Both groups are `eager: "idle"`, so after the first screen they arrive without a click.
 
-Before and after (2026-12-11; timings are the medians of 10 runs, 5 + 5 interleaved, time from navigation to the first
-drawn view on this machine, which was shared with other jobs and varies by ±30 %):
+**Step 2, the English catalogue.** The first screens read few of the 8,128 English strings: instrumenting `I18n.t` on
+Focus, Inbox, Today, Upcoming, Next, Waiting, Someday, My Day, Projects and Calendar (empty profile and a profile with
+dated, recurring, delegated, project and checklist tasks, up to 4 s after the first screen) found 451 + 32 distinct keys.
+About 7,100 call sites go through a helper with the English inline (IT, I7, LX, …), against roughly 750 literal-key
+sites without one, so the inline English alone could not stand in for the catalogue. Instead:
+- js/i18n/i18n-en.js holds the whole catalogue (the strings are edited there and in locales/en.json); js/i18n/i18n.js keeps
+  the first screens' 484 strings (those keys plus all `nav.*`, `route.*`, `toast.*`, `lock.*` and `lang.*`) in an
+  "en-core" block that `node scripts/i18n-embed.js` writes from i18n-en.js (`--check` fails when the two differ).
+- index.html preloads i18n-en.js beside the start-up scripts, so it downloads in parallel and is no longer one of the
+  scripts the page parses in order; i18n.js runs it with a script tag (`I18n.whenFull`; the bundle map is honoured, a
+  built page loads it as its own file) when core.js initBackend asks, which waits for it (at most 4 s, as for a
+  language's own catalogue) before the first screen. `I18n.fill` puts every key into EN in its original order. Until then
+  (the lock screen, a load error, a slow or failed load) the en-core subset answers, and a key looked up meanwhile that
+  the catalogue has makes js/i18n/languages.js draw again once it comes (`I18n.onFull`). A page that never reaches its
+  first screen loads it 3 s after DOMContentLoaded. In Node, i18n.js requires it at once, so tests and scripts see every key.
+- A variant that drew an English first screen before running the catalogue (for the eight list routes measured) was
+  tried and dropped: a look or feature other than the defaults reads strings outside the subset (the Vikunja look in
+  sp-vik.smoke.js did), so the screen would show their inline English or key for a frame and be drawn again just after
+  start, which also broke a test that typed right away. Waiting keeps every first screen as before.
+  Inserting the script as soon as i18n.js runs (instead of when initBackend asks) was dropped too: it ran the catalogue
+  in the middle of the start-up scripts, gave no measurable gain and shifted when idle work happens, which several
+  timing-sensitive suites noticed (e-lazy ELZ-03 every time).
+- The PWA precaches i18n-en.js (the preload link makes it part of the shell), so offline starts have every string.
+- `app/test/startup-lazy.smoke.js` SLZ-06 makes i18n-en.js unavailable and checks each list route's first screen is drawn
+  from the subset with no key missed and no raw key shown; SLZ-07 and 08 check it runs before the first screen, once, in
+  English and in German.
 
-| | Before | After |
-| --- | ---: | ---: |
-| Source: start-up scripts / code weight (startup-metrics) | 239 / 4,009,413 B | 239 / 3,879,859 B (-3.2 %) |
-| Source: first render, median | 936 ms | 932 ms |
-| Bundled web build: requests | 36 | 35 |
-| Bundled web build: raw / gzip | 3,595,242 B / 1,161,634 B | 3,479,073 B / 1,129,906 B (-3.2 % / -2.7 %) |
-| Bundled web build: first render, median | 482 ms | 625 ms (second round: 476 / 475 ms) |
+**parse.js** stays whole: `QuickAdd.parse` / `parseDate` and `Filter.compile` are synchronous APIs called by quick add,
+templates, repeats, imports, saved filters and sync right after start, and its grammars (Taskwarrior vocabulary, time
+phrases, recurrence) are shared by both; a lazily loaded grammar would parse input given before it arrived differently.
+The other interface languages' words already load on demand (js/core/parse-langs.js).
 
-The time to first render did not change measurably: the start-up cost is dominated by parsing and running the code that
-remains, and the 30 % byte target was not reached. What is left is mostly code that runs or registers at start-up: the
-English catalogue (441 KB), the sync stack (`lib/sync-merge`, `crdt-fields`, `js/sync/*`), the parsers, the models and
-the render loop. Further cuts need a design change (the catalogue as a fetched JSON with a synchronous fallback, or
-asynchronous quick add and filters), not another stub.
+Before and after (2026-12-11; first render = time from navigation to the first drawn view, medians of 10 runs, 5 + 5
+interleaved, on a machine shared with other jobs where single runs vary by ±30 %):
+
+| | Before | Step 1 | Step 2 |
+| --- | ---: | ---: | ---: |
+| Source: start-up scripts / code weight (startup-metrics) | 239 / 4,009,413 B | 239 / 3,879,859 B | 239 / 3,466,381 B (-13.5 %) |
+| Bundled web build: requests | 36 | 35 | 35 |
+| Bundled web build: raw | 3,595,242 B | 3,479,073 B | 3,111,135 B (-13.5 %) |
+| Bundled web build: gzip | 1,161,634 B | 1,129,906 B | 1,009,881 B (-13.1 %) |
+| Source: first render, median of 10 | 874 ms | | 999 ms |
+| Bundled: first render, median of 10 | 564 ms | | 610 ms |
+
+The time to first render did not change measurably on this machine: other sets of 10 runs (the two dropped variants above) gave
+1,338 → 1,319 ms and 1,118 → 1,226 ms (source), 785 → 796 ms and 679 → 619 ms (bundled), and the same build varied by
+400 ms between rounds; the bytes the start-up path parses fell by 13 %,
+short of the 30 % aimed at. What is left is code that runs or registers at start-up: the sync stack (`lib/sync-merge`,
+`crdt-fields`, `js/sync/*`), the parsers, the models, the render loop and the stubs of the lazy groups.
