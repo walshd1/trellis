@@ -304,3 +304,42 @@ describe("outbound integrations: where stored secrets go", () => {
     assert.equal(r.status, 200, "same homeserver: the token stays " + r.text);
   });
 });
+
+describe("outbound integrations: one library's slow receiver", () => {
+  test("SRV-OUTBOUND-03: the scheduler works each library on its own; a slow source delays only its own library", async () => {
+    const hits = { slow: [], fast: [] };
+    const collector = (name, delay) => new Promise(r => { const srv = http.createServer((req, res) => { hits[name].push(Date.now()); setTimeout(() => { res.writeHead(200, { "Content-Type": "application/json" }); res.end("[]"); }, delay); }); srv.listen(0, "127.0.0.1", () => r(srv)); });
+    const slow = await collector("slow", 1200), fast = await collector("fast", 0);
+    const h = await startApp({ TRELLIS_SYNC_SOURCE_ALLOW_HOSTS: "127.0.0.1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_RATE_MAX: "0" });
+    try {
+      const at = s => "http://127.0.0.1:" + s.address().port;
+      let r = await h.api("PATCH", "/v1/integrations", { token: TOKEN_A, body: { sourcesAuto: 5, sources: [{ id: "a", type: "github", token: "x", baseUrl: at(slow) }] } });
+      assert.equal(r.status, 200, r.text);
+      r = await h.api("PATCH", "/v1/integrations", { token: TOKEN_B, body: { sourcesAuto: 5, sources: [{ id: "b", type: "github", token: "x", baseUrl: at(fast) }] } });
+      assert.equal(r.status, 200, r.text);
+      const t0 = Date.now();
+      const pass = h.app.integrations.tick();
+      const second = await h.app.integrations.tick(); // a pass while the slow library is still at work skips that library only
+      assert.ok(second && !second.skipped);
+      await pass;
+      assert.equal(hits.slow.length, 1, "the slow library's source is asked once");
+      assert.equal(hits.fast.length, 1);
+      assert.ok(hits.fast[0] - t0 < 800, "the other library's source is not held behind the slow one: " + (hits.fast[0] - t0) + " ms");
+    } finally { await h.close(); slow.close(); fast.close(); }
+  });
+
+  test("SRV-OUTBOUND-03: a library over its time budget gives up its slot; later passes skip it until it ends", async () => {
+    const { createNsRunner } = require("../src/ns-runner");
+    const runner = createNsRunner({ concurrency: 1, budgetMs: 50 });
+    const seen = []; let release; const held = new Promise(r => { release = r; });
+    const fn = async ns => { seen.push(ns); if (ns === "slow") await held; };
+    const t0 = Date.now();
+    await runner.run(["slow", "fast"], fn);
+    assert.deepEqual(seen, ["slow", "fast"]);
+    assert.ok(Date.now() - t0 < 1000, "one slot, yet the second library ran after the first one's budget");
+    await runner.run(["slow", "fast"], fn);
+    assert.deepEqual(seen, ["slow", "fast", "fast"], "the library still at work is skipped");
+    release(); await runner.idle();
+    assert.equal(runner.busy(), 0);
+  });
+});

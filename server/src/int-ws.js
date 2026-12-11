@@ -46,6 +46,7 @@ const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { readBody, send, HttpError } = require("./http-util");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { createNsRunner } = require("./ns-runner");
 const { safeJsonParse, safeEqual } = require("./security");
 const { digestOf, reminderTimes, openTask } = require("./integrations");
 const { createM365 } = require("./int-m365");
@@ -454,14 +455,14 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
   }
 
   /* ---------- the scheduler ---------- */
-  let timer = null, running = false;
+  let timer = null;
   const nsList = () => config.tokenHashes || config.tokens.map(sha256);
+  const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "workspace" }); // each library on its own
   async function tick(now = clock()) {
-    if (running) return { skipped: true };
-    running = true; const out = { calendar: 0, subs: 0, gmail: 0, channels: 0, digests: 0, reminders: 0 };
-    try {
-      for (const ns of nsList()) {
-        let c; try { c = await load(ns); } catch { continue; }
+    const out = { calendar: 0, subs: 0, gmail: 0, channels: 0, digests: 0, reminders: 0 };
+    {
+      await runner.run(nsList(), async ns => {
+        let c; try { c = await load(ns); } catch { return; }
         const at = now.getTime(), hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
         const step = async (name, fn) => { try { out[name] += (await fn()) ? 1 : 0; } catch (e) { if (logger) logger.warn("workspace job failed", { job: name, err: String(e && e.message || e).slice(0, 200) }); } };
         const ms = c.microsoft, g = c.google;
@@ -478,8 +479,8 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
           if (n.digest && n.lastDigest !== localDay(now) && hm >= n.time) await step("digests", () => chatDigest(ns, k, now));
           if (n.reminders) await step("reminders", () => chatReminders(ns, k, now));
         }
-      }
-    } finally { running = false; }
+      });
+    }
     return out;
   }
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }

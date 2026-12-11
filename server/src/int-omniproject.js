@@ -30,6 +30,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
+const { createNsRunner } = require("./ns-runner");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const { safeJsonParse } = require("./security");
 const T = require("./trellis");
@@ -291,22 +292,21 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
   }
 
   /* ---------- scheduler ---------- */
-  let busy = false;
+  const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "omniproject" }); // each library on its own
   async function tick(now = clock()) {
-    if (busy) return { skipped: true };
-    busy = true; const out = { notified: 0, refreshed: 0 };
-    try {
-      for (const ns of (config.tokenHashes || config.tokens.map(sha256))) {
-        let c; try { c = await load(ns); } catch { continue; }
+    const out = { notified: 0, refreshed: 0 };
+    {
+      await runner.run(config.tokenHashes || config.tokens.map(sha256), async ns => {
+        let c; try { c = await load(ns); } catch { return; }
         try {
           if (c.notify.on && c.notify.secret) out.notified += await notifyReminders(ns, c, now);
           if (c.dirty && now.getTime() - (c.lastRefresh || 0) >= REFRESH_GAP_MS) { await refresh(ns, now); out.refreshed++; }
         } catch (e) {
-          if (e && e.status === 409) continue; // encrypted namespace: nothing to read
+          if (e && e.status === 409) return; // encrypted namespace: nothing to read
           if (logger) logger.warn("omniproject tick failed", { err: String(e && e.message || e).slice(0, 300) });
         }
-      }
-    } finally { busy = false; }
+      });
+    }
     return out;
   }
   let timer = null;

@@ -13,6 +13,7 @@ const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { sendMail } = require("./smtp");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { createNsRunner } = require("./ns-runner");
 const { inertImages, mergeInert } = require("./email-in");
 const T = require("./trellis");
 const { HttpError } = T;
@@ -399,33 +400,31 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   }
 
   /* ---------- scheduler ---------- */
-  let running = false;
+  // each library on its own (src/ns-runner.js): a slow source or mail server of one library holds back no other library
+  const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "integrations" });
   /** One scheduler pass over every configured namespace (the server calls this every minute; tests call it directly). */
   async function tick(now = clock()) {
-    if (running) return { skipped: true };
-    running = true; const out = { reminders: 0, digests: 0, sources: 0 };
-    try {
-      for (const ns of (config.tokenHashes || config.tokens.map(sha256))) { // wave 11: hashed tokens too
-        if (config.nsActive && !config.nsActive(ns)) continue; // a cluster node: only the libraries it serves now (not moving, not moved away)
-        let c; try { c = await load(ns); } catch { continue; }
+    const out = { reminders: 0, digests: 0, sources: 0 };
+    const list = (config.tokenHashes || config.tokens.map(sha256)).filter(ns => !config.nsActive || config.nsActive(ns)); // wave 11: hashed tokens too; a cluster node: only the libraries it serves now
+    await runner.run(list, async ns => {
+        let c; try { c = await load(ns); } catch { return; }
         try {
           if (mailOn() && c.email.to && c.email.reminders) out.reminders += await sendReminders(ns, c, now);
           if (mailOn() && c.email.to && c.email.follow && now.getTime() - (c.email.lastFollow || 0) >= 15 * 60000) out.follow = (out.follow || 0) + await sendFollow(ns, c, now);
           if (mailOn() && c.email.to && c.email.digest && c.email.lastDigest !== localDay(now) && `${pad(now.getHours())}:${pad(now.getMinutes())}` >= c.email.digestTime) { const r = await sendDigest(ns); if (r.sent) out.digests++; }
           if (c.sourcesAuto && c.sources.length && GX && (!c.lastSourceSync || now.getTime() - c.lastSourceSync >= c.sourcesAuto * 60000)) { await syncSources(ns); out.sources++; }
         } catch (e) {
-          if (e && e.status === 409) continue; // encrypted namespace: nothing to read
+          if (e && e.status === 409) return; // encrypted namespace: nothing to read
           if (logger) logger.warn("integrations tick failed", { err: String(e && e.message || e).slice(0, 300) });
         }
-      }
-    } finally { running = false; }
+    });
     return out;
   }
   let timer = null;
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, mail, view, digestOf, reminderTimes };
+  return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, idle: runner.idle, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, mail, view, digestOf, reminderTimes };
 }
 
 module.exports = { createIntegrations, digestOf, reminderTimes, openTask, originOf, SOURCE_TYPES };
