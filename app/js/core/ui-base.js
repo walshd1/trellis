@@ -483,9 +483,10 @@ function fmtExact(s) {
   const txt = c ? (f ? d.toLocaleDateString(undefined, { weekday: "short" }) + " " : "") + c : typeof fmtDateCustom === "function" && f ? fmtDateCustom(dateOf(s), true) : d.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
   return txt + (String(s).length > 10 ? " " + fmtTime(String(s).slice(11, 16)) : "");
 }
-/** Things deadline countdown (round 10, Things #26): in the Things look a deadline chip also says "4 days left" or "2 days ago". */
+/** Deadline countdown (round 10, Things #26): a deadline chip also says "4 days left" or "2 days ago" with Choose how Trellis
+ * works → "Show deadlines as days left" (dueCountdown; unset follows the Things look). */
 function dueCountdown(t) {
-  if (!t || !t.due || !isOpen(t) || S.settings.lookFeel !== "things") return "";
+  if (!t || !t.due || !isOpen(t) || !(S.settings.dueCountdown ?? S.settings.lookFeel === "things")) return ""; // C78b: any look
   const n = diffDays(today(), dateOf(t.due)); if (!n) return "";
   return ` <span class="th-left">${esc(n > 0 ? LX("tt.cdLeft", "{count, plural, one {# day left} other {# days left}}", { count: n }) : LX("tt.cdAgo", "{count, plural, one {# day ago} other {# days ago}}", { count: -n }))}</span>`;
 }
@@ -515,6 +516,7 @@ function rowMeta(t, o = {}) {
   if (o.showStatus && t.status !== "done" && (o.showStatus === "all" || t.status !== "next")) meta.push(`<span>${esc(STATUS[t.status])}</span>`); // "all": Next too (review All tasks)
   if (t.cancelled) meta.push(`<span>Cancelled</span>`);
   if (p && !o.noProject) meta.push(`<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}${p.identifier && t.num ? ` <span class="mono">${esc(p.identifier)}-${t.num}</span>` : ""}</span>`);
+  else if (p && p.identifier && t.num) meta.push(`<span class="mono m-ident">${esc(p.identifier)}-${t.num}</span>`); // the project's own list (VK-T26)
   ROW_META.forEach(fn => { try { const x = fn(t); if (x) meta.push(x); } catch (e) {} });
   if (o.extra) meta.push(o.extra);
   return meta;

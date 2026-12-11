@@ -45,7 +45,7 @@
     autoCompleteParent: B, reviewEvery: { type: "object", nullable: true, keys: { n: INT(1, 365), unit: STR(10, v => /^[a-z]+$/.test(v)) } }, // js/tasks/outline.js
     timeZone: STR(64, v => /^[\w+\-/]*$/.test(v)), language: STR(16, v => /^(auto|[a-z]{2,3}(-[A-Za-z]{2,4})?)$/.test(v)), // js/i18n/languages.js
     confirmDelete: B, rowPlay: ONE("track", "pomodoro"), dueSoonDays: INT(0, 30), // delete-confirm-setting.js, play-button.js, due-soon.js
-    pasteLinesDirect: B, shareLiteral: B, searchTrash: B, filterIncludeEmpty: B, warnUnfinishedDay: B, // Settings → Choose how Trellis works C08, C08b, C29b, C45, C72
+    pasteLinesDirect: B, shareLiteral: B, searchTrash: B, filterIncludeEmpty: B, warnUnfinishedDay: B, dueCountdown: B, // Settings → Choose how Trellis works C08, C08b, C29b, C45, C72, C78
     defaultRelation: STR(40, v => /^[a-z_]+$/.test(v)), projectLabels: B, // C26 (a relation kind, Plane adds some), C41 (wave G)
     density: ONE("comfortable", "compact", "condensed", "spacious"), // js/tasks/markdown-notes.js, js/core/ui-layout.js
     dateFormat: { type: "string", nullable: true, enum: ["iso", "dmy", "mdy", "dmon"] }, // js/views/view-options.js
