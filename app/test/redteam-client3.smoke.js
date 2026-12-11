@@ -168,7 +168,8 @@ const FAKE_MERMAID = () => {
   /* RTC3-04 (NAT-01): the Rust guard is tested by cargo test (exfil_guard); here, its shape */
   await T("RTC3-04", async ({ ok }) => {
     const lib = fs.readFileSync(path.join(ROOT, "..", "desktop", "src-tauri", "src", "lib.rs"), "utf8");
-    ok(!/BUILTIN_WRITE_HOSTS/.test(lib) && /fn exfil_guard\(\)/.test(lib) && /Purpose::Feed/.test(lib) && /fn host_group/.test(lib), "no unprompted write hosts; reads need approval too (calendar feeds excepted); Google is one approval");
+    ok(!/BUILTIN_WRITE_HOSTS/.test(lib) && /fn exfil_guard\(\)/.test(lib) && /Purpose::Feed/.test(lib) && /fn host_group/.test(lib), "no unprompted write hosts; reads need approval too; Google is one approval");
+    ok(/let builtin = reads && \(purpose == Purpose::FeedHop \|\|/.test(lib) && /trusted_feed_hosts/.test(lib) && /NAT-02/.test(lib), "NAT-02: a calendar feed's first host needs approval as a calendar source (only its redirect hops are exempt)");
     ok(/check_target\(&u, reads, purpose, approved\)/.test(lib) && /guarded_fetch\(&app, "GET", &raw, h, None, 20, ICS_MAX, Purpose::Feed\)/.test(lib) && /HTTP_MAX, Purpose::Any\)/.test(lib), "http_request is checked as Any, fetch_ics as a feed");
   }, { noGoto: true });
 

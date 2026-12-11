@@ -55,6 +55,10 @@ struct DesktopConfig {
     /// Hosts the person approved for native HTTP (http, local network, or sending data); see guarded_fetch.
     #[serde(default)]
     trusted_hosts: Option<Vec<String>>,
+    /// Hosts the person approved as calendar-feed sources: fetch_ics reads them (GET, iCalendar bodies only); approving
+    /// one does not open http_request to it.
+    #[serde(default)]
+    trusted_feed_hosts: Option<Vec<String>>,
     /// Round 10 (301): close button, tray icon and window frame (read through native13::parse_window_prefs).
     #[serde(default)]
     window: Option<serde_json::Value>,
@@ -362,11 +366,13 @@ fn sync_folder_write(state: tauri::State<'_, AppState>, name: String, contents: 
 //    an approved host. The connection is pinned to the checked addresses (no DNS rebinding between check and connect).
 //  - Every request goes only to a host the person approved once (red-team NAT-01: a data-returning GET to any host was a
 //    two-way channel, and an unprompted POST to Google with a caller's own bearer token an upload to someone else's Drive).
-//    The exceptions are calendar feeds (fetch_ics: GET only, and the body must be an iCalendar document) and the app's own
-//    update check (one exact address). Google sign-in and Drive share one approval (HOST_GROUPS).
+//    The one exception is the app's own update check (one exact address). Google sign-in and Drive share one approval
+//    (HOST_GROUPS). Calendar feeds (fetch_ics: GET only, the body must be an iCalendar document) need the person to
+//    approve the feed's host once as a calendar source ("trustedFeedHosts"); that approval covers fetch_ics only. A feed
+//    may then redirect to another public https host without a new prompt (each hop is still checked).
 //  - Redirects are followed here (at most 5), each hop checked again; Authorization / cookies are dropped when the origin changes.
 //  - The response is capped while it streams (25 MB; calendars 10 MB).
-// Approvals are remembered in desktop.json ("trustedHosts"). Only the main window may call these commands (capabilities/).
+// Approvals are remembered in desktop.json ("trustedHosts", "trustedFeedHosts"). Only the main window may call these commands (capabilities/).
 
 const HTTP_MAX: usize = 25 * 1024 * 1024;
 const ICS_MAX: usize = 10 * 1024 * 1024;
@@ -381,11 +387,13 @@ fn host_group(host: &str) -> Vec<String> {
     HOST_GROUPS.iter().find(|g| g.contains(&host)).map(|g| g.iter().map(|h| h.to_string()).collect()).unwrap_or_else(|| vec![host.to_string()])
 }
 
-/// What a request is for: any `http_request` call, or a calendar feed whose body is checked to be an iCalendar document.
+/// What a request is for: any `http_request` call, or a calendar feed whose body is checked to be an iCalendar document
+/// (FeedHop: a redirect hop of a feed whose first address the person approved).
 #[derive(Debug, PartialEq, Clone, Copy)]
 enum Purpose {
     Any,
     Feed,
+    FeedHop,
 }
 
 /// Addresses never reached, approved or not. The special-purpose ranges are kept in step with the app's
@@ -510,9 +518,15 @@ fn check_target(u: &url::Url, reads: bool, purpose: Purpose, approved: bool) -> 
         need = Need::Approve(format!("Trellis wants to connect to {host} on your local network or this computer."));
     }
     if need == Need::Go && !approved {
-        let builtin = reads && (purpose == Purpose::Feed || BUILTIN_READ_URLS.contains(&u.as_str()));
+        let builtin = reads && (purpose == Purpose::FeedHop || BUILTIN_READ_URLS.contains(&u.as_str()));
         if !builtin {
-            need = Need::Approve(if reads { format!("Trellis wants to fetch data from {host}.") } else { format!("Trellis wants to send data to {host}.") });
+            need = Need::Approve(if purpose != Purpose::Any {
+                format!("Trellis wants to read a calendar feed from {host}.")
+            } else if reads {
+                format!("Trellis wants to fetch data from {host}.")
+            } else {
+                format!("Trellis wants to send data to {host}.")
+            });
         }
     }
     Ok(need)
@@ -549,21 +563,28 @@ async fn resolve(u: &url::Url) -> Result<Vec<std::net::SocketAddr>, String> {
         .map_err(|e| format!("DNS: {e}"))
 }
 
-fn host_approved(app: &AppHandle, host: &str) -> bool {
+/// Whether the person approved `host` (for a feed: as a general host or as a calendar source).
+fn host_approved(app: &AppHandle, host: &str, purpose: Purpose) -> bool {
     let st = app.state::<AppState>();
     let cfg = st.config.lock().unwrap();
-    cfg.trusted_hosts.as_ref().map(|v| v.iter().any(|h| h == host)).unwrap_or(false)
+    let has = |l: &Option<Vec<String>>| l.as_ref().map(|v| v.iter().any(|h| h == host)).unwrap_or(false);
+    has(&cfg.trusted_hosts) || (purpose != Purpose::Any && has(&cfg.trusted_feed_hosts))
 }
 
 /// Native dialog: only the person can approve a host; a script can't click it.
-async fn approve_host(app: &AppHandle, host: &str, reason: &str) -> Result<bool, String> {
+async fn approve_host(app: &AppHandle, host: &str, reason: &str, purpose: Purpose) -> Result<bool, String> {
     let st = app.state::<AppState>();
     if st.net_denied.lock().unwrap().contains(host) {
         return Ok(false);
     }
     let a = app.clone();
-    let names = host_group(host).join(", ");
-    let msg = format!("{reason}\n\nAllow Trellis to use {names}? Only allow addresses you set up yourself (your sync server, WebDAV folder, Google Drive, AI endpoint, calendar or issue tracker).");
+    let feed = purpose != Purpose::Any;
+    let names = if feed { vec![host.to_string()] } else { host_group(host) };
+    let msg = if feed {
+        format!("{reason}\n\nAllow Trellis to read calendar feeds from {host}? Only allow calendars you subscribed to yourself.")
+    } else {
+        format!("{reason}\n\nAllow Trellis to use {}? Only allow addresses you set up yourself (your sync server, WebDAV folder, Google Drive, AI endpoint, calendar or issue tracker).", names.join(", "))
+    };
     let ok = tauri::async_runtime::spawn_blocking(move || {
         use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
         let st = a.state::<AppState>();
@@ -575,8 +596,8 @@ async fn approve_host(app: &AppHandle, host: &str, reason: &str) -> Result<bool,
     if ok {
         let cfg = {
             let mut c = st.config.lock().unwrap();
-            let list = c.trusted_hosts.get_or_insert_with(Vec::new);
-            for h in host_group(host) {
+            let list = if feed { c.trusted_feed_hosts.get_or_insert_with(Vec::new) } else { c.trusted_hosts.get_or_insert_with(Vec::new) };
+            for h in names {
                 if !list.iter().any(|x| *x == h) {
                     list.push(h);
                 }
@@ -604,10 +625,11 @@ async fn guarded_fetch(app: &AppHandle, method: &str, url: &str, headers: HashMa
     let mut u = url::Url::parse(url).map_err(|e| format!("Invalid URL: {e}"))?;
     let mut hdrs: Vec<(String, String)> = headers.into_iter().filter(|(k, _)| !DROP_HEADERS.contains(&k.to_ascii_lowercase().as_str())).collect();
     let mut body = body;
+    let mut purpose = purpose;
     for _hop in 0..=MAX_REDIRECTS {
         let reads = m == reqwest::Method::GET || m == reqwest::Method::HEAD;
         let host = host_of(&u)?;
-        let approved = host_approved(app, &host);
+        let approved = host_approved(app, &host, purpose);
         let need = check_target(&u, reads, purpose, approved)?;
         let addrs = resolve(&u).await?;
         let need2 = check_addrs(&host, &addrs, approved)?;
@@ -616,7 +638,7 @@ async fn guarded_fetch(app: &AppHandle, method: &str, url: &str, headers: HashMa
             _ => None,
         };
         if let Some(reason) = ask {
-            if !approve_host(app, &host, &reason).await? {
+            if !approve_host(app, &host, &reason, purpose).await? {
                 return Err(format!("Network access to {host} was not allowed."));
             }
         }
@@ -648,6 +670,9 @@ async fn guarded_fetch(app: &AppHandle, method: &str, url: &str, headers: HashMa
                 body = None;
             }
             u = next;
+            if purpose == Purpose::Feed {
+                purpose = Purpose::FeedHop;
+            }
             continue;
         }
         if res.content_length().unwrap_or(0) as usize > cap {
@@ -681,7 +706,8 @@ async fn http_request(app: AppHandle, method: String, url: String, headers: Opti
 
 /// Calendar feed (iCal URL) for the web page's calendar subscriptions (app js/wave6-data.js): many calendar hosts
 /// send no CORS headers, so the webview cannot read them; the shell fetches them natively. GET only (webcal:// is read
-/// as https://), the same guard as http_request, 20 s, 10 MB, and the body must be an iCalendar document.
+/// as https://), the same guard as http_request, 20 s, 10 MB, and the body must be an iCalendar document. The feed's host
+/// must be one the person approved as a calendar source (native dialog on first use; see check_target).
 #[tauri::command]
 async fn fetch_ics(app: AppHandle, url: String) -> Result<String, String> {
     let raw = if url.to_ascii_lowercase().starts_with("webcal://") { format!("https://{}", &url[9..]) } else { url };
@@ -1798,8 +1824,8 @@ mod tests {
         // https to an approved public host: fine for reading and sending
         assert_eq!(check_target(&u("https://attacker.example/collect"), w, any, true), Ok(Need::Go));
         assert_eq!(check_target(&u("https://example.com/x"), r, any, true), Ok(Need::Go));
-        // calendar feeds (GET, body checked to be iCalendar) and the app's own update check need no approval
-        assert_eq!(check_target(&u("https://calendar.example/feed.ics"), r, feed, false), Ok(Need::Go));
+        // the app's own update check needs no approval; an approved calendar source reads fine
+        assert_eq!(check_target(&u("https://calendar.example/feed.ics"), r, feed, true), Ok(Need::Go));
         assert_eq!(check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest"), r, any, false), Ok(Need::Go));
         // plain http and local hosts need approval (the old rule let any script read http://192.168.x.x), feeds included
         assert!(matches!(check_target(&u("http://192.168.1.1/"), r, any, false), Ok(Need::Approve(_))));
@@ -1856,6 +1882,15 @@ mod tests {
         assert!(matches!(check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest"), w, any, false), Ok(Need::Approve(_))));
         assert!(matches!(check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest?d=secret"), r, any, false), Ok(Need::Approve(_))));
         assert!(matches!(check_target(&u("https://api.github.com/gists"), r, any, false), Ok(Need::Approve(_))));
+        // NAT-02: a calendar feed from a host the person never approved as a calendar source needs approval, so a page
+        // script can't read any public host through fetch_ics; a redirect hop of an approved feed may reach another
+        // public https host, but not plain http or the local network, and never link-local / metadata addresses
+        assert!(matches!(check_target(&u("https://attacker.example/c.ics?d=secret"), r, feed, false), Ok(Need::Approve(m)) if m.contains("calendar feed")));
+        assert_eq!(check_target(&u("https://cdn.calendar.example/feed.ics"), r, Purpose::FeedHop, false), Ok(Need::Go));
+        assert!(matches!(check_target(&u("http://cdn.calendar.example/feed.ics"), r, Purpose::FeedHop, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("https://10.0.0.5/feed.ics"), r, Purpose::FeedHop, false), Ok(Need::Approve(_))));
+        assert!(check_target(&u("https://169.254.169.254/feed.ics"), r, Purpose::FeedHop, true).is_err());
+        assert!(matches!(check_target(&u("https://cdn.calendar.example/feed.ics"), w, Purpose::FeedHop, false), Ok(Need::Approve(_))));
         // one approval covers Google sign-in and Drive; other hosts stand alone
         assert_eq!(host_group("oauth2.googleapis.com"), vec!["oauth2.googleapis.com".to_string(), "www.googleapis.com".to_string()]);
         assert_eq!(host_group("www.googleapis.com").len(), 2);
