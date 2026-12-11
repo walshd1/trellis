@@ -705,7 +705,9 @@
     } finally { linking.delete(id); }
   }
   /** Try the library tie for every active space (see linkLibrary). */
-  const linkAll = () => { active().forEach(s => linkLibrary(s).catch(() => {})); };
+  const linkAll = () => { active().forEach(s => linkLibrary(s).catch(() => {})); people(); };
+  /** WS4 G12: the members as Human objects of their space (js/spaces/people-objects.js, loaded here). */
+  const people = () => { if (T.test.noPeople) return; lzJS("spaces/people-objects").then(() => TrellisPeople.ensureAll()).catch(() => {}); };
   if (typeof Hooks !== "undefined" && Hooks.on) Hooks.on("sync:after", c => { Promise.resolve(c && c.result).then(linkAll, () => {}); });
   if (!X.test.noTimers) { setInterval(tick, T.test.pollMs); setTimeout(tick, 500); }
 
