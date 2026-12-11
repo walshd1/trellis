@@ -37,6 +37,16 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   a "Trellis Sync" folder, as the apps' folder sync does. End-to-end encryption is on by default for it. The browser asks
   for permission again after a reload: Sync now asks at once, otherwise automatic sync pauses and Settings shows "Allow
   access". Firefox and Safari can't open folders, so the option stays hidden there.
+- Shared spaces: a guest on one project. In a project's roles dialog an admin invites a guest who can view, comment on,
+  or also add tasks to that one project (they land in its Inbox or Triage section); the guest sees nothing else of the
+  space.
+- Shared spaces: the owner can turn on end-to-end encryption for an existing space ("Turn on end-to-end encryption…" on
+  the members screen). The server deletes its readable copy, the owner's device uploads the space sealed, and each member's
+  device is let in again after comparing fingerprints.
+- Shared spaces: a device restored with the recovery phrase re-joins the spaces you belong to (with sync encryption on):
+  plain spaces at once, encrypted ones once an admin lets the new device in. The spaces screen also offers it.
+- Shared spaces: each member is a person (Human) object of the space, listing the tasks assigned to them and where they
+  are mentioned; an @mention in the space chat opens it.
 - Agendas: a standing agenda for each person and each recurring meeting (with its next date and how often it meets), and
   one-off meeting agendas, all started from a template (1:1, team, board, review, simple, or your own: edit one as an
   outline or save any agenda as a template). Items arrive three ways: a quick add with `@Name` for a person or a meeting's
@@ -288,6 +298,24 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and pinned by SMC-K1.
 
 ### Security
+- Shared spaces, project guests: enforced on the server. A guest reads its project only through routes that return a
+  fixed list of task fields; every other route (sync, search, pages, files, history, chat, exports, the API) stays denied,
+  and other ids answer the same 404 as missing ones. Revoking the share or the guest ends access at once.
+- Shared spaces, turning on encryption: owner only, refused while guests, people waiting or published items exist; every
+  invite is revoked and every plain file of the space is deleted from the server except its membership file. Plain writes
+  and replays are refused afterwards; there is no way back to plain. Backups made before the switch still hold the plain
+  copy (docs/SECURITY-MODEL.md 5b⁗).
+- Shared spaces, re-joining after a restore: member tokens kept in the personal library are sealed under a key derived
+  from the sync encryption key and are written only while sync encryption is on. Re-joining a plain space replaces the
+  token (the old one stops working); an encrypted space admits the restored device only after an admin's device lets it in.
+- Shared spaces, review fixes. A re-joined membership keeps its ties to the library, the device and the recovery-phrase
+  sign-in it came through, so an organisation removing the person, removing that device or turning the phrase sign-in off
+  still ends it; on the library's own server it is also tied to the restoring device. Two re-joins with one token can no
+  longer both succeed. A write whose body was still arriving when the owner turned on encryption is refused instead of
+  putting a readable copy back on the server, and the server never stores a readable copy of an encrypted space's library,
+  whoever writes it. The app checks a space with its server before uploading a plain file to it. A guest's 60 new tasks an
+  hour can no longer be exceeded with a burst of parallel requests. A person page another member made first, posing as
+  someone, is not shown as that person.
 - Sync server and app: protection against an attacker in the network path, even one with a valid certificate (a TLS
   inspection box, a rogue CA). The server has an identity key (`DATA_DIR/_server-key.json`, or
   `TRELLIS_SYNC_SERVER_KEY_FILE`; `trellis-sync-server key init | show | rotate`) and signs every sync answer and every live event

@@ -39,6 +39,7 @@ const E2E_PLAIN = new Set(["tasks", "projects", "areas", "sections", "search", "
 const { createSpaceE2E } = require("./space-e2e"); // step S8: end-to-end encrypted spaces (signed roster, key wraps, sealed comments)
 const { createSpaceCollab } = require("./space-collab"); // round "collab": the space's chat, members' notices (mentions), push to members
 const { createSpaceShare } = require("./space-share"); // round 10: pages shared with chosen members and guests, project roles
+const { createSpaceConvert } = require("./space-convert"); // WS4 G9/G10: turning on end-to-end encryption, device keys, re-joining
 let PeerProto = null; try { PeerProto = require("../vendor/peer-proto.js"); } catch { PeerProto = null; } // (R17-01: a HAVE's signature; node scripts/vendor.js ../app)
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a space id: 128 random bits, base64url
@@ -76,7 +77,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (g === gen) remember(ns, sp);
     return sp;
   }
-  function remember(ns, sp) { cache.delete(ns); cache.set(ns, sp); if (sp && sp.id) wsOf.set(ns, "sp" + sp.id); while (cache.size > 500) cache.delete(cache.keys().next().value); }
+  const e2eSet = new Set(); // namespaces of end-to-end encrypted spaces seen (store.e2eNs: no plain snapshot is written there)
+  function remember(ns, sp) { cache.delete(ns); cache.set(ns, sp); if (sp && sp.e2e) e2eSet.add(ns); if (sp && sp.id) wsOf.set(ns, "sp" + sp.id); while (cache.size > 500) cache.delete(cache.keys().next().value); }
   /** Write space.json and cache it, so that no reader ever sees an older state than the file shows. The cache entry goes
       first: while the file is being replaced, loads read the file itself (the old or the new version, as the rename has or
       hasn't happened yet) and don't cache it. Before, the file could already show a change (a member removed) while the
@@ -87,6 +89,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     try { await atomicWrite(file(ns), JSON.stringify(sp)); } finally { gen++; }
     remember(ns, sp);
   }
+  // WS4 G9: whoever writes, a converted (or e2e) space's data.json only ever holds a sealed envelope (src/store.js update)
+  store.e2eNs = ns => e2eSet.has(ns) || !!(cache.get(ns) || {}).e2e;
   if (service && service.setNsWorkspace) service.setNsWorkspace(ns => wsOf.get(ns) || null);
   const lock = (ns, fn) => store.withLock("space:" + ns, fn);
   /** read → fn(copy) → write, under the space lock. fn returns the answer; the copy is written when fn does not throw. */
@@ -128,7 +132,9 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   // round "collab" (src/space-collab.js): chat, notices and push; the gate allowed the route, these check the rest
   let pushSender = null;
   // round 10 (src/space-share.js): page shares, guests, project roles
-  const SH = createSpaceShare({ service, update: (ns, fn) => update(ns, fn), lookup: (sp, mid) => lookup(sp, mid), record: (...a) => record(...a), stampField: (...a) => stampField(...a), forbidden, onAccess: (ns, mid) => { if (live) live.memberEvent(ns, mid || null, "access"); } });
+  const SH = createSpaceShare({ service, update: (ns, fn) => update(ns, fn), lookup: (sp, mid) => lookup(sp, mid), record: (...a) => record(...a), stampField: (...a) => stampField(...a), forbidden, onAccess: (ns, mid) => { if (live) live.memberEvent(ns, mid || null, "access"); }, getSpace: ns => cache.get(ns) || null, audit });
+  // WS4 (src/space-convert.js): convert to end-to-end encryption (G9), a member device's keys, re-joining after a restore (G10)
+  const CV = createSpaceConvert({ store, now, load: ns => load(ns), persist: (ns, sp) => persist(ns, sp), authMember: e => authMember(e), update: (ns, fn) => update(ns, fn), lookup: (sp, mid) => lookup(sp, mid), record: (...a) => record(...a), kidOf: (a, b) => E2E.kidOf(a, b), issueToken: (...a) => issueToken(...a), takenNodes: sp => takenNodes(sp), checkNodeId: n => checkNodeId(n), newMemberId: () => newMemberId(), cleanName, getLive: () => live, quota, service, dropCaches: ns => { liveSnaps.delete(ns); refIds.delete(ns); }, maxMembersOf: async id => { const idx = nsLimits ? await readIndex() : null; return (await limitsOf(idx && own(idx.spaces, id) && idx.spaces[id] ? idx.spaces[id].creator : null)).spaceMaxMembers; }, activeCount: sp => activeCount(sp) });
   const COL = createSpaceCollab({ store, config, now, lookup: (sp, mid) => lookup(sp, mid), recheck: auth => guard(auth, auth.ns), getLive: () => live, getPush: () => pushSender, logger, hiddenFor, canSee });
 
   /* ---------- the index of spaces by creator ---------- */
@@ -149,8 +155,10 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
 
   /* ---------- members and tokens ---------- */
   const newMemberId = () => "m" + crypto.randomBytes(8).toString("hex");
-  async function issueToken(ns, spaceId, memberId, name) {
-    const { secret, entry } = await store.createSecret(ns, "member", { label: name, prefix: "tmem_", bytes: 32, extra: { spaceId, memberId, device: name } });
+  /** tags: ties copied from an earlier token of the member (WS4 G10 rejoin: lib, viaDevice, viaRecovery); the request's
+      own ties (src/app.js tagRecoverySecrets) go on top. */
+  async function issueToken(ns, spaceId, memberId, name, tags = null) {
+    const { secret, entry } = await store.createSecret(ns, "member", { label: name, prefix: "tmem_", bytes: 32, extra: Object.assign({}, tags || {}, { spaceId, memberId, device: name }) });
     return { token: secret, tokenId: entry.id };
   }
   function checkKeys(body) {
@@ -200,10 +208,13 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     return { ns, kind: "member", id: e.id, spaceId: e.spaceId, memberId: e.memberId };
   }
   /** Under the namespace lock (Store.update → requestGuard): the member is still there, with the role the request needs. */
-  async function guard(auth, ns) {
+  async function guard(auth, ns, plain = false) {
     if (ns !== auth.ns) throw forbidden("a member token works in its own space only");
     const sp = await load(auth.ns); const r = sp && lookup(sp, auth.memberId);
     if (!r || r.m.tokenId !== auth.id) throw forbidden("you are no longer a member of this space", "member_removed");
+    // WS4 G9: a request the gate let through while the space was plain writes nothing once it is end-to-end encrypted (a
+    // body still arriving across the conversion would otherwise put plaintext back after the wipe)
+    if (plain && sp.e2e) throw new HttpError(409, "this space became end-to-end encrypted: nothing is stored in plain form on the server", { code: "encrypted", encrypted: true });
     if (A.rankOf(roleOf(r)) < auth.need) throw forbidden("your role in this space changed: this needs the " + A.ROLES[auth.need - 1] + " role");
   }
   /**
@@ -229,7 +240,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const ctx = requestContext.getStore();
     if (ctx) {
       ctx.member = auth.memberId; // the live channel's "changed" names who wrote (src/w10-data.js, src/live.js)
-      ctx.guard = ns => guard(auth, ns);
+      ctx.guard = ns => guard(auth, ns, !sp.e2e);
       // plain spaces: the server checks what a write contains (settings allow-list, createdBy, clock ownership); end-to-end
       // encrypted spaces are checked by the clients (step S8)
       // round 10: a member with grants, or below editor, has its writes checked per record (the grants read at check time)
@@ -307,7 +318,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const r = lookup(sp, auth.memberId);
     if (r.status === "pending") return { id: sp.id, name: sp.name, myId: auth.memberId, myRole: null, status: "pending", requestedRole: r.m.role };
     // a guest sees the space's name and its own entry, never the member list (round 10, src/space-share.js)
-    if (r.m.role === "guest") return { id: sp.id, name: sp.name, e2e: false, myId: auth.memberId, myRole: "guest", status: "active", members: [{ id: auth.memberId, name: r.m.name, role: "guest" }], former: [] };
+    if (r.m.role === "guest") return { id: sp.id, name: sp.name, e2e: false, myId: auth.memberId, myRole: "guest", status: "active", members: [{ id: auth.memberId, name: r.m.name, role: "guest" }], former: [], myGuestProjects: Object.keys(SH.grantsOf(sp, auth.memberId).guestProjects).length }; // G11: how many projects are shared with it
     // nodes: each member's HLC node ids in the space, so devices can map a clock's node to who wrote it ("edited by")
     const list = Object.entries(sp.members).filter(([, m]) => !m.removedAt).map(([id, m]) => ({ id, name: m.name, role: m.role, addedAt: m.addedAt, nodes: (m.nodes || []).slice(0, MAX_NODES) }));
     // former: removed members' names (kept in space.json with removedAt), so their items and audit entries show a name
@@ -428,10 +439,16 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (body.keyWrap !== undefined && (typeof body.keyWrap !== "string" || !/^[A-Za-z0-9._-]{16,2048}$/.test(body.keyWrap))) throw new HttpError(400, "`keyWrap` must be a wrapped key (base64url)");
     // round 10: an invite that also shares one page with whoever joins with it ({page, level}; plain spaces only)
     const shareOf = body.share === undefined ? null : body.share;
-    if (shareOf !== null && (!shareOf || typeof shareOf !== "object" || typeof shareOf.page !== "string" || !/^[A-Za-z0-9_.:-]{1,80}$/.test(shareOf.page) || !["view", "comment", "edit"].includes(shareOf.level))) throw new HttpError(400, "`share` is {page, level: view | comment | edit}");
+    // G11: or one project ({project, level: view | comment | intake}); a project share goes to guests only
+    const projShare = shareOf && typeof shareOf === "object" && shareOf.project !== undefined;
+    if (projShare) {
+      if (typeof shareOf.project !== "string" || !/^[A-Za-z0-9_.:-]{1,80}$/.test(shareOf.project) || shareOf.page !== undefined || !["view", "comment", "intake"].includes(shareOf.level)) throw new HttpError(400, "`share` is {project, level: view | comment | intake}");
+      if (role !== "guest") throw new HttpError(400, "a project share goes with a guest invite (members get project roles)", { code: "not_a_guest" });
+    } else if (shareOf !== null && (!shareOf || typeof shareOf !== "object" || typeof shareOf.page !== "string" || !/^[A-Za-z0-9_.:-]{1,80}$/.test(shareOf.page) || !["view", "comment", "edit"].includes(shareOf.level))) throw new HttpError(400, "`share` is {page, level: view | comment | edit}");
     if (shareOf && (await load(auth.ns) || {}).e2e) throw new HttpError(409, "an end-to-end encrypted space has no server-side page shares", { code: "encrypted", encrypted: true });
+    if (projShare) { const snap = service ? (await service.getPlain(auth.ns)).snapshot || {} : {}; const pr = snap.projects && own(snap.projects, shareOf.project) ? snap.projects[shareOf.project] : null; if (!pr || typeof pr !== "object" || pr.deletedAt) throw new HttpError(404, "project not found"); }
     const secret = crypto.randomBytes(16).toString("base64url"), id = "i" + crypto.randomBytes(6).toString("hex"), t = now();
-    const inv = Object.assign({ id, role, mode, expiresAt: t + ttl * 1000, maxUses, uses: 0, createdBy: auth.memberId, createdAt: t }, body.keyWrap ? { keyWrap: body.keyWrap } : {}, shareOf ? { share: { page: shareOf.page, level: shareOf.level } } : {});
+    const inv = Object.assign({ id, role, mode, expiresAt: t + ttl * 1000, maxUses, uses: 0, createdBy: auth.memberId, createdAt: t }, body.keyWrap ? { keyWrap: body.keyWrap } : {}, shareOf ? { share: projShare ? { project: shareOf.project, level: shareOf.level } : { page: shareOf.page, level: shareOf.level } } : {});
     await update(auth.ns, async sp => {
       if (Object.keys(sp.invites).length >= INVITES_MAX) for (const [h, x] of Object.entries(sp.invites)) if (inviteState(x, t) !== "active") delete sp.invites[h];
       if (Object.keys(sp.invites).length >= INVITES_MAX) throw new HttpError(409, `the space has the most open invites it keeps (${INVITES_MAX}); revoke some`, { code: "invites_max" });
@@ -491,7 +508,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
         check: s => { const cc = check(s); if (!cc.inv) throw Object.assign(new HttpError(cc.status, cc.msg || "this invite is not valid", { code: cc.code || "invite_invalid" }), { joinFail: true }); cc.inv.uses++; used = cc.inv; },
       }));
       // round 10: the invite's page share goes to the new member (an admin's or the owner's invite, made under its rules)
-      if (used && used.share && !sp.e2e) await update(ns, async s2 => { s2.shares = s2.shares && typeof s2.shares === "object" ? s2.shares : {}; const m = s2.shares[used.share.page] = s2.shares[used.share.page] || {}; if (Object.keys(m).length < 50) m[r.memberId] = used.share.level; record(s2, ns, "page.share", { by: used.createdBy, member: r.memberId, page: used.share.page, level: used.share.level, invite: used.id }); });
+      if (used && used.share && used.share.project && !sp.e2e) await update(ns, async s2 => { if (!s2.e2e && lookup(s2, r.memberId) && SH.applyInviteShare(s2, r.memberId, used.share)) record(s2, ns, "project.share", { by: used.createdBy, member: r.memberId, project: used.share.project, level: used.share.level, invite: used.id }); }); // G11
+      else if (used && used.share && !sp.e2e) await update(ns, async s2 => { if (s2.e2e || !lookup(s2, r.memberId)) return; s2.shares = s2.shares && typeof s2.shares === "object" ? s2.shares : {}; const m = s2.shares[used.share.page] = s2.shares[used.share.page] || {}; if (Object.keys(m).length < 50) m[r.memberId] = used.share.level; record(s2, ns, "page.share", { by: used.createdBy, member: r.memberId, page: used.share.page, level: used.share.level, invite: used.id }); });
       if (live) live.memberEvent(sid ? spaceNs(sid) : null, r.memberId, r.status === "active" ? "join" : "request"); // members read the roster again at once (names of new members)
       return send(res, 201, Object.assign({ spaceId: sid, name: sp.name, memberId: r.memberId, token: r.token, role: r.role, status: r.status }, r.status === "active" && used && used.keyWrap ? { keyWrap: used.keyWrap } : {}));
     } catch (e) { if (e.joinFail) return fail(e.status, e.message, e.extra && e.extra.code); throw e; }
@@ -524,7 +542,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       if (!canManage(role, r.m.role)) throw forbidden(`a ${role} cannot change the role of a ${r.m.role}`, "role_not_manageable");
       if (!grantable(role).includes(body.role)) throw forbidden(`a ${role} cannot grant ${body.role}`, "role_not_grantable");
       const from = r.m.role; r.m.role = body.role;
-      if (body.role === "guest") SH.dropMember(sp, mid, ["projectRoles"]); else if (A.rankOf(body.role) >= A.RANK.admin) SH.dropMember(sp, mid); // round 10: guests hold page shares only; admins need none
+      if (body.role === "guest") SH.dropMember(sp, mid, ["projectRoles"]); else if (A.rankOf(body.role) >= A.RANK.admin) SH.dropMember(sp, mid); else SH.dropMember(sp, mid, ["projectShares"]); // round 10: guests hold page shares only; admins need none; G11: project shares are guests' only
       record(sp, auth.ns, "member.role", { by: auth.memberId, member: mid, from, role: body.role });
       return { memberId: mid, role: body.role, status: "active", event: "role" };
     });
@@ -739,12 +757,14 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       if (seg.length === 1 && (M === "GET" || M === "HEAD")) return list(res, auth, send);
       if (seg.length === 1) throw new HttpError(405, "method not allowed");
       if (seg.length === 3 && seg[2] === "link" && M === "POST") return linkLibrary(req, res, auth, seg[1], readJson, send);
+      if (seg.length === 3 && seg[2] === "rejoin" && M === "POST") return CV.rejoinWithLibrary(req, res, auth, seg[1], readJson, send); // WS4 G10
       throw new HttpError(403, "use the member token you got for this space", { code: "member_token_needed" });
     }
     if (auth.kind !== "member") throw new HttpError(403, "shared spaces need a server token or a member token");
     const sp = await load(auth.ns); if (!sp) throw notFound();
     const sub = seg.slice(2);
     const e2e = E2E.route(req, res, { sub, M, auth, sp, readJson, send, q: query }); if (e2e) return e2e; // step S8
+    const cv = CV.route(req, res, { sub, M, auth, readJson, send }); if (cv) return cv; // WS4: convert, keys, rejoin
     const col = COL.route(req, res, { sub, M, auth, sp, readJson, send, q: query }); if (col) return col; // chat, notices, push
     const shr = SH.route(req, res, { sub, M, auth, sp, readJson, send }); if (shr) return shr; // round 10: shared pages, project roles
     if (!sub.length && (M === "GET" || M === "HEAD")) return send(res, 200, view(sp, auth), { "Cache-Control": "no-store" });

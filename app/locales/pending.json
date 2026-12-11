@@ -5,6 +5,10 @@
     "bwt.*",
     "tw.uuidAmbig",
     "aimg.*",
-    "fsx.*"
+    "fsx.*",
+    "pgx.*",
+    "spx.*",
+    "rsp.*",
+    "ppl.*"
   ]
 }

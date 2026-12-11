@@ -5,7 +5,8 @@
  * spaces in exports". Member names and ids come from other people: every one goes through esc(), and ids used in
  * selectors through CSS.escape (R4-02). No state of its own besides what is on screen (SpacesUI.view).
  * Loaded lazily (loaded by js/spaces/spaces.js). ACT: spu-go, spu-home, spu-export, form:spu-create, form:spu-paste,
- * form:spu-join, form:spu-invite, spu-copy, spu-letin, spu-approve …. Tests: test/r16.smoke.js, test/spaces-e2e.smoke.js,
+ * form:spu-join, form:spu-invite, spu-copy, spu-letin, spu-approve …, spx-pv / spx-go (WS4 G9: the owner turns on end-to-end
+ * encryption, src/space-convert.js). Tests: test/ws4-spaces.smoke.js, test/r16.smoke.js, test/spaces-e2e.smoke.js,
  * test/spaces-r3.smoke.js, test/spaces.smoke.js. */
 "use strict";
 (function () {
@@ -29,6 +30,13 @@
   /** Step S8: what an end-to-end encrypted space protects, and what it does not (stated where it is made, joined and managed). */
   const e2eNote = host => `<p class="spu-note" role="note" data-spu-e2e>${ic("lock")}<span><b>${esc(SP("e2eTitle", "End-to-end encrypted."))}</b> ${esc(SP("e2eNote", "Only members' devices hold this space's key; the server {host} stores sealed data it cannot read. A removed member keeps what was already synced to them, but cannot read anything written after the removal.", { host: X.hostLabel(host) }))} ${esc(SP("e2eJsNote", "This holds only as long as the app itself is genuine: a server that also serves you the Trellis app could serve a changed one."))}</span></p>`; // (red team R13: E2E is only as strong as the served code)
   const fpText = kid => String(kid || "").match(/.{1,5}/g) ? String(kid).match(/.{1,5}/g).join(" ") : "";
+  /** WS4 G10: spaces the sealed personal record lists that this device is not in (js/spaces/space-accounts.js). */
+  function restoreHTML() {
+    const rec = S.settings && S.settings.spaceAccounts; if (!rec || typeof rec !== "object") return "";
+    const n = new Set(Object.values(rec).map(e => e && e.s).filter(id => typeof id === "string" && !(X.get(X.wsIdOf(id)) && X.get(X.wsIdOf(id)).status !== "removed"))).size;
+    return n ? `<div class="row-btns" data-rsp>${btn("rsp-go", LX("rsp.restore", "Re-join shared spaces from your other devices ({n})", { n }))}</div>` : "";
+  }
+  ACT["rsp-go"] = () => act(async () => { const r = await (await X.accounts()).restore(); return r; }, r => (r && r.length ? "" : LX("rsp.none", "Nothing to re-join here: turn on sync encryption and sync first.")));
   /** The shared spaces screen: the spaces on this device, and the forms to create a space on the sync server and to
    * join with an invite link. */
   function homeHTML() {
@@ -36,6 +44,7 @@
     const srv = (TrellisStorage.meta.get("w5dServer", {}) || {}).url || "";
     return `<h2>${esc(SP("title", "Shared spaces (Labs)"))}</h2>
       ${rows ? `<ul class="spu-list">${rows}</ul>` : `<p class="muted">${esc(SP("none", "No shared spaces on this device yet."))}</p>`}
+      ${restoreHTML()}
       <h3>${esc(SP("createTitle", "Create a space"))}</h3>
       <p class="muted">${esc(srv ? SP("createOn", "On your sync server {host}. You become its owner.", { host: X.hostLabel(X.cleanBase(srv)) }) : SP("needServer", "Set up a Trellis Sync server in Settings → Sync first: a space is created there."))}</p>
       ${srv ? plainWarn(X.cleanBase(srv)) : ""}
@@ -131,6 +140,18 @@
     const others = s.e2e ? (ed ? ed.members.filter(m => !m.self).map(m => ({ id: m.kid, name: m.name + " · " + fpText(m.kid).slice(0, 11) })) : []) : members.filter(m => m.id !== me);
     return others.length ? `<h3>${esc(SP("transferT", "Transfer ownership"))}</h3><form data-form="spu-transfer" class="hstack"><select class="ctl" name="to" aria-label="${esc(SP("newOwner", "New owner"))}">${others.map(m => `<option value="${esc(m.id)}" ${s.e2e && V.confirmTo === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select><button class="btn">${esc(V.confirm === "transfer" ? (s.e2e && V.confirmTo ? SP("sureTrFp", "Click again to make the key {fp} the owner", { fp: fpText(V.confirmTo) }) : SP("sure", "Click again to confirm")) : SP("transfer", "Transfer"))}</button></form><p class="muted">${esc(SP("transferNote", "You become an admin."))}</p>` : "";
   }
+  const CX = (k, fb, v) => LX("spx." + k, fb, v);
+  /** WS4 G9: the owner turns on end-to-end encryption: what stands in the way (guests, people waiting, published items) and
+   * what the server deletes, then a confirm step. */
+  function convertHTML(wsId) {
+    const pv = V.cv && V.cv.ws === wsId ? V.cv.pv : null;
+    let h = `<h3>${esc(CX("title", "End-to-end encryption"))}</h3><div data-spx>`;
+    if (!pv) return h + `<p class="muted">${esc(CX("explain", "Only members' devices can then read the space. The server deletes its readable copy; each member's device is let in again by fingerprint."))}</p><div class="row-btns">${btn("spx-pv", CX("turnOn", "Turn on end-to-end encryption…"), `data-v="${esc(wsId)}"`)}</div></div>`;
+    if (pv.guests || pv.pending || pv.published) return h + `<p class="spu-warn" role="alert">${esc(CX("blocked", "First remove guests ({guests}), answer people waiting ({pending}) and unpublish items ({published}).", pv))}</p></div>`;
+    return h + `<p class="spu-warn" role="alert">${esc(CX("goes", "The server deletes its copy: items, {files} files, comments and the chat history. Devices keep theirs. This cannot be undone.", pv))}</p><div class="row-btns">${btn("spx-go", CX("go", "Encrypt the space"), `data-v="${esc(wsId)}"`)}</div></div>`;
+  }
+  ACT["spx-pv"] = (el, e, c) => act(async () => { V.cv = { ws: c.v, pv: await X.e2eConvert(c.v, true) }; });
+  ACT["spx-go"] = (el, e, c) => act(async () => { await X.e2eConvert(c.v); V.cv = null; X.sync(c.v).catch(() => {}); }, CX("done", "The space is end-to-end encrypted. Let members in when their devices ask."));
   /** One space's screen: name, server and role, waiting and end-to-end notes with fingerprints, members with role
    * controls for admins, invites, the audit log and leave / delete actions. */
   function spaceHTML(wsId) {
@@ -147,7 +168,7 @@
       h += s.e2e ? e2eMembersHTML(wsId, s, admin) : membersHTML(s, role);
       if (admin && (s.pending || []).length) h += `<h3>${esc(SP("pendingT", "Waiting to join"))}</h3><ul class="spu-list">${s.pending.map(p => `<li data-pid="${esc(p.id)}">${esc(p.name)} <span class="muted">${esc(roleName(p.role))}</span>${s.e2e && typeof p.kid === "string" ? ` <span class="mono" data-spu-pfp>${esc(SP("fp", "Fingerprint: {fp}", { fp: fpText(p.kid) }))}</span>` : ""} ${btn("spu-approve", SP("approve", "Let in"), `data-v="${esc(p.id)}"`)} ${btn("spu-remove", SP("decline", "Decline"), `data-v="${esc(p.id)}"`)}</li>`).join("")}</ul>${s.e2e ? `<p class="muted">${esc(SP("fpHint", "Compare the fingerprint with the one on their device before letting them in."))}</p>` : ""}`;
       if (admin) h += adminHTML(wsId, s, role);
-      if (role === "owner") h += transferHTML(wsId, s);
+      if (role === "owner") h += transferHTML(wsId, s) + (s.e2e ? "" : convertHTML(wsId)); // WS4 G9
       else h += `<div class="row-btns">${btn("spu-leave", V.confirm === "leave" ? SP("sure", "Click again to confirm") : SP("leave", "Leave the space"), `data-v="${esc(wsId)}"`)}</div>`;
     }
     h += V.msg ? `<p class="spu-msg" role="status">${esc(V.msg)}</p>` : "";

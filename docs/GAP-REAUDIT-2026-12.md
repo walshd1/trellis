@@ -46,11 +46,11 @@ Counted per table entry. Some entries bundle several product rows; the product-r
 | A. PARITY-REPORT Partial / Missing | 49 | 48 | 0 | 0 | 0 | 1 (row 320) |
 | B. PARITY-REAUDIT "partially works" / "does not work" rows and minor notes | 16 | 16 | 0 | 0 | 0 | 0 |
 | C. BENCH-* (2026-11-15) Partial / Missing (≈260 rows, 7 products) | carried into FULL-*, see D | — | — | — | — | — |
-| D. Round-11 open rows, new bugs and prioritised gaps (all 14 products), after waves G / H | 80 | 51 (G1–G3 built by WS1 on 2026-12-11) | 6 (G5, G7, G10–G13) | 5 (G4, G6, G8, G9, G14) | 12 (59 product rows) | 6 (13 product rows) |
+| D. Round-11 open rows, new bugs and prioritised gaps (all 14 products), after waves G / H | 80 | 61 (G1–G13 built by WS1–WS5 on 2026-12-11) | 0 | 1 (G14, optional) | 12 (59 product rows) | 6 (13 product rows) |
 | E. ACTION-LIST known gaps and CHANGELOG known issues | 15 | 1 | 1 (DOMPurify bump, maintenance) | 0 | 11 | 2 |
-| **Total (A + B + D + E)** | **160** | **116** | **7** | **5** | **23 (70 product rows)** | **9 (16 product rows)** |
+| **Total (A + B + D + E)** | **160** | **126** | **1** | **1** | **23 (70 product rows)** | **9 (16 product rows)** |
 
-Buildable and still open: **14 gaps** at the audit, specified below (G1–G14). G14 is optional and low priority. G1–G3 were built since (workstream WS1, 2026-12-11), so 11 remain.
+Buildable and still open: **14 gaps** at the audit, specified below (G1–G14). G1–G13 were built on 2026-12-11 (workstreams WS1–WS5; WS4 after an independent security review whose findings were fixed). Only G14 (places, optional and low priority) remains.
 
 ## A. Mindwtr parity rows (PARITY-REPORT Partial / Missing)
 
@@ -206,10 +206,10 @@ These 51 entries are **Done**. Evidence is the wave G / H commit (or the WS2 bra
 | G6 | Taskwarrior 230 (Bugwarrior) | Done (WS2, see D1) | Issue titles are hard-coded `"{title} ({repo}#{n})"` (`js/integrations/issue-sources.js` l.12, l.22; `tracker-sources.js` l.66). There are no per-source title / project templates and no label → tag / property mapping |
 | G7 | AFFiNE 124, 126 | Done (WS3, 2026-12-11) | Was: image generation only in the doc writer. Now: "Restyle with AI…" (image-to-image through `/images/edits`, `AFA.editImage` / `AFA.imageDialog` in `js/ai/ai-writer.js`) in a page picture's toolbar and block menu (`js/notes/editor.js`) and on a board picture, and "Generate image…" in the board menu (`js/whiteboard/edgeless-elements.js`). Tests: ai-images.smoke.js AIM-01…03 |
 | G8 | Mindwtr 222 | Done (WS3, 2026-12-11) | Was: the folder provider was apps-only. Now: in Chrome / Edge (web page, PWA) the provider entry in `js/sync/sync.js` has `webOk` instead of `appsOnly`, and `js/sync/folder-fsa.js` (lazy) syncs through the File System Access API over the unchanged `FolderTransport` / `runFileSync`, end-to-end encrypted by default. Tests: folder-fsa.test.js FSX-01…05, folder-fsa.smoke.js FSX-10…13 |
-| G9 | Anytype 102 | Still missing | No way to convert an existing plain space to end-to-end encrypted (re-seal its records). Only new spaces get the choice |
-| G10 | Anytype 103 | Still partial | The phrase restores the personal library and signs in on web, but a restored device is a member of no shared space (P2P-MULTIUSER-PLAN 2.12, deferred item 2) |
-| G11 | Plane 123 | Still partial | Guests exist per page (`js/spaces/share-ui.js`), but not per project: a guest can't be given one project with comment / intake rights |
-| G12 | Anytype 1 | Still partial | Shared-space members show as mention chips, not as Human objects, so mentions, Person properties and backlinks don't meet at one object per person |
+| G9 | Anytype 102 | Built (WS4) | The owner turns on end-to-end encryption on the members screen: `server/src/space-convert.js` deletes every plain file of the space but space.json, the owner's device seals and uploads, members are let in by fingerprint (`js/spaces/spaces-e2e.js`). Guests, people waiting and published items must go first |
+| G10 | Anytype 103 | Built (WS4) | A sealed `spaceAccounts` record in the personal library (`js/spaces/space-accounts.js`, only while E2E sync is on); after phrase sign-in the device re-joins: plain spaces at once (new token, keeping the old token's library, device and phrase ties), encrypted ones wait for an admin |
+| G11 | Plane 123 | Built (WS4) | A guest on one project at view / comment / intake (`js/spaces/share-ui.js`, `server/src/space-share.js`): fixed-field guest routes, every other route denied by the gate |
+| G12 | Anytype 1 | Built (WS4) | Each member is a Human object of the space (`js/spaces/people-objects.js`) with "Assigned" and "Mentioned in"; chat mentions open it. Person property chips still show the name only |
 | G13 | Translations | Done (WS5) | The 321 keys under `agd.*`, `lp.*`, `sfr.*`, `e2e.*`, `trust.*` and the 18 `fx.url*` keys are translated in all 29 locales and `app/locales/pending.json` is empty. Machine-made, not reviewed by native speakers (see the row below) |
 | G14 (optional) | OmniFocus 9 (web part) | Still missing | No place on tags and no Nearby list. Geofencing is native-only, but a "Nearby while open" list is possible on the web |
 

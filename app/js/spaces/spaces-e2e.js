@@ -1173,9 +1173,44 @@ const TrellisSpacesE2E = (() => {
       });
       return T.commentQ;
     }
+    /* WS4 G9: a plain space becomes end-to-end encrypted (server: src/space-convert.js). The device's per-space sync state
+       starts over: the server's plain copy, delta log and graves are gone. */
+    const cvPath = (wsId, sub) => "/v1/spaces/" + encodeURIComponent(get(wsId).spaceId) + sub;
+    function cvReset(wsId) { e2eH.delete(wsId); T.engines.delete(wsId); meta().set("ws:" + wsId + ":e2e", undefined); meta().set("ws:" + wsId + ":deltaSync", undefined); }
+    /** The owner's device: preview (what stands in the way or goes) or convert, then the signed genesis and a sealed upload. */
+    async function convert(wsId, preview) {
+      const s = get(wsId); if (!s || s.e2e || s.role !== "owner") throw httpErr(409, { code: "not_owner" });
+      if (preview) return api(wsId, "POST", cvPath(wsId, "/convert"), { preview: true });
+      const me = await X.Identity.get();
+      const r = await api(wsId, "POST", cvPath(wsId, "/convert"), { signPub: me.signPub, dhPub: me.dhPub });
+      cvReset(wsId); patchSpace(wsId, { e2e: true, genesis: undefined });
+      const h = await e2eOf(wsId); patchSpace(wsId, { genesis: await h.genesis(s.name) }); // epoch 1's key, wrapped to this device
+      X.reseal(wsId); // the next sync uploads the whole library sealed
+      return r;
+    }
+    /** A member's device sees the space turned encrypted (js/spaces/spaces.js refresh): it pins the genesis the server shows
+        (first use: the owner's fingerprint is shown to compare), registers its keys and waits to be let into the roster. Its own
+        record decides from here on: the server can never turn it back to plain (R13-08). */
+    async function converted(wsId, v) {
+      const s = get(wsId); if (!s || s.e2e || T.cvBusy) return; T.cvBusy = true;
+      try {
+        const ro = await api(wsId, "GET", cvPath(wsId, "/roster")); const gid = ro && typeof ro.genesis === "string" ? ro.genesis : null;
+        const owner = (Array.isArray(v.members) ? v.members : []).find(m => m && m.role === "owner");
+        let g = null; try { g = gid ? X.Roster.parseOp((ro.ops || []).find(o => o && o.id === gid)) : null; } catch (e) { g = null; }
+        if (!g || !owner || g.by !== owner.kid || g.op.type !== "genesis") return; // not started yet (or not the owner's): next refresh
+        cvReset(wsId); meta().set("ws:" + wsId + ":e2e", { genesis: gid });
+        patchSpace(wsId, { e2e: true, genesis: gid });
+        const me = await X.Identity.get();
+        try { await api(wsId, "POST", cvPath(wsId, "/keys"), { signPub: me.signPub, dhPub: me.dhPub }); } catch (e) { if (e.status !== 409) throw e; }
+        const fp = String(owner.kid).match(/.{1,5}/g).join(" "); // (js/spaces/spaces-ui.js fpText)
+        toastOnce(LX("spx.now", "{name} is now end-to-end encrypted. The owner lets this device in; compare their fingerprint: {fp}", { name: s.name, fp }));
+        refresh(wsId).catch(() => {});
+      } finally { T.cvBusy = false; }
+    }
     return {
       handle: e2eOf, cached: wsId => e2eH.get(wsId) || null, forget: wsId => { e2eH.delete(wsId); },
       pubKeys: async () => { const me = await X.Identity.get(); return { signPub: me.signPub, dhPub: me.dhPub }; },
+      convert, converted, // WS4 G9
       join: e2eJoin, prepare: e2ePrepare, snap: e2eSnap, after: e2eAfter, maintain: e2eMaintain, act: e2eAct, comments: sendCommentsE2E,
       seal: (wsId, msg, tab) => e2eOf(wsId).then(h => h.sealLive(msg, tab)), open: (wsId, d) => e2eOf(wsId).then(h => h.openLive(d)),
       sealBox: (wsId, k, p, to) => e2eOf(wsId).then(h => h.sealBox(k, p, to)), openBox: (wsId, entry, k, seen) => e2eOf(wsId).then(h => h.openBox(entry, k, seen)), // round "collab": chat and notices

@@ -21,7 +21,8 @@
  * checks the member's rank on each record it touches (src/space-content.js scope rules, comments, live editing))].
  *
  * Guests (round 10: a member of role "guest", src/space-share.js) are not ranked: GUEST is their whole list, default deny
- * (the space's name, the pages shared with them, comments, leaving). Nothing of POLICY applies to a guest.
+ * (the space's name, the pages shared with them, comments, leaving; G11: the projects shared with them, read through a fixed
+ * field list, and intake into one). Nothing of POLICY applies to a guest.
  */
 
 const ROLES = ["viewer", "commenter", "editor", "admin", "owner", "guest"]; // ROLES[rank - 1] names a rank (guest: no rank)
@@ -74,12 +75,18 @@ const POLICY = [
   ["PUT", "spaces/:id/shared/:pid", "viewer"], // editor on that page (a share, a project role or the space role)
   ["GET HEAD POST", "spaces/:id/shares", "admin"],
   ["GET HEAD POST", "spaces/:id/project-roles", "admin"],
+  ["GET HEAD POST", "spaces/:id/project-shares", "admin"], // G11: a guest's access to one project (src/space-share.js)
   // S8 (src/space-e2e.js): end-to-end encrypted spaces. The roster's own signed rules decide what a POST may do (any member
   // may leave or claim a node for itself; admins and the owner manage); members read the roster, their own key wraps and the
   // sealed comment operations
   ["GET HEAD", "spaces/:id/comments", "viewer"],
   ["GET HEAD POST", "spaces/:id/roster", "viewer"],
   ["GET HEAD", "spaces/:id/keys/mine", "viewer"],
+  // WS4 (src/space-convert.js): the owner turns on end-to-end encryption (G9); a member's device registers its keys once in a
+  // converted space; a member's device restored from the recovery phrase continues (plain) or waits to be let in (e2e, G10)
+  ["POST", "spaces/:id/convert", "owner"],
+  ["POST", "spaces/:id/keys", "viewer"],
+  ["POST", "spaces/:id/rejoin", "viewer"],
   // round "collab" (src/space-collab.js): the chat (viewers read; commenters and up post, edit and delete their own), notices
   // (mentions: commenters and up send; each member reads only its own inbox) and the member's own push subscription
   ["GET HEAD", "spaces/:id/chat", "viewer"],
@@ -139,7 +146,9 @@ const GUEST = [
   ["GET HEAD", "spaces/:id"], // the space's name and the guest's own entry (src/spaces.js view)
   ["GET HEAD", "spaces/:id/shared/**"],
   ["PUT", "spaces/:id/shared/:pid"],
-  ["POST", "spaces/:id/comments"], // on a page shared with it for comments or edits
+  ["POST", "spaces/:id/comments"], // on a page shared with it for comments or edits (G11: or a task of a project shared with it)
+  ["GET HEAD", "spaces/:id/guest-projects/**"], // G11: the projects shared with it, one project with its tasks (fixed fields)
+  ["POST", "spaces/:id/guest-projects/:pid/intake"], // G11: add a task to a project shared with it at the intake level
   ["DELETE", "spaces/:id/members/:mid"], // leave (yourself only: src/spaces.js)
 ].map(([m, p]) => Object.freeze({ methods: new Set(m.split(" ")), pattern: p.split("/"), path: p }));
 

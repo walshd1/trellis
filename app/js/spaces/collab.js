@@ -472,11 +472,22 @@
   }
   /** n random bytes as hex (opaque attachment names in end-to-end spaces). */
   const hexId = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, "0")).join("");
+  /** WS4 G9 (review S2): before plain files go up, the space's state from its server. A space whose owner turned on
+   * end-to-end encryption since this device last looked gets no plain file (the server cannot tell a sealed body from a
+   * plain one, so this device must not send one): the refresh starts its switch-over and the upload is refused; an answer
+   * that does not say "plain" (offline, an error) refuses it too. */
+  async function plainOk(wsId) {
+    let v = null; try { v = await X.api(wsId, "GET", X.spacePath(wsId)); } catch (e) { v = null; }
+    if (v && v.e2e === false) return;
+    if (v && v.e2e) { X.refresh(wsId).catch(() => {}); throw new Error(LX("spx.uploadWait", "This space now has end-to-end encryption. Files can be attached once this device has switched over.")); }
+    throw new Error(LX("spx.uploadUnknown", "The space's server could not be reached to check it, so nothing was uploaded. Try again."));
+  }
   /** Upload the composer's files to the space's attachment store: [{p, name, size, type}] for the message. In an
    * end-to-end space (wave G) each file is sealed with the space key first (js/spaces/spaces-e2e.js sealFile) and stored
    * under an opaque random name, so the server holds neither its name, type nor content; the entry adds enc {ep, h}. */
   async function uploadFiles(wsId, files, msgId) {
     const out = []; const e2e = !!(spaceOf(wsId) || {}).e2e;
+    if (!e2e) await plainOk(wsId);
     for (const f of [...files].slice(0, 4)) {
       if (f.size > 25 * 1048576) throw new Error(IT("fileBig", "{name} is larger than 25 MB.", { name: f.name }));
       const safe = (msgId + "-" + String(f.name || "file").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._-]+/, "")).slice(0, 180) || msgId;
@@ -705,7 +716,9 @@
     } finally { linking.delete(id); }
   }
   /** Try the library tie for every active space (see linkLibrary). */
-  const linkAll = () => { active().forEach(s => linkLibrary(s).catch(() => {})); };
+  const linkAll = () => { active().forEach(s => linkLibrary(s).catch(() => {})); people(); };
+  /** WS4 G12: the members as Human objects of their space (js/spaces/people-objects.js, loaded here). */
+  const people = () => { if (T.test.noPeople) return; lzJS("spaces/people-objects").then(() => TrellisPeople.ensureAll()).catch(() => {}); };
   if (typeof Hooks !== "undefined" && Hooks.on) Hooks.on("sync:after", c => { Promise.resolve(c && c.result).then(linkAll, () => {}); });
   if (!X.test.noTimers) { setInterval(tick, T.test.pollMs); setTimeout(tick, 500); }
 

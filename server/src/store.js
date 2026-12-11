@@ -53,6 +53,9 @@ class Store {
     /* warm standby with a witness (src/ha.js): writeGuard(ns) throws (503 no_lease) unless this server holds the write lease
        right now; checked again when a write commits, because the lease may have run out since the request passed the gate */
     this.writeGuard = null;
+    /* shared spaces (src/spaces.js, WS4 G9): e2eNs(ns) → true for an end-to-end encrypted space's namespace; update() then
+       refuses (409 encrypted) a snapshot that is not a sealed envelope, whoever writes it */
+    this.e2eNs = null;
     /** @type {null | ((ns: string) => Promise<number | null>)} hosted mode: a library's own data.json budget (maxDataOf) */
     this.maxDataFor = null;
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -119,6 +122,11 @@ class Store {
       if (!out || out.write === false) {
         if (out && out.deltaWrite && this.deltaHook) await this.deltaHook.writeOnly(ns, out.deltaWrite, cur); // the delta log alone (src/delta.js)
         return Object.assign({ etag: cur.etag }, out);
+      }
+      if (this.e2eNs && this.e2eNs(ns) && !(out.snapshot && out.snapshot.format === "trellis-sync-enc")) {
+        const err = new Error("this space is end-to-end encrypted: the server stores no plain copy of its library");
+        err.status = 409; err.extra = { error: err.message, code: "encrypted", encrypted: true };
+        throw err;
       }
       const text = JSON.stringify(out.snapshot);
       const bytes = Buffer.byteLength(text);

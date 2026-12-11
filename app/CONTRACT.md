@@ -5729,6 +5729,8 @@ The multi-user networking layer of docs/P2P-MULTIUSER-PLAN.md: device identity a
 - `js/spaces/spaces.js` (start-up; `TrellisSpaces`): Trellis shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md Feature 2, steps S3 and S4. ACT: `sp-on`, `sp-open`, `sp-share`, `sp-sync`. Registers: `AFTER`, `SETTINGS_SECTIONS`, `SWEEP_HOOKS`, `PALETTE_PROVIDERS`, `Store.on`, `Store.intercept ×3`, `Store.snapshotHook`, `Hooks: task:complete`, `Pipes: task:patch`, `Layers: filter:compile, filter:search`, `SETTINGS_CATEGORY_OF: sp-spaces`. Strings: `sp.*`. Tests: ai-build.smoke.js*, collab.smoke.js*, crdt-converge.test.js, edgeless-live.smoke.js*, extension-order.smoke.js*, live-edit.smoke.js*, live.smoke.js*, pages-parity.smoke.js*, r10.smoke.js, r11.smoke.js, r12.smoke.js*, r13.smoke.js*, r15.test.js, r16.smoke.js*, space-view-state.smoke.js, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js, zk-more.smoke.js*.
 - `js/spaces/p2p.js` (start-up; `TrellisP2P`): Direct sync between devices, the start-up stub (docs/P2P-MULTIUSER-PLAN.md P4, P6. ACT: `p2p-on`, `p2p-open`. Registers: `SETTINGS_SECTIONS`, `SETTINGS_CATEGORY_OF: p2p-direct`. Stored: `meta p2p`. Strings: `p2p.*`. Tests: p2p-lan.test.js*, p2p-signal.smoke.js*, p2p.smoke.js, r15.smoke.js*.
 - `js/spaces/share-ui.js` (lazy, loaded by `js/spaces/spaces.js` and js/notes/docs-publish-ui.js; `TrellisShareUI`): per-page sharing, guests and project roles (with "No access" and restricted projects), the device side (round 10; d-collab). ACT: `shr-open`, `shr-reload`, `shr-edit`, `shr-cancel`, `form:shr-save`, `form:shr-cmt`, `shr-level`, `form:shr-add`, `form:shr-guest`, `shr-copy`, `shr-proj`, `shr-pj`, `shr-prole`, `shr-prestrict`. Registers: `BODY`. Strings: `r10c.*`. Routes: `shared` (registered by spaces.js). Tests: r10-collab.smoke.js, server/test/space-share.test.js.
+- `js/spaces/people-objects.js` (lazy, loaded by `js/spaces/collab.js`; `TrellisPeople`): WS4 G12 (Anytype 1; docs/GAP-REAUDIT-2026-12.md G12): the members of a shared space as Human objects in that space. Lazy: js/spaces/collab.js loads it (with the … ACT: `ppl-go`. Strings: `afd.*`, `ppl.*`.
+- `js/spaces/space-accounts.js` (lazy, loaded by `js/spaces/spaces.js`; `TrellisSpaceAccounts`): WS4 G10 (Anytype 103; docs/P2P-MULTIUSER-PLAN.md 2.12 item 2; docs/SECURITY-MODEL.md "WS4: spaces and people"): the shared spaces this person belongs to, kept in the … Stored: `trellis-space-accounts-v1`. Strings: `rsp.*`.
 - `js/spaces/collab.js` (lazy, loaded by `js/spaces/spaces.js`): Trellis collaboration inside shared spaces. ACT: `form:spc-share`, `spc-asg`, `spc-asg-me`, `spc-ntf`, `spc-space`, `form:spc-send`, `spc-reply`, `spc-reply-x`, `spc-ref-x`, `spc-react-pick`, `spc-react`, `spc-edit`, `spc-edit-cancel`, `form:spc-edit`, `spc-del`, `spc-open-ref`, `spc-discuss`, `spc-mention`. Registers: `ROUTES`, `AFTER`, `NAV_EXTRA`, `DRAWER_SECTIONS`, `ROW_META`, `QA_LAYERS`, `BODY`, `Store.intercept ×2`. Stored: `localStorage trellis-lock-v1`, `trellis-lock-v1`. Strings: `afa.*`, `afd.*`, `dx.*`, `focus.*`, `i7.*`, `lock.*`, `plx.*`, `spc.*`, `sub.*`, `tpl.*`, `vx.*`, `w6d.*`. Routes: `space-chat`. Tests: collab.smoke.js.
 - `js/spaces/identity.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisIdentity`): Trellis device identity (docs/P2P-MULTIUSER-PLAN.md "F-A". Tests: bytes.test.js, envelope4.test.js, identity.test.js, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, peer-proto.test.js, r14.test.js, r15.smoke.js*, r15.test.js, r16.test.js, roster.test.js, spaces-e2e.smoke.js*, spaces-e2e.test.js.
 - `js/spaces/live-board.js` (lazy, loaded by `js/spaces/live.js`; `TrellisLiveBoard`): Trellis shared spaces, whiteboard presence (docs/P2P-MULTIUSER-PLAN.md step S9. Tests: edgeless-live.smoke.js.
@@ -6614,8 +6616,8 @@ shared; server/src/space-collab.js). Personal use loads none of it; until it loa
 
 **End-to-end encrypted spaces** (step S8; docs/P2P-MULTIUSER-PLAN.md 2.4; server/src/space-e2e.js, app/js/spaces/spaces-e2e.js
 loaded on demand with lib/roster.js and js/spaces/identity.js; the members screens offer it as "End-to-end encrypted" when a
-space is created, off by default). A space created with `e2e: true` stays one; plain spaces and personal libraries are
-unchanged. The server stores, relays and checks the shape of what members send, and never reads records, comments or
+space is created, off by default). A space created with `e2e: true` stays one; a plain space can be turned into one by
+its owner (WS4 G9, "Spaces and people" below), never back; personal libraries are unchanged. The server stores, relays and checks the shape of what members send, and never reads records, comments or
 live messages. Attribution among editors is advisory (see below).
 - **Keys.** `K_s`: 32 random bytes per epoch, made by the creator (epoch 1) and by whoever rotates. A device holds `K_s`
   only as wraps to its own ECDH key (js/spaces/identity.js `wrapFor`, AAD = JSON `["trellis-space-key", spaceId, epoch, kid]`)
@@ -6799,6 +6801,67 @@ live messages. Attribution among editors is advisory (see below).
   server/test/spaces-e2e.test.js SE2-01…08; app/test/spaces-e2e.smoke.js SPE-01…03 (two and three browsers on a real
   server: members converge while the server's files hold only ciphertext; approve with fingerprints; sealed presence;
   removal and rotation).
+
+#### Spaces and people (WS4: G9, G10, G11, G12)
+
+*docs/GAP-REAUDIT-2026-12.md G9–G12; docs/SECURITY-MODEL.md "WS4: spaces and people". Every route below is checked by the
+role gate (server/src/space-authz.js) before it runs; older clients ignore what they do not know.*
+
+- **G9, turning on end-to-end encryption** (server/src/space-convert.js; js/spaces/spaces-e2e.js `convert` / `converted`,
+  js/spaces/spaces-ui.js "Turn on end-to-end encryption…", owner only). `POST /v1/spaces/:id/convert` (owner) `{preview:
+  true}` → `{guests, pending, published, members, files, chat}`; `{signPub, dhPub}` → `{ok, e2e: true, kid, keyEpoch: 1,
+  removed: [names], members}`. Refused with 409 `convert_guests` / `convert_pending` / `convert_published` / `already_e2e`
+  (and 409 for the preview of an encrypted space), 400 for bad keys or unknown fields. Under the space and namespace locks
+  the server revokes every invite, drops `shares`, `projectRoles`, `projectShares` and `restricted`, records the owner's
+  keys, sets `e2e: true, keyEpoch: 1, convertedAt`, and deletes every file of the namespace except `space.json` (data,
+  delta log and graves, attachments and blobs, comments, chat, notices, push subscriptions, HAVE / seen files), then
+  closes the live channel ("converted"). The owner's device posts the signed genesis (`POST …/roster`) and uploads the
+  library as a sealed v4 snapshot, as for a space made encrypted. Afterwards the plain routes answer as in any encrypted
+  space (409 `encrypted`: REST, search, pages, plain snapshots and delta pushes, plain comments, project shares). A
+  request let in while the space was plain whose body arrives after the switch gets 409 `encrypted` and stores nothing
+  (space.json says `e2e` with `wipePending` before the wipe; a failed wipe is finished by the owner's next convert), and
+  the server refuses any plain snapshot for an encrypted space's data.json. Before uploading a plain chat file the app
+  reads the space; it uploads nothing while the answer says encrypted or is missing.
+  A member's device notices `e2e: true` on its next read of the space (js/spaces/spaces.js refresh), pins the genesis the
+  server shows (it must be signed by the key the server lists for the owner), resets its sync state for the space, sends
+  its keys with `POST /v1/spaces/:id/keys` (viewer+, once: 409 `keys_set`, 409 `kid_taken`, 404 `not_e2e`) and waits until
+  an owner's or admin's device lets it in from the members screen ("waiting", with fingerprints). Only plain → encrypted
+  is taken from the server; a device never turns an encrypted space back to plain (red team R13-08).
+- **G10, re-joining after a restore** (js/spaces/space-accounts.js; js/security/recovery-phrase.js; server
+  `POST /v1/spaces/:id/rejoin`). Synced setting `spaceAccounts` (lib/sync-merge.js SYNC_KEYS; a personal-library key, never
+  a space's: spaces skip every SYNC_KEYS key and the server's settings allow-list refuses it):
+  `{"<spaceId>|<memberId>": {h, s, m, n, e?, g?, salt, t, at}}` (server, space id, member id, space name, encrypted?, genesis
+  id, the sync-key salt, the sealed token: base64(iv 12 bytes ‖ AES-256-GCM), key = HKDF-SHA256(the personal sync key of
+  `salt`, zero salt, info "trellis-space-accounts-v1"), AAD "<h>|<s>|<m>"). Written only while sync encryption is on and
+  unlocked; merged per entry like other keyed settings. `POST …/rejoin` (viewer+, not guests) `{node, name?, signPub?,
+  dhPub?}` → 201 `{memberId, token, role, status, spaceId, name, e2e}`: a plain space keeps the member (new token, the old
+  one revoked; the node added, at most 8: 409 `nodes_max`, 409 `node_taken`); an encrypted space adds a pending member
+  (`rejoinOf`, an owner's token gives admin; keys required: 400 `e2e_keys`; one at a time: 409 `rejoin_pending`). The
+  token must still be the member's current one (403 `member_removed`: of two rejoins with one token exactly one
+  succeeds), and a token made through a phrase sign-in that is now off gets 403 `recovery_off`. The new token keeps the
+  old one's ties (library, device, phrase sign-in). With the device's own library credential instead of the member token,
+  `{memberToken, node, …}` does the same and also ties the new token to that library and device (404 `member_unknown`,
+  409 `member_linked` for a membership tied to another library; `memberToken` with a member token: 400). The app uses it
+  on its library's own server and falls back to the member token (an older server answers 403 `member_token_needed`).
+- **G11, guests on one project** (server/src/space-share.js; js/spaces/share-ui.js). space.json `projectShares: {projectId:
+  {memberId: "view" | "comment" | "intake"}}`, guests only. `GET|POST /v1/spaces/:id/project-shares` (admin+) `{project,
+  member, level | null}` (400 `not_a_guest`); an invite may carry `share: {project, level}` for a guest (the share is made
+  when the link is used). Guests read `GET /v1/spaces/:id/guest-projects` → `{projects: [{id, name, level}]}` and
+  `GET …/guest-projects/:pid` → `{project: {id, name, notes, sections, comments, updatedAt}, tasks: [fixed fields: id, title,
+  notes, status, done, due, priority, sectionId, num, createdAt, updatedAt, completedAt, byGuest (the creator's member id),
+  comments], level, space, names (member id → name for those creators and commenters)}` (404 for
+  any other id, the same answer for a missing one); at `intake`, `POST …/guest-projects/:pid/intake {title, notes?}` makes a
+  task in the project's section named Inbox / Triage / Intake (status inbox, `byGuest`, 60 attempts an hour: 429 `intake_rate`).
+  Comments go through `POST /v1/spaces/:id/comments` (commenter on the task). 409 in an encrypted space.
+- **G12, members as Human objects** (js/spaces/people-objects.js, loaded by js/spaces/collab.js). A page record of the
+  built-in Human type per active member: `{id: "hu-<memberId>", typeId: <the Human type's id>, memberId, title: the member's
+  name, workspaceId: the space, …}`, written only by the member's own device (when it may edit) or, for members below
+  editor, by the owner's device, with `createdBy` = the writer's member id; it syncs like any page of the space. Devices
+  treat it as the member's only when `createdBy` is the member or a current owner or admin. Its header lists "Assigned"
+  and "Mentioned in".
+- Tests: server/test/space-convert.test.js CV-01…05, server/test/space-ws4-review.test.js WSR-01…08 (the security review's
+  regressions), server/test/space-guest-project.test.js GP-01…06,
+  server/test/space-authz.test.js (route table), app/test/ws4-spaces.smoke.js WS4-01…04.
 
 ## 7. Security model and test ids
 
