@@ -7,7 +7,7 @@ const assert = require("node:assert");
 const crypto = require("node:crypto");
 const TS = require("../lib/transport-sig.js");
 const TT = require("../js/sync/server-trust.js");
-const { startApp, TOKEN_A } = require("../../server/test/helpers.js");
+const { startApp, TOKEN_A, TOKEN_B } = require("../../server/test/helpers.js");
 const SK = require("../../server/src/server-key.js");
 let n = 0;
 const ok = async (name, fn) => { await fn(); n++; console.log("  ok - " + name); };
@@ -180,6 +180,56 @@ const tamper = fn => async (u, i) => { const r = await fetch(u, i); const hd = n
         const r2 = await TT.fetch(sb, sb + "/v1/devices", auth(dev.credential), (u, i) => fetch(h3.base + String(u).slice(sb.length), i));
         assert.strictEqual(r2.status, 200, "once it answers, it is pinned (no 10-minute unpinned spell) and the proof works");
       } finally { await h3.close(); }
+    });
+    await ok("SRV-AUTH-01 / CC-01: an answer is bound to the credential that asked (another library's signed answer is a hard stop, never downgraded); the epoch is used only when signed, and a forged one remembered earlier recovers", async () => {
+      const d4 = require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "tt-epoch-"));
+      require("../../server/src/ha.js").writeEpochFile(d4, { epoch: 4 }); // a server promoted four times
+      const h4 = await startApp({ TRELLIS_SYNC_DATA_DIR: d4 }); const b4 = h4.base;
+      try {
+        await h4.api("PUT", "/v1/data", { body: { format: "trellis-sync", version: 1, tasks: { v1: { id: "v1", title: "mine", updatedAt: 2 } } } });
+        await h4.api("PUT", "/v1/data", { token: TOKEN_B, body: { format: "trellis-sync", version: 1, tasks: { evil: { id: "evil", title: "other library", updatedAt: 9 } } } });
+        let sent = null;
+        const r = await TT.fetch(b4, b4 + "/v1/data", auth(TOKEN_A), (u, i) => { sent = i.headers; return fetch(u, i); });
+        assert.strictEqual(r.status, 200); assert.ok((await r.json()).tasks.v1);
+        assert.strictEqual(TT.pin(b4).b, 1, "the key document offers bound answers: pinned as such");
+        assert.strictEqual(TS.parseSig((await fetch(b4 + "/v1/data", { headers: Object.assign({ "X-Trellis-Challenge": TS.nonce(), "X-Trellis-Sig-Version": "2" }, auth(TOKEN_A).headers) })).headers.get("x-trellis-sig")).v, 2);
+        assert.strictEqual(sent["x-trellis-sig-version"], "2", "the device asks for bound answers");
+        const swap = (u, i) => fetch(u, Object.assign({}, i, { headers: Object.assign({}, i.headers, { authorization: "Bearer " + TOKEN_B }) }));
+        await untrusted(TT.fetch(b4, b4 + "/v1/data", auth(TOKEN_A), swap), "bad_sig"); TT.alerts.delete(b4);
+        // the same swap with the request for bound answers stripped (the server then signs v1): refused, never downgraded
+        const strip = (u, i) => { const hd = Object.assign({}, i.headers, { authorization: "Bearer " + TOKEN_B }); delete hd["x-trellis-sig-version"]; return fetch(u, Object.assign({}, i, { headers: hd })); };
+        await untrusted(TT.fetch(b4, b4 + "/v1/data", auth(TOKEN_A), strip), "bad_sig"); TT.alerts.delete(b4);
+        // a pin made before the server offered bound answers learns it from the (signed) key document once
+        const pins = TT.test.stores["trellis-server-pins"]; delete pins[b4].b;
+        assert.strictEqual((await TT.fetch(b4, b4 + "/v1/data", auth(TOKEN_A), raw)).status, 200);
+        assert.strictEqual(TT.pin(b4).b, 1);
+        await untrusted(TT.fetch(b4, b4 + "/v1/data", auth(TOKEN_A), strip), "bad_sig"); TT.alerts.delete(b4);
+
+        // CC-01: the epoch is used only when the signature covers it; one changed on the way stops the answer
+        const Http = require("../js/sync/trellis-sync-http.js");
+        const prevTrust = Http.trustFor; Http.trustFor = (b, f) => (u, i) => TT.fetch(b, u, i, f);
+        try {
+          const poison = async (u, i) => { const x = await fetch(u, i); const hd = new Headers(x.headers); hd.set("x-trellis-epoch", "999999999999999"); hd.delete("content-length"); return new Response(await x.arrayBuffer(), { status: x.status, headers: hd }); };
+          const st = Http.memoryState();
+          await assert.rejects(Http.createFailoverProvider({ mainUrl: b4, token: TOKEN_A, fetch: poison, state: st }).pull(), e => e.code === "server_untrusted");
+          assert.strictEqual(st.get().epoch, 0, "a changed epoch is never remembered"); TT.alerts.delete(b4);
+          await Http.createFailoverProvider({ mainUrl: b4, token: TOKEN_A, fetch: raw, state: st }).pull();
+          assert.deepStrictEqual([st.get().epoch, st.get().ev], [4, 1], "a signed epoch is remembered");
+          // an epoch remembered before signed epochs (no ev: possibly a forged one) gives way to the server's signed one once,
+          // even though the server itself refused it (409 stale_epoch): the request is asked again
+          const old = Http.memoryState({ epoch: 999999999999999 });
+          await Http.createFailoverProvider({ mainUrl: b4, token: TOKEN_A, fetch: raw, state: old }).pull();
+          assert.deepStrictEqual([old.get().epoch, old.get().ev], [4, 1], "recovered");
+          // once remembered from a signed answer, a lower epoch is refused as before
+          const hi = Http.memoryState({ epoch: 9, ev: 1 });
+          await assert.rejects(Http.createFailoverProvider({ mainUrl: b4, token: TOKEN_A, fetch: raw, state: hi }).pull(), e => e.status === 409 && e.body.code === "stale_epoch");
+          // an unsigned answer (an older server, unpinned) never sets the epoch
+          const legacy = "http://legacy.invalid:8080"; const st2 = Http.memoryState();
+          const oldSrv = async () => new Response('{"tasks":{}}', { status: 200, headers: { "content-type": "application/json", "x-trellis-epoch": "77" } });
+          await Http.createFailoverProvider({ mainUrl: legacy, token: TOKEN_A, fetch: async (u, i) => (String(u).includes("/.well-known/") ? new Response("no", { status: 404 }) : oldSrv()), state: st2 }).pull();
+          assert.strictEqual(st2.get().epoch, 0);
+        } finally { Http.trustFor = prevTrust; }
+      } finally { await h4.close(); require("node:fs").rmSync(d4, { recursive: true, force: true }); }
     });
   } finally { await h.close(); }
   console.log(`server-trust: ${n} passed`);

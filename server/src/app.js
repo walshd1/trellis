@@ -267,7 +267,7 @@ function createApp(config, opts = {}) {
     return {
       "Access-Control-Allow-Origin": o, Vary: "Origin",
       "Access-Control-Allow-Methods": "GET, HEAD, PUT, POST, PATCH, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, X-Trellis-Device, X-Trellis-Min-Epoch, X-Trellis-Proof, X-Trellis-Challenge",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, X-Trellis-Device, X-Trellis-Min-Epoch, X-Trellis-Proof, X-Trellis-Challenge, X-Trellis-Sig-Version",
       "Access-Control-Expose-Headers": "ETag, Mcp-Session-Id, Retry-After, X-Trellis-Epoch, X-Trellis-Sig",
       "Access-Control-Max-Age": "600",
     };

@@ -198,6 +198,7 @@ const HEADER_RULES = {
   // the device proof and the answer challenge (src/transport-sec.js, app/lib/transport-sig.js; docs/SECURITY-MODEL.md 5h)
   "x-trellis-proof": v => /^v1;k=[A-Za-z0-9_-]{22};t=\d{9,12};n=[A-Za-z0-9_-]{16,64};b=[A-Za-z0-9_-]{43};s=[A-Za-z0-9_-]{86}$/.test(v),
   "x-trellis-challenge": v => /^[A-Za-z0-9_-]{16,64}$/.test(v),
+  "x-trellis-sig-version": v => /^\d$/.test(v),
 };
 /** The headers every request may carry are checked by shape (HEADER_RULES); any header value with a control character other than tab is refused. */
 function checkHeaders(req) {

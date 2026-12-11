@@ -11,7 +11,9 @@
  *    end() (answers are built in memory anyway); a file streamed to the client (attachments, speech models) is hashed
  *    first (res.trellisBodyHash, fileHash below); Server-Sent Events (/v1/events, /v1/live) sign the head in stream mode and
  *    then every frame (a "sig:" line over the frame, the stream's nonce and a frame counter: a dropped, reordered, replayed
- *    or altered frame fails on the client).
+ *    or altered frame fails on the client). A request with X-Trellis-Sig-Version: 2 gets a v2 signature, which also covers
+ *    SHA-256 of the request's bearer token (an answer for another credential does not verify) and X-Trellis-Epoch (a
+ *    cluster node drops the epoch: the routing proxy does not pass it on).
  *  - checkProof(req, auth, token): the device proof (X-Trellis-Proof, ES256 with the device's registered key over method,
  *    target, body hash, time, nonce and SHA-256 of the bearer token). Policy TRELLIS_SYNC_REQUIRE_PROOF: "enrolled" (the
  *    default) requires it for every credential that has a registered key; "all" also refuses full-library credentials
@@ -75,6 +77,8 @@ function createTransportSec({ config, logger = null, clock = () => new Date(), s
     if (res.trellisSigning) return;
     res.trellisSigning = true;
     const nonce = nonceOf(req);
+    const v2 = req.headers["x-trellis-sig-version"] === "2";
+    const bearer = /^Bearer\s+(\S+)\s*$/i.exec(String(req.headers.authorization || ""));
     const ow = res.writeHead, owrite = res.write, oend = res.end;
     let head = null, mode = null, sseBuf = "", seq = 0, key = null; const chunks = []; let size = 0;
     const hdr = name => { const v = head ? headerOf(head[head.length - 1], name) : undefined; return v !== undefined ? v : res.getHeader(name); };
@@ -83,8 +87,11 @@ function createTransportSec({ config, logger = null, clock = () => new Date(), s
       key = serverKey.get();
       if (key) {
         const t = nowS(); const etag = hdr("etag");
-        const text = TS.respText({ kid: key.kid, status: status(), method: req.method, target: String(req.url), nonce, t, mode: m, bodyHash, etag: etag == null ? "" : String(etag) });
-        res.setHeader("X-Trellis-Sig", TS.fmtSig({ kid: key.kid, t, nonce, mode: m, sig: crypto.sign("sha256", Buffer.from(text), { key: key.key, dsaEncoding: "ieee-p1363" }).toString("base64url") }));
+        const hh = head && head[head.length - 1];
+        if (v2 && config.cluster) { res.removeHeader("X-Trellis-Epoch"); if (hh && typeof hh === "object" && !Array.isArray(hh)) for (const k of Object.keys(hh)) if (k.toLowerCase() === "x-trellis-epoch") delete hh[k]; }
+        const epoch = v2 && !config.cluster ? hdr("x-trellis-epoch") : null;
+        const text = TS.respText({ v: v2 ? 2 : 1, kid: key.kid, status: status(), method: req.method, target: String(req.url), nonce, t, mode: m, bodyHash, etag: etag == null ? "" : String(etag), cred: bearer ? sha(Buffer.from(bearer[1], "utf8")) : null, epoch: epoch == null ? null : String(epoch) });
+        res.setHeader("X-Trellis-Sig", TS.fmtSig({ v: v2 ? 2 : 1, kid: key.kid, t, nonce, mode: m, sig: crypto.sign("sha256", Buffer.from(text), { key: key.key, dsaEncoding: "ieee-p1363" }).toString("base64url") }));
       }
       if (head) ow.apply(res, head);
     }

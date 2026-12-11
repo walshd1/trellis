@@ -9,8 +9,11 @@
  * WebView Trellis ships in. kid = base64url(SHA-256(SPKI))[0..22] (16 bytes). Fingerprint (for people) = RFC 4648 base32 of
  * SHA-256(SPKI), 24 characters in 6 groups of 4 (120 bits).
  *
- *  - Server answer:  X-Trellis-Sig: v1;k=<kid>;t=<unix s>;n=<request nonce | ->;m=<b | s>;s=<sig>
+ *  - Server answer:  X-Trellis-Sig: v<1 | 2>;k=<kid>;t=<unix s>;n=<request nonce | ->;m=<b | s>;s=<sig>
  *      signed text   trellis-sig-v1 \n kid \n status \n METHOD \n target \n nonce \n t \n mode \n bodyHash | - \n etag | -
+ *      v2 (asked for with X-Trellis-Sig-Version: 2, offered by a key document with sig: 2) is bound to the request's
+ *      credential and carries the server's epoch: trellis-sig-v2 \n (the v1 fields) \n base64url SHA-256(bearer token) | - \n
+ *      X-Trellis-Epoch | -
  *      target = path + query of the request relative to the server's base address; bodyHash = base64url SHA-256 of the
  *      answer body as received (mode b), "-" for a stream (mode s), whose frames are signed one by one:
  *  - Stream frame (Server-Sent Events): each frame ends with a line "sig: <sig>" over
@@ -52,23 +55,24 @@ const fmtFingerprint = (/** @type {string} */ s) => /** @type {string[]} */ (Str
 const RE = {
   nonce: /^[A-Za-z0-9_-]{16,64}$/, kid: /^[A-Za-z0-9_-]{22}$/, sig: /^[A-Za-z0-9_-]{86}$/, hash: /^[A-Za-z0-9_-]{43}$/,
   proof: /^v1;k=([A-Za-z0-9_-]{22});t=(\d{9,12});n=([A-Za-z0-9_-]{16,64});b=([A-Za-z0-9_-]{43});s=([A-Za-z0-9_-]{86})$/,
-  resp: /^v1;k=([A-Za-z0-9_-]{22});t=(\d{9,12});n=([A-Za-z0-9_-]{16,64}|-);m=([bs]);s=([A-Za-z0-9_-]{86})$/,
+  resp: /^v([12]);k=([A-Za-z0-9_-]{22});t=(\d{9,12});n=([A-Za-z0-9_-]{16,64}|-);m=([bs]);s=([A-Za-z0-9_-]{86})$/,
   spki: /^[A-Za-z0-9_-]{80,200}$/,
 };
-/** The text an answer's signature covers (see the header). @param {{kid: string, status: number | string, method: string, target: string, nonce?: string | null, t: number | string, mode?: string, bodyHash?: string, etag?: string | null}} o */
-const respText = o => ["trellis-sig-v1", o.kid, String(o.status), String(o.method).toUpperCase(), o.target, o.nonce || "-", String(o.t), o.mode === "s" ? "s" : "b", o.mode === "s" ? "-" : o.bodyHash, o.etag || "-"].join("\n");
+/** The text an answer's signature covers (see the header); v 2 adds the credential's hash (cred) and the epoch.
+ *  @param {{v?: number, kid: string, status: number | string, method: string, target: string, nonce?: string | null, t: number | string, mode?: string, bodyHash?: string, etag?: string | null, cred?: string | null, epoch?: string | number | null}} o */
+const respText = o => ["trellis-sig-v" + (o.v === 2 ? 2 : 1), o.kid, String(o.status), String(o.method).toUpperCase(), o.target, o.nonce || "-", String(o.t), o.mode === "s" ? "s" : "b", o.mode === "s" ? "-" : o.bodyHash, o.etag || "-"].concat(o.v === 2 ? [o.cred || "-", o.epoch == null || o.epoch === "" ? "-" : String(o.epoch)] : []).join("\n");
 /** The text a device proof covers. @param {{method: string, target: string, bodyHash: string, t: number | string, nonce: string, tokenHash: string}} o */
 const proofText = o => ["trellis-proof-v1", String(o.method).toUpperCase(), o.target, o.bodyHash, String(o.t), o.nonce, o.tokenHash].join("\n");
 /** The text one stream frame's signature covers. @param {{kid: string, nonce?: string | null, seq: number | string, frameHash: string}} o */
 const sseText = o => ["trellis-sse-v1", o.kid, o.nonce || "-", String(o.seq), o.frameHash].join("\n");
 /** The text a rotation statement is signed over. @param {{oldKid: string, newKid: string, newPublicKey: string, issuedAt: string, overlapUntil: string}} r */
 const rotationText = r => ["trellis-rotate-v1", r.oldKid, r.newKid, r.newPublicKey, r.issuedAt, r.overlapUntil].join("\n");
-/** X-Trellis-Sig → {kid, t, nonce, mode, sig} or null (strict shape). @param {unknown} h */
-function parseSig(h) { const m = RE.resp.exec(String(h || "").trim()); return m ? { kid: m[1], t: Number(m[2]), nonce: m[3] === "-" ? null : m[3], mode: m[4], sig: m[5] } : null; }
+/** X-Trellis-Sig → {v, kid, t, nonce, mode, sig} or null (strict shape). @param {unknown} h */
+function parseSig(h) { const m = RE.resp.exec(String(h || "").trim()); return m ? { v: Number(m[1]), kid: m[2], t: Number(m[3]), nonce: m[4] === "-" ? null : m[4], mode: m[5], sig: m[6] } : null; }
 /** X-Trellis-Proof → {keyId, t, nonce, bodyHash, sig} or null. @param {unknown} h */
 function parseProof(h) { const m = RE.proof.exec(String(h || "").trim()); return m ? { keyId: m[1], t: Number(m[2]), nonce: m[3], bodyHash: m[4], sig: m[5] } : null; }
-/** @param {{kid: string, t: number | string, nonce?: string | null, mode?: string, sig: string}} o */
-const fmtSig = o => `v1;k=${o.kid};t=${o.t};n=${o.nonce || "-"};m=${o.mode === "s" ? "s" : "b"};s=${o.sig}`;
+/** @param {{v?: number, kid: string, t: number | string, nonce?: string | null, mode?: string, sig: string}} o */
+const fmtSig = o => `v${o.v === 2 ? 2 : 1};k=${o.kid};t=${o.t};n=${o.nonce || "-"};m=${o.mode === "s" ? "s" : "b"};s=${o.sig}`;
 /** @param {{keyId: string, t: number | string, nonce: string, bodyHash: string, sig: string}} o */
 const fmtProof = o => `v1;k=${o.keyId};t=${o.t};n=${o.nonce};b=${o.bodyHash};s=${o.sig}`;
 /** A fresh nonce: 16 random bytes, base64url (22 characters). */

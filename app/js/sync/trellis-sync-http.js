@@ -145,19 +145,22 @@ const TrellisSyncHttp = (() => {
   }
 
   /* ---------- failover between a main and a backup server (package n-ha; see the header) ---------- */
-  const epochOf = v => { const n = Number(v); return Number.isSafeInteger(n) && n >= 0 ? n : null; };
+  const epochOf = v => { const n = Number(v); return Number.isInteger(n) && n >= 0 && n < 1e15 ? n : null; }; // (X-Trellis-Min-Epoch takes 15 digits)
   /** A fetch that sends the highest epoch seen (when above 0) and refuses an answer from a lower one (a 409 stale_epoch
-   * answer instead), learning a higher one. st: {get() → state, set(patch)}. */
+   * answer instead), learning a higher one. st: {get() → state, set(patch)}. In the page the epoch comes only from an answer
+   * whose signature covers it (server-trust.js drops it otherwise); one remembered before that (no ev) gives way once (the
+   * request asked again when the server refused that epoch). */
   function epochFetch(f, st) {
-    return async (u, init) => {
-      const seen = st.get().epoch || 0;
+    const run = async (u, init) => {
+      const ev = st.get().ev, seen = st.get().epoch || 0;
       const i = Object.assign({}, init); if (seen > 0) i.headers = Object.assign({}, i.headers || {}, { "X-Trellis-Min-Epoch": String(seen) });
       const res = await f(u, i);
       const e = epochOf(res.headers.get("x-trellis-epoch"));
-      if (e !== null && e > seen) st.set({ epoch: e });
-      if (e !== null && e < seen) return new Response(JSON.stringify({ error: "This server is older than one this device has already used, so Trellis won't sync with it.", code: "stale_epoch", epoch: e, seen }), { status: 409, headers: { "Content-Type": "application/json" } });
+      if (e !== null && (e > seen || (e < seen && !ev))) { st.set({ epoch: e, ev: 1 }); if (e < seen && res.status === 409) return run(u, init); }
+      else if (e !== null && e < seen) return new Response(JSON.stringify({ error: "This server is older than one this device has already used, so Trellis won't sync with it.", code: "stale_epoch", epoch: e, seen }), { status: 409, headers: { "Content-Type": "application/json" } });
       return res;
     };
+    return run;
   }
   /** In-memory failover state (tests, or no storage): {get, set}. */
   function memoryState(init) { let s = Object.assign({ active: "main", epoch: 0 }, init || {}); return { get: () => s, set: p => { s = Object.assign({}, s, p); } }; }
@@ -192,7 +195,7 @@ const TrellisSyncHttp = (() => {
     /** Whether a health answer is a primary this device may use (not a lower epoch than it has seen). */
     const usable = h => !!h && h.ok !== false && h.role === "primary" && h.epoch >= (st.get().epoch || 0);
     function switchTo(w, h) {
-      st.set({ active: w, switchedAt: now(), retryAt: now() + Math.max(minStay, backoff0), backoff: backoff0, epoch: Math.max(st.get().epoch || 0, h.epoch) });
+      st.set({ active: w, switchedAt: now(), retryAt: now() + Math.max(minStay, backoff0), backoff: backoff0, epoch: Math.max(st.get().epoch || 0, h.epoch), ev: 1 });
       if (opts.onSwitch) { try { opts.onSwitch(w, h.epoch); } catch (e) { /* the switch stands */ } }
     }
     /** On the backup: try the main address again when the minimum stay and the back-off allow (never flapping). */

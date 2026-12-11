@@ -21,13 +21,23 @@ const sign = (key, text) => crypto.sign("sha256", Buffer.from(text), { key, dsaE
   });
   await ok("TSG-02 headers: strict parse, format round trip, malformed ones refused", () => {
     const sig = "A".repeat(86), kid = "k".repeat(22), nonce = "n".repeat(22), b = "b".repeat(43);
-    const s = { kid, t: 1700000000, nonce, mode: "b", sig };
+    const s = { v: 1, kid, t: 1700000000, nonce, mode: "b", sig };
     assert.deepStrictEqual(TS.parseSig(TS.fmtSig(s)), s);
     assert.deepStrictEqual(TS.parseSig(TS.fmtSig(Object.assign({}, s, { nonce: null, mode: "s" }))), Object.assign({}, s, { nonce: null, mode: "s" }));
     const p = { keyId: kid, t: 1700000000, nonce, bodyHash: b, sig };
     assert.deepStrictEqual(TS.parseProof(TS.fmtProof(p)), p);
-    for (const bad of ["", "v2;k=" + kid, TS.fmtSig(s) + ";x=1", TS.fmtSig(Object.assign({}, s, { sig: "short" })), TS.fmtSig(Object.assign({}, s, { kid: "../" + kid.slice(3) })), TS.fmtSig(s).replace("m=b", "m=x")]) assert.strictEqual(TS.parseSig(bad), null, bad);
+    for (const bad of ["", "v2;k=" + kid, TS.fmtSig(s) + ";x=1", TS.fmtSig(Object.assign({}, s, { sig: "short" })), TS.fmtSig(Object.assign({}, s, { kid: "../" + kid.slice(3) })), TS.fmtSig(s).replace("m=b", "m=x"), TS.fmtSig(s).replace("v1;", "v3;")]) assert.strictEqual(TS.parseSig(bad), null, bad);
     for (const bad of [TS.fmtProof(Object.assign({}, p, { nonce: "short" })), TS.fmtProof(Object.assign({}, p, { bodyHash: "x" })), TS.fmtProof(p).replace("t=", "t=-")]) assert.strictEqual(TS.parseProof(bad), null, bad);
+  });
+  await ok("SRV-AUTH-01 / CC-01: a v2 answer signature covers the credential's hash and the epoch; v1 stays as it was", () => {
+    const o = { kid: "K", status: 200, method: "get", target: "/v1/data", nonce: "N", t: 5, mode: "b", bodyHash: "H", etag: "" };
+    assert.strictEqual(TS.respText(Object.assign({ v: 2, cred: "C", epoch: 3 }, o)), "trellis-sig-v2\nK\n200\nGET\n/v1/data\nN\n5\nb\nH\n-\nC\n3");
+    assert.strictEqual(TS.respText(Object.assign({ v: 2 }, o)), "trellis-sig-v2\nK\n200\nGET\n/v1/data\nN\n5\nb\nH\n-\n-\n-", "no credential, no epoch: '-'");
+    assert.strictEqual(TS.respText(Object.assign({ cred: "C", epoch: 3 }, o)), "trellis-sig-v1\nK\n200\nGET\n/v1/data\nN\n5\nb\nH\n-", "v1 never carries them");
+    assert.notStrictEqual(TS.respText(Object.assign({ v: 2, cred: "C", epoch: 3 }, o)), TS.respText(Object.assign({ v: 2, cred: "D", epoch: 3 }, o)));
+    assert.notStrictEqual(TS.respText(Object.assign({ v: 2, cred: "C", epoch: 3 }, o)), TS.respText(Object.assign({ v: 2, cred: "C", epoch: 4 }, o)));
+    const sig = "A".repeat(86), kid = "k".repeat(22);
+    assert.deepStrictEqual(TS.parseSig(TS.fmtSig({ v: 2, kid, t: 1700000000, nonce: null, mode: "b", sig })), { v: 2, kid, t: 1700000000, nonce: null, mode: "b", sig });
   });
   await ok("TSG-03 kid and fingerprint: the same in WebCrypto and node:crypto; 6 groups of 4 base32 characters", async () => {
     const { spki } = pair();

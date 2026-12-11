@@ -23,6 +23,9 @@
    MB-10  inbound gate: well-formed X-Trellis-Proof / X-Trellis-Challenge pass, malformed ones are refused (400)
    MB-11  command line: pins on first contact (prints the fingerprint), stops (exit 3) on a changed answer, an unsigned
           answer or a new key without a rotation statement, follows a signed rotation, --trust-new-key accepts once
+   SRV-AUTH-01 / CC-01  v2 answers (asked for with X-Trellis-Sig-Version: 2, offered by the key document) are bound to the
+          request's credential and the epoch; older clients still get v1; a cluster node signs no epoch; the command line
+          pins v2 and then refuses an answer for another credential or a v1 one
    Run: cd server && node --test test/mitm-binding.test.js */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -453,5 +456,71 @@ describe("MB-11 command line pinning", () => {
     r = await runCli(h, ["--trust-new-key", "list"], { config: cfg });
     assert.equal(r.code, 0, r.err); assert.match(r.err + r.out, /Trusting the server's new identity key/);
     assert.equal((await runCli(h, ["list"], { config: cfg })).code, 0, "the new pin holds");
+  });
+});
+
+describe("SRV-AUTH-01 / CC-01 answers bound to the credential, signed epoch", () => {
+  let h;
+  before(async () => { h = await startApp(); await h.api("POST", "/v1/tasks", { body: { title: "bound" } }); });
+  after(() => h.close());
+  /** GET p with token, asking for v2 unless v1 → {res, bytes, nonce, s}. */
+  async function get(p, token, v1) {
+    const nonce = TS.nonce();
+    const res = await fetch(h.base + p, { headers: Object.assign({ Authorization: "Bearer " + token, "X-Trellis-Challenge": nonce }, v1 ? {} : { "X-Trellis-Sig-Version": "2" }) });
+    return { res, bytes: Buffer.from(await res.arrayBuffer()), nonce, s: TS.parseSig(res.headers.get("x-trellis-sig")) };
+  }
+  const text = (a, o) => TS.respText(Object.assign({ v: a.s.v, kid: a.s.kid, status: a.res.status, method: "GET", target: "/v1/data", nonce: a.nonce, t: a.s.t, mode: "b", bodyHash: sha(a.bytes), etag: a.res.headers.get("etag") || "", cred: sha(Buffer.from(TOKEN_A)), epoch: a.res.headers.get("x-trellis-epoch") }, o || {}));
+
+  test("SRV-AUTH-01 a v2 answer verifies only for the credential that asked; older clients still get v1; the key document offers v2", async () => {
+    const d = JSON.parse((await keyDoc(h)).bytes);
+    assert.equal(d.sig, 2);
+    const a = await get("/v1/data", TOKEN_A);
+    assert.equal(a.res.status, 200); assert.equal(a.s.v, 2);
+    assert.ok(SK.verifyWith(d.publicKey, text(a), a.s.sig), "bound to TOKEN_A's hash and the epoch");
+    assert.ok(!SK.verifyWith(d.publicKey, text(a, { cred: sha(Buffer.from("token-bravo-0123456789abcdef")) }), a.s.sig), "not valid for another credential");
+    assert.ok(!SK.verifyWith(d.publicKey, text(a, { cred: null }), a.s.sig), "nor for no credential");
+    assert.ok(!SK.verifyWith(d.publicKey, text(a, { v: 1 }), a.s.sig), "a v2 signature is no v1 one");
+    const old = await get("/v1/data", TOKEN_A, true);
+    assert.equal(old.s.v, 1, "a request without X-Trellis-Sig-Version (an older client) gets v1");
+    assert.ok(answerOk(d, old.res, old.bytes, { method: "GET", target: "/v1/data", nonce: old.nonce }));
+    // the inbound gate takes the request header's shape
+    assert.equal((await fetch(h.base + "/health", { headers: { "X-Trellis-Sig-Version": "two" } })).status, 400);
+  });
+  test("CC-01 the epoch is under the v2 signature; a cluster node (whose proxy drops the header) signs none", async () => {
+    const d = JSON.parse((await keyDoc(h)).bytes);
+    const a = await get("/v1/data", TOKEN_A);
+    assert.equal(a.res.headers.get("x-trellis-epoch"), "0");
+    assert.ok(SK.verifyWith(d.publicKey, text(a), a.s.sig));
+    assert.ok(!SK.verifyWith(d.publicKey, text(a, { epoch: "999999999999999" }), a.s.sig), "a changed epoch fails");
+    // a cluster node: the epoch header is dropped before signing (the routing proxy never passes it on)
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-cc01-"));
+    const serverKey = SK.createServerKey({ config: { dataDir: dir } });
+    const tsec = createTransportSec({ config: { cluster: { nodeId: "n1" } }, serverKey });
+    const srv = http.createServer((req, res) => { res.setHeader("X-Trellis-Epoch", "3"); tsec.signAnswers(req, res); res.writeHead(200, { "Content-Type": "application/json", "X-Trellis-Epoch": "3" }); res.end("{}"); });
+    await new Promise(r => srv.listen(0, "127.0.0.1", r));
+    try {
+      const nonce = TS.nonce();
+      const r = await fetch(`http://127.0.0.1:${srv.address().port}/v1/data`, { headers: { Authorization: "Bearer x", "X-Trellis-Challenge": nonce, "X-Trellis-Sig-Version": "2" } });
+      const bytes = Buffer.from(await r.arrayBuffer()); const s = TS.parseSig(r.headers.get("x-trellis-sig"));
+      assert.equal(r.headers.get("x-trellis-epoch"), null);
+      const k = serverKey.get();
+      assert.ok(SK.verifyWith(k.publicKey, TS.respText({ v: 2, kid: k.kid, status: 200, method: "GET", target: "/v1/data", nonce, t: s.t, mode: "b", bodyHash: sha(bytes), etag: "", cred: sha(Buffer.from("x")), epoch: null }), s.sig));
+    } finally { srv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+  test("SRV-AUTH-01 command line: pins v2, stops on an answer for another credential, never takes v1 again", async () => {
+    const cfg = tmpConfig();
+    let r = await runCli(h, ["list"], { config: cfg });
+    assert.equal(r.code, 0, r.err);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(cfg, "pins.json"), "utf8"))[h.base].b, true);
+    const swap = async (u, init) => fetch(u, Object.assign({}, init, { headers: Object.assign({}, init.headers, { Authorization: "Bearer token-bravo-0123456789abcdef" }) }));
+    r = await runCli(h, ["list"], { config: cfg, fetchImpl: swap });
+    assert.equal(r.code, 3, r.err); assert.match(r.err, /does not match its signature/);
+    const down = async (u, init) => { const hd = Object.assign({}, init.headers, { Authorization: "Bearer token-bravo-0123456789abcdef" }); delete hd["X-Trellis-Sig-Version"]; return fetch(u, Object.assign({}, init, { headers: hd })); };
+    r = await runCli(h, ["list"], { config: cfg, fetchImpl: down });
+    assert.equal(r.code, 3, r.err);
+    // a pin made before the server offered v2 learns it from the key document
+    const pins = JSON.parse(fs.readFileSync(path.join(cfg, "pins.json"), "utf8")); delete pins[h.base].b; fs.writeFileSync(path.join(cfg, "pins.json"), JSON.stringify(pins));
+    assert.equal((await runCli(h, ["list"], { config: cfg })).code, 0);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(cfg, "pins.json"), "utf8"))[h.base].b, true);
   });
 });

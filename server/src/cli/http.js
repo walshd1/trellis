@@ -65,11 +65,13 @@ async function readCapped(res, max) {
 const sha = b => crypto.createHash("sha256").update(b).digest("base64url");
 const fpOf = spki => TS.fmtFingerprint(TS.base32(crypto.createHash("sha256").update(Buffer.from(spki, "base64url")).digest()).slice(0, 24));
 const kidOf = spki => crypto.createHash("sha256").update(Buffer.from(spki, "base64url")).digest().subarray(0, 16).toString("base64url");
-/** Whether a signed answer verifies: X-Trellis-Sig by key {kid, publicKey} over this request (nonce, method, target) and body. */
-function answerOk(res, body, key, { method, target, nonce }) {
+/** Whether a signed answer verifies: X-Trellis-Sig by key {kid, publicKey} over this request (nonce, method, target) and body;
+ *  v2 also over the request's credential (cred: SHA-256 of the token) and the epoch. A pin with b (its server signs v2)
+ *  takes nothing else, so an answer for another credential cannot pass as a v1 one. */
+function answerOk(res, body, key, { method, target, nonce, cred }) {
   const s = TS.parseSig(res.headers.get("x-trellis-sig"));
-  if (!s || s.kid !== key.kid || s.mode !== "b" || s.nonce !== nonce) return false;
-  return verifyWith(key.publicKey, TS.respText({ kid: s.kid, status: res.status, method, target, nonce, t: s.t, mode: "b", bodyHash: sha(body), etag: res.headers.get("etag") || "" }), s.sig);
+  if (!s || s.kid !== key.kid || s.mode !== "b" || s.nonce !== nonce || (key.b && s.v !== 2)) return false;
+  return verifyWith(key.publicKey, TS.respText({ v: s.v, kid: s.kid, status: res.status, method, target, nonce, t: s.t, mode: "b", bodyHash: sha(body), etag: res.headers.get("etag") || "", cred, epoch: res.headers.get("x-trellis-epoch") }), s.sig);
 }
 
 /** A REST client. token is kept in this closure only. pins: {get(base), set(base, pin)} (src/cli/config.js; none: no
@@ -97,32 +99,39 @@ function createClient({ url, token, insecureHttp = false, fetchImpl = globalThis
     if (!d || typeof d !== "object" || !("publicKey" in d)) return null;
     if (typeof d.publicKey !== "string" || !TS.RE.spki.test(d.publicKey) || kidOf(d.publicKey) !== d.kid) throw stop("the server's identity key document is malformed.");
     if (!answerOk(res, body, { kid: d.kid, publicKey: d.publicKey }, { method: "GET", target, nonce })) throw stop("the server's identity key document is not signed by its own key.");
-    return { kid: d.kid, publicKey: d.publicKey, rotation: Array.isArray(d.rotation) ? d.rotation : [] };
+    return { kid: d.kid, publicKey: d.publicKey, rotation: Array.isArray(d.rotation) ? d.rotation : [], b: d.sig === 2 };
   }
+  const pinOf = (d, extra) => Object.assign({ kid: d.kid, publicKey: d.publicKey }, d.b ? { b: true } : {}, extra || {});
   let pin = null; // {kid, publicKey} once known; {none: true} for a server without a key document (unpinned)
   async function ensurePin() {
     if (pin || !pins) return pin;
     const had = pins.get(base);
-    if (had && had.kid && had.publicKey) return (pin = { kid: had.kid, publicKey: had.publicKey });
+    if (had && had.kid && had.publicKey) {
+      pin = pinOf(had);
+      // a pin made before its server signed v2: the key document (signed, so the offer can't be stripped) says whether it does now
+      if (!pin.b) { const d = await keyDoc().catch(() => null); if (d && d.kid === pin.kid && d.b) { pins.set(base, Object.assign({}, had, { b: true })); pin.b = true; } }
+      return pin;
+    }
     const d = await keyDoc();
     if (!d) { warn(`warning: ${clean(base)} does not sign its answers (an older server): its identity can't be checked`); return (pin = { none: true }); }
-    pins.set(base, { kid: d.kid, publicKey: d.publicKey, pinnedAt: new Date().toISOString() });
+    pins.set(base, pinOf(d, { pinnedAt: new Date().toISOString() }));
     info(`Pinned the server's identity key for ${clean(base)}: ${fpOf(d.publicKey)}\nCompare it with the fingerprint on the server's admin page (/admin) or in the app (Settings → Sync).`);
-    return (pin = { kid: d.kid, publicKey: d.publicKey });
+    return (pin = pinOf(d));
   }
   /** A signature by another kid than the pinned one: follow a rotation statement, or --trust-new-key, or stop. */
   async function newKey(kid) {
     const d = await keyDoc();
     if (!d) throw stop("the server stopped publishing its identity key.");
     const reached = await TS.checkRotation(pin, d.rotation, Date.now());
-    if (reached.kid === d.kid && d.kid === kid) { pins.set(base, { kid: d.kid, publicKey: d.publicKey, pinnedAt: new Date().toISOString(), rotatedFrom: pin.kid }); info(`The server rotated its identity key (signed by the old key): now ${fpOf(d.publicKey)}`); pin = { kid: d.kid, publicKey: d.publicKey }; return; }
-    if (trustNewKey && d.kid === kid) { pins.set(base, { kid: d.kid, publicKey: d.publicKey, pinnedAt: new Date().toISOString(), trustedOver: pin.kid }); info(`Trusting the server's new identity key ${fpOf(d.publicKey)} (was ${fpOf(pin.publicKey)}), as asked with --trust-new-key.`); pin = { kid: d.kid, publicKey: d.publicKey }; return; }
+    if (reached.kid === d.kid && d.kid === kid) { pins.set(base, pinOf(d, { pinnedAt: new Date().toISOString(), rotatedFrom: pin.kid })); info(`The server rotated its identity key (signed by the old key): now ${fpOf(d.publicKey)}`); pin = pinOf(d); return; }
+    if (trustNewKey && d.kid === kid) { pins.set(base, pinOf(d, { pinnedAt: new Date().toISOString(), trustedOver: pin.kid })); info(`Trusting the server's new identity key ${fpOf(d.publicKey)} (was ${fpOf(pin.publicKey)}), as asked with --trust-new-key.`); pin = pinOf(d); return; }
     throw stop(`the server's identity key changed.\n  pinned:  ${fpOf(pin.publicKey)}\n  now:     ${fpOf(d.publicKey)}\nNo rotation statement signed by the pinned key vouches for the new one. If the server's operator replaced the key (compare the new fingerprint with the admin page), run the command again with --trust-new-key.`);
   }
   async function request(method, p, { body, ifMatch, max = MAX_JSON, raw = false } = {}) {
     await ensurePin();
     const nonce = TS.nonce();
     const headers = { Authorization: `Bearer ${token}`, Accept: "application/json", "X-Trellis-Device": "trellis-cli", "X-Trellis-Challenge": nonce };
+    if (pin && pin.b) headers["X-Trellis-Sig-Version"] = "2";
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (ifMatch) headers["If-Match"] = ifMatch;
     let res;
@@ -137,7 +146,7 @@ function createClient({ url, token, insecureHttp = false, fetchImpl = globalThis
       if (!s && [429, 502, 503, 504].includes(res.status)) throw new ApiError(res.status, `the server is busy or unavailable (HTTP ${res.status}); try again`);
       if (!s) throw stop("the server's answer is not signed.");
       if (s.kid !== pin.kid) await newKey(s.kid);
-      if (!answerOk(res, bytes, pin, { method, target, nonce })) throw stop("the server's answer does not match its signature (it was changed on the way, or replayed).");
+      if (!answerOk(res, bytes, pin, { method, target, nonce, cred: sha(Buffer.from(String(token), "utf8")) })) throw stop("the server's answer does not match its signature (it was changed on the way, or replayed).");
     }
     const text = bytes.toString("utf8");
     let json = null;

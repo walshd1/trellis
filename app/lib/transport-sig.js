@@ -22,16 +22,16 @@ const fmtFingerprint = ( s) => (String(s).replace(/\s+/g, "").match(/.{1,4}/g)).
 const RE = {
   nonce: /^[A-Za-z0-9_-]{16,64}$/, kid: /^[A-Za-z0-9_-]{22}$/, sig: /^[A-Za-z0-9_-]{86}$/, hash: /^[A-Za-z0-9_-]{43}$/,
   proof: /^v1;k=([A-Za-z0-9_-]{22});t=(\d{9,12});n=([A-Za-z0-9_-]{16,64});b=([A-Za-z0-9_-]{43});s=([A-Za-z0-9_-]{86})$/,
-  resp: /^v1;k=([A-Za-z0-9_-]{22});t=(\d{9,12});n=([A-Za-z0-9_-]{16,64}|-);m=([bs]);s=([A-Za-z0-9_-]{86})$/,
+  resp: /^v([12]);k=([A-Za-z0-9_-]{22});t=(\d{9,12});n=([A-Za-z0-9_-]{16,64}|-);m=([bs]);s=([A-Za-z0-9_-]{86})$/,
   spki: /^[A-Za-z0-9_-]{80,200}$/,
 };
-const respText = o => ["trellis-sig-v1", o.kid, String(o.status), String(o.method).toUpperCase(), o.target, o.nonce || "-", String(o.t), o.mode === "s" ? "s" : "b", o.mode === "s" ? "-" : o.bodyHash, o.etag || "-"].join("\n");
+const respText = o => ["trellis-sig-v" + (o.v === 2 ? 2 : 1), o.kid, String(o.status), String(o.method).toUpperCase(), o.target, o.nonce || "-", String(o.t), o.mode === "s" ? "s" : "b", o.mode === "s" ? "-" : o.bodyHash, o.etag || "-"].concat(o.v === 2 ? [o.cred || "-", o.epoch == null || o.epoch === "" ? "-" : String(o.epoch)] : []).join("\n");
 const proofText = o => ["trellis-proof-v1", String(o.method).toUpperCase(), o.target, o.bodyHash, String(o.t), o.nonce, o.tokenHash].join("\n");
 const sseText = o => ["trellis-sse-v1", o.kid, o.nonce || "-", String(o.seq), o.frameHash].join("\n");
 const rotationText = r => ["trellis-rotate-v1", r.oldKid, r.newKid, r.newPublicKey, r.issuedAt, r.overlapUntil].join("\n");
-function parseSig(h) { const m = RE.resp.exec(String(h || "").trim()); return m ? { kid: m[1], t: Number(m[2]), nonce: m[3] === "-" ? null : m[3], mode: m[4], sig: m[5] } : null; }
+function parseSig(h) { const m = RE.resp.exec(String(h || "").trim()); return m ? { v: Number(m[1]), kid: m[2], t: Number(m[3]), nonce: m[4] === "-" ? null : m[4], mode: m[5], sig: m[6] } : null; }
 function parseProof(h) { const m = RE.proof.exec(String(h || "").trim()); return m ? { keyId: m[1], t: Number(m[2]), nonce: m[3], bodyHash: m[4], sig: m[5] } : null; }
-const fmtSig = o => `v1;k=${o.kid};t=${o.t};n=${o.nonce || "-"};m=${o.mode === "s" ? "s" : "b"};s=${o.sig}`;
+const fmtSig = o => `v${o.v === 2 ? 2 : 1};k=${o.kid};t=${o.t};n=${o.nonce || "-"};m=${o.mode === "s" ? "s" : "b"};s=${o.sig}`;
 const fmtProof = o => `v1;k=${o.keyId};t=${o.t};n=${o.nonce};b=${o.bodyHash};s=${o.sig}`;
 const nonce = () => { const u = new Uint8Array(16); G.crypto.getRandomValues(u); return b64u(u); };
 const keyCache = new Map();

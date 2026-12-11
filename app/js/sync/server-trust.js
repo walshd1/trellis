@@ -49,7 +49,7 @@ const TrellisTrust = (() => {
     const all = readRec(PINS); const prev = all[norm(base)];
     const same = Object.values(all).find(p => p && p.kid === d.kid && p.publicKey === d.publicKey);
     const group = (prev && (prev.group || prev.kid)) || (same && (same.group || same.kid)) || d.kid;
-    all[norm(base)] = Object.assign({ kid: d.kid, publicKey: d.publicKey, fp: await TS.fingerprintOf(d.publicKey), pinnedAt: new Date(now()).toISOString(), how, group }, extra || {});
+    all[norm(base)] = Object.assign({ kid: d.kid, publicKey: d.publicKey, fp: await TS.fingerprintOf(d.publicKey), pinnedAt: new Date(now()).toISOString(), how, group }, d.sig === 2 ? { b: 1 } : {}, extra || {});
     writeRec(PINS, all); return all[norm(base)];
   }
   const fp = base => { const p = pin(base); return p ? p.fp : null; };
@@ -111,7 +111,7 @@ const TrellisTrust = (() => {
     if (!d || typeof d !== "object" || !("publicKey" in d)) return null; // not a key document (an older server, a proxy page): unpinned; a pinned server never takes this path
     if (typeof d.publicKey !== "string" || !TS.RE.spki.test(d.publicKey) || (await TS.kidOf(d.publicKey)) !== d.kid) throw untrusted(base, "bad_doc");
     if (!(await answerOk(r, bytes, d, { method: "GET", target, nonce }))) throw untrusted(base, "bad_doc");
-    return { kid: d.kid, publicKey: d.publicKey, rotation: Array.isArray(d.rotation) ? d.rotation : [] };
+    return { kid: d.kid, publicKey: d.publicKey, rotation: Array.isArray(d.rotation) ? d.rotation : [], sig: d.sig === 2 ? 2 : 1 };
   }
   const legacy = new Map(); // base → time a server answered without a key document (asked again after 10 minutes)
   /** The pin for base, pinning on first use → pin | null (an older server without a key document). */
@@ -123,11 +123,13 @@ const TrellisTrust = (() => {
     legacy.delete(base);
     return setPin(base, d, "first-use");
   }
-  /** Whether an answer is signed by key over this request (the body as received). */
-  async function answerOk(r, bytes, key, { method, target, nonce }) {
+  /** Whether an answer is signed by key over this request (the body as received; mode s: the head). A v2 signature also
+   *  covers this request's credential (cred: its hash) and the epoch; a pin whose server signs v2 (b) takes nothing else.
+   *  @param {any} r @param {Uint8Array | null} bytes @param {any} key @param {{method: string, target: string, nonce: any, cred?: string | null}} q @param {string} [mode] */
+  async function answerOk(r, bytes, key, { method, target, nonce, cred }, mode) {
     const s = TS.parseSig(r.headers.get("x-trellis-sig"));
-    if (!s || s.kid !== key.kid || s.mode !== "b" || s.nonce !== nonce) return false;
-    return TS.verify(key.publicKey, TS.respText({ kid: s.kid, status: r.status, method, target, nonce, t: s.t, mode: "b", bodyHash: await TS.hashB64u(bytes), etag: r.headers.get("etag") || "" }), s.sig);
+    if (!s || s.kid !== key.kid || s.mode !== (mode || "b") || s.nonce !== nonce || (key.b && s.v !== 2)) return false;
+    return TS.verify(key.publicKey, TS.respText({ v: s.v, kid: s.kid, status: r.status, method, target, nonce, t: s.t, mode: s.mode, bodyHash: bytes && (await TS.hashB64u(bytes)), etag: r.headers.get("etag") || "", cred, epoch: r.headers.get("x-trellis-epoch") }), s.sig);
   }
   /** A signature by another kid than the pinned one: follow a rotation statement signed by the pinned key, else stop. */
   async function newKid(base, kid, raw) {
@@ -167,15 +169,18 @@ const TrellisTrust = (() => {
     let url = typeof input === "string" ? input : input && input.url ? input.url : String(input);
     let i = Object.assign({}, init || {});
     if (typeof input === "object" && input && input.url && !init) i = { method: input.method, headers: input.headers, body: /^(GET|HEAD)$/.test(input.method) ? undefined : await input.arrayBuffer(), signal: input.signal };
-    const p = await ensurePin(base, raw);
-    if (!p) return raw(url, i); // an older server: unpinned (Settings → Sync says so)
+    let p = await ensurePin(base, raw);
+    if (!p) return noEpoch(await raw(url, i)); // an older server: unpinned (Settings → Sync says so)
+    // a pin made before its server signed v2: its key document (signed, so the offer cannot be stripped) is read once a session
+    if (!p.b && !rechecked.has(base)) { rechecked.add(base); try { const d = await keyDoc(base, raw); if (d && d.kid === p.kid && d.sig === 2) { const all = readRec(PINS); all[base] = Object.assign({}, all[base], { b: 1 }); writeRec(PINS, all); p = pin(base); } } catch (e) { /* asked again next session */ } }
     const method = String(i.method || "GET").toUpperCase();
     const u = new URL(url, G.location ? G.location.href : undefined); const target = u.pathname.slice(new URL(base).pathname.replace(/\/+$/, "").length) + u.search;
     const h = new Headers(i.headers || {});
     const { bytes, type } = await bodyOf(i.body);
     if (i.body != null) { i.body = bytes; if (type && !h.has("content-type")) h.set("content-type", type); }
-    const nonce = TS.nonce(); h.set("X-Trellis-Challenge", nonce);
+    const nonce = TS.nonce(); h.set("X-Trellis-Challenge", nonce); if (p.b) h.set("X-Trellis-Sig-Version", "2");
     const tok = (/^Bearer\s+(\S+)\s*$/i.exec(h.get("authorization") || "") || [])[1] || "";
+    const cred = tok ? await TS.hashB64u(tok) : null;
     if (/^tdv_/.test(tok) && G.crypto && G.crypto.subtle) {
       try {
         const k = await proofKey(base); const t = nowS(base); const bodyHash = await TS.hashB64u(bytes);
@@ -196,25 +201,29 @@ const TrellisTrust = (() => {
         // replay: a cache did it (an old service worker, a proxy) as easily as an attacker, and refusing its content is all
         // that matters, so it fails like a lost connection (retried later) instead of stopping the sync with a warning
         const old = s.mode === "b" ? new Uint8Array(await r.arrayBuffer()) : null;
-        if (old && s.kid === key.kid && (await answerOk(r, old, key, { method, target, nonce: s.nonce }))) { test.stale++; throw Object.assign(new Error(T("stale", "The sync server's answer was an old copy (a cache replayed it). Trellis didn't use it; it will ask again.")), { status: 0, code: "stale_answer" }); }
+        if (old && s.kid === key.kid && (await answerOk(r, old, key, { method, target, nonce: s.nonce, cred }))) { test.stale++; throw Object.assign(new Error(T("stale", "The sync server's answer was an old copy (a cache replayed it). Trellis didn't use it; it will ask again.")), { status: 0, code: "stale_answer" }); }
         throw untrusted(base, "bad_sig");
       }
-      if (s.mode === "s" && (!/^text\/event-stream/i.test(r.headers.get("content-type") || "") || !(await TS.verify(key.publicKey, TS.respText({ kid: s.kid, status: r.status, method, target, nonce, t: s.t, mode: "s", etag: r.headers.get("etag") || "" }), s.sig)))) throw untrusted(base, "bad_sig");
+      if (s.mode === "s" && (!/^text\/event-stream/i.test(r.headers.get("content-type") || "") || !(await answerOk(r, null, key, { method, target, nonce, cred }, "s")))) throw untrusted(base, "bad_sig");
     } catch (e) { try { if (r.body && !r.bodyUsed) r.body.cancel().catch(() => {}); } catch (x) { /* gone */ } throw e; }
     if (s.mode === "s") {
       offsets.set(base, s.t - Math.floor(now() / 1000)); test.verified++;
-      return new Response(frames(base, r.body, key, nonce, s.kid), { status: r.status, statusText: r.statusText, headers: r.headers });
+      return new Response(frames(base, r.body, key, nonce, s.kid), { status: r.status, statusText: r.statusText, headers: epochOf(r, s) });
     }
     const body = new Uint8Array(await r.arrayBuffer());
-    if (!(await answerOk(r, body, key, { method, target, nonce }))) throw untrusted(base, "bad_sig");
+    if (!(await answerOk(r, body, key, { method, target, nonce, cred }))) throw untrusted(base, "bad_sig");
     offsets.set(base, s.t - Math.floor(now() / 1000)); test.verified++;
     if (r.status === 401 && !again) {
       const j = SJ.or(new TextDecoder().decode(body), null, { maxDepth: 8 });
       if (j && j.code === "proof_stale" && Number.isFinite(j.serverTime)) { offsets.set(base, j.serverTime - Math.floor(now() / 1000)); return trustedFetch(base, url, Object.assign({}, init || {}, { headers: init && init.headers }), raw, true); }
     }
     if (r.ok && /^tdv_/.test(tok) && !/\/proof-key$/.test(u.pathname)) enrollSoon(base, tok, raw);
-    return new Response(r.status === 204 || r.status === 304 || method === "HEAD" ? null : body, { status: r.status, statusText: r.statusText, headers: r.headers });
+    return new Response(r.status === 204 || r.status === 304 || method === "HEAD" ? null : body, { status: r.status, statusText: r.statusText, headers: epochOf(r, s) });
   }
+  const rechecked = new Set();
+  /** The answer's headers, X-Trellis-Epoch only when a v2 signature covered it (js/sync/trellis-sync-http.js ratchets on it). */
+  function epochOf(r, s) { const hd = new Headers(r.headers); if (!s || s.v !== 2) hd.delete("x-trellis-epoch"); return hd; }
+  const noEpoch = r => (r.headers.has("x-trellis-epoch") ? new Response(r.body, { status: r.status, statusText: r.statusText, headers: epochOf(r, null) }) : r);
   /** An event stream's body checked frame by frame (signature, this stream's nonce, frame counter); a bad frame ends it. */
   function frames(base, src, key, nonce, kid) {
     const rd = src.getReader(); const dec = new TextDecoder(); let buf = "", seq = 0;

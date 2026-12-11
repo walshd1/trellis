@@ -108,7 +108,7 @@ function createServerKey({ config, logger = null, clock = () => new Date(), canC
     const r = load(false); if (!r) return null;
     const t = now();
     return {
-      kid: r.current.kid, publicKey: r.current.publicKey, alg: ALG, createdAt: r.current.createdAt,
+      kid: r.current.kid, publicKey: r.current.publicKey, alg: ALG, createdAt: r.current.createdAt, sig: 2, // sig: answers signed v2 (bound to the credential) on request
       fingerprint: fingerprintOfDer(Buffer.from(r.current.publicKey, "base64url")),
       previous: r.previous.filter(p => Date.parse(p.until) > t).map(p => ({ kid: p.kid, publicKey: p.publicKey, retiredAt: p.retiredAt, until: p.until })),
       rotation: r.rotations.filter(x => Date.parse(x.overlapUntil) > t).slice(-10),
