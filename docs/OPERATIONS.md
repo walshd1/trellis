@@ -1237,10 +1237,10 @@ in full.
 | `TRELLIS_SYNC_ABUSE_REPORTS` | on with `TRELLIS_SYNC_ABUSE` | `1` adds "Report abuse" to published pages (`/p/<slug>/report`, a plain form, rate-limited); reports wait for the operator at `/admin/api/abuse/reports`, who can dismiss them or unpublish the page. |
 | `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` | off | `1` allows administrator sign-in at `/admin` over plain http to a host that is not loopback (a trusted network without TLS). |
 | `TRELLIS_SYNC_ADMIN_ISSUER` | `Trellis sync` | The name authenticator apps show for this server's TOTP entry (also the WebAuthn relying-party name for passkeys). |
-| `TRELLIS_SYNC_ADMIN_ORIGIN` | the request's own origin and the public URL's | Page origins accepted for passkey ceremonies, comma-separated (e.g. `https://sync.example.org`). |
+| `TRELLIS_SYNC_ADMIN_ORIGIN` | the public URL's origin (without a public URL: only a loopback address's own, for development; else passkeys are off) | Page origins accepted for passkey ceremonies, comma-separated (e.g. `https://sync.example.org`). |
 | `TRELLIS_SYNC_ADMIN_PASSKEY_UV` | `required` | `preferred` also accepts security keys without a PIN or biometrics (user verification missing is recorded); default `required`. |
 | `TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT` | off | `1`: administrators must use a passkey or security key: TOTP is refused once they have one, and without one TOTP only opens passkey enrolment. |
-| `TRELLIS_SYNC_ADMIN_RP_ID` | the request's host name | The WebAuthn RP id of administrator passkeys: a domain name, never an IP address (open `/admin` by name, or `localhost`). |
+| `TRELLIS_SYNC_ADMIN_RP_ID` | the host name of `TRELLIS_SYNC_PUBLIC_URL` (never the request's Host) | The WebAuthn RP id of administrator passkeys: a domain name, never an IP address (open `/admin` by name, or `localhost`). |
 | `TRELLIS_SYNC_ALLOWED_HOSTS` | none | Without `TRELLIS_SYNC_PUBLIC_URL`: further host names (comma-separated; `*.example.com` covers subdomains) a request's Host may name for generated links, e.g. a LAN name such as `nas.lan`. |
 | `TRELLIS_SYNC_ALLOW_HTTP` | off | `1` accepts authenticated requests over plain http from public addresses. |
 | `TRELLIS_SYNC_ALLOW_INSECURE_DEV` | off | Allows starting with no tokens, using a fixed dev token. |

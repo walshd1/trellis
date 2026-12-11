@@ -67,6 +67,7 @@ const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
 const { HttpError } = require("./http-util");
 const { createLimiter, safeJsonParse, coarseIp, overTls, requestContext, ipKey } = require("./security");
+const { takeAttempt } = require("./attempts"); // failure limits count attempts in flight (no check-then-act across the hash)
 const WA = require("./webauthn");
 const U = require("./account-util");
 const { createOrgs } = require("./account-orgs");
@@ -213,6 +214,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   const setLimitsProvider = fn => { limitsProvider = typeof fn === "function" ? fn : null; planCache.clear(); };
   // the per-library limits are enforced where the checks live: the storage budget, data.json's size, spaces and members
   if (quota && quota.setBudgetFor) quota.setBudgetFor(async ns => { const l = await nsLimits(ns); return l ? l.storageQuotaBytes : null; });
+  if (devices && devices.setMaxFor) devices.setMaxFor(async ns => { const l = await nsLimits(ns); return l ? l.maxDevices : null; }); // pairing and /v1/devices too
   store.maxDataFor = async ns => { const l = await nsLimits(ns); return l ? l.maxDataBytes : null; };
   if (spaces && spaces.setNsLimits) spaces.setNsLimits(nsLimits);
 
@@ -247,7 +249,10 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   /** The session token a request presents: from a listed app origin only "Authorization: Bearer tas_…", else the cookie. */
   function presented(req) {
     if (appOrigin(req)) { const m = U.SESSION_BEARER_RE.exec(String(req.headers.authorization || "")); return m ? m[1] : null; }
-    for (const part of String(req.headers.cookie || "").slice(0, 8192).split(";")) { const m = COOKIE_RE.exec(part); if (m) return m[2]; }
+    // only the name this server sets for the request's transport: over https the __Host- cookie, which no other host (a
+    // sibling under the same domain, a plain-http page) can set; an unprefixed one there is ignored, wherever it stands
+    const name = cookieName(req);
+    for (const part of String(req.headers.cookie || "").slice(0, 8192).split(";")) { const m = COOKIE_RE.exec(part); if (m && m[1] === name) return m[2]; }
     return null;
   }
   function sameOrigin(req) {
@@ -336,8 +341,11 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   async function stepUp(sess, b) {
     if (sess.remote) return remoteStepUp(sess, b);
     const k = "acct:" + sess.account.id;
-    if (await L.stepUp.over(k)) throw new HttpError(429, "too many wrong passphrases; try again later", { code: "locked" });
-    if (!await U.checkPassphrase(String(b.passphrase || "").slice(0, U.PW_MAX), sess.account.pw)) { await L.stepUp.hit(k); audit("account.stepup", { result: "fail", target: "account:" + sess.account.id }); throw new HttpError(401, "wrong passphrase", { code: "bad_passphrase" }); }
+    const t = await takeAttempt([[L.stepUp, k]]);
+    if (t.over) throw new HttpError(429, "too many wrong passphrases; try again later", { code: "locked" });
+    try {
+      if (!await U.checkPassphrase(String(b.passphrase || "").slice(0, U.PW_MAX), sess.account.pw)) { await t.fail(); audit("account.stepup", { result: "fail", target: "account:" + sess.account.id }); throw new HttpError(401, "wrong passphrase", { code: "bad_passphrase" }); }
+    } finally { t.ok(); }
   }
   const tooMany = (res, send, lm, k, code = "rate_limited") => send(res, 429, { error: "too many attempts; try again later", code }, { "Retry-After": String(Math.max(1, Math.ceil(lm.retryAfterMs(k) / 1000))) });
 
@@ -351,20 +359,32 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   }
 
   /* ---------- passkeys (src/webauthn.js), with stateless signed challenges ---------- */
-  const rpIdOf = req => config.saasRpId || hostOf(req).replace(/:\d+$/, "");
   /**
-   * The origins a passkey ceremony may come from: TRELLIS_SYNC_SAAS_ORIGIN when set; else this server's own and the listed
+   * The origin passkeys are pinned to: TRELLIS_SYNC_PUBLIC_URL's. Without one only a loopback request's own (development on
+   * this machine); never a Host or X-Forwarded-Host a request names, which a page on another host or port could choose.
+   * null: passkeys are not set up on this server (the ceremonies answer 409 passkeys_unconfigured).
+   */
+  function pinnedOrigin(req) {
+    if (config.publicUrl) { try { return new URL(config.publicUrl).origin.toLowerCase(); } catch (e) { return null; } }
+    return loopback(req) ? (secureReq(req) ? "https://" : "http://") + hostOf(req) : null;
+  }
+  const unpinned = () => new HttpError(409, "passkeys need this server's public address: set TRELLIS_SYNC_PUBLIC_URL (or TRELLIS_SYNC_SAAS_RP_ID and TRELLIS_SYNC_SAAS_ORIGIN)", { code: "passkeys_unconfigured" });
+  /** The relying-party id: TRELLIS_SYNC_SAAS_RP_ID, else the pinned origin's host name. */
+  const rpIdOf = req => { if (config.saasRpId) return config.saasRpId; const o = pinnedOrigin(req); if (!o) throw unpinned(); return new URL(o).hostname; };
+  /**
+   * The origins a passkey ceremony may come from: TRELLIS_SYNC_SAAS_ORIGIN when set; else the pinned origin and the listed
    * app origins that the relying-party id covers (https, or http on a loopback host; host = the id or below it). A native
    * shell's own scheme is never one: WebAuthn ties a passkey to a web origin under the relying-party id.
    */
   function originsOf(req) {
     if (config.saasOrigins && config.saasOrigins.length) return config.saasOrigins;
-    const out = ownOrigins(req); const rp = rpIdOf(req);
+    const pin = pinnedOrigin(req); if (!pin) throw unpinned();
+    const out = new Set([pin]); const rp = rpIdOf(req);
     for (const o of appOrigins) { let u; try { u = new URL(o); } catch (e) { continue; } if ((u.protocol === "https:" || u.protocol === "http:") && (u.hostname === rp || u.hostname.endsWith("." + rp))) out.add(o); }
     return [...out];
   }
   /** Whether passkeys can work for this request's page: always on this server's origin; a listed app origin only when covered. */
-  const passkeysHere = req => { const o = appOrigin(req); return !o || originsOf(req).includes(o); };
+  const passkeysHere = req => { const o = appOrigin(req); if (!o) return true; try { return originsOf(req).includes(o); } catch (e) { return false; } };
   /**
    * A challenge: rand ‖ expiry ‖ HMAC(purpose, bind[, node]) ‖ node: any node with the SaaS key checks it; in a cluster it
    * also names the node that issued it (bound by the HMAC), which remembers it once used (see the header).
@@ -475,29 +495,26 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   }
 
   /* ---------- sign-in ---------- */
-  /** The sign-in throttle of an address: true when it answered 429 (the address's sign-in limit, or its failed auths).
-   * ipOver: L.signinIp.over(ip), when the caller already asked. */
-  async function signinThrottled(res, send, ip, ipOver) {
-    if (ipOver === undefined) ipOver = await L.signinIp.over(ip);
-    if ((authFails && authFails.over(ip)) || ipOver) { tooMany(res, send, ipOver ? L.signinIp : authFails, ip, "throttled"); return true; }
-    return false;
-  }
   async function signin(req, res, b, send) {
     const ip = ipKey(clientIp(req));
     const email = U.parseEmail(b.email) || "";
     const ek = "e:" + U.sha256(email || String(b.email || "").slice(0, 300));
-    const [ipOver, emailOver] = await Promise.all([L.signinIp.over(ip), L.signinEmail.over(ek)]); // both read-only counts
-    if (await signinThrottled(res, send, ip, ipOver)) return;
-    if (emailOver) return tooMany(res, send, L.signinEmail, ek, "locked");
-    if (await refused("signin", req, res, send, { email })) return;
-    const hit = email ? await findByEmail(email) : null;
-    const a = hit ? await loadAccount(hit.ns) : null;
-    const ok = await U.checkPassphrase(String(b.passphrase || "").slice(0, U.PW_MAX), a && a.pw);
-    if (!a || !ok) {
-      await Promise.all([L.signinIp.hit(ip), L.signinEmail.hit(ek)]); if (authFails) authFails.hit(ip); reportAbuse("signin", req, { email, outcome: "fail" });
-      audit("account.signin", { result: "fail", reason: "credentials", target: a ? "account:" + a.id : "unknown" });
-      throw new HttpError(401, "wrong e-mail address or passphrase", { code: "bad_login" });
-    }
+    // the attempt is counted as pending before anything is awaited (src/attempts.js): passphrase checks in flight together
+    // cannot all pass the address's and the e-mail's limits
+    const t = await takeAttempt([[L.signinIp, ip], [authFails, ip], [L.signinEmail, ek]]);
+    if (t.over) { const [lm, k] = t.over; return tooMany(res, send, lm, k, lm === L.signinEmail ? "locked" : "throttled"); }
+    let hit, a;
+    try {
+      if (await refused("signin", req, res, send, { email })) return;
+      hit = email ? await findByEmail(email) : null;
+      a = hit ? await loadAccount(hit.ns) : null;
+      const ok = await U.checkPassphrase(String(b.passphrase || "").slice(0, U.PW_MAX), a && a.pw);
+      if (!a || !ok) {
+        await t.fail(); reportAbuse("signin", req, { email, outcome: "fail" });
+        audit("account.signin", { result: "fail", reason: "credentials", target: a ? "account:" + a.id : "unknown" });
+        throw new HttpError(401, "wrong e-mail address or passphrase", { code: "bad_login" });
+      }
+    } finally { t.ok(); }
     reportAbuse("signin", req, { email, outcome: "ok" });
     const s = await openSession(req, hit.ns, a, "pwd");
     audit("account.signin", { target: "account:" + a.id, actor: "account:" + a.id, how: "passphrase" });
@@ -505,14 +522,18 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   }
   async function passkeySignin(req, res, b, send) {
     const ip = ipKey(clientIp(req));
-    if (await signinThrottled(res, send, ip)) return;
+    const t = await takeAttempt([[L.signinIp, ip], [authFails, ip]]); // pending before the awaits below (src/attempts.js)
+    if (t.over) return tooMany(res, send, t.over[0], ip, "throttled");
+    try { return await passkeySignin1(req, res, b, send, ip, t); } finally { t.ok(); }
+  }
+  async function passkeySignin1(req, res, b, send, ip, t) {
     const cred = b.credential && typeof b.credential === "object" ? b.credential : {};
-    const fail = reason => { L.signinIp.hit(ip); if (authFails) authFails.hit(ip); audit("account.signin", { result: "fail", how: "passkey", reason }); return new HttpError(401, "that passkey could not sign you in", { code: "bad_passkey" }); };
+    const fail = async reason => { await t.fail(); audit("account.signin", { result: "fail", how: "passkey", reason }); return new HttpError(401, "that passkey could not sign you in", { code: "bad_passkey" }); };
     const ch = await takeChallenge(cred, "get", "");
-    if (!ch) throw fail("challenge");
+    if (!ch) throw await fail("challenge");
     const handle = String(cred.response && cred.response.userHandle || "");
     const e = /^[A-Za-z0-9_-]{22}$/.test(handle) ? await store.lookupSecret("tpu_" + handle) : null;
-    if (!e || e.kind !== "account-passkey") throw fail("unknown_user");
+    if (!e || e.kind !== "account-passkey") throw await fail("unknown_user");
     const out = await editAccount(e.ns, a => {
       const pk = a.passkeys.find(x => x.id === cred.id);
       if (!pk || a.webauthnUser !== handle) return { ok: false };
@@ -522,7 +543,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
         pk.signCount = v.signCount; pk.lastUsedAt = iso(); return { ok: true, a: Object.assign({}, a) };
       } catch (err) { return { ok: false, reason: err.code || "error" }; }
     });
-    if (!out.ok) throw fail(out.reason || "credential");
+    if (!out.ok) throw await fail(out.reason || "credential");
     const s = await openSession(req, e.ns, out.a, "passkey");
     audit("account.signin", { target: "account:" + out.a.id, actor: "account:" + out.a.id, how: "passkey" });
     return sendSession(req, res, send, 200, { account: await view({ ns: e.ns, account: await loadAccount(e.ns) }) }, s);
@@ -536,18 +557,19 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     if (!email) throw new HttpError(400, "enter a valid e-mail address", { code: "bad_email" });
     if (await refused("reset", req, res, send, { email })) return;
     const base = linkBase(req);
-    const hit = await findByEmail(email);
-    if (hit) {
-      await store.revokeSecret(hit.ns, "account-reset");
-      const token = U.signToken(key, "tar_");
-      await store.createSecret(hit.ns, "account-reset", { secret: token, extra: { accountId: hit.accountId, expiresAt: now() + RESET_TTL } });
-      sendMail(email, `${brand()}: reset your passphrase`, `Someone (maybe you) asked to reset the passphrase of your ${brand()} account.\n\nChoose a new one here (the link works once, for one hour):\n\n${base}/#trellis-reset=${token}\n\nIf it wasn't you, ignore this message: your passphrase stays as it is.\n`, "reset");
-      audit("account.reset-request", { target: "account:" + hit.accountId });
-    } else {
-      await U.hashPassphrase("timing only"); // about the same work as the branch above
-      sendMail(email, `${brand()}: passphrase reset`, `Someone (maybe you) asked to reset a ${brand()} passphrase for this address, but it has no account. You can sign up at ${base}/.\n`, "reset-unknown");
-    }
+    // the lookup, the link and the mail run after the answer: its timing is the same whether the address has an account or not
+    setImmediate(() => resetMail(email, base).catch(e => log("warn", "passphrase reset request failed", { err: String(e && e.message).slice(0, 200) })));
     return send(res, 202, { ok: true, message: "If the address has an account, we sent a link to it." }, { "Cache-Control": "no-store" });
+  }
+  /** The reset link to an account's address, or a note to an address without one (resetRequest, after its answer). */
+  async function resetMail(email, base) {
+    const hit = await findByEmail(email);
+    if (!hit) return sendMail(email, `${brand()}: passphrase reset`, `Someone (maybe you) asked to reset a ${brand()} passphrase for this address, but it has no account. You can sign up at ${base}/.\n`, "reset-unknown");
+    await store.revokeSecret(hit.ns, "account-reset");
+    const token = U.signToken(key, "tar_");
+    await store.createSecret(hit.ns, "account-reset", { secret: token, extra: { accountId: hit.accountId, expiresAt: now() + RESET_TTL } });
+    sendMail(email, `${brand()}: reset your passphrase`, `Someone (maybe you) asked to reset the passphrase of your ${brand()} account.\n\nChoose a new one here (the link works once, for one hour):\n\n${base}/#trellis-reset=${token}\n\nIf it wasn't you, ignore this message: your passphrase stays as it is.\n`, "reset");
+    audit("account.reset-request", { target: "account:" + hit.accountId });
   }
   async function reset(req, res, b, send) {
     const ip = ipKey(clientIp(req));
@@ -630,10 +652,15 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     if (part.length === 1 && M === "POST") {
       if (sess.account.deletion) throw new HttpError(409, "this account is being deleted; cancel that first", { code: "deleting" });
       const b = await body(4096);
+      // the app names the account it showed the person (b.account, from GET /me): a session that is now another account's
+      // (signed out and in elsewhere meanwhile) does not take this device
+      if (b.account !== undefined && b.account !== sess.account.id) throw new HttpError(409, "this browser is now signed in to another account; reload the page and check which account you use", { code: "account_changed" });
       const { live: list } = await devices.entries(ns);
       const max = limitsFor(await acctSubject(sess.account)).maxDevices;
       if (max && list.length >= max) throw new HttpError(409, `this plan allows ${max} devices; remove one first`, { code: "devices_max" });
-      const out = await devices.register(ns, { id: b.id, credential: b.credential, name: b.name, platform: b.platform, how: "account", byName: "your account" });
+      // the plan's limit is checked again inside the registration's lock (src/devices.js register): concurrent ones count each other
+      const out = await devices.register(ns, { id: b.id, credential: b.credential, name: b.name, platform: b.platform, how: "account", byName: "your account" },
+        { max, maxError: n => new HttpError(409, `this plan allows ${n} devices; remove one first`, { code: "devices_max" }) });
       return send(res, out.created ? 201 : 200, { ok: true, device: { id: out.entry.id, name: out.entry.label || "" } }, { "Cache-Control": "no-store" });
     }
     if (part.length === 2 && M === "DELETE") {

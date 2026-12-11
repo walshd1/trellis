@@ -140,10 +140,12 @@ function createTransportSec({ config, logger = null, clock = () => new Date(), s
   /** SHA-256 (base64url) of a file, cached by path, inode, size, modification and change time (attachments and models are
    *  streamed; a stale hash would make the answer fail its signature check on the device). */
   const fileHashes = new Map();
-  async function fileHash(full, st) {
+  async function fileHash(full, st, fh) {
     const k = `${full}|${st.ino}|${st.size}|${st.mtimeMs}|${st.ctimeMs}`; const hit = fileHashes.get(k); if (hit) return hit;
     const h = crypto.createHash("sha256");
-    await new Promise((resolve, reject) => fs.createReadStream(full).on("data", d => h.update(d)).on("error", reject).on("end", resolve));
+    // fh (an open FileHandle): hash the first st.size bytes of the file that is then streamed, not whatever the path names now
+    const src = () => fh ? fh.createReadStream({ start: 0, end: st.size - 1, autoClose: false }) : fs.createReadStream(full);
+    if (!fh || st.size > 0) await new Promise((resolve, reject) => src().on("data", d => h.update(d)).on("error", reject).on("end", resolve));
     const v = h.digest("base64url"); if (fileHashes.size > 2000) fileHashes.clear(); fileHashes.set(k, v); return v;
   }
 
