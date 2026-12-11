@@ -46,11 +46,11 @@ Counted per table entry. Some entries bundle several product rows; the product-r
 | A. PARITY-REPORT Partial / Missing | 49 | 48 | 0 | 0 | 0 | 1 (row 320) |
 | B. PARITY-REAUDIT "partially works" / "does not work" rows and minor notes | 16 | 16 | 0 | 0 | 0 | 0 |
 | C. BENCH-* (2026-11-15) Partial / Missing (≈260 rows, 7 products) | carried into FULL-*, see D | — | — | — | — | — |
-| D. Round-11 open rows, new bugs and prioritised gaps (all 14 products), after waves G / H | 80 | 61 (G1–G13 built by WS1–WS5 on 2026-12-11) | 0 | 1 (G14, optional) | 12 (59 product rows) | 6 (13 product rows) |
+| D. Round-11 open rows, new bugs and prioritised gaps (all 14 products), after waves G / H | 80 | 62 (G1–G14 built on 2026-12-11) | 0 | 0 | 12 (59 product rows) | 6 (13 product rows) |
 | E. ACTION-LIST known gaps and CHANGELOG known issues | 15 | 1 | 1 (DOMPurify bump, maintenance) | 0 | 11 | 2 |
-| **Total (A + B + D + E)** | **160** | **126** | **1** | **1** | **23 (70 product rows)** | **9 (16 product rows)** |
+| **Total (A + B + D + E)** | **160** | **127** | **1** | **0** | **23 (70 product rows)** | **9 (16 product rows)** |
 
-Buildable and still open: **14 gaps** at the audit, specified below (G1–G14). G1–G13 were built on 2026-12-11 (workstreams WS1–WS5; WS4 after an independent security review whose findings were fixed). Only G14 (places, optional and low priority) remains.
+Buildable and still open: **14 gaps** at the audit, specified below (G1–G14). G1–G13 were built on 2026-12-11 (workstreams WS1–WS5; WS4 after an independent security review whose findings were fixed), and G14 (places on tags and the Nearby list while open, off by default) the same day. None remains open.
 
 ## A. Mindwtr parity rows (PARITY-REPORT Partial / Missing)
 
@@ -211,7 +211,7 @@ These 51 entries are **Done**. Evidence is the wave G / H commit (or the WS2 bra
 | G11 | Plane 123 | Built (WS4) | A guest on one project at view / comment / intake (`js/spaces/share-ui.js`, `server/src/space-share.js`): fixed-field guest routes, every other route denied by the gate |
 | G12 | Anytype 1 | Built (WS4) | Each member is a Human object of the space (`js/spaces/people-objects.js`) with "Assigned" and "Mentioned in"; chat mentions open it. Person property chips still show the name only |
 | G13 | Translations | Done (WS5) | The 321 keys under `agd.*`, `lp.*`, `sfr.*`, `e2e.*`, `trust.*` and the 18 `fx.url*` keys are translated in all 29 locales and `app/locales/pending.json` is empty. Machine-made, not reviewed by native speakers (see the row below) |
-| G14 (optional) | OmniFocus 9 (web part) | Still missing | No place on tags and no Nearby list. Geofencing is native-only, but a "Nearby while open" list is possible on the web |
+| G14 (optional) | OmniFocus 9 (web part) | Done (2026-12-11) | Was: no place on tags and no Nearby list. Now: a tag's place `{lat, lng, r}` in `tagMeta` (synced), edited from the tag details (typed or pasted coordinates, a geo: URI or a maps link, or the current position; no map service), and a Nearby list in Extras while the app is open (`js/projects/places.js`, the "places" Lazy group, Features → Nearby, off by default). Geofencing stays native-only (D3). Privacy: docs/SECURITY-MODEL.md "Places on tags". Tests: places.test.js PLC-01…04, places.smoke.js PLC-10…15 |
 
 ### D3. Can't build here
 
@@ -320,7 +320,7 @@ Behaviour: each shared-space member is mapped to a Human-type object in that spa
 **G13 — Translate the 321 pending keys. M.**
 Scope: the keys under `agd.*`, `lp.*`, `sfr.*`, `e2e.*`, `trust.*` and the 18 `fx.url*` keys, in all 29 locales. Run `node scripts/i18n-embed.js`, then empty `pending.json` (the IX-U1 test fails on stale entries). Mark the batch as machine-made, like the earlier passes (owner review step 7 in ACTION-LIST). Modules: `app/locales/*.json`, `*.js` (generated), `pending.json`. Sync, start-up: none.
 
-**G14 (optional) — Nearby list while open (OmniFocus 9). M, low priority.**
+**G14 (optional) — Nearby list while open (OmniFocus 9). M, low priority. Built 2026-12-11 (see the G14 row above).**
 Entry point: tag editor "Place" (pick on a small map, or "Use my current location" with a radius). Adds a "Nearby" list in the sidebar's Extras, off by default. Behaviour: while the app is open and permission is granted, the list shows available tasks whose tags have a place within its radius. No background tracking, no notifications. Data: `place {lat, lng, r}` on the tag (synced). Strings: about 8. Modules: a new Lazy group (for example a new `places.js` in the projects folder) holding the place editor and the Nearby view. `js/projects/tags.js` is start-up, so it gets only a hook that opens the lazy place editor. Skip it if the owner prefers to keep location out of the web build.
 
 ## Workstreams for parallel building

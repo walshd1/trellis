@@ -255,6 +255,7 @@ declare var W10I: typeof import("../js/platform/web-push.js");
 declare var PROP_TYPES: typeof import("../js/projects/database.js")["PROP_TYPES"];
 declare var W5B: typeof import("../js/projects/workspace-isolation.js");
 declare var OrgX: typeof import("../js/projects/workspaces.js");
+declare var Places: typeof import("../js/projects/places.js");
 declare var AgendaCore: typeof import("../js/review/agenda-core.js");
 declare var W12U: typeof import("../js/settings/look-presets.js");
 declare var TrellisIdentity: typeof import("../js/spaces/identity.js");

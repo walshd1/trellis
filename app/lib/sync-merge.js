@@ -11,7 +11,7 @@ const CHOICE_KEYS = ["filterDialect", "plainDateMeans", "defaultRepeatStrategy",
   "featOffice", "featTaskwarrior", "featZettelkasten",
   "featActivity", "featGallery", "featReports", "featWhiteboard", "featConnectors", "featObsidian",
   "featImporters", "featCalSync", "featPlaneHome",
-  "featDocsHistory", "featPublish", "featDocComments", "featDocsAI", "featTimeTracking", "featPlugins", "featAI"];
+  "featDocsHistory", "featPublish", "featDocComments", "featDocsAI", "featTimeTracking", "featPlugins", "featAI", "featPlaces"];
 const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns",
   "workspaces", "tagMeta", "tagOrder", "inboxSections", "forecastTag", "holidayCountry", "holidayDates",
   "quickAddMode",

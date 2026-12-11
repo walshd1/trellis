@@ -7,6 +7,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Places on tags and a Nearby list while Trellis is open (OmniFocus 9, web part). Turn on Settings → Choose how Trellis
+  works → Features → Nearby (off by default). Then a tag's Details has a Place… button: type or paste coordinates
+  ("48.8584, 2.2945", a `geo:` link or a maps link that contains coordinates), or use your current location, and choose a
+  radius. A small drawing previews the circle. Nearby (in Extras) lists the available tasks of tags whose place you are
+  inside, nearest first. Your location is read only while Nearby is open, or once when you click "Use my current
+  location", and only with the browser's permission. It is never saved, synced or sent. No map or geocoding service is
+  contacted. A tag's place syncs to your own devices with the tag, but never goes into shared spaces, guest views,
+  published copies or the settings file (docs/SECURITY-MODEL.md "Places on tags"). No geofencing or notifications.
 - Project pages: each task row shows the project's task identifier (`HOME-12`) when the project has one, as other lists
   already did (Vikunja VK-T26).
 - Settings → Choose how Trellis works → Lists and sorting → "Show deadlines as days left": due dates on rows also say
@@ -410,6 +418,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   opened the drawer or the area dialog now wait for the lazy groups that draw them (list-markup LM-04, net-sec NS-03,
   wave9-data W9D-08), wave9-pages W9P-01 waits for the debounced save, and locales/en.json follows the catalogue's order
   again after the merges (parity).
+- The Upcoming greeting showed a raw key after midday when the full English catalogue could not load: only "Good
+  morning" was in the start-up English core. The afternoon, evening and night greetings are now there too (startup-lazy
+  SLZ-06 failed after 12:00).
 - Space chat: when the chat redrew before Send (its messages finishing loading, a new message arriving, a sync), a file
   picked in the composer was dropped, so the message went without it, and the text being typed was wiped. Both are now
   kept, with the caret and focus, and put back into the redrawn form; picked files stay until the message is sent.

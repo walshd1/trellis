@@ -721,6 +721,11 @@
    "to": "js/projects/activity-log-ui.js",
    "note": "The Activity page, split from js/projects/activity-log.js: the \"activity\" Lazy group."
   },
+  "js/projects/places.js": {
+   "area": "projects",
+   "to": "js/projects/places.js",
+   "note": "Places on tags and the Nearby list while open (G14): the \"places\" Lazy group of js/projects/tags.js, off by default (featPlaces)."
+  },
   "js/integrations/plugins.js": {
    "area": "integrations",
    "to": "js/integrations/plugins.js",
