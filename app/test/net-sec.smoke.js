@@ -86,10 +86,10 @@ const lib = (...c) => { for (const x of c) { try { return require.resolve(x); } 
     const { emailToTask } = require(path.join(ROOT, "..", "server", "src", "email-in.js"));
     const text = "Agenda attached ![logo](https://track.example/p.gif?u=me)\nand <img src=\"https://track.example/q.gif\"> thanks";
     const f = emailToTask({ subject: "Meeting", text, from: "Eve <eve@example.com>" });
-    const r = await ev(({ notes, raw }) => {
+    const r = await ev(async ({ notes, raw }) => {
       const imgs = h => { const t = document.createElement("template"); t.innerHTML = h; return [...t.content.querySelectorAll("img")].map(i => i.getAttribute("src")); };
       const id = newId(); S.tasks[id] = Object.assign(blankTask ? blankTask() : {}, { id, title: "Meeting", notes, status: "inbox", createdAt: Date.now(), updatedAt: Date.now() }); saveTask(S.tasks[id]);
-      openDrawer(id);
+      openDrawer(id); await Lazy.load("drawer"); renderDrawer(); // the drawer's body is a Lazy group (js/tasks/drawer-ui.js)
       const box = document.querySelector("#drawer, .drawer"); const drawerImgs = box ? [...box.querySelectorAll("img")].map(i => i.getAttribute("src") || "").filter(s => /track\.example/.test(s)) : null;
       return { libs: typeof marked !== "undefined" && typeof DOMPurify !== "undefined", inert: imgs(notesMarkdownHTML(notes)), control: imgs(notesMarkdownHTML(raw)), drawerImgs, text: box ? box.textContent : "" };
     }, { notes: f.notes, raw: text });

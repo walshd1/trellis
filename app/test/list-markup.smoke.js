@@ -105,6 +105,7 @@ const misnumbered = () => [...document.querySelectorAll("#viewBody .list[role=li
 
   await T("LM-04", async ({ ok, ev }) => {
     const r = await ev(async () => {
+      await Lazy.load("pjpages"); // project views draw their lists from the lazy project pages group
       await Lazy.load("gantt"); // the Gantt view is a Lazy group (js/projects/project-gantt.js): "Loading…" until it is in
       S.settings.language = "de"; saveSettings(); if (I18nX.preload) await I18nX.preload(); render();
       const names = h => (h.match(/<div class="list[^"]*"[^>]*>/g) || []).map(x => (/aria-label="([^"]*)"/.exec(x) || [])[1]);

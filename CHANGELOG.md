@@ -405,6 +405,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   after the fixtures were made. Outside Chromium, a browser context that allows service workers no longer gets the
   test harness's CDN route, since request interception kept the service worker from controlling the page in Firefox
   (platform.smoke.js).
+- The banner shown when a security file fails to load (`sec.broken*`) printed raw keys: once the app seals itself the full
+  English catalogue never loads, so those strings are now in the start-up English core. Tests that drew a project view,
+  opened the drawer or the area dialog now wait for the lazy groups that draw them (list-markup LM-04, net-sec NS-03,
+  wave9-data W9D-08), wave9-pages W9P-01 waits for the debounced save, and locales/en.json follows the catalogue's order
+  again after the merges (parity).
 - Space chat: when the chat redrew before Send (its messages finishing loading, a new message arriving, a sync), a file
   picked in the composer was dropped, so the message went without it, and the text being typed was wiped. Both are now
   kept, with the caret and focus, and put back into the redrawn form; picked files stay until the message is sent.

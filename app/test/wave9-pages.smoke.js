@@ -50,7 +50,7 @@ const FAKE = () => {
   /* W9P-01 (AppFlowy row 1): pages are a record collection with their own storage, not a settings key. */
   await T("W9P-01", async ({ p, ev, ok, wait }) => {
     const id = await ev(() => AFP.create({ title: "Collection page", body: "Hello" }).id);
-    await wait(400);
+    await p.waitForFunction(id => { try { const b = JSON.parse(localStorage.getItem("trellis-tasks-v1")); return !!(b && b.pages && b.pages[id]); } catch (e) { return false; } }, id, { timeout: 10000 }).catch(() => {}); // the save is debounced
     const r = await ev(id => { const blob = JSON.parse(localStorage.getItem("trellis-tasks-v1")); return { inColl: !!S.pages[id], blob: !!(blob.pages && blob.pages[id]), legacy: Object.keys(S.settings.pages || {}).length, blobLegacy: Object.keys((blob.settings && blob.settings.pages) || {}).length }; }, id);
     ok(r.inColl && r.blob, "a new page lives in S.pages and the storage backend's pages collection");
     ok(r.legacy === 0 && r.blobLegacy === 0, "settings.pages stays empty");

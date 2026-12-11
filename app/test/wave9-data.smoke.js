@@ -245,7 +245,8 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
   /* W9D-08 SP-A14: nested project folders (areas inside areas). */
   await T("W9D-08", async ({ p, ev, ok, go, wait }) => {
     await ev(() => { S.settings.areas = [{ id: "aw", name: "Work", color: "#3366cc" }, { id: "ah", name: "Home", color: "#33aa66" }]; saveSettings(); createProject({ name: "Budget", areaId: "aw" }); createProject({ name: "Garden", areaId: "ah" }); render(); });
-    await ev(() => ACT["new-area"]()); await wait(200);
+    await ev(() => ACT["new-area"]()); // the area dialog is drawn by the lazy project pages group
+    await p.waitForSelector('#modalWrap select[name="w9dParent"]', { timeout: 10000 }).catch(() => {});
     ok((await p.locator('#modalWrap select[name="w9dParent"]').count()) === 1, "the area dialog has an Inside (folder) choice");
     await p.fill('#modalWrap form[data-form="pj-area"] input[name="name"]', "Clients"); await p.selectOption('#modalWrap select[name="w9dParent"]', "aw");
     await p.click('#modalWrap form[data-form="pj-area"] button.primary'); await wait(200);
