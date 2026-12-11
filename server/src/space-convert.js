@@ -29,6 +29,14 @@
  *                                        the phrase, so it becomes a NEW pending member (rejoinOf: the old member; an
  *                                        owner's token gives admin) for an owner's or admin's device to let into the roster.
  *                                        One pending rejoin per member (409 rejoin_pending); guests cannot (the gate).
+ *                                        The new token keeps the old one's ties (lib, viaDevice, viaRecovery: a hosted
+ *                                        organisation's removal, a device's removal and the phrase sign-in turned off all
+ *                                        still reach it); a token whose phrase sign-in is off cannot rejoin (recovery_off).
+ *     With a library credential instead (src/spaces.js route, full tokens): {memberToken, node, …}, the same, and the new
+ *     token is also tied to that library and device (rejoinWithLibrary).
+ * Under the space lock every route checks the member token is still the member's current one (two rejoins with one token:
+ * one succeeds). In-flight plain writes across a conversion: src/spaces.js guard and src/store.js e2eNs refuse them.
+ * Tests: test/space-convert.test.js CV-01…05, test/space-ws4-review.test.js WSR-01…08.
  */
 const fsp = require("node:fs/promises");
 const path = require("node:path");
@@ -39,13 +47,29 @@ const KEEP = new Set(["space.json"]);
 const PUB_RE = /^[A-Za-z0-9+/=_-]{40,600}$/;
 const MAX_NODES = 8; // src/spaces.js MAX_NODES
 
-function createSpaceConvert({ store, now, load, update, lookup, record, kidOf, issueToken, takenNodes, checkNodeId, newMemberId, cleanName, getLive, quota, service, dropCaches, maxMembersOf, activeCount }) {
+function createSpaceConvert({ store, now, load, persist, authMember, update, lookup, record, kidOf, issueToken, takenNodes, checkNodeId, newMemberId, cleanName, getLive, quota, service, dropCaches, maxMembersOf, activeCount }) {
   const keysOf = body => {
     for (const k of ["signPub", "dhPub"]) if (typeof body[k] !== "string" || !PUB_RE.test(body[k])) throw new HttpError(400, `${k} must be this device's base64 public key`, { code: "e2e_keys" });
     const kid = kidOf(body.signPub, body.dhPub);
     if (!kid) throw new HttpError(400, "an end-to-end encrypted space needs this device's public keys (signPub, dhPub)", { code: "e2e_keys" });
     return { signPub: body.signPub, dhPub: body.dhPub, kid };
   };
+  /** F3: under the space lock, the request's member token is still the member's current one (a rejoin may have replaced
+      it since the gate ran). */
+  function current(sp, auth) {
+    const r = lookup(sp, auth.memberId);
+    if (!r || r.m.tokenId !== auth.id) throw new HttpError(403, "you are no longer a member of this space", { code: "member_removed" });
+    return r;
+  }
+  /** The tags of the member token auth.id (lib, viaDevice, viaRecovery: what ties it to a library, a device or a phrase
+      sign-in, src/app.js tagRecoverySecrets) → {tags} or null when the token is gone. */
+  async function tagsOf(ns, id) {
+    await store.loadSecrets();
+    const h = store.findSecret(ns, "member", id); const e = h && store.secrets[h];
+    if (!e) return null;
+    const tags = {}; for (const k of ["lib", "viaDevice", "viaRecovery"]) if (typeof e[k] === "string" && e[k]) tags[k] = e[k];
+    return tags;
+  }
   const kidTaken = (sp, kid, except) => [sp.members, sp.pending].some(g => Object.entries(g).some(([id, m]) => id !== except && m && m.kid === kid));
   async function countDir(d, test) { try { return (await fsp.readdir(d)).filter(test).length; } catch (e) { return 0; } }
   async function exists(f) { try { await fsp.access(f); return true; } catch (e) { return false; } }
@@ -85,7 +109,13 @@ function createSpaceConvert({ store, now, load, update, lookup, record, kidOf, i
     const keys = keysOf(body);
     let gone = [];
     const out = await update(ns, async sp => {
+      current(sp, auth);
       if (auth.memberId !== sp.ownerId) throw new HttpError(403, "only the space's owner turns on end-to-end encryption", { code: "space_forbidden" });
+      if (sp.e2e && sp.wipePending) { // a conversion whose wipe failed half-way (a disk error): the owner's retry finishes it
+        gone = await store.withLock("ns:" + ns, () => wipe(ns));
+        delete sp.wipePending; record(sp, ns, "convert.wipe", { by: auth.memberId, removed: gone.length });
+        return { ok: true, e2e: true, kid: sp.members[sp.ownerId].kid, keyEpoch: sp.keyEpoch, removed: gone, members: 0 };
+      }
       if (sp.e2e) throw new HttpError(409, "this space is already end-to-end encrypted", { code: "already_e2e" });
       const u = await inUse(ns, sp);
       if (u.guests) throw new HttpError(409, "remove the space's guests first: an end-to-end encrypted space has no guests", { code: "convert_guests", guests: u.guests });
@@ -96,9 +126,12 @@ function createSpaceConvert({ store, now, load, update, lookup, record, kidOf, i
       Object.assign(me, keys);
       for (const inv of Object.values(sp.invites)) if (inv && !inv.revokedAt) inv.revokedAt = now();
       for (const k of ["shares", "projectRoles", "projectShares", "restricted"]) delete sp[k];
-      sp.e2e = true; sp.keyEpoch = 1; sp.convertedAt = now();
-      // the namespace lock too: no write of the plain library lands between the switch and the wipe
-      gone = await store.withLock("ns:" + ns, () => wipe(ns));
+      sp.e2e = true; sp.keyEpoch = 1; sp.convertedAt = now(); sp.wipePending = true;
+      // the namespace lock too: no write of the plain library lands between the switch and the wipe. space.json says e2e
+      // BEFORE the wipe, so a plain writer that waited for the lock finds the space encrypted in its guard (src/spaces.js
+      // guard: a request the gate let in as plain stores nothing) and src/store.js refuses a plain snapshot for it
+      gone = await store.withLock("ns:" + ns, async () => { await persist(ns, sp); return wipe(ns); });
+      delete sp.wipePending;
       record(sp, ns, "convert", { by: auth.memberId, removed: gone.length });
       return { ok: true, e2e: true, kid: keys.kid, keyEpoch: 1, removed: gone, members: u.members };
     });
@@ -113,8 +146,8 @@ function createSpaceConvert({ store, now, load, update, lookup, record, kidOf, i
     const keys = keysOf(await readJson(req, 16 * 1024));
     const out = await update(auth.ns, async sp => {
       if (!sp.e2e) throw new HttpError(404, "this space is not end-to-end encrypted", { code: "not_e2e" });
-      const r = lookup(sp, auth.memberId);
-      if (!r || r.status !== "active") throw new HttpError(403, "you are no longer a member of this space", { code: "member_removed" });
+      const r = current(sp, auth);
+      if (r.status !== "active") throw new HttpError(403, "you are no longer a member of this space", { code: "member_removed" });
       if (r.m.kid) throw new HttpError(409, "this member's device keys are set already", { code: "keys_set" });
       if (kidTaken(sp, keys.kid, auth.memberId)) throw new HttpError(409, "these device keys are another member's", { code: "kid_taken" });
       Object.assign(r.m, keys);
@@ -125,8 +158,28 @@ function createSpaceConvert({ store, now, load, update, lookup, record, kidOf, i
     return send(res, 200, out);
   }
 
+  /** POST …/rejoin with the member token as the credential. */
   async function rejoin(req, res, auth, readJson, send) {
     const body = await readJson(req, 16 * 1024);
+    if (body.memberToken !== undefined) throw new HttpError(400, "`memberToken` goes with a library credential; this request already presents a member token", { code: "bad_request" });
+    return rejoinAs(body, auth, res, send);
+  }
+  /**
+   * POST /v1/spaces/:id/rejoin with this device's own library credential (a full token, a device credential, the phrase
+   * sign-in's token) and {memberToken, node, …}: the same as above, and the new member token is tied to that library and
+   * device as POST /v1/join ties one (src/app.js tagRecoverySecrets: lib, viaDevice, viaRecovery), on top of the old
+   * token's own ties. A token tied to another library stays there (409 member_linked, as POST …/link).
+   */
+  async function rejoinWithLibrary(req, res, lib, sid, readJson, send) {
+    const body = await readJson(req, 16 * 1024);
+    const tok = typeof body.memberToken === "string" && /^tmem_[A-Za-z0-9_-]{40,60}$/.test(body.memberToken) ? body.memberToken : null;
+    const e = tok && /^[A-Za-z0-9_-]{22}$/.test(String(sid)) ? await store.lookupSecret(tok) : null;
+    const a = e && e.spaceId === sid ? await authMember(e) : null;
+    if (!a) throw new HttpError(404, "no member of this space has that token", { code: "member_unknown" });
+    if (e.lib && e.lib !== lib.ns) throw new HttpError(409, "this membership is already tied to another library", { code: "member_linked" });
+    return rejoinAs(body, a, res, send);
+  }
+  async function rejoinAs(body, auth, res, send) {
     const node = checkNodeId(body.node);
     const sp0 = await load(auth.ns); if (!sp0) throw new HttpError(404, "space not found");
     const keys = sp0.e2e ? keysOf(body) : {};
@@ -134,8 +187,13 @@ function createSpaceConvert({ store, now, load, update, lookup, record, kidOf, i
     let issued = null, oldToken = null; const memberId = newMemberId();
     try {
       const out = await update(auth.ns, async sp => {
-        const r = lookup(sp, auth.memberId);
-        if (!r || r.status !== "active") throw new HttpError(403, "you are no longer a member of this space", { code: "member_removed" });
+        const r = current(sp, auth);
+        // F1: the new token keeps the old one's ties (the library a hosted organisation removes it with, the device whose
+        // removal revokes it, the phrase sign-in whose turning off revokes it); the request's own credential adds its ties
+        const tags = await tagsOf(auth.ns, auth.id);
+        if (!tags) throw new HttpError(403, "you are no longer a member of this space", { code: "member_removed" });
+        if (tags.viaRecovery && !store.secretsOf(tags.viaRecovery, "recovery").length) throw new HttpError(403, "the recovery-phrase sign-in this membership came through is off", { code: "recovery_off" });
+        if (r.status !== "active") throw new HttpError(403, "you are no longer a member of this space", { code: "member_removed" });
         if (r.m.role === "guest") throw new HttpError(403, "a guest is invited again instead", { code: "space_forbidden" });
         if (Object.values(sp.pending).some(p => p && p.rejoinOf === auth.memberId)) throw new HttpError(409, "a device of this member is already waiting to be let in", { code: "rejoin_pending" });
         if (takenNodes(sp).has(node)) throw new HttpError(409, "this node id is already used in the space; use another", { code: "node_taken" });
@@ -145,13 +203,16 @@ function createSpaceConvert({ store, now, load, update, lookup, record, kidOf, i
         let role = r.m.role, status = "active", mid = auth.memberId;
         if (sp.e2e) { // a new member, pending, with this device's keys: an owner's or admin's device lets it into the roster
           mid = memberId; status = "pending"; if (role === "owner") role = "admin";
-          issued = await issueToken(auth.ns, sp.id, mid, name);
+          issued = await issueToken(auth.ns, sp.id, mid, name, tags);
           sp.pending[mid] = Object.assign({ name, role, nodes: [node], tokenId: issued.tokenId, rejoinOf: auth.memberId, requestedAt: now() }, keys);
         } else { // the same member on this device: a new token (the old one stops working) and this device's node
           if ((r.m.nodes || []).length >= MAX_NODES) throw new HttpError(409, `a member has at most ${MAX_NODES} devices' nodes`, { code: "nodes_max" });
-          issued = await issueToken(auth.ns, sp.id, mid, name);
+          issued = await issueToken(auth.ns, sp.id, mid, name, tags);
           oldToken = r.m.tokenId; r.m.tokenId = issued.tokenId; r.m.nodes = (r.m.nodes || []).concat(node); r.m.rejoinedAt = now();
         }
+        // the old token may have been revoked while the new one was made (a device removed, the phrase sign-in turned off:
+        // both take the secrets lock, as issuing does): then the new one goes too
+        if (!(await tagsOf(auth.ns, auth.id))) throw new HttpError(403, "you are no longer a member of this space", { code: "member_removed" });
         record(sp, auth.ns, "member.rejoin", { by: auth.memberId, member: mid, role, status });
         return { memberId: mid, token: issued.token, role, status, spaceId: sp.id, name: sp.name, e2e: !!sp.e2e };
       });
@@ -168,7 +229,7 @@ function createSpaceConvert({ store, now, load, update, lookup, record, kidOf, i
     if (sub[0] === "rejoin") return rejoin(req, res, auth, readJson, send);
     return null;
   }
-  return { route, inUse, wipe };
+  return { route, rejoinWithLibrary, inUse, wipe };
 }
 
 module.exports = { createSpaceConvert };

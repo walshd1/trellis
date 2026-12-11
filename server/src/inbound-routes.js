@@ -358,7 +358,7 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("POST", V + "/spaces/:id/guest-projects/:pid/intake", { params: Object.assign({ pid: /^[A-Za-z0-9_.:-]{1,80}$/ }, SPID), body: J(S.obj({ title: S.str({ max: 2000 }), notes: S.str({ max: 20000 }) }), 64 * 1024) });
   add("POST", V + "/spaces/:id/convert", { params: SPID, body: J(S.obj({ signPub: S.str({ max: 400 }), dhPub: S.str({ max: 400 }), preview: S.bool() }), 16 * 1024) });
   add("POST", V + "/spaces/:id/keys", { params: SPID, body: J(S.obj({ signPub: S.str({ max: 400 }), dhPub: S.str({ max: 400 }) }, { req: ["signPub", "dhPub"] }), 16 * 1024) });
-  add("POST", V + "/spaces/:id/rejoin", { params: SPID, body: J(S.obj({ name: S.str({ max: 200, nfc: true }), node: S.str({ max: 40 }), signPub: S.str({ max: 400 }), dhPub: S.str({ max: 400 }) }, { req: ["node"] }), 16 * 1024) });
+  add("POST", V + "/spaces/:id/rejoin", { params: SPID, body: J(S.obj({ name: S.str({ max: 200, nfc: true }), node: S.str({ max: 40 }), signPub: S.str({ max: 400 }), dhPub: S.str({ max: 400 }), memberToken: S.str({ max: 200 }) }, { req: ["node"] }), 16 * 1024) });
 
   authed = false;
   /* ---------------- the web app's static files (last: everything not under an API prefix) ---------------- */

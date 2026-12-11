@@ -957,12 +957,17 @@ function createApp(config, opts = {}) {
           out.on("finish", () => { if (!failed) resolve(size); });
           req.pipe(out);
         });
-        try { await requestGuard(ns); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } // a member removed meanwhile
-        const put = async () => { if (store.writeGuard) store.writeGuard(ns); await fsp.rename(tmp, full); HAF.noteWrite(full); markWrote(); }; // the lease, at commit time
+        // the request's guard (a member removed meanwhile; WS4 G9: a space turned end-to-end encrypted meanwhile) and the rename
+        // run under the namespace lock, so a conversion's wipe (which holds it) comes wholly before or after them
+        const put = async () => { await requestGuard(ns); if (store.writeGuard) store.writeGuard(ns); await fsp.rename(tmp, full); HAF.noteWrite(full); markWrote(); }; // the lease, at commit time
         // a cluster node: the rename passes the move guard and is ordered with a freeze of this namespace (src/store.js _guarded)
         if (store.clusterGuard) { try { await store._guarded(ns, "write", () => store.withLock("ns:" + ns, put)); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
-        else { try { await put(); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
-      } catch (e) { await held.release(); req.resume(); throw pathClash(e); }
+        else { try { await store.withLock("ns:" + ns, put); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
+      } catch (e) {
+        await held.release(); req.resume();
+        await requestGuard(ns); // the folder went with a conversion's wipe mid-upload: answer that (409), not a path error
+        throw pathClash(e);
+      }
       const st = await fsp.stat(full);
       await held.commit(st.size, oldSize);
       return send(res, 201, { ok: true, path: rel, size: st.size });

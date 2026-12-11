@@ -51,7 +51,7 @@
  *   GET  /v1/spaces/:id/guest-projects/:pid guests              {project, sections, tasks, level}: a fixed field list
  *                                                                (guestTask), never the raw records; 404 for anything else
  *   POST /v1/spaces/:id/guest-projects/:pid/intake  guests at intake  {title, notes?}: a new task in the project's
- *                                                                Inbox / Triage section, created by the guest (60 an hour)
+ *                                                                Inbox / Triage section, created by the guest (60 attempts an hour)
  * G11 space.json map: projectShares: {projectId: {memberId: "view" | "comment" | "intake"}}, guests only. A project guest
  * reads only through the guest-projects routes (no pull, push, live channel, search, attachments, chat, exports or API
  * tokens); comments go through POST /comments, which checks commenter on the task (effRank). Changing a guest's role or
@@ -355,7 +355,9 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
     if (!title) throw new HttpError(400, "send {title, notes?}");
     if (body.notes !== undefined && typeof body.notes !== "string") throw new HttpError(400, "`notes` is text");
     const notes = typeof body.notes === "string" ? body.notes.replace(/\r\n/g, "\n").slice(0, INTAKE_NOTES) : "";
-    const rk = auth.ns + " " + auth.memberId; if (intakeRate.count(rk) >= 60) throw new HttpError(429, "too many new tasks from this guest; try again later", { code: "intake_rate" });
+    // the hour's slot is taken before the write (check and count in one step: a burst of parallel requests cannot all pass
+    // the check before any is counted); a refused or failed write still uses its slot
+    const rk = auth.ns + " " + auth.memberId; if (intakeRate.hit(rk) > 60) throw new HttpError(429, "too many new tasks from this guest; try again later", { code: "intake_rate" });
     const T = require("./trellis");
     const ctx = requestContext.getStore(); if (ctx && ctx.content) ctx.content.trusted = true; // checked here
     const out = await service.mutate(auth.ns, (s, now) => {
@@ -365,7 +367,6 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
       const t = T.createTask(s, { title, notes, projectId: pid, sectionId: sec ? sec.id : null, status: "inbox", createdBy: auth.memberId, modifiedBy: auth.memberId }, now, { explicitStatus: true, by: "guest" });
       return guestTask(t);
     });
-    intakeRate.hit(rk);
     record0(sp, auth, "project.intake", { member: auth.memberId, project: pid });
     return send(res, 201, { ok: true, task: out });
   }
