@@ -10,7 +10,8 @@
  *    Hooks "devices:event") show at once;
  *  - removal is taken ONLY from a 401 whose body says code "device_removed" for this device's own id (removal()): offline,
  *    5xx, a wrong address, an expired or unknown token, or a removal naming another id never stop or erase anything;
- *  - after an erase the page reloads with "#trellis-removed=…" in its address, and the notice shows from that.
+ *  - after an erase the page reloads with "#trellis-removed=…" in its address, and the notice shows from what removed()
+ *    kept in this tab's history entry (history.state, read here before the router moves on; never from the address).
  * Server identity (docs/SECURITY-MODEL.md 5h): the Lazy group "trust" (lib/transport-sig.js, js/sync/server-trust.js) that
  * js/sync/trellis-sync-http.js sends every request to a known server through, and Settings → Sync → Server identity
  * (fingerprint, how it was trusted, whether this device's credential is bound to its key). fpLine(url) is the fingerprint
@@ -101,8 +102,8 @@ const TrellisDevices = (() => {
   }
   SETTINGS_SECTIONS.push({ id: "dv-devices", title: () => T("title", "Devices"), html: sectionHTML });
   try { SETTINGS_CATEGORY_OF["dv-devices"] = "sync"; } catch (e) { /* older settings layout */ }
-  // after an erase (the page reloaded empty): the notice, from the address
-  if (/^#trellis-removed=/.test(location.hash || "")) { const h = location.hash; const go = () => { if (S.ready) load().then(U => U.afterWipe(h)); else setTimeout(go, 200); }; setTimeout(go, 0); }
+  // after an erase (the page reloaded empty): the notice, from this tab's history entry (DevicesUI.afterWipe checks it)
+  if (/^#trellis-removed=/.test(location.hash || "")) { const h = history.state; const go = () => { if (S.ready) load().then(U => U.afterWipe(h)); else setTimeout(go, 200); }; setTimeout(go, 0); }
   return { active, due, ensure, removal, cfg, load, meta: M, T, fpLine, test };
 })();
 globalThis.TrellisDevices = TrellisDevices;
