@@ -439,10 +439,10 @@ The checker is exhaustive, so it has no seed. The bound is set per configuration
 `SMC_ONLY=<regex>` picks configurations and `SMC_CFG='{"edits":3,"sends":3}'` overrides the bound of the selected ones.
 The large bound found a real bug that the CI bound is too small to reach (sync-props SPR-R5).
 
-SMC-K1 pins a known open issue rather than a guarantee. A second trash, made after every write, can come back live when
-the trashing device's own earlier edit was replaced whole by a newer concurrent edit (deletes merge whole-record) and
-another device then merges both edits per field. That needs a decision on the delete rule, so the model's bounds stop at
-one delete in SMC-02, where it shows up. When the rule changes, flip the assertion in SMC-K1 and raise the bound.
+SMC-K1 pins an accepted limit rather than a guarantee. A second trash, made after every write, can come back live when
+the trashing device's own earlier edit was replaced whole by a newer concurrent edit and another device then merges both
+edits per field. Deletes stay whole-record by decision (app/CONTRACT.md "Deletes" says why), so SMC-K1 asserts this
+behaviour and the model's bounds keep one delete in SMC-02, where the case would otherwise fail SMC-I3.
 
 ### Nightly
 

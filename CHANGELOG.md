@@ -253,7 +253,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   all on Trellis-shaped records with hostile strings and clock skew. An explicit-state model checker
   (`scripts/prop/model-check.js`) explores every interleaving of 2 or 3 replicas with bounded edits and deletes over a
   network that reorders, duplicates and drops messages (app/test/sync-model.test.js), with a larger bound in the nightly
-  fuzz run.
+  fuzz run. Deletes stay whole-record by decision: the one case the checker found where a second delete
+  can be undone by a per-field merge of edits the deleting device never held is documented in app/CONTRACT.md "Deletes"
+  and pinned by SMC-K1.
 
 ### Security
 - Sync server and app: protection against an attacker in the network path, even one with a valid certificate (a TLS

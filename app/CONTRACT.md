@@ -1373,6 +1373,13 @@ of one whole record winning.
   per-field merge result. Kept with its older time it lost by time to a third version the loser beats, and three copies
   went round in a circle even among older clients under the server's merge (CC-11); older clients prefer the result to
   every input.
+  Accepted limit of the whole-record rule (decided, not a bug to fix; sync-model SMC-K1): a delete is compared with each
+  incoming copy as a whole, never field by field. So when a device's own edit was replaced whole by a newer concurrent
+  edit (one that beat its first trash by time) and another device later merges both edits per field, that merged copy is
+  a version the deleting device never held; inside the 30 s window it passes for a concurrent edit and survives a second
+  delete made after every write. The record comes back live on every device alike (convergence holds) and deleting it
+  again settles it. Deletes stay whole-record because a per-field delete would let a stale edit of one field cancel a
+  delete the user made after seeing it, and older clients could not apply it.
 - **Compatibility**: the snapshot format and `VERSION` are unchanged; `_clk` is an ordinary field to older clients and to
   the server's fallback merge. Older clients keep `_clk` on the copies they receive and write back; their own edits make
   the copy stale, so it merges by the whole-record rule everywhere (never a per-field merge on clocks that do not

@@ -27,7 +27,7 @@
      SMC-03 3 replicas, snapshot exchange
      SMC-04 2 replicas, delta ops with the WANT fallback and retransmission
      SMC-05 the checker finds a planted bug (a merge that keeps the receiver's live copy) with a short trace
-     SMC-K1 a known open issue, pinned (see the test): with 2 deletes in SMC-02 a second trash can come back live
+     SMC-K1 an accepted limit of the whole-record delete rule, pinned (see the test and CONTRACT.md "Deletes")
    Bound: SMC_BOUND=ci (default; about 50,000 states in all, under 20 s) or SMC_BOUND=large (more writes, sends, duplicates
    and drops per configuration; minutes, for the nightly run and local checks); SMC_MAX_STATES caps each configuration
    (default 400,000); SMC_ONLY=<regex> picks configurations; SMC_CFG='{"edits":3,...}' overrides the bound of the selected
@@ -188,13 +188,12 @@ if (!only || only.test("SMC-05")) {
   n++; console.log(`  ok - SMC-05 the checker finds a planted bug (the receiver keeps its own copy): "${r.violation.message.split("\n")[0]}" after ${r.violation.trace.join(" → ")} (${r.states} states)`);
 }
 if (!only || only.test("SMC-K1")) {
-  /* KNOWN OPEN ISSUE (not fixed: deletes are whole-record by CONTRACT.md "Deletes", and fixing this needs a decision on
-     that rule). Found by SMC-02 with 2 deletes. r1 (clock 2 min slow) edits tags and trashes; r0's concurrent title edit,
+  /* ACCEPTED LIMIT (decided: deletes stay whole-record, CONTRACT.md "Deletes"). Found by SMC-02 with 2 deletes. r1 (clock 2 min slow) edits tags and trashes; r0's concurrent title edit,
      40 s newer, beats the trash by time and replaces r1's copy whole, so r1's own tags edit leaves r1's state while r1's
      earlier snapshot still carries it to r0. r1 trashes again, after seeing every write, but r0's per-field merge of the
      title edit and the tags edit is a version r1 never held: inside the window and different from what r1 trashed, it
-     passes for a concurrent edit and the record comes back live. This test pins today's behaviour: when the rule changes
-     so that the second trash wins, flip the assertion and add the trace to the model's large bound. */
+     passes for a concurrent edit and the record comes back live, on both devices alike. This test pins that behaviour so it
+     cannot change unnoticed; the model's bounds keep one delete in SMC-02, where this case would otherwise fail SMC-I3. */
   const S = -120000, T = R.T0;
   const r0 = R.replica("r0", "n0", 0), r1 = R.replica("r1", "n1", S);
   R.create(r0, "tasks", ID, { title: "base", tags: [] }, T); R.receive(r1, r0.snap, NOW);
@@ -205,8 +204,8 @@ if (!only || only.test("SMC-K1")) {
   R.trash(r1, "tasks", ID, T + 160000 + S); R.receive(r0, B, NOW); // the second trash, after every write; r0 gets r1's old snapshot
   for (let i = 0; i < 3; i++) { R.receive(r0, clone(r1.snap), NOW); R.receive(r1, clone(r0.snap), NOW); }
   assert.strictEqual(stable(r0.snap.tasks[ID]), stable(r1.snap.tasks[ID]), "the two converge");
-  assert.ok(!r0.snap.tasks[ID].deletedAt, "KNOWN: the record comes back live (flip this when the delete rule is decided)");
-  n++; console.log("  ok - SMC-K1 known open issue pinned: a second trash after every write is undone by a per-field merge of writes the trasher's state had lost (SMC-02 with 2 deletes)");
+  assert.ok(!r0.snap.tasks[ID].deletedAt, "accepted: the record comes back live (deletes are whole-record)");
+  n++; console.log("  ok - SMC-K1 accepted limit pinned: a second trash after every write is undone by a per-field merge of writes the trasher's state had lost (SMC-02 with 2 deletes)");
 }
 void SM;
 console.log(`ok - ${n} model checks (${Date.now() - t0all} ms)`);
