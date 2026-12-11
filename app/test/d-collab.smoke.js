@@ -85,13 +85,14 @@ const T = async (id, fn) => {
     const has = (D, list) => D.ev(([ids, list]) => list.map(k => { const [c, key] = k.split(":"); return !!Store.get(c, ids[key]); }), [ids, list]);
     const ALL = ["projects:p2", "tasks:t2", "tasks:t3", "pages:pg", "tasks:t1", "tasks:t4"];
     ok((await has(B, ALL)).every(Boolean) && (await has(C, ALL)).every(Boolean), "before: the editor and the viewer hold everything");
-    // Bob edits the Merger task here, not synced yet
-    await B.ev(id => { const t = Store.get("tasks", id); t.title = "Due diligence (Bob)"; saveTask(t); }, ids.t2);
     // Nothing may send Bob's edit before the test syncs: every write request from his device from here on is recorded with
-    // the stack that made it, and reported if the edit reaches the owner (it did on slow Firefox runners, cause unknown).
+    // the stack that made it, and reported if the edit reaches the owner (it did on slow Firefox runners, cause unknown). The
+    // recording starts before the edit, so a request the save itself starts is caught too.
     const early = []; const onReq = r => { if (r.method() !== "GET" && r.url().includes("/v1/")) early.push(r.method() + " " + r.url().slice(h.base.length)); };
     B.p.on("request", onReq);
     const flags = await B.ev(() => { const f = fetch; window.__dcolStacks = []; window.fetch = function (u, o) { if (o && o.method && o.method !== "GET") window.__dcolStacks.push(String(o.method) + " " + String(u).replace(/^https?:\/\/[^/]+/, "") + " <- " + String(new Error().stack).split("\n").slice(1, 7).map(x => x.trim()).join(" | ")); return f.apply(this, arguments); }; return JSON.stringify(TrellisSpaces.test); });
+    // Bob edits the Merger task here, not synced yet
+    await B.ev(id => { const t = Store.get("tasks", id); t.title = "Due diligence (Bob)"; saveTask(t); }, ids.t2);
     // Alice: Members → Project roles… → Merger → Restricted (real checkbox)
     await A.ev(ws => TrellisSpaces.loadUI().then(U => U.open(ws)), ws);
     await A.p.waitForSelector('#modalWrap [data-act="shr-proj"]', { timeout: 10000 }); await A.p.click('#modalWrap [data-act="shr-proj"]');
@@ -174,8 +175,12 @@ const T = async (id, fn) => {
       await p.evaluate(([u, t]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisSpaces.test.noLive = true; return TrellisSpaces.create({ name: "Ticks" }); }, [h.base, TOKEN_A]);
       let calls = 0; p.on("request", r => { if (r.url().includes("/v1/spaces") && !/\/inbox(\?|$)/.test(r.url())) { calls++; /* the mentions inbox poll (collab.js) is its own timer */ if (process.env.DCOL_DEBUG) console.log("    req " + r.method() + " " + r.url().replace(h.base, "")); } });
       const tick = async () => { calls = 0; await ctx.clock.fastForward(31000); await p.waitForTimeout(500); return calls; };
+      let busy = 0; const on = r => { if (r.url().includes("/v1/spaces")) busy++; }, off = r => { if (r.url().includes("/v1/spaces")) busy = Math.max(0, busy - 1); };
+      p.on("request", on); p.on("requestfinished", off); p.on("requestfailed", off);
       ok(await tick() > 0, "with timers on, the 30 s tick syncs the space (the check can see a tick)");
       await p.evaluate(() => { TrellisSpaces.test.noTimers = true; });
+      // a sync the first tick started can still be running (slow CI): let it finish before the second tick counts requests
+      for (let i = 0, quiet = 0; i < 100 && quiet < 3; i++) { await p.waitForTimeout(100); quiet = busy ? 0 : quiet + 1; }
       ok(await tick() === 0, "after noTimers is set, the tick no longer syncs");
     } finally { await ctx.close().catch(() => {}); }
   });
