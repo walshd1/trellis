@@ -214,7 +214,7 @@ const TrellisDeltaSync = (() => {
     /** The encrypted snapshot exchange (env.encSnapshot: TrellisSync.runEncSnapshot + apply): reads the sealed snapshot (and
         writes one when its merge adds something, or force: a fallback or a compaction), with the vector it covers. Every
         op-log entry up to now is in it: acknowledged. */
-    /** @param {any} st @param {string} why @param {any} opts @param {any} out */
+    /** @param {any} st @param {string} why @param {any} opts @param {any} [out] */
     async function encSnap(st, why, opts, out) {
       const seq = lastSeq();
       const settings = settingsNow();
@@ -421,13 +421,10 @@ const TrellisDeltaSync = (() => {
       }
       return out;
     }
-    /** Encryption on but no delta exchange here (clocks off, an older server): the provider's encrypted snapshot sync. */
+    /** Encryption on but no delta exchange here (clocks off, an older server, a 404): the sealed snapshot exchange, never
+        env.snapshot (a space's is plain): an engine without env.encSnapshot fails here. */
     /** @param {string} why */
-    async function snapshotOnly(why) {
-      const seq = lastSeq();
-      const r = await env.snapshot(null); await compactTo(seq);
-      return { mode: "snapshot", enc: true, fallback: why, rounds: 0, pushed: 0, applied: 0, sent: 0, received: 0, result: r };
-    }
+    const snapshotOnly = why => encSnap(loadEnc(), why, { force: true });
 
     /* ---------- a run ---------- */
     /** @param {any} st @param {string} why @param {any} [res] */

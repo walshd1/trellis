@@ -316,8 +316,9 @@ const TrellisSpaces = (() => {
   const applyPlan = (wsId, plan) => { const ops = []; [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); }); return applySpace(wsId, ops); };
   /** The space's snapshot exchange: read the server's copy, merge it with this space's records here, apply, upload the
       result with ?delta=<node>:<seq> (the server then knows this device's position); records the server answers in `hide`
-      (restricted projects) are dropped here. */
+      (restricted projects) are dropped here. Never for an end-to-end space (its records would leave in plain text). */
   async function snapshotX(wsId, client, seq, node, key) {
+    if ((get(wsId) || {}).e2e) throw { code: "tool_error", message: "Sealed sync only" };
     const m = meta(); const vm = TrellisDeltaSync.wsMeta(m, wsId); const now = Date.now();
     const local = SM().buildSnapshotFrom(stateOf(wsId), Object.assign(vm.all(), { deviceId: TS().deviceId(), deviceName: myName(), syncGroups: { off: SM().SYNC_KEYS.slice() } }), now);
     ["settingsTrack", "settingsTombstones", "tombstones", "settingsEdits"].forEach(k => vm.set(k, local.meta[k]));
