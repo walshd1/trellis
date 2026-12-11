@@ -53,21 +53,21 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
     ok(r[2] === "trellis/true", "the migration never repeats: " + r[2]);
     ok(r[3] === "vikunja/true", "other styles are untouched: " + r[3]);
     await ev(() => { S.settings = Object.assign(defaultSettings(), { quickAddMode: "mindwtr" }); saveSettings(); });
-    await go("settings/quickadd"); await p.locator('input[data-k="quickAddMode"][value="trellis"]').check(); await wait(200);
-    ok(await ev(() => S.settings.quickAddMode === "trellis" && S.settings.quickAddModeChosen === true), "picking a style in Settings marks it as chosen");
+    await go("settings/quickadd"); await p.locator('input[data-k="quickAddMode"][value="trellis"]').check();
+    ok(await until(p, () => S.settings.quickAddMode === "trellis" && S.settings.quickAddModeChosen === true), "picking a style in Settings marks it as chosen");
   });
   /* MG-02 Mindwtr tokens out of the box (A16); indentation still nests in Mindwtr mode */
   await T("MG-02", async ({ p, ev, ok, go, wait }) => {
     await go("inbox"); await p.fill("#qa", "Call shop #urgent +\"Refresh the kitchen\" !Work %Jim /due:tomorrow"); await p.press("#qa", "Enter"); await wait(250);
     const t = await ev(() => { const t = all().find(x => /^Call shop/.test(x.title)); return t && { title: t.title, tags: t.tags, proj: (S.projects[t.projectId] || {}).name, area: (S.settings.areas.find(a => a.id === t.areaId) || {}).name, who: t.assignee, due: t.due }; });
     ok(t && t.tags.includes("urgent") && t.proj === "Refresh the kitchen" && t.area === "Work" && t.who === "Jim" && t.due === "2026-11-17" && t.title === "Call shop", "default style reads #tag +Project !Area %Person /due: " + JSON.stringify(t));
-    await p.fill("#qa", "Plan trip\n  Book flights\n  Book hotel"); await p.press("#qa", "Enter"); await wait(250);
-    ok(await ev(() => { const par = all().find(x => x.title === "Plan trip"); return par && all().filter(x => (x.relations || []).some(r => r.kind === "parenttask" && r.taskId === par.id)).length === 2; }), "indented lines become subtasks in Mindwtr mode");
+    await p.fill("#qa", "Plan trip\n  Book flights\n  Book hotel"); await p.press("#qa", "Enter");
+    ok(await until(p, () => { const par = all().find(x => x.title === "Plan trip"); return par && all().filter(x => (x.relations || []).some(r => r.kind === "parenttask" && r.taskId === par.id)).length === 2; }), "indented lines become subtasks in Mindwtr mode");
     await ev(() => { $("#qa").value = "One\n\nTwo"; }); await p.press("#qa", "Enter"); await wait(250);
     ok(await ev(() => all().some(x => x.title === "One Two")), "a blank line still joins the lines into one task (Mindwtr)");
     await ev(() => go("inbox")); await p.click('[data-act="process"]'); await p.waitForSelector("#flClTitle");
-    await p.fill("#flClTitle", (await p.inputValue("#flClTitle")) + " #travel @computer"); await p.locator('[data-do="cl-go"][data-v="no"]').click(); await p.locator('[data-do="cl-go"][data-v="incubate"]').click(); await p.locator('[data-do="cl-incubate"]').click(); await wait(200);
-    ok(await ev(() => all().some(x => x.status === "someday" && x.tags.includes("travel") && x.contexts.includes("computer"))), "clarify accepts Mindwtr tokens (#tag @context)");
+    await p.fill("#flClTitle", (await p.inputValue("#flClTitle")) + " #travel @computer"); await p.locator('[data-do="cl-go"][data-v="no"]').click(); await p.locator('[data-do="cl-go"][data-v="incubate"]').click(); await p.locator('[data-do="cl-incubate"]').click();
+    ok(await until(p, () => all().some(x => x.status === "someday" && x.tags.includes("travel") && x.contexts.includes("computer"))), "clarify accepts Mindwtr tokens (#tag @context)");
   });
   /* MG-03 Search Filters panel (row 186) */
   await T("MG-03", async ({ p, ev, ok, wait }) => {
@@ -124,7 +124,7 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
     await p.click(`#side [data-proj-drag="${pid}"]`, { button: "right" }); await wait(150);
     ok(await p.locator("#pjMenu [data-pm]").count() > 8, "right-click opens the project menu");
     await p.keyboard.press("ArrowDown"); ok(await ev(() => !!document.activeElement.closest("#pjMenu")), "arrow keys move inside it");
-    await p.click('#pjMenu [data-pm="st-waiting"]'); await wait(150); ok(await ev(i => S.projects[i].status === "waiting", pid), "set On hold from the menu");
+    await p.click('#pjMenu [data-pm="st-waiting"]'); ok(await until(p, i => S.projects[i].status === "waiting", pid), "set On hold from the menu");
     await p.click(`#side [data-proj-drag="${pid}"]`, { button: "right" }); await p.keyboard.press("Escape"); await wait(100); ok(await p.locator("#pjMenu").count() === 0, "Esc closes it");
     const src = await ev(() => { const p = createProject({ name: "Paint plan" }); createTask({ title: "Buy primer", projectId: p.id, status: "next" }); return p.id; });
     await go("project-" + src); await p.click('#viewHead [data-act="pj-pop"]'); await wait(100);
@@ -141,8 +141,8 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
     const h = await ev(() => location.hash); ok(/^#calendar-week-\d{4}-\d{2}-\d{2}$/.test(h), "view and date in the URL: " + h);
     await p.click('[data-act="tc-mode"][data-v="day"]'); await wait(200);
     const h2 = await ev(() => location.hash); ok(/^#calendar-day-/.test(h2), "changing view updates the URL: " + h2);
-    await go("inbox"); await ev(() => { location.hash = "calendar-month-2026-12-25"; }); await wait(300);
-    ok(await ev(() => calMode() === "month" && calDay() === "2026-12-25" && /Calendar/.test($("#viewHead").textContent)), "opening a calendar URL restores view and date");
+    await go("inbox"); await ev(() => { location.hash = "calendar-month-2026-12-25"; });
+    ok(await until(p, () => calMode() === "month" && calDay() === "2026-12-25" && /Calendar/.test($("#viewHead").textContent)), "opening a calendar URL restores view and date");
     ok(await ev(() => !!document.querySelector('#side .nav.on[data-route="calendar"]')), "sidebar keeps Calendar selected");
     const id = await ev(() => createTask({ title: "Block", status: "next", start: "2026-11-16T11:00", estimate: 60 }).id);
     await ev(i => calMoveBlock(i, "2026-11-17", 13 * 60 + 7), id); ok(await ev(i => S.tasks[i].start, id) === "2026-11-17T13:05", "blocks snap to 5 minutes");
@@ -212,11 +212,12 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
     const ids = await ev(() => { const k = Object.values(S.projects).find(p => p.name === "Refresh the kitchen"); const ts = all().filter(t => t.projectId === k.id).slice(0, 2); updateTask(ts[0].id, { start: "2026-11-17", due: "2026-11-20" }); updateTask(ts[1].id, { start: "2026-11-18", due: "2026-11-19", status: "waiting" }); return ts.map(t => t.id); });
     await go("timeline");
     const bar = p.locator(`#viewBody [data-tlbar="${ids[0]}"]`); const bb = await bar.boundingBox();
-    await p.mouse.move(bb.x + 10, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + 70, bb.y + bb.height / 2, { steps: 5 }); await p.mouse.up(); await wait(250);
-    ok(await ev(i => S.tasks[i].start === "2026-11-19" && S.tasks[i].due === "2026-11-22", ids[0]), "dragging a bar moves its dates (day zoom: 30px per day)");
+    await p.mouse.move(bb.x + 10, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + 70, bb.y + bb.height / 2, { steps: 5 }); await p.mouse.up();
+    ok(await until(p, i => S.tasks[i].start === "2026-11-19" && S.tasks[i].due === "2026-11-22", ids[0]), "dragging a bar moves its dates (day zoom: 30px per day)");
+    await until(p, ([i, x]) => { const b = document.querySelector(`#viewBody [data-tlbar="${i}"] [data-tlrs]`); return !!b && b.closest("[data-tlbar]").getBoundingClientRect().x - x > 30; }, [ids[0], bb.x]); // the bar is drawn at its new dates
     const bb2 = await p.locator(`#viewBody [data-tlbar="${ids[0]}"] [data-tlrs]`).boundingBox();
-    await p.mouse.move(bb2.x + 3, bb2.y + 4); await p.mouse.down(); await p.mouse.move(bb2.x + 63, bb2.y + 4, { steps: 5 }); await p.mouse.up(); await wait(250);
-    ok(await ev(i => S.tasks[i].start === "2026-11-19" && S.tasks[i].due === "2026-11-24", ids[0]), "dragging the right edge changes the end");
+    await p.mouse.move(bb2.x + 3, bb2.y + 4); await p.mouse.down(); await p.mouse.move(bb2.x + 63, bb2.y + 4, { steps: 5 }); await p.mouse.up();
+    ok(await until(p, i => S.tasks[i].start === "2026-11-19" && S.tasks[i].due === "2026-11-24", ids[0]), "dragging the right edge changes the end");
     await p.selectOption('#viewBody [data-act-change="tl-status"]', "waiting"); await wait(200);
     ok(await ev(([a, b]) => !document.querySelector(`#viewBody [data-tlbar="${a}"]`) && !!document.querySelector(`#viewBody [data-tlbar="${b}"]`), ids), "status filter");
     await p.selectOption('#viewBody [data-act-change="tl-status"]', ""); await wait(200);
@@ -230,8 +231,8 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
   await T("MG-11", async ({ p, ev, ok, go, wait }) => {
     await ev(() => { S.settings.rowPlay = "pomodoro"; saveSettings(); });
     await go("next"); const id = await ev(() => document.querySelector("#viewBody .row[data-id] .sp-play").dataset.id);
-    await p.click(`#viewBody .row[data-id="${id}"] .sp-play`); await wait(200);
-    ok(await ev(i => POMO.running && POMO.kind === "pomodoro" && S.ui.focusTask === i && S.tracking && S.tracking.taskId === i, id), "Pomodoro mode: row play starts a focus session linked to the task (and tracks time)");
+    await p.click(`#viewBody .row[data-id="${id}"] .sp-play`);
+    ok(await until(p, i => POMO.running && POMO.kind === "pomodoro" && S.ui.focusTask === i && S.tracking && S.tracking.taskId === i, id), "Pomodoro mode: row play starts a focus session linked to the task (and tracks time)");
     await p.clock.runFor(26 * 60 * 1000); await wait(200);
     ok(await ev(i => focusSessionCount(i) === 1, id) && /1 session/.test(await ev(i => document.querySelector(`#viewBody .row[data-id="${i}"] .sp-play`).title, id)), "hover shows the session count");
     await ev(() => { ACT["pomo-reset"](); if (S.tracking) spStop({ silent: true }); POMO.kind = "flowtime"; render(); }); await wait(150);
@@ -249,8 +250,8 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
     ok(/Completed in this session/.test(await p.textContent("#viewBody")), "row 34: recap shows"); await ev(i => reopenTask(i), ids[0]); await wait(200);
     ok(!/Completed in this session/.test(await p.textContent("#viewBody")), "row 34: reopening removes it from the recap");
     // 45: add a link while clarifying
-    await p.click('[data-act="process"]'); await p.waitForSelector("#flClLink"); await p.fill("#flClLink", "example.com/a"); await p.click('[data-act="cl-add-link"]'); await wait(100);
-    ok(await ev(() => all().some(t => (t.links || []).some(l => l.url === "https://example.com/a"))), "row 45: Add link in the clarify wizard"); await ev(() => closeModal());
+    await p.click('[data-act="process"]'); await p.waitForSelector("#flClLink"); await p.fill("#flClLink", "example.com/a"); await p.click('[data-act="cl-add-link"]');
+    ok(await until(p, () => all().some(t => (t.links || []).some(l => l.url === "https://example.com/a"))), "row 45: Add link in the clarify wizard"); await ev(() => closeModal());
     // 161: right-click the complete button
     await go("next"); const tid = await ev(() => document.querySelector("#viewBody .row[data-id]").dataset.id);
     await p.click(`#viewBody .row[data-id="${tid}"] [data-act="toggle"]`, { button: "right" }); await wait(150);
@@ -278,26 +279,26 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
     ok(/Order tiles first/.test(await p.textContent("#viewBody .pj-secnotes")), "row A12: section notes");
     // A02: inline project create from the task menu
     await go("next"); const mid = await ev(() => document.querySelector("#viewBody .row[data-id]").dataset.id);
-    await ev(i => Interact.openMenu(i, 200, 200, "project"), mid); await wait(150); await p.fill('#ctxMenu .mg-newproj input', "Brand new"); await p.press('#ctxMenu .mg-newproj input', "Enter"); await wait(200);
-    ok(await ev(i => (S.projects[S.tasks[i].projectId] || {}).name === "Brand new", mid), "row A02: Move to project can create a project");
+    await ev(i => Interact.openMenu(i, 200, 200, "project"), mid); await wait(150); await p.fill('#ctxMenu .mg-newproj input', "Brand new"); await p.press('#ctxMenu .mg-newproj input', "Enter");
+    ok(await until(p, i => (S.projects[S.tasks[i].projectId] || {}).name === "Brand new", mid), "row A02: Move to project can create a project");
     // A06: Markdown checkboxes in notes only
     const md = await ev(() => createTask({ title: "MD", status: "next", notes: "- item\n[ ] open box\n[x] ticked box" }).id);
-    await ev(i => { S.ui.dsec = { details: true }; (S.ui.notesMode = {})[i] = "preview"; openDrawer(i); }, md); await wait(150);
-    ok(await ev(() => document.querySelectorAll('#drawer .md-notes input[type="checkbox"]').length === 2 && document.querySelectorAll('#drawer .md-notes input[type="checkbox"]:checked').length === 1), "row A06: [ ] / [x] render as checkboxes");
+    await ev(i => { S.ui.dsec = { details: true }; (S.ui.notesMode = {})[i] = "preview"; openDrawer(i); }, md);
+    ok(await until(p, () => document.querySelectorAll('#drawer .md-notes input[type="checkbox"]').length === 2 && document.querySelectorAll('#drawer .md-notes input[type="checkbox"]:checked').length === 1), "row A06: [ ] / [x] render as checkboxes");
     // A01 checklist paste with [x]
     await ev(i => { S.ui.dsec = { details: true }; openDrawer(i); }, md); await wait(100);
-    await ev(() => { const n = document.querySelector("#d-newstep"); const dt = new DataTransfer(); dt.setData("text/plain", "- Passport\n- [x] Charger\n3. Socks"); n.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }); await wait(150);
-    ok(await ev(i => JSON.stringify(S.tasks[i].steps.map(s => s.text + (s.done ? "✓" : ""))) === `["Passport","Charger✓","Socks"]`, md), "row A01: pasted lines become checklist items, [x] checked: " + await ev(i => JSON.stringify(S.tasks[i].steps), md));
+    await ev(() => { const n = document.querySelector("#d-newstep"); const dt = new DataTransfer(); dt.setData("text/plain", "- Passport\n- [x] Charger\n3. Socks"); n.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
+    ok(await until(p, i => JSON.stringify(S.tasks[i].steps.map(s => s.text + (s.done ? "✓" : ""))) === `["Passport","Charger✓","Socks"]`, md), "row A01: pasted lines become checklist items, [x] checked: " + await ev(i => JSON.stringify(S.tasks[i].steps), md));
     // 254/255: local file attachments, pasted image, project links
     await ev(() => { const n = document.querySelector("#d-notes-preview") ? null : null; S.ui.notesMode[S.openId] = "edit"; renderDrawer(); });
     ok(await p.locator("#drawer input[type=file]").count() === 1, "row 254: file attach control without an asset store");
-    await p.setInputFiles("#drawer #d-file", { name: "spec.txt", mimeType: "text/plain", buffer: Buffer.from("hello") }); await wait(300);
-    ok(await ev(i => (S.tasks[i].attachments || []).some(a => a.name === "spec.txt" && /^data:/.test(a.data)), md), "row 254: file stored with the task");
-    await ev(() => { const n = document.querySelector("#d-notes"); const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], "image.png", { type: "image/png" })); n.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }); await wait(300);
-    ok(await ev(i => (S.tasks[i].attachments || []).some(a => /^pasted-.*\.png$/.test(a.name)), md), "row 255: pasted image saved as an attachment");
+    await p.setInputFiles("#drawer #d-file", { name: "spec.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+    ok(await until(p, i => (S.tasks[i].attachments || []).some(a => a.name === "spec.txt" && /^data:/.test(a.data)), md), "row 254: file stored with the task: " + await ev(i => JSON.stringify({ att: (S.tasks[i].attachments || []).map(a => [a.name, String(a.data || "").slice(0, 20), a.ref || ""]), open: S.openId, inp: document.querySelectorAll("#drawer #d-file").length }), md));
+    await ev(() => { const n = document.querySelector("#d-notes"); const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], "image.png", { type: "image/png" })); n.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
+    ok(await until(p, i => (S.tasks[i].attachments || []).some(a => /^pasted-.*\.png$/.test(a.name)), md), "row 255: pasted image saved as an attachment");
     await ev(() => closeDrawer()); await ev(k => ACT["edit-project"]({ dataset: { id: k } }, {}, {}), kit); await wait(150);
-    await p.fill("#mgPLink", "example.org/plan"); await p.press("#mgPLink", "Enter"); await wait(150);
-    ok(await ev(k => (S.projects[k].links || []).some(l => l.url === "https://example.org/plan"), kit), "row 254: projects take links and files"); await ev(() => closeModal());
+    await p.fill("#mgPLink", "example.org/plan"); await p.press("#mgPLink", "Enter");
+    ok(await until(p, k => (S.projects[k].links || []).some(l => l.url === "https://example.org/plan"), kit), "row 254: projects take links and files"); await ev(() => closeModal());
     // A05: Done → Archived → Done keeps completion time; 73: archived project to Trash
     const dd = await ev(() => ["D1", "D2"].map(x => { const t = createTask({ title: x, status: "next" }); completeTask(t.id); return t.id; }));
     await ev(() => { S.ui.histTab = "done"; go("history"); }); await ev(i => { S.sel.clear(); i.forEach(x => S.sel.add(x)); render(); }, dd); await wait(150);
@@ -308,8 +309,8 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
     ok(await ev(([i, c]) => i.every(x => S.tasks[x].status === "done") && S.tasks[i[0]].completedAt === c, [dd, c0]), "row A05: Archived → Done keeps the completion time");
     // 86: inline destination in bulk
     await ev(i => { S.sel.clear(); i.forEach(x => S.sel.add(x)); render(); }, dd); await wait(100);
-    await p.selectOption('#bulkbar [data-act-change="bulk-project"]', "__newproj"); await p.fill('#modalWrap input[name="name"]', "Bulk dest"); await p.click("#modalWrap button.primary"); await wait(200);
-    ok(await ev(i => i.every(x => (S.projects[S.tasks[x].projectId] || {}).name === "Bulk dest"), dd), "row 86: bulk destination can be created inline"); await ev(() => { S.sel.clear(); render(); });
+    await p.selectOption('#bulkbar [data-act-change="bulk-project"]', "__newproj"); await p.fill('#modalWrap input[name="name"]', "Bulk dest"); await p.click("#modalWrap button.primary");
+    ok(await until(p, i => i.every(x => (S.projects[S.tasks[x].projectId] || {}).name === "Bulk dest"), dd), "row 86: bulk destination can be created inline"); await ev(() => { S.sel.clear(); render(); });
     const np = await ev(() => { const p = Object.values(S.projects).find(p => p.name === "Bulk dest"); completeProject(p.id); S.ui.histTab = "projects"; go("history"); return p.id; }); await wait(200);
     await p.click(`#viewBody [data-act="hist-ptrash"][data-id="${np}"]`); await p.click('#modalWrap [data-act="w13b-del"][data-v="trash"]'); await wait(150); // the shared delete chooser (js/projects/project-tools.js)
     ok(await ev(i => !!S.projects[i].deletedAt, np), "row 73: archived project can be moved to Trash");
@@ -321,8 +322,8 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
     // 292: estimate token stays in the title when estimates are off
     ok(await ev(() => { S.settings.estimates = false; const r = parseQuick("Memo /estimate:30m"); S.settings.estimates = true; return r.title === "Memo /estimate:30m" && r.estimate === undefined; }), "row 292: estimates off leaves the token in the title");
     // 282, 286, 297: palettes, date format, default schedule time
-    await go("settings/appearance"); await p.click('#viewBody [data-act="set-palette"][data-v="nord"]'); await wait(100);
-    ok(await ev(() => document.documentElement.dataset.palette === "nord" && /Dracula/.test(document.querySelector("#viewBody").textContent)), "row 282: extra palettes (E-Ink, Nord, Dracula, Gruvbox, Sepia, OLED)");
+    await go("settings/appearance"); await p.click('#viewBody [data-act="set-palette"][data-v="nord"]');
+    ok(await until(p, () => document.documentElement.dataset.palette === "nord" && /Dracula/.test(document.querySelector("#viewBody").textContent)), "row 282: extra palettes (E-Ink, Nord, Dracula, Gruvbox, Sepia, OLED)");
     await go("settings/general"); await p.selectOption('#viewBody [data-act-change="mg-datefmt"]', "iso"); ok(await ev(() => fmtDate("2026-12-25") === "2026-12-25"), "row 286: date format setting applies");
     await go("settings/calendar"); await p.fill('#viewBody [data-act-change="mg-schedtime"]', "13:30"); await p.dispatchEvent('#viewBody [data-act-change="mg-schedtime"]', "change");
     ok(await ev(() => { const t = createTask({ title: "Sched me", status: "next", estimate: 30 }); return calScheduleTask(t.id, "2026-11-20") === "2026-11-20T13:30"; }), "row 297: default schedule time is where scheduling starts");
@@ -335,8 +336,8 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
   /* MG-13 First launch Getting Started project; reflection card (rows 320, 178) */
   await T("MG-13", async ({ p, ev, ok, wait }) => {
     ok(await p.locator('#viewBody [data-act="getting-started"]').count() === 1, "row 320: onboarding offers a Getting Started project");
-    await p.click('#viewBody [data-act="getting-started"]'); await wait(200);
-    ok(await ev(() => { const p = Object.values(S.projects).find(p => p.name === "Getting Started"); return p && all().filter(t => t.projectId === p.id).length >= 4 && S.route === "project-" + p.id; }), "row 320: it creates and opens the project with hint tasks");
+    await p.click('#viewBody [data-act="getting-started"]');
+    ok(await until(p, () => { const p = Object.values(S.projects).find(p => p.name === "Getting Started"); return p && all().filter(t => t.projectId === p.id).length >= 4 && S.route === "project-" + p.id; }), "row 320: it creates and opens the project with hint tasks");
     const blob = await ev(async () => { const ta = document.createElement("textarea"); ta.id = "flReflect"; ta.value = "Good week"; document.body.appendChild(ta); const b = await reflectionCard(); ta.remove(); return b ? [b.type, b.size] : null; });
     ok(blob && blob[0] === "image/png" && blob[1] > 1000, "row 178: reflection card renders a PNG: " + JSON.stringify(blob));
   }, { examples: false });

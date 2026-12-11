@@ -540,8 +540,37 @@
     const wsId = curWs(); const p = el.dataset.p; if (!wsId || !/^chat\//.test(String(p))) return;
     fileBlob(wsId, p).then(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = el.dataset.name || "file"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }, fail);
   };
+  /* What is being written in the composer survives a redraw of the chat (its messages loading, a new message, a sync),
+     which replaces the form: the files picked, kept per space until the message is sent (they used to be dropped, and the
+     message went without them), and the text typed, with its caret and focus (it used to be wiped). collab.smoke.js
+     COLL-06c. */
+  const picks = new Map(); let draft = null;
+  const PICK = 'form[data-form="spc-send"] input[type=file]';
+  document.addEventListener("change", e => {
+    const i = /** @type {HTMLInputElement} */ (e.target); const w = curWs();
+    if (!w || !i || !i.matches || !i.matches(PICK)) return;
+    if (i.files && i.files.length) picks.set(w, [...i.files]); else picks.delete(w);
+  });
+  // and just before each body redraw (a redraw can come before the input's change event has been handled)
+  Hooks.on("body:guard", () => {
+    const i = /** @type {HTMLInputElement|null} */ (document.querySelector(PICK)); const w = onChat() && curWs(); if (w && i && i.files && i.files.length) picks.set(w, [...i.files]);
+    const t = /** @type {HTMLTextAreaElement|null} */ (document.getElementById("spc-text"));
+    draft = w && t && t.value ? { w, text: t.value, focus: document.activeElement === t, a: t.selectionStart, b: t.selectionEnd } : null;
+  });
+  /** Put the text kept before a redraw back into the new composer (see above). */
+  const keepDraft = wsId => {
+    const d = draft; draft = null; const t = /** @type {HTMLTextAreaElement|null} */ (document.getElementById("spc-text"));
+    if (!d || d.w !== wsId || !t || t.value) return;
+    t.value = d.text; if (d.focus) { t.focus({ preventScroll: true }); try { t.setSelectionRange(d.a, d.b); } catch (e) { /* no caret */ } }
+  };
+  /** Put the files kept for wsId back into the composer's file input after a redraw (where the engine lets a page set them). */
+  const keepPicks = wsId => {
+    const i = /** @type {HTMLInputElement|null} */ (document.querySelector(PICK)); const kept = picks.get(wsId);
+    if (!i || !kept || (i.files && i.files.length)) return;
+    try { const dt = new DataTransfer(); kept.forEach(f => dt.items.add(f)); i.files = dt.files; } catch (e) { /* the send reads picks instead */ }
+  };
   AFTER.push(() => {
-    if (!onChat()) return; const w0 = curWs(); if (w0) fillThumbs(w0); const box = document.querySelector(".spc-msgs"); if (box && !box.dataset.spcScrolled) { box.scrollTop = box.scrollHeight; box.dataset.spcScrolled = "1"; }
+    if (!onChat()) return; const w0 = curWs(); if (w0) { fillThumbs(w0); keepPicks(w0); keepDraft(w0); } const box = document.querySelector(".spc-msgs"); if (box && !box.dataset.spcScrolled) { box.scrollTop = box.scrollHeight; box.dataset.spcScrolled = "1"; }
     const w = curWs(); if (w) after0(w);
   });
   /** Move the read mark of space wsId to its newest chat message while the page is visible (runs after each render of
@@ -552,19 +581,19 @@
   ACT["spc-ntf"] = el => { const w = curWs(); if (w) cmSet(w, { ntf: el.value }); renderBody(); };
   ACT["spc-space"] = el => { S.ui.spcWs = el.value; S.ui.spcReply = null; renderBody(); };
   ACT["form:spc-send"] = async f => {
-    const wsId = curWs(); const text = String(f.text.value || "").trim(); const picked = f.files && f.files.files ? [...f.files.files] : [];
+    const wsId = curWs(); const text = String(f.text.value || "").trim(); const picked = f.files && f.files.files && f.files.files.length ? [...f.files.files] : (picks.get(wsId) || []).slice();
     if (!wsId || (!text && !picked.length)) return;
     const op = { op: "msg", id: rid(), text: text.slice(0, 4000) };
     if (picked.length) { try { op.files = await uploadFiles(wsId, picked, op.id); } catch (e) { fail(e); return; } } // round 10: attachments first
     if (S.ui.spcReply && msgOf(S.ui.spcReply)) op.reply = S.ui.spcReply;
     if (S.ui.spcRef && S.ui.spcRef.ws === wsId) op.ref = { coll: S.ui.spcRef.coll, id: S.ui.spcRef.id };
-    S.ui.spcErr = ""; f.text.value = "";
+    S.ui.spcErr = ""; f.text.value = ""; picks.delete(wsId); if (f.files && f.files.value) f.files.value = "";
     postChat(wsId, op).then(() => {
       S.ui.spcReply = null; S.ui.spcRef = null;
       const ms = membersOf(wsId).filter(m => m.id !== me(wsId)); const who = Object.keys(mentionCounts(text, ms));
       if (who.length) sendNotice(wsId, who, { chat: op.id, where: "chat", excerpt: text.slice(0, 200) });
       renderBody(); const t = document.getElementById("spc-text"); if (t) t.focus();
-    }, e => { f.text.value = text; fail(e); });
+    }, e => { f.text.value = text; if (picked.length) picks.set(wsId, picked); fail(e); });
   };
   ACT["spc-reply"] = el => { S.ui.spcReply = el.dataset.id; renderBody(); const t = document.getElementById("spc-text"); if (t) t.focus(); };
   ACT["spc-reply-x"] = () => { S.ui.spcReply = null; renderBody(); };

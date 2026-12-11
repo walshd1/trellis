@@ -2,7 +2,7 @@
    js/notes/zettel.js), ids ZKX-xx, cited in docs/benchmarks/FULL-ZETTELKASTEN.md (rows 3, 45, 81, 82, 95, 101, 102, 111, 124,
    126, 128, 129, 133). Run: NODE_PATH=/opt/node22/lib/node_modules node test/zk-more.smoke.js   (ONLY=ZKX-03 runs one) */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -60,12 +60,12 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     ok(types.join() === "number,date,checkbox,list,url", "types are inferred from the values: " + types);
     const rows = await ev(() => [...document.querySelectorAll(".zkx-props .zkx-prow")].map(r => r.querySelector(".zkx-pk").textContent + "=" + (r.querySelector("input,select").type)));
     ok(rows.includes("rating=number") && rows.includes("due=date") && rows.includes("done=checkbox"), "the note shows its properties with typed fields: " + rows);
-    await p.fill('.zkx-props input[data-k="rating"]', "5"); await p.press('.zkx-props input[data-k="rating"]', "Tab"); await wait(300);
-    ok(await ev(id => AFP.get(id).zk.props.rating === 5, pid), "editing a number property stores a number");
-    await p.click('.zkx-props [data-act="zkx-padd"]'); await wait(200); await p.fill('#modalWrap input[name="k"]', "stage"); await p.selectOption('#modalWrap select[name="t"]', "select"); await p.fill('#modalWrap input[name="o"]', "seed, sprout, tree"); await p.click('#modalWrap button.primary'); await wait(400);
-    ok(await ev(id => ZK.cfg().props.some(d => d.k === "stage" && d.t === "select" && d.o.join() === "seed,sprout,tree") && "stage" in AFP.get(id).zk.props, pid), "Add property defines a typed property for the box and adds it to the note");
-    await p.selectOption('.zkx-props select[data-k="stage"]', "sprout"); await wait(300);
-    ok(await ev(id => AFP.get(id).zk.props.stage === "sprout", pid), "a choice property is picked from its list");
+    await p.fill('.zkx-props input[data-k="rating"]', "5"); await p.press('.zkx-props input[data-k="rating"]', "Tab");
+    ok(await until(p, id => AFP.get(id).zk.props.rating === 5, pid), "editing a number property stores a number");
+    await p.click('.zkx-props [data-act="zkx-padd"]'); await wait(200); await p.fill('#modalWrap input[name="k"]', "stage"); await p.selectOption('#modalWrap select[name="t"]', "select"); await p.fill('#modalWrap input[name="o"]', "seed, sprout, tree"); await p.click('#modalWrap button.primary');
+    ok(await until(p, id => ZK.cfg().props.some(d => d.k === "stage" && d.t === "select" && d.o.join() === "seed,sprout,tree") && "stage" in AFP.get(id).zk.props, pid), "Add property defines a typed property for the box and adds it to the note");
+    await p.selectOption('.zkx-props select[data-k="stage"]', "sprout");
+    ok(await until(p, id => AFP.get(id).zk.props.stage === "sprout", pid), "a choice property is picked from its list");
     await p.click('.zkx-props [data-act="zkx-pdel"][data-k="status"]'); await wait(300);
     ok(await ev(id => !("status" in AFP.get(id).zk.props), pid), "a property can be removed from the note");
     const md = await ev(id => ZK.noteMd(AFP.get(id)), pid);
@@ -79,8 +79,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     await ev(() => { const mk = (t, r, tag) => { const n = ZK.createNote({ title: t, type: "permanent", body: "words here #" + tag }); ZKX.load().then(() => ZKX.setProp(n.id, "rating", r)); return n; }; mk("Charlie", 2, "x"); mk("Alpha", 5, "y"); mk("Bravo", 4, "x"); });
     await go("zk-table"); await ev(() => ZKX.define("rating", "number")); await go("zk-table");
     ok(await ev(() => document.querySelectorAll(".zkx-tab tbody tr").length === 3 && [...document.querySelectorAll('.zk-tab[aria-current="page"]')].map(b => b.textContent).join() === "Table"), "the Table tab lists every note");
-    await ev(() => { const c = document.querySelector('[data-act-change="zkx-basec"][data-op="col"][data-k="rating"]'); c.checked = true; c.dispatchEvent(new Event("change", { bubbles: true })); }); await wait(300);
-    ok(await ev(() => [...document.querySelectorAll(".zkx-tab thead th")].some(th => th.textContent.trim() === "rating")), "a property becomes a column");
+    await ev(() => { const c = document.querySelector('[data-act-change="zkx-basec"][data-op="col"][data-k="rating"]'); c.checked = true; c.dispatchEvent(new Event("change", { bubbles: true })); });
+    ok(await until(p, () => [...document.querySelectorAll(".zkx-tab thead th")].some(th => th.textContent.trim() === "rating")), "a property becomes a column");
     await p.click('.zkx-th[data-k="rating"]'); await wait(300);
     const order = () => ev(() => [...document.querySelectorAll(".zkx-tab tbody .zkx-tl")].map(b => b.textContent));
     ok((await order()).join() === "Charlie,Bravo,Alpha", "sorting by a property column: " + await order());
@@ -103,11 +103,11 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     ok(keys.join("|") === "#attention 1|#memory 2|#memory/spacing 1", "every keyword in order with its count: " + keys.join("|"));
     ok(await ev(() => /Memory hub/.test(document.querySelectorAll(".zkx-rk")[1].querySelector(".zkx-entry").innerText)), "a structure note under the keyword is its entry note by default");
     await p.click(`.zkx-rk:nth-of-type(1) ~ .zkx-rk details summary`).catch(() => {});
-    await ev(id => { const b = [...document.querySelectorAll('[data-act="zkx-reg"]')].find(x => x.dataset.k === "memory" && x.dataset.v === id); b.click(); }, ids.b); await wait(300);
-    ok(await ev(id => JSON.stringify(ZK.cfg().reg) === JSON.stringify({ memory: [id] }), ids.b), "the star pins a note as the keyword's entry note (synced settings)");
+    await ev(id => { const b = [...document.querySelectorAll('[data-act="zkx-reg"]')].find(x => x.dataset.k === "memory" && x.dataset.v === id); b.click(); }, ids.b);
+    ok(await until(p, id => JSON.stringify(ZK.cfg().reg) === JSON.stringify({ memory: [id] }), ids.b), "the star pins a note as the keyword's entry note (synced settings)");
     ok(await ev(() => /Spacing effect/.test(document.querySelectorAll(".zkx-rk")[1].querySelector(".zkx-entry").innerText) && !/Memory hub/.test(document.querySelectorAll(".zkx-rk")[1].querySelector(".zkx-entry").innerText)), "pinned entry notes replace the default ones");
-    await p.fill("[data-zkx-rq]", "att"); await wait(400);
-    ok(await ev(() => document.querySelectorAll(".zkx-rk").length === 1), "the keyword filter narrows the register");
+    await p.fill("[data-zkx-rq]", "att");
+    ok(await until(p, () => document.querySelectorAll(".zkx-rk").length === 1), "the keyword filter narrows the register");
   });
 
   /* ZKX-05 (row 82): writing statistics — words / characters per note, words written today and per day, goal and streak. */
@@ -155,8 +155,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     await p.click('#modalWrap [data-op="md"]'); await wait(200);
     const md = await ev(() => ZKX.files[ZKX.files.length - 1]);
     ok(md.name === "Essay.md" && /^# Essay\n\n## Body\n\nMain text, see Intro\.\n\n## Intro\n\nOpening words\.\n\n## Detail/.test(md.data), "the Markdown manuscript: titles as headings, links as text, headings shifted: " + JSON.stringify(md.data.slice(0, 120)));
-    await p.click('#modalWrap [data-op="docx"]'); await wait(200);
-    ok(await ev(() => { const f = ZKX.files[ZKX.files.length - 1]; return f.name === "Essay.docx" && f.data[0] === 0x50 && f.data[1] === 0x4b; }), "a Word manuscript (.docx)");
+    await p.click('#modalWrap [data-op="docx"]');
+    ok(await until(p, () => { const f = ZKX.files[ZKX.files.length - 1]; return f.name === "Essay.docx" && f.data[0] === 0x50 && f.data[1] === 0x4b; }), "a Word manuscript (.docx)");
     await p.click('#modalWrap [data-op="html"]'); await wait(200);
     ok(await ev(() => { const f = ZKX.files[ZKX.files.length - 1]; return f.name === "Essay.html" && /<h2[^>]*>Body<\/h2>/.test(f.data) && !/\[\[/.test(f.data); }), "an HTML manuscript");
     await p.click('#modalWrap [data-op="page"]'); await wait(500);
@@ -169,18 +169,18 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
   /* ZKX-08 (row 129): export a note as Markdown, Word, HTML or PDF from its head. */
   await T("ZKX-08", async ({ p, ev, ok, wait, go }) => {
     const ids = await ev(() => { const a = ZK.createNote({ title: "Target", type: "permanent", body: "x" }); const b = ZK.createNote({ title: "Exported", type: "permanent", body: `**Bold** and [[${a.zk.id} Target]].` }); W9P.flush(); return { a: a.id, b: b.id, zid: b.zk.id }; });
-    await go("page-" + ids.b); await p.click('.zkx-tools [data-act="zkx-exp"]'); await wait(300);
-    ok(await ev(() => document.querySelectorAll('#modalWrap [data-act="zkx-exp"][data-f]').length === 4), "Markdown, Word, HTML and PDF are offered");
+    await go("page-" + ids.b); await p.click('.zkx-tools [data-act="zkx-exp"]');
+    ok(await until(p, () => document.querySelectorAll('#modalWrap [data-act="zkx-exp"][data-f]').length === 4), "Markdown, Word, HTML and PDF are offered");
     await p.click('#modalWrap [data-f="docx"]'); await wait(300);
     const d = await ev(() => { const f = ZKX.files[ZKX.files.length - 1]; return { name: f.name, pk: f.data[0] === 0x50 && f.data[1] === 0x4b, n: f.data.length }; });
     ok(d.pk && /Exported\.docx$/.test(d.name), "Word: " + JSON.stringify(d));
     await p.click('.zkx-tools [data-act="zkx-exp"]'); await wait(200); await p.click('#modalWrap [data-f="html"]'); await wait(300);
     const h = await ev(() => ZKX.files[ZKX.files.length - 1].data);
     ok(/<strong>Bold<\/strong>/.test(h) && /Target/.test(h) && !/\[\[/.test(h) && /<title>Exported<\/title>/.test(h), "HTML: a standalone page, links shown as text");
-    await p.click('.zkx-tools [data-act="zkx-exp"]'); await wait(200); await p.click('#modalWrap [data-f="md"]'); await wait(300);
-    ok(await ev(z => ZKX.files[ZKX.files.length - 1].data.startsWith(`---\nid: "${z}"`), ids.zid), "Markdown with front matter");
-    await p.click('.zkx-tools [data-act="zkx-exp"]'); await wait(200); await p.click('#modalWrap [data-f="pdf"]'); await wait(400);
-    ok(await ev(() => { const f = W12N.files[W12N.files.length - 1]; return f && /\.pdf$/.test(f.filename); }), "PDF");
+    await p.click('.zkx-tools [data-act="zkx-exp"]'); await wait(200); await p.click('#modalWrap [data-f="md"]');
+    ok(await until(p, z => ZKX.files[ZKX.files.length - 1].data.startsWith(`---\nid: "${z}"`), ids.zid), "Markdown with front matter");
+    await p.click('.zkx-tools [data-act="zkx-exp"]'); await wait(200); await p.click('#modalWrap [data-f="pdf"]');
+    ok(await until(p, () => { const f = W12N.files[W12N.files.length - 1]; return f && /\.pdf$/.test(f.filename); }), "PDF");
   });
 
   /* ZKX-09 (row 81): one-click "extract this heading into a new note", leaving a link. */
@@ -221,12 +221,12 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     const names = await ev(() => [...__fs.files.keys()].sort());
     ok(names.some(n => /^2026111810\d\d In app\.md$/.test(n)) && names.includes("202601010900 From disk.md"), "every note is a file “ID Title.md”: " + names);
     ok(await ev(() => { const n = ZK.index().byZk.get("202601010900"); return n && n.title === "From disk" && n.body === "Written elsewhere."; }), "a file that was there becomes a note");
-    await ev(() => { ZKX.folder.F.test.delay = 50; const n = Object.values(S.pages).find(x => x.title === "In app"); AFP.update(n.id, { body: "App text, edited." }); W9P.flush(); }); await wait(500);
-    ok(await ev(() => { const k = [...__fs.files.keys()].find(n => /In app/.test(n)); return /App text, edited\.\n$/.test(__fs.files.get(k).text) && /^---\nid: /.test(__fs.files.get(k).text); }), "an edit in the app is written to the file");
-    await ev(() => __fs.edit("202601010900 From disk.md", "---\nid: \"202601010900\"\ntags: [disk]\n---\n# From disk\n\nChanged in another editor.")); await ev(() => ZKX.folder.scan(false)); await wait(300);
-    ok(await ev(() => { const n = ZK.index().byZk.get("202601010900"); return n.body === "Changed in another editor." && (ZK.index().tags.get(n.id) || []).includes("disk"); }), "a change to a file shows up in its note (text and tags)");
-    await ev(() => __fs.edit("Fresh idea.md", "# Fresh idea\n\nNew file.")); await ev(() => ZKX.folder.scan(false)); await wait(300);
-    ok(await ev(() => Object.values(S.pages).some(x => x.title === "Fresh idea" && x.zk && x.zk.id)), "a new file becomes a note");
+    await ev(() => { ZKX.folder.F.test.delay = 50; const n = Object.values(S.pages).find(x => x.title === "In app"); AFP.update(n.id, { body: "App text, edited." }); W9P.flush(); });
+    ok(await until(p, () => { const k = [...__fs.files.keys()].find(n => /In app/.test(n)); return /App text, edited\.\n$/.test(__fs.files.get(k).text) && /^---\nid: /.test(__fs.files.get(k).text); }), "an edit in the app is written to the file");
+    await ev(() => __fs.edit("202601010900 From disk.md", "---\nid: \"202601010900\"\ntags: [disk]\n---\n# From disk\n\nChanged in another editor.")); await ev(() => ZKX.folder.scan(false));
+    ok(await until(p, () => { const n = ZK.index().byZk.get("202601010900"); return n.body === "Changed in another editor." && (ZK.index().tags.get(n.id) || []).includes("disk"); }), "a change to a file shows up in its note (text and tags)");
+    await ev(() => __fs.edit("Fresh idea.md", "# Fresh idea\n\nNew file.")); await ev(() => ZKX.folder.scan(false));
+    ok(await until(p, () => Object.values(S.pages).some(x => x.title === "Fresh idea" && x.zk && x.zk.id)), "a new file becomes a note");
     await ev(() => __fs.files.delete("202601010900 From disk.md")); await ev(() => ZKX.folder.scan(false)); await wait(300);
     ok(await ev(() => { const n = Object.values(S.pages).find(x => x.zk && x.zk.id === "202601010900"); return n && !!n.deletedAt; }), "removing a file moves its note to the trash (with Undo)");
     await go("settings"); await p.click('[data-act="zkx-fold"][data-op="off"]'); await wait(300);
@@ -248,8 +248,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
       S.settings.workspaces = [{ id: "default", name: "Personal" }, { id: sp, name: "Team", space: { host: "https://sync.example", spaceId: "A".repeat(22) } }]; saveSettings();
       window.__get = TrellisSpaces.get; window.__e2e = false; TrellisSpaces.get = w => (w === sp ? { e2e: window.__e2e } : window.__get(w));
     });
-    await ev(() => lzJS("notes/zettel-folder").then(() => ZKF.pick())); await wait(300);
-    ok(await ev(() => ZKX.folder.status() === "on" && TrellisStorage.meta.get("zkxFolder").ws === "default" && [...__fs.files.keys()].some(n => /Personal secret/.test(n))), "chosen in the personal workspace: the folder records it");
+    await ev(() => lzJS("notes/zettel-folder").then(() => ZKF.pick()));
+    ok(await until(p, () => ZKX.folder.status() === "on" && TrellisStorage.meta.get("zkxFolder").ws === "default" && [...__fs.files.keys()].some(n => /Personal secret/.test(n))), "chosen in the personal workspace: the folder records it");
     await ev(() => { ZKX.folder.F.test.delay = 30; OrgWs.switchTo(__sp); }); await wait(300);
     await ev(() => { ZK.createNote({ title: "Team plan", type: "permanent", body: "Space text." }); W9P.flush(); __fs.edit("Dropped in.md", "# Dropped in\n\nNew file."); }); await wait(200);
     await ev(() => ZKX.folder.scan(false)); await wait(300);
@@ -270,16 +270,16 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     await go("settings"); ok(await ev(() => !!document.getElementById("zkxFoldShared")), "Settings shows the warned opt-in in a shared space");
     await ev(() => { window.__e2e = true; }); await go("settings");
     ok(/end-to-end/.test(await ev(() => ZKF.pick({ shared: true }).then(() => "", e => e.message))) && await ev(() => !document.querySelector('[data-act="zkx-fold"][data-op="pick"]')), "an end-to-end space never binds a folder (no button, pick refused)");
-    await ev(() => { window.__e2e = false; }); await ev(() => ZKF.pick({ shared: true })); await wait(300);
-    ok(await ev(() => TrellisStorage.meta.get("zkxFolder").ws === __sp && ZKX.folder.here()), "with the opt-in the folder belongs to the space");
+    await ev(() => { window.__e2e = false; }); await ev(() => ZKF.pick({ shared: true }));
+    ok(await until(p, () => TrellisStorage.meta.get("zkxFolder").ws === __sp && ZKX.folder.here()), "with the opt-in the folder belongs to the space");
     await ev(() => ZKF.stop()); await ev(() => { TrellisSpaces.get = __get; OrgWs.switchTo("default"); });
   });
 
   /* ZKX-11 (row 95): focus mode — full screen without the app chrome, typewriter scrolling, Esc leaves. */
   await T("ZKX-11", async ({ p, ev, ok, wait, go }) => {
     const pid = await ev(() => ZK.createNote({ title: "Focus", type: "permanent", body: Array.from({ length: 80 }, (_, i) => "Paragraph " + i + ".").join("\n\n") }).id);
-    await go("page-" + pid); await p.click('.zkx-tools [data-act="zkx-focus"]'); await wait(300);
-    ok(await ev(() => document.documentElement.classList.contains("zkx-focus") && getComputedStyle(document.getElementById("side")).display === "none" && getComputedStyle(document.querySelector(".zk-panel")).display === "none"), "focus mode hides the sidebar, toolbar and note panel");
+    await go("page-" + pid); await p.click('.zkx-tools [data-act="zkx-focus"]');
+    ok(await until(p, () => document.documentElement.classList.contains("zkx-focus") && getComputedStyle(document.getElementById("side")).display === "none" && getComputedStyle(document.querySelector(".zk-panel")).display === "none"), "focus mode hides the sidebar, toolbar and note panel");
     ok(await ev(() => !!document.querySelector(".zkx-fbar") && /Typewriter scrolling/.test(document.querySelector(".zkx-fbar").innerText)), "a small bar offers typewriter scrolling and the way out");
     await ev(id => { const ps = document.querySelectorAll(`#viewBody .afp-doc[data-afp-page="${id}"] .afp-seg p`); const el = ps[60]; const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); el.closest("[contenteditable]").focus(); getSelection().removeAllRanges(); getSelection().addRange(r); }, pid); await wait(400);
     const pos = await ev(id => { const r = document.querySelectorAll(`#viewBody .afp-doc[data-afp-page="${id}"] .afp-seg p`)[60].getBoundingClientRect(); const b = document.getElementById("scroll").getBoundingClientRect(); return (r.top - b.top) / b.height; }, pid);
@@ -299,8 +299,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     await go("page-" + pid);
     ok(await ev(id => getComputedStyle(document.querySelector(`.afp-doc[data-afp-page="${id}"] .afp-seg h2`)).color === "rgb(1, 2, 3)", pid), "a notes snippet styles notes");
     ok(await ev(() => getComputedStyle(document.body).backgroundColor !== "rgb(9, 9, 9)"), "and stays inside notes (body untouched)");
-    await go("settings/appearance"); await p.selectOption('[data-act-change="zkx-css"][data-op="scope"]', "app"); await wait(300);
-    ok(await ev(() => getComputedStyle(document.body).backgroundColor === "rgb(9, 9, 9)"), "a whole-app snippet styles the app");
+    await go("settings/appearance"); await p.selectOption('[data-act-change="zkx-css"][data-op="scope"]', "app");
+    ok(await until(p, () => getComputedStyle(document.body).backgroundColor === "rgb(9, 9, 9)"), "a whole-app snippet styles the app");
     await p.reload(); await ready(p); await p.waitForFunction(() => !!document.getElementById("zkx-css"), null, { timeout: 8000 });
     ok(await ev(() => getComputedStyle(document.body).backgroundColor === "rgb(9, 9, 9)"), "snippets apply again after a reload (kept on this device)");
     ok(await ev(() => document.head.lastElementChild.id === "zkx-css" && /<\/style|@import/i.test(ZKX.cleanCss("a{}</style><script>x</script>@import 'x';")) === false), "the snippets come after the theme styles; </style> and @import cannot break out");
@@ -329,10 +329,10 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     ok(els.filter(x => x.startsWith("embed:")).length === 2 && els.some(x => x === "connector:link"), "two cards and an arrow for the link between them: " + els);
     const card = await ev(id => { const c = document.querySelector(`[data-zkx-card="${id}"]`); return c ? c.innerText.replace(/\s+/g, " ") : ""; }, ids.a);
     ok(card.includes(ids.za) && /Card A/.test(card) && /Alpha text/.test(card), "a card shows the note's ID, title and text: " + card);
-    await ev(id => { AFP.update(id, { title: "Card A renamed" }); W9P.flush(); }, ids.a); await ev(() => Edgeless._.draw()); await wait(400);
-    ok(await ev(id => /Card A renamed/.test(document.querySelector(`[data-zkx-card="${id}"]`).innerText), ids.a), "the card follows the note (live title)");
-    await ev(id => document.querySelector(`[data-zkx-card="${id}"] .edg-card-o`).click(), ids.a); await wait(400);
-    ok(await ev(id => S.route === "page-" + id, ids.a), "Open on the card opens the note");
+    await ev(id => { AFP.update(id, { title: "Card A renamed" }); W9P.flush(); }, ids.a); await ev(() => Edgeless._.draw());
+    ok(await until(p, id => /Card A renamed/.test(document.querySelector(`[data-zkx-card="${id}"]`).innerText), ids.a), "the card follows the note (live title)");
+    await ev(id => document.querySelector(`[data-zkx-card="${id}"] .edg-card-o`).click(), ids.a);
+    ok(await until(p, id => S.route === "page-" + id, ids.a), "Open on the card opens the note");
   });
 
   /* ZKX-14: the new screens at 400 px, light and dark: no sideways scroll, controls labelled. */

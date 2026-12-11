@@ -2,7 +2,7 @@
    pages. Ids PLA-xx. Real mouse and keyboard for the main action of each test.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/plane-a.smoke.js   (ONLY=PLA-03 runs one). */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -62,8 +62,8 @@ const SEED = () => {
     await p.click(sel); await wait(250);
     const di = await p.$("#viewBody input[data-afd-editor][type=date]");
     ok(!!di, "a mouse click on the Due cell opens its date editor");
-    await di.fill("2026-11-27"); await p.keyboard.press("Enter"); await wait(300);
-    ok(await ev(id => S.tasks[id].due === "2026-11-27", s.ids.a), "the date typed in the cell is saved");
+    await di.fill("2026-11-27"); await p.keyboard.press("Enter");
+    ok(await until(p, id => S.tasks[id].due === "2026-11-27", s.ids.a), "the date typed in the cell is saved");
   });
 
   await T("PLA-02", async ({ p, ev, wait, ok }) => { // bugs 2 and 3: unknown fields are reported; new saved filters leave out empty values
@@ -104,21 +104,21 @@ const SEED = () => {
     ok(cols.join(",") === "Backlog,Todo,In Progress,Done,Cancelled", "one column per workflow state, in group order: " + cols.join(","));
     ok(await ev(() => !!document.querySelector("#viewBody .afd-kbh .plv-si-started")), "column headers carry the state-group icon");
     const ip = s.states["In Progress"];
-    await p.dragAndDrop(`#viewBody [data-afd-card="${s.ids.a}"]`, `#viewBody .afd-kbbody[data-afd-group="${ip}"]`); await wait(300);
-    ok(await ev(([id, st]) => S.tasks[id].state === st && S.tasks[id].status === "next", [s.ids.a, ip]), "a card dragged to In Progress takes that state");
-    await p.dragAndDrop(`#viewBody [data-afd-card="${s.ids.a}"]`, `#viewBody .afd-kbbody[data-afd-group="${s.states.Done}"]`); await wait(300);
-    ok(await ev(id => isDoneStatus(S.tasks[id]), s.ids.a), "dropping a card on a Completed state completes it");
+    await p.dragAndDrop(`#viewBody [data-afd-card="${s.ids.a}"]`, `#viewBody .afd-kbbody[data-afd-group="${ip}"]`);
+    ok(await until(p, ([id, st]) => S.tasks[id].state === st && S.tasks[id].status === "next", [s.ids.a, ip]), "a card dragged to In Progress takes that state");
+    await p.dragAndDrop(`#viewBody [data-afd-card="${s.ids.a}"]`, `#viewBody .afd-kbbody[data-afd-group="${s.states.Done}"]`);
+    ok(await until(p, id => isDoneStatus(S.tasks[id]), s.ids.a), "dropping a card on a Completed state completes it");
     ok(await ev(() => !!document.querySelector('#viewBody [data-afd-card] .afd-cprop .plv-state')), "cards show the state as a display property");
   }, { width: 1700 });
 
   await T("PLA-11", async ({ p, ev, wait, ok }) => { // Display menu: sub-group (swimlanes), empty groups, sub-items, properties, order
     const s = await ev(SEED); await kanban(ev, wait, s.pid);
     await disp(p, wait);
-    await p.selectOption('#viewBody .plv-pop [data-k="subGroupBy"]', "priority"); await wait(300);
-    ok(await ev(() => document.querySelectorAll("#viewBody .afd-lane").length >= 4), "sub-group by priority draws swimlanes");
+    await p.selectOption('#viewBody .plv-pop [data-k="subGroupBy"]', "priority");
+    ok(await until(p, () => document.querySelectorAll("#viewBody .afd-lane").length >= 4), "sub-group by priority draws swimlanes");
     const cell = `#viewBody .afd-lane [data-afd-group="${s.states.Todo}"][data-afd-sub="4"] .afd-kbbody`;
-    await p.dragAndDrop(`#viewBody [data-afd-card="${s.ids.d}"]`, cell); await wait(300);
-    ok(await ev(id => S.tasks[id].priority === 4, s.ids.d), "a card dropped in a swimlane cell takes the lane's value");
+    await p.dragAndDrop(`#viewBody [data-afd-card="${s.ids.d}"]`, cell);
+    ok(await until(p, id => S.tasks[id].priority === 4, s.ids.d), "a card dropped in a swimlane cell takes the lane's value");
     await disp(p, wait);
     await p.uncheck('#viewBody .plv-pop [data-k="showEmpty"]'); await wait(300);
     const lanes = await ev(() => [...document.querySelectorAll("#viewBody .afd-lane-h b")].map(b => b.textContent));
@@ -201,11 +201,11 @@ const SEED = () => {
     const heads = await ev(() => [...document.querySelectorAll("#viewBody .afd-grid thead th[data-afd-col]")].map(th => th.dataset.afdCol));
     ok(["pl:state", "pl:assignees", "pl:points", "pl:cycle", "pl:module", "pl:parent", "pl:subs", "created", "updated"].every(k => heads.includes(k)), "the grid has the Plane columns: " + heads.join(","));
     await p.click(cell(s.ids.d, "pl:state")); await wait(200);
-    await p.selectOption("#viewBody select[data-afd-editor]", s.states["In Progress"]); await wait(300);
-    ok(await ev(([id, st]) => S.tasks[id].state === st, [s.ids.d, s.states["In Progress"]]), "State cell: picking a state sets it");
+    await p.selectOption("#viewBody select[data-afd-editor]", s.states["In Progress"]);
+    ok(await until(p, ([id, st]) => S.tasks[id].state === st, [s.ids.d, s.states["In Progress"]]), "State cell: picking a state sets it");
     await p.click(cell(s.ids.d, "pl:assignees")); await wait(200);
-    await p.keyboard.press("Control+a"); await p.keyboard.type("Priya, Sam Lee"); await p.keyboard.press("Enter"); await wait(300);
-    ok(await ev(id => PLV.assignees(S.tasks[id])[0] === "Priya", s.ids.d), "Assignees cell takes names (several: PLB-6x): " + await ev(id => PLV.assignees(S.tasks[id]).join("|"), s.ids.d));
+    await p.keyboard.press("Control+a"); await p.keyboard.type("Priya, Sam Lee"); await p.keyboard.press("Enter");
+    ok(await until(p, id => PLV.assignees(S.tasks[id])[0] === "Priya", s.ids.d), "Assignees cell takes names (several: PLB-6x): " + await ev(id => PLV.assignees(S.tasks[id]).join("|"), s.ids.d));
     await p.click(cell(s.ids.d, "pl:points")); await wait(200); await p.selectOption("#viewBody select[data-afd-editor]", "5"); await wait(300);
     await p.click(cell(s.ids.d, "pl:cycle")); await wait(200); await p.selectOption("#viewBody select[data-afd-editor]", "cy2"); await wait(300);
     await p.click(cell(s.ids.d, "pl:module")); await wait(200); await p.keyboard.press("Control+a"); await p.keyboard.type("Payments"); await p.keyboard.press("Enter"); await wait(300);
@@ -238,10 +238,10 @@ const SEED = () => {
     await pick("plv-b-state", "s:started:in progress"); await pick("plv-b-prio", "3"); await pick("plv-b-asg", "+Priya"); await pick("plv-b-cycle", "cy2"); await pick("plv-b-module", "+md1"); await pick("plv-b-est", "2");
     const r = await ev(([a, b, st]) => [a, b].map(id => { const t = S.tasks[id]; return [t.state === st, t.priority, PLV.assignees(t).join(), t.cycleId, (t.modules || []).join(), t.points]; }), [s.ids.d, s.ids.e, s.states["In Progress"]]);
     ok(r.every(x => JSON.stringify(x) === JSON.stringify([true, 3, "Priya", "cy2", "md1", 2])), "bulk state, priority, assignee, cycle, module and estimate: " + JSON.stringify(r));
-    await p.click(`#bulkbar [data-act="plv-b-archive"]`); await wait(300);
-    ok(await ev(([a, b]) => S.tasks[a].status === "archived" && S.tasks[b].status === "archived", [s.ids.d, s.ids.e]), "bulk archive");
-    await p.click('#viewBody .afd-grid thead [data-act="afd-selall"]'); await wait(300);
-    ok(await ev(() => S.sel.size >= 3), "the header checkbox selects every row: " + await ev(() => S.sel.size));
+    await p.click(`#bulkbar [data-act="plv-b-archive"]`);
+    ok(await until(p, ([a, b]) => S.tasks[a].status === "archived" && S.tasks[b].status === "archived", [s.ids.d, s.ids.e]), "bulk archive");
+    await p.click('#viewBody .afd-grid thead [data-act="afd-selall"]');
+    ok(await until(p, () => S.sel.size >= 3), "the header checkbox selects every row: " + await ev(() => S.sel.size));
   });
 
   await T("PLA-32", async ({ p, ev, wait, ok }) => { // 2,000 items: virtualised and fast
@@ -274,8 +274,8 @@ const SEED = () => {
     await p.click(`#viewBody .plp-tabsbar [data-act=plp-view]:has-text("Kanban")`); await wait(300);
     const cols = await ev(() => [...document.querySelectorAll("#viewBody .afd-kb > .afd-kbcol .afd-kbh b")].map(b => b.textContent));
     ok(cols.includes("Todo") && cols.includes("In Progress"), "the cycle board groups by the project's states: " + cols.join(","));
-    await p.dragAndDrop(`#viewBody [data-afd-card="${s.ids.a}"]`, `#viewBody .afd-kbbody[data-afd-group="${s.states["In Progress"]}"]`); await wait(300);
-    ok(await ev(([id, st]) => S.tasks[id].state === st, [s.ids.a, s.states["In Progress"]]), "dragging on the cycle board sets the state");
+    await p.dragAndDrop(`#viewBody [data-afd-card="${s.ids.a}"]`, `#viewBody .afd-kbbody[data-afd-group="${s.states["In Progress"]}"]`);
+    ok(await until(p, ([id, st]) => S.tasks[id].state === st, [s.ids.a, s.states["In Progress"]]), "dragging on the cycle board sets the state");
     await p.click('#viewBody [data-act="plv-pop"][data-v^="filt:"]'); await wait(200);
     await p.click('#viewBody .plv-fpop [data-act="plv-f"][data-k="priority"][data-v="3"]'); await wait(300);
     ok(JSON.stringify(await shown(ev)) === JSON.stringify(["Signup API"]), "filters work on the cycle page: " + (await shown(ev)).join(","));
@@ -284,8 +284,8 @@ const SEED = () => {
     await p.click('#viewBody .plp-an [data-act="plp-an"][data-v="states"]'); await wait(200);
     const st = await ev(() => [...document.querySelectorAll("#viewBody .plp-an .plp-row")].map(r => r.textContent.replace(/\s+/g, " ").trim()));
     ok(st.some(x => /In Progress/.test(x) && /0\/2/.test(x)), "breakdown by state: " + st.join(" | "));
-    await p.click('#viewBody .plp-an [data-act="plp-unit"][data-v="points"]'); await wait(200);
-    ok(await ev(() => /0\/8/.test(document.querySelector("#viewBody .plp-an").textContent)), "and by estimate points");
+    await p.click('#viewBody .plp-an [data-act="plp-unit"][data-v="points"]');
+    ok(await until(p, () => /0\/8/.test(document.querySelector("#viewBody .plp-an").textContent)), "and by estimate points");
     await p.selectOption("#viewBody .plp-addview", "calendar"); await wait(300);
     ok(await ev(() => !!document.querySelector("#viewBody .pv-calendar[data-ok=cycle]")), "a calendar view can be added to the cycle page");
    }, { width: 1900 });
@@ -300,8 +300,8 @@ const SEED = () => {
     ok(await ev(() => { const m = S.settings.modules.find(x => x.id === "md1"); return m.lead === "Priya" && m.members.join() === "Sam,Ana"; }), "the module keeps a lead and members");
     ok(await ev(() => /Priya/.test(document.querySelector("#viewBody .pl-people").textContent)), "they show on the module page");
     ok(await shown(ev).then(x => x.join() === "Billing form,Signup API"), "the module page lists its items in a view");
-    await go("modules"); await p.selectOption('#viewBody [data-act-change="pl-mod-person"]', "Sam"); await wait(250);
-    ok(await ev(() => document.querySelectorAll('#viewBody [data-route="module-md1"]').length === 1), "the modules list filters by lead or member");
+    await go("modules"); await p.selectOption('#viewBody [data-act-change="pl-mod-person"]', "Sam");
+    ok(await until(p, () => document.querySelectorAll('#viewBody [data-route="module-md1"]').length === 1), "the modules list filters by lead or member");
   });
 
   await browser.close();

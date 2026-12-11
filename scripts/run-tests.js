@@ -2,7 +2,7 @@
 // Runs every app/test/*.test.js (Node unit tests) and app/test/*.smoke.js (Playwright smoke tests). Other files in
 // app/test (the *-lib.js helpers, perf-*.js, fixtures) are not suites.
 // Usage: node scripts/run-tests.js [--unit|--smoke] [--shard=K/N] [--match=<regex>] [--cross-browser | --cross-browser-all]
-//          [--no-retry] [--bundled]
+//          [--no-retry] [--bundled] [--repeat=N] [--stress[=W]] [--sleeps]
 //   A smoke suite that fails is run once more (scripts/retry-lib.js): failing twice fails the run; failing then passing
 //   is reported as FLAKY in the log and the CI job summary, and the run passes. Unit suites are never run again.
 //   --no-retry: a first failure is final (to reproduce an intermittent failure).
@@ -15,13 +15,20 @@
 //   --bundled: the smoke suites against a bundled build (CI job "smoke-bundled"): TRELLIS_APP_DIR names the build folder
 //   (default dist/web, which must exist: node scripts/build-web.js web); the suites of browser-lib.js BUNDLE_SKIP (they
 //   check the source tree's files) are left out and listed.
+//   Flake finder (scripts/retry-lib.js runRepeated / startStress; docs/testing.md "Finding flaky suites"):
+//   --repeat=N: every selected suite N times in a row, never retried; the closing report names each suite that failed in
+//   any run (how often, which runs) and the exit code is 1 when one did. --stress[=W]: W busy processes (default: one per
+//   CPU) spin while the suites run, so a fixed sleep that is just long enough on an idle machine shows up; combine with
+//   --repeat, e.g. --smoke --match='^wave9-' --repeat=5 --stress=2.
+//   --sleeps: prints how many fixed sleeps each selected smoke suite holds (test/wait-lib.js sleepCount) and the total, and
+//   runs nothing.
 const { readdirSync, readFileSync, appendFileSync, existsSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const dir = join(__dirname, "..", "app", "test");
 const BL = require(join(dir, "browser-lib.js"));
-const { runAll, report } = require("./retry-lib.js");
+const { runAll, report, runRepeated, repeatReport, startStress } = require("./retry-lib.js");
 const argv = process.argv.slice(2);
 /** The value of --name=value, "" when the option is absent. */
 const option = name => (argv.find(a => a.startsWith(`--${name}=`)) || "").slice(name.length + 3);
@@ -53,6 +60,18 @@ const files = all.filter(f => (tier !== "--smoke" && isUnit(f)) || (tier !== "--
   .filter(f => !bundledRun || !Object.prototype.hasOwnProperty.call(BL.BUNDLE_SKIP, f))
   .filter((f, i) => !(shardN > 1) || i % shardN === shardK - 1);
 if ((match || cross) && !files.length) { console.log("No suites match " + (match || "--cross-browser")); process.exit(1); }
+if (argv.includes("--sleeps")) {
+  const { sleepCount } = require(join(dir, "wait-lib.js"));
+  const rows = files.filter(isSmoke).map(f => [sleepCount(readFileSync(join(dir, f), "utf8")), f]).sort((a, b) => b[0] - a[0]);
+  for (const [k, f] of rows) console.log(String(k).padStart(5) + "  " + f);
+  console.log(`${rows.reduce((t, r) => t + r[0], 0)} fixed sleeps in ${rows.length} smoke suite(s)`);
+  process.exit(0);
+}
+const repeat = option("repeat") ? Math.floor(Number(option("repeat"))) : 0;
+if (option("repeat") && !(repeat >= 1)) { console.log("--repeat=N needs a whole number N ≥ 1"); process.exit(1); }
+const stressArg = argv.find(a => a === "--stress" || a.startsWith("--stress="));
+const stressN = !stressArg ? 0 : stressArg === "--stress" ? require("node:os").availableParallelism() : Math.floor(Number(option("stress")));
+if (stressArg && !(stressN >= 1)) { console.log("--stress=W needs a whole number W ≥ 1"); process.exit(1); }
 
 // The smoke suites test the pinned libraries in app/vendor (DOMPurify, marked, Mermaid …): fill it once first, as the build
 // does (node_modules copy or SRI-checked download), so a suite never depends on an earlier suite in its shard having made
@@ -64,11 +83,12 @@ async function vendorFirst() {
 
 /** Run one suite, print its PASS / FAIL line (and, on failure, where it failed) → whether it passed. attempt 2 is the
  * one more run after a failure: its pass prints FLAKY. */
-function runSuite(f, attempt = 1) {
+function runSuite(f, attempt = 1, label = "") {
+  const t0 = Date.now();
   const r = spawnSync(process.execPath, [join(dir, f)], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", timeout: 600000 });
   const out = (r.stdout + r.stderr).trim().split("\n").filter(l => !l.startsWith("[agent-proxy]"));
-  const ok = r.status === 0;
-  console.log(`${ok ? (attempt > 1 ? "FLAKY" : "PASS") : "FAIL"}  ${f}  ${attempt > 1 ? "(run again) " : ""}${out[out.length - 1] || ""}`);
+  const ok = r.status === 0, secs = repeat ? ` (${Math.round((Date.now() - t0) / 1000)} s)` : "";
+  console.log(`${ok ? (attempt > 1 && !label ? "FLAKY" : "PASS") : "FAIL"}  ${f}  ${label || (attempt > 1 ? "(run again) " : "")}${out[out.length - 1] || ""}${secs}`);
   if (!ok) { // every FAIL line (a failure early in a long suite falls outside the tail), then the last 25 lines
     const tail = out.slice(-25), early = out.slice(0, -25).filter(l => /^\s*(FAIL|not ok)\b/.test(l));
     console.log(early.concat(tail).join("\n"));
@@ -78,7 +98,18 @@ function runSuite(f, attempt = 1) {
 
 (async () => {
   await vendorFirst();
+  const stop = startStress(stressN);
+  if (stressN) console.log(`stress: ${stop.count} busy worker(s) running alongside the suites`);
+  if (repeat) {
+    const res = runRepeated(files, (f, k) => runSuite(f, k, `[run ${k}/${repeat}] `), repeat);
+    stop();
+    const { text, md, failed } = repeatReport(res, stressN);
+    console.log(text);
+    if (md && process.env.GITHUB_STEP_SUMMARY) try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, md); } catch (e) { /* the log has it */ }
+    process.exit(failed.length ? 1 : 0);
+  }
   const res = runAll(files, runSuite, f => isSmoke(f) && !argv.includes("--no-retry"));
+  stop();
   const { text, md } = report(res);
   console.log(text);
   if (md && process.env.GITHUB_STEP_SUMMARY) try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, md); } catch (e) { /* the log has it */ }

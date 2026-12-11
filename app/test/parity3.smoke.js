@@ -5,7 +5,7 @@
    contexts · 120 project bars (Gantt + Timeline) · 204 Board manual order without SortableJS.
    Run: node test/parity3.smoke.js */
 const path = require("path");
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const url = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; console.log("  ok -", m); };
 
@@ -35,12 +35,12 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
 
   /* ---------- 19: quick-add token suggestions in the task title and the clarify title ---------- */
   const tid = await ev(() => { S.settings.quickAddMode = "trellis"; saveSettings(); return createTask({ title: "Fix the gate", status: "next" }).id; }); // Trellis-style #Project tokens below
-  await ev(i => openDrawer(i), tid); await wait();
-  ok(await ev(() => $("#d-title").matches(Interact.SUGGEST_SEL)), "the drawer title field is wired to the token suggestions");
+  await ev(i => openDrawer(i), tid);
+  ok(await until(p, () => $("#d-title").matches(Interact.SUGGEST_SEL)), "the drawer title field is wired to the token suggestions");
   await p.click("#d-title"); await p.keyboard.press("End"); await p.keyboard.type(" @hom"); await wait();
   ok(await p.isVisible("#qaTokens") && /@home/.test(await p.textContent("#qaTokens")), "typing @ in the task title shows context suggestions");
-  await p.keyboard.press("Enter"); await wait(200);
-  ok(await ev(i => S.tasks[i].contexts.includes("home") && S.tasks[i].title === "Fix the gate" && $("#d-title").value === "Fix the gate", tid), "accepting puts @home into Contexts and the token leaves the title");
+  await p.keyboard.press("Enter");
+  ok(await until(p, i => S.tasks[i].contexts.includes("home") && S.tasks[i].title === "Fix the gate" && $("#d-title").value === "Fix the gate", tid), "accepting puts @home into Contexts and the token leaves the title");
   await p.click("#d-title"); await p.keyboard.press("End"); await p.keyboard.type(" #Refresh"); await wait();
   ok(await p.isVisible("#qaTokens") && /Refresh/.test(await p.textContent("#qaTokens")), "typing # in the task title suggests projects");
   await p.keyboard.press("Tab"); await wait(200);
@@ -66,8 +66,8 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   ok(await p.isVisible("#qaForm .qa-sec") && await p.locator("#qaForm .qa-sec option").count() === 4, "choosing a project with sections shows No section + its 3 sections");
   const buy = await ev(k => S.projects[k].sections[1].id, kitchen);
   await p.selectOption("#qaForm .qa-sec", buy); await wait();
-  await p.fill("#qa", "Buy sandpaper"); await p.press("#qa", "Enter"); await wait(200);
-  ok(await ev(([k, s]) => { const t = all().find(x => x.title === "Buy sandpaper"); return t && t.projectId === k && t.sectionId === s; }, [kitchen, buy]), "the task lands in the chosen project and section");
+  await p.fill("#qa", "Buy sandpaper"); await p.press("#qa", "Enter");
+  ok(await until(p, ([k, s]) => { const t = all().find(x => x.title === "Buy sandpaper"); return t && t.projectId === k && t.sectionId === s; }, [kitchen, buy]), "the task lands in the chosen project and section");
   await ev(() => go("inbox")); await wait();
   await ev(() => { const st = S.ui.qaCap || (S.ui.qaCap = {}); st.dest = "none"; st.sec = ""; render(); }); await wait();
   await p.fill("#qa", "Loose idea #Refresh_the_kitchen"); await p.press("#qa", "Enter"); await wait(200);
@@ -161,8 +161,8 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   await synthDrag(`[data-board-card="${last}"]`, `[data-board-body="next"] [data-board-card="${col[0]}"]`, { yFrac: 0.1 }); await wait(200);
   const col2 = await p.$$eval('[data-board-body="next"] [data-board-card]', e => e.map(x => x.dataset.boardCard));
   ok(col2[0] === last && await ev(i => S.tasks[i].pos.board === 0, last), "dragging a card above the first one puts it first and saves its position");
-  await synthDrag(`[data-board-card="${last}"]`, '[data-board-body="waiting"]', { yFrac: 0.95 }); await wait(200);
-  ok(await ev(i => S.tasks[i].status === "waiting", last), "dropping on another column changes the status");
+  await synthDrag(`[data-board-card="${last}"]`, '[data-board-body="waiting"]', { yFrac: 0.95 });
+  ok(await until(p, i => S.tasks[i].status === "waiting", last), "dropping on another column changes the status");
   const wcol = await p.$$eval('[data-board-body="waiting"] [data-board-card]', e => e.map(x => x.dataset.boardCard));
   ok(wcol[wcol.length - 1] === last && await ev(([i, k]) => S.tasks[i].pos.board === k, [last, wcol.length - 1]), "it is ordered where it was dropped in the new column");
   await ev(i => updateTask(i, { status: "next" }), last); await wait();
@@ -212,8 +212,8 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   await ev(() => { S.sel.clear(); go("inbox"); }); await wait(200);
   const inboxRow = await p.$eval("#viewBody .row[data-id]", e => e.dataset.id);
   ok(await p.getAttribute(`#viewBody .row[data-id="${inboxRow}"]`, "draggable") === "true", "Inbox rows are draggable with a mouse");
-  await p.locator(`#viewBody .row[data-id="${inboxRow}"]`).dragTo(p.locator(`#side [data-proj-drag="${news}"]`)); await wait(250);
-  ok(await ev(([i, n]) => S.tasks[i].projectId === n, [inboxRow, news]), "dragging an Inbox row onto a sidebar project moves it there");
+  await p.locator(`#viewBody .row[data-id="${inboxRow}"]`).dragTo(p.locator(`#side [data-proj-drag="${news}"]`));
+  ok(await until(p, ([i, n]) => S.tasks[i].projectId === n, [inboxRow, news]), "dragging an Inbox row onto a sidebar project moves it there");
   await ev(() => S.lastUndo && S.lastUndo()); await wait();
   ok(await ev(i => !S.tasks[i].projectId, inboxRow), "the Moved toast's Undo puts it back");
   await ev(() => go("next")); await wait(200);
@@ -232,8 +232,8 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   ok(await ev(([i, c]) => S.tasks[i].contexts.includes(c), [nextRow, ctxName]), "dropping on a sidebar context adds that context");
   await ev(() => go("focus")); await wait(200);
   const focusRow = await p.$eval("#viewBody .row[data-id]", e => e.dataset.id);
-  await synthDrag(`#viewBody .row[data-id="${focusRow}"]`, `#side [data-proj-drag="${kitchen}"]`); await wait(200);
-  ok(await ev(([i, k]) => S.tasks[i].projectId === k, [focusRow, kitchen]), "Focus rows can be dropped on a sidebar project too");
+  await synthDrag(`#viewBody .row[data-id="${focusRow}"]`, `#side [data-proj-drag="${kitchen}"]`);
+  ok(await until(p, ([i, k]) => S.tasks[i].projectId === k, [focusRow, kitchen]), "Focus rows can be dropped on a sidebar project too");
 
   /* ---------- 120: project bars in the Gantt view and the cross-project Timeline ---------- */
   await ev(k => { const pr = S.projects[k]; pr.start = addDays(today(), -3); pr.due = addDays(today(), 20); saveProject(pr); }, kitchen);
@@ -247,8 +247,8 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   ok(await ev(() => { const w = document.querySelector("#viewBody [data-tl]"); return w.scrollLeft > 0; }), "Timeline opens scrolled to today");
   await p.click('[data-act="tl-zoom"][data-v="week"]'); await wait(200);
   ok(await p.locator('#viewBody [data-tl][data-zoom="week"]').count() === 1, "zoom switches to weeks");
-  await p.click(`#viewBody [data-tl] .g-pname[data-route="project-${kitchen}"]`); await wait(200);
-  ok(await ev(k => S.route === "project-" + k, kitchen), "a project's name opens the project");
+  await p.click(`#viewBody [data-tl] .g-pname[data-route="project-${kitchen}"]`);
+  ok(await until(p, k => S.route === "project-" + k, kitchen), "a project's name opens the project");
   ok(await ev(() => NAV_EXTRA.some(x => x.route === "timeline")), "Timeline is listed in the sidebar extras");
 
   /* ---------- layout at 400px (touch) ---------- */

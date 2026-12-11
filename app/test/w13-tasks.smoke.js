@@ -50,8 +50,8 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
   await T("W13A-01", async ({ p, ev, ok, wait, go, reload }) => {
     const id = await ev(() => createTask({ title: "Undo probe", status: "next" }).id);
     // on (default): an Undo button
-    await go("next"); await p.click(`${row(id)} .check`); await wait(200);
-    ok(await ev(() => [...document.querySelectorAll("#toasts .toast")].some(t => t.querySelector("button"))), "on: completing shows a notice with an Undo button");
+    await go("next"); await p.click(`${row(id)} .check`);
+    ok(await until(p, () => [...document.querySelectorAll("#toasts .toast")].some(t => t.querySelector("button"))), "on: completing shows a notice with an Undo button");
     await p.keyboard.press("Control+z"); await wait(200);
     ok(await ev(i => !isDoneStatus(S.tasks[i]), id), "Ctrl+Z reopens it");
     // the switch in Settings → Keyboard, found by Settings search
@@ -65,8 +65,8 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     ok(await ev(() => lpGet("undoToasts") === false && !("undoToasts" in S.settings)), "off is stored on this device only");
     // off: no Undo notice, Ctrl+Z still undoes
     await ev(() => { document.querySelectorAll("#toasts .toast").forEach(t => t.remove()); }); await go("next"); await blur(p);
-    await p.click(`${row(id)} .check`); await wait(200);
-    ok(await ev(i => isDoneStatus(S.tasks[i]), id), "the task is completed");
+    await p.click(`${row(id)} .check`);
+    ok(await until(p, i => isDoneStatus(S.tasks[i]), id), "the task is completed");
     ok(await ev(() => ![...document.querySelectorAll("#toasts .toast")].some(t => t.querySelector("button"))), "off: no notice with an Undo button");
     await p.keyboard.press("Control+z"); await wait(250);
     ok(await ev(i => { const t = S.tasks[i]; return t && !t.deletedAt && !isDoneStatus(t); }, id), "off: Ctrl+Z still makes it live and open again");
@@ -95,8 +95,8 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     const opts = await ev(() => [...document.querySelectorAll('#viewBody select[data-act-change="w13a.cal"] option')].map(o => o.value));
     ok(opts[0] === "gregory" && opts.includes("persian") && opts.includes("hebrew") && opts.includes("islamic-umalqura"), "Calendar system offers the supported systems: " + opts.join());
     ok(await ev(() => { const s = document.querySelector('#viewBody [data-sec="w13a-cal"]'), d = document.querySelector('#viewBody [data-sec="datefmt"]'); return !!s && !!d; }), "it is on the same Settings page as Date format");
-    await p.selectOption('#viewBody select[data-act-change="w13a.cal"]', "persian"); await wait(200);
-    ok(await ev(() => S.settings.calendarSystem === "persian"), "stored as settings.calendarSystem (synced, appearance group)");
+    await p.selectOption('#viewBody select[data-act-change="w13a.cal"]', "persian");
+    ok(await until(p, () => S.settings.calendarSystem === "persian"), "stored as settings.calendarSystem (synced, appearance group)");
     ok(await ev(() => TrellisSync.SYNC_GROUPS.find(g => g.id === "appearance").keys.includes("calendarSystem") && TrellisSync.SYNC_KEYS.includes("calendarSystem")), "calendarSystem is a synced key in the appearance group");
     await go("next");
     const chip = await ev(i => document.querySelector(`#viewBody .row[data-id="${i}"] .m-due`).innerText, id);
@@ -186,8 +186,8 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     await p.keyboard.type("j"); ok(await ev(k => S.kb === k, kb0), "typing j does not move the selection");
     await p.fill(`${row(id)} input.w13a-rename`, "  New name  "); await p.keyboard.press("Enter"); await wait(250);
     ok(await ev(i => S.tasks[i].title === "New name" && !document.querySelector("#viewBody input.w13a-rename") && document.querySelector(`#viewBody .row[data-id="${i}"] .row-title`).textContent.includes("New name"), id), "Enter saves the trimmed title and the row shows it");
-    await blur(p); await p.keyboard.press("Control+z"); await wait(250);
-    ok(await ev(i => S.tasks[i].title === "Old name", id), "Ctrl+Z restores the old title");
+    await blur(p); await p.keyboard.press("Control+z");
+    ok(await until(p, i => S.tasks[i].title === "Old name", id), "Ctrl+Z restores the old title");
     await rename(); await p.fill(`${row(id)} input.w13a-rename`, "X"); await p.keyboard.press("Escape"); await wait(200);
     ok(await ev(i => S.tasks[i].title === "Old name" && document.querySelector(`#viewBody .row[data-id="${i}"] .row-title`).offsetParent !== null, id), "Escape keeps the old title and shows it again");
     await rename(); await p.fill(`${row(id)} input.w13a-rename`, "   "); await p.keyboard.press("Enter"); await wait(200);
@@ -211,8 +211,8 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     await ev(() => { lpSet("f2Mode", null); LF.setMode("mindwtr"); }); await go("next"); await blur(p);
     await p.keyboard.press("j"); await wait(50); const sel3 = await ev(() => kbTask().id); await p.keyboard.press("F2");
     ok(await until(p, i => !!document.querySelector(`#viewBody .row[data-id="${i}"] input.w13a-rename`), sel3), "Mindwtr look: F2 renames in the row by default");
-    await p.keyboard.type("Mindwtr renamed"); await p.keyboard.press("Enter"); await wait(200);
-    ok(await ev(i => S.tasks[i].title === "Mindwtr renamed", sel3), "and Enter saves there too");
+    await p.keyboard.type("Mindwtr renamed"); await p.keyboard.press("Enter");
+    ok(await until(p, i => S.tasks[i].title === "Mindwtr renamed", sel3), "and Enter saves there too");
     ok(sel && p.scripts.includes(bundled("js/tasks/inline-rename.js")), "js/tasks/inline-rename.js loaded on first use"); // a bundled build: the bundle that holds it
   });
 
@@ -229,8 +229,8 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     const b = await ev(() => ({ open: !$("#drawer").hidden, focus: document.activeElement && document.activeElement.id, prev: !!document.querySelector("#drawer #d-notes-preview") }));
     ok(b.open && b.prev && b.focus !== "d-title", "Enter: the layout's Preview, title not focused " + JSON.stringify(b));
     await ev(() => closeDrawer()); await go("next"); await blur(p);
-    await p.keyboard.press("?"); await wait(200);
-    ok(await ev(() => /Shift\+Enter/.test(document.querySelector("#modalWrap .help-grid").innerText) && /Enter/.test(document.querySelector("#modalWrap .help-grid").innerText)), "the ? sheet lists Enter and Shift+Enter");
+    await p.keyboard.press("?");
+    ok(await until(p, () => /Shift\+Enter/.test(document.querySelector("#modalWrap .help-grid").innerText) && /Enter/.test(document.querySelector("#modalWrap .help-grid").innerText)), "the ? sheet lists Enter and Shift+Enter");
     await ev(() => closeModal());
     // Vim: e opens for editing
     await ev(() => { S.settings.keyPreset = "vim"; saveSettings(); S.ui.notesMode = {}; }); await go("next"); await blur(p);

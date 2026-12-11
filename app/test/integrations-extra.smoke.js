@@ -3,7 +3,7 @@
    Network is blocked; connectors are fakes injected as window.claude ("Google Calendar" from test/fixtures/gcal-harness.js, which
    follows the connector's published tool schemas; "Trellis Sync" mimics the sync server's MCP tools). The clock is pinned. */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const { skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const fs = require("fs");
@@ -89,11 +89,11 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     const t1 = await ev(() => { const t = Object.values(S.tasks).find(x => /Ship beta/.test(x.title)); return [t.title, t.start, t.estimate]; });
     ok(t1[0] === "Ship beta build" && t1[1] === "2026-11-18T13:00" && t1[2] === 30, "calendar change applied to the task: " + t1.join(" "));
     await ev(() => { const t = Object.values(S.tasks).find(x => x.title === "Write notes"); updateTask(t.id, { due: "2026-11-20" }); });
-    await ev(() => GXUI.calSyncNow(true)); await wait(300);
-    ok(await ev(() => [...__gcal.events.values()].some(e => e.summary === "Write notes" && e.startTime === "2026-11-20T00:00:00")), "task change updated the event");
+    await ev(() => GXUI.calSyncNow(true));
+    ok(await until(p, () => [...__gcal.events.values()].some(e => e.summary === "Write notes" && e.startTime === "2026-11-20T00:00:00")), "task change updated the event");
     await ev(() => { const t = Object.values(S.tasks).find(x => x.title === "Write notes"); completeTask(t.id); });
-    await ev(() => GXUI.calSyncNow(true)); await wait(300);
-    ok(await ev(() => __gcal.events.size === 1), "completing removed its event");
+    await ev(() => GXUI.calSyncNow(true));
+    ok(await until(p, () => __gcal.events.size === 1), "completing removed its event");
     ok(await ev(() => __gcal.calls.every(c => c.server === "Google Calendar")), "all calls went to the Google Calendar connector with schema-valid arguments");
     await go("calendar");
     ok(!(await ev(() => (typeof PX !== "undefined" && PX.gcal.events || []).length)), "own events kept out of the read-only overlay");
@@ -103,7 +103,8 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
      capacity still counts hidden events (Mindwtr 199, 200) */
   await T("GX-S03", async ({ p, ev, ok, go, wait }) => {
     await ev(ics => { S.settings.areas = (S.settings.areas || []).concat([{ id: "arW", name: "Work" }, { id: "arH", name: "Home" }]); saveSettings(); VX.addFeedText("Shared", ics); }, ICS);
-    await wait(300);
+    await ev(() => VX.icsReady()); // lib/ics-expand.js loads on first use; the feed's text waits for it
+    await until(p, () => GXUI.calendarsShown().length >= 2);
     const cals = await ev(() => GXUI.calendarsShown().map(c => c.name + ":" + c.color));
     ok(cals.some(c => c === "Work:#1166EE") && cals.some(c => c.startsWith("Family:")), "feed split into category calendars with the feed's colour: " + cals.join(", "));
     await go("calendar");
@@ -114,8 +115,8 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     await p.locator('.gx-calchip:has-text("Family")').click(); await wait(200);
     await go("settings/calendar");
     const fid = await ev(() => S.settings.vxIcs[0].id);
-    await p.locator(`input[data-act-change="gx-feed-area"][data-v="${fid}"][data-area="arW"]`).check(); await wait(200);
-    ok(await ev(f => (S.settings.gxFeeds[f].areas || []).join() === "arW", fid), "Show in Areas saved (synced setting)");
+    await p.locator(`input[data-act-change="gx-feed-area"][data-v="${fid}"][data-area="arW"]`).check();
+    ok(await until(p, f => (S.settings.gxFeeds[f].areas || []).join() === "arW", fid), "Show in Areas saved (synced setting)");
     await ev(() => { S.ui.areaFilter = { arH: "in" }; });
     titles = await ev(() => listCalEvents(today(), today()).map(e => e.title));
     ok(!titles.length, "Area filter on Home hides the Work-only calendar");
@@ -124,8 +125,8 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     await ev(() => { S.ui.areaFilter = { arH: "in" }; });
     ok(await ev(() => { GXUI.hiddenAreaCap++; try { return listCalEvents(today(), today()).length; } finally { GXUI.hiddenAreaCap--; } }) === 2, "capacity / free-time checks still see events hidden by the Area filter");
     await ev(() => { S.ui.areaFilter = {}; });
-    await p.locator(`input[data-act-change="gx-cat-color"][data-v="${fid}::Work"]`).evaluate(el => { el.value = "#22aa44"; el.dispatchEvent(new Event("change", { bubbles: true })); }); await wait(200);
-    ok(await ev(() => listCalEvents(today(), today()).find(e => e.title === "Team standup").color === "#22aa44"), "a picked colour beats the feed's colour");
+    await p.locator(`input[data-act-change="gx-cat-color"][data-v="${fid}::Work"]`).evaluate(el => { el.value = "#22aa44"; el.dispatchEvent(new Event("change", { bubbles: true })); });
+    ok(await until(p, () => listCalEvents(today(), today()).find(e => e.title === "Team standup").color === "#22aa44"), "a picked colour beats the feed's colour");
     await go("today"); await wait(300);
     ok(await ev(() => { const el = [...document.querySelectorAll(".ev-row")].find(x => /Team standup/.test(x.textContent)); return !!el && el.classList.contains("gx-col") && el.style.getPropertyValue("--gx-ev") === "#22aa44"; }), "event rows painted with their calendar colour");
   });
@@ -142,8 +143,8 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     ok(/Next scheduled commitment/.test(txt) && /Quarterly review/.test(txt) && !/Last known/.test(txt), "project shows the linked commitment: " + txt.replace(/\s+/g, " "));
     ok(await ev(p => S.projects[p].calLink.uid === "review-9", pid), "link stored by event identity (UID)");
     await ev(ics => { const f = S.settings.vxIcs.find(x => x.name === "Team"); ACT["vx-ics-del"](null, null, { v: f.id }); VX.addFeedText("Team", ics.replace("DTSTART:20261125T100000", "DTSTART:20261126T150000").replace("DTEND:20261125T110000", "DTEND:20261126T160000")); }, ICS);
-    await go("inbox"); await go("project-" + pid); await wait(300);
-    ok(await ev(p => GXUI.linkedNow(S.projects[p]).start === "2026-11-26T15:00" && GXUI.linkedNow(S.projects[p]).live, pid), "the link follows the rescheduled event");
+    await go("inbox"); await go("project-" + pid);
+    ok(await until(p, p => GXUI.linkedNow(S.projects[p]).start === "2026-11-26T15:00" && GXUI.linkedNow(S.projects[p]).live, pid), "the link follows the rescheduled event");
     await ev(() => { S.settings.vxIcs.slice().forEach(f => ACT["vx-ics-del"](null, null, { v: f.id })); });
     await go("inbox"); await go("project-" + pid); await wait(300);
     txt = await p.locator(".gx-plink").innerText();
@@ -168,8 +169,8 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     ok(r === false && await ev(() => TrellisStorage.meta.get("gxAutoSync").failures === 1), "a failed automatic sync is counted");
     const next = await ev(() => TrellisStorage.meta.get("gxAutoSync").nextAt - Date.now());
     ok(next > 50000 && next <= 60000, "first retry after about a minute (" + next + " ms)");
-    await p.clock.runFor(95000); await wait(400);
-    ok(await ev(() => GXUI.autoRuns.some(x => x.reason === "retry")), "retried by the scheduler");
+    await p.clock.runFor(95000);
+    ok(await until(p, () => GXUI.autoRuns.some(x => x.reason === "retry")), "retried by the scheduler");
     ok(await ev(() => TrellisStorage.meta.get("gxAutoSync").failures === 2 && TrellisStorage.meta.get("gxAutoSync").nextAt - Date.now() > 100000), "second failure backs off to two minutes");
     await p.clock.runFor(150000); await wait(400);
     ok(await ev(() => TrellisStorage.meta.get("gxAutoSync").failures === 0), "recovers and resets the backoff");

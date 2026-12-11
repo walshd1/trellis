@@ -5,7 +5,7 @@
    Chromium's fake microphone, so other engines skip those checks (a "skip - <id>: needs Chromium" line).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-ai.smoke.js [id-regex] */
 "use strict";
-const { browserType, isChromium, launchOptions, grantClipboard, skipChromiumOnly } = require("./browser-lib.js");
+const { browserType, isChromium, launchOptions, grantClipboard, skipChromiumOnly, until, settle } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -37,12 +37,13 @@ const T = async (id, fn, o = {}) => {
   if (o.init) await p.addInitScript(o.init);
   await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof W10A !== "undefined");
   await p.evaluate(() => Lazy.load("ai")); // the "ai" Lazy group (js/ai/, idle-loaded)
-  await p.waitForTimeout(300);
+  await settle(p);
   await p.addStyleTag({ content: "#alerts .toasts,.toasts{display:none!important}" });
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => { S.search = ""; go(r); }, r).then(() => wait(250));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   const modal = () => ev(() => (document.querySelector("#modalWrap:not([hidden])") || {}).innerText || "");
-  try { await fn({ p, ctx, ev, wait, ok, go, modal }); if (errs.length) throw new Error("page errors: " + errs.join(" | ")); }
+  const til = (f, a, ms) => until(p, f, a, ms);
+  try { await fn({ p, ctx, ev, wait, ok, go, modal, until: til }); if (errs.length) throw new Error("page errors: " + errs.join(" | ")); }
   catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
   finally { await b.close(); }
 };
@@ -79,61 +80,64 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
 
 (async () => {
   /* W10A-01 (AppFlowy 169): chat answers have Add to page, Copy, Make tasks and Regenerate; chats are saved and listed. */
-  await T("W10A-01", async ({ p, ev, wait, ok, go, modal }) => {
+  await T("W10A-01", async ({ p, ev, ok, go, modal, until }) => {
     const tid = await ev(() => createTask({ title: "Service the boiler", status: "next", notes: "Annual boiler service" }).id);
     await go("ai-chat");
-    await p.fill("#afaChatQ", "When is the boiler service?"); await p.click(".afa-chat-form button.primary"); await wait(400);
+    await p.fill("#afaChatQ", "When is the boiler service?"); await p.click(".afa-chat-form button.primary");
+    await until(() => W10A.chats().length === 1 && W10A.chats()[0].msgs.length === 2 && !!document.querySelector(".afa-chat-log .afa-msg.assistant .w10a-acts") && /When is the boiler/.test(document.querySelector(".w10a-chats").innerText));
     ok(await ev(() => document.querySelectorAll(".afa-chat-log .afa-msg.assistant .w10a-acts").length) === 1, "the answer has an actions bar");
     const acts = await ev(() => [...document.querySelectorAll(".w10a-acts [data-act]")].map(b => b.dataset.act).join(","));
     ok(acts === "w10a-ans-page,w10a-ans-copy,w10a-ans-tasks,w10a-ans-regen", "actions: add to page, copy, make tasks, regenerate (" + acts + ")");
     ok(await ev(() => W10A.chats().length === 1 && W10A.chats()[0].title === "When is the boiler service?" && W10A.chats()[0].msgs.length === 2), "the conversation is saved on this device with its first question as the name");
     ok(/When is the boiler service\?/.test(await ev(() => document.querySelector(".w10a-chats").innerText)), "saved chats are listed beside the chat");
     // copy
-    await p.click('.w10a-acts [data-act="w10a-ans-copy"]'); await wait(150);
+    await p.click('.w10a-acts [data-act="w10a-ans-copy"]'); await until(() => !!W10A.test.lastCopy);
     ok(/the boiler service is due “Service the boiler”/.test(await ev(() => W10A.test.lastCopy)), "Copy gives plain text with cited items as titles: " + JSON.stringify(await ev(() => W10A.test.lastCopy)));
     // regenerate
-    await p.click('.w10a-acts [data-act="w10a-ans-regen"]'); await wait(400);
+    await p.click('.w10a-acts [data-act="w10a-ans-regen"]');
+    await until(() => AFA.chat.st.msgs.length === 2 && /^Answer 2/.test(AFA.chat.st.msgs[1].content) && W10A.chats()[0].msgs[1].content === AFA.chat.st.msgs[1].content && !!document.querySelector(".w10a-acts"));
     const rg = await ev(() => ({ n: AFA.chat.st.msgs.length, last: AFA.chat.st.msgs[1].content, calls: window.__ai.length, saved: W10A.chats()[0].msgs[1].content }));
     ok(rg.n === 2 && /^Answer 2/.test(rg.last) && rg.saved === rg.last, "Regenerate replaces the last answer with a new one (and the saved copy follows)");
     // add to page: new page
-    await p.click('.w10a-acts [data-act="w10a-ans-page"]'); await wait(150);
+    await p.click('.w10a-acts [data-act="w10a-ans-page"]'); await until(() => !!document.querySelector('#modalWrap:not([hidden]) form[data-form="w10a-ans-page"]'));
     ok(/Add the answer to a page/.test(await modal()), "Add to page dialog");
-    await p.fill('#modalWrap input[name="title"]', "Boiler notes"); await p.click('#modalWrap form[data-form="w10a-ans-page"] button.primary'); await wait(250);
+    await p.fill('#modalWrap input[name="title"]', "Boiler notes"); await p.click('#modalWrap form[data-form="w10a-ans-page"] button.primary');
+    await until(() => AFP.pages().some(q => q.title === "Boiler notes" && /Call the engineer/.test(q.body)));
     const pg = await ev(tid => { const x = AFP.pages().find(q => q.title === "Boiler notes"); return x && { body: x.body, link: x.body.includes("[[task:" + tid + "|Service the boiler]]") }; }, tid);
     ok(pg && pg.link && /Call the engineer/.test(pg.body), "a new page gets the answer, citations become task links: " + JSON.stringify(pg));
     // add to an existing page
     const pid = await ev(() => AFP.create({ title: "House log", body: "Earlier entry" }).id);
-    await go("ai-chat"); await p.click('.w10a-acts [data-act="w10a-ans-page"]'); await wait(150);
-    await p.selectOption('#modalWrap select[name="pg"]', pid); await p.click('#modalWrap form[data-form="w10a-ans-page"] button.primary'); await wait(250);
-    ok(await ev(pid => /^Earlier entry\n\nAnswer 2/.test(AFP.get(pid).body), pid), "an existing page gets the answer at the end");
+    await go("ai-chat"); await p.click('.w10a-acts [data-act="w10a-ans-page"]'); await until(() => !!document.querySelector('#modalWrap:not([hidden]) select[name="pg"]'));
+    await p.selectOption('#modalWrap select[name="pg"]', pid); await p.click('#modalWrap form[data-form="w10a-ans-page"] button.primary');
+    ok(await until(pid => /^Earlier entry\n\nAnswer 2/.test(AFP.get(pid).body), pid), "an existing page gets the answer at the end");
     // make tasks
-    await go("ai-chat"); await p.click('.w10a-acts [data-act="w10a-ans-tasks"]'); await wait(400);
+    await go("ai-chat"); await p.click('.w10a-acts [data-act="w10a-ans-tasks"]'); await until(() => /2 action items/.test((document.querySelector("#modalWrap:not([hidden])") || {}).innerText || ""));
     ok(/2 action items/.test(await modal()) && /Call the boiler engineer/.test(await modal()), "Make tasks finds the action items in the answer");
-    await p.click('#modalWrap [data-act="afa-items-apply"]'); await wait(250);
-    ok(await ev(() => { const a = Object.values(S.tasks).find(t => t.title === "Call the boiler engineer"); const b = Object.values(S.tasks).find(t => t.title === "Book the service date"); return !!a && a.status === "inbox" && !!b && b.due === "2026-12-01"; }), "the chosen items become Inbox tasks with their dates");
+    await p.click('#modalWrap [data-act="afa-items-apply"]');
+    ok(await until(() => { const a = Object.values(S.tasks).find(t => t.title === "Call the boiler engineer"); const b = Object.values(S.tasks).find(t => t.title === "Book the service date"); return !!a && a.status === "inbox" && !!b && b.due === "2026-12-01"; }), "the chosen items become Inbox tasks with their dates");
     // reload: the chat is still there and can be continued
-    await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof W10A !== "undefined"); await wait(300);
+    await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof W10A !== "undefined"); await settle(p);
     await go("ai-chat");
-    ok(await ev(() => document.querySelectorAll(".afa-chat-log .afa-msg").length === 2 && /Answer 2/.test(document.querySelector(".afa-chat-log").innerText)), "after a reload the last chat opens again");
-    await p.fill("#afaChatQ", "And the cost?"); await p.click(".afa-chat-form button.primary"); await wait(400);
-    ok(await ev(() => W10A.chats().length === 1 && W10A.chats()[0].msgs.length === 4), "continuing it adds to the same saved chat");
+    ok(await until(() => document.querySelectorAll(".afa-chat-log .afa-msg").length === 2 && /Answer 2/.test(document.querySelector(".afa-chat-log").innerText)), "after a reload the last chat opens again");
+    await p.fill("#afaChatQ", "And the cost?"); await p.click(".afa-chat-form button.primary");
+    ok(await until(() => W10A.chats().length === 1 && W10A.chats()[0].msgs.length === 4 && AFA.chat.st.msgs.length === 4), "continuing it adds to the same saved chat");
     // new chat, then switch back
-    await p.click('.w10a-chats [data-act="w10a-chat-new"]'); await wait(200);
-    ok(await ev(() => AFA.chat.st.msgs.length === 0 && !document.querySelector(".w10a-chat-list li.on")), "New chat starts empty");
-    await p.fill("#afaChatQ", "What's in the garden project?"); await p.click(".afa-chat-form button.primary"); await wait(400);
-    ok(await ev(() => W10A.chats().length === 2 && W10A.chats()[0].title === "What's in the garden project?"), "a second chat is saved and listed first");
+    await p.click('.w10a-chats [data-act="w10a-chat-new"]');
+    ok(await until(() => AFA.chat.st.msgs.length === 0 && !document.querySelector(".w10a-chat-list li.on")), "New chat starts empty");
+    await p.fill("#afaChatQ", "What's in the garden project?"); await p.click(".afa-chat-form button.primary");
+    ok(await until(() => W10A.chats().length === 2 && W10A.chats()[0].title === "What's in the garden project?" && !!document.querySelector(`.w10a-chat-open[data-v="${W10A.chats()[1].id}"]`)), "a second chat is saved and listed first");
     const first = await ev(() => W10A.chats()[1].id);
-    await p.click(`.w10a-chat-open[data-v="${first}"]`); await wait(200);
-    ok(await ev(() => AFA.chat.st.msgs.length === 4 && /And the cost\?/.test(document.querySelector(".afa-chat-log").innerText)), "opening a saved chat continues it");
+    await p.click(`.w10a-chat-open[data-v="${first}"]`);
+    ok(await until(() => AFA.chat.st.msgs.length === 4 && /And the cost\?/.test(document.querySelector(".afa-chat-log").innerText)), "opening a saved chat continues it");
     // rename
-    await p.click(`.w10a-chat-list [data-act="w10a-chat-ren"][data-v="${first}"]`); await wait(150);
-    await p.fill(".w10a-ren input", "Boiler"); await p.press(".w10a-ren input", "Enter"); await wait(200);
-    ok(await ev(id => W10A.chats().find(c => c.id === id).title === "Boiler" && /Boiler/.test(document.querySelector(".w10a-chats").innerText), first), "rename a chat");
+    await p.click(`.w10a-chat-list [data-act="w10a-chat-ren"][data-v="${first}"]`);
+    await p.fill(".w10a-ren input", "Boiler"); await p.press(".w10a-ren input", "Enter");
+    ok(await until(id => W10A.chats().find(c => c.id === id).title === "Boiler" && /Boiler/.test(document.querySelector(".w10a-chats").innerText), first), "rename a chat");
     // delete with a confirming second click
-    await p.click(`.w10a-chat-list [data-act="w10a-chat-del"][data-v="${first}"]`); await wait(150);
-    ok(await ev(() => W10A.chats().length === 2 && /Confirm delete/.test(document.querySelector(".w10a-chats").innerText)), "the first click asks to confirm");
-    await p.click(`.w10a-chat-list [data-act="w10a-chat-del"][data-v="${first}"]`); await wait(200);
-    ok(await ev(() => W10A.chats().length === 1 && AFA.chat.st.msgs.length === 0), "the second click deletes it (and closes it)");
+    await p.click(`.w10a-chat-list [data-act="w10a-chat-del"][data-v="${first}"]`);
+    ok(await until(() => W10A.chats().length === 2 && /Confirm delete/.test(document.querySelector(".w10a-chats").innerText)), "the first click asks to confirm");
+    await p.click(`.w10a-chat-list [data-act="w10a-chat-del"][data-v="${first}"]`);
+    ok(await until(() => W10A.chats().length === 1 && AFA.chat.st.msgs.length === 0), "the second click deletes it (and closes it)");
     ok(await ev(() => !/sk-|apiKey|key/i.test(localStorage.getItem("w10a-chats-v1"))), "saved chats hold only questions and answers");
   }, { init: HOST, clock: false, clipboard: true });
 

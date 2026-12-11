@@ -86,8 +86,12 @@ async function startServer() {
     ok(true, "a passphrase under 12 characters is refused (also without the browser's minlength)");
     await p.click(F + ' [data-act="pw-gen"]');
     await p.waitForFunction(() => { const i = document.querySelector('#pxEnc input[name="pass"]'); return i && i.value.split("-").length === 6; }, null, { timeout: 10000 });
+    // a redraw that is not the user's own (a lazy file, a server answer: CI Firefox, where one landed just after Generate and
+    // emptied both fields, so the submit below never turned encryption on) keeps the generated passphrase
+    const genKept = await ev(async () => { const t = new EventTarget(); t.addEventListener("load", () => window.refreshSettings()); t.dispatchEvent(new Event("load")); await new Promise(r => setTimeout(r, 250)); const f = document.querySelector('#pxEnc form[data-form="px-enc-on"]'); return { a: f.pass.value, b: f.pass2.value }; });
+    ok(genKept.a.split("-").length === 6 && genKept.a === genKept.b, "a Settings redraw after Generate keeps the generated passphrase in both fields");
     const gen = await ev(() => { const f = document.querySelector('#pxEnc form[data-form="px-enc-on"]'); return { a: f.pass.value, b: f.pass2.value, type: f.pass.type, code: f.querySelector("[data-pw-meter]").dataset.code, note: /Write it down/.test(f.innerText) }; });
-    ok(gen.a === gen.b && gen.a.length >= 12 && gen.type === "text" && gen.code === "" && gen.note, "Generate fills both fields with six words, shown, accepted, with a write-it-down note: " + gen.a.replace(/[a-z]/g, "x"));
+    ok(gen.a === gen.b && gen.a.length >= 12 && gen.type === "text" && gen.code === "" && gen.note, "Generate fills both fields with six words, shown, accepted, with a write-it-down note: " + gen.a.replace(/[a-z]/g, "x") + " " + JSON.stringify({ type: gen.type, code: gen.code, note: gen.note }));
     await p.click(F + ' button[type="submit"]');
     await p.waitForFunction(() => SyncEnc.state().on && SyncEnc.state().unlocked && !PX.encBusy && !PX.syncBusy, null, { timeout: 60000 });
     ok(await ev(() => SyncEnc.state().kdf === "argon2id" && SyncEnc.state().gen === 0), "encryption is on with an Argon2id key, generation 0");

@@ -317,10 +317,10 @@ Everything is off unless you turn it on, and tested only against local fakes. Be
 
 ## Known gaps that are not blocking
 
-- **Firefox and WebKit run 127 of the 187 smoke suites, and may still fail.** The `cross-browser` CI job runs them in both
+- **Firefox and WebKit run 131 of the 188 smoke suites, and may still fail.** The `cross-browser` CI job runs them in both
   engines, but it is allowed to fail until it has run green a few times (step 1). Every suite can now run in any engine
-  (Chromium-only checks are skipped per check); of the other 60, 55 failed in at least one engine in the latest manual run
-  and 5 failed now and then in earlier CI runs; Safari on macOS and iOS still needs the manual checks in
+  (Chromium-only checks are skipped per check); of the other 57, 55 failed in at least one engine in the latest manual run
+  (2026-12-10), org-extra failed in WebKit in the run before it, and agendas is newer than that run; Safari on macOS and iOS still needs the manual checks in
   [ACCESSIBILITY.md](ACCESSIBILITY.md) and [REAL-WORLD-CHECKLIST.md](REAL-WORLD-CHECKLIST.md).
 - **The sync server cluster is measured on one machine only.** The capacity model's per-node and per-proxy numbers come
   from a 4-core test machine and must be checked on real infrastructure with scripts/loadtest before a large deployment

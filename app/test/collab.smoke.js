@@ -26,7 +26,7 @@
            credential, a 5xx or network failure backs off, and a 200 ties the membership on the server.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/collab.smoke.js */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");
 const { openServedApp } = require("./device-lib.js");
 const path = require("path");
@@ -247,7 +247,10 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     await A.p.waitForTimeout(400);
     ok((await A.ev(() => TrellisCollab.T.sent.length)) === 1, "an edit that adds no mention sends nothing");
     // a commenter's page comment mentioning Alice → Alice's inbox (through the comments endpoint)
-    await spSync(A, ws); await spSync(C, ws);
+    // the page's writes are batched (W9P): flush them before the sync, and sync Cora's device until the page is there
+    // (under load the page had not reached her device yet: "Cannot read properties of undefined (reading 'comments')")
+    await A.ev(() => W9P.flush()); await spSync(A, ws);
+    for (let i = 0; i < 20 && !(await C.ev(pid => !!Store.get("pages", pid), pid)); i++) { await spSync(C, ws); if (i) await C.p.waitForTimeout(250); }
     await C.ev(([pid]) => { const p = Store.get("pages", pid); const c = (p.comments || []).concat([{ id: "cc1", text: "@Alice Archer I added notes", at: Date.now(), by: "x" }]); AFP.update(pid, { comments: c }); }, [pid]);
     await C.p.waitForTimeout(400);
     await A.ev(ws => TrellisCollab.pullInbox(ws), ws);
@@ -375,7 +378,12 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     const sid = ws.slice(2);
     await A.ev(ws => { OrgWs.switchTo(ws); go("space-chat"); }, ws); await A.p.waitForSelector('form[data-form="spc-send"] input[type=file]', { state: "attached", timeout: 20000 });
     await A.p.setInputFiles('form[data-form="spc-send"] input[type=file]', { name: "secret-plan.txt", mimeType: "text/plain", buffer: Buffer.from("TOP SECRET CONTENT 42") });
-    await A.p.fill("#spc-text", "The plan is attached"); await A.p.click('form[data-form="spc-send"] button.primary');
+    // a redraw of the chat after the file is picked (its messages loading, a new message: CI WebKit, where the load ended
+    // just then) replaces the form; the picked file must survive it, or the message goes without it
+    await A.p.fill("#spc-text", "The plan is attached");
+    await A.ev(() => renderBody());
+    ok(await until(A.p, () => { const i = document.querySelector('form[data-form="spc-send"] input[type=file]'); return !!i && i.files.length === 1 && i.files[0].name === "secret-plan.txt"; }), "a file picked in the composer survives a redraw of the chat");
+    ok(await A.ev(() => { const t = document.getElementById("spc-text"); return !!t && t.value === "The plan is attached" && document.activeElement === t; }), "so does the text being typed, with the focus"); await A.p.click('form[data-form="spc-send"] button.primary');
     await A.p.waitForSelector(".spc-msg .spc-file", { timeout: 20000 }).catch(async e => { // (intermittent under load: say what the page saw)
       console.log("  COLL-06c diag: " + await A.ev(() => JSON.stringify({ trust: typeof TrellisTrust === "object" ? { t: TrellisTrust.test, alerts: [...TrellisTrust.alerts] } : null, msgs: document.querySelectorAll(".spc-msg").length, status: (document.querySelector("#viewBody [role=status], .toast") || {}).textContent || "" })).catch(x => String(x))); throw e; });
     const dir = fs.readdirSync(h.dataDir).map(d => path.join(h.dataDir, d)).filter(d => fs.statSync(d).isDirectory() && fs.existsSync(path.join(d, "space.json")) && JSON.parse(fs.readFileSync(path.join(d, "space.json"), "utf8")).id === sid)[0];

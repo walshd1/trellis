@@ -2,7 +2,7 @@
    custom report options, colour rules. Ids TWB-xx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/taskwarrior-b.smoke.js   (ONLY=TWB-01 runs one). */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -54,12 +54,12 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
     await go("settings/general"); await wait(200);
     const inp = p.locator('input[data-act-change="twu-coef"][data-k="tags"]');
     ok(await inp.inputValue() === "1", "the tags coefficient shows Taskwarrior's default");
-    await inp.fill("3"); await inp.press("Tab"); await wait(200);
-    ok(await ev(id => Math.abs(TWU.of(S.tasks[id]) - 2.4) < 0.01, id), "editing a coefficient changes the score (one tag: 3 × 0.8)");
+    await inp.fill("3"); await inp.press("Tab");
+    ok(await until(p, id => Math.abs(TWU.of(S.tasks[id]) - 2.4) < 0.01, id), "editing a coefficient changes the score (one tag: 3 × 0.8)");
     await p.selectOption('form[data-form="twu-uadd"] select[name="kind"]', "tag");
     await p.fill('form[data-form="twu-uadd"] input[name="name"]', "home"); await p.fill('form[data-form="twu-uadd"] input[name="coef"]', "5");
-    await p.click('form[data-form="twu-uadd"] button'); await wait(250);
-    ok(await ev(id => Math.abs(TWU.of(S.tasks[id]) - 7.4) < 0.01, id), "a per-tag weight adds to the score");
+    await p.click('form[data-form="twu-uadd"] button');
+    ok(await until(p, id => Math.abs(TWU.of(S.tasks[id]) - 7.4) < 0.01, id), "a per-tag weight adds to the score");
     await p.check('input[data-act-change="twu-flag"][data-k="inherit"]'); await wait(150);
     const inh = await ev(() => { const a = createTask({ title: "Blocker", status: "next" }); const b = createTask({ title: "Blocked hot", status: "next", priority: 5, due: "2026-11-01" }); const [x, y] = Engine.relate(S.tasks[a.id], S.tasks[b.id], "blocking"); Object.assign(S.tasks[a.id], x); saveTask(S.tasks[a.id]); Object.assign(S.tasks[b.id], y); saveTask(S.tasks[b.id]); return { a: TWU.of(S.tasks[a.id]), b: TWU.of(S.tasks[b.id]) }; });
     ok(inh.a >= inh.b && inh.b > 8, "with inheritance on, the blocking task takes the urgency of what it blocks: " + JSON.stringify(inh));
@@ -91,8 +91,8 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
   await T("TWB-11", async ({ p, ev, wait, ok }) => { // toast Undo tied to its entry; bulk = one action; remote edits are never reverted silently
     const ids = await ev(() => ({ a: createTask({ title: "Toast A", status: "next" }).id, b: createTask({ title: "Toast B", status: "next" }).id }));
     await wait(30); await ev(ids => completeTask(ids.a), ids); await wait(30); await ev(ids => completeTask(ids.b), ids); await wait(30);
-    await p.click("#toasts .toast:last-child button"); await wait(80);
-    ok(await ev(ids => S.tasks[ids.b].status === "next" && S.tasks[ids.a].status === "done", ids), "the toast's Undo reopens B");
+    await p.click("#toasts .toast:last-child button");
+    ok(await until(p, ids => S.tasks[ids.b].status === "next" && S.tasks[ids.a].status === "done", ids), "the toast's Undo reopens B");
     await p.click("#viewHead h1"); await p.keyboard.press("Control+z"); await wait(80);
     const st2 = await ev(ids => ({ a: S.tasks[ids.a].status, b: S.tasks[ids.b].status, e: TWJ.entries().map(e => e.label), ae: document.activeElement && document.activeElement.tagName }), ids);
     ok(st2.a === "next" && st2.b === "next", "Ctrl+Z then steps back to A instead of undoing B twice: " + JSON.stringify(st2));
@@ -185,8 +185,8 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
     await p.fill('form[data-form="twc-new"] input[name="name"]', "Work"); await p.fill('form[data-form="twc-new"] input[name="filter"]', "+work project:Job"); await p.click('form[data-form="twc-new"] button'); await wait(200);
     await ev(() => { const c = TWC.list()[0]; c.filter = "+work"; S.settings.twContexts = [c]; saveSettings(); }); // read filter: the tag only (the write default below still names the project)
     await ev(() => go("twcontexts")); await wait(200);
-    await p.click('[data-act="twc-use"]'); await wait(300);
-    ok(await ev(() => TWC.active() && TWC.active().name === "Work"), "the context is active");
+    await p.click('[data-act="twc-use"]');
+    ok(await until(p, () => TWC.active() && TWC.active().name === "Work"), "the context is active");
     await go("next");
     let rows = await rowIds(ev);
     ok(rows.includes(ids.w) && !rows.includes(ids.h), "Next shows only tasks the context matches");
@@ -235,8 +235,8 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
     });
     ok(slow.titles.every((x, i) => x === "Budget " + (i + 1)), "a hook over the 50 ms budget is skipped (its change ignored) and a throwing one too");
     ok(slow.log.includes("sluggish:slow") && slow.log.includes("thrower:error") && slow.log.includes("sluggish:disabled") && slow.calls === 3, "they are logged and switched off after three strikes: " + JSON.stringify(slow));
-    await ev(() => go("settings/integrations")); await wait(250);
-    ok(await ev(() => /sluggish/.test(document.querySelector('[data-sec="twh-hooks"]').textContent)), "Settings → Integrations → Hooks lists the log");
+    await ev(() => go("settings/integrations"));
+    ok(await until(p, () => /sluggish/.test(document.querySelector('[data-sec="twh-hooks"]').textContent)), "Settings → Integrations → Hooks lists the log");
     const le = await ev(() => { const seen = []; TWH.on("launch", () => seen.push("launch")); TWH.on("exit", () => seen.push("exit")); TWH.fire("launch"); window.dispatchEvent(new Event("pagehide")); return seen; });
     ok(JSON.stringify(le) === '["launch","exit"]', "launch and exit hooks run");
   });
@@ -311,10 +311,10 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
     const c2 = await ev(id => [...document.querySelector(`.twr-table tr[data-id="${id}"]`).querySelectorAll("td")].slice(0, 3).map(td => td.textContent), f.ids.b);
     ok(c2[0] === "Buy seeds [1]" && c2[2] === "14h", "description with its comment count and a due countdown: " + JSON.stringify(c2));
     // limit
-    await p.fill('[data-act-change="twr"][data-op="limit"]', "2"); await p.press('[data-act-change="twr"][data-op="limit"]', "Tab"); await wait(250);
-    ok(await ev(() => document.querySelectorAll(".twr-table tbody tr").length === 2), "a row limit shows two rows");
-    await p.click('[data-act="twr"][data-op="more"]'); await wait(200);
-    ok(await ev(() => document.querySelectorAll(".twr-table tbody tr").length === 4), "Show more shows the rest");
+    await p.fill('[data-act-change="twr"][data-op="limit"]', "2"); await p.press('[data-act-change="twr"][data-op="limit"]', "Tab");
+    ok(await until(p, () => document.querySelectorAll(".twr-table tbody tr").length === 2), "a row limit shows two rows");
+    await p.click('[data-act="twr"][data-op="more"]');
+    ok(await until(p, () => document.querySelectorAll(".twr-table tbody tr").length === 4), "Show more shows the rest");
     ok(await ev(fid => { const v = S.settings.filters.find(x => x.id === fid).views[0].report; return v.sort.length === 2 && v.cols[0].label === "What" && v.limit === 2; }, f.fid), "the options are saved with the view");
   });
 
@@ -338,8 +338,8 @@ const rowIds = ev => ev(() => [...document.querySelectorAll("#viewBody .row[data
     ok(rows.length >= 3 && rows.every(r => r.length === 5), "a row per week with added / completed / deleted / net");
     await p.click('[data-act="twr"][data-op="period"][data-v="month"]'); await wait(200);
     ok(await ev(() => document.querySelectorAll(".twr-hist tbody tr").length <= 2), "per month folds the weeks");
-    await p.click('[data-act="twr"][data-op="period"][data-v="day"]'); await wait(200);
-    ok(await ev(() => document.querySelectorAll(".twr-hist tbody tr").length >= 20 && document.querySelectorAll("svg.twr-chart").length === 2), "per day, with a history chart and a burndown chart");
+    await p.click('[data-act="twr"][data-op="period"][data-v="day"]');
+    ok(await until(p, () => document.querySelectorAll(".twr-hist tbody tr").length >= 20 && document.querySelectorAll("svg.twr-chart").length === 2), "per day, with a history chart and a burndown chart");
     const burnLast = await ev(() => { const rs = [...document.querySelectorAll("svg.twr-chart")][1].querySelectorAll("rect title"); return [...rs].slice(-3).map(t => t.textContent); });
     ok(burnLast.some(x => /Pending 1$/.test(x)) && burnLast.some(x => /Completed 1$/.test(x)), "the burndown ends with 1 done and 1 pending: " + JSON.stringify(burnLast));
   });

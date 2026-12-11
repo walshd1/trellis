@@ -340,6 +340,25 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Fixed
 
+- Space chat: when the chat redrew before Send (its messages finishing loading, a new message arriving, a sync), a file
+  picked in the composer was dropped, so the message went without it, and the text being typed was wiped. Both are now
+  kept, with the caret and focus, and put back into the redrawn form; picked files stay until the message is sent.
+- Passphrases: a passphrase made with "Generate a passphrase" (encryption, changing the sync passphrase, the app lock) was
+  emptied from both fields by a Settings redraw that landed just after it, such as a lazy section or a server answer
+  arriving; typed text already survived those. Generated text now counts as typed, and the "write it down" note stays.
+- Start-up: opening or reloading the app on a page another script adds (such as #tomorrow) could leave the page's
+  header (title and quick add) empty when the library took a moment to open; the header is now drawn once the page is
+  known.
+- Tests: the browser smoke suites wait for the condition they check instead of a fixed time in the places that failed
+  under load or in Firefox and WebKit (redteam-client RTC-02c, wave10-ai W10A-01, l-crypto LCS-02, edgeless-live
+  ELV-01, collab COLL-04 / COLL-06c, wave9-data W9D-03, integrations-extra GX-S03, wave9-ui W9U-03, wave11-notes
+  W11N-02), and about 400 fixed sleeps in 34 suites became condition waits (5,055 → 4,647). RTC-02c's stray request
+  came from the test helper `UX.roundTrip`, which parsed the note into the live page and so fetched its images; it now
+  parses into an inert document. New shared waits in `app/test/wait-lib.js` (`until`, `value`, `poll`, `settle`;
+  `until` lets a queued redraw finish before it returns), re-exported by `browser-lib.js`; every browser context now
+  answers the app's pinned CDN libraries from `app/vendor`, so no suite depends on the real CDN. `scripts/run-tests.js
+  --repeat=N` runs suites N times and reports each that failed in any run, `--stress[=W]` runs them beside W busy
+  processes, and `--sleeps` counts the fixed sleeps left (docs/testing.md "Finding flaky suites", "Waiting").
 - Sync: a task, project or page trashed in the same millisecond as its last edit, or trashed on a device whose clock runs
   behind the device that made that edit, came back at the next sync (the very version it trashed undid the delete). A
   trash now takes an `updatedAt` 1 ms past the version it trashes. Found by the new merge property tests.

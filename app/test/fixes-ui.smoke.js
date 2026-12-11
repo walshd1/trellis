@@ -1,7 +1,7 @@
 /* Round-2 audit UI fixes (fixes-ui.js (now js/core/url-scheme.js, js/projects/heading-actions.js, js/projects/project-pickers.js, js/review/reflection-card.js, js/settings/smart-nav-setting.js, js/tasks/drag-to-lists.js, js/tasks/task-menu.js) plus small edits in ui-base, ui-interact, mindwtr-gaps, platform).
    Test ids FX-xx are cited in the final report. Run: NODE_PATH=/opt/node22/lib/node_modules node test/fixes-ui.smoke.js */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
@@ -40,6 +40,12 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     // what the page showed instead, when it fails (it has on a CI runner, with nothing to say whether the route or the heading was off)
     const saw = stayed ? "" : await p2.evaluate(() => JSON.stringify({ hash: location.hash, route: S.route, ready: S.ready, head: (document.querySelector("#viewHead") || {}).textContent, routeFn: typeof ROUTES !== "undefined" && typeof ROUTES.tomorrow })).catch(e => String(e));
     ok(stayed, "reloading #tomorrow (a route from a later script) stays there" + (saw ? ": " + saw : ""));
+    // the cause it had under load: drawn while the library was still opening (S.ready false) and before the script that
+    // adds the route, the head was empty and stayed so: its redraw key was the same with no route meta as with one that
+    // has no headKey (js/core/ui-base.js headKeyOf)
+    const late = await p2.evaluate(() => { const r0 = S.route; S.ready = false; S.route = "fx-late"; renderBody(); const empty = !/Late page/.test(document.querySelector("#viewHead").textContent);
+      ROUTES.push(r => (r === "fx-late" ? { kind: "fx-late", title: "Late page" } : null)); S.ready = true; renderBody(); const ok = empty && /Late page/.test(document.querySelector("#viewHead").textContent); go(r0); return ok; });
+    ok(late, "a route meta that arrives after the first draw puts its title in the head");
     void p; void ev;
   });
 
@@ -62,8 +68,8 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     await p.click('#ctxMenu [data-cm="panel"][data-v="project"]'); await wait();
     const inp = p.locator("#ctxMenu .cm-newproj input"); ok(await inp.count() === 1, "Move to project panel has a New project field");
     await inp.fill("Gar"); await inp.press("Backspace"); ok(await inp.inputValue() === "Ga" && await ev(() => !!document.querySelector("#ctxMenu .cm-newproj")), "Backspace edits the name (does not go Back)");
-    await inp.fill("Fresh inline project"); await inp.press("Enter"); await wait(200);
-    ok(await ev(i => (S.projects[S.tasks[i].projectId] || {}).name === "Fresh inline project", id), "task moved into the new project");
+    await inp.fill("Fresh inline project"); await inp.press("Enter");
+    ok(await until(p, i => (S.projects[S.tasks[i].projectId] || {}).name === "Fresh inline project", id), "task moved into the new project");
     await undo(p); await wait(); ok(await ev(i => !Object.values(S.projects).some(x => x.name === "Fresh inline project" && !x.deletedAt) && (S.projects[S.tasks[i].projectId] || {}).name !== "Fresh inline project", id), "Undo removes the project and moves the task back");
     // row ⋯ menu
     await ev(i => { const r = document.querySelector(`#viewBody .row[data-id="${i}"]`); ACT["row-menu"](r, new MouseEvent("click"), { id: i }); }, id); await wait();
@@ -121,23 +127,23 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
   /* FX-06 Sidebar drops: Calendar (task in hand), Today, Tomorrow, Upcoming (date picker) */
   await T("FX-06", async ({ p, ev, wait, ok, go }) => {
     const id = await ev(() => createTask({ title: "Drop probe", status: "inbox" }).id);
-    await go("inbox"); ok(await dragTo(p, `#viewBody .row[data-id="${id}"]`, '#side .nav[data-route="today"]') === "ok", "dragged onto Today"); await wait(200);
-    ok(await ev(i => S.tasks[i].planned === "2026-11-16" && S.tasks[i].status === "next", id), "Today: planned today, out of the Inbox");
+    await go("inbox"); ok(await dragTo(p, `#viewBody .row[data-id="${id}"]`, '#side .nav[data-route="today"]') === "ok", "dragged onto Today");
+    ok(await until(p, i => S.tasks[i].planned === "2026-11-16" && S.tasks[i].status === "next", id), "Today: planned today, out of the Inbox");
     await undo(p); await wait(); ok(await ev(i => !S.tasks[i].planned && S.tasks[i].status === "inbox", id), "Undo restores");
-    await go("inbox"); await dragTo(p, `#viewBody .row[data-id="${id}"]`, '#side .nav[data-route="tomorrow"]'); await wait(200);
-    ok(await ev(i => S.tasks[i].planned === "2026-11-17", id), "Tomorrow: planned tomorrow");
+    await go("inbox"); await dragTo(p, `#viewBody .row[data-id="${id}"]`, '#side .nav[data-route="tomorrow"]');
+    ok(await until(p, i => S.tasks[i].planned === "2026-11-17", id), "Tomorrow: planned tomorrow");
     await go("next"); await dragTo(p, `#viewBody .row[data-id="${id}"]`, '#side .nav[data-route="upcoming"]'); await wait(200);
     ok(await p.locator('#modalWrap [data-form="fx-up-pick"] input[type="date"]').count() === 1, "Upcoming: a date picker opens");
-    await p.fill('#modalWrap input[name="d"]', "2026-11-25"); await p.click("#modalWrap button.primary"); await wait(200);
-    ok(await ev(i => S.tasks[i].planned === "2026-11-25", id), "picked day becomes the planned day");
-    await go("next"); await dragTo(p, `#viewBody .row[data-id="${id}"]`, '#side .nav[data-route="calendar"]'); await wait(300);
-    ok(await ev(() => /^calendar-(day|week)-2026-11-16$/.test(S.route)), "Calendar: opens today in a time-grid view (" + await ev(() => S.route) + ")");
+    await p.fill('#modalWrap input[name="d"]', "2026-11-25"); await p.click("#modalWrap button.primary");
+    ok(await until(p, i => S.tasks[i].planned === "2026-11-25", id), "picked day becomes the planned day");
+    await go("next"); await dragTo(p, `#viewBody .row[data-id="${id}"]`, '#side .nav[data-route="calendar"]');
+    ok(await until(p, () => /^calendar-(day|week)-2026-11-16$/.test(S.route)), "Calendar: opens today in a time-grid view (" + await ev(() => S.route) + ")");
     ok(await p.locator(`#viewBody .fx-hand [data-cal-plan="${id}"]`).count() === 1, "the task is in hand");
     const c2 = await p.locator('#viewBody [data-cal-col="2026-11-16"]').boundingBox(); const sc = await p.locator("#calScroll").boundingBox();
     const y = Math.max(sc.y, c2.y) + Math.min(sc.height, 300) / 2;
-    await p.mouse.click(c2.x + 20, y); await wait(200);
-    ok(await ev(i => /^2026-11-16T\d\d:\d\d$/.test(S.tasks[i].start || ""), id), "clicking a time schedules it (" + await ev(i => S.tasks[i].start, id) + ")");
-    ok(await p.locator("#viewBody .fx-hand").count() === 0, "hand is empty afterwards");
+    await p.mouse.click(c2.x + 20, y);
+    ok(await until(p, i => /^2026-11-16T\d\d:\d\d$/.test(S.tasks[i].start || ""), id), "clicking a time schedules it (" + await ev(i => S.tasks[i].start, id) + ")");
+    ok(await until(p, () => !document.querySelector("#viewBody .fx-hand")), "hand is empty afterwards");
   });
 
   /* FX-07 Mindwtr 178: reflection card preview, styles, 140 characters, no task count */
@@ -160,8 +166,8 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
   await T("FX-08", async ({ p, ev, wait, ok, go }) => {
     ok(await ev(() => !document.querySelector('#side [data-nav-group="smart"] .nav-items').hidden && ["today", "tomorrow", "upcoming", "myday", "important", "planned", "all", "forecast", "outline"].every(r => document.querySelector(`#side [data-nav-group="smart"] [data-route="${r}"]`))), "smart lists visible by default");
     await p.click('#side [data-act="nav-fold"][data-v="smart"]'); await wait();
-    await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await wait(200);
-    ok(await ev(() => document.querySelector('#side [data-nav-group="smart"] .nav-items').hidden), "collapse state remembered");
+    await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
+    ok(await until(p, () => document.querySelector('#side [data-nav-group="smart"] .nav-items').hidden), "collapse state remembered");
     await p.click('#side [data-act="nav-fold"][data-v="smart"]'); await wait();
     await go("settings/appearance"); await p.locator('[data-act-change="fx-smart-nav"][data-v="forecast"]').uncheck(); await wait();
     ok(await ev(() => !document.querySelector('#side [data-nav-group="smart"] [data-route="forecast"]') && !!document.querySelector('#side [data-nav-group="extras"] [data-route="forecast"]')), "unticked list moves to Extras");
@@ -174,14 +180,14 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     await ev(i => trellisOpenLink(`trellis://update?id=${i}&title=Renamed`), id); await wait();
     ok(await ev(i => S.tasks[i].title === "URL target", id), "update without the token is refused");
     await ev(() => ACT["fx-url-new"]()); const tok = await ev(() => S.settings.urlToken); ok(/^[0-9a-f]{24}$/.test(tok), "token created in Settings");
-    await ev(([i, t]) => trellisOpenLink(`trellis://update?id=${i}&auth-token=${t}&title=Renamed&when=tomorrow&deadline=2026-12-01&add-tags=errand&append-notes=more`), [id, tok]); await wait();
-    ok(await ev(i => { const t = S.tasks[i]; return t.title === "Renamed" && t.planned === "2026-11-17" && t.due === "2026-12-01" && t.tags.includes("errand") && /more/.test(t.notes); }, id), "update with the token changes title, when, deadline, tags, notes");
-    await ev(([i, t]) => trellisOpenLink(`trellis://update?id=${i}&auth-token=${t}&completed=true`), [id, tok]); await wait();
-    ok(await ev(i => isDoneStatus(S.tasks[i]), id), "update completed=true completes it");
-    await ev(() => trellisOpenLink("trellis://show?id=upcoming")); await wait(); ok(await ev(() => S.route === "upcoming"), "show?id=upcoming opens Upcoming");
-    await ev(() => trellisOpenLink("trellis://show?id=logbook")); await wait(); ok(await ev(() => S.route === "history"), "show?id=logbook opens History");
+    await ev(([i, t]) => trellisOpenLink(`trellis://update?id=${i}&auth-token=${t}&title=Renamed&when=tomorrow&deadline=2026-12-01&add-tags=errand&append-notes=more`), [id, tok]);
+    ok(await until(p, i => { const t = S.tasks[i]; return t.title === "Renamed" && t.planned === "2026-11-17" && t.due === "2026-12-01" && t.tags.includes("errand") && /more/.test(t.notes); }, id), "update with the token changes title, when, deadline, tags, notes");
+    await ev(([i, t]) => trellisOpenLink(`trellis://update?id=${i}&auth-token=${t}&completed=true`), [id, tok]);
+    ok(await until(p, i => isDoneStatus(S.tasks[i]), id), "update completed=true completes it");
+    await ev(() => trellisOpenLink("trellis://show?id=upcoming")); ok(await until(p, () => S.route === "upcoming"), "show?id=upcoming opens Upcoming");
+    await ev(() => trellisOpenLink("trellis://show?id=logbook")); ok(await until(p, () => S.route === "history"), "show?id=logbook opens History");
     const pid = await ev(() => Object.values(S.projects).find(x => !x.deletedAt).id);
-    await ev(i => trellisOpenLink("trellis://show?id=" + i), pid); await wait(); ok(await ev(i => S.route === "project-" + i, pid), "show?id=<project> opens the project");
+    await ev(i => trellisOpenLink("trellis://show?id=" + i), pid); ok(await until(p, i => S.route === "project-" + i, pid), "show?id=<project> opens the project");
     const data = JSON.stringify([{ type: "project", attributes: { title: "Trip", items: [{ type: "to-do", attributes: { title: "Book hotel", when: "today" } }, { type: "heading", attributes: { title: "Packing" } }, { type: "to-do", attributes: { title: "Pack socks", "checklist-items": [{ type: "checklist-item", attributes: { title: "Wool" } }] } }] } }, { type: "to-do", attributes: { title: "Loose one", tags: ["home"] } }]);
     await ev(d => trellisOpenLink("trellis://json?data=" + encodeURIComponent(d)), data); await wait();
     ok(await ev(() => !Object.values(S.projects).some(x => x.name === "Trip")), "json without a provider token is refused");
@@ -189,8 +195,8 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     await ev(([d, k]) => { trellisOpenLink("trellis://json?data=" + encodeURIComponent(d) + "&token=" + k); return FixesUI.lastLink; }, [data, lpTok]); await wait();
     const r = await ev(() => { const p = Object.values(S.projects).find(x => x.name === "Trip"); const ts = all().filter(t => t.projectId === p.id); const sec = (p.sections || []).find(s => s.title === "Packing"); const socks = ts.find(t => t.title === "Pack socks"); return { n: ts.length, sec: !!sec && socks.sectionId === sec.id, steps: socks.steps.map(s => s.text), hotel: ts.find(t => t.title === "Book hotel").planned, loose: (all().find(t => t.title === "Loose one") || {}).tags }; });
     ok(r.n === 2 && r.sec && r.steps[0] === "Wool" && r.hotel === "2026-11-16" && r.loose[0] === "home", "json creates a project with a heading, to-dos, checklist and a loose to-do " + JSON.stringify(r));
-    await ev(k => { trellisOpenLink("trellis://add?title=Milk&when=tomorrow&list=Trip&tags=shop&token=" + k); return FixesUI.lastLink; }, lpTok); await wait();
-    ok(await ev(() => { const t = all().find(x => x.title === "Milk"); return t && t.planned === "2026-11-17" && S.projects[t.projectId].name === "Trip" && t.tags.includes("shop"); }), "add with when / list / tags");
+    await ev(k => { trellisOpenLink("trellis://add?title=Milk&when=tomorrow&list=Trip&tags=shop&token=" + k); return FixesUI.lastLink; }, lpTok);
+    ok(await until(p, () => { const t = all().find(x => x.title === "Milk"); return t && t.planned === "2026-11-17" && S.projects[t.projectId].name === "Trip" && t.tags.includes("shop"); }), "add with when / list / tags");
     const p2 = await ctx.newPage(); await p2.route(/^https?:\/\//, r => r.abort());
     await p2.goto(APP + "?link=" + encodeURIComponent(`trellis://update?id=${id}&auth-token=${tok}&title=From web`) + "#inbox"); await p2.waitForFunction(() => typeof S !== "undefined" && S.ready); await p2.waitForTimeout(600);
     ok(await p2.evaluate(i => S.tasks[i].title === "From web" && !/link=/.test(location.search), id), "web page runs ?link= on load and clears it from the address");
@@ -241,8 +247,8 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     let hit = null; for (let i = 0; i < 30 && hit !== "Move with keys"; i++) { await p.keyboard.press("ArrowDown"); await wait(30); hit = await ev(() => kbTask() ? kbTask().title : null); }
     await p.keyboard.press("m"); await wait(200);
     ok(await p.locator("#modalWrap .fx-qm-q").count() === 1, "M opens the Quick Move picker");
-    await p.fill("#modalWrap .fx-qm-q", "gar"); await wait(100); await p.keyboard.press("Enter"); await wait(200);
-    ok(await ev(([i, k]) => S.tasks[i].projectId === k, [id, r0.k]), "typing a project name + Enter moves the task there");
+    await p.fill("#modalWrap .fx-qm-q", "gar"); await wait(100); await p.keyboard.press("Enter");
+    ok(await until(p, ([i, k]) => S.tasks[i].projectId === k, [id, r0.k]), "typing a project name + Enter moves the task there");
     await ev(() => { S.settings.keyPreset = "things"; saveSettings(); }); await go("next"); await ev(() => document.activeElement && document.activeElement.blur());
     await p.keyboard.press("ArrowDown"); await wait(50); await p.keyboard.press("Alt+Shift+M"); await wait(200);
     ok(await p.locator("#modalWrap .fx-qm-q").count() === 1, "Things preset: Alt+Shift+M opens it");
