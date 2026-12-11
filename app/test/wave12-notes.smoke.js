@@ -2,7 +2,7 @@
    js/notes/pages.js, js/tasks/rich-notes.js, js/tasks/attachments-large.js), ids W12N-xx, cited in docs/benchmarks/FULL-ZETTELKASTEN.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave12-notes.smoke.js   (ONLY=W12N-03 runs one) */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const DATA = path.join(__dirname, "perf-data.js");
@@ -58,8 +58,8 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
     await go("zk"); await p.fill("#zk-q", "existing IDEA"); await wait(250);
     ok(await ev(() => !document.querySelector("#zk-results .zk-omni")), "no offer when a note already has that title (any case)");
     const n1 = await ev(() => Object.keys(S.pages).length);
-    await p.press("#zk-q", "Enter"); await wait(400);
-    ok(await ev(n1 => AFP.get(S.route.slice(5)).title === "Existing idea" && Object.keys(S.pages).length === n1, n1), "Enter opens the note with that title instead of making a duplicate");
+    await p.press("#zk-q", "Enter");
+    ok(await until(p, n1 => AFP.get(S.route.slice(5)).title === "Existing idea" && Object.keys(S.pages).length === n1, n1), "Enter opens the note with that title instead of making a duplicate");
     // The Archive-style look
     await ev(() => LF.setNotesLook("archive"));
     await go("zk"); await p.fill("#zk-q", "Omnibar in the archive look"); await wait(200); await p.press("#zk-q", "Enter"); await wait(400);
@@ -113,8 +113,8 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
      box with thousands of notes stays folded in the sidebar page tree. */
   await T("W12N-03", async ({ p, ev, ok, wait, go }) => {
     const ids = await ev(() => { const a = ZK.createNote({ title: "Target idea", type: "permanent", body: "t" }); const b = ZK.createNote({ title: "Writer", type: "permanent", body: "Start." }); W9P.flush(); return { a: a.id, az: a.zk.id, b: b.id }; });
-    await go("page-" + ids.b); await wait(300);
-    ok(await ev(() => (W12N.perf.warmed || 0) >= 1), "opening a note warms the [[ picker's index in idle time: " + JSON.stringify(await ev(() => W12N.perf)));
+    await go("page-" + ids.b);
+    ok(await until(p, () => (W12N.perf.warmed || 0) >= 1), "opening a note warms the [[ picker's index in idle time: " + JSON.stringify(await ev(() => W12N.perf)));
     await typeIn(p, ids.b, [" see [[", "targ"]);
     ok(await ev(() => !!document.querySelector("#w11n-lp")), "the inline picker is open");
     await p.keyboard.press("Enter"); await wait(300); await p.keyboard.type("next", { delay: 20 }); await wait(200); await blur(p); await wait(400);
@@ -164,8 +164,8 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
     ok(after.id === "1a" && after.b === "By id [[1a]], with title [[1a Original]], alias [[1a|that one]], heading [[1a Original#Part]] and ![[1a]]. Title link [[Original]].", "the ID changes and every link by ID follows (title, alias, heading and embed forms): " + after.b);
     ok(after.up === "1a" && after.bl.includes(r.b), "the Folgezettel origin of its branch follows and backlinks still resolve");
     ok(await ev(() => /1 a|1a/.test(document.querySelector(".zk-head .zk-id").textContent)), "the head shows the new ID");
-    await ev(() => { const t = [...document.querySelectorAll(".toast button, #toast button, [class*=toast] button")].find(b => /undo/i.test(b.textContent)); if (t) t.click(); }); await wait(300);
-    ok(await ev(r => AFP.get(r.a).zk.id === r.az && AFP.get(r.b).body.includes(`[[${r.az} Original]]`), r), "Undo puts the old ID and links back");
+    await ev(() => { const t = [...document.querySelectorAll(".toast button, #toast button, [class*=toast] button")].find(b => /undo/i.test(b.textContent)); if (t) t.click(); });
+    ok(await until(p, r => AFP.get(r.a).zk.id === r.az && AFP.get(r.b).body.includes(`[[${r.az} Original]]`), r), "Undo puts the old ID and links back");
     const taken = await ev(r => ZK.createNote({ title: "Other", type: "permanent" }).zk.id, r);
     ok(await ev(([pid, t]) => W12N.changeId(pid, t).error === "taken", [r.a, taken]), "an ID another note has is refused");
   });
@@ -186,8 +186,8 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
     await p.click(".zk-gset summary"); await wait(150);
     const ranges = await ev(() => [...document.querySelectorAll('.zk-gset input[type=range]')].map(i => i.dataset.k));
     ok(ranges.join() === "size,link,rep,dist" && await ev(() => !!document.querySelector('.zk-gset [data-act-change="zk-g-arrows"]')), "display settings: node size, link thickness, repel force, link distance, arrows");
-    await ev(() => { const i = document.querySelector('.zk-gset input[data-k="size"]'); i.value = "2"; i.dispatchEvent(new Event("change", { bubbles: true })); const a = document.querySelector('.zk-gset [data-act-change="zk-g-arrows"]'); a.click(); }); await wait(200);
-    ok(await ev(() => ZK.graph() && S.ui.zkG.size === 2 && S.ui.zkG.arrows === true), "node size and arrows apply");
+    await ev(() => { const i = document.querySelector('.zk-gset input[data-k="size"]'); i.value = "2"; i.dispatchEvent(new Event("change", { bubbles: true })); const a = document.querySelector('.zk-gset [data-act-change="zk-g-arrows"]'); a.click(); });
+    ok(await until(p, () => ZK.graph() && S.ui.zkG.size === 2 && S.ui.zkG.arrows === true), "node size and arrows apply");
     const spread = () => ev(() => { const g = ZK.graph().cache; let m = 0; for (let i = 0; i < g.nodes.length; i++) m = Math.max(m, Math.hypot(g.x[i], g.y[i])); return Math.round(m); });
     const s0 = await spread();
     await ev(() => { const i = document.querySelector('.zk-gset input[data-k="dist"]'); i.value = "2.5"; i.dispatchEvent(new Event("change", { bubbles: true })); }); await wait(400);
@@ -218,11 +218,11 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
       const r = await ev(() => { const pnl = document.querySelector(".zk-panel"); const o = pnl && pnl.querySelector(".w12n-outline"); const cv = pnl && pnl.querySelector("canvas.w12n-lg"); return { outline: o ? [...o.querySelectorAll(".w12n-oh")].map(b => b.textContent + ":" + b.style.getPropertyValue("--l")) : null, lg: !!cv, local: W12N.lastLocal, side: pnl ? getComputedStyle(pnl).gridColumnStart : "" }; });
       ok(r.outline && r.outline.join() === "Intro:0,Details:1,Deep part:2" && r.lg && r.local && r.local.nodes === 2 && r.side === "2", look + "-style: outline (indented by level) and local graph in the right sidebar: " + JSON.stringify(r));
     }
-    await p.click('.w12n-outline .w12n-oh:has-text("Deep part")'); await wait(300);
-    ok(await ev(() => W11N.lastJump && W11N.lastJump.h === "Deep part" && W11N.lastJump.ok), "an outline heading scrolls to it");
+    await p.click('.w12n-outline .w12n-oh:has-text("Deep part")');
+    ok(await until(p, () => W11N.lastJump && W11N.lastJump.h === "Deep part" && W11N.lastJump.ok), "an outline heading scrolls to it");
     const pts = await ev(id => W12N.localPos(id), ids.h);
-    await p.mouse.click(pts[1].x, pts[1].y); await wait(400);
-    ok(await ev(id => S.route === "page-" + id, ids.a), "clicking a note in the local graph opens it");
+    await p.mouse.click(pts[1].x, pts[1].y);
+    ok(await until(p, id => S.route === "page-" + id, ids.a), "clicking a note in the local graph opens it");
   });
 
   /* W12N-08 (row 109): a vault ZIP with an attachment over 2 MB — it is kept as a separate file in the device's large-file store
@@ -290,8 +290,8 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
     await go("page-" + ids.h); await wait(400);
     const og = await ev(() => [...document.querySelectorAll(".zk-out .zk-ol")].map(b => b.innerText.replace(/\s+/g, " ")));
     ok(og.length === 2 && /Chunking memory/.test(og[0]) && /Not yet written Not created yet/.test(og[1]), "the note panel lists outgoing links, the unresolved one marked: " + JSON.stringify(og));
-    await p.click('.zk-out .zk-unres'); await wait(400);
-    ok(await ev(() => AFP.get(S.route.slice(5)).title === "Not yet written"), "clicking an unresolved link creates and opens that note");
+    await p.click('.zk-out .zk-unres');
+    ok(await until(p, () => AFP.get(S.route.slice(5)).title === "Not yet written"), "clicking an unresolved link creates and opens that note");
     await go("page-" + ids.h); await wait(400);
     const fn = await ev(() => [...document.querySelectorAll("#viewBody .w12n-fn")].map(s => s.textContent + "=" + s.title));
     ok(fn.join("|") === "1=First footnote text.|2=Second one.", "footnote references render as numbers with their text on hover: " + fn);

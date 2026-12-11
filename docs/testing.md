@@ -55,7 +55,7 @@ smoke run).
 | unit, typecheck | `app-unit` job | yes (fast) |
 | smoke | `smoke` job, 6 shards (Chromium) | yes, or rely on CI |
 | smoke against the bundled build | `smoke-bundled` job: builds `dist/web`, then the smoke suites against it, 6 shards (see [The bundled build](#the-bundled-build)) | after changes to the bundler, script order or lazy groups |
-| smoke in Firefox and WebKit | `cross-browser` job: the 127 suites in `CROSS_BROWSER`, allowed to fail for now (see below) | optional: `TRELLIS_BROWSER=firefox` |
+| smoke in Firefox and WebKit | `cross-browser` job: the 131 suites in `CROSS_BROWSER`, allowed to fail for now (see below) | optional: `TRELLIS_BROWSER=firefox` |
 | server | `server` job (all of `server/test`, `n-ha*` included) | yes (fast) |
 | build | `build` job (plus the PWA build and platform smoke) | yes |
 | fuzz | through `app/test/fuzz.test.js` in the unit run (fixed seed, a few seconds per target); nightly, `.github/workflows/fuzz.yml` runs every target for a time budget with a fresh seed and uploads failing inputs | `node scripts/fuzz/run.js --long` now and then |
@@ -170,7 +170,14 @@ network emulation, `page.clock` rather than CDP time). What stays Chromium-only 
 (swipes, pinch-zoom), the CDP virtual WebAuthn authenticator (passkeys), the fake microphone (recordings) and Playwright's
 service-worker objects (`context.serviceWorkers()`).
 
-Two engine differences the harness evens out, so a suite need not:
+Three differences the harness evens out, so a suite need not:
+
+- The app loads its pinned libraries (Sortable, marked, DOMPurify …) from the CDN with an SRI hash. Every context
+  `launch()` makes answers those requests with the same pinned file from `app/vendor` (`vendorFile`, from
+  `scripts/build-web.js` `VENDOR`; `run-tests.js` fills the folder first), so no suite depends on the real CDN, and the
+  SRI check still runs on the real bytes. A slow or empty CDN answer used to fail a suite now and then (Firefox: "None of
+  the sha384 hashes … match" for an empty `Sortable.min.js`). A suite's own `page.route` for the CDN still wins, and a
+  pinned file `app/vendor` lacks goes to the network.
 
 - Firefox and WebKit leave rows styled `content-visibility: auto` (long lists and kanban cards, js/core/render-perf.js) out
   of `innerText` until they are scrolled near. Outside Chromium, `launch()` adds `ALL_ROWS` to every page as a constructed
@@ -184,6 +191,42 @@ Two engine differences the harness evens out, so a suite need not:
 run. Failing then passing is reported as `FLAKY` in the log and in the CI job summary, and the run passes: the
 intermittent failure stays visible without blocking a merge, and a suite that shows up there repeatedly needs a fix.
 Unit suites are never run again. `--no-retry` makes a first failure final, to reproduce one.
+
+**Finding flaky suites.** A suite that fails only now and then usually has a fixed sleep (`await wait(300)` before a
+check) that is just long enough on an idle machine. `run-tests.js` finds them before CI does:
+
+```sh
+node scripts/run-tests.js --smoke --match='^(wave9-|collab\.)' --repeat=5            # each suite 5 times, never retried
+node scripts/run-tests.js --smoke --match='^wave9-' --repeat=3 --stress=2           # ... while 2 busy processes spin
+node scripts/run-tests.js --smoke --sleeps                                          # fixed sleeps per suite, and the total
+```
+
+`--repeat=N` runs every selected suite N times in a row with no retry and ends with each suite that failed in any run,
+how often and in which runs (`FAILED` when every run failed, `FLAKY` otherwise; the exit code is 1 when there is one).
+`--stress[=W]` keeps W busy processes running while the suites run (default: one per CPU), so the page has to share
+the CPU: the condition a short sleep fails under. Keep W below the number of cores on a shared machine, or the run
+measures the machine rather than the suite. Both use `scripts/retry-lib.js` (`runRepeated`, `repeatReport`,
+`startStress`; tests: `scripts/retry-lib.test.js` RTY-04…07).
+
+**Waiting.** A smoke check waits for the condition it checks, not for a fixed time. `app/test/wait-lib.js` has the
+condition waits, also exported by `browser-lib.js` (`const { browserType, until, poll } = require("./browser-lib.js")`;
+tests: `app/test/wait-lib.test.js` WTL-xx):
+
+| Helper | Waits for | Gives |
+|---|---|---|
+| `until(page, fn, arg, ms)` | `fn(arg)` truthy in the page (read with `page.evaluate` every 30 ms; `fn` throwing counts as not yet and raises no page error), then `settle` | `true`, or `false` at the timeout (default 10 s); never throws |
+| `value(page, fn, arg, opts)` | the same, reading `fn(arg)` every 50 ms | the first truthy value, or the last one read |
+| `poll(fn, opts)` | `fn()` truthy on the Node side (requests a route logged, a file the server wrote) | its value, or the last one |
+| `settle(page, opts)` | no lazy file loading and no redraw queued (`lzP`, `scheduleRender`) | `true`, or `false` at the timeout (default 5 s); answers at once on a page whose `page.clock` is paused |
+| `lazyIdle(page)` | every lazy file asked for has loaded, including those its callbacks ask for | `true` / `false` |
+
+The usual rewrite is `await p.click(x); await wait(300); ok(await ev(fn), m)` → `await p.click(x); ok(await until(p, fn),
+m)`: the check passes as soon as the app is there and fails with its own message when it never gets there. `until`
+settles before it returns because state often changes a frame before the view that shows it: without that, the next
+click can land on an element the queued redraw is about to replace (pass `{ settle: false }` to skip it). Keep a fixed
+sleep only where the check is that something does *not* happen (a refused approval, a debounced write that must not
+fire yet): waiting for "not running" passes at once, before the thing could have started. `--sleeps` counts what is
+left: 5,055 fixed sleeps in 188 suites before this kind of rewrite started, 4,647 after the first pass (2026-12-11).
 
 **Secrets scan.** The CI job "Secrets scan" runs gitleaks with its default rules over the history, then greps for the
 key shapes Trellis handles. `.gitleaks.toml` holds three exceptions, each for a false positive in old commits: the generated

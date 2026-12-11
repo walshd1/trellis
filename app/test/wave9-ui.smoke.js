@@ -1,7 +1,7 @@
 /* Wave-9 UI fixes (js/core/render-fixes.js, js/views/palette-pages.js, js/projects/database-calendar.js, js/notes/editor-tables.js, js/projects/project-cover.js, js/tasks/select-mode.js, js/tasks/quick-add-paste.js, js/settings/things-keys.js, js/tasks/checklist.js, js/settings/quick-tour.js plus small edits in mindwtr-gaps, wave6-ui, wave7-ui, appflowy-pages). Test ids W9U-xx are
    cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave9-ui.smoke.js [id-regex] */
 "use strict";
-const { browserType, grantClipboard } = require("./browser-lib.js");
+const { browserType, grantClipboard, until } = require("./browser-lib.js");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
@@ -46,8 +46,8 @@ const addView = (h, pid, kind, title) => h.ev(([pid, kind, title]) => { const p 
     await p.keyboard.press("ArrowDown"); await wait(80); await p.keyboard.press("ArrowLeft"); await wait(80);
     const cur = await ev(() => { const a = document.activeElement; const td = a && a.closest && a.closest("td[data-afd-cell]"); return td ? td.dataset.c + "@" + S.tasks[td.dataset.r].title : "focus: " + (a && (a.className || a.tagName)); });
     ok(cur === "cf:" + s.room + "@Buy tiles", "↓ then ← lands on the Room cell of Buy tiles (" + cur + ")");
-    await p.keyboard.press("ArrowRight"); await wait(80);
-    ok(await ev(m => document.activeElement.dataset.c === "cf:" + m, s.memo), "→ moves back right");
+    await p.keyboard.press("ArrowRight");
+    ok(await until(p, m => document.activeElement.dataset.c === "cf:" + m, s.memo), "→ moves back right");
     await ev(() => document.querySelector("#viewBody .row[data-id]") ? 0 : 0);
   });
 
@@ -64,26 +64,29 @@ const addView = (h, pid, kind, title) => h.ev(([pid, kind, title]) => { const p 
   /* W9U-03 AppFlowy rows 1, 146 (bug 3): Ctrl+K Enter on a page hit opens it; Ctrl+O Quick Open lists pages */
   await T("W9U-03", async ({ p, ev, ok, wait, blur }) => {
     const id = await ev(() => AFP.create({ title: "Zebra notes", body: "stripes" }).id);
-    await blur(); await p.keyboard.press("Control+k"); await wait(250); await p.keyboard.type("Zebra", { delay: 20 }); await wait(300);
-    ok(await ev(() => !!document.querySelector('#pl-pal-list .afp-pal.on[data-act="afp-open-hit"]')), "only a page matches: it is highlighted");
-    await p.keyboard.press("Enter"); await wait(400);
-    ok(await ev(id => S.route === "page-" + id && document.querySelector("#modalWrap").hidden, id), "Enter opens the page");
+    // Ctrl+K until the palette is open (focus taken by a view a moment after it is drawn catches the first press)
+    const palette = async () => { for (let k = 0; k < 3; k++) { await blur(); await p.keyboard.press("Control+k"); if (await until(p, () => !!document.querySelector("#pl-pal-list") && !!document.activeElement && document.activeElement.id === "pl-pal-q", undefined, 2000)) return; } };
+    await palette(); await p.keyboard.type("Zebra", { delay: 20 });
+    ok(await until(p, () => !!document.querySelector('#pl-pal-list .afp-pal.on[data-act="afp-open-hit"]')), "only a page matches: it is highlighted");
+    await p.keyboard.press("Enter");
+    ok(await until(p, id => S.route === "page-" + id && document.querySelector("#modalWrap").hidden, id), "Enter opens the page");
     await ev(() => go("inbox")); await wait(200); await blur();
     const id2 = await ev(() => AFP.create({ title: "Inbox rules" }).id);
-    await p.keyboard.press("Control+k"); await wait(250); await p.keyboard.type("inbox", { delay: 20 }); await wait(300);
+    await palette(); await p.keyboard.type("inbox", { delay: 20 });
+    await until(p, () => /Inbox rules/.test(document.querySelector("#pl-pal-list").textContent));
     const before = await ev(() => [...document.querySelectorAll("#pl-pal-list .pl-pal-item")].map(x => x.textContent));
     ok(before.length > 1 && !/Inbox rules/.test(before[0]), "commands come first: " + JSON.stringify(before.slice(0, 3)));
     let steps = 0; while (steps < 30 && !(await ev(() => !!document.querySelector("#pl-pal-list .afp-pal.on")))) { await p.keyboard.press("ArrowDown"); steps++; }
     ok(steps > 0 && steps < 30, "↓ walks into the Pages group (" + steps + " steps)");
     await p.keyboard.press("ArrowUp"); await wait(50);
     ok(await ev(() => !document.querySelector("#pl-pal-list .afp-pal.on")), "↑ walks back out");
-    await p.keyboard.press("ArrowDown"); await p.keyboard.press("Enter"); await wait(400);
-    ok(await ev(id => S.route === "page-" + id, id2), "Enter opens the highlighted page");
+    await p.keyboard.press("ArrowDown"); await p.keyboard.press("Enter");
+    ok(await until(p, id => S.route === "page-" + id, id2), "Enter opens the highlighted page");
     await ev(() => go("inbox")); await wait(200); await blur();
-    await p.keyboard.press("Control+o"); await wait(250); await p.keyboard.type("Zebra", { delay: 20 }); await wait(250);
-    ok(await ev(() => /Zebra notes/.test(document.querySelector("#w6u-qo-list").textContent) && /Page/.test(document.querySelector("#w6u-qo-list .w6u-qo-it").textContent)), "Quick Open lists the page");
-    await p.keyboard.press("Enter"); await wait(400);
-    ok(await ev(id => S.route === "page-" + id, id), "and Enter opens it");
+    await p.keyboard.press("Control+o"); await wait(250); await p.keyboard.type("Zebra", { delay: 20 });
+    ok(await until(p, () => /Zebra notes/.test(document.querySelector("#w6u-qo-list").textContent) && /Page/.test(document.querySelector("#w6u-qo-list .w6u-qo-it").textContent)), "Quick Open lists the page");
+    await p.keyboard.press("Enter");
+    ok(await until(p, id => S.route === "page-" + id, id), "and Enter opens it");
   });
 
   /* W9U-04 AppFlowy bug 4: changing the board's Group by while a column's add-card box has focus regroups at once */
@@ -101,8 +104,8 @@ const addView = (h, pid, kind, title) => h.ev(([pid, kind, title]) => { const p 
   await T("W9U-05", async ({ p, ev, ok, wait, go }) => {
     const [a, b] = await ev(() => [AFP.create({ title: "Alpha page", body: "alpha text" }).id, AFP.create({ title: "Beta page", body: "beta text" }).id]);
     await go("page-" + a); await wait(300);
-    const ed = await p.$("#viewBody [contenteditable=true]"); ok(!!ed, "page editor present"); await ed.click(); await p.keyboard.type(" more"); await wait(100);
-    ok(await ev(() => document.activeElement && document.activeElement.isContentEditable), "caret in the editor");
+    const ed = await p.$("#viewBody [contenteditable=true]"); ok(!!ed, "page editor present"); await ed.click(); await p.keyboard.type(" more");
+    ok(await until(p, () => document.activeElement && document.activeElement.isContentEditable), "caret in the editor");
     await ev(b => go("page-" + b), b); await wait(400);
     ok(await ev(() => /Beta page/.test(document.querySelector("#viewBody").textContent) && !/Alpha page/.test(document.querySelector("#viewBody").textContent)), "the new page is on screen");
     await wait(600);
@@ -157,8 +160,9 @@ const addView = (h, pid, kind, title) => h.ev(([pid, kind, title]) => { const p 
     const t = await ev(id => ({ v: Object.values(S.tasks[id].cf), due: S.tasks[id].due, drawer: !document.querySelector("#drawer").hidden }), s.ids.paint);
     ok(t.v.includes("2026-11-24") && !t.drawer, "the chip's Visit date moved to 24 Nov and no task opened " + JSON.stringify(t));
     ok(await ev(id => !!document.querySelector(`#viewBody [data-afd-day="2026-11-24"] [data-id="${id}"]`), s.ids.paint), "the chip shows on the new day");
-    await p.locator(`#viewBody [data-id="${s.ids.paint}"]`).dragTo(p.locator('#viewBody [data-afd-day="2026-11-25"]')); await wait(400);
-    ok(await ev(id => Object.values(S.tasks[id].cf).includes("2026-11-25"), s.ids.paint), "Playwright dragTo works as well");
+    await p.locator(`#viewBody [data-id="${s.ids.paint}"]`).dragTo(p.locator('#viewBody [data-afd-day="2026-11-25"]'));
+    ok(await until(p, id => Object.values(S.tasks[id].cf).includes("2026-11-25"), s.ids.paint), "Playwright dragTo works as well");
+    await wait(400); // on purpose: a chip click within 400 ms of a drag is swallowed (database-calendar.js chipSwallow)
     await p.click(`#viewBody [data-id="${s.ids.paint}"]`); await wait(300);
     ok(await ev(() => !document.querySelector("#drawer").hidden), "a plain click still opens the task");
   });
@@ -185,8 +189,8 @@ const addView = (h, pid, kind, title) => h.ev(([pid, kind, title]) => { const p 
     const body = () => ev(id => AFP.get(id).body, id);
     // resize the second column by dragging its right edge
     const c = await p.locator("#viewBody .afe-ed table tr >> nth=0").locator("th >> nth=1").boundingBox();
-    await p.mouse.move(c.x + c.width - 2, c.y + c.height / 2); await wait(50);
-    ok(await ev(() => document.querySelector("#viewBody .afe-ed table").classList.contains("w9u-colres")), "the column edge shows a resize cursor");
+    await p.mouse.move(c.x + c.width - 2, c.y + c.height / 2);
+    ok(await until(p, () => document.querySelector("#viewBody .afe-ed table").classList.contains("w9u-colres")), "the column edge shows a resize cursor");
     await p.mouse.down(); await p.mouse.move(c.x + c.width + 60, c.y + c.height / 2, { steps: 6 }); await p.mouse.up(); await wait(700);
     const w2 = await ev(() => parseInt(document.querySelector("#viewBody .afe-ed table").rows[0].cells[1].style.width, 10));
     let b = await body(); const m = /widths=180,(\d+),0/.exec(b);
@@ -235,8 +239,8 @@ const addView = (h, pid, kind, title) => h.ev(([pid, kind, title]) => { const p 
     await p.setInputFiles('#modalWrap input[data-act-change="w9u-cover-file"]', { name: "lawn.png", mimeType: "image/png", buffer: png }); await wait(600);
     r = await ev(pid => S.projects[pid].cover, pid); ok(r && r.kind === "img" && /^data:image\/jpeg;base64,/.test(r.v) && r.y === 50, "an uploaded image becomes the cover (resized to JPEG)");
     await p.click('#viewBody [data-act="w9u-cover-pos"]', { force: true }); await wait(200);
-    await ev(() => { const x = document.querySelector("#w9u-cy"); x.value = "20"; x.dispatchEvent(new Event("input")); }); await p.click('#modalWrap [data-act="w9u-cover-pos-ok"]'); await wait(250);
-    ok(await ev(pid => S.projects[pid].cover.y === 20 && /center 20%/.test(document.querySelector("#viewBody .w9u-pcover").getAttribute("style")), pid), "Reposition moves the image");
+    await ev(() => { const x = document.querySelector("#w9u-cy"); x.value = "20"; x.dispatchEvent(new Event("input")); }); await p.click('#modalWrap [data-act="w9u-cover-pos-ok"]');
+    ok(await until(p, pid => S.projects[pid].cover.y === 20 && /center 20%/.test(document.querySelector("#viewBody .w9u-pcover").getAttribute("style")), pid), "Reposition moves the image");
     const box = await ev(() => { const b = document.querySelector("#viewBody .w9u-pcover").getBoundingClientRect(); return { w: b.width, l: b.left, vw: innerWidth, sx: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
     ok(box.l >= 0 && box.l + box.w <= box.vw && box.sx <= 1, "the banner fits the page " + JSON.stringify(box));
     await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await wait(400);
@@ -275,12 +279,12 @@ const addView = (h, pid, kind, title) => h.ev(([pid, kind, title]) => { const p 
     const ids = await ev(() => [...document.querySelectorAll("#viewBody .row[data-id]")].slice(0, 2).map(x => x.dataset.id));
     await p.click(`#viewBody .row[data-id="${ids[0]}"] .row-title`); await wait(150); await p.click(`#viewBody .row[data-id="${ids[1]}"] .row-title`); await wait(150);
     ok(await ev(() => S.sel.size === 2 && !S.openId && /2 selected/.test(document.querySelector("#bulkbar").textContent)), "clicking rows selects them (no task opens); the bulk bar shows");
-    await p.click('#bulkbar [data-act="w9u-sel-all"]'); await wait(150);
-    ok(await ev(() => S.sel.size === document.querySelectorAll("#viewBody .row[data-id]").length), "Select all");
+    await p.click('#bulkbar [data-act="w9u-sel-all"]');
+    ok(await until(p, () => S.sel.size === document.querySelectorAll("#viewBody .row[data-id]").length), "Select all");
     await p.click('#bulkbar [data-act="w9u-select"]'); await wait(150);
     ok(await ev(() => !S.sel.size && !S.ui.w9uSel && !document.querySelector("#viewBody .pick") && document.querySelector("#viewHead .w9u-selbtn").getAttribute("aria-pressed") === "false"), "Done ends select mode and clears the selection");
-    await p.click(`#viewBody .row[data-id="${ids[0]}"] .row-title`); await wait(250);
-    ok(await ev(id => S.openId === id, ids[0]), "outside select mode a click opens the task again");
+    await p.click(`#viewBody .row[data-id="${ids[0]}"] .row-title`);
+    ok(await until(p, id => S.openId === id, ids[0]), "outside select mode a click opens the task again");
     await ev(() => closeDrawer()); await p.click("#viewHead .w9u-selbtn"); await wait(150); await p.keyboard.press("Escape"); await wait(150);
     ok(await ev(() => !S.ui.w9uSel), "Esc leaves select mode");
     await p.click("#viewHead .w9u-selbtn"); await wait(150); await go("inbox");
@@ -322,8 +326,8 @@ const addView = (h, pid, kind, title) => h.ev(([pid, kind, title]) => { const p 
     await ev(() => closeModal()); await blur(); await p.keyboard.press("?"); await wait(250);
     const help = await ev(() => document.querySelector("#modalWrap").innerText);
     ok(/Ctrl\/Cmd\+Shift\+N[\s\S]*private window[\s\S]*Alt\+Shift\+N/.test(help) && /Ctrl\/Cmd\+Shift\+M[\s\S]*Alt\+Shift\+M always works/.test(help), "Help explains both keys and their browser-safe alternatives");
-    await ev(() => closeModal()); await go("settings/keyboard"); await wait(200);
-    ok(await ev(() => /Things keys in a browser/.test(document.querySelector("#viewBody").innerText) && /Alt\+Shift\+N for a new heading/.test(document.querySelector("#viewBody").innerText)), "Settings → Keyboard explains the choice");
+    await ev(() => closeModal()); await go("settings/keyboard");
+    ok(await until(p, () => /Things keys in a browser/.test(document.querySelector("#viewBody").innerText) && /Alt\+Shift\+N for a new heading/.test(document.querySelector("#viewBody").innerText)), "Settings → Keyboard explains the choice");
   });
 
   await browser.close();

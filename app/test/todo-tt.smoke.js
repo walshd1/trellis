@@ -2,7 +2,7 @@
    Test ids TT-xx are cited in docs/benchmarks/FULL-TODOIST.md, FULL-MSTODO.md and FULL-TICKTICK.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/todo-tt.smoke.js */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const assert = require("assert");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
@@ -114,8 +114,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
     ok(g.some(x => /^This week:.*Draft the first issue.*Gift for Sam|^This week:.*Gift for Sam/.test(x)), "This week (due or planned) " + JSON.stringify(g));
     ok(g.some(x => /^Later:.*Pay the rent.*Renew passport/.test(x)), "Later bucket, in date order");
     ok(await p.locator('#side .nav[data-route="planned"]').count() === 1 || await ev(() => NAV_EXTRA.some(x => x.route === "planned")), "Planned is a sidebar smart list");
-    await p.fill("#qa", "Call the plumber"); await p.press("#qa", "Enter"); await p.waitForTimeout(250);
-    ok(await ev(() => (all().find(t => t.title === "Call the plumber") || {}).due === "2026-11-16"), "adding in Planned dates the task today");
+    await p.fill("#qa", "Call the plumber"); await p.press("#qa", "Enter");
+    ok(await until(p, () => (all().find(t => t.title === "Call the plumber") || {}).due === "2026-11-16"), "adding in Planned dates the task today");
   });
 
   /* TT-04 All and Tomorrow smart lists (Microsoft To Do All, TickTick All / Tomorrow) */
@@ -146,18 +146,18 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
       src.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: dt })); dst.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt, clientX: rr.left + 5, clientY: rr.top + 5 }));
       dst.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt, clientX: rr.left + 5, clientY: rr.top + 5 })); src.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer: dt })); }, [rowTitle, route]);
     ok(await p.locator('#side .nav[data-route="myday"]').count() === 1, "My Day is in the sidebar");
-    await drop("Measure the cabinet doors", "myday"); await wait(250);
-    ok(await ev(() => all().find(t => t.title === "Measure the cabinet doors").myDay === today()), "dropping on My Day adds the task to My Day");
-    await drop("Water the plants", "important"); await wait(250);
-    ok(await ev(() => all().find(t => t.title === "Water the plants").starred === true), "dropping on Important stars the task");
+    await drop("Measure the cabinet doors", "myday");
+    ok(await until(p, () => all().find(t => t.title === "Measure the cabinet doors").myDay === today()), "dropping on My Day adds the task to My Day");
+    await drop("Water the plants", "important");
+    ok(await until(p, () => all().find(t => t.title === "Water the plants").starred === true), "dropping on Important stars the task");
   });
 
   /* TT-07 TickTick quick-add style in the app: ~list ^section #tag !priority and a 3pm-4pm range */
   await T("TT-07", async ({ p, ev, ok, go, wait }) => {
     await go("settings/quickadd");
     ok(await p.locator('input[data-k="quickAddMode"][value="ticktick"]').count() === 1, "TickTick is offered in Settings → Quick add");
-    await p.locator('input[data-k="quickAddMode"][value="ticktick"]').check(); await wait(200);
-    ok(await ev(() => S.settings.quickAddMode === "ticktick"), "choosing it saves the style");
+    await p.locator('input[data-k="quickAddMode"][value="ticktick"]').check();
+    ok(await until(p, () => S.settings.quickAddMode === "ticktick"), "choosing it saves the style");
     await go("inbox");
     await p.fill("#qa", "Buy grout ~Refresh the kitchen ^Buy #diy !high tomorrow 3pm-4pm"); await wait(200);
     const chips = await p.textContent("#qaPreview"); ok(/Refresh the kitchen/.test(chips) && /#diy/.test(chips) && /\/Buy/.test(chips), "preview chips: " + chips);
@@ -179,8 +179,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
     ok(cards.some(c => c.startsWith("Mum's birthday|106|106 days left") && /every year/.test(c) && /2027/.test(c)), "yearly countdown counts to the next birthday: " + cards.join(" / "));
     ok(cards[cards.length - 1].startsWith("Started the job|10|10 days ago"), "days since a past date, listed last");
     ok(await ev(() => (S.settings.countdowns || []).length === 3), "three countdowns saved");
-    await p.click('.tt-cd[data-cd] [data-act="tt-cd-del"]'); await p.click('.tt-cd[data-cd] [data-act="tt-cd-del"]'); await wait(200);
-    ok(await ev(() => S.settings.countdowns.length === 2), "two-click delete");
+    await p.click('.tt-cd[data-cd] [data-act="tt-cd-del"]'); await p.click('.tt-cd[data-cd] [data-act="tt-cd-del"]');
+    ok(await until(p, () => S.settings.countdowns.length === 2), "two-click delete");
   });
 
   /* TT-09 Habits: sections, month calendar with stats, back-filling a past day (TickTick) */
@@ -198,8 +198,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
     await p.click('[data-act="tt-hcal"][data-v="h2"]'); await wait(200);
     const tiles = await ev(() => [...document.querySelectorAll("#modalWrap .tt-tile")].map(t => t.textContent));
     ok(tiles.some(t => /^2Current streak/.test(t)) && tiles.some(t => /^2\/16Days met/.test(t)), "stats: current streak and days met this month: " + tiles.join(" / "));
-    await p.click('#modalWrap [data-act="tt-hday"][data-v="h2|2026-11-13"]'); await wait(200);
-    ok(await ev(() => S.settings.counters.find(c => c.id === "h2").countOnDay["2026-11-13"] === 1), "tapping a past day back-fills a check-in");
+    await p.click('#modalWrap [data-act="tt-hday"][data-v="h2|2026-11-13"]');
+    ok(await until(p, () => S.settings.counters.find(c => c.id === "h2").countOnDay["2026-11-13"] === 1), "tapping a past day back-fills a check-in");
     const st = await ev(() => TTX.habitStats(S.settings.counters.find(c => c.id === "h2"), "2026-11", "2026-11-16"));
     ok(st.current === 3 && st.best === 3 && st.met === 3 && st.rate === 19 && st.total === 3, "streak, best streak and completion rate update: " + JSON.stringify(st));
     ok(await p.locator('#modalWrap [data-act="tt-hday"][data-v="h2|2026-11-20"]').isDisabled(), "future days can't be checked in");
@@ -228,15 +228,15 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
     ok(await p.locator('[data-act-change="tt-pomo-set"][data-k="long"]').count() === 1 && await p.locator('[data-act-change="tt-pomo-set"][data-k="autoWork"]').count() === 1, "settings for long break, interval and auto-start");
     await p.fill('[data-act-change="tt-pomo-set"][data-k="long"]', "20"); await p.dispatchEvent('[data-act-change="tt-pomo-set"][data-k="long"]', "change");
     await p.fill('[data-act-change="tt-pomo-set"][data-k="cycles"]', "2"); await p.dispatchEvent('[data-act-change="tt-pomo-set"][data-k="cycles"]', "change");
-    await p.check('[data-act-change="tt-pomo-set"][data-k="autoWork"]'); await wait(150);
-    ok(await ev(() => S.settings.pomo.long === 20 && S.settings.pomo.cycles === 2 && S.settings.pomo.autoWork === true), "saved");
+    await p.check('[data-act-change="tt-pomo-set"][data-k="autoWork"]');
+    ok(await until(p, () => S.settings.pomo.long === 20 && S.settings.pomo.cycles === 2 && S.settings.pomo.autoWork === true), "saved");
     await ev(() => { S.settings.pomo.work = 1; S.settings.pomo.brk = 1; saveSettings(); POMO.kind = "pomodoro"; POMO.cycle = 0; pomoRun("work"); });
-    await p.clock.runFor(62000); await wait(100);
-    ok(await ev(() => POMO.mode === "brk" && POMO.running), "short break starts after the first session");
-    await p.clock.runFor(62000); await wait(100);
-    ok(await ev(() => POMO.mode === "work" && POMO.running), "the next focus session starts by itself after the break");
-    await p.clock.runFor(62000); await wait(100);
-    ok(await ev(() => POMO.mode === "long" && POMO.running && Math.round(pomoLen() / 60) === 20), "long break of 20 minutes after 2 sessions");
+    await p.clock.runFor(62000);
+    ok(await until(p, () => POMO.mode === "brk" && POMO.running), "short break starts after the first session");
+    await p.clock.runFor(62000);
+    ok(await until(p, () => POMO.mode === "work" && POMO.running), "the next focus session starts by itself after the break");
+    await p.clock.runFor(62000);
+    ok(await until(p, () => POMO.mode === "long" && POMO.running && Math.round(pomoLen() / 60) === 20), "long break of 20 minutes after 2 sessions");
     await ev(() => { S.settings.pomo.autoBreak = false; saveSettings(); ACT["pomo-reset"](); pomoRun("work"); });
     await p.clock.runFor(62000); await wait(100);
     ok(await ev(() => POMO.mode === "brk" && !POMO.running), "with auto-start breaks off, the break waits for Start");
@@ -250,8 +250,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
     ok(await ev(() => document.querySelector('.tt-yd[data-v="2026-11-19"]').className.includes("lv")) && !(await ev(() => document.querySelector('.tt-yd[data-v="2026-11-19"]').className.includes("lv0"))), "busy days are marked");
     await p.click('[data-act="tc-nav"][data-v="1"]'); await wait(250);
     ok((await p.textContent(".tc-title")) === "2027", "next year");
-    await p.click('.tt-yd[data-v="2027-03-02"]'); await wait(250);
-    ok(await ev(() => calMode() === "day" && calDay() === "2027-03-02"), "a day opens Day view");
+    await p.click('.tt-yd[data-v="2027-03-02"]');
+    ok(await until(p, () => calMode() === "day" && calDay() === "2027-03-02"), "a day opens Day view");
     await ev(() => { location.hash = "#calendar-year-2026-05-01"; }); await wait(400);
     ok(await ev(() => calMode() === "year") && (await p.textContent(".tc-title")) === "2026", "#calendar-year-<date> opens the Year view");
   });
@@ -268,21 +268,20 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
   });
 
   /* TT-14 Drag a task to another day in Upcoming (Todoist) */
-  await T("TT-14", async ({ ev, ok, go, wait }) => {
+  await T("TT-14", async ({ p, ev, ok, go, wait }) => {
     await ev(() => { createTask({ title: "Plan menu", due: "2026-11-18", status: "next" }); createTask({ title: "Shop", due: "2026-11-20T11:00", status: "next" }); });
     await go("upcoming");
     await ev(() => { const t = all().find(x => x.title === "Shop"); const src = document.querySelector(`#viewBody .row[data-id="${t.id}"]`); const dst = document.querySelector('#viewBody .group[data-tt-day="2026-11-18"]'); const dt = new DataTransfer();
       src.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: dt })); dst.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt })); dst.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); src.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer: dt })); });
-    await wait(250);
-    ok(await ev(() => all().find(x => x.title === "Shop").due === "2026-11-18T11:00"), "the task moves to the day it was dropped on, keeping its time");
+    ok(await until(p, () => all().find(x => x.title === "Shop").due === "2026-11-18T11:00"), "the task moves to the day it was dropped on, keeping its time");
   });
 
   /* TT-15 Completion sound, auto-add tasks due today to My Day, hide empty smart lists (Microsoft To Do) */
   await T("TT-15", async ({ p, ev, ok, go, wait }) => {
     await go("settings/general");
     for (const k of ["completeSound", "autoMyDay", "hideEmptySmart"]) ok(await p.locator(`[data-act-change="tt-set"][data-k="${k}"]`).count() === 1, "setting " + k);
-    await p.check('[data-act-change="tt-set"][data-k="autoMyDay"]'); await wait(200);
-    ok(await ev(() => ["Water the plants", "Book a dentist check-up"].every(x => all().find(t => t.title === x).myDay === today())), "tasks due today and overdue join My Day");
+    await p.check('[data-act-change="tt-set"][data-k="autoMyDay"]');
+    ok(await until(p, () => ["Water the plants", "Book a dentist check-up"].every(x => all().find(t => t.title === x).myDay === today())), "tasks due today and overdue join My Day");
     await ev(() => updateTask(all().find(t => t.title === "Water the plants").id, { myDay: null })); await ev(() => TTX.autoMyDay());
     ok(await ev(() => !all().find(t => t.title === "Water the plants").myDay), "a task taken out stays out today");
     const s0 = await ev(() => TTX.sounds);
@@ -310,8 +309,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
   await T("TT-17", async ({ p, ev, ok, go, wait }) => {
     const pid = await ev(() => Object.values(S.projects).find(x => x.name === "Refresh the kitchen").id);
     await go("project-" + pid); await wait(200);
-    await p.click('[data-act="tt-print"]'); await wait(100);
-    ok(await ev(() => TTX.printed === 1), "Print list");
+    await p.click('[data-act="tt-print"]');
+    ok(await until(p, () => TTX.printed === 1), "Print list");
     ok(await ev(() => [...document.styleSheets].some(s => { try { return [...s.cssRules].some(r => r.media && /print/.test(r.media.mediaText)); } catch (e) { return false; } })), "print styles hide the app chrome");
     await p.click('[data-act="tt-mail"]'); await wait(100);
     const url = await ev(() => TTX.opened[TTX.opened.length - 1]);
@@ -322,8 +321,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
   await T("TT-18", async ({ p, ev, ok, go, wait }) => {
     await go("settings/time");
     await p.selectOption('[data-act-change="tt-pomo-set"][data-k="noise"]', "rain"); await wait(100);
-    await ev(() => { POMO.kind = "pomodoro"; pomoRun("work"); }); await p.clock.runFor(1500); await wait(100);
-    ok(await ev(() => TTX.noise() === "rain"), "rain plays while a focus session runs");
+    await ev(() => { POMO.kind = "pomodoro"; pomoRun("work"); }); await p.clock.runFor(1500);
+    ok(await until(p, () => TTX.noise() === "rain"), "rain plays while a focus session runs");
     await ev(() => ACT["pomo-reset"]()); await p.clock.runFor(1500); await wait(100);
     ok(await ev(() => TTX.noise() === null), "and stops with the session");
     const id = await ev(() => all().find(t => t.title === "Draft the first issue").id);
@@ -361,8 +360,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= window.
     const id = await ev(() => createTask({ title: "Write the agenda", status: "next" }).id);
     await ev(id => openDrawer(id), id); await wait(250);
     await p.selectOption(`#drawer [data-tt-nlfield="${id}"]`, "due");
-    await p.fill('#drawer [data-act-change="tt-nldate"]', "next fri 3pm"); await p.dispatchEvent('#drawer [data-act-change="tt-nldate"]', "change"); await wait(200);
-    ok(await ev(id => S.tasks[id].due === "2026-11-20T15:00", id), "typing next fri 3pm in the details sets the due date and time");
+    await p.fill('#drawer [data-act-change="tt-nldate"]', "next fri 3pm"); await p.dispatchEvent('#drawer [data-act-change="tt-nldate"]', "change");
+    ok(await until(p, id => S.tasks[id].due === "2026-11-20T15:00", id), "typing next fri 3pm in the details sets the due date and time");
     await ev(() => { S.settings.completeSubtasks = true; saveSettings(); const par = createTask({ title: "Move house", status: "next" }); ["Pack books", "Book van"].forEach(x => { const c = createTask({ title: x, status: "next" }); relateTasks(par.id, c.id, "subtask"); }); completeTask(par.id); });
     ok(await ev(() => ["Move house", "Pack books", "Book van"].every(x => isDoneStatus(all().find(t => t.title === x)))), "with the setting on, completing a parent completes its sub-tasks");
     await p.selectOption('#drawer [data-act-change="tt-srep"]', "ebb"); await wait(150);

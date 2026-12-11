@@ -3,7 +3,7 @@
  * requests none of their files; turning one on loads it without a reload; every group's `when` is covered; presets switch
  * groups; the feature keys survive a settings file round trip. Run: node app/test/features.smoke.js (ONLY=FT-03 runs one) */
 "use strict";
-const { browserType: chromium, onLoad, appPath, bundled } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, onLoad, appPath, bundled, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -99,13 +99,13 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(g => Lazy.list().every(x => JSON.stringify(x.files) === JSON.stringify(g[x.id].files) && x.key === g[x.id].key), GROUPS), "each group's files and key");
     const html = require("fs").readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
     ok(Object.values(GROUPS).flatMap(g => g.files).every(f => !html.includes(`src="${f}"`) && !html.includes(`href="${f}"`)), "no group file is a start-up script or preload of index.html");
-    await idle(); await wait(300);
-    ok(await ev(() => Lazy.loaded("office") && typeof OfficeExport === "object" && typeof TrellisOoxml === "object"), "default profile: the office group loads when the browser is idle (today's behaviour)");
+    await idle();
+    ok(await until(p, () => Lazy.loaded("office") && typeof OfficeExport === "object" && typeof TrellisOoxml === "object"), "default profile: the office group loads when the browser is idle (today's behaviour)");
     ok(!(await ev(() => Lazy.loaded("taskwarrior"))) && requested(p, GROUPS.taskwarrior.files).length === 0, "Taskwarrior tools still load only on first use");
     ok(!(await ev(() => Lazy.loaded("activity"))) && requested(p, GROUPS.activity.files).length === 0 && (await ev(() => !!document.querySelector('#side [data-route="activity"]'))), "the Activity page loads only on first visit; its sidebar entry shows by default");
     ok(await ev(() => Lazy.loaded("gallery") && typeof galleryHTML === "function"), "the template gallery loads when the browser is idle (today: at start-up)");
-    await ev(() => go("templates")); await wait(200);
-    ok(await ev(() => document.querySelectorAll("#viewBody .w7u-gal-card").length >= 40), "the Templates page shows the gallery");
+    await ev(() => go("templates"));
+    ok(await until(p, () => document.querySelectorAll("#viewBody .w7u-gal-card").length >= 40), "the Templates page shows the gallery");
     ok(await ev(() => Lazy.loaded("reports") && typeof VX.metricsHTML === "function"), "reports load when the browser is idle");
     await ev(() => go("progress")); await wait(200);
     ok(await ev(() => !!document.querySelector("#viewBody .vx-metrics") && !!document.querySelector('#side [data-route="summary"]')), "Progress shows the metrics charts; the Summary entry shows");
@@ -207,8 +207,8 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
 
   await T("FT-10", async ({ p, ok, ev, wait }) => {
     await ev(() => localStorage.setItem("w5b-obs-v1", JSON.stringify({ group: "note", writeBack: true, vault: "Notes" })));
-    await p.reload(); await ready(p); await wait(400);
-    ok(await ev(() => Lazy.loaded("obsidian") && typeof W5BUI.writeBack === "function"), "a vault connected on this device loads the watch at start-up");
+    await p.reload(); await ready(p);
+    ok(await until(p, () => Lazy.loaded("obsidian") && typeof W5BUI.writeBack === "function"), "a vault connected on this device loads the watch at start-up");
     await ev(() => { S.settings.featObsidian = false; saveSettings(); if (window.flushPendingWrites) flushPendingWrites(); }); await wait(800); await p.reload(); await ready(p); await wait(400);
     ok(!(await ev(() => Lazy.loaded("obsidian"))), "switched off, it does not load even with a vault");
   });
@@ -238,8 +238,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
   });
 
   await T("FT-14", async ({ p, ok, ev, wait }) => {
-    await wait(500);
-    ok(await ev(() => Lazy.loaded("calsync") && typeof GXUI.calSyncNow === "function"), "switched on in its section (gxCal.on), it loads at start-up (eagerWhen), so its hook and timer run from boot");
+    ok(await until(p, () => Lazy.loaded("calsync") && typeof GXUI.calSyncNow === "function"), "switched on in its section (gxCal.on), it loads at start-up (eagerWhen), so its hook and timer run from boot");
   }, { settings: { gxCal: { on: true, provider: "google" } } });
 
   await T("FT-15", async ({ p, ok, ev, wait }) => {
@@ -270,17 +269,17 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => Lazy.loaded("zettelkasten"))) && requested(p, GROUPS.zettelkasten.files).length === 0, "Zettelkasten on but slip box tools switched off: nothing preloads (the slip box still loads them on first use)");
   }, { settings: { zk: { on: true }, featZettelkasten: false } });
 
-  await T("FT-06", async ({ ok, ev, wait }) => {
+  await T("FT-06", async ({ p, ok, ev, wait }) => {
     await ev(() => lzJS("settings/choices").then(() => lzJS("settings/presets")));
     const plan = await ev(() => Presets.plan("taskwarrior").filter(c => /^feat/.test(c.key)).map(c => c.key + ":" + c.to));
     ok(JSON.stringify(plan) === '["featTaskwarrior:true"]', "the Taskwarrior preset turns Taskwarrior tools on: " + plan);
-    await ev(() => Presets.apply("taskwarrior")); await wait(200);
-    ok(await ev(() => S.settings.featTaskwarrior === true && Lazy.on("taskwarrior") && /Burndown and history/.test(document.querySelector("#side").textContent)), "applying it switches the group on");
+    await ev(() => Presets.apply("taskwarrior"));
+    ok(await until(p, () => S.settings.featTaskwarrior === true && Lazy.on("taskwarrior") && /Burndown and history/.test(document.querySelector("#side").textContent)), "applying it switches the group on");
     ok(await ev(() => Presets.plan("zettlr").some(c => c.key === "featZettelkasten" && c.to === true)), "the Zettlr preset turns slip box tools on");
     await ev(() => { S.settings.featWhiteboard = false; });
     ok(await ev(() => Presets.plan("affine").some(c => c.key === "featWhiteboard" && c.to === true)), "the AFFiNE preset turns whiteboards on");
-    await ev(() => { S.settings.featOffice = false; Presets.apply("trellis"); }); await wait(200);
-    ok(await ev(() => S.settings.featOffice === true && S.settings.featTaskwarrior === true), "Trellis defaults put the features back to their defaults");
+    await ev(() => { S.settings.featOffice = false; Presets.apply("trellis"); });
+    ok(await until(p, () => S.settings.featOffice === true && S.settings.featTaskwarrior === true), "Trellis defaults put the features back to their defaults");
   }, { settings: { featTaskwarrior: false } });
 
   await T("FT-07", async ({ ok, ev }) => {

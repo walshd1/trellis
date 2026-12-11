@@ -37,6 +37,9 @@ const PassUI = (() => {
       default: return "";
     }
   }
+  /** form → the passphrase Generate put in it: the meter shows the write-it-down note while that is still what it holds. */
+  const genIn = new WeakMap();
+  const note = () => `<span class="pw-txt pw-note">${esc(T("written", "Write it down or keep it in a password manager: it can't be recovered."))}</span>`;
   const LEVEL = ["veryWeak", "weak2", "fair", "good", "strong"], LEVEL_FB = ["Very weak", "Weak", "Fair", "Good", "Strong"];
   /** The message to show when pw may not be used as a new passphrase, else "" (loads nothing: the group is loaded). */
   const block = async pw => why(result(pw));
@@ -47,17 +50,20 @@ const PassUI = (() => {
     if ((pin && pin.checked) || !input.value) { m.innerHTML = ""; m.dataset.score = ""; return; }
     const r = result(input.value); const w = why(r);
     m.dataset.score = String(r.score); m.dataset.code = r.code;
-    m.innerHTML = `<span class="pw-bar" aria-hidden="true"><i style="width:${(r.score + 1) * 20}%"></i></span><span class="pw-txt">${esc(T(LEVEL[r.score], LEVEL_FB[r.score]))}${w ? " · " + esc(w) : ""}</span>`;
+    m.innerHTML = `<span class="pw-bar" aria-hidden="true"><i style="width:${(r.score + 1) * 20}%"></i></span><span class="pw-txt">${esc(T(LEVEL[r.score], LEVEL_FB[r.score]))}${w ? " · " + esc(w) : ""}</span>${genIn.get(f) === input.value ? note() : ""}`;
   }
   /** Fill the new-passphrase fields of button's form with six random words, show them, and say to write them down. */
   async function generate(btn) {
     const f = btn && btn.closest("form"); if (!f) return;
     await lzJS("security/recovery-phrase");
-    const p = P().generate(RecoveryPhrase.WORDS, 6);
+    const p = P().generate(RecoveryPhrase.WORDS, 6); genIn.set(f, p);
     f.querySelectorAll("input[data-pw], input[data-pw2]").forEach(i => { i.value = p; i.type = "text"; });
     const pass = f.querySelector('input[name="k"][value="pass"]'); if (pass) pass.checked = true;
-    const first = f.querySelector("input[data-pw]"); if (first) { meter(first); first.focus(); }
-    const m = f.querySelector("[data-pw-meter]"); if (m) m.insertAdjacentHTML("beforeend", `<span class="pw-txt pw-note">${esc(T("written", "Write it down or keep it in a password manager: it can't be recovered."))}</span>`);
+    // filled as if typed: an input event marks the form as being edited, so a redraw that is not the user's own (a lazy
+    // file, a server answer) waits or keeps the values, as for typed text (js/settings/settings-page.js); without it one
+    // landing just after Generate emptied both fields (l-crypto LCS-02, Firefox)
+    const first = f.querySelector("input[data-pw]"); if (first) { first.focus(); first.dispatchEvent(new Event("input", { bubbles: true })); meter(first); } // meter adds the note
+    else { const m = f.querySelector("[data-pw-meter]"); if (m) m.insertAdjacentHTML("beforeend", note()); }
   }
   ACT["pw-gen"] = el => { generate(el); };
   addStyle(`.pw-meter{display:flex;flex-direction:column;gap:3px;font-size:12px;min-height:0}.pw-meter:empty{display:none}

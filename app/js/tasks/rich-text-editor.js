@@ -122,7 +122,7 @@
   }
   const htmlToMd = root => (window.AFE && AFE.htmlToMd ? AFE.htmlToMd(root) : blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").trim()); // wave 8: js/notes/editor.js owns the format when loaded
   W.mdToHtml = mdToHtml; W.htmlToMd = htmlToMd; W.saveRich = ed => saveRich(ed);
-  W.roundTrip = md => { const d = document.createElement("div"); d.innerHTML = editorHTML(md); return htmlToMd(d); };
+  W.roundTrip = md => { const d = document.implementation.createHTMLDocument("").createElement("div"); d.innerHTML = editorHTML(md); return htmlToMd(d); }; // an inert document: no image in md is fetched
 
   const EL_DEF = { mode: "panel", notes: "preview", hidden: {}, order: ["scheduling", "organization", "details"], fields: [] };
   const EL = () => Object.assign({}, EL_DEF, S.settings.editorLayout || {});

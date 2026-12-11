@@ -630,7 +630,10 @@ function routeMetaBase(route) {
 }
 
 /* ---------- head + quick add ---------- */
-const headKeyOf = m => (S.search ? "search:" : "") + S.route + ":" + (m && m.headKey || "") + ":" + (m && m.toolbar ? toolbarKey(m.toolbar) : "");
+// "!" while the route has no meta yet: a page whose route a later script adds (js/tasks/todoist-ticktick-extras.js
+// "tomorrow"), drawn while the library was still opening, got an empty head and kept it, its key being the same once
+// the meta arrived (fixes-ui FX-01)
+const headKeyOf = m => (S.search ? "search:" : "") + S.route + ":" + (m ? m.headKey || "" : "!") + ":" + (m && m.toolbar ? toolbarKey(m.toolbar) : "");
 /** Draw the view header for route meta m: title, sub and actions, then the quick-add box with its preview and help
  * (keeping its text and focus across redraws); empty for noHead. */
 function renderHead(m) {

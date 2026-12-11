@@ -45,7 +45,7 @@ ok("BRL-01 TRELLIS_BROWSER: default chromium, firefox and webkit accepted, anyth
   assert.strictEqual(BL.select({ TRELLIS_BROWSER: "webkit" }), "webkit");
   assert.throws(() => BL.select({ TRELLIS_BROWSER: "edge" }), /not one of chromium, firefox, webkit/);
   if (!process.env.TRELLIS_BROWSER) { assert.strictEqual(BL.name, "chromium"); assert.strictEqual(BL.browserType.name, "chromium"); }
-  assert.deepStrictEqual(Object.keys(BL).sort(), ["ALL_ROWS", "BUILD_SKIP", "BUNDLE_SKIP", "CROSS_BROWSER", "ENGINES", "appDir", "appPath", "appUrl", "browserType", "buildSkip", "bundled", "chromiumOnly", "clipboardStandIn", "crossEligible", "firePaste", "grantClipboard", "isChromium", "launchOptions", "mapAppUrl", "name", "onLoad", "select", "serveApp", "servedFile", "servedRoute", "skipChromiumOnly", "sourceUrl", "stripGuarded"], "one launcher export (no `chromium` alias that may launch another engine)");
+  assert.deepStrictEqual(Object.keys(BL).sort(), ["ALL_ROWS", "BUILD_SKIP", "BUNDLE_SKIP", "CROSS_BROWSER", "ENGINES", "appDir", "appPath", "appUrl", "browserType", "buildSkip", "bundled", "chromiumOnly", "clipboardStandIn", "crossEligible", "firePaste", "grantClipboard", "isChromium", "launchOptions", "lazyIdle", "mapAppUrl", "name", "onLoad", "poll", "select", "serveApp", "servedFile", "servedRoute", "settle", "skipChromiumOnly", "sourceUrl", "stripGuarded", "until", "value", "vendorFile"], "one launcher export (no `chromium` alias that may launch another engine)");
   assert.strictEqual(BL.isChromium, BL.name === "chromium");
 });
 
@@ -91,7 +91,7 @@ ok("BRL-04 ci.yml cross-browser job: firefox + webkit, exactly the subset, conti
 
 ok("BRL-05 scripts/run-tests.js --cross-browser picks exactly CROSS_BROWSER", () => {
   // run the runner in a child with spawnSync and the vendor fill stubbed out: it records the suites it would run
-  const code = `process.argv.push("--smoke", "--cross-browser"); const cp = require("node:child_process"); const ran = []; cp.spawnSync = (n, a) => { ran.push(require("node:path").basename(a[0])); return { status: 0, stdout: "", stderr: "" }; }; require(${JSON.stringify(path.join(ROOT, "scripts", "build-web.js"))}).ensureVendor = async () => {}; process.exit = c => { require("node:fs").writeSync(1, JSON.stringify(ran) + require("node:os").EOL); process.reallyExit(c); }; require(${JSON.stringify(path.join(ROOT, "scripts", "run-tests.js"))});`;
+  const code = `process.argv.push("--smoke", "--cross-browser"); const cp = require("node:child_process"); const ran = []; cp.spawnSync = (n, a) => { ran.push(require("node:path").basename(a[0])); return { status: 0, stdout: "", stderr: "" }; }; require(${JSON.stringify(path.join(ROOT, "scripts", "build-web.js"))}).ensureVendor = async () => {}; process.exit = c => { const out = JSON.stringify(ran) + require("node:os").EOL; for (let k = 0; ; k++) { try { require("node:fs").writeSync(1, out); break; } catch (e) { if (e.code !== "EAGAIN" || k > 10000) throw e; } } process.reallyExit(c); }; require(${JSON.stringify(path.join(ROOT, "scripts", "run-tests.js"))});`;
   const r = spawnSync(process.execPath, ["-e", code], { encoding: "utf8", timeout: 60000 });
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   const ran = JSON.parse(r.stdout.trim().split("\n").filter(l => /^[[{]/.test(l)).pop());
@@ -100,7 +100,7 @@ ok("BRL-05 scripts/run-tests.js --cross-browser picks exactly CROSS_BROWSER", ()
 
 /** What scripts/run-tests.js would run for extra flags (child process; suites stubbed out): the suite file names. */
 function runnerPicks(...flags) {
-  const code = `process.argv.push(${flags.map(x => JSON.stringify(x)).join(", ")}); const cp = require("node:child_process"); const ran = []; cp.spawnSync = (n, a) => { ran.push(require("node:path").basename(a[0])); return { status: 0, stdout: "", stderr: "" }; }; require(${JSON.stringify(path.join(ROOT, "scripts", "build-web.js"))}).ensureVendor = async () => {}; process.exit = c => { require("node:fs").writeSync(1, JSON.stringify(ran) + require("node:os").EOL); process.reallyExit(c); }; require(${JSON.stringify(path.join(ROOT, "scripts", "run-tests.js"))});`;
+  const code = `process.argv.push(${flags.map(x => JSON.stringify(x)).join(", ")}); const cp = require("node:child_process"); const ran = []; cp.spawnSync = (n, a) => { ran.push(require("node:path").basename(a[0])); return { status: 0, stdout: "", stderr: "" }; }; require(${JSON.stringify(path.join(ROOT, "scripts", "build-web.js"))}).ensureVendor = async () => {}; process.exit = c => { const out = JSON.stringify(ran) + require("node:os").EOL; for (let k = 0; ; k++) { try { require("node:fs").writeSync(1, out); break; } catch (e) { if (e.code !== "EAGAIN" || k > 10000) throw e; } } process.reallyExit(c); }; require(${JSON.stringify(path.join(ROOT, "scripts", "run-tests.js"))});`;
   const r = spawnSync(process.execPath, ["-e", code], { encoding: "utf8", timeout: 60000 });
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   return JSON.parse(r.stdout.trim().split("\n").filter(l => /^[[{]/.test(l)).pop());
@@ -279,5 +279,20 @@ ok("BRL-11 bundled builds: URL mapping, the skip list, the smoke-bundled CI job 
     assert.strictEqual(run("**/v1/data*", base + "/index.html"), "fallback");
     n++; console.log("  ok - BRL-12 a bundled build is served over HTTP: content types, index.html, test/ fixtures, nothing outside; routes keep file:// matching");
   } finally { srv.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+  // BRL-13 every context answers the pinned CDN files from a vendor folder (no network, same bytes, SRI still checked)
+  {
+    const vd = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "brl13-"));
+    try {
+      fs.writeFileSync(path.join(vd, "Sortable.min.js"), "/* sortable */"); fs.writeFileSync(path.join(vd, "purify.min.js"), "/* purify */");
+      assert.strictEqual(BL.vendorFile("https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js", vd), path.join(vd, "Sortable.min.js"));
+      assert.strictEqual(BL.vendorFile("https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js?x=1", vd), path.join(vd, "purify.min.js"), "the package path (from) maps to the vendor file name");
+      assert.strictEqual(BL.vendorFile("https://cdn.jsdelivr.net/npm/sortablejs@1.15.1/Sortable.min.js", vd), null, "another version is not the pinned file");
+      assert.strictEqual(BL.vendorFile("https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js", vd), null, "a pinned file the folder lacks goes to the network");
+      assert.strictEqual(BL.vendorFile("https://evil.test/npm/sortablejs@1.15.2/Sortable.min.js", vd), null);
+      const src = fs.readFileSync(path.join(ROOT, "app/test/browser-lib.js"), "utf8");
+      assert.match(src, /c\.route\(CDN_RE, cdnRoute\)/, "launch() adds the route to every new context");
+      n++; console.log("  ok - BRL-13 the pinned CDN files are answered from app/vendor (pkg@version/from of build-web.js VENDOR), nothing else");
+    } finally { fs.rmSync(vd, { recursive: true, force: true }); }
+  }
   console.log(`browser-lib.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

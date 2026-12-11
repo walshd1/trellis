@@ -8,12 +8,14 @@
  * Used by: test/docs-lib.js (every docs-*.smoke.js) and every smoke suite that needs no Chromium-only API (chromiumOnly
  * below); scripts/run-tests.js (--cross-browser runs CROSS_BROWSER, --cross-browser-all every suite crossEligible accepts:
  * the manual "cross-browser-all" CI job that finds suites ready to join the subset). Tests: test/browser-lib.test.js
- * (BRL-01…12). docs/testing.md.
+ * (BRL-01…13). docs/testing.md.
  * Built output: with TRELLIS_APP_DIR=<folder> (a build, e.g. dist/web from scripts/build-web.js), that folder is served
  * over HTTP on 127.0.0.1 (serveApp) and every page a suite opens on app/ (file://…/app/…) opens the same path there
  * instead (the sync server's TRELLIS_SYNC_WEB_DIR=app serves the folder), so the suites run against the bundled build as
  * a deployment serves it (appDir, appUrl, mapAppUrl, servedRoute; scripts/run-tests.js --bundled; BUNDLE_SKIP lists the
- * suites that cannot, with the reason). */
+ * suites that cannot, with the reason).
+ * Waiting: the condition waits of test/wait-lib.js (until, value, poll, settle, lazyIdle) are re-exported here, so a suite
+ * takes them with its browser: `const { browserType, until, poll } = require("./browser-lib.js")`. docs/testing.md "Waiting". */
 "use strict";
 
 const ENGINES = ["chromium", "firefox", "webkit"];
@@ -24,8 +26,11 @@ const ENGINES = ["chromium", "firefox", "webkit"];
  * wave11-notes), plus 7 that passed in both engines in the run of 2026-12-10 (e2e-default, edgeless-live,
  * link-providers, p-accounts, server-trust, sync-freshness, ui-sp), plus 15 that passed in both engines in the
  * run of 2026-12-10 after wave R (d-plugins, features, fuzz-sanitizer, k-backup, l-atrest, m-webauthn, r19-files,
- * redteam-crypto2, settings-redraw, w13-org, w13-wave-e, wave10-data, wave12-notes, wave5-big, wave9-data; the 5 dropped
- * earlier for flaking stay out until they pass a few runs): 127. test/browser-lib.test.js checks each one takes its browser from this file and uses no Chromium-only API. */
+ * redteam-crypto2, settings-redraw, w13-org, w13-wave-e, wave10-data, wave12-notes, wave5-big, wave9-data), plus 4 of
+ * the ones dropped for flaking that then passed in both engines in all three manual runs (2026-12-08, and 2026-12-10 at
+ * 07:07 and 09:51 UTC), their WebKit failures of 2026-12-08 fixed as timing races (g-tasks, lookfeel, office-export,
+ * wave11-notes; org-extra failed in WebKit on 2026-12-10 and d-notes and live in the latest run, so they stay out): 131.
+ * test/browser-lib.test.js checks each one takes its browser from this file and uses no Chromium-only API. */
 const CROSS_BROWSER = [
   "a11y-gaps.smoke.js", "ai-build.smoke.js", "appflowy-ai.smoke.js", "appflowy-db.smoke.js", "appflowy-pages.smoke.js",
   "audit8-app.smoke.js", "bench-engine.smoke.js", "bugs.smoke.js", "calendar-reload.smoke.js", "choices.smoke.js",
@@ -33,24 +38,25 @@ const CROSS_BROWSER = [
   "d-plugins.smoke.js", "delta-sync.smoke.js", "docs-ai.smoke.js", "docs-comments.smoke.js", "docs-editor.smoke.js",
   "docs-history.smoke.js", "docs-io.smoke.js", "docs-org.smoke.js", "docs-publish.smoke.js", "e2e-default.smoke.js",
   "edgeless-live.smoke.js", "edgeless-sync.smoke.js", "features.smoke.js", "files.smoke.js", "final.smoke.js",
-  "fixes-ui.smoke.js", "fuzz-sanitizer.smoke.js", "g-collab.smoke.js", "globals.smoke.js", "i-phrase.smoke.js",
-  "i18n-extra.smoke.js", "inbox-mode.smoke.js", "inbox-sync.smoke.js", "integrations-extra.smoke.js",
-  "integrations.smoke.js", "io-extra.smoke.js", "io-more.smoke.js", "k-a11y.smoke.js", "k-backup.smoke.js",
-  "k-interrupt.smoke.js", "k-upgrade.smoke.js", "l-atrest.smoke.js", "l-auth.smoke.js", "l-crypto.smoke.js",
-  "lazy.smoke.js", "link-providers.smoke.js", "list-markup.smoke.js", "live-edit.smoke.js", "m-webauthn.smoke.js",
-  "n-ha.smoke.js", "net-sec.smoke.js", "o-admin-cluster.smoke.js", "o-cluster.smoke.js", "objects.smoke.js",
-  "p-accounts.smoke.js", "p-admin-console.smoke.js", "p-billing.smoke.js", "pages-parity.smoke.js", "parity3.smoke.js",
-  "perf-w11p.smoke.js", "plane-b.smoke.js", "platform.smoke.js", "presets.smoke.js", "qa-nextcloud.smoke.js",
-  "qb-workspace.smoke.js", "r10-notes.smoke.js", "r10-tasks.smoke.js", "r10.smoke.js", "r11.smoke.js", "r13.smoke.js",
-  "r15.smoke.js", "r16.smoke.js", "r19-files.smoke.js", "r2-affine.smoke.js", "r2-anytype.smoke.js", "r2-plane.smoke.js",
-  "r3-affine.smoke.js", "redteam-client3.smoke.js", "redteam-crypto2.smoke.js", "redteam-depth.smoke.js",
-  "restore-pages.smoke.js", "restored-notice.smoke.js", "resurrect-sync.smoke.js", "server-trust.smoke.js",
-  "settings-file.smoke.js", "settings-meta.smoke.js", "settings-redraw.smoke.js", "shell.smoke.js",
-  "space-view-state.smoke.js", "spaces-e2e.smoke.js", "spaces-r3.smoke.js", "spaces.smoke.js", "storage-full.smoke.js",
-  "sync-freshness.smoke.js", "taskwarrior-b.smoke.js", "taskwarrior-big.smoke.js", "taskwarrior-r2.smoke.js",
-  "taskwarrior.smoke.js", "todo-inert.smoke.js", "todo-tt.smoke.js", "track-sync.smoke.js", "ui-calendar.smoke.js",
-  "ui-flows.smoke.js", "ui-layout.smoke.js", "ui-plane.smoke.js", "ui-sp.smoke.js", "w13-hooks.smoke.js",
-  "w13-native.smoke.js", "w13-org.smoke.js", "w13-wave-e.smoke.js", "wave10-data.smoke.js", "wave10-int.smoke.js",
+  "fixes-ui.smoke.js", "fuzz-sanitizer.smoke.js", "g-collab.smoke.js", "g-tasks.smoke.js", "globals.smoke.js",
+  "i-phrase.smoke.js", "i18n-extra.smoke.js", "inbox-mode.smoke.js", "inbox-sync.smoke.js",
+  "integrations-extra.smoke.js", "integrations.smoke.js", "io-extra.smoke.js", "io-more.smoke.js", "k-a11y.smoke.js",
+  "k-backup.smoke.js", "k-interrupt.smoke.js", "k-upgrade.smoke.js", "l-atrest.smoke.js", "l-auth.smoke.js",
+  "l-crypto.smoke.js", "lazy.smoke.js", "link-providers.smoke.js", "list-markup.smoke.js", "live-edit.smoke.js",
+  "lookfeel.smoke.js", "m-webauthn.smoke.js", "n-ha.smoke.js", "net-sec.smoke.js", "o-admin-cluster.smoke.js",
+  "o-cluster.smoke.js", "objects.smoke.js", "office-export.smoke.js", "p-accounts.smoke.js", "p-admin-console.smoke.js",
+  "p-billing.smoke.js", "pages-parity.smoke.js", "parity3.smoke.js", "perf-w11p.smoke.js", "plane-b.smoke.js",
+  "platform.smoke.js", "presets.smoke.js", "qa-nextcloud.smoke.js", "qb-workspace.smoke.js", "r10-notes.smoke.js",
+  "r10-tasks.smoke.js", "r10.smoke.js", "r11.smoke.js", "r13.smoke.js", "r15.smoke.js", "r16.smoke.js",
+  "r19-files.smoke.js", "r2-affine.smoke.js", "r2-anytype.smoke.js", "r2-plane.smoke.js", "r3-affine.smoke.js",
+  "redteam-client3.smoke.js", "redteam-crypto2.smoke.js", "redteam-depth.smoke.js", "restore-pages.smoke.js",
+  "restored-notice.smoke.js", "resurrect-sync.smoke.js", "server-trust.smoke.js", "settings-file.smoke.js",
+  "settings-meta.smoke.js", "settings-redraw.smoke.js", "shell.smoke.js", "space-view-state.smoke.js",
+  "spaces-e2e.smoke.js", "spaces-r3.smoke.js", "spaces.smoke.js", "storage-full.smoke.js", "sync-freshness.smoke.js",
+  "taskwarrior-b.smoke.js", "taskwarrior-big.smoke.js", "taskwarrior-r2.smoke.js", "taskwarrior.smoke.js",
+  "todo-inert.smoke.js", "todo-tt.smoke.js", "track-sync.smoke.js", "ui-calendar.smoke.js", "ui-flows.smoke.js",
+  "ui-layout.smoke.js", "ui-plane.smoke.js", "ui-sp.smoke.js", "w13-hooks.smoke.js", "w13-native.smoke.js",
+  "w13-org.smoke.js", "w13-wave-e.smoke.js", "wave10-data.smoke.js", "wave10-int.smoke.js", "wave11-notes.smoke.js",
   "wave11-sec.smoke.js", "wave12-core.smoke.js", "wave12-notes.smoke.js", "wave5-big.smoke.js", "wave5-ui.smoke.js",
   "wave7-ui.smoke.js", "wave9-data.smoke.js", "wave9-pages.smoke.js", "workspaces-scope.smoke.js", "zk-more.smoke.js"
 ];
@@ -161,13 +167,37 @@ function renderAllRows(css) {
   if (window.__pwAllRows) return; window.__pwAllRows = true;
   try { const sh = new CSSStyleSheet(); sh.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; } catch (e) { /* no constructed stylesheets */ }
 }
-/** Launches the selected engine; outside Chromium every new context gets the ALL_ROWS init script. */
+/* The app loads its pinned libraries (Sortable, marked, DOMPurify …) from the CDN with an SRI hash. A suite that does not
+ * route the CDN itself used to fetch them from the real network: a slow or empty answer failed the suite now and then
+ * (CI, Firefox: "None of the sha384 hashes … match" for an empty Sortable.min.js in ui-flows, d-ai, ui-project). Every
+ * context launch() makes answers those requests with the same pinned file from app/vendor (scripts/build-web.js VENDOR;
+ * scripts/run-tests.js fills it first), so the SRI check still runs on the real bytes. A suite's own page.route for the CDN
+ * still wins (Playwright tries page routes before context routes), and a file app/vendor lacks goes to the network. */
+const CDN_RE = /^https:\/\/cdn\.jsdelivr\.net\/npm\//;
+let vendorPins = null;
+/** The app/vendor copy of a pinned CDN file (pkg@version/from of scripts/build-web.js VENDOR) → its path, or null. */
+function vendorFile(url, dir = require("node:path").join(APP_SRC, "vendor")) {
+  const path = require("node:path"), fs = require("node:fs");
+  if (!vendorPins) { try { vendorPins = require(path.join(APP_SRC, "..", "scripts", "build-web.js")).VENDOR || []; } catch (e) { vendorPins = []; } }
+  const m = /^https:\/\/cdn\.jsdelivr\.net\/npm\/(.+?)@([^/]+)\/([^?#]+)/.exec(String(url)); if (!m) return null;
+  const v = vendorPins.find(x => x.pkg === m[1] && x.version === m[2] && x.from === m[3]); if (!v) return null;
+  const f = path.join(dir, v.file);
+  return fs.existsSync(f) ? f : null;
+}
+/** The context route of launch(): a pinned CDN file from app/vendor (see above), anything else to the next handler. */
+function cdnRoute(route) {
+  const f = vendorFile(route.request().url());
+  if (!f) return route.fallback();
+  return route.fulfill({ status: 200, path: f, headers: { "content-type": /\.wasm$/.test(f) ? "application/wasm" : "text/javascript; charset=utf-8", "access-control-allow-origin": "*", "cache-control": "no-cache" } });
+}
+/** Launches the selected engine. Every new context answers the pinned CDN files from app/vendor (cdnRoute); outside
+ * Chromium it also gets the ALL_ROWS init script. */
 async function launch(...a) {
   const b = await playwrightType().launch(...a);
-  if (name === "chromium") return b;
   const newContext = b.newContext.bind(b), newPage = b.newPage.bind(b);
-  b.newContext = async (...o) => { const c = await newContext(...o); await c.addInitScript(renderAllRows, ALL_ROWS); return c; };
-  b.newPage = async (...o) => { const pg = await newPage(...o); await pg.addInitScript(renderAllRows, ALL_ROWS); return pg; };
+  const prep = async (c, target) => { await c.route(CDN_RE, cdnRoute); if (name !== "chromium") await target.addInitScript(renderAllRows, ALL_ROWS); };
+  b.newContext = async (...o) => { const c = await newContext(...o); await prep(c, c); return c; };
+  b.newPage = async (...o) => { const pg = await newPage(...o); await prep(pg.context(), pg); return pg; };
   return b;
 }
 /** Init script for onLoad in Firefox: reports each script element and stylesheet link the page adds, and each fetch(), to
@@ -411,4 +441,5 @@ if (appDir()) {
   }
 }
 
-module.exports = { name, browserType, isChromium, launchOptions, grantClipboard, clipboardStandIn, firePaste, skipChromiumOnly, select, ENGINES, CROSS_BROWSER, ALL_ROWS, onLoad, chromiumOnly, stripGuarded, crossEligible, BUNDLE_SKIP, BUILD_SKIP, buildSkip, appDir, appUrl, mapAppUrl, appPath, bundled, serveApp, servedFile, servedRoute, sourceUrl };
+const { until, value, poll, settle, lazyIdle } = require("./wait-lib.js");
+module.exports = { until, value, poll, settle, lazyIdle, vendorFile, name, browserType, isChromium, launchOptions, grantClipboard, clipboardStandIn, firePaste, skipChromiumOnly, select, ENGINES, CROSS_BROWSER, ALL_ROWS, onLoad, chromiumOnly, stripGuarded, crossEligible, BUNDLE_SKIP, BUILD_SKIP, buildSkip, appDir, appUrl, mapAppUrl, appPath, bundled, serveApp, servedFile, servedRoute, sourceUrl };
