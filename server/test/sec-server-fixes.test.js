@@ -343,3 +343,25 @@ describe("outbound integrations: one library's slow receiver", () => {
     assert.equal(runner.busy(), 0);
   });
 });
+
+describe("outbound integrations: what a source's base URL tells", () => {
+  test("SRV-OUTBOUND-04: a name that resolves into a private range and an unknown name get the same answers", async () => {
+    let lookups = 0;
+    const lookup = async host => { lookups++; if (host === "internal.example.test") return [{ address: "10.0.0.5", family: 4 }]; const e = new Error("getaddrinfo ENOTFOUND " + host); e.code = "ENOTFOUND"; throw e; };
+    const h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" }, { icsLookup: lookup });
+    try {
+      const save = baseUrl => h.api("PATCH", "/v1/integrations", { body: { sources: [{ id: "s1", type: "github", token: "t", baseUrl }] } });
+      const sync = async () => (await h.api("POST", "/v1/integrations/sources/sync", { body: {} })).json.results[0];
+      const a = await save("http://internal.example.test/api"); const ra = await sync();
+      const b = await save("http://nothing-here.example.test/api"); const rb = await sync();
+      assert.equal(a.status, 200, a.text); assert.equal(b.status, 200, b.text);
+      assert.equal(ra.error, rb.error, "the sync result does not tell a private host from an unknown one");
+      assert.match(ra.error, /could not be reached/);
+      assert.ok(lookups >= 2, "names are checked when called");
+      // an address (or localhost) is still refused when saved: it names no resolver answer
+      for (const lit of ["http://10.0.0.5/api", "http://127.0.0.1/api", "http://localhost/api", "http://[::1]/api"]) {
+        const r = await save(lit); assert.equal(r.status, 400, lit + " " + r.text); assert.match(r.json.error, /private network/);
+      }
+    } finally { await h.close(); }
+  });
+});

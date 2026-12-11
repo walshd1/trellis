@@ -9,11 +9,13 @@
  */
 const fsp = require("node:fs/promises");
 const path = require("node:path");
+const net = require("node:net");
 const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { sendMail } = require("./smtp");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const { createNsRunner } = require("./ns-runner");
+const UNREACHABLE = "the source could not be reached (a host on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
 const { inertImages, mergeInert } = require("./email-in");
 const T = require("./trellis");
 const { HttpError } = T;
@@ -118,14 +120,20 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   // and re-checks each redirect hop. TRELLIS_SYNC_SOURCE_ALLOW_HOSTS lists trackers an operator allows on a private
   // network. fetchImpl is a test seam only (the app passes none).
   const safe = createSafeFetch({ allowHosts: config.sourceAllowHosts || [], allowEnv: "TRELLIS_SYNC_SOURCE_ALLOW_HOSTS", redirect: "follow", timeoutMs: 30000, maxBytes: 20 * 1024 * 1024, agent: "TrellisSync-sources", lookup: lookup || undefined });
-  fetchImpl = fetchImpl || safe.fetch;
+  // a host that resolves into a private range and one that does not resolve fail alike (UNREACHABLE)
+  fetchImpl = fetchImpl || ((u, init) => safe.fetch(u, init).catch(e => { throw isBlocked(e) || (e instanceof TypeError && /host name could not be found/.test(e.message)) ? Object.assign(new TypeError(UNREACHABLE), { code: "unreachable" }) : e; }));
   let tokenProvider = null; // wave Q: (ns, sourceType) → a Microsoft 365 access token from src/int-ws.js, for sources with auth "workspace"
   /** Check the base URLs of sources about to be saved (also checked again on every request). → throws HttpError(400). */
+  /** A base URL that names a host by a public-looking DNS name (not an address, not localhost / a single label). */
+  const byName = u => { const h = String(u.hostname || "").replace(/^\[|\]$/g, "").toLowerCase(); return !net.isIP(h) && h.includes(".") && !/(^|\.)localhost\.?$/.test(h); };
+  /** Base URLs that are addresses on a private network (or localhost) are refused here; names are checked on each call,
+   *  and a call to a name that resolves into a private range fails like one that does not resolve (fetchImpl). */
   async function checkSources(list) {
     for (const s of Array.isArray(list) ? list : []) {
       const raw = s && s.baseUrl ? String(s.baseUrl).trim() : "";
       if (!raw) continue;
       let u; try { u = safe.checkSyntax(raw, { what: "baseUrl" }); } catch (e) { throw new HttpError(400, e.message); }
+      if (byName(u)) continue; // a host name: not looked up here (the answer would tell what it resolves to); every call checks it
       try { await safe.vet(u, { what: "baseUrl" }); }
       catch (e) { if (isBlocked(e)) throw new HttpError(400, "the source's baseUrl is on a private network (allow it with TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)"); }
     }

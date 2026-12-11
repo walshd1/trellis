@@ -215,15 +215,21 @@ describe("SSRF-01..09 outgoing requests to user-supplied URLs (real server proce
     } finally { setDns(); await api("DELETE", "/v1/push/subscriptions", { endpoint: `https://flip.public-example.com:${P}/push/abc` }); }
   });
 
-  test("SSRF-08 task sources: private base URLs refused on save (every runner); re-checked on sync; redirects re-checked hop by hop", async () => {
+  test("SSRF-08 task sources: private addresses refused on save (every runner); names checked on every sync; redirects re-checked hop by hop", async () => {
     for (const type of ["github", "gitlab", "jira", "openproject", "azdo", "linear", "gitea", "redmine", "mstodo"]) {
-      for (const name of ["internal.public-example.com", "metadata.public-example.com", "v6mapped.public-example.com"]) {
-        const r = await api("PATCH", "/v1/integrations", { sources: [{ type, baseUrl: `http://${name}:${P}/api`, token: "t", user: "me@acme.test" }] });
-        assert.equal(r.status, 400, `${type} ${name} → ${r.status} ${r.text}`);
-        assert.match(r.json.error, /private network/);
-      }
       const lit = await api("PATCH", "/v1/integrations", { sources: [{ type, baseUrl: `http://127.0.0.1:${P}/api`, token: "t" }] });
       assert.equal(lit.status, 400, `${type} literal`);
+      assert.match(lit.json.error, /private network/);
+    }
+    // a name is not resolved on save (SRV-OUTBOUND-04: the answer would tell what it resolves to); the sync contacts
+    // nothing and fails as for a name that does not resolve
+    for (const name of ["internal.public-example.com", "metadata.public-example.com", "v6mapped.public-example.com"]) {
+      const r = await api("PATCH", "/v1/integrations", { sources: [{ id: "n", type: "github", baseUrl: `http://${name}:${P}/api`, token: "t" }] });
+      assert.equal(r.status, 200, `${name} → ${r.status} ${r.text}`);
+      const c0 = conns;
+      const s = await api("POST", "/v1/integrations/sources/sync", {});
+      assert.match(String(s.json.results[0].error), /could not be reached/, name);
+      assert.equal(conns, c0, `${name}: no TCP connection reached the internal listener`);
     }
     // saved while public, then repointed at 127.0.0.1: the sync contacts nothing
     let r = await api("PATCH", "/v1/integrations", { sources: [{ id: "flip", type: "github", baseUrl: `http://flip.public-example.com:${P}/gh2`, token: "t" }] });
@@ -233,7 +239,7 @@ describe("SSRF-01..09 outgoing requests to user-supplied URLs (real server proce
       const c0 = conns;
       const s = await api("POST", "/v1/integrations/sources/sync", {});
       assert.equal(s.status, 200, s.text);
-      assert.match(String(s.json.results[0].error), /private network/);
+      assert.match(String(s.json.results[0].error), /could not be reached/);
       assert.equal(conns, c0, "no TCP connection reached the internal listener");
     } finally { setDns(); }
     // an allow-listed host (TRELLIS_SYNC_SOURCE_ALLOW_HOSTS) may redirect to itself; a redirect to a private name is refused
@@ -244,7 +250,7 @@ describe("SSRF-01..09 outgoing requests to user-supplied URLs (real server proce
     const byId = Object.fromEntries(s.json.results.map(x => [x.id, x]));
     assert.equal(byId.ok.error, null, JSON.stringify(byId.ok));
     assert.equal(reached(h0, /^\/gh2\/issues/).length, 1, "same-host redirect followed");
-    assert.match(String(byId.bad.error), /private network/);
+    assert.match(String(byId.bad.error), /could not be reached/);
     assert.deepEqual(reached(h0, /internal-admin/), [], "redirect to a private name not followed");
     await api("PATCH", "/v1/integrations", { sources: [] });
   });
