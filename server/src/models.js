@@ -14,7 +14,7 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { HttpError } = require("./http-util");
+const { HttpError, openFile, sendFile } = require("./http-util");
 const { safeJsonParse } = require("./security"); // safe JSON (depth-limited)
 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -70,12 +70,16 @@ function createModels({ config, send }) {
       if (!m) throw new HttpError(404, "this server hosts no speech models (put ggml model files or a manifest.json in its models folder)");
       return send(res, 200, m, { "Cache-Control": "private, no-store" });
     }
-    const f = await fileOf(name);
-    if (!f) throw new HttpError(404, "not found");
-    if (M === "GET" && res.trellisFileHash) res.trellisBodyHash = await res.trellisFileHash(f.full, f.st); // the signed answer's body hash (src/transport-sec.js)
-    res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": String(f.st.size), "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", ETag: `"${f.st.size.toString(16)}-${Math.floor(f.st.mtimeMs).toString(16)}"` });
-    if (M === "HEAD") return res.end();
-    return fs.createReadStream(f.full).on("error", () => res.destroy()).pipe(res);
+    const f0 = await fileOf(name);
+    const o = f0 && await openFile(f0.full); // size, hash and body from one open file (src/http-util.js sendFile)
+    if (!o) throw new HttpError(404, "not found");
+    const { fh, st } = o;
+    try {
+      if (M === "GET" && res.trellisFileHash) res.trellisBodyHash = await res.trellisFileHash(f0.full, st, fh); // the signed answer's body hash (src/transport-sec.js)
+      res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": String(st.size), "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", ETag: `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"` });
+    } catch (e) { await fh.close().catch(() => {}); throw e; }
+    if (M === "HEAD") { await fh.close().catch(() => {}); return res.end(); }
+    return sendFile(res, fh, st.size);
   }
   return { dir, route };
 }

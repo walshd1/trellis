@@ -36,7 +36,7 @@ const { createImapWatch } = require("./imap-watch"); // round 10 (244): e-mail c
 const { createQuota } = require("./quota"); // wave 11 (SRV-01): one storage budget per namespace over all of attachments/
 const { createModels } = require("./models"); // wave H: speech models for the app's offline transcription (/v1/models)
 const T = require("./trellis");
-const { readBody, readJson, send, sendError, parseMultipart, parseQuery, pageWindow, truthy, HttpError, createSelfHostCheck, hostnameOf } = require("./http-util");
+const { readBody, readJson, send, sendError, sendFile, openFile, parseMultipart, parseQuery, pageWindow, truthy, HttpError, createSelfHostCheck, hostnameOf } = require("./http-util");
 /** A path segment, percent-decoded; malformed encoding is a 400, not a URIError (500). */
 const decodeSeg = x => { try { return decodeURIComponent(x); } catch { throw new HttpError(400, "invalid percent-encoding in the path"); } };
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
@@ -230,7 +230,7 @@ function createApp(config, opts = {}) {
   };
   // server administration (src/admin.js): admin accounts with TOTP, sessions, the audit log viewer; single sign-on when configured
   const oidc = (GQ.wantsGovOidc(config) ? GQ.createGovOidc : createOidc)({ config, clock, fetchImpl: opts.oidcFetch || null });
-  const publicApi = GQ.createPublicApi({ store, service, config, clock, audit, authenticate: authenticateProven, perToken, w10i }); // /api/v1 (TRELLIS_SYNC_PUBLIC_API=1); a credential bound to a device key needs its proof there too (5h)
+  const publicApi = GQ.createPublicApi({ store, service, config, clock, audit, authenticate: req => authenticateProven(req).then(a => { noteCredential(a); return a; }), perToken, w10i }); // /api/v1 (TRELLIS_SYNC_PUBLIC_API=1); a credential bound to a device key needs its proof there too (5h)
   const connect = createConnect({ store, service, config, clock, audit, providers: opts.connectProviders || [] }); // /v1/connect, /v1/connectors (off per library until its owner turns it on)
   // the inbound gate (src/inbound.js, docs/SECURITY-MODEL.md "Inbound gate"): one route register for every surface
   const gate = Inbound.createGate({ routes: buildRoutes(config, { apiRoutes: publicApi.ROUTES }), messages: MESSAGES, config, logger });
@@ -299,6 +299,15 @@ function createApp(config, opts = {}) {
   const clientIpOf = () => { const c = requestContext.getStore(); return c ? c.ip : null; };
   /** The bearer token of a request ("" without one): what a device proof binds (src/transport-sec.js). */
   const bearerOf = req => { const m = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || ""); return m ? m[1] : ""; };
+  /** Record on the request which credential signed it in (tagRecoverySecrets): every secret the request creates is then
+   *  revoked with that device or phrase sign-in. Called by every route that authenticates a library credential and can
+   *  create secrets (/v1, the public API /api/v1). */
+  function noteCredential(auth) {
+    const c = requestContext.getStore(); if (!c || !auth || auth.removed) return;
+    if (auth.via === "recovery") c.viaRecovery = auth.ns;
+    if (auth.via === "device") { c.viaDevice = auth.ns + ":" + auth.deviceId; c.deviceId = auth.deviceId; } // push subscriptions too
+    if (auth.kind === "full") c.lib = auth.ns; // a space creator's member token
+  }
   /** authenticate, then the device proof rule: a refused proof answers like a missing token (null), never as the credential. */
   async function authenticateProven(req) {
     const a = await authenticate(req);
@@ -920,9 +929,10 @@ function createApp(config, opts = {}) {
         if (M === "DELETE") {
           // each unlink passes the move guard under the namespace lock (cluster mode), as the single DELETE below: a long
           // clean-up must not change a library a move has paused (its final copy taken) or that moved away meanwhile
-          const unlink = async () => { await fsp.unlink(f.full); HAF.noteDelete(f.full); };
-          if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock("ns:" + ns, unlink)); else await unlink();
-          markWrote(); deleted.push(f.rel); await quota.freed(ns, st.size);
+          let gone = 0; // measured under the lock (see DELETE below)
+          const unlink = async () => { try { gone = (await fsp.stat(f.full)).size; await fsp.unlink(f.full); } catch (e) { if (e.code !== "ENOENT") throw e; gone = 0; return; } HAF.noteDelete(f.full); };
+          if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock("ns:" + ns, unlink)); else await store.withLock("ns:" + ns, unlink);
+          markWrote(); deleted.push(f.rel); await quota.freed(ns, gone);
         }
       }
       return send(res, 200, M === "DELETE" ? { deleted, skippedRecent } : { orphans, skippedRecent, dryRun: true });
@@ -930,21 +940,24 @@ function createApp(config, opts = {}) {
     const { full, rel } = attachmentPath(ns, segs);
     try { await attachmentSeen(ns, rel); } catch (e) { if (M === "PUT") req.resume(); throw e; } // read, replace or delete: not a file only hidden records name
     if (M === "GET" || M === "HEAD") {
-      let st;
-      try { st = await fsp.stat(full); } catch { throw new HttpError(404, "attachment not found"); }
-      if (!st.isFile()) throw new HttpError(404, "attachment not found");
-      const headers = { "Content-Type": MIME[path.extname(full).toLowerCase()] || "application/octet-stream", "Content-Length": String(st.size), ETag: `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`, "X-Content-Type-Options": "nosniff", "Content-Disposition": "attachment", "Cache-Control": "private, no-store" };
-      if (M === "GET" && res.trellisFileHash) res.trellisBodyHash = await res.trellisFileHash(full, st); // the signed answer's body hash (5h)
-      res.writeHead(200, Object.assign(corsHeaders(req), headers));
-      if (M === "HEAD") return res.end();
-      return fs.createReadStream(full).pipe(res);
+      // one open file gives the size, the ETag, the signed hash and the body: a DELETE or replace meanwhile changes none of them
+      const f = await openFile(full);
+      if (!f) throw new HttpError(404, "attachment not found");
+      const { fh, st } = f;
+      try {
+        const headers = { "Content-Type": MIME[path.extname(full).toLowerCase()] || "application/octet-stream", "Content-Length": String(st.size), ETag: `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`, "X-Content-Type-Options": "nosniff", "Content-Disposition": "attachment", "Cache-Control": "private, no-store" };
+        if (M === "GET" && res.trellisFileHash) res.trellisBodyHash = await res.trellisFileHash(full, st, fh); // the signed answer's body hash (5h)
+        res.writeHead(200, Object.assign(corsHeaders(req), headers));
+      } catch (e) { await fh.close().catch(() => {}); throw e; }
+      if (M === "HEAD") { await fh.close().catch(() => {}); return res.end(); }
+      return sendFile(res, fh, st.size);
     }
     if (M === "PUT") {
       const declared = Number(req.headers["content-length"]);
       if (Number.isFinite(declared) && declared > config.maxAttachment) { req.resume(); throw new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment }); }
       // storage budget (SRV-01): reserve the declared size (or the per-file limit when none is declared) before streaming
       let held; try { held = await quota.reserve(ns, Number.isFinite(declared) && declared >= 0 ? declared : config.maxAttachment); } catch (e) { req.resume(); throw e; }
-      let oldSize = 0; try { oldSize = (await fsp.stat(full)).size; } catch (e) { /* new file */ }
+      let oldSize = 0; // the size of the file this upload replaces: read under the namespace lock just before the rename below
       try {
         await fsp.mkdir(path.dirname(full), { recursive: true });
         const tmp = `${full}.${crypto.randomBytes(4).toString("hex")}.tmp`;
@@ -959,7 +972,9 @@ function createApp(config, opts = {}) {
         });
         // the request's guard (a member removed meanwhile; WS4 G9: a space turned end-to-end encrypted meanwhile) and the rename
         // run under the namespace lock, so a conversion's wipe (which holds it) comes wholly before or after them
-        const put = async () => { await requestGuard(ns); if (store.writeGuard) store.writeGuard(ns); await fsp.rename(tmp, full); HAF.noteWrite(full); markWrote(); }; // the lease, at commit time
+        // the replaced size is read here, under the lock, so concurrent replacements of one file each subtract only the file
+        // they really replaced (a size read before the body streamed was subtracted once per upload: the budget drifted down)
+        const put = async () => { await requestGuard(ns); if (store.writeGuard) store.writeGuard(ns); oldSize = 0; try { const o = await fsp.stat(full); if (o.isFile()) oldSize = o.size; } catch (e) { /* new file */ } await fsp.rename(tmp, full); HAF.noteWrite(full); markWrote(); }; // the lease, at commit time
         // a cluster node: the rename passes the move guard and is ordered with a freeze of this namespace (src/store.js _guarded)
         if (store.clusterGuard) { try { await store._guarded(ns, "write", () => store.withLock("ns:" + ns, put)); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
         else { try { await store.withLock("ns:" + ns, put); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
@@ -981,7 +996,8 @@ function createApp(config, opts = {}) {
       };
       // a cluster node: the unlink passes the move guard under the namespace lock, so a freeze waits for it (src/store.js
       // _guarded; a guard passed before the pause with the unlink after the final copy would lose the delete)
-      if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock("ns:" + ns, unlink)); else await unlink();
+      // under the namespace lock as an upload's rename is, so the size freed is the size of the file this unlink removed
+      if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock("ns:" + ns, unlink)); else await store.withLock("ns:" + ns, unlink);
       await quota.freed(ns, gone);
       return send(res, 200, { ok: true });
     }
@@ -1098,7 +1114,7 @@ function createApp(config, opts = {}) {
       // library (tag lib / viaDevice): a hosted organisation removes it with the person. Not needed, never a failed attempt.
       if (req.headers.authorization && !throttled()) {
         const a = await authenticateProven(req).catch(() => null); const c = requestContext.getStore();
-        if (a && a.kind === "full" && !a.removed && a.ns && c) { c.lib = a.ns; if (a.via === "device") c.viaDevice = a.ns + ":" + a.deviceId; }
+        if (a && a.kind === "full" && a.ns && c) noteCredential(a);
       }
       // hosted accounts: a live account session (the cookie on this origin, or a listed app origin's bearer) ties it to the
       // account's library the same way, for someone joining with only the invite link (src/accounts.js sessionOfRequest)
@@ -1121,9 +1137,7 @@ function createApp(config, opts = {}) {
       { const sg = p.replace(/\/+$/, "").split("/"); const boot = (sg[2] === "devices" && sg.length === 3 && req.method === "POST") || (sg[2] === "devices" && sg[4] === "proof-key" && sg.length === 5);
         try { tsec.checkProof(req, auth, bearerOf(req), { bootstrap: boot }); } catch (e) { authFailed(); throw e; } }
       { const c = requestContext.getStore(); if (c) c.actor = actorOf(auth); } // who the audit log names (src/audit-log.js)
-      if (auth.via === "recovery") { const c = requestContext.getStore(); if (c) c.viaRecovery = auth.ns; } // tagRecoverySecrets
-      if (auth.via === "device") { const c = requestContext.getStore(); if (c) { c.viaDevice = auth.ns + ":" + auth.deviceId; c.deviceId = auth.deviceId; } } // tagRecoverySecrets, push subscriptions
-      if (auth.kind === "full") { const c = requestContext.getStore(); if (c) c.lib = auth.ns; } // tagRecoverySecrets: a space creator's member token
+      noteCredential(auth);
       if (liveMsg && auth.kind !== "member" && requests.exceeded(ip)) return tooMany(res);
       { const st = ha.minEpoch(req); if (st) return send(res, 409, st, { "Cache-Control": "no-store" }); } // a device saw a newer server (n-ha)
       if (!(liveMsg && auth.kind === "member") && perToken.exceeded(tokenKey(auth))) return tooMany(res, "too many requests for this token; try again later");
@@ -1139,6 +1153,12 @@ function createApp(config, opts = {}) {
       if (throttled()) return send(res, 429, { error: "too many failed authentication attempts; try again later" });
       const bm = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization || "");
       let ns = basicToken(req) || await basicSecret(req);
+      // HTTP Basic carries no device proof: under TRELLIS_SYNC_REQUIRE_PROOF=all every full-library credential needs one, so
+      // the policy refuses Basic as it refuses the same credential as a bearer token (src/transport-sec.js checkProof)
+      if (ns && tsec.policy === "all") {
+        authFailed();
+        return send(res, 401, { error: "this server requires every library credential to be bound to a device key (TRELLIS_SYNC_REQUIRE_PROOF=all), so CalDAV with a password is turned off", code: "proof_required" }, { "WWW-Authenticate": 'Basic realm="Trellis CalDAV", charset="UTF-8"' });
+      }
       if (!ns && bm) { const a = await authenticateProven(req); if (a && a.kind === "full") ns = a.ns; }
       if (!ns) {
         if (req.method === "OPTIONS") return send(res, 200, "", { DAV: "1, 2, 3, calendar-access" });

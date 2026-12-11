@@ -10,6 +10,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { webAppCsp, newNonce, injectNonce } = require("./security"); // wave 11: CSP with a per-response nonce
+const { openFile, sendFile } = require("./http-util");
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
   ".webmanifest": "application/manifest+json; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
@@ -68,7 +69,10 @@ function createWebApp(dir) {
     }
     res.writeHead(200, headers);
     if (req.method === "HEAD") { res.end(); return true; }
-    await new Promise((resolve, reject) => { const s = fs.createReadStream(full); s.on("error", reject); s.on("end", resolve); s.pipe(res); });
+    const o = await openFile(full); // a file gone since the stat above: the connection ends (its head is sent)
+    if (!o) { res.destroy(); return true; }
+    sendFile(res, o.fh, Math.min(st.size, o.st.size)); // never more bytes than the Content-Length sent
+    return true;
     return true;
   }
   return { serve, dir: root };

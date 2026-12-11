@@ -217,7 +217,7 @@ const TrellisAccount = (() => {
       const guid = DA.newGuid(); const id = await DA.publicId(guid);
       const cred = enc.on ? await DA.credential(guid, SyncEnc.ring.getKey(SyncEnc.ring.salt)) : DA.randomCredential();
       const name = String(M().get("deviceName", "") || defaultDeviceName() || "Browser").slice(0, 80);
-      const r = await api("POST", "/devices", { id, credential: cred, name, platform: "web" });
+      const r = await api("POST", "/devices", { id, credential: cred, name, platform: "web", account: (st.me || {}).id }); // the account shown (server: 409 account_changed)
       if (r.status !== 201) throw new Error(errOf(r));
       M().set("w5dServer", Object.assign({}, M().get("w5dServer", {}) || {}, { url: st.base || location.origin, token: cred, deviceId: id, devGuid: guid, devCred: null, removed: null, rekey: null, actSince: new Date().toISOString() }));
       M().patch("sync", { provider: "selfhosted-web" });

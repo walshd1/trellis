@@ -114,10 +114,17 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
     if (max && Object.values(a.orgs).filter(r => r === "owner").length >= max) throw new HttpError(409, `you can own at most ${max} organisations`, { code: "orgs_max" });
     let ns; do { ns = crypto.randomBytes(32).toString("hex"); } while (fs.existsSync(path.join(config.dataDir, ns)));
     const id = rid(); const t = iso();
+    // the plan's count and the claim in one locked edit of the account (the check above read the session's copy, which
+    // requests in flight together share): concurrent creations cannot all pass it
+    await editAccount(sess.ns, x => {
+      if (max && Object.values(x.orgs).filter(r => r === "owner").length >= max) throw new HttpError(409, `you can own at most ${max} organisations`, { code: "orgs_max" });
+      x.orgs[id] = "owner";
+    });
     const org = { v: 1, id, name, plan: "free", createdAt: t, ownerId: a.id, members: { [a.id]: { role: "owner", email: a.email, ns: sess.ns, joinedAt: t } }, invites: {}, spaces: {} };
-    await atomicWrite(file(ns), JSON.stringify(org));
-    await store.createSecret(ns, "saas-org", { secret: "tor_" + id, extra: { orgId: id } });
-    await editAccount(sess.ns, x => { x.orgs[id] = "owner"; });
+    try {
+      await atomicWrite(file(ns), JSON.stringify(org));
+      await store.createSecret(ns, "saas-org", { secret: "tor_" + id, extra: { orgId: id } });
+    } catch (e) { await editAccount(sess.ns, x => { delete x.orgs[id]; }).catch(() => {}); throw e; }
     audit("org.create", { target: "org:" + id, by: "account:" + a.id });
     emit("org.created", { id, owner: a.id, plan: "free" });
     return send(res, 201, await view({ ns, org, me: org.members[a.id] }, sess));

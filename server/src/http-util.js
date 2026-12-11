@@ -64,6 +64,29 @@ function sendError(res, err) {
   send(res, status, body, err.headers || {}); // err.headers: e.g. Retry-After on a cluster node's 503 during a move
 }
 
+/**
+ * Stream an open file (a fs.promises FileHandle) as the body of an answer whose head is already written, then close it.
+ * The head's size and the body come from the same open file, and exactly `size` bytes are sent. A read error (the file
+ * cut short or its disk failing) or the client going away ends the connection here: the error stops at this answer and
+ * never reaches the process.
+ */
+function sendFile(res, fh, size) {
+  if (!(size > 0)) { fh.close().catch(() => {}); res.end(); return; }
+  let s; try { s = fh.createReadStream({ start: 0, end: size - 1, autoClose: true }); } catch (e) { fh.close().catch(() => {}); res.destroy(); return; }
+  s.on("error", () => res.destroy());
+  res.on("error", () => s.destroy());
+  res.on("close", () => { if (!s.destroyed) s.destroy(); });
+  s.pipe(res);
+}
+/** Open a file for reading → its handle and fstat, or null when it is missing or not a regular file (opened non-blocking,
+ *  so a FIFO never holds the open). */
+async function openFile(full) {
+  const { promises: fsp, constants: C } = require("node:fs");
+  let fh; try { fh = await fsp.open(full, C.O_RDONLY | (C.O_NONBLOCK || 0)); } catch (e) { return null; }
+  try { const st = await fh.stat(); if (st.isFile()) return { fh, st }; } catch (e) { /* closed below */ }
+  await fh.close().catch(() => {}); return null;
+}
+
 /** Parts one multipart body may hold by default (config.multipartMaxParts, TRELLIS_SYNC_MULTIPART_MAX_PARTS). */
 const MULTIPART_MAX_PARTS = 1000;
 /** Largest header block of one part; a real one is a Content-Disposition and a Content-Type line. */
@@ -160,4 +183,4 @@ function pageWindow(q) {
 }
 const truthy = v => v === "1" || v === "true" || v === "yes";
 
-module.exports = { readBody, readJson, send, sendError, parseMultipart, MULTIPART_MAX_PARTS, createSelfHostCheck, hostnameOf, parseQuery, pageWindow, truthy, HttpError };
+module.exports = { readBody, readJson, send, sendError, sendFile, openFile, parseMultipart, MULTIPART_MAX_PARTS, createSelfHostCheck, hostnameOf, parseQuery, pageWindow, truthy, HttpError };

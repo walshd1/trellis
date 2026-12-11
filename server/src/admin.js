@@ -60,6 +60,7 @@ const crypto = require("node:crypto");
 const { HttpError } = require("./trellis");
 const { sha256 } = require("./store");
 const { createLimiter, safeJsonParse, coarseIp, overTls, requestContext } = require("./security");
+const { takeAttempt } = require("./attempts"); // the code step's lock-out counts attempts in flight (no check-then-act)
 const TOTP = require("./totp");
 const AuditLog = require("./audit-log");
 const WA = require("./webauthn");
@@ -259,6 +260,9 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /** Count a failed sign-in step (per IP in the server-wide limiter). */
   const failIp = req => { if (authFails) authFails.hit(clientIp(req)); };
   const ipThrottled = req => !!authFails && authFails.over(clientIp(req));
+  /** A second-factor attempt for administrator key: a ticket on its lock-out and the address's failed sign-ins (src/attempts.js),
+   *  or null when either is at its limit. */
+  const mfaAttempt = async (req, key) => { const t = await takeAttempt([[mfaFails, key], [authFails, clientIp(req)]]); return t.over ? null : t; };
   const tooMany = (res, send, retryMs, code, msg) => send(res, 429, { error: msg || "too many attempts; try again later", code }, { "Retry-After": String(Math.max(1, Math.ceil(retryMs / 1000))) });
 
   /* ---------- second factor ---------- */
@@ -297,14 +301,20 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     const c = challenges.get(h); challenges.delete(h);
     return c && c.purpose === purpose && c.exp > now() ? c.ch : null;
   }
-  /** The WebAuthn RP id for a request: TRELLIS_SYNC_ADMIN_RP_ID, else the request's host name (no port). */
-  const rpIdOf = req => config.adminRpId || hostOf(req).replace(/:\d+$/, "");
-  /** The page origins a ceremony may come from: TRELLIS_SYNC_ADMIN_ORIGIN, else the request's own and the public URL's. */
+  /** The origin passkeys are pinned to: TRELLIS_SYNC_PUBLIC_URL's; without one only a loopback request's own (development),
+   *  never a Host or X-Forwarded-Host a request names. null: not set up (the ceremonies answer 409 passkeys_unconfigured). */
+  function pinnedOrigin(req) {
+    if (config.publicUrl) { try { return new URL(config.publicUrl).origin.toLowerCase(); } catch (e) { return null; } }
+    return loopback(req) ? (secureReq(req) ? "https://" : "http://") + hostOf(req) : null;
+  }
+  const unpinned = () => new HttpError(409, "passkeys need this server's public address: set TRELLIS_SYNC_PUBLIC_URL (or TRELLIS_SYNC_ADMIN_RP_ID and TRELLIS_SYNC_ADMIN_ORIGIN)", { code: "passkeys_unconfigured" });
+  /** The WebAuthn RP id: TRELLIS_SYNC_ADMIN_RP_ID, else the pinned origin's host name. */
+  const rpIdOf = req => { if (config.adminRpId) return config.adminRpId; const o = pinnedOrigin(req); if (!o) throw unpinned(); return new URL(o).hostname; };
+  /** The page origins a ceremony may come from: TRELLIS_SYNC_ADMIN_ORIGIN, else the pinned origin. */
   function originsOf(req) {
     if (config.adminOrigins && config.adminOrigins.length) return config.adminOrigins;
-    const out = new Set([(secureReq(req) ? "https://" : "http://") + hostOf(req)]);
-    try { out.add(new URL(publicBase(req)).origin); } catch (e) { /* no usable public URL */ }
-    return [...out];
+    const o = pinnedOrigin(req); if (!o) throw unpinned();
+    return [o];
   }
   const requireUv = () => config.adminPasskeyUv !== "preferred";
   const cleanName = x => String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 64);
@@ -339,8 +349,8 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     } catch (e) { return { ok: false, reason: e.code || "error", clone: e.code === "clone", pk }; }
   }
   /** Audit a refused passkey check (a suspected clone separately) and count it against the code step's lock-out. */
-  function passkeyFailed(req, key, out, event) {
-    failIp(req); const n = mfaFails.hit(key);
+  async function passkeyFailed(t, key, out, event) {
+    const [n] = await t.fail();
     if (out.clone) audit("admin.passkey-clone-suspected", { result: "fail", target: key, credential: out.pk.id.slice(0, 16) });
     audit(event, { result: "fail", how: "passkey", reason: out.reason });
     if (n === mfaFails.max) audit("admin.lockout", { result: "fail", target: key, minutes: 15 });
@@ -352,19 +362,22 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
    */
   async function stepUp(req, sess, b, event) {
     const key = "admin:" + sess.admin.id;
-    if (mfaFails.over(key)) throw new HttpError(429, "too many wrong codes; try again later", { code: "mfa_locked" });
-    const out = await edit(j => {
-      const a = j.admins[sess.admin.id];
-      if (!a || !localFactor(a)) return { ok: !!a };
-      if (b.assertion) return useAssertion(req, a, b.assertion, sess.h);
-      if (prRequired(config, j, a) && passkeysOf(a).length) return { ok: false, reason: "policy" };
-      return { ok: useTotp(a, b.code), reason: "code" };
-    });
-    if (out.ok) return;
-    if (out.reason === "policy") { audit(event, { result: "fail", how: "totp", reason: "policy" }); throw new HttpError(403, PR_MSG, { code: "phishing_resistant_required" }); }
-    if (b.assertion) passkeyFailed(req, key, out, event);
-    else { mfaFails.hit(key); audit(event, { result: "fail", reason: "code" }); }
-    throw new HttpError(401, b.assertion ? "the passkey check failed; try again" : "enter a current code from your authenticator", { code: "bad_code" });
+    const t = await takeAttempt([[mfaFails, key]]);
+    if (t.over) throw new HttpError(429, "too many wrong codes; try again later", { code: "mfa_locked" });
+    try {
+      const out = await edit(j => {
+        const a = j.admins[sess.admin.id];
+        if (!a || !localFactor(a)) return { ok: !!a };
+        if (b.assertion) return useAssertion(req, a, b.assertion, sess.h);
+        if (prRequired(config, j, a) && passkeysOf(a).length) return { ok: false, reason: "policy" };
+        return { ok: useTotp(a, b.code), reason: "code" };
+      });
+      if (out.ok) return;
+      if (out.reason === "policy") { audit(event, { result: "fail", how: "totp", reason: "policy" }); throw new HttpError(403, PR_MSG, { code: "phishing_resistant_required" }); }
+      if (b.assertion) { failIp(req); await passkeyFailed(t, key, out, event); }
+      else { await t.fail(); audit(event, { result: "fail", reason: "code" }); }
+      throw new HttpError(401, b.assertion ? "the passkey check failed; try again" : "enter a current code from your authenticator", { code: "bad_code" });
+    } finally { t.ok(); }
   }
   /** The policy as the page shows it. */
   const policyView = j => ({ requirePhishingResistant: !!j.settings.requirePhishingResistant, env: !!config.adminRequirePhishingResistant, effective: !!(config.adminRequirePhishingResistant || j.settings.requirePhishingResistant) });
@@ -476,22 +489,27 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     if (part[0] === "login" && part[1] === "mfa" && part.length === 2 && M === "POST") {
       if (stage !== "mfa") throw new HttpError(409, "this session is not waiting for a code", { code: "wrong_stage" });
       const key = "admin:" + me.id;
-      if (mfaFails.over(key) || ipThrottled(req)) { audit("admin.mfa", { result: "fail", reason: "locked" }); return tooMany(res, send, Math.max(mfaFails.retryAfterMs(key), 1000), "mfa_locked", "too many wrong codes; the code step is locked for a while"), true; }
-      const b = await body();
-      const out = await edit(j => {
-        const a = j.admins[me.id]; if (!a) return { ok: false };
-        const pr = prRequired(config, j, a);
-        if (typeof b.recovery === "string" && b.recovery) { const left = useRecovery(a, b.recovery); return { ok: left >= 0, left, how: "recovery", pr }; }
-        if (pr && passkeysOf(a).length) return { ok: false, how: "totp", policy: true };
-        return { ok: useTotp(a, b.code), how: "totp", pr };
-      });
-      if (out.policy) { audit("admin.mfa", { result: "fail", how: "totp", reason: "policy" }); throw new HttpError(403, PR_MSG, { code: "phishing_resistant_required" }); }
-      if (!out.ok) {
-        failIp(req); const n = mfaFails.hit(key);
-        audit("admin.mfa", { result: "fail", how: out.how, reason: "code" });
-        if (n === mfaFails.max) audit("admin.lockout", { result: "fail", target: key, minutes: 15 });
-        throw new HttpError(401, out.how === "recovery" ? "that recovery code is wrong or was used" : "wrong or already used code", { code: "bad_code" });
-      }
+      // the attempt is counted as pending before the body and the check below are awaited (src/attempts.js)
+      const t = await mfaAttempt(req, key);
+      if (!t) { audit("admin.mfa", { result: "fail", reason: "locked" }); return tooMany(res, send, Math.max(mfaFails.retryAfterMs(key), 1000), "mfa_locked", "too many wrong codes; the code step is locked for a while"), true; }
+      let out;
+      try {
+        const b = await body();
+        out = await edit(j => {
+          const a = j.admins[me.id]; if (!a) return { ok: false };
+          const pr = prRequired(config, j, a);
+          if (typeof b.recovery === "string" && b.recovery) { const left = useRecovery(a, b.recovery); return { ok: left >= 0, left, how: "recovery", pr }; }
+          if (pr && passkeysOf(a).length) return { ok: false, how: "totp", policy: true };
+          return { ok: useTotp(a, b.code), how: "totp", pr };
+        });
+        if (out.policy) { audit("admin.mfa", { result: "fail", how: "totp", reason: "policy" }); throw new HttpError(403, PR_MSG, { code: "phishing_resistant_required" }); }
+        if (!out.ok) {
+          const [n] = await t.fail();
+          audit("admin.mfa", { result: "fail", how: out.how, reason: "code" });
+          if (n === mfaFails.max) audit("admin.lockout", { result: "fail", target: key, minutes: 15 });
+          throw new HttpError(401, out.how === "recovery" ? "that recovery code is wrong or was used" : "wrong or already used code", { code: "bad_code" });
+        }
+      } finally { t.ok(); }
       mfaFails.reset(key);
       // under the phishing-resistant policy a recovery code is break-glass (Account tab only) and TOTP only opens passkey enrolment
       const next = !out.pr ? "full" : out.how === "recovery" ? "recovery" : "pkenrol";
@@ -505,10 +523,14 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     if (part[0] === "login" && part[1] === "passkey" && part.length === 2 && M === "POST") {
       if (stage !== "mfa" && stage !== "recovery") throw new HttpError(409, "this session is not waiting for a second factor", { code: "wrong_stage" });
       const key = "admin:" + me.id;
-      if (mfaFails.over(key) || ipThrottled(req)) { audit("admin.mfa", { result: "fail", how: "passkey", reason: "locked" }); return tooMany(res, send, Math.max(mfaFails.retryAfterMs(key), 1000), "mfa_locked", "too many failed attempts; the second step is locked for a while"), true; }
-      const b = await body(64 * 1024);
-      const out = await edit(j => (j.admins[me.id] ? useAssertion(req, j.admins[me.id], b.credential, sess.h) : { ok: false, reason: "gone" }));
-      if (!out.ok) { passkeyFailed(req, key, out, "admin.mfa"); throw new HttpError(401, out.clone ? "this security key's counter went backwards, so it may have been copied; sign-in refused (use another key or a recovery code)" : "the passkey check failed; try again", { code: out.clone ? "passkey_clone" : "bad_passkey" }); }
+      const t = await mfaAttempt(req, key);
+      if (!t) { audit("admin.mfa", { result: "fail", how: "passkey", reason: "locked" }); return tooMany(res, send, Math.max(mfaFails.retryAfterMs(key), 1000), "mfa_locked", "too many failed attempts; the second step is locked for a while"), true; }
+      let out;
+      try {
+        const b = await body(64 * 1024);
+        out = await edit(j => (j.admins[me.id] ? useAssertion(req, j.admins[me.id], b.credential, sess.h) : { ok: false, reason: "gone" }));
+        if (!out.ok) { await passkeyFailed(t, key, out, "admin.mfa"); throw new HttpError(401, out.clone ? "this security key's counter went backwards, so it may have been copied; sign-in refused (use another key or a recovery code)" : "the passkey check failed; try again", { code: out.clone ? "passkey_clone" : "bad_passkey" }); }
+      } finally { t.ok(); }
       mfaFails.reset(key);
       const amr = (sess.s.amr || ["pwd"]).concat(pkKind(out.pk));
       const r = await edit(j => { delete j.sessions[sess.h]; return openSession(j, j.admins[me.id], "full", sess.s.via, req, { amr, idp: sess.s.idp }); });
@@ -611,20 +633,24 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
         return send(res, 200, { secret, uri, qr: qrSvg(uri) }, { "Cache-Control": "no-store" }), true;
       }
       const key = "admin:" + me.id;
-      if (mfaFails.over(key)) return tooMany(res, send, mfaFails.retryAfterMs(key), "mfa_locked"), true;
-      const out = await edit(j => {
-        const a = j.admins[me.id]; const pend = a.totpPending;
-        if (!pend) return { err: "no_pending" };
-        const step = TOTP.verifyTotp(TOTP.base32Decode(pend.secret), b.code, now(), {});
-        if (step < 0) return { err: "bad_code" };
-        const replaced = !!(a.totp && a.totp.confirmedAt);
-        a.totp = { secret: pend.secret, confirmedAt: new Date(now()).toISOString(), lastStep: step }; a.totpPending = null;
-        const codes = newRecovery(a);
-        let next = null; if (stage === "enrol") { delete j.sessions[sess.h]; next = openSession(j, a, prRequired(config, j, a) ? "pkenrol" : "full", sess.s.via, req, { amr: (sess.s.amr || ["pwd"]).concat("otp"), idp: sess.s.idp }); }
-        return { codes, replaced, next };
-      });
-      if (out.err === "no_pending") throw new HttpError(409, "start the enrolment first", { code: "no_pending" });
-      if (out.err) { mfaFails.hit(key); audit("admin.mfa-enrol", { result: "fail", reason: "code" }); throw new HttpError(401, "that code does not match; check the time on your device", { code: "bad_code" }); }
+      const t = await takeAttempt([[mfaFails, key]]);
+      if (t.over) return tooMany(res, send, mfaFails.retryAfterMs(key), "mfa_locked"), true;
+      let out;
+      try {
+        out = await edit(j => {
+          const a = j.admins[me.id]; const pend = a.totpPending;
+          if (!pend) return { err: "no_pending" };
+          const step = TOTP.verifyTotp(TOTP.base32Decode(pend.secret), b.code, now(), {});
+          if (step < 0) return { err: "bad_code" };
+          const replaced = !!(a.totp && a.totp.confirmedAt);
+          a.totp = { secret: pend.secret, confirmedAt: new Date(now()).toISOString(), lastStep: step }; a.totpPending = null;
+          const codes = newRecovery(a);
+          let next = null; if (stage === "enrol") { delete j.sessions[sess.h]; next = openSession(j, a, prRequired(config, j, a) ? "pkenrol" : "full", sess.s.via, req, { amr: (sess.s.amr || ["pwd"]).concat("otp"), idp: sess.s.idp }); }
+          return { codes, replaced, next };
+        });
+        if (out.err === "no_pending") throw new HttpError(409, "start the enrolment first", { code: "no_pending" });
+        if (out.err) { await t.fail(); audit("admin.mfa-enrol", { result: "fail", reason: "code" }); throw new HttpError(401, "that code does not match; check the time on your device", { code: "bad_code" }); }
+      } finally { t.ok(); }
       audit(out.replaced ? "admin.mfa-reset" : "admin.mfa-enrol", { target: key, how: "totp" });
       if (out.next) return sendSession(req, res, send, 200, { recoveryCodes: out.codes }, out.next.token, out.next.s, !sess.viaCookie), true;
       return send(res, 200, { recoveryCodes: out.codes, stage: "full" }), true;

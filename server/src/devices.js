@@ -208,15 +208,23 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     }
     return byHash ? Object.assign({}, byHash) : null;
   }
+  let maxFor = null; // hosted mode (src/accounts.js): async ns → the library's plan's device limit | null
   /** Create device entry {id, credential, name, platform, how, by} in ns (idempotent for the same id and credential) →
    * {entry, created}. */
-  async function register(ns, d) {
+  async function register(ns, d, opts = {}) {
     if (!ID_RE.test(String(d.id || ""))) throw new HttpError(400, "`id` must be a device id (22 base64url characters)");
     if (!CRED_RE.test(String(d.credential || ""))) throw new HttpError(400, "`credential` must be a device credential (tdv_ + 43 characters)");
     const pk = d.proofKey ? proofKeyOf(d.proofKey) : null;
+    // the count and the creation under one lock per library: registrations in flight together cannot all pass the limit
+    return store.withLock("device-add:" + ns, () => register1(ns, d, pk, opts));
+  }
+  /** register under the library's devices lock. opts.max: a lower limit (a hosted plan's), opts.maxError(): its refusal. */
+  async function register1(ns, d, pk, opts) {
     const had = await checkFresh(ns, d.id, d.credential);
     if (had) return { entry: had, created: false };
     const { live } = await entries(ns);
+    if (!opts.max && maxFor) { let m = null; try { m = await maxFor(ns); } catch (e) { m = null; } if (Number.isFinite(m) && m > 0) opts = Object.assign({}, opts, { max: m }); } // a hosted plan's, whatever the route
+    if (opts.max && live.length >= opts.max) throw (opts.maxError ? opts.maxError(opts.max) : new HttpError(409, `a library may have at most ${opts.max} devices; remove one first`));
     if (live.length >= maxDevices) throw new HttpError(409, `a library may have at most ${maxDevices} devices; remove one first`);
     const { entry } = await store.createSecret(ns, "device", { secret: d.credential, label: clean(d.name, 80) || "Device", extra: Object.assign({ id: d.id, platform: clean(d.platform, 40), how: d.how, by: d.by || null }, pk ? { pk: pk.pk, pkid: pk.pkid, pkAt: new Date(now()).toISOString() } : {}) });
     audit("device.add", { ns, id: d.id, how: d.how, target: "device:" + d.id, bound: !!pk });
@@ -584,7 +592,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     pairs.set(r.id, { id: r.id, secretHash: r.secretHash, code: r.code, createdAt: Number(r.createdAt) || now(), expiresAt: Number(r.expiresAt), state: "open", pubN: r.pubN, name: clean(r.name, 80) || "New device", platform: clean(r.platform, 40), prev: clean(r.prev, 80) || null, ik: String(r.ik || "").slice(0, 64), secretFails: 0, ns: null, approver: null, pubA: null, commit: null, nonceA: null, nonceN: null, box: null });
     return true;
   }
-  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, removeFor, register, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
+  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, removeFor, register, setMaxFor: fn => { maxFor = typeof fn === "function" ? fn : null; }, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
 }
 
 module.exports = { createDevices, pairLimits, commitOf, coarseIp, ID_RE, CRED_RE, proofKeyOf };
