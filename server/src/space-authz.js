@@ -82,6 +82,11 @@ const POLICY = [
   ["GET HEAD", "spaces/:id/comments", "viewer"],
   ["GET HEAD POST", "spaces/:id/roster", "viewer"],
   ["GET HEAD", "spaces/:id/keys/mine", "viewer"],
+  // WS4 (src/space-convert.js): the owner turns on end-to-end encryption (G9); a member's device registers its keys once in a
+  // converted space; a member's device restored from the recovery phrase continues (plain) or waits to be let in (e2e, G10)
+  ["POST", "spaces/:id/convert", "owner"],
+  ["POST", "spaces/:id/keys", "viewer"],
+  ["POST", "spaces/:id/rejoin", "viewer"],
   // round "collab" (src/space-collab.js): the chat (viewers read; commenters and up post, edit and delete their own), notices
   // (mentions: commenters and up send; each member reads only its own inbox) and the member's own push subscription
   ["GET HEAD", "spaces/:id/chat", "viewer"],

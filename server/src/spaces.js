@@ -39,6 +39,7 @@ const E2E_PLAIN = new Set(["tasks", "projects", "areas", "sections", "search", "
 const { createSpaceE2E } = require("./space-e2e"); // step S8: end-to-end encrypted spaces (signed roster, key wraps, sealed comments)
 const { createSpaceCollab } = require("./space-collab"); // round "collab": the space's chat, members' notices (mentions), push to members
 const { createSpaceShare } = require("./space-share"); // round 10: pages shared with chosen members and guests, project roles
+const { createSpaceConvert } = require("./space-convert"); // WS4 G9/G10: turning on end-to-end encryption, device keys, re-joining
 let PeerProto = null; try { PeerProto = require("../vendor/peer-proto.js"); } catch { PeerProto = null; } // (R17-01: a HAVE's signature; node scripts/vendor.js ../app)
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a space id: 128 random bits, base64url
@@ -129,6 +130,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   let pushSender = null;
   // round 10 (src/space-share.js): page shares, guests, project roles
   const SH = createSpaceShare({ service, update: (ns, fn) => update(ns, fn), lookup: (sp, mid) => lookup(sp, mid), record: (...a) => record(...a), stampField: (...a) => stampField(...a), forbidden, onAccess: (ns, mid) => { if (live) live.memberEvent(ns, mid || null, "access"); }, getSpace: ns => cache.get(ns) || null, audit });
+  // WS4 (src/space-convert.js): convert to end-to-end encryption (G9), a member device's keys, re-joining after a restore (G10)
+  const CV = createSpaceConvert({ store, now, load: ns => load(ns), update: (ns, fn) => update(ns, fn), lookup: (sp, mid) => lookup(sp, mid), record: (...a) => record(...a), kidOf: (a, b) => E2E.kidOf(a, b), issueToken: (...a) => issueToken(...a), takenNodes: sp => takenNodes(sp), checkNodeId: n => checkNodeId(n), newMemberId: () => newMemberId(), cleanName, getLive: () => live, quota, service, dropCaches: ns => { liveSnaps.delete(ns); refIds.delete(ns); }, maxMembersOf: async id => { const idx = nsLimits ? await readIndex() : null; return (await limitsOf(idx && own(idx.spaces, id) && idx.spaces[id] ? idx.spaces[id].creator : null)).spaceMaxMembers; }, activeCount: sp => activeCount(sp) });
   const COL = createSpaceCollab({ store, config, now, lookup: (sp, mid) => lookup(sp, mid), recheck: auth => guard(auth, auth.ns), getLive: () => live, getPush: () => pushSender, logger, hiddenFor, canSee });
 
   /* ---------- the index of spaces by creator ---------- */
@@ -752,6 +755,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const sp = await load(auth.ns); if (!sp) throw notFound();
     const sub = seg.slice(2);
     const e2e = E2E.route(req, res, { sub, M, auth, sp, readJson, send, q: query }); if (e2e) return e2e; // step S8
+    const cv = CV.route(req, res, { sub, M, auth, readJson, send }); if (cv) return cv; // WS4: convert, keys, rejoin
     const col = COL.route(req, res, { sub, M, auth, sp, readJson, send, q: query }); if (col) return col; // chat, notices, push
     const shr = SH.route(req, res, { sub, M, auth, sp, readJson, send }); if (shr) return shr; // round 10: shared pages, project roles
     if (!sub.length && (M === "GET" || M === "HEAD")) return send(res, 200, view(sp, auth), { "Cache-Control": "no-store" });

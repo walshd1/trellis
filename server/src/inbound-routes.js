@@ -351,15 +351,14 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET PUT", V + "/spaces/:id/shared/:pid", { params: Object.assign({ pid: /^[A-Za-z0-9_.:-]{1,80}$/ }, SPID), body: P("a shared page's new content (src/space-share.js writeShared checks it)", "maxJsonBody") });
   add("GET POST", V + "/spaces/:id/shares", { params: SPID, body: J(S.obj({ page: S.str({ max: 80 }), member: S.str({ max: 80 }), level: S.maybe(S.str({ max: 20 })) }), 16 * 1024) });
   add("GET POST", V + "/spaces/:id/project-roles", { params: SPID, body: J(S.obj({ project: S.str({ max: 80 }), member: S.str({ max: 80 }), role: S.maybe(S.str({ max: 20 })), restricted: S.bool() }), 16 * 1024) });
-  // WS4 (G9-G11): project guests, converting a space to end-to-end encryption, a member device's keys and nodes, re-joining
+  // WS4 (G9-G11): project guests, converting a space to end-to-end encryption, a member device's keys, re-joining
   add("GET POST", V + "/spaces/:id/project-shares", { params: SPID, body: J(S.obj({ project: S.str({ max: 80 }), member: S.str({ max: 80 }), level: S.maybe(S.str({ max: 20 })) }), 16 * 1024) });
   add("GET", V + "/spaces/:id/guest-projects", { params: SPID });
   add("GET", V + "/spaces/:id/guest-projects/:pid", { params: Object.assign({ pid: /^[A-Za-z0-9_.:-]{1,80}$/ }, SPID) });
   add("POST", V + "/spaces/:id/guest-projects/:pid/intake", { params: Object.assign({ pid: /^[A-Za-z0-9_.:-]{1,80}$/ }, SPID), body: J(S.obj({ title: S.str({ max: 2000 }), notes: S.str({ max: 20000 }) }), 64 * 1024) });
-  add("POST", V + "/spaces/:id/convert", { params: SPID, body: J(S.obj({ signPub: S.str({ max: 400 }), dhPub: S.str({ max: 400 }), genesis: S.any("the owner's signed genesis operation (src/space-e2e.js convert verifies it)"), base: S.maybe(S.str({ max: 200 })) }, { req: ["signPub", "dhPub", "genesis"] }), 128 * 1024) });
+  add("POST", V + "/spaces/:id/convert", { params: SPID, body: J(S.obj({ signPub: S.str({ max: 400 }), dhPub: S.str({ max: 400 }), preview: S.bool() }), 16 * 1024) });
   add("POST", V + "/spaces/:id/keys", { params: SPID, body: J(S.obj({ signPub: S.str({ max: 400 }), dhPub: S.str({ max: 400 }) }, { req: ["signPub", "dhPub"] }), 16 * 1024) });
-  add("POST", V + "/spaces/:id/nodes", { params: SPID, body: J(S.obj({ node: S.str({ max: 40 }) }, { req: ["node"] }), 4096) });
-  add("POST", V + "/spaces/:id/rejoin", { params: SPID, body: J(S.obj({ name: S.str({ max: 200, nfc: true }), node: S.str({ max: 40 }), signPub: S.str({ max: 400 }), dhPub: S.str({ max: 400 }) }, { req: ["node", "signPub", "dhPub"] }), 16 * 1024) });
+  add("POST", V + "/spaces/:id/rejoin", { params: SPID, body: J(S.obj({ name: S.str({ max: 200, nfc: true }), node: S.str({ max: 40 }), signPub: S.str({ max: 400 }), dhPub: S.str({ max: 400 }) }, { req: ["node"] }), 16 * 1024) });
 
   authed = false;
   /* ---------------- the web app's static files (last: everything not under an API prefix) ---------------- */
