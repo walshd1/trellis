@@ -4,7 +4,7 @@
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
-const { startSpaces, task, TOKEN_A, TOKEN_B } = require("./helpers");
+const { startApp, startSpaces, task, TOKEN_A, TOKEN_B } = require("./helpers");
 
 const pad36 = (n, w) => { const s = Math.max(0, Math.floor(n)).toString(36); return s.length >= w ? s.slice(-w) : "0".repeat(w - s.length) + s; };
 const hlc = (ms, node, ctr = 0) => pad36(ms, 9) + pad36(ctr, 4) + node;
@@ -218,5 +218,43 @@ describe("snapshot merge cost", () => {
     // an upload of a whole library is charged for every stored record it is merged against
     assert.ok(M.mergeCost(stored, lib(20000)) >= 20000);
     assert.ok(M.mergeCost(lib(3000), lib(2000)) >= 3000);
+  });
+});
+
+describe("inbound parsing", () => {
+  let h;
+  before(async () => { h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" }); });
+  after(() => h && h.close());
+  const basic = (u, p) => "Basic " + Buffer.from(`${u}:${p}`).toString("base64");
+
+  test("SRV-INBOUND-03: calendar-color in MKCALENDAR / PROPPATCH is parsed in linear time", async () => {
+    const evil = "<x:calendar-color".repeat(30000); // ~510 KB, no ">"
+    for (const [M, path] of [["MKCALENDAR", "/dav/calendars/redos1"], ["PROPPATCH", "/dav/calendars/redos1/"]]) {
+      const t0 = Date.now();
+      const r = await fetch(h.base + path, { method: M, headers: { Authorization: basic("me", TOKEN_A), "Content-Type": "application/xml" }, body: evil });
+      await r.text();
+      assert.ok(r.status < 500, M + " → " + r.status);
+      assert.ok(Date.now() - t0 < 1500, M + " took " + (Date.now() - t0) + " ms");
+    }
+    // the colour is still read
+    const ok = await fetch(h.base + "/dav/calendars/colored", { method: "MKCALENDAR", headers: { Authorization: basic("me", TOKEN_A), "Content-Type": "application/xml" }, body: '<c:mkcalendar xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:set xmlns:d="DAV:"><d:prop><a:calendar-color symbolic-color="custom">#336699FF</a:calendar-color></d:prop></d:set></c:mkcalendar>' });
+    assert.equal(ok.status, 201);
+    assert.equal((await h.api("GET", "/v1/projects")).json.projects.find(p => p.id === "colored").color, "#336699");
+  });
+
+  test("SRV-INBOUND-02: incoming webhooks refuse control characters; e-mail in drops them", async () => {
+    const mk = await h.api("POST", "/v1/hooks/incoming", { body: { label: "Ctl" } });
+    assert.equal(mk.status, 201, mk.text);
+    for (const [ct, body] of [["application/json", JSON.stringify({ raw: true, title: "x\u000cy" })], ["text/plain", "a\u0001b"], ["application/x-www-form-urlencoded", "title=a%07b"]]) {
+      const r = await fetch(mk.json.url, { method: "POST", headers: { "Content-Type": ct }, body });
+      assert.equal(r.status, 400, ct); assert.equal((await r.json()).code, "input_invalid");
+    }
+    assert.equal((await fetch(mk.json.url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: "fine\ttext" })).status, 201);
+    const em = await h.api("POST", "/v1/email-in");
+    const r = await fetch(h.base + em.json.email.path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subject: "Ctl\u000c mail\u0001", text: "body\u0007 text" }) });
+    assert.ok(r.status === 201 || r.status === 200, r.status);
+    const t = (await h.api("GET", "/v1/tasks?query=Ctl")).json.tasks[0];
+    assert.ok(t, "task made");
+    assert.ok(!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(t.title + t.notes), JSON.stringify([t.title, t.notes]));
   });
 });

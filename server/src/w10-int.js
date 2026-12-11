@@ -42,6 +42,7 @@ const T = require("./trellis");
 const { digestOf, reminderTimes, openTask } = require("./integrations");
 const { cleanPrefs, pushReminderTimes } = require("./push-reminders");
 const { inertImages } = require("./email-in");
+const { CTRL_TEXT } = require("./inbound");
 
 const { pad, ymd: localDay, stamp: localIso } = T.Engine; // local wall-clock "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -590,7 +591,8 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     return crypto.timingSafeEqual(want, Buffer.from(sig));
   }
   /** Slack's link markup (<https://x|label>, <mailto:…>, <#C1|general>, <@U1>) as plain text. */
-  const slackPlain = s => String(s || "").replace(/<((?:https?|mailto):[^>|]+)\|([^>]+)>/g, "$2 ($1)").replace(/<((?:https?|mailto):[^>|]+)>/g, "$1").replace(/<#[A-Z0-9]+\|([^>]+)>/g, "#$1").replace(/<[@!]([^>|]+)(?:\|([^>]+))?>/g, (m, a, b) => "@" + (b || a)).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  // [^<>…]: a markup run never holds "<", so each attempt stops at the next one (linear on a run of "<https:")
+  const slackPlain = s => String(s || "").replace(/<((?:https?|mailto):[^<>|]+)\|([^<>]+)>/g, "$2 ($1)").replace(/<((?:https?|mailto):[^<>|]+)>/g, "$1").replace(/<#[A-Z0-9]+\|([^<>]+)>/g, "#$1").replace(/<[@!]([^<>|]+)(?:\|([^<>]+))?>/g, (m, a, b) => "@" + (b || a)).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
   /** One verified Slack request: a slash command ("/trellis Buy milk tomorrow", quick-add rules) or a message action (the
    *  message becomes an Inbox task, its first line the title; a retry of the same message adds nothing). → Slack's JSON answer */
   async function slackIn(ns, form) {
@@ -624,6 +626,8 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     return { title: text };
   }
   async function hookIn(ns, body) {
+    // the input gate's control-character rule (src/inbound.js CTRL_TEXT), which a raw body skips: tab and line breaks only
+    for (const v of Object.values(body && typeof body === "object" ? body : {})) for (const x of Array.isArray(v) ? v : [v]) if (typeof x === "string" && CTRL_TEXT.test(x)) throw new HttpError(400, "the request holds control characters", { code: "input_invalid", reason: "control_char" });
     const title = pick(body, ["title", "text", "name", "summary", "content", "value1"]);
     if (!title) throw new HttpError(400, "send the task in `title` (or text / name / summary / content / value1)");
     const notes = pick(body, ["notes", "description", "body", "value2"]);

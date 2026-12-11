@@ -353,7 +353,7 @@ function createCalDav(service, config, clock = () => new Date()) {
       if (M === "MKCALENDAR" || M === "MKCOL") {
         const xml = await readXml();
         const dn = /<(?:[\w.-]+:)?displayname>([^<]*)</.exec(xml);
-        const color = /<(?:[\w.-]+:)?calendar-color[^>]*>([^<]*)</.exec(xml);
+        const color = /<(?:[\w.-]+:)?calendar-color[^<>]*>([^<]*)</.exec(xml); // [^<>]: linear (see requestedProps)
         const r = await service.mutate(ns, (s, now) => {
           if (cid === INBOX || (s.projects && s.projects[cid])) return { __noWrite: true, value: { exists: true } };
           const pr = T.createProject(s, { name: (dn && xmlUnesc(dn[1]).trim()) || cid }, now);
@@ -366,7 +366,7 @@ function createCalDav(service, config, clock = () => new Date()) {
       if (M === "PROPPATCH") {
         const xml = await readXml();
         const dn = /<(?:[\w.-]+:)?displayname>([^<]*)</.exec(xml);
-        const color = /<(?:[\w.-]+:)?calendar-color[^>]*>([^<]*)</.exec(xml);
+        const color = /<(?:[\w.-]+:)?calendar-color[^<>]*>([^<]*)</.exec(xml); // [^<>]: linear (see requestedProps)
         const ok = [], denied = [];
         await service.mutate(ns, (s, now) => {
           const pr = cid !== INBOX && liveProject(s, cid);

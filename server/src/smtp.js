@@ -14,7 +14,8 @@ function encodeHeader(v) {
   const s = String(v || "").replace(/[\r\n]+/g, " ");
   return /^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, "utf8").toString("base64")}?=`;
 }
-const addrOnly = a => { const m = /<([^>]+)>/.exec(String(a)); return (m ? m[1] : String(a)).trim(); };
+// [^<>]: linear on a run of "<"
+const addrOnly = a => { const m = /<([^<>]+)>/.exec(String(a)); return (m ? m[1] : String(a)).trim(); };
 
 /** Build an RFC 5322 message (plain text, UTF-8, quoted-printable-free base64 body). */
 function buildMessage({ from, to, subject, text, date = new Date(), messageId, headers = {} }) {
