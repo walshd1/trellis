@@ -1229,6 +1229,8 @@ OmniProject, the hub over Jira, ServiceNow, SAP and its other connectors (`omnip
 
 On a redirect to another host the source fetcher drops `Authorization`, `X-BUGZILLA-API-KEY` and `Shortcut-Token`, and refuses to resend a request body there.
 
+**Title / project templates and label map** (Bugwarrior's per-service templates; Taskwarrior audit row 230): any source except the two-way Microsoft lists takes `titleTpl` (for example `{title} ({repo}#{number})`), `projectTpl` (for example `{repo}`: the project, made on first use) and `labelMap` (`[{label, to}]`, at most 50; `to` is `tag:<name>` (an empty name drops the tag), `priority:H|M|L|0–5` or `prop:<Property>=<value>`, a property of the task's project; rows whose target doesn't read are dropped) in `PATCH /v1/integrations`, and `GET` shows them. Placeholders: `{title}` (the item's own title), `{repo}` (repository or tracker project), `{number}`, `{id}` (the identifier the default title shows), `{state}`, `{labels}`, `{url}`; an unknown placeholder stays as typed. They apply when an item becomes or updates a task, so a changed title template retitles the tasks on the next sync. Labels not in the map become tags as before. The app's Settings → Integrations → Task sources has the same fields for each source (`app/js/integrations/tracker-sources.js`); tested in `test/ws2-templates.test.js`.
+
 ## Web Push, webhooks and plug-in downloads
 
 The server sends due reminders to subscribed devices as **Web Push** messages (VAPID + RFC 8291 encryption, Node's own crypto), so the installed web app shows them while Trellis is closed; the notification's Complete / Snooze buttons call a secret per-reminder address (`POST /push/action/<token>?a=complete|snooze`). Devices subscribe from Settings → Reminders → Notifications with Trellis closed (`GET /v1/push`, `POST|DELETE /v1/push/subscriptions`, `POST /v1/push/test`).
@@ -1312,11 +1314,11 @@ sudo -u trellis trellis --data-dir /data list
 | `<ids> info` (or `trellis <ids>`) | every field, notes, checklist, annotations and the urgency terms |
 | `export` | a Taskwarrior `task export` JSON array (done tasks included; `status:deleted` adds deleted ones) |
 
-Filters go before or after the report name and are joined with AND, as in Taskwarrior: `project:Home` (sub-projects as `Home.Garden`), `+tag` / `-tag`, `@context`, `due:today`, `due.before:fri`, `scheduled.after:now`, `priority:H` (H = High and above, M, L, `none`, 0–5), `status:pending|completed|deleted|waiting|recurring` (or a Trellis status), `uuid:<id prefix>`, `limit:5`, free words (title, notes and annotations), virtual tags (`+OVERDUE`, `+TODAY`, `+WEEK`, `+ACTIVE`, `+BLOCKED` …) and, with `or` / `and` / parentheses, the app's whole filter language. Terms are compiled by the app's own filter code (vendored `parse.js`), so they mean what they mean in the app's filter box.
+Filters go before or after the report name and are joined with AND, as in Taskwarrior: `project:Home` (sub-projects as `Home.Garden`), `+tag` / `-tag`, `@context`, `due:today`, `due.before:fri`, `scheduled.after:now`, `priority:H` (H = High and above, M, L, `none`, 0–5), `status:pending|completed|deleted|waiting|recurring` (or a Trellis status), `uuid:<id prefix>` (a Trellis id prefix, or 8+ hex digits of the Taskwarrior uuid; a prefix that matches several tasks is refused with the count), `limit:5`, free words (title, notes and annotations), virtual tags (`+OVERDUE`, `+TODAY`, `+WEEK`, `+ACTIVE`, `+BLOCKED` …) and, with `or` / `and` / parentheses, the app's whole filter language. Terms are compiled by the app's own filter code (vendored `parse.js`), so they mean what they mean in the app's filter box.
 
 **Urgency** is the app's urgency model (`app/lib/urgency.js`, Taskwarrior's coefficients): due date, priority, the Focus star / `next` tag, age, annotations, tags, project, planned date, blocking / blocked relations, waiting, and tasks started with `trellis start`.
 
-**IDs** are Taskwarrior-style: every report numbers the open tasks 1, 2, 3 … in creation order (the working set, saved in the config directory for the server in use). The numbers stay put while you work (`trellis 2 done` leaves task 3 as 3) until the next report renumbers. A new task gets the next number at once. `uuid:<prefix>`, a full Trellis task id and the Taskwarrior uuid of `export` work too; ranges and lists: `1-4`, `2,5`.
+**IDs** are Taskwarrior-style: every report numbers the open tasks 1, 2, 3 … in creation order (the working set, saved in the config directory for the server in use). The numbers stay put while you work (`trellis 2 done` leaves task 3 as 3) until the next report renumbers. A new task gets the next number at once. `uuid:<prefix>`, a full Trellis task id and the Taskwarrior uuid of `export` (or an imported task's own uuid) work too, as does a prefix of that uuid of 8 or more hex digits (`trellis 3f2a91bc done`); ranges and lists: `1-4`, `2,5`.
 
 ### Changes
 
@@ -1361,6 +1363,7 @@ trellis context [list|define <name> <filter>|delete <name>|<name>|none]
 trellis login [URL] | logout | config [<name> [<value>]] | key forget | help | --version
 trellis devices [--json] | setup-key rotate [--yes]   (this library's devices; a new setup key, shown once)
 trellis completion bash|zsh|fish | _commands | _projects | _tags   (shell completion; the script calls the three helpers)
+trellis calc <expression> [--json]   (a date such as eom+2d or now+1wk in local time, or a duration such as 2h30min as PT2H30M)
 rc.<name>=<value> on any command line; rc file ~/.config/trellis/trellisrc (or $TRELLISRC): defaultwidth color bulk confirmation default.command context alias.<name>
 options: --json --color --no-color --width N --insecure-http --encrypted --store-key --data-dir DIR --namespace HEX --url URL --yes
 env: TRELLIS_URL TRELLIS_TOKEN TRELLIS_PASSPHRASE TRELLIS_CONFIG_DIR XDG_CONFIG_HOME NO_COLOR VISUAL EDITOR

@@ -7,6 +7,17 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- `trellis calc <expression>`: works out a date expression (`eom+2d`, `now+1wk`, `fri`) in local time or a duration
+  (`2h30min` → `PT2H30M (2h 30min)`), with `--json`; an expression that reads as neither exits with status 2 and the usage.
+- Taskwarrior uuid prefixes: the first 8 or more hex digits of a task's Taskwarrior uuid (the one export writes, or an
+  imported task's own) name it as a `trellis` id word (`trellis 3f2a91bc done`) and in `uuid:` filters, in the command line
+  and the app's filter box. A prefix that matches several tasks is refused with the count. `trellis info` shows an imported
+  task's own uuid.
+- Task sources: a title template, a project template and a label map for each issue source (Settings → Integrations → Task
+  sources → "Title, project and labels"; also on the sync server, `PATCH /v1/integrations`). Placeholders `{title}`,
+  `{repo}`, `{number}`, `{id}`, `{state}`, `{labels}`, `{url}`; the project template's project is made on first use; labels
+  map to a tag, a priority or a property of the project. A preview shows an example and flags unknown placeholders and
+  unreadable map lines. Templates apply when an issue becomes or updates a task.
 - Agendas: a standing agenda for each person and each recurring meeting (with its next date and how often it meets), and
   one-off meeting agendas, all started from a template (1:1, team, board, review, simple, or your own: edit one as an
   outline or save any agenda as a template). Items arrive three ways: a quick add with `@Name` for a person or a meeting's

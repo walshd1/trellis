@@ -2,7 +2,8 @@
 /* Jira, OpenProject, Azure DevOps, Linear sources (pure: W10I; Node, server vendor) and Settings rows (prefix w10i).
  * Loads lazily (lazy, loaded by js/integrations/task-sources.js Lazy.group("trackers")), not at start-up: at boot once the
  * device has a task source or a task linked to one of these trackers, else when the browser is idle, and before any source
- * sync, worklog upload or the Task sources section. Registers: AFTER, Layers: act:form:gx-src-add. Tests: test/wave10-int.smoke.js,
+ * sync, worklog upload or the Task sources section. Registers: AFTER, Layers: act:form:gx-src-add; ACT: form:bwt-save (title /
+ * project templates and label map per issue source; GXUI.tplItems / tplProps, used by js/integrations/task-sources.js). Tests: test/wave10-int.smoke.js,
  * test/wave10-int.test.js. */
 "use strict";
 (() => {
@@ -248,8 +249,73 @@
     }
     return added;
   }
+  /* ---------------- Title / project templates and label mapping (Bugwarrior's templates, FULL-TASKWARRIOR row 230) ----------------
+     A source's settings may hold titleTpl ("{title} ({repo}#{number})"), projectTpl ("{repo}") and labelMap
+     ([{label, to}]: "tag:<name>" renames the tag (empty: no tag), "priority:H|M|L|0–5", "prop:<Property>=<value>").
+     Applied to an issue source's items (not the two-way lists: Microsoft To Do, Planner) before they become or update tasks. */
+  const TPL_KEYS = ["title", "repo", "number", "id", "state", "labels", "url"];
+  const PRI_WORD = { h: 3, high: 3, m: 2, medium: 2, l: 1, low: 1, none: 0 };
+  /** The placeholder values of a source item. The normalizers end every title with " (<identifier>)": that is cut off for {title}. */
+  function tplVars(it) {
+    const ref = (it && it.ref) || {}; const full = String((it && it.title) || "");
+    const m = /^([\s\S]*\S) \(([^()]+)\)$/.exec(full); const ident = m ? m[2] : "";
+    const num = ref.number != null ? ref.number : ref.iid != null ? ref.iid : (/(\d+)$/.exec(ident) || /(\d+)$/.exec(String(it.key || "")) || [])[1] || "";
+    return { title: m ? m[1] : full, repo: String(it.list || ""), number: String(num), id: ident || String(it.key || ""), state: it.state || "", labels: (it.labels || []).join(", "), url: it.url || "" };
+  }
+  /** A template filled from vars; an unknown placeholder stays as typed. */
+  const fillTpl = (tpl, vars) => String(tpl || "").replace(/\{(\w+)\}/g, (all, k) => (TPL_KEYS.includes(k) ? vars[k] : all));
+  /** The placeholders of a template that are not known (the settings preview flags them). */
+  const unknownPlaceholders = tpl => [...new Set((String(tpl || "").match(/\{(\w+)\}/g) || []).filter(x => !TPL_KEYS.includes(x.slice(1, -1))))];
+  /** A label map from its text, one "label = target" (or →, ->) per line; lines that don't read are returned in bad. */
+  function parseLabelMap(text) {
+    const map = [], bad = [];
+    String(text || "").split(/\r?\n/).forEach(line => {
+      const l = line.trim(); if (!l || l.startsWith("#")) return;
+      let pos = -1, len = 0; // the first separator
+      for (const sep of ["=", "->", "→"]) { const i = l.indexOf(sep); if (i > 0 && (pos < 0 || i < pos)) { pos = i; len = sep.length; } }
+      const label = pos > 0 ? l.slice(0, pos).trim() : "", to = pos > 0 ? l.slice(pos + len).trim() : "";
+      if (!label || !labelTarget(to)) { bad.push(l); return; }
+      map.push({ label: label.slice(0, 100), to: to.slice(0, 200) });
+    });
+    return { map: map.slice(0, 50), bad };
+  }
+  const labelMapText = map => (Array.isArray(map) ? map : []).map(x => `${x.label} = ${x.to}`).join("\n");
+  /** What a label map target means: {tag} (a name, empty = no tag), {priority: 0–5} or {prop, value}; null when it does not read. */
+  function labelTarget(to) {
+    const v = String(to == null ? "" : to).trim(); let m;
+    if ((m = /^priority:\s*(\S+)$/i.exec(v))) { const w = m[1].toLowerCase(); const n = Object.hasOwn(PRI_WORD, w) ? PRI_WORD[w] : /^[0-5]$/.test(w) ? +w : null; return n == null ? null : { priority: n }; }
+    if (/^prop:/i.test(v) && v.indexOf("=") > 5) { const name = v.slice(5, v.indexOf("=")).trim(); if (name) return { prop: name, value: v.slice(v.indexOf("=") + 1).trim() }; }
+    if (/^(?:priority|prop):/i.test(v)) return null;
+    return { tag: v.replace(/^tag:\s*/i, "").replace(/^#/, "").trim() };
+  }
+  /** The source's templates and label map applied to its items: new item objects with title, labels, priority, tplProject
+   *  (the project name from projectTpl) and props ({property name: value}) set. Items pass unchanged when nothing is set. */
+  function applyTemplates(items, src) {
+    const s = src || {}; const map = Array.isArray(s.labelMap) ? s.labelMap : [];
+    if (!s.titleTpl && !s.projectTpl && !map.length) return items;
+    const rules = map.map(x => ({ label: String(x.label || "").toLowerCase(), t: labelTarget(x.to) })).filter(x => x.label && x.t);
+    return (items || []).map(it => {
+      if (!it) return it;
+      const v = tplVars(it); const out = Object.assign({}, it);
+      if (s.titleTpl) { const t = fillTpl(s.titleTpl, v).replace(/\s+/g, " ").trim(); if (t) out.title = t.slice(0, 500); }
+      if (s.projectTpl) { const p = fillTpl(s.projectTpl, v).replace(/\s+/g, " ").trim(); if (p) out.tplProject = p.slice(0, 120); }
+      if (rules.length) {
+        const labels = []; const props = {}; let pri = null;
+        (it.labels || []).forEach(l => {
+          const r = rules.find(x => x.label === String(l).toLowerCase());
+          if (!r) { labels.push(l); return; }
+          if (r.t.tag != null) { if (r.t.tag) labels.push(r.t.tag); }
+          else if (r.t.priority != null) pri = Math.max(pri == null ? 0 : pri, r.t.priority); // the highest mapped priority wins
+          else props[r.t.prop] = r.t.value;
+        });
+        out.labels = labels; if (pri != null) out.priority = pri; if (Object.keys(props).length) out.props = props;
+      }
+      return out;
+    });
+  }
+
   const NEW_TYPES = ["jira", "openproject", "azdo", "linear"];
-  const api = { installSources, NEW_TYPES, normalizeJira, normalizeOpenProject, normalizeAzdo, normalizeLinear, adfText, b64 };
+  const api = { installSources, NEW_TYPES, normalizeJira, normalizeOpenProject, normalizeAzdo, normalizeLinear, adfText, b64, TPL_KEYS, tplVars, fillTpl, unknownPlaceholders, parseLabelMap, labelMapText, labelTarget, applyTemplates };
   if (globalThis.window) Object.assign(W10I, api); // the page: W10I is js/platform/web-push.js's
   else module.exports = api; // Node: tests, the server vendor
 })();
@@ -306,7 +372,7 @@
     if (!s) throw { code: "needs_server", message: IT("needsServer", "{name} doesn't accept requests from a web page. Connect a Trellis Sync server (Settings → Sync) and Trellis syncs {name} through it, or use the Trellis desktop app.", { name }) };
     const cur = await api("GET", "/v1/integrations");
     if (cur && cur.sourcesAvailable === false) throw { code: "tool_error", message: IT("srvNoSources", "Your Trellis Sync server can't run task sources yet; update it.") };
-    const mine = { id: src.id, type: src.type, baseUrl: src.baseUrl || undefined, user: src.user || undefined, projectName: src.projectName || undefined, writeBack: !!src.writeBack };
+    const mine = { id: src.id, type: src.type, baseUrl: src.baseUrl || undefined, user: src.user || undefined, projectName: src.projectName || undefined, writeBack: !!src.writeBack, titleTpl: src.titleTpl || "", projectTpl: src.projectTpl || "", labelMap: src.labelMap || [] };
     if (!src.sentToServer && src.token) mine.token = src.token;
     const others = ((cur && cur.sources) || []).filter(x => x.id !== src.id).map(x => ({ id: x.id, type: x.type }));
     await api("PATCH", "/v1/integrations", { sources: others.concat([mine]) });
@@ -320,4 +386,64 @@
   }
   if (window.GXUI) window.GXUI.serverRunner = serverRunner;
   W.serverRunner = serverRunner;
+
+  /* ---------------- 3. Title / project templates and label mapping per issue source (strings bwt.*) ----------------
+     js/integrations/task-sources.js passes each sync's items through GXUI.tplItems, takes the project from item.tplProject
+     and sets mapped properties with GXUI.tplProps. The fields are added to each issue source's row in Settings → Task sources. */
+  const BT = LXP("bwt.");
+  /** An issue source: one-way items (not the two-way Microsoft lists, which keep their own titles). */
+  const issueSource = type => { const d = GX.SOURCES[type]; return !!d && !d.update && !d.graph; }; // GX: js/integrations/sources.js, a start-up file
+  const SAMPLE = { key: "acme/web#42", title: "Fix the login page (acme/web#42)", list: "acme/web", ref: { repo: "acme/web", number: 42 }, labels: ["bug", "ui"], state: "open", url: "https://example.com/acme/web/issues/42" };
+  if (window.GXUI) {
+    GXUI.tplItems = (items, src, def) => (def && (def.update || def.graph) ? items : W10I.applyTemplates(items, src));
+    /** Mapped label properties on a new task: the source project's property of that name (a choice by its option's name). */
+    GXUI.tplProps = (id, props) => {
+      const t = S.tasks[id]; const p = t && S.projects[t.projectId]; if (!p || !Array.isArray(p.fields)) return;
+      const cf = Object.assign({}, t.cf); let n = 0;
+      Object.entries(props || {}).forEach(([name, v]) => {
+        const f = p.fields.find(x => String(x.name || "").toLowerCase() === String(name).toLowerCase()); if (!f) return;
+        if (f.type === "select") { const o = (f.options || []).find(x => String(x.name || "").toLowerCase() === String(v).toLowerCase()); if (!o) return; cf[f.id] = o.id; }
+        else if (f.type === "number") { if (!isFinite(+v)) return; cf[f.id] = +v; }
+        else cf[f.id] = String(v);
+        n++;
+      });
+      if (n) updateTask(id, { cf }, { by: "sources" });
+    };
+  }
+  /** The preview line under the fields: the sample issue's title and project, unknown placeholders and unreadable map lines flagged. */
+  function tplPreview(f) {
+    const src = { titleTpl: f.titleTpl.value.trim(), projectTpl: f.projectTpl.value.trim(), labelMap: W10I.parseLabelMap(f.labelMap.value).map };
+    const it = W10I.applyTemplates([SAMPLE], src)[0];
+    const out = [BT("prev", "Example: “{title}” in project {project}, tags {tags}", { title: it.title, project: it.tplProject || f.dataset.proj || "", tags: (it.labels || []).join(", ") || "—" })];
+    const unk = W10I.unknownPlaceholders(src.titleTpl + " " + src.projectTpl);
+    if (unk.length) out.push(BT("unknown", "Unknown placeholders, shown as typed: {list}", { list: unk.join(" ") }));
+    const bad = W10I.parseLabelMap(f.labelMap.value).bad;
+    if (bad.length) out.push(BT("badMap", "Lines that don't read: {lines}", { lines: bad.join("; ") }));
+    const el = f.querySelector(".bwt-prev"); el.textContent = out.join(" · "); el.classList.toggle("warn", !!(unk.length || bad.length));
+  }
+  /** The "Title, project and labels" fields for source s's row (proj: the project its tasks go into without a template). */
+  const tplHTML = (s, proj) => `<details class="bwt"><summary>${esc(BT("sum", "Title, project and labels"))}</summary>
+    <form class="bwt-form" data-form="bwt-save" data-v="${esc(s.id)}" data-proj="${esc(proj)}"><div class="fl-grid">
+      <label>${esc(BT("title", "Title template"))}<input class="ctl" name="titleTpl" value="${esc(s.titleTpl || "")}" placeholder="{title} ({repo}#{number})" spellcheck="false" autocomplete="off"></label>
+      <label>${esc(BT("project", "Project template"))}<input class="ctl" name="projectTpl" value="${esc(s.projectTpl || "")}" placeholder="{repo}" spellcheck="false" autocomplete="off"></label></div>
+      <label>${esc(BT("labels", "Label map, one per line: label = tag:name, priority:H or prop:Property=value"))}<textarea class="ctl" name="labelMap" rows="3" spellcheck="false" placeholder="bug = tag:defect">${esc(W10I.labelMapText(s.labelMap))}</textarea></label>
+      <p class="muted">${esc(BT("keys", "Placeholders: {keys}. Empty fields keep the source's own titles and project.", { keys: W10I.TPL_KEYS.map(k => "{" + k + "}").join(" ") }))}</p>
+      <p class="muted bwt-prev" aria-live="polite"></p>
+      <div class="fl-inline"><button class="btn sm" type="submit">${esc(BT("save", "Save templates"))}</button></div></form></details>`;
+  AFTER.push(() => {
+    const G = window.GXUI; if (!G || !G.srcList) return;
+    document.querySelectorAll(".gx-src[data-gx-src]").forEach(row => {
+      if (row.querySelector(".bwt")) return;
+      const s = G.srcList().find(x => x.id === row.dataset.gxSrc); if (!s || !issueSource(s.type)) return;
+      row.insertAdjacentHTML("beforeend", tplHTML(s, s.projectName || GX.SOURCES[s.type].label));
+      const f = row.querySelector("form.bwt-form"); f.addEventListener("input", () => tplPreview(f)); tplPreview(f);
+    });
+  });
+  ACT["form:bwt-save"] = f => {
+    const G = window.GXUI; if (!G || !G.srcList) return;
+    const lm = W10I.parseLabelMap(f.labelMap.value);
+    if (lm.bad.length) { G.msg.src = { msg: BT("badMap", "Lines that don't read: {lines}", { lines: lm.bad.join("; ") }), kind: "err" }; refresh(); return; }
+    G.srcSave(G.srcList().map(s => (s.id === f.dataset.v ? Object.assign(s, { titleTpl: f.titleTpl.value.trim().slice(0, 300), projectTpl: f.projectTpl.value.trim().slice(0, 200), labelMap: lm.map }) : s)));
+    G.msg.src = { msg: BT("saved", "Templates saved. They apply from the next sync."), kind: "ok" }; refresh();
+  };
 })();

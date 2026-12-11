@@ -21,7 +21,8 @@ try { GX = require("../vendor/integrations-extra.js"); } catch { GX = null; }
 // wave 10 (SP-D07): Jira Cloud, OpenProject, Azure DevOps, Linear, Gitea and Redmine runners (vendor/tracker-sources.js; Gitea /
 // Redmine normalizers from vendor/wave5-big.js)
 let W10I_SOURCES = [];
-try { if (GX) { const W5B = (() => { try { return require("../vendor/wave5-big.js"); } catch { return null; } })(); W10I_SOURCES = require("../vendor/tracker-sources.js").installSources(GX, W5B); } } catch { W10I_SOURCES = []; }
+let TPL = null; // vendor/tracker-sources.js applyTemplates / parse helpers: per-source title / project templates and label map
+try { if (GX) { const W5B = (() => { try { return require("../vendor/wave5-big.js"); } catch { return null; } })(); TPL = require("../vendor/tracker-sources.js"); W10I_SOURCES = TPL.installSources(GX, W5B); } } catch { W10I_SOURCES = []; }
 // wave 12: ClickUp, Trello, Nextcloud Deck (vendor/wave12-sources.js)
 try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/wave12-sources.js").installSources(GX)); } catch { /* not vendored */ }
 // Bugwarrior's documented trackers: YouTrack, Bugzilla, Pagure, Taiga, Phabricator, Todoist, Kanboard, Shortcut, Trac (vendor/bw-sources.js)
@@ -133,12 +134,27 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   }
   const update = (ns, fn) => store.withLock("int:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), JSON.stringify(c)); return r === undefined ? c : r; });
 
+  /** A label map as stored: at most 50 {label, to} rows whose target reads (vendor/tracker-sources.js labelTarget). */
+  const labelMapOf = list => list.filter(x => x && typeof x.label === "string" && typeof x.to === "string" && x.label.trim() && (!TPL || TPL.labelTarget(x.to))).slice(0, 50).map(x => ({ label: x.label.trim().slice(0, 100), to: x.to.trim().slice(0, 200) }));
+  /** Mapped label properties on a new task: its project's property of that name (a choice by its option's name). */
+  function setProps(s, t, props) {
+    const p = s.projects && s.projects[t.projectId]; if (!p || !Array.isArray(p.fields)) return;
+    const cf = Object.assign({}, t.cf); let k = 0;
+    for (const [name, v] of Object.entries(props)) {
+      const f = p.fields.find(x => String(x.name || "").toLowerCase() === String(name).toLowerCase()); if (!f) continue;
+      if (f.type === "select") { const o = (f.options || []).find(x => String(x.name || "").toLowerCase() === String(v).toLowerCase()); if (!o) continue; cf[f.id] = o.id; }
+      else if (f.type === "number") { if (!isFinite(+v)) continue; cf[f.id] = +v; }
+      else cf[f.id] = String(v);
+      k++;
+    }
+    if (k) t.cf = cf; // a task made in this write
+  }
   /** Public view: tokens are never returned. */
   function view(c) {
     return {
       smtpConfigured: mailOn(),
       email: { to: c.email.to, reminders: !!c.email.reminders, digest: !!c.email.digest, digestTime: c.email.digestTime, lastDigest: c.email.lastDigest || null, follow: !!c.email.follow, followEvents: Array.isArray(c.email.followEvents) ? c.email.followEvents : FOLLOW_EVENTS.slice(), followMine: !!c.email.followMine, lastFollow: c.email.lastFollow || 0 },
-      sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, user: s.user || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, includeUnassigned: !!s.includeUnassigned, hasToken: !!(s.token || s.refreshToken || s.auth === "workspace"), auth: s.auth || null, lastSync: s.lastSync || null, lastError: s.lastError || null })),
+      sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, user: s.user || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, includeUnassigned: !!s.includeUnassigned, titleTpl: s.titleTpl || "", projectTpl: s.projectTpl || "", labelMap: s.labelMap || [], hasToken: !!(s.token || s.refreshToken || s.auth === "workspace"), auth: s.auth || null, lastSync: s.lastSync || null, lastError: s.lastError || null })),
       sourcesAuto: c.sourcesAuto || 0, lastSourceSync: c.lastSourceSync || null, lastSourceResult: c.lastSourceResult || null, sourceTypes: SOURCE_TYPES, sourcesAvailable: !!GX,
     };
   }
@@ -167,6 +183,8 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
         next.push({ id: prev.id || (typeof s.id === "string" && /^[\w-]{1,40}$/.test(s.id) ? s.id : crypto.randomUUID()), type: s.type, label: s.label ? String(s.label).slice(0, 80) : prev.label || null, baseUrl: base,
           projectName: s.projectName ? String(s.projectName).slice(0, 120) : prev.projectName || "", user: typeof s.user === "string" ? s.user.trim().slice(0, 254) : prev.user || "", writeBack: "writeBack" in s ? !!s.writeBack : !!prev.writeBack,
           planId: typeof s.planId === "string" ? s.planId.slice(0, 200) : prev.planId || "", bucketId: typeof s.bucketId === "string" ? s.bucketId.slice(0, 200) : prev.bucketId || "", includeUnassigned: "includeUnassigned" in s ? !!s.includeUnassigned : !!prev.includeUnassigned,
+          titleTpl: typeof s.titleTpl === "string" ? s.titleTpl.trim().slice(0, 300) : prev.titleTpl || "", projectTpl: typeof s.projectTpl === "string" ? s.projectTpl.trim().slice(0, 200) : prev.projectTpl || "",
+          labelMap: Array.isArray(s.labelMap) ? labelMapOf(s.labelMap) : prev.labelMap || [],
           token: typeof s.token === "string" && s.token ? s.token.trim().slice(0, 4096) : prev.token || "", refreshToken: typeof s.refreshToken === "string" && s.refreshToken ? s.refreshToken.slice(0, 8192) : prev.refreshToken || "",
           auth: "auth" in s ? (s.auth === "workspace" ? "workspace" : "") : prev.auth || "", // wave Q: "workspace" = use the server's Microsoft 365 connection
           clientId: s.clientId ? String(s.clientId).slice(0, 200) : prev.clientId || "", tenant: s.tenant ? String(s.tenant).slice(0, 200) : prev.tenant || "", expiresAt: prev.expiresAt || null,
@@ -255,7 +273,8 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
         // remote notes are stored inert for every source, two-way ones too (Microsoft To Do), and only from here (planSource's
         // create fields and update patches take notes from these items as they are): planSource compares and writes back
         // the inert text, with the remote's own text as raw, and mergeInert puts its image markup back into an edited note
-        const items = (await def.fetch(p, o)).map(it => (it && it.notes ? Object.assign({}, it, { notes: inertImages(it.notes).slice(0, 4000), raw: it.notes }) : it));
+        const fetched = await def.fetch(p, o);
+        const items = (TPL && TPL.applyTemplates && !def.update && !def.graph ? TPL.applyTemplates(fetched, src) : fetched).map(it => (it && it.notes ? Object.assign({}, it, { notes: inertImages(it.notes).slice(0, 4000), raw: it.notes }) : it));
         const rawOf = new Map(items.filter(it => it && it.raw != null && it.raw !== it.notes).map(it => [String(it.key), it]));
         const writeBacks = []; const wbSeen = new Set();
         /* Round 3 (bug 5): a pull commits in writes of at most SOURCE_CHUNK task changes, each checked by the before-write
@@ -265,12 +284,13 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
         let applied = SOURCE_CHUNK, rounds = 0, first = true;
         while (applied >= SOURCE_CHUNK && rounds++ < SOURCE_ROUNDS) { applied = 0;
         await service.mutate(ns, (s, n) => {
-          let projectId = null;
-          const projectName = src.projectName || def.label;
-          const findProject = () => {
-            if (projectId) return projectId;
-            const ex = Object.values(s.projects || {}).find(x => !x.deletedAt && x.status !== "archived" && String(x.name).toLowerCase() === projectName.toLowerCase());
-            projectId = (ex || T.createProject(s, { name: projectName }, n)).id; return projectId;
+          const projectIds = new Map();
+          // the source's project, or the one its project template names for an item (item.tplProject), made on first use
+          const findProject = (named = null) => {
+            const projectName = named || src.projectName || def.label; const k = projectName.toLowerCase();
+            if (projectIds.has(k)) return projectIds.get(k);
+            const ex = Object.values(s.projects || {}).find(x => !x.deletedAt && x.status !== "archived" && String(x.name).toLowerCase() === k);
+            const id = (ex || T.createProject(s, { name: projectName }, n)).id; projectIds.set(k, id); return id;
           };
           const dpush = typeof def.pushFor === "function" ? def.pushFor(src) : def.push; // Planner: fully two-way once a default plan is set
           const pushOn = !!(src.writeBack && dpush); // two-way sources (Microsoft To Do, Planner)
@@ -289,7 +309,8 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
             if (local) applied++;
             if (op.type === "create") {
               const f = Object.assign({}, op.fields); const done = f.status === "done"; delete f.status;
-              const nt = T.createTask(s, Object.assign(f, { projectId: findProject(), status: "next" }), n, { explicitStatus: true, by: def.system });
+              const nt = T.createTask(s, Object.assign(f, { projectId: findProject(op.item.tplProject), status: "next" }), n, { explicitStatus: true, by: def.system });
+              if (op.item.props) setProps(s, nt, op.item.props);
               nt.ext = op.ext; if (done) T.completeTask(s, nt.id, n); res.created++;
             } else if (op.type === "update" && t) {
               if (Object.keys(op.patch).length) { T.patchTask(s, t.id, op.patch, n); res.updated++; }

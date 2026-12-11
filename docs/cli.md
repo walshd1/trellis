@@ -61,6 +61,33 @@ task). A task whose uuid was imported or exported before is updated instead of a
 `undo` also covers append, prepend, duplicate and denotate (the note comes back with its own id and time); undo walks back
 through this client's own changes in order, and still refuses to overwrite a task changed elsewhere meanwhile.
 
+## Dates and durations
+
+`trellis calc` works out the date words and arithmetic that `due:`, `wait:` and the filters take, as Taskwarrior's
+`task calc` does:
+
+```bash
+trellis calc eom+2d               # 2027-01-02 (Sat)          a date, in local time
+trellis calc now+1wk              # 2026-12-18 10:15 (Fri)    a time when the expression has one
+trellis calc 2h30min              # PT2H30M (2h 30min)        a duration: ISO 8601, then a short reading
+trellis calc 1d+4h --json         # {"type":"duration","seconds":100800,"iso":"P1DT4H",…}
+```
+
+A month counts 30 days, a quarter 91 and a year 365 in durations. An expression that is neither exits with status 2 and
+the usage.
+
+## Taskwarrior uuids
+
+`trellis 3 info` shows the task's Taskwarrior uuid (the one `export` writes, or the uuid an imported task had). Its first 8
+or more hex digits name the task anywhere an id goes, and in `uuid:` filters (in the app's filter box too):
+
+```bash
+trellis 3f2a91bc done
+trellis list uuid:3f2a91bc-1d2e
+```
+
+A prefix that matches more than one task is refused with the count; type more of it.
+
 ## Contexts
 
 Contexts are the app's Taskwarrior contexts (Settings → Taskwarrior), stored with your library, so the app and the command

@@ -8145,7 +8145,19 @@ const I18n = (() => {
     "r10v.sdNewTitle": "New someday section",
     "r10v.sdPickTitle": "Move to section",
     "r10v.sdUnsorted": "Unsorted",
-    "r10v.weekOf": "Week of {date}"
+    "r10v.weekOf": "Week of {date}",
+    // ── WS2 strings (G4–G6) ──
+    "tw.uuidAmbig": "The uuid prefix '{prefix}' matches {count} tasks. Type more of it.",
+    "bwt.sum": "Title, project and labels",
+    "bwt.title": "Title template",
+    "bwt.project": "Project template",
+    "bwt.labels": "Label map, one per line: label = tag:name, priority:H or prop:Property=value",
+    "bwt.keys": "Placeholders: {keys}. Empty fields keep the source's own titles and project.",
+    "bwt.prev": "Example: “{title}” in project {project}, tags {tags}",
+    "bwt.unknown": "Unknown placeholders, shown as typed: {list}",
+    "bwt.badMap": "Lines that don't read: {lines}",
+    "bwt.save": "Save templates",
+    "bwt.saved": "Templates saved. They apply from the next sync."
   };
   const LOCALES = { en: EN };
   let lang = "en";
