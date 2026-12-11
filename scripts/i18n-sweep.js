@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Move strings that only lazily loaded code shows out of the English catalogue embedded at start-up (js/i18n/i18n.js EN)
+/* Move strings that only lazily loaded code shows out of the English catalogue (js/i18n/i18n-en.js, with its start-up subset in js/i18n/i18n.js)
  * into locales/lazy.json, and give each call site its English inline, so start-up carries less text (app/test/startup.test.js).
  *   node scripts/i18n-sweep.js           report what would move (nothing is written)
  *   node scripts/i18n-sweep.js --write   move them
@@ -20,7 +20,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const APP = path.join(__dirname, "..", "app");
-const I18N = path.join(APP, "js", "i18n", "i18n.js");
+const I18N = path.join(APP, "js", "i18n", "i18n.js"), I18N_EN = path.join(APP, "js", "i18n", "i18n-en.js"); // the start-up subset and the whole catalogue
 const LAZY = path.join(APP, "locales", "lazy.json");
 const { strip: stripComments } = require("./strip-comments.js");
 
@@ -128,7 +128,7 @@ function main() {
   const M = require("./startup-metrics.js");
   const startupSet = new Set(M.startupScripts().map(f => path.join(APP, f)));
   const all = walk(path.join(APP, "js"));
-  const files = all.filter(f => !startupSet.has(f) && f !== I18N).map(file => ({ file, src: fs.readFileSync(file, "utf8") }));
+  const files = all.filter(f => !startupSet.has(f) && f !== I18N && f !== I18N_EN).map(file => ({ file, src: fs.readFileSync(file, "utf8") }));
   const startup = [...startupSet].filter(f => f !== I18N && fs.existsSync(f)).map(f => fs.readFileSync(f, "utf8")).concat([fs.readFileSync(path.join(APP, "index.html"), "utf8")]);
   // lib/ scripts have no LX: a key a lib/ script quotes stays embedded (counted as start-up use)
   walk(path.join(APP, "lib")).forEach(f => startup.push(fs.readFileSync(f, "utf8")));
@@ -144,9 +144,12 @@ function main() {
     fs.writeFileSync(file, src);
   }
   const moving = new Set(p.move);
-  const lines = fs.readFileSync(I18N, "utf8").split("\n");
-  const kept = lines.filter(l => { const m = l.match(/^ {4}"([^"]+)": /); return !(m && moving.has(m[1])); });
-  fs.writeFileSync(I18N, kept.join("\n"));
+  for (const f of [I18N_EN, I18N]) { // the whole catalogue and its start-up subset (scripts/i18n-embed.js keeps them in step)
+    const lines = fs.readFileSync(f, "utf8").split("\n");
+    const kept = lines.filter(l => { const m = l.match(/^ {4}"([^"]+)": /); return !(m && moving.has(m[1])); });
+    fs.writeFileSync(f, kept.join("\n"));
+  }
+  require("./i18n-embed.js").pending().filter(t => t.file === I18N).forEach(t => fs.writeFileSync(t.file, t.content)); // trailing commas
   const lazy = JSON.parse(fs.readFileSync(LAZY, "utf8"));
   const have = new Set(lazy.keys); p.move.forEach(k => { if (!have.has(k)) lazy.keys.push(k); });
   fs.writeFileSync(LAZY, JSON.stringify(lazy, null, 2) + "\n");

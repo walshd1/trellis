@@ -473,6 +473,11 @@
    "area": "i18n",
    "to": "js/i18n/i18n.js"
   },
+  "js/i18n/i18n-en.js": {
+   "area": "i18n",
+   "to": "js/i18n/i18n-en.js",
+   "note": "The whole English catalogue, moved out of js/i18n/i18n.js (start-up weight, step 2): preloaded by index.html beside the start-up scripts and run before the first screen (I18n.whenFull, core.js); js/i18n/i18n.js keeps the first screens' strings, its en-core block written from this file by scripts/i18n-embed.js."
+  },
   "js/spaces/identity.js": {
    "area": "spaces",
    "to": "js/spaces/identity.js"
@@ -951,6 +956,11 @@
    "area": "tasks",
    "to": "js/tasks/drawer.js"
   },
+  "js/tasks/drawer-ui.js": {
+   "area": "tasks",
+   "to": "js/tasks/drawer-ui.js",
+   "note": "The drawer's body, editors and ACT handlers split out of js/tasks/drawer.js (start-up weight wave), the Lazy group \"drawer\" (no switch; idle or first open). Opening and closing, renderDrawer and its hook lists, attachments and the copy helpers stay at start-up with an ACT forwarder per handler."
+  },
   "js/settings/list-themes.js": {
    "area": "settings",
    "to": "js/settings/list-themes.js",
@@ -1033,6 +1043,11 @@
   "js/projects/project-pages.js": {
    "area": "projects",
    "to": "js/projects/project-pages.js"
+  },
+  "js/projects/project-pages-ui.js": {
+   "area": "projects",
+   "to": "js/projects/project-pages-ui.js",
+   "note": "The projects list page, project header, list / kanban / table views and the project, area and filter modals split out of js/projects/project-pages.js (start-up weight wave), the Lazy group \"pjpages\" (no switch; idle or first use). Routes, the views model, filters, owners, gantt entry points and CSS stay at start-up with an ACT forwarder per handler."
   },
   "js/tasks/sp-vikunja-extras.js": {
    "area": "tasks",

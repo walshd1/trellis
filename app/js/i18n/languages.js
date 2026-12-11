@@ -407,6 +407,9 @@ const I18nX = (() => {
     if (!tzCache || tzCache.z !== z || tzCache.sec !== sec) tzCache = { z, sec, w: wallIn(z, new Date(sec * 1000)).getTime() };
     return new Date(tzCache.w + (ms - sec * 1000));
   }
+  // The whole English catalogue came after the first screen (js/i18n/i18n.js I18n.whenFull): drop the literal map and, when
+  // something looked up a string before it came, draw everything again (as when a language's catalogue arrives).
+  if (hasI18n() && I18n.onFull) I18n.onFull(missed => { litMap = null; let ready = false; try { ready = S.ready; } catch (e) { /* no app */ } if (missed && ready) { applied = null; pendingFull = true; rerender(); } });
   return { LANGS, CODES, CATS, nativeName, fetching, preload, translateLiterals, lits, resolve, ensure, sync, locale, weekStartFor, wallIn, wallNowTz, zone, pickerHTML, regionHTML, deviceZone, get loaded() { return Object.keys(loaded); } };
 })();
 /** Hook read by core.js wallNow(): the current wall-clock time in Settings → Time zone. */

@@ -484,6 +484,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- Start-up: the projects list page, the project header and its list, kanban and table views, the project, area and filter
+  dialogs, and the task drawer's body and editors now load just after the first screen (or on first use) instead of at
+  start-up, and most of the English text is no longer a start-up script: the page keeps the 484 strings the first screens show
+  and downloads the whole English catalogue (js/i18n/i18n-en.js) alongside, running it before the first screen. About 540 KB less start-up code (-13.5 % bundled: 3,111,135 B raw /
+  1,009,881 B gzip in 35 requests). Behaviour is unchanged; on a very slow connection a first click into a project or a
+  task may briefly show "Loading…". The start-up budgets
+  (`app/test/startup-baseline.json`, `scripts/bundle-baseline.json`) follow the code down; docs/build.md "Start-up weight"
+  has the coverage measurements.
 - Builds ship bundles (every target of `scripts/build-web.js`; `scripts/bundle.js`, docs/build.md): the ~240 start-up
   scripts become about 30 minified, content-hashed chunks (`b/startup-N.<hash>.js`; each file keeps its strictness and its
   global declarations, nothing is renamed), each Lazy group one bundle and every other lazily loaded file a bundle of its
