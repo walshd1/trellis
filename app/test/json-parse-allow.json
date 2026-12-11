@@ -36,7 +36,7 @@
     "app/js/platform/platform.js": 2,
     "app/js/projects/area-page.js": 1,
     "app/js/projects/inbox-project.js": 1,
-    "app/js/projects/project-pages.js": 1,
+    "app/js/projects/project-pages-ui.js": 1,
     "app/js/spaces/collab.js": 2,
     "app/js/spaces/live.js": 1,
     "app/js/spaces/peer-sync.js": 5,

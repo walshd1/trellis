@@ -65,6 +65,9 @@ const GROUPS = {
   pnpages: { files: ["js/tasks/planning-pages.js"], always: true }, // Forecast and Projects outline (js/tasks/planning.js)
   vwpages: { files: ["js/views/views-pages.js"], always: true }, // history, trash and progress pages (js/views/views.js)
   trackers: { files: ["js/integrations/tracker-sources.js"], always: true }, // Jira / OpenProject / Azure DevOps / Linear runners (js/integrations/task-sources.js)
+  // Start-up weight split (test/startup-lazy.smoke.js): no switch; loaded on first use or when idle.
+  pjpages: { files: ["js/projects/project-pages-ui.js"], always: true }, // projects list page, project header, list / kanban / table views and modals (js/projects/project-pages.js)
+  drawer: { files: ["js/tasks/drawer-ui.js"], always: true }, // the task drawer's body, editors and handlers (js/tasks/drawer.js)
 };
 const ALL = Object.values(GROUPS).filter(g => !g.always).flatMap(g => g.files); // the files of the optional features
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */
@@ -186,8 +189,8 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.on("zkview") && !Lazy.list().find(g => g.id === "zkview").key), "zkview: always on (no switch; at boot while Zettelkasten mode is on, else on first use)");
     ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
     ok(await ev(() => Lazy.on("calendar") && !Lazy.list().find(g => g.id === "calendar").key), "calendar: always on (no key; the calendar page, loaded on first draw or when idle)");
-    // The page and tracker groups that left start-up (startup-split.test.js): no switch; loaded on first use or when idle.
-    const PAGES = ["sppages", "ttpages", "spvpages", "pnpages", "vwpages", "trackers", "agendas"];
+    // The page and tracker groups that left start-up (startup-split.test.js; pjpages and drawer: startup-lazy.smoke.js): no switch; loaded on first use or when idle.
+    const PAGES = ["sppages", "ttpages", "spvpages", "pnpages", "vwpages", "trackers", "agendas", "pjpages", "drawer"];
     ok(await ev(ids => ids.every(id => Lazy.on(id) && !Lazy.list().find(g => g.id === id).key), PAGES), "page and tracker groups: always on (no key; loaded on first use)");
     ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "settingspage", "calendar", "cite", "slack", "omniproject", "workspace", "nextcloud", "gtasks", "devices", "acct", "a11y", "passcheck", "trust", "zkview", "gantt", "planeimport", "planepages"]).concat(PAGES)), "every group's when is covered above");
     ok(await ev(() => Lazy.on("nextcloud") && !Lazy.list().find(g => g.id === "nextcloud").key), "nextcloud: always on (no key; the Settings section, loaded on first use)");
