@@ -93,6 +93,15 @@ const state = ev => ev(() => ({
     await ev(() => closeModal && closeModal()); await wait();
   });
 
+  await T("SLZ-04b", async ({ p, ok, ev, wait }) => {
+    ok(await ev(() => !Lazy.loaded("pjpages")), "project pages not loaded yet");
+    await ev(() => { S.settings.areas = [{ id: "aw", name: "Work", color: "#3366cc" }]; saveSettings(); });
+    await ev(() => ACT["new-area"](document.body, new Event("click"), {}));
+    await p.waitForFunction(() => document.querySelector('#modalWrap select[name="w9dParent"]'), null, { timeout: 15000 }).catch(() => {});
+    ok(await ev(() => !!document.querySelector('#modalWrap select[name="w9dParent"]')), "New area opened before the group loaded still offers the Inside (folder) choice");
+    await ev(() => closeModal && closeModal()); await wait();
+  });
+
   await T("SLZ-05", async ({ p, ok }) => {
     await p.waitForFunction(() => Lazy.loaded("pjpages") && Lazy.loaded("drawer"), null, { timeout: 15000 });
     ok(true, "both groups load when the browser is idle");

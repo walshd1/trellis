@@ -421,6 +421,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - The Upcoming greeting showed a raw key after midday when the full English catalogue could not load: only "Good
   morning" was in the start-up English core. The afternoon, evening and night greetings are now there too (startup-lazy
   SLZ-06 failed after 12:00).
+- The New area and Edit area dialogs lost their "Inside" (folder) choice when the project pages had not loaded yet: the
+  dialog opens once that group arrives, but the choice was added straight away, before the dialog existed. It is now added
+  after the dialog opens (startup-lazy SLZ-04b; wave9-data W9D-08 failed in Firefox, WebKit and the bundled build).
 - Space chat: when the chat redrew before Send (its messages finishing loading, a new message arriving, a sync), a file
   picked in the composer was dropped, so the message went without it, and the text being typed was wiped. Both are now
   kept, with the caret and focus, and put back into the redrawn form; picked files stay until the message is sent.
