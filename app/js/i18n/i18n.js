@@ -8145,7 +8145,21 @@ const I18n = (() => {
     "r10v.sdNewTitle": "New someday section",
     "r10v.sdPickTitle": "Move to section",
     "r10v.sdUnsorted": "Unsorted",
-    "r10v.weekOf": "Week of {date}"
+    "r10v.weekOf": "Week of {date}",
+    // ── WS4 strings (G9–G12) ──
+    "pgx.project": "Project",
+    "pgx.lvIntake": "Can add tasks",
+    "pgx.noSection": "Not in a section",
+    "pgx.addTask": "Add a task",
+    "pgx.notesPh": "Details (optional)",
+    "pgx.send": "Send",
+    "pgx.noTasks": "No tasks yet.",
+    "pgx.added": "Task sent.",
+    "pgx.guestsT": "Guests on this project",
+    "pgx.guestsHelp": "A guest sees only this project and its tasks, nothing else of the space. The server enforces it.",
+    "pgx.noGuests": "No guests yet.",
+    "pgx.invite": "Invite a guest…",
+    "pgx.linkHelp": "Whoever joins with this link (once, within 2 days) becomes a guest who sees only this project."
   };
   const LOCALES = { en: EN };
   let lang = "en";

@@ -62,6 +62,7 @@ function EXPECT(role, M, s) {
     if (sub[0] === "shared") return READ(M) || (M === "PUT" && sub.length === 2);
     if (sub[0] === "comments" && sub.length === 1) return M === "POST";
     if (sub[0] === "members" && sub.length === 2) return M === "DELETE";
+    if (sub[0] === "guest-projects") return READ(M) || (M === "POST" && sub.length === 3 && sub[2] === "intake"); // G11
     return false;
   }
   const crud = ["tasks", "projects", "areas", "sections"];
@@ -97,7 +98,7 @@ function EXPECT(role, M, s) {
     // round 10: pages shared with me (any member reads; editing needs editor on the page: the route), share and project-role
     // management (admins)
     if (sub[0] === "shared") return (READ(M) || (M === "PUT" && sub.length === 2)) && r >= R.viewer;
-    if ((sub[0] === "shares" || sub[0] === "project-roles") && sub.length === 1) return (READ(M) || M === "POST") && r >= R.admin;
+    if ((sub[0] === "shares" || sub[0] === "project-roles" || sub[0] === "project-shares") && sub.length === 1) return (READ(M) || M === "POST") && r >= R.admin; // G11: project-shares
     return false;
   }
   return false;

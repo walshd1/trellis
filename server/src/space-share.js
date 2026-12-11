@@ -44,6 +44,18 @@
  *   GET  /v1/spaces/:id/project-roles       admin+              {projectRoles, restricted}
  *   POST /v1/spaces/:id/project-roles       admin+              {project, member, role: viewer | commenter | editor | none
  *                                                                | null} or {project, restricted: true | false}
+ *   GET  /v1/spaces/:id/project-shares      admin+              {projectShares} (G11)
+ *   POST /v1/spaces/:id/project-shares      admin+              {project, member, level: view | comment | intake | null};
+ *                                                                the member must be a guest (400 not_a_guest)
+ *   GET  /v1/spaces/:id/guest-projects      guests              the projects shared with me: {projects: [{id, name, level}]}
+ *   GET  /v1/spaces/:id/guest-projects/:pid guests              {project, sections, tasks, level}: a fixed field list
+ *                                                                (guestTask), never the raw records; 404 for anything else
+ *   POST /v1/spaces/:id/guest-projects/:pid/intake  guests at intake  {title, notes?}: a new task in the project's
+ *                                                                Inbox / Triage section, created by the guest (60 an hour)
+ * G11 space.json map: projectShares: {projectId: {memberId: "view" | "comment" | "intake"}}, guests only. A project guest
+ * reads only through the guest-projects routes (no pull, push, live channel, search, attachments, chat, exports or API
+ * tokens); comments go through POST /comments, which checks commenter on the task (effRank). Changing a guest's role or
+ * removing it drops its project shares. 409 encrypted in an end-to-end encrypted space.
  * Limits: 2,000 shared pages and 2,000 projects with roles per space, 50 entries each.
  */
 const { HttpError } = require("./http-util");
@@ -52,6 +64,11 @@ const A = require("./space-authz");
 let SM = null; try { SM = require("../vendor/sync-merge.js"); } catch { SM = null; }
 
 const LEVELS = Object.freeze({ view: A.RANK.viewer, comment: A.RANK.commenter, edit: A.RANK.editor });
+/* G11 (Plane 123): a guest's access to one project ("project share"): view (read the project and its tasks), comment (also
+   comment on them), intake (also add tasks, which land in the project's Inbox / Triage section). Never above commenter on a
+   record: a project guest edits nothing; intake creates through its own route only. */
+const GUEST_LEVELS = Object.freeze({ view: A.RANK.viewer, comment: A.RANK.commenter, intake: A.RANK.commenter });
+const GUEST_ORDER = ["view", "comment", "intake"];
 const LEVEL_NAME = { [A.RANK.viewer]: "view", [A.RANK.commenter]: "comment", [A.RANK.editor]: "edit" };
 const PROJECT_ROLES = ["viewer", "commenter", "editor"];
 const NONE = "none"; // a project role: no access (the project and everything in it is hidden from the member)
@@ -77,6 +94,10 @@ function grantsOf(sp, mid) {
   if (me && me.role !== "guest" && A.rankOf(me.role) < A.RANK.admin) for (const pid of Object.keys(isObj(sp.restricted) ? sp.restricted : {})) if (sp.restricted[pid] === true && !own(out.projects, pid)) { out.projects[pid] = -1; out.hidden.push(pid); }
   out.filtered = out.hidden.length > 0;
   for (const [pid, m] of Object.entries(isObj(sp.shares) ? sp.shares : {})) if (own(m, mid) && own(LEVELS, m[mid])) { out.pages[pid] = LEVELS[m[mid]]; out.any = true; if (LEVELS[m[mid]] >= A.RANK.editor) out.edit = true; }
+  // G11: project shares are a guest's only (a member reads the space through its role and project roles); they never set
+  // `any` or `edit`, so they change nothing of the member gate, the scope rules or the push rules
+  out.guestProjects = {};
+  if (me && me.role === "guest") for (const [pid, m] of Object.entries(isObj(sp.projectShares) ? sp.projectShares : {})) if (own(m, mid) && own(GUEST_LEVELS, m[mid])) out.guestProjects[pid] = m[mid];
   return out;
 }
 
@@ -149,6 +170,9 @@ function effRank(base, g, coll, id, rec) {
   const pid = projectOf(coll, id, rec);
   if (g && pid && own(g.projects, pid)) r = g.projects[pid];
   if (g && coll === "pages" && own(g.pages, id)) r = Math.max(r, g.pages[id]);
+  // G11: a project guest reaches the project record and the tasks whose projectId is that project, nothing else (no pages,
+  // no sub-projects, no tasks of other projects whatever their relations)
+  if (g && g.guestProjects && pid && (coll === "tasks" || coll === "projects") && own(g.guestProjects, pid)) r = Math.max(r, GUEST_LEVELS[g.guestProjects[pid]]);
   return r;
 }
 
@@ -157,7 +181,7 @@ function effRank(base, g, coll, id, rec) {
  * onAccess(ns, member?) (a project role or restriction changed: the live channel tells the members)}.
  * Returns {route, grantsOf, effRank, checkComment, dropMember}.
  */
-function createSpaceShare({ service, update, lookup, record, stampField, forbidden, onAccess = () => {} }) {
+function createSpaceShare({ service, update, lookup, record, stampField, forbidden, onAccess = () => {}, getSpace = null, audit: audit0 = null }) {
   const refuseE2E = sp => { if (sp.e2e) throw new HttpError(409, "an end-to-end encrypted space has no server-side page shares or project roles: the server cannot read its pages", { code: "encrypted", encrypted: true }); };
   const baseRank = auth => (auth.role === "guest" ? -1 : A.rankOf(auth.role));
   async function snapshot(ns) { if (!service) throw new HttpError(404, "not found"); return (await service.getPlain(ns)).snapshot || {}; }
@@ -172,7 +196,7 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
     if (r < A.RANK.commenter) throw forbidden(auth.role === "guest" ? "this page is not shared with you for comments" : "commenting on this item needs the commenter role on it", "scope_forbidden");
   }
   /** A member who leaves or is removed loses every grant (called under the space lock, in the same write). */
-  function dropMember(sp, mid, kinds = ["shares", "projectRoles"]) {
+  function dropMember(sp, mid, kinds = ["shares", "projectRoles", "projectShares"]) {
     for (const k of kinds) if (isObj(sp[k])) for (const [rid, m] of Object.entries(sp[k])) if (own(m, mid)) { delete m[mid]; if (!Object.keys(m).length) delete sp[k][rid]; }
   }
 
@@ -287,9 +311,113 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
     return send(res, 200, out);
   }
 
+  /* ---------- G11: a guest's access to one project ---------- */
+  const NOTES_MAX = 20000, INTAKE_TITLE = 500, INTAKE_NOTES = 10000, PROJECT_TASKS_MAX = 2000;
+  const { createLimiter } = require("./security");
+  const intakeRate = createLimiter(3600 * 1000, 60); // tasks a project guest may add an hour (per member token)
+  const projectOfSnap = (s, pid) => (isObj(s.projects) && own(s.projects, pid) && isObj(s.projects[pid]) && !s.projects[pid].deletedAt ? s.projects[pid] : null);
+  /** The guest's level on project pid, or null (not shared with it). Read from space.json at check time. */
+  const guestLevel = (sp, mid, pid) => { const g = grantsOf(sp, mid).guestProjects; return own(g, pid) ? g[pid] : null; };
+  const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+  const sectionName = sec => str(sec.title || sec.name, 200);
+  /** What a project guest sees of a task: a fixed list of fields (no relations, links, attachments, assignees, time data, clocks
+      or other record ids), comments with their authors' member ids (names separately). */
+  function guestTask(t) {
+    const cm = Array.isArray(t.comments) ? t.comments.filter(c => isObj(c) && typeof c.text === "string").slice(-500).map(c => ({ id: str(c.id, 40), text: str(c.text, 10000), at: Number(c.at) || 0, by: typeof c.by === "string" && MID_RE.test(c.by) ? c.by : null, parent: typeof c.parent === "string" ? str(c.parent, 40) : undefined, editedAt: Number(c.editedAt) || undefined, resolved: c.resolved === true || undefined })) : [];
+    return { id: t.id, title: str(t.title, 2000), notes: str(t.notes, NOTES_MAX), status: str(t.status, 20), done: t.status === "done" || t.status === "archived", due: typeof t.due === "string" ? t.due.slice(0, 40) : null, priority: Number(t.priority) || 0, sectionId: typeof t.sectionId === "string" ? t.sectionId.slice(0, 80) : null, num: Number.isSafeInteger(t.num) ? t.num : undefined, createdAt: Number(t.createdAt) || 0, updatedAt: Number(t.updatedAt) || 0, completedAt: Number(t.completedAt) || null, byGuest: typeof t.createdBy === "string" && MID_RE.test(t.createdBy) ? t.createdBy : undefined, comments: cm };
+  }
+  /** GET /guest-projects: the projects shared with this guest (live ones only). */
+  async function listGuestProjects(res, auth, sp, send) {
+    const g = grantsOf(sp, auth.memberId).guestProjects; const ids = Object.keys(g);
+    const s = ids.length ? await snapshot(auth.ns) : {};
+    const projects = ids.map(pid => { const p = projectOfSnap(s, pid); return p ? { id: pid, name: str(p.name, 300), level: g[pid], icon: typeof p.icon === "string" ? p.icon.slice(0, 16) : undefined } : null; }).filter(Boolean);
+    return send(res, 200, { projects, space: sp.name }, { "Cache-Control": "no-store" });
+  }
+  /** GET /guest-projects/:pid: the project (name, notes, sections) and its live tasks, by the fixed field list above. 404 for a
+      project that is not shared with this guest or does not exist: the same answer, so no id is confirmed. */
+  async function readGuestProject(res, auth, sp, pid, send) {
+    const lv = guestLevel(sp, auth.memberId, pid); const s = lv ? await snapshot(auth.ns) : {}; const p = lv ? projectOfSnap(s, pid) : null;
+    if (!lv || !p) throw new HttpError(404, "no such project shared with you");
+    const tasks = Object.values(isObj(s.tasks) ? s.tasks : {}).filter(t => isObj(t) && !t.deletedAt && t.projectId === pid && typeof t.id === "string").slice(0, PROJECT_TASKS_MAX).map(guestTask);
+    const pcm = guestTask(Object.assign({ id: pid }, p)).comments;
+    const names = {}; const name = mid => { if (mid && !own(names, mid)) { const m = sp.members[mid] || sp.pending[mid]; if (m && typeof m.name === "string") names[mid] = m.name.slice(0, 80); } };
+    for (const t of tasks) { name(t.byGuest); for (const c of t.comments) name(c.by); } for (const c of pcm) name(c.by);
+    const sections = (Array.isArray(p.sections) ? p.sections : []).filter(x => isObj(x) && !x.deletedAt && typeof x.id === "string").slice(0, 200).map(x => ({ id: x.id.slice(0, 80), name: sectionName(x) }));
+    return send(res, 200, { project: { id: pid, name: str(p.name, 300), notes: str(p.notes, NOTES_MAX), sections, comments: pcm, updatedAt: Number(p.updatedAt) || 0 }, tasks, level: lv, names, space: sp.name }, { "Cache-Control": "no-store" });
+  }
+  /** POST /guest-projects/:pid/intake (level intake): {title, notes?} → a new task in that project, in its section named Inbox,
+      Triage or Intake when it has one, created by the guest (createdBy = its member id), status inbox. Written by the server
+      (the scope rules do not apply: this route is the check). At most 60 an hour per guest. */
+  async function guestIntake(req, res, auth, sp, pid, readJson, send) {
+    const body = await readJson(req, 64 * 1024);
+    if (guestLevel(sp, auth.memberId, pid) !== "intake") { if (!guestLevel(sp, auth.memberId, pid)) throw new HttpError(404, "no such project shared with you"); throw forbidden("adding tasks to this project needs the intake level", "scope_forbidden"); }
+    const title = typeof body.title === "string" ? body.title.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, INTAKE_TITLE) : "";
+    if (!title) throw new HttpError(400, "send {title, notes?}");
+    if (body.notes !== undefined && typeof body.notes !== "string") throw new HttpError(400, "`notes` is text");
+    const notes = typeof body.notes === "string" ? body.notes.replace(/\r\n/g, "\n").slice(0, INTAKE_NOTES) : "";
+    const rk = auth.ns + " " + auth.memberId; if (intakeRate.count(rk) >= 60) throw new HttpError(429, "too many new tasks from this guest; try again later", { code: "intake_rate" });
+    const T = require("./trellis");
+    const ctx = requestContext.getStore(); if (ctx && ctx.content) ctx.content.trusted = true; // checked here
+    const out = await service.mutate(auth.ns, (s, now) => {
+      if (guestLevel(cacheOf(auth.ns, sp), auth.memberId, pid) !== "intake") throw new HttpError(404, "no such project shared with you"); // under the lock: a share removed meanwhile
+      const p = projectOfSnap(s, pid); if (!p) throw new HttpError(404, "no such project shared with you");
+      const sec = (Array.isArray(p.sections) ? p.sections : []).find(x => isObj(x) && !x.deletedAt && typeof x.id === "string" && /^(inbox|triage|intake)$/i.test(sectionName(x).trim()));
+      const t = T.createTask(s, { title, notes, projectId: pid, sectionId: sec ? sec.id : null, status: "inbox", createdBy: auth.memberId, modifiedBy: auth.memberId }, now, { explicitStatus: true, by: "guest" });
+      return guestTask(t);
+    });
+    intakeRate.hit(rk);
+    record0(sp, auth, "project.intake", { member: auth.memberId, project: pid });
+    return send(res, 201, { ok: true, task: out });
+  }
+  /** POST /project-shares (admin+): {project, member (an active guest), level: view | comment | intake | null}. */
+  async function setProjectShare(req, res, auth, readJson, send) {
+    const b = await readJson(req, 16 * 1024);
+    if (typeof b.project !== "string" || !RID_RE.test(b.project) || typeof b.member !== "string" || !MID_RE.test(b.member)) throw new HttpError(400, "send {project, member, level: view | comment | intake | null}");
+    if (b.level !== null && !own(GUEST_LEVELS, b.level)) throw new HttpError(400, "`level` must be view, comment, intake or null");
+    const s = await snapshot(auth.ns); if (!projectOfSnap(s, b.project)) throw new HttpError(404, "project not found");
+    const out = await update(auth.ns, async sp => {
+      refuseE2E(sp);
+      const r = lookup(sp, b.member); if (!r || r.status !== "active") throw new HttpError(404, "member not found");
+      if (r.m.role !== "guest") throw new HttpError(400, "only guests get a project share; members get a project role", { code: "not_a_guest" });
+      sp.projectShares = isObj(sp.projectShares) ? sp.projectShares : {};
+      if (b.level === null) { if (own(sp.projectShares, b.project)) { delete sp.projectShares[b.project][b.member]; if (!Object.keys(sp.projectShares[b.project]).length) delete sp.projectShares[b.project]; } }
+      else {
+        if (!own(sp.projectShares, b.project) && Object.keys(sp.projectShares).length >= SHARED_MAX) throw new HttpError(409, `the space has the most shared projects it keeps (${SHARED_MAX})`, { code: "shares_max" });
+        const m = sp.projectShares[b.project] = isObj(sp.projectShares[b.project]) ? sp.projectShares[b.project] : {};
+        if (!own(m, b.member) && Object.keys(m).length >= PER_ITEM) throw new HttpError(409, `a project is shared with at most ${PER_ITEM} guests`, { code: "shares_max" });
+        m[b.member] = b.level;
+      }
+      record(sp, auth.ns, "project.share", { by: auth.memberId, member: b.member, project: b.project, level: b.level });
+      return { project: b.project, shares: Object.assign({}, sp.projectShares[b.project] || {}) };
+    });
+    return send(res, 200, out);
+  }
+  /** Give the guest who just joined with an invite its project share (called by src/spaces.js join, under the space lock). */
+  function applyInviteShare(sp, mid, share) {
+    if (!share || typeof share.project !== "string" || !own(GUEST_LEVELS, share.level) || sp.e2e) return false;
+    sp.projectShares = isObj(sp.projectShares) ? sp.projectShares : {};
+    const m = sp.projectShares[share.project] = isObj(sp.projectShares[share.project]) ? sp.projectShares[share.project] : {};
+    if (Object.keys(m).length >= PER_ITEM) return false;
+    m[mid] = share.level; return true;
+  }
+  const cacheOf = (ns, sp) => (getSpace ? getSpace(ns) || sp : sp);
+  const record0 = (sp, auth, ev, f) => { try { if (audit0) audit0("space." + ev, Object.assign({ ns: auth.ns, space: sp.id }, f)); } catch (e) { /* never fail */ } };
+
   /** The routes below /v1/spaces/:id (sub = the segments after the id); null when none matches. */
   function route(req, res, { sub, M, auth, sp, readJson, send }) {
     const read = M === "GET" || M === "HEAD";
+    if (sub[0] === "guest-projects") {
+      if (sp.e2e) return Promise.reject(new HttpError(409, "an end-to-end encrypted space has no project guests", { code: "encrypted", encrypted: true }));
+      if (auth.role !== "guest") return Promise.reject(forbidden("these routes are a project guest's; members read the space itself"));
+      if (sub.length === 1 && read) return listGuestProjects(res, auth, sp, send);
+      if (sub.length === 2 && RID_RE.test(sub[1]) && read) return readGuestProject(res, auth, sp, sub[1], send);
+      if (sub.length === 3 && RID_RE.test(sub[1]) && sub[2] === "intake" && M === "POST") return guestIntake(req, res, auth, sp, sub[1], readJson, send);
+      return null;
+    }
+    if (sub[0] === "project-shares" && sub.length === 1) {
+      if (read) return (async () => send(res, 200, { projectShares: sp.e2e ? {} : sp.projectShares || {} }, { "Cache-Control": "no-store" }))();
+      if (M === "POST") { if (sp.e2e) return Promise.reject(new HttpError(409, "an end-to-end encrypted space has no project guests", { code: "encrypted", encrypted: true })); return setProjectShare(req, res, auth, readJson, send); }
+    }
     if (sub[0] === "shared") {
       if (sp.e2e) return Promise.reject(new HttpError(409, "an end-to-end encrypted space shares pages with its members only", { code: "encrypted", encrypted: true }));
       if (sub.length === 1 && read) return listShared(res, auth, sp, send);
@@ -303,7 +431,7 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
     if (sub[0] === "project-roles" && sub.length === 1) { if (read) return answer({ projectRoles: sp.e2e ? {} : sp.projectRoles || {}, restricted: sp.e2e ? {} : sp.restricted || {} }); if (M === "POST") return setProjectRole(req, res, auth, readJson, send); }
     return null;
   }
-  return { route, grantsOf, effRank, checkComment, dropMember, viewOf, hiddenKeys, recHidden, filterSnapshot, NONE };
+  return { route, grantsOf, effRank, checkComment, dropMember, viewOf, hiddenKeys, recHidden, filterSnapshot, applyInviteShare, NONE, GUEST_LEVELS };
 }
 
-module.exports = { createSpaceShare, grantsOf, effRank, projectOf, viewOf, hiddenKeys, recHidden, filterSnapshot, LEVELS, PROJECT_ROLES, NONE };
+module.exports = { createSpaceShare, grantsOf, effRank, projectOf, viewOf, hiddenKeys, recHidden, filterSnapshot, LEVELS, GUEST_LEVELS, GUEST_ORDER, PROJECT_ROLES, NONE };

@@ -128,7 +128,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   // round "collab" (src/space-collab.js): chat, notices and push; the gate allowed the route, these check the rest
   let pushSender = null;
   // round 10 (src/space-share.js): page shares, guests, project roles
-  const SH = createSpaceShare({ service, update: (ns, fn) => update(ns, fn), lookup: (sp, mid) => lookup(sp, mid), record: (...a) => record(...a), stampField: (...a) => stampField(...a), forbidden, onAccess: (ns, mid) => { if (live) live.memberEvent(ns, mid || null, "access"); } });
+  const SH = createSpaceShare({ service, update: (ns, fn) => update(ns, fn), lookup: (sp, mid) => lookup(sp, mid), record: (...a) => record(...a), stampField: (...a) => stampField(...a), forbidden, onAccess: (ns, mid) => { if (live) live.memberEvent(ns, mid || null, "access"); }, getSpace: ns => cache.get(ns) || null, audit });
   const COL = createSpaceCollab({ store, config, now, lookup: (sp, mid) => lookup(sp, mid), recheck: auth => guard(auth, auth.ns), getLive: () => live, getPush: () => pushSender, logger, hiddenFor, canSee });
 
   /* ---------- the index of spaces by creator ---------- */
@@ -307,7 +307,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const r = lookup(sp, auth.memberId);
     if (r.status === "pending") return { id: sp.id, name: sp.name, myId: auth.memberId, myRole: null, status: "pending", requestedRole: r.m.role };
     // a guest sees the space's name and its own entry, never the member list (round 10, src/space-share.js)
-    if (r.m.role === "guest") return { id: sp.id, name: sp.name, e2e: false, myId: auth.memberId, myRole: "guest", status: "active", members: [{ id: auth.memberId, name: r.m.name, role: "guest" }], former: [] };
+    if (r.m.role === "guest") return { id: sp.id, name: sp.name, e2e: false, myId: auth.memberId, myRole: "guest", status: "active", members: [{ id: auth.memberId, name: r.m.name, role: "guest" }], former: [], myGuestProjects: Object.keys(SH.grantsOf(sp, auth.memberId).guestProjects).length }; // G11: how many projects are shared with it
     // nodes: each member's HLC node ids in the space, so devices can map a clock's node to who wrote it ("edited by")
     const list = Object.entries(sp.members).filter(([, m]) => !m.removedAt).map(([id, m]) => ({ id, name: m.name, role: m.role, addedAt: m.addedAt, nodes: (m.nodes || []).slice(0, MAX_NODES) }));
     // former: removed members' names (kept in space.json with removedAt), so their items and audit entries show a name
@@ -428,10 +428,16 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (body.keyWrap !== undefined && (typeof body.keyWrap !== "string" || !/^[A-Za-z0-9._-]{16,2048}$/.test(body.keyWrap))) throw new HttpError(400, "`keyWrap` must be a wrapped key (base64url)");
     // round 10: an invite that also shares one page with whoever joins with it ({page, level}; plain spaces only)
     const shareOf = body.share === undefined ? null : body.share;
-    if (shareOf !== null && (!shareOf || typeof shareOf !== "object" || typeof shareOf.page !== "string" || !/^[A-Za-z0-9_.:-]{1,80}$/.test(shareOf.page) || !["view", "comment", "edit"].includes(shareOf.level))) throw new HttpError(400, "`share` is {page, level: view | comment | edit}");
+    // G11: or one project ({project, level: view | comment | intake}); a project share goes to guests only
+    const projShare = shareOf && typeof shareOf === "object" && shareOf.project !== undefined;
+    if (projShare) {
+      if (typeof shareOf.project !== "string" || !/^[A-Za-z0-9_.:-]{1,80}$/.test(shareOf.project) || shareOf.page !== undefined || !["view", "comment", "intake"].includes(shareOf.level)) throw new HttpError(400, "`share` is {project, level: view | comment | intake}");
+      if (role !== "guest") throw new HttpError(400, "a project share goes with a guest invite (members get project roles)", { code: "not_a_guest" });
+    } else if (shareOf !== null && (!shareOf || typeof shareOf !== "object" || typeof shareOf.page !== "string" || !/^[A-Za-z0-9_.:-]{1,80}$/.test(shareOf.page) || !["view", "comment", "edit"].includes(shareOf.level))) throw new HttpError(400, "`share` is {page, level: view | comment | edit}");
     if (shareOf && (await load(auth.ns) || {}).e2e) throw new HttpError(409, "an end-to-end encrypted space has no server-side page shares", { code: "encrypted", encrypted: true });
+    if (projShare) { const snap = service ? (await service.getPlain(auth.ns)).snapshot || {} : {}; const pr = snap.projects && own(snap.projects, shareOf.project) ? snap.projects[shareOf.project] : null; if (!pr || typeof pr !== "object" || pr.deletedAt) throw new HttpError(404, "project not found"); }
     const secret = crypto.randomBytes(16).toString("base64url"), id = "i" + crypto.randomBytes(6).toString("hex"), t = now();
-    const inv = Object.assign({ id, role, mode, expiresAt: t + ttl * 1000, maxUses, uses: 0, createdBy: auth.memberId, createdAt: t }, body.keyWrap ? { keyWrap: body.keyWrap } : {}, shareOf ? { share: { page: shareOf.page, level: shareOf.level } } : {});
+    const inv = Object.assign({ id, role, mode, expiresAt: t + ttl * 1000, maxUses, uses: 0, createdBy: auth.memberId, createdAt: t }, body.keyWrap ? { keyWrap: body.keyWrap } : {}, shareOf ? { share: projShare ? { project: shareOf.project, level: shareOf.level } : { page: shareOf.page, level: shareOf.level } } : {});
     await update(auth.ns, async sp => {
       if (Object.keys(sp.invites).length >= INVITES_MAX) for (const [h, x] of Object.entries(sp.invites)) if (inviteState(x, t) !== "active") delete sp.invites[h];
       if (Object.keys(sp.invites).length >= INVITES_MAX) throw new HttpError(409, `the space has the most open invites it keeps (${INVITES_MAX}); revoke some`, { code: "invites_max" });
@@ -491,7 +497,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
         check: s => { const cc = check(s); if (!cc.inv) throw Object.assign(new HttpError(cc.status, cc.msg || "this invite is not valid", { code: cc.code || "invite_invalid" }), { joinFail: true }); cc.inv.uses++; used = cc.inv; },
       }));
       // round 10: the invite's page share goes to the new member (an admin's or the owner's invite, made under its rules)
-      if (used && used.share && !sp.e2e) await update(ns, async s2 => { s2.shares = s2.shares && typeof s2.shares === "object" ? s2.shares : {}; const m = s2.shares[used.share.page] = s2.shares[used.share.page] || {}; if (Object.keys(m).length < 50) m[r.memberId] = used.share.level; record(s2, ns, "page.share", { by: used.createdBy, member: r.memberId, page: used.share.page, level: used.share.level, invite: used.id }); });
+      if (used && used.share && used.share.project && !sp.e2e) await update(ns, async s2 => { if (!s2.e2e && lookup(s2, r.memberId) && SH.applyInviteShare(s2, r.memberId, used.share)) record(s2, ns, "project.share", { by: used.createdBy, member: r.memberId, project: used.share.project, level: used.share.level, invite: used.id }); }); // G11
+      else if (used && used.share && !sp.e2e) await update(ns, async s2 => { s2.shares = s2.shares && typeof s2.shares === "object" ? s2.shares : {}; const m = s2.shares[used.share.page] = s2.shares[used.share.page] || {}; if (Object.keys(m).length < 50) m[r.memberId] = used.share.level; record(s2, ns, "page.share", { by: used.createdBy, member: r.memberId, page: used.share.page, level: used.share.level, invite: used.id }); });
       if (live) live.memberEvent(sid ? spaceNs(sid) : null, r.memberId, r.status === "active" ? "join" : "request"); // members read the roster again at once (names of new members)
       return send(res, 201, Object.assign({ spaceId: sid, name: sp.name, memberId: r.memberId, token: r.token, role: r.role, status: r.status }, r.status === "active" && used && used.keyWrap ? { keyWrap: used.keyWrap } : {}));
     } catch (e) { if (e.joinFail) return fail(e.status, e.message, e.extra && e.extra.code); throw e; }
@@ -524,7 +531,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       if (!canManage(role, r.m.role)) throw forbidden(`a ${role} cannot change the role of a ${r.m.role}`, "role_not_manageable");
       if (!grantable(role).includes(body.role)) throw forbidden(`a ${role} cannot grant ${body.role}`, "role_not_grantable");
       const from = r.m.role; r.m.role = body.role;
-      if (body.role === "guest") SH.dropMember(sp, mid, ["projectRoles"]); else if (A.rankOf(body.role) >= A.RANK.admin) SH.dropMember(sp, mid); // round 10: guests hold page shares only; admins need none
+      if (body.role === "guest") SH.dropMember(sp, mid, ["projectRoles"]); else if (A.rankOf(body.role) >= A.RANK.admin) SH.dropMember(sp, mid); else SH.dropMember(sp, mid, ["projectShares"]); // round 10: guests hold page shares only; admins need none; G11: project shares are guests' only
       record(sp, auth.ns, "member.role", { by: auth.memberId, member: mid, from, role: body.role });
       return { memberId: mid, role: body.role, status: "active", event: "role" };
     });
