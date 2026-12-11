@@ -207,7 +207,7 @@ These 48 entries are **Done**. Evidence is the wave G / H commit and the suite I
 | G10 | Anytype 103 | Still partial | The phrase restores the personal library and signs in on web, but a restored device is a member of no shared space (P2P-MULTIUSER-PLAN 2.12, deferred item 2) |
 | G11 | Plane 123 | Still partial | Guests exist per page (`js/spaces/share-ui.js`), but not per project: a guest can't be given one project with comment / intake rights |
 | G12 | Anytype 1 | Still partial | Shared-space members show as mention chips, not as Human objects, so mentions, Person properties and backlinks don't meet at one object per person |
-| G13 | Translations | Still partial | 321 English keys added after wave F are English-only in all 29 other locales: `app/locales/pending.json` lists `agd.*`, `lp.*`, `sfr.*`, `e2e.*`, `trust.*` and 18 `fx.url*` keys |
+| G13 | Translations | Done (WS5) | The 321 keys under `agd.*`, `lp.*`, `sfr.*`, `e2e.*`, `trust.*` and the 18 `fx.url*` keys are translated in all 29 locales and `app/locales/pending.json` is empty. Machine-made, not reviewed by native speakers (see the row below) |
 | G14 (optional) | OmniFocus 9 (web part) | Still missing | No place on tags and no Nearby list. Geofencing is native-only, but a "Nearby while open" list is possible on the web |
 
 ### D3. Can't build here
@@ -250,7 +250,7 @@ These 48 entries are **Done**. Evidence is the wave G / H commit and the suite I
 | Native shells sign in to hosted accounts with the passphrase (no passkey) | Won't-fix candidate | Passkeys can't bind to a native URL scheme |
 | Native code never compiled or run here | Can't build here | Device checklist in docs/native.md |
 | Integrations tested only against fakes | Can't build here | Real accounts |
-| Translations machine-made, not reviewed | Can't build here (review) | Native speakers. The 321 untranslated keys are buildable: G13 |
+| Translations machine-made, not reviewed | Can't build here (review) | Native speakers. The 321 keys of G13 are now translated, also machine-made |
 | Offline speech with a synthetic model; phone recognisers never ran | Can't build here | Real model and devices |
 | Real mDNS, Google sign-in in native shells, mobile LAN sync (P7b) | Can't build here | Native |
 | Apps' own `selfhosted` provider keeps the library token (no per-device credential); phrase sign-in form in the apps | Can't build here (verification) | The JS lives in `js/platform/platform.js` and could be written, but docs/native.md marks it for real devices (keychain, WebView WebAuthn) |

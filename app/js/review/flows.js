@@ -312,7 +312,7 @@ const Flows = (() => {
   Lazy.group("agendas", { files: ["js/review/agenda-core.js", "js/review/agendas.js"], eager: "idle", kb: 58, area: "review" });
   Lazy.body("agendas", "agenda");
   ROUTES.push(r => (/^agenda(s|-[\w-]+)$/.test(r) ? { kind: "agenda", noQuickAdd: true, headKey: r, get title() { return Lazy.loaded("agendas") ? Agendas.title(r) : LX("agd.title", "Agendas"); } } : null));
-  NAV_EXTRA.push({ group: "more", route: "agendas", label: LX("agd.title", "Agendas"), icon: "people" });
+  NAV_EXTRA.push({ group: "more", route: "agendas", get label() { return LX("agd.title", "Agendas"); }, icon: "people" }); // a getter: the label follows the UI language
 
   /* ---------- 9. CONTEXTS & TAGS ---------- */
   const under = (c, root) => c === root || c.startsWith(root + "/");
