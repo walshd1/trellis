@@ -32,7 +32,7 @@
     "axe-core": "4.14.1",
     "dompurify": "3.5.1",
     "hash-wasm": "4.13.0",
-    "marked": "18.4.0",
+    "marked": "18.4.1",
     "playwright": "1.65.2",
     "sortablejs": "1.15.7",
     "typescript": "7.0.2",
