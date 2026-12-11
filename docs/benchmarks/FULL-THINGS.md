@@ -155,5 +155,5 @@ Most user-visible first. S ≤ 1 day, M ≤ 1 week, L > 1 week.
 | 2 | Widgets on Apple platforms (#58) and Watch / Vision apps (#57) | Partial | L | WidgetKit + watchOS companion over the App Group snapshot; the PWA's Today widget data is a ready model. |
 | 3 | Reminders Inbox (#71) | N/A | M | EventKit reader in the iOS shell that moves items from a chosen Reminders list into the Inbox. |
 | 4 | Siri / Shortcuts not verified on a device; no edit / complete intent (#53, #55) | Native | M | Add intents and run them in an iOS simulator in CI. |
-| 5 | Upcoming months / deadline countdown only in the Things look (#4, #26) | Present (caveat) | S | Offer them as Upcoming / row options in every look (the Later chip exists). |
+| 5 | Upcoming months / deadline countdown only in the Things look (#4, #26) | Present (caveat) | S | Offer them as Upcoming / row options in every look (the Later chip exists). **Countdown done 2026-12-11 (WS1, G2):** Choose how Trellis works → "Show deadlines as days left" (C78) in every look. |
 | 6 | Repeating template object (#33) | Different by design | M | Optional template record whose edits flow to future copies. |

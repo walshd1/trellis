@@ -46,11 +46,11 @@ Counted per table entry. Some entries bundle several product rows; the product-r
 | A. PARITY-REPORT Partial / Missing | 49 | 48 | 0 | 0 | 0 | 1 (row 320) |
 | B. PARITY-REAUDIT "partially works" / "does not work" rows and minor notes | 16 | 16 | 0 | 0 | 0 | 0 |
 | C. BENCH-* (2026-11-15) Partial / Missing (≈260 rows, 7 products) | carried into FULL-*, see D | — | — | — | — | — |
-| D. Round-11 open rows, new bugs and prioritised gaps (all 14 products), after waves G / H | 80 | 48 | 9 (G1, G2, G3, G5, G7, G10–G13) | 5 (G4, G6, G8, G9, G14) | 12 (59 product rows) | 6 (13 product rows) |
+| D. Round-11 open rows, new bugs and prioritised gaps (all 14 products), after waves G / H | 80 | 51 (G1–G3 built by WS1 on 2026-12-11) | 6 (G5, G7, G10–G13) | 5 (G4, G6, G8, G9, G14) | 12 (59 product rows) | 6 (13 product rows) |
 | E. ACTION-LIST known gaps and CHANGELOG known issues | 15 | 1 | 1 (DOMPurify bump, maintenance) | 0 | 11 | 2 |
-| **Total (A + B + D + E)** | **160** | **113** | **10** | **5** | **23 (70 product rows)** | **9 (16 product rows)** |
+| **Total (A + B + D + E)** | **160** | **116** | **7** | **5** | **23 (70 product rows)** | **9 (16 product rows)** |
 
-Buildable and still open: **14 gaps**, specified below (G1–G14). G14 is optional and low priority.
+Buildable and still open: **14 gaps** at the audit, specified below (G1–G14). G14 is optional and low priority. G1–G3 were built since (workstream WS1, 2026-12-11), so 11 remain.
 
 ## A. Mindwtr parity rows (PARITY-REPORT Partial / Missing)
 
@@ -170,7 +170,7 @@ These 48 entries are **Done**. Evidence is the wave G / H commit and the suite I
 | Taskwarrior 200 | Edit intervals by clock time (app and CLI) | `32dc5464` GTS-06 |
 | Taskwarrior 228 | Shell completion | `862f2475`; `server/src/cli.js` l.167 |
 | Taskwarrior 122–127, 211–227 | CLI aliases, rc overrides, filter-modify, count, context, reports, import | round 11 (CLI rows were already Present) |
-| Things 4 | Upcoming weeks / months / Later | Later chip in every look (`js/core/ui-base.js` l.814). On by default only in the Things look; see G2 |
+| Things 4 | Upcoming weeks / months / Later | Later chip in every look (`js/core/ui-base.js` l.814). On by default only in the Things look; the deadline countdown has a switch in every look since G2 (WS1) |
 | TickTick K1 | Google sign-in from the web app completes | `606ce46f` |
 | TickTick K2 / row 6 / row 69 | Create e-mail and iCal addresses from web Settings | `284330bb` GPL; suite g-platform |
 | TickTick 68 | Google two-way sync (blocked by K1) | `606ce46f` plus round-11 fake tests |
@@ -188,16 +188,16 @@ These 48 entries are **Done**. Evidence is the wave G / H commit and the suite I
 | Zettelkasten bug 1 | Word goal any number | GN-03 |
 | Zettelkasten bug 2 | Graph fits the window | GN-04 |
 | Zettelkasten 136 | Mermaid offline | round 11 (vendored) |
-| SuperProd SP-R04 / SP-FD08 | Repeat modes, unfinished-day warning | round 11. A first-time offer is still open: G3 |
+| SuperProd SP-R04 / SP-FD08 | Repeat modes, unfinished-day warning | round 11. The first-time offer was built later (G3, WS1) |
 | AFFiNE 9, 30, 31, 118, 172–174; AppFlowy 32, 128–130, 175; Plane 82, 113 (built), 121 | Round-10 gaps built before round 11 | round 11 |
 
 ### D2. Still open and buildable here
 
 | Gap | Product · row | Class | What exactly is missing |
 |---|---|---|---|
-| G1 | Vikunja VK-T26 | Still partial | The `HOME-n` identifier shows on cross-project rows (`js/core/ui-base.js` l.517) but not on the project's own list rows, which render with `noProject`. Verified: 0 rows with `HOME-n` on the project page |
-| G2 | Things 26 (and 4) | Still partial | "N days left" deadline countdown only in the Things look (`js/tasks/todoist-ticktick-extras.js` cdLabel). There is no option to turn it on in other looks |
-| G3 | SuperProd SP-FD08 | Still partial (polish) | The unfinished-day close warning is off outside the SP preset, and nothing offers it to people who track time |
+| G1 | Vikunja VK-T26 | **Done 2026-12-11 (WS1)** | Built: project list rows show `HOME-n` (`js/core/ui-base.js` rowMeta, the `noProject` branch; `app/test/ws1-gaps.smoke.js` WS1-G1). Was: the `HOME-n` identifier shows on cross-project rows (`js/core/ui-base.js` l.517) but not on the project's own list rows, which render with `noProject`. Verified: 0 rows with `HOME-n` on the project page |
+| G2 | Things 26 (and 4) | **Done 2026-12-11 (WS1)** for 26 | Built: Choose how Trellis works → "Show deadlines as days left" (C78, `dueCountdown`, synced with the choices group; unset follows the Things look). The optional Upcoming months switch (4) is not built. Was: "N days left" deadline countdown only in the Things look (`js/tasks/todoist-ticktick-extras.js` cdLabel). There is no option to turn it on in other looks |
+| G3 | SuperProd SP-FD08 | **Done 2026-12-11 (WS1)** | Built: Finish day offers the warning once per device (Turn on / No thanks; `js/tasks/time-tracking-ui.js` spFdOffer, device pref `fdOfferShown`). Was: the unfinished-day close warning is off outside the SP preset, and nothing offers it to people who track time |
 | G4 | Taskwarrior 229 | Still missing | No `trellis calc <expr>` (not in `OTHER_CMDS`, `server/src/cli.js` l.37) |
 | G5 | Taskwarrior 49 | Still partial | A prefix of the Taskwarrior export uuid (`TWA.uuidFor`) is not accepted in `uuid:` or as an id word. Only the full uuid or the Trellis id prefix works |
 | G6 | Taskwarrior 230 (Bugwarrior) | Still missing | Issue titles are hard-coded `"{title} ({repo}#{n})"` (`js/integrations/issue-sources.js` l.12, l.22; `tracker-sources.js` l.66). There are no per-source title / project templates and no label → tag / property mapping |
@@ -265,13 +265,13 @@ Rules for all of them:
 - **Strings.** New strings get a fresh key prefix in `app/locales/en.json`. Strings only lazy code shows are also listed in `app/locales/lazy.json`. Until translated, they are listed in `app/locales/pending.json`.
 - **Synced data.** New synced fields go through the existing record merge (`app/src/lib/sync-merge.js` field rules), and a property or model test covers them where the field is new.
 
-**G1 — Identifier on project list rows (Vikunja VK-T26). S.**
+**G1 — Identifier on project list rows (Vikunja VK-T26). S. Done (WS1, 2026-12-11): built in `js/core/ui-base.js` rowMeta instead of a ROW_META hook, since ROW_META functions do not get the row options.**
 Entry point: any project page whose project has an identifier. Behaviour: each row shows `IDENT-n` in its metadata, as cross-project rows already do. Today the `noProject` branch skips it. Data: none (`p.identifier`, `t.num` exist). Sync: none. Strings: none. Module: register a `ROW_META` function from `js/projects/project-pages.js` that returns the identifier chip only when the row is rendered with `noProject` and the project has an identifier (about 150 bytes in a start-up file). Alternatively, pass `extra` where that file renders project rows. Test: extend `bench-engine.smoke.js` or a new check that counts `HOME-n` on the project page.
 
-**G2 — Deadline countdown in every look (Things 26). S.**
+**G2 — Deadline countdown in every look (Things 26). S. Done (WS1, 2026-12-11): the condition lives in `js/core/ui-base.js` dueCountdown (not in todoist-ticktick-extras.js); the switch is row C78 in the "Lists and sorting" area.**
 Entry point: Settings → Choose how Trellis works → Rows: "Show deadlines as days left" (Off / On; on in the Things preset). Behaviour: due-date meta on rows reads "4 days left" / "Today" / "2 days ago" through the existing `cdLabel`, in any look. Data: device setting `dueCountdown` (in the settings subset that syncs with the look group). Sync: settings group "look". Strings: one label, one hint. Modules: the switch in `js/settings/choices.js` (lazy); in `js/tasks/todoist-ticktick-extras.js` (start-up), the condition reads `S.settings.dueCountdown ?? lookFeel === "things"` (a few bytes). Optionally, an "Upcoming: weeks and months by default" switch beside it, bound to `u.later`'s default.
 
-**G3 — Offer the unfinished-day warning (SuperProd SP-FD08). S.**
+**G3 — Offer the unfinished-day warning (SuperProd SP-FD08). S. Done (WS1, 2026-12-11).**
 Entry point: the Finish day dialog, the first time a tracked day is left unfinished and `warnUnfinishedDay` is unset. Behaviour: a one-time notice in the dialog, "Warn me before closing with the day unfinished?" with Turn on / No thanks; the answer is stored so the offer doesn't repeat. Data: device meta `fdOfferShown`. Sync: no. Strings: three. Module: `js/tasks/time-tracking-ui.js` (lazy group "timetracking").
 
 **G4 — `trellis calc` (Taskwarrior 229). S.**

@@ -298,6 +298,6 @@ Observations (not counted as bugs): a saved-filter query that contains a field c
 |---|---|---|---|---|
 | 1 | Dropbox / OneDrive sync and every issue tracker are verified only against local fakes (no real service reachable here) | SP-D04, SP-D07 | S | One manual run against each real service before release. |
 | 2 | Global quick-add hotkey and tray (with the new tracked-task tooltip) are native-only and unverified | SP-X03 | S | Run the Tauri desktop build once on each OS and check the tray summary while tracking. |
-| 3 | The unfinished-day close warning is off by default outside the SP preset | SP-FD08 | S | Offer it in the Finish day dialog the first time a tracked day is left unfinished. |
+| 3 | The unfinished-day close warning is off by default outside the SP preset | SP-FD08 | S | **Done 2026-12-11 (WS1, G3):** Finish day offers it once per device while the setting is unset (`js/tasks/time-tracking-ui.js` spFdOffer). |
 | 4 | Single archive store instead of SP's two-tier recent / old archive | SP-W08 | L | Only if large archives become slow; by design today. |
 | 5 | Enforced breaks (fullscreen / lock) | SP-I08 | L | Native desktop only (Tauri window always-on-top fullscreen); impossible on the web. |

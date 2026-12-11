@@ -8137,5 +8137,13 @@
     "r10v.sdNewTitle": "New someday section",
     "r10v.sdPickTitle": "Move to section",
     "r10v.sdUnsorted": "Unsorted",
-    "r10v.weekOf": "Week of {date}"
+    "r10v.weekOf": "Week of {date}",
+    // ── WS1 strings (G1–G3) ──
+    "ws1.dueCd": "Show deadlines as days left",
+    "ws1.dueCdH": "A due date on a row also says “4 days left” or “2 days ago”. Unset, it follows the Things look.",
+    "ws1.fdOfferQ": "Warn me before closing with the day unfinished?",
+    "ws1.fdOfferOn": "Turn on",
+    "ws1.fdOfferNo": "No thanks",
+    "ws1.fdOfferDone": "You'll be asked before closing with the day unfinished. Change it in Settings → Choose how Trellis works.",
+    "ws1.fdOfferLater": "No warning. You can turn it on in Settings → Choose how Trellis works."
 });

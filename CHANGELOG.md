@@ -7,6 +7,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Project pages: each task row shows the project's task identifier (`HOME-12`) when the project has one, as other lists
+  already did (Vikunja VK-T26).
+- Settings → Choose how Trellis works → Lists and sorting → "Show deadlines as days left": due dates on rows also say
+  "4 days left" or "2 days ago" in any look, not only the Things look (Things 26). Unset, it follows the Things look as
+  before; "Work like Things" turns it on. The setting syncs with your other choices.
+- Finish day: when you have tracked time and the day isn't finished, the page asks once whether to warn you before
+  closing Trellis with the day unfinished (Turn on / No thanks). Each device asks only once, and never when the warning is
+  already set (Super Productivity SP-FD08).
 - Agendas: a standing agenda for each person and each recurring meeting (with its next date and how often it meets), and
   one-off meeting agendas, all started from a template (1:1, team, board, review, simple, or your own: edit one as an
   outline or save any agenda as a template). Items arrive three ways: a quick add with `@Name` for a person or a meeting's
