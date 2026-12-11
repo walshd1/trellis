@@ -47,8 +47,8 @@ Counted per table entry. Some entries bundle several product rows; the product-r
 | B. PARITY-REAUDIT "partially works" / "does not work" rows and minor notes | 16 | 16 | 0 | 0 | 0 | 0 |
 | C. BENCH-* (2026-11-15) Partial / Missing (≈260 rows, 7 products) | carried into FULL-*, see D | — | — | — | — | — |
 | D. Round-11 open rows, new bugs and prioritised gaps (all 14 products), after waves G / H | 80 | 62 (G1–G14 built on 2026-12-11) | 0 | 0 | 12 (59 product rows) | 6 (13 product rows) |
-| E. ACTION-LIST known gaps and CHANGELOG known issues | 15 | 1 | 1 (DOMPurify bump, maintenance) | 0 | 11 | 2 |
-| **Total (A + B + D + E)** | **160** | **127** | **1** | **0** | **23 (70 product rows)** | **9 (16 product rows)** |
+| E. ACTION-LIST known gaps and CHANGELOG known issues | 15 | 2 | 0 | 0 | 11 | 2 |
+| **Total (A + B + D + E)** | **160** | **128** | **0** | **0** | **23 (70 product rows)** | **9 (16 product rows)** |
 
 Buildable and still open: **14 gaps** at the audit, specified below (G1–G14). G1–G13 were built on 2026-12-11 (workstreams WS1–WS5; WS4 after an independent security review whose findings were fixed), and G14 (places on tags and the Nearby list while open, off by default) the same day. None remains open.
 
@@ -257,7 +257,7 @@ These 51 entries are **Done**. Evidence is the wave G / H commit (or the WS2 bra
 | Offline speech with a synthetic model; phone recognisers never ran | Can't build here | Real model and devices |
 | Real mDNS, Google sign-in in native shells, mobile LAN sync (P7b) | Can't build here | Native |
 | Apps' own `selfhosted` provider keeps the library token (no per-device credential); phrase sign-in form in the apps | Can't build here (verification) | The JS lives in `js/platform/platform.js` and could be written, but docs/native.md marks it for real devices (keychain, WebView WebAuthn) |
-| DOMPurify 3.5.x | Still partial (maintenance) | Not a feature. Needs the vendored copy and the CDN pin bumped. Not done here (no npm install) |
+| DOMPurify 3.5.x | Done (2026-12-11) | Vendored copy, CDN pin, SRI hashes, package.json and the lockfile moved to 3.5.1 (sanitiser hardening: `<selectedcontent>` mirror copies, in-place root handling). Tarball checked against the registry's published integrity |
 | Capacitor 8 / `tar` advisories | Can't build here | Build-machine toolchain upgrade |
 | `cargo audit` unmaintained crates | Can't build here | No fixed versions upstream |
 
@@ -344,7 +344,7 @@ Merge notes:
 
 ## Surprises
 
-- **The parity and bench documents are badly out of date.** PARITY-REPORT still lists 49 Partial / Missing rows and BENCH-* about 260. Round 11 and waves G / H closed nearly all of them; the real buildable list is 14 items. Anyone planning from PARITY-REPORT §C or the BENCH "Top gaps" lists would rebuild finished features. Those files should carry a "superseded by docs/benchmarks/ and this file" banner.
+- **The parity and bench documents are badly out of date.** PARITY-REPORT still lists 49 Partial / Missing rows and BENCH-* about 260. Round 11 and waves G / H closed nearly all of them; the real buildable list is 14 items. Anyone planning from PARITY-REPORT §C or the BENCH "Top gaps" lists would rebuild finished features. Those files should carry a "superseded by docs/benchmarks/ and this file" banner. (Done 2026-12-11: each now opens with one.)
 - **No claimed-present feature failed.** Every repo suite for these rows passed at `3b45d50f` (395 checks), including the parity3 checks for the rows the 2026-11-15 re-audit caught overstating. The start-up splitting and bundling since round 11 (Dec 4–10) broke none of them. One small surprise: VK-T26 is scored Present overall in round 11, but the identifier is still missing from the project's own list rows, which is the view Vikunja users look at most.
 - **Round 11's one High bug (Google sign-in from the web app) and its most-shared Medium bug (installed-app background sync never syncing) are both fixed** (`606ce46f`, `1df11ce0`). The fix for the second added an ARCH-6 rule that catches the same `window.X`-of-a-script-const mistake in six other files.
 - **What remains is mostly native.** 70 product rows (23 entries) can't be built or verified in this environment (native shells, widgets, watch, intents, real accounts). Only 14 web gaps remain, and most of those are S or M.

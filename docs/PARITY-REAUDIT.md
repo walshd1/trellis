@@ -1,5 +1,7 @@
 # Trellis ↔ Mindwtr parity: independent re-audit
 
+> **Superseded: kept for history only. Don't plan from this file.** This audit is from 2026-11-15. Nearly every Partial / Missing row it lists has been built since. The current status is in [`docs/benchmarks/FULL-MINDWTR.md`](benchmarks/FULL-MINDWTR.md) (re-audited over eleven benchmark rounds) and in [`docs/GAP-REAUDIT-2026-12.md`](GAP-REAUDIT-2026-12.md), which checked every open row against the code. As of 2026-12-11 no buildable gap is left; what remains needs native devices, real accounts or human review, or is a won't-fix by design.
+
 Re-audit date: 2026-11-15. I treated `docs/PARITY-REPORT.md` as unverified claims. I read the cited Mindwtr docs (English, read-only), read the Trellis code, and exercised each row in Chromium with Playwright against `file:///<checkout>/app/index.html` in local mode with the example data loaded. I used 1280×860 for most checks and 400×860 with touch for the mobile and layout rows, and pinned the clock (2026-11-16 10:00) wherever dates mattered. I changed no app code. Scripts and raw results are in `scratchpad/reaudit/` (`a-capture.js` … `o-126.js`, `k-sync.js`, `k2-browser.js`, `l-server.js`, `res-*.json`).
 
 ## Recomputed summary (320 rows)

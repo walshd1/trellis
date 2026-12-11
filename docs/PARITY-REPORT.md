@@ -1,5 +1,7 @@
 # Trellis ↔ Mindwtr parity audit
 
+> **Superseded: kept for history only. Don't plan from this file.** This audit is from 2026-11-15. Nearly every Partial / Missing row it lists has been built since. The current status is in [`docs/benchmarks/FULL-MINDWTR.md`](benchmarks/FULL-MINDWTR.md) (re-audited over eleven benchmark rounds) and in [`docs/GAP-REAUDIT-2026-12.md`](GAP-REAUDIT-2026-12.md), which checked every open row against the code. As of 2026-12-11 no buildable gap is left; what remains needs native devices, real accounts or human review, or is a won't-fix by design.
+
 Audit date: 2026-11-15 · Trellis branch `feat/sync-and-native` · Mindwtr English docs at `scratchpad/ref/src/mindwtr-web/docs/` (start/, use/, data-sync/, import/, power-users/, plus developers/cloud-api.md for endpoints).
 
 I read Mindwtr's documentation and screenshots for behaviour only. I copied no Mindwtr text, code or artwork. I did not change any Trellis app code.

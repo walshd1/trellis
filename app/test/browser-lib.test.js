@@ -285,7 +285,7 @@ ok("BRL-11 bundled builds: URL mapping, the skip list, the smoke-bundled CI job 
     try {
       fs.writeFileSync(path.join(vd, "Sortable.min.js"), "/* sortable */"); fs.writeFileSync(path.join(vd, "purify.min.js"), "/* purify */");
       assert.strictEqual(BL.vendorFile("https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js", vd), path.join(vd, "Sortable.min.js"));
-      assert.strictEqual(BL.vendorFile("https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js?x=1", vd), path.join(vd, "purify.min.js"), "the package path (from) maps to the vendor file name");
+      assert.strictEqual(BL.vendorFile("https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js?x=1", vd), path.join(vd, "purify.min.js"), "the package path (from) maps to the vendor file name");
       assert.strictEqual(BL.vendorFile("https://cdn.jsdelivr.net/npm/sortablejs@1.15.1/Sortable.min.js", vd), null, "another version is not the pinned file");
       assert.strictEqual(BL.vendorFile("https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js", vd), null, "a pinned file the folder lacks goes to the network");
       assert.strictEqual(BL.vendorFile("https://evil.test/npm/sortablejs@1.15.2/Sortable.min.js", vd), null);

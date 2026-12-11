@@ -306,6 +306,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and pinned by SMC-K1.
 
 ### Security
+- DOMPurify 3.5.0 → 3.5.1, a sanitiser hardening release: option copies that the browser mirrors into `<selectedcontent>`
+  during in-place sanitising are now cleaned too, and the root element is no longer cloned and hoisted. Vendored copy, CDN
+  pin and SRI hash (`app/index.html`, `scripts/build-web.js`), `package.json` and the lockfile all move together. The
+  tarball matches the registry's published integrity.
 - Shared spaces, project guests: enforced on the server. A guest reads its project only through routes that return a
   fixed list of task fields; every other route (sync, search, pages, files, history, chat, exports, the API) stays denied,
   and other ids answer the same 404 as missing ones. Revoking the share or the guest ends access at once.

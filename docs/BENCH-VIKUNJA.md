@@ -1,5 +1,7 @@
 # Trellis vs Vikunja (personal use): feature benchmark
 
+> **Superseded: kept for history only. Don't plan from this file.** This audit is from 2026-11-15. Nearly every Partial / Missing row it lists has been built since. The current status is in [`docs/benchmarks/FULL-VIKUNJA.md`](benchmarks/FULL-VIKUNJA.md) (re-audited over eleven benchmark rounds) and in [`docs/GAP-REAUDIT-2026-12.md`](GAP-REAUDIT-2026-12.md), which checked every open row against the code. As of 2026-12-11 no buildable gap is left; what remains needs native devices, real accounts or human review, or is a won't-fix by design.
+
 Audit date: 2026-11-15 (browser clock pinned to Mon 2026-11-16 10:00). Reference: Vikunja help docs only (AGPL, behaviour read, nothing copied): `scratchpad/ref/src/website/src/content/help/*.mdx` and `docs/integrations/filters.mdx`. **Personal, single-user features only**: sharing, teams, link shares, user assignees, webhooks, CalDAV server, bot users and Pro features are out of scope (one summary row at the end). Trellis: `app` (mainly `js/projects/project-pages.js` views, `js/core/parse.js` vikunja quick add and filter dialect, `js/core/core.js`, `js/tasks/drawer.js`, `js/core/ui-base.js`, `js/review/flows.js`). I changed no app code. One run hit a transient `ReferenceError` caused by another agent's concurrent edit; the re-run against the current code passed.
 
 ## Summary
