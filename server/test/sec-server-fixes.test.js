@@ -430,3 +430,39 @@ describe("reverse proxy configuration", () => {
     }
   });
 });
+
+describe("shared spaces: the creating library's view and its plan", () => {
+  test("SRV-SPACES: GET /v1/spaces lists a created space only while the library owns it or is an active member", async () => {
+    const h = await startSpaces();
+    try {
+      const s = await h.mkSpace("Handed over");
+      const ed = await h.member(s.spaceId, "editor", { node: "edx1" });
+      const names = async () => (await h.api("GET", "/v1/spaces")).json.spaces.map(x => x.name);
+      assert.deepEqual(await names(), ["Handed over"]);
+      let r = await h.api("POST", `/v1/spaces/${s.spaceId}/transfer`, { token: s.token, body: { to: ed.memberId } });
+      assert.equal(r.status, 200, r.text);
+      assert.deepEqual(await names(), ["Handed over"], "still an (admin) member after the handover");
+      r = await h.api("DELETE", `/v1/spaces/${s.spaceId}/members/${s.memberId}`, { token: ed.token });
+      assert.equal(r.status, 200, r.text);
+      assert.deepEqual(await names(), [], "removed by the new owner: no longer listed");
+    } finally { await h.close(); }
+  });
+
+  test("SRV-SPACES: a shared space's storage and data budgets are the owning account's plan, not the server-wide ones", async () => {
+    const { newDevice } = require("./p-accounts-helpers");
+    const { startBilling } = require("./p-billing-helpers");
+    const h = await startBilling({ TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_STORAGE_QUOTA_BYTES: "1000000" });
+    try {
+      const c = await h.signup("free@example.org"); const d = newDevice();
+      await c.call("POST", "/account/api/devices", Object.assign({ name: "Laptop", platform: "test" }, d));
+      const plan = (await c.call("GET", "/account/api/me")).json.limits;
+      const sp = (await h.api("POST", "/v1/spaces", { token: d.credential, body: { name: "Team", node: "na1", memberName: "Me" } })).json;
+      assert.ok(sp.token, JSON.stringify(sp));
+      const u = await h.app.quota.usage(h.app.spaces.spaceNs(sp.spaceId));
+      assert.equal(u.quota, plan.storageQuotaBytes, "the plan's storage budget");
+      const big = await h.api("PUT", "/v1/attachments/big.bin", { token: sp.token, raw: Buffer.alloc(plan.storageQuotaBytes + 1000, 97), headers: { "Content-Type": "application/octet-stream" } });
+      assert.ok(big.status === 413 || big.status === 507, "over the plan: " + big.status);
+      assert.equal(await h.app.store.maxDataFor(h.app.spaces.spaceNs(sp.spaceId)), plan.maxDataBytes);
+    } finally { await h.close(); }
+  });
+});

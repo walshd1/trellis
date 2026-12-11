@@ -353,17 +353,50 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       record(sp, ns, "create", { by: memberId, e2e: sp.e2e });
       try { await lock(ns, () => persist(ns, sp)); }
       catch (e) { await store.revokeSecret(ns, "member", tokenId).catch(() => {}); throw e; }
-      idx.spaces[id] = { creator: auth.ns, createdAt: t };
+      idx.spaces[id] = { creator: auth.ns, createdAt: t, member: memberId };
       await atomicWrite(indexFile(), JSON.stringify(idx));
       return send(res, 201, { spaceId: id, memberId, token, role: "owner", name, e2e: sp.e2e });
     });
   }
 
+  /* ---------- where a library stands in a space it created ---------- */
+  /** Whether member-token entry e of space id was made by library lib (tags lib / viaDevice / viaRecovery, src/app.js). */
+  const tiedTo = (e, id, lib) => !!e && e.kind === "member" && e.spaceId === id && e.ns === spaceNs(id) && (e.lib === lib || (typeof e.viaDevice === "string" && e.viaDevice.startsWith(lib + ":")) || e.viaRecovery === lib);
+  const untied = e => !e.lib && !e.viaDevice && !e.viaRecovery;
+  const activeIn = (sp, mid) => typeof mid === "string" && own(sp.members, mid) && !!sp.members[mid] && !sp.members[mid].removedAt && !sp.members[mid].revokedAt;
+  const libOf = e => (e.lib || (typeof e.viaDevice === "string" ? e.viaDevice.split(":")[0] : "") || e.viaRecovery || null);
+  /** The library that owns space sp now: the one its owner's member token is tied to; with no tie at all (self-hosted,
+      spaces from before the ties) the creator while the owner is still the member that created it. → ns | null */
+  async function ownerLib(sp, entry, secrets) {
+    if (!sp || !activeIn(sp, sp.ownerId)) return null;
+    const toks = Object.values(secrets || await store.loadSecrets()).filter(e => e && e.kind === "member" && e.spaceId === sp.id && e.ns === spaceNs(sp.id) && e.memberId === sp.ownerId);
+    const tied = toks.find(e => !untied(e)); if (tied) return libOf(tied);
+    return entry && typeof entry.creator === "string" && (!entry.member || entry.member === sp.ownerId) ? entry.creator : null;
+  }
+  /** "owner" | "member" | "gone": where library lib stands in space sp (index entry `entry`). */
+  async function standing(sp, entry, lib, secrets) {
+    if ((await ownerLib(sp, entry, secrets)) === lib) return "owner";
+    const all = Object.values(secrets);
+    if (all.some(e => tiedTo(e, sp.id, lib) && activeIn(sp, e.memberId))) return "member";
+    // the member that created the space, its tokens tied to no library: still the creator's while it is active
+    const first = entry && entry.creator === lib && typeof entry.member === "string" ? entry.member : null;
+    const firstToks = first ? all.filter(e => e && e.kind === "member" && e.spaceId === sp.id && e.ns === spaceNs(sp.id) && e.memberId === first) : [];
+    return first && activeIn(sp, first) && firstToks.length && firstToks.every(untied) ? "member" : "gone";
+  }
+  /** The library whose plan limits space namespace ns (the owner's, src/accounts.js), or null for any other namespace. */
+  async function ownerLibOf(ns) {
+    const sp = await load(ns); if (!sp || !ID_RE.test(sp.id) || spaceNs(sp.id) !== ns) return null;
+    const idx = await readIndex();
+    return ownerLib(sp, own(idx.spaces, sp.id) ? idx.spaces[sp.id] : null, null);
+  }
+
+  /** GET /v1/spaces: the spaces this library created and still owns or is an active member of. */
   async function list(res, auth, send) {
-    const idx = await readIndex(); const out = [];
+    const idx = await readIndex(); const out = []; let secrets = null;
     for (const [id, s] of Object.entries(idx.spaces)) {
       if (!s || s.creator !== auth.ns || !ID_RE.test(id)) continue;
       const sp = await load(spaceNs(id)); if (!sp) continue;
+      if ((await standing(sp, s, auth.ns, secrets || (secrets = await store.loadSecrets()))) === "gone") continue;
       out.push({ id, name: sp.name, createdAt: sp.createdAt, e2e: !!sp.e2e, members: Object.values(sp.members).filter(m => !m.removedAt).length });
     }
     return send(res, 200, { spaces: out });
@@ -848,7 +881,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   }
   /** Drop a space's cached metadata (its folder was removed by an account's deletion, src/account-gdpr.js). */
   const forget = ns => { cache.delete(ns); wsOf.delete(ns); refIds.delete(ns); };
-  return { enabled: true, forget, creatorOf, blindTo, hiddenOf, setLive, setPush, setNsLimits, limitsOf, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, removeLibraryMembers, lookup };
+  return { enabled: true, forget, creatorOf, ownerLibOf, blindTo, hiddenOf, setLive, setPush, setNsLimits, limitsOf, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, removeLibraryMembers, lookup };
 }
 
 module.exports = { createSpaces, spaceNs, ID_RE, MID_RE, NODE_RE };
