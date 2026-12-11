@@ -26,6 +26,7 @@ const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somed
   "dashboards",
   "agendas", "agendaTemplates",
   "memberView",
+  "spaceAccounts",
   "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute", "projectDeleteTasks", "reviewContexts",
   "language", "priorityStyle", "dateFormat", "calendarSystem", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats",
   ...CHOICE_KEYS];

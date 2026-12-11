@@ -60,6 +60,7 @@ const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somed
   "agendas", "agendaTemplates",
   // js/spaces/spaces.js: this member's own My Day / Focus / Pin / list ranks of shared spaces' tasks (C68; per field entry)
   "memberView",
+  "spaceAccounts",
   // optional settings groups (Settings → Sync → "Choose which settings sync"; off by default, see SYNC_GROUPS)
   "focusLimit", "includeStartingToday", "autoArchiveDays", "trashDays", "archiveRetentionDays", "reviewEvery", "clarifyMode", "clarifySteps", "dueSoonDays", "dailyGoal", "autoCompleteParent", "projectAutoComplete", "homeRoute", "projectDeleteTasks", "reviewContexts",
   "language", "priorityStyle", "dateFormat", "calendarSystem", "density", "estimateStyle", "weekStart", "showFutureRecurrence", "upcomingRepeats",
