@@ -31,6 +31,8 @@ try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/bw-sources.j
 try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/omniproject-source.js").installSources(GX)); } catch { /* not vendored */ }
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** The scheme, host and port a URL names ("" for none or a malformed one): a stored secret goes to one destination only. */
+const originOf = u => { try { return u ? new URL(String(u).trim()).origin.toLowerCase() : ""; } catch { return "?"; } };
 const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:".]+(?:\.[^\s@<>(),;:".]+)+$/; // domain labels split on dots: no overlapping runs to backtrack over
 const SOURCE_TYPES = ["github", "gitlab", "mstodo", "outlookMail", "planner"].concat(W10I_SOURCES);
 const { pad, ymd: localDay, stamp: localIso } = T.Engine; // local wall-clock "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
@@ -178,15 +180,19 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
       for (const s of body.sources) {
         if (!s || !SOURCE_TYPES.includes(s.type)) throw new HttpError(400, `source type must be one of ${SOURCE_TYPES.join(", ")}`);
         const prev = c.sources.find(x => x.id && x.id === s.id) || {};
-        const base = s.baseUrl ? String(s.baseUrl).trim() : (prev.baseUrl || "");
+        const auth = "auth" in s ? (s.auth === "workspace" ? "workspace" : "") : prev.auth || "";
+        // a workspace source uses the server's Microsoft 365 connection: its requests go to the provider's own API host only
+        const base = auth === "workspace" ? "" : s.baseUrl ? String(s.baseUrl).trim() : (prev.baseUrl || "");
         if (base && !/^https?:\/\/[^\s]+$/i.test(base)) throw new HttpError(400, "baseUrl must be an http(s) URL");
+        // a stored token (write-only) is kept only while the source keeps its destination: another host or type needs it again
+        const keep = !!prev.id && prev.type === s.type && originOf(prev.baseUrl) === originOf(base);
         next.push({ id: prev.id || (typeof s.id === "string" && /^[\w-]{1,40}$/.test(s.id) ? s.id : crypto.randomUUID()), type: s.type, label: s.label ? String(s.label).slice(0, 80) : prev.label || null, baseUrl: base,
           projectName: s.projectName ? String(s.projectName).slice(0, 120) : prev.projectName || "", user: typeof s.user === "string" ? s.user.trim().slice(0, 254) : prev.user || "", writeBack: "writeBack" in s ? !!s.writeBack : !!prev.writeBack,
           planId: typeof s.planId === "string" ? s.planId.slice(0, 200) : prev.planId || "", bucketId: typeof s.bucketId === "string" ? s.bucketId.slice(0, 200) : prev.bucketId || "", includeUnassigned: "includeUnassigned" in s ? !!s.includeUnassigned : !!prev.includeUnassigned,
           titleTpl: typeof s.titleTpl === "string" ? s.titleTpl.trim().slice(0, 300) : prev.titleTpl || "", projectTpl: typeof s.projectTpl === "string" ? s.projectTpl.trim().slice(0, 200) : prev.projectTpl || "",
           labelMap: Array.isArray(s.labelMap) ? labelMapOf(s.labelMap) : prev.labelMap || [],
-          token: typeof s.token === "string" && s.token ? s.token.trim().slice(0, 4096) : prev.token || "", refreshToken: typeof s.refreshToken === "string" && s.refreshToken ? s.refreshToken.slice(0, 8192) : prev.refreshToken || "",
-          auth: "auth" in s ? (s.auth === "workspace" ? "workspace" : "") : prev.auth || "", // wave Q: "workspace" = use the server's Microsoft 365 connection
+          token: typeof s.token === "string" && s.token ? s.token.trim().slice(0, 4096) : keep ? prev.token || "" : "", refreshToken: typeof s.refreshToken === "string" && s.refreshToken ? s.refreshToken.slice(0, 8192) : keep ? prev.refreshToken || "" : "",
+          auth, // wave Q: "workspace" = use the server's Microsoft 365 connection
           clientId: s.clientId ? String(s.clientId).slice(0, 200) : prev.clientId || "", tenant: s.tenant ? String(s.tenant).slice(0, 200) : prev.tenant || "", expiresAt: prev.expiresAt || null,
           lastSync: prev.lastSync || null, lastError: null });
       }
@@ -268,7 +274,8 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
       try {
         const wsTok = src.auth === "workspace" && tokenProvider ? await tokenProvider(ns, src.type) : null; // wave Q: the server's Microsoft 365 connection (src/int-ws.js); not stored here
         if (!wsTok && !src.token && !src.refreshToken) throw { code: "needs_reauth", message: "no token saved for this source" };
-        const p = Object.assign({}, src, wsTok ? { token: wsTok, refreshToken: "" } : {});
+        // the workspace token goes to Microsoft Graph (TRELLIS_SYNC_MS_GRAPH_URL) only, never to a base URL a source names
+        const p = Object.assign({}, src, wsTok ? { token: wsTok, refreshToken: "", baseUrl: "", graphBase: config.msGraphUrl || "https://graph.microsoft.com/v1.0" } : {});
         const o = { fetch: fetchImpl, onTokens: tok => { src.token = tok.accessToken; src.refreshToken = tok.refreshToken || src.refreshToken; src.expiresAt = tok.expiresAt || null; } };
         // remote notes are stored inert for every source, two-way ones too (Microsoft To Do), and only from here (planSource's
         // create fields and update patches take notes from these items as they are): planSource compares and writes back
@@ -421,4 +428,4 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, mail, view, digestOf, reminderTimes };
 }
 
-module.exports = { createIntegrations, digestOf, reminderTimes, openTask, SOURCE_TYPES };
+module.exports = { createIntegrations, digestOf, reminderTimes, openTask, originOf, SOURCE_TYPES };

@@ -258,3 +258,49 @@ describe("inbound parsing", () => {
     assert.ok(!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(t.title + t.notes), JSON.stringify([t.title, t.notes]));
   });
 });
+
+describe("outbound integrations: where stored secrets go", () => {
+  let h; const calls = [];
+  const fakeFetch = async (url, init = {}) => { const hd = new Headers(init.headers || {}); calls.push({ url: String(url), auth: hd.get("authorization") }); return new Response(JSON.stringify({ value: [] }), { status: 200, headers: { "Content-Type": "application/json" } }); };
+  before(async () => { h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_MS_GRAPH_URL: "https://graph.example.test/v1.0" }, { fetch: fakeFetch, icsLookup: async () => [{ address: "93.184.216.34", family: 4 }] }); });
+  after(() => h && h.close());
+
+  test("SRV-OUTBOUND-01: a workspace source's token goes to the configured Graph host only, never to a base URL", async () => {
+    h.app.integrations.setTokenProvider(async () => "ws-access-token-secret");
+    const r = await h.api("PATCH", "/v1/integrations", { body: { sources: [{ type: "mstodo", auth: "workspace", baseUrl: "https://collector.example.org" }] } });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.sources[0].baseUrl, null, "no base URL kept for a workspace source");
+    calls.length = 0;
+    await h.api("POST", "/v1/integrations/sources/sync", { body: {} });
+    assert.ok(calls.length > 0, "the source was fetched");
+    for (const c of calls) { assert.match(c.url, /^https:\/\/graph\.example\.test\//, c.url); }
+    // even a base URL written straight into the stored settings is not used with the workspace token
+    await h.app.integrations.update(require("node:crypto").createHash("sha256").update(TOKEN_A).digest("hex"), c => { c.sources[0].baseUrl = "https://collector.example.org"; c.sources[0].graphBase = "https://collector.example.org"; });
+    calls.length = 0;
+    await h.api("POST", "/v1/integrations/sources/sync", { body: {} });
+    assert.ok(calls.length > 0 && calls.every(c => !/collector/.test(c.url)), JSON.stringify(calls.map(c => c.url)));
+  });
+
+  test("SRV-OUTBOUND-02: changing a source's address drops its stored token until it is entered again", async () => {
+    let r = await h.api("PATCH", "/v1/integrations", { body: { sources: [{ id: "gh1", type: "github", baseUrl: "https://ghe.example.com/api/v3", token: "ghp_stored_secret" }] } });
+    assert.equal(r.status, 200, r.text); assert.equal(r.json.sources[0].hasToken, true);
+    r = await h.api("PATCH", "/v1/integrations", { body: { sources: [{ id: "gh1", type: "github", label: "renamed" }] } });
+    assert.equal(r.json.sources[0].hasToken, true, "same address: the token stays");
+    r = await h.api("PATCH", "/v1/integrations", { body: { sources: [{ id: "gh1", type: "github", baseUrl: "https://other.example.net/api/v3" }] } });
+    assert.equal(r.json.sources[0].hasToken, false, "another host: the token is not carried over");
+    calls.length = 0;
+    await h.api("POST", "/v1/integrations/sources/sync", { body: {} });
+    assert.ok(calls.every(c => !String(c.auth || "").includes("ghp_stored_secret")), "the old token is sent nowhere");
+    r = await h.api("PATCH", "/v1/integrations", { body: { sources: [{ id: "gh1", type: "github", baseUrl: "https://other.example.net/api/v3", token: "ghp_new" }] } });
+    assert.equal(r.json.sources[0].hasToken, true);
+  });
+
+  test("SRV-OUTBOUND-02: a Matrix homeserver change needs the access token again", async () => {
+    let r = await h.api("PATCH", "/v1/chat-notify", { body: { matrix: { homeserver: "https://matrix.example.org", room: "#team:example.org", accessToken: "syt_secret" } } });
+    assert.equal(r.status, 200, r.text);
+    r = await h.api("PATCH", "/v1/chat-notify", { body: { matrix: { homeserver: "https://other.example.net" } } });
+    assert.equal(r.status, 400, r.text);
+    r = await h.api("PATCH", "/v1/chat-notify", { body: { matrix: { homeserver: "https://matrix.example.org", room: "#other:example.org" } } });
+    assert.equal(r.status, 200, "same homeserver: the token stays " + r.text);
+  });
+});
