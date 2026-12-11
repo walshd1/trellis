@@ -479,6 +479,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- Translations: the 321 strings that were still English only (agendas and meeting minutes, URL-scheme link providers,
+  confirmed writes, end-to-end encryption prompts and sync-server identity) are translated into all 29 languages, so
+  `app/locales/pending.json` is empty again. Like the earlier passes these translations are machine-made and have not
+  been reviewed by native speakers.
 - Start-up: the projects list page, the project header and its list, kanban and table views, the project, area and filter
   dialogs, and the task drawer's body and editors now load just after the first screen (or on first use) instead of at
   start-up: about 130 KB less start-up code (-3.2 % bundled, 3,479,073 B raw / 1,129,906 B gzip in 35 requests).
