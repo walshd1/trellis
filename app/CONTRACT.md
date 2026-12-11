@@ -6782,7 +6782,11 @@ role gate (server/src/space-authz.js) before it runs; older clients ignore what 
   delta log and graves, attachments and blobs, comments, chat, notices, push subscriptions, HAVE / seen files), then
   closes the live channel ("converted"). The owner's device posts the signed genesis (`POST …/roster`) and uploads the
   library as a sealed v4 snapshot, as for a space made encrypted. Afterwards the plain routes answer as in any encrypted
-  space (409 `encrypted`: REST, search, pages, plain snapshots and delta pushes, plain comments, project shares).
+  space (409 `encrypted`: REST, search, pages, plain snapshots and delta pushes, plain comments, project shares). A
+  request let in while the space was plain whose body arrives after the switch gets 409 `encrypted` and stores nothing
+  (space.json says `e2e` with `wipePending` before the wipe; a failed wipe is finished by the owner's next convert), and
+  the server refuses any plain snapshot for an encrypted space's data.json. Before uploading a plain chat file the app
+  reads the space; it uploads nothing while the answer says encrypted or is missing.
   A member's device notices `e2e: true` on its next read of the space (js/spaces/spaces.js refresh), pins the genesis the
   server shows (it must be signed by the key the server lists for the owner), resets its sync state for the space, sends
   its keys with `POST /v1/spaces/:id/keys` (viewer+, once: 409 `keys_set`, 409 `kid_taken`, 404 `not_e2e`) and waits until
@@ -6797,7 +6801,13 @@ role gate (server/src/space-authz.js) before it runs; older clients ignore what 
   unlocked; merged per entry like other keyed settings. `POST …/rejoin` (viewer+, not guests) `{node, name?, signPub?,
   dhPub?}` → 201 `{memberId, token, role, status, spaceId, name, e2e}`: a plain space keeps the member (new token, the old
   one revoked; the node added, at most 8: 409 `nodes_max`, 409 `node_taken`); an encrypted space adds a pending member
-  (`rejoinOf`, an owner's token gives admin; keys required: 400 `e2e_keys`; one at a time: 409 `rejoin_pending`).
+  (`rejoinOf`, an owner's token gives admin; keys required: 400 `e2e_keys`; one at a time: 409 `rejoin_pending`). The
+  token must still be the member's current one (403 `member_removed`: of two rejoins with one token exactly one
+  succeeds), and a token made through a phrase sign-in that is now off gets 403 `recovery_off`. The new token keeps the
+  old one's ties (library, device, phrase sign-in). With the device's own library credential instead of the member token,
+  `{memberToken, node, …}` does the same and also ties the new token to that library and device (404 `member_unknown`,
+  409 `member_linked` for a membership tied to another library; `memberToken` with a member token: 400). The app uses it
+  on its library's own server and falls back to the member token (an older server answers 403 `member_token_needed`).
 - **G11, guests on one project** (server/src/space-share.js; js/spaces/share-ui.js). space.json `projectShares: {projectId:
   {memberId: "view" | "comment" | "intake"}}`, guests only. `GET|POST /v1/spaces/:id/project-shares` (admin+) `{project,
   member, level | null}` (400 `not_a_guest`); an invite may carry `share: {project, level}` for a guest (the share is made
@@ -6806,13 +6816,16 @@ role gate (server/src/space-authz.js) before it runs; older clients ignore what 
   notes, status, done, due, priority, sectionId, num, createdAt, updatedAt, completedAt, byGuest (the creator's member id),
   comments], level, space, names (member id → name for those creators and commenters)}` (404 for
   any other id, the same answer for a missing one); at `intake`, `POST …/guest-projects/:pid/intake {title, notes?}` makes a
-  task in the project's section named Inbox / Triage / Intake (status inbox, `byGuest`, 60 an hour: 429 `intake_rate`).
+  task in the project's section named Inbox / Triage / Intake (status inbox, `byGuest`, 60 attempts an hour: 429 `intake_rate`).
   Comments go through `POST /v1/spaces/:id/comments` (commenter on the task). 409 in an encrypted space.
 - **G12, members as Human objects** (js/spaces/people-objects.js, loaded by js/spaces/collab.js). A page record of the
   built-in Human type per active member: `{id: "hu-<memberId>", typeId: <the Human type's id>, memberId, title: the member's
   name, workspaceId: the space, …}`, written only by the member's own device (when it may edit) or, for members below
-  editor, by the owner's device; it syncs like any page of the space. Its header lists "Assigned" and "Mentioned in".
-- Tests: server/test/space-convert.test.js CV-01…05, server/test/space-guest-project.test.js GP-01…06,
+  editor, by the owner's device, with `createdBy` = the writer's member id; it syncs like any page of the space. Devices
+  treat it as the member's only when `createdBy` is the member or a current owner or admin. Its header lists "Assigned"
+  and "Mentioned in".
+- Tests: server/test/space-convert.test.js CV-01…05, server/test/space-ws4-review.test.js WSR-01…08 (the security review's
+  regressions), server/test/space-guest-project.test.js GP-01…06,
   server/test/space-authz.test.js (route table), app/test/ws4-spaces.smoke.js WS4-01…04.
 
 ## 7. Security model and test ids

@@ -278,6 +278,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Shared spaces, re-joining after a restore: member tokens kept in the personal library are sealed under a key derived
   from the sync encryption key and are written only while sync encryption is on. Re-joining a plain space replaces the
   token (the old one stops working); an encrypted space admits the restored device only after an admin's device lets it in.
+- Shared spaces, review fixes. A re-joined membership keeps its ties to the library, the device and the recovery-phrase
+  sign-in it came through, so an organisation removing the person, removing that device or turning the phrase sign-in off
+  still ends it; on the library's own server it is also tied to the restoring device. Two re-joins with one token can no
+  longer both succeed. A write whose body was still arriving when the owner turned on encryption is refused instead of
+  putting a readable copy back on the server, and the server never stores a readable copy of an encrypted space's library,
+  whoever writes it. The app checks a space with its server before uploading a plain file to it. A guest's 60 new tasks an
+  hour can no longer be exceeded with a burst of parallel requests. A person page another member made first, posing as
+  someone, is not shown as that person.
 - Sync server and app: protection against an attacker in the network path, even one with a valid certificate (a TLS
   inspection box, a rogue CA). The server has an identity key (`DATA_DIR/_server-key.json`, or
   `TRELLIS_SYNC_SERVER_KEY_FILE`; `trellis-sync-server key init | show | rotate`) and signs every sync answer and every live event

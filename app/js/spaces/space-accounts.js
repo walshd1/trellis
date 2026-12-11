@@ -12,7 +12,8 @@
  *
  * save(): this device's active memberships go in (re-sealed under the current key), removed ones go out; entries of other
  * devices stay. restore(): each entry for a space this device is not in re-joins it (POST /v1/spaces/:id/rejoin,
- * server/src/space-convert.js): a plain space continues the same member with a new token (the old one stops working: the
+ * server/src/space-convert.js; on the library's own server with the library credential too, so the new token is tied to this
+ * library and device): a plain space continues the same member with a new token (the old one stops working: the
  * other device that used it must restore again), an encrypted space adds this device as a pending member that an admin's
  * device lets in after comparing fingerprints. An entry the server refuses (401: removed, or replaced) is dropped.
  * API: TrellisSpaceAccounts = {save(), soon(), restore(), missing(), open(entry), seal(entry, token, salt), test}.
@@ -80,11 +81,29 @@ const TrellisSpaceAccounts = (() => {
 
   /** The entries for spaces this device is not in. */
   function missing() { const SP = X(); if (!SP) return []; return Object.entries(list()).filter(([, e]) => valid(e) && !(SP.get(SP.wsIdOf(e.s)) && SP.get(SP.wsIdOf(e.s)).status !== "removed")).map(([k, e]) => Object.assign({ key: k }, e)); }
-  /** POST …/rejoin on entry e's server with its token → {status, json}. */
-  async function post(e, token, body) {
-    const r = await fetch(e.h + "/v1/spaces/" + encodeURIComponent(e.s) + "/rejoin", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  /** POST …/rejoin on entry e's server with credential cred → {status, json}. */
+  async function send(e, cred, body) {
+    const r = await fetch(e.h + "/v1/spaces/" + encodeURIComponent(e.s) + "/rejoin", { method: "POST", headers: { Authorization: "Bearer " + cred, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     let j = null; try { j = await r.json(); } catch (err) { j = null; }
     return { status: r.status, json: j };
+  }
+  /** This device's own library credential when its library lives on server h (W6D.syncServer, as js/spaces/collab.js
+      linkLibrary), else null. */
+  async function libCred(h) {
+    try { const sv = W.W6D && W6D.syncServer ? await W6D.syncServer() : null; const SP = X(); return sv && sv.token && SP && SP.cleanBase(sv.base) === h ? sv.token : null; } catch (err) { return null; }
+  }
+  /** Re-join with entry e's member token. On the library's own server the library credential goes along (memberToken in the
+      body), so the new token is tied to this library and device as a join is (server/src/space-convert.js
+      rejoinWithLibrary); an older server, a refused credential or a membership tied to another library falls back to the
+      member token alone (the new token then keeps the old one's ties). */
+  async function post(e, token, body) {
+    const lib = await libCred(e.h);
+    if (lib) {
+      const r = await send(e, lib, Object.assign({ memberToken: token }, body));
+      const back = r.status === 401 || r.status === 400 || (r.json && ["member_token_needed", "member_linked"].includes(r.json.code));
+      if (!back) return r;
+    }
+    return send(e, token, body);
   }
   /** Re-join every space of the record this device is not in. → [{name, status: "active" | "pending" | "gone" | "error"}]. */
   async function restore() {
@@ -97,7 +116,7 @@ const TrellisSpaceAccounts = (() => {
         const body = { node, name: SP.myName() };
         if (e.e) { const keys = await SP.e2eKeys(); body.signPub = keys.signPub; body.dhPub = keys.dhPub; }
         let r; try { r = await post(e, token, body); } catch (err) { out.push({ name: e.n, status: "error" }); continue; }
-        if (r.status === 401 || r.status === 403) { delete next[e.key]; out.push({ name: e.n, status: "gone" }); continue; }
+        if (r.status === 401 || r.status === 403 || (r.status === 404 && r.json && r.json.code === "member_unknown")) { delete next[e.key]; out.push({ name: e.n, status: "gone" }); continue; }
         if (r.status !== 201 || !r.json || typeof r.json.token !== "string") { out.push({ name: e.n, status: "error" }); continue; }
         const j = r.json;
         if (e.e) { meta().set("ws:" + wsId + ":e2e", { genesis: e.g }); delete next[e.key]; } // a new member: saved under its own id next

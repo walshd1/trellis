@@ -794,7 +794,9 @@ changed another way since registering is flagged in Settings. Deferred, in order
    **Built (WS4 G10):** synced setting `spaceAccounts` (js/spaces/space-accounts.js), each token sealed under a key derived
    from the personal sync key and written only while E2E sync is on; the phrase sign-in re-joins through
    `POST /v1/spaces/:id/rejoin` (server/src/space-convert.js): a plain space continues the same member with a new token,
-   an encrypted space adds the device as pending for an admin's device to let in. docs/SECURITY-MODEL.md 5b⁗.
+   an encrypted space adds the device as pending for an admin's device to let in. The new token keeps the old one's ties
+   (library, device, phrase sign-in), so organisation removal, device removal and phrase-off still reach it; on the
+   library's own server the device also presents its library credential. docs/SECURITY-MODEL.md 5b⁗.
 3. **Finding the server from the words.** Would need a directory (words → hashed id → address) that a self-hosted setup does
    not have; out of scope. The prefilled origin and the pasted address line cover the common cases.
 ## 3. Security controls mapped to red-team lessons (both features)

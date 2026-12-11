@@ -8173,7 +8173,9 @@ const I18n = (() => {
     "rsp.none": "Nothing to re-join here: turn on sync encryption and sync first.",
     "ppl.assigned": "Assigned",
     "ppl.mentioned": "Mentioned in",
-    "ppl.none": "Nothing yet."
+    "ppl.none": "Nothing yet.",
+    "spx.uploadWait": "This space now has end-to-end encryption. Files can be attached once this device has switched over.",
+    "spx.uploadUnknown": "The space's server could not be reached to check it, so nothing was uploaded. Try again."
   };
   const LOCALES = { en: EN };
   let lang = "en";

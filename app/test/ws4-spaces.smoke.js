@@ -9,9 +9,11 @@
           its data and the delta sync are refused.
    WS4-03 G10: with sync encryption on, the member's device records its space membership sealed in the personal library
           (the server's copy holds no member token); a fresh device opening the library with the same passphrase re-joins
-          the space and syncs it; the old token then stops working.
+          the space and syncs it (with its library credential: the new token is tied to the library on the server); the old
+          token then stops working.
    WS4-04 G12: two members get a Human object each in the space; the owner's person page for the editor lists the task
-          assigned to the editor and the page that mentions them.
+          assigned to the editor and the page that mentions them; a person page the editor makes first for a viewer (to pose
+          as them) is not shown as that viewer on the owner's device, nor renamed or taken over by it.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/ws4-spaces.smoke.js (ONLY=WS4-02 runs one). */
 "use strict";
 const { browserType: chromium, until, poll } = require("./browser-lib.js");
@@ -149,6 +151,11 @@ const T = async (id, fn) => {
     ok((await titles(D, ws)).includes("Restorable task"), "and syncs it");
     const old = await B.ev(async ([ws, tok]) => (await fetch(TrellisSpaces.get(ws).host + "/v1/spaces/" + TrellisSpaces.get(ws).spaceId, { headers: { Authorization: "Bearer " + tok } })).status, [ws, tok]);
     ok(old === 401, "the old token stops working (one token per member): " + old);
+    const bid = await D.ev(ws => TrellisSpaces.get(ws).memberId, ws);
+    const secrets = JSON.parse(fs.readFileSync(path.join(h.dataDir, "_secrets.json"), "utf8"));
+    const lib = crypto.createHash("sha256").update(TOK[1]).digest("hex");
+    const mine = Object.values(secrets).filter(e => e && e.kind === "member" && e.memberId === bid);
+    ok(mine.length === 1 && mine[0].lib === lib, "the re-joined token is tied to the member's library on the server (an organisation's removal reaches it)");
   });
 
   await T("WS4-04", async ({ h, ok, dev }) => {
@@ -165,6 +172,17 @@ const T = async (id, fn) => {
     const html = await A.ev(([ws, bid]) => { saveTask(createTask({ title: "Review contract", status: "next", workspaceId: ws, assigneeId: bid })); AFP.create({ title: "Kickoff notes", body: "Ask @Bob about the budget", workspaceId: ws }); return TrellisPeople.headHTML(Store.get("pages", "hu-" + bid), "pages"); }, [ws, bid]);
     ok(/Assigned/.test(html) && /Review contract/.test(html), "the person page lists the task assigned to the member");
     ok(/Mentioned in/.test(html) && /Kickoff notes/.test(html), "and the page that mentions them");
+    // a viewer with no device here: the owner's device writes its person page. The editor makes one first, posing as them.
+    const vlink = await invite(A, ws, { role: "viewer", mode: "link" });
+    const viewer = await A.ev(async l => { const j = TrellisSpaces.parseJoin(l); const r = await fetch(j.host + "/v1/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ spaceId: j.spaceId, secret: j.secret, name: "Vera", node: "vera1" }) }); return (await r.json()).memberId; }, vlink);
+    await B.ev(ws => TrellisSpaces.refresh(ws), ws);
+    await B.ev(([ws, vid]) => { const t = (OM.types() || []).find(x => x && x.builtin && x.id === "human"); const now = Date.now(); Store.put("pages", { id: "hu-" + vid, title: "Vera", body: "posed", parentId: null, order: 0, icon: "", cover: null, locked: false, favorite: false, createdAt: now, updatedAt: now, deletedAt: null, typeId: t && t.id, memberId: vid, workspaceId: ws }); }, [ws, viewer]);
+    await spSync(B, ws); await A.ev(ws => TrellisSpaces.refresh(ws), ws); await spSync(A, ws);
+    ok(await until(A.p, vid => !!Store.get("pages", "hu-" + vid), viewer, 15000), "the posed page reaches the owner's device");
+    await A.ev(() => TrellisSpaces.loadCollab().then(C => C.linkAll()));
+    const seen = await A.ev(([ws, vid]) => { const p = Store.get("pages", "hu-" + vid); return { genuine: TrellisPeople.genuine(ws, p), head: TrellisPeople.headHTML(p, "pages"), page: !!TrellisPeople.pageOf(ws, "Vera"), body: p.body, by: p.createdBy }; }, [ws, viewer]);
+    ok(!seen.genuine && seen.head === "" && !seen.page, "the owner's device does not show it as the viewer's person page: " + JSON.stringify(seen));
+    ok(seen.body === "posed" && seen.by === bid, "and does not take it over (made by the editor, left as it is)");
   });
 
   await browser.close();

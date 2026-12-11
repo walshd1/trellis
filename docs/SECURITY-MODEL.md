@@ -696,7 +696,8 @@ projects by an admin (`projectShares`, guests only) at `view`, `comment` or `int
 so relations, links, attachments, assignees, custom fields, clocks, the creator's notes on other records and records of
 other projects cannot appear. `comment` adds comments on the project's tasks through `POST …/comments` (effRank gives
 commenter on records of the shared project, nothing else); `intake` adds tasks through its own route only (title ≤ 500,
-notes ≤ 10,000, into the Inbox / Triage / Intake section, status inbox, created by the guest, 60 an hour); a guest edits
+notes ≤ 10,000, into the Inbox / Triage / Intake section, status inbox, created by the guest, 60 attempts an hour, the slot
+taken before the write so a burst of parallel requests cannot pass the check together: WSR-08); a guest edits
 nothing. The gate's GUEST list is the only way in: a project guest reaches no pull, push, delta, REST, search, pages,
 attachments, live channel, chat, inbox, audit, publish, roster, keys, convert, rejoin, exports, API tokens or another
 space (each refused in server/test/space-guest-project.test.js GP-04 and the route table of space-authz.test.js).
@@ -721,7 +722,17 @@ name, member names, roles, nodes, public keys and the audit log: the server need
 encrypted space); operator backups and replicas made before the switch (src/backup.js, n-ha) keep the plain copy until
 they rotate out, and restoring one would bring the plain space back on the server (devices that switched do not follow:
 their own record says encrypted, R13-08); devices keep their local plaintext copies. Push subscriptions are dropped, so
-members re-subscribe. *Downgrade and replay.* There is no route from encrypted to plain; a member device that has not
+members re-subscribe. *Writes in flight.* A request the gate let in while the space was plain, whose body is still arriving
+when the owner converts, stores nothing: space.json says encrypted (with `wipePending`) before the wipe, under the same
+namespace lock, and the request's guard under that lock refuses (409 `encrypted`) a request that began in a plain space
+(src/spaces.js guard); attachment uploads take that lock for their guard and rename too; and src/store.js refuses any
+plain snapshot for an encrypted space's namespace whoever writes it (server/test/space-ws4-review.test.js WSR-01, WSR-02).
+An upload's temporary file may exist in the namespace for the length of the upload; it is deleted on refusal. A wipe that
+fails half-way (a disk error) leaves the space encrypted with `wipePending`, and the owner's next convert finishes it.
+What the server cannot enforce: an attachment body is opaque, so after the switch a device that has not noticed could
+upload a plain file into the encrypted space. The app checks the space with its server before any plain upload and
+refuses while the space reads encrypted or the answer is missing (js/spaces/collab.js plainOk); an altered or very old
+client is not covered. *Downgrade and replay.* There is no route from encrypted to plain; a member device that has not
 noticed yet, or a replayed old push, gets 409 `encrypted` for plain snapshots, delta pushes, REST, search and comments,
 and every invite made before is revoked. *Trust on first use.* A member's device pins the genesis the server shows if it
 is signed by the key the server lists for the owner; a malicious server could at that moment show a genesis of its own
@@ -737,8 +748,18 @@ server, space and member ids as associated data). It is written only while sync 
 sync server, the space server and anyone without the sync key see only ciphertext (exports of the library carry the same
 sealed form). *Who can now do what.* Whoever holds the recovery phrase (it gives the sync key) can open the tokens: the
 phrase now also stands for the person's space memberships, which it already did indirectly for plain spaces synced into
-the library. Turning phrase sign-in off on the server does not revoke member tokens: a member is removed from the space
-for that. *The server side.* `POST …/rejoin` needs a valid member token of an active, non-guest member. In a plain space it
+the library. *Ties on the server.* A member token carries what it was made through (src/app.js tagRecoverySecrets): `lib`
+(the library a hosted organisation removes it with, removeLibraryMembers), `viaDevice` (removing that device revokes it)
+and `viaRecovery` (turning the phrase sign-in off or replacing it revokes it). A rejoin's new token copies all three from
+the old token, so none of those revocations is escaped by re-joining (WSR-03 to WSR-05); a token whose phrase sign-in is
+off cannot rejoin (403 `recovery_off`), and the old token is checked again after the new one is made, so a revocation
+that runs in between takes the new one too. On the library's own server the app re-joins with its library credential and
+`{memberToken}` (src/space-convert.js rejoinWithLibrary): the new token is then also tied to this library and device, as a
+join with that credential is; a membership tied to another library stays there (409 `member_linked`, WSR-06). A member
+token made through a plain library token with no phrase sign-in is not revoked by turning the phrase sign-in off: a
+member is removed from the space for that. *The server side.* `POST …/rejoin` needs a valid member token of an active,
+non-guest member, and the token must still be the member's current one under the space lock (two rejoins with one token:
+exactly one succeeds, WSR-07; the same check guards `…/keys` and `…/convert`). In a plain space it
 rotates the token (the old one is revoked at once, so a member still has exactly one token) and adds the new device's
 node (at most 8): a stolen token used this way locks out the rightful device, which shows "no longer a member" and can be
 re-invited; the audit log records `member.rejoin`. In an encrypted space it creates a pending member with the new
@@ -748,9 +769,16 @@ drops the entry; a device's own removed spaces leave the record on its next save
 rejoin (401); node ids are never reused in a space (409 `node_taken`).
 
 **G12: members as Human objects.** Pages of the Human type with the member's id and name, written only by that member's
-own device (or the owner's for members below editor), so the server's createdBy rule keeps one writer per object. They
-carry only what every member already sees (the member list). A guest's device makes none, and a guest never reads them
-(no sync). The lists on a person page are computed on the device from records it already holds.
+own device (or the owner's for members below editor) with `createdBy` = the writer's member id. They carry only what
+every member already sees (the member list). A guest's device makes none, and a guest never reads them (no sync). The
+lists on a person page are computed on the device from records it already holds. *Spoofing.* Any editor can create a page
+with the id `hu-<memberId>` of someone else first. Devices treat a person page as that member's only when its createdBy is
+the member itself or a current owner or admin (people-objects.js genuine()); otherwise it is not shown as the person, the
+chat's @mention does not open it, and the rightful writer neither renames nor takes it over (it stays an ordinary page of
+its maker; ws4-spaces.smoke.js WS4-04). In a plain space the server enforces createdBy (it must be the writer's own id and
+never changes, src/space-content.js); in an encrypted space the server cannot read it and an altered client could set a
+false createdBy, as it could forge any record field there (sealed ops are signed per device, but records do not yet bind
+createdBy to the signer).
 
 ### 5c. Direct sync between devices (steps P4–P7a)
 

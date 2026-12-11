@@ -9075,6 +9075,8 @@
   "ppl.assigned": "Assigned",
   "ppl.mentioned": "Mentioned in",
   "ppl.none": "Nothing yet.",
+  "spx.uploadWait": "This space now has end-to-end encryption. Files can be attached once this device has switched over.",
+  "spx.uploadUnknown": "The space's server could not be reached to check it, so nothing was uploaded. Try again.",
   "qws.title": "Microsoft 365 and Google Workspace",
   "qws.linkTitle": "Link a cloud file",
   "qnc.title": "Nextcloud, CalDAV and chat notifications",
