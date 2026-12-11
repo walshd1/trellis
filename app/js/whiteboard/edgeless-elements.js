@@ -268,6 +268,31 @@
   R.tools.image = { icon: "edgImage", label: () => IT("tImage", "Image"), action: true };
   ACT["edg-image"] = () => { const s = st(); if (!s || R.ro()) return; const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/png,image/jpeg,image/gif,image/webp"; inp.multiple = true; inp.onchange = () => { if (inp.files && inp.files.length) R.insertImages(inp.files, R.viewCentre()); }; inp.click(); };
 
+  /* AI pictures (gap G7, FULL-AFFINE 124 and 126): the board menu's "Generate image…" (a prompt, started from the selected
+     sticky notes' and texts' words) and, with one picture selected, "Restyle with AI…" (Insert beside it, or Replace it in
+     place: one Undo step). The dialog is AFA.imageDialog (js/ai/ai-writer.js, the "ai" Lazy group); the items are hidden
+     until it has loaded, while AI is off or the endpoint makes no pictures. The result is a page attachment, as an inserted
+     picture is. */
+  const aiImg = () => (window.AFA && AFA.imgAvail ? AFA.imgAvail() : null);
+  R.hooks.menu.push(sel => (R.ro() || !aiImg() ? [] : [[LX("aimg.generate"), "edg-aimg", "gen"]].concat(sel.length === 1 && sel[0].type === "image" && imgSrc(sel[0]) ? [[LX("aimg.restyle"), "edg-aimg", "re"]] : [])));
+  /** Put an AI picture on the board: beside the view's centre, or in place of image element old (its width kept). */
+  async function placeAi(blob, old) {
+    const f = new File([blob], "ai-image.png", { type: blob.type || "image/png" });
+    if (!old) return R.insertImages([f], R.viewCentre());
+    const s = st(); const e = s && s.els.get(old.id); if (!e || R.ro()) return;
+    const r = await shrink(f); const att = { id: R.newId(), name: "ai-image.png", size: Math.round(r.data.length * 0.75), type: r.data.slice(5, r.data.indexOf(";")), data: r.data, addedAt: Date.now() };
+    const pg = R.page(); s.pagePatch = { attachments: (Array.isArray(pg.attachments) ? pg.attachments : []).concat([att]) };
+    Object.assign(e, { att: att.id, alt: att.name, h: Math.max(1, Math.round(e.w * r.h / r.w)) });
+    R.commit("image");
+  }
+  ACT["edg-aimg"] = (el, ev, c) => {
+    R.closeMenus(); const s = st(); if (!s || R.ro()) return;
+    const sel = [...s.sel].map(id => s.els.get(id)).filter(Boolean);
+    const img = c.v === "re" && sel.length === 1 && sel[0].type === "image" ? sel[0] : null;
+    const words = sel.filter(x => x.type === "sticky" || x.type === "text").map(x => String(x.text || "").trim()).filter(Boolean).join("\n");
+    Lazy.use("ai", () => AFA.imageDialog(img ? { mode: "restyle", src: imgSrc(img), insert: b => placeAi(b), replace: b => placeAi(b, img) } : { mode: "generate", prompt: words, insert: b => placeAi(b) }));
+  };
+
   R.toolbar.push("connector", "pen", "highlighter", "eraser", "text", "sticky", "image");
   // the image tool is an action (a file picker), not a mode
   Layers.add("edg:setTool", (args, inner) => (args[0] === "image" ? ACT["edg-image"]() : inner([args[0]])));

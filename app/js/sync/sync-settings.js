@@ -51,7 +51,7 @@ const pxSyncCfg = () => pxMeta().get("sync", {}) || {};
 function pxSyncHTML() {
   const cfg = pxSyncCfg(); const provs = typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : [];
   const cur = provs.find(p => p.id === cfg.provider);
-  const opts = [`<option value="">Off</option>`].concat(provs.map(p => { const ok = p.available ? !!p.available() : true; return `<option value="${esc(p.id)}" ${cfg.provider === p.id ? "selected" : ""} ${ok ? "" : "disabled"}>${esc(p.label || p.id)}${ok ? "" : p.appsOnly ? "" : " (not available here)"}</option>`; })).join("");
+  const opts = [`<option value="">Off</option>`].concat(provs.map(p => { const ok = p.available ? !!p.available() : true; return `<option value="${esc(p.id)}" ${cfg.provider === p.id ? "selected" : ""} ${ok ? "" : "disabled"}>${esc(p.label || p.id)}${ok || p.appsOnly || p.webOk ? "" : " (not available here)"}</option>`; })).join("");
   const devName = pxMeta().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "");
   const st = cfg.lastStats || null; const devs = Object.values(cfg.devices || {}).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
   const dis = PX.syncBusy || !cur || (cur.available && !cur.available()) ? "disabled" : "";

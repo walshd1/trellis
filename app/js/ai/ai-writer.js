@@ -213,10 +213,28 @@
     const st = status(); if (!st.images) throw err("unavailable", IT("noImages"));
     const c = cfg();
     const j = await postJSON(base(c) + "/images/generations", authHeaders(c, await KS.get()), { model: c.imageModel || "gpt-image-1", prompt, n: 1, size: "1024x1024" }, "ai.image"); // url: https only (the shape)
+    return imgOut(j);
+  }
+  /** The picture of an images answer j (base64, or an https URL fetched). → Promise<Blob> */
+  async function imgOut(j) {
     const d = (j.data || [])[0] || {};
     if (d.b64_json) { const bin = unb64(d.b64_json); return new Blob([bin], { type: "image/png" }); }
     if (d.url) { const r = await fetch(d.url); return r.blob(); }
     throw err("empty", IT("errAny"));
+  }
+  /** Image-to-image (gap G7, FULL-AFFINE 124): picture blob redrawn as prompt asks, through the endpoint's /images/edits
+   *  (multipart: model, prompt, image). The prompt is gated like every call (sandbox, lock, redaction). → Promise<Blob> */
+  async function editImage(blob, prompt) {
+    const st = status(); if (!st.images) throw err("unavailable", IT("noImages"));
+    prompt = gate(String(prompt || "")); T.prompts.push(prompt);
+    const c = cfg(); const fd = new FormData();
+    fd.append("model", c.imageModel || "gpt-image-1"); fd.append("prompt", prompt); fd.append("n", "1"); fd.append("size", "1024x1024");
+    fd.append("image", blob, "image.png");
+    const r = await timedFetch(base(c) + "/images/edits", { method: "POST", headers: authHeaders(c, await KS.get()), body: fd });
+    const j = await replyJSON(r, "ai.image");
+    if (r.status === 429) throw err("rate_limited", IT("errRate"));
+    if (!r.ok) throw httpErr(r, j);
+    return imgOut(j);
   }
   /** Transcribe a recording with the provider's speech-to-text model (multipart upload, timeout). → Promise<string> */
   async function transcribe(blob, name) {
@@ -395,6 +413,83 @@
     const t2 = S.tasks[t.id]; const a = (t2.attachments || [])[n0];
     if (a) { t2.notes = insertText(t2.notes || "", tgt.sel ? tgt : { sel: null }, `![${WS.img.prompt.replace(/[[\]]/g, "").slice(0, 80)}](attachment:${a.id})`); saveTask(t2); }
     closeModal(); if (typeof renderDrawer === "function") renderDrawer();
+  };
+
+  /* -- AI on pictures (gap G7, FULL-AFFINE 124 and 126; strings aimg.*): "Restyle with AI…" in a page's image bar
+     (js/notes/editor.js) and on a picture on the whiteboard, "Generate image…" on the whiteboard (js/whiteboard/edgeless-elements.js).
+     One dialog: a style (or an own prompt) and the prompt, Generate, a preview, then Insert / Replace / Discard. The caller
+     stores the picture the way an uploaded one is stored (a page or task attachment, or the board's attachment). -- */
+  /** "ok" when the configured endpoint makes pictures, "host" inside claude.ai (the item opens a note that image output
+   *  isn't available there), else null: the items are hidden. */
+  const imgAvail = () => (status().images ? "ok" : isHost() ? "host" : null);
+  const STYLES = [["sketch", "a pencil sketch"], ["clay", "a clay model, like stop-motion claymation"], ["water", "a watercolour painting"], ["anime", "an anime illustration"], ["own", ""]];
+  const IMG = { o: null, style: "sketch", q: "", busy: false, error: "", out: null };
+  T.IMG = IMG;
+  /** The picture at url (a data:, blob: or same-site address) as a PNG of at most 1,024 px a side, through a canvas (which
+   *  also drops its metadata). A picture from another site taints the canvas: "noSrc". → Promise<Blob> */
+  async function toPng(url) {
+    try {
+      const im = new Image(); im.src = url; await im.decode();
+      const k = Math.min(1, 1024 / Math.max(im.naturalWidth, im.naturalHeight)); const cv = document.createElement("canvas");
+      cv.width = Math.max(1, Math.round(im.naturalWidth * k)); cv.height = Math.max(1, Math.round(im.naturalHeight * k));
+      cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+      const b = await new Promise((res, rej) => cv.toBlob(x => (x ? res(x) : rej(new Error("blob"))), "image/png"));
+      return b;
+    } catch (e) { throw err("src", LX("aimg.noSrc")); }
+  }
+  /** The prompt for the current choices: a restyle names the style and keeps the subject; the own prompt is added. */
+  const imgPrompt = () => {
+    const q = IMG.q.trim(); if (IMG.o.mode !== "restyle") return q;
+    const s = (STYLES.find(x => x[0] === IMG.style) || STYLES[0])[1];
+    return (s ? `Redraw this picture as ${s}. Keep its subject and composition.` : "") + (q ? (s ? " " : "") + q : "");
+  };
+  /** The picture dialog's body: the claude.ai notice, or the source picture, style choices, prompt form and result. */
+  function imgHTML() {
+    const o = IMG.o; const re = o.mode === "restyle";
+    let h = `<h2>${esc(LX(re ? "aimg.restyleT" : "aimg.genT"))}</h2>`;
+    if (imgAvail() !== "ok") return h + `<p class="afa-off" role="status" data-aimg="host">${esc(imgAvail() === "host" ? LX("aimg.host") : IT("noImages"))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close"))}</button></div>`;
+    if (re) h += `<div class="aimg-src"><img src="${esc(o.src)}" alt=""></div><div class="afa-acts" role="radiogroup" aria-label="${esc(LX("aimg.style"))}">${STYLES.map(([k]) => `<button type="button" class="btn sm ${IMG.style === k ? "on" : ""}" role="radio" aria-checked="${IMG.style === k}" data-act="aimg-style" data-v="${k}" ${IMG.busy ? "disabled" : ""}>${esc(LX("aimg." + k))}</button>`).join("")}</div>`;
+    h += `<form class="afa-ask" data-form="aimg-run"><input class="ctl" name="q" value="${esc(IMG.q)}" placeholder="${esc(LX("aimg.ph"))}" aria-label="${esc(LX("aimg.ph"))}" autocomplete="off"><button class="btn primary sm" ${IMG.busy ? "disabled" : ""}>${ic("spark")}${esc(IT("generate"))}</button></form>`;
+    if (IMG.busy) h += `<p class="muted afa-busy" role="status">${esc(LX("aimg.busy"))}</p>`;
+    if (IMG.error) h += `<p class="afa-err" role="alert">${esc(IMG.error)}</p>`;
+    if (IMG.out) h += `<div class="afa-res"><img class="afa-img" src="${esc(IMG.out.url)}" alt="${esc(imgPrompt().slice(0, 200))}"><div class="row-btns"><button type="button" class="btn" data-act="aimg-discard">${esc(IT("discard"))}</button>${o.replace ? `<button type="button" class="btn" data-act="aimg-put" data-v="replace">${esc(LX("aimg.replace"))}</button>` : ""}<button type="button" class="btn primary" data-act="aimg-put" data-v="insert">${esc(LX("aimg.insert"))}</button></div></div>`;
+    else h += `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close"))}</button></div>`;
+    return h;
+  }
+  /** Show (or redraw) the picture dialog with the current state IMG. */
+  function renderImg() {
+    const mw = $("#modalWrap"); const m = mw && !mw.hidden && $(".modal.aimg", mw);
+    if (m) { const q = $("[data-form=aimg-run] input", m); if (q) IMG.q = q.value; m.innerHTML = imgHTML(); return; }
+    openModal(imgHTML()); const mm = $("#modalWrap .modal"); if (mm) mm.classList.add("aimg");
+  }
+  /** Open the picture dialog. o: {mode: "restyle" | "generate", src (restyle: the picture's address), prompt (the first
+   *  prompt, e.g. the selected sticky notes' words), insert(blob), replace?(blob)}. */
+  function imageDialog(o) {
+    if (IMG.out) URL.revokeObjectURL(IMG.out.url);
+    Object.assign(IMG, { o, style: "sketch", q: String(o.prompt || "").slice(0, 1000), busy: false, error: "", out: null });
+    renderImg();
+  }
+  /** Run the dialog's request: restyle the source picture (editImage) or generate a new one; the result shows for a choice. */
+  async function imgRun() {
+    const o = IMG.o; if (!o || IMG.busy) return;
+    const prompt = imgPrompt(); if (!prompt) { IMG.error = LX("aimg.ph"); renderImg(); return; }
+    IMG.busy = true; IMG.error = ""; renderImg();
+    try {
+      const blob = o.mode === "restyle" ? await editImage(await toPng(o.src), prompt) : await generateImage(gate(prompt));
+      if (IMG.o !== o) return;
+      if (IMG.out) URL.revokeObjectURL(IMG.out.url);
+      IMG.out = { blob, url: URL.createObjectURL(blob) };
+    } catch (e) { IMG.error = errText(e); }
+    IMG.busy = false; if (IMG.o === o) renderImg();
+  }
+  ACT["aimg-style"] = (el, e, c) => { IMG.style = c.v; renderImg(); };
+  ACT["form:aimg-run"] = f => { IMG.q = f.q.value; imgRun(); };
+  ACT["aimg-discard"] = () => { if (IMG.out) URL.revokeObjectURL(IMG.out.url); IMG.out = null; IMG.o = null; closeModal(); };
+  ACT["aimg-put"] = async (el, e, c) => {
+    const o = IMG.o, out = IMG.out; if (!o || !out) return;
+    IMG.o = null; IMG.out = null; closeModal();
+    try { await (c.v === "replace" && o.replace ? o.replace(out.blob) : o.insert(out.blob)); } catch (er) { toast(errText(er)); }
+    URL.revokeObjectURL(out.url);
   };
 
   /* -- the drawer notes: target, selection, entry points -- */
@@ -791,6 +886,7 @@
 .afa-out{width:100%;min-height:150px;font-family:var(--f-body);font-size:13px;resize:vertical}
 .afa-items{max-height:260px;overflow:auto;margin:6px 0}
 .afa-img{max-width:100%;border-radius:8px;border:1px solid var(--line)}
+.aimg-src img{max-width:100%;max-height:200px;border-radius:8px;display:block;margin:0 auto 8px}
 .afa-busy{font-size:13px;margin:8px 0}
 .afa-off{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;border:1px dashed var(--line);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13px;background:var(--surface-2)}
 .afa-st{margin:0;font-size:13px}.afa-st.ok strong{color:var(--ok)}
@@ -818,6 +914,6 @@
   const late = () => { registerProps(); applyWeb(true); };
   late(); setTimeout(late, 0); W.addEventListener("load", late);
 
-  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, registerProps, slashAsk, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, transcribe, meetingJSON, listModels, timedFetch, replyJSON, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
+  const api = { status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, registerProps, slashAsk, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, editImage, imgAvail, imageDialog, transcribe, meetingJSON, listModels, timedFetch, replyJSON, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
   Object.assign(AFA, api); entryLayers(AFA, "afa:")("status", "askJSON"); // Layers "afa:status" / "afa:askJSON"; this file calls the plain functions
 })();

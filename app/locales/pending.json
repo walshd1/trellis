@@ -23,6 +23,8 @@
     "fx.lpLoading",
     "fx.urlSub2",
     "e2e.*",
-    "trust.*"
+    "trust.*",
+    "aimg.*",
+    "fsx.*"
   ]
 }

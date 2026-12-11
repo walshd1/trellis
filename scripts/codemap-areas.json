@@ -873,6 +873,10 @@
    "area": "sync",
    "to": "js/sync/sync-transports.js"
   },
+  "js/sync/folder-fsa.js": {
+   "area": "sync",
+   "to": "js/sync/folder-fsa.js"
+  },
   "js/taskwarrior/taskwarrior.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/taskwarrior.js"
