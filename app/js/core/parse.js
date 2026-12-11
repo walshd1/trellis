@@ -1892,6 +1892,8 @@ const { QuickAdd, Filter } = (() => {
     let mod = modName ? TW_MODS[modName] : null;
     if (modName && !mod) { errors.push(`Unknown modifier '.${modName}'. Use before, after, by, is, not, has, hasnt, startswith, endswith, word, noword, none or any.`); return () => false; }
     const val = m[3].trim().replace(/^"(.*)"$/, "$1"), lv = lc(val);
+    // uuid:<prefix>: a Taskwarrior uuid prefix (js/taskwarrior/tw-format.js uuidAtom, loaded on first use)
+    if (key === "uuid" && !mod) { const U = typeof TWA == "object" && TWA.uuidAtom; if (U) { const f = U(lv, tctx(F).byId, errors); if (f) return f; } else try { lzJS("taskwarrior/tw-format").then(scheduleRender, () => {}); } catch (e) { /* Node: no loader */ } }
     if (!mod) mod = val === "" ? "none" : attr === "title" || attr === "notes" ? "has" : "is";
     if (mod === "isnt" && attr !== "project") mod = "not"; // round 11 (bug 2): isnt is the exact negation of is; only projects tell them apart
     const get = t => (attr === "project" ? (t.projectId ? projPath(t, F) : "") : attr === "tags" ? t.tags || [] : attr === "priority" ? t.priority || 0 : t[attr]);

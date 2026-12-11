@@ -138,7 +138,7 @@ As a check on that hand-over, I grepped for 23 of the BENCH Missing rows. Each h
 
 ### D1. Done since round 11
 
-These 48 entries are **Done**. Evidence is the wave G / H commit and the suite I re-ran.
+These 51 entries are **Done**. Evidence is the wave G / H commit (or the WS2 branch) and the suite I re-ran.
 
 | Product · row / bug | Item | Evidence |
 |---|---|---|
@@ -169,6 +169,9 @@ These 48 entries are **Done**. Evidence is the wave G / H commit and the suite I
 | Taskwarrior 192 | Details beside the list | `febc04a6` GTS-07 |
 | Taskwarrior 200 | Edit intervals by clock time (app and CLI) | `32dc5464` GTS-06 |
 | Taskwarrior 228 | Shell completion | `862f2475`; `server/src/cli.js` l.167 |
+| Taskwarrior 229 (G4) | `trellis calc <expr>`: a date (`eom+2d`, `now+1wk`) in local time or a duration (`2h30min` → `PT2H30M`), `--json`, exit 2 with usage on a parse error | WS2 `server/src/cli/calc.js`; server/test/ws2-cli.test.js WS2-C01–C05 |
+| Taskwarrior 49 (G5) | A prefix (8+ hex digits) of the Taskwarrior uuid (export uuid or an imported task's own) as an id word and in `uuid:`, in the CLI and the app's filter; ambiguity names the count | WS2 `js/taskwarrior/tw-format.js` uuidAtom, `app/js/core/parse.js` (uuid branch), `server/src/cli/model.js`; WS2-C06–C09, app/test/ws2-gaps.test.js WS2-U01–U03, ws2-gaps.smoke.js WS2-S01 |
+| Taskwarrior 230 (G6) | Per-source title / project templates and a label map (label → tag / priority / property) for issue sources, in the app and the sync server's runner | WS2 `js/integrations/tracker-sources.js` (applyTemplates, Settings fields), hooks in `js/integrations/task-sources.js`, `server/src/integrations.js`; WS2-U04–U09, server/test/ws2-templates.test.js, ws2-gaps.smoke.js WS2-S02 |
 | Taskwarrior 122–127, 211–227 | CLI aliases, rc overrides, filter-modify, count, context, reports, import | round 11 (CLI rows were already Present) |
 | Things 4 | Upcoming weeks / months / Later | Later chip in every look (`js/core/ui-base.js` l.814). On by default only in the Things look; the deadline countdown has a switch in every look since G2 (WS1) |
 | TickTick K1 | Google sign-in from the web app completes | `606ce46f` |
@@ -198,9 +201,9 @@ These 48 entries are **Done**. Evidence is the wave G / H commit and the suite I
 | G1 | Vikunja VK-T26 | **Done 2026-12-11 (WS1)** | Built: project list rows show `HOME-n` (`js/core/ui-base.js` rowMeta, the `noProject` branch; `app/test/ws1-gaps.smoke.js` WS1-G1). Was: the `HOME-n` identifier shows on cross-project rows (`js/core/ui-base.js` l.517) but not on the project's own list rows, which render with `noProject`. Verified: 0 rows with `HOME-n` on the project page |
 | G2 | Things 26 (and 4) | **Done 2026-12-11 (WS1)** for 26 | Built: Choose how Trellis works → "Show deadlines as days left" (C78, `dueCountdown`, synced with the choices group; unset follows the Things look). The optional Upcoming months switch (4) is not built. Was: "N days left" deadline countdown only in the Things look (`js/tasks/todoist-ticktick-extras.js` cdLabel). There is no option to turn it on in other looks |
 | G3 | SuperProd SP-FD08 | **Done 2026-12-11 (WS1)** | Built: Finish day offers the warning once per device (Turn on / No thanks; `js/tasks/time-tracking-ui.js` spFdOffer, device pref `fdOfferShown`). Was: the unfinished-day close warning is off outside the SP preset, and nothing offers it to people who track time |
-| G4 | Taskwarrior 229 | Still missing | No `trellis calc <expr>` (not in `OTHER_CMDS`, `server/src/cli.js` l.37) |
-| G5 | Taskwarrior 49 | Still partial | A prefix of the Taskwarrior export uuid (`TWA.uuidFor`) is not accepted in `uuid:` or as an id word. Only the full uuid or the Trellis id prefix works |
-| G6 | Taskwarrior 230 (Bugwarrior) | Still missing | Issue titles are hard-coded `"{title} ({repo}#{n})"` (`js/integrations/issue-sources.js` l.12, l.22; `tracker-sources.js` l.66). There are no per-source title / project templates and no label → tag / property mapping |
+| G4 | Taskwarrior 229 | Done (WS2, see D1) | No `trellis calc <expr>` (not in `OTHER_CMDS`, `server/src/cli.js` l.37) |
+| G5 | Taskwarrior 49 | Done (WS2, see D1) | A prefix of the Taskwarrior export uuid (`TWA.uuidFor`) is not accepted in `uuid:` or as an id word. Only the full uuid or the Trellis id prefix works |
+| G6 | Taskwarrior 230 (Bugwarrior) | Done (WS2, see D1) | Issue titles are hard-coded `"{title} ({repo}#{n})"` (`js/integrations/issue-sources.js` l.12, l.22; `tracker-sources.js` l.66). There are no per-source title / project templates and no label → tag / property mapping |
 | G7 | AFFiNE 124, 126 | Still partial | Image generation exists only in the doc writer (`js/ai/ai-writer.js` generateImage, `/images/generations`). The image menu has no image-to-image "restyle" and the canvas has no "Generate image" |
 | G8 | Mindwtr 222 | Still missing (web) | The "Folder on this device" sync provider is apps-only (`js/sync/sync.js` l.848 `appsOnly`). There is no File System Access implementation for Chromium web / PWA |
 | G9 | Anytype 102 | Still missing | No way to convert an existing plain space to end-to-end encrypted (re-seal its records). Only new spaces get the choice |
@@ -276,12 +279,15 @@ Entry point: the Finish day dialog, the first time a tracked day is left unfinis
 
 **G4 — `trellis calc` (Taskwarrior 229). S.**
 Entry point: the CLI, `trellis calc <expr>` (for example `eom+2d`, `now+1wk`, `2h30min`). Behaviour: prints the resulting date or time in local time (ISO with `--json`), or the duration for duration expressions. Exit 2 with usage on a parse error. Data, sync, i18n: none (CLI text is English like the rest of the CLI). Module: new `server/src/cli/calc.js` using the vendored parse.js date and duration parsers the CLI already loads. Add `"calc"` to `OTHER_CMDS` and the help, and to the completion word list in `server/src/cli/completion.js`. Test: `server/test/g-cli.test.js` style cases.
+_Built (WS2): `server/src/cli/calc.js`; durations print as ISO 8601 with a short reading (`PT2H30M (2h 30min)`); `calc` reaches the completion list through `OTHER_CMDS` (`server/src/cli/completion.js` lists every command)._
 
 **G5 — Taskwarrior-uuid prefixes (Taskwarrior 49). S.**
 Behaviour: `uuid:<prefix>` (at least 8 hex characters) and a bare 8+ hex word match the task whose export uuid (`TWA.uuidFor(id)`, or the stored raw uuid of an imported task) starts with it, in the app filter and the CLI. Ambiguity → error naming the count. Modules: `app/js/core/parse.js` (start-up; the `uuid` branch of `twAttrAtom` calls a resolver that `js/taskwarrior/tw-format.js` provides when loaded, so no new start-up code beyond a few bytes) and `server/src/cli/model.js` (id words). Sync, i18n: none (one error string in the filter's error list, key `tw.uuidAmbig`).
+_Built (WS2): the prefix follows the uuid's dash layout (`3f2a91bc`, `3f2a91bc-1d2e`), so a date such as `2026-12-24` is never read as one. In the app, the first `uuid:` term loads `js/taskwarrior/tw-format.js` and the list redraws. `trellis info` shows an imported task's own uuid._
 
 **G6 — Per-source title / project templates and label mapping (Bugwarrior 230). M.**
 Entry point: Settings → Integrations → each issue source (GitHub, GitLab, Gitea, Redmine, OpenProject, Jira…), "Title template" (default `{title} ({repo}#{number})`), "Project template" (`{repo}` → project name, created if missing) and a label map table (label → tag / priority / property). Behaviour: applied when a source item becomes or updates a task. Placeholders: `{title}`, `{repo}`, `{number}`, `{id}`, `{state}`, `{labels}`, `{url}`. An unknown placeholder is shown literally and flagged in the settings preview. Data: per-source config in the existing source settings (synced like the other source settings, secrets excluded). Sync: the settings group the sources already use. Strings: about 12 (prefix `bwt.`). Modules: the item → task step and the UI in `js/integrations/tracker-sources.js` (lazy group "trackers"). The start-up `issue-sources.js` keeps building raw items and passes them through a template hook when the group is loaded. Test: unit tests with fake GitHub / Redmine payloads.
+_Built (WS2): the label map is a text area, one `label = target` per line (`tag:<name>`, `priority:H`, `prop:<Property>=<value>`; a property of the target project, a choice matched by its option name). The item hook went into `js/integrations/task-sources.js` (start-up, a few bytes) rather than `issue-sources.js`, because every source's items pass through its sync there. Templates apply to one-way issue sources, not to the two-way Microsoft lists. The sync server's runner applies them too (`server/src/integrations.js`; saved with `PATCH /v1/integrations`). Strings: 10 `bwt.*` keys and `tw.uuidAmbig`._
 
 **G7 — AI on images and on the canvas (AFFiNE 124, 126). M.**
 Entry points:

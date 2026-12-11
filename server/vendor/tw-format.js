@@ -6,7 +6,8 @@
  * Loads lazily, not at start-up: with the "importers" Lazy group (js/io/import-ui.js; js/io/import-preview.js builds the
  * Taskwarrior plan) and on Settings → Data → Taskwarrior → Export (taskwarrior.js ACT twa-export loads it). In the browser it
  * adds its functions to the start-up global TWA (taskwarrior.js: parseIds, hooks); in Node, taskwarrior.js requires it.
- * Adds to TWA: readExport, parseDate, recurRule, ruleText, toPlan, toExport, uuidFor, isTw, compact, local.
+ * Adds to TWA: readExport, parseDate, recurRule, ruleText, toPlan, toExport, uuidFor, isUuidPrefix, uuidMatch, uuidAtom (uuid:<prefix>
+ * in filters), isTw, compact, local.
  * Tests: taskwarrior.test.js, r11.test.js, safe-json.test.js, taskwarrior-r2.test.js, taskwarrior.smoke.js, r11.smoke.js. */
 "use strict";
 (() => {
@@ -27,6 +28,27 @@
   function uuidFor(id) {
     const hex = [0, 1, 2, 3].map(i => fnv(String(id), i * 0x9e3779b1).toString(16).padStart(8, "0")).join("");
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${"89ab"[parseInt(hex[16], 16) & 3]}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+  }
+  /** Whether v is a Taskwarrior uuid prefix: 8 or more hex digits, dashes where the uuid has them (3f2a91bc, 3f2a91bc-1d2e …). */
+  const isUuidPrefix = v => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){0,3}(?:-[0-9a-f]{0,12})?$/i.test(String(v || ""));
+  /** The ids of the tasks (an array or an id map) whose Taskwarrior uuid starts with prefix: an imported task's own uuid
+      (ext.id, the raw record's task / template uuid) or the export uuid uuidFor(id) (FULL-TASKWARRIOR row 49). */
+  function uuidMatch(prefix, tasks) {
+    const p = String(prefix || "").toLowerCase(); const out = [];
+    (Array.isArray(tasks) ? tasks : Object.values(tasks || {})).forEach(t => {
+      if (!t || !t.id) return;
+      const e = t.ext && t.ext.system === "taskwarrior" ? t.ext : {}; const r = e.raw || {};
+      if ([uuidFor(t.id), e.id, r.task && r.task.uuid, r.template && r.template.uuid].some(u => typeof u === "string" && u.toLowerCase().startsWith(p))) out.push(t.id);
+    });
+    return out;
+  }
+  /** The filter test for uuid:<prefix> (js/core/parse.js twAttrAtom calls it once this file is in): the one task whose uuid
+      starts with v; more than one adds an error naming the count; null when v is no uuid prefix or matches nothing. */
+  function uuidAtom(v, byId, errors) {
+    if (!isUuidPrefix(v)) return null;
+    const ids = uuidMatch(v, byId);
+    if (ids.length > 1) { const fb = "The uuid prefix '{prefix}' matches {count} tasks. Type more of it."; const vars = { prefix: v, count: ids.length }; errors.push(typeof I18n === "object" && I18n.t ? I18n.t("tw.uuidAmbig", vars) : fb.replace(/\{(\w+)\}/g, (m, n) => vars[n])); return () => false; }
+    return ids.length ? t => t.id === ids[0] : null;
   }
   /** Whether y-mo-d (and h:mi:s) name a real moment: an impossible date ("2026-99-99", "2026-02-30") is refused, never
       rolled over into another date. */
@@ -267,6 +289,6 @@
   }
 
 
-  Object.assign(T, { readExport, parseDate, recurRule, ruleText, toPlan, toExport, uuidFor, isTw, compact, local });
+  Object.assign(T, { readExport, parseDate, recurRule, ruleText, toPlan, toExport, uuidFor, isUuidPrefix, uuidMatch, uuidAtom, isTw, compact, local });
   try { module.exports = T; } catch (e) { /* the browser: T is the start-up TWA */ }
 })();

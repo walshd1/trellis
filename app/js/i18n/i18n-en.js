@@ -8145,5 +8145,17 @@
     "ws1.fdOfferOn": "Turn on",
     "ws1.fdOfferNo": "No thanks",
     "ws1.fdOfferDone": "You'll be asked before closing with the day unfinished. Change it in Settings → Choose how Trellis works.",
-    "ws1.fdOfferLater": "No warning. You can turn it on in Settings → Choose how Trellis works."
+    "ws1.fdOfferLater": "No warning. You can turn it on in Settings → Choose how Trellis works.",
+    // ── WS2 strings (G4–G6) ──
+    "tw.uuidAmbig": "The uuid prefix '{prefix}' matches {count} tasks. Type more of it.",
+    "bwt.sum": "Title, project and labels",
+    "bwt.title": "Title template",
+    "bwt.project": "Project template",
+    "bwt.labels": "Label map, one per line: label = tag:name, priority:H or prop:Property=value",
+    "bwt.keys": "Placeholders: {keys}. Empty fields keep the source's own titles and project.",
+    "bwt.prev": "Example: “{title}” in project {project}, tags {tags}",
+    "bwt.unknown": "Unknown placeholders, shown as typed: {list}",
+    "bwt.badMap": "Lines that don't read: {lines}",
+    "bwt.save": "Save templates",
+    "bwt.saved": "Templates saved. They apply from the next sync."
 });
