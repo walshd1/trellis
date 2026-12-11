@@ -547,6 +547,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- Translations: the 73 strings added by the latest feature wave (deadline countdowns and the finish-day offer, issue-source
+  templates, Taskwarrior uuid prefixes, AI picture restyle and generate, web folder sync, project guest pages, space
+  end-to-end encryption, re-joining shared spaces and person pages) are translated into all 29 languages, and
+  `app/locales/pending.json` is empty again. These translations are machine-made and have not been reviewed by native
+  speakers.
 - Translations: the 321 strings that were still English only (agendas and meeting minutes, URL-scheme link providers,
   confirmed writes, end-to-end encryption prompts and sync-server identity) are translated into all 29 languages, so
   `app/locales/pending.json` is empty again. Like the earlier passes these translations are machine-made and have not
