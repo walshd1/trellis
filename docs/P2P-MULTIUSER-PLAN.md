@@ -607,6 +607,10 @@ Server-side content checks for **plain** spaces. These extend the delta `handle(
 **Route-coverage test.** It parses the route table from `app.js` and the `w10-*.js` modules, and calls every method × path × role with a member token. It asserts 403 or 404 for everything outside the matrix. A new route that does not opt in fails the test. This is the only way to keep "a viewer can't write through *any* endpoint" true as the builders add routes.
 
 ## 2.4 End-to-end encrypted spaces (optional per space, `e2e: true`)
+- **Converting a plain space (WS4 G9, built).** The owner turns it on (`POST /v1/spaces/:id/convert`,
+  server/src/space-convert.js): refused while guests, pending members or published items exist; the server deletes every
+  plain file of the space but space.json, the owner's device posts the genesis and a sealed snapshot, other members
+  register their keys and are let in by an admin's device. Never back to plain. docs/SECURITY-MODEL.md 5b⁗.
 - **Key.** Space key `K_s` (AES-256) per epoch. Batches and snapshots use envelope v4 with `ch = "space:<id>"` and `epoch`. Wraps use HPKE-style P-256 to each member device's `dhPub`, with AAD `[spaceId, epoch, memberId, kid]`, stored server-side under `/keys`.
 - **Roster.** `lib/roster.js` with the five roles. The server keeps its own `space.json` in step and refuses roster ops whose signer lacks the role. Clients verify independently, so a malicious server cannot add members.
 - **Invites.**
@@ -696,6 +700,10 @@ The block editor (`js/notes/editor.js`) needs hooks: `onBlockInput(blockId, befo
 
 ## 2.11 Per-page shares, guests and project roles (round 10: built), and restricted projects (built)
 
+WS4 G11 (built): a guest can also be given one project (`projectShares {project: {guest: view|comment|intake}}`), read
+through fixed-field guest routes; intake adds tasks to the project's Inbox / Triage section (server/src/space-share.js,
+docs/SECURITY-MODEL.md 5b⁗). WS4 G12 (built): each member is a Human object of the space (js/spaces/people-objects.js).
+
 Built (server/src/space-share.js; docs/SECURITY-MODEL.md 5b″): page shares `{page: {member: view|comment|edit}}`, the guest role
 (its own default-deny gate list), project roles `{project: {member: viewer|commenter|editor}}` as an override of the space role,
 enforced on every write path; "Shared with me", People with access and Project roles on the device. Plain spaces only.
@@ -783,6 +791,10 @@ changed another way since registering is flagged in Settings. Deferred, in order
    a device restored by the phrase re-adds those spaces from it. The member token then lives in two places (vault and the
    sealed library), which needs a SECURITY-MODEL entry; e2e spaces would still need the new device's key added by an admin
    (keys are per device by design), so restore would list them as "waiting for an admin".
+   **Built (WS4 G10):** synced setting `spaceAccounts` (js/spaces/space-accounts.js), each token sealed under a key derived
+   from the personal sync key and written only while E2E sync is on; the phrase sign-in re-joins through
+   `POST /v1/spaces/:id/rejoin` (server/src/space-convert.js): a plain space continues the same member with a new token,
+   an encrypted space adds the device as pending for an admin's device to let in. docs/SECURITY-MODEL.md 5b⁗.
 3. **Finding the server from the words.** Would need a directory (words → hashed id → address) that a self-hosted setup does
    not have; out of scope. The prefilled origin and the pasted address line cover the common cases.
 ## 3. Security controls mapped to red-team lessons (both features)

@@ -203,10 +203,10 @@ These 48 entries are **Done**. Evidence is the wave G / H commit and the suite I
 | G6 | Taskwarrior 230 (Bugwarrior) | Still missing | Issue titles are hard-coded `"{title} ({repo}#{n})"` (`js/integrations/issue-sources.js` l.12, l.22; `tracker-sources.js` l.66). There are no per-source title / project templates and no label → tag / property mapping |
 | G7 | AFFiNE 124, 126 | Still partial | Image generation exists only in the doc writer (`js/ai/ai-writer.js` generateImage, `/images/generations`). The image menu has no image-to-image "restyle" and the canvas has no "Generate image" |
 | G8 | Mindwtr 222 | Still missing (web) | The "Folder on this device" sync provider is apps-only (`js/sync/sync.js` l.848 `appsOnly`). There is no File System Access implementation for Chromium web / PWA |
-| G9 | Anytype 102 | Still missing | No way to convert an existing plain space to end-to-end encrypted (re-seal its records). Only new spaces get the choice |
-| G10 | Anytype 103 | Still partial | The phrase restores the personal library and signs in on web, but a restored device is a member of no shared space (P2P-MULTIUSER-PLAN 2.12, deferred item 2) |
-| G11 | Plane 123 | Still partial | Guests exist per page (`js/spaces/share-ui.js`), but not per project: a guest can't be given one project with comment / intake rights |
-| G12 | Anytype 1 | Still partial | Shared-space members show as mention chips, not as Human objects, so mentions, Person properties and backlinks don't meet at one object per person |
+| G9 | Anytype 102 | Built (WS4) | The owner turns on end-to-end encryption on the members screen: `server/src/space-convert.js` deletes every plain file of the space but space.json, the owner's device seals and uploads, members are let in by fingerprint (`js/spaces/spaces-e2e.js`). Guests, people waiting and published items must go first |
+| G10 | Anytype 103 | Built (WS4) | A sealed `spaceAccounts` record in the personal library (`js/spaces/space-accounts.js`, only while E2E sync is on); after phrase sign-in the device re-joins: plain spaces at once (new token), encrypted ones wait for an admin |
+| G11 | Plane 123 | Built (WS4) | A guest on one project at view / comment / intake (`js/spaces/share-ui.js`, `server/src/space-share.js`): fixed-field guest routes, every other route denied by the gate |
+| G12 | Anytype 1 | Built (WS4) | Each member is a Human object of the space (`js/spaces/people-objects.js`) with "Assigned" and "Mentioned in"; chat mentions open it. Person property chips still show the name only |
 | G13 | Translations | Still partial | 321 English keys added after wave F are English-only in all 29 other locales: `app/locales/pending.json` lists `agd.*`, `lp.*`, `sfr.*`, `e2e.*`, `trust.*` and 18 `fx.url*` keys |
 | G14 (optional) | OmniFocus 9 (web part) | Still missing | No place on tags and no Nearby list. Geofencing is native-only, but a "Nearby while open" list is possible on the web |
 

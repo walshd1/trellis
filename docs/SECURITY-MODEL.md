@@ -682,6 +682,76 @@ passes; the delta log and the ETag change when a hidden record does (no content)
 the server holds sealed data it cannot read or filter, so project roles and restrictions are refused there (409 `encrypted`);
 hiding a project there would need a per-project key (a sub-roster), out of scope.
 
+### 5b⁗. Spaces and people (WS4: G9, G10, G11, G12)
+
+Code: `server/src/space-convert.js` (G9, G10), `server/src/space-share.js` (G11), `server/src/space-authz.js` (the gate
+rows), `app/js/spaces/spaces-e2e.js` and `spaces-ui.js` (G9), `app/js/spaces/space-accounts.js` and
+`app/js/security/recovery-phrase.js` (G10), `app/js/spaces/share-ui.js` (G11), `app/js/spaces/people-objects.js` (G12).
+Contract: app/CONTRACT.md "Spaces and people (WS4)". Every new route is a row of the default-deny gate, so the role is
+read from space.json on every request and re-checked under the namespace lock for writes.
+
+**G11: a guest on one project.** *Who reads and writes what.* A guest (role `guest`, rank −1) is given one or more
+projects by an admin (`projectShares`, guests only) at `view`, `comment` or `intake`. It reads them only through
+`GET /v1/spaces/:id/guest-projects[/:pid]`, which builds a fixed field list per task (`guestTask`): never the raw record,
+so relations, links, attachments, assignees, custom fields, clocks, the creator's notes on other records and records of
+other projects cannot appear. `comment` adds comments on the project's tasks through `POST …/comments` (effRank gives
+commenter on records of the shared project, nothing else); `intake` adds tasks through its own route only (title ≤ 500,
+notes ≤ 10,000, into the Inbox / Triage / Intake section, status inbox, created by the guest, 60 an hour); a guest edits
+nothing. The gate's GUEST list is the only way in: a project guest reaches no pull, push, delta, REST, search, pages,
+attachments, live channel, chat, inbox, audit, publish, roster, keys, convert, rejoin, exports, API tokens or another
+space (each refused in server/test/space-guest-project.test.js GP-04 and the route table of space-authz.test.js).
+*Probing.* Another project's id, a task of another project (by comment), a page, a missing id and an unshared project
+answer the same 404. *What the server learns.* Nothing new: it already holds the plain space. *Revocation.* Removing
+the share, the guest, or changing its role drops `projectShares` at once (the gate reads space.json per request; the
+guest's token is revoked on removal: 401). *Downgrade / replay.* An encrypted space refuses project shares and guest
+routes (409); an old guest invite link is single use and expires; a guest promoted to member loses its project shares.
+
+**G9: converting a plain space to end-to-end encryption.** *Who.* The owner only (gate row `owner`; the route checks
+`ownerId` again under the lock). Refused while the space has guests, pending members or published items (their plain
+copies or server-side views would outlive the switch), and when it already is encrypted. *Key handling.* The owner's
+device registers its public keys; epoch 1's key is made on that device and travels only in the signed genesis wrap, as
+for a space created encrypted. Other members' devices register their own public keys once (`POST …/keys`) and stay
+outside the roster until an owner's or admin's device adds them after comparing fingerprints: the server never adds a
+key, so a server that swaps a member's keys gets nothing unless an admin lets the wrong fingerprint in. *What the server
+holds afterwards.* Under the space and namespace locks it deletes every file of the namespace except space.json (data,
+delta log, graves, attachments and blobs, comments, chat, notices, push subscriptions, HAVE / seen files), tells the
+replication feed of each delete, drops its caches and closes the live channel; server/test/space-convert.test.js CV-02
+walks the directory and finds only space.json and no byte of the library. What remains, and why: space.json (the space's
+name, member names, roles, nodes, public keys and the audit log: the server needs them to authorise requests, as in any
+encrypted space); operator backups and replicas made before the switch (src/backup.js, n-ha) keep the plain copy until
+they rotate out, and restoring one would bring the plain space back on the server (devices that switched do not follow:
+their own record says encrypted, R13-08); devices keep their local plaintext copies. Push subscriptions are dropped, so
+members re-subscribe. *Downgrade and replay.* There is no route from encrypted to plain; a member device that has not
+noticed yet, or a replayed old push, gets 409 `encrypted` for plain snapshots, delta pushes, REST, search and comments,
+and every invite made before is revoked. *Trust on first use.* A member's device pins the genesis the server shows if it
+is signed by the key the server lists for the owner; a malicious server could at that moment show a genesis of its own
+and its own "owner" key. The device then shows the owner's fingerprint to compare (toast, members screen), and the real
+owner's device would never let that device in under the server's roster, so the device would see a space nobody else
+is in; the plain copy it had is already on its own disk. The risk is that new writes go to the server's roster until the
+fingerprint is checked: documented, and the same first-use risk as a link invite.
+
+**G10: re-joining spaces after a restore from the recovery phrase.** *What is stored.* The personal library keeps a synced
+setting `spaceAccounts` with, per space, the server, space id, member id, name and the member token sealed under a key
+derived from the personal end-to-end sync key (HKDF-SHA256, info "trellis-space-accounts-v1", AES-256-GCM with the
+server, space and member ids as associated data). It is written only while sync encryption is on and unlocked, so the
+sync server, the space server and anyone without the sync key see only ciphertext (exports of the library carry the same
+sealed form). *Who can now do what.* Whoever holds the recovery phrase (it gives the sync key) can open the tokens: the
+phrase now also stands for the person's space memberships, which it already did indirectly for plain spaces synced into
+the library. Turning phrase sign-in off on the server does not revoke member tokens: a member is removed from the space
+for that. *The server side.* `POST …/rejoin` needs a valid member token of an active, non-guest member. In a plain space it
+rotates the token (the old one is revoked at once, so a member still has exactly one token) and adds the new device's
+node (at most 8): a stolen token used this way locks out the rightful device, which shows "no longer a member" and can be
+re-invited; the audit log records `member.rejoin`. In an encrypted space it creates a pending member with the new
+device's keys (`rejoinOf` names the old member; an owner's token gives admin), one at a time; only the roster lets it in,
+so a stolen token alone reads nothing. *Revocation.* Removing a member revokes its token; a restore then gets 401 and
+drops the entry; a device's own removed spaces leave the record on its next save. *Replay.* A replaced token cannot
+rejoin (401); node ids are never reused in a space (409 `node_taken`).
+
+**G12: members as Human objects.** Pages of the Human type with the member's id and name, written only by that member's
+own device (or the owner's for members below editor), so the server's createdBy rule keeps one writer per object. They
+carry only what every member already sees (the member list). A guest's device makes none, and a guest never reads them
+(no sync). The lists on a person page are computed on the device from records it already holds.
+
 ### 5c. Direct sync between devices (steps P4–P7a)
 
 Code: `app/js/spaces/p2p.js` (the Labs switch only), `app/js/spaces/p2p-app.js`, `app/js/spaces/p2p-ui.js`, `app/js/spaces/peer-rtc.js`, `app/lib/qr.js`

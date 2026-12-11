@@ -24,6 +24,9 @@
     "fx.urlSub2",
     "e2e.*",
     "trust.*",
-    "pgx.*"
+    "pgx.*",
+    "spx.*",
+    "rsp.*",
+    "ppl.*"
   ]
 }

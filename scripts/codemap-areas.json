@@ -587,6 +587,16 @@
    "area": "spaces",
    "to": "js/spaces/collab.js"
   },
+  "js/spaces/space-accounts.js": {
+   "area": "spaces",
+   "to": "js/spaces/space-accounts.js",
+   "note": "Lazy (WS4 G10): the sealed record of this person's space memberships in the personal library, and re-joining after a recovery-phrase restore."
+  },
+  "js/spaces/people-objects.js": {
+   "area": "spaces",
+   "to": "js/spaces/people-objects.js",
+   "note": "Lazy, loaded by js/spaces/collab.js (WS4 G12): members as Human objects of their space."
+  },
   "js/spaces/live-board.js": {
    "area": "spaces",
    "to": "js/spaces/live-board.js"

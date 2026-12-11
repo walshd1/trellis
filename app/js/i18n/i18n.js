@@ -8159,7 +8159,21 @@ const I18n = (() => {
     "pgx.guestsHelp": "A guest sees only this project and its tasks, nothing else of the space. The server enforces it.",
     "pgx.noGuests": "No guests yet.",
     "pgx.invite": "Invite a guest…",
-    "pgx.linkHelp": "Whoever joins with this link (once, within 2 days) becomes a guest who sees only this project."
+    "pgx.linkHelp": "Whoever joins with this link (once, within 2 days) becomes a guest who sees only this project.",
+    "spx.title": "End-to-end encryption",
+    "spx.explain": "Only members' devices can then read the space. The server deletes its readable copy; each member's device is let in again by fingerprint.",
+    "spx.turnOn": "Turn on end-to-end encryption…",
+    "spx.blocked": "First remove guests ({guests}), answer people waiting ({pending}) and unpublish items ({published}).",
+    "spx.goes": "The server deletes its copy: items, {files} files, comments and the chat history. Devices keep theirs. This cannot be undone.",
+    "spx.go": "Encrypt the space",
+    "spx.done": "The space is end-to-end encrypted. Let members in when their devices ask.",
+    "spx.now": "{name} is now end-to-end encrypted. The owner lets this device in; compare their fingerprint: {fp}",
+    "rsp.restore": "Re-join shared spaces from your other devices ({n})",
+    "rsp.done": "Shared spaces restored: {a} ready, {p} waiting for an admin to let this device in.",
+    "rsp.none": "Nothing to re-join here: turn on sync encryption and sync first.",
+    "ppl.assigned": "Assigned",
+    "ppl.mentioned": "Mentioned in",
+    "ppl.none": "Nothing yet."
   };
   const LOCALES = { en: EN };
   let lang = "en";
