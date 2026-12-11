@@ -13,8 +13,14 @@
   const R = Edgeless._, M = R.M, IT = R.IT;
   const st = () => R.st;
   const E = s => esc(s);
-  /** Sanitise a note's rendered HTML (AFE.renderHTML) with DOMPurify when it is there: no styles, forms, frames, inputs or buttons. */
-  const purify = h => (window.DOMPurify && DOMPurify.sanitize ? DOMPurify.sanitize(h, { FORBID_TAGS: ["style", "form", "iframe", "object", "embed", "input", "button"], FORBID_ATTR: ["style", "srcset"] }) : h);
+  /** Sanitise a note's rendered HTML (AFE.renderHTML: remote images already held in a space, js/security/client-hardening.js
+   *  RTC.holdHTML) with DOMPurify when it is there: the notes profile (js/tasks/markdown-notes.js MD_PURIFY: no data-*
+   *  attributes but the renderer's own, no styles) and no forms, frames, inputs or buttons. */
+  const MP = typeof MD_PURIFY === "object" ? MD_PURIFY : { FORBID_TAGS: [], FORBID_ATTR: [] };
+  const CFG = Object.assign({}, MP, { USE_PROFILES: { html: true, mathMl: true }, ALLOW_DATA_ATTR: false,
+    ADD_ATTR: ["referrerpolicy", "data-act", "data-src", "data-alt", "data-id", "data-route", "data-kind", "data-emoji", "data-align", "data-n", "data-h", "data-lang", "data-tex"],
+    FORBID_TAGS: MP.FORBID_TAGS.concat(["form", "iframe", "object", "embed", "input", "button"]), FORBID_ATTR: MP.FORBID_ATTR.concat(["style", "srcset"]) });
+  const purify = h => (window.DOMPurify && DOMPurify.sanitize ? DOMPurify.sanitize(h, CFG) : h);
   const mdHTML = md => { try { return purify(AFE.renderHTML(String(md || ""))); } catch (e) { return `<p>${E(md)}</p>`; } };
   const plain = md => String(md || "").replace(/\[\[(?:page|edgeless):[^|\]]+(?:\|([^\]]*))?\]\]/g, "$1").replace(/[#>*_`~=[\]()!|-]+/g, " ").replace(/\s+/g, " ").trim();
   /** The Markdown a note shows: its own, or its page's body. */
