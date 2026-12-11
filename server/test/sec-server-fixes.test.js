@@ -1,0 +1,199 @@
+"use strict";
+/* Server hardening for shared spaces, the merge budget, CalDAV parsing, outbound integrations and the standby gate.
+   Each test names the finding it covers (SRV-SPACES-xx, SRV-DATA-xx, SRV-INBOUND-xx, SRV-OUTBOUND-xx, SRV-CLUSTER-xx). */
+const { test, describe, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const http = require("node:http");
+const { startSpaces, task, TOKEN_A, TOKEN_B } = require("./helpers");
+
+const pad36 = (n, w) => { const s = Math.max(0, Math.floor(n)).toString(36); return s.length >= w ? s.slice(-w) : "0".repeat(w - s.length) + s; };
+const hlc = (ms, node, ctr = 0) => pad36(ms, 9) + pad36(ctr, 4) + node;
+const clocked = (base, node, ms) => { const clk = { "@": ms }; Object.keys(base).forEach(k => { if (!["id", "updatedAt", "createdAt"].includes(k)) clk[k] = hlc(ms, node); }); return Object.assign({}, base, { updatedAt: ms, createdAt: ms - 10, _clk: clk }); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** A minimal SSE reader: {status, events, json?, ended, close()}. */
+function openLive(base, token, tab) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(base + "/v1/live?tab=" + tab); const out = { events: [], ended: false };
+    const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, headers: { Authorization: "Bearer " + token } }, res => {
+      out.status = res.statusCode; res.setEncoding("utf8"); let buf = "";
+      res.on("close", () => { out.ended = true; }); res.on("end", () => { out.ended = true; });
+      if (!/event-stream/.test(res.headers["content-type"] || "")) { res.on("data", c => { buf += c; }); res.on("end", () => { try { out.json = JSON.parse(buf); } catch { out.json = null; } resolve(out); }); return; }
+      res.on("data", c => { buf += c; let i; while ((i = buf.indexOf("\n\n")) >= 0) { const b = buf.slice(0, i); buf = buf.slice(i + 2); let ev = "message", d = ""; for (const l of b.split("\n")) { if (l.startsWith("event:")) ev = l.slice(6).trim(); else if (l.startsWith("data:")) d += l.slice(5).trim(); } if (d) { try { out.events.push({ event: ev, data: JSON.parse(d) }); } catch { /* bad */ } if (ev === "hello") resolve(out); } } });
+    });
+    out.close = () => { try { req.destroy(); } catch { /* closed */ } };
+    req.on("error", e => { if (!out.status) reject(e); }); req.end();
+  });
+}
+
+const plainSnap = (c = {}) => ({ format: "trellis-sync", version: 1, deviceId: "d", savedAt: Date.now(), tasks: c.tasks || {}, projects: c.projects || {}, pages: c.pages || {}, settings: {}, tombstones: {} });
+
+describe("shared spaces: ids that name Object.prototype members", () => {
+  let h, s;
+  const P = sub => `/v1/spaces/${s.spaceId}${sub}`;
+  before(async () => {
+    h = await startSpaces({});
+    s = await h.mkSpace("Proto");
+    const r = await h.api("PUT", "/v1/data", { token: s.token, body: plainSnap({ pages: { pg1: { id: "pg1", title: "Plan", body: "x", updatedAt: 1 } } }) });
+    assert.equal(r.status, 200, r.text);
+  });
+  after(() => h && h.close());
+
+  test("SRV-SPACES-01: an invite's page share must name a page of the space, never a prototype key", async () => {
+    for (const page of ["__proto__", "constructor", "prototype", "toString", "nosuchpage"]) {
+      const inv = await h.api("POST", P("/invites"), { token: s.token, body: { role: "guest", mode: "link", share: { page, level: "edit" } } });
+      assert.ok(inv.status === 400 || inv.status === 404, page + " → " + inv.status + " " + inv.text);
+    }
+    for (const project of ["__proto__", "constructor"]) {
+      const inv = await h.api("POST", P("/invites"), { token: s.token, body: { role: "guest", mode: "link", share: { project, level: "view" } } });
+      assert.ok(inv.status === 400 || inv.status === 404, project + " → " + inv.status);
+    }
+    // a real page still works
+    const ok = await h.api("POST", P("/invites"), { token: s.token, body: { role: "guest", mode: "link", share: { page: "pg1", level: "view" } } });
+    assert.equal(ok.status, 201, ok.text);
+    const j = await h.api("POST", "/v1/join", { body: { spaceId: s.spaceId, secret: ok.json.secret, name: "G", node: "gst1" } });
+    assert.equal(j.status, 201, j.text);
+    assert.deepEqual(Object.keys(Object.prototype), []);
+    assert.equal(({})[j.json.memberId], undefined);
+  });
+
+  test("SRV-SPACES-01: share, project-role and project-share routes refuse prototype keys; node ids too", async () => {
+    const g = await h.member(s.spaceId, "guest");
+    const v = await h.member(s.spaceId, "viewer");
+    for (const id of ["__proto__", "constructor", "prototype"]) {
+      assert.equal((await h.api("POST", P("/shares"), { token: s.token, body: { page: id, member: v.memberId, level: "edit" } })).status, 400);
+      assert.equal((await h.api("POST", P("/project-roles"), { token: s.token, body: { project: id, member: v.memberId, role: "editor" } })).status, 400);
+      assert.equal((await h.api("POST", P("/project-shares"), { token: s.token, body: { project: id, member: g.memberId, level: "view" } })).status, 400);
+    }
+    await assert.rejects(h.member(s.spaceId, "editor", { node: "constructor" }), /node/);
+    assert.deepEqual(Object.keys(Object.prototype), []);
+    assert.equal(typeof Object[v.memberId], "undefined");
+  });
+});
+
+describe("shared spaces: live streams, attachments and scope rules", () => {
+  let h, s, T0;
+  const P = sub => `/v1/spaces/${s.spaceId}${sub}`;
+  const streams = [];
+  before(async () => {
+    h = await startSpaces({ TRELLIS_SYNC_LIVE: "1", TRELLIS_SYNC_LIVE_MAX_SUBS: "40", TRELLIS_SYNC_LIVE_MAX_SUBS_TENANT: "3" });
+    s = await h.mkSpace("Live", { node: "own1" });
+    T0 = Date.now() - 60000;
+    const r = await h.api("PUT", "/v1/data", { token: s.token, body: plainSnap({
+      projects: { pfin: clocked({ id: "pfin", name: "Finance", status: "active" }, "own1", T0), popen: clocked({ id: "popen", name: "Open", status: "active" }, "own1", T0) },
+      tasks: { tfin: clocked(task("tfin", "Report", { projectId: "pfin", attachments: [{ id: "a1", name: "c.txt", path: "att/contract-1.txt" }] }), "own1", T0), topen: clocked(task("topen", "Lunch", { projectId: "popen" }), "own1", T0) },
+      pages: { pg1: clocked({ id: "pg1", title: "Scratch", body: "hi" }, "own1", T0) } }) });
+    assert.equal(r.status, 200, r.text);
+    assert.equal((await h.api("PUT", "/v1/attachments/att/contract-1.txt", { token: s.token, raw: "ORIGINAL", headers: { "Content-Type": "text/plain" } })).status, 201);
+  });
+  after(async () => { for (const x of streams) x.close(); if (h) await h.close(); });
+
+  test("SRV-SPACES-02: a role change ends the member's open live streams; the ping re-check compares the role", async () => {
+    const mal = await h.member(s.spaceId, "viewer", { node: "mal1" });
+    const ed = await h.member(s.spaceId, "editor", { node: "edi9" });
+    const st = await openLive(h.base, mal.token, "tm"); streams.push(st);
+    assert.equal(st.status, 200);
+    const dem = await h.api("POST", P(`/members/${mal.memberId}`), { token: s.token, body: { role: "guest" } });
+    assert.equal(dem.status, 200, dem.text);
+    for (let i = 0; i < 50 && !st.ended; i++) await sleep(20);
+    assert.ok(st.ended, "the stream ended with the role change");
+    assert.ok(st.events.some(e => e.event === "bye" && e.data.reason === "role"), JSON.stringify(st.events.map(e => e.event)));
+    const n = st.events.length;
+    await h.api("POST", "/v1/live", { token: ed.token, body: { kind: "presence", tab: "te", view: "page", rec: { coll: "pages", id: "pg1" } } });
+    await sleep(100);
+    assert.equal(st.events.length, n, "nothing reaches the old stream");
+    // a stream opened for one role closes on the periodic check when the role changed without an event
+    const vw = await h.member(s.spaceId, "viewer", { node: "vie7" });
+    const st2 = await openLive(h.base, vw.token, "tv"); streams.push(st2); assert.equal(st2.status, 200, JSON.stringify(st2.json));
+    const ns = h.app.spaces.spaceNs(s.spaceId);
+    const sp = await h.app.spaces.load(ns); sp.members[vw.memberId].role = "guest"; // the cached roster changed in place, as a write path without a live hook would
+    await h.app.live.memberEvent(ns, null, "access");
+    for (let i = 0; i < 50 && !st2.ended; i++) await sleep(20);
+    assert.ok(st2.ended, "re-check ended the stream of a member whose role changed " + JSON.stringify(st2.events));
+  });
+
+  test("SRV-SPACES-03: attachment replace / delete need the editor role on the record that names the file", async () => {
+    const ed = await h.member(s.spaceId, "editor", { node: "edi2" });
+    assert.equal((await h.api("POST", P("/project-roles"), { token: s.token, body: { project: "pfin", member: ed.memberId, role: "viewer" } })).status, 200);
+    const att = (m, f, token, raw) => h.api(m, "/v1/attachments/" + f, { token, raw, headers: raw === undefined ? {} : { "Content-Type": "text/plain" } });
+    let r = await att("PUT", "att/contract-1.txt", ed.token, "CHANGED"); assert.equal(r.status, 403, r.text); assert.equal(r.json.code, "scope_forbidden");
+    r = await att("DELETE", "att/contract-1.txt", ed.token); assert.equal(r.status, 403, r.text);
+    assert.equal((await att("GET", "att/contract-1.txt", s.token)).text, "ORIGINAL");
+    // a file of a record it edits, and a new file, still work for it
+    assert.equal((await att("PUT", "att/new-1.txt", ed.token, "NEW")).status, 201);
+    // a viewer with only a view grant may not add files; one with an edit grant on a page may
+    const vw = await h.member(s.spaceId, "viewer", { node: "vie2" });
+    assert.equal((await h.api("POST", P("/project-roles"), { token: s.token, body: { project: "popen", member: vw.memberId, role: "commenter" } })).status, 200);
+    r = await att("PUT", "att/v-1.txt", vw.token, "X"); assert.equal(r.status, 403, r.text);
+    assert.equal((await h.api("POST", P("/shares"), { token: s.token, body: { page: "pg1", member: vw.memberId, level: "edit" } })).status, 200);
+    assert.equal((await att("PUT", "att/v-2.txt", vw.token, "X")).status, 201);
+    r = await att("PUT", "att/contract-1.txt", vw.token, "X"); assert.equal(r.status, 403, r.text);
+  });
+
+  test("SRV-SPACES-03: a chat message naming a file does not make a hidden record's file readable", async () => {
+    const cm = await h.member(s.spaceId, "commenter", { node: "com3" });
+    assert.equal((await h.api("POST", P("/project-roles"), { token: s.token, body: { project: "pfin", restricted: true } })).status, 200);
+    try {
+      assert.equal((await h.api("GET", "/v1/attachments/att/contract-1.txt", { token: cm.token })).status, 404);
+      const c = await h.api("POST", P("/chat"), { token: cm.token, body: { op: "msg", id: "msgsec01", text: "see contract-1.txt" } });
+      assert.ok(c.status === 201 || c.status === 200, c.text);
+      assert.equal((await h.api("GET", "/v1/attachments/att/contract-1.txt", { token: cm.token })).status, 404);
+    } finally { await h.api("POST", P("/project-roles"), { token: s.token, body: { project: "pfin", restricted: false } }); }
+  });
+
+  test("SRV-SPACES-04: fields named like Object.prototype members are checked by the scope rules", async () => {
+    const vic = await h.member(s.spaceId, "viewer", { node: "vie4" });
+    assert.equal((await h.api("POST", P("/shares"), { token: s.token, body: { page: "pg1", member: vic.memberId, level: "edit" } })).status, 200);
+    for (const f of ["toString", "valueOf", "hasOwnProperty", "constructor"]) {
+      const cur = (await h.api("GET", "/v1/data", { token: vic.token })).json.tasks.topen;
+      const now = Date.now(); const copy = JSON.parse(JSON.stringify(cur));
+      copy[f] = "x"; copy.updatedAt = now; copy._clk = Object.assign({}, cur._clk, { "@": now, [f]: hlc(now, "vie4") });
+      const r = await h.api("PUT", "/v1/data", { token: vic.token, body: plainSnap({ tasks: { topen: copy } }) });
+      assert.notEqual(r.status, 200, f + ": " + r.text);
+      const after = (await h.api("GET", "/v1/data", { token: s.token })).json.tasks.topen;
+      assert.ok(!Object.prototype.hasOwnProperty.call(after, f), f + " stored");
+    }
+  });
+
+  test("SRV-SPACES-05: one library's spaces cannot take every live stream of the process", async () => {
+    const mine = [];
+    for (let i = 0; i < 3; i++) { const sp = await h.mkSpace("Fill" + i, {}, TOKEN_A); mine.push(sp); }
+    const got = [];
+    for (const sp of mine) { const x = await openLive(h.base, sp.token, "f1"); streams.push(x); got.push(x.status === 200 ? 200 : x.json && x.json.code); }
+    // TOKEN_A's first space ("Live") already holds no streams now (the earlier ones ended), so its three new ones fit; a fourth not
+    const extra = await h.mkSpace("Fill4", {}, TOKEN_A);
+    const x4 = await openLive(h.base, extra.token, "f4"); streams.push(x4);
+    assert.equal(x4.status, 503); assert.equal(x4.json.code, "live_tenant_streams");
+    // another library still opens streams
+    const other = await h.mkSpace("Other", {}, TOKEN_B);
+    const xo = await openLive(h.base, other.token, "o1"); streams.push(xo);
+    assert.equal(xo.status, 200);
+    assert.ok(got.filter(g => g === 200).length <= 3, JSON.stringify(got));
+  });
+
+  test("SRV-SPACES-06: no delivered count in an end-to-end encrypted space", async () => {
+    const e = await h.mkSpace("Sealed", { e2e: true }, TOKEN_B);
+    const r = await h.api("POST", "/v1/live", { token: e.token, body: { kind: "changed", tab: "t1" } });
+    assert.equal(r.status, 202, r.text); assert.equal(r.json.delivered, undefined);
+    const p = await h.api("POST", "/v1/live", { token: s.token, body: { kind: "changed", tab: "t1" } });
+    assert.equal(typeof p.json.delivered, "number", "plain spaces keep it");
+  });
+});
+
+describe("end-to-end spaces: sealed comment log", () => {
+  let h;
+  before(async () => { h = await startSpaces({}); });
+  after(() => h && h.close());
+  test("SRV-SPACES hardening: one signing key posts a bounded number of sealed comment operations a day", async () => {
+    const sp = await h.mkSpace("Sealed comments", { e2e: true });
+    const cm = await h.member(sp.spaceId, "commenter"), cm2 = await h.member(sp.spaceId, "commenter");
+    const SIG = "A".repeat(86) + "==";
+    const env = (kid, ctr) => ({ format: "trellis-space-cmt", v: 1, ch: "space:" + sp.spaceId, epoch: 1, kid, ctr, iv: "aXZpdml2aXZpdml2", data: "c2VhbGVkLWNvbW1lbnQ=", sig: SIG });
+    const pc = (token, sealed) => h.api("POST", `/v1/spaces/${sp.spaceId}/comments`, { token, body: { sealed } });
+    assert.equal((await pc(cm.token, env(cm.kid, 1))).status, 201);
+    // the day's count as 300 posts would leave it
+    const file = require("node:path").join(h.app.store.nsDir(h.app.spaces.spaceNs(sp.spaceId)), "comments.json");
+    const c = JSON.parse(require("node:fs").readFileSync(file, "utf8")); c.rate[cm.kid][1] = 300; require("node:fs").writeFileSync(file, JSON.stringify(c));
+    const r = await pc(cm.token, env(cm.kid, 2)); assert.equal(r.status, 429, r.text); assert.equal(r.json.code, "comments_rate");
+    assert.equal((await pc(cm2.token, env(cm2.kid, 1))).status, 201, "another member still comments");
+  });
+});

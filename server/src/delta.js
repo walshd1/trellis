@@ -43,6 +43,8 @@ const { isObj } = require("./obj");
 const J = v => JSON.stringify(v === undefined ? null : v);
 const COLLS = ["tasks", "projects", "pages"];
 const NODE_RE = /^(?:[0-9a-z]{1,16}|_srv)$/;
+/** A device's node id: also a key of the log's per-node maps, so never an Object.prototype member name. */
+const okNode = n => typeof n === "string" && DL.NODE_RE.test(n) && n !== "constructor";
 const bad = (msg, extra) => new HttpError(400, msg, Object.assign({ code: "invalid_delta" }, extra || {}));
 
 function createDelta({ store, config, clock = () => new Date(), merge, logger = null }) {
@@ -318,7 +320,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
   function validate(body) {
     if (!isObj(body)) throw bad("send a JSON object");
     if (body.v !== 1) throw bad("unsupported delta protocol version (this server speaks v: 1)");
-    if (typeof body.node !== "string" || !DL.NODE_RE.test(body.node)) throw bad("node must be this device's HLC node id");
+    if (!okNode(body.node)) throw bad("node must be this device's HLC node id");
     const vector = body.vector === undefined ? {} : body.vector;
     if (!isObj(vector) || Object.keys(vector).length > 1000) throw bad("vector must be an object of {node: seq}");
     for (const [k, v] of Object.entries(vector)) if (!NODE_RE.test(k) || !Number.isInteger(v) || v < 0) throw bad("vector must be an object of {node: seq}");
@@ -451,7 +453,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     if (!isObj(env) || env.format !== "trellis-sync-enc" || env.v !== 3) return "batch must be a sealed envelope {format: \"trellis-sync-enc\", v: 3, …}";
     for (const k of ["salt", "iv", "data"]) if (typeof env[k] !== "string" || !env[k] || !B64.test(env[k])) return `batch.${k} must be a base64 string`;
     if (!isObj(env.kdf) || typeof env.kdf.name !== "string") return "batch.kdf must describe the key derivation";
-    if (typeof env.node !== "string" || !DL.NODE_RE.test(env.node)) return "batch.node must be the sender's node id";
+    if (!okNode(env.node)) return "batch.node must be the sender's node id";
     if (!Number.isInteger(env.seq) || env.seq < 1) return "batch.seq must be a positive integer";
     const extra = Object.keys(env).filter(k => !["format", "v", "kdf", "salt", "iv", "data", "node", "seq"].includes(k));
     if (extra.length) return `unexpected field ${String(extra[0]).slice(0, 40)} in a sealed batch`;
@@ -504,7 +506,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
   }
   async function handleEnc(ns, body, { canWrite, haves = false }) {
     if (!isObj(body) || body.v !== 1) throw bad("unsupported delta protocol version (this server speaks v: 1)");
-    if (typeof body.node !== "string" || !DL.NODE_RE.test(body.node)) throw bad("node must be this device's HLC node id");
+    if (!okNode(body.node)) throw bad("node must be this device's HLC node id");
     const vector = body.vector === undefined || body.vector === null ? {} : body.vector;
     if (!isObj(vector) || Object.keys(vector).length > 1000 || Object.entries(vector).some(([k, v]) => !NODE_RE.test(k) || !Number.isInteger(v) || v < 0)) throw bad("vector must be an object of {node: seq}");
     if (body.epoch !== undefined && body.epoch !== null && (typeof body.epoch !== "string" || !/^[0-9a-f]{16}$/.test(body.epoch))) throw bad("epoch must be the epoch the server named");

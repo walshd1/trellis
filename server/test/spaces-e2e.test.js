@@ -230,11 +230,11 @@ describe("end-to-end encrypted spaces (S8): server", () => {
     const say = (token, body) => h.api("POST", "/v1/live", { token, body });
     const watch = await openLive(h.base, ed.token, "w1");
     try {
-      let r = await say(vw.token, sealed(vw.kid)); assert.equal(r.status, 202, r.text); assert.equal(r.json.delivered, 1, "the editor's stream");
+      let r = await say(vw.token, sealed(vw.kid)); assert.equal(r.status, 202, r.text); assert.equal(r.json.delivered, undefined, "SRV-SPACES-06: no online count in an e2e space");
       const got = await watch.wait(e => e.event === "sealed");
       assert.equal(got.data.member, vw.memberId); assert.equal(got.data.data, "c2VhbGVk"); assert.equal(got.data.w, false);
       r = await say(vw.token, sealed(vw.kid, { w: true })); assert.equal(r.status, 403); assert.equal(r.json.code, "live_forbidden");
-      r = await say(ed.token, sealed(ed.kid, { w: true, sig: SIG, to: vw.memberId, toTab: "zz" })); assert.equal(r.status, 202); assert.equal(r.json.delivered, 0, "addressed to another member's tab");
+      r = await say(ed.token, sealed(ed.kid, { w: true, sig: SIG, to: vw.memberId, toTab: "zz" })); assert.equal(r.status, 202); assert.equal(r.json.delivered, undefined, "addressed to another member's tab: no count either");
       r = await say(vw.token, { kind: "presence", tab: "t1", view: "app" }); assert.equal(r.status, 403, "plain presence in an e2e space"); assert.equal(r.json.code, "live_e2e");
       const plain = await h.mkSpace("PlainLive");
       r = await say(plain.token, sealed(sp.kid)); assert.equal(r.status, 400, "sealed messages only in e2e spaces");

@@ -28,7 +28,8 @@
  * e2e_roster): it goes through signed roster operations, so the roster and space.json never disagree.
  * Red team R15-03: a member posts at most ROSTER_DAY operations a day (by the server's clock, kept in roster.json "rate";
  * 429 roster_budget), on top of the roster library's per-signer limits; the owner's remove, rotate and checkpoint are never
- * counted. A checkpoint the roster takes (an owner-signed snapshot of the roster) replaces the history before it: the
+ * counted. Sealed comment operations are bounded the same way: CMT_DAY a day per signing key (comments.json "rate"; 429
+ * comments_rate), so one member cannot cycle the others' comments out of the shared log (CMT_MAX). A checkpoint the roster takes (an owner-signed snapshot of the roster) replaces the history before it: the
  * stored operations are pruned to the genesis, the checkpoint and what descends from it.
  */
 const fsp = require("node:fs/promises");
@@ -56,6 +57,7 @@ const NODE_RE = /^[0-9a-z]{1,16}$/;
 const own = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k);
 const { isObj } = require("./obj");
 const MAX_OPS_POST = 16, CMT_MAX = 2000, CMT_ENV_MAX = 16384;
+const CMT_DAY = 300; // sealed comment operations one member's key may post a day (kept in comments.json "rate", as the roster's)
 const ROSTER_DAY = { owner: Infinity, admin: 200, member: 24 }, DAY_MS = 86400000; // R15-03: roster ops a member may post a day
 const ROSTER_POSTS = 20, ROSTER_POSTS_MS = 60000; // red team R16-08: refused roster POSTs a member may make a minute
 const CP_RV = 2; // red team R16-07: the roster protocol that knows checkpoints (a device states it as have.rv in its delta requests)
@@ -309,6 +311,11 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
       const me = lookup(sp, auth.memberId); if (!me || me.status !== "active" || env.kid !== me.m.kid) throw forbidden("seal comments with your own device key", "roster_signer");
       overEpoch(sp, env.epoch); // red team R18-I2: no comment under an epoch the roster has not reached
       const c = await readComments(auth.ns);
+      // one member cannot fill the shared log (and push the others' comments out of it): a daily count per signing key
+      const day = Math.floor(now() / DAY_MS); const rate = c.rate && typeof c.rate === "object" && !Array.isArray(c.rate) ? c.rate : {};
+      const used = Object.prototype.hasOwnProperty.call(rate, env.kid) && Array.isArray(rate[env.kid]) && rate[env.kid][0] === day ? Number(rate[env.kid][1]) || 0 : 0;
+      if (used >= CMT_DAY) throw new HttpError(429, `a member posts at most ${CMT_DAY} comment changes a day`, { code: "comments_rate", retryAfterMs: DAY_MS - (now() % DAY_MS) });
+      const keep = {}; for (const k of Object.keys(rate)) if (Array.isArray(rate[k]) && rate[k][0] === day) keep[k] = rate[k]; keep[env.kid] = [day, used + 1]; c.rate = keep;
       const n = c.seq + 1; c.seq = n;
       c.ops.push({ n, at: now(), member: auth.memberId, env });
       if (c.ops.length > CMT_MAX) { const cut = c.ops.length - CMT_MAX; c.floor = c.ops[cut - 1].n; c.ops.splice(0, cut); }
