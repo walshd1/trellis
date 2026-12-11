@@ -205,15 +205,18 @@ describe("snapshot merge cost", () => {
   test("SRV-DATA-01: a small upload merges against the records it names; the estimate counts the records a merge goes over", () => {
     const now = Date.now(); const stored = lib(20000);
     const tiny = { format: "trellis-sync", version: 1, savedAt: now - 10, tasks: { t5: Object.assign({}, stored.tasks.t5, { title: "changed", updatedAt: now - 100 }), fresh: { id: "fresh", title: "new", status: "next", updatedAt: now - 50, createdAt: now - 50, deletedAt: null } }, tombstones: { t9: now - 20 } };
+    const tf = process.hrtime.bigint();
     const full = M.mergeSnapshots(JSON.parse(JSON.stringify(stored)), JSON.parse(JSON.stringify(tiny)), { now });
+    const fullMs = Number(process.hrtime.bigint() - tf) / 1e6;
+    const a = JSON.parse(JSON.stringify(stored)), b = JSON.parse(JSON.stringify(tiny));
     const t0 = process.hrtime.bigint();
-    const part = M.mergeInto(JSON.parse(JSON.stringify(stored)), JSON.parse(JSON.stringify(tiny)), { now });
+    const part = M.mergeInto(a, b, { now });
     const ms = Number(process.hrtime.bigint() - t0) / 1e6;
     assert.equal(part.partial, true);
     assert.equal(J(part.snapshot), J(full.snapshot), "the same result as the whole merge");
     assert.deepEqual(part.stats, full.stats);
     assert.equal(part.snapshot.tasks.t5.title, "changed"); assert.ok(part.snapshot.tasks.fresh); assert.equal(part.snapshot.tasks.t9, undefined);
-    assert.ok(ms < 200, "merging 3 named records took " + ms + " ms");
+    assert.ok(ms < Math.max(50, fullMs / 4), `merging 3 named records took ${ms} ms (the whole merge ${fullMs} ms)`);
     assert.ok(M.mergeCost(stored, tiny) <= 10, "a small upload costs its own records");
     // an upload of a whole library is charged for every stored record it is merged against
     assert.ok(M.mergeCost(stored, lib(20000)) >= 20000);
@@ -399,5 +402,19 @@ describe("outbound integrations: e-mail sent on request", () => {
       now += 86400000;
       assert.equal((await h.api("POST", "/v1/integrations/email/test")).status, 200, "a day later");
     } finally { await h.close(); await sink.close(); }
+  });
+});
+
+describe("standby gate", () => {
+  test("SRV-CLUSTER-01: a standby answers 503 to capture hooks, OAuth pages and every write, not only API routes", async () => {
+    const h = await startApp({ TRELLIS_SYNC_ROLE: "standby", TRELLIS_SYNC_WEB_DIR: "off" });
+    try {
+      const call = async (method, p, ct = "application/json", body = "{}") => { const r = await fetch(h.base + p, { method, headers: method === "POST" ? { "Content-Type": ct } : {}, body: method === "POST" ? body : undefined }); await r.arrayBuffer(); return r.status; };
+      assert.equal(await call("POST", "/slack/in/0123456789abcdef0123456789abcdef", "application/x-www-form-urlencoded", "text=hello&user_id=U1"), 503, "Slack capture");
+      for (const [m, p] of [["POST", "/omni/in/0123456789abcdef0123456789abcdef"], ["GET", "/oauth/ws/callback?code=x&state=y"], ["GET", "/oauth/ws/begin?s=abc"], ["POST", "/hooks/in/0123456789abcdef0123456789abcdef"], ["PUT", "/v1/data"], ["GET", "/p/abc"]])
+        assert.equal(await call(m, p), 503, `${m} ${p}`);
+      assert.equal(await call("GET", "/health"), 200);
+      assert.notEqual(await call("GET", "/"), 503, "the web app's own files are still served");
+    } finally { await h.close(); }
   });
 });

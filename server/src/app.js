@@ -79,6 +79,10 @@ const CLAUDE_ORIGINS = [/^https:\/\/claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*cla
 /** Routes the per-IP API limit applies to; everything else is the web app's static files (exempt: several devices installing
     the PWA behind one NAT must not hit 429), counted only when no file answered. */
 const API_PATH = /^\/(v1|api|dav|mcp|broker|calendar|push|hooks|admin|\.well-known)(\/|$)/;
+/** Routes outside API_PATH that act for a library (published pages and forms, Slack and OmniProject capture, workspace
+    OAuth pages): a standby or fenced server answers them 503 like the API; so is any request that is not a GET/HEAD/OPTIONS. */
+const CLIENT_PATH = /^\/(p|slack|omni|oauth)(\/|$)/;
+const SAFE_METHOD = new Set(["GET", "HEAD", "OPTIONS"]);
 /** If-None-Match (round 10, N7): null when absent, ["*"], or the listed tags without W/; a malformed header is a 400. */
 function parseIfNoneMatch(h) {
   if (h === undefined || h === null || h === "") return null;
@@ -1079,7 +1083,7 @@ function createApp(config, opts = {}) {
       return send(res, 200, out);
     }
     if (await ha.replicaRoute(req, res, url, send)) return; // /v1/replica/* (the primary's replica API; own limits and token)
-    if (ha.gate(req, res, p, send, api || p.startsWith("/p/"))) return; // a standby or fenced server: 503 for client routes
+    if (ha.gate(req, res, p, send, api || CLIENT_PATH.test(p) || !SAFE_METHOD.has(req.method))) return; // a standby or fenced server: 503 for client routes (API, published pages, capture hooks, OAuth pages) and for every write
     // TRELLIS_SYNC_SIGNAL_ONLY: nothing but the signalling relay (and the web app's files, if any)
     if (config.signalOnly && p.replace(/\/+$/, "") !== "/v1/signal" && (api || p.startsWith("/p/"))) { if (requests.exceeded(ip)) return tooMany(res); throw new HttpError(404, "not found"); }
     // a shared-space member's live messages (POST /v1/live) have their own per-member rate (src/live.js), counted after the
