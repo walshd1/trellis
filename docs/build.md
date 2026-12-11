@@ -92,7 +92,51 @@ page and has about 220 files where `app/` has about 900.
 - `node scripts/bundle.js DIR` bundles an existing build folder in place.
 - `scripts/bundle.test.js` BND-06 keeps the bundled start-up within `scripts/bundle-baseline.json` (requests, raw and gzip
   bytes of what the built web `index.html` loads at start-up) and prints the unbundled numbers beside it. At the time of
-  writing: 242 start-up scripts, 4,124,468 B raw, 1,342,268 B gzip unbundled; 36 scripts, 3,595,259 B raw, 1,161,634 B
-  gzip bundled. `app/test/startup-baseline.json` still limits the source start-up code.
+  writing: 242 start-up scripts, 3,990,266 B raw, 1,308,831 B gzip unbundled; 35 scripts, 3,479,073 B raw, 1,129,906 B
+  gzip bundled (see "Start-up weight" below). `app/test/startup-baseline.json` still limits the source start-up code.
 - The smoke suites can run against a build: `TRELLIS_APP_DIR=dist/web node scripts/run-tests.js --smoke --bundled`
   serves the folder over HTTP on 127.0.0.1 and runs them there (docs/testing.md "The bundled build").
+
+## Start-up weight
+
+What the first screen (Focus or Inbox) really runs was measured with Playwright's Chromium JS coverage
+(`page.coverage.startJSCoverage`, block coverage): the page served over HTTP with the service worker and other hosts
+blocked, coverage taken once `S.ready` is set and `#viewBody` is drawn. In source mode the first screen loaded 242 scripts,
+4,840,911 B (comments included), of which 41.8 % ran; about 2.7 MB sat in functions never called. Most of that is
+registration-heavy code (routes, ACT handlers, Settings sections, hooks) that has to stay or keep a stub; the largest
+files with the least use were:
+
+| File (source, with comments) | Bytes | Ran at first screen | Outcome |
+| --- | ---: | ---: | --- |
+| js/core/parse.js | 176,489 | 30 % | kept: QuickAdd and Filter are called synchronously (quick add, saved filters, sync) |
+| js/projects/project-pages.js | 135,029 | 27 % | split: 55,827 B stay, the rest is the Lazy group "pjpages" |
+| js/sync/sync.js | 116,906 | 42 % | kept: the sync engine and keyring run at start-up |
+| js/notes/editor-core.js | 100,924 | 35 % | kept: the block renderer is used by rows and notes previews |
+| js/tasks/drawer.js | 73,487 | 15 % | split: 14,124 B stay, the rest is the Lazy group "drawer" |
+| js/tasks/time-tracking.js | 80,818 | 30 % | kept (timers, row chips, Settings) |
+| js/views/view-options.js | 63,813 | 23 % | kept (view menus and layers other files wrap) |
+| js/i18n/i18n.js | 440,975 code | 100 % | kept: the embedded English catalogue is data, read whole |
+
+How the splits work: the start-up file keeps everything that registers something (routes, BODY entries, AFTER hooks,
+Layers points, CSS, globals other files read) and every ACT name as a forwarder that loads the group and then calls the
+real handler; views drawn before the group is in show "Loading…" and draw again when it arrives (as the other wave R
+groups). Both groups are `eager: "idle"`, so after the first screen they arrive without a click. `app/test/startup-lazy.smoke.js`
+checks they are not loaded at start-up (Focus and Inbox, idle warm-up held back), load on first use (the Projects page,
+New project, opening a task) and still load when idle.
+
+Before and after (2026-12-11; timings are the medians of 10 runs, 5 + 5 interleaved, time from navigation to the first
+drawn view on this machine, which was shared with other jobs and varies by ±30 %):
+
+| | Before | After |
+| --- | ---: | ---: |
+| Source: start-up scripts / code weight (startup-metrics) | 239 / 4,009,413 B | 239 / 3,879,859 B (-3.2 %) |
+| Source: first render, median | 936 ms | 932 ms |
+| Bundled web build: requests | 36 | 35 |
+| Bundled web build: raw / gzip | 3,595,242 B / 1,161,634 B | 3,479,073 B / 1,129,906 B (-3.2 % / -2.7 %) |
+| Bundled web build: first render, median | 482 ms | 625 ms (second round: 476 / 475 ms) |
+
+The time to first render did not change measurably: the start-up cost is dominated by parsing and running the code that
+remains, and the 30 % byte target was not reached. What is left is mostly code that runs or registers at start-up: the
+English catalogue (441 KB), the sync stack (`lib/sync-merge`, `crdt-fields`, `js/sync/*`), the parsers, the models and
+the render loop. Further cuts need a design change (the catalogue as a fetched JSON with a synchronous fallback, or
+asynchronous quick add and filters), not another stub.

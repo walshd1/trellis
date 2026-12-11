@@ -964,6 +964,21 @@ code only when it is needed, and only what the user's settings ask for.
   ```graphviz and ```chart renderers of js/notes/docs-embeds.js, whose previews draw right after it loaded; `DXE.diagrams()`
   loads it, `DXE.dot` / `DXE.chart` work after that) and js/notes/search-dialogs.js (Save search, Saved searches and the
   syntax help of js/notes/search.js, behind ACT stubs).
+- "pjpages" (js/projects/project-pages.js; no switch, `eager: "idle"`): js/projects/project-pages-ui.js (start-up weight
+  split), the projects list page (BODY.projects, a `lazyBody` stub), the project and saved-filter header, the list, kanban
+  and table views, the project, area and filter modals and every ACT handler they use. project-pages.js keeps the routes,
+  BODY.project / BODY.savedfilter, the owners, filters and views model, the gantt and timeline entry points, the sidebar
+  drag & drop listeners, the CSS and `window.ProjectUI`; it hands the file its helpers as `ProjectUI._h`, and the file
+  answers as `ProjectUI._ui`. Every moved ACT name stays registered at start-up as a forwarder (so `actLayers` and other
+  files' `if (ACT[...]) Layers.add(...)` keep their places), `ProjectUI.cardHTML` / `kanbanHTML` / `listViewHTML` /
+  `window.projectViewHTML` show "Loading…" and draw again once the group is in, and the reorder / delete helpers wait for it.
+- "drawer" (js/tasks/drawer.js; no switch, `eager: "idle"`): js/tasks/drawer-ui.js (start-up weight split), the drawer's
+  body (`drawTask`), its editors and input / change / keydown listeners, the link picker and the activity feed, and every
+  drawer ACT handler. drawer.js keeps openDrawer / openTaskEdit / closeDrawer, renderDrawer with DRAWER_BEFORE /
+  DRAWER_AFTER, the attachment and copy helpers, ACT_LABEL and the CSS; `renderDrawer` shows "Loading…" in #drawer while
+  the group loads and draws again once it is in (DRAWER_BEFORE / DRAWER_AFTER then run as before). The moved ACT names stay
+  registered as forwarders, so `act:lp-pick` / `act:cmt-del` layers and view-options.js's `d-to-project` replacement are
+  unchanged.
 - "cite" (js/notes/search.js; no switch, `eager: "idle"`, `eagerWhen`: the bibliography `settings.w11sBib` has references):
   js/notes/citations.js, js/notes/csl.js and js/notes/citation-styles.js. js/notes/citations-core.js (`W11Bib`) stays at
   start-up with the bibliography model in js/notes/search.js (`W11S.lib`, `style`, `addItems`, `importText`: the slip-box

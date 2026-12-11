@@ -5,7 +5,7 @@
     "wrapGlobal": 0,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1460,
+    "typeofGuards": 1436,
     "windowAssign": 145,
     "patches": 18
   },
@@ -19,9 +19,6 @@
     "projects/workspace-isolation.js": {
       "patches": 1
     },
-    "integrations/tracker-sources.js": {
-      "patches": 3
-    },
     "security/redaction.js": {
       "patches": 4
     },
@@ -30,6 +27,9 @@
     },
     "integrations/plugin-commands.js": {
       "patches": 1
+    },
+    "integrations/tracker-sources.js": {
+      "patches": 3
     },
     "platform/platform.js": {
       "patches": 1
