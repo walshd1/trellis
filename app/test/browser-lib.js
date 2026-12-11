@@ -195,8 +195,10 @@ function cdnRoute(route) {
 async function launch(...a) {
   const b = await playwrightType().launch(...a);
   const newContext = b.newContext.bind(b), newPage = b.newPage.bind(b);
-  const prep = async (c, target) => { await c.route(CDN_RE, cdnRoute); if (name !== "chromium") await target.addInitScript(renderAllRows, ALL_ROWS); };
-  b.newContext = async (...o) => { const c = await newContext(...o); await prep(c, c); return c; };
+  const prep = async (c, target, sw) => { if (!sw) await c.route(CDN_RE, cdnRoute); if (name !== "chromium") await target.addInitScript(renderAllRows, ALL_ROWS); };
+  // Request interception keeps a service worker from controlling the page in Firefox, so a context that asks for
+  // service workers outside Chromium skips the CDN route (platform.smoke.js: the served build has no CDN scripts anyway)
+  b.newContext = async (...o) => { const c = await newContext(...o); await prep(c, c, name !== "chromium" && !!(o[0] && o[0].serviceWorkers === "allow")); return c; };
   b.newPage = async (...o) => { const pg = await newPage(...o); await prep(pg.context(), pg); return pg; };
   return b;
 }

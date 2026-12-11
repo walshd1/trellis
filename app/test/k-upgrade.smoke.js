@@ -141,6 +141,9 @@ const META_VOLATILE = new Set([]);
       /* KUP-01 the client data opens */
       id = "KUP-01";
       const ctx = await browser.newContext({ locale: "en-US", viewport: { width: 1280, height: 900 } });
+      // the fixtures are frozen in time: run the page a minute after they were made, so date-driven sweeps (auto-archive
+      // after N days, reminders falling due) don't change them as the calendar moves on
+      await ctx.clock.install({ time: new Date(Date.parse(MAN.generatedAt) + 60000) });
       const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
       await p.route(/^https?:\/\//, r => (r.request().url() === srv.base + "/__restore" ? r.fulfill({ contentType: "text/html", body: "<!doctype html><title>restore</title>" }) : r.request().url().startsWith(srv.base) ? r.continue() : r.abort()));
       await p.goto(srv.base + "/__restore"); // a same-origin page that runs no app code

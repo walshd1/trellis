@@ -342,6 +342,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Fixed
 
+- Tests: the upgrade suite (k-upgrade) began failing once its frozen fixtures were more than seven days old, because
+  the page auto-archived their done tasks and dropped due reminders; the page now runs on a clock pinned to a minute
+  after the fixtures were made. Outside Chromium, a browser context that allows service workers no longer gets the
+  test harness's CDN route, since request interception kept the service worker from controlling the page in Firefox
+  (platform.smoke.js).
 - Space chat: when the chat redrew before Send (its messages finishing loading, a new message arriving, a sync), a file
   picked in the composer was dropped, so the message went without it, and the text being typed was wiped. Both are now
   kept, with the caret and focus, and put back into the redrawn form; picked files stay until the message is sent.
