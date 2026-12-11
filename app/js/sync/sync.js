@@ -710,7 +710,7 @@ const TrellisSync = (() => {
 
   /* ---------- provider registry ---------- */
   const providers = [];
-  /** p: {id, label, kind?:"files"|"server", available() → bool, appsOnly?, settingsHTML?(), sync(localSnapshot, ctx) → Promise<{merged | remoteSnapshot, stats?, devices?}>} */
+  /** p: {id, label, kind?:"files"|"server", available() → bool, appsOnly?, webOk?(), paused?(), settingsHTML?(), sync(localSnapshot, ctx) → Promise<{merged | remoteSnapshot, stats?, devices?}>} */
   function registerSyncProvider(p) {
     if (!p || !p.id || typeof p.sync !== "function") throw new Error("A sync provider needs an id and a sync() function");
     const i = providers.findIndex(x => x.id === p.id); if (i >= 0) providers[i] = p; else providers.push(p);
@@ -844,11 +844,14 @@ registerSyncProvider({
     return TrellisSync.runFileSync({ transport: T.WebDavTransport(Object.assign({}, c, proxy ? { proxy } : {})), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now });
   },
 });
-registerSyncProvider({
-  id: "folder", label: "Folder on this device (apps only)", kind: "files", appsOnly: true,
-  available: () => typeof window !== "undefined" && !!(window.TrellisNative && window.TrellisNative.folder),
-  sync: (local, ctx) => TrellisSync.runFileSync({ transport: TrellisSync.FolderTransport(window.TrellisNative && window.TrellisNative.folder), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now }),
-});
+registerSyncProvider((webOk => ({
+  // the apps' folder bridge; in Chrome / Edge (web page, PWA) the File System Access API: js/sync/folder-fsa.js, loaded when
+  // chosen, fills in settingsHTML and paused and runs the sync over the same bridge shape (gap G8)
+  id: "folder", get label() { return webOk() ? LX("fsx.label") : "Folder on this device (apps only)"; }, kind: "files", webOk,
+  available: () => typeof window == "object" && !!window.TrellisNative?.folder || webOk(),
+  settingsHTML: () => { if (webOk()) lzSrc("js/sync/folder-fsa.js").then(() => refreshSettingsPage(), Boolean); return ""; },
+  sync: (local, ctx) => window.TrellisNative?.folder ? TrellisSync.runFileSync({ transport: TrellisSync.FolderTransport(window.TrellisNative.folder), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now }) : lzSrc("js/sync/folder-fsa.js").then(() => FolderFSA.sync(local, ctx)),
+}))(() => typeof window == "object" && "showDirectoryPicker" in window && /^(pwa)?$/.test(window.TRELLIS_PLATFORM || "") && !(window.claude && window.claude.use)));
 
 /* ---------- sync encryption state on this device ----------
    Device meta "syncEnc" {on, salt, iterations, remember, phrase} (no secrets; phrase: the passphrase is a recovery phrase); "syncEncKeys" {salt: raw key, base64} only when the
@@ -1014,6 +1017,7 @@ const SyncE2E = (() => {
     id = String(id || "");
     if (Object.prototype.hasOwnProperty.call(FIXED, id)) return { remote: true, key: id, where: FIXED[id] };
     const none = { remote: false, key: null, where: "" };
+    if (id === "folder" && SYNC_PROVIDERS.find(p => p.id === id)?.webOk?.()) return { remote: true, key: id, where: "" }; // the web folder leaves the device (G8)
     if (!URLS.includes(id)) return none;
     let u; try { u = new URL(String(url || "").trim()); } catch (e) { return none; }
     if (u.protocol !== "https:" && u.protocol !== "http:") return none;

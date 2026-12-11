@@ -31,6 +31,7 @@
     const sc = META().get("sync", {}) || {};
     if (apps() || !sc.auto || !sc.provider || typeof pxRunSync !== "function" || typeof PX === "undefined" || PX.syncBusy) return false;
     if (typeof SyncEnc !== "undefined" && SyncEnc.state().on && !SyncEnc.state().unlocked) return false;
+    if (SYNC_PROVIDERS.find(p => p.id === sc.provider)?.paused?.()) return false; // e.g. the web folder waits for its permission (js/sync/folder-fsa.js)
     PX.syncConsent = true; // the viewer opted in to automatic sync and has synced on this device before
     W.autoRuns.push({ reason, at: Date.now() });
     const before = (META().get("sync", {}) || {}).lastSyncAt || 0;

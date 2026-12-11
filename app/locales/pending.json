@@ -3,6 +3,8 @@
   "keys": [
     "ws1.*",
     "bwt.*",
-    "tw.uuidAmbig"
+    "tw.uuidAmbig",
+    "aimg.*",
+    "fsx.*"
   ]
 }

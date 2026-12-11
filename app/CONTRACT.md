@@ -1236,8 +1236,9 @@ over a remote provider, `aliasRemote(ctx, base)` serves a local sync server as `
 
 - `SyncE2E.classify(id, url) → {remote, key, where}`: remote providers are `selfhosted-web`, `selfhosted` and `webdav` unless
   the address's host is loopback (`SyncE2E.loopback(host)`: localhost, `*.localhost`, 127.0.0.0/8, ::1, ::ffff:127.x), and
-  `dropbox`, `onedrive`, `gdrive`, `trellis-connector` always. `folder` and any other id are not covered (key null), as is a
-  provider without a usable http(s) address. `key` = `"id|origin+path"` (trailing slashes dropped) or the id; `where` = the
+  `dropbox`, `onedrive`, `gdrive`, `trellis-connector` always, and `folder` while its entry's `webOk()` holds (the web
+  folder of js/sync/folder-fsa.js, key `"folder"`: it leaves the device). The apps' `folder` and any other id are not
+  covered (key null), as is a provider without a usable http(s) address. `key` = `"id|origin+path"` (trailing slashes dropped) or the id; `where` = the
   host or the service's name, for the interface.
 - `SyncE2E.address(id)`: the address a provider uses on this device (meta `w5dServer.url`, meta `webdav.url`, the apps'
   `TrellisPlatform.config().sync`). js/sync/http-banner.js reads it too.
@@ -1266,6 +1267,28 @@ over a remote provider, `aliasRemote(ctx, base)` serves a local sync server as `
 - syncNow marks `remoteSealed` on any `needs_passphrase` while encryption is off (file providers name no `encryptedOff`).
 - js/spaces/spaces-ui.js: a plain space on a remote host shows `[data-e2e-mark=space]` on its screen; "End-to-end encrypted"
   is ticked by default when creating a space on a remote server.
+
+#### Folder sync in the web page (File System Access)
+
+*Gap G8 (FULL-MINDWTR 222), prefix fsx, strings `fsx.*`.* Tests: folder-fsa.test.js FSX-01…05, folder-fsa.smoke.js FSX-10…13.
+
+- The provider entry `folder` in js/sync/sync.js (start-up) keeps the apps' bridge (`window.TrellisNative.folder`) and has
+  `webOk()`: `showDirectoryPicker` exists, the page is the web page or the PWA (`TRELLIS_PLATFORM` unset or `"pwa"`) and not
+  claude.ai. `available()` = bridge or `webOk()`; the label is `fsx.label` ("Folder on this computer (Chrome / Edge)") while
+  `webOk()`, else "Folder on this device (apps only)". Without `webOk` (Firefox, Safari) the option stays disabled as before;
+  `appsOnly` is gone from it (Settings reads `appsOnly || webOk` for the "(not available here)" suffix).
+- Without the bridge, `settingsHTML()` and `sync()` load js/sync/folder-fsa.js (`FolderFSA`, lazy), which fills in the entry's
+  `settingsHTML` and `paused`. The transport is a `{list, read, write, remove}` bridge over the "Trellis Sync" subfolder of the
+  picked folder (file id = file name; `createWritable` replaces a file atomically), through `TrellisSync.FolderTransport` and
+  `runFileSync` unchanged (codec, merge, one file per device).
+- The handle: IndexedDB `trellis-fsa` (store `h`, key `dir`), this device only. Permission: `queryPermission({mode:
+  "readwrite"})` on each sync, `requestPermission` only inside a user gesture (`navigator.userActivation.isActive`); otherwise
+  the sync fails with `{code: "selection_required", fsx: "permission"}` (`fsx.permLost`), `paused()` is true and Settings
+  shows `[data-act=fsx-grant]` ("Allow access", which asks and then runs `pxRunSync(true)`). A `NotAllowedError` /
+  `SecurityError` mid-sync gives the same; `NotFoundError` gives `fsx.gone`.
+- `paused()` (optional on any provider): js/sync/auto-sync.js `autoRun` and js/platform/platform.js `runSync` skip the
+  automatic sync while it is true.
+- End-to-end encryption by default (SyncE2E above): the first sync waits at the setup gate like other remote providers.
 
 #### Settings sync groups
 
@@ -4434,6 +4457,18 @@ Every model call and speech feature: the AI writer and provider order (`AFA`), t
 - Theme file: `{format: "trellis-theme", version: 1, name, mode, palette, accent, listTint, font: {family, scale, name?}, colors: {light, dark}}`.
   `font.name` only with `family: "custom"`; an import applies it only when that font is installed on the device.
 - `AFA.openWriter({text, sel: {start, end, text} | null, apply(newText), current(), title, taskId?})` opens the AI writer on any text.
+- AI on pictures (gap G7, FULL-AFFINE 124 and 126; strings `aimg.*`; tests ai-images.smoke.js AIM-01…03):
+  `AFA.imgAvail()` → `"ok"` (the web provider is OpenAI-compatible with pictures on), `"host"` (inside claude.ai: the items
+  show and the dialog says image output isn't available there) or null (items hidden). `AFA.editImage(blob, prompt)` posts
+  multipart `model`, `prompt`, `n`, `size`, `image` (a PNG of at most 1,024 px made through a canvas) to `/images/edits`; the
+  answer goes through the `ai.image` inbound shape like `generateImage`. `AFA.imageDialog({mode: "restyle" | "generate", src,
+  prompt, insert(blob), replace?(blob)})`: styles sketch, clay, watercolour, anime or an own prompt (restyle), the prompt,
+  Generate, a preview, then Insert / Replace / Discard (ACT `aimg-style`, `form:aimg-run`, `aimg-put`, `aimg-discard`). Entry
+  points: the page image bar's `[data-aimg]` button and the block menu of a picture block (js/notes/editor.js: stored as an
+  upload is, through the editor's attach hook, the task's attachments or a data URL of at most 1,280 px), and the board menu
+  (js/whiteboard/edgeless-elements.js, ACT `edg-aimg`: "Generate image…" from the selected sticky notes' and texts' words,
+  and "Restyle with AI…" for one selected picture; Insert is `R.insertImages`, Replace changes the element's `att` in one
+  commit).
 - Routes `ai-chat` (AI chat) and `mentions` (tasks whose notes or comments @mention a known person).
 
 #### AI builder

@@ -812,7 +812,7 @@
     const put = a => { if (!a) return; insertMediaFrom(st, kind, a.src, a.name); };
     if (st.opts.attach) { Promise.resolve(st.opts.attach(file)).then(put, () => {}); return; }
     const t = st.opts.task && S.tasks[st.opts.task];
-    if (t && typeof uploadFiles === "function") {
+    if (t && window.uploadFiles) {
       const before = new Set((t.attachments || []).map(a => a.id)); const html0 = st.ed.innerHTML; const sn = selSnap(st.ed);
       Promise.resolve(uploadFiles(t, [file])).then(() => {
         const a = (S.tasks[t.id].attachments || []).find(x => !before.has(x.id)); if (!a) return;
@@ -863,13 +863,43 @@
   function openImageBar(st, fig) {
     closePanel(st); const el = document.createElement("div"); el.className = "afe-pop afe-ui afe-panel afe-ibar"; st.panel = { el, fig };
     const cur = { w: fig.dataset.w || "", align: fig.dataset.align || "" };
-    el.innerHTML = `<div class="hstack afe-ibar-row" role="toolbar" aria-label="${E(IT("slash.image", "Image"))}">${["left", "center", "right"].map(a => `<button type="button" class="afe-ib${cur.align === a ? " on" : ""}" data-align="${a}" title="${E(IT("align." + a, { left: "Align left", center: "Centre", right: "Align right" }[a]))}" aria-label="${E(IT("align." + a, { left: "Align left", center: "Centre", right: "Align right" }[a]))}">${{ left: "⇤", center: "↔", right: "⇥" }[a]}</button>`).join("")}<span class="afe-sep"></span>${["25%", "50%", "75%", "100%"].map(w => `<button type="button" class="afe-ib${cur.w === w ? " on" : ""}" data-w="${w}">${w}</button>`).join("")}<span class="afe-sep"></span><button type="button" class="afe-ib" data-del="1" aria-label="${E(IT("delete", "Delete"))}" title="${E(IT("delete", "Delete"))}">🗑</button></div>
+    el.innerHTML = `<div class="hstack afe-ibar-row" role="toolbar" aria-label="${E(IT("slash.image", "Image"))}">${["left", "center", "right"].map(a => `<button type="button" class="afe-ib${cur.align === a ? " on" : ""}" data-align="${a}" title="${E(IT("align." + a, { left: "Align left", center: "Centre", right: "Align right" }[a]))}" aria-label="${E(IT("align." + a, { left: "Align left", center: "Centre", right: "Align right" }[a]))}">${{ left: "⇤", center: "↔", right: "⇥" }[a]}</button>`).join("")}<span class="afe-sep"></span>${["25%", "50%", "75%", "100%"].map(w => `<button type="button" class="afe-ib${cur.w === w ? " on" : ""}" data-w="${w}">${w}</button>`).join("")}<span class="afe-sep"></span><button type="button" class="afe-ib" data-del="1" aria-label="${E(IT("delete", "Delete"))}" title="${E(IT("delete", "Delete"))}">🗑</button>${aiImg() && fig.querySelector("img") ? `<span class="afe-sep"></span><button type="button" class="afe-ib" data-aimg="1">✦ ${E(LX("aimg.restyle"))}</button>` : ""}</div>
       <form class="hstack afe-cap-f"><input class="ctl" name="cap" value="${E(fig.dataset.cap || "")}" placeholder="${E(IT("caption", "Add a caption"))}" aria-label="${E(IT("caption", "Add a caption"))}"><button class="btn sm">${E(IT("save", "Save"))}</button></form>`;
     st.wrap.appendChild(el); posIn(st, el, fig.getBoundingClientRect(), false);
     const upd = patch => { const b = { src: fig.dataset.src, cap: fig.dataset.cap || "", w: fig.dataset.w || "", align: fig.dataset.align || "" }; Object.assign(b, patch); const n = replaceAtom(st, fig, figHTML(b, "edit")); closePanel(st); openImageBar(st, n); };
-    el.addEventListener("click", ev => { const b = ev.target.closest("button"); if (!b) return; if (b.dataset.align) upd({ align: cur.align === b.dataset.align ? "" : b.dataset.align }); else if (b.dataset.w) upd({ w: cur.w === b.dataset.w ? "" : b.dataset.w }); else if (b.dataset.del) { closePanel(st); fig.remove(); normalize(st); commit(st, true); } });
+    el.addEventListener("click", ev => { const b = ev.target.closest("button"); if (!b) return; if (b.dataset.align) upd({ align: cur.align === b.dataset.align ? "" : b.dataset.align }); else if (b.dataset.w) upd({ w: cur.w === b.dataset.w ? "" : b.dataset.w }); else if (b.dataset.del) { closePanel(st); fig.remove(); normalize(st); commit(st, true); } else if (b.dataset.aimg) { closePanel(st); restyle(st, fig); } });
     $1("form", el).addEventListener("submit", ev => { ev.preventDefault(); upd({ cap: ev.target.cap.value.trim() }); closePanel(st); st.ed.focus(); });
   }
+  /* "Restyle with AI…" (gap G7): AFA.imageDialog of js/ai/ai-writer.js (the "ai" Lazy group; hidden until it has loaded, while
+     AI is off or the endpoint makes no pictures). Insert adds the new picture below this one, Replace swaps it in; either is
+     stored as an uploaded picture is (blobSrc). */
+  const aiImg = () => (window.AFA && AFA.imgAvail ? AFA.imgAvail() : null);
+  /** A picture blob as an image source here, stored the way an upload is: the editor's attach hook, the task's attachments,
+   *  else a data URL of at most 1,280 px (a page keeps pictures in its text). → Promise<string> ("" when it could not be stored) */
+  async function blobSrc(st, blob) {
+    const file = new File([blob], "ai-image-" + Date.now() + ".png", { type: blob.type || "image/png" });
+    if (st.opts.attach) { const a = await st.opts.attach(file); return (a && a.src) || ""; }
+    const t = st.opts.task && S.tasks[st.opts.task];
+    if (t && window.uploadFiles) { const before = new Set((t.attachments || []).map(a => a.id)); await uploadFiles(t, [file]); const a = (S.tasks[t.id].attachments || []).find(x => !before.has(x.id)); return a ? "attachment:" + a.id : ""; }
+    try { return await DX.shrinkImage(blob, 1280, "image/jpeg", 0.85); } catch (e) { /* js/notes/docs-core.js (a script const) not loaded: a data URL below */ }
+    return new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || "")); fr.onerror = () => res(""); fr.readAsDataURL(file); });
+  }
+  /** Restyle the picture of block blk: a figure, or a paragraph holding a picture (Replace swaps that picture in place). */
+  function restyle(st, blk) {
+    const fig = blk.tagName === "FIGURE" ? blk : null; const img = fig ? fig.querySelector("img") : blk.querySelector(":scope > img");
+    if (!img || !window.AFA || !AFA.imageDialog) return;
+    const tpl = html => { const t = document.createElement("template"); t.innerHTML = held(st, html); return t.content.firstChild; };
+    const put = async (blob, swap) => {
+      const src = await blobSrc(st, blob); if (!src || !blk.isConnected) return;
+      if (swap && fig) { replaceAtom(st, fig, figHTML({ src, cap: fig.dataset.cap || "", w: fig.dataset.w || "", align: fig.dataset.align || "" }, "edit")); return; }
+      if (swap) { const n = tpl(inl(`![${String(img.getAttribute("alt") || "").replace(/[[\]\n]/g, "")}](${src})`, "edit")); if (n && img.isConnected) img.replaceWith(n); }
+      else blk.after(tpl(figHTML({ src, cap: "", w: "", align: "" }, "edit")));
+      afterRender(st); commit(st, true);
+    };
+    AFA.imageDialog({ mode: "restyle", src: img.src, insert: blob => put(blob, false), replace: blob => put(blob, true) });
+  }
+  // also in the block menu of a picture block (figures and paragraphs holding a picture)
+  AFE.registerBlockMenu((st, b) => (aiImg() && (b.tagName === "FIGURE" || b.querySelector(":scope > img")) ? [{ icon: "✦", label: LX("aimg.restyle"), run: (s, x) => restyle(s, x) }] : []));
   /** Edit a date or reminder chip: date, time, reminder offset; Save or Remove. */
   function openDateEdit(st, chip) {
     closePanel(st); const el = document.createElement("div"); el.className = "afe-pop afe-ui afe-panel afe-date-pop"; st.panel = { el };

@@ -891,7 +891,7 @@ const TrellisPlatform = (() => {
   async function runSync(reason = "auto") {
     const id = syncCfg().provider; const p = id && providerById(id);
     if (!p || !hasS() || !S.ready || SY.busy) return null;
-    if (p.available && !p.available()) return null;
+    if ((p.available && !p.available()) || (p.paused && p.paused())) return null; // paused: the web folder without its permission (js/sync/folder-fsa.js)
     SY.busy = true; setSyncStatus("Syncing…");
     try {
       let res;

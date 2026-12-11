@@ -26,6 +26,17 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `{repo}`, `{number}`, `{id}`, `{state}`, `{labels}`, `{url}`; the project template's project is made on first use; labels
   map to a tag, a priority or a property of the project. A preview shows an example and flags unknown placeholders and
   unreadable map lines. Templates apply when an issue becomes or updates a task.
+- AI on pictures (with your own OpenAI-compatible endpoint that makes pictures): "Restyle with AI…" in a page picture's
+  toolbar and block menu, and on a picture on a whiteboard, redraws it as a sketch, clay, watercolour or anime, or as your
+  own prompt says (the endpoint's `/images/edits`). The whiteboard menu also has "Generate image…", from a prompt or from
+  the selected sticky notes and texts. Each shows a preview first, then Insert, Replace or Discard; the result is stored like
+  an uploaded picture. Hidden while AI is off or the endpoint makes no pictures; inside claude.ai the item says image
+  output isn't available there.
+- Folder sync in the web page and the installed web app in Chrome and Edge: Settings → Sync → "Folder on this computer
+  (Chrome / Edge)" syncs through a folder you pick, for example inside Dropbox, OneDrive or Syncthing, one file per device in
+  a "Trellis Sync" folder, as the apps' folder sync does. End-to-end encryption is on by default for it. The browser asks
+  for permission again after a reload: Sync now asks at once, otherwise automatic sync pauses and Settings shows "Allow
+  access". Firefox and Safari can't open folders, so the option stays hidden there.
 - Agendas: a standing agenda for each person and each recurring meeting (with its next date and how often it meets), and
   one-off meeting agendas, all started from a template (1:1, team, board, review, simple, or your own: edit one as an
   outline or save any agenda as a template). Items arrive three ways: a quick add with `@Name` for a person or a meeting's
