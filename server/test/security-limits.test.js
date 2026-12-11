@@ -208,8 +208,8 @@ test("SEC-L09 merge budget (red team R5-02): an upload needing more per-item mer
   const h = await startApp({ TRELLIS_SYNC_MAX_MERGE_ITEMS: "100" });
   try {
     assert.equal((await h.api("PUT", "/v1/data", { body: up("x", NOW - 5000) })).status, 200, "a first upload merges nothing per item");
-    const r = await h.api("PUT", "/v1/data", { body: up("y", NOW - 4000) }); // 2 records × (30 stored + 30 incoming) = 120 > 100
-    assert.equal(r.status, 413); assert.equal(r.json.maxMergeItems, 100); assert.equal(r.json.mergeItems, 120); assert.match(r.json.error, /merge work/);
+    const r = await h.api("PUT", "/v1/data", { body: up("y", NOW - 4000) }); // 2 records × (30 stored + 30 incoming) + the 2 stored records gone over (SRV-DATA-01) = 122 > 100
+    assert.equal(r.status, 413); assert.equal(r.json.maxMergeItems, 100); assert.equal(r.json.mergeItems, 122); assert.match(r.json.error, /merge work/);
     const one = up("y", NOW - 4000); delete one.tasks.b;
     assert.equal((await h.api("PUT", "/v1/data", { body: one })).status, 200, "one record (60) fits");
   } finally { await h.close(); }

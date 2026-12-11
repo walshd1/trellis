@@ -197,3 +197,26 @@ describe("end-to-end spaces: sealed comment log", () => {
     assert.equal((await pc(cm2.token, env(cm2.kid, 1))).status, 201, "another member still comments");
   });
 });
+
+describe("snapshot merge cost", () => {
+  const M = require("../src/merge");
+  const lib = n => { const tasks = {}; for (let i = 0; i < n; i++) tasks["t" + i] = { id: "t" + i, title: "task " + i, notes: "x".repeat(200), status: "next", updatedAt: 1000 + i, createdAt: 1, deletedAt: null }; return { format: "trellis-sync", version: 1, savedAt: 5000, tasks, projects: {}, pages: {}, settings: {}, tombstones: {} }; };
+  const J = v => JSON.stringify(M.stable(v));
+  test("SRV-DATA-01: a small upload merges against the records it names; the estimate counts the records a merge goes over", () => {
+    const now = Date.now(); const stored = lib(20000);
+    const tiny = { format: "trellis-sync", version: 1, savedAt: now - 10, tasks: { t5: Object.assign({}, stored.tasks.t5, { title: "changed", updatedAt: now - 100 }), fresh: { id: "fresh", title: "new", status: "next", updatedAt: now - 50, createdAt: now - 50, deletedAt: null } }, tombstones: { t9: now - 20 } };
+    const full = M.mergeSnapshots(JSON.parse(JSON.stringify(stored)), JSON.parse(JSON.stringify(tiny)), { now });
+    const t0 = process.hrtime.bigint();
+    const part = M.mergeInto(JSON.parse(JSON.stringify(stored)), JSON.parse(JSON.stringify(tiny)), { now });
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    assert.equal(part.partial, true);
+    assert.equal(J(part.snapshot), J(full.snapshot), "the same result as the whole merge");
+    assert.deepEqual(part.stats, full.stats);
+    assert.equal(part.snapshot.tasks.t5.title, "changed"); assert.ok(part.snapshot.tasks.fresh); assert.equal(part.snapshot.tasks.t9, undefined);
+    assert.ok(ms < 200, "merging 3 named records took " + ms + " ms");
+    assert.ok(M.mergeCost(stored, tiny) <= 10, "a small upload costs its own records");
+    // an upload of a whole library is charged for every stored record it is merged against
+    assert.ok(M.mergeCost(stored, lib(20000)) >= 20000);
+    assert.ok(M.mergeCost(lib(3000), lib(2000)) >= 3000);
+  });
+});
