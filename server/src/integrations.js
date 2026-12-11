@@ -216,8 +216,9 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
      TRELLIS_BUS=memory (the default) app.js's handler sends it right here and a failure comes back to the caller as before
      (the reminder is not marked sent and is tried on the next tick); with a broker it is queued and the bus retries it.
      The test mail (direct) always goes out from here, so its error reaches the person who asked for it. */
+  const mailReady = () => { if (!mailOn()) throw new HttpError(501, "e-mail isn't configured on this server: set TRELLIS_SYNC_SMTP_HOST (see README)"); };
   async function mail(to, subject, text, kind = "", { direct = false } = {}) {
-    if (!mailOn()) throw new HttpError(501, "e-mail isn't configured on this server: set TRELLIS_SYNC_SMTP_HOST (see README)");
+    mailReady();
     if (bus && !direct) return bus.job("trellis.job.email", { to: String(to), subject: String(subject), text: String(text), kind: String(kind || "").slice(0, 64) });
     if (notify && notify.emailOn()) return notify.sendEmail(to, subject, text, kind);
     return sendMail(Object.assign({}, smtp, { to, subject, text }));
@@ -231,6 +232,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     const n = d.overdue.length + d.today.length;
     let sent = false;
     if (n || force) {
+      if (force) { mailReady(); await onDemand(ns, c.email.to); }
       const subject = n ? `Trellis: ${d.overdue.length ? `${d.overdue.length} overdue` : ""}${d.overdue.length && d.today.length ? ", " : ""}${d.today.length ? `${d.today.length} due today` : ""}` : "Trellis: nothing overdue";
       await mail(c.email.to, subject, n ? digestText(d, snapshot, config.publicUrl) : "Nothing is overdue or due today.", "digest");
       sent = true;
@@ -391,7 +393,17 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     return { ok: true, id: src.id, day: body.day, seconds: Math.round(seconds) };
   }
 
-  async function testMail(ns) { const c = await load(ns); if (!c.email.to) throw new HttpError(400, "set email.to first"); await mail(c.email.to, "Trellis test e-mail", "E-mail from your Trellis sync server works.", "", { direct: true }); return { ok: true, to: c.email.to }; }
+  /** Mail sent on request (the test message, a digest now) goes to email.to only, at most DEMAND_HOUR an hour and
+   *  DEMAND_DAY a day per library, to at most DEMAND_TO addresses a day; the scheduled reminders and digests are not counted. */
+  const DEMAND_HOUR = 3, DEMAND_DAY = 10, DEMAND_TO = 3;
+  const onDemand = (ns, to) => update(ns, cc => {
+    const at = clock().getTime(), tag = sha256(String(to).toLowerCase()).slice(0, 12);
+    const log = (Array.isArray(cc.email.demand) ? cc.email.demand : []).filter(x => Array.isArray(x) && at - x[0] < 86400000);
+    const tos = new Set(log.map(x => x[1]));
+    if (log.filter(x => at - x[0] < 3600000).length >= DEMAND_HOUR || log.length >= DEMAND_DAY || (!tos.has(tag) && tos.size >= DEMAND_TO)) throw new HttpError(429, "too many e-mails sent on request; try again later", { code: "mail_rate" });
+    log.push([at, tag]); cc.email.demand = log;
+  });
+  async function testMail(ns) { const c = await load(ns); if (!c.email.to) throw new HttpError(400, "set email.to first"); mailReady(); await onDemand(ns, c.email.to); await mail(c.email.to, "Trellis test e-mail", "E-mail from your Trellis sync server works.", "", { direct: true }); return { ok: true, to: c.email.to }; }
 
   /* ---------- REST: /v1/integrations ---------- */
   async function route(req, res, { seg, M, ns, readJson, send }) {

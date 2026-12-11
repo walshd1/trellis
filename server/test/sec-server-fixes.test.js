@@ -365,3 +365,39 @@ describe("outbound integrations: what a source's base URL tells", () => {
     } finally { await h.close(); }
   });
 });
+
+describe("outbound integrations: e-mail sent on request", () => {
+  /** An SMTP server that accepts everything and counts the messages. */
+  const smtpSink = () => new Promise(r => {
+    const got = [];
+    const srv = require("node:net").createServer(sock => {
+      let buf = "", data = false; sock.write("220 sink\r\n");
+      sock.on("data", d => { buf += d; let i; while ((i = buf.indexOf("\r\n")) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 2); if (data) { if (l === ".") { data = false; got.push(1); sock.write("250 ok\r\n"); } continue; } const u = l.toUpperCase(); if (u.startsWith("EHLO")) sock.write("250 sink\r\n"); else if (u === "DATA") { data = true; sock.write("354 go\r\n"); } else if (u === "QUIT") { sock.write("221 bye\r\n"); sock.end(); } else sock.write("250 ok\r\n"); } });
+      sock.on("error", () => {});
+    });
+    srv.listen(0, "127.0.0.1", () => r({ port: srv.address().port, got, close: () => new Promise(c => srv.close(c)) }));
+  });
+
+  test("SRV-OUTBOUND-05: the test message and a digest on request are limited per library and per address", async () => {
+    const sink = await smtpSink(); let now = Date.parse("2026-11-16T09:00:00Z");
+    const h = await startApp({ TRELLIS_SYNC_SMTP_HOST: "127.0.0.1", TRELLIS_SYNC_SMTP_PORT: String(sink.port), TRELLIS_SYNC_SMTP_STARTTLS: "off", TRELLIS_SYNC_SMTP_FROM: "bot@example.com", TRELLIS_SYNC_WEB_DIR: "off" }, { clock: () => new Date(now) });
+    try {
+      const to = addr => h.api("PATCH", "/v1/integrations", { body: { email: { to: addr } } });
+      await to("one@example.com");
+      const codes = [];
+      for (let i = 0; i < 4; i++) codes.push((await h.api("POST", i % 2 ? "/v1/integrations/email/digest" : "/v1/integrations/email/test")).status);
+      assert.deepEqual(codes, [200, 200, 200, 429], "three an hour");
+      assert.equal(sink.got.length, 3);
+      const r = await h.api("POST", "/v1/integrations/email/test", { token: TOKEN_B });
+      assert.equal(r.status, 400, "another library has its own count (and no address yet)");
+      now += 3600000;
+      for (const a of ["two@example.com", "three@example.com"]) { await to(a); assert.equal((await h.api("POST", "/v1/integrations/email/test")).status, 200, a); }
+      await to("four@example.com");
+      const four = await h.api("POST", "/v1/integrations/email/test");
+      assert.equal(four.status, 429, "a fourth address in a day");
+      assert.equal(four.json.code, "mail_rate");
+      now += 86400000;
+      assert.equal((await h.api("POST", "/v1/integrations/email/test")).status, 200, "a day later");
+    } finally { await h.close(); await sink.close(); }
+  });
+});
