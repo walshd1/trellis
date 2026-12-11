@@ -19,6 +19,7 @@ const TrellisPeople = (() => {
   const L = (k, fb, v) => LX("ppl." + k, fb, v);
   const T = { test: {} };
   const pid = mid => "hu-" + mid;
+  /** The id of the built-in Human type (lib/objmodel.js "human"), or null before the object model is up. */
   const humanType = () => { try { const t = (OM.types() || []).find(x => x && x.builtin && (x.id === "human" || x.builtin === "human" || x.key === "human")); return t ? t.id : null; } catch (e) { return null; } };
   /** Whether this device writes member m's person page in space s (the member's own device when it may edit, else the owner's). */
   function writer(s, m) {
