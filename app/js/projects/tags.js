@@ -1,9 +1,10 @@
 /* Tags: descriptions, favourites, order, nesting, sidebar, area and inherited tags; the Forecast tag (pure: OrgX; prefix ox).
  * Loads at start-up (an index.html script).
- * ACT handlers: ox-tag-fav, ox-tag-move, ox-tag-details, form:ox-tag-details, ox-forecast-tag. Registers: ROUTES,
- *   AFTER ×2, ROW_META, SETTINGS_SECTIONS, SIDE_AFTER, MODAL_AFTER, BODY, Pipes: forecast, Layers: act:form:pj-area.
+ * ACT handlers: ox-tag-fav, ox-tag-move, ox-tag-details, form:ox-tag-details, ox-forecast-tag. Registers: ROUTES ×2,
+ *   AFTER ×2, ROW_META, SETTINGS_SECTIONS, SIDE_AFTER, MODAL_AFTER, BODY, Pipes: forecast, Layers: act:form:pj-area,
+ *   Lazy.group("places") with Lazy.nav / Lazy.body / Lazy.act (js/projects/places.js: places on tags, Nearby; G14).
  *   Settings written: forecastTag, tagMeta, tagOrder. Stored: layout oxSideTags.
- * Tests: org-extra.smoke.js.
+ * Tests: org-extra.smoke.js, places.smoke.js.
  */
 "use strict";
 (() => {
@@ -90,7 +91,7 @@
       <label class="lbl">${esc(IT("tagParent", "Nest under"))}<select class="ctl" name="parent"><option value="">${esc(IT("tagNoParent", "No parent (top level)"))}</option>${others.map(x => `<option value="${esc(x)}" ${m.parent === x ? "selected" : ""}>#${esc(x)}</option>`).join("")}</select></label>
       <label class="switch"><input type="checkbox" name="fav" ${m.fav ? "checked" : ""}><span>${esc(IT("tagFavOpt", "Favourite (listed first in the sidebar)"))}</span></label>
       <label class="switch"><input type="checkbox" name="forecast" ${S.settings.forecastTag === tag ? "checked" : ""}><span>${esc(IT("tagForecastOpt", "Forecast tag: open tasks with this tag show in Forecast today"))}</span></label>
-      <div class="row-btns"><button class="btn primary">${esc(IT("save", "Save"))}</button><button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div></form>`);
+      <div class="row-btns"><button class="btn primary">${esc(IT("save", "Save"))}</button>${Lazy.on("places") ? `<button type="button" class="btn" data-act="plc-edit" data-v="${esc(tag)}">${ic("plc")}${esc(LX("plc.edit", "Place…"))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div></form>`);
   };
   ACT["form:ox-tag-details"] = f => {
     const tag = f.dataset.v; setTagMeta(tag, { desc: f.desc.value.trim().slice(0, 2000), parent: f.parent.value || "", fav: f.fav.checked });
@@ -193,7 +194,15 @@
     const ft = S.settings.forecastTag || "";
     return `<div class="fl-grid"><label class="lbl">${esc(IT("forecastTag", "Forecast tag"))}<select class="ctl" data-act-change="ox-forecast-tag"><option value="">${esc(IT("none", "None"))}</option>${allTags().map(x => `<option value="${esc(x)}" ${ft === x ? "selected" : ""}>#${esc(x)}</option>`).join("")}</select></label></div><p class="muted ox-small">${esc(IT("forecastTagHelp", "Open tasks with this tag show in Forecast today (OmniFocus)."))}</p>`;
   } });
-  Object.assign(OrgWs._h, { moveTag });
+  /* Places on tags and the Nearby list (G14, OmniFocus 9): js/projects/places.js, the "places" Lazy group (Features → Nearby,
+     featPlaces, off by default); here only its switch, sidebar entry, route and the Place… button of the tag details above. */
+  Lazy.group("places", { files: ["js/projects/places.js"], key: "featPlaces", def: () => false, kb: 14, area: "projects",
+    label: () => LX("lzf.places", "Nearby (places on tags)"), help: () => LX("lzf.placesH", "While Trellis is open, list the available tasks whose tag has a place near you. Your location stays on this device.") });
+  ICONS.plc = '<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>';
+  ROUTES.push(r => (r === "nearby" ? { kind: "plc-near", title: LX("plc.nav", "Nearby"), noQuickAdd: true } : null));
+  Lazy.nav("places", { group: "extras", route: "nearby", label: () => LX("plc.nav", "Nearby"), icon: "plc" });
+  Lazy.body("places", "plc-near"); Lazy.act("places", "plc-edit");
+  Object.assign(OrgWs._h, { moveTag, setTagMeta, tagMeta });
 
   addStyle(`
   .ox-tagrow{gap:6px;flex-wrap:wrap;padding-left:calc(var(--d,0) * 18px)}.ox-tagdesc{font-size:12px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

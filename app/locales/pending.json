@@ -9,6 +9,9 @@
     "pgx.*",
     "spx.*",
     "rsp.*",
-    "ppl.*"
+    "ppl.*",
+    "plc.*",
+    "lzf.places",
+    "lzf.placesH"
   ]
 }

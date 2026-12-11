@@ -60,7 +60,7 @@ For a Partial row the evidence shows what works; the gap note says what is missi
 | 6 | Perspectives | Flagged perspective | knowledge-based | Present | OF-06 → `tests/of-a.js:OF-06` pass | Called Important. |
 | 7 | Perspectives | Review perspective lists projects due for review | knowledge-based | Present | OF-07 → `tests/of-a.js:OF-07` pass |  |
 | 8 | Perspectives | Completed perspective | knowledge-based | Present | OF-08 → `tests/of-a.js:OF-08` pass | Dropped items sit in History → Archived marked Cancelled. |
-| 9 | Perspectives | Nearby perspective (location) | knowledge-based | **N/A (web)** | – (nothing to run: no implementation) | No geolocation code in Trellis at all (no place field, no Geolocation API use). PWA: still no: a web app can read the position only while open and has no background geofencing; no native implementation exists. |
+| 9 | Perspectives | Nearby perspective (location) | knowledge-based | **N/A (web)** | – (nothing to run: no implementation) | No geolocation code in Trellis at all (no place field, no Geolocation API use). PWA: still no: a web app can read the position only while open and has no background geofencing; no native implementation exists. Update 2026-12-11 (G14): the web part exists: places on tags and a Nearby list while the app is open (`js/projects/places.js`, Features → Nearby, off by default; places.smoke.js). Background geofencing and location notifications stay native-only. |
 | 10 | Perspectives | Custom perspectives built from rules | knowledge-based | Present | OF-10 → `tests/of-a.js:OF-10` pass |  |
 | 11 | Perspectives | Rule groups: availability, status, tags, dates, duration with all / any / none | knowledge-based | Present | OF-11 → `tests/of-a.js:OF-11` pass | Typed query (& \| ! and brackets) instead of a rule editor. |
 | 12 | Perspectives | Grouping and sorting in perspectives | knowledge-based | Present | OF-12 → `tests/of-a.js:OF-12` pass |  |
@@ -94,7 +94,7 @@ For a Partial row the evidence shows what works; the gap note says what is missi
 | 40 | Tags | Multiple tags per action | knowledge-based | Present | OF-40 → `tests/of-a.js:OF-40` pass | Tags (#) and contexts (@) are separate lists. |
 | 41 | Tags | Nested tags | knowledge-based | Present | OF-41 → `tests/of-a.js:OF-41` pass |  |
 | 42 | Tags | Tag status active / on hold / dropped | knowledge-based | Present | OF-42 → `tests/of-a.js:OF-42` pass |  |
-| 43 | Tags | Location tags | knowledge-based | **N/A (web)** | – (nothing to run: no implementation) | No place on a tag and no geofencing; PWA: no background geolocation / geofence API in any browser; no native implementation. |
+| 43 | Tags | Location tags | knowledge-based | **N/A (web)** | – (nothing to run: no implementation) | No place on a tag and no geofencing; PWA: no background geolocation / geofence API in any browser; no native implementation. Update 2026-12-11 (G14): a tag can carry a place (`tagMeta[tag].place`, synced) used by the Nearby list while the app is open; geofencing stays native-only. |
 | 44 | Tags | Order tags by drag | knowledge-based | Present | OF-44 → `tests/of-a.js:OF-44` pass |  |
 | 45 | Repeat | Repeat on a fixed schedule | knowledge-based | Present | OF-45 → `tests/of-b.js:OF-45` pass |  |
 | 46 | Repeat | Defer another: next defer counted from completion | knowledge-based | Present | OF-46 → `tests/of-b.js:OF-46` pass |  |

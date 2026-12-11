@@ -401,6 +401,45 @@ Decisions:
   its storage can delete the record, and a passkey adds no protection against that; the authenticator's own attempt limits apply
   to it instead of the PIN back-off.
 
+
+### Places on tags and the Nearby list (G14)
+
+A tag can carry a place, `settings.tagMeta[tag].place = {lat, lng, r}`, and the Nearby page lists the available tasks of
+tags whose place is around the device (js/projects/places.js, the "places" Lazy group of js/projects/tags.js). A place
+is personal and can reveal where someone lives or works, so the feature is built privacy-first:
+
+- **Off by default.** Settings → Choose how Trellis works → Features → Nearby (`featPlaces`). While it is off the code does
+  not load, the sidebar entry and the tag details' Place… button are hidden, and nothing reads the position.
+- **The position is read only while the app is open.** It is read with `watchPosition` only while the Nearby page is on
+  screen and the tab is visible, and the watch stops when the person leaves the page or hides the tab. It is also read once
+  when the person clicks "Use my current location" in the place editor. Trellis asks the browser only on that click or on
+  "Show what's nearby", unless the browser already granted permission. There is no background tracking, no geofencing, no
+  notification and no location history.
+- **The position never leaves memory.** It is not written to localStorage, IndexedDB, the settings, the activity log or
+  diagnostics, and it is never synced or sent. Only a place the person saves on a tag is stored.
+- **No third-party map or geocoding.** A place is typed or pasted: "lat, lng", a `geo:` URI or a maps link that contains
+  coordinates. Only the link's text is read and nothing is fetched. The preview is an SVG drawn on the device. The CSP is
+  unchanged.
+- **Strict validation.** Coordinates must be plain decimals in range (latitude -90 to 90, longitude -180 to 180, rounded to
+  6 decimals). The radius must be whole metres from 25 to 50,000. A stored place is read only through `Places.valid`, so a
+  malformed or hostile value from another device or a tampered server is ignored. Only numbers reach the SVG, and every
+  text is escaped.
+
+**Where a place goes.** It syncs with the rest of `tagMeta` (settings group "tags") to the person's own devices: sealed when
+end-to-end sync encryption is on, readable by their own sync server otherwise, like any other tag field. It is in the
+person's own full backup. It is **not** exposed to other people:
+- A shared space's sync carries records only. Personal settings (`SYNC_KEYS`, `tagMeta` among them) are neither sent nor
+  applied there, so space members never see a member's places.
+- A guest on a project (G11) reads only the server's fixed guest fields (`guestTask`: title, notes, status, dates,
+  comments). These include no tags and no settings.
+- A published view, form or page, and its standalone HTML export, show tag names only, never `tagMeta`.
+- The settings file (Settings → Data, for sharing a setup with others) refuses `tagMeta` (js/io/settings-file.js
+  `LIBRARY`).
+- The plug-in API's `tags.tree` returns names and nesting only.
+Tests: app/test/places.test.js (parsing and validation), app/test/places.smoke.js (off by default, the editor's validation,
+Nearby with a fake position, permission denied, no outside requests, a place synced but absent from a published copy, the
+settings file and a space's sync).
+
 ## 5. End-to-end sync encryption
 
 Code: `app/js/sync/sync.js` (`Keyring`, `encryptText`, `openEnvelope`, `runServerSync`, `runFileSync`, `SyncEnc`). Review result and
