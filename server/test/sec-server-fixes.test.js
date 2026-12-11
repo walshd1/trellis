@@ -418,3 +418,15 @@ describe("standby gate", () => {
     } finally { await h.close(); }
   });
 });
+
+describe("reverse proxy configuration", () => {
+  test("SRV-CLUSTER-02: the shipped Caddyfiles do not pass on a client's request id or trace context", () => {
+    const fs = require("node:fs"), path = require("node:path");
+    const root = path.join(__dirname, "..", "..");
+    for (const f of ["server/Caddyfile", "server/Caddyfile.ha", "server/Caddyfile.cluster", "deploy/terraform/modules/trellis-vm-cloudinit/templates/Caddyfile.tftpl"]) {
+      const txt = fs.readFileSync(path.join(root, f), "utf8");
+      for (const h of ["X-Request-Id", "Traceparent", "Tracestate"]) assert.match(txt, new RegExp("^\\s*request_header -" + h + "\\s*$", "m"), `${f}: ${h}`);
+      assert.ok(txt.indexOf("request_header -X-Request-Id") < txt.indexOf("reverse_proxy"), f);
+    }
+  });
+});

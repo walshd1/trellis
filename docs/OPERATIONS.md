@@ -202,6 +202,9 @@ sync.example.com {
 	request_body {
 		max_size 60MB
 	}
+	request_header -X-Request-Id
+	request_header -Traceparent
+	request_header -Tracestate
 	reverse_proxy 127.0.0.1:8787
 	header {
 		Strict-Transport-Security "max-age=31536000"
@@ -232,6 +235,9 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Request-Id $request_id;   # never the client's own
+        proxy_set_header Traceparent "";
+        proxy_set_header Tracestate "";
         proxy_buffering off;            # event streams
         proxy_read_timeout 1h;          # long-lived /v1/events and /v1/live
     }
@@ -862,7 +868,8 @@ failures) from the same module (`STATS_SPECS` in `server/src/metrics.js`).
 Every answer carries `X-Request-Id`, and the server's log lines for that request (the request line and any error) carry the
 same `rid`, so a user's report ("it failed at 14:02, request id …") finds the log line. The server makes a fresh id unless
 the request came through the trusted proxy (`TRELLIS_SYNC_TRUST_PROXY`) with an `X-Request-Id` of 8 to 128 safe characters;
-from anyone else the header is ignored, so clients cannot forge log correlation.
+from anyone else the header is ignored. The proxy must not pass on a client's own `X-Request-Id`, `traceparent` or
+`tracestate` (the shipped Caddyfiles and the examples above remove them), or clients could choose log and trace ids.
 
 `TRELLIS_OTLP_TRACES_URL` sends request spans over OTLP/HTTP (JSON) to an OpenTelemetry collector, sampled at
 `TRELLIS_OTLP_TRACES_SAMPLE` (default 10 %). A span carries only the method, the route group and the status: no paths,
