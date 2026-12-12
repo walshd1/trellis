@@ -55,7 +55,7 @@ async function coldStart(p, url) {
   return p.evaluate(`${FRAME}.then(() => performance.now())`);
 }
 
-/** Start-up code weight: index.html + every start-up js/ and lib/ script without comments (scripts/startup-metrics.js, the
+/** Start-up code weight: index.html + the token bytes of every start-up js/ and lib/ script (scripts/startup-metrics.js, the
     measure app/test/startup.test.js ratchets). A missing script throws. */
 function startupWeight() { return require("../../scripts/startup-metrics.js").weight(); }
 
@@ -70,7 +70,7 @@ function startupWeight() { return require("../../scripts/startup-metrics.js").we
     if (want("startup")) {
       console.log("startup (no data)");
       const sw = startupWeight();
-      rec("startup.weightKB", sw.code / 1024, `index.html + start-up js/ and lib/ scripts without comments (${Math.round(sw.raw / 1024)} KB with comments)`);
+      rec("startup.weightKB", sw.code / 1024, `index.html + token bytes of start-up js/ and lib/ scripts (${Math.round(sw.stripped / 1024)} KB without comments, ${Math.round(sw.raw / 1024)} KB with)`);
       for (const [key, lang] of [["startup.coldEnMs", null], ["startup.coldDeMs", "de"]]) {
         const runs = [];
         for (let i = 0; i < 3; i++) {

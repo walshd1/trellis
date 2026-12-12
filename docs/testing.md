@@ -244,7 +244,10 @@ settles before it returns because state often changes a frame before the view th
 click can land on an element the queued redraw is about to replace (pass `{ settle: false }` to skip it). Keep a fixed
 sleep only where the check is that something does *not* happen (a refused approval, a debounced write that must not
 fire yet): waiting for "not running" passes at once, before the thing could have started. `--sleeps` counts what is
-left: 5,055 fixed sleeps in 188 suites before this kind of rewrite started, 4,647 after the first pass (2026-12-11).
+left: 5,055 fixed sleeps in 188 suites before this kind of rewrite started, 4,647 after the first pass (2026-12-11). The count
+may only fall: `app/test/sleep-ratchet.test.js` (unit tier) fails when the smoke suites and their `*-lib.js` helpers hold
+more fixed sleeps than `app/test/sleep-baseline.json` (4,881 on 2026-12-12, once page wrappers' `X.wait(n)` counted
+too); when it falls, `node app/test/sleep-ratchet.test.js --update` lowers the baseline.
 
 **Secrets scan.** The CI job "Secrets scan" runs gitleaks with its default rules over the history, then greps for the
 key shapes Trellis handles. `.gitleaks.toml` holds three exceptions, each for a false positive in old commits: the generated

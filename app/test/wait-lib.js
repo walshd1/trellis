@@ -27,9 +27,10 @@
  *   loaded and the callbacks after it have run, including the ones that ask for more files. Settings pages draw some
  *   sections from lazy files and redraw when each arrives (window.refreshSettings), so an element picked before that can
  *   be replaced under the test.
- * sleepCount(src): how many fixed sleeps a suite's source holds (waitForTimeout(n), wait(n) / wait(), sleep(n) and
- *   inline `new Promise(r => setTimeout(r, n))` calls; helper definitions and fake-clock ticks do not count): what
- *   scripts/run-tests.js --sleeps reports.
+ * sleepCount(src): how many fixed sleeps a suite's source holds (waitForTimeout(n), wait(n) / wait(), a page wrapper's
+ *   X.wait(n) / X.wait(), sleep(n) and inline `new Promise(r => setTimeout(r, n))` calls; helper definitions and
+ *   fake-clock ticks do not count): what scripts/run-tests.js --sleeps reports and app/test/sleep-ratchet.test.js
+ *   ratchets.
  */
 "use strict";
 
@@ -128,6 +129,7 @@ const lazyIdle = page => page.evaluate(async () => {
 const SLEEPS = [
   /\bwaitForTimeout\(\s*(?!ms\s*\))[^)]*\)/g,
   /(?<![\w.$])(?:D\.)?wait\(\s*(?:\d[\d_]*|[A-Z][A-Z0-9_]*)?\s*\)/g,
+  /\b(?!D\.)[A-Za-z_$][\w$]*\.wait\(\s*(?:\d[\d_]*|[A-Z][A-Z0-9_]*)?\s*\)/g, // a page wrapper's sleep: A.wait(200), h2.wait()
   /(?<![\w.$])sleep\(\s*(?:\d[\d_]*|[A-Za-z][\w.]*)\s*\)/g,
   /new Promise\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*setTimeout\(\s*\1\s*,\s*\d+\s*\)\s*\)/g,
 ];

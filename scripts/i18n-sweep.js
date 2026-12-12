@@ -67,7 +67,7 @@ function uses(src, k, en, hs = []) {
   const keepEnglish = at => { const lit = literalAfterComma(src, at); if (!lit) return false; if (lit.value !== en) rewrite.push([lit.start, lit.end, JSON.stringify(en)]); return true; };
   for (const m of src.matchAll(new RegExp("[\"'`]" + reEsc(k) + "[\"'`]", "g"))) {
     n++;
-    const before = src.slice(Math.max(0, m.index - 12), m.index); const after = src.slice(m.index + m[0].length, m.index + m[0].length + 3);
+    const before = src.slice(Math.max(0, m.index - 12), m.index);
     const call = before.match(/(?<![\w.$])(LX|L|I18n\.t)\(\s*$/);
     if (!call) { ok = false; continue; }
     if (call[1] === "LX") { if (!keepEnglish(m.index + m[0].length)) ok = false; continue; } // LX with its English already

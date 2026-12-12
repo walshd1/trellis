@@ -36,12 +36,17 @@ from permissively licensed projects needs a marked block naming the original and
 | Tooling and repository files | `node --test scripts/*.test.js` (minus `build-web` and `typecheck`, which run on their own) |
 | Deploy files (Compose, Helm, Dockerfile) | `node --test deploy/test/*.test.js` |
 | Type check (per-file ratchet) | `npm run typecheck` |
+| Lint the tooling (`scripts/`, `server/scripts/`; ESLint recommended) | `npm run lint:tools` |
 | Every tier this machine can run | `npm run test:all-tiers` (`-- --fast` leaves out the slow ones) |
 
-Generated files and ratchets CI checks; run them before a pull request:
+Generated files and ratchets CI checks; run them before a pull request. `npm run gen` rewrites every generated file in
+dependency order (app/lib, server/vendor, locales, the preload block, CODEMAP, the env table, TESTMAP) and `npm run
+gen:check` runs all their checks plus the version check (`scripts/gen.js`; deploy/k8s is left out, it needs Helm):
 
 ```bash
+npm run gen:check                      # every generator's check at once (the next five lines and more)
 node scripts/codemap.js --check        # docs/CODEMAP.md
+node scripts/testmap.js --check        # docs/TESTMAP.md (every test file, its header's first sentence, its ids)
 node scripts/env-reference.js --check  # the environment table in docs/OPERATIONS.md
 node scripts/version.js --check        # one version in every file that carries one
 node scripts/i18n-embed.js --check && node scripts/preload-sync.js --check
@@ -73,9 +78,9 @@ The threat model and the guarantees a change must keep are in [docs/SECURITY-MOD
 
 - **Persisted names.** Storage keys, settings keys, sync and record fields, state-file names and fields, plug-in API
   names, i18n keys, `data-act` names and URL actions never change. Add a new field; never rename one.
-- **Generated files:** `app/lib/`, `server/vendor/`, `docs/CODEMAP.md`, the env block in `docs/OPERATIONS.md`,
+- **Generated files:** `app/lib/`, `server/vendor/`, `docs/CODEMAP.md`, `docs/TESTMAP.md`, the env block in `docs/OPERATIONS.md`,
   `app/locales/*.js`, `app/js/core/version.js`, `deploy/k8s/` (rendered from the Helm chart). Change the source and run
-  its generator.
+  its generator (`npm run gen` runs them all but the Helm render).
 - **Pinned libraries:** versions and SHA-384 values in `scripts/build-web.js` `VENDOR` and the `<script>` tags of
   `app/index.html`; base-image digests in `server/Dockerfile` and the Compose files.
 - **Ratchet baselines** (`app/test/*-baseline.json`, `app/types/tsc-baseline.json`, `scripts/coverage-baseline.json`):
@@ -87,8 +92,9 @@ The threat model and the guarantees a change must keep are in [docs/SECURITY-MOD
 
 ## Start-up budget
 
-The app's start-up code weight (index.html plus every start-up `js/` and `lib/` script without comments) has a hard
-limit in `app/test/startup-baseline.json` (`codeWeightLimit`, about 4 KB of headroom), checked by
+The app's start-up code weight (index.html plus the token bytes of every start-up `js/` and `lib/` script: the length
+of its code tokens, so comments, indentation and line breaks are free) has a hard limit in
+`app/test/startup-baseline.json` (`codeWeightLimit` = `codeWeight` + `headroom`), checked by
 `app/test/startup.test.js`; the start-up script count and the PWA precache count may only fall. New features load
 through a `Lazy` group, not as new start-up scripts; new English strings that only lazy code uses go to
 `app/locales/lazy.json`. The timing budgets are in `app/test/perf-budget.json` (`node scripts/perf.js`).

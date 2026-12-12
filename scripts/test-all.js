@@ -146,10 +146,6 @@ const TIERS = [
 function npmScriptArgs(script, bin) {
   return argsOf(String(pkg.scripts[script]), script, bin);
 }
-/** The same for a script of one or more `bin` calls joined by && (npm run typecheck: two tsc projects), one list per call. */
-function npmScriptRuns(script, bin) {
-  return String(pkg.scripts[script]).split("&&").map(cmd => argsOf(cmd, script, bin));
-}
 function argsOf(cmd, script, bin) {
   const words = cmd.trim().split(/\s+/);
   if (words[0] !== bin) throw new Error(`package.json script ${script} no longer starts with ${bin}`);
