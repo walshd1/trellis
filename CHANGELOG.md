@@ -6,6 +6,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ## [Unreleased]
 
+### Clean code: shared helpers
+- Server: every refusal of the passkey checks (`src/webauthn.js`) now has its own test, with the exact error code and
+  message, so later changes to those checks cannot change a refusal unnoticed. No code changed. Test:
+  `server/test/webauthn-refusals.test.js` WAR-01 to WAR-15.
+
 ### Server reliability fixes
 - With a before-write hook set, a write no longer parses every stored task to find what changed: tasks the write did not
   touch are skipped, and the others are compared with their stored JSON (`src/lib-cache.js` `storedJson`). On Node 24
