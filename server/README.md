@@ -173,7 +173,6 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_CLUSTER_ALLOW_HTTP` | off | `1` accepts the node token over plain http from any address (default: TLS, or a loopback / private address). |
 | `TRELLIS_CLUSTER_CA_FILE` | (none) | PEM with the CA of https node, proxy and control addresses inside the cluster. |
 | `TRELLIS_CLUSTER_CONTROL_URL` | `http://127.0.0.1:8788` | The control node the `trellis-sync-server cluster …` commands talk to. |
-| `TRELLIS_CLUSTER_TEST_SLOW_FINAL_MS` | (none) | Tests only: slows a move's final copy by this many ms. |
 | `TRELLIS_BUS` | `memory` | The [message bus](../docs/OPERATIONS.md#message-bus): `memory` (in-process, no broker; the default), `amqp` (RabbitMQ), `kafka`, or `hybrid` (jobs and broadcasts on RabbitMQ, log events on Kafka). Any other value refuses to start. |
 | `TRELLIS_BUS_KEY` | (none) | Needed for any broker mode (or `TRELLIS_BUS_KEY_FILE`): 32 to 512 characters, the same on every process. Signs every message (HMAC-SHA256) and seals jobs (AES-256-GCM). |
 | `TRELLIS_BUS_KEY_PREVIOUS` | (none) | The key before a rotation (or `_FILE`): still accepted for verifying and opening, never used to send. |

@@ -174,3 +174,13 @@ test("O-UN-09 the entry point sizes libuv's thread pool (16; an operator's UV_TH
   assert.ok(at > 0, "the default is set in src/server.js");
   assert.ok(at < src.indexOf("require("), "before the first require (nothing has used the pool yet)");
 });
+
+test("O-UN-10 production code reads no test-only environment variable; the slow final copy is an injected hook", () => {
+  const src = path.join(__dirname, "..", "src");
+  const hits = [];
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (e.name.endsWith(".js")) fs.readFileSync(f, "utf8").split("\n").forEach((l, i) => { if (/\benv(?:\.|\[["'])[A-Z0-9_]*_TEST_[A-Z0-9_]*/.test(l)) hits.push(path.relative(src, f) + ":" + (i + 1)); }); } };
+  walk(src);
+  assert.deepEqual(hits, [], "a test seam is an option (e.g. createApp opts.clusterHooks), not an environment variable");
+  const { createClusterNode } = require("../src/cluster/node");
+  assert.match(String(createClusterNode).slice(0, 400), /hooks = \{\}/, "createClusterNode takes hooks");
+});

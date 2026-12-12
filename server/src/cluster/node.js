@@ -50,9 +50,10 @@
  * Hosted accounts and abuse controls across nodes (src/cluster/peer.js): POST /_cluster/peer/<name> answers the handlers
  * other modules register on `peer` (sessions, organisations, passkey challenges held here).
  *
- * API: createClusterNode({config, store, logger, clock, nsSet, devices, w10d, live, ha, audit, spaces}) → {preRoute(req,
+ * API: createClusterNode({config, store, logger, clock, nsSet, devices, w10d, live, ha, audit, spaces, bus, hooks}) → {preRoute(req,
  * res) → handled?, gate(ns) → Promise, stats(), stop(), state(), index, peer}. stats(): {node_libraries,
- * node_index_publish_failures_total}. Tests: test/o-cluster*.test.js.
+ * node_index_publish_failures_total}. hooks.beforeFinalCopy({move}) → Promise: a test seam awaited at the start of a
+ * move's final copy (createApp opts.clusterHooks; test/o-cluster-slow-final.js). Tests: test/o-cluster*.test.js.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -80,7 +81,7 @@ function clusterError(status, code, message, headers = {}) {
   return Object.assign(new Error(message), { status, expose: true, extra: { code }, headers: Object.assign({ "Cache-Control": "no-store" }, headers) });
 }
 
-function createClusterNode({ config, store, logger = null, clock = () => new Date(), nsSet, devices = null, w10d = null, live = null, ha = null, audit = () => {}, spaces = null, bus = null }) {
+function createClusterNode({ config, store, logger = null, clock = () => new Date(), nsSet, devices = null, w10d = null, live = null, ha = null, audit = () => {}, spaces = null, bus = null, hooks = {} }) {
   const C = config.cluster; const me = C.nodeId; const token = C.nodeToken; const dir = config.dataDir;
   const log = optionalLog(logger);
   const now = () => clock().getTime();
@@ -420,7 +421,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
   async function finalRun(job, b) {
     const stillOn = () => { if (job.aborted) throw clusterError(409, "aborted", "the move was aborted"); };
     if (!job.copied) throw clusterError(409, "not_copied", "the first copy is not finished");
-    if (process.env.TRELLIS_CLUSTER_TEST_SLOW_FINAL_MS) await new Promise(r => setTimeout(r, Number(process.env.TRELLIS_CLUSTER_TEST_SLOW_FINAL_MS))); // tests: a slow final copy
+    if (hooks && typeof hooks.beforeFinalCopy === "function") await hooks.beforeFinalCopy({ move: b.move }); // tests: a slow final copy (test/o-cluster-slow-final.js)
     stillOn();
     const exp = checkExports(b.exports, job.group);
     let files = 0, bytes = 0;

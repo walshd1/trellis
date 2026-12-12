@@ -24,6 +24,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - The SMTP client reads replies with limits (4096 characters per line, 200 lines per reply or replies held) and ends
   the connection with an `smtp_protocol` error beyond them, as the IMAP reader does. It also refuses a sender or
   recipient address that contains a line break (`bad_address`), as a second layer behind the callers' checks.
+- The cluster node no longer reads the test-only variable `TRELLIS_CLUSTER_TEST_SLOW_FINAL_MS`; tests slow a move's
+  final copy through an injected hook (`createApp` option `clusterHooks`) instead. The variable is removed from the
+  environment reference.
 
 ### Added
 - Places on tags and a Nearby list while Trellis is open (OmniFocus 9, web part). Turn on Settings → Choose how Trellis
