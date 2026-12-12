@@ -232,7 +232,9 @@ function createService(store, config, clock = () => new Date()) {
       // comment write cannot find, change, return or delete them; 404 like a missing record) and they go back unchanged
       const aside = hideAside(s);
       const hook = beforeWrite ? await beforeWrite.wants(ns) : false;
-      const beforeTasks = hook ? new Map(Object.entries(s.tasks || {}).map(([id, t]) => [id, JSON.stringify(t)])) : null;
+      // the tasks before the write as JSON: from a working copy's stored bytes (no record is parsed: src/lib-cache.js), else
+      // serialised
+      const beforeTasks = hook ? LC.storedJson(s.tasks) || new Map(Object.entries(s.tasks || {}).map(([id, t]) => [id, JSON.stringify(t)])) : null;
       const now = clock();
       const count = () => ["tasks", "projects", "pages"].map(k => (s[k] && typeof s[k] === "object" ? Object.keys(s[k]).length : 0));
       const before = count();
@@ -245,7 +247,8 @@ function createService(store, config, clock = () => new Date()) {
       if (result && result.__noWrite) return { write: false, result: result.value };
       if (beforeTasks) {
         const changes = [];
-        for (const [id, t] of Object.entries(s.tasks || {})) { const was = beforeTasks.get(id); if (was === JSON.stringify(t)) continue; changes.push({ event: was === undefined ? "beforeAdd" : "beforeModify", task: t, old: was === undefined ? null : JSON.parse(was) }); }
+        const N0 = s.tasks || {};
+        for (const id of Object.keys(N0)) { if (LC.untouched(N0, id)) continue; const t = N0[id]; const was = beforeTasks.get(id); if (was === JSON.stringify(t)) continue; changes.push({ event: was === undefined ? "beforeAdd" : "beforeModify", task: t, old: was === undefined ? null : JSON.parse(was) }); }
         const N = s.tasks || {}; for (const [id, was] of beforeTasks) if (!Object.hasOwn(N, id)) { const old = JSON.parse(was); if (old && typeof old === "object") changes.push({ event: "beforeDelete", task: old, old: JSON.parse(was) }); } // a purge (R12-03)
         if (changes.length) await runHook(ns, s, changes, now); // throws to reject (nothing is written); may change s.tasks
       }

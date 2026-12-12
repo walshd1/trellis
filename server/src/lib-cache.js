@@ -78,6 +78,13 @@ function untouched(o, id, anyVersion = false) {
   return !!(d && d.get);
 }
 
+/** The records of collection o as stored, without parsing them: Map id → record JSON (the bytes JSON.stringify wrote), or
+    null when o is not a working copy of the current version. src/service.js mutate compares a write's tasks with it. */
+function storedJson(o) {
+  const z = lazyOf(o);
+  return z ? new Map([...z.m].map(([id, buf]) => [id, recJson(id, buf)])) : null;
+}
+
 /* ---------- shared spaces (src/service.js claim) ---------- */
 /** Do the untouched records of collection o all carry workspace w (so a claim needs to look at touched records only)? */
 const claimedAs = (o, w) => { const z = lazyOf(o); return !!z && (z.claimed === w || z.entry.claimed === w); };
@@ -256,4 +263,4 @@ class LibCache {
   clear() { this.map.clear(); this.used = 0; }
 }
 
-module.exports = { LibCache, Entry, RecView, working, assemble, commit, scan, untouched, claimedAs, markClaimed, lazyOf, sameStat, statOf, COLLS };
+module.exports = { LibCache, Entry, RecView, working, assemble, commit, scan, untouched, storedJson, claimedAs, markClaimed, lazyOf, sameStat, statOf, COLLS };

@@ -7,6 +7,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Server reliability fixes
+- With a before-write hook set, a write no longer parses every stored task to find what changed: tasks the write did not
+  touch are skipped, and the others are compared with their stored JSON (`src/lib-cache.js` `storedJson`). On Node 24
+  the whole-library parse held the write lock for seconds on a library of about 1,500 tasks. Test: TW3H-06.
 - State files that exist but cannot be read or parsed now stop the server with an error naming the file
   (`state_damaged`), instead of being read as empty: `_admin.json`, `_saas.key`, `_epoch.json`, `_setup.json`,
   `_transport.json`, `_untied-tokens.json`, `billing.json` and the control node's `moves.json`. Only a missing file gives

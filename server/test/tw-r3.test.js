@@ -3,13 +3,14 @@
    TW3H-xx. The before-write hook: one deadline for the whole write (batches go out together), a batch without an answer
    refuses the write (fail closed), the account lock is held no longer than the deadline, a single client request keeps
    the 500-task bound with an error that says so, and task-source pulls split into hook-sized writes so a pull of more
-   than 500 items completes while a hook is set. */
+   than 500 items completes while a hook is set, and a write compares stored tasks without parsing them (TW3H-06). */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const crypto = require("node:crypto");
 const { startApp, TOKEN_A } = require("./helpers");
 const T = require("../src/trellis");
+const LC = require("../src/lib-cache");
 
 function hookServer() {
   const got = []; const st = { mode: "ok", delay: 0, slowLocked: 0 };
@@ -75,6 +76,15 @@ describe("TW3H before-write hook limits (round 3)", () => {
     const waited = own.at - tR;
     assert.ok(waited < budget + one + 200, `the other writer waited ${waited} ms for the lock (budget ${Math.round(budget + one + 200)} ms)`);
     const calls = hk.got.filter(g => g.n === 50); assert.equal(calls.length, 10, "every batch was asked");
+  });
+  test("TW3H-06 with a hook set, a one-task write reads only that task: the other stored tasks are compared as stored, not parsed (a whole-library parse under the write lock took seconds on Node 24)", async () => {
+    assert.equal(await pull(30, 0, "warm-"), null); // this process wrote the library last: the next write gets a working copy
+    let tasks = null;
+    await h.app.service.mutate(ns, (s, now) => { tasks = s.tasks; T.createTask(s, { title: "one more" }, now); return {}; });
+    const ids = Object.getOwnPropertyNames(tasks);
+    assert.ok(ids.length > 30, ids.length + " tasks");
+    const read = ids.filter(id => !LC.untouched(tasks, id, true));
+    assert.equal(read.length, 1, "only the new task was read: " + read.length);
   });
   test("TW3H-03 a rejection in any batch still refuses the whole write (409)", async () => {
     const e = await pull(120, 110, "rej-");
