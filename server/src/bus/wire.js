@@ -21,7 +21,7 @@ const crypto = require("node:crypto");
 
 const NS_RE = /^[a-f0-9]{64}$/;
 const DEV_RE = /^[A-Za-z0-9._:-]{1,80}$/;
-const KINDS = ["putData", "mutate", "capture", "emailIn", "delta"];
+const KINDS = ["putData", "mutate", "capture", "emailIn", "formIn", "delta"]; // every write path of src/service.js (test/write-hooks.test.js)
 const REVOKE = { "secret.revoke": "secret", "device.remove": "device", "admin.session-revoke": "admin-session" };
 
 function createWiring({ bus, config = {}, logger = null }) {

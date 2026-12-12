@@ -723,7 +723,7 @@ poll would.
 | `trellis.cluster.map-changed` | broadcast | no | the control node after each map commit | proxies and nodes: fetch the map now |
 | `trellis.cluster.revoke` | broadcast | no | secret revoke, device removal, admin session revoke (the audit wrapper) | proxies: forget cached lookups for the namespace |
 | `trellis.cluster.cache-invalidate` | broadcast | yes | a node in a cluster after a secret is created | proxies: drop a cached "unknown" for its hash, or refresh the map |
-| `trellis.event.library-changed` | log (key: namespace) | no | every write (put, mutate, capture, e-mail in, a delta that changed something) | your own consumers (ids and a sequence number only) |
+| `trellis.event.library-changed` | log (key: namespace) | no | every write (put, mutate, capture, e-mail in, a public form answer, a delta that changed something) | your own consumers (ids and a sequence number only) |
 | `trellis.event.audit` | log (key: node) | no | every hash-chained audit line | your own consumers (SIEM) |
 | `trellis.event.connect` | log (key: namespace) | no | connect-endpoint calls and connection changes | your own consumers |
 

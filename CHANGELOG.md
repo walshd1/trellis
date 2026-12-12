@@ -13,6 +13,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   the default. A copy of the damaged file is kept as `<name>.damaged-<time>`; recovery steps are in docs/OPERATIONS.md
   "Damaged state files". An unreadable `_saas.key` is never replaced by a new key. These files are now all written
   atomically and durably (temporary file, fsync, rename, folder fsync) through one writer (`src/durable-file.js`).
+- An answer to a public form now nudges open event streams and emits `trellis.event.library-changed` (kind `formIn`),
+  like every other write; before, connected devices learnt of it only at their next sync. A test checks that every write
+  path of the service reaches both after-write hooks.
 
 ### Added
 - Places on tags and a Nearby list while Trellis is open (OmniFocus 9, web part). Turn on Settings → Choose how Trellis

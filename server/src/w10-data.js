@@ -99,7 +99,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     for (const w of watchers) { try { if (w.has(ns)) w.changed(ns, { by, member, at, enc: h === null }); } catch (e) { /* a listener never fails the nudge */ } }
   }
   /* every write path of the service nudges the subscribed devices (the snapshot PUT names its device) */
-  for (const name of ["putData", "mutate", "capture", "emailIn", "delta"]) {
+  for (const name of ["putData", "mutate", "capture", "emailIn", "formIn", "delta"]) { // test/write-hooks.test.js: every write path
     const f = service[name]; if (typeof f !== "function") continue;
     service[name] = async function (ns, ...args) {
       const r = await f.call(this, ns, ...args);
