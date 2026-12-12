@@ -104,7 +104,7 @@ const TIERS = [
     steps: () => [{ argv: [NODE, path.join(ROOT, "node_modules", "eslint", "bin", "eslint.js"), ...npmScriptArgs("lint:regex", "eslint")] }],
   },
   {
-    name: "typecheck", what: "TypeScript over every app script: per-file ratchet and strict tier (npm run typecheck), and its tests",
+    name: "typecheck", what: "TypeScript over every app script: per-file ratchet and strict tier (npm run typecheck), and its tests (scripts/typecheck.test.js)",
     need: () => !(pkg.scripts || {}).typecheck ? "no typecheck script" : !resolvable("typescript/package.json") ? "typescript missing: npm ci" : "",
     steps: () => [{ argv: [NODE, ...npmScriptArgs("typecheck", "node")] }, { argv: [NODE, path.join(ROOT, "scripts", "typecheck.test.js")] }],
   },
@@ -131,7 +131,7 @@ const TIERS = [
     steps: () => [{ argv: ["bash", "scripts/tf-check.sh", ...(process.env.TF_CHECK_DIRS || "").split(/\s+/).filter(Boolean)], env: { TERRAFORM: terraformBin() } }],
   },
   {
-    name: "loadtest", slow: true, what: "load-test tool smoke: histograms, scheduler and a short distributed run (scripts/loadtest)",
+    name: "loadtest", slow: true, what: "load-test tool smoke: histograms, scheduler and a short distributed run (scripts/loadtest/loadtest.test.js)",
     need: () => exists("scripts/loadtest/loadtest.test.js") ? "" : "scripts/loadtest not on this branch",
     steps: () => [{ argv: [NODE, "--test", "scripts/loadtest/loadtest.test.js"] }],
   },
