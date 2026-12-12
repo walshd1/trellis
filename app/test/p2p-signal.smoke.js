@@ -125,19 +125,28 @@ const T = async (id, fn) => {
       const fresh = await B.ev(() => TrellisP2PApp.current.signal.test.hello());
       const flip = s => { const i = 200; return s.slice(0, i) + (s[i] === "A" ? "B" : "A") + s.slice(i + 1); };
       const before = await sig(A); const sess0 = await sessions(A);
-      let served = false;
+      let refusedSeen = false, servedN = 0;
       // The hostile relay is the server itself, which signs its own answers (docs/SECURITY-MODEL.md 5h stops a network
       // attacker, not the server): A meets the server unpinned from here (no key document, pin forgotten), so the rewritten
       // reads stand in for the server's own and the blobs' seals are what refuses them.
       await A.p.route("**/.well-known/trellis-server-key", r => r.fulfill({ status: 404, contentType: "application/json", body: "{\"error\":\"not found\"}" }));
       await A.ev(() => localStorage.removeItem("trellis-server-pins"));
       await A.p.route(/\/v1\/signal\?/, async r => {
-        if (served) return r.continue(); served = true;
+        // every read gets the rewritten answer until both refusals are counted: a read whose answer A could not use (one
+        // in flight while the pin was forgotten, a retry after an error) must not use up the only rewritten one
+        // and only reads A sent unpinned: a read it began while the pin was still there carries a challenge (X-Trellis-Challenge)
+        // and an unsigned answer to it is a hard stop (server_untrusted), after which A sends nothing more
+        if (refusedSeen || r.request().headers()["x-trellis-challenge"]) return r.continue(); servedN++;
         const after = Number(new URL(r.request().url()).searchParams.get("after")) || 0;
         await r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ msgs: [{ id: after + 1, room: room1, blob: flip(fresh), at: Date.now() }, { id: after + 2, room: room1, blob: oldBlob, at: Date.now() }], cursor: after }) });
       });
       await B.ev(() => TrellisP2PApp.current.signal.test.hello()); // (wakes A's waiting read, so its next read is the rewritten one)
-      await A.p.waitForFunction(b => { const r = TrellisP2PApp.current.signal.status().refused; return (r.bad_seal || 0) > (b.bad_seal || 0) && (r.replay || 0) > (b.replay || 0); }, before.refused, { timeout: 40000 });
+      try {
+        await A.p.waitForFunction(b => { const r = TrellisP2PApp.current.signal.status().refused; return (r.bad_seal || 0) > (b.bad_seal || 0) && (r.replay || 0) > (b.replay || 0); }, before.refused, { timeout: 40000 });
+      } catch (e) {
+        throw new Error(e.message + "; rewritten reads served: " + servedN + "; A's signal status: " + JSON.stringify(await A.ev(() => { const s = TrellisP2PApp.current.signal.status(); return { state: s.state, refused: s.refused, trust: typeof TrellisTrust === "object" ? { refused: TrellisTrust.test.refused, verified: TrellisTrust.test.verified, stale: TrellisTrust.test.stale } : "not loaded", pins: localStorage.getItem("trellis-server-pins") }; })));
+      }
+      refusedSeen = true;
       const after1 = await sig(A);
       ok(true, `the tampered blob is refused (bad_seal ${before.refused.bad_seal || 0} → ${after1.refused.bad_seal}) and the replayed one too (replay ${before.refused.replay || 0} → ${after1.refused.replay})`);
       await A.p.unroute(/\/v1\/signal\?/);
