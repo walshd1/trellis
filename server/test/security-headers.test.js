@@ -73,6 +73,23 @@ test("SEC-H03 web app: CSP with a fresh nonce on every inline script, pinned CDN
   } finally { await h.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("SEC-H05 web app: Integrity-Policy-Report-Only on pages only; a running server matches the build's file manifest (scripts/web-manifest.js)", async () => {
+  const WM = require("../../scripts/web-manifest.js");
+  const dir = webDir();
+  const h = await startApp({ TRELLIS_SYNC_WEB_DIR: dir });
+  try {
+    assert.equal((await fetch(h.base + "/")).headers.get("integrity-policy-report-only"), "blocked-destinations=(script)");
+    assert.equal((await fetch(h.base + "/js/app.js")).headers.get("integrity-policy-report-only"), null, "not on scripts");
+    assert.equal((await h.api("GET", "/health")).headers.get("integrity-policy-report-only"), null, "not on API answers");
+    const m = WM.build(dir);
+    const r = await WM.verify(m, h.base + "/");
+    assert.equal(r.ok, true, JSON.stringify(r.bad)); assert.equal(r.checked, 3);
+    fs.writeFileSync(path.join(dir, "js", "app.js"), "console.log(2)");
+    const r2 = await WM.verify(m, h.base);
+    assert.equal(r2.ok, false); assert.deepEqual(r2.bad.map(b => b.path), ["js/app.js"]);
+  } finally { await h.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("SEC-H04 injectNonce / webAppCsp units", () => {
   assert.equal(injectNonce('<script>a</script><script src="x.js"></script><SCRIPT type="module">b</SCRIPT><scripts>', "N1"), '<script nonce="N1">a</script><script nonce="N1" src="x.js"></script><script nonce="N1" type="module">b</SCRIPT><scripts>');
   assert.equal(injectNonce('<script nonce="old">a</script>', "N2"), '<script nonce="old">a</script>', "an existing nonce is left alone");
