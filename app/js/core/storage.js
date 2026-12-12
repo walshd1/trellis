@@ -40,7 +40,7 @@ const TrellisStorage = (() => {
   const OPLOG_KEY = "trellis-oplog-v1";
   /** A failed write, passed to the reporter core.js sets (api.reportWrite = reportSaveError; none in Node). Set, not probed,
    * so the bundler keeps this file and core.js in one start-up chunk. @param {any} e @param {string} w @param {number} [q] quiet */
-  const rse = (e, w, q) => { if (typeof api.reportWrite == "function") api.reportWrite(e, w, q); };
+  const rse = (e, w, q) => { if (api.reportWrite) api.reportWrite(e, w, q); };
   const IDB_VERSION = 3; // v2: + "pages"; v3: + "oplog" (CRDT step 1)
   /** Entries as stored: objects with a string id (anything else is dropped on read). */
   const validOps = /** @param {any} list @returns {any[]} */ list => (Array.isArray(list) ? list.filter(e => e && typeof e === "object" && typeof e.id === "string" && Array.isArray(e.ops)) : []);

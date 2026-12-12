@@ -19,10 +19,10 @@ ok("SE-U01 storage.js: a failed device-meta write is reported", () => {
   globalThis.localStorage = { getItem: () => null, setItem: () => { if (full) throw Object.assign(new Error("full"), { name: "QuotaExceededError" }); }, removeItem: () => {} };
   try {
     TS.meta.set("seA", 1); // no reporter (as in Node): no throw
-    full = true; globalThis.reportSaveError = report; seen.length = 0;
+    full = true; TS.reportWrite = report; seen.length = 0; // core.js sets it on the page
     TS.meta.set("seB", 2);
     assert.deepEqual(seen, [["meta", false, "QuotaExceededError"]]);
-  } finally { delete globalThis.reportSaveError; delete globalThis.localStorage; }
+  } finally { delete TS.reportWrite; delete globalThis.localStorage; }
 });
 
 ok("SE-U02 sync.js: a duplicate own sync file that cannot be removed is reported quietly", async () => {

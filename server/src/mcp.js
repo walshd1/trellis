@@ -191,7 +191,7 @@ const filterKey = f => crypto.createHash("sha256").update(JSON.stringify(f)).dig
 const makeCursor = (offset, f) => Buffer.from(JSON.stringify({ o: offset, f: filterKey(f) })).toString("base64url");
 function readCursor(c, f) {
   if (c === undefined || c === null || c === "") return 0;
-  let j; try { j = JSON.parse(Buffer.from(String(c), "base64url").toString("utf8")); } catch { j = null; }
+  let j; try { j = safeJsonParse(Buffer.from(String(c), "base64url").toString("utf8")); } catch { j = null; }
   if (!j || !Number.isSafeInteger(j.o) || j.o < 0 || j.f !== filterKey(f)) { const e = new Error("the cursor does not belong to these filters; start again without it"); e.status = 400; throw e; }
   return j.o;
 }

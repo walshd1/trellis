@@ -39,6 +39,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { writeDurable } = require("./durable-file");
+const { safeJsonParse } = require("./security");
 
 const KEY_FILE = "_imap.key";
 
@@ -145,7 +146,7 @@ async function migrate({ dataDir, store = null, logger = null }) {
     for (const [name, spec] of Object.entries(SEALED_FILES)) {
       const file = path.join(dir, name);
       const run = async () => {
-        let obj; try { obj = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { if (e.code !== "ENOENT" && logger) logger.warn("credential file not sealed: unreadable", { file: name, err: String(e.code || e.name) }); return; }
+        let obj; try { obj = safeJsonParse(fs.readFileSync(file, "utf8")); } catch (e) { if (e.code !== "ENOENT" && logger) logger.warn("credential file not sealed: unreadable", { file: name, err: String(e.code || e.name) }); return; }
         const n = hasPlain(obj, spec.paths); if (!n) return;
         writeDurable(file, sealedText(obj, ns, spec.paths, sealer));
         try { require("./ha-feed").noteWrite(file); } catch (e) { /* no standby */ }
