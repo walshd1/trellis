@@ -74,6 +74,9 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: scan
     runs-on: ubuntu-latest
+    # Signs or publishes: runs in the "release" GitHub Environment, which the maintainer creates with a required reviewer
+    # (docs/RELEASING.md "The release environment"); it signs keyless, so it holds no signing secret.
+    environment: release
     timeout-minutes: 60
     permissions:
       contents: read
@@ -118,6 +121,8 @@ jobs:
             REVISION=${{ github.sha }}
             CREATED=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.created'] }}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6 # 3.1.6 or later: the verification-bypass fixes of December 2026
       - name: Sign the image (keyless)
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
