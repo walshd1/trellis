@@ -184,3 +184,29 @@ test("O-UN-10 production code reads no test-only environment variable; the slow 
   const { createClusterNode } = require("../src/cluster/node");
   assert.match(String(createClusterNode).slice(0, 400), /hooks = \{\}/, "createClusterNode takes hooks");
 });
+
+test("O-UN-11 a move's forward step keeps one error per step: a release that works never hides a failed activate", async () => {
+  const { forwardMove } = require("../src/cluster/control");
+  const fail = status => Object.assign(new Error("node down " + status), { status });
+  /** A fake nodeCall: answers[path] → a function (attempt) returning a value or throwing. */
+  const run = async answers => {
+    const calls = [];
+    const nodeCall = async (id, p) => { const k = p.split("?")[0]; calls.push(id + " " + k); const n = calls.filter(c => c === id + " " + k).length; return answers[k](n); };
+    const mv = { id: "mv_test", from: "n1", to: "n2" };
+    let err = null; try { await forwardMove({ nodeCall, sleep: async () => {} }, mv, ["a".repeat(64)], 7); } catch (e) { err = e; }
+    return { err, calls };
+  };
+  const ok = () => ({ ok: true });
+  // activate fails every time, release works: the move must not be reported as forwarded
+  let r = await run({ "/_cluster/move/activate": () => { throw fail(503); }, "/_cluster/move/release": ok });
+  assert.ok(r.err, "a failed activate throws"); assert.match(r.err.message, /503/);
+  assert.equal(r.calls.filter(c => c.endsWith("activate")).length, 5, "activate tried 5 times");
+  assert.equal(r.calls.filter(c => c.endsWith("release")).length, 1, "release still runs");
+  // activate works on the third try, release answers 409 (the source followed the map): no error
+  r = await run({ "/_cluster/move/activate": n => { if (n < 3) throw fail(502); return {}; }, "/_cluster/move/release": () => { throw fail(409); } });
+  assert.equal(r.err, null);
+  // activate works, release fails every time: throws
+  r = await run({ "/_cluster/move/activate": ok, "/_cluster/move/release": () => { throw fail(500); } });
+  assert.ok(r.err); assert.match(r.err.message, /500/);
+  assert.deepEqual((await run({ "/_cluster/move/activate": ok, "/_cluster/move/release": ok })).err, null);
+});
