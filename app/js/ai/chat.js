@@ -25,7 +25,7 @@
     const A = chA(); if (!A || !A.st.msgs.length) return null;
     const list = chatsLoad(); const now = Date.now(); let c = CS.cur && list.find(x => x.id === CS.cur);
     if (!c) { c = { id: "c" + now.toString(36) + Math.random().toString(36).slice(2, 6), title: chatTitle(A.st.msgs), created: now }; list.unshift(c); CS.cur = c.id; }
-    c.msgs = A.st.msgs.slice(-200).map(m => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, 20000) }));
+    c.msgs = A.st.msgs.slice(-200).map(m => Object.assign({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, 20000) }, m.outside === true ? { outside: true } : {}));
     c.src = srcNow(); c.at = now;
     list.sort((a, b) => (b.at || 0) - (a.at || 0)); chatsSave(list); return c;
   }
@@ -38,7 +38,7 @@
   /** Open a saved chat: its messages and sources replace the current conversation. */
   function openChat(id) {
     const A = chA(); const c = chatsLoad().find(x => x.id === id); if (!A || !c) return;
-    A.st.msgs = (c.msgs || []).map(m => ({ role: m.role, content: m.content })); A.st.error = ""; CS.cur = c.id; CS.ren = null; CS.del = null;
+    A.st.msgs = (c.msgs || []).map(m => Object.assign({ role: m.role, content: m.content }, m.outside === true ? { outside: true } : {})); A.st.error = ""; CS.cur = c.id; CS.ren = null; CS.del = null;
     if (c.src !== undefined && typeof lpSet === "function") lpSet("afaChatSrc", c.src || null);
     rerender();
   }
@@ -71,7 +71,7 @@
   }
   if (typeof BODY !== "undefined" && BODY["afa-chat"]) Layers.add("body:afa-chat", (args, inner) => {
       const A = chA();
-      if (A && !CS.booted) { CS.booted = true; if (!A.st.msgs.length && !CS.cur) { const last = chatsLoad()[0]; if (last) { A.st.msgs = (last.msgs || []).map(m => ({ role: m.role, content: m.content })); CS.cur = last.id; } } }
+      if (A && !CS.booted) { CS.booted = true; if (!A.st.msgs.length && !CS.cur) { const last = chatsLoad()[0]; if (last) { A.st.msgs = (last.msgs || []).map(m => Object.assign({ role: m.role, content: m.content }, m.outside === true ? { outside: true } : {})); CS.cur = last.id; } } }
       return `<div class="w10a-chatwrap"><div class="w10a-chatmain">${inner(args)}</div>${chatListHTML()}</div>`;
   });
   AFTER.push(m => {
@@ -101,7 +101,7 @@
     if (i < 1 || ms[i].role !== "assistant" || ms[i - 1].role !== "user") return;
     const q = ms[i - 1].content; ms.splice(i - 1, 2); send(q);
   };
-  ACT["w10a-ans-tasks"] = (el, e, c) => { const m = msgAt(c.v); if (!m || !W.AFA || !W.AFA.openWriter) return; W.AFA.openWriter({ text: toPlain(m.content), sel: null, title: IT("chatName", "AI chat") }, "items"); };
+  ACT["w10a-ans-tasks"] = (el, e, c) => { const m = msgAt(c.v); if (!m || !W.AFA || !W.AFA.openWriter) return; W.AFA.openWriter({ text: toPlain(m.content), sel: null, title: IT("chatName", "AI chat"), outside: !!m.outside }, "items"); };
   ACT["w10a-ans-page"] = (el, e, c) => {
     const m = msgAt(c.v); if (!m || !W.AFP) return; const A = chA();
     const pages = (W.AFP.pages ? W.AFP.pages() : []).filter(p => !p.deletedAt).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 200);
@@ -115,6 +115,9 @@
   ACT["w10a-pg-pick"] = el => { const l = $("#modalWrap .w10a-newtitle"); if (l) l.hidden = el.value !== "__new"; };
   ACT["form:w10a-ans-page"] = f => {
     const m = msgAt(f.dataset.i); if (!m || !W.AFP) return closeModal(); const md = toPageMd(m.content); const id = f.pg.value; let p, undo;
+    if (m.outside && W.AFA && W.AFA.toReview) { // session rule (js/ai/ai-writer.js): an answer that saw outside content goes to the review list
+      closeModal(); return W.AFA.toReview([id === "__new" ? { k: "page.create", f: { title: f.title.value.trim() || IT("chatName", "AI chat"), body: md } } : { k: "page.update", id, f: {}, append: md }]);
+    }
     if (id === "__new") { p = W.AFP.create({ title: f.title.value.trim() || IT("chatName", "AI chat"), body: md }); undo = () => { W.AFP.trash(p.id); if (W.AFP.purge) W.AFP.purge(p.id); }; }
     else { const p0 = W.AFP.get(id); if (!p0) return closeModal(); const before = p0.body || ""; p = W.AFP.update(id, { body: (before.replace(/\s+$/, "") ? before.replace(/\s+$/, "") + "\n\n" : "") + md }); undo = () => W.AFP.update(id, { body: before }); }
     closeModal(); T.lastPageId = p && p.id;
