@@ -511,9 +511,16 @@ node scripts/mutate.js --preset=hlc                       # one module and its t
 node scripts/mutate.js --preset=all --jobs=3 --json=dist/mutation/report.json
 node scripts/mutate.js --preset=sync-merge --seed=1 --max=200   # a fixed random sample of 200 mutants
 node scripts/mutate.js --preset=seq-text --lines=200-240  # only mutants on these lines
+node scripts/mutate.js --file=server/src/ha.js --region=ha-lease --test="..."  # only the marked region (see below)
 node scripts/mutate.js --preset=hlc --list                # print the mutants without running anything
 node scripts/mutate.js --file=app/lib/bytes.js --test="node app/test/bytes.test.js"
 ```
+
+**Marked regions.** A preset that covers only part of a file (`ha-lease`: the lease and fencing code of
+`server/src/ha.js`) selects it by comment markers in the source, `// mutate:begin ha-lease` and `// mutate:end
+ha-lease`, never by line numbers: line numbers drift when code above them moves, and the preset then mutates other code
+without anyone noticing. A preset with a missing or unbalanced marker fails (`scripts/mutate.test.js` MUT-06), and
+MUT-06 refuses a preset that still uses `lines`.
 
 **Operators.** Each mutant changes one token or statement:
 
@@ -554,7 +561,7 @@ sync-merge has 1,212 mutants and a slow test command, so its numbers come from t
 | seq-text (`app/lib/seq-text.js`) | `seq-text.test.js` | 75.7% (380 of 502) | 92.2% (463 of 502) |
 | sync-delta (`app/lib/sync-delta.js`) | `sync-delta.test.js` | 68.5% (315 of 460) | 95.7% (440 of 460) |
 | witness (`server/src/witness.js`) | `n-ha-witness.test.js` | 61.6% (114 of 185) | 98.9% (183 of 185) |
-| ha-lease (`server/src/ha.js`, lease and fencing lines) | `n-ha-witness`, `n-ha-fence`, `n-ha` | 68.9% (131 of 190) | 88.9% (169 of 190) |
+| ha-lease (`server/src/ha.js`, the regions marked `mutate:begin ha-lease`; 194 mutants since the markers replaced the line ranges, whose 190 the numbers here were measured on) | `n-ha-witness`, `n-ha-fence`, `n-ha` | 68.9% (131 of 190) | 88.9% (169 of 190) |
 | sync-merge (`app/lib/sync-merge.js`), sample of 200 | `sync-merge.test.js`, `crdt-converge 2 250 2`, and the fast suites in the preset | 45.5% (91 of 200); 29.0% with only `sync-merge.test.js` and `crdt-converge` | 73.0% (146 of 200) |
 
 **Equivalent and accepted survivors.** These mutants survive and are not bugs in the tests:

@@ -97,6 +97,7 @@ function writeEpochFile(dataDir, j) {
 function readReplicaFile(dataDir) {
   try { const j = safeJsonParse(fs.readFileSync(path.join(dataDir, REPLICA_FILE), "utf8")); return j && typeof j === "object" && !Array.isArray(j) ? j : null; } catch (e) { return null; }
 }
+// mutate:begin ha-lease
 /** A promotion's lease from the witness (takeover, above every epoch this directory saw) → the witness's grant
  * {granted: true, epoch}, or {granted: false, code: "lease_held" | "witness_unreachable", retryAfterMs?, epoch?}.
  * The running server (createHa promote) and the offline CLI (main) both ask through this. */
@@ -111,6 +112,7 @@ function effectiveRole(dataDir, configured) {
   if (e.fenced) return "fenced";
   return e.role || (configured === "standby" ? "standby" : "primary");
 }
+// mutate:end ha-lease
 /** Start a new epoch in every delta log (DATA_DIR/<ns>/delta.json), as a restore does (src/backup.js). → logs marked. */
 function markDeltaLogs(dataDir) {
   let n = 0, names = [];
@@ -141,6 +143,7 @@ function adoptLocalSessions(dataDir) {
   fs.rmSync(lf, { force: true });
   return n;
 }
+// mutate:begin ha-lease
 /** The epoch a promotion starts from: the highest of the data directory's own, the followed primary's and (fenced) the
  * other primary's it was fenced by. */
 function promoteFrom(dataDir) {
@@ -165,6 +168,7 @@ function markStandby(dataDir) {
   const e = readEpochFile(dataDir);
   writeEpochFile(dataDir, { epoch: Math.max(e.epoch, fencedBy(e)), role: "standby", standbySince: new Date().toISOString() });
 }
+// mutate:end ha-lease
 
 /** The HA subsystem of one server (see the header). */
 function createHa({ config, logger = null, audit = null, store = null, clock = () => new Date(), clientIp = req => req.socket.remoteAddress || "" }) {
@@ -189,12 +193,14 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   const alerts = [];
   const alert = (code, f = {}) => { alerts.unshift(Object.assign({ code, at: clock().toISOString() }, f)); alerts.length = Math.min(alerts.length, 20); };
   let auditRaw = audit;
+  // mutate:begin ha-lease
   // the witness's write lease (see the header): null without a witness, the pair as before. config.witnessHolder: tests
   // running two servers in one process give each its own holder id
   const lease = config.witnessUrl ? createLeaseClient({ url: config.witnessUrl, token: config.witnessToken, ttlMs: config.witnessLeaseMs, holder: config.witnessHolder || PROCESS_HOLDER }) : null;
   let leaseTimer = null, expiryTimer = null, leaseOk = false, leaseWarned = 0;
   /** Whether this server takes writes now: the primary, and (with a witness) holding a valid lease. */
   const writable = () => role === "primary" && (!lease || lease.valid());
+  // mutate:end ha-lease
   // with a witness, every commit re-checks the lease (src/store.js writeGuard): a request that passed the gate may have
   // waited for its body past the lease's end, and the witness may have handed the lease on since (test/n-ha-model.test.js)
   if (lease && store) store.writeGuard = () => {
@@ -228,6 +234,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     let t; const to = new Promise(r => { t = setTimeout(() => r(false), timeout); if (t.unref) t.unref(); });
     try { return await Promise.race([run.catch(() => false), to]); } finally { clearTimeout(t); }
   }
+  // mutate:begin ha-lease
   /** → {ready, role, reason?} (see the header). */
   async function readyAnswer() {
     if (role === "fenced") return { ready: false, role, reason: "fenced" };
@@ -266,6 +273,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     if (!Number.isSafeInteger(n) || n < 0) return null;
     return n > epochState.epoch ? { error: "this device has seen a newer server than this one; it will not sync here", code: "stale_epoch", epoch: epochState.epoch, seen: n } : null;
   }
+  // mutate:end ha-lease
 
   /* ---------- the replica API (primary) ---------- */
   function replicaTransportOk(req, scoped = false) {
@@ -350,6 +358,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     send(res, 404, { error: "not found" }, hdr); return true;
   }
 
+  // mutate:begin ha-lease
   /* ---------- fencing ---------- */
   /** Step down: writes stop, jobs stop, the fence is kept in _epoch.json, logged and audited. */
   function fence(reason, f = {}) {
@@ -406,8 +415,10 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     else if (role === "primary") { log("error", "write lease lost: writes are refused until the witness grants it again", { epoch: epochState.epoch }); alert("lease_lost"); }
     if (!quiet && role !== "fenced") { try { if (hooks.onLease) hooks.onLease(ok); } catch (e) { /* */ } }
   }
+  // mutate:end ha-lease
 
   /* ---------- promotion ---------- */
+  // mutate:begin ha-lease
   /** Promote this node (standby or fenced) now → {epoch, …}. Calls hooks.onPromoted (server.js restarts the app): until the
    * fresh app listens, this one keeps answering as it did (standby / fenced), so no device or check takes it for the primary
    * while its listener is about to close; a second call meanwhile returns the same result. */
@@ -441,6 +452,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
       ? new HttpError(409, PROMOTE_REFUSED.lease_held, { code, retryAfterMs: r.retryAfterMs })
       : new HttpError(503, PROMOTE_REFUSED.witness_unreachable, { code });
   }
+  // mutate:end ha-lease
   function startPrimary() {
     // the safety-net scan walks the whole data directory: only for a standby (a cluster node without one reports every write)
     if (replicaOn && !feed) feed = createFeed(dir, { epoch: epochState.epoch, instance, max: config.replicaRing, scanMs: config.replicaToken || !config.cluster ? config.replicaScanMs : 0, logger });
@@ -463,6 +475,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
       puller.start();
     }
   }
+  // mutate:begin ha-lease
   function stop() {
     if (puller) { puller.stop(); puller = null; } if (feed) { feed.close(); feed = null; } clearInterval(peerTimer); peerTimer = null;
     clearInterval(leaseTimer); leaseTimer = null; clearTimeout(expiryTimer); expiryTimer = null;
@@ -470,6 +483,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     // takes the lease under the same holder id, and a release reaching the witness after its acquire would end its lease
     if (lease && lease.valid() && !promoting) lease.release(epochState.epoch).catch(() => {});
   }
+  // mutate:end ha-lease
   /** What the admin page and an admin's /v1/health show. */
   function view() {
     const out = { role, epoch: epochState.epoch, instance, replicaApi: replicaOn && role === "primary", promotedAt: epochState.promotedAt || null, fenced: epochState.fenced || null, alerts: alerts.slice(0, 10) };

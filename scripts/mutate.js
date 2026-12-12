@@ -12,6 +12,8 @@
  *   --max=N        at most N mutants (the first N in file order, or a seeded sample with --seed)
  *   --seed=S       shuffle the mutants with seed S before --max (deterministic for a given S)
  *   --lines=a-b    only mutants that start on these lines (comma-separated ranges: 10-40,90-120)
+ *   --region=NAME  only mutants between the source's "mutate:begin NAME" and "mutate:end NAME" comment lines (a preset's
+ *                  `region`: the selection follows the code when lines above it move)
  *   --timeout=MS   per mutant run (default: 3x the unmutated run, at least 5 s)    --jobs=N  parallel workers (default 1)
  *   --json=PATH    write the report as JSON                 --min-score=P  exit 1 when the score is below P percent
  *   --root=DIR     take the source and tests from DIR (e.g. an older commit unpacked) instead of this checkout
@@ -25,7 +27,7 @@
  * file goes into its server/vendor copy too (server/scripts/vendor.js: the file after a header line), as re-vendoring would.
  *
  * API: tokenize(src) → [{t, v, s, e}]; generate(src) → [{id, op, line, col, s, e, from, to}] in file order; apply(src, m);
- * select(mutants, {lines, seed, max}); parseLines("a-b,c"); PRESETS. */
+ * select(mutants, {lines, seed, max}); parseLines("a-b,c"); regionLines(src, name); PRESETS. */
 "use strict";
 const fs = require("node:fs");
 const os = require("node:os");
@@ -47,8 +49,8 @@ const PRESETS = {
   "sync-delta": { file: "app/lib/sync-delta.js", test: "node app/test/sync-delta.test.js" },
   witness: { file: "server/src/witness.js", test: "cd server && node --test test/n-ha-witness.test.js" },
   // the lease and fencing parts: the promotion lease, effective role, promotion epochs, the write gate and the
-  // min-epoch check, fencing, the peer check and the lease timers
-  "ha-lease": { file: "server/src/ha.js", lines: "97-111,141-161,186-191,220-257,341-397,402-431,454-458", test: "cd server && node --test test/n-ha-witness.test.js test/n-ha-fence.test.js test/n-ha.test.js" },
+  // min-epoch check, fencing, the peer check and the lease timers; marked in ha.js by "mutate:begin ha-lease" comments
+  "ha-lease": { file: "server/src/ha.js", region: "ha-lease", test: "cd server && node --test test/n-ha-witness.test.js test/n-ha-fence.test.js test/n-ha.test.js" },
 };
 
 /* ---------- tokens ---------- */
@@ -198,6 +200,29 @@ function parseLines(spec) {
   return String(spec).split(",").filter(Boolean).map(r => { const [a, b] = r.split("-").map(Number); return [a, Number.isFinite(b) ? b : a]; });
 }
 
+/** The line ranges between "mutate:begin NAME" and "mutate:end NAME" comment lines of src → [[a, b], …] (the lines
+ * inside, markers excluded). Throws when there is no region, a begin has no end, an end has no begin, or regions nest:
+ * a preset that selects nothing must fail, not report 100 %. */
+function regionLines(src, name) {
+  const lines = String(src).split("\n"), out = []; let open = 0;
+  const re = new RegExp(`^\\s*//\\s*mutate:(begin|end)\\s+${String(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`);
+  lines.forEach((l, i) => {
+    const m = re.exec(l); if (!m) return;
+    if (m[1] === "begin") { if (open) throw new Error(`mutate region ${name}: begin on line ${i + 1} inside the region of line ${open}`); open = i + 1; }
+    else { if (!open) throw new Error(`mutate region ${name}: end on line ${i + 1} without a begin`); if (i > open) out.push([open + 1, i]); open = 0; }
+  });
+  if (open) throw new Error(`mutate region ${name}: begin on line ${open} has no end`);
+  if (!out.length) throw new Error(`mutate region ${name}: no "// mutate:begin ${name}" marker in the file`);
+  return out;
+}
+
+/** The mutants inside the marked region (all of them when region is empty). */
+function inRegion(mutants, src, region) {
+  if (!region) return mutants;
+  const rs = regionLines(src, region);
+  return mutants.filter(m => rs.some(([a, b]) => m.line >= a && m.line <= b));
+}
+
 /** A seeded PRNG (mulberry32) → () → [0, 1). */
 function rng(seed) {
   let a = (Number(seed) >>> 0) || 1;
@@ -257,13 +282,13 @@ const running = new Set();
 /** The environment for test runs: this one without NODE_V8_COVERAGE (a mutation run under scripts/coverage.js). */
 function testEnv() { const e = Object.assign({}, process.env); delete e.NODE_V8_COVERAGE; return e; }
 
-/** Mutation-tests one file: {file, test, lines?, max?, seed?, timeout?, jobs?, log, base (for the temporary trees),
+/** Mutation-tests one file: {file, test, lines?, region? (a marked region, see regionLines), max?, seed?, timeout?, jobs?, log, base (for the temporary trees),
  * root?, copy? (what a tree holds: default the repository's COPY)} → the report
  * {file, copies, test, total, run, killed, survived, timedOut, invalid, score, baselineMs, results: [{…mutant, status, ms}]}. */
-async function mutateFile({ file, test, lines = null, max = 0, seed = null, timeout = 0, jobs = 1, log = console.log, base, root = ROOT, copy = COPY }) {
+async function mutateFile({ file, test, lines = null, region = null, max = 0, seed = null, timeout = 0, jobs = 1, log = console.log, base, root = ROOT, copy = COPY }) {
   const src = fs.readFileSync(path.join(root, file), "utf8");
   const files = [{ path: file, prefix: "" }].concat(copiesOf(root, file, src));
-  const all = generate(src); const chosen = select(all, { lines, seed, max });
+  const all = generate(src); const chosen = select(inRegion(all, src, region), { lines, seed, max });
   const trees = []; for (let j = 0; j < Math.max(1, jobs); j++) trees.push(makeTree(base, root, copy));
   const first = await runTest(test, trees[0], 0);
   if (first.status !== "pass") throw new Error(`the tests fail without any mutant (${test}):\n${first.tail}`);
@@ -296,7 +321,7 @@ function show(m) {
   return `${JSON.stringify(cut(m.from))} -> ${JSON.stringify(cut(m.to))}`;
 }
 
-module.exports = { tokenize, generate, apply, compiles, parseLines, select, rng, show, copiesOf, mutateFile, PRESETS };
+module.exports = { tokenize, generate, apply, compiles, parseLines, regionLines, select, rng, show, copiesOf, mutateFile, PRESETS };
 
 if (require.main === module) {
   const argv = process.argv.slice(2); const opt = k => { const a = argv.find(x => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : null; };
@@ -311,9 +336,10 @@ if (require.main === module) {
     for (const name of jobsList) {
       const p = name ? PRESETS[name] : { file: opt("file"), test: opt("test") };
       if (!p || !p.file || !p.test) { console.error(name ? `unknown preset ${name} (${Object.keys(PRESETS).join(", ")})` : "need --file and --test, or --preset"); process.exit(2); }
-      const opts = { file: p.file, test: p.test, lines: opt("lines") || p.lines || null, max: Number(opt("max")) || 0, seed: opt("seed"), timeout: Number(opt("timeout")) || 0, jobs: Number(opt("jobs")) || 1, base, root: opt("root") ? path.resolve(opt("root")) : ROOT };
+      const opts = { file: p.file, test: p.test, lines: opt("lines") || p.lines || null, region: opt("region") || p.region || null, max: Number(opt("max")) || 0, seed: opt("seed"), timeout: Number(opt("timeout")) || 0, jobs: Number(opt("jobs")) || 1, base, root: opt("root") ? path.resolve(opt("root")) : ROOT };
       if (argv.includes("--list")) {
-        const ms = select(generate(fs.readFileSync(path.join(opts.root, p.file), "utf8")), opts);
+        const src = fs.readFileSync(path.join(opts.root, p.file), "utf8");
+        const ms = select(inRegion(generate(src), src, opts.region), opts);
         for (const m of ms) console.log(`${p.file}:${m.line}:${m.col} #${m.id} [${m.op}] ${show(m)}`);
         console.log(`${ms.length} mutants`); continue;
       }

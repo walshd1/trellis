@@ -64,12 +64,23 @@ t("MUT-05 select: lines, a seeded shuffle (same seed, same order), max", () => {
   assert.deepEqual(M.select(ms, { seed: 7, max: 3 }).map(m => m.id), a.slice(0, 3));
 });
 
-t("MUT-06 presets name existing files and line ranges; vendored copies are found", () => {
+t("MUT-06 presets name existing files and marked regions (no bare line numbers); vendored copies are found", () => {
   const fs = require("node:fs"); const path = require("node:path");
   for (const [k, p] of Object.entries(M.PRESETS)) {
     assert.ok(fs.existsSync(path.join(__dirname, "..", p.file)), k);
-    if (p.lines) for (const [a, b] of M.parseLines(p.lines)) assert.ok(a <= b && a > 0, k);
+    assert.ok(!p.lines, `${k}: select by a marked region (mutate:begin / mutate:end), not by line numbers that drift`);
+    if (p.region) assert.ok(M.regionLines(fs.readFileSync(path.join(__dirname, "..", p.file), "utf8"), p.region).length, k);
   }
+  // a marked region follows the code: a line added above it selects the same mutants; a broken marker pair throws
+  const body = "// mutate:begin r\nx = a < b;\n  // mutate:end r\ny = c < d;\n";
+  const pick = src => M.select(M.generate(src), { lines: M.regionLines(src, "r") }).map(m => m.from + "@" + m.line);
+  assert.deepEqual(pick(body), ["<@2"]);
+  assert.deepEqual(pick("z = 1;\n" + body), ["<@3"], "same mutant, moved down one line");
+  assert.throws(() => M.regionLines("x = 1;\n", "r"), /no "\/\/ mutate:begin r"/);
+  assert.throws(() => M.regionLines("// mutate:begin r\nx = 1;\n", "r"), /has no end/);
+  assert.throws(() => M.regionLines("x = 1;\n// mutate:end r\n", "r"), /without a begin/);
+  assert.throws(() => M.regionLines("// mutate:begin r\n// mutate:begin r\n// mutate:end r\n", "r"), /inside the region/);
+  assert.deepEqual(M.regionLines("// mutate:begin other\nx;\n// mutate:end other\n// mutate:begin r\ny;\n// mutate:end r\n", "r"), [[5, 5]], "only its own name");
   const root = path.join(__dirname, ".."), sm = "app/lib/sync-merge.js";
   assert.deepEqual(M.copiesOf(root, sm, fs.readFileSync(path.join(root, sm), "utf8")).map(c => c.path), ["server/vendor/sync-merge.js"], "a mutant reaches the vendored copy too");
   assert.deepEqual(M.copiesOf(root, "app/lib/hlc.js", fs.readFileSync(path.join(root, "app/lib/hlc.js"), "utf8")), [], "hlc.js is not vendored");
