@@ -12,8 +12,8 @@
  *   probe     the path polled until the server answers (any HTTP status counts): "/index.html" when the suite serves the
  *             app from it, "/health" otherwise. 100 tries, 100 ms apart, then it throws with the server's output.
  *   port      a port the suite picked itself (default: freePort()).
- *   log()     everything the server has written to stdout and stderr; close() kills it and deletes the data folder
- *             (retrying while the dying server still writes). A server that never answers is closed before the throw.
+ *   log()     everything the server has written to stdout and stderr; close() kills it (SIGKILL) and deletes the data folder
+ *             (and again once the process has gone). A server that never answers is closed before the throw.
  * Nothing here launches a browser: a suite keeps its own require("./browser-lib.js") (browser-lib.test.js BRL-03/07).
  * Used by: the *.smoke.js suites that start one server the plain way. Tests: test/sync-server-lib.test.js (SSL-01…05). */
 "use strict";
@@ -51,7 +51,10 @@ async function startSyncServer({ env = {}, tmpPrefix = "trellis-smoke-", probe =
   const child = spawn(process.execPath, [SERVER], { env: serverEnv(env, { port, base, dataDir }), stdio: ["ignore", "pipe", "pipe"] });
   let log = ""; child.stdout.on("data", d => (log += d)); child.stderr.on("data", d => (log += d));
   // the killed server may still be writing: retry the delete instead of failing with ENOTEMPTY
-  const close = () => { child.kill(); fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); };
+  // SIGKILL: the folder is thrown away, so the server gets no graceful shutdown that could write into it (and make it
+  // again) after it was deleted; the folder is deleted once more when the process has gone
+  const rm = () => fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  const close = () => { child.once("exit", () => { try { rm(); } catch (e) { /* best effort */ } }); child.kill("SIGKILL"); rm(); };
   if (!(await answers(base + probe))) { close(); throw new Error("sync server did not start: " + log); }
   return { base, port, dataDir, log: () => log, close };
 }
