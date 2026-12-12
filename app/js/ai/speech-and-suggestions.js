@@ -32,11 +32,18 @@ if (typeof window !== "undefined" && window.claude && typeof window.claude.use =
 /** The microphone button for a dictation target ("qa" or "notes"), pressed while dictating there; "" without a dictation engine. */
 function dictationBtnHTML(target) {
   if (!DICT.ns || DICT.hidden) return "";
-  const on = DICT.target === target && DICT.state !== "idle";
-  return `<button type="button" class="icon-btn dict-btn ${on ? "on" : ""}" data-act="px-dict" data-v="${target}" aria-pressed="${on}" aria-label="${on ? I7s("Stop dictation") : I7s("Dictate")}" title="${on ? I7s("Stop dictation") : I7s("Dictate")}">${pxIc(PX_MIC)}</button>`;
+  const on = DICT.target === target && DICT.state !== "idle"; const m = pxDictMode();
+  return `<button type="button" class="icon-btn dict-btn ${on ? "on" : ""}" data-act="px-dict" data-v="${target}" data-mode="${esc(m.mode)}" aria-pressed="${on}" aria-label="${on ? I7s("Stop dictation") : I7s("Dictate")}" title="${esc((on ? I7s("Stop dictation") : I7s("Dictate")) + m.tail)}">${pxIc(PX_MIC)}</button>`;
 }
-/** Bring every microphone button's pressed state and label up to date, and the live partial text. */
-function pxDictButtons() { $$(".dict-btn").forEach(b => { const on = DICT.target === b.dataset.v && DICT.state !== "idle"; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", on ? I7s("Stop dictation") : I7s("Dictate")); }); if (DICT.hidden) $$(".dict-btn").forEach(b => b.remove()); }
+/** Where the engine recognises speech (js/ai/dictation.js: mode() "app" | "device" | "service", label()); {mode: "", tail: ""}
+    for an engine that does not say (claude.ai's dictation). */
+function pxDictMode() {
+  const ns = DICT.ns; let mode = "", lbl = "";
+  try { if (ns && typeof ns.mode === "function") { mode = String(ns.mode() || ""); lbl = String(ns.label(mode) || ""); } } catch (e) { mode = ""; }
+  return { mode, tail: lbl ? " · " + lbl : "" };
+}
+/** Bring every microphone button's pressed state, label and mode up to date, and the live partial text. */
+function pxDictButtons() { const m = pxDictMode(); $$(".dict-btn").forEach(b => { const on = DICT.target === b.dataset.v && DICT.state !== "idle"; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", on ? I7s("Stop dictation") : I7s("Dictate")); b.title = (on ? I7s("Stop dictation") : I7s("Dictate")) + m.tail; b.dataset.mode = m.mode; }); if (DICT.hidden) $$(".dict-btn").forEach(b => b.remove()); }
 /** Put the microphone button into the quick-add form (once, before the help button). */
 function pxDictInject() {
   const f = $("#qaForm"); if (!f || f.querySelector(".dict-btn")) return;
