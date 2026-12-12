@@ -699,6 +699,19 @@ mod tests {
         assert!(ct_eq(tok, tok) && !ct_eq("", tok) && !ct_eq(&tok[..31], tok));
     }
 
+    /// The shared calendar-marker vectors (also run against the macOS script's JavaScript by
+    /// app/test/native-contract.test.js).
+    #[test]
+    fn marker_vectors() {
+        let v: serde_json::Value = serde_json::from_str(include_str!("../../../app/test/fixtures/native-contract/calendar-marker.json")).unwrap();
+        let cases = v["cases"].as_array().unwrap();
+        assert!(cases.len() >= 10);
+        for c in cases {
+            let (name, id, text, ours) = (c["name"].as_str().unwrap(), c["taskId"].as_str().unwrap(), c["text"].as_str().unwrap(), c["ours"].as_bool().unwrap());
+            assert_eq!(has_marker(text, id), ours, "{name}");
+        }
+    }
+
     #[test]
     fn pushed_event_text() {
         let ev = PushEvent { calendar_id: "c".into(), event_id: None, task_id: "t1".into(), title: "Call Ann, re: quote".into(), notes: "Line 1\nLine 2".into(), location: "Office".into(), all_day: false, start: "2026-11-18T10:00".into(), end: "2026-11-18T10:45".into(), marker: "trellis:task/t1".into() };
