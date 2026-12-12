@@ -24,7 +24,7 @@
  *    renamed, key changed, pairing paused after wrong codes.
  *  - Pairing limits (server/src/devices.js pairLimits): status reads every 2 s per side, longer when a 429 says so; a
  *    refusal says how long to wait ("Try again in N minutes", from Retry-After).
- * API: DevicesUI = {ensure(), removed(r), afterWipe(hash), notices(list, live), settingsHTML(), test}. */
+ * API: DevicesUI = {ensure(), removed(r), afterWipe(state), notices(list, live), settingsHTML(), test}. */
 "use strict";
 const DevicesUI = (() => {
   const DA = TrellisDeviceAuth;
@@ -120,19 +120,26 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     if (r.wipe) {
       test.wiping = true;
       const A = await appLock();
-      return A.wipe({ hash: "trellis-removed=wiped&reason=" + encodeURIComponent(r.reason) + "&prev=" + encodeURIComponent(prev) + "&url=" + encodeURIComponent(url) });
+      // what the notice needs travels in this tab's history entry (history.state survives the reload; a link can't set it),
+      // the address only marks that a notice is due
+      try { history.replaceState({ dvWiped: { reason: r.reason, prev, url } }, "", location.pathname + location.search + "#trellis-removed=wiped"); } catch (e) { /* no notice after the reload */ }
+      return A.wipe({});
     }
     save({ token: null, deviceId: null, devGuid: null, devCred: null, rekey: null, removed: { at: Date.now(), reason: r.reason, prev } });
     if (c.token) notice({ reason: r.reason, wiped: false, prev, url });
     redraw();
   }
-  /** The notice after the erase: the page reloaded with "#trellis-removed=…" (js/sync/devices.js). */
-  function afterWipe(hash) {
-    const q = new URLSearchParams(String(hash).replace(/^#/, ""));
+  /** The notice after the erase: the page reloaded with "#trellis-removed=…" (js/sync/devices.js), st: history.state as the
+   * page started. Only when this tab's history entry carries what removed() put there and this device holds no credential any more: an address typed or
+   * opened from a link never shows the notice or changes the sync settings. Nothing is read from the address. */
+  function afterWipe(st) {
+    const w = (st && st.dvWiped) || null, c = cfg();
     try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* keep */ }
-    const url = String(q.get("url") || ""), prev = String(q.get("prev") || "").slice(0, 80);
-    if (/^https?:\/\//.test(url)) save({ url, removed: { at: Date.now(), reason: q.get("reason") || "removed", prev, wiped: true } });
-    notice({ reason: q.get("reason") || "removed", wiped: true, prev, url });
+    if (!w || typeof w !== "object" || c.token || c.deviceId) return false;
+    const url = String(w.url || ""), prev = String(w.prev || "").slice(0, 80), reason = String(w.reason || "removed").slice(0, 20);
+    save(Object.assign(/^https?:\/\/[^\s]+$/.test(url) ? { url } : {}, { removed: { at: Date.now(), reason, prev, wiped: true } }));
+    notice({ reason, wiped: true, prev, url });
+    return true;
   }
   /** The "this device was removed" dialog with "Ask to be added again". */
   function notice(o) {

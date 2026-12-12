@@ -356,10 +356,19 @@ function workerRun(fn, n, edges, o) {
       const fire = async (k, ev) => { const ps = []; let res = null; for (const f of H[k]) f(Object.assign({ waitUntil: p => ps.push(p), respondWith: p => { res = p; } }, ev)); await Promise.all(ps); return res && (await res); };
       // share target: a POST with files is kept, then a 303 to the app
       const fd = new FormData(); fd.append("title", "Trip"); fd.append("text", "Look"); fd.append("files", new File([new Uint8Array(8)], "beach.png", { type: "image/png" })); fd.append("files", new File(["MZ"], "tool.exe", { type: "application/x-msdownload" }));
-      const r = await fire("fetch", { request: new Request("https://app.example/?share-target=1", { method: "POST", body: fd }) });
+      const navReq = (u, o) => Object.defineProperty(new Request(u, Object.assign({ referrer: "" }, o)), "mode", { value: "navigate" }); // what the system share sheet sends
+      const r = await fire("fetch", { request: navReq("https://app.example/?share-target=1", { method: "POST", body: fd }) });
       assert.equal(r.status, 303); const loc = new URL(r.headers.get("location")); assert.equal(loc.searchParams.get("share-target"), "1");
       const kept = vm.runInContext("__db.shares", ctx)[loc.searchParams.get("shared")];
       assert.ok(kept && kept.title === "Trip" && kept.text === "Look" && kept.files.length === 1 && kept.files[0].name === "beach.png" && kept.skipped === 1, "the share is kept within its rules");
+      // CPL-02: a form on another site (its referrer) or a POST that is not a navigation is not kept: a plain redirect to the app
+      const n0 = Object.keys(vm.runInContext("__db.shares", ctx)).length;
+      for (const rq of [navReq("https://app.example/?share-target=1", { method: "POST", body: fd, referrer: "https://evil.example/page" }), new Request("https://app.example/?share-target=1", { method: "POST", body: fd })]) {
+        const x = await fire("fetch", { request: rq }); assert.ok(x && x.status === 303 && x.headers.get("location") === "https://app.example/", "CPL-02: answered with the app's address only");
+      }
+      assert.equal(Object.keys(vm.runInContext("__db.shares", ctx)).length, n0, "CPL-02: a cross-site or non-navigation share POST keeps nothing");
+      const same = await fire("fetch", { request: navReq("https://app.example/?share-target=1", { method: "POST", body: fd, referrer: "https://app.example/#inbox" }) });
+      assert.ok(same && /shared=/.test(same.headers.get("location")), "a share from the app's own page is kept");
       const g = await fire("fetch", { request: new Request("https://app.example/?share-target=1&text=x") }); assert.ok(!g || g.status !== 303, "a GET share is the page's (the app shell, no redirect)");
       assert.equal(await fire("fetch", { request: new Request("https://app.example/v1/data", { method: "POST", body: "{}" }) }), null, "other POSTs go to the network");
       // notification actions on the page's reminders: queued, open windows told; Web Push's handler leaves them alone

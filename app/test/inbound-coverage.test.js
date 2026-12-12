@@ -37,6 +37,8 @@ const ALLOW = {
   "src/lib/peer-proto.js#onmessage#2": "the in-memory loopback link: hands our own frames to the session, which checks them",
   // ---- code that runs in another context (a string the app writes into a plug-in frame or a bookmarklet) ----
   "js/integrations/plugin-runner.js#message#1": "frame-side boot script (a string run inside the sandboxed plug-in frame); it accepts only messages from its parent",
+  "js/integrations/plugin-runner.js#message#2": "frame-side relay of a no-network plug-in (a string run inside the sandboxed frame): passes its parent's messages to the plug-in's worker unchanged; the app validates what comes back",
+  "js/integrations/plugin-runner.js#onmessage#1": "frame-side relay: the plug-in worker's messages go to the parent unchanged, where the bridge validates them (TrellisInbound.check)",
   "js/integrations/plugin-commands.js#message#1": "frame-side boot script for plug-in commands (runs inside the sandboxed frame)",
   "js/integrations/plugin-objects.js#message#1": "frame-side boot script for plug-in objects (runs inside the sandboxed frame)",
   "js/integrations/plugins-api.js#message#1": "frame-side boot script for the plug-in API (runs inside the sandboxed frame)",
@@ -139,7 +141,7 @@ if (process.argv.includes("--list")) { found.forEach(f => console.log(`${f.ok ? 
 
 ok("IBC-01 the scan finds the known entry points (it is not looking at nothing)", () => {
   const keys = new Set(found.map(f => f.key));
-  for (const k of ["js/platform/platform.js#tauri#1", "js/platform/web-push.js#push#1", "js/platform/web-push.js#notificationclick#1", "js/integrations/plugin-runner.js#message#2",
+  for (const k of ["js/platform/platform.js#tauri#1", "js/platform/web-push.js#push#1", "js/platform/web-push.js#notificationclick#1", "js/integrations/plugin-runner.js#message#3",
     "js/core/main.js#hashchange#1", "js/io/trello-handoff.js#storage#1", "js/security/applock.js#onmessage#1", "js/spaces/peer-rtc.js#onmessage#2", "js/tasks/attachments.js#drop#1"]) assert.ok(keys.has(k), "found " + k);
   assert.ok(found.length >= 80, "at least 80 places (" + found.length + ")");
 });

@@ -46,11 +46,12 @@
   };
   const heldLabel = u => { let host = "?"; try { host = new URL(u).host || "?"; } catch (e) { /* ? */ } return LX("rtc.imgHeld", "Image from {host} (not loaded). Load it", { host }); };
   const spaceHold = () => typeof TrellisSpaces === "object" && TrellisSpaces.holdImages(); // js/spaces/spaces.js
-  // editor HTML of imported text or of a space workspace: remote images keep no src until clicked
+  // editor HTML (js/notes/editor-core.js renders all of it through here) of imported text or of a space workspace: remote
+  // images keep no src until clicked; elsewhere images load without a referrer
   RTC.holdHTML = (t, h) => {
     if (typeof h !== "string" || !/<img\b/i.test(h)) return h;
     let on = RTC.ext(t); try { on = on || spaceHold(); } catch (e) { on = true; }
-    if (!on) return h;
+    if (!on) return h.replace(/<img\b/g, '<img referrerpolicy="no-referrer"'); // a repeat pass adds a duplicate the parser drops
     const tpl = document.createElement("template"); tpl.innerHTML = h; let n = 0;
     tpl.content.querySelectorAll("img").forEach(i => {
       i.removeAttribute("srcset"); const far = remote(i.getAttribute("src")); if (!far) return;

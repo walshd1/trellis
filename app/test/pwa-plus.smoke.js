@@ -4,7 +4,8 @@
  *   PWA-01 the service worker registers, controls the page and has the installed-app handlers (PWASW)
  *   PWA-02 the manifest: POST share target with files, file handlers, launch handler, shortcuts, note taking, screenshots
  *          (real PNGs), edge side panel, handle_links, categories
- *   PWA-03 a POST to the share target (a real form submit with a file) makes one Inbox task with the file attached
+ *   PWA-03 a POST to the share target (a real form submit with a file) opens a review dialog (CPL-02: nothing added yet);
+ *          Add makes one Inbox task with the file attached; Discard drops it
  *   PWA-04 the launch queue consumer (PWAX.launch with FileSystemFileHandle-like objects): .md, .csv, .json (settings file)
  *          open the importers' previews and import nothing; a targetURL runs a shortcut / route
  *   PWA-05 reminder notifications: shown through the worker with Done / Snooze; the worker's action handler (called directly)
@@ -101,6 +102,11 @@ async function main() {
     });
     await page.waitForURL(u => !/share-target/.test(String(u)) || /shared=/.test(String(u)), { timeout: 15000 }).catch(() => {});
     await waitReady(page);
+    // CPL-02: the share waits in a review dialog; nothing is added or uploaded until Add is pressed
+    await page.waitForSelector('#modalWrap form[data-form="pwa-share"]', { timeout: 15000 }).catch(() => {});
+    const rv = await page.evaluate(() => { const f = document.querySelector('#modalWrap form[data-form="pwa-share"]'); return f ? { t: f.elements.t.value, files: [...f.querySelectorAll(".pwa-share-files li")].map(li => li.textContent), n: Object.keys(S.tasks).length, shared: PWAX.shared.length } : null; });
+    ok("PWA-03", rv && rv.t === "Trip photos" && rv.files.length === 2 && rv.n === before && rv.shared === 0, "CPL-02: the share opens a review dialog and adds nothing by itself: " + JSON.stringify(rv));
+    await page.click('#modalWrap form[data-form="pwa-share"] button.primary');
     await page.waitForFunction(() => typeof PWAX === "object" && PWAX.shared.length > 0, null, { timeout: 15000 }).catch(() => {});
     const shared = await page.evaluate(() => { const s = PWAX.shared[0]; const t = s && S.tasks[s.id]; return t ? { title: t.title, notes: t.notes || "", status: t.status, att: (t.attachments || []).map(a => a.name + ":" + a.type), skipped: s.skipped, url: location.search } : null; });
     ok("PWA-03", shared && shared.status === "inbox" && shared.title === "Trip photos", "one Inbox task titled with the shared title: " + JSON.stringify(shared));
@@ -111,6 +117,13 @@ async function main() {
     ok("PWA-03", (await page.evaluate(() => Object.keys(S.tasks).length)) === before + 1, "exactly one task added");
     const left = await page.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open("trellis-pwa-v1"); q.onsuccess = () => r(q.result); }); const n = await new Promise(r => { const c = db.transaction("shares").objectStore("shares").count(); c.onsuccess = () => r(c.result); }); db.close(); return n; });
     ok("PWA-03", left === 0, "the kept share is dropped once used");
+    const disc = await page.evaluate(async () => {
+      const n0 = Object.keys(S.tasks).length; await PWASW.shares.put(window, "sX", { at: Date.now(), title: "Spam", text: "", url: "", files: [new File(["x"], "a.html", { type: "text/html" })], skipped: 0 });
+      await PWAX.takeShare("sX"); const shown = !!document.querySelector('#modalWrap form[data-pwa-share="sX"]');
+      document.querySelector('#modalWrap [data-act="pwa-share-x"]').click(); await new Promise(r => setTimeout(r, 300));
+      return { shown, added: Object.keys(S.tasks).length - n0, kept: !!(await PWASW.shares.get(window, "sX")), open: !document.getElementById("modalWrap").hidden };
+    });
+    ok("PWA-03", disc.shown && disc.added === 0 && !disc.kept && !disc.open, "CPL-02: Discard drops the share and adds nothing: " + JSON.stringify(disc));
 
     /* PWA-04: the launch queue consumer with FileSystemFileHandle-like objects */
     await loadGroup(page);

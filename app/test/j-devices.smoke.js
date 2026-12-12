@@ -26,6 +26,8 @@
    JDS-11 pairing limits (package k-pairrate): wrong codes lock the library's pairing; the claim dialog says how long to
           wait ("Try again in N seconds", from Retry-After) and the open device shows "Several wrong pairing codes were
           entered" (the server here locks after 3 wrong codes).
+   JDS-12 CPL-01: a page load whose address carries "#trellis-removed=…&url=…" (a link) changes no sync setting, shows no
+          notice and the address is cleared; only this tab's own erase record (history.state from removed()) shows it.
    Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); JDS-04's passkey needs Chromium's virtual authenticator (CDP),
    so other engines approve that device with the PIN instead (a "skip - JDS-04: needs Chromium" line).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/j-devices.smoke.js */
@@ -317,6 +319,21 @@ async function startServer() {
     const nL = (await notices(A)).find(x => x.kind === "pair-locked");
     ok(/Several wrong pairing codes were entered\. Adding devices is paused for 1 minute\./.test(nL.text) && !/9999000/.test(nL.text), "the device is told, without the codes");
     await A.ev(() => closeModal());
+
+    // ---------------------------------------------------------------- JDS-12 a "#trellis-removed" address from a link (CPL-01)
+    id = "JDS-12";
+    const F = await dev("Tablet F");
+    await F.ev(b => { TrellisStorage.meta.set("w5dServer", { url: b, token: "jdv-f-credential-0123456789", deviceId: "dvF" }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); }, h.base);
+    const cF = await cfgOf(F);
+    await F.p.goto("about:blank");
+    await F.p.goto(h.base + "/index.html#trellis-removed=wiped&reason=rotated&prev=Phone&url=" + encodeURIComponent("http://127.0.0.1:9/evil"));
+    await F.p.waitForFunction(() => typeof S !== "undefined" && S.ready && !/trellis-removed/.test(location.hash), null, { timeout: 20000 });
+    await F.p.waitForTimeout(500);
+    const cF2 = await cfgOf(F);
+    ok(cF2.url === h.base && cF2.token === cF.token && cF2.deviceId === "dvF" && !cF2.removed, "CPL-01: the address changes no sync setting: " + cF2.url);
+    ok(await F.ev(() => !document.querySelector("#modalWrap [data-dv-notice]") && !/trellis-removed/.test(location.href)), "CPL-01: no removal notice, and the address is cleared");
+    await F.ev(() => TrellisStorage.meta.set("w5dServer", {}));
+    ok(await F.ev(() => DevicesUI.afterWipe(null) === false && DevicesUI.afterWipe({}) === false && !(TrellisStorage.meta.get("w5dServer", {}) || {}).url), "CPL-01: even with no credential, the notice needs this tab's own erase record");
 
     const errs = all.flatMap(d => d.errs); if (errs.length) throw new Error("page errors: " + errs.join(" | "));
   } catch (e) {

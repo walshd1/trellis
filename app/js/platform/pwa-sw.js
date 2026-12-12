@@ -3,7 +3,9 @@
  * it with importScripts (scripts/build-web.js SW_IMPORTS) and calls PWASW.install(self), which adds:
  *   - the share target (manifest share_target, POST multipart): the shared title / text / link and files (images, PDFs, text
  *     files; at most 10 files and 25 MB) go into IndexedDB "trellis-pwa-v1" (store "shares") and the browser is sent on to
- *     ./?share-target=1&shared=<id> (303), where the page makes one Inbox task with the files as attachments;
+ *     ./?share-target=1&shared=<id> (303), where the page shows them for review and makes one Inbox task with the files as
+ *     attachments only when the user presses Add; a POST from another site's page (its referrer) or not a navigation is
+ *     answered with a plain redirect to the app and nothing is kept;
  *   - reminder notification actions: the page's reminders (data.local, js/platform/pwa-plus.js) carry the same Complete /
  *     Snooze actions as Web Push reminders, and js/platform/web-push.js's one notificationclick handler takes both; without
  *     a sync server's actionUrl it calls sw.trellisLocalAction (set here): the action goes into the queue (store "queue")
@@ -179,7 +181,9 @@ const PWASW = (() => {
     sw.addEventListener("fetch", e => {
       const r = e.request; if (r.method !== "POST") return;
       const u = new URL(r.url); if (u.origin !== sw.location.origin || !u.searchParams.has("share-target")) return;
-      e.respondWith(onShare(sw, r));
+      // the system share sheet opens the app (a navigation without a referrer); a form on another site is not kept
+      let ref = ""; try { ref = r.referrer ? new URL(r.referrer).origin : ""; } catch (x) { ref = "?"; }
+      e.respondWith(r.mode === "navigate" && (!ref || ref === sw.location.origin) ? onShare(sw, r) : Response.redirect(new URL("./", sw.location.href).href, 303));
     });
     sw.trellisLocalAction = (action, d) => localAction(sw, action, d); // js/platform/web-push.js notificationclick
     const base = new URL("./", sw.location.href).pathname;

@@ -8,6 +8,8 @@
      RTC-06 WEB-04           URL scheme allow-list and colour validation at the sinks and at the persistence seam
      RTC-08                  the Pipes.SECURITY stages locked after load (no stage after, between or instead of them; fixed entry points; plug-ins)
      RTC-09                  a renamed, missing or foreign security file fails closed; code a security file calls can't add a stage
+     RTC-10 CLIENT-NOTES-01  the space image hold covers every renderer built on AFE.renderHTML (transclusion, whiteboard notes,
+                             history, view cells) and the PNG export; images elsewhere load without a referrer
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/redteam-client.smoke.js   (ONLY=RTC-02 runs one) */
 "use strict";
 const { browserType: chromium, appDir, until, poll } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
@@ -235,6 +237,43 @@ const PLG = {
   }, { noGoto: true, route: async p => {
     await p.route(/^http:\/\/app\.local\//, r => { const u = new URL(r.request().url()); const f = path.join(APPDIR, decodeURIComponent(u.pathname).replace(/^\/+/, "") || "index.html"); if (!f.startsWith(APPDIR) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return r.fulfill({ status: 404, body: "nf" }); return r.fulfill({ status: 200, contentType: TYPES[path.extname(f).toLowerCase()] || "application/octet-stream", body: fs.readFileSync(f) }); });
   } });
+
+  /* RTC-10 (CLIENT-NOTES-01): every renderer built on the editor's renderer holds a space member's remote image (transclusion,
+     whiteboard note, history preview, view cells all call AFE.renderHTML), loads the rest without a referrer, and the PNG
+     export fetches no remote picture at all */
+  await T("RTC-10", async ({ p, ev, wait, ok }) => {
+    await ev(() => Promise.all([Lazy.load("editor"), Lazy.load("whiteboard")]).catch(() => {}));
+    const frozen = await ev(() => { const o = window.__hold0 = TrellisSpaces.holdImages; TrellisSpaces.holdImages = () => true; return TrellisSpaces.holdImages === o; });
+    ok(!frozen && await ev(() => TrellisSpaces.holdImages() === true), "(the space image hold is on, as in a space workspace)");
+    const r = await ev(() => { const v = AFE.renderHTML("![a](https://evil.test/r.png)\n\nx ![b](https://evil.test/i.png) y"), e = AFE.mdToHtml("![c](https://evil.test/e.png)"); return { v, e, rt: AFE.roundTrip("![c](https://evil.test/e.png)") }; });
+    ok(!/\ssrc="https:\/\/evil/.test(r.v + r.e) && (r.v.match(/rtc-img-ph/g) || []).length === 2 && /data-src="https:\/\/evil\.test\/e\.png"/.test(r.e), "AFE.renderHTML and AFE.mdToHtml hold remote images (view and edit HTML): " + JSON.stringify(r));
+    ok(r.rt.trim() === "![c](https://evil.test/e.png)", "the held edit HTML keeps the Markdown: " + r.rt);
+    // transclusion: ![[page]] of a page with a remote image
+    await ev(() => AFP.create({ title: "Beacon source", body: "Hello ![logo](https://evil.test/emb.png)" }));
+    const hub = await ev(() => AFP.create({ title: "Hub", body: "Intro\n\n![[Beacon source]]" }).id);
+    await ev(id => go("page-" + id), hub);
+    await p.waitForSelector("#viewBody .w11n-embed .w11n-emb-b", { timeout: 10000 }); await wait(500);
+    ok(await ev(() => { const b = document.querySelector("#viewBody .w11n-embed .w11n-emb-b"); return !!b.querySelector('[data-act="rtc-img-load"]') && ![...b.querySelectorAll("img")].some(i => /evil/.test(i.getAttribute("src") || "")); }), "a transcluded page's remote image waits for a click");
+    // a whiteboard note
+    const wb = await ev(() => { const pg = AFP.create({ title: "Team board" }); AFP.update(pg.id, { mode: "edgeless", edgeless: [{ id: "n1", type: "note", x: 0, y: 0, w: 420, h: 160, md: "![logo](https://evil.test/wb.png) [[task:t1|t]]" }] }); return pg.id; });
+    await ev(id => go("page-" + id), wb);
+    await p.waitForSelector(".edg-note-b", { timeout: 10000 }); await wait(600);
+    const nb = await ev(() => { const b = document.querySelector(".edg-note-b"); const ph = b.querySelector("img.rtc-img-ph"); return { ph: !!ph && ph.dataset.act === "rtc-img-load" && ph.dataset.src === "https://evil.test/wb.png", live: [...b.querySelectorAll("img[src]")].length, html: b.innerHTML.slice(0, 300) }; });
+    ok(nb.ph && nb.live === 0, "a whiteboard note's remote image is a Load placeholder (its click data kept by the notes purify profile): " + JSON.stringify(nb));
+    ok(!p.reqs.some(u => /evil\.test/.test(u)), "nothing requested from evil.test: " + p.reqs.filter(u => /evil/.test(u)).join(" "));
+    await p.click(".edg-note-b img.rtc-img-ph", { force: true }); await wait(300);
+    const viaMouse = p.reqs.includes("https://evil.test/wb.png");
+    if (!viaMouse) { await ev(() => document.querySelector(".edg-note-b img.rtc-img-ph").click()); await wait(300); }
+    ok(p.reqs.includes("https://evil.test/wb.png"), "the click loads it (mouse: " + viaMouse + ")");
+    // outside a space: images load without a referrer; the PNG export never fetches a remote picture
+    await ev(() => { TrellisSpaces.holdImages = window.__hold0; });
+    const out = await ev(() => AFE.renderHTML("![a](https://ok.test/a.png)"));
+    ok(/<img referrerpolicy="no-referrer" src="https:\/\/ok\.test\/a\.png"/.test(out), "elsewhere the image stays, without a referrer: " + out);
+    const pn = await ev(() => AFP.create({ title: "Export me", body: "Text\n\n![p](https://evil.test/png.png)\n\n[v](https://evil.test/v.mp4 \"video\")" }).id);
+    const n0 = p.reqs.length;
+    await ev(id => DXR.exportPng(id).catch(e => "err " + e.message), pn); await wait(400);
+    ok(!p.reqs.slice(n0).some(u => /evil\.test\/(png\.png|v\.mp4)/.test(u)), "the PNG export requests no remote picture or media: " + p.reqs.slice(n0).filter(u => /evil/.test(u)).join(" "));
+  });
 
   /* RTC-03 (WEB-02 / SUP-03 / SUP-06): SRI + CSP. */
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");

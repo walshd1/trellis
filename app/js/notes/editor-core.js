@@ -530,9 +530,12 @@
       }
     }).join("");
   }
-  const mdToHtml = md => { const h = blocksHTML(parse(md), "edit"); return h || emptyP(); };
+  // every render holds remote images where the user's content rules say so (a space workspace: js/security/client-hardening.js
+  // RTC.holdHTML) and loads the rest without a referrer, so no caller (transclusion, whiteboard, history, export) can skip it
+  const hold = h => window.RTC ? RTC.holdHTML(0, h) : h;
+  const mdToHtml = md => hold(blocksHTML(parse(md), "edit")) || emptyP();
   const held = (st, h) => (window.RTC && st && st.opts.task ? RTC.holdHTML(S.tasks[st.opts.task], h) : window.RTC && st && st.opts.hold ? RTC.holdHTML(st.opts.hold(), h) : h); // opts.hold(): a page (js/notes/pages.js)
-  const renderHTML = md => blocksHTML(parse(md), "view");
+  const renderHTML = md => hold(blocksHTML(parse(md), "view"));
 
   /* ======================================================================
      7. EDITOR DOM → MARKDOWN
