@@ -332,6 +332,19 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   - Command line: shell completion treats names as data and quotes its replies.
   - Android: app-data backup and device-to-device transfer are off.
   - Deploy: the Caddyfiles drop a client's request and trace ids; the Helm chart documents the ingress-nginx equivalent.
+- Security audit follow-up: the residuals of the audit fixes (docs/SECURITY-MODEL.md "Residuals closed"), each with a
+  regression test:
+  - Digest and reminder mail need a confirmed address (`/v1/integrations/email/verify` and `/confirm`); otherwise
+    `403 mail_unverified`. Settings → Integrations → Email has the confirm step.
+  - Tokens made before device tags are listed under Settings → Sync → Devices and can be removed there or with a device;
+    `TRELLIS_SYNC_LEGACY_TOKEN_DAYS` retires them (default `0`, off).
+  - Signed answers v1: `TRELLIS_SYNC_SIG_V1` (off for a new data directory, on for an existing one, recorded in
+    `_transport.json`). Cookie sessions sign their session id. The app and command line always ask for v2.
+  - Outgoing webhooks, the before-hook, Nextcloud, OmniProject and websocket targets are checked again when called.
+  - The request id in logs is always the server's own; `TRELLIS_SYNC_UPSTREAM_IDS` and `TRELLIS_PROXY_UPSTREAM_IDS` log a
+    proxy's id as `upstream_rid`.
+  - Attachments are served only while a visible record lists them by id.
+  - Remote attachments on imported or connector records wait for a click outside spaces too; the app sends no referrer.
 - DOMPurify 3.5.0 → 3.5.1, a sanitiser hardening release: option copies that the browser mirrors into `<selectedcontent>`
   during in-place sanitising are now cleaned too, and the root element is no longer cloned and hoisted. Vendored copy, CDN
   pin and SRI hash (`app/index.html`, `scripts/build-web.js`), `package.json` and the lockfile all move together. The
@@ -594,6 +607,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- Writes to a large library reuse an in-memory copy while `data.json` is unchanged on disk
+  (`TRELLIS_SYNC_LIBRARY_CACHE_MB`, default 256, `0` off): a small write to a 45,000-task library takes about 200 ms
+  instead of 970 ms.
 - Passkeys on the sync server need `TRELLIS_SYNC_PUBLIC_URL` (or the `*_RP_ID` / `*_ORIGIN` settings); without them they
   work only on loopback and other requests answer 409 `passkeys_unconfigured`.
 - Task sources: a host name is checked when each call is made rather than refused when saved.

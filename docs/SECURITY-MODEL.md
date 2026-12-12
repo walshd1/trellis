@@ -1491,17 +1491,33 @@ informational issues. All are fixed with regression tests, except the residuals 
   update check is the only built-in exception.
 - **Android.** App-data backup and device-to-device transfer are off.
 
+- **Residuals closed (follow-up wave).**
+  - Writes reuse an in-memory copy of each library while `data.json` is unchanged on disk since this process wrote it
+    (`TRELLIS_SYNC_LIBRARY_CACHE_MB`, default 256, `0` turns it off). A small write to a 45,000-task library dropped from
+    about 970 ms to about 200 ms.
+  - Digest and reminder mail go only to an address the account has confirmed: `POST /v1/integrations/email/verify` sends a
+    link (`tmv_` token, 24 hours, 3 an hour and 5 a day); an unconfirmed address gets `403 mail_unverified`.
+  - An attachment is served only while a record that can see it still lists it by id, not by name.
+  - Tokens made before device tags are listed under Settings → Sync → Devices → "Not tied to a device" and can be removed there
+    or alongside a device. `TRELLIS_SYNC_LEGACY_TOKEN_DAYS` (default `0`, off) retires them after that many days.
+  - Outside spaces, a remote attachment or cover on a record that came from outside (an import, a connector, a shared
+    record) waits for a click; the app sends no referrer (`<meta name="referrer" content="no-referrer">`).
+  - Webhooks, the before-hook, Nextcloud, OmniProject and websocket targets are checked when saved and again when called,
+    against the address actually connected to.
+  - Signed answers v1 are off for a new data directory and stay on for an existing one until turned off
+    (`TRELLIS_SYNC_SIG_V1`, choice recorded in `_transport.json`). Cookie sessions sign `s:<session id>` and send
+    `X-Trellis-Session`. The app and command line always ask for v2. The legacy epoch is accepted only before a device
+    holds a signed one.
+  - The server always makes its own request id. `TRELLIS_SYNC_UPSTREAM_IDS` (with `TRELLIS_SYNC_TRUST_PROXY`) and
+    `TRELLIS_PROXY_UPSTREAM_IDS` log a proxy's id as `upstream_rid` beside it.
+
 **Residuals.**
-- Each write to a library still costs time proportional to the whole library (parse, serialise, ETag, delta). The merge
-  itself is fast, but a 45,000-task library takes several hundred milliseconds per write.
-- On-demand digest mail is throttled, but there is no proof that the account owns the address.
-- An attachment stays readable while a visible record mentions its name.
-- Tokens made before this change carry no device tag, so removing a device does not revoke them.
-- Outside spaces, a remote attachment or cover in the owner's own library still loads when the task opens (the data is
-  the owner's own); images there load without a referrer.
-- Webhooks, the before-hook and Nextcloud still check private DNS names when saved, not when called.
-- Signed answers v1 still serve clients that do not ask for v2, and cookie sessions sign with `-` in the credential field.
-  A device holding an epoch from before the change accepts the server's signed epoch once.
+- `data.json` is still written whole on each change (about 2 ms per MB). A cold cache, a whole-library upload, a scoped
+  member's write, a before-hook and a full read still parse the whole library.
+- A device holding an epoch from before signed epochs accepts the server's signed epoch once.
+- A third-party client that verifies only v1 signatures needs `TRELLIS_SYNC_SIG_V1=on`.
+- A remote attachment in the owner's own records still loads when opened (the data is the owner's own), without a
+  referrer.
 
 ## 7. Known residual risks
 
