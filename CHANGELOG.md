@@ -306,6 +306,24 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and pinned by SMC-K1.
 
 ### Security
+- Security audit fixes (docs/SECURITY-MODEL.md "Security audit fixes (December 2026)"), each with a regression test:
+  - Encrypted sync (the e2e library and e2e spaces) never falls back to the plain snapshot exchange; with no sealed
+    exchange the sync stops.
+  - Signed answers v2 bind each answer to the request's credential and the HA epoch; pinned devices that see v2 refuse v1.
+  - Server: lock-outs hold under concurrent guesses; a credential that must prove possession is refused over Basic under
+    every policy; secrets made with a device credential go with the device; file answers come from one open file; more
+    secret routes and token prefixes are redacted in logs; quotas, device and organisation limits are taken under locks;
+    the `__Host-` account cookie only over https; password reset timing no longer reveals whether an account exists.
+  - Spaces: prototype-named ids refused, role changes end live streams at once, attachment changes follow project roles,
+    e2e spaces stop reporting delivery counts, sealed comments are capped, and a space's budgets follow its owner's plan.
+  - Integrations: the workspace token goes only to its own host, stored secrets stay with their origin, task-source host
+    names are checked on every call, and webhooks and e-mail in refuse or strip control characters.
+  - App: remote images inside spaces wait for a click in every renderer (whiteboard notes, transclusions, view cells,
+    history, PNG export); share-target POSTs add nothing until Add; the "removed from sync" notice needs this tab's own
+    wipe record; the plug-in bridge checks own properties; no-network plug-ins run in a worker.
+  - Command line: shell completion treats names as data and quotes its replies.
+  - Android: app-data backup and device-to-device transfer are off.
+  - Deploy: the Caddyfiles drop a client's request and trace ids; the Helm chart documents the ingress-nginx equivalent.
 - DOMPurify 3.5.0 → 3.5.1, a sanitiser hardening release: option copies that the browser mirrors into `<selectedcontent>`
   during in-place sanitising are now cleaned too, and the root element is no longer cloned and hoisted. Vendored copy, CDN
   pin and SRI hash (`app/index.html`, `scripts/build-web.js`), `package.json` and the lockfile all move together. The
@@ -568,6 +586,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- Passkeys on the sync server need `TRELLIS_SYNC_PUBLIC_URL` (or the `*_RP_ID` / `*_ORIGIN` settings); without them they
+  work only on loopback and other requests answer 409 `passkeys_unconfigured`.
+- Task sources: a host name is checked when each call is made rather than refused when saved.
+- Desktop: a calendar feed's host needs one approval as a calendar source before its first fetch.
+- A standby refuses every write by default.
+- New setting `TRELLIS_SYNC_LIVE_MAX_SUBS_TENANT`: each tenant's share of live streams (server/README.md).
 - Translations: the 73 strings added by the latest feature wave (deadline countdowns and the finish-day offer, issue-source
   templates, Taskwarrior uuid prefixes, AI picture restyle and generate, web folder sync, project guest pages, space
   end-to-end encryption, re-joining shared spaces and person pages) are translated into all 29 languages, and

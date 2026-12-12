@@ -1247,6 +1247,16 @@ sent (cached by path, inode, size and times); Server-Sent Events
 another stream or altered fails on the client, which then ends the stream. CORS exposes `X-Trellis-Sig` and allows the two
 request headers; the inbound gate checks both request headers' exact shapes.
 
+**Signature v2: bound to the credential and the epoch.** A server whose key document says `sig: 2` signs, for a client
+that sends `X-Trellis-Sig-Version: 2`, with `v2` over
+
+    trellis-sig-v2 \n (the v1 fields) \n SHA-256(bearer token) | - \n X-Trellis-Epoch | -
+
+so an answer meant for one credential cannot be handed to a request made with another, and the HA epoch is authenticated.
+A pin records whether its server signs v2; a pin bound that way refuses v1 answers. Pins made before v2 re-read the key
+document once per session (once per run for the command-line client). Devices ignore an unsigned epoch, epochs are capped
+at 15 digits, and cluster nodes neither sign nor send one. CORS allows the new request header.
+
 **Pinning (TOFU).** Before its first request to a server address, the app fetches the key document, checks it against its
 own signature and pins `{kid, publicKey}` for that address in localStorage `trellis-server-pins` (device-local; never in
 sync or backups). Pairing hands the approving device's pin to the new device inside the sealed pairing box (§5d), so a
@@ -1401,6 +1411,76 @@ Gaps closed in wave 11:
 Still open (residual): pasted plug-ins (no manifest) keep the full API and can reach the internet, as their warning says; a
 plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins shared through sync need a per-device "Allow"
 (`app/js/integrations/plugins-api.js`; SHA-256 pinning of that approval is being added by the app red-team fixes).
+
+### Security audit fixes (December 2026)
+
+A full audit of the server, app, native shells, build and deploy found 2 critical, 17 high and about 26 medium, low and
+informational issues. All are fixed with regression tests, except the residuals listed at the end of this section.
+
+- **Sync integrity.** With encryption on (the e2e personal library or an e2e space), the fallback is always the sealed
+  snapshot exchange, never the plain one; with no sealed exchange the sync stops. Signed answers v2 (§5h) bind an answer to
+  the credential and the epoch.
+- **Server authentication and accounts.**
+  - A credential that must prove possession is refused over Basic (CalDAV) under every policy, `all` included
+    (401 `proof_required`).
+  - A secret made with a device credential (public API tokens, webhooks, `/v1/join` with the phrase sign-in) goes when that
+    device is removed. A deleted account's member tokens are revoked.
+  - Lock-outs (administrator codes, account sign-in, step-up, passkey sign-in) count attempts in flight, so a burst of
+    concurrent guesses is judged only up to the limit (`src/attempts.js`).
+  - WebAuthn's relying party id and origins come from `TRELLIS_SYNC_PUBLIC_URL` or the `*_RP_ID` / `*_ORIGIN` settings,
+    never from the request's Host. Without them passkeys work only on loopback (409 `passkeys_unconfigured`).
+  - Over https only the `__Host-` account cookie is read. A password reset answers in the same time whether or not the
+    account exists. Device and organisation counts and the storage budget are taken under locks.
+  - Administrator ids are looked up as own keys of the account file.
+  - GDPR export and deletion cover the spaces a library created and still owns or belongs to; a space handed over is not
+    purged, and the library's memberships are removed.
+- **Server files and logs.** Attachments and other files are opened once; size, ETag, signed hash and body come from that
+  one handle, and a stream error never reaches `uncaughtException`. Logs redact `/omni/in/<s>`, `/hooks/ws/<provider>/<s>`
+  and the `tomni_`, `tws_`, `tpat_` and `tcon_` prefixes.
+- **Spaces, live and merge.**
+  - Ids that name `Object.prototype` members are refused.
+  - A role change ends that member's live streams at once.
+  - Live streams have a per-tenant share (`TRELLIS_SYNC_LIVE_MAX_SUBS_TENANT`).
+  - E2e spaces no longer report a `delivered` count.
+  - Replacing or deleting an attachment follows project roles. Space chat exposes only `chat/` files.
+  - Sealed comments are capped at 300 a day per key.
+  - `GET /v1/spaces` leaves out spaces the library has left.
+  - A space's budgets follow its owner's plan. The merge budget counts the stored records a merge goes over.
+- **Integrations and outgoing requests.**
+  - The workspace token goes only to the Graph host.
+  - A stored secret stays with its address's origin.
+  - Schedulers run each library separately.
+  - Task-source host names are checked when each call is made (private and unknown hosts get the same message), so a name
+    that later resolves to a private address is still refused. Names are no longer refused when saved.
+  - On-demand digest mail is rate-limited.
+  - Webhooks refuse control characters, and e-mail in strips them.
+- **HA and deploy.** A standby refuses every write by default. The shipped Caddyfiles drop a client's `X-Request-Id`,
+  `traceparent` and `tracestate`. The Helm chart documents an optional ingress-nginx snippet that does the same.
+- **App.**
+  - Remote images inside spaces wait for a click in every renderer: transclusions, whiteboard notes, view cells, history and
+    PNG export. Outside spaces, images load without a referrer, and PNG export never fetches remote media.
+  - The "removed from sync" notice comes only from this tab's own wipe record.
+  - Share-target POSTs, like share-sheet navigations, add nothing until Add: only share-sheet navigations are kept, and a
+    cross-site POST is redirected to the app.
+  - The plug-in bridge checks ids as own properties. No-network plug-ins run in a worker: no DOM and no WebRTC (the CSP
+    `webrtc` directive is not enforced by Chromium).
+- **Command line.** Shell completion treats project, tag and command names as data: never word-expanded or evaluated, and
+  replies are shell-quoted. Names with whitespace, control or format characters are not offered.
+- **Desktop.** Calendar feeds no longer skip the outgoing-request approval. A feed's host needs one approval as a calendar
+  source (fetch_ics only, GET, iCalendar body); redirect hops of an approved feed to public https hosts are allowed. The
+  update check is the only built-in exception.
+- **Android.** App-data backup and device-to-device transfer are off.
+
+**Residuals.**
+- Each write to a library still costs time proportional to the whole library (parse, serialise, ETag, delta). The merge
+  itself is fast, but a 45,000-task library takes several hundred milliseconds per write.
+- On-demand digest mail is throttled, but there is no proof that the account owns the address.
+- An attachment stays readable while a visible record mentions its name.
+- Tokens made before this change carry no device tag, so removing a device does not revoke them.
+- A remote PDF `<object>` embed is not held behind a click inside spaces.
+- Webhooks, the before-hook and Nextcloud still check private DNS names when saved, not when called.
+- Signed answers v1 still serve clients that do not ask for v2, and cookie sessions sign with `-` in the credential field.
+  A device holding an epoch from before the change accepts the server's signed epoch once.
 
 ## 7. Known residual risks
 
