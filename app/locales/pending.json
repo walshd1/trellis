@@ -1,27 +1,4 @@
 {
   "_note": "Escape hatch for test/i18n-extra.test.js (IX-U1). EN keys listed here may be missing from the shipped locales for now; they fall back to English. Prefer translating (add the key to every app/locales/<code>.json, then run node scripts/i18n-embed.js). Entries are exact keys or a block prefix ending in \"*\" (e.g. \"wsx.*\"). Remove an entry once it is translated; the test fails if a listed key is already in every locale or no longer exists in EN.",
-  "keys": [
-    "dev.tokAlso",
-    "dev.tokAlsoSub",
-    "dev.tokEnds",
-    "dev.tokKeep",
-    "dev.tokKind",
-    "dev.tokLegacy",
-    "dev.tokNote",
-    "dev.tokRevoke",
-    "dev.tokRevokeAll",
-    "dev.tokRevokeAllQ",
-    "dev.tokTitle",
-    "w5d.mailCode",
-    "w5d.mailCodeBad",
-    "w5d.mailConfirm",
-    "w5d.mailConfirmed",
-    "w5d.mailPending",
-    "w5d.mailRate",
-    "w5d.mailResend",
-    "w5d.mailUnconfirmed",
-    "w5d.mailUnverifiedErr",
-    "w5d.mailVerify",
-    "w5d.mailVerifySent"
-  ]
+  "keys": []
 }
