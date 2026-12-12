@@ -33,6 +33,7 @@ The exit status is 1 when any tier that ran failed. A skipped tier never fails t
 | `smoke` (slow) | Playwright smoke suites of the app, in parallel shards | `npm ci`, `npx playwright install chromium`, a checkout outside hidden folders | `node scripts/run-tests.js --smoke --shard=K/N` |
 | `server` | the sync server suite without the HA chaos tests | Node 22 | `cd server && node --test test/*.test.js` (minus `n-ha*`) |
 | `build` | build script tests (bundles, version, SBOM, notices) | `npm ci` | `node scripts/build-web.test.js` |
+| `tools` | the tests of the tooling scripts: every `scripts/*.test.js` not in another tier (bundle, coverage, mutation, property harness, retry, version, visual, and the CI policy test that checks the workflows themselves); all run even when one fails | `npm ci` | `node scripts/test-all.js --only=tools` |
 | `fuzz` | the fuzzers' regression corpus and a fixed-seed run per target | Node 22 | `node scripts/fuzz/run.js --ci` |
 | `regex-lint` | ESLint with `eslint-plugin-regexp` over app and server code (where the branch has it) | `npm ci` | `npm run lint:regex` |
 | `typecheck` | TypeScript over every app script: per-file ratchet, strict tier at zero (see [Type check](#type-check)) | `npm ci` | `npm run typecheck`, `node scripts/typecheck.test.js` |
@@ -58,6 +59,7 @@ smoke run).
 | smoke in Firefox and WebKit | `cross-browser` job: the 131 suites in `CROSS_BROWSER`, allowed to fail for now (see below) | optional: `TRELLIS_BROWSER=firefox` |
 | server | `server` job (all of `server/test`, `n-ha*` included) | yes (fast) |
 | build | `build` job (plus the PWA build and platform smoke) | yes |
+| tools | `build` job, step "Tooling tests" | yes (fast) |
 | fuzz | through `app/test/fuzz.test.js` in the unit run (fixed seed, a few seconds per target); nightly, `.github/workflows/fuzz.yml` runs every target for a time budget with a fresh seed and uploads failing inputs | `node scripts/fuzz/run.js --long` now and then |
 | regex-lint | where the branch's CI has it | yes |
 | deploy | `deploy` job | yes |
@@ -70,6 +72,22 @@ smoke run).
 | performance | nightly and on demand, `.github/workflows/perf.yml`, informative (see [Performance in CI](#performance-in-ci)) | `node scripts/perf.js --quick` after performance work |
 | coverage | `coverage` job: `node scripts/coverage.js --check`, the ratchet (see "Coverage" below) | `node scripts/coverage.js --files` |
 | mutation | nightly, `.github/workflows/mutation.yml`, not gating (see "Mutation testing" below) | `node scripts/mutate.js --preset=<module>` after changing one |
+
+### Skipped checks
+
+A unit suite that cannot run a check where it is (no vendored libraries, no browser engine, no Docker) prints
+`SKIP <id>: <reason>` through `app/test/skip-lib.js`, and `scripts/run-tests.js` lists every skip after its summary, so a
+run that skipped something says so. With `TRELLIS_NO_SKIP=1` a skip is a failure instead; CI sets it in the `app-unit`
+and `server` jobs (and fills `app/vendor` first), so nothing is skipped there silently. Server tests that can skip
+(R14S-02) fail under `TRELLIS_NO_SKIP=1` too.
+
+`app/test/shell.smoke.js` and `app/test/final.smoke.js` assert what they print (a quick add, a recurrence's next date,
+the views' counts) and end with "N checks passed"; a wrong value fails them.
+
+`scripts/ci-policy.test.js` (tools tier) checks the workflows themselves: every action pinned by commit SHA,
+`persist-credentials: false` on checkouts, the release and publish jobs behind the `release` environment with
+attestations that fail closed, cosign 3.1.6 or later, Dependabot's cooldown, `TRELLIS_NO_SKIP` in CI, service images
+pinned by digest, every tooling test in a tier, and no tracked symlink or ignored file.
 
 ### The bundled build
 
