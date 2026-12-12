@@ -55,11 +55,13 @@ const W11S = (() => {
   /** Whether search covers every workspace (layout pref oxSearchAllWs, with more than one workspace). */
   const allWs = () => typeof lpGet === "function" && lpGet("oxSearchAllWs", false) === true && typeof OrgWs !== "undefined" && OrgWs && typeof OrgWs.list === "function" && OrgWs.list().length > 1;
   const pageList = o => { const A = AF(); if (!A) return []; return A.pages({ all: !!(o && o.all) }).filter(p => p && !p.deletedAt && !(p.zk && p.zk.box)); };
-  /** Search notes and pages: [{d, p, score}] sorted (title matches first, then newest). kinds: Set of "note" | "page". */
+  /** Search notes and pages: [{d, p, score}] sorted by relevance (lib/search-rank.js: BM25 over title and text, loaded on the
+      first search; until then and on ties: title matches first, then newest). kinds: Set of "note" | "page". */
   function searchDocs(c, list, kinds) {
-    const t0 = performance.now(); c.begin(); const out = [];
+    const t0 = performance.now(); c.begin(); let out = []; const R = window.TrellisSearchRank;
     list.forEach(p => { const d = pageDoc(p); if (kinds && !kinds.has(d.kind)) return; if (!c.test(d)) return; const tl = d.title.toLowerCase(); out.push({ d, p, s: c.hl.filter(h => h.k === "word" && tl.includes(h.v)).length }); });
     out.sort((a, b) => b.s - a.s || (b.p.updatedAt || 0) - (a.p.updatedAt || 0));
+    if (R) out = R.rank(out, c.hl, h => h.d.title, h => docText(h.d)); else lzSrc("lib/search-rank.js").then(scheduleRender, () => {}); // the next render ranks
     W.perf.search = performance.now() - t0; return out;
   }
   const compileQ = (q, ext) => W11Query.compile(q, { now: now(), ext: ext || null, budget: W.test.budget == null ? 250 : W.test.budget, clock: W.test.clock || undefined });

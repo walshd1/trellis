@@ -306,6 +306,7 @@ declare var TrellisPassStrength: typeof import("../src/lib/pass-strength.js").de
 declare var TrellisPeerProto: typeof import("../src/lib/peer-proto.js").default;
 declare var TrellisQR: typeof import("../src/lib/qr.js").default;
 declare var TrellisRoster: typeof import("../src/lib/roster.js").default;
+declare var TrellisSearchRank: typeof import("../src/lib/search-rank.js").default;
 declare var TrellisSeqText: typeof import("../src/lib/seq-text.js").default;
 declare var TrellisSyncDelta: typeof import("../src/lib/sync-delta.js").default;
 declare var TrellisSyncMerge: typeof import("../src/lib/sync-merge.js").default;
