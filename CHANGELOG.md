@@ -12,6 +12,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   layout (indentation, line breaks, spaces) no longer counts against the budget. This is a new measure, not a raised
   limit: the new `codeWeightLimit` (2,961,770 B) keeps the same 205 B of headroom the old measure had left. The test
   still prints the comment-stripped size as a note. Test: SU-04.
+- Fixed sleeps in the smoke tests are now a ratchet: `app/test/sleep-ratchet.test.js` fails when the smoke suites
+  hold more of them than `app/test/sleep-baseline.json` (4,881), and prints the new number when it falls. The count
+  (`app/test/wait-lib.js` `sleepCount`, also behind `run-tests.js --sleeps`) now includes page wrappers' `X.wait(n)`.
+  Tests: SLP-01, SLP-02, WTL-05.
 
 ### Server reliability fixes
 - With a before-write hook set, a write no longer parses every stored task to find what changed: tasks the write did not

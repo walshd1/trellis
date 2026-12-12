@@ -69,6 +69,8 @@ function fakePage(state) {
     ].join("\n");
     assert.equal(W.sleepCount(src), 9); // 4 + 3 + 0 + 0 + 2
     assert.equal(W.sleepCount("await until(p, () => S.ready); await settle(p);"), 0);
+    // a page wrapper's sleep counts once (D.wait once, not twice); a wait with a variable argument (a promise, a lock) does not
+    assert.equal(W.sleepCount("await A.wait(200); await h2.wait(); await t.wait(300); await D.wait(5); await q.wait(ready);"), 4);
   });
 
   await t("WTL-06 until: a predicate that throws is \"not yet\"; success settles unless settle: false; a closed page is false", async () => {
