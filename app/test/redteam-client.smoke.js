@@ -262,9 +262,7 @@ const PLG = {
     ok(nb.ph && nb.live === 0, "a whiteboard note's remote image is a Load placeholder (its click data kept by the notes purify profile): " + JSON.stringify(nb));
     ok(!p.reqs.some(u => /evil\.test/.test(u)), "nothing requested from evil.test: " + p.reqs.filter(u => /evil/.test(u)).join(" "));
     await p.click(".edg-note-b img.rtc-img-ph", { force: true }); await wait(300);
-    const viaMouse = p.reqs.includes("https://evil.test/wb.png");
-    if (!viaMouse) { await ev(() => document.querySelector(".edg-note-b img.rtc-img-ph").click()); await wait(300); }
-    ok(p.reqs.includes("https://evil.test/wb.png"), "the click loads it (mouse: " + viaMouse + ")");
+    ok(p.reqs.includes("https://evil.test/wb.png"), "a real mouse click on the placeholder loads it (the board lets the click through)");
     // outside a space: images load without a referrer; the PNG export never fetches a remote picture
     await ev(() => { TrellisSpaces.holdImages = window.__hold0; });
     const out = await ev(() => AFE.renderHTML("![a](https://ok.test/a.png)"));

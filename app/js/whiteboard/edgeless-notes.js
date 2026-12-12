@@ -171,7 +171,7 @@
 .edg-card{box-sizing:border-box;height:100%;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:12px 14px;display:flex;flex-direction:column;gap:6px;overflow:hidden;font:14px var(--f-body);color:var(--fg)}
 .edg-card-h{display:flex;gap:8px;align-items:center}.edg-card-i{font-size:18px;display:inline-flex}.edg-card-i .i{width:18px;height:18px}
 .edg-card-x{margin:0;color:var(--muted);font-size:13px;line-height:1.4;overflow:hidden;flex:1}
-.edg-card-o{align-self:flex-start;pointer-events:auto}.edg-card.gone{opacity:.6}
+.edg-card-o{align-self:flex-start;pointer-events:auto}.edg-h .rtc-img-ph{pointer-events:auto;cursor:pointer}.edg-card.gone{opacity:.6}
 .edg-pp{display:flex;gap:6px;align-items:center}.edg-pp span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .edg-chip::before{content:"▣ "}
 `);

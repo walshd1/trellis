@@ -51,7 +51,7 @@
   /* ======================================================================
      10. POINTER INPUT
      ====================================================================== */
-  const CHROME = ".edg-top,.edg-tools,.edg-sub,.edg-zoom,.edg-insp,.edg-mini,.edg-menu,.edg-edit,.edg-panel,.edg-h .edg-live-ed,.edg-h a,.edg-h button";
+  const CHROME = ".edg-top,.edg-tools,.edg-sub,.edg-zoom,.edg-insp,.edg-mini,.edg-menu,.edg-edit,.edg-panel,.edg-h .edg-live-ed,.edg-h a,.edg-h button,.edg-h .rtc-img-ph";
   /** The topmost element at world point (x, y) within a tolerance (skipping o.skip), or null. */
   function pick(x, y, o = {}) {
     const tol = (o.tol != null ? o.tol : 6) / R.st.view.s;
