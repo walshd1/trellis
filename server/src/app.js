@@ -8,6 +8,7 @@ const { Store, sha256, etagOf, markWrote } = require("./store");
 const HAF = require("./ha-feed"); // replication change feed (package n-ha)
 const { createService, isEncrypted } = require("./service");
 const { createPublish } = require("./publish"); // docs wave: public read-only pages, views and intake forms (/p/<slug>)
+const { securityTxt } = require("./security-txt"); // /.well-known/security.txt
 const { createMcpHandler, grantOf: mcpGrantOf, SCOPES: MCP_SCOPES } = require("./mcp");
 const { createBroker } = require("./broker");
 const { buildIcs } = require("./ics");
@@ -1266,6 +1267,11 @@ function createApp(config, opts = {}) {
 
     // CalDAV (VTODO collections per project) for Apple Reminders, Thunderbird, DAVx5 / Tasks.org …
     if (p === "/.well-known/caldav" || p === "/.well-known/caldav/") return send(res, 301, "", { Location: "/dav/" });
+    // where to report a vulnerability (RFC 9116, src/security-txt.js); TRELLIS_SYNC_SECURITY_CONTACT=off turns it off
+    if (p === "/.well-known/security.txt" && (req.method === "GET" || req.method === "HEAD")) {
+      if (config.securityContact === "off") throw new HttpError(404, "not found");
+      return send(res, 200, securityTxt({ contact: config.securityContact || null, publicUrl: config.publicUrl, now: clock() }), { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=86400" });
+    }
     // the server's public identity key (src/server-key.js): clients pin it on first use and compare its fingerprint
     if (p === "/.well-known/trellis-server-key" || p === "/.well-known/trellis-server-key/") { const d = serverKey.document(); return d ? send(res, 200, d, { "Cache-Control": "no-store" }) : send(res, 503, { error: "this server has no identity key yet", code: "no_server_key" }, { "Retry-After": "5" }); } // a promoted standby waiting for the primary's key: try again
     if (p === "/dav" || p.startsWith("/dav/")) {

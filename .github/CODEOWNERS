@@ -1,0 +1,58 @@
+# Code owners: a pull request that touches these paths needs the maintainer's review once branch protection has
+# "Require review from Code Owners" turned on (Settings -> Branches). It puts a person between an automated change
+# (a bot, an agent's token) and the workflows, the cryptography, the merge, the sign-in and the file-write paths.
+# Later lines win over earlier ones; every path listed here exists (scripts/repo-meta.test.js checks it).
+
+# CI, release and repository automation
+/.github/workflows/                       @walshd1
+/.github/CODEOWNERS                       @walshd1
+/.github/dependabot.yml                   @walshd1
+
+# Cryptography: device keys, at-rest and app-lock encryption, key derivation, sealed envelopes, signatures
+/app/src/lib/applock.js                   @walshd1
+/app/src/lib/atrest.js                    @walshd1
+/app/src/lib/kdf.js                       @walshd1
+/app/src/lib/device-auth.js               @walshd1
+/app/src/lib/roster.js                    @walshd1
+/app/src/lib/transport-sig.js             @walshd1
+/app/js/security/                         @walshd1
+/app/js/sync/e2e-setup.js                 @walshd1
+/app/js/sync/kdf-worker.js                @walshd1
+/server/src/sealed-secrets.js             @walshd1
+/server/src/server-key.js                 @walshd1
+/server/src/space-e2e.js                  @walshd1
+/server/src/transport-sec.js              @walshd1
+
+# Merge and sync
+/app/src/lib/sync-merge.js                @walshd1
+/app/src/lib/sync-delta.js                @walshd1
+/app/src/lib/crdt-fields.js               @walshd1
+/app/src/lib/seq-text.js                  @walshd1
+/app/js/sync/edit-merge.js                @walshd1
+/server/src/merge.js                      @walshd1
+/server/src/delta.js                      @walshd1
+
+# Authentication and authorisation
+/server/src/security.js                   @walshd1
+/server/src/devices.js                    @walshd1
+/server/src/accounts.js                   @walshd1
+/server/src/admin.js                      @walshd1
+/server/src/oidc.js                       @walshd1
+/server/src/int-gov-oidc.js               @walshd1
+/server/src/webauthn.js                   @walshd1
+/server/src/space-authz.js                @walshd1
+/server/src/connect.js                    @walshd1
+/server/src/mcp.js                        @walshd1
+/server/src/inbound.js                    @walshd1
+/server/src/inbound-routes.js             @walshd1
+
+# File writes and state on disk
+/server/src/store.js                      @walshd1
+/server/src/durable-file.js               @walshd1
+/server/src/backup.js                     @walshd1
+/server/src/audit-log.js                  @walshd1
+
+# Security policy and disclosure files
+/SECURITY.md                              @walshd1
+/docs/SECURITY-MODEL.md                   @walshd1
+/server/src/security-txt.js               @walshd1

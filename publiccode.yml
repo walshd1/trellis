@@ -1,0 +1,89 @@
+# publiccode.yml: the catalogue description of Trellis (https://github.com/publiccodeyml/publiccode.yml, version 0.4).
+# Checked by scripts/repo-meta.test.js (required keys, allowed values, description lengths, languages).
+publiccodeYmlVersion: "0.4"
+
+name: Trellis
+url: "https://github.com/walshd1/trellis"
+landingURL: "https://github.com/walshd1/trellis"
+
+platforms:
+  - web
+  - windows
+  - mac
+  - linux
+  - android
+  - ios
+
+categories:
+  - task-management
+  - project-management
+  - collaboration-platform
+
+developmentStatus: beta
+softwareType: standalone/web
+
+description:
+  en:
+    localisedName: Trellis
+    shortDescription: >-
+      A GTD task manager for the web, desktop and mobile, with an optional self-hosted sync server.
+    longDescription: >
+      Trellis is a task manager built around Getting Things Done: an Inbox, next actions, waiting-for and
+      someday lists, projects with list, board, calendar and timeline views, time tracking and recurring tasks.
+      It runs as an installable web app, a desktop app (Tauri) and a mobile app (Capacitor) from one codebase,
+      and keeps working offline. Data stays on the device unless the user chooses a sync method: a folder,
+      WebDAV, or the self-hosted Trellis Sync server, which has no npm dependencies and runs as one Node.js
+      process. Sync can be end-to-end encrypted, in which case the server stores only ciphertext. The server
+      also offers CalDAV, a REST API, an MCP connector for AI assistants with scoped secrets, task sources such
+      as GitHub, GitLab and Microsoft 365, and an audit log.
+    features:
+      - Inbox, next actions, waiting-for and someday lists (Getting Things Done)
+      - Projects with list, board, calendar and timeline views
+      - Offline web app, desktop and mobile apps from one codebase
+      - Optional end-to-end encrypted sync
+      - Self-hosted sync server with no npm dependencies
+      - CalDAV, REST API and an MCP connector with scoped secrets
+      - Time tracking, recurring tasks and reminders
+
+legal:
+  license: MIT
+  repoOwner: walshd1
+
+maintenance:
+  type: community
+  contacts:
+    - name: Trellis maintainers (GitHub walshd1)
+
+localisation:
+  localisationReady: true
+  availableLanguages:
+    - en
+    - ar
+    - bg
+    - cs
+    - da
+    - de
+    - el
+    - es
+    - fa
+    - fi
+    - fr
+    - he
+    - hi
+    - hu
+    - id
+    - it
+    - ja
+    - ko
+    - nl
+    - pl
+    - pt-BR
+    - ro
+    - ru
+    - sv
+    - th
+    - tr
+    - uk
+    - vi
+    - zh-CN
+    - zh-Hant

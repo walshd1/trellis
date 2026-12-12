@@ -64,6 +64,7 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   /* ---------------- health, readiness, discovery ---------------- */
   add("GET", "/health"); add("GET", "/ready"); add("GET", "/v1/health");
   add("GET", "/.well-known/caldav");
+  add("GET", "/.well-known/security.txt", { why: "where to report a vulnerability (RFC 9116; src/security-txt.js)" });
   add("GET", "/.well-known/trellis-server-key", { why: "the server's public identity key (src/server-key.js; docs/SECURITY-MODEL.md 5h)" });
   add("GET", "/v1", { why: "the /v1 root: authenticated, then 404" });
 
