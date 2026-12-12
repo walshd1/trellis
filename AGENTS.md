@@ -42,6 +42,7 @@ Generated files and ratchets CI checks; run them before a pull request:
 
 ```bash
 node scripts/codemap.js --check        # docs/CODEMAP.md
+node scripts/testmap.js --check        # docs/TESTMAP.md (every test file, its header's first sentence, its ids)
 node scripts/env-reference.js --check  # the environment table in docs/OPERATIONS.md
 node scripts/version.js --check        # one version in every file that carries one
 node scripts/i18n-embed.js --check && node scripts/preload-sync.js --check
@@ -73,7 +74,7 @@ The threat model and the guarantees a change must keep are in [docs/SECURITY-MOD
 
 - **Persisted names.** Storage keys, settings keys, sync and record fields, state-file names and fields, plug-in API
   names, i18n keys, `data-act` names and URL actions never change. Add a new field; never rename one.
-- **Generated files:** `app/lib/`, `server/vendor/`, `docs/CODEMAP.md`, the env block in `docs/OPERATIONS.md`,
+- **Generated files:** `app/lib/`, `server/vendor/`, `docs/CODEMAP.md`, `docs/TESTMAP.md`, the env block in `docs/OPERATIONS.md`,
   `app/locales/*.js`, `app/js/core/version.js`, `deploy/k8s/` (rendered from the Helm chart). Change the source and run
   its generator.
 - **Pinned libraries:** versions and SHA-384 values in `scripts/build-web.js` `VENDOR` and the `<script>` tags of
