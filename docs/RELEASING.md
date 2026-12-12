@@ -9,7 +9,9 @@ One version number covers every deliverable: the web app and PWA, the desktop an
    increasing build numbers, so other pre-release shapes are refused).
 2. **Set it everywhere:** `node scripts/version.js set 2.0.0-beta.2`. This updates every `package.json` and lockfile,
    `server/package.json` (reported at `GET /health` and by `trellis version`), `desktop/src-tauri/tauri.conf.json` (plus the
-   numeric MSI version `bundle.windows.wix.version`), `Cargo.toml` / `Cargo.lock` and `app/js/core/version.js`. The Android
+   numeric MSI version `bundle.windows.wix.version`), `Cargo.toml` / `Cargo.lock`, the Helm chart's `appVersion`
+   (`deploy/helm/trellis/Chart.yaml`, the default image tag) and `app/js/core/version.js`; then re-render the example
+   manifests with `node scripts/k8s-render.js` (they carry the image tag). The Android
    `versionName` / `versionCode` and iOS `MARKETING_VERSION` / build number are written by `mobile/scripts/setup-native.js`
    when the native projects are generated. `node scripts/version.js --check` (CI runs it) fails if anything disagrees.
 

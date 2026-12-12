@@ -1,6 +1,7 @@
 /* Start-up ratchet (app/test/startup-baseline.json; scripts/startup-metrics.js): the number of scripts app/index.html
  * loads at start-up, their code weight (comments not counted, lib/ included) and the PWA precache file count may not
- * rise. When one falls, lower the baseline (the test prints how). Run: node app/test/startup.test.js */
+ * rise. When one falls, lower the baseline (the test prints how). SU-05 ties app/test/perf-budget.json's startup.weightKB
+ * budget to codeWeightLimit. Run: node app/test/startup.test.js */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -25,6 +26,14 @@ ok("SU-02 start-up code weight (comments stripped, lib/ included) stays within i
   if (w.code < base.codeWeight) notes.push(`codeWeight ${base.codeWeight} -> ${w.code}, codeWeightLimit -> ${w.code + base.headroom}`);
 });
 
+ok("SU-05 perf-budget.json's startup.weightKB is tied to codeWeightLimit (budget × 1.2 = limit in KB)", () => {
+  // app/test/perf-app.js fails startup.weightKB above budget × (1 + PERF_TOLERANCE), 0.2 by default: that bound and this
+  // ratchet's limit must be the same number, or one of them checks nothing
+  const pb = JSON.parse(fs.readFileSync(path.join(__dirname, "perf-budget.json"), "utf8"));
+  const want = Math.round((base.codeWeightLimit / 1024 / 1.2) * 100) / 100;
+  assert.strictEqual(pb.budgets["startup.weightKB"], want, `perf-budget.json budgets["startup.weightKB"] should be ${want} (startup-baseline.json codeWeightLimit ${base.codeWeightLimit} B / 1024 / 1.2): change both files together`);
+  assert.ok(pb.measured["startup.weightKB"] * 1024 <= base.codeWeightLimit + 1024, `perf-budget.json measured["startup.weightKB"] ${pb.measured["startup.weightKB"]} KB is above the limit: re-measure (node scripts/perf.js) or correct it`);
+});
 ok("SU-03 PWA precache file count stays at or below the baseline", () => {
   const p = M.precacheCount();
   assert.ok(p <= base.precache, `the PWA would precache ${p} files (baseline ${base.precache})`);
