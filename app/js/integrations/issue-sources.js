@@ -1,6 +1,6 @@
 /* Gitea and Redmine issue sources; worklog upload to GitHub / GitLab / Gitea comments and Redmine time entries (pure: W5B; Node,
  * server vendor; prefix w5b). Loads at start-up (index.html). ACT: w5b-wl-up, w5b-wl-task. Registers: DRAWER_SECTIONS,
- * SETTINGS_SECTIONS, SOURCE_LABELS (also the labels of the lazily loaded trackers), GX.SOURCES: gitea, redmine. Tests: test/wave5-big.smoke.js. */
+ * SETTINGS_SECTIONS, SOURCE_LABELS (also the labels of the lazily loaded trackers), GX.SOURCES: gitea, redmine. Tests: test/wave5-big.smoke.js, test/worklog-sandbox.test.js. */
 "use strict";
 (() => {
   const msOf = s => { const n = Date.parse(s || ""); return isNaN(n) ? 0 : n; };
@@ -84,6 +84,8 @@
   const wlTasks = () => everyTask().filter(t => !t.deletedAt && t.ext && WL_SYS.includes(t.ext.system) && t.ext.ref && t.tsd && W5B.worklogDelta(t.tsd, t.wlSent).length);
   /** Upload the tracked time of tasks (ids, else every task with unsent time) as comments or time entries to their trackers. → {posted, tasks, errors} */
   async function uploadWorklog(ids) {
+    // the sample-data sandbox never writes to a real tracker
+    if (Sandbox.active) { say("wl", IT("wlSandbox", "Worklog upload is off in the sandbox.")); return null; }
     if (W.wlBusy) return null; W.wlBusy = true; const res = { posted: 0, tasks: 0, errors: [] };
     try {
       if (window.GXUI && GXUI.trackersReady) await GXUI.trackersReady(); // Jira's timeEntry (js/integrations/tracker-sources.js, the "trackers" Lazy group)
