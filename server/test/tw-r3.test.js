@@ -56,6 +56,8 @@ describe("TW3H before-write hook limits (round 3)", () => {
     // below the nominal 3 s, so a quiet machine keeps the old ceiling and a busy one (parallel suites) is not failed for its
     // slower writes, while any serialisation of the batches still fails.
     const tb = Date.now(); assert.equal(await pull(500, 0, "calib-"), null); const base = Date.now() - tb;
+    // and a one-task write's own cost (the other writer's work before its hook call, slower under V8 coverage)
+    const t1 = Date.now(); assert.equal((await h.api("POST", "/v1/tasks", { body: { title: "calib one" } })).status, 201); const one = Date.now() - t1;
     const DELAY = 1400, budget = Math.max(3000, base + 1.5 * DELAY);
     // The write's own time ends when it resolves (not after the other writer, whose own single-task hook call takes the
     // delay again). The other writer starts once all 10 batches are out (the write holds the lock: no fixed sleep that a
@@ -71,7 +73,7 @@ describe("TW3H before-write hook limits (round 3)", () => {
     assert.equal(r2.status, 201, r2.text);
     const own = hk.got.find(g => g.n === 1); assert.ok(own, "the other writer's task went past the hook");
     const waited = own.at - tR;
-    assert.ok(waited < budget + 200, `the other writer waited ${waited} ms for the lock (budget ${Math.round(budget + 200)} ms)`);
+    assert.ok(waited < budget + one + 200, `the other writer waited ${waited} ms for the lock (budget ${Math.round(budget + one + 200)} ms)`);
     const calls = hk.got.filter(g => g.n === 50); assert.equal(calls.length, 10, "every batch was asked");
   });
   test("TW3H-03 a rejection in any batch still refuses the whole write (409)", async () => {
