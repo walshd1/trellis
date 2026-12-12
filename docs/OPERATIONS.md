@@ -341,6 +341,11 @@ Optional features that make outgoing requests (link previews, calendar-feed fetc
 by default and protected against server-side request forgery; turn off what you don't use (`TRELLIS_SYNC_LINK_PREVIEW=off`,
 `TRELLIS_SYNC_ICS_FETCH=off`, `TRELLIS_SYNC_PUBLISH=off`, `TRELLIS_SYNC_WEBDAV_PROXY=0`).
 
+On/off switches of the sync server (those read by `src/config.js`) all take the same words, in any letter case: `1`,
+`true`, `yes` or `on` turn a feature on; `0`, `false`, `no` or `off` turn it off; unset or empty keeps the default. Any
+other value stops the server at start-up with a message naming the variable, so a typing error cannot leave a feature on
+or off by surprise. `TRELLIS_SYNC_TRUST_PROXY` also takes a number of trusted proxy hops (at most 10).
+
 ## Data directory and permissions
 
 Everything the server knows is in `TRELLIS_SYNC_DATA_DIR`: per library (`<sha256 of the token>/`) its `data.json`,

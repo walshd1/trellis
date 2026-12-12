@@ -32,6 +32,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Cluster moves: after the flip, a failed activation on the destination is no longer hidden by a successful release on
   the source. Each step keeps its own error; the move is then recorded as done with an "after the flip" note instead of
   a clean finish.
+- On/off switches read by the sync server's `src/config.js` share one strict grammar: `1`, `true`, `yes`, `on` and `0`,
+  `false`, `no`, `off`, in any letter case; unset or empty keeps the default. Before, `false`, `no` and `OFF` left five
+  features on (publishing, link previews, calendar fetching, delta sync and its clean-up), and `on` turned four others
+  off (for example `TRELLIS_SYNC_LIVE=on`). **Any other word now stops the server at start-up** with a message naming the
+  variable; check your environment for misspelled values before upgrading. `TRELLIS_SYNC_TRUST_PROXY` still takes a
+  number of hops.
 
 ### Added
 - Places on tags and a Nearby list while Trellis is open (OmniFocus 9, web part). Turn on Settings → Choose how Trellis

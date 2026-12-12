@@ -74,6 +74,10 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 
 ## Environment variables
 
+On/off switches take `1`, `true`, `yes` or `on` (on) and `0`, `false`, `no` or `off` (off), in any letter case; unset or
+empty keeps the default shown. Any other value stops the server at start-up with a message naming the variable. Where a
+row below says "`1` turns it on" or "`off` turns it off", any word of the same group does the same.
+
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `TRELLIS_SYNC_TOKENS` | none | Comma-separated bearer tokens, each 20–512 characters of `A-Z a-z 0-9 . _ ~ + / = -`. **Each token is a separate namespace** stored under `DATA_DIR/<sha256(token)>/`. Changing a token therefore moves to a new, empty namespace. |

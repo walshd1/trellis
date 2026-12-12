@@ -9,9 +9,28 @@ const { applyOidcPreset } = require("./int-suites"); // wave Q: TRELLIS_SYNC_OID
 const TOKEN_RE = /^[A-Za-z0-9._~+/=-]{20,512}$/;
 
 function int(v, def) { const n = Number(v); return v !== undefined && v !== "" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : def; }
-function bool(v) { return v === "1" || v === "true" || v === "yes"; }
-/** A switch that is on unless set to "off" or "0". */
-function notOff(v) { return v !== "off" && v !== "0"; }
+const FLAG_ON = /^(?:1|true|yes|on)$/i, FLAG_OFF = /^(?:0|false|no|off)$/i;
+/**
+ * A feature switch from env[name]: 1, true, yes or on turn it on and 0, false, no or off turn it off (any letter case,
+ * spaces around ignored); unset or empty gives def. Any other word stops start-up with a readable message naming the
+ * variable (never echoing its value), so a typing error cannot leave a feature on or off by surprise.
+ */
+function flag(env, name, def = false) {
+  const raw = env[name];
+  if (raw === undefined || raw === null) return def;
+  const v = String(raw).trim();
+  if (v === "") return def;
+  if (FLAG_ON.test(v)) return true;
+  if (FLAG_OFF.test(v)) return false;
+  throw new Error(`${name} is not an on/off value: use 1, true, yes or on to turn it on, and 0, false, no or off to turn it off`);
+}
+/** TRELLIS_SYNC_TRUST_PROXY: an on/off word (on = 1 trusted hop) or a number of trusted hops (at most 10); unset: 0.
+ * Any other value stops start-up (flag). */
+function proxyHops(env) {
+  const v = String(env.TRELLIS_SYNC_TRUST_PROXY == null ? "" : env.TRELLIS_SYNC_TRUST_PROXY).trim();
+  if (/^\d+$/.test(v)) return Math.min(Number(v), 10);
+  return flag(env, "TRELLIS_SYNC_TRUST_PROXY") ? 1 : 0;
+}
 function list(v) { return String(v || "").split(/[,\n]/).map(s => s.trim()).filter(Boolean); }
 
 /**
@@ -26,13 +45,13 @@ function loadConfig(env = process.env) {
   }
   const bad = tokens.filter(t => !TOKEN_RE.test(t));
   if (bad.length) throw new Error(`${bad.length} configured token(s) are invalid: each must be 20-512 characters of letters, digits or . _ ~ + / = -`);
-  const allowInsecureDev = bool(env.TRELLIS_SYNC_ALLOW_INSECURE_DEV);
+  const allowInsecureDev = flag(env, "TRELLIS_SYNC_ALLOW_INSECURE_DEV");
   // wave 11: TRELLIS_SYNC_TOKEN_HASHES lists sha256 hex digests of tokens, so the server's own configuration need not hold a
   // token in plain text (a namespace is the token's sha256 anyway). `node -e 'console.log(require("crypto").createHash("sha256").update(process.argv[1]).digest("hex"))' <token>`
   const tokenHashes = list(env.TRELLIS_SYNC_TOKEN_HASHES).map(h => h.toLowerCase());
   const badHash = tokenHashes.filter(h => !/^[a-f0-9]{64}$/.test(h));
   if (badHash.length) throw new Error(`${badHash.length} entries in TRELLIS_SYNC_TOKEN_HASHES are not sha256 hex digests (64 hex characters)`);
-  const saas = bool(env.TRELLIS_SYNC_SAAS); // hosted accounts (src/accounts.js): libraries come from sign-ups, so no token is needed
+  const saas = flag(env, "TRELLIS_SYNC_SAAS"); // hosted accounts (src/accounts.js): libraries come from sign-ups, so no token is needed
   const saasSecret = env.TRELLIS_SYNC_SAAS_SECRET || "";
   if (saas && saasSecret && saasSecret.length < 32) throw new Error("TRELLIS_SYNC_SAAS_SECRET must be at least 32 characters (or leave it unset: the server makes DATA_DIR/_saas.key)");
   if (!tokens.length && !tokenHashes.length && !allowInsecureDev && !saas) {
@@ -68,7 +87,7 @@ function loadConfig(env = process.env) {
     // delta sync (src/delta.js, POST /v1/delta): off = the endpoint answers 404 (devices use the snapshot exchange); the log of
     // changes kept per namespace (delta.json), bounded by entries and bytes (past either the oldest go: devices whose vector
     // needs them fall back to the snapshot exchange); the largest request body and answer
-    delta: notOff(env.TRELLIS_SYNC_DELTA),
+    delta: flag(env, "TRELLIS_SYNC_DELTA", true),
     deltaMaxEntries: int(env.TRELLIS_SYNC_DELTA_MAX_ENTRIES, 5000),
     deltaMaxBytes: int(env.TRELLIS_SYNC_DELTA_MAX_BYTES, 8 * MB),
     deltaMaxBody: int(env.TRELLIS_SYNC_DELTA_MAX_BODY, 8 * MB),
@@ -77,7 +96,7 @@ function loadConfig(env = process.env) {
     // known node has seen are collected); when it comes back it takes the snapshot exchange. Default 90: the age at which
     // tombstones go anyway, so a device away for less can never bring a collected item back
     // off: item and block tombstones are not collected by vectors (only by the 90-day / 100-per-field bounds)
-    deltaGc: notOff(env.TRELLIS_SYNC_DELTA_GC),
+    deltaGc: flag(env, "TRELLIS_SYNC_DELTA_GC", true),
     // red team R6-02: the known nodes one log keeps (by count and by the bytes of their entries; past either the least recently
     // seen go and take the snapshot exchange when they come back, like a stale node), and the distinct nodes with entries or
     // floors in it (past that the log starts a new epoch: every device takes the snapshot exchange once)
@@ -116,7 +135,7 @@ function loadConfig(env = process.env) {
     pairLimiterKeys: int(env.TRELLIS_SYNC_PAIR_LIMITER_KEYS, 10000) || 10000,
     pairTtlMs: int(env.TRELLIS_SYNC_PAIR_TTL_MS, 10 * 60 * 1000), maxDevices: int(env.TRELLIS_SYNC_MAX_DEVICES, 100),
     maxMcpBody: int(env.TRELLIS_SYNC_MAX_MCP_BODY, 4 * MB), // MCP connector and broker requests
-    hsts: bool(env.TRELLIS_SYNC_HSTS), // force Strict-Transport-Security (it is sent anyway on TLS / a trusted https proxy)
+    hsts: flag(env, "TRELLIS_SYNC_HSTS"), // force Strict-Transport-Security (it is sent anyway on TLS / a trusted https proxy)
     // transport security (src/transport-sec.js, src/server-key.js; docs/SECURITY-MODEL.md 5h): HSTS includeSubDomains + preload
     // (opt-in: preload lists are hard to leave), plain http from public addresses (refused with 426 unless set), the device
     // proof policy (off | enrolled | all), its time window, and a server identity key file shared by a cluster's nodes
@@ -125,33 +144,33 @@ function loadConfig(env = process.env) {
     // TRELLIS_SYNC_BLOB_QUOTA_BYTES when only that is set)
     storageQuotaBytes: env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES ? int(env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES, undefined) : undefined,
     // "1" / "true" / "yes": one proxy in front (its X-Forwarded-For entry, the rightmost, is the client); a number N: N proxies in a row
-    trustProxyHops: bool(env.TRELLIS_SYNC_TRUST_PROXY) ? 1 : Math.min(int(env.TRELLIS_SYNC_TRUST_PROXY, 0), 10),
-    trustProxy: bool(env.TRELLIS_SYNC_TRUST_PROXY) || int(env.TRELLIS_SYNC_TRUST_PROXY, 0) > 0,
+    trustProxyHops: proxyHops(env),
+    trustProxy: proxyHops(env) > 0,
     // "1": the trusted proxy in front sets (overwrites) X-Request-Id and the W3C trace context itself, so its id is logged
     // as upstream_rid and its traceparent continued (src/obs.js); off: the server's own id only, every trace starts here
-    upstreamIds: bool(env.TRELLIS_SYNC_UPSTREAM_IDS) && (bool(env.TRELLIS_SYNC_TRUST_PROXY) || int(env.TRELLIS_SYNC_TRUST_PROXY, 0) > 0),
+    upstreamIds: flag(env, "TRELLIS_SYNC_UPSTREAM_IDS") && proxyHops(env) > 0,
     // days a legacy token (made before device tagging, tied to no device) keeps working after this version's first start;
     // 0 (the default): no limit (src/untied-tokens.js)
     // signed answers v1 for clients that do not ask for v2: "on" / "off"; unset: off for a new data directory, on for
     // one that already held data (DATA_DIR/_transport.json keeps the choice; src/transport-sec.js resolveSigV1)
-    sigV1: /^(?:on|1|true|yes)$/i.test(String(env.TRELLIS_SYNC_SIG_V1 || "").trim()) ? "on" : /^(?:off|0|false|no)$/i.test(String(env.TRELLIS_SYNC_SIG_V1 || "").trim()) ? "off" : "",
+    sigV1: ({ true: "on", false: "off", null: "" })[flag(env, "TRELLIS_SYNC_SIG_V1", null)],
     legacyTokenDays: Math.min(Math.max(int(env.TRELLIS_SYNC_LEGACY_TOKEN_DAYS, 0), 0), 3650),
     brokerPsk: (env.TRELLIS_SYNC_BROKER_PSK || "").trim(),
-    brokerRequireSig: bool(env.TRELLIS_SYNC_BROKER_REQUIRE_SIG),
+    brokerRequireSig: flag(env, "TRELLIS_SYNC_BROKER_REQUIRE_SIG"),
     logLevel: env.TRELLIS_SYNC_LOG_LEVEL || "info",
-    logRequests: bool(env.TRELLIS_SYNC_LOG_REQUESTS),
+    logRequests: flag(env, "TRELLIS_SYNC_LOG_REQUESTS"),
     smtp: smtpFromEnv(env),
     webDir: findWebDir(env),
     // wave H (src/models.js): speech models served at /v1/models; "off" (or 0) turns the routes off
     modelsDir: (v => (v === "off" || v === "0" ? null : path.resolve(v || path.join(path.resolve(env.TRELLIS_SYNC_DATA_DIR || "./data"), "models"))))(String(env.TRELLIS_SYNC_MODELS_DIR || "").trim()),
-    icsFetch: notOff(env.TRELLIS_SYNC_ICS_FETCH), // GET /v1/fetch-ics (src/fetch-ics.js)
+    icsFetch: flag(env, "TRELLIS_SYNC_ICS_FETCH", true), // GET /v1/fetch-ics (src/fetch-ics.js)
     icsFetchAllowHosts: list(env.TRELLIS_SYNC_ICS_FETCH_ALLOW_HOSTS),
     icsFetchMaxBytes: int(env.TRELLIS_SYNC_ICS_FETCH_MAX_BYTES, 5 * MB),
     icsFetchTimeoutMs: int(env.TRELLIS_SYNC_ICS_FETCH_TIMEOUT_MS, 10000),
     integrationsTickMs: int(env.TRELLIS_SYNC_INTEGRATIONS_TICK_MS, 60000),
-    linkPreview: notOff(env.TRELLIS_SYNC_LINK_PREVIEW), // GET /v1/link-preview (src/link-preview.js)
+    linkPreview: flag(env, "TRELLIS_SYNC_LINK_PREVIEW", true), // GET /v1/link-preview (src/link-preview.js)
     // docs wave (src/publish.js): public pages, views and intake forms at /p/<slug>
-    publish: notOff(env.TRELLIS_SYNC_PUBLISH),
+    publish: flag(env, "TRELLIS_SYNC_PUBLISH", true),
     publishMaxBytes: int(env.TRELLIS_SYNC_PUBLISH_MAX_BYTES, 6 * MB), // one published copy, images included
     publishMinFillMs: int(env.TRELLIS_SYNC_PUBLISH_MIN_FILL_MS, 2500), // a form answer sent sooner after the form was served is refused
     publishViewMax: int(env.TRELLIS_SYNC_PUBLISH_VIEW_MAX, 300), // public page views per IP per minute
@@ -176,14 +195,14 @@ function loadConfig(env = process.env) {
     // filesystem / network sandbox around soffice (src/convert.js, README "Document conversion"): auto (bwrap, else unshare,
     // detected at start-up) | bwrap | unshare | off; required → conversion stays off when no sandbox works; extra read-only paths
     convertSandbox: (env.TRELLIS_SYNC_CONVERT_SANDBOX || "auto").trim().toLowerCase(),
-    convertSandboxRequired: /^(1|true|yes|on)$/i.test(String(env.TRELLIS_SYNC_CONVERT_SANDBOX_REQUIRED || "").trim()),
+    convertSandboxRequired: flag(env, "TRELLIS_SYNC_CONVERT_SANDBOX_REQUIRED"),
     convertSandboxBind: String(env.TRELLIS_SYNC_CONVERT_SANDBOX_BIND || "").split(path.delimiter).map(s => s.trim()).filter(s => s && path.isAbsolute(s)),
     // DATA_DIR/_audit.log (src/security.js): rotated past this size, keeping this many older files (_audit.log.1 … .N)
     auditMaxBytes: int(env.TRELLIS_SYNC_AUDIT_MAX_BYTES, 10 * MB),
     auditKeep: int(env.TRELLIS_SYNC_AUDIT_KEEP, 5),
     // server administration (src/admin.js, /admin; package l-auth): admin sign-in over plain http to a non-loopback host is
     // refused unless this is set (a trusted LAN without TLS); the issuer name authenticator apps show
-    adminAllowHttp: bool(env.TRELLIS_SYNC_ADMIN_ALLOW_HTTP),
+    adminAllowHttp: flag(env, "TRELLIS_SYNC_ADMIN_ALLOW_HTTP"),
     adminIssuer: (env.TRELLIS_SYNC_ADMIN_ISSUER || "Trellis sync").trim().slice(0, 60),
     // admin passkeys / security keys (src/webauthn.js; package m-webauthn): the WebAuthn RP id (default: the request's host
     // name; must be a domain name, not an IP address), the page origins accepted (comma-separated; default: this server's
@@ -192,7 +211,7 @@ function loadConfig(env = process.env) {
     adminRpId: (env.TRELLIS_SYNC_ADMIN_RP_ID || "").trim().toLowerCase(),
     adminOrigins: list(env.TRELLIS_SYNC_ADMIN_ORIGIN).map(s => s.replace(/\/+$/, "")),
     adminPasskeyUv: /^preferred$/i.test(String(env.TRELLIS_SYNC_ADMIN_PASSKEY_UV || "").trim()) ? "preferred" : "required",
-    adminRequirePhishingResistant: bool(env.TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT),
+    adminRequirePhishingResistant: flag(env, "TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT"),
     // optional single sign-on for administrators (src/oidc.js): the provider's issuer URL (https; discovery at
     // <issuer>/.well-known/openid-configuration), the client id and secret (no secret: a public client with PKCE), the
     // redirect URL registered with the provider (default <public URL>/admin/oidc/callback), the subjects or verified e-mail
@@ -204,7 +223,7 @@ function loadConfig(env = process.env) {
     oidcRedirectUrl: (env.TRELLIS_SYNC_OIDC_REDIRECT_URL || "").trim(),
     oidcAllowed: list(env.TRELLIS_SYNC_OIDC_ALLOWED),
     oidcScopes: (env.TRELLIS_SYNC_OIDC_SCOPES || "openid email profile").trim(),
-    oidcTrustMfa: bool(env.TRELLIS_SYNC_OIDC_TRUST_MFA),
+    oidcTrustMfa: flag(env, "TRELLIS_SYNC_OIDC_TRUST_MFA"),
     // how the administrator must have signed in at the provider (RFC 8176 amr values / acr values, comma-separated; empty =
     // no check, except that a server requiring phishing-resistant MFA with TRELLIS_SYNC_OIDC_TRUST_MFA=1 then needs amr to
     // include hwk, swk, phr or phrh); a configured ACR list is also sent as acr_values
@@ -216,10 +235,10 @@ function loadConfig(env = process.env) {
     sourceAllowHosts: list(env.TRELLIS_SYNC_SOURCE_ALLOW_HOSTS),
     // the web page's WebDAV relay (src/webdav-proxy.js, /v1/webdav): on unless TRELLIS_SYNC_WEBDAV_PROXY=0; WebDAV hosts that may
     // be private or plain http (a NAS on the LAN); every other address must be public https
-    webdavProxy: env.TRELLIS_SYNC_WEBDAV_PROXY === undefined || env.TRELLIS_SYNC_WEBDAV_PROXY === "" ? true : bool(env.TRELLIS_SYNC_WEBDAV_PROXY),
+    webdavProxy: flag(env, "TRELLIS_SYNC_WEBDAV_PROXY", true),
     webdavAllowHosts: list(env.TRELLIS_SYNC_WEBDAV_ALLOW_HOSTS),
     // wave Q (src/int-nextcloud.js): Nextcloud / CalDAV accounts, Talk and Matrix notices, /v1/suites; 0 turns every route off
-    nextcloud: env.TRELLIS_SYNC_NEXTCLOUD === undefined || env.TRELLIS_SYNC_NEXTCLOUD === "" ? true : bool(env.TRELLIS_SYNC_NEXTCLOUD),
+    nextcloud: flag(env, "TRELLIS_SYNC_NEXTCLOUD", true),
     // Google sign-in for the web page's two-way calendar sync (src/oauth-google.js, POST /v1/oauth/google/token): this server keeps
     // the OAuth client's secret and does the code exchange and refreshes; the token URL is overridable for local fakes in tests
     googleClientId: (env.TRELLIS_SYNC_GOOGLE_CLIENT_ID || "").trim(),
@@ -250,16 +269,16 @@ function loadConfig(env = process.env) {
     // /v1/spaces route, POST /v1/join and member tokens answer as if they did not exist). Creators: sha256 hex of the server
     // tokens that may create spaces (default every server token); spaces per creator; members (active + pending) per space;
     // invite lifetime (seconds: the longest allowed, and the default); failed joins per client IP and per space per window
-    spaces: bool(env.TRELLIS_SYNC_SPACES),
+    spaces: flag(env, "TRELLIS_SYNC_SPACES"),
     // hosted accounts (src/accounts.js, docs/saas.md): off unless TRELLIS_SYNC_SAAS=1. The key that signs account links,
     // CSRF values and passkey challenges (unset: DATA_DIR/_saas.key; a cluster's nodes need the same one), sign-up open,
     // the service's name in mails, plain http on a non-loopback host, per-address limits per hour (sign-ups, resets) or
     // 15 minutes (failed sign-ins), invites per account per day, the deletion grace period, organisations per account,
     // seats per organisation (0 = no limit), and the passkey relying party, page origins and user verification
     saas, saasSecret,
-    saasSignup: env.TRELLIS_SYNC_SAAS_SIGNUP === undefined || env.TRELLIS_SYNC_SAAS_SIGNUP === "" ? true : bool(env.TRELLIS_SYNC_SAAS_SIGNUP),
+    saasSignup: flag(env, "TRELLIS_SYNC_SAAS_SIGNUP", true),
     saasName: (env.TRELLIS_SYNC_SAAS_NAME || "").replace(/[\r\n]/g, " ").slice(0, 60),
-    saasAllowHttp: bool(env.TRELLIS_SYNC_SAAS_ALLOW_HTTP),
+    saasAllowHttp: flag(env, "TRELLIS_SYNC_SAAS_ALLOW_HTTP"),
     saasSignupMax: int(env.TRELLIS_SYNC_SAAS_SIGNUP_MAX, 5),
     saasSigninMax: int(env.TRELLIS_SYNC_SAAS_SIGNIN_MAX, 20),
     saasResetMax: int(env.TRELLIS_SYNC_SAAS_RESET_MAX, 5),
@@ -280,7 +299,7 @@ function loadConfig(env = process.env) {
     joinFailSpaceMax: int(env.TRELLIS_SYNC_JOIN_FAILURE_SPACE_MAX, 50),
     // the live channel of shared spaces (src/live.js, /v1/live: presence, cursors, "changed" nudges; memory only, one
     // process): on with spaces unless TRELLIS_SYNC_LIVE=0; open streams per process; messages per second per member token
-    live: env.TRELLIS_SYNC_LIVE === undefined || env.TRELLIS_SYNC_LIVE === "" ? true : bool(env.TRELLIS_SYNC_LIVE),
+    live: flag(env, "TRELLIS_SYNC_LIVE", true),
     liveMaxSubs: int(env.TRELLIS_SYNC_LIVE_MAX_SUBS, 200),
     liveMaxSubsTenant: int(env.TRELLIS_SYNC_LIVE_MAX_SUBS_TENANT, 0), // 0: a quarter of liveMaxSubs, at least 64 (src/live.js)
     liveRate: int(env.TRELLIS_SYNC_LIVE_RATE, 20),
@@ -292,8 +311,8 @@ function loadConfig(env = process.env) {
     notifyRate: int(env.TRELLIS_SYNC_NOTIFY_RATE, 60),
     // step P6: the signalling relay of direct sync (src/signal.js, /v1/signal; memory only): off unless TRELLIS_SYNC_SIGNAL=1;
     // TRELLIS_SYNC_SIGNAL_ONLY=1 turns it on and every other route off; posts per minute per token
-    signal: bool(env.TRELLIS_SYNC_SIGNAL) || bool(env.TRELLIS_SYNC_SIGNAL_ONLY),
-    signalOnly: bool(env.TRELLIS_SYNC_SIGNAL_ONLY),
+    signal: flag(env, "TRELLIS_SYNC_SIGNAL") || flag(env, "TRELLIS_SYNC_SIGNAL_ONLY"),
+    signalOnly: flag(env, "TRELLIS_SYNC_SIGNAL_ONLY"),
     signalRate: int(env.TRELLIS_SYNC_SIGNAL_RATE, 30),
     ...haConfig(env),
     ...clusterConfig(env),
@@ -322,8 +341,8 @@ function transportConfig(env) {
   if (!["off", "enrolled", "all"].includes(requireProof)) throw new Error("TRELLIS_SYNC_REQUIRE_PROOF must be off, enrolled or all");
   const keyFile = String(env.TRELLIS_SYNC_SERVER_KEY_FILE || "").trim();
   return {
-    hstsPreload: bool(env.TRELLIS_SYNC_HSTS_PRELOAD),
-    allowHttp: bool(env.TRELLIS_SYNC_ALLOW_HTTP),
+    hstsPreload: flag(env, "TRELLIS_SYNC_HSTS_PRELOAD"),
+    allowHttp: flag(env, "TRELLIS_SYNC_ALLOW_HTTP"),
     requireProof,
     proofWindowS: Math.min(900, Math.max(30, int(env.TRELLIS_SYNC_PROOF_WINDOW_S, 120))),
     serverKeyFile: keyFile ? path.resolve(keyFile) : "",
@@ -350,7 +369,7 @@ function haConfig(env) {
   if (role !== "primary" && role !== "standby") throw new Error("TRELLIS_SYNC_ROLE must be primary or standby");
   const replicaToken = String(env.TRELLIS_SYNC_REPLICA_TOKEN || "").trim();
   if (replicaToken && (replicaToken.length < 32 || replicaToken.length > 512 || /\s/.test(replicaToken))) throw new Error("TRELLIS_SYNC_REPLICA_TOKEN must be 32 to 512 characters without spaces");
-  const replicaAllowHttp = bool(env.TRELLIS_SYNC_REPLICA_ALLOW_HTTP);
+  const replicaAllowHttp = flag(env, "TRELLIS_SYNC_REPLICA_ALLOW_HTTP");
   const replicaFrom = haUrl(env.TRELLIS_SYNC_REPLICA_FROM, "TRELLIS_SYNC_REPLICA_FROM", replicaAllowHttp);
   return {
     role, replicaToken, replicaAllowHttp, replicaFrom,
@@ -369,7 +388,7 @@ function haConfig(env) {
  * address, the token both servers and the witness share (32 to 512 characters), and the lease length (default 10000 ms,
  * 1000 to 120000). No address: {witnessUrl: ""}, the pair as before (no arbiter). An address without a token is an error.
  */
-function witnessClientConfig(env, allowHttp = bool(env.TRELLIS_SYNC_REPLICA_ALLOW_HTTP)) {
+function witnessClientConfig(env, allowHttp = flag(env, "TRELLIS_SYNC_REPLICA_ALLOW_HTTP")) {
   const witnessUrl = haUrl(env.TRELLIS_SYNC_WITNESS_URL, "TRELLIS_SYNC_WITNESS_URL", allowHttp);
   const witnessToken = String(env.TRELLIS_SYNC_WITNESS_TOKEN || "").trim();
   const W = require("./witness");
@@ -404,7 +423,7 @@ function clusterConfig(env) {
       nodeId, nodeToken, controlUrl,
       pauseMs: Math.max(100, int(env.TRELLIS_CLUSTER_PAUSE_MS, 5000)),
       graceMs: int(env.TRELLIS_CLUSTER_GRACE_MS, 24 * 3600 * 1000),
-      allowHttp: bool(env.TRELLIS_CLUSTER_ALLOW_HTTP),
+      allowHttp: flag(env, "TRELLIS_CLUSTER_ALLOW_HTTP"),
       mapPollMs: Math.max(200, int(env.TRELLIS_CLUSTER_MAP_POLL_MS, 5000)),
       controlBreakerMs: int(env.TRELLIS_CLUSTER_CONTROL_BREAKER_MS, 5000), // after a failed control-node call, decide locally this long, then probe once (0 = off)
     },
