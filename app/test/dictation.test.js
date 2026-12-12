@@ -51,6 +51,11 @@ function load(o = {}) {
 }
 const dictate = async (env, target = "qa") => { env.DICT.target = target; let err = null; await env.DICT.ns.start().catch(e => { err = JSON.parse(JSON.stringify(e)); }); await tick(); await tick(); return err; };
 
+ok("DI-07 a space that cannot be looked up counts as encrypted: no silent fall back to the vendor's service", async () => {
+  const f = fakeSR(); const env = load({ SR: f.SR }); env.box.TrellisSpaces.get = () => { throw new Error("spaces not ready"); }; await tick();
+  const err = await dictate(env);
+  assert.ok(err, "refused"); assert.strictEqual(f.made.length, 0, "no recogniser was started"); assert.strictEqual(env.DICT.ns.mode(), "blocked");
+});
 ok("DI-01 on-device recognition when the browser has it for the language: processLocally on, labelled as the browser's on-device recogniser", async () => {
   const f = fakeSR({ local: "available" }); const env = load({ SR: f.SR }); await tick();
   assert.strictEqual(f.asked.length, 0, "not asked at set-up (some Chromium builds crash the page when asked)"); assert.strictEqual(env.DICT.ns.mode(), "", "not known yet");

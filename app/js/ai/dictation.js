@@ -27,8 +27,9 @@
   const lang = () => { const l = typeof I18n !== "undefined" ? I18n.lang : ""; return l && l !== "en" ? l : (navigator.language || "en-US"); };
   /** Whether the in-app model can transcribe: a downloaded offline model or a registered engine chosen in Settings. */
   const appReady = () => { try { return !!W13C.stt && !!(lpGet("sttLocalReady", "") || lpGet("sttEngine", "")); } catch (e) { return false; } }; // W13C: js/ai/stt-offline.js, lazy
-  /** Whether the open workspace is an end-to-end encrypted space. */
-  const e2eSpace = () => { try { const sp = TrellisSpaces.get(OrgWs.active()); return !!(sp && sp.e2e); } catch (e) { return false; } };
+  /** Whether the open workspace is an end-to-end encrypted space. An open workspace whose space cannot be looked up counts as
+      encrypted (fail closed: the vendor's service is not used unless allowed, as in an encrypted space). */
+  const e2eSpace = () => { let w; try { w = OrgWs.active(); } catch (e) { return false; } if (!w) return false; try { const sp = TrellisSpaces.get(w); return !!(sp && sp.e2e); } catch (e) { return true; } };
   /** Whether this browser can be asked for on-device recognition (processLocally and the static available()). */
   const canLocal = SR => !!(SR && SR.available && SR.prototype) && "processLocally" in SR.prototype;
   const LABEL = { app: () => IT("dictModeApp", "in-app speech model, on this device"), device: () => IT("dictModeDevice", "on-device recognition by the browser"), service: () => IT("dictModeService", "the browser's speech service (audio is sent to it)") };

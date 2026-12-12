@@ -894,6 +894,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   only after the user allows it on that device.
 
 ### Fixes to the new features
+- Dictation: when the open workspace's space cannot be looked up, it now counts as an encrypted space, so dictation does
+  not fall back to the browser's speech service without the device setting that allows it. Test: DI-07.
 - Only the writer tab syncs automatically. The web page's own automatic triggers (the 5-minute check, the sync when the
   page comes back into view and the sync 30 seconds after an edit) and the apps' sync driver (start, interval, edits,
   background sync) did not ask which tab is the writer, so a second tab still ran automatic syncs. The Sync now button
