@@ -817,6 +817,26 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Test hooks keep recorded AI prompts, exported files and sent notices for the last 20 entries only.
 - Worklog upload to issue trackers is off in the sample-data sandbox.
 
+### Page security, storage and AI features
+- The page's Content Security Policy now has `base-uri 'none'` (nothing uses `<base>`), in the page, the built web
+  outputs, the desktop shell and the sync server's header. The server's `object-src` no longer allows `data:`, matching the
+  page. `object-src https:` stays (PDFs by web address) and `script-src blob:` stays (plug-in frames run their code as blob
+  scripts); see docs/SECURITY-MODEL.md "Page security, storage and AI".
+- Several open tabs of the web app: one tab at a time holds the writer role (Web Locks) and runs automatic sync; the others
+  wait and take over when it closes. After a save, a tab sends the ids of the changed records (never their content) on a
+  BroadcastChannel, and other tabs reload those records from storage, so a change in one tab shows in the others and is not
+  overwritten by them. Browsers without Web Locks keep the old behaviour. Loaded after start-up (`js/core/tab-writer.js`).
+- IndexedDB writes that record sync state (the change log and device meta) use `durability: "strict"`.
+- Releases carry a web app file manifest (`trellis-web-<tag>-manifest.json`): the SHA-256 of every file of the PWA build,
+  sorted, covered by SHA256SUMS and the build attestation. `node scripts/web-manifest.js write <dir>` makes one and
+  `node scripts/web-manifest.js verify <manifest> <url>` compares a running server's files with it.
+- The sync server sends `Integrity-Policy-Report-Only: blocked-destinations=(script)` with the web app's pages.
+- AI: when the context sent to a model holds outside content (an imported or sent-in record, a shared space's record, an
+  attached file or attachment), the context goes as one JSON value between fixed marker lines, apart from the request; the
+  changes the answer leads to (writer Replace / Insert, action items, Add to page) go to the review list first, and a notice
+  says so. Tasks made or changed by AI record the provider, model and time in their activity. Remote images in AI answers
+  stay held.
+
 ## [2.0.0-beta.1] - unreleased
 
 First public beta of Trellis 2. It merges the long-running `feat/sync-and-native` branch (966 commits since the 2.0 web app on

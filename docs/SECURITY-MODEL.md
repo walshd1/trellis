@@ -1539,6 +1539,48 @@ informational issues. All are fixed with regression tests, except the residuals 
 - **Audit log.** A failed write is logged at error level and counted (`trellis_audit_write_failures_total`); see the
   "Audit log tampering" row of §4.
 
+### Page security, storage and AI (December 2026)
+
+- **Content Security Policy.** `base-uri 'none'` in the page's meta policy (`app/index.html`), the built outputs derived
+  from it (`scripts/build-web.js`), the desktop shell (`desktop/src-tauri/tauri.conf.json`) and the server's header
+  (`server/src/security.js` `webAppCsp`); nothing in the app uses `<base>`. The server's `object-src` is
+  `'self' blob: https:` like the page (no `data:`). Two allowances stay on purpose: `object-src https:`, because a PDF
+  attachment or link given by web address is shown in an `<object>` (`app/js/notes/app-link-previews.js`, after the
+  `W10A.pdfUrlOk` check); and `script-src blob:`, because plug-in frames (`srcdoc`, which inherit the page's policy) run
+  the plug-in's code as a blob script through the hashed loader in `app/js/integrations/plugin-runner.js`. Pinned by
+  `app/test/csp-hashes.test.js`, `server/test/security-headers.test.js` (SEC-H03) and `app/test/redteam-client.smoke.js`.
+- **Several tabs.** `app/js/core/tab-writer.js` (Lazy group "tabs", loaded when idle): with Web Locks one tab holds the
+  lock `trellis-writer` and runs automatic sync (`app/js/sync/auto-sync.js` asks `TrellisTabs.writer()`); the others wait
+  for it. Every tab still saves its own edits. After a save a tab posts `{v, tab, tasks?, projects?, pages?, settings?}` on
+  the BroadcastChannel `trellis-changes`: record ids only, never content. A receiving tab checks the message with
+  `TrellisInbound.guard("bc.changes", …)` (exact keys, ids capped, extra keys refused), then reloads only those ids from its
+  own storage; a record with an unsaved local edit is skipped. Nothing is read from the message beyond ids, so a page on the
+  same origin that posts on the channel can at most make a tab re-read its own storage. Not in the sandbox, in a sealed
+  (locked) session, or for storage kinds other than the browser's. Without Web Locks every tab acts as before. Test:
+  `app/test/tab-writer.smoke.js`.
+- **Strict durability.** IndexedDB transactions that write the change log or the device meta (sync state, acknowledged
+  operations) are opened with `durability: "strict"` (`app/js/core/storage.js` `drain`).
+- **Release file manifest.** The release workflow builds the PWA output and writes `trellis-web-<tag>-manifest.json`
+  (`scripts/web-manifest.js write`): format, version, algorithm and the SHA-256 of every file, keys sorted, so the same
+  build gives the same bytes. It is listed in SHA256SUMS and covered by the build attestation. `web-manifest.js verify
+  <manifest> <url>` fetches every file from a running server (http(s) only, no credentials, no redirects) and reports
+  files that differ or are missing; nonces the server adds to `<script>` tags are removed before hashing. Exit 0 all match,
+  1 a difference, 2 a usage or network error. Tests: `scripts/web-manifest.test.js`, SEC-H05.
+- **Integrity-Policy, report only.** The server's static web handler (`server/src/webapp.js`) sends
+  `Integrity-Policy-Report-Only: blocked-destinations=(script)` with HTML pages. It reports scripts without SRI metadata in
+  browsers that support it; it blocks nothing.
+- **AI session rule.** `app/js/ai/ai-writer.js` section 0. Outside content is an imported or sent-in record (`RTC.ext`),
+  a shared space's record or any record while a space is open, and an attached file or attachment added as page chat
+  context. When any of it is in a model's context (the AI chat, "Make changes", the writer, the page chat), three things
+  change, with no extra model call: the context is sent as one line of JSON (line breaks, `<`, `>`, U+2028 and U+2029
+  escaped) between the lines `BEGIN CONTEXT DATA` and `END CONTEXT DATA`, after a sentence saying it is data and before
+  the request, so text inside it cannot end the block; the answer is marked `outside` and the changes it leads to (writer
+  Replace / Insert on that record, action items, Add to page from the chat or the page chat) go only to the review list
+  (`app/js/ai/ai-build.js` `AIB.review`), where nothing is written before Apply; and a notice says so. Tasks made or changed
+  by AI get an activity entry (`field: "ai"`, provider and model, time of the answer). Remote images in AI answers stay
+  held (`TrellisSafe.aiHTML`). This does not stop a model from being misled by the text; it closes the paths where its
+  answer would change records without a look first. Test: `app/test/ai-session.smoke.js`.
+
 ## 7. Known residual risks
 
 - **Transport hardening (§5h).** First contact with an unpaired server address is trust on first use; a web app served by
