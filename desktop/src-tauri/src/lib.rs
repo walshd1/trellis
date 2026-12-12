@@ -55,6 +55,10 @@ struct DesktopConfig {
     /// Hosts the person approved for native HTTP (http, local network, or sending data); see guarded_fetch.
     #[serde(default)]
     trusted_hosts: Option<Vec<String>>,
+    /// Hosts the person approved as calendar-feed sources: fetch_ics reads them (GET, iCalendar bodies only); approving
+    /// one does not open http_request to it.
+    #[serde(default)]
+    trusted_feed_hosts: Option<Vec<String>>,
     /// Round 10 (301): close button, tray icon and window frame (read through native13::parse_window_prefs).
     #[serde(default)]
     window: Option<serde_json::Value>,
@@ -114,19 +118,42 @@ fn data_file(app: &AppHandle, name: &str) -> Option<PathBuf> {
     Some(dir.join(name))
 }
 
-fn load_json<T: for<'de> Deserialize<'de> + Default>(app: &AppHandle, name: &str) -> T {
-    data_file(app, name)
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+/// A settings file of the app data folder: missing → the default (first start); unreadable or damaged → an error.
+fn load_json<T: for<'de> Deserialize<'de> + Default>(app: &AppHandle, name: &str) -> Result<T, String> {
+    match data_file(app, name) {
+        Some(p) => read_json_file(&p),
+        None => Err(format!("could not read {name}: no app data folder")),
+    }
 }
 
-fn save_json<T: Serialize>(app: &AppHandle, name: &str, value: &T) {
-    if let Some(p) = data_file(app, name) {
-        if let Ok(s) = serde_json::to_string_pretty(value) {
-            let _ = write_atomic(&p, s.as_bytes());
-        }
-    }
+/// Write a settings file of the app data folder (atomically) → the error when it could not be written.
+fn save_json<T: Serialize>(app: &AppHandle, name: &str, value: &T) -> Result<(), String> {
+    let p = data_file(app, name).ok_or_else(|| format!("could not save {name}: no app data folder"))?;
+    write_json_file(&p, value)
+}
+
+/// Read a JSON file: missing → `T::default()`; unreadable → an error; damaged (not valid JSON for T) → an error, and the
+/// file is kept aside as `<name>.damaged-<ms>.json` so that the next save does not overwrite what may still be recovered.
+fn read_json_file<T: for<'de> Deserialize<'de> + Default>(p: &Path) -> Result<T, String> {
+    let s = match std::fs::read_to_string(p) {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(T::default()),
+        Err(e) => return Err(format!("could not read {}: {e}", p.display())),
+    };
+    serde_json::from_str(&s).map_err(|e| {
+        let aside = p.with_extension(format!("damaged-{}.json", now_ms()));
+        let kept = match std::fs::rename(p, &aside) {
+            Ok(()) => format!("kept as {}", aside.display()),
+            Err(r) => format!("could not keep it aside: {r}"),
+        };
+        format!("{} is damaged ({e}); {kept}", p.display())
+    })
+}
+
+/// Write value as pretty JSON to p, atomically → the error when it could not be written.
+fn write_json_file<T: Serialize>(p: &Path, value: &T) -> Result<(), String> {
+    let s = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    write_atomic(p, s.as_bytes()).map_err(|e| format!("could not save {}: {e}", p.display()))
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -166,11 +193,11 @@ fn open_capture(app: &AppHandle) {
 
 /// Replace the scheduled reminder list (pushed by platform.js after every task save).
 #[tauri::command]
-fn set_reminders(app: AppHandle, state: tauri::State<'_, AppState>, items: Vec<Reminder>) -> usize {
+fn set_reminders(app: AppHandle, state: tauri::State<'_, AppState>, items: Vec<Reminder>) -> Result<usize, String> {
     let n = items.len();
     *state.reminders.lock().unwrap() = items.clone();
-    save_json(&app, "reminders.json", &items);
-    n
+    save_json(&app, "reminders.json", &items)?;
+    Ok(n)
 }
 
 #[tauri::command]
@@ -268,7 +295,7 @@ async fn sync_folder_pick(app: AppHandle) -> Result<Option<String>, String> {
         c.sync_folder = Some(s.clone());
         c.clone()
     };
-    save_json(&app, "desktop.json", &cfg);
+    save_json(&app, "desktop.json", &cfg)?;
     Ok(Some(s))
 }
 
@@ -278,13 +305,13 @@ fn sync_folder_get(state: tauri::State<'_, AppState>) -> Option<String> {
 }
 
 #[tauri::command]
-fn sync_folder_clear(app: AppHandle, state: tauri::State<'_, AppState>) {
+fn sync_folder_clear(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<(), String> {
     let cfg = {
         let mut c = state.config.lock().unwrap();
         c.sync_folder = None;
         c.clone()
     };
-    save_json(&app, "desktop.json", &cfg);
+    save_json(&app, "desktop.json", &cfg)
 }
 
 #[derive(Serialize)]
@@ -362,11 +389,13 @@ fn sync_folder_write(state: tauri::State<'_, AppState>, name: String, contents: 
 //    an approved host. The connection is pinned to the checked addresses (no DNS rebinding between check and connect).
 //  - Every request goes only to a host the person approved once (red-team NAT-01: a data-returning GET to any host was a
 //    two-way channel, and an unprompted POST to Google with a caller's own bearer token an upload to someone else's Drive).
-//    The exceptions are calendar feeds (fetch_ics: GET only, and the body must be an iCalendar document) and the app's own
-//    update check (one exact address). Google sign-in and Drive share one approval (HOST_GROUPS).
+//    The one exception is the app's own update check (one exact address). Google sign-in and Drive share one approval
+//    (HOST_GROUPS). Calendar feeds (fetch_ics: GET only, the body must be an iCalendar document) need the person to
+//    approve the feed's host once as a calendar source ("trustedFeedHosts"); that approval covers fetch_ics only. A feed
+//    may then redirect to another public https host without a new prompt (each hop is still checked).
 //  - Redirects are followed here (at most 5), each hop checked again; Authorization / cookies are dropped when the origin changes.
 //  - The response is capped while it streams (25 MB; calendars 10 MB).
-// Approvals are remembered in desktop.json ("trustedHosts"). Only the main window may call these commands (capabilities/).
+// Approvals are remembered in desktop.json ("trustedHosts", "trustedFeedHosts"). Only the main window may call these commands (capabilities/).
 
 const HTTP_MAX: usize = 25 * 1024 * 1024;
 const ICS_MAX: usize = 10 * 1024 * 1024;
@@ -381,11 +410,13 @@ fn host_group(host: &str) -> Vec<String> {
     HOST_GROUPS.iter().find(|g| g.contains(&host)).map(|g| g.iter().map(|h| h.to_string()).collect()).unwrap_or_else(|| vec![host.to_string()])
 }
 
-/// What a request is for: any `http_request` call, or a calendar feed whose body is checked to be an iCalendar document.
+/// What a request is for: any `http_request` call, or a calendar feed whose body is checked to be an iCalendar document
+/// (FeedHop: a redirect hop of a feed whose first address the person approved).
 #[derive(Debug, PartialEq, Clone, Copy)]
 enum Purpose {
     Any,
     Feed,
+    FeedHop,
 }
 
 /// Addresses never reached, approved or not. The special-purpose ranges are kept in step with the app's
@@ -510,9 +541,15 @@ fn check_target(u: &url::Url, reads: bool, purpose: Purpose, approved: bool) -> 
         need = Need::Approve(format!("Trellis wants to connect to {host} on your local network or this computer."));
     }
     if need == Need::Go && !approved {
-        let builtin = reads && (purpose == Purpose::Feed || BUILTIN_READ_URLS.contains(&u.as_str()));
+        let builtin = reads && (purpose == Purpose::FeedHop || BUILTIN_READ_URLS.contains(&u.as_str()));
         if !builtin {
-            need = Need::Approve(if reads { format!("Trellis wants to fetch data from {host}.") } else { format!("Trellis wants to send data to {host}.") });
+            need = Need::Approve(if purpose != Purpose::Any {
+                format!("Trellis wants to read a calendar feed from {host}.")
+            } else if reads {
+                format!("Trellis wants to fetch data from {host}.")
+            } else {
+                format!("Trellis wants to send data to {host}.")
+            });
         }
     }
     Ok(need)
@@ -549,21 +586,28 @@ async fn resolve(u: &url::Url) -> Result<Vec<std::net::SocketAddr>, String> {
         .map_err(|e| format!("DNS: {e}"))
 }
 
-fn host_approved(app: &AppHandle, host: &str) -> bool {
+/// Whether the person approved `host` (for a feed: as a general host or as a calendar source).
+fn host_approved(app: &AppHandle, host: &str, purpose: Purpose) -> bool {
     let st = app.state::<AppState>();
     let cfg = st.config.lock().unwrap();
-    cfg.trusted_hosts.as_ref().map(|v| v.iter().any(|h| h == host)).unwrap_or(false)
+    let has = |l: &Option<Vec<String>>| l.as_ref().map(|v| v.iter().any(|h| h == host)).unwrap_or(false);
+    has(&cfg.trusted_hosts) || (purpose != Purpose::Any && has(&cfg.trusted_feed_hosts))
 }
 
 /// Native dialog: only the person can approve a host; a script can't click it.
-async fn approve_host(app: &AppHandle, host: &str, reason: &str) -> Result<bool, String> {
+async fn approve_host(app: &AppHandle, host: &str, reason: &str, purpose: Purpose) -> Result<bool, String> {
     let st = app.state::<AppState>();
     if st.net_denied.lock().unwrap().contains(host) {
         return Ok(false);
     }
     let a = app.clone();
-    let names = host_group(host).join(", ");
-    let msg = format!("{reason}\n\nAllow Trellis to use {names}? Only allow addresses you set up yourself (your sync server, WebDAV folder, Google Drive, AI endpoint, calendar or issue tracker).");
+    let feed = purpose != Purpose::Any;
+    let names = if feed { vec![host.to_string()] } else { host_group(host) };
+    let msg = if feed {
+        format!("{reason}\n\nAllow Trellis to read calendar feeds from {host}? Only allow calendars you subscribed to yourself.")
+    } else {
+        format!("{reason}\n\nAllow Trellis to use {}? Only allow addresses you set up yourself (your sync server, WebDAV folder, Google Drive, AI endpoint, calendar or issue tracker).", names.join(", "))
+    };
     let ok = tauri::async_runtime::spawn_blocking(move || {
         use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
         let st = a.state::<AppState>();
@@ -575,15 +619,15 @@ async fn approve_host(app: &AppHandle, host: &str, reason: &str) -> Result<bool,
     if ok {
         let cfg = {
             let mut c = st.config.lock().unwrap();
-            let list = c.trusted_hosts.get_or_insert_with(Vec::new);
-            for h in host_group(host) {
+            let list = if feed { c.trusted_feed_hosts.get_or_insert_with(Vec::new) } else { c.trusted_hosts.get_or_insert_with(Vec::new) };
+            for h in names {
                 if !list.iter().any(|x| *x == h) {
                     list.push(h);
                 }
             }
             c.clone()
         };
-        save_json(app, "desktop.json", &cfg);
+        save_json(app, "desktop.json", &cfg)?;
     } else {
         st.net_denied.lock().unwrap().insert(host.to_string());
     }
@@ -604,10 +648,11 @@ async fn guarded_fetch(app: &AppHandle, method: &str, url: &str, headers: HashMa
     let mut u = url::Url::parse(url).map_err(|e| format!("Invalid URL: {e}"))?;
     let mut hdrs: Vec<(String, String)> = headers.into_iter().filter(|(k, _)| !DROP_HEADERS.contains(&k.to_ascii_lowercase().as_str())).collect();
     let mut body = body;
+    let mut purpose = purpose;
     for _hop in 0..=MAX_REDIRECTS {
         let reads = m == reqwest::Method::GET || m == reqwest::Method::HEAD;
         let host = host_of(&u)?;
-        let approved = host_approved(app, &host);
+        let approved = host_approved(app, &host, purpose);
         let need = check_target(&u, reads, purpose, approved)?;
         let addrs = resolve(&u).await?;
         let need2 = check_addrs(&host, &addrs, approved)?;
@@ -616,7 +661,7 @@ async fn guarded_fetch(app: &AppHandle, method: &str, url: &str, headers: HashMa
             _ => None,
         };
         if let Some(reason) = ask {
-            if !approve_host(app, &host, &reason).await? {
+            if !approve_host(app, &host, &reason, purpose).await? {
                 return Err(format!("Network access to {host} was not allowed."));
             }
         }
@@ -648,6 +693,9 @@ async fn guarded_fetch(app: &AppHandle, method: &str, url: &str, headers: HashMa
                 body = None;
             }
             u = next;
+            if purpose == Purpose::Feed {
+                purpose = Purpose::FeedHop;
+            }
             continue;
         }
         if res.content_length().unwrap_or(0) as usize > cap {
@@ -681,7 +729,8 @@ async fn http_request(app: AppHandle, method: String, url: String, headers: Opti
 
 /// Calendar feed (iCal URL) for the web page's calendar subscriptions (app js/wave6-data.js): many calendar hosts
 /// send no CORS headers, so the webview cannot read them; the shell fetches them natively. GET only (webcal:// is read
-/// as https://), the same guard as http_request, 20 s, 10 MB, and the body must be an iCalendar document.
+/// as https://), the same guard as http_request, 20 s, 10 MB, and the body must be an iCalendar document. The feed's host
+/// must be one the person approved as a calendar source (native dialog on first use; see check_target).
 #[tauri::command]
 async fn fetch_ics(app: AppHandle, url: String) -> Result<String, String> {
     let raw = if url.to_ascii_lowercase().starts_with("webcal://") { format!("https://{}", &url[9..]) } else { url };
@@ -775,9 +824,7 @@ fn query_param(target: &str, key: &str) -> Option<String> {
 }
 
 fn random_token() -> String {
-    use rand::Rng;
-    let mut rng = rand::thread_rng();
-    (0..32).map(|_| format!("{:x}", rng.gen::<u8>() & 0xf)).collect()
+    (0..32).map(|_| format!("{:x}", rand::random::<u8>() & 0xf)).collect()
 }
 
 /* ---------------------------------------------------------------- OAuth loopback (Google desktop sign-in) */
@@ -1184,24 +1231,26 @@ fn local_api_view(state: &AppState) -> serde_json::Value {
     serde_json::json!({ "enabled": c.enabled, "port": c.port, "token": c.token, "allowChanges": c.allow_changes, "allowArchive": c.allow_archive, "allowDelete": c.allow_delete, "origin": c.origin, "running": running })
 }
 
-fn ensure_api_token(app: &AppHandle) {
+fn ensure_api_token(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
     let cfg = {
         let mut c = state.config.lock().unwrap();
         let mut api = c.local_api.clone().unwrap_or_default();
         if api.token.len() >= 64 {
-            return;
+            return Ok(());
         }
         api.token = native13::new_api_token();
         c.local_api = Some(api);
         c.clone()
     };
-    save_json(app, "desktop.json", &cfg);
+    save_json(app, "desktop.json", &cfg)
 }
 
 #[tauri::command]
 fn local_api_get(app: AppHandle) -> serde_json::Value {
-    ensure_api_token(&app);
+    if let Err(e) = ensure_api_token(&app) {
+        eprintln!("trellis: {e}"); // the view still shows the token; local_api_set and regenerate report the error
+    }
     local_api_view(&app.state::<AppState>())
 }
 
@@ -1218,7 +1267,7 @@ struct LocalApiPatch {
 
 #[tauri::command]
 fn local_api_set(app: AppHandle, patch: LocalApiPatch) -> Result<serde_json::Value, String> {
-    ensure_api_token(&app);
+    ensure_api_token(&app)?;
     let state = app.state::<AppState>();
     let cfg = {
         let mut c = state.config.lock().unwrap();
@@ -1251,7 +1300,7 @@ fn local_api_set(app: AppHandle, patch: LocalApiPatch) -> Result<serde_json::Val
         c.local_api = Some(api);
         c.clone()
     };
-    save_json(&app, "desktop.json", &cfg);
+    save_json(&app, "desktop.json", &cfg)?;
     local_api_apply(&app)?;
     Ok(local_api_view(&state))
 }
@@ -1259,14 +1308,19 @@ fn local_api_set(app: AppHandle, patch: LocalApiPatch) -> Result<serde_json::Val
 #[tauri::command]
 fn local_api_regenerate(app: AppHandle) -> Result<serde_json::Value, String> {
     let state = app.state::<AppState>();
-    let cfg = {
+    let (prev, cfg) = {
         let mut c = state.config.lock().unwrap();
+        let prev = c.clone();
         let mut api = c.local_api.clone().unwrap_or_default();
         api.token = native13::new_api_token();
         c.local_api = Some(api);
-        c.clone()
+        (prev, c.clone())
     };
-    save_json(&app, "desktop.json", &cfg);
+    // a token that was not saved would stop working at the next start: keep the old one and report the error
+    if let Err(e) = save_json(&app, "desktop.json", &cfg) {
+        *state.config.lock().unwrap() = prev;
+        return Err(e);
+    }
     Ok(local_api_view(&state))
 }
 
@@ -1309,7 +1363,7 @@ fn window_prefs_set(app: AppHandle, close: Option<String>, tray: Option<bool>, f
         c.window = Some(serde_json::to_value(&p).map_err(|e| e.to_string())?);
         c.clone()
     };
-    save_json(&app, "desktop.json", &cfg);
+    save_json(&app, "desktop.json", &cfg)?;
     if let Some(t) = app.tray_by_id("trellis") {
         let _ = t.set_visible(p.tray);
     }
@@ -1524,7 +1578,7 @@ fn shortcut_set(app: AppHandle, state: tauri::State<'_, AppState>, accelerator: 
         c.shortcut = Some(accelerator.clone());
         c.clone()
     };
-    save_json(&app, "desktop.json", &cfg);
+    save_json(&app, "desktop.json", &cfg)?;
     Ok(accelerator)
 }
 
@@ -1609,8 +1663,15 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             let state = app.state::<AppState>();
-            *state.config.lock().unwrap() = load_json(&handle, "desktop.json");
-            *state.reminders.lock().unwrap() = load_json(&handle, "reminders.json");
+            // a damaged file is kept aside (read_json_file) and the defaults are used; the error goes to the log
+            *state.config.lock().unwrap() = load_json(&handle, "desktop.json").unwrap_or_else(|e| {
+                eprintln!("trellis: {e}; using the default settings");
+                DesktopConfig::default()
+            });
+            *state.reminders.lock().unwrap() = load_json(&handle, "reminders.json").unwrap_or_else(|e| {
+                eprintln!("trellis: {e}; no reminders scheduled until the page sends them again");
+                Vec::new()
+            });
 
             build_tray(&handle)?;
             scheduler(handle.clone());
@@ -1773,6 +1834,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn settings_files_missing_damaged_and_unwritable() {
+        let dir = std::env::temp_dir().join(format!("trellis-json-{}-{}", std::process::id(), now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("desktop.json");
+        // missing: the default, no error
+        let v: HashMap<String, u32> = read_json_file(&p).unwrap();
+        assert!(v.is_empty());
+        // written and read back
+        let mut m = HashMap::new();
+        m.insert("a".to_string(), 1u32);
+        write_json_file(&p, &m).unwrap();
+        assert_eq!(read_json_file::<HashMap<String, u32>>(&p).unwrap(), m);
+        // damaged: an error, and the file is kept aside (not left for the next save to overwrite)
+        std::fs::write(&p, "{ not json").unwrap();
+        let err = read_json_file::<HashMap<String, u32>>(&p).unwrap_err();
+        assert!(err.contains("damaged") && err.contains("kept as"), "{err}");
+        assert!(!p.exists());
+        let kept: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("desktop.damaged-")).collect();
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(std::fs::read_to_string(dir.join(&kept[0])).unwrap(), "{ not json");
+        // unwritable (the target is a folder): the error comes back instead of being dropped
+        let folder = dir.join("reminders.json");
+        std::fs::create_dir_all(folder.join("x")).unwrap();
+        assert!(write_json_file(&folder, &m).unwrap_err().contains("could not save"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn private_hosts() {
         assert!(is_private_host("localhost"));
         assert!(is_private_host("192.168.1.20"));
@@ -1800,8 +1889,8 @@ mod tests {
         // https to an approved public host: fine for reading and sending
         assert_eq!(check_target(&u("https://attacker.example/collect"), w, any, true), Ok(Need::Go));
         assert_eq!(check_target(&u("https://example.com/x"), r, any, true), Ok(Need::Go));
-        // calendar feeds (GET, body checked to be iCalendar) and the app's own update check need no approval
-        assert_eq!(check_target(&u("https://calendar.example/feed.ics"), r, feed, false), Ok(Need::Go));
+        // the app's own update check needs no approval; an approved calendar source reads fine
+        assert_eq!(check_target(&u("https://calendar.example/feed.ics"), r, feed, true), Ok(Need::Go));
         assert_eq!(check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest"), r, any, false), Ok(Need::Go));
         // plain http and local hosts need approval (the old rule let any script read http://192.168.x.x), feeds included
         assert!(matches!(check_target(&u("http://192.168.1.1/"), r, any, false), Ok(Need::Approve(_))));
@@ -1858,6 +1947,15 @@ mod tests {
         assert!(matches!(check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest"), w, any, false), Ok(Need::Approve(_))));
         assert!(matches!(check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest?d=secret"), r, any, false), Ok(Need::Approve(_))));
         assert!(matches!(check_target(&u("https://api.github.com/gists"), r, any, false), Ok(Need::Approve(_))));
+        // NAT-02: a calendar feed from a host the person never approved as a calendar source needs approval, so a page
+        // script can't read any public host through fetch_ics; a redirect hop of an approved feed may reach another
+        // public https host, but not plain http or the local network, and never link-local / metadata addresses
+        assert!(matches!(check_target(&u("https://attacker.example/c.ics?d=secret"), r, feed, false), Ok(Need::Approve(m)) if m.contains("calendar feed")));
+        assert_eq!(check_target(&u("https://cdn.calendar.example/feed.ics"), r, Purpose::FeedHop, false), Ok(Need::Go));
+        assert!(matches!(check_target(&u("http://cdn.calendar.example/feed.ics"), r, Purpose::FeedHop, false), Ok(Need::Approve(_))));
+        assert!(matches!(check_target(&u("https://10.0.0.5/feed.ics"), r, Purpose::FeedHop, false), Ok(Need::Approve(_))));
+        assert!(check_target(&u("https://169.254.169.254/feed.ics"), r, Purpose::FeedHop, true).is_err());
+        assert!(matches!(check_target(&u("https://cdn.calendar.example/feed.ics"), w, Purpose::FeedHop, false), Ok(Need::Approve(_))));
         // one approval covers Google sign-in and Drive; other hosts stand alone
         assert_eq!(host_group("oauth2.googleapis.com"), vec!["oauth2.googleapis.com".to_string(), "www.googleapis.com".to_string()]);
         assert_eq!(host_group("www.googleapis.com").len(), 2);

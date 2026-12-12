@@ -1,11 +1,10 @@
 /* Issue providers: Jira / OpenProject worklogs through the sync server, ClickUp / Trello / Deck and Bugwarrior trackers loaded on
- * first use (prefix w12u). Loads at start-up (index.html). Registers: AFTER. Tests: test/wave12-ui.smoke.js. */
+ * first use (prefix w12u). Loads at start-up (index.html). Registers: AFTER. Tests: test/wave12-ui.smoke.js, test/server-json.test.js (worklogViaServer). */
 "use strict";
 (() => {
   if (!globalThis.document) return;
   const IT = LXP("w12u.");
   const T = { lastWorklog: null };
-  const $1 = $; // js/core/core.js
 
   /* ======================================================================
      3. JIRA WORKLOGS FROM A WEB PAGE THROUGH THE SYNC SERVER
@@ -20,15 +19,8 @@
     try { return window.W6D && W6D.syncServer ? await W6D.syncServer() : null; } catch (e) { return null; }
   }
   /** Call the sync server's REST API (method, path, JSON body); no server throws needs_server, an error answer throws its message. → Promise of the JSON */
-  async function api(method, path, body) {
-    const s = await syncServer(); if (!s) throw { code: "needs_server" };
-    const f = UI10().fetch || fetch.bind(window);
-    let r; try { r = await f(s.base + path, { method, headers: Object.assign({ Authorization: "Bearer " + s.token, Accept: "application/json" }, body !== undefined ? { "Content-Type": "application/json" } : {}), body: body !== undefined ? JSON.stringify(body) : undefined }); }
-    catch (e) { throw { code: "server_unavailable", message: IT("srvDown", "Your Trellis Sync server couldn't be reached.") }; }
-    let j = null; try { j = await r.json(); } catch (e) { j = null; }
-    if (!r.ok) throw { status: r.status, message: r.status === 404 && !(j && j.error) ? IT("srvOld", "Your Trellis Sync server can't upload worklogs yet; update it.") : (j && j.error) || "HTTP " + r.status };
-    return j;
-  }
+  const api = (method, path, body) => W6D.serverJSON({ server: syncServer, fetch: () => UI10().fetch || fetch.bind(window), none: "needs_server",
+    down: IT("srvDown", "Your Trellis Sync server couldn't be reached."), old: IT("srvOld", "Your Trellis Sync server can't upload worklogs yet; update it.") }, method, path, body); // js/calendar/ics-fetch.js
   /** The source on the server (sent once with its token, like js/integrations/tracker-sources.js serverRunner), then the worklog through it. */
   async function worklogViaServer(src, ref, day, seconds, comment) {
     const s = await syncServer();
@@ -81,7 +73,7 @@
   providers.forEach(k => { const [label, f, webName] = LAZY[k].split("|"); const via = m => function () { const a = arguments; return loadSources().then(S2 => S2[k][m].apply(S2[k], a)); };
     GX.SOURCES[k] = { stub: true, bw: true, label, system: k, webName, needsToken: f.includes("t"), needsBase: f.includes("b"), needsUser: f.includes("u"), fetch: via("fetch"), close: via("close"), reopen: via("reopen") }; });
   AFTER.push(() => {
-    const f = $1('form[data-form="gx-src-add"]'); if (!f || f.querySelector(".w12u-src-hint") || !providers.length) return;
+    const f = $('form[data-form="gx-src-add"]'); if (!f || f.querySelector(".w12u-src-hint") || !providers.length) return;
     const hint = document.createElement("p"); hint.className = "muted w12u-src-hint";
     hint.textContent = IT("srcHint", "ClickUp: a personal API token. Trello: your API key in the account field and a token. Nextcloud Deck: your Nextcloud address, login name in the account field and an app password. On a web page these run on your Trellis Sync server.") + " " + IT("srcHintBw", "YouTrack, Bugzilla, Pagure, Taiga, Phabricator, Todoist, Kanboard, Shortcut and Trac: a token or API key, and the address of a self-hosted server; Kanboard and Trac also need your login in the account field (Trac: your password as the token).");
     f.appendChild(hint);

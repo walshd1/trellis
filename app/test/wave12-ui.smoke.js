@@ -3,19 +3,14 @@
    screenshots). W12U-07 starts the sync server (server/src/server.js) and a local fake Jira; W12U-10 builds a 10,000-task
    library in IndexedDB (test/perf-data.js). Server-side tests: server/test/w12-sources.test.js (W12S-xx). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
 const http = require("http");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
 const APP = "file://" + path.join(APP_DIR, "index.html");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const PC = require("./perf-calib"); // load-aware timing budgets (W12U-10)
 let n = 0; const fails = []; let browser;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
 const FRAME = "new Promise(r => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); }))";
 const T = async (id, fn, o = {}) => {
@@ -37,16 +32,10 @@ const T = async (id, fn, o = {}) => {
   finally { await ctx.close(); }
 };
 const shot = async (p, name) => { if (process.env.W12U_SHOTS) await p.screenshot({ path: path.join(process.env.W12U_SHOTS, name + ".png") }); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
 async function startSync(extraEnv = {}) {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "w12u-sync-")); const TOKEN = "w12u-test-token-0123456789abcdef";
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: "off",
-    TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_CORS_ORIGINS: "*" }, extraEnv);
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/health").catch(() => null)); if (!up) await sleep(100); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, TOKEN, log: () => log, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  const TOKEN = "w12u-test-token-0123456789abcdef";
+  const h = await startSyncServer({ tmpPrefix: "w12u-sync-", probe: "/health", env: Object.assign({ TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_CORS_ORIGINS: "*" }, extraEnv) });
+  return Object.assign(h, { TOKEN });
 }
 /** In-row editor gap below its row (px) after opening the task by a click on its title. */
 const openGap = async (p, ev, id) => {
@@ -211,7 +200,7 @@ const openGap = async (p, ev, id) => {
     const md = "| Item | Detail |\n| --- | --- |\n| ![logo](https://example.com/a.png) | intro<br>```js<br>const x = 1 \\| 2;<br>  return x;<br>```<br>after |\n| Plain | - one<br>- two |";
     ok(await ev(md => AFE.roundTrip(md), md) === md, "Markdown round trip keeps the image, the code block (with its | and indent) and the list in cells");
     const view = await ev(md => AFE.renderHTML(md), md);
-    ok(/<td><img src="https:\/\/example.com\/a.png" alt="logo"><\/td>/.test(view) && /<pre class="afe-cl-code" data-k="code" data-lang="js"[^>]*><code>const x = 1 \| 2;\n  return x;<\/code><\/pre>after/.test(view) && /data-k="ul">one/.test(view), "read-only render: an image and a code block inside the cells");
+    ok(/<td><img referrerpolicy="no-referrer" src="https:\/\/example.com\/a.png" alt="logo"><\/td>/.test(view) && /<pre class="afe-cl-code" data-k="code" data-lang="js"[^>]*><code>const x = 1 \| 2;\n  return x;<\/code><\/pre>after/.test(view) && /data-k="ul">one/.test(view), "read-only render: an image and a code block inside the cells");
     const id = await ev(md => AFP.create({ title: "Cells", body: md }).id, md); await go("page-" + id); await wait(300);
     ok(await ev(() => !!document.querySelector('#viewBody .afe-ed td pre.afe-cl-code') && !!document.querySelector("#viewBody .afe-ed td img")), "the editor shows them inside the cells");
     // toolbar: a code block in the "Plain" cell
@@ -299,7 +288,7 @@ const openGap = async (p, ev, id) => {
   /* W12U-10 (Todoist / To Do gap 3, SP week view): with 10,000 tasks — tick a task in the 2,000-task project, quick add there,
      open the calendar week. Timings are machine-dependent: the checks use generous ceilings and the log shows the numbers. */
   await T("W12U-10", async ({ p, ev, ok, wait }) => {
-    await p.addScriptTag({ path: path.join(__dirname, "perf-data.js") });
+    await p.addScriptTag({ url: "file://" + path.join(__dirname, "perf-data.js") });
     const stats = await ev(async () => { const d = PerfData.generate({ now: new Date(2026, 10, 17, 9), notes: 0, links: 0, pages: 0 }); const st = TrellisStorage.current; Object.values(d.projects).forEach(x => st.putProject(x)); Object.values(d.tasks).forEach(x => st.putTask(x)); st.putSettings(Object.assign({}, S.settings, d.settings)); await st.flush(); await st.flush(); return d.stats; });
     await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && Object.keys(S.tasks).length >= 10000, null, { timeout: 120000 }); await p.addStyleTag({ content: "#alerts{display:none!important}" });
     const big = stats.bigProject;

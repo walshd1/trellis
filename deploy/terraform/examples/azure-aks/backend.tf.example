@@ -1,0 +1,12 @@
+# Remote state in Azure Blob storage (lease-based locking built in), signed in with Entra ID (no account keys).
+# Copy to backend.tf (git-ignored), then `terraform init -migrate-state`. State holds resource ids, the cluster
+# endpoint and CA and chart values; the tokens are write-only and never stored.
+terraform {
+  backend "azurerm" {
+    resource_group_name  = "terraform-state"
+    storage_account_name = "examplestate"
+    container_name       = "tfstate"
+    key                  = "trellis/azure-aks.tfstate"
+    use_azuread_auth     = true
+  }
+}

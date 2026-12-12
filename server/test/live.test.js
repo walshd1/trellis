@@ -22,7 +22,8 @@
          reaches the others, a sync answer only the member and tab it names
   LV-12  (step S7) op and sync messages have their own per-member budget (TRELLIS_SYNC_LIVE_OP_RATE), separate from presence
          and cursors; each budget caps its own kind; size caps stay (4 KB body, 200 ops, 3,600-character sync pieces)
-  LV-13  (step S7) end-to-end spaces: no op or sync is relayed (403 live_e2e, nothing fanned out) until step S8 */
+  LV-13  (step S7) end-to-end spaces: no op or sync is relayed (403 live_e2e, nothing fanned out) until step S8
+  LV-14  (pentest 2026-12) a throw or rejection in the keep-alive ping's member check is caught and logged */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -91,7 +92,10 @@ describe("live channel of shared spaces", () => {
     const so = await live(sp.token), se = await live(ed.token), sv = await live(vw.token);
     assert.equal(sv.status, 200);
     assert.equal(sv.events[0].data.me, vw.memberId);
+    // speaking as another member: the message schema refuses the fields (inbound gate, src/inbound-routes.js MESSAGES)
     let r = await say(h, vw.token, { kind: "presence", tab: "t1", view: "page", rec: { coll: "pages", id: "p1" }, member: sp.memberId, name: "Olive (fake)" });
+    assert.equal(r.status, 400, r.text); assert.equal(r.json.reason, "unknown_key");
+    r = await say(h, vw.token, { kind: "presence", tab: "t1", view: "page", rec: { coll: "pages", id: "p1" } });
     assert.equal(r.status, 202, r.text);
     const pe = await so.wait(e => e.event === "presence" && e.data.member === vw.memberId);
     assert.equal(pe.data.name, "viewer", "the name is space.json's, not the message's");
@@ -140,16 +144,21 @@ describe("live channel of shared spaces", () => {
     assert.equal(big, 413);
     await sleep(80);
     assert.equal(so.events.length, before, "nothing refused was relayed");
-    // unknown fields are dropped, control and bidi characters removed from the context text
-    const r = await say(h, vw.token, Object.assign(cursor("p2"), { html: "<script>", style: "x", a: { b: "hq-1", n: 1, i: 0, o: 0, pre: "a\u202eb\nc", evil: 1 } }));
+    // unknown fields are refused (the message schema); line breaks and bidi characters are removed from the context text
+    const u = await say(h, vw.token, Object.assign(cursor("p2"), { html: "<script>", style: "x", a: { b: "hq-1", n: 1, i: 0, o: 0, pre: "a\u202eb\nc", evil: 1 } }));
+    assert.equal(u.status, 400); assert.equal(u.json.code, "live_bad_message"); assert.equal(u.json.reason, "unknown_key");
+    const r = await say(h, vw.token, Object.assign(cursor("p2"), { a: { b: "hq-1", n: 1, i: 0, o: 0, pre: "a\u202eb\nc" } }));
     assert.equal(r.status, 202);
     const e = await so.wait(x => x.event === "cursor" && x.data.rec.id === "p2");
     assert.equal(e.data.html, undefined); assert.equal(e.data.style, undefined); assert.equal(e.data.a.evil, undefined);
     assert.equal(e.data.a.pre, "abc");
     assert.deepEqual(Object.keys(e.data).sort(), ["a", "at", "field", "h", "member", "name", "rec", "seg", "tab"]);
     // a whiteboard cursor (step S9): canvas, sel and out (only true) pass; anything else is dropped
-    for (const [id, out] of [["b1", true], ["b2", "yes"]]) {
-      assert.equal((await say(h, vw.token, { kind: "cursor", rec: { coll: "pages", id }, canvas: { x: 12.34, y: -5 }, sel: ["e1", "<x>"], out, z: 1 })).status, 202);
+    // (an unknown field or a wrong type is refused by the message schema)
+    assert.equal((await say(h, vw.token, { kind: "cursor", rec: { coll: "pages", id: "b0" }, canvas: { x: 1, y: 1 }, z: 1 })).status, 400);
+    assert.equal((await say(h, vw.token, { kind: "cursor", rec: { coll: "pages", id: "b0" }, canvas: { x: 1, y: 1 }, out: "yes" })).status, 400);
+    for (const [id, out] of [["b1", true], ["b2", false]]) {
+      assert.equal((await say(h, vw.token, { kind: "cursor", rec: { coll: "pages", id }, canvas: { x: 12.34, y: -5 }, sel: ["e1", "<x>"], out })).status, 202);
       const b = await so.wait(x => x.event === "cursor" && x.data.rec.id === id);
       assert.deepEqual(b.data.canvas, { x: 12.3, y: -5 }); assert.deepEqual(b.data.sel, ["e1"]); assert.equal(b.data.z, undefined);
       assert.equal(b.data.out, out === true ? true : undefined, "out only as true");
@@ -157,7 +166,10 @@ describe("live channel of shared spaces", () => {
   });
 
   test("LV-03 the rate cap per member, and the stream cap per member", async () => {
-    const h2 = await startSpaces({ TRELLIS_SYNC_LIVE_RATE: "5" });
+    // the token bucket refills with the app's clock: frozen here (moved by hand below), so a burst that is slow on a loaded
+    // machine is not topped up while it runs (16 sends taking over a second let 13 through)
+    const T0 = Date.now(); let off = 0;
+    const h2 = await startSpaces({ TRELLIS_SYNC_LIVE_RATE: "5" }, { clock: () => new Date(T0 + off) });
     try {
       const s2 = await h2.mkSpace("Rate");
       const v2 = await h2.member(s2.spaceId, "viewer");
@@ -167,7 +179,7 @@ describe("live channel of shared spaces", () => {
       const r = await say(h2, v2.token, cursor());
       assert.equal(r.status, 429); assert.equal(r.json.code, "live_rate"); assert.ok(r.json.retryAfterMs > 0);
       assert.equal((await say(h2, s2.token, cursor())).status, 202, "another member has its own budget");
-      await sleep(450);
+      off += 450;
       assert.equal((await say(h2, v2.token, cursor())).status, 202, "the budget refills");
       const streams = [];
       for (let i = 0; i < 4; i++) streams.push(await openLive(h2.base, v2.token, "s" + i));
@@ -345,6 +357,8 @@ describe("live channel of shared spaces", () => {
     assert.equal(want.data.member, e11.memberId); assert.equal(want.data.tab, "e1");
     const snap = JSON.stringify({ v: 1, k: 9, r: [["0", 0, 5, "hello"]] });
     r = await say(h, s11.token, SYNC({ to: e11.memberId, toTab: "e1", nonce: "abc", part: 0, parts: 1, state: snap, extra: "x" }));
+    assert.equal(r.status, 400, "an unknown field is refused");
+    r = await say(h, s11.token, SYNC({ to: e11.memberId, toTab: "e1", nonce: "abc", part: 0, parts: 1, state: snap }));
     assert.equal(r.status, 202); assert.equal(r.json.delivered, 1, "one stream: the member's asking tab");
     const ans = await se1.wait(e => e.event === "sync" && e.data.to === e11.memberId);
     assert.equal(ans.data.state, snap); assert.equal(ans.data.extra, undefined); assert.equal(ans.data.member, s11.memberId);
@@ -392,4 +406,40 @@ describe("live channel of shared spaces", () => {
     await sleep(150);
     assert.ok(!watcher.events.some(e => e.event === "op" || e.event === "sync"), "nothing fanned out: " + JSON.stringify(watcher.events.map(e => e.event)));
   });
+});
+
+/* LV-14 (pentest 2026-12): the keep-alive ping re-checks the member on every tick; a throw anywhere in that check (the space
+   lookup, ending the stream, writing) is caught and logged, never an unhandled rejection that the process-wide policy
+   (src/process-guard.js) would have to log as a bug. Unit test: createLive with a fake spaces object and mocked timers. */
+test("LV-14 a failing ping check is caught and logged, not an unhandled rejection; a load failure skips one ping", async t => {
+  const { EventEmitter } = require("node:events");
+  const { createLive } = require("../src/live");
+  const warns = [];
+  let mode = "throw-lookup";
+  const spaces = {
+    load: async () => { if (mode === "reject-load") throw new Error("disk gone"); return { members: {} }; },
+    lookup: () => { if (mode === "throw-lookup") throw new Error("lookup exploded"); return { status: "active", m: { tokenId: "tok1" } }; },
+  };
+  const unhandled = [];
+  const onUnhandled = e => unhandled.push(e);
+  process.on("unhandledRejection", onUnhandled);
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r)); };
+  try {
+    const live = createLive({ spaces, config: {}, logger: { warn: (m, f) => warns.push([m, f]), debug() {} } });
+    const req = Object.assign(new EventEmitter(), { headers: {}, socket: null });
+    const written = [];
+    const res = Object.assign(new EventEmitter(), { writableLength: 0, writeHead() {}, write: s => { written.push(s); return true; }, end() {}, socket: null });
+    await live.route(req, res, { M: "GET", auth: { kind: "member", ns: "a".repeat(64), memberId: "m1", id: "tok1", rank: 0 }, q: { tab: "t1" }, send() {} });
+    t.mock.timers.tick(25000); await settle();
+    assert.ok(warns.some(([m, f]) => /ping check failed/.test(m) && /lookup exploded/.test(f.err)), JSON.stringify(warns));
+    mode = "reject-load"; warns.length = 0;
+    t.mock.timers.tick(25000); await settle();
+    assert.ok(warns.some(([, f]) => /disk gone/.test(f.err)), "a load failure is logged and the stream stays");
+    mode = "ok"; const before = written.length;
+    t.mock.timers.tick(25000); await settle();
+    assert.ok(written.slice(before).some(s => /event: ping/.test(s)), "the next ping goes out");
+    assert.equal(unhandled.length, 0, String(unhandled[0]));
+    live.closeAll();
+  } finally { process.removeListener("unhandledRejection", onUnhandled); }
 });

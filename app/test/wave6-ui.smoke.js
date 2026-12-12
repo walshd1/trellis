@@ -1,7 +1,7 @@
 /* Wave-6 UI fixes (js/tasks/checklist-drag.js, js/projects/picker-groups.js, js/core/sandbox-samples.js, js/calendar/holidays.js, js/tasks/task-names.js, js/projects/sections.js, js/tasks/badge-due-soon.js, js/views/quick-open.js, js/tasks/tracking-extras.js, js/tasks/notes-preview.js, js/projects/sidebar-drag.js plus small edits in wave5-big, ui-extra, views-extra). Test ids W6U-xx are cited in
    docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave6-ui.smoke.js [id-regex] */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -13,6 +13,7 @@ const T = async (id, fn, o = {}) => {
   const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", e => errs.push(e.message));
   await p.route(/^https?:\/\//, r => r.abort());
+  await p.route("**/vendor/{marked,purify}.min.js", r => r.abort()); // a build (TRELLIS_APP_DIR) ships them in vendor/: blocked like the CDN
   if (o.init) await p.addInitScript(o.init);
   await p.clock.install({ time: new Date(o.time || "2026-11-16T10:00:00") });
   await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof W6U !== "undefined");
@@ -40,8 +41,8 @@ const T = async (id, fn, o = {}) => {
     await ev(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; }; });
     await p.click(`#viewBody .row[data-id="${id}"] .row-title a`); await wait(200);
     ok(await ev(() => window.__opened[0] === "https://example.com/a" && !S.openId), "clicking the link opens it in a new tab, not the task");
-    await ev(id => openDrawer(id), id); await wait(200);
-    ok(await ev(() => document.querySelector("#d-title").value.startsWith("Read **this** [article](")), "the editor shows the raw Markdown");
+    await ev(id => openDrawer(id), id);
+    ok(await until(p, () => document.querySelector("#d-title").value.startsWith("Read **this** [article](")), "the editor shows the raw Markdown");
     await ev(() => { closeDrawer(); S.settings.mdTitles = false; saveSettings(); render(); }); await wait(200);
     ok(await ev(id => !document.querySelector(`#viewBody .row[data-id="${id}"] .row-title strong`), id), "Settings switch turns the formatting off");
   });
@@ -153,8 +154,8 @@ const T = async (id, fn, o = {}) => {
     await ev(() => { S.kb = -1; }); await go("project-" + pid); await blur(); await ev(() => { S.kb = -1; });
     await p.keyboard.press("Alt+Shift+N"); await wait(200);
     ok(await ev(() => !!document.querySelector('#modalWrap form[data-form="w6u-hd"]')), "without a highlighted to-do a dialog asks for the name");
-    await p.fill('#modalWrap form[data-form="w6u-hd"] input', "Wrap-up"); await p.press('#modalWrap form[data-form="w6u-hd"] input', "Enter"); await wait(200);
-    ok(await ev(pid => S.projects[pid].sections.slice(-1)[0].title === "Wrap-up", pid), "heading added at the end");
+    await p.fill('#modalWrap form[data-form="w6u-hd"] input', "Wrap-up"); await p.press('#modalWrap form[data-form="w6u-hd"] input', "Enter");
+    ok(await until(p, pid => S.projects[pid].sections.slice(-1)[0].title === "Wrap-up", pid), "heading added at the end");
     ok(await ev(() => KP.P.things.help.some(h => h[0] === "Alt+Shift+N")), "listed in the Things key help");
   });
 
@@ -173,16 +174,16 @@ const T = async (id, fn, o = {}) => {
     ok(kinds.every(k => /Project|Tag|perspective|Perspective/.test(k)) && kinds.some(k => /Tag/.test(k)) && kinds.some(k => /Project/.test(k)), "only projects, tags and perspectives " + JSON.stringify([...new Set(kinds)]));
     await p.fill("#w6u-qo-q", "Due tomorrow"); await wait(150);
     ok(await ev(() => !document.querySelector("#w6u-qo-list .w6u-qo-it")), "tasks are not listed");
-    await p.fill("#w6u-qo-q", "kitchen"); await wait(150); await p.keyboard.press("Enter"); await wait(300);
-    ok(await ev(() => S.route === "project-" + Object.values(S.projects).find(x => x.name === "Refresh the kitchen").id), "Enter jumps to the project");
-    await p.keyboard.press("Control+o"); await wait(200); await p.fill("#w6u-qo-q", "errand"); await wait(150); await p.keyboard.press("Enter"); await wait(300);
-    ok(await ev(() => S.route === "tag-errand"), "a tag: " + await ev(() => S.route));
-    await p.keyboard.press("Control+o"); await wait(200); await p.fill("#w6u-qo-q", "forec"); await wait(150); await p.keyboard.press("Enter"); await wait(300);
-    ok(await ev(() => S.route === "forecast"), "a perspective (Forecast)");
+    await p.fill("#w6u-qo-q", "kitchen"); await wait(150); await p.keyboard.press("Enter");
+    ok(await until(p, () => S.route === "project-" + Object.values(S.projects).find(x => x.name === "Refresh the kitchen").id), "Enter jumps to the project");
+    await p.keyboard.press("Control+o"); await wait(200); await p.fill("#w6u-qo-q", "errand"); await wait(150); await p.keyboard.press("Enter");
+    ok(await until(p, () => S.route === "tag-errand"), "a tag: " + await ev(() => S.route));
+    await p.keyboard.press("Control+o"); await wait(200); await p.fill("#w6u-qo-q", "forec"); await wait(150); await p.keyboard.press("Enter");
+    ok(await until(p, () => S.route === "forecast"), "a perspective (Forecast)");
     await p.keyboard.press("Control+k"); await wait(200);
     ok(await p.locator("#pl-pal-q").count() === 1, "Ctrl+K still opens the command palette");
-    await ev(() => { closeModal(); helpModal(); }); await wait(150);
-    ok(await ev(() => /Ctrl\/Cmd\+O/.test(document.querySelector("#modalWrap").innerText) && /Alt\+Shift\+N/.test(document.querySelector("#modalWrap").innerText)), "keyboard help lists Quick Open and the heading key");
+    await ev(() => { closeModal(); helpModal(); });
+    ok(await until(p, () => /Ctrl\/Cmd\+O/.test(document.querySelector("#modalWrap").innerText) && /Alt\+Shift\+N/.test(document.querySelector("#modalWrap").innerText)), "keyboard help lists Quick Open and the heading key");
   });
 
   /* W6U-10 Super Productivity SP-I09: pictures with the break reminder (built-in SVGs, or your own) */
@@ -241,8 +242,8 @@ const T = async (id, fn, o = {}) => {
     // rich editor: pasted pipe table converts
     await ev(id => updateTask(id, { notes: "" }), id); await ev(() => closeDrawer()); await ev(id => openDrawer(id), id); await wait(200);
     await p.click('#drawer [data-act="ux-notes-mode"][data-v="rich"]'); await wait(200); await p.click("#ux-rich");
-    await ev(() => { const dt = new DataTransfer(); dt.setData("text/plain", "| a | b |\n| --- | --- |\n| 1 | 2 |"); document.querySelector("#ux-rich").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }); await wait(300);
-    ok(await ev(() => document.querySelectorAll("#ux-rich table td").length === 2), "a pasted Markdown table becomes a table");
+    await ev(() => { const dt = new DataTransfer(); dt.setData("text/plain", "| a | b |\n| --- | --- |\n| 1 | 2 |"); document.querySelector("#ux-rich").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
+    ok(await until(p, () => document.querySelectorAll("#ux-rich table td").length === 2), "a pasted Markdown table becomes a table");
     // upload from the image picker lands at the cursor (in the 2nd cell)
     await p.click("#ux-rich table tbody td:last-child"); await p.keyboard.press("End"); await p.keyboard.type(" x", { delay: 5 }); await wait(200);
     await p.click('#drawer [data-act="ux-rt"][data-v="image"]'); await wait(200);

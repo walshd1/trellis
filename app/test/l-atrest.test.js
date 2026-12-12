@@ -6,7 +6,11 @@
      ARU-03 sealed text opens only with the same key and the same associated data (collection | id); a changed byte fails
      ARU-04 re-wrapping for a new passphrase keeps the same data key (old sealed records open); the old passphrase no longer does
      ARU-05 the KDF hook: a record naming a KDF this build lacks is refused ("kdf_unavailable"); a registered one is used
-     ARU-06 norm refuses records below 310,000 iterations, other hashes and missing fields */
+     ARU-06 norm refuses records below 310,000 iterations, other hashes and missing fields
+     ARU-07 passkey wrap (fake PRF output): adding needs the right passphrase; the PRF output opens the same data key; another
+            output, another credential id or a short output fails; the passphrase still opens it; no PRF secret in the record
+     ARU-08 wraps stay consistent: re-wrapping for a new passphrase keeps the passkey wrap working; adding again for the same
+            credential replaces it; dropPrf removes it; norm drops malformed wraps */
 "use strict";
 const assert = require("node:assert");
 const C = require("../lib/atrest.js");
@@ -63,6 +67,37 @@ const code = async (p, c) => { try { await p; } catch (e) { assert.strictEqual(e
     assert.strictEqual(C.norm(Object.assign({}, rec, { kdf: Object.assign({}, rec.kdf, { hash: "SHA-1" }) })), null);
     assert.strictEqual(C.norm(Object.assign({}, rec, { wrap: null })), null); assert.strictEqual(C.norm(null), null);
     assert.strictEqual(C.norm(Object.assign({}, rec, { state: "enabling" })).state, "enabling");
+  });
+  const ID = "cred_" + "A".repeat(20), prfOut = new Uint8Array(32).fill(9); // a fake WebAuthn PRF output
+  await ok("ARU-07 a passkey (PRF) wrap of the data key", async () => {
+    const salt = C.prfSalt(); assert.strictEqual(Buffer.from(salt, "base64").length, 32);
+    await code(C.addPrf(rec, "wrong", { id: ID, salt, out: prfOut }), "wrong");
+    const r = await C.addPrf(rec, PASS, { id: ID, salt, out: prfOut });
+    assert.strictEqual(r.wraps.length, 1); assert.deepStrictEqual(Object.keys(r.wraps[0]).sort(), ["ct", "id", "iv", "kind", "salt"]);
+    assert.strictEqual(r.wrap.ct, rec.wrap.ct); assert.ok(!JSON.stringify(r).includes(Buffer.from(prfOut).toString("base64")));
+    assert.ok(C.norm(r).wraps && C.prfWrap(r, ID) && !C.prfWrap(r, "other_" + "B".repeat(20)));
+    const s = await C.seal(key, "tasks|p", "via passkey");
+    const k = await C.unlockPrf(r, ID, prfOut); assert.strictEqual(k.extractable, false); assert.strictEqual(await C.open(k, "tasks|p", s), "via passkey");
+    await code(C.unlockPrf(r, ID, new Uint8Array(32).fill(8)), "wrong");
+    await code(C.unlockPrf(r, ID, new Uint8Array(16).fill(9)), "wrong");
+    await code(C.unlockPrf(r, "other_" + "B".repeat(20), prfOut), "no_wrap");
+    const moved = JSON.parse(JSON.stringify(r)); moved.wraps[0].id = "other_" + "B".repeat(20); await code(C.unlockPrf(moved, moved.wraps[0].id, prfOut), "wrong"); // bound to its credential id
+    await code(C.unlockPrf(rec, ID, prfOut), "no_wrap");
+    assert.strictEqual(await C.open(await C.unlock(r, PASS), "tasks|p", s), "via passkey"); // the passphrase stays the fallback
+  });
+  await ok("ARU-08 passkey wraps stay consistent", async () => {
+    const s = await C.seal(key, "tasks|q", "still");
+    const r = await C.addPrf(rec, PASS, { id: ID, salt: C.prfSalt(), out: prfOut });
+    const r2 = await C.rewrap(C.norm(r), PASS, "a new passphrase");
+    assert.strictEqual(C.norm(r2).wraps.length, 1);
+    assert.strictEqual(await C.open(await C.unlockPrf(r2, ID, prfOut), "tasks|q", s), "still");
+    const other = new Uint8Array(32).fill(3); const r3 = await C.addPrf(r2, "a new passphrase", { id: ID, salt: C.prfSalt(), out: other });
+    assert.strictEqual(r3.wraps.length, 1); await code(C.unlockPrf(r3, ID, prfOut), "wrong");
+    assert.strictEqual(await C.open(await C.unlockPrf(r3, ID, other), "tasks|q", s), "still");
+    const r4 = C.dropPrf(r3); assert.ok(!("wraps" in r4) && !("wraps" in C.norm(r4))); await code(C.unlockPrf(r4, ID, other), "no_wrap");
+    assert.strictEqual(await C.open(await C.unlock(r4, "a new passphrase"), "tasks|q", s), "still");
+    const bad = Object.assign({}, r3, { wraps: [{ kind: "prf", id: "x", salt: "a", iv: "b", ct: "c" }, { kind: "other" }, null, Object.assign({}, r3.wraps[0], { extra: 1 })] });
+    assert.deepStrictEqual(C.norm(bad).wraps, [r3.wraps[0]]);
   });
   console.log(`l-atrest.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

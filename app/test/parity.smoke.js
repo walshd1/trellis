@@ -1,6 +1,7 @@
 /* node test/parity.smoke.js — Mindwtr-parity features in the real page with stubbed claude.use (mcp, dictation, sample). */
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
+const { skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const fs = require("fs");
 const assert = require("node:assert");
 
@@ -71,7 +72,17 @@ function stubs() {
 
 (async () => {
   const I18n = require("../js/i18n/i18n.js");
-  ok(JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(__dirname, "../locales/en.json"), "utf8"))) === JSON.stringify(I18n.EN), "locales/en.json matches the embedded English catalogue");
+  { // locales/en.json = the embedded English catalogue, in its order, plus the lazy screens' strings (locales/lazy.json)
+    const enj = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../locales/en.json"), "utf8"));
+    const lazy = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../locales/lazy.json"), "utf8")).keys;
+    const isLazy = k => lazy.some(x => (x.endsWith("*") ? k.startsWith(x.slice(0, -1)) : k === x));
+    const core = Object.fromEntries(Object.entries(enj).filter(([k]) => !(isLazy(k) && !(k in I18n.EN))));
+    ok(JSON.stringify(core) === JSON.stringify(I18n.EN), "locales/en.json matches the embedded English catalogue (apart from lazy screens' strings)");
+    let src = ""; const walk = d => fs.readdirSync(d, { withFileTypes: true }).forEach(x => { const f = path.join(d, x.name); if (x.isDirectory()) walk(f); else if (f.endsWith(".js")) src += fs.readFileSync(f, "utf8"); });
+    walk(path.resolve(__dirname, "../js")); walk(path.resolve(__dirname, "../lib"));
+    const noInline = Object.keys(enj).filter(k => !(k in I18n.EN)).filter(k => !src.includes(enj[k]) && !src.includes(JSON.stringify(enj[k]).slice(1, -1)));
+    ok(noInline.length === 0, "lazy screens' strings carry their English inline in the code: " + noInline.slice(0, 5).join(", "));
+  }
   ok(I18n.t("sync.devices", { count: 1 }) === "1 device" && I18n.t("sync.devices", { count: 4 }) === "4 devices" && I18n.t("toast.completed", { title: "A" }) === "Completed “A”", "i18n interpolation and plurals");
 
   const b = await chromium.launch();
@@ -82,7 +93,7 @@ function stubs() {
   p.on("console", m => { if (m.type() === "error" && !/ERR_|Failed to load|net::/.test(m.text())) errs.push(m.text()); });
   await p.addInitScript(stubs);
   await p.goto("file://" + path.resolve(__dirname, "../index.html"));
-  await p.waitForFunction(() => typeof S !== "undefined" && S.ready && CAP.sample);
+  await p.waitForFunction(() => typeof S !== "undefined" && S.ready && CAP.sample); await skipFixedE2E(p);
   const ev = (fn, arg) => p.evaluate(fn, arg);
   const settle = (ms = 250) => p.waitForTimeout(ms);
   ok(await ev(() => S.mode === "local" && TrellisStorage.current.kind === "local"), "storage seam: artifact without db uses LocalStorageStorage");
@@ -207,10 +218,10 @@ function stubs() {
   ok(/Tablet C/.test(await p.locator('[data-sec="sync"]').textContent()) && /Last synced/.test(await p.locator('[data-sec="sync"]').textContent()), "device list and last-synced time shown");
   await ev(() => { __px.failNext = { code: "needs_reauth", server: "Google Drive", message: "x" }; });
   await p.click('[data-act="px-sync-now"]'); await settle(300);
-  ok(/Reconnect Google Drive in claude.ai Settings/.test(await p.locator('[data-sec="sync"] .px-msg').textContent()), "needs_reauth error-code UX");
+  ok(/Reconnect Google Drive in claude.ai Settings/.test(await p.locator('[data-sec="sync"] .px-msg:not(.e2e-note)').textContent()), "needs_reauth error-code UX");
   await ev(() => { __px.failNext = { code: "not_in_manifest", server: "Google Drive", message: "x" }; });
   await p.click('[data-act="px-sync-now"]'); await settle(300);
-  ok(/isn't allowed to use Google Drive/.test(await p.locator('[data-sec="sync"] .px-msg').textContent()), "not_in_manifest error-code UX");
+  ok(/isn't allowed to use Google Drive/.test(await p.locator('[data-sec="sync"] .px-msg:not(.e2e-note)').textContent()), "not_in_manifest error-code UX");
   ok(await ev(() => PX.syncConsent === true), "auto-sync consent established only by a manual sync");
 
   /* ---------- email capture ---------- */

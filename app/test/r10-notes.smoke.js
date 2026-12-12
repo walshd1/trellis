@@ -10,6 +10,7 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-notes.smoke.js   (ONLY=R10N-01,… runs some) */
 "use strict";
 const { harness, typeIn, body, newPage, ED } = require("./docs-lib");
+const { appUrl, appDir } = require("./browser-lib.js");
 const H = harness("r10-notes.smoke.js");
 const { T } = H;
 const TOK2 = "r10-notes-bo-0123456789abcdef01";
@@ -220,13 +221,15 @@ H.run(async () => {
   /* R10N-08 (FULL-ZETTELKASTEN 136, bug 1): a ```mermaid block draws its diagram with every outside host blocked: Mermaid
      comes from vendor/ (scripts/build-web.js ensureVendor pins it). Skipped when app/vendor has no copy yet. */
   await T("R10N-08", async ({ p, ok, wait, ev }) => {
-    if (!require("fs").existsSync(require("path").join(__dirname, "..", "vendor", "mermaid.min.js"))) { console.log("  skip - R10N-08: no app/vendor/mermaid.min.js (run node scripts/build-web.js, or ensureVendor)"); return; }
+    // the copy the page loads: the served build's (TRELLIS_APP_DIR) when one is served, else app/vendor's
+    const vendored = require("path").join(appDir() || require("path").join(__dirname, ".."), "vendor", "mermaid.min.js");
+    if (!require("fs").existsSync(vendored)) { console.log("  skip - R10N-08: no " + vendored + " (run node scripts/build-web.js, or ensureVendor; a build that could not download Mermaid has none)"); return; }
     const ext = []; p.on("request", r => { if (/^https?:/.test(r.url())) ext.push(r.url()); });
     await newPage(p, "Diagram", "Flow\n\n```mermaid\ngraph TD\n  Start --> Finish\n```");
     await p.waitForFunction(() => { const m = document.querySelector("#viewBody .afe-mermaid"); return m && /ok|off|err/.test(m.dataset.state || ""); }, null, { timeout: 20000 }).catch(() => {});
     const r = await ev(() => { const m = document.querySelector("#viewBody .afe-mermaid"); return m ? { st: m.dataset.state, svg: !!m.querySelector("svg"), txt: [...m.querySelectorAll("svg .nodeLabel, svg text, svg foreignObject")].map(x => x.textContent).join(" ").slice(0, 80) } : null; });
     ok(r && r.st === "ok" && r.svg && /Start/.test(r.txt) && /Finish/.test(r.txt), "the diagram is drawn offline: " + JSON.stringify(r));
-    ok(!ext.some(u => /mermaid/.test(u)), "no CDN request for Mermaid: " + JSON.stringify(ext));
+    ok(!ext.some(u => /mermaid/.test(u) && !(appUrl() && u.startsWith(appUrl()))), "no CDN request for Mermaid: " + JSON.stringify(ext)); // a served build fetches its own vendor/ copy
     await wait(100);
   });
 

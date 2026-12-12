@@ -2,7 +2,7 @@
    js/tasks/time-tracking.js). Test ids W9D-xx are cited in docs/benchmarks/FULL-*.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave9-data.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -23,7 +23,7 @@ const T = async (id, fn, o = {}) => {
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   try {
     p = await page(ctx, o); const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(250));
-    await fn({ p, ctx, ev, wait, ok, go });
+    await fn({ p, ctx, ev, wait, ok, go, until: (f, a, ms) => until(p, f, a, ms) });
     if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | "));
   } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
   finally { await ctx.close(); }
@@ -121,23 +121,26 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
   });
 
   /* W9D-03 Things 68: hide one subscribed calendar in Today and Upcoming without removing it. */
-  await T("W9D-03", async ({ p, ev, ok, go, wait }) => {
+  await T("W9D-03", async ({ p, ev, ok, go, wait, until }) => {
     const ics = (uid, title) => `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART:20261116T150000\r\nDTEND:20261116T160000\r\nSUMMARY:${title}\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:${uid}b\r\nDTSTART:20261118T150000\r\nDTEND:20261118T160000\r\nSUMMARY:${title} again\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`;
     await ev(([a, b]) => { VX.addFeedText("Work", a); VX.addFeedText("Family", b); }, [ics("w1", "Standup meeting"), ics("f1", "Piano lesson")]);
-    await go("today"); const t1 = await ev(() => document.querySelector("#viewBody").innerText);
+    // the .ics parser (lib/ics-expand.js) loads on first use and the feeds wait for it (CI, WebKit: Today was read before it had)
+    await ev(() => VX.icsReady());
+    const today = () => document.querySelector("#viewBody").innerText;
+    await go("today"); await until(() => /Standup/.test(document.querySelector("#viewBody").innerText) && /Piano/.test(document.querySelector("#viewBody").innerText)); const t1 = await ev(today);
     ok(/Standup/.test(t1) && /Piano/.test(t1), "both calendars show in Today");
     await go("settings/calendar");
     const box = p.locator('.vx-feed', { hasText: "Family" }).locator('input[type=checkbox]');
     ok((await box.count()) === 1 && (await box.isChecked()), "each subscription row has a Show in Today and Upcoming switch");
-    await box.uncheck(); await wait(200);
-    await go("today"); const t2 = await ev(() => document.querySelector("#viewBody").innerText);
+    await box.uncheck();
+    await go("today"); await until(() => /Standup/.test(document.querySelector("#viewBody").innerText) && !/Piano/.test(document.querySelector("#viewBody").innerText)); const t2 = await ev(today);
     ok(/Standup/.test(t2) && !/Piano/.test(t2), "Family hidden from Today, Work still shown");
-    await go("upcoming"); const t3 = await ev(() => document.querySelector("#viewBody").innerText);
+    await go("upcoming"); await until(() => /Standup meeting again/.test(document.querySelector("#viewBody").innerText)); const t3 = await ev(today);
     ok(/Standup meeting again/.test(t3) && !/Piano lesson again/.test(t3), "and from Upcoming");
     const kept = await ev(() => ({ feeds: (S.settings.vxIcs || []).map(f => f.name), cal: listCalEvents("2026-11-16", "2026-11-16").map(e => e.title) }));
     ok(J(kept.feeds) === J(["Work", "Family"]) && kept.cal.includes("Piano lesson"), "still subscribed and still in the Calendar view's events: " + J(kept));
     await go("settings/calendar"); await p.locator('.vx-feed', { hasText: "Family" }).locator('input[type=checkbox]').check(); await go("today");
-    ok(/Piano/.test(await ev(() => document.querySelector("#viewBody").innerText)), "switching it back on shows it again");
+    ok(await until(() => /Piano/.test(document.querySelector("#viewBody").innerText)), "switching it back on shows it again");
   });
 
   /* W9D-04 VK-S01: export everything as one ZIP with attachment files (inline and large IndexedDB files); restore from it. */
@@ -242,7 +245,8 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
   /* W9D-08 SP-A14: nested project folders (areas inside areas). */
   await T("W9D-08", async ({ p, ev, ok, go, wait }) => {
     await ev(() => { S.settings.areas = [{ id: "aw", name: "Work", color: "#3366cc" }, { id: "ah", name: "Home", color: "#33aa66" }]; saveSettings(); createProject({ name: "Budget", areaId: "aw" }); createProject({ name: "Garden", areaId: "ah" }); render(); });
-    await ev(() => ACT["new-area"]()); await wait(200);
+    await ev(() => ACT["new-area"]()); // the area dialog is drawn by the lazy project pages group
+    await p.waitForSelector('#modalWrap select[name="w9dParent"]', { timeout: 10000 }).catch(() => {});
     ok((await p.locator('#modalWrap select[name="w9dParent"]').count()) === 1, "the area dialog has an Inside (folder) choice");
     await p.fill('#modalWrap form[data-form="pj-area"] input[name="name"]', "Clients"); await p.selectOption('#modalWrap select[name="w9dParent"]', "aw");
     await p.click('#modalWrap form[data-form="pj-area"] button.primary'); await wait(200);

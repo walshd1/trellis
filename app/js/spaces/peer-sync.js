@@ -322,7 +322,7 @@ const TrellisPeerSync = (() => {
       const o = await P.openSnap(snapEnv, { ch, roster: R, key: env.key }, crypto);
       const sr = SJ.parse(o.text, { maxDepth: 1024 }); if (!sr.ok) throw { code: "bad_file", message: "A sealed snapshot is not readable." }; let snap = sr.value;
       if (!plain(snap)) throw { code: "bad_file", message: "A sealed snapshot is not readable." };
-      const wasStale = plain(load().stale); const back = wasStale ? await backFromStale(snap, o) : null;
+      const stale0 = load().stale, wasStale = plain(stale0); const back = wasStale ? await backFromStale(snap, o, conn) : null;
       const joining = !!load().join; if (joining) await joinFilter(snap, conn);
       if (env.gc && env.gc() && !back) { // step P5: a peer that knows less (it had not seen a removal) cannot bring back what this device collected
         const local = {}; COLLS.forEach(c => { local[c] = {}; Object.keys(plain(snap[c]) ? snap[c] : {}).forEach(id => { const cj = kit.committed(kit.keyOf(c, id)); if (cj !== undefined) local[c][id] = JSON.parse(cj); }); });
@@ -333,7 +333,8 @@ const TrellisPeerSync = (() => {
       if (back) [...full].forEach(k => { if (!back.has(k)) full.delete(k); });
       // R16-03: back from being stale, this device takes the producer's highest watermark as its own (what it collected
       // apart is given up: the residual), so the rest of its part of the group finds itself stale when it meets this device
-      if (back && conn && conn.peerHave && plain(conn.peerHave.gc)) { st.gcMax = Object.assign({}, conn.peerHave.gc); st.gcCnt = Number(conn.peerHave.cnt) || 0; }
+      // (PEER-01: within this device's clock; it decides which part comes back, never by itself that a device is stale)
+      if (back && conn && conn.peerHave && plain(conn.peerHave.gc)) { st.gcMax = GM.bound(conn.peerHave.gc, now()); st.gcCnt = Number(conn.peerHave.cnt) || 0; }
       if (wasStale) { delete st.stale; save(); }
       if (joining) { st.join = false; save(); }
       // what this device holds that the snapshot lacks goes into its next batch
@@ -359,23 +360,32 @@ const TrellisPeerSync = (() => {
         usual: the residual (docs/P2P-MULTIUSER-PLAN.md 1.6). Red team R16-03: when the snapshot covers less of another node
         than this device applied (two parts of the group apart), the records those later batches carried are kept too (st.seen);
         only when their keys are not known (trimmed, or reached by a snapshot), or this device stopped keeping its batches'
-        records (mineLost), does it merge, as before P5. → the keys kept (Set), or null. */
-    async function backFromStale(snap, o) {
+        records (mineLost), does it merge, as before P5. → the keys kept (Set), or null.
+        Red team PEER-01: the snapshot is its producer's word, so it is taken over this device's copy only as far as that is
+        sound. A record replaced by the snapshot's copy is one whose every clock lies under the watermark this device vouched
+        for when it went stale (st.stale.gc) and under the producer's own signed coverage (lib/gc-mark.js filterKnown, as
+        joinFilter does): every removal in it may have been collected, and the producer has applied all of it. And absence
+        from the snapshot deletes nothing: the watermark collects tombstones of items and blocks inside records, never a
+        record's purge (that travels in the snapshot's tombstones, which the merge applies as everywhere else; past their
+        90 days a purged record comes back, the bound every other channel has), so a missing record proves no removal. */
+    async function backFromStale(snap, o, conn) {
       const pend = await ownPending(); st = load(); const sv = plain(o.meta.vector) ? o.meta.vector : {};
       const extra = Object.keys(st.vector).filter(n => n !== node && vec(n) > num(sv, n)), sf = plain(st.seenFloor) ? st.seenFloor : {};
       if (st.mineLost || extra.some(n => num(sf, n) > num(sv, n))) return null;
       const keep = new Set(Array.isArray(st.stale.keys) ? st.stale.keys : []); pend.forEach(k => keep.add(k));
       extra.forEach(n => (plain(st.seen) && Array.isArray(st.seen[n]) ? st.seen[n] : []).forEach(([seq, keys]) => { if (seq > num(sv, n)) keys.forEach(k => keep.add(k)); }));
       (Array.isArray(st.mine) ? st.mine : []).forEach(([seq, keys]) => { if (seq > num(sv, node)) keys.forEach(k => keep.add(k)); });
-      const ops = [];
+      const t0 = now(), pk = conn && conn.session && conn.session.peer ? conn.session.peer.kid : null;
+      const ph = o.kid === pk && conn.peerHave ? conn.peerHave : plain(st.peers) && plain(st.peers[o.kid]) ? st.peers[o.kid].have : null;
+      const plow = GM.fromObj(GM.bound(ph && plain(ph.low) ? ph.low : {}, t0)), cover = {};
+      GM.fromObj(GM.bound(plain(st.stale.gc) ? st.stale.gc : {}, t0)).forEach((v, n) => { if (plow.has(n)) cover[n] = Math.min(v, plow.get(n)); });
+      const local = {}, theirs = {};
       COLLS.forEach(c => {
-        const theirs = plain(snap[c]) ? snap[c] : {};
-        new Set([...(kit.store.committedIds(c) || []), ...Object.keys(theirs)]).forEach(id => {
-          const k = kit.keyOf(c, id); if (keep.has(k)) return; const cj = kit.committed(k); const t = ownKey(theirs, id) && plain(theirs[id]) ? theirs[id] : null;
-          if (t && cj !== J(t)) ops.push({ coll: c, rec: t });
-          else if (!t && cj !== undefined) ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: now() } });
-        });
+        local[c] = {}; theirs[c] = plain(snap[c]) ? snap[c] : {};
+        Object.keys(theirs[c]).forEach(id => { const k = kit.keyOf(c, id); if (keep.has(k) || !plain(theirs[c][id])) return; const cj = kit.committed(k); if (cj !== undefined && cj !== J(theirs[c][id])) { const v = SM.safeJSON.or(cj, null); if (v) local[c][id] = v; }; });
       });
+      const out = GM.filterKnown(local, theirs, cover, SM.clkOf, true); const ops = [];
+      COLLS.forEach(c => Object.keys(local[c]).forEach(id => { if (out[c] && out[c][id] !== local[c][id]) ops.push({ coll: c, rec: theirs[c][id] }); }));
       if (ops.length) env.applyRemote(ops);
       return keep;
     }
@@ -384,7 +394,7 @@ const TrellisPeerSync = (() => {
         filterKnown with the low of the peer's HAVE): such a copy carries nothing the peer has not applied, only items the group may
         have removed and collected since; a record with a newer clock (its own edits) merges as usual (the residual). */
     async function joinFilter(snap, conn) { // (not the peer's gc: a device just added holds the peer's watermark back)
-      const gc = conn && conn.peerHave && plain(conn.peerHave.low) ? conn.peerHave.low : null; if (!gc) return 0;
+      const gc = conn && conn.peerHave && plain(conn.peerHave.low) ? GM.bound(conn.peerHave.low, now()) : null; if (!gc) return 0; // (PEER-01: never past this clock)
       const local = {}; COLLS.forEach(c => { local[c] = {}; Object.keys(plain(snap[c]) ? snap[c] : {}).forEach(id => { const cj = kit.committed(kit.keyOf(c, id)); if (cj !== undefined) local[c][id] = JSON.parse(cj); }); });
       const theirs = {}; COLLS.forEach(c => { theirs[c] = plain(snap[c]) ? snap[c] : {}; });
       const out = GM.filterKnown(local, theirs, gc, SM.clkOf); const ops = [];
@@ -392,11 +402,33 @@ const TrellisPeerSync = (() => {
       if (ops.length) env.applyRemote(ops);
       return ops.length;
     }
+    /** Red team PEER-01: the part of a peer's gc this device can vouch for (lib/gc-mark.js bound + vouched). A peer's gc is
+        signed by the peer's own key only, so it proves nothing by itself; but every device's coverage of node n comes from
+        what n's owner signed, so an honest W[n] is never past the highest coverage of n its owner stated: this device's own
+        low for its own nodes, the peer's low (in the same signed HAVE) for the peer's nodes, else the owner's latest verified
+        HAVE (direct or forwarded) or the hw of its batches applied here. A node of no active member, or with no statement
+        known here, is left out. A claim on this device's own node past its own low (the PoC) is thereby void. */
+    async function vouchedGc(h) {
+      const R = await roster(); st = load(); const t = now(); const cred = {}; const hg = GM.bound(h.gc, t);
+      const peerLow = GM.bound(plain(h.low) ? h.low : {}, t);
+      Object.keys(hg).forEach(n => {
+        const k = R.nodeOwner(n); const m = k ? R.member(k) : null; if (!m || m.status !== "active") return;
+        let c = -1; const up = v => { if (Number.isSafeInteger(v) && v > c) c = v; };
+        if (k === me.kid) up(ownKey(st.low, n) ? st.low[n] : null);
+        else if (k === h.devId) up(ownKey(peerLow, n) ? peerLow[n] : null);
+        else { const p = plain(st.peers) && plain(st.peers[k]) ? st.peers[k] : null; if (p && p.have && plain(p.have.low) && ownKey(p.have.low, n)) up(Math.min(Number(p.have.low[n]), t + GM.SKEW_MS)); }
+        if (k !== me.kid && plain(st.hwAt) && plain(st.hwAt[n])) up(Math.min(Number(st.hwAt[n].hw), t + GM.SKEW_MS));
+        if (c >= 0) cred[n] = c;
+      });
+      return GM.vouched(hg, cred);
+    }
     /** Step P5: whether this device was left out of the watermark a peer collects below (lib/gc-mark.js stale()). When each
         side left the other out (two parts of the group apart for staleDays: this device did not count the peer either just
-        before its statement came), the side that counted fewer devices (then the larger kid) is the one that comes back. */
+        before its statement came), the side that counted fewer devices (then the larger kid) is the one that comes back.
+        → the vouched watermark that makes this device stale (PEER-01: only what vouchedGc keeps of the peer's claim
+        counts), or null. */
     async function iAmStale(h, pre) {
-      const w = await mark(); if (!GM.stale(h.gc, st.low)) return false;
+      const w = await mark(); const g = await vouchedGc(h); if (!GM.stale(g, st.low)) return null;
       /* Red team R16-03: two parts of the group that each collected without the other. A watermark that dominates the
          other's (within SKEW_MS: it took that part's collection in) decides at once: the part taken in comes back. Else, a
          first meeting of the two parts (each one's highest watermark past the other's low), the part that counted more
@@ -404,23 +436,30 @@ const TrellisPeerSync = (() => {
          so every pair across the two parts decides alike), then the larger kid comes back; the side that stays takes the
          other's watermark in, and the side that comes back takes the producer's (takeSnap), so the rest of each part
          follows. */
+      /* PEER-01: only the vouched part (g) can make this device stale (above, and vouchedGc vouches afresh for every claim,
+         gcMax included), and only g bounds what the snapshot may replace (st.stale.gc). Which part comes back is decided on
+         the claims as stated, within this device's clock (hg, hl: bound leaves honest values be), so that both sides of a
+         meeting, and every device of a part, read them alike. Not mutual: the peer counted this device out while this
+         device still counts the peer; the snapshot that follows replaces only records lying wholly under g, and deletes
+         none (backFromStale). */
+      const t = now(), hg = GM.bound(h.gc, t), hl = GM.bound(plain(h.low) ? h.low : {}, t);
       const mine = w.gcMax, dom = (x, y) => !!x && Object.keys(y || {}).every(n => num(x, n) >= y[n] - GM.SKEW_MS);
-      if (mine && dom(mine, h.gc)) return false;
-      if (mine && dom(h.gc, mine)) return true;
-      const mutual = (!!mine && GM.stale(mine, h.low)) || (pre && pre.local && pre.below.size && !pre.counted.includes(h.devId));
-      if (!mutual) return true;
-      const sum = g => Object.values(plain(g) ? g : {}).reduce((x, y) => x + (Number(y) || 0), 0);
+      if (mine && dom(mine, hg)) return null;
+      if (mine && dom(hg, mine)) return g;
+      const mutual = (!!mine && GM.stale(mine, hl)) || (pre && pre.local && pre.below.size && !pre.counted.includes(h.devId));
+      if (!mutual) return g;
+      const sum = x => Object.values(plain(x) ? x : {}).reduce((a, b) => a + (Number(b) || 0), 0);
       const mg = mine || (pre ? GM.toObj(pre.below) : {});
-      const a = [Number(h.cnt) || 0, sum(h.gc), J(h.gc)], b = [Number(st.gcCnt) || (pre ? pre.counted.length : 0), sum(mg), J(mg)];
+      const a = [Number(h.cnt) || 0, sum(hg), J(hg)], b = [Number(st.gcCnt) || (pre ? pre.counted.length : 0), sum(mg), J(mg)];
       let back = h.devId < me.kid; for (let i = 0; i < 3; i++) if (a[i] !== b[i]) { back = a[i] > b[i]; break; }
-      if (!back) { st = load(); st.gcMax = GM.raise(st.gcMax, h.gc); save(); }
-      return back;
+      if (!back) { st = load(); st.gcMax = GM.raise(st.gcMax, hg); save(); }
+      return back ? g : null;
     }
     /** Step P5: enter the stale state (see backFromStale): what this device changed itself is noted, nothing is sealed until a
         snapshot is taken. */
-    async function goStale() {
+    async function goStale(gc) {
       st = load(); if (plain(st.stale)) return;
-      st.stale = { at: now(), keys: (st.full || []).slice(0, 20000) }; save();
+      st.stale = { at: now(), keys: (st.full || []).slice(0, 20000), gc: plain(gc) ? gc : {} }; save(); // gc: the vouched watermark (PEER-01)
     }
     /** The records this device's unsealed op-log entries wrote (nothing is sealed while stale, so: every edit since). */
     async function ownPending() {
@@ -437,7 +476,7 @@ const TrellisPeerSync = (() => {
 
     const haveSig = h => J([h.vector, h.low, h.gc || null]);
     /** Step P5: a peer's statements [[its own seq, low]] (lib/gc-mark.js record). */
-    const histOf = (prev, h) => (plain(h.low) ? GM.record(prev && prev.hist, num(h.vector, h.node), h.low) : (prev && prev.hist) || []);
+    const histOf = (prev, h) => (plain(h.low) ? GM.record(prev && prev.hist, num(h.vector, h.node), GM.bound(h.low, now())) : (prev && prev.hist) || []); // (PEER-01: bound)
     /** A batch of kid's: it was heard from now (step P5: staleness), its last HAVE kept. */
     function seenNow(kid, t) { if (kid === me.kid) return; st = load(); const p = plain(st.peers[kid]) ? st.peers[kid] : { have: null, seen: 0 }; if (!(Number(p.seen) >= t)) { st.peers = Object.assign({}, st.peers, { [kid]: Object.assign({}, p, { seen: t }) }); save(); } }
 
@@ -499,6 +538,15 @@ const TrellisPeerSync = (() => {
         const order = hooks.order ? hooks.order(list) : list; // tests: other node orders, duplicates
         for (const b of order) { conn.sent.add(b.node + ":" + b.seq); conn.result.sent++; await send({ t: "BATCH", env: b }); }
       }
+      /** Step P5: a peer collecting below a watermark this device was not counted in: a snapshot first (backFromStale). Run
+          on the peer's HAVE and again once forwarded HAVEs came (PEER-01: they may vouch for its watermark); a snapshot this
+          session asked for already (a gap) and has not taken yet is then taken as a stale one; one taken already leaves the
+          stale state for the next session's snapshot (nothing is sealed meanwhile). */
+      async function staleCheck() {
+        const h = conn.peerHave; if (!h || !h.gc || plain(load().stale) || load().join) return; // (R16-09: a joiner's snapshot is its own case)
+        const g = await iAmStale(h, conn.pre); if (!g) return;
+        await goStale(g); if (!conn.snapAsked) { conn.snapAsked = true; await send({ t: "SNAPW" }); }
+      }
       async function checkGaps() {
         const pv = conn.peerHave ? conn.peerHave.vector : {}; let ask = false;
         Object.keys(pv).forEach(n => { if (n !== node && num(pv, n) > vec(n) && !store.has(n, vec(n) + 1)) ask = true; });
@@ -535,7 +583,9 @@ const TrellisPeerSync = (() => {
             if (m.t === "HELLO" && m.rosterHead !== rosterHead()) await send({ t: "ROSTER", ops: env.roster.ops() });
             // step P5: a peer collecting below a watermark this device was not counted in: a snapshot first (backFromStale)
             if (!conn.snapAsked && load().join) { conn.snapAsked = true; await send({ t: "SNAPW" }); } // R16-09: a joiner takes a snapshot first
-            if (!conn.snapAsked && (plain(load().stale) || (h.gc && (await iAmStale(h, pre))))) { await goStale(); conn.snapAsked = true; await send({ t: "SNAPW" }); }
+            conn.pre = pre;
+            if (!conn.snapAsked && plain(load().stale)) { conn.snapAsked = true; await send({ t: "SNAPW" }); }
+            await staleCheck();
             await pushMissing();
             if (m.t === "HAVE") await checkGaps();
             await sendHave(m.t === "HELLO");
@@ -551,6 +601,7 @@ const TrellisPeerSync = (() => {
               st = load(); const seen = Math.max(prev ? Number(prev.seen) || 0 : 0, Math.min(h.at, now())); // its own clock, never past ours
               st.peers = Object.assign({}, st.peers, { [h.devId]: { have: h, seen, hist: histOf(prev, h) } }); save();
             }
+            await staleCheck(); // PEER-01: the owners' statements just taken may vouch for the peer's watermark now
             await sendHave(false); await sweep();
             return;
           }

@@ -149,7 +149,7 @@
     const base = {}; BASE_KEYS.forEach(k => { if (o[k] !== undefined) base[k] = o[k]; });
     const r = OrgX.pluginFields(base); errors.push(...r.errors);
     const f = r.fields;
-    if (f.projectId && !S.projects[f.projectId]) errors.push("projectId does not match a project");
+    if (f.projectId && !Object.prototype.hasOwnProperty.call(S.projects, f.projectId)) errors.push("projectId does not match a project");
     const fl = o.flagged !== undefined ? o.flagged : o.starred;
     if (o.flagged !== undefined && o.starred !== undefined && !!o.flagged !== !!o.starred) errors.push("flagged and starred disagree");
     if (fl !== undefined) { if (typeof fl !== "boolean") errors.push("flagged must be true or false"); else f.starred = fl; }
@@ -171,7 +171,6 @@
     if (r.w9dAdds.length + n > LIMITS.newPerMinute) throw new Error(`a plug-in can add at most ${LIMITS.newPerMinute} tasks a minute; try again shortly`);
     for (let i = 0; i < n; i++) r.w9dAdds.push(now);
   }
-  function addOne(f) { const t = createTask(Object.assign({ status: "inbox" }, f), { by: f.__by }); return t; }
   /** Check one task a plug-in wants to add (modelFields; a title is required); throws with the item's index. → the fields */
   function checkAdd(x, i) {
     const { fields, errors } = modelFields(x, null);
@@ -181,7 +180,7 @@
   }
   /** Check one update of task id by a plug-in (the task must be live); throws with the item's index. → the fields */
   function checkUpdate(id, x, i) {
-    const t = S.tasks[id]; const pre = i == null ? "" : `item ${i}: `;
+    const t = Object.prototype.hasOwnProperty.call(S.tasks, id) && S.tasks[id]; const pre = i == null ? "" : `item ${i}: `;
     if (!live(t)) throw new Error(pre + "task not found");
     const { fields, errors } = modelFields(x, t);
     if (errors.length) throw new Error(pre + errors.join("; "));
@@ -228,7 +227,7 @@
     const PKEYS = ["name", "notes", "status", "color", "reviewAt", "reviewEvery", "id"];
     Layers.add("plugin:projects.update", (args, inner) => {
       let [id, f] = args[0]; const r = args[1];
-      const p = S.projects[id]; if (!p || p.deletedAt) throw new Error("project not found");
+      const p = Object.prototype.hasOwnProperty.call(S.projects, id) && S.projects[id]; if (!p || p.deletedAt) throw new Error("project not found");
       f = f && typeof f === "object" ? f : {};
       const bad = Object.keys(f).filter(k => !PKEYS.includes(k)); if (bad.length) throw new Error("unsupported field: " + bad.join(", "));
       if (f.id !== undefined && f.id !== id) throw new Error("id is read-only");

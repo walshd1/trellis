@@ -25,10 +25,14 @@
  *   - Chat (Anytype 100): route space-chat, one chat per space: messages, replies, reactions, @mentions, a link to an item
  *     of the space ("Discuss in chat" in the task drawer), edit and delete own (admins delete any), unread counts.
  *     Viewers read; commenters and up post. End-to-end spaces seal every operation (spaces-e2e.js box "chat") and every attachment (sealFile, wave G).
+ *   - Library tie (hosted organisations): a space on this device's own sync server that was joined with only the invite
+ *     link is tied once to this device's library (linkLibrary: POST /v1/spaces/:id/link, on join, on open and after a
+ *     sync, never from the poll; the server and credential from W6D.syncServer()), so an organisation that
+ *     removes the person removes this membership too (server test p-accounts-org-spaces.test.js POS-05).
  * Everything other members send is shown with textContent-safe esc() only (no markup of theirs is rendered).
  * Loaded lazily (loaded by js/spaces/spaces.js). ACT: form:spc-share, spc-asg, spc-asg-me, spc-ntf, spc-space, form:spc-send,
  * spc-reply, spc-reply-x, spc-ref-x, spc-react-pick …. Registers: ROUTES, AFTER, NAV_EXTRA, DRAWER_SECTIONS, ROW_META,
- * QA_LAYERS, BODY, Store.intercept ×2. Tests: test/collab.smoke.js. */
+ * QA_LAYERS, BODY, Store.intercept ×2, Hooks sync:after. Tests: test/collab.smoke.js. */
 "use strict";
 (function () {
   if (typeof window !== "object" || typeof TrellisSpaces !== "object" || !TrellisSpaces.registerCollab) return;
@@ -36,7 +40,7 @@
   const IT = (k, fb, v) => LX("spc." + k, fb, v);
   const MID = /^m[0-9a-f]{16}$/, MSGID = /^[A-Za-z0-9_-]{6,40}$/;
   const EMOJI = ["👍", "❤️", "🎉", "😄", "👀", "✅"];
-  const T = { test: { mentionMs: 2500, pollMs: 60000 }, chat: new Map(), pending: new Map(), inboxQ: new Map(), sent: [], notices: [] };
+  const T = { test: { mentionMs: 2500, pollMs: 60000, linkMs: 60000 }, chat: new Map(), pending: new Map(), inboxQ: new Map(), sent: recentLog(), notices: [] };
   const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
   const meta = () => TrellisStorage.meta;
   const cm = wsId => { const v = meta().get("ws:" + wsId + ":collab", null); return plain(v) ? v : {}; };
@@ -468,11 +472,22 @@
   }
   /** n random bytes as hex (opaque attachment names in end-to-end spaces). */
   const hexId = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, "0")).join("");
+  /** WS4 G9 (review S2): before plain files go up, the space's state from its server. A space whose owner turned on
+   * end-to-end encryption since this device last looked gets no plain file (the server cannot tell a sealed body from a
+   * plain one, so this device must not send one): the refresh starts its switch-over and the upload is refused; an answer
+   * that does not say "plain" (offline, an error) refuses it too. */
+  async function plainOk(wsId) {
+    let v = null; try { v = await X.api(wsId, "GET", X.spacePath(wsId)); } catch (e) { v = null; }
+    if (v && v.e2e === false) return;
+    if (v && v.e2e) { X.refresh(wsId).catch(() => {}); throw new Error(LX("spx.uploadWait", "This space now has end-to-end encryption. Files can be attached once this device has switched over.")); }
+    throw new Error(LX("spx.uploadUnknown", "The space's server could not be reached to check it, so nothing was uploaded. Try again."));
+  }
   /** Upload the composer's files to the space's attachment store: [{p, name, size, type}] for the message. In an
    * end-to-end space (wave G) each file is sealed with the space key first (js/spaces/spaces-e2e.js sealFile) and stored
    * under an opaque random name, so the server holds neither its name, type nor content; the entry adds enc {ep, h}. */
   async function uploadFiles(wsId, files, msgId) {
     const out = []; const e2e = !!(spaceOf(wsId) || {}).e2e;
+    if (!e2e) await plainOk(wsId);
     for (const f of [...files].slice(0, 4)) {
       if (f.size > 25 * 1048576) throw new Error(IT("fileBig", "{name} is larger than 25 MB.", { name: f.name }));
       const safe = (msgId + "-" + String(f.name || "file").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._-]+/, "")).slice(0, 180) || msgId;
@@ -536,8 +551,43 @@
     const wsId = curWs(); const p = el.dataset.p; if (!wsId || !/^chat\//.test(String(p))) return;
     fileBlob(wsId, p).then(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = el.dataset.name || "file"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }, fail);
   };
+  /* What is being written in the composer survives a redraw of the chat (its messages loading, a new message, a sync),
+     which replaces the form: the files picked, kept per space until the message is sent (they used to be dropped, and the
+     message went without them), and the text typed, with its caret and focus (it used to be wiped). collab.smoke.js
+     COLL-06c. */
+  const picks = new Map(); const pickEls = new Map(); let draft = null;
+  const PICK = 'form[data-form="spc-send"] input[type=file]';
+  /** Remember the files picked in input i for space w, and the input itself (it keeps them once detached). */
+  const remember = (w, i) => { picks.set(w, [...i.files]); pickEls.set(w, i); };
+  document.addEventListener("change", e => {
+    const i = /** @type {HTMLInputElement} */ (e.target); const w = curWs();
+    if (!w || !i || !i.matches || !i.matches(PICK)) return;
+    if (i.files && i.files.length) remember(w, i); else { picks.delete(w); pickEls.delete(w); }
+  });
+  // and just before each body redraw (a redraw can come before the input's change event has been handled)
+  Hooks.on("body:guard", () => {
+    const i = /** @type {HTMLInputElement|null} */ (document.querySelector(PICK)); const w = onChat() && curWs(); if (w && i && i.files && i.files.length) remember(w, i);
+    const t = /** @type {HTMLTextAreaElement|null} */ (document.getElementById("spc-text"));
+    draft = w && t && t.value ? { w, text: t.value, focus: document.activeElement === t, a: t.selectionStart, b: t.selectionEnd } : null;
+  });
+  /** Put the text kept before a redraw back into the new composer (see above). */
+  const keepDraft = wsId => {
+    const d = draft; draft = null; const t = /** @type {HTMLTextAreaElement|null} */ (document.getElementById("spc-text"));
+    if (!d || d.w !== wsId || !t || t.value) return;
+    t.value = d.text; if (d.focus) { t.focus({ preventScroll: true }); try { t.setSelectionRange(d.a, d.b); } catch (e) { /* no caret */ } }
+  };
+  /** Put the files kept for wsId back into the composer after a redraw: the picked input itself goes back in place of the
+   * new empty one (a detached input keeps its files, so this does not depend on the browser letting a page set an input's files),
+   * else the files are set on the new input where the engine allows it. */
+  const keepPicks = wsId => {
+    const i = /** @type {HTMLInputElement|null} */ (document.querySelector(PICK)); const kept = picks.get(wsId);
+    if (!i || !kept || (i.files && i.files.length)) return;
+    const old = pickEls.get(wsId);
+    if (old && old !== i && !old.isConnected && old.files && old.files.length) { i.replaceWith(old); return; }
+    try { const dt = new DataTransfer(); kept.forEach(f => dt.items.add(f)); i.files = dt.files; } catch (e) { /* the send reads picks instead */ }
+  };
   AFTER.push(() => {
-    if (!onChat()) return; const w0 = curWs(); if (w0) fillThumbs(w0); const box = document.querySelector(".spc-msgs"); if (box && !box.dataset.spcScrolled) { box.scrollTop = box.scrollHeight; box.dataset.spcScrolled = "1"; }
+    if (!onChat()) return; const w0 = curWs(); if (w0) { fillThumbs(w0); keepPicks(w0); keepDraft(w0); } const box = document.querySelector(".spc-msgs"); if (box && !box.dataset.spcScrolled) { box.scrollTop = box.scrollHeight; box.dataset.spcScrolled = "1"; }
     const w = curWs(); if (w) after0(w);
   });
   /** Move the read mark of space wsId to its newest chat message while the page is visible (runs after each render of
@@ -548,19 +598,19 @@
   ACT["spc-ntf"] = el => { const w = curWs(); if (w) cmSet(w, { ntf: el.value }); renderBody(); };
   ACT["spc-space"] = el => { S.ui.spcWs = el.value; S.ui.spcReply = null; renderBody(); };
   ACT["form:spc-send"] = async f => {
-    const wsId = curWs(); const text = String(f.text.value || "").trim(); const picked = f.files && f.files.files ? [...f.files.files] : [];
+    const wsId = curWs(); const text = String(f.text.value || "").trim(); const picked = f.files && f.files.files && f.files.files.length ? [...f.files.files] : (picks.get(wsId) || []).slice();
     if (!wsId || (!text && !picked.length)) return;
     const op = { op: "msg", id: rid(), text: text.slice(0, 4000) };
     if (picked.length) { try { op.files = await uploadFiles(wsId, picked, op.id); } catch (e) { fail(e); return; } } // round 10: attachments first
     if (S.ui.spcReply && msgOf(S.ui.spcReply)) op.reply = S.ui.spcReply;
     if (S.ui.spcRef && S.ui.spcRef.ws === wsId) op.ref = { coll: S.ui.spcRef.coll, id: S.ui.spcRef.id };
-    S.ui.spcErr = ""; f.text.value = "";
+    S.ui.spcErr = ""; f.text.value = ""; picks.delete(wsId); pickEls.delete(wsId); if (f.files && f.files.value) f.files.value = "";
     postChat(wsId, op).then(() => {
       S.ui.spcReply = null; S.ui.spcRef = null;
       const ms = membersOf(wsId).filter(m => m.id !== me(wsId)); const who = Object.keys(mentionCounts(text, ms));
       if (who.length) sendNotice(wsId, who, { chat: op.id, where: "chat", excerpt: text.slice(0, 200) });
       renderBody(); const t = document.getElementById("spc-text"); if (t) t.focus();
-    }, e => { f.text.value = text; fail(e); });
+    }, e => { f.text.value = text; if (picked.length) picks.set(wsId, picked); fail(e); });
   };
   ACT["spc-reply"] = el => { S.ui.spcReply = el.dataset.id; renderBody(); const t = document.getElementById("spc-text"); if (t) t.focus(); };
   ACT["spc-reply-x"] = () => { S.ui.spcReply = null; renderBody(); };
@@ -640,6 +690,42 @@
     if (document.hidden && !T.test.always) return;
     active().forEach(s => { pullInbox(s.wsId); if (T.chat.has(s.wsId) || onChat()) loadChat(s.wsId); registerPush(s.wsId).catch(() => {}); });
   }
+  T.tick = tick;
+  const LB = new Map(); // wsId → {bad: the credential a 401 refused} | {n: failures, at: no retry before, t: retry timer}
+  const linking = new Set();
+  T.link = LB;
+  /**
+   * Tie this membership to this device's own library on the same server (server/src/spaces.js linkLibrary: POST
+   * /v1/spaces/:id/link with the library's credential and the member token), for a space joined with only the invite link
+   * (before this device synced with an account there): a hosted organisation that removes the person then removes this
+   * membership too. The library's server and credential come from W6D.syncServer() (js/calendar/ics-fetch.js: the web
+   * page's server, else the apps' self-hosted one). Not part of the poll: linkAll runs when a space is joined or the app
+   * opens with spaces (js/spaces/spaces.js autoCollab) and after each successful sync (the device may just have signed in).
+   * An answer that won't change (tied, tied elsewhere, unknown, an older server) is kept; a 401 is not retried with the
+   * same credential; other failures (5xx, network) back off exponentially (T.test.linkMs doubling, at most 6 h).
+   */
+  async function linkLibrary(s) {
+    const id = s.wsId; const tok = W.TrellisVault ? W.TrellisVault.peek("space:" + id) : null;
+    if (cm(id).lib || !tok || linking.has(id)) return;
+    linking.add(id);
+    try {
+      let sv = null; try { sv = W.W6D && W6D.syncServer ? await W6D.syncServer() : null; } catch (e) { /* no server */ }
+      const b = LB.get(id) || {};
+      if (!sv || !sv.token || X.cleanBase(sv.base) !== s.host || b.bad === sv.token || b.at > Date.now()) return;
+      let st = 0;
+      try { st = (await fetch(s.host + X.spacePath(id, "/link"), { method: "POST", cache: "no-store", headers: { Authorization: "Bearer " + sv.token, "Content-Type": "application/json" }, body: JSON.stringify({ memberToken: tok }) })).status; } catch (e) { /* network: back off */ }
+      clearTimeout(b.t);
+      if ([200, 403, 404, 409].includes(st)) { LB.delete(id); cmSet(id, { lib: st === 200 || st === 409 ? "tied" : "no" }); return; }
+      if (st === 401) { LB.set(id, { bad: sv.token }); return; }
+      const n = (b.n || 0) + 1, ms = Math.min(T.test.linkMs * 2 ** (n - 1), 216e5);
+      LB.set(id, { n, at: Date.now() + ms, t: X.test.noTimers ? 0 : setTimeout(() => { const x = spaceOf(id); if (x) linkLibrary(x).catch(() => {}); }, ms + 50) });
+    } finally { linking.delete(id); }
+  }
+  /** Try the library tie for every active space (see linkLibrary). */
+  const linkAll = () => { active().forEach(s => linkLibrary(s).catch(() => {})); people(); };
+  /** WS4 G12: the members as Human objects of their space (js/spaces/people-objects.js, loaded here). */
+  const people = () => { if (T.test.noPeople) return; lzJS("spaces/people-objects").then(() => TrellisPeople.ensureAll()).catch(() => {}); };
+  if (typeof Hooks !== "undefined" && Hooks.on) Hooks.on("sync:after", c => { Promise.resolve(c && c.result).then(linkAll, () => {}); });
   if (!X.test.noTimers) { setInterval(tick, T.test.pollMs); setTimeout(tick, 500); }
 
   addStyle(`
@@ -663,7 +749,7 @@
 @media (max-width:480px){.spc-msgs{max-height:none}.spc-compose .hstack{flex-direction:column;align-items:stretch}}
 `);
 
-  const API = { membersOf, isMe, mentionNames, personLabel, personValue, share, copyInto, nudge, loadChat, fileBlob, pullInbox, sendNotice, flushMentions, mentionCounts, registerPush, unread, chatOf, T, test: T.test };
+  const API = { membersOf, isMe, mentionNames, personLabel, personValue, share, copyInto, nudge, loadChat, fileBlob, pullInbox, sendNotice, flushMentions, mentionCounts, registerPush, unread, chatOf, linkAll, T, test: T.test };
   W.TrellisCollab = API;
   X.registerCollab(API);
   try { renderSide(); } catch (e) { /* no sidebar yet */ }

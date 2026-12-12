@@ -13,17 +13,16 @@
           on in the OmniFocus and Todoist tool presets).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/g-platform.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, grantClipboard } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const net = require("net");
+const { freePort } = require("./sync-server-lib.js");
 const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
 const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKEN = "g-platform-token-0123456789abcdef";
 let n = 0; const fails = []; let browser;
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 
 /** The sync server serving the app from app/, with one token. */
 async function startServer() {
@@ -39,7 +38,7 @@ async function startServer() {
 /** One device: the app from the server, outside hosts blocked; connected = the server set up in Settings → Sync. */
 async function device(h, connected) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
-  await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: h.base });
+  await grantClipboard(ctx, h.base); // clipboard permissions in Chromium, a navigator.clipboard stand-in elsewhere (browser-lib.js)
   const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
   await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
   await p.goto(h.base + "/index.html#inbox");
@@ -60,7 +59,7 @@ const T = async (id, fn) => {
 const secText = D => D.ev(() => (document.querySelector("#viewBody [data-sec='emailin']") || {}).textContent || "");
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
 
   await T("GPL-01", async ({ h, ok, dev }) => {
     const off = await dev(false);
@@ -90,20 +89,28 @@ const secText = D => D.ev(() => (document.querySelector("#viewBody [data-sec='em
 
   await T("GPL-02", async ({ ok, dev }) => {
     const D = await dev(false);
+    // the Lazy groups that load when the browser is idle redraw the page when they arrive; a redraw during a drag moved the
+    // rows under the mouse (a later preview row was dragged, or the drop missed): load them first, and before each drag
+    // wait until the row being dragged stays put
+    await D.ev(() => Promise.all(Lazy.list().filter(g => g.eager && Lazy.on(g.id)).map(g => Lazy.load(g.id).catch(() => {}))));
+    const steady = async sel => { let last = ""; for (let i = 0; i < 50; i++) { const b = JSON.stringify(await D.p.locator(sel).boundingBox().catch(() => null)); if (b !== "null" && b === last) return; last = b; await D.p.waitForTimeout(150); } };
     const ids = await D.ev(() => { const T0 = today(); const t = createTask({ title: "Water the plants", status: "next", due: addDays(T0, 1), recurrence: { freq: "day", interval: 1, strategy: "strict", ends: { type: "never" } } }); S.ui.upcoming.days = 7; go("upcoming"); render(); return { id: t.id, d1: addDays(T0, 1), d3: addDays(T0, 3), d5: addDays(T0, 5), d2: addDays(T0, 2), d4: addDays(T0, 4) }; });
     const ghost = d => `#viewBody .group[data-tt-day="${d}"] .up-ghost[data-ghost-day="${d}"]`;
     await D.p.waitForSelector(ghost(ids.d3), { timeout: 10000 });
     ok(await D.p.$eval(ghost(ids.d3), e => e.getAttribute("draggable") === "true" && !!e.dataset.ghost), "a repeat preview row is draggable and carries its task");
-    await D.p.dragAndDrop(ghost(ids.d3), `#viewBody .group[data-tt-day="${ids.d5}"] .group-h`);
+    await steady(ghost(ids.d3)); await D.p.dragAndDrop(ghost(ids.d3), `#viewBody .group[data-tt-day="${ids.d5}"] .group-h`);
     await D.p.waitForSelector('#modalWrap [data-act="pn-ghost-move"][data-v="one"]', { timeout: 5000 });
     ok(!!(await D.p.$('#modalWrap [data-act="pn-ghost-move"][data-v="series"]')), "the drop asks: only this occurrence, or this and all later ones");
-    await D.p.click('#modalWrap [data-act="pn-ghost-move"][data-v="one"]'); await D.p.waitForTimeout(300);
+    await D.p.click('#modalWrap [data-act="pn-ghost-move"][data-v="one"]');
+    // the move is stored and Upcoming redrawn after the click: wait for the moved row (not a fixed 300 ms), then check it all
+    await D.p.waitForFunction(ids => Object.values(S.tasks).some(c => c.id !== ids.id && c.title === "Water the plants" && !c.deletedAt && document.querySelector(`#viewBody .group[data-tt-day="${ids.d5}"] .row[data-id="${c.id}"]`)) && !document.querySelector(`#viewBody .up-ghost[data-ghost-day="${ids.d3}"]`), ids, { timeout: 10000 }).catch(() => {});
     const a = await D.ev(ids => { const t = S.tasks[ids.id]; const copies = Object.values(S.tasks).filter(x => x.id !== ids.id && x.title === "Water the plants" && !x.deletedAt); return { skip: t.recurrence.skipDays, due: t.due, copies: copies.map(c => [c.due, !!c.recurrence]), ghost3: !!document.querySelector(`#viewBody .up-ghost[data-ghost-day="${ids.d3}"]`), row5: copies.some(c => document.querySelector(`#viewBody .group[data-tt-day="${ids.d5}"] .row[data-id="${c.id}"]`)) }; }, ids);
     ok(JSON.stringify(a.skip) === JSON.stringify([ids.d3]) && a.due === ids.d1 && a.copies.length === 1 && a.copies[0][0] === ids.d5 && !a.copies[0][1], "only this occurrence: a one-off task on the new day, that day left out of the series " + JSON.stringify(a));
     ok(!a.ghost3 && a.row5, "Upcoming shows the moved occurrence on its new day and no preview on the old one");
-    await D.p.dragAndDrop(ghost(ids.d2), `#viewBody .group[data-tt-day="${ids.d4}"] .group-h`);
+    await steady(ghost(ids.d2)); await D.p.dragAndDrop(ghost(ids.d2), `#viewBody .group[data-tt-day="${ids.d4}"] .group-h`);
     await D.p.waitForSelector('#modalWrap [data-act="pn-ghost-move"][data-v="series"]', { timeout: 5000 });
-    await D.p.click('#modalWrap [data-act="pn-ghost-move"][data-v="series"]'); await D.p.waitForTimeout(300);
+    await D.p.click('#modalWrap [data-act="pn-ghost-move"][data-v="series"]');
+    await D.p.waitForFunction(ids => S.tasks[ids.id].due === ids.d3, ids, { timeout: 10000 }).catch(() => {});
     ok((await D.ev(id => S.tasks[id].due, ids.id)) === ids.d3, "this and all later ones: the series moves by the same two days");
   });
 

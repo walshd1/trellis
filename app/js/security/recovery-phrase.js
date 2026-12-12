@@ -24,7 +24,8 @@
  *    salt), so neither the token nor the server can give the key. A new device then needs only the server address and the
  *    12 words ("Sign in with a recovery phrase": the address is prefilled with this page's own address, and a "join line" =
  *    address + words pasted as one text fills both): it derives the token, checks it with GET /v1/recovery, saves the
- *    address and token as the web provider's, turns encryption on with the phrase and syncs.
+ *    address and token as the web provider's, turns encryption on with the phrase and syncs. WS4 G10: then it re-joins the
+ *    shared spaces the sealed personal library lists (js/spaces/space-accounts.js restore).
  *    Settings → Sync shows the server's state (On since <date> / Off). "Turn off phrase sign-in" asks first, then DELETEs:
  *    devices signed in with the words get 401 at once (the server also drops what they made), and the devices the words
  *    added (listed in the confirmation) are removed too; devices added by approval stay (k-data). "Turn on…" needs the words
@@ -230,8 +231,15 @@ const RecoveryPhrase = (() => {
     const r = await call(url, tok, "GET", "/v1/recovery"); W.test.signin = r.status;
     if (r.status !== 200) { D.err = r.status === 0 ? T("signinOff", "That server can't be reached.") : r.status === 401 ? T("signinNo", "These words don't sign in to that server. On your first device, turn on phrase sign-in in Settings → Sync.") : T("signinErr", "The server answered {status}.", { status: r.status }); draw(); return; }
     meta().set("w5dServer", Object.assign({}, meta().get("w5dServer", {}) || {}, { url, token: tok })); meta().patch("sync", { provider: "selfhosted-web" });
-    closeModal(); pxEncRun(p, derive => SyncEnc.enable(p, { remember: rem, derive, phrase: true })).then(() => { if (SyncEnc.state().unlocked) markSignin(); W.test.signedIn = true; });
+    closeModal(); pxEncRun(p, derive => SyncEnc.enable(p, { remember: rem, derive, phrase: true })).then(() => { if (SyncEnc.state().unlocked) { markSignin(); spacesBack(); } W.test.signedIn = true; });
   };
+  /* WS4 G10: once the sealed personal library is here, the device re-joins the shared spaces it lists (settings spaceAccounts,
+     js/spaces/space-accounts.js): now, and after each sync of this session until the record has arrived. */
+  function spacesBack() {
+    let done = false;
+    const go = () => { if (done || !S.settings.spaceAccounts || typeof TrellisSpaces !== "object" || !TrellisSpaces.accounts) return; done = true; TrellisSpaces.accounts().then(a => a.restore()).catch(() => { done = false; }); };
+    go(); Hooks.on("sync:after", c => { Promise.resolve(c && c.result).then(go, () => {}); });
+  }
   /* Turn phrase sign-in on (or point it at the current words after a key change): the words must open this device's key. */
   ACT["form:rp-regon"] = async f => {
     let p; try { p = normalise(f.words.value); } catch (e) { D.err = e.message; draw(); return; }

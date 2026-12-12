@@ -6,7 +6,6 @@
 "use strict";
 (() => {
   const FX = LXP("fx.");
-  const $1 = (s, r = document) => r.querySelector(s);
   const T0 = () => today();
   const openTasks = ts => ts.filter(t => t && !t.deletedAt && !isDoneStatus(t));
 
@@ -32,7 +31,7 @@
       <label class="lbl">${esc(FX("date", "Date"))}<input class="ctl" type="date" name="d" value="${addDays(T, 1)}" min="${T}" required></label>
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(FX("cancel", "Cancel"))}</button><button class="btn primary">${esc(FX("plan", "Plan"))}</button></div></form>`);
   }
-  const pickIds = () => { const f = $1('#modalWrap [data-form="fx-up-pick"]'); return f ? f.dataset.ids.split(",").filter(id => S.tasks[id]) : []; };
+  const pickIds = () => { const f = $('#modalWrap [data-form="fx-up-pick"]'); return f ? f.dataset.ids.split(",").filter(id => S.tasks[id]) : []; };
   ACT["fx-up-quick"] = el => { const ids = pickIds(); closeModal(); planOn(ids.map(id => S.tasks[id]), el.dataset.v); };
   ACT["form:fx-up-pick"] = f => { const ids = pickIds(); const d = f.d.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return; closeModal(); planOn(ids.map(id => S.tasks[id]), d); };
   /** Hand the first open task of a drop on Calendar to the calendar (a view with a time grid) to place it by dragging. → false without one */
@@ -54,7 +53,7 @@
     if (!m || m.kind !== "calendar" || !S.ui.calHand) return;
     const h = S.ui.calHand; const t = S.tasks[h.id];
     if (!t || isDoneStatus(t) || t.deletedAt || (t.start || null) !== h.start) { S.ui.calHand = null; return; } // scheduled (or gone): hand is empty
-    const root = $1("#viewBody .tcal"); if (!root || root.querySelector(".fx-hand")) return;
+    const root = $("#viewBody .tcal"); if (!root || root.querySelector(".fx-hand")) return;
     root.insertAdjacentHTML("afterbegin", `<div class="callout fx-hand" role="status"><span class="fx-hand-t" draggable="true" data-cal-plan="${esc(t.id)}" title="${esc(FX("handDrag", "Drag onto a time"))}">${ic("cal")}<b>${esc(t.title || FX("untitled", "Untitled"))}</b></span><span class="muted">${esc(FX("handSub", "In hand: drag it onto a time or click a time slot."))}</span><span class="sp"></span><button type="button" class="btn sm" data-act="fx-hand-slot">${esc(FX("handSlot", "Next free slot"))}</button><button type="button" class="btn sm" data-act="fx-hand-drop">${esc(FX("handDrop", "Put down"))}</button></div>`);
   });
   ACT["fx-hand-slot"] = () => { const h = S.ui.calHand; if (!h) return; S.ui.calHand = null; if (typeof calScheduleTask === "function") calScheduleTask(h.id, typeof calDay === "function" ? calDay() : T0()); scheduleRender(); };
@@ -74,7 +73,7 @@
      ====================================================================== */
   document.addEventListener("drop", e => {
     const g = e.target.closest && e.target.closest("#viewBody .group[data-tt-day]"); if (!g) return;
-    let id = ""; try { id = e.dataTransfer.getData("application/x-trellis-task") || e.dataTransfer.getData("text/plain"); } catch (err) {}
+    const id = TrellisInbound.dragId(e) || ""; // inbound boundary (lib/inbound.js): another app can drop any text
     const t = S.tasks[id]; if (!t || t.due || t.planned) return; // dated tasks: js/tasks/todoist-ticktick-extras.js moves them (time kept)
     e.preventDefault(); e.stopImmediatePropagation(); g.classList.remove("tt-over");
     planOn([t], g.dataset.ttDay);

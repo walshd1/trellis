@@ -7,9 +7,9 @@ setup, edit it by hand, or import it on another device or in the desktop or mobi
 - **Import:** Settings → Data → Settings file → **Import settings**, choose the file, check the preview, then **Apply**.
   One **Undo** (the notice's button, or Ctrl+Z) puts every changed setting back.
 
-It never contains tasks, projects, notes, areas, people, workspaces, logs or statistics, and never a password, token, API
-key, sync or server address, app lock PIN, encryption key or recovery phrase. Those stay where they are; use a backup
-(Settings → Data → Export backup) to move your data.
+It never contains tasks, projects, notes, areas, people, agendas, agenda templates, workspaces, logs or statistics, and
+never a password, token, API key, sync or server address, app lock PIN, encryption key or recovery phrase. Those stay
+where they are; use a backup (Settings → Data → Export backup) to move your data.
 
 ## Format
 

@@ -1,7 +1,7 @@
 /* Taskwarrior round-2 follow-up (docs/benchmarks/FULL-TASKWARRIOR.md "Round-2 fixes"): the browser parts. Ids TW2S-xx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/taskwarrior-r2.smoke.js   (ONLY=TW2S-01 runs one). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -42,6 +42,7 @@ const runQ = (ev, ids, qs) => ev(([ids, qs]) => { const o = {}; Object.entries(q
 
   /* ---------------- bug 2 / bug 3: one priority table; a context's new tasks match the context ---------------- */
   await T("TW2S-01", async ({ ev, wait, ok }) => {
+    await ev(() => Lazy.load("importers")); // TWA.toPlan: js/taskwarrior/tw-format.js loads with the importers since the start-up split
     const r = await ev(() => {
       const recs = [{ uuid: "11111111-0000-4000-8000-000000000001", description: "Hot import", priority: "H", status: "pending", entry: "20261101T000000Z" }, { uuid: "11111111-0000-4000-8000-000000000002", description: "Low import", priority: "L", status: "pending", entry: "20261101T000000Z" }];
       const plan = TWA.toPlan(recs, {}); const hot = plan.tasks.find(t => t.title === "Hot import"), low = plan.tasks.find(t => t.title === "Low import");

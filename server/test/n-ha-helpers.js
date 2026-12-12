@@ -16,11 +16,12 @@ const REPLICA = "replica-token-0123456789-abcdefghijklmnop";
 
 /** A free TCP port on 127.0.0.1. */
 function freePort() { return new Promise((res, rej) => { const s = net.createServer(); s.on("error", rej); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); }); }
-/** Poll fn (async, truthy = done) every 50 ms for up to ms; throws with msg on time-out. */
+/** Poll fn (async, truthy = done) every 50 ms for up to ms; throws with msg on time-out (msg may be a function, called
+ * then, to say what was still missing). */
 async function waitUntil(fn, ms = 10000, msg = "timed out") {
   const t0 = Date.now(); let last;
   while (Date.now() - t0 < ms) { try { last = await fn(); if (last) return last; } catch (e) { last = e; } await new Promise(r => setTimeout(r, 50)); }
-  throw new Error(msg + (last instanceof Error ? ": " + last.message : ""));
+  throw new Error((typeof msg === "function" ? msg() : msg) + (last instanceof Error ? ": " + last.message : ""));
 }
 /** One JSON request → {status, json, text, headers}. */
 async function api(base, method, p, { token = TOKEN, body, headers = {} } = {}) {

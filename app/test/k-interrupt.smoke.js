@@ -23,11 +23,11 @@
  * Needs the sync server serving the page, so run it from a copy of app/ and server/ outside .claude/.
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/k-interrupt.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const net = require("net");
+const { freePort } = require("./sync-server-lib.js");
 const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
 const SERVER = path.resolve(APP_DIR, "../server/src/server.js");
@@ -36,7 +36,6 @@ const TOKEN2 = "kin-smoke-sealed-library-token-012345678";
 const PASS = "interrupted sync passphrase 2026", PASS2 = "rotated passphrase for the drill 2026";
 let n = 0; const fails = []; let id = "KIN-00";
 const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FAIL " + id + ": " + m); } else console.log("  ok - " + id + ": " + m); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
@@ -98,7 +97,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok((await sync(A)) === "ok", "the next sync registers again with the same id and credential");
     const ca = await cfgOf(A);
     ok(/^tdv_/.test(ca.token || "") && !!ca.deviceId, "A now signs in with its own credential");
-    const list = await (await fetch(base + "/v1/devices", { headers: { Authorization: "Bearer " + ca.token } })).json();
+    const list = await (await fetch(base + "/v1/devices", { headers: { Authorization: "Bearer " + TOKEN } })).json(); // (A's own credential is bound to its device key: 5h)
     ok(list.devices && list.devices.length === 1, "the server lists the device once: " + JSON.stringify((list.devices || []).map(x => x.name)));
     ok((await join(B, TOKEN)) === "ok" && (await sync(B)) === "ok" && (await sync(A)) === "ok", "B joins; both sync (delta from here on)");
     ok(same(await titles(B, "^KI "), ["KI A1"]), "B has A's task");

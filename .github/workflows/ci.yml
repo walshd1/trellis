@@ -7,6 +7,8 @@ name: CI
 on:
   push:
   pull_request:
+  # Manual runs also start the "All test tiers (fast)" job below (node scripts/test-all.js --fast, docs/testing.md).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,16 +20,20 @@ concurrency:
 
 jobs:
   server:
-    name: Server tests (Node built-ins only)
+    name: Server tests (Node built-ins only, Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24, 26] # the supported floor (engines >=24) and the current line
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
       # The sync server has no runtime or dev dependencies (Node built-ins only), so there is nothing to install or audit.
       # This step fails if a dependency is ever added, so the policy stays explicit.
       - name: The server stays dependency-free
@@ -41,10 +47,67 @@ jobs:
           git diff --exit-code -- vendor || (echo "server/vendor is out of date: run 'node scripts/vendor.js ../app' in server/" && exit 1)
       - name: Server tests (incl. security-*.test.js and ssrf.test.js)
         working-directory: server
+        env:
+          TRELLIS_NO_SKIP: "1" # the app/ checkout is here: a test that would skip without it fails instead
         run: node --test test/*.test.js
 
+  bus-integration:
+    # The message bus adapters (server/src/bus/amqp.js, kafka.js) against a real RabbitMQ and a single-node KRaft Kafka
+    # (docs/OPERATIONS.md "Message bus"). Without these variables the same files skip, so the server job above stays
+    # broker-free. Allowed to fail for now (continue-on-error) while the broker images and timings settle on hosted
+    # runners; the server job's fakes (test/fixtures/fake-amqp.js, fake-kafka.js) cover the protocol on every push.
+    name: Message bus integration (RabbitMQ, Kafka)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    services:
+      rabbitmq:
+        # pinned by digest like the project's own images (the tag names the version; update both together)
+        image: rabbitmq:3.13-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 12
+      kafka:
+        image: apache/kafka:3.9.1@sha256:4ceccc577f03f51f6af8dbfda55194d0d892f4fa7913ffbded567ce3895622ed
+        ports:
+          - 9092:9092
+        env:
+          KAFKA_NODE_ID: 1
+          KAFKA_PROCESS_ROLES: broker,controller
+          KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://127.0.0.1:9092
+          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+          KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+        options: >-
+          --health-cmd "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092"
+          --health-interval 10s
+          --health-timeout 20s
+          --health-retries 12
+    env:
+      TRELLIS_TEST_AMQP_URL: amqp://guest:guest@127.0.0.1:5672/
+      TRELLIS_TEST_KAFKA_BROKERS: 127.0.0.1:9092
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Adapter integration tests
+        working-directory: server
+        run: node --test test/bus-amqp.integration.test.js test/bus-kafka.integration.test.js
+
   deploy:
-    # Helm chart and rendered manifests (Kubernetes v1.31.4 schemas + policy), Compose / Dockerfile hardening, alert rules,
+    # Helm chart and rendered manifests (Kubernetes v1.33.4 schemas + policy), Compose / Dockerfile hardening, alert rules,
     # runbooks and dashboards; promtool, amtool and caddy validate from their pinned images. The image itself is built,
     # run and scanned by .github/workflows/container.yml. deploy/test/README.md.
     name: Deploy configuration (Helm, Compose, alerts)
@@ -56,7 +119,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - run: npm ci
       - name: Generated files are current (rendered manifests, schemas, dashboards)
@@ -64,8 +127,9 @@ jobs:
           node scripts/k8s-render.js --check
           node scripts/k8s-schemas.js --check
           node scripts/grafana-dashboards.js --check
+          node scripts/helm-toyaml.js --check
       - name: Deploy tests
-        run: node --test deploy/test/k8s.test.js deploy/test/observability.test.js deploy/test/docker-static.test.js deploy/test/tools.test.js
+        run: node --test deploy/test/k8s.test.js deploy/test/observability.test.js deploy/test/monitoring-live.test.js deploy/test/docker-static.test.js deploy/test/tools.test.js
 
   app-unit:
     name: App unit tests
@@ -77,17 +141,63 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - run: npm ci
       - name: One version everywhere (scripts/version.js --check)
         run: node scripts/version.js --check
-      - name: Type check (files opted in with // @ts-check, app/tsconfig.check.json)
+      - name: Type check (every app script with a per-file ratchet, app/types/tsc-baseline.json; strict tier and the lib/ sources, app/src/tsconfig.json, at zero)
         run: npm run typecheck
+      - name: Type-check ratchet tests (scripts/typecheck.test.js)
+        run: node scripts/typecheck.test.js
+      - name: No super-linear regex backtracking (eslint-plugin-regexp, eslint.regex.config.mjs)
+        run: npm run lint:regex
       - name: Code map is current (docs/CODEMAP.md, scripts/codemap-areas.json)
         run: node scripts/codemap.js --check
+      - name: Generated app/lib is current (scripts/esm-lib.js, from the ES modules in app/src/lib)
+        run: |
+          node scripts/esm-lib.js --check
+          node scripts/esm-lib.test.js
+      - name: Property-testing harness and model checker self-tests (scripts/prop.test.js)
+        run: node scripts/prop.test.js
+      # The unit tests check the vendored libraries' SHA-384 (W12C-N01): fill app/vendor as the build does.
+      - name: Fill app/vendor (pinned libraries, SHA-384 checked)
+        run: node -e 'require("./scripts/build-web.js").ensureVendor(() => {}).catch(e => { console.error(e); process.exit(1); })'
+      # TRELLIS_NO_SKIP=1: this job has every prerequisite (server/ checkout, app/vendor, git), so a check that skips
+      # (app/test/skip-lib.js) fails its suite instead of passing without running.
       - name: Unit tests (app/test/*.test.js, including the architecture ratchet arch.test.js)
+        env:
+          TRELLIS_NO_SKIP: "1"
         run: node scripts/run-tests.js --unit
+
+  coverage:
+    # Line / branch / function coverage of app/lib, app/js and server/src from the server suite and the app unit tests
+    # (scripts/coverage.js: NODE_V8_COVERAGE, merged with Node built-ins only), checked against the ratchet in
+    # scripts/coverage-baseline.json: a folder's line or branch share may not fall more than 0.5 points. Its own job, in
+    # parallel with "server" and "app-unit": it runs both suites again under coverage (about 4 minutes on 4 cores).
+    # docs/testing.md "Coverage".
+    name: Coverage (ratchet)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Coverage, checked against scripts/coverage-baseline.json
+        run: node scripts/coverage.js --check --files
+      - name: Upload the coverage summary
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-summary
+          path: dist/coverage/summary.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   build:
     name: build-web
@@ -99,33 +209,51 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - run: npm ci
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Build script tests
         run: node scripts/build-web.test.js
+      # Every other scripts/*.test.js (bundler and its start-up ratchet BND-06, coverage merge, mutation tester, retry rule,
+      # visual diff, CI policy, ...): the "tools" tier of scripts/test-all.js, which finds the files by name.
+      - name: Tooling tests (scripts/test-all.js --only=tools)
+        run: node scripts/test-all.js --only=tools --verbose
       - name: Locale fallback scripts are current
         run: node scripts/i18n-embed.js --check
       - name: Build the PWA
         run: node scripts/build-web.js pwa
+      # Reproducible web build (docs/RELEASING.md "Reproducible web build"): a second build of the same commit into another
+      # folder must give byte-identical files; the step prints the files whose SHA-256 differ.
+      - name: Reproducible build (build the PWA again, compare checksums)
+        run: |
+          node scripts/build-web.js pwa --out "$RUNNER_TEMP/web-pwa-2"
+          sums() { (cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum); }
+          sums dist/web-pwa > "$RUNNER_TEMP/a.sha256"
+          sums "$RUNNER_TEMP/web-pwa-2" > "$RUNNER_TEMP/b.sha256"
+          if ! diff -u "$RUNNER_TEMP/a.sha256" "$RUNNER_TEMP/b.sha256"; then echo "::error::two builds of the same commit differ (see above)"; exit 1; fi
+          echo "$(wc -l < "$RUNNER_TEMP/a.sha256") files identical in both builds"
       - name: Platform smoke against the built PWA
         run: node app/test/platform.smoke.js
-      - name: Software bill of materials (CycloneDX)
-        run: node scripts/sbom.js
+      - name: Software bill of materials (CycloneDX; everything, the web app, the sync server)
+        run: node scripts/sbom.js --all
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-pwa
           path: |
             dist/web-pwa
             dist/sbom.cdx.json
+            dist/sbom-web.cdx.json
+            dist/sbom-server.cdx.json
           retention-days: 7
 
   smoke:
     name: App smoke tests (shard ${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The 30-minute limit is on the test step. The job's limit is higher because installing the browser and its system
+    # packages has taken 20 minutes on a slow runner, and the job was then cancelled with every suite passing.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -136,13 +264,151 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - run: npm ci
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
+      - name: Install pdfinfo (the PDF export checks open the files they write)
+        run: sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Smoke tests (Playwright), one shard
+        timeout-minutes: 30
         run: node scripts/run-tests.js --smoke --shard=${{ matrix.shard }}/6
+
+  smoke-bundled:
+    # The same smoke suites against the bundled web build (scripts/bundle.js: start-up chunks, Lazy group bundles,
+    # window.TRELLIS_BUNDLES): dist/web is served over HTTP on 127.0.0.1 and every page a suite opens on app/ opens the same
+    # path there (app/test/browser-lib.js TRELLIS_APP_DIR). The suites of browser-lib.js BUNDLE_SKIP check the source
+    # tree's own files and are left out; docs/testing.md "The bundled build".
+    name: App smoke tests, bundled build (shard ${{ matrix.shard }}/6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Install pdfinfo (the PDF export checks open the files they write)
+        run: sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Build the web target (bundled)
+        run: node scripts/build-web.js web
+      - name: Smoke tests against dist/web (Playwright), one shard
+        timeout-minutes: 30
+        env:
+          TRELLIS_APP_DIR: dist/web
+        run: node scripts/run-tests.js --smoke --bundled --shard=${{ matrix.shard }}/6
+
+  visual:
+    # Screenshots of key views (scripts/visual-views.js) from the PR head and from its merge base, both rendered on this
+    # runner (font rendering differs between machines, so no baseline images are committed), diffed pixel by pixel.
+    # Uploads the "visual-report" artifact (report.html: base / head / diff side by side) and writes a summary table.
+    # Informative: visual changes never fail it (they are often intended); it fails only when a view cannot render from
+    # the head. docs/testing.md "Visual regression".
+    if: github.event_name == 'pull_request'
+    name: Visual regression (PR head vs merge base)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Render and compare (head vs merge base, checked out with git worktree add)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          base="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+          echo "merge base $base"
+          node scripts/visual.js --base "$base" --out visual-out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: visual-report
+          path: visual-out
+          if-no-files-found: ignore
+          retention-days: 14
+
+  cross-browser:
+    # The smoke suites that pass in Firefox and WebKit (app/test/browser-lib.js CROSS_BROWSER: 131 suites, the ones that passed
+    # in both engines in the manual cross-browser-all run and in later CI runs), four shards per engine. It may fail without failing the
+    # run (continue-on-error) until it has been green for a few runs; docs/testing.md. The Chromium shards are unchanged.
+    name: Cross-browser smoke (${{ matrix.browser }} ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Install pdfinfo (the PDF export checks open the files they write)
+        run: sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Cross-browser smoke subset
+        env:
+          TRELLIS_BROWSER: ${{ matrix.browser }}
+        run: node scripts/run-tests.js --smoke --cross-browser --shard=${{ matrix.shard }}/4
+
+  cross-browser-all:
+    # Manual (Actions → CI → Run workflow): every smoke suite that can run in any engine (app/test/browser-lib.js
+    # crossEligible) in Firefox and WebKit, in four shards per engine. Informational: it shows which suites pass there, so
+    # they can join CROSS_BROWSER (the subset the "cross-browser" job runs on every push); docs/testing.md.
+    if: github.event_name == 'workflow_dispatch'
+    name: Cross-browser candidates (${{ matrix.browser }} ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Install pdfinfo (the PDF export checks open the files they write)
+        run: sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Every eligible smoke suite, one shard
+        env:
+          TRELLIS_BROWSER: ${{ matrix.browser }}
+        run: node scripts/run-tests.js --smoke --cross-browser-all --shard=${{ matrix.shard }}/4
 
   secrets-scan:
     name: Secrets scan
@@ -177,7 +443,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
       # Root devDependencies: Playwright for tests, and marked / DOMPurify / SortableJS, which build-web vendors into the
       # PWA, desktop and mobile builds (so their advisories matter at runtime). The server has no dependencies (see the
       # server job). Fails on high or critical advisories.
@@ -217,7 +483,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -234,3 +500,30 @@ jobs:
         run: |
           cargo check --locked
           cargo test --locked --lib
+
+  all-tiers:
+    # Manual only (Actions -> CI -> Run workflow): every test tier this runner can run, in one job, with a JSON report.
+    # Tiers it cannot run (no Terraform binary, no image, slow tiers left out by --fast) are reported as skipped.
+    if: github.event_name == 'workflow_dispatch'
+    name: All test tiers (fast, manual)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: node scripts/test-all.js --fast
+        run: node scripts/test-all.js --fast --json=test-all.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: test-all-report
+          path: test-all.json
+          retention-days: 14

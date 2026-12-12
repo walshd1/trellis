@@ -11,7 +11,8 @@
  * Never: library data, secrets, accounts or sync settings (none of those keys can be named; see resolve()). The Inbox mode is
  * a workspace record, so a preset only says which way its tool works and links to the control.
  * ACT: pst-preview, pst-apply, form:pst-save, pst-ren, form:pst-ren, pst-del, pst-export, pst-import. Tests: test/presets.smoke.js,
- * test/bench-features.smoke.js, test/fixes-data.smoke.js, test/wave12-ui.smoke.js. */
+ * test/bench-features.smoke.js, test/fixes-data.smoke.js, test/wave12-ui.smoke.js, test/settings-schemas.test.js (SHAPES agrees
+ * with js/io/settings-file.js KEYS). */
 "use strict";
 const Presets = (() => {
   const T = (k, fb, v) => LX("pst." + k, fb, v);
@@ -76,7 +77,6 @@ const Presets = (() => {
   /* ---------- keys: where each lives, its shape, how to read and write it ---------- */
   const byId = id => CHOICES.find(c => c.id === id && !c.link) || null;
   const rowOfKey = (scope, key) => CHOICES.find(c => !c.link && (scope === "device" ? c.lp === key : !c.lp && c.key === key)) || null;
-  const readPath = k => String(k).split(".").reduce((x, p) => (x == null ? undefined : x[p]), S.settings);
   const unsafe = k => typeof k !== "string" || !/^[A-Za-z][\w.-]{0,63}$/.test(k) || SF_DENY.test(k) || /(^|\.)(__proto__|constructor|prototype)(\.|$)/.test(k);
   const library = k => !!(SettingsFile.refused && SettingsFile.refused(String(k).split(".")[0]));
   /** {scope, key} → {row?, special?, shape?, def, area} or null (not a key a preset may set). A CHOICES row may name one
@@ -162,7 +162,7 @@ const Presets = (() => {
     return () => {
       before.forEach(([k, had, v]) => { if (had) S.settings[k] = v; else delete S.settings[k]; });
       lp.forEach(([k, v]) => lpSet(k, v === undefined ? null : v));
-      after(); toast(L("sf.undone"));
+      after(); toast(LX("sf.undone", "Settings put back as they were"));
     };
   }
   /** After a preset is applied or undone: save the settings, re-apply the look classes, re-place the editor and redraw
@@ -234,12 +234,12 @@ const Presets = (() => {
    *  file that names a secret or library data anywhere (nothing is imported); unknown keys and values that fail their shape
    *  are skipped and listed. */
   function readFile(src) {
-    if (typeof src !== "string" || src.length > MAX_FILE) return { ok: false, error: L("sf.tooBig") };
+    if (typeof src !== "string" || src.length > MAX_FILE) return { ok: false, error: LX("sf.tooBig", "This file is too large for a settings file.") };
     const r = SafeJSON.parse(src, { maxBytes: MAX_FILE, maxDepth: 8, maxNodes: 5000, want: "object" });
-    if (!r.ok) return { ok: false, error: L("sf.badJson") };
+    if (!r.ok) return { ok: false, error: LX("sf.badJson", "This file couldn't be read as JSON.") };
     const f = r.value;
     if (f.format !== FORMAT) return { ok: false, error: T("badFile", "This isn't a Trellis preset file.") };
-    if (!Number.isInteger(f.version) || f.version < 1) return { ok: false, error: L("sf.badVersion") };
+    if (!Number.isInteger(f.version) || f.version < 1) return { ok: false, error: LX("sf.badVersion", "This settings file's version isn't supported.") };
     const lib = k => SF_DENY.test(k) || (library(k) && !rowOfKey("settings", k)) || ["tasks", "projects", "pages", "tombstones", "settingsMeta"].includes(k);
     const hostile = Object.keys(f).some(lib) || ["settings", "device", "choices"].some(s => f[s] && typeof f[s] === "object" && Object.keys(f[s]).some(lib));
     if (hostile || r.dropped.length) return { ok: false, error: T("refused", "This file holds things a preset can't carry (passwords, keys or library data), so nothing was imported.") };
@@ -257,17 +257,17 @@ const Presets = (() => {
   function importText(src) {
     const r = readFile(src); if (!r.ok) return fail(r);
     const n = Object.keys(r.preset.settings).length + Object.keys(r.preset.device).length;
-    if (!n) { toast(L("sf.none")); return Object.assign(r, { id: null }); }
+    if (!n) { toast(LX("sf.none", "Nothing to change: these settings already match yours.")); return Object.assign(r, { id: null }); }
     const id = save(r.preset.name, { settings: r.preset.settings, device: r.preset.device });
     if (id) toast(T("imported", "Imported “{name}”: {n} settings ({skipped} skipped)", { name: r.preset.name, n, skipped: r.skipped.length }));
     return Object.assign(r, { id });
   }
 
   /* ---------- labels ---------- */
-  const AREAS = [["capture", () => L("settings.cat.quickadd")], ["today", () => L("cho.aToday")], ["tasks", () => L("cho.aTasks")], ["repeats", () => E("Repeats")], ["projects", () => L("nav.projects")],
-    ["views", () => L("cho.aViews")], ["review", () => L("nav.review")], ["notes", () => E("Notes")], ["keys", () => L("settings.cat.keyboard")], ["time", () => L("cho.aTime")], ["look", () => L("lf.title")]];
-  const KEY_LABEL = { lookFeel: () => L("lf.title"), notesLook: () => L("lf.notesTitle"), keyPreset: () => L("settings.keyPreset"), density: () => E("Density"), dateFormat: () => L("mg.dateFmt"),
-    priorities: () => E("Show priorities"), estimates: () => L("settings.estimates"), urgencyBadge: () => L("twb.u.badge"), focusLimit: () => E("Today's Focus limit"), reviewEvery: () => L("settings.reviewEvery"),
+  const AREAS = [["capture", () => L("settings.cat.quickadd")], ["today", () => LX("cho.aToday", "Inbox and today")], ["tasks", () => LX("cho.aTasks", "Tasks and dates")], ["repeats", () => E("Repeats")], ["projects", () => L("nav.projects")],
+    ["views", () => LX("cho.aViews", "Lists and sorting")], ["review", () => L("nav.review")], ["notes", () => E("Notes")], ["keys", () => L("settings.cat.keyboard")], ["time", () => LX("cho.aTime", "Time and reminders")], ["look", () => L("lf.title")]];
+  const KEY_LABEL = { lookFeel: () => L("lf.title"), notesLook: () => L("lf.notesTitle"), keyPreset: () => LX("settings.keyPreset", "Shortcut preset"), density: () => E("Density"), dateFormat: () => L("mg.dateFmt"),
+    priorities: () => E("Show priorities"), estimates: () => LX("settings.estimates", "Time estimates"), urgencyBadge: () => L("twb.u.badge"), focusLimit: () => E("Today's Focus limit"), reviewEvery: () => L("settings.reviewEvery"),
     reviewContexts: () => L("w13e.rvCtx"), navHidden: () => E("Sidebar") };
   const labelOf = c => { const r = c.e ? c.e.r : resolve(c.scope, c.key); return r && r.row ? r.row.label() : KEY_LABEL[c.key] ? KEY_LABEL[c.key]() : c.key; };
   const DATES = { iso: "2026-12-31", dmy: "31/12/2026", mdy: "12/31/2026", dmon: "31 Dec 2026" };
@@ -279,7 +279,7 @@ const Presets = (() => {
     if (typeof v === "boolean") return E(v ? "On" : "Off");
     if (c.key === "lookFeel") return LF.MODES[v] ? LF.MODES[v].label() : String(v);
     if (c.key === "notesLook") return LF.NOTES[v] ? LF.NOTES[v].label() : String(v);
-    if (c.key === "keyPreset") return ({ standard: L("settings.keyStandard"), vim: L("settings.keyVim"), emacs: L("settings.keyEmacs") })[v] || KEY_PRESET_LABELS[v] || String(v);
+    if (c.key === "keyPreset") return ({ standard: L("settings.keyStandard"), vim: LX("settings.keyVim", "Vim"), emacs: LX("settings.keyEmacs", "Emacs") })[v] || KEY_PRESET_LABELS[v] || String(v);
     if (c.key === "density") return L("density." + v);
     if (c.key === "dateFormat") return v ? DATES[v] || String(v) : E("Automatic");
     if (c.key === "reviewEvery") return !v || (v.n === 1 && v.unit === "week") ? E("Every week") : `${v.n} × ${v.unit}`;
@@ -301,9 +301,9 @@ const Presets = (() => {
   function preview(id) {
     const p = pick(id); if (!p) return [];
     const ch = plan(p); PREVIEW = { id: p.id, ids: ch.map(c => c.id) };
-    const title = p.user || p.reset ? nameOf(p) : L("cho.ofTitle", { tool: p.name });
+    const title = p.user || p.reset ? nameOf(p) : LX("cho.ofTitle", "Work like {tool}", { tool: p.name });
     const groups = AREAS.map(([a, lab]) => { const rs = ch.filter(c => c.area === a); return rs.length ? `<fieldset class="pst-area"><legend>${esc(lab())}</legend>${rs.map(c => `<label class="switch pst-pl"><input type="checkbox" checked data-pst-pick="${esc(c.id)}"><span>${esc(labelOf(c))}<div class="sub">${esc(valueOf(c, c.from))} → <b>${esc(valueOf(c, c.to))}</b></div></span></label>`).join("")}</fieldset>` : ""; }).join("");
-    openModal(`<div class="pst-offer cho-offer"><h2 id="pstT">${esc(title)}</h2>${ch.length ? `<p class="muted">${esc(L("cho.ofSub"))} ${esc(T("changes", "{count, plural, one {Changes # setting} other {Changes # settings}}", { count: ch.length }))}</p><div class="stack pst-list" role="group" aria-labelledby="pstT">${groups}</div>` : `<p class="muted">${esc(L("cho.ofNone"))}</p>`}${inboxNote(p)}
+    openModal(`<div class="pst-offer cho-offer"><h2 id="pstT">${esc(title)}</h2>${ch.length ? `<p class="muted">${esc(LX("cho.ofSub", "Untick what you want to keep."))} ${esc(T("changes", "{count, plural, one {Changes # setting} other {Changes # settings}}", { count: ch.length }))}</p><div class="stack pst-list" role="group" aria-labelledby="pstT">${groups}</div>` : `<p class="muted">${esc(LX("cho.ofNone", "You already work this way."))}</p>`}${inboxNote(p)}
       <div class="row-btns">${ch.length ? `<button type="button" class="btn primary" data-act="pst-apply">${esc(L("sf.apply"))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${esc(ch.length ? L("common.cancel") : L("common.close"))}</button></div></div>`);
     return ch;
   }
@@ -329,13 +329,13 @@ const Presets = (() => {
   ACT["form:pst-ren"] = f => { rename(f.dataset.id, f.name.value); closeModal(); };
   ACT["pst-del"] = el => { const p = get(el.dataset.v); const undo = p && remove(p.id); if (undo) toast(T("deleted", "Deleted “{name}”", { name: p.name }), undo); };
   ACT["pst-export"] = el => { const t = fileText(el.dataset.v); if (t) IOXUI.deliver("trellis-preset-" + (get(el.dataset.v).name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "preset") + ".json", t, "application/json"); };
-  ACT["pst-import"] = el => { const f = el.files && el.files[0]; el.value = ""; if (!f) return; if (f.size > MAX_FILE) { fail({ ok: false, error: L("sf.tooBig") }); return; } lzJS("io/settings-file").then(() => f.text()).then(importText); }; // its library deny-list
+  ACT["pst-import"] = el => { const f = el.files && el.files[0]; el.value = ""; if (!f) return; if (f.size > MAX_FILE) { fail({ ok: false, error: LX("sf.tooBig", "This file is too large for a settings file.") }); return; } lzJS("io/settings-file").then(() => f.text()).then(importText); }; // its library deny-list
 
   /* ---------- the page (Settings → Choose how Trellis works → Presets) ---------- */
   function card(p) {
     const n = plan(p).length, m = matches(p);
     return `<div class="pst-card" data-pst="${esc(p.id)}"><b class="pst-nm">${esc(nameOf(p))}</b>${p.about() ? `<span class="sub">${esc(p.about())}</span>` : ""}
-      <span class="pst-n muted">${esc(n ? T("changes", "{count, plural, one {Changes # setting} other {Changes # settings}}", { count: n }) : L("cho.ofNone"))} · ${esc(T("of", "{n} of {total} match", { n: m.n, total: m.total }))}</span>
+      <span class="pst-n muted">${esc(n ? T("changes", "{count, plural, one {Changes # setting} other {Changes # settings}}", { count: n }) : LX("cho.ofNone", "You already work this way."))} · ${esc(T("of", "{n} of {total} match", { n: m.n, total: m.total }))}</span>
       <span class="pst-btns"><button type="button" class="btn sm" data-act="pst-preview" data-v="${esc(p.id)}" aria-label="${esc(E("Preview") + ": " + nameOf(p))}">${esc(E("Preview"))}</button>${p.user ? `<button type="button" class="btn sm" data-act="pst-ren" data-v="${esc(p.id)}" aria-label="${esc(E("Rename") + ": " + p.name)}">${esc(E("Rename"))}</button><button type="button" class="btn sm" data-act="pst-export" data-v="${esc(p.id)}" aria-label="${esc(E("Export") + ": " + p.name)}">${esc(E("Export"))}</button><button type="button" class="btn sm" data-act="pst-del" data-v="${esc(p.id)}" aria-label="${esc(E("Delete") + ": " + p.name)}">${esc(E("Delete"))}</button>` : ""}</span></div>`;
   }
   /** The Presets screen: intro, the closest matching preset, cards for the built-in presets and Reset, the user's own

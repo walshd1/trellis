@@ -13,10 +13,16 @@
   const R = Edgeless._, M = R.M, IT = R.IT;
   const st = () => R.st;
   const E = s => esc(s);
-  /** Sanitise a note's rendered HTML (AFE.renderHTML) with DOMPurify when it is there: no styles, forms, frames, inputs or buttons. */
-  const purify = h => (window.DOMPurify && DOMPurify.sanitize ? DOMPurify.sanitize(h, { FORBID_TAGS: ["style", "form", "iframe", "object", "embed", "input", "button"], FORBID_ATTR: ["style", "srcset"] }) : h);
+  /** Sanitise a note's rendered HTML (AFE.renderHTML: remote images already held in a space, js/security/client-hardening.js
+   *  RTC.holdHTML) with DOMPurify when it is there: the notes profile (js/tasks/markdown-notes.js MD_PURIFY: no data-*
+   *  attributes but the renderer's own, no styles) and no forms, frames, inputs or buttons. */
+  const MP = typeof MD_PURIFY === "object" ? MD_PURIFY : { FORBID_TAGS: [], FORBID_ATTR: [] };
+  const CFG = Object.assign({}, MP, { USE_PROFILES: { html: true, mathMl: true }, ALLOW_DATA_ATTR: false,
+    ADD_ATTR: ["referrerpolicy", "data-act", "data-src", "data-alt", "data-id", "data-route", "data-kind", "data-emoji", "data-align", "data-n", "data-h", "data-lang", "data-tex"],
+    FORBID_TAGS: MP.FORBID_TAGS.concat(["form", "iframe", "object", "embed", "input", "button"]), FORBID_ATTR: MP.FORBID_ATTR.concat(["style", "srcset"]) });
+  const purify = h => (window.DOMPurify && DOMPurify.sanitize ? DOMPurify.sanitize(h, CFG) : h);
   const mdHTML = md => { try { return purify(AFE.renderHTML(String(md || ""))); } catch (e) { return `<p>${E(md)}</p>`; } };
-  const plain = md => String(md || "").replace(/\[\[(?:page|edgeless):[^|\]]+\|?([^\]]*)\]\]/g, "$1").replace(/[#>*_`~=[\]()!|-]+/g, " ").replace(/\s+/g, " ").trim();
+  const plain = md => String(md || "").replace(/\[\[(?:page|edgeless):[^|\]]+(?:\|([^\]]*))?\]\]/g, "$1").replace(/[#>*_`~=[\]()!|-]+/g, " ").replace(/\s+/g, " ").trim();
   /** The Markdown a note shows: its own, or its page's body. */
   const noteMd = e => { if (e.doc) { const p = AFP.get(e.doc); return p && !p.deletedAt ? p.body || "" : ""; } return e.md || ""; };
   const noteDocGone = e => !!e.doc && !(AFP.get(e.doc) && !AFP.get(e.doc).deletedAt);
@@ -130,7 +136,7 @@
   AFTER.push(m => { if (m && (m.kind === "afp-page" || m.kind === "afp-task")) document.querySelectorAll("#viewBody .afp-seg").forEach(chips); });
   document.addEventListener("focusout", ev => { const seg = ev.target && ev.target.closest && ev.target.closest(".afp-seg"); if (seg) setTimeout(() => chips(seg), 0); });
   // a pasted board link becomes a chip at once (not only when the editor loses focus or the page reopens)
-  document.addEventListener("paste", ev => { const seg = ev.target && ev.target.closest && ev.target.closest(".afp-seg"); let txt = ""; try { txt = ev.clipboardData ? ev.clipboardData.getData("text/plain") : ""; } catch (e) { txt = ""; } if (seg && txt.includes("[[edgeless:")) setTimeout(() => { seg.normalize(); if (chips(seg)) { const ed = seg.querySelector("[contenteditable=true]"); const st2 = ed && window.AFE && AFE.state && AFE.state(ed); if (st2) AFE.commit(st2); } }, 60); }, true); // capture: the editor handles (and stops) the paste itself
+  document.addEventListener("paste", ev => { const seg = ev.target && ev.target.closest && ev.target.closest(".afp-seg"); const txt = TrellisInbound.pasteText(ev) || ""; /* inbound boundary (lib/inbound.js) */ if (seg && txt.includes("[[edgeless:")) setTimeout(() => { seg.normalize(); if (chips(seg)) { const ed = seg.querySelector("[contenteditable=true]"); const st2 = ed && window.AFE && AFE.state && AFE.state(ed); if (st2) AFE.commit(st2); } }, 60); }, true); // capture: the editor handles (and stops) the paste itself
   // slash item: link to a frame (or any element) of a board
   function boardTargets() {
     const out = [];
@@ -165,7 +171,7 @@
 .edg-card{box-sizing:border-box;height:100%;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:12px 14px;display:flex;flex-direction:column;gap:6px;overflow:hidden;font:14px var(--f-body);color:var(--fg)}
 .edg-card-h{display:flex;gap:8px;align-items:center}.edg-card-i{font-size:18px;display:inline-flex}.edg-card-i .i{width:18px;height:18px}
 .edg-card-x{margin:0;color:var(--muted);font-size:13px;line-height:1.4;overflow:hidden;flex:1}
-.edg-card-o{align-self:flex-start;pointer-events:auto}.edg-card.gone{opacity:.6}
+.edg-card-o{align-self:flex-start;pointer-events:auto}.edg-h .rtc-img-ph{pointer-events:auto;cursor:pointer}.edg-card.gone{opacity:.6}
 .edg-pp{display:flex;gap:6px;align-items:center}.edg-pp span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .edg-chip::before{content:"▣ "}
 `);

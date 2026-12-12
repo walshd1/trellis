@@ -3,13 +3,13 @@
  * heading, keeps Tab inside the open dialog (modal, capture sheet), gives focus back to the control that opened a dialog
  * or the task drawer when it closes, moves focus into the drawer when the keyboard opened it, makes the keyboard task row
  * (j / k) the real focus (Esc leaves the list), arrow keys between the tabs of a [role=tablist], and a polite live region
- * that announces sync status changes (A11y.announce for others). The skip link and the main landmark are
+ * that announces sync status changes (A11y.announce for others). Task lists carry their list semantics in their markup
+ * (js/core/ui-base.js listOpen / liA, js/tasks/outline.js nestedRowsHTML). The skip link and the main landmark are
  * js/tasks/sp-vikunja-extras.js's. The Lazy group "a11y" (js/core/ui-layout.js; no switch, eager: "idle"). Registers:
  * MODAL_AFTER, Pipes: modal:html, Hooks: capture:open, capture:opened, drawer:open, drawer:closed, render:end. Tests:
- * test/k-a11y.smoke.js KA11Y-05 … KA11Y-08. */
+ * test/k-a11y.smoke.js KA11Y-05 … KA11Y-08, test/a11y-gaps.smoke.js. */
 "use strict";
 const A11y = (function () {
-  const $1 = (s, r = document) => r.querySelector(s);
   const mw = document.getElementById("modalWrap");
   const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"]),[contenteditable="true"]';
   /** The visible, focusable elements inside root, in DOM order. */
@@ -36,11 +36,11 @@ const A11y = (function () {
   Pipes.add("modal:html", h => { if (mw && mw.hidden) modalBack = anchor(document.activeElement); return h; });
   let seq = 0;
   MODAL_AFTER.push(() => {
-    const m = mw && $1(".modal", mw); if (!m) return;
+    const m = mw && $(".modal", mw); if (!m) return;
     if (!m.hasAttribute("aria-labelledby") && !m.hasAttribute("aria-label")) {
-      const h = $1("h1,h2,h3,legend", m);
+      const h = $("h1,h2,h3,legend", m);
       if (h) { if (!h.id) h.id = "a11yDlgT" + ++seq; m.setAttribute("aria-labelledby", h.id); }
-      else { const l = $1("[aria-label]", m); if (l) m.setAttribute("aria-label", l.getAttribute("aria-label")); }
+      else { const l = $("[aria-label]", m); if (l) m.setAttribute("aria-label", l.getAttribute("aria-label")); }
     }
     if (!m.contains(document.activeElement)) { const f = focusables(m)[0]; if (f) f.focus(); else { m.tabIndex = -1; m.focus(); } }
   });
@@ -53,8 +53,8 @@ const A11y = (function () {
 
   /** The open dialog Tab must stay in: the modal, else the capture sheet; null when none. */
   function trapRoot() {
-    if (mw && !mw.hidden) return $1(".modal", mw);
-    const w = document.getElementById("capSheet"); if (w && !w.hidden) return $1(".cap", w) || w;
+    if (mw && !mw.hidden) return $(".modal", mw);
+    const w = document.getElementById("capSheet"); if (w && !w.hidden) return $(".cap", w) || w;
     return null;
   }
   document.addEventListener("keydown", e => {
@@ -84,7 +84,7 @@ const A11y = (function () {
      readers read it and focus comes back to it after a render or a closed drawer ---------- */
   let rowFocus = false;
   /** Focus the keyboard row (.row.kb) without scrolling; true when it took the focus. */
-  const focusKbRow = () => { const r = $1("#viewBody .row.kb"); if (!r) return false; if (!r.hasAttribute("tabindex")) r.tabIndex = -1; r.focus({ preventScroll: true }); rowFocus = document.activeElement === r; return rowFocus; };
+  const focusKbRow = () => { const r = $("#viewBody .row.kb"); if (!r) return false; if (!r.hasAttribute("tabindex")) r.tabIndex = -1; r.focus({ preventScroll: true }); rowFocus = document.activeElement === r; return rowFocus; };
   document.addEventListener("keydown", e => {
     if (!/^(j|k|ArrowDown|ArrowUp)$/.test(e.key) || e.ctrlKey || e.metaKey || e.altKey || isTypingEl(e.target) || (mw && !mw.hidden)) return;
     const ae = document.activeElement; if (ae && ae.closest && ae.closest("#drawer, #capSheet")) return;
@@ -124,6 +124,22 @@ const A11y = (function () {
     const s = document.getElementById("sync"); if (s && !s._a11y) { s._a11y = true; new MutationObserver(syncWatch).observe(s, { childList: true, characterData: true, subtree: true }); syncWatch(); }
   };
   if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
+
   addStyle(".a11y-sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}");
-  return { announce, focusables, anchor, restore };
+  /* ---------- 6. task lists: list semantics are in the markup; scripts that move rows between lists renumber them ---------- */
+  /** Set attribute a of k to v only when it differs. */
+  const at = (k, a, v) => k.getAttribute(a) !== (v += "") && k.setAttribute(a, v);
+  /** After each body render, once the start-up AFTER entries that move task rows between lists have run
+   * (js/tasks/pinned-group.js, the backlog in js/tasks/cross-tool-extras.js, pinned-first in js/tasks/row-order.js) and
+   * others have taken rows out (limit:N, js/taskwarrior/virtual-tags-and-timers.js): each task list in #viewBody numbers
+   * its rows (.row[data-id]) again (aria-posinset / aria-setsize per level from data-depth, js/core/ui-base.js liLevels;
+   * an attribute is set only when it changes), and one left without rows stops being a list. A pass over every list,
+   * not calls from the movers: those load at start-up, whose code budget is full, and the removers are not all known. */
+  const relist = () => document.querySelectorAll("#viewBody .list[role=list]").forEach(l => {
+    const rs = [...l.children].filter(k => k.matches(".row[data-id]"));
+    liLevels(rs, k => k.dataset.depth).forEach(([, i, s], j) => { at(rs[j], "aria-posinset", i); at(rs[j], "aria-setsize", s.length); });
+    if (!rs.length) l.removeAttribute("role");
+  });
+  AFTER.push(relist); relist(); // pushed after theirs (this group loads later); relist() for the rows moved before it loaded
+  return { announce, focusables, anchor, restore, relist };
 })();

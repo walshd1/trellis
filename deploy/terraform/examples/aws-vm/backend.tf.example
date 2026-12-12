@@ -1,0 +1,16 @@
+# Remote state in S3 with native S3 locking (Terraform >= 1.10; no DynamoDB table needed). Copy to backend.tf
+# (git-ignored), create the bucket once (versioning on, KMS encryption, public access blocked), then
+# `terraform init -migrate-state`. The state holds resource ids, the KMS key ARN and the rendered user data (no
+# secrets: library and replica tokens are write-only), but treat it as confidential anyway.
+terraform {
+  backend "s3" {
+    bucket       = "example-terraform-state"
+    key          = "trellis/aws-vm.tfstate"
+    region       = "eu-central-1"
+    encrypt      = true
+    kms_key_id   = "alias/terraform-state"
+    use_lockfile = true
+    # Older setups: a DynamoDB lock table instead of use_lockfile
+    # dynamodb_table = "terraform-locks"
+  }
+}

@@ -1,14 +1,16 @@
 /* Smoke test for the second Mindwtr parity pass: Trash retention + multi-select, quick-add Enter keys, bulk dates,
    saved-filter list toolbar, swipe actions + row actions button, phone tab slot, sync encryption (UI + file sync),
    Emacs preset, s-chord undo, History completion grouping, Focus-only folding, Add to checklist, reference archive filter.
+   Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); the swipe actions need CDP touch input, so only Chromium
+   checks them (other engines print a "skip - parity2 swipe actions: needs Chromium" line).
    Run: node test/parity2.smoke.js */
 const path = require("path");
-const { chromium } = require("playwright");
+const { browserType, isChromium, skipChromiumOnly, until } = require("./browser-lib.js");
 const url = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; console.log("  ok -", m); };
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await browserType.launch();
   const errs = [];
   const p = await b.newPage({ viewport: { width: 1280, height: 860 } });
   p.on("pageerror", e => errs.push(e.message));
@@ -42,14 +44,14 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   const before = await ev(() => Object.keys(S.tasks).length);
   await p.fill("#qa", "Shift enter keeps going"); await p.press("#qa", "Shift+Enter"); await wait();
   ok(await ev(() => all().some(t => t.title === "Shift enter keeps going")) && await ev(() => document.activeElement.id === "qa" && $("#qa").value === ""), "Shift+Enter saves and keeps the field open");
-  await p.fill("#qa", "Open me after save"); await p.press("#qa", "Control+Enter"); await wait(200);
-  ok(await ev(() => { const t = all().find(x => x.title === "Open me after save"); return t && S.openId === t.id; }), "Ctrl+Enter saves and opens the editor");
+  await p.fill("#qa", "Open me after save"); await p.press("#qa", "Control+Enter");
+  ok(await until(p, () => { const t = all().find(x => x.title === "Open me after save"); return t && S.openId === t.id; }), "Ctrl+Enter saves and opens the editor");
   await ev(() => closeDrawer());
   await ev(() => { const q = $("#qa"); q.value = "line one\nline two"; q.focus(); q.setSelectionRange(q.value.length, q.value.length); });
   await p.press("#qa", "Shift+Enter"); await wait();
   ok(await ev(() => $("#qa").value.split("\n").length === 3), "Shift+Enter adds a line once the text already has several lines");
-  await p.press("#qa", "Enter"); await wait();
-  ok(await ev(b0 => Object.keys(S.tasks).length === b0 + 4, before), "Enter on a multi-line text adds one task per line");
+  await p.press("#qa", "Enter");
+  ok(await until(p, b0 => Object.keys(S.tasks).length === b0 + 4, before), "Enter on a multi-line text adds one task per line");
   await ev(() => { const st = S.ui.qaCap || (S.ui.qaCap = {}); st.star = false; st.dest = "inbox"; });
   await p.fill("#qa", "Keep destination"); await p.press("#qa", "Shift+Enter"); await wait();
   ok(await ev(() => S.ui.qaCap.dest === "inbox"), "Shift+Enter keeps the chosen destination for the next task");
@@ -60,11 +62,11 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   const bulkIds = await ev(() => all().filter(t => t.status === "next").slice(0, 2).map(t => t.id));
   await ev(i => { i.forEach(id => S.sel.add(id)); render(); }, bulkIds); await wait();
   ok(await p.locator('#bulkbar [data-act-change="bulk-dates"]').count() === 1, "bulk bar has a Dates menu");
-  await p.selectOption('#bulkbar [data-act-change="bulk-dates"]', "due:tomorrow"); await wait();
-  ok(await ev(i => i.every(id => dateOf(S.tasks[id].due) === addDays(today(), 1)), bulkIds), "Dates → Due tomorrow sets every selected task");
+  await p.selectOption('#bulkbar [data-act-change="bulk-dates"]', "due:tomorrow");
+  ok(await until(p, i => i.every(id => dateOf(S.tasks[id].due) === addDays(today(), 1)), bulkIds), "Dates → Due tomorrow sets every selected task");
   await p.selectOption('#bulkbar [data-act-change="bulk-dates"]', "reviewAt:pick"); await wait();
-  await p.fill('[data-form="bulk-date"] input[name="d"]', "2027-01-05"); await p.click('[data-form="bulk-date"] button.primary'); await wait();
-  ok(await ev(i => i.every(id => S.tasks[id].reviewAt === "2027-01-05"), bulkIds), "Pick a date sets the review date");
+  await p.fill('[data-form="bulk-date"] input[name="d"]', "2027-01-05"); await p.click('[data-form="bulk-date"] button.primary');
+  ok(await until(p, i => i.every(id => S.tasks[id].reviewAt === "2027-01-05"), bulkIds), "Pick a date sets the review date");
   await p.selectOption('#bulkbar [data-act-change="bulk-dates"]', "due:clear"); await wait();
   ok(await ev(i => i.every(id => !S.tasks[id].due), bulkIds), "Clear removes the due date");
   await ev(() => { S.settings.somedaySections = (S.settings.somedaySections || []).concat([{ id: "sdx", name: "Travel ideas" }]); saveSettings(); render(); }); await wait();
@@ -74,8 +76,8 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   /* ---------- Saved filter: shared list toolbar ---------- */
   await ev(() => go("filter-f-low")); await wait(200);
   ok(await p.locator('#viewHead [data-act-change="ltb-sort"]').count() === 1, "saved filter page has the list toolbar");
-  await p.selectOption('#viewHead [data-act-change="ltb-group"]', "context"); await wait();
-  ok(await ev(() => JSON.parse(localStorage.getItem("trellis-layout-v1"))["group:filter-f-low"] === "context"), "saved filter remembers its grouping");
+  await p.selectOption('#viewHead [data-act-change="ltb-group"]', "context");
+  ok(await until(p, () => JSON.parse(localStorage.getItem("trellis-layout-v1"))["group:filter-f-low"] === "context"), "saved filter remembers its grouping");
   await p.selectOption('#viewHead [data-act-change="ltb-group"]', "default"); await wait();
 
   /* ---------- History: completion-date grouping ---------- */
@@ -102,8 +104,8 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   await ev(() => S.lastUndo && S.lastUndo()); await wait();
   ok(await ev(a => !S.tasks[a[0]].deletedAt && !S.tasks[a[1]].steps.some(s => s.text === "Checklist candidate"), [inboxId, targetId]), "Undo puts both back");
   await ev(i => Interact.openMenu(i, 200, 200, "dates"), targetId); await wait();
-  await p.click(`#ctxMenu [data-cm="date"][data-v="start:${await ev(() => today())}"]`); await wait();
-  ok(await ev(i => dateOf(S.tasks[i].start) === today(), targetId), "Dates panel sets a start date");
+  await p.click(`#ctxMenu [data-cm="date"][data-v="start:${await ev(() => today())}"]`);
+  ok(await until(p, i => dateOf(S.tasks[i].start) === today(), targetId), "Dates panel sets a start date");
   await ev(i => { updateTask(i, { start: today() + "T10:00", end: today() + "T11:00" }); Interact.openMenu(i, 200, 200, "dates"); }, targetId); await wait();
   await p.click('#ctxMenu [data-cm="unschedule"]'); await wait();
   ok(await ev(i => !S.tasks[i].start && !S.tasks[i].end, targetId), "Remove from calendar clears the scheduled block");
@@ -120,19 +122,19 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   await ev(() => { S.kb = 0; render(); }); await wait();
   const kbId = await ev(() => document.querySelectorAll("#viewBody .row[data-id]")[0].dataset.id);
   await ev(() => { document.activeElement && document.activeElement.blur(); S.kb = 0; kbMove(0); }); await wait();
-  await p.keyboard.press("s"); await p.keyboard.press("w"); await wait();
-  ok(await ev(i => S.tasks[i].status === "waiting" && typeof S.lastUndo === "function", kbId), "s w sets Waiting with an undo");
-  await ev(() => { S.lastUndo(); S.lastUndo = null; }); await wait();
-  ok(await ev(i => S.tasks[i].status === "next", kbId), "undo restores the status");
+  await p.keyboard.press("s"); await p.keyboard.press("w");
+  ok(await until(p, i => S.tasks[i].status === "waiting" && typeof S.lastUndo === "function", kbId), "s w sets Waiting with an undo");
+  await ev(() => { S.lastUndo(); S.lastUndo = null; });
+  ok(await until(p, i => S.tasks[i].status === "next", kbId), "undo restores the status");
   await ev(() => { S.settings.keyPreset = "emacs"; saveSettings(); go("next"); }); await wait();
   await ev(() => { document.activeElement && document.activeElement.blur(); S.kb = -1; }); await p.keyboard.press("Alt+n"); await wait();
   ok(await ev(() => S.kb === 0 && document.querySelector("#viewBody .row.kb")), "Emacs M-n moves the selection");
   const ekId = await ev(() => document.querySelector("#viewBody .row.kb").dataset.id);
-  await p.keyboard.press("Control+d"); await wait();
-  ok(await ev(i => isDoneStatus(S.tasks[i]), ekId), "Emacs C-d marks done");
+  await p.keyboard.press("Control+d");
+  ok(await until(p, i => isDoneStatus(S.tasks[i]), ekId), "Emacs C-d marks done");
   await ev(i => reopenTask(i), ekId);
-  await p.keyboard.press("Control+c"); await p.keyboard.press("i"); await wait();
-  ok(await ev(() => S.route === "inbox"), "Emacs C-c i goes to the Inbox");
+  await p.keyboard.press("Control+c"); await p.keyboard.press("i");
+  ok(await until(p, () => S.route === "inbox"), "Emacs C-c i goes to the Inbox");
   await ev(() => helpModal()); await wait();
   ok(await p.locator("#modalWrap .help-h").count() === 1 && await p.locator("#modalWrap", { hasText: "Emacs preset" }).count() === 1, "help sheet shows the Emacs keys and the quick-add table");
   await ev(() => { closeModal(); S.settings.keyPreset = "standard"; saveSettings(); });
@@ -206,28 +208,30 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   await m.selectOption('[data-act-change="tab-slot"]', "projects"); await m.waitForTimeout(150);
   ok(await m.locator('#tabbar [data-route="projects"]').count() === 1 && await m.locator('#tabbar [data-route="review-home"]').count() === 0, "the fourth tab can be changed to Projects");
   await m.evaluate(() => go("next")); await m.waitForTimeout(200);
-  const row = m.locator("#viewBody .row[data-id]").first(); const rid = await row.getAttribute("data-id");
-  const box = await row.boundingBox();
-  const swipe = async (dx) => {
-    const cdp = await m.context().newCDPSession(m);
-    const y = box.y + box.height / 2, x0 = box.x + box.width / 2;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y }] });
-    for (let i = 1; i <= 6; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + dx * i / 6, y }] });
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await m.waitForTimeout(150);
-  };
-  await swipe(150);
-  ok(await m.locator(".swipe-tray [data-sw-act='done']").count() === 1 && await m.locator(".swipe-tray [data-sw-act='focus']").count() === 1, "swipe right reveals Done and Focus");
-  await m.click(".swipe-tray [data-sw-act='done']"); await m.waitForTimeout(150);
-  ok(await m.evaluate(i => isDoneStatus(S.tasks[i]), rid), "tapping Done completes the task");
-  const row2 = m.locator("#viewBody .row[data-id]").first(); const rid2 = await row2.getAttribute("data-id");
-  Object.assign(box, await row2.boundingBox());
-  await swipe(-150);
-  ok(await m.locator(".swipe-tray [data-sw-act='organize']").count() === 1 && await m.locator(".swipe-tray [data-sw-act='dates']").count() === 1 && await m.locator(".swipe-tray [data-sw-act='delete']").count() === 1, "swipe left reveals Organize, Dates and Delete");
-  await m.click(".swipe-tray [data-sw-act='dates']"); await m.waitForTimeout(150);
-  ok(await m.evaluate(() => !document.getElementById("ctxMenu").hidden && !!document.querySelector('#ctxMenu [data-cm="date"]')), "Dates opens the dates menu");
-  await m.evaluate(() => Interact.closeMenu());
-  ok(await m.evaluate(i => !S.tasks[i].deletedAt, rid2), "swiping alone changes nothing");
+  if (isChromium) { // a finger swipe needs CDP touch input (Input.dispatchTouchEvent): Playwright's tap is one touch
+    const row = m.locator("#viewBody .row[data-id]").first(); const rid = await row.getAttribute("data-id");
+    const box = await row.boundingBox();
+    const swipe = async (dx) => {
+      const cdp = await m.context().newCDPSession(m);
+      const y = box.y + box.height / 2, x0 = box.x + box.width / 2;
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y }] });
+      for (let i = 1; i <= 6; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + dx * i / 6, y }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await m.waitForTimeout(150);
+    };
+    await swipe(150);
+    ok(await m.locator(".swipe-tray [data-sw-act='done']").count() === 1 && await m.locator(".swipe-tray [data-sw-act='focus']").count() === 1, "swipe right reveals Done and Focus");
+    await m.click(".swipe-tray [data-sw-act='done']"); await m.waitForTimeout(150);
+    ok(await m.evaluate(i => isDoneStatus(S.tasks[i]), rid), "tapping Done completes the task");
+    const row2 = m.locator("#viewBody .row[data-id]").first(); const rid2 = await row2.getAttribute("data-id");
+    Object.assign(box, await row2.boundingBox());
+    await swipe(-150);
+    ok(await m.locator(".swipe-tray [data-sw-act='organize']").count() === 1 && await m.locator(".swipe-tray [data-sw-act='dates']").count() === 1 && await m.locator(".swipe-tray [data-sw-act='delete']").count() === 1, "swipe left reveals Organize, Dates and Delete");
+    await m.click(".swipe-tray [data-sw-act='dates']"); await m.waitForTimeout(150);
+    ok(await m.evaluate(() => !document.getElementById("ctxMenu").hidden && !!document.querySelector('#ctxMenu [data-cm="date"]')), "Dates opens the dates menu");
+    await m.evaluate(() => Interact.closeMenu());
+    ok(await m.evaluate(i => !S.tasks[i].deletedAt, rid2), "swiping alone changes nothing");
+  } else skipChromiumOnly("parity2 swipe actions", "CDP touch input: swipe right / left trays");
   ok(await m.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "no horizontal page scroll at 400px");
 
   ok(errs.length === 0, "no page errors" + (errs.length ? ": " + errs.join(" | ") : ""));

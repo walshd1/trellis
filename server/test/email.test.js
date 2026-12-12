@@ -63,6 +63,30 @@ describe("SMTP client", () => {
     finally { await bad.close(); }
     assert.match(buildMessage({ from: "a@b.co", to: ["c@d.co"], subject: "plain", text: "x" }), /^Subject: plain$/m);
   });
+
+  test("EM-05 the reply reader has line and size limits; an address with a line break is refused before connecting", async () => {
+    /** A server that greets with `greeting` (and keeps the connection open). */
+    const hostile = greeting => new Promise(r => {
+      const server = net.createServer(sock => { sock.on("error", () => {}); sock.write(greeting); });
+      server.listen(0, "127.0.0.1", () => r({ port: server.address().port, close: () => new Promise(c => { server.close(c); }) }));
+    });
+    const send = port => sendMail({ host: "127.0.0.1", port, starttls: false, from: "a@b.co", to: "x@y.co", subject: "s", text: "t", timeoutMs: 5000 });
+    const long = await hostile("220 " + "x".repeat(100000)); // no end of line: a reply that never ends
+    try { await assert.rejects(send(long.port), e => e.code === "smtp_protocol" && /too long/.test(e.message) && !e.message.includes("xxxx")); }
+    finally { await long.close(); }
+    const many = await hostile("220-hi\r\n".repeat(1000) + "220 ok\r\n");
+    try { await assert.rejects(send(many.port), e => e.code === "smtp_protocol" && /too many lines/.test(e.message)); }
+    finally { await many.close(); }
+    const smtp = await fakeSmtp({ requireAuth: false });
+    try {
+      for (const bad of [{ to: "x@y.co\r\nRCPT TO:<z@evil.example>" }, { from: "a@b.co\nBcc: z@evil.example" }, { to: ["ok@y.co", "x@y.co\r\n"] }]) {
+        await assert.rejects(sendMail(Object.assign({ host: "127.0.0.1", port: smtp.port, starttls: false, from: "a@b.co", to: "x@y.co", subject: "s", text: "t" }, bad)), e => e.code === "bad_address");
+      }
+      assert.equal(smtp.sessions.length, 0, "refused before connecting");
+      await sendMail({ host: "127.0.0.1", port: smtp.port, starttls: false, from: "Trellis <a@b.co>", to: "x@y.co", subject: "s", text: "t" });
+      assert.equal(smtp.messages.length, 1, "a normal reply still works");
+    } finally { await smtp.close(); }
+  });
 });
 
 describe("e-mail reminders and digest on the server", () => {
@@ -88,6 +112,20 @@ describe("e-mail reminders and digest on the server", () => {
     assert.equal((await h.api("PATCH", "/v1/integrations", { body: { email: { digestTime: "25:00" } } })).status, 400);
     const p = await h.api("PATCH", "/v1/integrations", { body: { email: { to: "me@example.com", reminders: true, digest: true, digestTime: "08:00" } } });
     assert.equal(p.status, 200); assert.equal(p.json.email.digest, true);
+    // SRV-OUTBOUND-05: nothing but the confirmation goes to an address until its owner confirms it
+    assert.equal(p.json.email.verified, false);
+    const n0 = smtp.messages.length;
+    const no = await h.api("POST", "/v1/integrations/email/test");
+    assert.equal(no.status, 403); assert.equal(no.json.code, "mail_unverified");
+    assert.equal((await h.api("POST", "/v1/integrations/email/digest")).status, 403);
+    assert.equal(smtp.messages.length, n0, "nothing sent");
+    assert.equal((await h.api("POST", "/v1/integrations/email/verify")).status, 200);
+    const cm = smtp.messages.at(-1); assert.equal(subjectOf(cm.raw), "Confirm your e-mail address for Trellis"); assert.deepEqual(cm.to, ["me@example.com"]);
+    const code = /^tmv_[A-Za-z0-9_-]{43}$/m.exec(bodyOf(cm.raw))[0];
+    assert.equal((await h.api("GET", "/v1/integrations")).json.email.verifyPending, true);
+    const ok = await h.api("POST", "/v1/integrations/email/confirm", { body: { token: code } });
+    assert.equal(ok.status, 200, ok.text); assert.equal(ok.json.verified, true);
+    assert.equal((await h.api("GET", "/v1/integrations")).json.email.verified, true);
     const t = await h.api("POST", "/v1/integrations/email/test");
     assert.equal(t.status, 200);
     assert.equal(subjectOf(smtp.messages.at(-1).raw), "Trellis test e-mail");

@@ -1,0 +1,10 @@
+{
+  "note": "Ratchet for scripts/bundle.test.js BND-06: what the built web index.html (node scripts/build-web.js web, bundled) loads at start-up: the page itself plus every local script it names (the vendored libraries, the start-up bundles and the files that keep their own tag), raw bytes and gzip (level 9, each file on its own). requests counts those scripts. rawLimit = raw + rawHeadroom and gzipLimit = gzip + gzipHeadroom; when a number falls (the test prints it), lower it here and keep the limits = value + headroom. Set when bundling landed (2026-12-10): source mode loaded 242 scripts, 4,124,468 B raw, 1,342,268 B gzip; bundled 36 scripts, 3,595,259 B raw, 1,161,634 B gzip. app/test/startup-baseline.json still limits the source start-up code. Lowered by the start-up weight wave (2026-12-11; Lazy groups \"pjpages\" and \"drawer\"): 36 scripts, 3,595,242 B raw, 1,161,634 B gzip before; 35 scripts, 3,479,073 B raw, 1,129,906 B gzip after. Headroom kept at 8,192 B raw / 2,048 B gzip (about one small fix's code; gzip is roughly a quarter of raw). Lowered again by the English catalogue split (step 2, 2026-12-11): js/i18n/i18n-en.js, the whole English catalogue, is no longer a start-up script (a preload link downloads it in parallel and js/i18n/i18n.js runs it before the first screen): 35 scripts, 3,111,135 B raw, 1,009,881 B gzip (-13.5 % / -13.1 % against the 3,595,242 B / 1,161,634 B before step 1). Same headroom.",
+  "requests": 35,
+  "raw": 3110704,
+  "gzip": 1009881,
+  "rawHeadroom": 8192,
+  "gzipHeadroom": 2048,
+  "rawLimit": 3118896,
+  "gzipLimit": 1011929
+}

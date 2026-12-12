@@ -6,10 +6,9 @@
 "use strict";
 (() => {
   const IT = LXP("w5u.");
-  const $all = $$;
-  const W = window.W5U = { sounds: [], pitches: [], dict: null };
   const isRow = el => !!(el && el.classList && el.classList.contains("row") && el.dataset.id);
   const depthOf = el => +(el.dataset.depth || 0);
+  const W = window.W5U = { sounds: [], pitches: [], dict: null, isRow, depthOf };
 
   /* ======================================================================
      1. PINNED GROUP AT THE TOP (TickTick #39)
@@ -18,7 +17,7 @@
   /** Gather pinned open tasks of the rendered list into a Pinned group at the top (not in search or routes that keep their own order). */
   function pinnedGroup() {
     if (S.search || NO_PIN.test(String(S.route || ""))) return;
-    const groups = $all("#viewBody .group").filter(g => !g.classList.contains("w5u-pinned") && !g.closest(".w5u-pinned") && g.querySelector(":scope > .list > .row[data-id]"));
+    const groups = $$("#viewBody .group").filter(g => !g.classList.contains("w5u-pinned") && !g.closest(".w5u-pinned") && g.querySelector(":scope > .list > .row[data-id]"));
     if (groups.length < 2) return; // a single list or group: js/tasks/row-order.js already puts pinned rows first
     const picked = []; const seen = new Set();
     groups.forEach(g => {
@@ -33,9 +32,10 @@
     });
     if (!picked.length) return;
     const pg = document.createElement("div"); pg.className = "group w5u-pinned"; pg.dataset.w5uPinned = "1";
-    pg.innerHTML = `<div class="group-h">${typeof ICONS !== "undefined" && ICONS.pin ? ic("pin") : ic("star")}${esc(IT("pinned", "Pinned"))}<span class="n">${picked.length}</span></div><div class="list"></div>`;
+    const nm = esc(IT("pinned", "Pinned"));
+    pg.innerHTML = `<div class="group-h">${typeof ICONS !== "undefined" && ICONS.pin ? ic("pin") : ic("star")}${nm}<span class="n">${picked.length}</span></div>${listOpen(nm)}</div>`;
     const list = pg.querySelector(".list"); picked.forEach(b => b.forEach(el => list.appendChild(el)));
-    groups[0].parentElement.insertBefore(pg, groups[0]);
+    groups[0].parentElement.insertBefore(pg, groups[0]); // js/core/a11y.js renumbers the moved rows (its AFTER entry runs later)
   }
   AFTER.push(() => { try { pinnedGroup(); } catch (e) { console.error(e); } });
 

@@ -27,7 +27,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   const net = () => { const G = window.GXUI; if (G && G.fetch) return G.fetch; const P = PF(); if (P && P.env && P.env().app && P.nativeFetch) return P.nativeFetch; return typeof fetch === "function" ? fetch.bind(window) : null; };
   const directNet = () => apps() || !(window.claude && window.claude.use);
   const everyTask = () => (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks));
-  const W = window.W5BUI = { get sandbox() { return Sandbox.active; }, set sandbox(v) { Sandbox.active = v; }, obs: {}, tz: {}, msg: {}, imports: {}, test: {} }; // sandbox: js/core/core.js Sandbox.active
+  /** @type {any} open namespace: other code adds members (window.W5BUI is any in app/types/globals.d.ts) */ const W = window.W5BUI = { get sandbox() { return Sandbox.active; }, set sandbox(v) { Sandbox.active = v; }, obs: {}, tz: {}, msg: {}, imports: {}, test: {} }; // sandbox: js/core/core.js Sandbox.active
   const say = (k, msg, kind = "") => { W.msg[k] = { msg, kind }; refresh(); };
   const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} w5b-msg" role="status" data-w5b-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "w5b-ws": "data", "w5b-sandbox": "data", "w5b-wssync": "sync", "w5b-plg": "integrations", "w5b-obs": "integrations", "w5b-wl": "integrations", "w5b-imp": "data", "w5b-bg": "appearance" });
@@ -88,8 +88,10 @@ if (typeof module !== "undefined") module.exports = W5B;
   async function saveAndReload() {
     if (reloading) return; reloading = true;
     try { toast(IT("wsReload", "Opening the workspace…")); } catch (e) {}
-    try { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id]) saveTask(S.tasks[id]); }); } catch (e) {}
-    try { const c = TS() && TS().current; if (c && c.flush) await c.flush(); } catch (e) {}
+    let bad = 0; // a failed save: reported (banner) and no reload, so the edits stay in this window
+    try { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id]) saveTask(S.tasks[id]); }); } catch (e) { bad = 1; reportSaveError(e, "workspace"); }
+    try { const c = TS() && TS().current; if (c && c.flush) await c.flush(); } catch (e) { bad = 1; reportSaveError(e, "workspace"); }
+    if (bad) { reloading = false; return; }
     W.reloads = (W.reloads || 0) + 1;
     if (W.test.noReload) { reloading = false; return; }
     setTimeout(() => location.reload(), 60);

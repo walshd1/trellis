@@ -188,6 +188,17 @@ mod imp {
     }
 }
 
+/* ---------------------------------------------------------------- the marker rule for the macOS script */
+/// The macOS script's marker check, the same rule as `native13::has_marker`: the marker followed by the end of the text
+/// or a character that cannot continue a task id, after unfolding folded lines. Plain JavaScript, prepended to the
+/// script; app/test/native-contract.test.js runs it against app/test/fixtures/native-contract/calendar-marker.json.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) const MARKER_JS: &str = r#"function hasMarker(t, m) {
+  t = String(t || '').replace(/\r?\n /g, '');
+  for (var i = t.indexOf(m); i >= 0; i = t.indexOf(m, i + m.length)) { if (!/[A-Za-z0-9_-]/.test(t.charAt(i + m.length))) return true; }
+  return false;
+}"#;
+
 /* ---------------------------------------------------------------- macOS: Calendar via Apple Events */
 #[cfg(target_os = "macos")]
 mod imp {
@@ -199,7 +210,7 @@ var a = JSON.parse(ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectFor
 var C = Application('Calendar');
 function cal(id) { var l = C.calendars.whose({ name: id })(); if (!l.length) throw new Error('calendar not found'); return l[0]; }
 function d(s) { var p = s.split(/[-T:]/).map(Number); return new Date(p[0], p[1] - 1, p[2], p[3] || 0, p[4] || 0); }
-function ours(e) { var u = ''; try { u = e.url() || ''; } catch (x) {} var n = ''; try { n = e.description() || ''; } catch (x) {} return u === a.marker || n.indexOf(a.marker) >= 0; }
+function ours(e) { var u = ''; try { u = e.url() || ''; } catch (x) {} var n = ''; try { n = e.description() || ''; } catch (x) {} return u === a.marker || hasMarker(n, a.marker); }
 function byMarker(c) { var l = c.events.whose({ url: a.marker })(); return l.length ? l[0] : null; }
 function byId(c, id) { if (!id) return null; var l = c.events.whose({ uid: id })(); return l.length ? l[0] : null; }
 var out;
@@ -216,8 +227,9 @@ else if (a.op === 'delete') { var c2 = cal(a.calendarId); var e2 = byId(c2, a.ev
 JSON.stringify(out === undefined ? null : out);"#;
 
     fn run(arg: serde_json::Value) -> Result<serde_json::Value, String> {
+        let script = format!("{MARKER_JS}\n{SCRIPT}");
         let o = std::process::Command::new("/usr/bin/osascript")
-            .args(["-l", "JavaScript", "-e", SCRIPT])
+            .args(["-l", "JavaScript", "-e", &script])
             .env("TRELLIS_CAL_JSON", arg.to_string())
             .output()
             .map_err(|e| e.to_string())?;
@@ -286,5 +298,16 @@ mod tests {
         let s = super::utc_stamp();
         assert_eq!(s.len(), 16);
         assert!(s.ends_with('Z') && s.as_bytes()[8] == b'T');
+    }
+
+    /// The macOS script decides "is this event ours" with MARKER_JS, the same rule as native13::has_marker (the shared
+    /// vectors in app/test/fixtures/native-contract/calendar-marker.json; app/test/native-contract.test.js runs the
+    /// JavaScript against them). This compiles on every platform, so the check runs on the Linux CI runner too.
+    #[test]
+    fn macos_script_uses_the_bounded_marker_rule() {
+        let src = include_str!("devcal.rs");
+        assert!(src.contains("return u === a.marker || hasMarker(n, a.marker); }"), "ours() uses hasMarker");
+        assert!(!src.contains(concat!("n.indexOf(a.marker) ", ">= 0")), "no unbounded substring test");
+        assert!(super::MARKER_JS.starts_with("function hasMarker(t, m) {"));
     }
 }

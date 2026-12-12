@@ -2,7 +2,7 @@
    ids XO-xx. Every file the UI makes is checked in Node with test/odf-check.js (ODF essentials, strict XML).
    Run: node test/office-export.smoke.js   (ONLY=XO-03 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const { checkOdf, readZip, parseXml, find, findAll, textOf } = require("./odf-check.js");
 const fs = require("fs");
@@ -35,7 +35,8 @@ const T = async (id, fn, o = {}) => {
     await ev(() => { OfficeExport.test.noDownload = true; });
     /** the last file the UI made, as {name, bytes: Buffer} */
     const last = async () => { const f = await ev(() => { const x = OfficeExport.files[OfficeExport.files.length - 1]; return x ? { name: x.filename, type: x.type, bytes: Array.from(x.bytes) } : null; }); return f && { name: f.name, type: f.type, bytes: Buffer.from(f.bytes) }; };
-    const pick = async (fmt, to) => { await p.click(`#modalWrap .xo-fmt[data-fmt="${fmt}"]${to ? `[data-to="${to}"]` : ":not([data-to])"}`); await wait(400); return last(); };
+    // a pick makes a file (OfficeExport.files): wait for it rather than a fixed time
+    const pick = async (fmt, to) => { const n0 = await ev(() => OfficeExport.files.length); await p.click(`#modalWrap .xo-fmt[data-fmt="${fmt}"]${to ? `[data-to="${to}"]` : ":not([data-to])"}`); await until(p, n0 => OfficeExport.files.length > n0, n0, 15000); return last(); };
     await fn({ p, ctx, ev, wait, ok, go, last, pick });
     if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | "));
   } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }

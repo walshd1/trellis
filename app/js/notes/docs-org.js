@@ -8,13 +8,13 @@
  * "docsorg" registered here (always on, loaded on first use through its BODY and ACT stubs).
  * Registers: ROUTES, BODY stubs dxo-docs / dxo-tag / dxo-obj, AFP.headExtras (Tags row), ACT dxo-tag-add / dxo-tag-del and
  * stubs for the rest, NAV_EXTRA (All docs), AFP.moreItems, AFTER and Store.on (the sidebar group). Loads at start-up.
- * Tests: test/docs-org.smoke.js (DXO-xx), test/objects.smoke.js, test/r2-affine.smoke.js. */
+ * Tests: test/docs-org.smoke.js (DXO-xx), test/objects.smoke.js, test/r2-affine.smoke.js, test/sidebar-redraw.test.js. */
 "use strict";
 const DocsOrg = (() => {
   if (!globalThis.document) return {};
-  const { IT, esc, $1, $all } = DX;
+  const { IT, esc } = DX;
   const W = { test: {} };
-  const rid = () => { try { return "pg" + TrellisIds.newId(); } catch (e) { return "pg" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); } };
+  const rid = () => "pg" + newId();
   const wsNow = () => { try { return OrgWs.active(); } catch (e) { return "default"; } };
   const inWs = r => { try { if (!OrgWs.multi()) return true; } catch (e) { return true; } return (r.workspaceId || "default") === wsNow(); };
   /** The organiser records of a type ("folder" | "collection") in this workspace, by title. */
@@ -130,8 +130,8 @@ const DocsOrg = (() => {
   /** Put or refresh the Docs group in the sidebar (redrawn only when its HTML changed). */
   function ensureSide() {
     const side = document.getElementById("side"); if (!side) return;
-    const cur = side.querySelector('[data-nav-group="dxo-org"]'); const h = sideHTML(); if (cur && cur.dataset.sig === h.length + ":" + S.route) return;
-    const tpl = document.createElement("template"); tpl.innerHTML = h; const el = tpl.content.firstElementChild; if (!el) return; el.dataset.sig = h.length + ":" + S.route;
+    const cur = side.querySelector('[data-nav-group="dxo-org"]'); const h = sideHTML(); let x = 0; for (let i = 0; i < h.length; i++) x = (x * 31 + h.charCodeAt(i)) | 0; const sig = x + ":" + S.route; if (cur && cur.dataset.sig === sig) return; // content hash: an edit of the same length redraws too
+    const tpl = document.createElement("template"); tpl.innerHTML = h; const el = tpl.content.firstElementChild; if (!el) return; el.dataset.sig = sig;
     if (cur) cur.replaceWith(el); else { const a = side.querySelector('[data-nav-group="afp-pages"]') || side.querySelector('[data-nav-group="projects"]'); if (a) a.after(el); else side.appendChild(el); }
   }
   W.ensureSide = ensureSide;

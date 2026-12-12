@@ -21,11 +21,11 @@
  *          given once with --store-key stores the new key
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/k-upgrade.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const net = require("net");
+const { freePort } = require("./sync-server-lib.js");
 const { spawn, execFileSync } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
 const SERVER_DIR = path.resolve(APP_DIR, "../server");
@@ -34,13 +34,13 @@ const MAN = JSON.parse(fs.readFileSync(path.join(FIX, "manifest.json"), "utf8"))
 const TOKEN = MAN.token, PASS = MAN.passphrase;
 let n = 0; const fails = []; let id = "KUP-00";
 const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FAIL " + id + ": " + m); } else console.log("  ok - " + id + ": " + m); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const readFix = (pid, f) => JSON.parse(fs.readFileSync(path.join(FIX, pid, f), "utf8"));
 /** Copy a folder recursively. */
 function copyDir(from, to) { fs.mkdirSync(to, { recursive: true }); for (const e of fs.readdirSync(from, { withFileTypes: true })) { const a = path.join(from, e.name), b = path.join(to, e.name); if (e.isDirectory()) copyDir(a, b); else fs.copyFileSync(a, b); } }
-/** Every file under dir → {relative path: contents}, without the running server's lock file (_server.lock, src/backup.js). */
-function filesOf(dir, base = dir, out = {}) { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) filesOf(f, base, out); else if (path.relative(base, f) !== "_server.lock") out[path.relative(base, f)] = fs.readFileSync(f, "utf8"); } return out; }
+/** Every file under dir → {relative path: contents}, without the running server's lock file (_server.lock, src/backup.js) and its
+ *  identity key (_server-key.json: made on the first start of this version, a new file, not a rewrite). */
+function filesOf(dir, base = dir, out = {}) { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) filesOf(f, base, out); else if (!["_server.lock", "_server-key.json", "_transport.json", "_untied-tokens.json"].includes(path.relative(base, f))) out[path.relative(base, f)] = fs.readFileSync(f, "utf8"); } return out; }
 /** This version's sync server on dataDir, serving this app/ → {base, stop}. */
 async function startServer(dataDir) {
   const port = await freePort();
@@ -141,6 +141,9 @@ const META_VOLATILE = new Set([]);
       /* KUP-01 the client data opens */
       id = "KUP-01";
       const ctx = await browser.newContext({ locale: "en-US", viewport: { width: 1280, height: 900 } });
+      // the fixtures are frozen in time: run the page a minute after they were made, so date-driven sweeps (auto-archive
+      // after N days, reminders falling due) don't change them as the calendar moves on
+      await ctx.clock.install({ time: new Date(Date.parse(MAN.generatedAt) + 60000) });
       const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
       await p.route(/^https?:\/\//, r => (r.request().url() === srv.base + "/__restore" ? r.fulfill({ contentType: "text/html", body: "<!doctype html><title>restore</title>" }) : r.request().url().startsWith(srv.base) ? r.continue() : r.abort()));
       await p.goto(srv.base + "/__restore"); // a same-origin page that runs no app code

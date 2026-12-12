@@ -2,7 +2,7 @@
    Plane look. Ids PLB-xx. Real mouse and keyboard for the main action of each test.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/plane-b.smoke.js   (ONLY=PLB-61 runs one). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -64,8 +64,8 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
     ok(c.text === "Ship *tomorrow*" && c.editedAt, "the comment is edited in place: " + c.text);
     ok(await ev(() => !!document.querySelector("#drawer .cmt em") && /edited/.test(document.querySelector("#drawer .cmt .when").textContent)), "and marked edited");
     await p.click('#drawer [data-act="plw-react-pick"]'); await wait(200);
-    await p.click('#drawer .plw-pick [data-v="👍"]'); await wait(250);
-    ok(await ev(id => JSON.stringify(S.tasks[id].reactions) === '{"👍":["you"]}', s.a), "a reaction on the item itself");
+    await p.click('#drawer .plw-pick [data-v="👍"]');
+    ok(await until(p, id => JSON.stringify(S.tasks[id].reactions) === '{"👍":["you"]}', s.a), "a reaction on the item itself");
     await p.click('#drawer .plw-react[data-v="👍"]'); await wait(250);
     ok(await ev(id => !Object.keys(S.tasks[id].reactions || {}).length, s.a), "clicking it again removes it");
   });
@@ -84,16 +84,16 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
     if (!(await ev(() => S.route === "inbox-notifications"))) await go("inbox-notifications");
     const rows = await ev(() => [...document.querySelectorAll("#viewBody .plw-n")].map(r => r.textContent.replace(/\s+/g, " ")));
     ok(rows.length === 1 && /Signup API v2/.test(rows[0]) && /From sync/.test(rows[0]) && /Title|Priority/.test(rows[0]), "the synced change is listed: " + rows.join(" | "));
-    await p.check('#viewBody [data-act-change="plw-n-mine"]'); await wait(250);
-    ok(await ev(() => document.querySelectorAll("#viewBody .plw-n").length === 2), "Include my own edits shows the local change too");
+    await p.check('#viewBody [data-act-change="plw-n-mine"]');
+    ok(await until(p, () => document.querySelectorAll("#viewBody .plw-n").length === 2), "Include my own edits shows the local change too");
     await p.click('#viewBody .plw-n [data-act="plw-n-read"] >> nth=0'); await wait(200);
     await p.click('#viewBody [data-act="plw-n-tab"][data-v="all"]'); await wait(200);
     await p.click('#viewBody .plw-n [data-act="plw-n-snooze"] >> nth=0'); await wait(200);
-    await p.click('#viewBody [data-act="plw-n-tab"][data-v="snoozed"]'); await wait(200);
-    ok(await ev(() => document.querySelectorAll("#viewBody .plw-n").length === 1), "an entry can be snoozed");
+    await p.click('#viewBody [data-act="plw-n-tab"][data-v="snoozed"]');
+    ok(await until(p, () => document.querySelectorAll("#viewBody .plw-n").length === 1), "an entry can be snoozed");
     await p.click('#viewBody .plw-n [data-act="plw-n-arch"]'); await wait(200);
-    await p.click('#viewBody [data-act="plw-n-tab"][data-v="archived"]'); await wait(200);
-    ok(await ev(() => document.querySelectorAll("#viewBody .plw-n").length === 1), "and archived");
+    await p.click('#viewBody [data-act="plw-n-tab"][data-v="archived"]');
+    ok(await until(p, () => document.querySelectorAll("#viewBody .plw-n").length === 1), "and archived");
   });
 
   await T("PLB-63", async ({ p, ev, wait, ok, go }) => { // drafts
@@ -115,14 +115,14 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
     await p.keyboard.press("Escape"); await wait(150);
     await ev(() => { S.settings.keyPreset = "plane"; saveSettings(); render(); }); await wait(200);
     await p.keyboard.press("j"); await wait(100);
-    await p.keyboard.press("s"); await wait(400);
-    ok(await ev(() => document.activeElement && document.activeElement.id === "pl-d-state"), "S on the highlighted item opens its state picker");
+    await p.keyboard.press("s");
+    ok(await until(p, () => document.activeElement && document.activeElement.id === "pl-d-state"), "S on the highlighted item opens its state picker");
     await p.keyboard.press("Escape"); await ev(() => { document.activeElement.blur(); }); await wait(150);
-    await p.keyboard.press("a"); await wait(400);
-    ok(await ev(() => document.activeElement && document.activeElement.id === "plx-asg-add"), "A opens the assignee picker");
+    await p.keyboard.press("a");
+    ok(await until(p, () => document.activeElement && document.activeElement.id === "plx-asg-add"), "A opens the assignee picker");
     await ev(() => document.activeElement.blur());
-    await p.keyboard.press("Control+/"); await wait(250);
-    ok(await ev(() => /State of the highlighted item/.test(document.getElementById("modalWrap").textContent)), "the sheet lists the Plane keys");
+    await p.keyboard.press("Control+/");
+    ok(await until(p, () => /State of the highlighted item/.test(document.getElementById("modalWrap").textContent)), "the sheet lists the Plane keys");
   });
 
   /* ---------------- group 7: work-item types, epics, initiatives ---------------- */
@@ -153,26 +153,26 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
     const s = await ev(SEED);
     await openTask(p, ev, wait, s.a);
     await p.selectOption("#plt-d-type", "epic"); await wait(300);
-    await ev(([a, b, c]) => { relateTasks(a, b, "subtask"); relateTasks(b, c, "subtask"); completeTask(c); }, [s.a, s.b, s.c]); await wait(300);
-    ok(await ev(id => /1 of 2 done/.test(document.querySelector("#drawer .plt-epic").textContent), s.a), "the epic's progress rolls up from its sub-items at every level");
+    await ev(([a, b, c]) => { relateTasks(a, b, "subtask"); relateTasks(b, c, "subtask"); completeTask(c); }, [s.a, s.b, s.c]);
+    ok(await until(p, id => /1 of 2 done/.test(document.querySelector("#drawer .plt-epic").textContent), s.a), "the epic's progress rolls up from its sub-items at every level");
     await ev(() => closeDrawer()); await go("epics");
     ok(await ev(() => /Signup API/.test(document.querySelector("#viewBody").textContent) && !!document.querySelector("#viewBody .plt-prog")), "the Epics page lists it with progress");
     await go("initiatives");
     await p.click('#view [data-act="plt-init-new"]'); await wait(250);
     await p.fill('#modalWrap [name="name"]', "Launch v2");
     await p.check(`#modalWrap [name="ep"][value="${s.a}"]`); await p.selectOption('#modalWrap [name="status"]', "active");
-    await p.click("#modalWrap button.primary"); await wait(350);
-    ok(await ev(() => /^initiative-/.test(S.route) && /1 of 2 done/.test(document.querySelector("#viewBody").textContent)), "an initiative rolls up its epics' progress");
-    await p.selectOption('#viewBody [data-act-change="plt-init-status"]', "completed"); await wait(250);
-    ok(await ev(() => S.settings.initiatives[0].status === "completed"), "and has a status");
+    await p.click("#modalWrap button.primary");
+    ok(await until(p, () => /^initiative-/.test(S.route) && /1 of 2 done/.test(document.querySelector("#viewBody").textContent)), "an initiative rolls up its epics' progress");
+    await p.selectOption('#viewBody [data-act-change="plt-init-status"]', "completed");
+    ok(await until(p, () => S.settings.initiatives[0].status === "completed"), "and has a status");
   });
 
   /* ---------------- group 8: analytics, Home, project features ---------------- */
   await T("PLB-82", async ({ p, ev, wait, ok, go }) => { // analytics segment and CSV / XLSX export
     const s = await ev(SEED); await go("analytics");
     await p.selectOption('#viewBody [data-act-change="plh-ax"][data-k="x"]', "stateGroup"); await wait(250);
-    await p.selectOption('#viewBody [data-act-change="plh-ax"][data-k="seg"]', "priority"); await wait(300);
-    ok(await ev(() => document.querySelectorAll("#viewBody .plh-chart rect.plh-seg").length >= 3), "stacked bars per segment");
+    await p.selectOption('#viewBody [data-act-change="plh-ax"][data-k="seg"]', "priority");
+    ok(await until(p, () => document.querySelectorAll("#viewBody .plh-chart rect.plh-seg").length >= 3), "stacked bars per segment");
     const head = await ev(() => [...document.querySelectorAll("#viewBody .plh-table thead th")].map(th => th.textContent));
     ok(head.length >= 4 && /Count/.test(head[head.length - 1]), "the table has a column per segment and a total: " + head.join("|"));
     const dl = p.waitForEvent("download"); await p.click('#viewBody [data-act="plh-csv"]'); const d = await dl;
@@ -223,8 +223,15 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
     await go("settings/import"); await wait(300);
     let inp = await p.$("[data-pli-entry] input[type=file]"); if (!inp) { await go("settings"); inp = await p.$("[data-pli-entry] input[type=file]"); }
     ok(!!inp, "Settings → Import offers Jira, Linear or Asana");
-    await inp.setInputFiles(f); await wait(400); fs.unlinkSync(f);
-    ok(await ev(() => /Import from Jira/.test(document.getElementById("modalWrap").textContent) && document.querySelectorAll("#modalWrap .pli-step").length === 5), "the wizard shows the five mapping steps");
+    // a redraw after the input was found (lazy sections arriving; WebKit has more of them) must not leave it detached: the kept
+    // file input goes back in place of the one the importer's late AFTER fn adds (AFTER_LAST, js/review/flows.js)
+    await ev(() => renderBody());
+    ok(await inp.evaluate(el => el.isConnected), "the import's file input is still on the page after a redraw");
+    await inp.setInputFiles(f);
+    // the importer is loaded on demand: wait for the wizard (WebKit in CI took longer than a fixed 400 ms) rather than a set time
+    const wiz = () => /Import from Jira/.test(document.getElementById("modalWrap").textContent) && document.querySelectorAll("#modalWrap .pli-step").length === 5;
+    await p.waitForFunction(wiz, null, { timeout: 10000 }).catch(() => {}); fs.unlinkSync(f);
+    ok(await ev(wiz), "the wizard shows the five mapping steps");
     await p.selectOption('#modalWrap [data-act-change="pli-map"][data-k="stateGroup"][data-v="Ready"]', "backlog"); await wait(100);
     await p.selectOption('#modalWrap [data-act-change="pli-map"][data-k="prio"][data-v="High"]', "4"); await wait(100);
     await p.fill('#modalWrap [data-k="label"][data-v="urgent"]', ""); await p.press('#modalWrap [data-k="label"][data-v="urgent"]', "Tab");
@@ -238,6 +245,7 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
 
   await T("PLB-94", async ({ p, ev, wait, ok, go }) => { // GitHub PR linking with state mapping (network faked)
     const s = await ev(SEED);
+    await ev(() => Lazy.load("planeimport")); // PLI (js/plane/importers.js) loads on first use since the start-up split (js/plane/pr-links.js)
     await ev(() => { PLI.fetchImpl = async url => ({ ok: true, json: async () => [{ id: 1, number: 7, title: "WEB-1 signup", body: "", head: { ref: "a" }, state: "closed", merged_at: "2026-11-15T10:00:00Z", html_url: "https://github.com/acme/web/pull/7" }, { id: 2, number: 8, title: "Login polish", body: "Closes WEB-2", head: { ref: "b" }, state: "open", merged_at: null, html_url: "https://github.com/acme/web/pull/8" }] }); });
     await ev(pid => { const pj = S.projects[pid]; pj.identifier = "WEB"; saveProject(pj); go("project-" + pid); }, s.pid); await wait(300);
     const nums = await ev(ids => ids.map(id => S.tasks[id].num), [s.a, s.b]);
@@ -259,8 +267,8 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
   for (const dark of [false, true]) await T("PLB-100" + (dark ? "-dark" : ""), async ({ p, ev, wait, ok, go }) => {
     const s = await ev(SEED);
     await go("settings/appearance");
-    await p.click('[data-sec="lf-look"] .lf-card:has(input[value="plane"])'); await wait(300);
-    ok(await ev(() => LF.mode() === "plane" && document.body.classList.contains("lf-plane")), "Settings → Appearance → Plane-style applies the look");
+    await p.click('[data-sec="lf-look"] .lf-card:has(input[value="plane"])');
+    ok(await until(p, () => LF.mode() === "plane" && document.body.classList.contains("lf-plane")), "Settings → Appearance → Plane-style applies the look");
     await go("project-" + s.pid);
     const r = await ev(() => { const row = document.querySelector("#viewBody .row[data-id]"); const cs = getComputedStyle(row); const side = document.getElementById("side").getBoundingClientRect().width; return { icon: !!row.querySelector(".lf-pstate .plv-si"), pad: cs.paddingTop, side: Math.round(side), bg: getComputedStyle(document.body).backgroundColor, accent: getComputedStyle(document.body).getPropertyValue("--accent").trim() }; });
     ok(r.icon && r.pad === "6px" && r.side === 248, "compact rows with the state icon, 248 px sidebar: " + JSON.stringify(r));

@@ -80,7 +80,7 @@ Or in Terminal: `xattr -dr com.apple.quarantine /Applications/Trellis.app`.
 ### Linux
 
 Use the `.AppImage` (make it executable, then run it), the `.deb` (`sudo apt install ./Trellis_*.deb`) or
-the `.rpm`. The tray icon needs an AppIndicator-capable desktop (GNOME needs the *AppIndicator* extension).
+the `.rpm` (from version 2.0.0 on: pre-release versions such as 2.0.0-beta.1 can't be packaged as RPM). The tray icon needs an AppIndicator-capable desktop (GNOME needs the *AppIndicator* extension).
 
 ### Android (sideloading)
 
@@ -130,33 +130,82 @@ Every time you save a task (and when the app starts) Trellis hands the next 14 d
 
 | Where | How |
 |---|---|
-| Anywhere (all apps) | Open a link like `trellis://add?text=Call%20Ana%20fri%203pm%20@phone` |
+| Anywhere (all apps) | Open a link like `trellis://add?text=Call%20Ana%20fri%203pm%20@phone&token=<token>` from an app you paired (see *Adding tasks from links* below) |
 | Desktop | **Ctrl+Shift+Space** (Windows/Linux) or **Cmd+Shift+Space** (macOS) opens a small always-on-top capture box; also in the tray menu → *Quick capture*. Change the shortcut in Settings. |
-| Android | Share text or a link from any app → **Trellis**; the **Add to Trellis** Quick Settings tile (edit the quick settings panel to add it); touch and hold the app icon → **New task**, **Voice capture** or **Inbox** |
+| Android | Share text or a link from any app → **Trellis** (becomes a `trellis://add` link, so it is refused until that path is paired; see the table under *Native capture intents*); the **Add to Trellis** Quick Settings tile (edit the quick settings panel to add it); touch and hold the app icon → **New task**, **Voice capture** or **Inbox** |
 | iPhone / iPad | Apple Shortcuts (below) |
 | PWA on Android, ChromeOS, Windows | Share → **Trellis** (after installing the PWA); text, links and files |
 | PWA icon | Quick add / Mind sweep shortcuts on the app icon |
 | Scripts on desktop | Optional local endpoint (below) |
 
 Captured text goes to the Inbox and uses quick-add syntax, so dates, `@contexts`, `#tags` and priorities
-are recognised. Supported link parameters: `text`, `title`, `url` (appended to the text) and `notes`.
+are recognised. Supported link parameters: `text`, `title`, `url` (appended to the text) and `notes`, plus the Things
+parameters (`when`, `deadline`, `tags`, `list`, `heading`, `checklist-items`, `titles` …).
 `trellis://open?id=<task id>` opens a task. `trellis://capture?sheet=1` opens the capture sheet and `trellis://capture?voice=1`
-starts voice capture (Ramble), which is what the Android tile and launcher shortcuts use.
+starts voice capture (Ramble), which is what the Android tile and launcher shortcuts use; neither needs a token, because
+nothing is added until you type and confirm.
+
+#### Adding tasks from links: pairing an app (link providers)
+
+Any app or web page can open a `trellis://` link, so **no link adds anything until you allow the app that sends it**.
+An add, add-project, json or paste link without a valid token is refused with a notice pointing to Settings.
+
+1. **Pair.** From the app, open
+   `trellis://pair?client=<name>[&x-success=<app callback>][&x-error=<app callback>]`, for example
+   `trellis://pair?client=Shortcuts&x-success=shortcuts%3A%2F%2Fx-callback-url%2F`. Trellis asks *Allow “Shortcuts” to
+   add tasks?*, for **7, 30, 90 (default) or 365 days**, and how: **Ask each time** (the default: each link shows its
+   tasks and you press *Add*) or **Add silently**. One pairing dialog is shown at a time; repeats are ignored meanwhile.
+2. **The token.** On *Allow*, Trellis makes a random token (`tlp_` + 64 hex digits). If `x-success` is an app's own
+   callback address (`shortcuts://`, `raycast://`, `alfred://` …, never `http(s)`, `javascript`, `data`, `file`,
+   `blob` or `vbscript`), Trellis opens it with `token=<token>&client=<name>` appended. Otherwise the token is shown
+   **once** to copy. *Deny* opens `x-error` (with `error=denied`) when it is such an address. You can also pair by hand:
+   Settings → Integrations → URL scheme → *Link providers* → type the app's name → **Pair an app**.
+3. **Use.** Add `&token=<token>` to every `trellis://add`, `add-project`, `json` or `paste` link from that app.
+
+What a provider token can do: **only add**. It cannot read, update, complete or delete anything (`update` and
+`json` items with `"operation":"update"` still need your URL token, `auth-token=`, exactly as before). At most 30 links
+per minute per app and 50 items per link. The token is kept on this device only, as a SHA-256 hash (never synced,
+exported or backed up), so pair each device separately. Settings → Integrations → URL scheme → *Link providers* lists
+each app with its mode (changeable), when it was paired, when it expires, when it was last used and how many tasks it
+added, with **Revoke** and **Revoke all**. Tasks added by a link show *by link* in their activity, and remote images in
+them wait for a click, as for other outside content.
+
+Your **URL token** (the one that allows updates) is also accepted for adding (`auth-token=<URL token>`): it already
+allows changing items, so it adds silently. Keep it for your own scripts; give other apps a provider token.
+
+Every link is checked before anything runs: only known actions and parameter names, each value with a length cap and
+type (dates as `YYYY-MM-DD`, tokens in their exact format), no control characters (tabs and line breaks only in notes and
+multi-line lists), text normalised to Unicode NFC. Anything unexpected refuses the whole link.
 
 #### Apple Shortcuts: "Add to Trellis"
 
-1. Open **Shortcuts** → **+** → name it *Add to Trellis*.
-2. Add **Ask for Input** (Input Type: Text, Prompt: *What do you need to do?*).
+1. Open **Shortcuts** → **+** → name it *Pair Trellis*, add **URL** `trellis://pair?client=Shortcuts&x-success=shortcuts%3A%2F%2F`
+   and **Open URLs**, run it once and choose *Allow*. (Or pair by hand in Settings and copy the token.) Copy the
+   token Trellis shows or sends back into a **Text** action named *Trellis token* in the next shortcut.
+2. New shortcut *Add to Trellis*: **Ask for Input** (Input Type: Text, Prompt: *What do you need to do?*).
    To use it from the share sheet instead, tap the info button → turn on **Show in Share Sheet** and accept
    *Text* and *URLs*; then use **Shortcut Input** instead of *Ask for Input*.
 3. Add **URL Encode** with the provided input.
-4. Add **Text**: `trellis://add?text=` followed by the *URL Encoded Text* variable.
+4. Add **Text**: `trellis://add?text=` followed by the *URL Encoded Text* variable, then `&token=` and the
+   *Trellis token* text.
 5. Add **Open URLs** with that text.
 6. Optional: add it to the Home Screen, or say "Hey Siri, Add to Trellis".
 
-The same `trellis://add?text=` link works from Raycast, Alfred, Keyboard Maestro, Tasker or a browser
-bookmarklet:
-`javascript:location.href='trellis://add?text='+encodeURIComponent(document.title+' '+location.href)`.
+#### Raycast, Alfred, Tasker
+
+Pair once with `trellis://pair?client=Raycast&x-success=raycast%3A%2F%2F` (or pair by hand and paste the token), then use
+a quicklink such as `trellis://add?text={Query}&token=<token>`. Alfred and Tasker work the same way (`client=Alfred`,
+`client=Tasker`).
+
+#### Browser bookmarklet
+
+A web page can't receive the token (`x-success` must be an app's callback, never `http(s)` or `javascript:`), so pair
+by hand: Settings → Integrations → URL scheme → *Link providers* → *Bookmarklet* → **Pair an app**, choose **Ask each
+time**, and copy the token into the bookmarklet:
+
+`javascript:location.href='trellis://add?text='+encodeURIComponent(document.title+' '+location.href)+'&token=<token>'`
+
+Because the token sits in the bookmark, keep *Ask each time*: then a page that learns it can at most propose a task.
 
 #### Local capture endpoint (desktop, off by default)
 
@@ -255,7 +304,7 @@ hand LibreOffice an arbitrary document. Without the desktop app, a Trellis Sync 
 
 | Entry point | Status |
 |---|---|
-| Android: share text to Trellis (ACTION_SEND) | Built: becomes `trellis://add?text=…` |
+| Android: share text to Trellis (ACTION_SEND) | Built: becomes `trellis://share?text=…`, which opens the capture sheet with the shared text; nothing is added until you press Add. The PWA share target and any `trellis://share` link from another app work the same way, so they need no provider token |
 | Android: Quick Settings tile *Add to Trellis*, launcher shortcuts *New task* / *Voice capture* / *Inbox* | Declared by `mobile/scripts/setup-native.js` (`TrellisCaptureTile.java`, `res/xml/trellis_shortcuts.xml`); the page side (`trellis://capture?sheet=1` / `?voice=1`) is unit-tested. Not yet run on a device. |
 | iOS: Share Extension, App Intents (*Capture in Trellis*, *Add to Trellis Inbox*, *Open list*, *Get tasks*) | Sources in `mobile/native/ios`; the Xcode targets have to be added by hand (see the header of `setup-native.js`). Not yet run on a device. |
 | Offline transcription (web, desktop) | Built in: whisper.cpp compiled to WebAssembly (`vendor/whisper-node.*`, single thread) runs in a module worker (`js/ai/stt-whisper-worker.js`). `js/ai/stt-local.js` downloads a model you host (checksum verified, kept in Cache Storage); no model is shipped or downloaded by default. Needs the app opened from a web address (the hosted web app, the sync server, the desktop and phone apps), not a file on disk. Tested end to end in Chromium with a small test model. |
@@ -345,6 +394,8 @@ Run `node mobile/scripts/setup-native.js` after `npx cap add android` / `ios`, b
 - Offline transcription keeps the audio on the device: the built-in engine and the phone's on-device recogniser make no
   network request while transcribing. Only the model download goes out, to the address you entered or your sync server.
 - The desktop capture endpoint is off by default and bound to 127.0.0.1 with a token.
+- `trellis://` links add nothing until you pair the app that sends them (Settings → Integrations → URL scheme → Link
+  providers); a paired app can only add, its token expires, can be revoked and is kept on this device only, as a hash.
 - Office conversion via LibreOffice runs on this computer (desktop) or on your own Trellis Sync server; nothing goes to a
   third party.
 
@@ -359,7 +410,7 @@ node scripts/build-web.js icons         # regenerate icons (already committed)
 # Desktop (needs Rust; on Linux: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev)
 cd desktop && npm ci && npx tauri dev   # or: npx tauri build
 
-# Android (needs JDK 17 + Android SDK) / iOS (needs macOS + Xcode + CocoaPods)
+# Android (needs JDK 21 + Android SDK) / iOS (needs macOS + Xcode + CocoaPods)
 cd mobile && npm ci
 node scripts/setup-native.js android && npx cap open android
 node scripts/setup-native.js ios && npx cap open ios

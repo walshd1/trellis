@@ -1,8 +1,11 @@
 /* Wave-5 data / sync / integration fixes (wave5-data.js (now js/calendar/bookmark-hash.js, js/projects/single-action-lists.js, js/sync/server-on-web.js, js/tasks/email-reminders.js, js/tasks/tracking-switch.js, js/views/karma-and-filter-colors.js) and targeted fixes in earlier modules). Test ids W5D-xx are
-   cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave5-data.smoke.js */
+   cited in docs/benchmarks/FULL-*.md. Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W5D-01's recordings
+   need Chromium's fake microphone, so other engines check its button only (a "skip - W5D-01: needs Chromium" line).
+   Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave5-data.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");
+const { skipE2E, skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = []; let browser;
 const T = async (id, fn, o = {}) => {
@@ -12,7 +15,7 @@ const T = async (id, fn, o = {}) => {
   await p.route(/^https?:\/\//, r => r.abort());
   if (o.init) await p.addInitScript(o.init);
   if (o.clock !== false) await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
-  await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
+  await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await skipFixedE2E(p);
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(200)).then(() => (/^settings/.test(r) ? settle(p) : null));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
@@ -33,18 +36,19 @@ const settle = async p => {
 const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap === "mcp" ? { callTool: async (server, tool, args) => { window.__mcpCalls.push([server, tool, args]); if (tool === "trellis_notifications") { const e = Object.assign({ to: "", reminders: false, digest: false, digestTime: "08:00", lastDigest: null }, (window.__mail = Object.assign(window.__mail || {}, (args && args.email) || {}))); return { structuredContent: { ok: true, smtpConfigured: true, email: e, test: args && args.test ? { ok: true, to: e.to } : undefined } }; } return { structuredContent: {} }; } } : null };`;
 
 (async () => {
-  browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+  browser = await browserType.launch(launchOptions(["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"]));
 
   /* W5D-01 Mindwtr 30: recording from the quick-add bar creates the Inbox task with the audio attached (no page error) */
   await T("W5D-01", async ({ p, ev, ok, go, wait }) => {
     await go("inbox");
     const b = p.locator('#qaForm [data-act="fd-record"]'); ok(await b.count() === 1, "record button in the quick-add bar");
+    if (!isChromium) return skipChromiumOnly("W5D-01", "fake microphone: recording from the quick-add bar");
     await p.fill("#qa", "Voice memo about the garage"); await b.click(); await wait(1500); await b.click(); await wait(1500);
     const t = await ev(() => { const t = all().find(x => /garage/.test(x.title)); return t && { title: t.title, status: t.status, att: (t.attachments || []).map(a => a.name) }; });
     ok(t && t.status === "inbox" && t.att.length === 1 && /\.(webm|ogg|m4a)$/.test(t.att[0]), "task created in the Inbox with the recording: " + JSON.stringify(t));
     await b.click(); await wait(1200); await b.click(); await wait(1500);
     ok(await ev(() => all().some(x => /^Voice note/.test(x.title) && (x.attachments || []).length === 1)), "with an empty bar the recording becomes a “Voice note” Inbox task");
-  }, { perms: ["microphone"], clock: false });
+  }, { perms: isChromium ? ["microphone"] : null, clock: false });
 
   /* W5D-02 Mindwtr bug 232/250: the quick-add style syncs so the server parses captures the same way */
   await T("W5D-02", async ({ ev, ok }) => {
@@ -56,6 +60,7 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
   /* W5D-03 Todoist 96/97: Todoist-style dates (planned) reach the calendar sync; event moves update the planned date */
   await T("W5D-03", async ({ p, ev, ok, wait }) => {
     await ev(() => { S.settings.quickAddMode = "todoist"; saveSettings(); const g = createProject({ name: "Gym" }); g.gxCalSync = true; saveProject(g); go("inbox"); });
+    await ev(() => Lazy.load("calsync")); // GX.cal's engine is js/integrations/sources-cal.js, in the "calsync" Lazy group since it left start-up
     await wait(200); await p.fill("#qa", "Arm day tomorrow at 7am for 1h #Gym"); await p.press("#qa", "Escape").catch(() => {}); await p.press("#qa", "Enter"); await wait(300);
     const r = await ev(() => {
       const t = all().find(x => x.title === "Arm day"); if (!t) return null;
@@ -140,6 +145,7 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
     await p.route("https://sync.example.test/**", async r => {
       const u = new URL(r.request().url()); const m = r.request().method(); const H = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
       if (m === "OPTIONS") return r.fulfill({ status: 204, headers: H });
+      if (u.pathname === "/.well-known/trellis-server-key") return r.fulfill({ status: 404, headers: H, body: "{}" }); // an older server: used unpinned
       if (r.request().headers().authorization !== "Bearer tok-1") return r.fulfill({ status: 401, headers: H, body: '{"error":"bad token"}' });
       const J = b => r.fulfill({ status: 200, headers: Object.assign({ "content-type": "application/json" }, H), body: JSON.stringify(b) });
       if (u.pathname === "/v1/integrations" && m === "PATCH") { const b = JSON.parse(r.request().postData()); srv.patches.push(b); Object.assign(srv.email, b.email); }
@@ -220,11 +226,14 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
     ok(await ev(() => W5D.checkSyncUrl("http://nas.tail1234.ts.net:8787", false) !== "" && W5D.checkSyncUrl("http://nas.tail1234.ts.net:8787", true) === "" && W5D.checkSyncUrl("http://192.168.1.4", false) === "" && W5D.checkSyncUrl("https://sync.example.com", false) === ""), "http to a non-private host only with the override");
     const srv = { puts: 0 };
     await p.route("http://nas.example.test/**", async r => { const m = r.request().method(); const H = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "content-type": "application/json" };
-      if (m === "OPTIONS") return r.fulfill({ status: 204, headers: H }); if (m === "PUT") { srv.puts++; return r.fulfill({ status: 200, headers: H, body: JSON.stringify({ ok: true, stats: { added: 1 } }) }); }
+      if (m === "OPTIONS") return r.fulfill({ status: 204, headers: H });
+      if (/\/\.well-known\/trellis-server-key$/.test(r.request().url())) return r.fulfill({ status: 404, headers: H, body: "{}" }); // an older server: used unpinned
+      if (m === "PUT") { srv.puts++; return r.fulfill({ status: 200, headers: H, body: JSON.stringify({ ok: true, stats: { added: 1 } }) }); }
       return r.fulfill({ status: 200, headers: H, body: JSON.stringify({ format: "trellis-sync", version: 1, tasks: {}, projects: {}, settings: {}, tombstones: {} }) }); });
     await p.fill('input[data-act-change="w5d-srv"][data-k="url"]', "http://nas.example.test"); await p.locator('input[data-act-change="w5d-srv"][data-k="url"]').dispatchEvent("change");
     await p.fill('input[data-act-change="w5d-srv"][data-k="token"]', "tok"); await p.locator('input[data-act-change="w5d-srv"][data-k="token"]').dispatchEvent("change"); await wait(200);
     ok(/Plain http only works/.test(await p.textContent("#viewBody")), "plain http to a non-private host is refused by default");
+    await skipE2E(p, "selfhosted-web"); // the encryption step answered "without": this checks the http override
     let err = await ev(() => syncNow("selfhosted-web").then(() => "", e => e.message || e.code));
     ok(/https/.test(err) && srv.puts === 0, "sync refused without the override: " + err);
     await p.check('input[data-act-change="w5d-srv-insecure"]'); await wait(200);
@@ -281,7 +290,9 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
     await go("review"); // Weekly review "no next action" list leaves it out
     const stalled = await ev(() => typeof Engine !== "undefined" && Object.values(S.projects).filter(p => !p.deletedAt && p.status === "active" && !Engine.projectHasNextAction(p, all())).map(p => p.name));
     ok(!stalled.includes("Errands list"), "not in the stalled list: " + stalled.join(","));
-    await ev(() => window.trellisOpenLink("trellis://paste?target=Shopping&content=" + encodeURIComponent("- Buy milk @due(2026-11-20)\n- Call Ana @flagged"))); await wait(200);
+    // paste creates tasks, so it needs a paired link provider (js/core/link-providers.js)
+    const lpTok = await ev(async () => { await lzJS("core/link-providers"); return (await LinkProviders.pair("Test", { mode: "silent" })).token; });
+    await ev(async k => { window.trellisOpenLink("trellis://paste?target=Shopping&token=" + k + "&content=" + encodeURIComponent("- Buy milk @due(2026-11-20)\n- Call Ana @flagged")); await FixesUI.lastLink; }, lpTok); await wait(200);
     const pasted = await ev(() => { const sp = Object.values(S.projects).find(x => x.name === "Shopping"); return all().filter(t => /Buy milk|Call Ana/.test(t.title)).map(t => [t.title, t.due, !!t.starred, t.projectId === (sp && sp.id)]); });
     ok(pasted.length === 2 && pasted.every(x => x[3]) && pasted.some(x => x[0] === "Buy milk" && x[1] === "2026-11-20") && pasted.some(x => x[0] === "Call Ana" && x[2]), "paste command imports TaskPaper text into the target project: " + JSON.stringify(pasted));
     const id = await ev(() => createTask({ title: "Defer me", status: "next" }).id);
@@ -343,6 +354,11 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
     await ev(() => { W5D.mail = { smtpConfigured: true, email: { to: "", reminders: false, digest: false, digestTime: "08:00" } }; go("settings/reminders"); }); await wait(50);
     await p.check('form[data-form="w5d-mail"] input[name="reminders"]'); await lateRedraw(); await wait(50);
     ok(await ev(() => document.querySelector('form[data-form="w5d-mail"] input[name="reminders"]').checked), "a ticked box is still ticked after a late redraw");
+    // SRV-OUTBOUND-05: an unconfirmed address says so, offers "send it again" and a code field; test and digest wait for it
+    await ev(() => { W5D.mail = { smtpConfigured: true, email: { to: "me@example.com", verified: false, verifyPending: true, reminders: true, digest: false, digestTime: "08:00" } }; go("settings/calendar"); go("settings/reminders"); }); await wait(50);
+    ok(await ev(() => { const f = document.querySelector('form[data-form="w5d-mail"]'); return !!f && /me@example\.com/.test(f.querySelector(".w5d-unconf").textContent) && !!f.querySelector('[data-act="w5d-mail-verify"]') && !!f.querySelector('input[name="code"]') && f.querySelector('[data-act="w5d-mail-test"]').disabled && f.querySelector('[data-act="w5d-mail-digest"]').disabled; }), "the unconfirmed address: notice, resend, code field; test and digest off");
+    await ev(() => { W5D.mail.email.verified = true; go("settings/calendar"); go("settings/reminders"); }); await wait(50);
+    ok(await ev(() => !document.querySelector('form[data-form="w5d-mail"] .w5d-unconf') && !document.querySelector('form[data-form="w5d-mail"] [data-act="w5d-mail-test"]').disabled), "confirmed: no notice, test on");
     await ev(() => go("settings/calendar")); await wait(50);
     const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:w5-15", "SUMMARY:Picked late", "DTSTART:20261116T140000", "DTEND:20261116T150000", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
     const [chooser] = await Promise.all([p.waitForEvent("filechooser", { timeout: 10000 }), p.locator('input[data-act-change="vx-ics-file"]').evaluate(i => i.click())]);

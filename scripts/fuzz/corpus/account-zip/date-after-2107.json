@@ -1,0 +1,35 @@
+{
+ "target": "account-zip",
+ "sig": "RangeError: The value of _ is out of range. It must be >= N and <= N. Received N @ server/src/account-zip.js",
+ "found": {
+  "seed": "1",
+  "iter": 0
+ },
+ "note": "Low (export aborted): a file dated after 2107 (or an invalid Date) overflowed the 16-bit DOS date field and threw a RangeError mid-export. Found at seed 1 iteration 0. Fixed in server/src/account-zip.js dosTime (clamped to 1980-2107).",
+ "input": {
+  "force": false,
+  "entries": [
+   {
+    "name": "a.txt",
+    "kind": "bytes",
+    "size": 2,
+    "seed": 1,
+    "when": 4354819200000
+   },
+   {
+    "name": "b",
+    "kind": "text",
+    "size": 31,
+    "seed": 2,
+    "when": 8640000000000000
+   },
+   {
+    "name": "c",
+    "kind": "bytes",
+    "size": 0,
+    "seed": 3,
+    "when": {"$num": "NaN"}
+   }
+  ]
+ }
+}

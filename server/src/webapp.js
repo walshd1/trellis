@@ -10,6 +10,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { webAppCsp, newNonce, injectNonce } = require("./security"); // wave 11: CSP with a per-response nonce
+const { openFile, sendFile } = require("./http-util");
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
   ".webmanifest": "application/manifest+json; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
@@ -36,10 +37,12 @@ function createWebApp(dir) {
     if (rel.endsWith("/")) rel += "index.html";
     const full = path.resolve(root, "." + rel);
     if (full !== root && !full.startsWith(root + path.sep)) return false;
-    if (full.split(path.sep).some(seg => seg.startsWith(".") && seg.length > 1)) return false;
+    // dot-files and dot-folders inside the web folder stay hidden; the folder's own path may have them (~/.local/share/…)
+    if (path.relative(root, full).split(path.sep).some(seg => seg.startsWith(".") && seg.length > 1)) return false;
     let st;
     try { st = await fsp.stat(full); } catch { return false; }
-    if (st.isDirectory()) { res.writeHead(301, { Location: pathname.replace(/\/?$/, "/") }); res.end(); return true; }
+    // the redirect is built from the resolved folder, never the raw path ("//evil.example/..%2Fjs" would answer Location: //evil.example/…)
+    if (st.isDirectory()) { const r = path.relative(root, full); res.writeHead(301, { Location: r ? "/" + r.split(path.sep).map(encodeURIComponent).join("/") + "/" : "/" }); res.end(); return true; }
     if (!st.isFile()) return false;
     const key = `${full}|${st.size}|${st.mtimeMs}`;
     let etag = cache.get(key);
@@ -53,6 +56,9 @@ function createWebApp(dir) {
     const headers = { "Content-Type": TYPES[ext] || "application/octet-stream", "Content-Length": String(st.size), ETag: etag,
       "Cache-Control": ext === ".html" || path.basename(full) === "sw.js" || ext === ".webmanifest" ? "no-cache" : "public, max-age=3600", "X-Content-Type-Options": "nosniff" };
     if (html) headers["X-Frame-Options"] = "SAMEORIGIN";
+    // Integrity-Policy in report-only mode (suggestion 17): the browser reports, in its console, scripts the page loads
+    // without integrity metadata; nothing is blocked. The release's file manifest (scripts/web-manifest.js) covers the files.
+    if (html) headers["Integrity-Policy-Report-Only"] = "blocked-destinations=(script)";
     if (path.basename(full) === "sw.js") headers["Service-Worker-Allowed"] = "/";
     const inm = req.headers["if-none-match"];
     if (inm && inm.split(",").map(s => s.trim()).includes(etag)) { res.writeHead(304, { ETag: etag }); res.end(); return true; }
@@ -66,7 +72,10 @@ function createWebApp(dir) {
     }
     res.writeHead(200, headers);
     if (req.method === "HEAD") { res.end(); return true; }
-    await new Promise((resolve, reject) => { const s = fs.createReadStream(full); s.on("error", reject); s.on("end", resolve); s.pipe(res); });
+    const o = await openFile(full); // a file gone since the stat above: the connection ends (its head is sent)
+    if (!o) { res.destroy(); return true; }
+    sendFile(res, o.fh, Math.min(st.size, o.st.size)); // never more bytes than the Content-Length sent
+    return true;
     return true;
   }
   return { serve, dir: root };

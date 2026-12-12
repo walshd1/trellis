@@ -14,8 +14,8 @@
  * API: PlaneDash = {body(meta), mine(t), byMe(v), test}. Tests: test/plane-b.smoke.js (PGS-91, PGS-99). */
 "use strict";
 const PlaneDash = (() => {
-  const T = (k, fb, v) => LX("pld." + k, fb, v);
-  const X = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("pld.");
+  const X = LXP("plx.");
   const W = { test: {} };
   const lc = lcTrim; // js/core/core.js
   const ui = () => (S.ui.pld = S.ui.pld || { edit: false, tab: "assigned" });
@@ -152,7 +152,7 @@ const PlaneDash = (() => {
       h += feed.length ? `<div class="list pld-act">${feed.map(e => `<div class="row" data-act="open" data-id="${esc(e.taskId)}" role="button" tabindex="0"><div class="row-main"><div class="row-title">${esc(e.title || "")}</div><div class="row-meta"><span>${esc(actLine(e))}</span><span>${esc(new Date(e.at).toLocaleString())}</span></div></div></div>`).join("")}</div>` : `<p class="muted">${esc(LX("ox.actEmpty", "No activity yet"))}</p>`;
     } else {
       const rows = sets[u.tab].filter(isOpenT).sort(byDefault);
-      h += rows.length ? `<div class="list">${rows.slice(0, 100).map(t => rowHTML(t)).join("")}</div>` : `<p class="muted">${esc(X("noItems", "No work items yet."))}</p>`;
+      h += rows.length ? rowsList(0, rows.slice(0, 100)) : `<p class="muted">${esc(X("noItems", "No work items yet."))}</p>`;
     }
     return h;
   }

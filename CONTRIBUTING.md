@@ -6,7 +6,7 @@ public issue.
 
 ## Set up
 
-- Node.js 22 or newer. `npm ci` at the repository root installs the test and build tooling (Playwright, TypeScript) and the
+- Node.js 24 or newer (`.nvmrc` names it). `npm ci` at the repository root installs the test and build tooling (Playwright, TypeScript) and the
   browser libraries the builds vendor.
 - The web app in `app/` has no build step: open `app/index.html`, or serve the folder.
 - The sync server in `server/` uses Node.js built-ins only: `cd server && npm start` (no install). It must stay
@@ -18,13 +18,14 @@ public issue.
 
 | What | Command |
 |---|---|
+| Every test tier this machine can run, with a summary ([docs/testing.md](docs/testing.md)) | `npm run test:all-tiers` (`-- --fast` to leave out the slow ones) |
 | Everything (unit + Playwright smoke suites, slow) | `npm test` |
 | Unit tests only (fast) | `npm run test:unit` |
 | One suite | `node app/test/<name>.test.js` or `node app/test/<name>.smoke.js` |
 | Suites matching a pattern | `node scripts/run-tests.js --match='^docs-'` |
 | Build scripts, version, SBOM, notices | `node scripts/build-web.test.js` |
 | Sync server | `cd server && node --test test/*.test.js` |
-| Type check | `npm run typecheck` |
+| Type check: every app script, per-file ratchet, strict tier at zero ([docs/testing.md](docs/testing.md#type-check)) | `npm run typecheck` (`node scripts/typecheck.js --update` after fixing errors) |
 | Desktop Rust code | `cd desktop/src-tauri && cargo test --lib` |
 
 The smoke suites need Chromium: `npx playwright install chromium` once. Suites that serve the page through the sync server

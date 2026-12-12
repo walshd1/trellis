@@ -3,7 +3,10 @@
  * Wave 10 data features of the sync server (prefix w10d; app side: app/js/sync/live-push.js, app/js/tasks/attachments-server.js). Node built-ins only.
  *
  *  1. Push channel (FULL-SUPERPROD SP-X05): GET /v1/events is a Server-Sent Events stream per namespace.
- *       event: hello     {device, presence:[…]}                    once, on connect
+ *       event: hello     {device, presence:[…], at, last}          once, on connect; last = {by, at} of the latest "changed"
+ *                                                                  (or write while no stream was open; null: none since the
+ *                                                                  server started), so a device that reconnects knows
+ *                                                                  whether it missed a change
  *       event: changed   {by, at, enc}                             the stored data changed (snapshot PUT, REST, MCP,
  *                                                                  capture, e-mail in, task sources…); `by` = the device
  *                                                                  that wrote it (X-Trellis-Device header or the
@@ -32,7 +35,7 @@ const ENC_FORMAT = "trellis-sync-enc";
 const HASH_RE = /^[0-9a-f]{64}$/;
 const DEV_RE = /^[A-Za-z0-9._:-]{1,80}$/;
 const PRESENCE_TTL_MS = 18 * 3600e3;
-const MAX_PER_NS = 32, MAX_TOTAL = 1000, PING_MS = 25000;
+const MAX_PER_NS = 32, MAX_TOTAL = 1000, PING_MS = 25000; // MAX_TOTAL: the default of TRELLIS_SYNC_EVENTS_MAX
 const GB = 1024 * 1024 * 1024;
 
 function contentHash(snap) {
@@ -45,12 +48,16 @@ const cleanDev = v => (typeof v === "string" && DEV_RE.test(v) ? v : null);
 
 function createW10Data({ service, store, config, clock = () => new Date(), logger = null, env = process.env, quota = null }) {
   const blobQuota = () => { const v = Number(config.blobQuotaBytes != null ? config.blobQuotaBytes : env.TRELLIS_SYNC_BLOB_QUOTA_BYTES); return Number.isFinite(v) && v > 0 ? v : 2 * GB; };
-  const subs = new Map(); // ns -> Set<{res, device, ping}>
+  const subs = new Map(); // ns -> Set<{res, device, via}>
+  // open event streams per process (TRELLIS_SYNC_EVENTS_MAX; docs/CAPACITY.md sizes a cluster node for 10 000 or more)
+  const maxTotal = (() => { const v = Number(config.eventsMax != null ? config.eventsMax : env.TRELLIS_SYNC_EVENTS_MAX); return Number.isInteger(v) && v > 0 ? v : MAX_TOTAL; })();
+  let pinger = null; // one keep-alive timer for every open stream (o-scale: a timer per stream cost memory and wake-ups at 10k streams)
   const presence = new Map(); // ns -> Map(device -> entry)
   const hashes = new Map(); // ns -> last content hash
   const pending = new Map(); // ns -> {timer, by:Set}
   let total = 0, seq = 0;
   const now = () => clock().getTime();
+  const lastWrite = new Map(); // ns → {by, at}: the latest change announced, or a write made while no stream was open
   /* other listeners of the same nudges (src/live.js: a shared space's live streams): {has(ns), changed(ns, {by, member, at, enc})} */
   const watchers = [];
   const watched = ns => subs.has(ns) || watchers.some(w => w.has(ns));
@@ -75,7 +82,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   /** Called after anything that may have changed the stored data. Coalesces bursts (100 ms) and drops no-op writes. */
   function dataTouched(ns, by) {
     let p = pending.get(ns);
-    if (!p) { p = { by: new Set(), members: new Set() }; pending.set(ns, p); p.timer = setTimeout(() => flush(ns), 100); if (p.timer.unref) p.timer.unref(); }
+    if (!p) { p = { by: new Set(), members: new Set() }; pending.set(ns, p); p.timer = setTimeout(() => { flush(ns).catch(e => { if (logger) logger.warn("change nudge failed", { err: String(e && e.message || e).slice(0, 200) }); }); }, 100); if (p.timer.unref) p.timer.unref(); }
     p.by.add(by || "");
     const c = requestContext.getStore(); p.members.add(c && typeof c.member === "string" ? c.member : ""); // a shared space's member (src/spaces.js authorize)
   }
@@ -87,38 +94,45 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     const by = p.by.size === 1 ? [...p.by][0] || null : null;
     const at = now();
     broadcast(ns, "changed", { by, at, enc: h === null });
+    lastWrite.set(ns, { by, at }); // the same time as the event, so a device that heard it does not catch up again
     const member = p.members.size === 1 ? [...p.members][0] || null : null;
     for (const w of watchers) { try { if (w.has(ns)) w.changed(ns, { by, member, at, enc: h === null }); } catch (e) { /* a listener never fails the nudge */ } }
   }
   /* every write path of the service nudges the subscribed devices (the snapshot PUT names its device) */
-  for (const name of ["putData", "mutate", "capture", "emailIn", "delta"]) {
+  for (const name of ["putData", "mutate", "capture", "emailIn", "formIn", "delta"]) { // test/write-hooks.test.js: every write path
     const f = service[name]; if (typeof f !== "function") continue;
     service[name] = async function (ns, ...args) {
       const r = await f.call(this, ns, ...args);
       try {
         if (name === "delta" && !(r && r.changed)) return r; // a delta pull (or a resend) changed nothing: no nudge, no hash read
         const by = name === "putData" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].deviceId)) : name === "delta" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].device)) : null;
-        if (watched(ns)) dataTouched(ns, by); else hashes.delete(ns);
+        // with no stream open nobody hears of the write: keep it for the hello of the next stream (the reconnect catch-up)
+        if (watched(ns)) dataTouched(ns, by); else { hashes.delete(ns); lastWrite.set(ns, { by: by || null, at: now() }); }
       } catch (e) { /* never fail the write */ }
       return r;
     };
   }
 
+  /** Start the shared keep-alive timer: every PING_MS, a comment line on every open stream (stopped when none is open). */
+  function startPinger() {
+    if (pinger) return;
+    pinger = setInterval(() => { for (const set of subs.values()) for (const sub of set) { try { sub.res.write(`: ping\n\n`); } catch (e) { /* closed */ } } }, PING_MS);
+    if (pinger.unref) pinger.unref();
+  }
   function openStream(req, res, ns, q, via = null) {
     const set = subs.get(ns) || new Set();
-    if (set.size >= MAX_PER_NS || total >= MAX_TOTAL) throw new HttpError(503, "too many open event streams", { retryAfterMs: 30000 });
+    if (set.size >= MAX_PER_NS || total >= maxTotal) throw new HttpError(503, "too many open event streams", { retryAfterMs: 30000 });
     const device = cleanDev(q.device) || cleanDev(req.headers["x-trellis-device"]);
     res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no", Connection: "keep-alive" });
     if (res.socket && res.socket.setNoDelay) res.socket.setNoDelay(true);
     const sub = { res, device, via };
     set.add(sub); subs.set(ns, set); total++;
     res.write(`retry: 5000\n\n`);
-    write(sub, "hello", { device, presence: livePresence(ns), at: now() });
+    write(sub, "hello", { device, presence: livePresence(ns), at: now(), last: lastWrite.get(ns) || null });
     if (!hashes.has(ns)) currentHash(ns).then(h => { if (h !== undefined && h !== null && !hashes.has(ns)) hashes.set(ns, h); });
-    sub.ping = setInterval(() => { try { res.write(`: ping\n\n`); } catch (e) { /* closed */ } }, PING_MS);
-    if (sub.ping.unref) sub.ping.unref();
+    startPinger();
     let done = false;
-    const end = () => { if (done) return; done = true; clearInterval(sub.ping); set.delete(sub); total--; if (!set.size) subs.delete(ns); };
+    const end = () => { if (done) return; done = true; set.delete(sub); total--; if (!set.size) subs.delete(ns); if (!total && pinger) { clearInterval(pinger); pinger = null; } };
     req.on("close", end); res.on("close", end); res.on("error", end);
   }
 
@@ -168,8 +182,11 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     const got = sha.digest("hex");
     if (got !== hash) { await fsp.unlink(tmp).catch(() => {}); throw new HttpError(422, "the content does not match its SHA-256 name", { sha256: got }); }
     try { await requestGuard(ns); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } // shared spaces: a member removed meanwhile
-    let replaced = 0; try { replaced = (await fsp.stat(full)).size; } catch (e) { /* new */ } // a parallel upload of the same blob
-    await fsp.rename(tmp, full); require("./ha-feed").noteWrite(full); // replication (package n-ha)
+    // a parallel upload of the same blob: the replaced size and the rename under the namespace lock, so each upload counts
+    // exactly what it replaced (src/app.js attachment PUT does the same)
+    let replaced = 0;
+    await store.withLock("ns:" + ns, async () => { replaced = 0; try { replaced = (await fsp.stat(full)).size; } catch (e) { /* new */ } await fsp.rename(tmp, full); });
+    require("./ha-feed").noteWrite(full); // replication (package n-ha)
     if (held) await held.commit(size, replaced);
     return send(res, 201, { ok: true, dedup: false, path: "blobs/" + hash, size });
     } catch (e) { if (held) await held.release(); throw e; }
@@ -206,12 +223,14 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   /** End every open stream (the server closes or drains, src/drain.js): each first gets a short retry hint and a
    *  `bye` event, so devices reconnect soon (to this server's successor, a standby or another proxy replica). */
   function closeAll() { for (const set of subs.values()) for (const s of [...set]) { try { s.res.write(`retry: 1000\n\n`); write(s, "bye", { reason: "shutdown", at: now() }); s.res.end(); } catch (e) { /* ignore */ } } }
-  const stats = () => ({ streams: total, namespaces: subs.size });
+  /** End every open event stream of ns (a cluster move: the devices reconnect through the proxy to the new node). */
+  function endNs(ns) { const set = subs.get(ns); let n = 0; if (set) for (const s of [...set]) { try { s.res.write("retry: 1000\n\n"); s.res.end(); n++; } catch (e) { /* closed */ } } return n; }
+  const stats = () => ({ streams: total, max: maxTotal, namespaces: subs.size }); // max: the effective stream cap (503 beyond)
 
   /** Another channel that wants the same "changed" nudges (after the same content-hash check): src/live.js. */
   const watch = w => { if (w && typeof w.has === "function" && typeof w.changed === "function") watchers.push(w); };
 
-  return { route, handles, attach, closeAll, endVia, notify, stats, dataTouched, contentHash, watch };
+  return { route, handles, attach, closeAll, endVia, endNs, notify, stats, dataTouched, contentHash, watch };
 }
 
 module.exports = { createW10Data, contentHash };

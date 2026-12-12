@@ -13,29 +13,17 @@
    W11P-07 a no-op sync does not download the whole snapshot again (the server answers upToDate)
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/perf-w11p.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, appDir } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
 const APP = "file://" + path.join(APP_DIR, "index.html");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKEN = "w11p-smoke-token-0123456789abcdef";
 let n = 0; const fails = []; let browser;
 const J = JSON.stringify;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 async function startServer() {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "w11p-sync-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0" });
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/health").catch(() => null)); if (!up) await sleep(100); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return startSyncServer({ tmpPrefix: "w11p-sync-", probe: "/health", env: { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0" } });
 }
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
@@ -141,14 +129,17 @@ const many = (count, extra) => `(() => { const ids = []; for (let i = 0; i < ${c
   });
 
   await T("W11P-05", async ({ ok, page, h }) => {
-    // file:// page (what the smoke tests and a downloaded copy open): no catalogue at start, German from locales/de.js
+    // file:// page (what the smoke tests and a downloaded copy open): no catalogue at start, German from locales/de.js.
+    // Against a build (TRELLIS_APP_DIR, served over HTTP) the builds drop that fallback: German comes from locales/de.json.
+    const built = !!appDir();
     let p = await page(APP + "#inbox");
     ok(await p.ev(() => !document.querySelector('script[src*="locales/"]') && I18n.lang === "en" && !Object.keys(I18nX.fetching).length), "English start: no language file requested");
-    ok(await p.ev(() => !I18nX.CATS.__keys && I18nX.CATS.__fetch && I18nX.CATS.__script), "js/i18n/languages.js carries no catalogue");
+    ok(await p.ev(b => !I18nX.CATS.__keys && I18nX.CATS.__fetch && !I18nX.CATS.__script === b, built), "js/i18n/languages.js carries no catalogue" + (built ? " (and, built, no locales/<code>.js fallback)" : ""));
     const de = { fn: () => { try { if (!localStorage.getItem("trellis-tasks-v1")) localStorage.setItem("trellis-tasks-v1", JSON.stringify({ tasks: {}, projects: {}, pages: {}, settings: { language: "de" } })); } catch (e) {} }, arg: null };
     p = await page(APP + "#inbox", { init: de });
     ok(await p.ev(() => I18n.lang === "de" && /Eingang/.test(document.querySelector("#side").textContent)), "German saved: the first screen is German (no English flash)");
-    ok(await p.ev(() => !!document.querySelector('script[src="locales/de.js"]')), "the file:// page loaded locales/de.js");
+    if (built) ok(p.reqs.some(r => /\/locales\/de\.json$/.test(r)) && !(await p.ev(() => !!document.querySelector('script[src*="locales/"]'))), "the built page fetched locales/de.json (no script fallback)");
+    else ok(await p.ev(() => !!document.querySelector('script[src="locales/de.js"]')), "the file:// page loaded locales/de.js");
     ok(await p.ev(() => I18n.t("nav.inbox") === "Eingang" && document.documentElement.lang === "de"), "catalogue registered, html lang=de");
   });
   await T("W11P-05b", async ({ ok, page, h }) => {
@@ -169,8 +160,11 @@ const many = (count, extra) => `(() => { const ids = []; for (let i = 0; i < ${c
     };
     const A = await dev("Laptop"), B = await dev("Phone");
     await A.ev(() => syncNow("selfhosted-web")); await B.ev(() => syncNow("selfhosted-web"));
+    // the first sync gives each device its own credential, which reopens its stream (and may run one catch-up sync for a
+    // change it missed meanwhile): do that now, not in the middle of the timed edit below
+    await A.ev(() => W10D.pushTick()); await B.ev(() => W10D.pushTick());
     ok(await A.until(() => W10D.push.state === "live", null, 8000) >= 0 && await B.until(() => W10D.push.state === "live", null, 8000) >= 0, "both devices have the live channel");
-    await sleep(800);
+    await sleep(1500);
     const a0 = A.puts(), b0 = B.puts(), r0 = await A.ev(() => W11P.upload.runs);
     // one edit: uploaded about 1.5 s later with no Sync now; B gets it through the push channel
     const t0 = Date.now();

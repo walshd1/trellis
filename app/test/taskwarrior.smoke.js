@@ -2,7 +2,7 @@
    Run: node test/taskwarrior.smoke.js */
 const path = require("path");
 const fs = require("fs");
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const url = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; console.log("  ok -", m); };
 

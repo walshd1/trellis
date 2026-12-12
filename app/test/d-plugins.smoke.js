@@ -11,7 +11,7 @@
  *   DPL-05 bug: the whiteboard's Share button shows only while Publishing (featPublish) is on
  * Run: node app/test/d-plugins.smoke.js (ONLY=DPL-02 runs one). Network is blocked. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, onLoad, appPath, bundled } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -31,7 +31,7 @@ const T = async (id, fn, o = {}) => {
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   try {
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-    p.loaded = []; p.on("request", r => { const u = r.url(); const i = u.indexOf("/app/"); if (u.startsWith("file:") && i >= 0) p.loaded.push(u.slice(i + 5)); });
+    p.loaded = []; await onLoad(p, u => { const r = appPath(u); if (r) p.loaded.push(r); });
     await p.route(/^https?:\/\//, r => r.abort());
     await p.addInitScript(init, [o.settings || null, o.pages || null, o.plugins || null]);
     await p.goto(APP + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
@@ -42,7 +42,8 @@ const T = async (id, fn, o = {}) => {
   } catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }
   await ctx.close();
 };
-const requested = p => FILES.filter(f => p.loaded.includes(f));
+/* through bundled(): in a bundled build (TRELLIS_APP_DIR) a file counts as requested when the bundle that holds it is */
+const requested = p => FILES.filter(f => p.loaded.includes(bundled(f)));
 const toasts = ev => ev(() => [...document.querySelectorAll("#toasts .toast, .toast")].map(e => e.textContent).join(" | "));
 
 (async () => {

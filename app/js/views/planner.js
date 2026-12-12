@@ -10,7 +10,7 @@
   const VT = LXP("vx.");
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = $$;
-  const W = window.VX = { spoken: [], celebrations: 0, badge: [], sound: null };
+  /** @type {any} open namespace: other code adds members (window.VX is any in app/types/globals.d.ts) */ const W = window.VX = { spoken: [], celebrations: 0, badge: [], sound: null };
   const icn = (name, fb) => ic(ICONS[name] ? name : fb || "list");
   Object.assign(ICONS, Object.assign({
     pin: '<path d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v7"/>',
@@ -29,7 +29,7 @@
   const curRoute = () => (S.search ? "search" : String(S.route || ""));
   /** Copy text to the clipboard and toast msg, or toast that copying failed. */
   const copyText = (txt, msg) => Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(txt)).then(() => toast(msg), () => toast(VT("copyFail", "Couldn't copy. Select the text and copy it yourself.")));
-  const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
+  const lsGet = lsGetJSON; // core.js
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   /* ======================================================================
      0. Shared: cards, day columns, planning a task on a day

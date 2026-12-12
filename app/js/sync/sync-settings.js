@@ -1,5 +1,5 @@
 /* Sync settings and runner, sync encryption, connector helper (PX).
- * Loads at start-up (index.html; PX, pxRefresh and the sync runner are page globals). Tests: test/w13-wave-e.smoke.js, test/wave11-sec.smoke.js, test/extension-order.smoke.js. */
+ * Loads at start-up (index.html; PX, pxRefresh and the sync runner are page globals). Tests: test/w13-wave-e.smoke.js, test/wave11-sec.smoke.js, test/extension-order.smoke.js, test/sync-writer-tab.test.js. */
 "use strict";
 const PX = { syncBusy: false, syncMsg: "", syncKind: "", syncConsent: false, emailBusy: false, emailMsg: "", emailKind: "", labels: null, gcal: { events: [], fetchedAt: null, busy: false, msg: "", range: null }, ai: { timer: null, ctl: null, sugg: null, used: {} } };
 const pxT = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k);
@@ -35,6 +35,7 @@ function pxErr(e, server, what) {
     case "tool_error": return `${server} reported a problem: ${String((e && e.message) || "no details").slice(0, 200)}`;
     case "server_unavailable": return `${server} didn't answer in time. Wait a moment and try again.`;
     case "cancelled": return I7s("The request was cancelled.");
+    case "e2e_choice": return String(e.message); // the setup gate (below): encryption on, or go without, first
     default: return `Couldn't reach ${server}${c ? ` (${c})` : ""}. Try again in a moment.`;
   }
 }
@@ -50,7 +51,7 @@ const pxSyncCfg = () => pxMeta().get("sync", {}) || {};
 function pxSyncHTML() {
   const cfg = pxSyncCfg(); const provs = typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : [];
   const cur = provs.find(p => p.id === cfg.provider);
-  const opts = [`<option value="">Off</option>`].concat(provs.map(p => { const ok = p.available ? !!p.available() : true; return `<option value="${esc(p.id)}" ${cfg.provider === p.id ? "selected" : ""} ${ok ? "" : "disabled"}>${esc(p.label || p.id)}${ok ? "" : p.appsOnly ? "" : " (not available here)"}</option>`; })).join("");
+  const opts = [`<option value="">Off</option>`].concat(provs.map(p => { const ok = p.available ? !!p.available() : true; return `<option value="${esc(p.id)}" ${cfg.provider === p.id ? "selected" : ""} ${ok ? "" : "disabled"}>${esc(p.label || p.id)}${ok || p.appsOnly || p.webOk ? "" : " (not available here)"}</option>`; })).join("");
   const devName = pxMeta().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "");
   const st = cfg.lastStats || null; const devs = Object.values(cfg.devices || {}).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
   const dis = PX.syncBusy || !cur || (cur.available && !cur.available()) ? "disabled" : "";
@@ -65,7 +66,7 @@ function pxSyncHTML() {
   h += pxEncHTML(cur);
   h += `<div class="fl-inline"><button type="button" class="btn primary" data-act="px-sync-now" ${dis}>${ic("review")}${PX.syncBusy ? "Syncing…" : "Sync now"}</button>
     <label class="switch"><input type="checkbox" data-act-change="px-sync-auto" ${cfg.auto ? "checked" : ""}><span>Sync automatically while open<div class="sub">Every 5 minutes while this page is visible, after you've synced once since opening it.</div></span></label></div>`;
-  h += pxMsg(PX.syncMsg, PX.syncKind) + pxOlderHTML(cfg);
+  h += pxMsg(PX.syncMsg, PX.syncKind) + pxOlderHTML(cfg) + pxFreshHTML(cur);
   h += `<div class="px-kv"><span>Last synced</span><b>${cfg.lastSyncAt ? esc(pxWhen(cfg.lastSyncAt)) : esc(pxT("sync.never"))}</b>`;
   if (st) h += `<span>${esc(I7s("Last result"))}</span><b>${esc(pxT("sync.result", { added: st.added || 0, updated: st.updated || 0, removed: st.removed || 0 }))} · ${esc(pxT("sync.conflicts", { count: st.conflicts || 0 }))}${pxDeltaHTML(st)}</b>`;
   h += `</div>`;
@@ -81,16 +82,22 @@ function pxDeltaHTML(st) {
   return " · " + esc(pxT("sync.delta", { sent: kb(moved), saved: kb(Math.max(0, d.snapshot - moved)) }));
 }
 /* ---------- sync encryption (passphrase → PBKDF2 → AES-256-GCM, see js/sync/sync.js) ---------- */
+/** The "Remember on this device" switch (name remember) of a passphrase form, ticked when on (also js/sync/e2e-setup.js). */
+const pxRememberHTML = on => `<label class="switch"><input type="checkbox" name="remember" ${on ? "checked" : ""}><span>${esc(pxT("enc.remember"))}<div class="sub">${esc(pxT("enc.rememberWarn"))}</div></span></label>`;
+/** Settings → Sync → Encryption for provider cur: its state chip and, by state, the form to open a sealed location, to
+ * turn encryption on (with the "Not end-to-end encrypted" marker for a remote provider), to unlock, or the controls while on. */
 function pxEncHTML(cur) {
   if (typeof SyncEnc === "undefined" || !cur) return "";
   const st = SyncEnc.state(); const server = cur.kind === "server";
   let h = `<div class="px-enc" id="pxEnc"><div class="lbl">${ic("lock")}${esc(pxT("enc.title"))} <span class="chip ${st.on ? (st.unlocked ? "on" : "warnchip") : st.remoteSealed ? "warnchip" : ""}">${esc(pxT(st.on ? (st.unlocked ? "enc.stateOn" : "enc.stateLocked") : st.remoteSealed ? "enc.stateLocked" : "enc.stateOff"))}</span></div>`;
-  const remember = (on) => `<label class="switch"><input type="checkbox" name="remember" ${on ? "checked" : ""}><span>${esc(pxT("enc.remember"))}<div class="sub">${esc(pxT("enc.rememberWarn"))}</div></span></label>`;
+  const remember = pxRememberHTML;
   if (!st.on && st.remoteSealed) {
     // a fresh device whose sync location already holds sealed data (FULL-ANYTYPE bug 2): open it with the passphrase or the
     // recovery phrase; either turns encryption on here (SyncEnc.enable) and the sync that follows restores the data
     h += `<p class="muted px-note">${esc(LX("r10c.sealedText", "This sync location is end-to-end encrypted. Enter your passphrase or recovery phrase to open it on this device."))}</p><form class="px-enc-form" data-form="px-enc-join" autocomplete="off"><div class="fl-grid"><label>${esc(pxT("enc.passphrase"))}<input class="ctl" type="password" name="pass" autocomplete="current-password" required></label></div>${remember(false)}<div class="fl-inline"><button type="submit" class="btn primary" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("enc.unlock"))}</button><button type="button" class="btn sm" data-act="rp-open" data-v="restore" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("rp.restore"))}</button></div></form>`;
   } else if (!st.on) {
+    const e2 = SyncE2E.status(cur.id); // a remote provider: the marker (end-to-end encryption by default, below)
+    if (e2.marker === "plain") h += `<p class="px-msg e2e-note" role="note" data-e2e-mark="plain"><b>${esc(LX("e2e.mark", "Not end-to-end encrypted"))}.</b> ${esc(pxE2EWhy(e2))}</p>`;
     h += `<p class="muted px-note">${esc(pxT("enc.intro"))}${server ? " " + esc(pxT("enc.serverNote")) : ""}</p>
       <form class="px-enc-form" data-form="px-enc-on" autocomplete="off"><div class="fl-grid"><label>${esc(pxT("enc.passphrase"))}<input class="ctl" type="password" name="pass" minlength="12" autocomplete="new-password" data-pw required></label><label>${esc(pxT("enc.confirm"))}<input class="ctl" type="password" name="pass2" minlength="12" autocomplete="new-password" data-pw2 required></label></div>
       ${pxPwExtras()}${remember(false)}<p class="muted px-note">${esc(pxT("enc.lostWarn"))}</p><div class="fl-inline"><button type="submit" class="btn" ${PX.encBusy ? "disabled" : ""}>${ic("lock")}${esc(pxT("enc.turnOn"))}</button><button type="button" class="btn sm" data-act="rp-open" data-v="new" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("rp.gen"))}</button><button type="button" class="btn sm" data-act="rp-open" data-v="restore" ${PX.encBusy ? "disabled" : ""}>${esc(pxT("rp.restore"))}</button></div></form>`;
@@ -112,7 +119,7 @@ function pxRpHTML(cur) {
 }
 /** Run an encryption change (prep: enable, unlock, rotate …) for passphrase pass; with a provider set, the keys are
  * derived inside SyncEnc.withPassphrase around a sync, so a wrong passphrase leaves nothing behind. Shows the result or
- * the error in the encryption part. */
+ * the error in the encryption part, and resolves to {ok, error} (js/sync/e2e-setup.js reads it). */
 async function pxEncRun(pass, prep) {
   const cfg = pxSyncCfg(); PX.encBusy = true; PX.encMsg = LX("pwq.deriving", "Deriving the encryption key from the passphrase (this takes a moment)…"); PX.encKind = ""; pxRefresh();
   try {
@@ -121,11 +128,13 @@ async function pxEncRun(pass, prep) {
     if (syncing) {
       PX.syncBusy = true; pxRefresh();
       const r = await SyncEnc.withPassphrase(pass, () => syncNow(cfg.provider));
-      PX.syncConsent = true; PX.syncMsg = pxT("sync.result", { added: r.stats.added || 0, updated: r.stats.updated || 0, removed: r.stats.removed || 0 }) + "."; PX.syncKind = "ok";
+      PX.syncConsent = true; PX.syncMsg = pxT("sync.result", pxCounts(r)) + "."; PX.syncKind = "ok";
     }
     PX.encMsg = pxT("enc.ready"); PX.encKind = "ok"; toast(PX.encMsg);
+    return { ok: true, error: null };
   } catch (e) {
     PX.encMsg = pxErr(e, "the sync service", "Sync"); PX.encKind = "err";
+    return { ok: false, error: e };
   } finally { PX.encBusy = false; PX.syncBusy = false; pxRefresh(); scheduleRender(); }
 }
 ACT["form:px-enc-on"] = async f => {
@@ -185,15 +194,16 @@ async function pxRunSync(manual) {
   try {
     const r = await syncNow(cfg.provider);
     PX.syncConsent = true;
-    PX.syncMsg = pxT("sync.result", { added: r.stats.added || 0, updated: r.stats.updated || 0, removed: r.stats.removed || 0 }) + (r.skipped && r.skipped.length ? `. Skipped ${r.skipped.length} unreadable file${r.skipped.length > 1 ? "s" : ""}.` : ".");
+    PX.syncMsg = pxT("sync.result", pxCounts(r)) + (r.skipped && r.skipped.length ? `. Skipped ${r.skipped.length} unreadable file${r.skipped.length > 1 ? "s" : ""}.` : ".");
     PX.syncKind = "ok";
-    pxSyncLog({ ok: true, at: Date.now(), manual: !!manual, added: r.stats.added || 0, updated: r.stats.updated || 0, removed: r.stats.removed || 0, conflicts: r.stats.conflicts || 0 });
+    pxSyncLog({ ok: true, at: Date.now(), manual: !!manual, ...pxCounts(r), conflicts: r.stats.conflicts || 0 });
     if (manual) toast(PX.syncMsg);
   } catch (e) {
     const server = prov && prov.id === "gdrive" ? "Google Drive" : (prov && prov.label) || "the sync service";
     PX.syncMsg = pxErr(e, server, "Sync"); PX.syncKind = "err";
     pxMeta().patch("sync", { lastError: { code: (e && e.code) || "error", at: Date.now() } });
     if (e && (e.code === "needs_passphrase" || e.code === "bad_passphrase")) { PX.encMsg = PX.syncMsg; PX.encKind = "err"; }
+    if (e && e.code === "e2e_choice" && manual) pxE2EOpen("setup"); // the setup gate held it: ask again (the dialog, lazy)
     pxSyncLog({ ok: false, at: Date.now(), manual: !!manual, code: (e && e.code) || "error" });
     if (manual) toast(PX.syncMsg);
   } finally { PX.syncBusy = false; pxRefresh(); scheduleRender(); }
@@ -207,9 +217,48 @@ function pxOlderHTML(cfg) {
 }
 ACT["px-enc-older"] = () => openModal(`<div class="px-older-dlg"><h2>${esc(LX("px.olderTitle", "Use the older server copy?"))}</h2><p>${esc(LX("px.olderConfirm", "Only do this if you restored the sync server from a backup. Otherwise someone may be replaying an old copy of your library: keep syncing from a device that has your latest data instead. Your changes on this device are kept and uploaded."))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="px-enc-older-go">${esc(LX("px.olderGo", "Use it and sync"))}</button></div></div>`);
 ACT["px-enc-older-go"] = () => { closeModal(); SyncEnc.acceptOlder(); pxRunSync(true); };
+/* ---------- end-to-end encryption by default for remote providers (SyncE2E, js/sync/sync.js; docs/SECURITY-MODEL.md 5) ----------
+   The setup gate (Hooks "sync:before"): a first sync to a remote destination is held (code e2e_choice) until encryption is
+   on or the person confirmed going without (recorded per destination, on this device only). The dialog (js/sync/e2e-setup.js,
+   lazy) opens by itself once per session and destination, and again from Sync now. A plain sync from before gets the same
+   dialog once as an offer (gate "prompt"), never held. The marker "Not end-to-end encrypted" sits in the shell's sync label and
+   in Settings → Sync until encryption is on: it cannot be hidden, and it opens nothing by itself. */
+const pxE2EShown = new Set();
+/** Who can read and change the synced data while it is not end-to-end encrypted (status st). */
+function pxE2EWhy(st) { return LX("e2e.why", "{where} and anyone who can intercept the connection can read and change your synced tasks.", { where: st.where || LX("e2e.server", "The sync server") }); }
+/** Open the encryption dialog (js/sync/e2e-setup.js, loaded now) in mode setup, prompt or enable, for the chosen provider. */
+function pxE2EOpen(mode) { return lzJS("sync/e2e-setup").then(() => E2ESetup.open(mode), () => toast(LX("e2e.loadFail", "Trellis couldn't load the encryption setup. Check the connection and try again."))); }
+/** The dialog by itself, once per session and destination, when no other dialog or the app lock is in the way. */
+function pxE2EAuto(st, mode) {
+  if (pxE2EShown.has(st.key)) return; pxE2EShown.add(st.key);
+  setTimeout(() => { const mw = document.getElementById("modalWrap"); if (!mw || !mw.hidden || document.documentElement.hasAttribute("data-lk")) { pxE2EShown.delete(st.key); return; } pxE2EOpen(mode); }, mode === "prompt" ? 1500 : 0);
+}
+Hooks.on("sync:before", c => {
+  const st = SyncE2E.status(c.providerId);
+  if (st.gate === "prompt") pxE2EAuto(st, "prompt");
+  if (st.gate !== "setup") return;
+  c.result = Promise.reject({ code: "e2e_choice", message: LX("e2e.held", "Before the first sync, choose how to protect it: set a sync passphrase, or continue without end-to-end encryption.") });
+  pxE2EAuto(st, "setup"); return false;
+});
+Hooks.on("sync:after", c => { Promise.resolve(c.result).then(() => { const st = SyncE2E.status(c.providerId); if (st.marker === "plain") SyncE2E.record(st.key, "seen"); }, () => {}); });
+Hooks.on("render:after", () => {
+  const el = document.getElementById("sync"); if (!el) return;
+  const st = SyncE2E.status(); let b = el.querySelector(".e2e-mark");
+  if (S.ready && st.gate === "prompt") pxE2EAuto(st, "prompt");
+  if (!st.marker) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement("button"); b.type = "button"; b.className = "e2e-mark"; b.dataset.act = "e2e-open"; el.appendChild(b); }
+  const t = st.marker === "plain" ? LX("e2e.mark", "Not end-to-end encrypted") : LX("e2e.markLocked", "Sync paused: enter the passphrase");
+  if (b.textContent !== t) { b.innerHTML = `${ic("lock", "i mini")}<span>${esc(t)}</span>`; b.setAttribute("aria-label", t); b.dataset.e2eMark = st.marker; b.title = st.marker === "plain" ? pxE2EWhy(st) + " " + LX("e2e.markTip", "Select to turn on end-to-end encryption.") : t; }
+});
+ACT["e2e-open"] = () => {
+  if (SyncE2E.status().marker === "plain") return pxE2EOpen("enable");
+  go("settings/sync"); setTimeout(() => { const el = document.getElementById("pxEnc"); const i = el && el.querySelector("input"); if (i) { el.scrollIntoView({ block: "center" }); i.focus(); } }, 300);
+};
 /* Restore a linked task/project straight from the struck-through link (Mindwtr: tombstone-aware links with Restore). */
 ACT["md-restore"] = (el, e, c) => { e.stopPropagation(); const [kind, id] = String(c.v || "").split(":"); if (kind === "task" && S.tasks[id] && S.tasks[id].deletedAt) restoreTask(id); else if (kind === "project" && S.projects[id] && S.projects[id].deletedAt) restoreProject(id); if (S.openId && typeof renderDrawer === "function") renderDrawer(); scheduleRender(); };
 /* Sync history (Mindwtr Settings → Sync): the last 10 runs on this device. */
+/** A sync result's record counts (absent ones as 0), as the result line and the sync history show them. */
+const pxCounts = r => ({ added: r.stats.added || 0, updated: r.stats.updated || 0, removed: r.stats.removed || 0 });
 function pxSyncLog(entry) { const h = (pxMeta().get("syncHistory", []) || []).slice(-9); h.push(entry); pxMeta().set("syncHistory", h); }
 /** The sync history list (newest first, from device meta syncHistory) as a <details> block; empty when there is none. */
 function pxSyncHistoryHTML() {
@@ -217,7 +266,8 @@ function pxSyncHistoryHTML() {
   return `<details class="px-hist"><summary>${esc(pxT("sync.history", { count: h.length }))}</summary><ul>${h.map(x => `<li><span class="mono">${esc(pxWhen(x.at))}</span> ${x.ok ? esc(pxT("sync.result", { added: x.added, updated: x.updated, removed: x.removed })) + (x.conflicts ? " · " + esc(pxT("sync.conflicts", { count: x.conflicts })) : "") : `<span class="m-over">${esc(pxT("sync.failed", { code: x.code }))}</span>`}${x.manual ? "" : ` <span class="muted">(${esc(pxT("sync.auto"))})</span>`}</li>`).join("")}</ul></details>`;
 }
 /* Auto-sync triggers (Mindwtr): besides the 5-minute check, sync when the page regains focus (30 s throttle) and 30 s after edits. */
-const pxAutoOk = () => { const cfg = pxSyncCfg(); return cfg.auto && cfg.provider && PX.syncConsent && !PX.syncBusy && S.ready && !(typeof SyncEnc !== "undefined" && SyncEnc.state().on && !SyncEnc.state().unlocked); };
+// (and only in the writer tab, js/core/tab-writer.js)
+const pxAutoOk = () => { const cfg = pxSyncCfg(); return cfg.auto && cfg.provider && PX.syncConsent && !PX.syncBusy && S.ready && !(typeof SyncEnc !== "undefined" && SyncEnc.state().on && !SyncEnc.state().unlocked) && (typeof TrellisTabs != "object" || TrellisTabs.writer()); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden && pxAutoOk() && Date.now() - (pxSyncCfg().lastSyncAt || 0) >= 30000) pxRunSync(false); });
 let pxEditTimer = null;
 /** After a local edit in the web page (not the apps): when automatic sync may run, sync 3 seconds after the last edit
@@ -239,17 +289,25 @@ function pxDiagnostics() {
 const pxDiagOpen = focus => lzJS("io/diagnostics").then(() => Diagnostics.open(focus)).catch(() => toast(pxT("diag.failed")));
 ACT["px-diag"] = () => pxDiagOpen("copy");
 ACT["px-diag-save"] = () => pxDiagOpen("save");
-setInterval(() => {
-  const cfg = pxSyncCfg();
-  if (!cfg.auto || !cfg.provider || !PX.syncConsent || PX.syncBusy || document.hidden || !S.ready) return;
-  if (typeof SyncEnc !== "undefined" && SyncEnc.state().on && !SyncEnc.state().unlocked) return; // paused until the passphrase is entered
-  if (Date.now() - (cfg.lastSyncAt || 0) >= 5 * 60000) pxRunSync(false);
-}, 30000);
+/* ---------- freshness signals (js/sync/freshness.js, lazy; docs/SECURITY-MODEL.md section 5 "Withholding and freezing"):
+   loaded before a sync runs (Layers "sync:prepare": its hook seals this device's mark and takes the evidence a sync opens),
+   told how each sync ended, and drawn in Settings → Sync (the status area's warnings, the "Last confirmed writes" section) ---------- */
+const pxFresh = () => lzJS("sync/freshness");
+/** Settings → Sync's status area: the open withholding warnings (none until the file is loaded, which this starts). */
+const pxFreshHTML = cur => (!cur ? "" : globalThis.SyncFresh ? SyncFresh.statusHTML() : (pxFresh().then(() => pxRefresh(), Boolean), ""));
+Layers.add("sync:prepare", async (args, inner) => { await pxFresh().catch(Boolean); return inner(args); });
+Hooks.on("sync:after", c => { if (c && c.result) Promise.resolve(c.result).then(() => globalThis.SyncFresh && SyncFresh.synced(true), () => globalThis.SyncFresh && SyncFresh.synced(false)); });
+SETTINGS_SECTIONS.push({ id: "sfr-fresh", title: () => (globalThis.SyncFresh ? SyncFresh.title() : LX("sfr.title", "Last confirmed writes")), html: () => (globalThis.SyncFresh ? SyncFresh.sectionHTML() : (pxFresh().then(() => pxRefresh(), Boolean), "")) });
+try { SETTINGS_CATEGORY_OF["sfr-fresh"] = "sync"; } catch (e) { /* older settings layout */ }
+setInterval(() => { if (!document.hidden && pxAutoOk() && Date.now() - (pxSyncCfg().lastSyncAt || 0) >= 5 * 60000) pxRunSync(false); }, 30000); // pxAutoOk: paused while encryption is locked
 
 addStyle(`
 .px-msg{margin:0;font-size:13px;padding:6px 10px;border-radius:8px;background:var(--surface-2);overflow-wrap:anywhere}
 .px-msg.err{color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--surface))}
 .px-msg.ok{color:var(--ok)}
+.e2e-mark{display:inline-flex;align-items:center;gap:3px;margin-left:4px;padding:0 4px;border:0;background:none;color:var(--muted);font:inherit;font-size:11.5px;cursor:pointer;border-radius:4px}
+.e2e-mark span{text-decoration:underline dotted}.e2e-mark:hover,.e2e-mark:focus-visible{color:var(--fg)}
+@media (max-width:860px){.e2e-mark span{display:none}}
 .px-hist{font-size:12.5px} .px-hist ul{margin:6px 0 0;padding-left:18px} .px-hist li{margin:2px 0}
 .px-enc{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;margin:6px 0}
 .px-enc .lbl{display:flex;align-items:center;gap:6px;font-weight:600} .px-enc .px-note{margin:0;font-size:12px} .px-enc-form{display:flex;flex-direction:column;gap:8px;margin:0}

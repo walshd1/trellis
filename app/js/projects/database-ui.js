@@ -162,7 +162,7 @@
   ACT["afd-roll"] = withF((p, f, el) => { f.rollup = Object.assign({ fn: "count" }, f.rollup, { [el.dataset.v]: el.value }); if (el.dataset.v === "target") { const tf = Object.values(S.projects).flatMap(fieldsOf).find(x => "cf:" + x.id === el.value); f.rollup.targetName = tf ? tf.name : ""; } });
   /** A board / gallery card for task t: cover, title, done box, property chips and subtask count; draggable when the view allows moving cards. */
   function cardHTML(t, v, R, draggable) {
-    const cover = coverOf(t, v) || ((t.coverId && (t.attachments || []).find(a => a.id === t.coverId)) ? (typeof attSrc === "function" ? attSrc(t.attachments.find(a => a.id === t.coverId)) : "/_blob/" + t.coverId) : "");
+    const cover = coverOf(t, v) || ((t.coverId && (t.attachments || []).find(a => a.id === t.coverId)) ? (typeof attSrc === "function" ? attSrc(t.attachments.find(a => a.id === t.coverId), t) : "/_blob/" + t.coverId) : "");
     const props = cardPropsHTML(t, { cardProps: Array.isArray(v.cardProps) ? v.cardProps : Array.isArray(v.displayProps) ? v.displayProps : (W.defaultProps && W.defaultProps(R, v)) || ["due", "priority", "tags", "assignee"] }, R); // displayProps: the Plane Display menu (js/plane/views.js)
     return `<div class="kb-card afd-card ${isDoneStatus(t) ? "is-done" : ""}" data-act="open" data-id="${esc(t.id)}" data-afd-card="${esc(t.id)}" ${draggable ? `draggable="true"` : ""} tabindex="0">${cover ? `<img class="kb-cover" src="${esc(cover)}" alt="">` : ""}<div class="kb-title">${isDoneStatus(t) ? ic("check", "i kb-done") : ""}${esc(t.title) || `<em>${esc(IT("untitled", "Untitled"))}</em>`}</div>${props ? `<div class="row-meta afd-cprops">${props}</div>` : ""}</div>`;
   }
@@ -246,19 +246,23 @@
       if (multi) { if (i >= 0) s[i] = [col, s[i][1] === "asc" ? "desc" : "asc"]; else s.push([col, "asc"]); } else s = i >= 0 && s.length === 1 ? [[col, s[0][1] === "asc" ? "desc" : "asc"]] : [[col, "asc"]];
       v.sort = s; });
   };
-  ACT["afd-csv"] = el => {
-    const c = viewOf(el); if (!c) return; const R = { kind: c.kind, o: c.o }; const v = c.view;
+  /** What a grid export holds: the view of el (c, v), its visible columns, its rows in the order shown, and a file name without an extension. Null off a view. */
+  function gridExport(el) {
+    const c = viewOf(el); if (!c) return null; const R = { kind: c.kind, o: c.o }; const v = c.view;
     const cols = gridCols(R, v).map(k => colDef(k, R)); const rows = sortRows(viewTasks(R, v, PU().ownerTasks(c.kind, c.o)), cols, Array.isArray(v.sort) ? v.sort : [], R, v);
-    const cell = s => { s = String(s == null ? "" : s); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const fileSafe = s => s.replace(/[\\/:*?"<>|]+/g, " ").trim();
+    return { c, v, cols, rows, name: `${fileSafe(c.o.name || "view")} - ${fileSafe(v.title || "grid")}` };
+  }
+  ACT["afd-csv"] = el => {
+    const g = gridExport(el); if (!g) return; const { cols, rows, name } = g;
+    const cell = s => { s = String(s == null ? "" : s); { const f = s.replace(/^[\t\r]+/, ""); if (/^=/.test(f) || (/^[+\-@]/.test(f) && /[(|!]/.test(f))) s = "'" + s; } /* no formulas in Excel / LibreOffice (as importers.js formulaLike) */ return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const lines = [cols.map(x => cell(x.label)).join(",")].concat(rows.map(t => cols.map(x => cell(colTextR(t, x))).join(",")));
-    deliver(`${(c.o.name || "view").replace(/[\\/:*?"<>|]+/g, " ").trim()} - ${(v.title || "grid").replace(/[\\/:*?"<>|]+/g, " ").trim()}.csv`, lines.join("\r\n") + "\r\n", "text/csv");
+    deliver(name + ".csv", lines.join("\r\n") + "\r\n", "text/csv");
   };
 
   /* XLSX of the same visible columns and rows (lib/ooxml.js through lib/docmodel.js). */
   ACT["afd-xlsx"] = el => {
-    const c = viewOf(el); if (!c) return; const R = { kind: c.kind, o: c.o }; const v = c.view;
-    const cols = gridCols(R, v).map(k => colDef(k, R)); const rows = sortRows(viewTasks(R, v, PU().ownerTasks(c.kind, c.o)), cols, Array.isArray(v.sort) ? v.sort : [], R, v);
-    const name = `${(c.o.name || "view").replace(/[\\/:*?"<>|]+/g, " ").trim()} - ${(v.title || "grid").replace(/[\\/:*?"<>|]+/g, " ").trim()}`;
+    const g = gridExport(el); if (!g) return; const { c, v, cols, rows, name } = g;
     const table = rows.map(t => cols.map(x => colTextR(t, x)));
     Lazy.use("office", () => { // the writers load with the office exports (js/notes/docs-io.js)
       const model = TrellisDocModel.sheetModel({ title: c.o.name || "", sheets: [{ name: v.title || "Grid", columns: cols.map(x => ({ label: x.label })), rows: table }] });
@@ -502,7 +506,31 @@
     const t = createTask(fields, { by: IT("formBy", "form") }); st().formDone[c.view.id] = t.id; renderBody();
   };
 
-  /** The chart view: bar, line, pie or number chart of a metric (count, sum or average of a number column) by a group key, with its settings and an accessible table. */
+  /** A chart's tooltip text for one group. */
+  const chartTip = (d, fmtV) => `${d.label}: ${fmtV(d.v)}`;
+  /** A donut of the eight largest groups (the rest summed as Other) with its legend. c: {fmtV, metricLabel, byLabel}. Sets d.col on the groups it draws. */
+  function pieChartHTML(data, { fmtV, metricLabel, byLabel }) {
+    const tip = d => chartTip(d, fmtV);
+    const top = data.slice().sort((a, b) => b.v - a.v); let parts = top.slice(0, 8); if (top.length > 8) parts = top.slice(0, 7).concat([{ id: "other", label: IT("other", "Other"), v: top.slice(7).reduce((a, b) => a + b.v, 0) }]);
+    const total = parts.reduce((a, b) => a + b.v, 0); let ang = -Math.PI / 2; const R0 = 90, r0 = 52, cx = 110, cy = 110;
+    const arcs = parts.map((d, i) => { const a = (d.v / total) * Math.PI * 2; const a2 = ang + a; const large = a > Math.PI ? 1 : 0; const p = (r, t) => `${cx + r * Math.cos(t)},${cy + r * Math.sin(t)}`; const col = SERIES[i % 8]; d.col = col;
+      const path = a >= Math.PI * 2 - 1e-6 ? `M${p(R0, 0)}A${R0},${R0} 0 1 1 ${p(R0, Math.PI)}A${R0},${R0} 0 1 1 ${p(R0, 0)}M${p(r0, 0)}A${r0},${r0} 0 1 0 ${p(r0, Math.PI)}A${r0},${r0} 0 1 0 ${p(r0, 0)}Z` : `M${p(R0, ang)}A${R0},${R0} 0 ${large} 1 ${p(R0, a2)}L${p(r0, a2)}A${r0},${r0} 0 ${large} 0 ${p(r0, ang)}Z`; ang = a2;
+      return `<path class="afd-mark" d="${path}" fill="${col}" stroke="var(--surface)" stroke-width="2" tabindex="0"><title>${esc(tip(d))} (${Math.round((d.v / total) * 100)}%)</title></path>`; }).join("");
+    return `<div class="afd-pie"><svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="${esc(IT("chartAria", "{type} chart of {value} by {by}", { type: IT("chPie", "Pie"), value: metricLabel, by: byLabel }))}">${arcs}<text x="110" y="106" text-anchor="middle" class="afd-ctot">${esc(fmtV(total))}</text><text x="110" y="124" text-anchor="middle" class="afd-csub">${esc(metricLabel)}</text></svg><ul class="afd-legend">${parts.map(d => `<li><span class="afd-gdot" style="background:${d.col}"></span>${esc(d.label)} <b>${esc(fmtV(d.v))}</b></li>`).join("")}</ul></div>`;
+  }
+  /** A bar chart, or with c.line a line chart, over a value axis of three ticks. c: {fmtV, metricLabel, byLabel, line}. */
+  function axisChartHTML(data, { fmtV, metricLabel, byLabel, line }) {
+    const max = Math.max(...data.map(d => d.v), 1); const tip = d => chartTip(d, fmtV);
+    const n = data.length, bw = Math.max(28, Math.min(72, Math.floor(560 / n))), gap = 8, H = 200, L = 12 + 6.5 * Math.max(fmtV(max).length, fmtV(max / 2).length, 1), Wd = L + n * (bw + gap) + 10;
+    const y = val => H - (val / max) * (H - 20); const ticks = [0, max / 2, max];
+    const grid = ticks.map(tk => `<line x1="${L}" x2="${Wd}" y1="${y(tk)}" y2="${y(tk)}" class="afd-gridl"/><text x="${L - 6}" y="${y(tk) + 4}" text-anchor="end" class="afd-axis">${esc(fmtV(tk))}</text>`).join("");
+    const labels = data.map((d, i) => `<text x="${L + i * (bw + gap) + bw / 2}" y="${H + 16}" text-anchor="middle" class="afd-axis">${esc(d.label.length > 12 ? d.label.slice(0, 11) + "…" : d.label)}<title>${esc(d.label)}</title></text>`).join("");
+    let marks;
+    if (line) { const pts = data.map((d, i) => [L + i * (bw + gap) + bw / 2, y(d.v)]); marks = `<polyline points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="${SERIES[0]}" stroke-width="2"/>` + pts.map((p, i) => `<circle class="afd-mark" cx="${p[0]}" cy="${p[1]}" r="5" fill="${SERIES[0]}" stroke="var(--surface)" stroke-width="2" tabindex="0"><title>${esc(tip(data[i]))}</title></circle>`).join(""); }
+    else marks = data.map((d, i) => { const x = L + i * (bw + gap), h = Math.max(0, H - y(d.v)); const r = Math.min(4, h); return `<path class="afd-mark" d="M${x},${H}V${H - h + r}Q${x},${H - h} ${x + r},${H - h}H${x + bw - r}Q${x + bw},${H - h} ${x + bw},${H - h + r}V${H}Z" fill="${SERIES[0]}" tabindex="0"><title>${esc(tip(d))}</title></path>${d.v ? `<text x="${x + bw / 2}" y="${H - h - 5}" text-anchor="middle" class="afd-val">${esc(fmtV(d.v))}</text>` : ""}`; }).join("");
+    return `<div class="afd-chartwrap"><svg viewBox="0 0 ${Wd} ${H + 26}" width="${Wd}" height="${H + 26}" role="img" aria-label="${esc(IT("chartAria", "{type} chart of {value} by {by}", { type: line ? IT("chLine", "Line") : IT("chBar", "Bar"), value: metricLabel, by: byLabel }))}">${grid}${marks}${labels}</svg></div>`;
+  }
+  /** The chart view: a bar, line or pie chart of a metric (count, sum or average of a number column) by a group key, with its settings and an accessible table. */
   function chartHTML(R, v, tasks) {
     const ch = Object.assign({ type: "bar", by: "", metric: "count" }, v.chart); const gb = groupables(R);
     const by = ch.by && colDef(ch.by, R) ? ch.by : (gb.find(([k]) => k.startsWith("cf:")) || gb[0])[0];
@@ -517,27 +545,10 @@
       <label class="lbl afd-lbl">${esc(IT("chartBy", "By"))}<select class="ctl sm" data-act-change="afd-chart-sel" data-k="by">${gb.map(([k, l]) => `<option value="${esc(k)}" ${by === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
       <label class="lbl afd-lbl">${esc(IT("chartValue", "Value"))}<select class="ctl sm" data-act-change="afd-chart-sel" data-k="metric"><option value="count">${esc(IT("c.count", "Count"))}</option>${nums.map(([k, l]) => ["sum", "avg"].map(a => `<option value="${a}:${esc(k)}" ${ch.metric === a + ":" + k ? "selected" : ""}>${esc((a === "sum" ? IT("c.sum", "Sum") : IT("c.avg", "Average")) + " · " + l)}</option>`).join("")).join("")}</select></label>${propsBtn(R)}</div>`;
     if (!data.length || !data.some(d => d.v)) return bar + emptyHTML("chart", IT("chartEmpty", "Nothing to chart"), IT("chartEmptySub", "No tasks in this view have a value for this property."));
-    const max = Math.max(...data.map(d => d.v), 1); let svg = "";
-    const tip = d => `${d.label}: ${fmtV(d.v)}`;
-    if (ch.type === "pie") {
-      const top = data.slice().sort((a, b) => b.v - a.v); let parts = top.slice(0, 8); if (top.length > 8) parts = top.slice(0, 7).concat([{ id: "other", label: IT("other", "Other"), v: top.slice(7).reduce((a, b) => a + b.v, 0) }]);
-      const total = parts.reduce((a, b) => a + b.v, 0); let ang = -Math.PI / 2; const R0 = 90, r0 = 52, cx = 110, cy = 110;
-      const arcs = parts.map((d, i) => { const a = (d.v / total) * Math.PI * 2; const a2 = ang + a; const large = a > Math.PI ? 1 : 0; const p = (r, t) => `${cx + r * Math.cos(t)},${cy + r * Math.sin(t)}`; const col = SERIES[i % 8]; d.col = col;
-        const path = a >= Math.PI * 2 - 1e-6 ? `M${p(R0, 0)}A${R0},${R0} 0 1 1 ${p(R0, Math.PI)}A${R0},${R0} 0 1 1 ${p(R0, 0)}M${p(r0, 0)}A${r0},${r0} 0 1 0 ${p(r0, Math.PI)}A${r0},${r0} 0 1 0 ${p(r0, 0)}Z` : `M${p(R0, ang)}A${R0},${R0} 0 ${large} 1 ${p(R0, a2)}L${p(r0, a2)}A${r0},${r0} 0 ${large} 0 ${p(r0, ang)}Z`; ang = a2;
-        return `<path class="afd-mark" d="${path}" fill="${col}" stroke="var(--surface)" stroke-width="2" tabindex="0"><title>${esc(tip(d))} (${Math.round((d.v / total) * 100)}%)</title></path>`; }).join("");
-      svg = `<div class="afd-pie"><svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="${esc(IT("chartAria", "{type} chart of {value} by {by}", { type: IT("chPie", "Pie"), value: metricLabel, by: colDef(by, R).label }))}">${arcs}<text x="110" y="106" text-anchor="middle" class="afd-ctot">${esc(fmtV(total))}</text><text x="110" y="124" text-anchor="middle" class="afd-csub">${esc(metricLabel)}</text></svg><ul class="afd-legend">${parts.map(d => `<li><span class="afd-gdot" style="background:${d.col}"></span>${esc(d.label)} <b>${esc(fmtV(d.v))}</b></li>`).join("")}</ul></div>`;
-    } else {
-      const n = data.length, bw = Math.max(28, Math.min(72, Math.floor(560 / n))), gap = 8, H = 200, L = 12 + 6.5 * Math.max(fmtV(max).length, fmtV(max / 2).length, 1), Wd = L + n * (bw + gap) + 10;
-      const y = val => H - (val / max) * (H - 20); const ticks = [0, max / 2, max];
-      const grid = ticks.map(tk => `<line x1="${L}" x2="${Wd}" y1="${y(tk)}" y2="${y(tk)}" class="afd-gridl"/><text x="${L - 6}" y="${y(tk) + 4}" text-anchor="end" class="afd-axis">${esc(fmtV(tk))}</text>`).join("");
-      const labels = data.map((d, i) => `<text x="${L + i * (bw + gap) + bw / 2}" y="${H + 16}" text-anchor="middle" class="afd-axis">${esc(d.label.length > 12 ? d.label.slice(0, 11) + "…" : d.label)}<title>${esc(d.label)}</title></text>`).join("");
-      let marks;
-      if (ch.type === "line") { const pts = data.map((d, i) => [L + i * (bw + gap) + bw / 2, y(d.v)]); marks = `<polyline points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="${SERIES[0]}" stroke-width="2"/>` + pts.map((p, i) => `<circle class="afd-mark" cx="${p[0]}" cy="${p[1]}" r="5" fill="${SERIES[0]}" stroke="var(--surface)" stroke-width="2" tabindex="0"><title>${esc(tip(data[i]))}</title></circle>`).join(""); }
-      else marks = data.map((d, i) => { const x = L + i * (bw + gap), h = Math.max(0, H - y(d.v)); const r = Math.min(4, h); return `<path class="afd-mark" d="M${x},${H}V${H - h + r}Q${x},${H - h} ${x + r},${H - h}H${x + bw - r}Q${x + bw},${H - h} ${x + bw},${H - h + r}V${H}Z" fill="${SERIES[0]}" tabindex="0"><title>${esc(tip(d))}</title></path>${d.v ? `<text x="${x + bw / 2}" y="${H - h - 5}" text-anchor="middle" class="afd-val">${esc(fmtV(d.v))}</text>` : ""}`; }).join("");
-      svg = `<div class="afd-chartwrap"><svg viewBox="0 0 ${Wd} ${H + 26}" width="${Wd}" height="${H + 26}" role="img" aria-label="${esc(IT("chartAria", "{type} chart of {value} by {by}", { type: ch.type === "line" ? IT("chLine", "Line") : IT("chBar", "Bar"), value: metricLabel, by: colDef(by, R).label }))}">${grid}${marks}${labels}</svg></div>`;
-    }
-    const table = `<details class="afd-ctable"><summary>${esc(IT("asTable", "Show as a table"))}</summary><table class="tb"><thead><tr><th>${esc(colDef(by, R).label)}</th><th>${esc(metricLabel)}</th></tr></thead><tbody>${data.map(d => `<tr><td>${esc(d.label)}</td><td>${esc(fmtV(d.v))}</td></tr>`).join("")}</tbody></table></details>`;
-    return bar + `<div class="afd-chart card" data-afd-chart="${esc(ch.type)}"><div class="afd-ctitle">${esc(metricLabel)} · ${esc(colDef(by, R).label)}</div>${svg}</div>` + table;
+    const c = { fmtV, metricLabel, byLabel: colDef(by, R).label, line: ch.type === "line" };
+    const svg = ch.type === "pie" ? pieChartHTML(data, c) : axisChartHTML(data, c);
+    const table = `<details class="afd-ctable"><summary>${esc(IT("asTable", "Show as a table"))}</summary><table class="tb"><thead><tr><th>${esc(c.byLabel)}</th><th>${esc(metricLabel)}</th></tr></thead><tbody>${data.map(d => `<tr><td>${esc(d.label)}</td><td>${esc(fmtV(d.v))}</td></tr>`).join("")}</tbody></table></details>`;
+    return bar + `<div class="afd-chart card" data-afd-chart="${esc(ch.type)}"><div class="afd-ctitle">${esc(metricLabel)} · ${esc(c.byLabel)}</div>${svg}</div>` + table;
   }
   ACT["afd-chart"] = el => vset(el, v => { v.chart = Object.assign({ type: "bar", by: "", metric: "count" }, v.chart, { [el.dataset.k]: el.dataset.v }); });
   ACT["afd-chart-sel"] = el => vset(el, v => { v.chart = Object.assign({ type: "bar", by: "", metric: "count" }, v.chart, { [el.dataset.k]: el.value }); });
@@ -565,7 +576,7 @@
   function calendarHTML(R, v, tasks) {
     const u = st(); const T = today(); const cur = u.cal[v.id] || T.slice(0, 7); const [y, m] = cur.split("-").map(Number);
     const key = v.dateProp && (BI[v.dateProp] || colDef(v.dateProp, R)) ? v.dateProp : ""; const hide = !!v.hideWeekends;
-    const ws = S.settings.weekStart ?? 1; const first = ymd(new Date(y, m - 1, 1)); const start = addDays(first, -((parseYmd(first).getDay() - ws + 7) % 7));
+    const ws = calWeekStart(); const first = ymd(new Date(y, m - 1, 1)); const start = addDays(first, -((parseYmd(first).getDay() - ws + 7) % 7));
     const rows = viewTasks(R, v, tasks); const by = {}; const undated = [];
     rows.forEach(t => { const r = calRange(t, key, R); if (!r) { undated.push(t); return; } let d = r.s; for (let i = 0; i < 62 && d <= r.e; i++) { (by[d] = by[d] || []).push(t); d = addDays(d, 1); } });
     const days = Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter(d => !hide || ![0, 6].includes(parseYmd(d).getDay()));

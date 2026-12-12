@@ -3,10 +3,10 @@
  * store.js, before ui-base.js and the feature files; nearly every feature file uses its globals (S, the shared helpers,
  * createTask / updateTask / completeTask …, saveTask, toast, fmtDate …). initBackend() is called by js/core/main.js at
  * the end of start-up. Fires hooks task:save / task:saved, task:beforeComplete, task:complete / task:completed,
- * task:reopened, task:beforeTrash, project:complete / project:completed, settings:saved, toast:show; pipes task:patch,
+ * task:reopened, task:beforeTrash, project:complete / project:completed, settings:saved, toast:show, save:failed; pipes task:patch,
  * project:new, contexts:all, tags:all, toast:msg; layer duplicateProject. Registers Store.on("change") for persistence
  * and re-render. No ACT handlers. Tests: test/helpers.test.js, test/contract.test.js, test/wave12-core.test.js,
- * test/ids.test.js, test/ui-flows.smoke.js, test/storage-full.smoke.js, test/globals.smoke.js. */
+ * test/ids.test.js, test/ui-flows.smoke.js, test/storage-full.smoke.js, test/globals.smoke.js, test/save-errors.smoke.js. */
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -67,7 +67,8 @@ const settingsCategory = (id, c) => { const m = window.SETTINGS_CATEGORY_OF; if 
 let rsT = 0;
 const refreshSettingsSoon = () => { clearTimeout(rsT); rsT = setTimeout(() => { if (window.refreshSettings) window.refreshSettings(); }, 0); };
 /** Redraw the open Settings page now (js/review/flows.js window.refreshSettings; nothing off the Settings page or before flows.js
- *  has loaded), so callers need no typeof guard. Synchronous: use refreshSettingsSoon to coalesce several calls. */
+ *  has loaded), so callers need no typeof guard. At once from the user's own click or key; from a promise, timer or a script's
+ *  load the redraw is batched into the next frame (several calls draw once). */
 const refreshSettingsPage = () => { if (window.refreshSettings) window.refreshSettings(); };
 /** The usual helpers of a Settings module with a state object W ({msg: {}}) and a prefix p (strings, CSS, storage fallback):
  *  {META() (device meta: TrellisStorage.meta, else localStorage under "<p>-"), refresh() (Settings, else the body), say(k, msg,
@@ -124,7 +125,7 @@ const calLong = (d, o) => fmtDateCal(d, o) || parseYmd(d).toLocaleDateString(und
 function fmtTime(t) { if (!t) return ""; const [h, m] = t.split(":").map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); }
 function fmtWhen(s) { if (!s) return ""; return fmtDate(s) + (hasTime(s) ? " " + fmtTime(s.slice(11, 16)) : ""); }
 /** A time estimate in minutes as 25m / 1h / 1h30m; above 4 hours "4h+" unless the estimate style is exact. */
-function fmtEst(m) { if (!m) return ""; if (m > 240 && S.settings.estimateStyle !== "exact") return "4h+"; return m >= 60 ? (m % 60 ? `${Math.floor(m / 60)}h${m % 60}m` : `${m / 60}h`) : `${m}m`; }
+function fmtEst(m) { if (!(m = +m)) return ""; if (m > 240 && S.settings.estimateStyle !== "exact") return "4h+"; return m >= 60 ? (m % 60 ? `${Math.floor(m / 60)}h${m % 60}m` : `${m / 60}h`) : `${m}m`; }
 function fmtSize(b) { if (b == null) return ""; return b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`; }
 /** "today", "yesterday" or "N days ago" for a time in ms. */
 function fmtAgo(ms) { const d = Math.floor((Date.now() - ms) / 864e5); return d <= 0 ? tx("ix.agoToday") : d === 1 ? tx("ix.agoYesterday") : tx("ix.agoDays", { count: d }); }
@@ -227,6 +228,7 @@ const defaultSettings = () => ({
   timeZone: "", // js/i18n/languages.js: "" = this device's zone (see CONTRACT.md "Time zone"); language: "auto" when unset
   confirmDelete: false, rowPlay: "track", dueSoonDays: 2, tagDropped: {}, // js/tasks/delete-confirm-setting.js, play-button.js, due-soon.js; js/projects/dropped-tags.js (plannedOverdue: unset = on in the Todoist quick-add style)
 });
+/** @type {AppState} */
 const S = {
   settings: defaultSettings(), mode: "loading", ready: false, openId: null, route: "focus", search: "",
   alerts: [], sel: new Set(), dragging: false, calStatus: "",
@@ -238,7 +240,19 @@ Store.bind(() => S); Store.expose(S);
 /* Tasks and projects are recorded at load (as field digests, store.js): the first local edit of a loaded record knows
    which fields it changed (op.prev / op.fields), so js/sync/crdt.js stamps only those. */
 Store.commitAtLoad("tasks"); Store.commitAtLoad("projects");
-const CAP = { sample: null, assets: null, downloads: null };
+/** The AI gate: no model call in the sample-data sandbox or while the app is locked; secrets redacted from the prompt (a
+ * string or [{role, content}]; js/security/redaction.js). Throws {code: "off"}. → the prompt to send */
+const aiGate = x => {
+  if (Sandbox.active || isLocked()) throw Object.assign(new Error(LX("aib.off")), { code: "off" });
+  const r = window.W11X && W11X.redact;
+  return !r ? x : typeof x == "string" ? r(x) : Array.isArray(x) ? x.map(m => (m && typeof m.content == "string" ? Object.assign({}, m, { content: r(m.content) }) : m)) : x;
+};
+/* The model sampler: whoever installs one (claude.ai's "sample" below, the apps' adapter in js/platform/platform.js, the
+   own-key adapter in js/ai/ai-writer.js) sets CAP.sample; CAP.raw keeps it, and CAP.sample reads it back behind aiGate (the
+   call itself, json and text), so no caller can skip the gate. Compare installed samplers through CAP.raw. */
+const CAP = { raw: null, gated: null, assets: null, downloads: null,
+  get sample() { return this.gated; },
+  set sample(s) { this.raw = s; this.gated = s && Object.assign(typeof s == "function" ? (x, o) => s(aiGate(x), o) : {}, s, ...["json", "text"].filter(k => typeof s[k] == "function").map(k => ({ [k]: (x, o) => s[k](aiGate(x), o) }))); } };
 /* all(): the live tasks. During a render pass js/core/render-perf.js sets ALL_MEMO.on, and repeated calls reuse one scan of
    S.tasks (a fresh copy each time, so callers may sort it); saves, deletes and workspace scope changes drop the scan. */
 const ALL_MEMO = { on: 0, list: null, tasks: null };
@@ -278,6 +292,7 @@ const tagInk = n => inkColor(tagColor(n)); // tag n's colour for text (inkColor)
 const tx = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // i18n lookup; see js/i18n/i18n.js for how to migrate strings
 const LS_KEY = "trellis-tasks-v1";
 const debTimers = {};
+/** @type {StorageBackend | null} */
 let store = null; // active TrellisStorage backend
 /* The sample-data sandbox (js/core/sandbox.js): active while it is open (W5BUI.sandbox reads and sets it); then syncNow is refused
    (its "sync:before" listener), no recovery snapshot is taken and no reminder or digest fires (js/io/recovery-snapshots.js,
@@ -286,7 +301,18 @@ let store = null; // active TrellisStorage backend
 const Sandbox = { active: false, useStore(s) { const was = store; store = s; return was; } };
 /** Browsers report a full store as code 22 / QuotaExceededError (Chromium, Safari) or 1014 / NS_ERROR_DOM_QUOTA_REACHED (Firefox). */
 const isQuotaErr = e => !!e && (e.code === "quota_exceeded" || e.code === 22 || e.code === 1014 || e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
-const saveErr = e => toast(isQuotaErr(e) ? tx("toast.saveQuota") : tx("toast.saveFailed"));
+/** An array for test hooks that keeps whole only its last 20 entries: older ones are blanked ("" or {}), so prompts and
+ * exported files do not pile up in page memory; the length still counts every entry. Tests: test/test-recorders.test.js */
+function recentLog() { const a = /** @type {any} */ ([]); a.push = function (x) { const n = Array.prototype.push.call(this, x); if (n > 20) this[n - 21] = typeof this[n - 21] == "string" ? "" : {}; return n; }; return a; }
+/** Report a failed write (where: a short place name; quiet: the caller shows its own state, no save-failure banner). Logs
+ * the place and the error's name or code only, never content, and emits Hooks "save:failed" {where, quota, quiet, code};
+ * the save-failure banner (js/core/save-safety.js) listens. Never throws (also before ui-base.js defines Hooks). */
+function reportSaveError(e, where, quiet) {
+  const code = (e && (e.name || e.code)) || "error";
+  try { console.warn("save failed", where, code); Hooks.emit("save:failed", { where, quota: isQuotaErr(e), quiet: !!quiet, code }); } catch (x) { /* Hooks not loaded yet */ }
+}
+const saveErr = e => reportSaveError(e, "store");
+if (typeof TrellisStorage != "undefined") TrellisStorage.reportWrite = reportSaveError; // storage.js meta / journal writes
 /* Fallback when storage.js isn't loaded (test harnesses): the original single-blob localStorage store. */
 function fallbackLocalStore() {
   let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify(Store.state())); } catch (e) {} }, 250); };
@@ -389,6 +415,10 @@ async function initBackend() {
   // Start page (Settings → General, or a saved filter set as home): apply once saved settings are known, unless the
   // app was opened with a hash or the user has already navigated.
   if (S._homePending != null) { const home = S.settings.homeRoute; if (home && S.route === S._homePending && home !== S.route) { S.route = home; headKey = null; } S._homePending = null; }
+  // The whole English catalogue (js/i18n/i18n-en.js, preloaded beside the start-up scripts; I18n.whenFull) runs before the
+  // first screen, waiting briefly as for a language's catalogue above: a look, layout or feature can show strings beyond
+  // the first screens' subset in js/i18n/i18n.js, and drawing without them would show them late.
+  try { if (!I18n.full) await I18n.whenFull(4000); } catch (e) { /* no i18n.js: nothing to wait for */ }
   S.ready = true; S.loadError = false; migrateIfNeeded(); sweep(); render();
   { const q = READY_Q.splice(0); q.forEach(fn => { try { fn(); } catch (e) { console.error(e); } }); }
   if (store.subscribe) store.subscribe(part => Store.withOrigin("load", () => { // a live snapshot from the storage backend
@@ -438,7 +468,7 @@ function placeInBuckets(t, mode) { // mode: "new" | "done" | "reopen"
     else if (mode === "new" && !t.buckets[v.id]) t.buckets[v.id] = isDoneStatus(t) && v.doneBucket ? v.doneBucket : def;
   });
 }
-const isDoneStatus = t => t.status === "done" || t.status === "archived";
+const isDoneStatus = Engine.isDone; // "done" or "archived" (one declaration, in js/core/engine.js)
 /** Create and save a task from fields (activity starts with "created"; edit rules applied; a task created done gets a
  * completion time unless completedAt: null is passed), place it in buckets and number it in its project. opts: by,
  * implicitStatus. Returns the task. */
@@ -543,7 +573,7 @@ function afterProjectStepDone(t) {
   const scopeSection = p.flow === "seq-section" || (p.flow === "per-section");
   const rest = all().filter(x => x.projectId === p.id && x.status === "next" && !x.cancelled && (!scopeSection || x.sectionId === t.sectionId));
   if (rest.length) return;
-  // Only in context (js/review/next-action-context.js napInContext): not when a completion made elsewhere (API, sync) would pop over an unrelated page.
+  // Only in context (js/review/next-action-fed.js napInContext): not when a completion made elsewhere (API, sync) would pop over an unrelated page.
   const ok = typeof napInContext === "function" ? napInContext(p, t) : () => true;
   if (typeof nextActionPrompt === "function") setTimeout(() => { if (ok()) nextActionPrompt(p, scopeSection ? t.sectionId : null); }, 350);
 }
@@ -743,7 +773,9 @@ function taskLabelChoices(t) {
 function allContexts(opts) { const set = new Set(S.settings.contexts || []); all().forEach(t => (t.contexts || []).forEach(x => { set.add(x); const parts = x.split("/"); for (let i = 1; i < parts.length; i++) set.add(parts.slice(0, i).join("/")); })); return Pipes.run("contexts:all", [...set].sort(), opts); }
 
 /* -- lifecycle sweep (auto-archive, trash purge) -- */
+/** @type {(() => void)[]} */
 const SWEEP_HOOKS = []; // fns() run on each sweep (hourly + on load)
+/** @type {((task: Task, next: Task | null) => void)[]} */
 const COMPLETE_HOOKS = []; // fns(task, nextInstance|null) after a task is completed
 let sweepDepth = 0;
 /** True while the lifecycle sweep runs: its writes are housekeeping, not user actions (js/taskwarrior/undo.js does not journal them). */

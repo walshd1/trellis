@@ -3,7 +3,7 @@
  *           empty, and a call it had queued is not answered with data; turning the switch on again starts it again
  * Run: node app/test/e-sec.smoke.js (ONLY=ESEC-P1 runs one). Network is blocked. Server-side tests: server/test/e-sec.test.js. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;

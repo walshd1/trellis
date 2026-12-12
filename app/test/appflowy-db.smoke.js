@@ -1,7 +1,7 @@
 /* AppFlowy package C: user-defined properties and database views (js/projects/database.js). Test ids AFD-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-db.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, until, settle, poll } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -58,10 +58,10 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     await p.fill('#modalWrap [data-form="afd-pm-add"] [name=n]', "Notes 2"); await p.selectOption('#modalWrap [data-form="afd-pm-add"] [name=type]', "text"); await p.click('#modalWrap [data-form="afd-pm-add"] button.primary'); await wait(250);
     const f2 = await ev(pid => S.projects[pid].fields.find(f => f.name === "Notes 2"), s.pid);
     ok(f2 && f2.type === "text", "added a Text property through the form");
-    await p.fill(`#modalWrap [data-act-change="afd-pm-name"][data-x="${f2.id}"]`, "Remarks"); await p.press(`#modalWrap [data-act-change="afd-pm-name"][data-x="${f2.id}"]`, "Tab"); await wait(250);
-    ok(await ev(([pid, id]) => S.projects[pid].fields.find(f => f.id === id).name === "Remarks", [s.pid, f2.id]), "renamed the property");
-    await p.fill(`#modalWrap [data-act-change="afd-pm-icon"][data-x="${f2.id}"]`, "📝"); await p.press(`#modalWrap [data-act-change="afd-pm-icon"][data-x="${f2.id}"]`, "Tab"); await wait(250);
-    ok(await ev(([pid, id]) => S.projects[pid].fields.find(f => f.id === id).icon === "📝", [s.pid, f2.id]), "property icon set");
+    await p.fill(`#modalWrap [data-act-change="afd-pm-name"][data-x="${f2.id}"]`, "Remarks"); await p.press(`#modalWrap [data-act-change="afd-pm-name"][data-x="${f2.id}"]`, "Tab");
+    ok(await until(p, ([pid, id]) => S.projects[pid].fields.find(f => f.id === id).name === "Remarks", [s.pid, f2.id]), "renamed the property");
+    await p.fill(`#modalWrap [data-act-change="afd-pm-icon"][data-x="${f2.id}"]`, "📝"); await p.press(`#modalWrap [data-act-change="afd-pm-icon"][data-x="${f2.id}"]`, "Tab");
+    ok(await until(p, ([pid, id]) => S.projects[pid].fields.find(f => f.id === id).icon === "📝", [s.pid, f2.id]), "property icon set");
     await p.click(`#modalWrap [data-act="afd-pm-dup"][data-x="${s.budget}"]`); await wait(250);
     const dup = await ev(pid => S.projects[pid].fields.find(f => f.name === "Budget (copy)"), s.pid);
     ok(dup && dup.type === "number" && await ev(([id, f]) => S.tasks[id].cf[f] === 1200, [s.ids.paint, dup.id]), "duplicated a property with its values");
@@ -113,30 +113,30 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     // click a title cell: edits in place (no drawer)
     await p.click(`#viewBody td[data-r="${s.ids.measure}"][data-c="title"]`); await wait(250);
     ok(await ev(() => { const a = document.activeElement; return !!a && a.matches("[data-afd-editor]") && !S.openId; }), "clicking a cell edits it in the grid instead of opening the row");
-    await p.keyboard.press("Control+A"); await p.keyboard.type("Measure whole kitchen"); await p.keyboard.press("Tab"); await wait(300);
-    ok(await ev(id => S.tasks[id].title === "Measure whole kitchen", s.ids.measure), "Tab commits the edit");
+    await p.keyboard.press("Control+A"); await p.keyboard.type("Measure whole kitchen"); await p.keyboard.press("Tab");
+    ok(await until(p, id => S.tasks[id].title === "Measure whole kitchen", s.ids.measure), "Tab commits the edit");
     const cur = await ev(() => { const a = document.activeElement; return a && a.dataset ? a.dataset.c : null; });
     ok(cur === "priority", "cursor moved to the next column: " + cur);
     // keyboard navigation to Budget, type to edit, Enter commits and moves down
     const order = await ev(() => [...document.querySelectorAll("#viewBody thead th[data-afd-col]")].map(x => x.dataset.afdCol));
     const steps = order.indexOf("cf:" + s.budget) - order.indexOf("priority");
     for (let i = 0; i < steps; i++) await p.keyboard.press("ArrowRight");
-    await p.keyboard.type("4"); await p.keyboard.type("5"); await p.keyboard.press("Enter"); await wait(300);
-    ok(await ev(([id, f]) => S.tasks[id].cf[f] === 45, [s.ids.measure, s.budget]), "typing in a focused cell starts editing; Enter saves the number");
+    await p.keyboard.type("4"); await p.keyboard.type("5"); await p.keyboard.press("Enter");
+    ok(await until(p, ([id, f]) => S.tasks[id].cf[f] === 45, [s.ids.measure, s.budget]), "typing in a focused cell starts editing; Enter saves the number");
     // select cell
     await p.click(`#viewBody td[data-r="${s.ids.measure}"][data-c="cf:${s.room}"]`); await wait(250);
-    await p.selectOption(`#viewBody td[data-r="${s.ids.measure}"] select[data-afd-editor]`, "o2"); await wait(300);
-    ok(await ev(([id, f]) => S.tasks[id].cf[f] === "o2", [s.ids.measure, s.room]), "select cell edited with its option list");
+    await p.selectOption(`#viewBody td[data-r="${s.ids.measure}"] select[data-afd-editor]`, "o2");
+    ok(await until(p, ([id, f]) => S.tasks[id].cf[f] === "o2", [s.ids.measure, s.room]), "select cell edited with its option list");
     // checkbox cell toggles on click
-    await p.click(`#viewBody td[data-r="${s.ids.measure}"][data-c="cf:${s.ok}"]`); await wait(250);
-    ok(await ev(([id, f]) => S.tasks[id].cf[f] === true, [s.ids.measure, s.ok]), "checkbox cell toggles");
+    await p.click(`#viewBody td[data-r="${s.ids.measure}"][data-c="cf:${s.ok}"]`);
+    ok(await until(p, ([id, f]) => S.tasks[id].cf[f] === true, [s.ids.measure, s.ok]), "checkbox cell toggles");
     // Escape cancels
     await p.click(`#viewBody td[data-r="${s.ids.call}"][data-c="title"]`); await wait(200); await p.keyboard.type("zzz"); await p.keyboard.press("Escape"); await wait(250);
     ok(await ev(id => S.tasks[id].title === "Call electrician" && !!S.tasks[id], s.ids.call), "Escape cancels an edit");
     // multi-select opens a pop-up editor
     await p.click(`#viewBody td[data-r="${s.ids.call}"][data-c="cf:${s.labels}"]`); await wait(250);
-    await p.check(`#modalWrap [data-act-change="afd-multi"][data-v="m1"]`); await wait(250);
-    ok(await ev(([id, f]) => JSON.stringify(S.tasks[id].cf[f]) === '["m1"]', [s.ids.call, s.labels]), "multi-select cell edited in a pop-up");
+    await p.check(`#modalWrap [data-act-change="afd-multi"][data-v="m1"]`);
+    ok(await until(p, ([id, f]) => JSON.stringify(S.tasks[id].cf[f]) === '["m1"]', [s.ids.call, s.labels]), "multi-select cell edited in a pop-up");
     await ev(() => ACT["afd-modal-done"]()); await wait(150);
     // reorder: drag Budget header before Title
     await ev(k => { // HTML5 drag of one header onto the left half of another
@@ -146,9 +146,10 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     const cols = (await view(h, s.pid, vid)).cols;
     ok(cols.indexOf("cf:" + s.budget) === cols.indexOf("title") - 1, "dragging a header reorders columns: " + cols.join(","));
     // resize by dragging the edge
+    await settle(p); // the reorder's redraw is done before the edge is measured
     const hb = await p.locator(`#viewBody th[data-afd-col="title"] .col-resize`).boundingBox();
-    await p.mouse.move(hb.x + 3, hb.y + 5); await p.mouse.down(); await p.mouse.move(hb.x + 123, hb.y + 5, { steps: 6 }); await p.mouse.up(); await wait(300);
-    const w = (await view(h, s.pid, vid)).colW;
+    await p.mouse.move(hb.x + 3, hb.y + 5); await p.mouse.down(); await p.mouse.move(hb.x + 123, hb.y + 5, { steps: 6 }); await p.mouse.up();
+    const w = await poll(async () => { const c = (await view(h, s.pid, vid)).colW; return c && c.title > 150 ? c : null; }, 5000) || (await view(h, s.pid, vid)).colW;
     ok(w && w.title > 150, "dragging the edge resizes the column: " + JSON.stringify(w));
     ok(await ev(() => { const th = document.querySelector('#viewBody th[data-afd-col="title"]'); return parseInt(th.style.width, 10) > 150; }), "width kept after render");
     // hide a column in this view only
@@ -190,28 +191,28 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     await p.selectOption('#viewBody [data-act-change="afd-groupby"]', "cf:" + s.room); await wait(250);
     const cols = await ev(() => [...document.querySelectorAll("#viewBody .afd-kbcol")].map(c => c.dataset.afdGroup + ":" + c.querySelectorAll("[data-afd-card]").length + ":" + getComputedStyle(c).borderTopColor));
     ok(cols.length === 3 && cols.some(c => c.startsWith("o1:2:rgb(42, 120, 214)")), "board columns are the options, coloured: " + cols.join(" "));
-    await p.locator(`#viewBody [data-afd-card="${s.ids.call}"]`).dragTo(p.locator('#viewBody .afd-kbcol[data-afd-group="o2"]')); await wait(400);
-    ok(await ev(([id, f]) => S.tasks[id].cf[f] === "o2", [s.ids.call, s.room]), "dragging a card to another column sets the property");
+    await p.locator(`#viewBody [data-afd-card="${s.ids.call}"]`).dragTo(p.locator('#viewBody .afd-kbcol[data-afd-group="o2"]'));
+    ok(await until(p, ([id, f]) => S.tasks[id].cf[f] === "o2", [s.ids.call, s.room]), "dragging a card to another column sets the property");
     // multi-select board: a card sits in each of its options; checkbox and person boards
-    await p.selectOption('#viewBody [data-act-change="afd-groupby"]', "cf:" + s.labels); await wait(250);
-    ok(await ev(id => document.querySelectorAll(`#viewBody [data-afd-card="${id}"]`).length === 2, s.ids.paint), "multi-select board shows a card under each option");
+    await p.selectOption('#viewBody [data-act-change="afd-groupby"]', "cf:" + s.labels);
+    ok(await until(p, id => document.querySelectorAll(`#viewBody [data-afd-card="${id}"]`).length === 2, s.ids.paint), "multi-select board shows a card under each option");
     await p.selectOption('#viewBody [data-act-change="afd-groupby"]', "cf:" + s.ok); await wait(250);
     ok(await ev(() => [...document.querySelectorAll("#viewBody .afd-kbcol")].map(c => c.dataset.afdGroup).join() === "1,0"), "checkbox board: Checked / Not checked");
-    await p.fill('#viewBody .afd-kbcol[data-afd-group="1"] form[data-form="afd-kb-add"] input', "Order skip"); await p.press('#viewBody .afd-kbcol[data-afd-group="1"] form[data-form="afd-kb-add"] input', "Enter"); await wait(300);
-    ok(await ev(f => { const t = all().find(x => x.title === "Order skip"); return t && t.cf && t.cf[f] === true; }, s.ok), "a card added in a column takes that column's value");
-    await ev(() => document.activeElement && document.activeElement.blur()); await p.selectOption('#viewBody [data-act-change="afd-groupby"]', "priority"); await wait(250);
-    ok(await ev(() => document.querySelectorAll("#viewBody .afd-kbcol").length >= 5), "board grouped by a built-in field (priority): " + await ev(() => document.querySelectorAll("#viewBody .afd-kbcol").length + " " + (document.activeElement && document.activeElement.outerHTML.slice(0, 120)) + " " + JSON.stringify(ProjectUI.ctxOf(null).view.groupBy)));
+    await p.fill('#viewBody .afd-kbcol[data-afd-group="1"] form[data-form="afd-kb-add"] input', "Order skip"); await p.press('#viewBody .afd-kbcol[data-afd-group="1"] form[data-form="afd-kb-add"] input', "Enter");
+    ok(await until(p, f => { const t = all().find(x => x.title === "Order skip"); return t && t.cf && t.cf[f] === true; }, s.ok), "a card added in a column takes that column's value");
+    await ev(() => document.activeElement && document.activeElement.blur()); await p.selectOption('#viewBody [data-act-change="afd-groupby"]', "priority");
+    ok(await until(p, () => document.querySelectorAll("#viewBody .afd-kbcol").length >= 5), "board grouped by a built-in field (priority): " + await ev(() => document.querySelectorAll("#viewBody .afd-kbcol").length + " " + (document.activeElement && document.activeElement.outerHTML.slice(0, 120)) + " " + JSON.stringify(ProjectUI.ctxOf(null).view.groupBy)));
     // back to manual columns; bucket colours
-    await p.selectOption('#viewBody [data-act-change="afd-groupby"]', ""); await wait(250);
-    ok(await ev(() => document.querySelectorAll("#viewBody .kb-col[data-bucket]").length === 3), "back to the board's own columns: " + await ev(() => document.querySelectorAll("#viewBody .kb-col[data-bucket]").length + " " + document.querySelectorAll("#viewBody .afd-kbcol").length + JSON.stringify(ProjectUI.ctxOf(null).view.groupBy) + " drag=" + S.dragging + " ae=" + (document.activeElement && document.activeElement.outerHTML.slice(0,80))));
+    await p.selectOption('#viewBody [data-act-change="afd-groupby"]', "");
+    ok(await until(p, () => document.querySelectorAll("#viewBody .kb-col[data-bucket]").length === 3), "back to the board's own columns: " + await ev(() => document.querySelectorAll("#viewBody .kb-col[data-bucket]").length + " " + document.querySelectorAll("#viewBody .afd-kbcol").length + JSON.stringify(ProjectUI.ctxOf(null).view.groupBy) + " drag=" + S.dragging + " ae=" + (document.activeElement && document.activeElement.outerHTML.slice(0,80))));
     const bid = await ev(() => document.querySelector("#viewBody .kb-col[data-bucket]").dataset.bucket);
     await ev(bid => { ACT["afd-bcolor"](Object.assign(document.createElement("button"), { dataset: { v: bid, c: "#1baf7a" } })); }, bid).catch(() => {});
-    await ev(([bid]) => { const el = document.querySelector(`#viewBody .kb-col[data-bucket="${bid}"]`); const b = document.createElement("button"); b.dataset.v = bid; b.dataset.c = "#1baf7a"; el.appendChild(b); ACT["afd-bcolor"](b); }, [bid]); await wait(250);
-    ok(await ev(bid => getComputedStyle(document.querySelector(`#viewBody .kb-col[data-bucket="${bid}"]`)).borderTopColor === "rgb(27, 175, 122)", bid), "board column colour");
+    await ev(([bid]) => { const el = document.querySelector(`#viewBody .kb-col[data-bucket="${bid}"]`); const b = document.createElement("button"); b.dataset.v = bid; b.dataset.c = "#1baf7a"; el.appendChild(b); ACT["afd-bcolor"](b); }, [bid]);
+    ok(await until(p, bid => getComputedStyle(document.querySelector(`#viewBody .kb-col[data-bucket="${bid}"]`)).borderTopColor === "rgb(27, 175, 122)", bid), "board column colour");
     // list grouped by a property
     await addView(h, s.pid, "list", "List"); await go("project-" + s.pid);
-    await p.selectOption('#viewBody [data-act-change="afd-groupby"]', "cf:" + s.room); await wait(250);
-    ok(await ev(() => document.querySelectorAll("#viewBody .afd-glist .group-h").length === 3), "list grouped by a property");
+    await p.selectOption('#viewBody [data-act-change="afd-groupby"]', "cf:" + s.room);
+    ok(await until(p, () => document.querySelectorAll("#viewBody .afd-glist .group-h").length === 3), "list grouped by a property");
   });
 
   /* AFD-06 (rows 97, 106): number formats and rollup over a relation */
@@ -246,8 +247,8 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     // relation editor in the drawer
     await ev(id => openDrawer(id), s.ids.call); await wait(300);
     await p.fill(`#drawer [data-afd-relq][data-x="${r.rel}"]`, "Buy"); await wait(200);
-    await p.click(`#drawer [data-act="afd-rel-add"][data-v="${s.ids.tiles}"]`); await wait(300);
-    ok(await ev(([id, f, t]) => (S.tasks[id].cf[f] || []).includes(t), [s.ids.call, r.rel, s.ids.tiles]), "relation picker in the row detail links a task");
+    await p.click(`#drawer [data-act="afd-rel-add"][data-v="${s.ids.tiles}"]`);
+    ok(await until(p, ([id, f, t]) => (S.tasks[id].cf[f] || []).includes(t), [s.ids.call, r.rel, s.ids.tiles]), "relation picker in the row detail links a task");
   });
 
   /* AFD-07 (rows 75, 80): card properties and cover; calendar date property and hide weekends */
@@ -285,12 +286,12 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     await go("project-" + s.pid); await ev(() => ACT["pj-views"]()); await wait(250);
     const kinds = await ev(() => [...document.querySelectorAll('#modalWrap form[data-form="pj-add-view"] [name=kind] option')].map(o => o.value));
     ok(["gallery", "feed", "form", "chart"].every(k => kinds.includes(k)), "view types include gallery, feed, form, chart: " + kinds.join(","));
-    await p.fill('#modalWrap form[data-form="pj-add-view"] [name=title]', "Cards"); await p.selectOption('#modalWrap form[data-form="pj-add-view"] [name=kind]', "gallery"); await p.click('#modalWrap form[data-form="pj-add-view"] button.primary'); await wait(250); await ev(() => closeModal()); await wait(250);
-    ok(await ev(() => document.querySelectorAll("#viewBody .afd-gallery .afd-gcard").length === 4), "gallery view shows a card per row");
+    await p.fill('#modalWrap form[data-form="pj-add-view"] [name=title]', "Cards"); await p.selectOption('#modalWrap form[data-form="pj-add-view"] [name=kind]', "gallery"); await p.click('#modalWrap form[data-form="pj-add-view"] button.primary'); await wait(250); await ev(() => closeModal());
+    ok(await until(p, () => document.querySelectorAll("#viewBody .afd-gallery .afd-gcard").length === 4), "gallery view shows a card per row");
     await addView(h, s.pid, "feed", "Feed"); await go("project-" + s.pid);
     ok(await ev(() => document.querySelectorAll("#viewBody .afd-post").length === 4), "feed view shows posts");
-    await p.fill('#viewBody form[data-form="afd-feed-add"] [name=t]', "Delivery came"); await p.click('#viewBody form[data-form="afd-feed-add"] button'); await wait(300);
-    ok(await ev(() => document.querySelector("#viewBody .afd-post h3").textContent.includes("Delivery came")), "posting adds a row at the top of the feed");
+    await p.fill('#viewBody form[data-form="afd-feed-add"] [name=t]', "Delivery came"); await p.click('#viewBody form[data-form="afd-feed-add"] button');
+    ok(await until(p, () => document.querySelector("#viewBody .afd-post h3").textContent.includes("Delivery came")), "posting adds a row at the top of the feed");
     const fv = await addView(h, s.pid, "form", "Request"); await go("project-" + s.pid);
     await p.fill(`#viewBody [name="__title"]`, "Fix door"); await p.fill(`#viewBody [name="cf:${s.budget}"]`, "250"); await p.selectOption(`#viewBody [name="cf:${s.room}"]`, "o2"); await p.check(`#viewBody [name="cf:${s.labels}"][value="m1"]`); await p.check(`#viewBody [name="cf:${s.ok}"]`);
     await p.click('#viewBody form[data-form="afd-form-submit"] button.primary'); await wait(300);
@@ -302,12 +303,12 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     await p.uncheck(`#viewBody [data-act-change="afd-form-field"][data-v="cf:${s.site}"]`); await wait(250);
     ok(!(await view(h, s.pid, fv)).form.fields.includes("cf:" + s.site), "form questions can be chosen");
     const cv = await addView(h, s.pid, "chart", "Chart"); await go("project-" + s.pid);
-    await p.selectOption('#viewBody [data-act-change="afd-chart-sel"][data-k="by"]', "cf:" + s.room); await wait(250);
-    ok(await ev(() => document.querySelectorAll("#viewBody .afd-chart svg path.afd-mark").length >= 2), "bar chart by a property");
-    await p.selectOption('#viewBody [data-act-change="afd-chart-sel"][data-k="metric"]', "sum:cf:" + s.budget); await wait(250);
-    ok(await ev(() => /Kitchen/.test(document.querySelector("#viewBody .afd-ctable").textContent) && /1280/.test(document.querySelector("#viewBody .afd-ctable").textContent)), "sum of a number property per group (table view): " + await ev(() => document.querySelector("#viewBody .afd-ctable").textContent));
-    await p.click('#viewBody [data-act="afd-chart"][data-v="pie"]'); await wait(250);
-    ok(await ev(() => document.querySelector("#viewBody [data-afd-chart]").dataset.afdChart === "pie" && document.querySelectorAll("#viewBody .afd-legend li").length >= 2), "pie chart with legend");
+    await p.selectOption('#viewBody [data-act-change="afd-chart-sel"][data-k="by"]', "cf:" + s.room);
+    ok(await until(p, () => document.querySelectorAll("#viewBody .afd-chart svg path.afd-mark").length >= 2), "bar chart by a property");
+    await p.selectOption('#viewBody [data-act-change="afd-chart-sel"][data-k="metric"]', "sum:cf:" + s.budget);
+    ok(await until(p, () => /Kitchen/.test(document.querySelector("#viewBody .afd-ctable").textContent) && /1280/.test(document.querySelector("#viewBody .afd-ctable").textContent)), "sum of a number property per group (table view): " + await ev(() => document.querySelector("#viewBody .afd-ctable").textContent));
+    await p.click('#viewBody [data-act="afd-chart"][data-v="pie"]');
+    ok(await until(p, () => document.querySelector("#viewBody [data-afd-chart]").dataset.afdChart === "pie" && document.querySelectorAll("#viewBody .afd-legend li").length >= 2), "pie chart with legend");
     await p.click('#viewBody [data-act="afd-chart"][data-v="line"]'); await wait(250);
     ok(await ev(() => !!document.querySelector("#viewBody .afd-chart polyline")), "line chart");
     ok((await view(h, s.pid, cv)).chart.type === "line", "chart settings stored on the view");
@@ -325,15 +326,19 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     ok(r.bad.e.length && /Unknown property/.test(r.bad.e[0]), "unknown property is reported: " + r.bad.e[0]);
     // a view filter uses it
     const vid = await addView(h, s.pid, "table", "Big"); await ev(([pid, vid]) => { const v = S.projects[pid].views.find(x => x.id === vid); v.filter = "cf.Budget >= 300"; saveProject(S.projects[pid]); }, [s.pid, vid]); await go("project-" + s.pid);
+    // the project page draws the new view's table after go() (the table view's code and the filter may arrive a frame or more
+    // later on a busy machine): wait for the rows to settle instead of one read 250 ms later
+    await p.waitForFunction(() => document.querySelectorAll("#viewBody table.tb tbody tr[data-id]").length === 2, null, { timeout: 10000 }).catch(() => {});
     ok(await ev(() => document.querySelectorAll("#viewBody table.tb tbody tr[data-id]").length === 2), "a view filter on a property");
-    await ev(([pid, vid]) => { const v = S.projects[pid].views.find(x => x.id === vid); v.filter = ""; saveProject(S.projects[pid]); }, [s.pid, vid]); await wait(200);
+    await ev(([pid, vid]) => { const v = S.projects[pid].views.find(x => x.id === vid); v.filter = ""; saveProject(S.projects[pid]); }, [s.pid, vid]);
+    await p.waitForFunction(() => document.querySelectorAll("#viewBody table.tb tbody tr[data-id]").length === 4, null, { timeout: 10000 }).catch(() => {}); // redrawn without the filter
     // sort by a property column (desc)
     await p.click(`#viewBody th[data-afd-col="cf:${s.budget}"]`); await wait(200); await p.click(`#viewBody th[data-afd-col="cf:${s.budget}"]`); await wait(250);
     const order = await ev(() => [...document.querySelectorAll("#viewBody table.tb tbody tr[data-id] .tb-title")].map(x => x.textContent));
     ok(order.slice(0, 3).join() === "Paint walls,Buy tiles,Call electrician" && order[3] === "Measure kitchen", "sort by a property, empty last: " + order.join());
     // search finds property text
-    await ev(() => { S.search = "Kitchen"; render(); }); await wait(300);
-    ok(await ev(() => /Paint walls/.test(document.querySelector("#viewBody").innerText) && /Call electrician/.test(document.querySelector("#viewBody").innerText)), "search finds rows by a property's text");
+    await ev(() => { S.search = "Kitchen"; render(); });
+    ok(await until(p, () => /Paint walls/.test(document.querySelector("#viewBody").innerText) && /Call electrician/.test(document.querySelector("#viewBody").innerText)), "search finds rows by a property's text");
     await ev(() => { S.search = ""; render(); }); await go("project-" + s.pid);
     // CSV
     await p.click('#viewBody [data-act="afd-csv"]'); await wait(200);
@@ -351,18 +356,18 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
   await T("AFD-10", async h => {
     const { ok, ev, p, wait, go } = h; const s = await setup(h);
     const more = await ev(pid => { const p = S.projects[pid]; return ["checklist", "files", "daterange", "person"].map(t => AFDB.addField(p, "X " + t, t).id); }, s.pid);
-    await ev(id => openDrawer(id), s.ids.measure); await wait(300);
-    ok(await ev(() => /Properties/i.test(document.querySelector("#drawer").innerText)), "row detail lists the properties");
+    await ev(id => openDrawer(id), s.ids.measure);
+    ok(await until(p, () => /Properties/i.test(document.querySelector("#drawer").innerText)), "row detail lists the properties");
     await p.fill(`#drawer [data-form="afd-cl-add"][data-x="${more[0]}"] input`, "Buy tape"); await p.press(`#drawer [data-form="afd-cl-add"][data-x="${more[0]}"] input`, "Enter"); await wait(300);
-    await p.check(`#drawer [data-act-change="afd-cl-tog"][data-x="${more[0]}"]`); await wait(300);
-    ok(await ev(([id, f]) => S.tasks[id].cf[f][0].text === "Buy tape" && S.tasks[id].cf[f][0].done, [s.ids.measure, more[0]]), "checklist property: add and tick an item");
-    await p.fill(`#drawer [data-form="afd-file-add"][data-x="${more[1]}"] input`, "https://example.org/plan.pdf"); await p.press(`#drawer [data-form="afd-file-add"][data-x="${more[1]}"] input`, "Enter"); await wait(300);
-    ok(await ev(([id, f]) => S.tasks[id].cf[f][0].name === "plan.pdf", [s.ids.measure, more[1]]), "files property: add a link");
+    await p.check(`#drawer [data-act-change="afd-cl-tog"][data-x="${more[0]}"]`);
+    ok(await until(p, ([id, f]) => S.tasks[id].cf[f][0].text === "Buy tape" && S.tasks[id].cf[f][0].done, [s.ids.measure, more[0]]), "checklist property: add and tick an item");
+    await p.fill(`#drawer [data-form="afd-file-add"][data-x="${more[1]}"] input`, "https://example.org/plan.pdf"); await p.press(`#drawer [data-form="afd-file-add"][data-x="${more[1]}"] input`, "Enter");
+    ok(await until(p, ([id, f]) => S.tasks[id].cf[f][0].name === "plan.pdf", [s.ids.measure, more[1]]), "files property: add a link");
     await p.fill(`#drawer [data-act-change="afd-range"][data-x="${more[2]}"][data-v="start"]`, "2026-11-20"); await p.press(`#drawer [data-act-change="afd-range"][data-x="${more[2]}"][data-v="start"]`, "Tab"); await wait(300);
-    await p.fill(`#drawer [data-act-change="afd-range"][data-x="${more[2]}"][data-v="end"]`, "2026-11-22"); await p.press(`#drawer [data-act-change="afd-range"][data-x="${more[2]}"][data-v="end"]`, "Tab"); await wait(300);
-    ok(await ev(([id, f]) => JSON.stringify(S.tasks[id].cf[f]) === '{"start":"2026-11-20","end":"2026-11-22"}', [s.ids.measure, more[2]]), "date range property");
-    await p.fill(`#drawer [data-act-change="afd-set"][data-x="${more[3]}"]`, "Dana"); await p.press(`#drawer [data-act-change="afd-set"][data-x="${more[3]}"]`, "Tab"); await wait(300);
-    ok(await ev(([id, f]) => S.tasks[id].cf[f] === "Dana" && S.settings.people.some(x => x.name === "Dana"), [s.ids.measure, more[3]]), "person property joins the People list");
+    await p.fill(`#drawer [data-act-change="afd-range"][data-x="${more[2]}"][data-v="end"]`, "2026-11-22"); await p.press(`#drawer [data-act-change="afd-range"][data-x="${more[2]}"][data-v="end"]`, "Tab");
+    ok(await until(p, ([id, f]) => JSON.stringify(S.tasks[id].cf[f]) === '{"start":"2026-11-20","end":"2026-11-22"}', [s.ids.measure, more[2]]), "date range property");
+    await p.fill(`#drawer [data-act-change="afd-set"][data-x="${more[3]}"]`, "Dana"); await p.press(`#drawer [data-act-change="afd-set"][data-x="${more[3]}"]`, "Tab");
+    ok(await until(p, ([id, f]) => S.tasks[id].cf[f] === "Dana" && S.settings.people.some(x => x.name === "Dana"), [s.ids.measure, more[3]]), "person property joins the People list");
     await ev(() => closeDrawer());
     // saved filter grid shows properties by name across projects
     const fid = await ev(() => { const p2 = createProject({ name: "Garden" }); const f = AFDB.addField(S.projects[p2.id], "Budget", "number"); createTask({ title: "Plant hedge", projectId: p2.id, status: "next", cf: { [f.id]: 55 } });

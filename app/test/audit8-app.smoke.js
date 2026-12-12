@@ -7,7 +7,7 @@
    A8-04 the Trellis apps keep calling the tracker directly; the Slack "Post now" shows the server's generic error.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/audit8-app.smoke.js [id-regex] */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = []; let browser;
@@ -104,7 +104,7 @@ const srcMsg = h => h.ev(() => (GXUI.msg.src && GXUI.msg.src.msg) || "");
   });
 
   await T("A8-04", async ({ ev, ok, wait }) => {
-    await ev(FAKE_SERVER);
+    await ev(FAKE_SERVER); await ev(() => Lazy.load("trackers")); // serverRunner: js/integrations/tracker-sources.js (the "trackers" Lazy group; a source sync loads it first)
     ok(await ev(async () => { window.TRELLIS_PLATFORM = "desktop"; const r = await W10IUI.serverRunner({ id: "x", type: "jira", baseUrl: "https://acme.atlassian.net", token: "t" }); delete window.TRELLIS_PLATFORM; return r === null; }), "the Trellis apps call Jira directly (no server hand-off)");
     ok(await ev(async () => (await W10IUI.serverRunner({ id: "y", type: "github", token: "t" })) === null), "other providers are unchanged on the web page");
     await ev(() => ACT["w10i-slack-now"]()); await wait(250);

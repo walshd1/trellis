@@ -11,7 +11,6 @@
   const $q = $, $qa = $$; // core.js
   const { isNote, typeOf } = ZK; // js/notes/zettel.js
   const titleOf = p => AFP.titleOf(p), cfg = () => ZK.cfg(), ix = () => ZK.index();
-  const TYPES = ["fleeting", "literature", "permanent", "structure"];
   const typeLabel = t => IZ("t" + t[0].toUpperCase() + t.slice(1), t);
   const flush = () => { try { W9P.flush(); } catch (e) { /* next flush */ } };
   /** Markdown → plain text for word counts and excerpts (code, link syntax and markup removed). */
@@ -65,7 +64,7 @@
     let dep = 0, q = "";
     for (let i = 0; i < s.length; i++) { const c = s[i]; if (q) { if (c === "\\") i++; else if (c === q) q = ""; } else if (c === '"' || c === "'") q = c; else if (c === "{") dep++; else if (c === "}" && --dep < 0) return null; }
     if (dep || q) return null;
-    return s.replace(/@(import|namespace)\b[^;{}]*;?/gi, "").replace(/\b(url|src)\(\s*(["']?)\s*([^"')]*)\2\s*\)/gi, (m, f, qq, a) => (/^data:image\/(png|jpe?g|gif|webp)[;,]/i.test(a) ? m : "none"))
+    return s.replace(/@(import|namespace)\b[^;{}]*;?/gi, "").replace(/\b(url|src)\(\s*(?!\s)(["']?)\s*(?!\s)([^"')]*)(?![^"')])\2\s*\)/gi, (m, f, qq, a) => (/^data:image\/(png|jpe?g|gif|webp)[;,]/i.test(a) ? m : "none"))
       .replace(/\b(url|src)\((?!\s*["']?data:image\/(png|jpe?g|gif|webp)[;,])/gi, "x-blocked(").replace(/(-webkit-)?image-set\(|\bimage\(|cross-fade\(|element\(|expression\(|-moz-binding|behavior\s*:/gi, "x-blocked(");
   }
   /** Put the enabled snippets in one <style id="zkx-css">: "notes" ones inside @scope (notes, the slip-box list and panel). */
@@ -294,7 +293,7 @@
   /* ---------- extract a heading (row 81): the section becomes a note, a [[link]] stays in its place ---------- */
   function sections(md) {
     const L = String(md || "").split("\n"); const hs = []; let code = false;
-    L.forEach((ln, i) => { if (/^\s*(```|~~~)/.test(ln)) { code = !code; return; } if (code) return; const m = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(ln); if (m) hs.push({ level: m[1].length, text: m[2].replace(/\s\^[a-z0-9]{4,12}$/, "").replace(/[*_`]/g, "").trim(), a: i }); });
+    L.forEach((ln, i) => { if (/^\s*(```|~~~)/.test(ln)) { code = !code; return; } if (code) return; const m = /^(#{1,6})(?:\s+(?!\s)|\s+(?=\s$))(.*?(?:[^\s#]|#(?=\s+#))|.)\s*(?:#+\s*)?$/.exec(ln); if (m) hs.push({ level: m[1].length, text: m[2].replace(/\s\^[a-z0-9]{4,12}$/, "").replace(/[*_`]/g, "").trim(), a: i }); });
     hs.forEach((h, k) => { const nx = hs.slice(k + 1).find(x => x.level <= h.level); h.b = nx ? nx.a : L.length; });
     return hs;
   }
@@ -405,7 +404,7 @@
   function linkText(md) {
     const I = ix(); let code = false;
     return String(md || "").split("\n").map(ln => { if (/^\s*(```|~~~)/.test(ln)) { code = !code; return ln; } if (code) return ln;
-      return ln.replace(/!?\[\[([^\]\n]+)\]\]/g, (m, inner) => { const pg = /^page:([^|\]]+)\|?(.*)$/.exec(inner); if (pg) { const g = AFP.get(pg[1]); return pg[2] || (g ? titleOf(g) : ""); } const bar = inner.indexOf("|"); if (bar >= 0) return inner.slice(bar + 1); const l = ZK.core.parseLinks(m)[0]; const q = l && I.resolve(l); return q ? (l.rest || titleOf(q)).replace(/#.*$/, "") : inner; }); }).join("\n");
+      return ln.replace(/!?\[\[([^\]\n]+)\]\]/g, (m, inner) => { const pg = /^page:([^|\]]+)(?![^|\]])\|?(.*)$/.exec(inner); if (pg) { const g = AFP.get(pg[1]); return pg[2] || (g ? titleOf(g) : ""); } const bar = inner.indexOf("|"); if (bar >= 0) return inner.slice(bar + 1); const l = ZK.core.parseLinks(m)[0]; const q = l && I.resolve(l); return q ? (l.rest || titleOf(q)).replace(/#.*$/, "") : inner; }); }).join("\n");
   }
   /** The manuscript Markdown for notes ids (in order). o: {title, heads (note titles as ## headings), showIds, links (as text)}. */
   function compileMd(ids, o = {}) {

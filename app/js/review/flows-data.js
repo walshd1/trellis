@@ -142,7 +142,7 @@
     const fs = [...(el.files || [])]; const out = []; el.value = "";
     for (const f of fs) {
       if (/\.zip$/i.test(f.name) && typeof Zip !== "undefined") { try { const inner = await Zip.textFiles(f); out.push(...(inner.length ? inner : [{ name: f.name, text: "", zipError: I7s("That ZIP file has no CSV or JSON files inside.") }])); } catch (e) { out.push({ name: f.name, text: "", zipError: String((e && e.message) || e) }); } }
-      else out.push({ name: f.name, text: /\.zip$/i.test(f.name) ? "" : await f.text() });
+      else { try { out.push({ name: f.name, text: /\.zip$/i.test(f.name) ? "" : await TrellisInbound.fileText("import", f) }); } catch (e) { out.push({ name: String(f.name).slice(0, 200), text: "", zipError: e.message }); } } // inbound boundary (lib/inbound.js): size, name, no binary
     }
     if (out.length && typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before import"));
     return out;

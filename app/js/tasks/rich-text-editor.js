@@ -32,9 +32,9 @@
       if (code !== null) { if (/^\s*```/.test(ln)) { out += `<pre><code>${esc(code.join("\n"))}</code></pre>`; code = null; } else code.push(ln); continue; }
       if (/^\s*```/.test(ln)) { flushP(); closeTo(-1); code = []; continue; }
       let m;
-      if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { flushP(); closeTo(-1); const n = m[1].length; out += `<h${n}>${inl(m[2])}</h${n}>`; continue; }
+      if ((m = /^(#{1,6})\s+(\S.*|)$/.exec(ln))) { flushP(); closeTo(-1); const n = m[1].length; out += `<h${n}>${inl(m[2])}</h${n}>`; continue; }
       if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(ln)) { flushP(); closeTo(-1); out += "<hr>"; continue; }
-      if ((m = /^(\s*)([-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/.exec(ln))) {
+      if ((m = /^(\s*)([-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?(\S.*|)$/.exec(ln))) {
         flushP(); const ind = m[1].replace(/\t/g, "  ").length; const type = /\d/.test(m[2]) ? "ol" : "ul";
         const top = stack[stack.length - 1];
         if (top && ind > top.indent) { out += `<${type}>`; stack.push({ type, indent: ind }); }
@@ -122,7 +122,7 @@
   }
   const htmlToMd = root => (window.AFE && AFE.htmlToMd ? AFE.htmlToMd(root) : blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").trim()); // wave 8: js/notes/editor.js owns the format when loaded
   W.mdToHtml = mdToHtml; W.htmlToMd = htmlToMd; W.saveRich = ed => saveRich(ed);
-  W.roundTrip = md => { const d = document.createElement("div"); d.innerHTML = editorHTML(md); return htmlToMd(d); };
+  W.roundTrip = md => { const d = document.implementation.createHTMLDocument("").createElement("div"); d.innerHTML = editorHTML(md); return htmlToMd(d); }; // an inert document: no image in md is fetched
 
   const EL_DEF = { mode: "panel", notes: "preview", hidden: {}, order: ["scheduling", "organization", "details"], fields: [] };
   const EL = () => Object.assign({}, EL_DEF, S.settings.editorLayout || {});
@@ -239,11 +239,11 @@
   document.addEventListener("paste", e => {
     const ed = e.target && e.target.closest && e.target.closest("#ux-rich:not([data-afe])"); if (!ed || !e.clipboardData) return;
     if ([...(e.clipboardData.files || [])].length) return; // images: the attachment paste handler (js/views/view-options.js)
-    const html = e.clipboardData.getData("text/html"), text = e.clipboardData.getData("text/plain");
+    const html = TrellisInbound.pasteText(e, { type: "text/html", max: 8388608 }) || "", text = TrellisInbound.pasteText(e) || ""; // inbound boundary (lib/inbound.js); HTML then only through DOMPurify
     e.preventDefault();
     const clean = html ? purify(html) : null; // pasted HTML only with DOMPurify; otherwise its plain text
     if (clean != null && clean.trim()) document.execCommand("insertHTML", false, clean);
-    else if (/^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```)|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:|^\s*\|?[^\n]*\|[^\n]*\n\s*\|?\s*:?-{3,}/m.test(text)) document.execCommand("insertHTML", false, editorHTML(text)); // wave 6: pipe tables too
+    else if (/^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```)|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:|^[^\n|]*\|[^\n]*\n\s*(?:\|\s*)?:?-{3,}/m.test(text)) document.execCommand("insertHTML", false, editorHTML(text)); // wave 6: pipe tables too
     else document.execCommand("insertText", false, text);
     saveRich(ed);
   }, true);

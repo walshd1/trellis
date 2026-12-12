@@ -17,7 +17,7 @@
  * API: TW4U = {runSlot(n), run(target, opts), targets(), html(), act(el, e), form(f, e)}. Tests: test/taskwarrior-r4.smoke.js. */
 "use strict";
 globalThis.TW4U = (() => {
-  const T = (k, fb, v) => LX("tw4.u." + k, fb, v);
+  const T = LXP("tw4.u.");
   const cfg = () => { const c = S.settings.userShortcuts; return { slots: Array.isArray(c && c.slots) ? c.slots : [], scripts: Array.isArray(c && c.scripts) ? c.scripts : [] }; };
   const save = c => { S.settings.userShortcuts = { slots: c.slots, scripts: c.scripts }; saveSettings(); register(); };
   const keyId = n => "usc." + n;
@@ -145,7 +145,7 @@ globalThis.TW4U = (() => {
     return `<p class="muted tw4u-small">${esc(T("help", "Bind Alt+1 … Alt+9, or any key you record, to a command, a plug-in command or a script. A shortcut acts on the selected or open task when its command works on a task."))}</p>
       <div class="stack tw4u-list">${rows || `<p class="muted tw4u-small">${esc(T("none", "Nothing bound yet."))}</p>`}</div>
       <div><button type="button" class="btn sm" data-act="tw4u" data-op="add" ${c.slots.length >= 9 ? "disabled" : ""}>${esc(T("add", "Add a shortcut"))}</button></div>
-      <div class="lbl">${esc(T("scripts", "Scripts"))}</div><p class="muted tw4u-small">${esc(T("scriptsHelp", "A script changes the selected tasks with quick-add words (for example +waiting @phone tomorrow; -#tag or -@context removes one), then runs a command."))}</p>
+      <div class="lbl">${esc(T("scripts", "Scripts"))}</div><p class="muted tw4u-small">${esc(T("scriptsHelp", "A script changes the selected tasks with quick-add words in your quick-add style (for example @phone tomorrow; -#tag or -@context removes one), then runs a command."))}</p>
       <div class="stack tw4u-list">${scripts}</div><div><button type="button" class="btn sm" data-act="tw4u" data-op="sadd">${esc(T("newScript", "New script"))}</button></div>`;
   }
   function act(el) {

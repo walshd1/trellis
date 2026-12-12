@@ -26,6 +26,13 @@
  * Every pairing route is rate limited (pairLimits: per IP, per request, per library, server-wide, with an escalating
  * per-library lock after wrong codes that the library's devices are told about); every refusal is the same 429 + Retry-After.
  *
+ * Device keys (docs/SECURITY-MODEL.md 5h): a device may register the public half of a non-extractable ECDSA P-256 key
+ * (proofKey: SPKI DER, base64url) when it registers (POST /v1/devices, the pairing's complete step) or later, once
+ * (PUT /v1/devices/:id/proof-key, itself proven with that key). From then on its credential works only with a proof made
+ * by that key (src/transport-sec.js), so a credential copied off the wire is useless elsewhere; the key stays when the
+ * credential is replaced, and a device that lost it is removed and paired again. The device list says which devices are
+ * still bearer-only (bound: false).
+ *
  * Setup key: the server-config token (TRELLIS_SYNC_TOKENS / _HASHES) stays the namespace's anchor and the admin key for
  * setup, the command line and the first device. POST /v1/setup-key (admin only) makes a new setup key (`tsk_…`, shown once)
  * and retires the configured token for that namespace (DATA_DIR/_setup.json), so it can be rotated without moving data.
@@ -36,6 +43,7 @@ const crypto = require("node:crypto");
 const { sha256, atomicWrite } = require("./store");
 const { HttpError } = require("./trellis");
 const { createLimiter, ipKey, safeJsonParse, coarseIp } = require("./security"); // coarseIp: IPv4 /24, IPv6 /48
+const { readState } = require("./durable-file");
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a device's public id: 16 bytes, base64url
 const CRED_RE = /^tdv_[A-Za-z0-9_-]{43}$/; // a device credential: 32 bytes, base64url
@@ -46,7 +54,16 @@ const TOMB_KEEP_MS = 400 * 24 * 3600 * 1000; // removed devices are remembered t
 const TOMB_MAX = 500; // and at most this many per library (the oldest go first)
 const MINUTE = 60 * 1000, HOUR = 60 * MINUTE;
 const LOCK_RESET_MS = 24 * HOUR; // a library whose pairing was not locked for this long starts again at the first lock step
-const DUMMY_HASH = "0".repeat(64); // compared against when a request id is unknown, so both cases take the same work
+const DUMMY_HASH = "0".repeat(64);
+const SPKI_RE = /^[A-Za-z0-9_-]{80,200}$/; // a P-256 SPKI public key, base64url (91 bytes → 122 characters)
+/** A device key (SPKI DER, base64url) → {pk, pkid}; 400 unless it is an EC P-256 public key. */
+function proofKeyOf(spki) {
+  if (!SPKI_RE.test(String(spki || ""))) throw new HttpError(400, "`proofKey` must be a P-256 public key (SPKI, base64url)", { code: "bad_proof_key" });
+  let k; try { k = crypto.createPublicKey({ key: Buffer.from(spki, "base64url"), format: "der", type: "spki" }); } catch (e) { k = null; }
+  if (!k || k.asymmetricKeyType !== "ec" || !k.asymmetricKeyDetails || k.asymmetricKeyDetails.namedCurve !== "prime256v1") throw new HttpError(400, "`proofKey` must be a P-256 public key (SPKI, base64url)", { code: "bad_proof_key" });
+  const der = k.export({ type: "spki", format: "der" });
+  return { pk: der.toString("base64url"), pkid: crypto.createHash("sha256").update(der).digest().subarray(0, 16).toString("base64url") };
+} // compared against when a request id is unknown, so both cases take the same work
 
 /**
  * The pairing limits (config.js TRELLIS_SYNC_PAIR_*; server/README.md "Devices"; docs/SECURITY-MODEL.md 5d), with their
@@ -78,7 +95,7 @@ const commitOf = (pubN, pubA, nonceN) => crypto.createHash("sha256").update(`tre
  * The device registry. opts: {store, config, clock, audit, w10d (event streams), w10i (Web Push), logger, nsSet, authFails}. Returns {auth(entry, ip),
  * route(req, res, ctx), publicRoute(req, res, p, ctx), retired(ns), wipe(ns)}.
  */
-function createDevices({ store, config, clock = () => new Date(), audit = () => {}, w10d = null, w10i = null, logger = null, nsSet, authFails = null, adminEnrolled = () => false }) {
+function createDevices({ store, config, clock = () => new Date(), audit = () => {}, w10d = null, w10i = null, logger = null, nsSet, authFails = null, adminEnrolled = () => false, untied = null }) { // untied: src/untied-tokens.js
   const now = () => clock().getTime();
   const ttl = config.pairTtlMs || 10 * 60 * 1000;
   const maxDevices = config.maxDevices || 100;
@@ -98,8 +115,8 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
 
   /* ---------- the setup key and the retired configured tokens (DATA_DIR/_setup.json: {ns: {retiredAt}}) ---------- */
   const setupFile = path.join(config.dataDir, "_setup.json");
-  let setup = {};
-  try { setup = safeJsonParse(fs.readFileSync(setupFile, "utf8")) || {}; } catch (e) { setup = {}; }
+  // fails closed (src/durable-file.js): reading a damaged file as "none retired" would let retired tokens sign in again
+  const setup = readState(setupFile, { missing: () => ({}), parse: safeJsonParse, valid: j => !!j && typeof j === "object" && !Array.isArray(j) });
   /** Whether ns's configured token was retired by a setup-key rotation (it then signs in no more). */
   const retired = ns => !!(setup[ns] && setup[ns].retiredAt);
 
@@ -151,7 +168,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     if (e.kind === "device-removed") return { removed: { device: e.id, wipe: e.wipe === true, reason: e.reason || "removed" } };
     if (e.kind !== "device") return null;
     noteSeen(e, ip);
-    return { ns: e.ns, kind: "full", via: "device", deviceId: e.id };
+    return { ns: e.ns, kind: "full", via: "device", deviceId: e.id, proofKey: e.pk || null, proofKeyId: e.pkid || null }; // proofKey: the device key its requests must prove (5h)
   }
   /** Remember when a device was last seen (memory), and write it to its entry at most every SEEN_FLUSH_MS. */
   function noteSeen(e, ip) {
@@ -165,7 +182,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
   /** A device entry as the API lists it. */
   function view(e, me) {
     const s = seen.get(e.ns + ":" + e.id);
-    return { id: e.id, name: e.label || "", platform: e.platform || "", how: e.how || "token", createdAt: e.createdAt, lastSeenAt: s && s.at ? new Date(s.at).toISOString() : e.lastSeenAt || null, lastIp: (s && s.ip) || e.lastIp || null, current: !!me && e.id === me };
+    return { id: e.id, name: e.label || "", platform: e.platform || "", how: e.how || "token", createdAt: e.createdAt, lastSeenAt: s && s.at ? new Date(s.at).toISOString() : e.lastSeenAt || null, lastIp: (s && s.ip) || e.lastIp || null, current: !!me && e.id === me, bound: !!e.pk };
   }
   /** Who an authenticated request is, for the device rules: admin (the configured token or the setup key), recovery
    * (the phrase sign-in), device, or null (API, capture and member tokens: not allowed). */
@@ -192,17 +209,26 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     }
     return byHash ? Object.assign({}, byHash) : null;
   }
+  let maxFor = null; // hosted mode (src/accounts.js): async ns → the library's plan's device limit | null
   /** Create device entry {id, credential, name, platform, how, by} in ns (idempotent for the same id and credential) →
    * {entry, created}. */
-  async function register(ns, d) {
+  async function register(ns, d, opts = {}) {
     if (!ID_RE.test(String(d.id || ""))) throw new HttpError(400, "`id` must be a device id (22 base64url characters)");
     if (!CRED_RE.test(String(d.credential || ""))) throw new HttpError(400, "`credential` must be a device credential (tdv_ + 43 characters)");
+    const pk = d.proofKey ? proofKeyOf(d.proofKey) : null;
+    // the count and the creation under one lock per library: registrations in flight together cannot all pass the limit
+    return store.withLock("device-add:" + ns, () => register1(ns, d, pk, opts));
+  }
+  /** register under the library's devices lock. opts.max: a lower limit (a hosted plan's), opts.maxError(): its refusal. */
+  async function register1(ns, d, pk, opts) {
     const had = await checkFresh(ns, d.id, d.credential);
     if (had) return { entry: had, created: false };
     const { live } = await entries(ns);
+    if (!opts.max && maxFor) { let m = null; try { m = await maxFor(ns); } catch (e) { m = null; } if (Number.isFinite(m) && m > 0) opts = Object.assign({}, opts, { max: m }); } // a hosted plan's, whatever the route
+    if (opts.max && live.length >= opts.max) throw (opts.maxError ? opts.maxError(opts.max) : new HttpError(409, `a library may have at most ${opts.max} devices; remove one first`));
     if (live.length >= maxDevices) throw new HttpError(409, `a library may have at most ${maxDevices} devices; remove one first`);
-    const { entry } = await store.createSecret(ns, "device", { secret: d.credential, label: clean(d.name, 80) || "Device", extra: { id: d.id, platform: clean(d.platform, 40), how: d.how, by: d.by || null } });
-    audit("device.add", { ns, id: d.id, how: d.how, target: "device:" + d.id });
+    const { entry } = await store.createSecret(ns, "device", { secret: d.credential, label: clean(d.name, 80) || "Device", extra: Object.assign({ id: d.id, platform: clean(d.platform, 40), how: d.how, by: d.by || null }, pk ? { pk: pk.pk, pkid: pk.pkid, pkAt: new Date(now()).toISOString() } : {}) });
+    audit("device.add", { ns, id: d.id, how: d.how, target: "device:" + d.id, bound: !!pk });
     await activity(ns, { kind: d.prev ? "readded" : "added", device: d.id, name: entry.label, by: d.by || null, byName: d.byName || null, prev: d.prev || null, how: d.how });
     return { entry, created: true };
   }
@@ -328,7 +354,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
       if (r.state !== "approved") wrong();
       r.state = "completing"; // one completion only, even when two arrive at once
       try {
-        const { entry } = await register(r.ns, { id: b.id, credential: b.credential, name: r.name, platform: r.platform, how: r.via === "recovery" ? "recovery" : "paired", by: r.approver, byName: r.approverName, prev: r.prev });
+        const { entry } = await register(r.ns, { id: b.id, credential: b.credential, proofKey: b.proofKey || null, name: r.name, platform: r.platform, how: r.via === "recovery" ? "recovery" : "paired", by: r.approver, byName: r.approverName, prev: r.prev });
         r.state = "done"; pairs.delete(r.id);
         send(res, 201, { ok: true, device: view(entry, entry.id) }, { "Cache-Control": "no-store" });
         return true;
@@ -401,6 +427,22 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     audit("setup-key.rotate", { ns, target: "setup:" + String(ns).slice(0, 12) });
     return secret;
   }
+  /** A cluster move (src/cluster/node.js): the setup-key state of these namespaces ({ns: {retiredAt}}), taking it in on the
+   * destination (merged into this node's _setup.json) and dropping it from the source once its copy is deleted. */
+  const exportSetup = list => Object.fromEntries(list.filter(ns => setup[ns]).map(ns => [ns, Object.assign({}, setup[ns])]));
+  /** Merge a moved library's setup-key state ({ns: {retiredAt}}) into _setup.json. */
+  async function importSetup(entries) {
+    let n = 0;
+    for (const [ns, v] of Object.entries(entries || {})) if (/^[a-f0-9]{64}$/.test(ns) && v && typeof v === "object") { setup[ns] = { retiredAt: typeof v.retiredAt === "string" ? v.retiredAt.slice(0, 40) : null }; n++; }
+    if (n) await atomicWrite(setupFile, JSON.stringify(setup));
+    return n;
+  }
+  /** Remove these namespaces' setup-key state (a moved library's old copy deleted, or an aborted move). */
+  async function dropSetup(list) {
+    let n = 0; for (const ns of list) if (setup[ns]) { delete setup[ns]; n++; }
+    if (n) await atomicWrite(setupFile, JSON.stringify(setup));
+    return n;
+  }
   /** Every live device of every library (server administration, src/admin.js) → [{ns, ...view}]. */
   async function listAll() {
     const all = await store.loadSecrets();
@@ -408,6 +450,8 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
   }
   /** A removal by the server administrator (src/admin.js): like DELETE /v1/devices/:id from elsewhere. → secrets revoked, or -1. */
   const removeByAdmin = (ns, id, wipe) => remove(ns, id, { wipe: wipe == null ? settings(ns).wipe : !!wipe, reason: "removed", byName: "the server administrator" });
+  /** A removal by the library's hosted account (src/accounts.js), following the library's erase setting. → revoked, or -1. */
+  const removeFor = (ns, id, { byName = "your account" } = {}) => remove(ns, id, { wipe: settings(ns).wipe, reason: "removed", byName });
 
   /** /v1/devices… and /v1/setup-key for an authenticated request (ctx from app.js v1). */
   async function route(req, res, ctx) {
@@ -428,14 +472,15 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
         need(auth, "admin", "device", "recovery");
         const { live, dead } = await entries(ns);
         dead.sort((a, b) => String(b.removedAt || "").localeCompare(String(a.removedAt || "")));
-        return send(res, 200, { devices: live.map(e => view(e, auth.deviceId)).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))), removed: dead.slice(0, 20).map(e => ({ id: e.id, name: e.label || "", removedAt: e.removedAt || null, reason: e.reason || "removed" })), settings: settings(ns), you: auth.deviceId || null, via: role(auth) }, { "Cache-Control": "no-store" });
+        return send(res, 200, { devices: live.map(e => view(e, auth.deviceId)).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))), removed: dead.slice(0, 20).map(e => ({ id: e.id, name: e.label || "", removedAt: e.removedAt || null, reason: e.reason || "removed" })), settings: settings(ns), you: auth.deviceId || null, via: role(auth),
+          untied: untied ? await untied.list(ns) : [], legacyDays: untied ? untied.days : 0 }, { "Cache-Control": "no-store" }); // untied: tokens no device removal revokes
       }
       if (M === "POST") {
         // a device registers itself directly with the setup key (first device, migration of a device that held the library
         // token) or with the recovery words; a device credential can't add devices this way (pairing needs an approval)
         const r = need(auth, "admin", "recovery");
         const b = await readJson(req, 4096) || {};
-        const out = await register(ns, { id: b.id, credential: b.credential, name: b.name, platform: b.platform, how: r === "recovery" ? "recovery" : "token", byName: r === "recovery" ? "the recovery words" : null });
+        const out = await register(ns, { id: b.id, credential: b.credential, proofKey: b.proofKey || null, name: b.name, platform: b.platform, how: r === "recovery" ? "recovery" : "token", byName: r === "recovery" ? "the recovery words" : null });
         return send(res, out.created ? 201 : 200, { ok: true, device: view(out.entry, out.entry.id) }, { "Cache-Control": "no-store" });
       }
       throw new HttpError(405, "method not allowed");
@@ -456,8 +501,35 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
       audit("device.settings", { ns, wipe: b.wipe });
       return send(res, 200, { wipe: b.wipe });
     }
+    if (seg[1] === "untied" && untied) {
+      // tokens not tied to any device (src/untied-tokens.js): DELETE all, DELETE one, POST …/:tid/keep (past a legacy lifetime)
+      need(auth, "admin", "device", "recovery");
+      const tid = seg[2] || null;
+      if (tid !== null && !/^[A-Za-z0-9_-]{1,80}$/.test(tid)) throw new HttpError(404, "not found");
+      if (seg.length === 4 && seg[3] === "keep" && M === "POST") { if (!(await untied.keep(ns, tid))) throw new HttpError(404, "no such token"); return send(res, 200, { ok: true, kept: tid }); }
+      if (seg.length <= 3 && M === "DELETE") { const n = await untied.revoke(ns, tid, who(auth)); if (tid && !n) throw new HttpError(404, "no such token"); return send(res, 200, { ok: true, revoked: n }); }
+      throw new HttpError(seg.length <= 4 ? 405 : 404, seg.length <= 4 ? "method not allowed" : "not found");
+    }
     const id = seg[1];
     if (!ID_RE.test(String(id || ""))) throw new HttpError(404, "not found");
+    if (seg.length === 3 && seg[2] === "proof-key") {
+      // a device binds its credential to its device key (5h): once, for its own entry, proven with that very key; the same
+      // key again is a no-op, another key is refused (a credential bound to a key changes key only by pairing again)
+      if (M !== "PUT") throw new HttpError(405, "method not allowed");
+      if (role(auth) !== "device" || auth.deviceId !== id) throw new HttpError(403, "a device binds only its own credential", { code: "devices_forbidden" });
+      const b = await readJson(req, 4096) || {};
+      const k = proofKeyOf(b.proofKey);
+      if (auth.proofKey) {
+        if (auth.proofKey !== k.pk) throw new HttpError(409, "this device's credential is already bound to another key; remove the device and pair it again", { code: "key_exists" });
+        return send(res, 200, { ok: true, bound: true, keyId: k.pkid, already: true }, { "Cache-Control": "no-store" });
+      }
+      if (typeof ctx.proveKey !== "function") throw new HttpError(501, "device keys are not available");
+      ctx.proveKey(k.pk, k.pkid); // the request carries a valid proof made with the key it registers (throws 401)
+      const e = await store.updateSecret(ns, "device", id, { pk: k.pk, pkid: k.pkid, pkAt: new Date(now()).toISOString() });
+      if (!e) throw new HttpError(404, "no such device");
+      audit("device.bind", { ns, id, keyId: k.pkid, target: "device:" + id });
+      return send(res, 200, { ok: true, bound: true, keyId: k.pkid }, { "Cache-Control": "no-store" });
+    }
     if (seg.length === 3 && seg[2] === "credential") {
       // a key rotation: the device replaces its own credential (authenticated with the old one) and every other device of
       // the library is removed (they can't derive the new credential without the new key: they are added again)
@@ -496,7 +568,9 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
       // "Erase removed devices" setting, kept with the tombstone, so the setting at removal time is what the device obeys
       const n = await remove(ns, id, { wipe: !self && settings(ns).wipe, reason: self ? "signed-out" : "removed", by: who(auth), byName: await actorName(ns, auth) });
       if (n < 0) throw new HttpError(404, "no such device");
-      return send(res, 200, { ok: true, revoked: n, wipe: !self && settings(ns).wipe });
+      // ?untied=1: also revoke the tokens not tied to any device (a lost device may have copied them)
+      const also = untied && /^(?:1|true|yes)$/.test(String(ctx.q && ctx.q.untied || "")) ? await untied.revoke(ns, null, who(auth)) : 0;
+      return send(res, 200, { ok: true, revoked: n + also, untiedRevoked: also, wipe: !self && settings(ns).wipe });
     }
     throw new HttpError(405, "method not allowed");
   }
@@ -521,7 +595,17 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
 
   /** The pairing 429 for a client the server-wide failed-authentication limit stopped (app.js, before authentication). */
   const throttledAnswer = (res, send) => tooMany(res, send, win);
-  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, entries, commitOf, addedByWords, removeAddedByWords, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
+  /* a cluster pairing hand-over (src/cluster/node.js): a request made on one node, claimed by a library on another, moves
+     whole to that node (its secret's hash, keys and state: never the secret) */
+  const exportPair = (q) => { const r = q.id ? pairs.get(q.id) : [...pairs.values()].find(x => x.code === q.code && x.state === "open"); if (!r || r.state !== "open" || r.expiresAt <= now()) return null; pairs.delete(r.id); return Object.assign({}, r); };
+  /** Take in a pairing request handed over by another node (validated: id, hash, code, key, open, not expired). */
+  function importPair(r) {
+    if (!r || !ID_RE.test(String(r.id)) || !/^[a-f0-9]{64}$/.test(String(r.secretHash)) || !/^\d{8}$/.test(String(r.code)) || !PUB_RE.test(String(r.pubN)) || r.state !== "open" || !(Number(r.expiresAt) > now())) return false;
+    if (pairs.has(r.id)) return false;
+    pairs.set(r.id, { id: r.id, secretHash: r.secretHash, code: r.code, createdAt: Number(r.createdAt) || now(), expiresAt: Number(r.expiresAt), state: "open", pubN: r.pubN, name: clean(r.name, 80) || "New device", platform: clean(r.platform, 40), prev: clean(r.prev, 80) || null, ik: String(r.ik || "").slice(0, 64), secretFails: 0, ns: null, approver: null, pubA: null, commit: null, nonceA: null, nonceN: null, box: null });
+    return true;
+  }
+  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, removeFor, register, setMaxFor: fn => { maxFor = typeof fn === "function" ? fn : null; }, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
 }
 
-module.exports = { createDevices, pairLimits, commitOf, coarseIp, ID_RE, CRED_RE };
+module.exports = { createDevices, pairLimits, commitOf, coarseIp, ID_RE, CRED_RE, proofKeyOf };

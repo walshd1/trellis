@@ -47,7 +47,7 @@
   const sumOpts = () => (S.ui.vxSum = Object.assign({}, SUM_DEF, S.ui.vxSum || {}));
   /** The [from, to] dates of a Summary period: today, yesterday, this or last week, this or last month, or custom. */
   function periodRange(o) {
-    const T = today(); const ws = S.settings.weekStart ?? 1; const wkStart = d => addDays(d, -((parseYmd(d).getDay() - ws + 7) % 7));
+    const T = today(); const ws = calWeekStart(); const wkStart = d => addDays(d, -((parseYmd(d).getDay() - ws + 7) % 7));
     const dt = parseYmd(T); const mStart = ymd(new Date(dt.getFullYear(), dt.getMonth(), 1)); const lmStart = ymd(new Date(dt.getFullYear(), dt.getMonth() - 1, 1));
     switch (o.period) {
       case "today": return [T, T]; case "yesterday": return [addDays(T, -1), addDays(T, -1)];

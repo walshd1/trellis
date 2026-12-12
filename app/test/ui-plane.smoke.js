@@ -1,5 +1,5 @@
 /* Smoke test for js/plane/plane.js on the real app (local mode). Run: node test/ui-plane.smoke.js */
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const assert = require("node:assert");
 

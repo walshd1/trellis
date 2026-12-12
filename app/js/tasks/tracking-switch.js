@@ -8,9 +8,7 @@
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
   const W5 = LXP("w5d.");
-  const W = window.W5D = { msg: {}, busy: {}, mail: null, calls: [] };
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = $$;
+  /** @type {any} open namespace: other code adds members (window.W5D is any in app/types/globals.d.ts) */ const W = window.W5D = { msg: {}, busy: {}, mail: null, calls: [] };
   const { META, refresh, msgHTML, cat } = settingsKit(W, "w5d");
   /** A switch row of the time-tracking switch settings (data-act-change act). */
   const sw = (act, on, label, sub, extra = "") => `<label class="switch"><input type="checkbox" data-act-change="${act}" ${on ? "checked" : ""} ${extra}><span>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span></label>`;
@@ -45,5 +43,5 @@
   SETTINGS_SECTIONS.push({ id: "w5d-track", title: () => W5("trackTitle", "Focus sessions and tracking"), html: () =>
     sw("w5d-set", focusOnTrack(), W5("trackFocus", "Start a focus session whenever tracking starts"), W5("trackFocusSub", "Starting time tracking on a task (Y, the play button or the task panel) also starts a Pomodoro focus session for it, like Super Productivity."), `data-k="trackFocus"`) });
   ACT["w5d-set"] = el => { S.settings[el.dataset.k] = !!el.checked; saveSettings(); refresh(); };
-  W._h = { $1, $all, META, cat, refresh, sw, msgHTML, say }; // shared with the other w5d files
+  W._h = { $1: $, $all: $$, META, cat, refresh, sw, msgHTML, say }; // shared with the other w5d files (which destructure $1 / $all)
 })();

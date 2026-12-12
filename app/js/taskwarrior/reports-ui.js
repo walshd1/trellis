@@ -14,7 +14,7 @@
 "use strict";
 globalThis.TWRUI = (() => {
   const L2 = TwbLib;
-  const T = (k, fb, v) => LX("twb.r." + k, fb, v);
+  const T = LXP("twb.r.");
   const ui = () => (S.ui.twr = S.ui.twr || { scope: "all", period: "week", q: "", more: {}, opts: null });
   const lc = s => String(s == null ? "" : s).toLowerCase();
   const pathOf = t => { const out = []; let p = S.projects[t.projectId], n = 0; while (p && n++ < 20) { out.unshift(p.name || ""); p = p.parentId ? S.projects[p.parentId] : null; } return out; };
@@ -102,8 +102,8 @@ globalThis.TWRUI = (() => {
   const C_ADD = "var(--twr-add,#2a78d6)", C_DONE = "var(--twr-done,#1baf7a)", C_DEL = "var(--twr-del,#8a8a85)", C_PEND = "var(--twr-pend,#eda100)", C_START = "var(--twr-start,#6250d6)";
   function historyHTML() {
     const u = ui(); const p = u.period || "week"; const ts = scoped(); const its = items(ts);
-    const hist = L2.history(its, p, { weekStart: S.settings.weekStart == null ? 1 : S.settings.weekStart, max: MAX[p] });
-    const burn = L2.burndown(its.filter(x => x.created), p, { weekStart: S.settings.weekStart == null ? 1 : S.settings.weekStart, max: MAX[p] });
+    const hist = L2.history(its, p, { weekStart: calWeekStart(), max: MAX[p] });
+    const burn = L2.burndown(its.filter(x => x.created), p, { weekStart: calWeekStart(), max: MAX[p] });
     const opt = (v, l) => `<option value="${esc(v)}" ${u.scope === v ? "selected" : ""}>${esc(l)}</option>`;
     const scopeSel = `<select class="ctl sm" data-act-change="twr" data-op="scope" aria-label="${esc(T("scope", "Which tasks"))}">${opt("all", T("all", "All tasks"))}${activeProjects().map(x => opt("project:" + x.id, x.name)).join("")}${(S.settings.filters || []).map(f => opt("filter:" + f.id, filterLabel(f))).join("")}${opt("q", T("custom", "Filter…"))}</select>`;
     const tot = hist.reduce((a, r) => ({ added: a.added + r.added, completed: a.completed + r.completed, deleted: a.deleted + r.deleted }), { added: 0, completed: 0, deleted: 0 });

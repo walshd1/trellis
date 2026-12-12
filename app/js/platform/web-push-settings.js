@@ -3,12 +3,12 @@
  * push subscription with the sync server (which sends reminders while Trellis is closed); preferences follow settings:saved;
  * a notification click opens its task. Loads at start-up (index.html): js/integrations/automation.js, plugin-packages.js and
  * tracker-sources.js use its hub. Registers: ACT w10i-push-on, -off, -load, -test; SETTINGS_SECTIONS w10i-push; Hooks
- * "settings:saved"; a service-worker message listener. Tests: test/wave10-int.smoke.js, test/applock.smoke.js, test/audit8-app.smoke.js. */
+ * "settings:saved"; a service-worker message listener. Tests: test/wave10-int.smoke.js, test/applock.smoke.js, test/audit8-app.smoke.js, test/server-json.test.js (api). */
 "use strict";
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined" || typeof ACT === "undefined" || typeof S === "undefined") return;
   const IT = LXP("w10i.");
-  const W = window.W10IUI = { msg: {}, busy: {}, push: { subs: null, here: null }, hooks: null, plg: { review: null, index: null }, fetch: null, env: null, newSecret: null, newIncoming: null, test: {} };
+  /** @type {any} open namespace: other code adds members (window.W10IUI is any in app/types/globals.d.ts) */ const W = window.W10IUI = { msg: {}, busy: {}, push: { subs: null, here: null }, hooks: null, plg: { review: null, index: null }, fetch: null, env: null, newSecret: null, newIncoming: null, test: {} };
   const $1 = $; // js/core/core.js
   const { META, refresh, say, msgHTML, cat } = settingsKit(W, "w10i"); // js/core/core.js
   const PF = () => (typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null);
@@ -28,18 +28,10 @@
     try { return window.W6D && typeof W6D.syncServer === "function" ? await W6D.syncServer() : null; } catch (e) { return null; }
   }
   /** Call the sync server's REST API (method, path, JSON body; s0: a server to use). Throws {code: no_server} or the server's error. → Promise of the JSON */
-  async function api(method, path, body, s0) {
-    const s = s0 || await server(); if (!s) throw { code: "no_server" };
-    const f = W.fetch || (typeof fetch === "function" ? fetch.bind(window) : null);
-    let r; try { r = await f(s.base + path, { method, headers: Object.assign({ Authorization: "Bearer " + s.token, Accept: "application/json" }, body !== undefined ? { "Content-Type": "application/json" } : {}), body: body !== undefined ? JSON.stringify(body) : undefined }); }
-    catch (e) { throw { code: "server_unavailable", message: IT("srvDown", "Your Trellis Sync server couldn't be reached.") }; }
-    let j = null; try { j = await r.json(); } catch (e) { j = null; }
-    if (!r.ok) throw { status: r.status, message: r.status === 404 && !(j && j.error) ? IT("srvOld", "Your Trellis Sync server doesn't support this yet; update it.") : (j && j.error) || "HTTP " + r.status };
-    return j;
-  }
+  const api = (method, path, body, s0) => W6D.serverJSON({ server, fetch: () => W.fetch || (typeof fetch === "function" ? fetch.bind(window) : null), none: "no_server", json: true,
+    down: IT("srvDown", "Your Trellis Sync server couldn't be reached."), old: IT("srvOld", "Your Trellis Sync server doesn't support this yet; update it.") }, method, path, body, s0); // js/calendar/ics-fetch.js
 
   /* ---------------- 1. Notifications with Trellis closed (Web Push) ---------------- */
-  const b64ToBytes = s => { const p = String(s).replace(/-/g, "+").replace(/_/g, "/"); const bin = atob(p + "===".slice((p.length + 3) % 4)); return Uint8Array.from(bin, c => c.charCodeAt(0)); };
   /** What this browser offers for Web Push (supported, permission, subscribe), or the test stand-in W.env. */
   const env = () => W.env || {
     supported: () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && /^https?:$/.test(location.protocol),
@@ -60,9 +52,13 @@
   const pushPrefs = () => { const st = S.settings || {}; const d = st.w10dDateRem; return { remindAtStart: st.remindAtStart !== false, remindAtDue: st.remindAtDue !== false, off: !!st.spvRemOff, dateRem: d && typeof d === "object" && /^\d{2}:\d{2}$/.test(d.time || "") ? { time: d.time, start: d.start !== false, due: d.due !== false } : null, ...(locked() ? { private: true } : {}) }; };
   // app lock: private previews, and the worker's lock flag
   const locked = () => { try { return !!localStorage.getItem("trellis-lock-v1"); } catch (e) { return false; } };
-  const lockFlag = () => W10I.lockFlag({ locked: locked(), text: L("lock.notif") });
+  // origins: the sync servers this device's subscription is on (w10iPush.servers, plus base while subscribing), the only
+  // ones besides Trellis's own origin whose action URLs the service worker calls (js/platform/web-push.js pushUrl)
+  const origin = u => { try { return new URL(u).origin; } catch (e) { return null; } };
+  const pushOrigins = base => [...new Set([base, ...((META().get("w10iPush", null) || {}).servers || []).map(x => x && x.base)].map(origin).filter(o => o && o !== "null"))];
+  const lockFlag = base => W10I.lockFlag({ locked: locked(), text: L("lock.notif"), origins: pushOrigins(base) });
   // subscribed: the lock flag, then the servers' copies of the prefs (web-push-sync.js)
-  const pushPrefsSync = () => (META().get("w10iPush", null) && !W.busy.push && !pushBlocker() ? lockFlag().then(() => W13C.call("pushSync", W)).catch(() => 0) : Promise.resolve(0));
+  const pushPrefsSync = () => (META().get("w10iPush", null) && !W.busy.push && !pushBlocker() ? lockFlag().then(() => W13C.call("pushSync", W)).then(n => lockFlag().then(() => n)).catch(() => 0) : Promise.resolve(0));
   Object.assign(W, { pushPrefs, pushPrefsSync, labels, lockFlag });
   Hooks.on("settings:saved", () => { clearTimeout(W.prefsTimer); W.prefsTimer = setTimeout(pushPrefsSync, 1500); });
   setTimeout(pushPrefsSync, 5000);
@@ -73,15 +69,15 @@
     if (W.busy.push) return; W.busy.push = true; say("push", IT("pushWorking", "Setting up…"));
     try {
       const why = pushBlocker(); if (why) throw { message: why };
-      if (!(await server())) throw { code: "no_server" };
+      const srv = await server(); if (!srv) throw { code: "no_server" };
       const perm = env().permission() === "granted" ? "granted" : await env().requestPermission();
       if (perm !== "granted") throw { message: IT("pushDenied", "Notifications are blocked for Trellis. Allow them in the browser's site settings, then try again.") };
       const reg = await env().registration(); if (!reg || !reg.pushManager) throw { message: IT("pushNoSw", "The Trellis service worker isn't running. Reload the installed web app and try again.") };
       const v = await api("GET", "/v1/push");
       let sub = await reg.pushManager.getSubscription();
-      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(v.publicKey) });
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesFromB64(v.publicKey) });
       const json = typeof sub.toJSON === "function" ? sub.toJSON() : sub;
-      await lockFlag();
+      await lockFlag(srv.base);
       const name = (navigator.userAgentData && navigator.userAgentData.platform) || (/Android/.test(navigator.userAgent) ? "Android" : /iPhone|iPad/.test(navigator.userAgent) ? "iOS" : /Mac/.test(navigator.userAgent) ? "Mac" : /Windows/.test(navigator.userAgent) ? "Windows" : "Browser");
       const r = await api("POST", "/v1/push/subscriptions", { subscription: json, label: IT("pushDevice", "{name} web app", { name }), labels: labels(), prefs: pushPrefs() });
       await W13C.call("pushAdd", W, json, r.id);
@@ -119,8 +115,11 @@
   } });
   cat("w10i-push", "reminders");
   // A click on a pushed reminder (service worker → page): open the task.
-  try { if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) navigator.serviceWorker.addEventListener("message", e => { const d = e && e.data; if (d && d.type === "trellis-open-task" && d.id && S.tasks[d.id] && typeof openDrawer === "function") openDrawer(d.id); }); } catch (e) { /* */ }
-  (function openFromHash() { const m = /^#task\/([^/?#]+)/.exec(location.hash || ""); if (m && typeof openDrawer === "function") setTimeout(() => { const id = decodeURIComponent(m[1]); if (S.tasks[id]) openDrawer(id); }, 400); })();
+  // inbound boundary (lib/inbound.js): {type: "trellis-open-task", id} with a well-formed id of a task this device has
+  const OPEN_TASK = { type: "object", extra: "drop", keys: { type: { type: "literal", value: "trellis-open-task" }, id: { type: "id", max: 256 } } };
+  const openTask = id => { if (Object.prototype.hasOwnProperty.call(S.tasks, id) && typeof openDrawer === "function") openDrawer(id); };
+  try { if (navigator.serviceWorker && navigator.serviceWorker.addEventListener) navigator.serviceWorker.addEventListener("message", TrellisInbound.guard("sw.openTask", OPEN_TASK, d => openTask(d.id))); } catch (e) { /* */ }
+  (function openFromHash() { const m = /^#task\/([^/?#]+)/.exec(location.hash || ""); if (m) setTimeout(() => { let id = null; try { id = TrellisInbound.id(decodeURIComponent(m[1]), { max: 256 }); } catch (e) { id = null; } if (id) openTask(id); }, 400); })();
   W._h = { $1, IT, META, api, apps, artifact, refresh, server, cat, errMsg, msgHTML, say, PF, env };
   // the w10i files' shared styles (here since js/integrations/plugin-packages.js, which had them, loads with the plug-ins)
   addStyle(`.w10i-small{font-size:12px}.w10i-grow{flex:1;min-width:0}.w10i-wrap{overflow-wrap:anywhere;word-break:break-word}.w10i-row{gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line);border-radius:8px}

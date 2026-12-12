@@ -11,8 +11,7 @@ const IOP = (() => {
   const IMG = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
   const ext = n => ((/\.([a-z0-9]+)$/i.exec(n) || [])[1] || "").toLowerCase();
   const base = n => String(n).split("/").pop();
-  const norm = s => { const o = []; String(s).split("/").forEach(x => { if (x === "..") o.pop(); else if (x && x !== ".") o.push(x); }); return o.join("/"); };
-  const dec = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
+  const norm = Zip.normPath, dec = Zip.decodePath; // js/io/zip.js
   const hash = s => { let h = 5381; s = String(s); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36); };
   const dataUrl = (bytes, mime) => (DXI._h ? DXI._h.dataUrlOf(bytes, mime) : Promise.resolve("data:" + mime + ";base64," + DX.b64(bytes)));
   /** After an import: save pages now, toast the counts, open what was made and redraw. */
@@ -67,7 +66,7 @@ const IOP = (() => {
   async function bear(fs, parentId) {
     const notes = [];
     for (const f of fs) {
-      if (/\.(md|markdown|txt)$/i.test(f.name)) { notes.push(await bearNote(await f.text(), f.name, async () => "", null)); continue; }
+      if (/\.(md|markdown|txt)$/i.test(f.name)) { notes.push(await bearNote(await TrellisInbound.fileText("import", f), f.name, async () => "", null)); continue; }
       const ents = await readZip(f); const by = new Map(ents.map(e => [norm(e.name).toLowerCase(), e]));
       const roots = new Set(); ents.forEach(e => { const m = bundleRe.exec(e.name); if (m) roots.add(m[1] + "/"); else if (/^(text\.(md|markdown|txt))$/i.test(e.name)) roots.add(""); });
       if (!roots.size) ents.filter(e => /\.(md|markdown)$/i.test(e.name)).forEach(e => roots.add({ md: e }));
@@ -122,7 +121,7 @@ const IOP = (() => {
     const pages = [];
     for (const f of fs) {
       if (/\.docx$/i.test(f.name)) pages.push(await DXI.importDocx(f, parentId));
-      else if (/\.html?$/i.test(f.name)) pages.push(DXI.htmlToPage(await f.text(), f.name, parentId));
+      else if (/\.html?$/i.test(f.name)) pages.push(DXI.htmlToPage(await TrellisInbound.fileText("import", f), f.name, parentId));
       else { const r = await mht(new Uint8Array(await f.arrayBuffer())); pages.push(DXI.htmlToPage(r.html, f.name.replace(/\.mht(ml)?$/i, ""), parentId)); }
     }
     pages.forEach(p => mark(p, "onenote"));
@@ -172,7 +171,7 @@ const IOP = (() => {
       if (props.length) y += "properties:\n" + props.map(([k, v]) => `  ${yq(k)}: ${yq(v)}`).join("\n") + "\n";
       y += "---\n\n";
       let body = r.coll === "pages" && !rec.otype ? AFP.pageMd(rec, q => (path[q.id] ? "@@iop/" + q.id : "")) : `# ${(r.coll === "projects" ? rec.name : rec.title) || ""}\n\n${rec.notes || rec.body || ""}\n`;
-      body = body.replace(/\[([^\]]*)\]\(@@iop\/([^)]+)\)/g, (m, t, id) => link(me, id, t)).replace(/\[\[page:([^\]|]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (m, id, l) => link(me, id, l) || l || "");
+      body = body.replace(/\[([^\]]*)\]\(@@iop\/([^)]+)\)/g, (m, t, id) => link(me, id, t)).replace(/\[\[page:([^\]|]+)(?:\|([^\]]*))?\]\]/g, (m, id, l) => link(me, id, l) || l || "");
       const fdir = "files/" + fname(r.id);
       body = body.replace(/!\[([^\]\n]*)\]\((data:image\/(png|jpe?g|gif|webp);base64,[^)\s]+)\)/g, (m, alt, u, e2) => { const b = z.dataUrlBytes(u); if (!b) return m; const p = `${fdir}/image-${++nImg}.${e2.replace("jpeg", "jpg")}`; out.push({ name: p, data: b }); return `![${alt}](${rel(me, p)})`; });
       if (rec.otype === "collection" || rec.otype === "set") { const ids = rec.otype === "collection" ? DocsOrg.memberIds(rec) : OM.setRows(rec).map(x => x.id); body += "\n" + ids.map(id => "- " + (link(me, id) || titleOf(id))).filter(x => x !== "- ").join("\n") + "\n"; }
@@ -201,7 +200,7 @@ const IOP = (() => {
   /* Each row becomes an object of the chosen type in a new collection with a grid view; each column (except the title
      column) a new library property whose type is guessed from its values (number, date, checkbox, URL, e-mail, select,
      multi-select, text) and can be changed. Options: header row, delimiter, transpose. Parsing: Importers (RFC 4180). */
-  const CK = { checkbox: /^(true|false|yes|no|y|n|x|0|1|✓|✔|checked|unchecked|on|off)$/i, number: /^[-+]?(\d{1,3}([ ,.']\d{3})*|\d+)([.,]\d+)?%?$/, date: /^(\d{4}-\d{1,2}-\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})$/, url: /^(https?:\/\/|www\.)\S+$/i, email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ };
+  const CK = { checkbox: /^(true|false|yes|no|y|n|x|0|1|✓|✔|checked|unchecked|on|off)$/i, number: /^[-+]?(\d{1,3}([ ,.']\d{3})*|\d+)([.,]\d+)?%?$/, date: /^(\d{4}-\d{1,2}-\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})$/, url: /^(https?:\/\/|www\.)\S+$/i, email: /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/ };
   /** A property type for a CSV column from its values: checkbox, date, number, url, email, multi-select, select or text. */
   function csvGuess(vals) {
     const v = vals.map(x => String(x == null ? "" : x).trim()).filter(Boolean); if (!v.length) return "text";
@@ -300,7 +299,7 @@ const IOP = (() => {
     return { coll: coll.id, objects, props };
   }
   W.csvCreate = csvCreate;
-  W.act["iop-csv"] = async el => { const [f] = files(el); if (!f) return; const t = await f.text(); await Lazy.use("importers"); csvOpen(t, f.name); }; // Importers.parseCSV (Lazy group "importers")
+  W.act["iop-csv"] = async el => { const [f] = files(el); if (!f) return; let t; try { t = await TrellisInbound.fileText("import", f); } catch (e) { toast(e.message); return; } await Lazy.use("importers"); csvOpen(t, f.name); }; // Importers.parseCSV (Lazy group "importers")
 
   /* ================================================================ web clipper */
   /* The bookmarklet (Settings → Data) runs on the page being read: the selection, else the main element (<article>,

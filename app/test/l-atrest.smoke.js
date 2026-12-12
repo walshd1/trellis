@@ -20,12 +20,33 @@
  *   AR5-08 a new lock passphrase re-wraps the data key; a PIN is refused while on; Lock now reloads without the key
  *   AR5-09 large attachments and backups on the device are sealed; downloads and the file come back plain
  *   AR5-10 10,000 tasks: enable and unlock timings (printed)
+ *   AR5-11 passkey unlock of the sealed data (http://localhost, a Chromium virtual platform authenticator with the PRF
+ *          extension): a passkey added before encryption is turned on is offered "let it open" (current passphrase), which
+ *          adds a PRF wrap of the data key; after a reload "Use passkey" opens the data; a damaged wrap or a failed user
+ *          verification leaves it sealed and the passphrase still opens it; a new passphrase keeps the passkey working;
+ *          removing the passkey removes its wrap (no button while sealed); adding a passkey while on wraps the key at once
+ *   AR5-12 an authenticator without PRF: the passkey is added for the screen only, no wrap is written, and "Use passkey" is
+ *          hidden while the data is sealed
+ * Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); AR5-11 and AR5-12 need Chromium's virtual authenticator
+ * (CDP), so other engines print a "skip - <id>: needs Chromium" line for them.
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/l-atrest.smoke.js   (ONLY=AR5-01 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, skipChromiumOnly, buildSkip } = require("./browser-lib.js");
 const path = require("path");
+const fs = require("fs");
+const http = require("http");
+const APP_DIR = path.resolve(__dirname, "..");
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml", ".png": "image/png", ".wasm": "application/wasm" };
+/** A static server for app/ on localhost (WebAuthn needs a secure page: file:// is not one). */
+const serveApp = () => new Promise(res => {
+  const srv = http.createServer((q, r) => {
+    const f = path.join(APP_DIR, decodeURIComponent(new URL(q.url, "http://x").pathname));
+    if (!f.startsWith(APP_DIR) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { r.statusCode = 404; return r.end(); }
+    r.setHeader("content-type", MIME[path.extname(f)] || "application/octet-stream"); fs.createReadStream(f).pipe(r);
+  }).listen(0, "127.0.0.1", () => res({ base: "http://localhost:" + srv.address().port, close: () => srv.close() }));
+});
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
-let n = 0; const fails = []; let browser;
+let n = 0; const fails = []; let browser, srv = null;
 const PASS = "correct horse battery", TITLE = "Zanzibar launch plan", NOTE = "Quokka secret note body", PAGE = "Pangolin page text";
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
 /** Every value in localStorage and in every IndexedDB database of the origin, as one text (Blobs read as text). */
@@ -50,14 +71,21 @@ const titles = p => p.evaluate(() => Object.values(Store.state().tasks).map(t =>
 
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").some(x => id.startsWith(x))) return;
+  if (buildSkip(id)) return; // against a build (TRELLIS_APP_DIR): checks only the plain page can pass
+  if (o.webauthn && !isChromium) return skipChromiumOnly(id, "CDP virtual authenticator with or without PRF");
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   let p;
   try {
     p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); p.reqs = []; p.on("request", r => p.reqs.push(r.url()));
-    await p.route(/^https?:\/\//, r => r.abort());
+    const base = o.webauthn ? (srv = srv || await serveApp()).base : null;
+    await p.route(/^https?:\/\//, r => (base && r.request().url().startsWith(base + "/") ? r.continue() : r.abort()));
     if (o.init) await p.addInitScript(o.init);
-    await p.goto(APP + "#inbox"); await ready(p);
+    if (isChromium && o.webauthn) { // a virtual platform authenticator (CDP), with or without the PRF extension
+      p.cdp = await ctx.newCDPSession(p); await p.cdp.send("WebAuthn.enable");
+      p.auth = (await p.cdp.send("WebAuthn.addVirtualAuthenticator", { options: Object.assign({ protocol: "ctap2", ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true }, o.webauthn) })).authenticatorId;
+    }
+    await p.goto((base ? base + "/index.html" : APP) + "#inbox"); await ready(p);
     await p.addStyleTag({ content: "#alerts{display:none!important}" });
     const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
     await fn({ p, ctx, ev, ok, wait });
@@ -75,7 +103,7 @@ const LEGACY = `(() => { if (sessionStorage.getItem("ar4-seeded")) return; sessi
 const SECRETS = [RAW_KEY, TDV, SRVTOK, NODEKEY, PRTOK, "guid-PLAIN-5566"];
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
   try {
     await T("AR4-01", async ({ p, ev, ok, wait }) => {
       await ev(() => TrellisVault.ready); await ev(() => TrellisVault.flush()); await wait(300);
@@ -293,7 +321,73 @@ const SECRETS = [RAW_KEY, TDV, SRVTOK, NODEKEY, PRTOK, "guid-PLAIN-5566"];
       console.log(`    AR5-10 timings: enable ${tEnable} ms; unlock to ready ${tUnlock} ms (derive ${st.deriveMs} ms, open records ${st.unlockMs} ms) for ${st.n} tasks`);
       ok(st.n === 10000 && tUnlock < 15000, "10,000 tasks unlock in reasonable time: " + tUnlock + " ms");
     });
-  } finally { await browser.close(); }
+    /* ---------------------------------------------------------------- passkey unlock of the sealed data (PRF wrap) */
+    const wrapsOf = () => (JSON.parse(localStorage.getItem("trellis-atrest-v1") || "{}").wraps || []);
+    const lockNowSealed = async p => { await p.evaluate(() => AppLock.lockNow()); await p.waitForFunction(() => typeof TrellisAtRest !== "undefined" && TrellisAtRest.waiting() && !!document.getElementById("lkIn"), null, { timeout: 20000 }); };
+    const pkStatus = p => p.waitForFunction(() => /didn't open/.test((document.getElementById("lkSt") || {}).textContent || ""), null, { timeout: 15000 });
+    const lkSays = (p, re) => p.waitForFunction(src => new RegExp(src).test((document.querySelector("#lkSet") || {}).innerText || ""), re.source, { timeout: 20000 });
+    await T("AR5-11", async ({ p, ev, ok, wait }) => {
+      await seed(p); await setLock(p, "pass", PASS);
+      await ev(() => go("settings/general")); await p.waitForSelector('#lkSet form[data-form="lk-pk-add"]', { timeout: 15000 });
+      await p.fill('#lkSet form[data-form="lk-pk-add"] input[name="c"]', PASS); await p.click('#lkSet form[data-form="lk-pk-add"] button[type="submit"]');
+      await lkSays(p, /Passkey added/);
+      await enable(p); await ev(() => AppLock.fill()); await wait(200);
+      ok(await ev(() => !!document.querySelector('#lkSet form[data-form="lk-pk-prf"]') && /doesn't open the encrypted data/.test(document.querySelector("#lkSet").innerText)), "with encryption on, Settings says the passkey doesn't open the data yet and offers to let it");
+      await p.fill('#lkSet form[data-form="lk-pk-prf"] input[name="c"]', "not the passphrase"); await p.click('#lkSet form[data-form="lk-pk-prf"] button[type="submit"]');
+      await lkSays(p, /wrong/);
+      ok((await ev(wrapsOf)).length === 0, "a wrong current passphrase adds no passkey wrap");
+      await p.fill('#lkSet form[data-form="lk-pk-prf"] input[name="c"]', PASS); await p.click('#lkSet form[data-form="lk-pk-prf"] button[type="submit"]');
+      await p.waitForSelector('#lkSet [data-lk-prf="on"]', { timeout: 20000 });
+      const w = await ev(wrapsOf), pkId = await ev(() => AppLock.rec().pk.id);
+      ok(w.length === 1 && w[0].kind === "prf" && w[0].id === pkId && !!w[0].salt && !!w[0].ct && (await ev(() => !!JSON.parse(localStorage.getItem("trellis-atrest-v1")).wrap.ct)), "the passkey's PRF wrap sits next to the passphrase wrap in the wrap record");
+      const raw = await rawDump(p); ok(![TITLE, NOTE, PAGE, PASS].some(x => raw.includes(x)), "raw storage holds no plaintext and no passphrase");
+      await reloadSealed(p);
+      ok(await ev(() => !!document.getElementById("lkPk") && !S.ready), "while sealed, the lock screen offers Use passkey");
+      await p.click("#lkPk"); await ready(p);
+      ok((await titles(p)).includes(TITLE), "the passkey opens the sealed data (PRF output, HKDF, data key)");
+      const good = await ev(() => localStorage.getItem("trellis-atrest-v1"));
+      await ev(() => { const r = JSON.parse(localStorage.getItem("trellis-atrest-v1")); const c = atob(r.wraps[0].ct).split(""); c[5] = String.fromCharCode(c[5].charCodeAt(0) ^ 1); r.wraps[0].ct = btoa(c.join("")); localStorage.setItem("trellis-atrest-v1", JSON.stringify(r)); });
+      await reloadSealed(p); await p.click("#lkPk"); await pkStatus(p);
+      ok(await ev(() => !S.ready && TrellisAtRest.waiting() && !!document.getElementById("appLock")), "a damaged passkey wrap opens nothing (never the screen alone)");
+      await ev(g => localStorage.setItem("trellis-atrest-v1", g), good);
+      await reloadSealed(p);
+      await unlock(p, PASS); await ready(p); ok((await titles(p)).includes(TITLE), "the passphrase stays the fallback");
+      await ev(() => go("settings/general")); await p.waitForSelector('#lkSet form[data-form="lk-chg"]', { timeout: 15000 });
+      await p.fill('#lkSet form[data-form="lk-chg"] input[name="c"]', PASS); await p.fill('#lkSet form[data-form="lk-chg"] input[name="a"]', "a brand new passphrase"); await p.fill('#lkSet form[data-form="lk-chg"] input[name="b"]', "a brand new passphrase");
+      await p.check('#lkSet form[data-form="lk-chg"] input[value="pass"]'); await p.click('#lkSet form[data-form="lk-chg"] button[type="submit"]');
+      await lkSays(p, /App lock saved/);
+      ok((await ev(wrapsOf)).length === 1, "a new passphrase keeps the passkey wrap (same data key)");
+      await lockNowSealed(p); await p.click("#lkPk"); await ready(p);
+      ok((await titles(p)).includes(TITLE), "... and the passkey still opens the data after the passphrase changed");
+      await ev(() => go("settings/general")); await p.waitForSelector('#lkSet [data-act="lk-pk-off"]', { timeout: 15000 }); await p.click('#lkSet [data-act="lk-pk-off"]');
+      await lkSays(p, /Passkey removed/);
+      ok((await ev(wrapsOf)).length === 0 && !(await ev(() => AppLock.rec().pk)), "removing the passkey removes its wrap");
+      await lockNowSealed(p); ok(!(await p.$("#lkPk")), "removed: no passkey button while sealed");
+      await unlock(p, "a brand new passphrase"); await ready(p);
+      await ev(() => go("settings/general")); await p.waitForSelector('#lkSet form[data-form="lk-pk-add"]', { timeout: 15000 });
+      await p.fill('#lkSet form[data-form="lk-pk-add"] input[name="c"]', "a brand new passphrase"); await p.click('#lkSet form[data-form="lk-pk-add"] button[type="submit"]');
+      await p.waitForSelector('#lkSet [data-lk-prf="on"]', { timeout: 20000 });
+      const w2 = await ev(wrapsOf), id2 = await ev(() => AppLock.rec().pk.id);
+      ok(w2.length === 1 && w2[0].id === id2, "a passkey added while encryption is on wraps the data key at once");
+      await lockNowSealed(p); await p.click("#lkPk"); await ready(p);
+      ok((await titles(p)).includes(TITLE), "... and opens the sealed data");
+      await lockNowSealed(p); await p.cdp.send("WebAuthn.setUserVerified", { authenticatorId: p.auth, isUserVerified: false }); // last: the virtual authenticator refuses every later request
+      await p.click("#lkPk"); await pkStatus(p);
+      ok(await ev(() => !S.ready), "without user verification it stays sealed, with a message");
+      await unlock(p, "a brand new passphrase"); await ready(p); ok((await titles(p)).includes(TITLE), "... and the passphrase opens it");
+    }, { webauthn: { hasPrf: true } });
+
+    await T("AR5-12", async ({ p, ev, ok }) => {
+      await seed(p); await setLock(p, "pass", PASS); await enable(p);
+      await ev(() => go("settings/general")); await p.waitForSelector('#lkSet form[data-form="lk-pk-add"]', { timeout: 15000 });
+      await p.fill('#lkSet form[data-form="lk-pk-add"] input[name="c"]', PASS); await p.click('#lkSet form[data-form="lk-pk-add"] button[type="submit"]');
+      await lkSays(p, /doesn't open the encrypted data/);
+      ok(!!(await ev(() => AppLock.rec().pk)) && (await ev(wrapsOf)).length === 0, "without PRF the passkey is added for the screen only: no wrap of the data key");
+      await reloadSealed(p);
+      ok(!(await p.$("#lkPk")), "... and Use passkey stays hidden while the data is sealed");
+      await unlock(p, PASS); await ready(p); ok((await titles(p)).includes(TITLE), "the passphrase opens it");
+    }, { webauthn: { hasPrf: false } });
+  } finally { await browser.close(); if (srv) srv.close(); }
   if (fails.length) { console.log(`\nl-atrest.smoke.js: ${fails.length} failed\n  ` + fails.join("\n  ")); process.exit(1); }
   console.log(`\nl-atrest.smoke.js: ${n} checks passed`);
 })();

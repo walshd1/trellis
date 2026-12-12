@@ -63,13 +63,16 @@ test("SEC-I02 prototype pollution: JSON bodies, snapshot merge (app engine and f
   stripProtoKeys(x); assert.ok(!Object.hasOwn(x.a, "__proto__") && !Object.hasOwn(x.b[0], "constructor"));
   const h = await startApp();
   try {
-    assert.equal((await h.api("PUT", "/v1/data", { body: evil })).status, 200);
-    const got = (await h.api("GET", "/v1/data")).json;
-    assert.equal(got.tasks.t1.title, "a"); assert.ok(!("admin" in got.settings));
-    const p = await h.api("PATCH", "/v1/tasks/t1", { body: '{"title":"b","__proto__":{"admin":true},"constructor":{"prototype":{"admin":true}}}' });
-    assert.equal(p.status, 200); assert.equal(p.json.title, "b"); assert.equal({}.admin, undefined);
-    assert.equal((await h.api("POST", "/v1/capture", { body: '{"text":"hi","__proto__":{"admin":true}}' })).status, 201);
-    assert.equal({}.admin, undefined);
+    // over HTTP the inbound gate refuses prototype keys outright (400 prototype_key) before any handler or merge runs;
+    // the merge checks above stay as the second line for snapshots that reach the engine another way
+    const refused = async (m, p, body) => { const r = await h.api(m, p, { body }); assert.equal(r.status, 400, p); assert.equal(r.json.reason, "prototype_key", p); assert.ok(!r.text.includes("admin"), "the value is not echoed"); };
+    await refused("PUT", "/v1/data", evil);
+    assert.equal((await h.api("GET", "/v1/data")).json.tasks.t1, undefined, "nothing was stored");
+    assert.equal((await h.api("PUT", "/v1/data", { body: snap("X", { t1: task("t1", "a") }) })).status, 200);
+    await refused("PATCH", "/v1/tasks/t1", '{"title":"b","__proto__":{"admin":true},"constructor":{"prototype":{"admin":true}}}');
+    assert.equal((await h.api("GET", "/v1/tasks/t1")).json.title, "a", "the task is unchanged");
+    await refused("POST", "/v1/capture", '{"text":"hi","__proto__":{"admin":true}}');
+    assert.equal({}.admin, undefined); assert.equal(Object.prototype.admin, undefined);
   } finally { await h.close(); }
 });
 
@@ -103,8 +106,10 @@ test("SEC-I04 timing-safe comparison everywhere a presented secret meets a store
   assert.equal(safeEqual("abc", "abc"), true); assert.equal(safeEqual("abc", "abd"), false); assert.equal(safeEqual("abc", "abcd"), false);
   // static review: every place that compares a presented credential uses crypto.timingSafeEqual or a hash-map lookup
   const src = f => fs.readFileSync(path.join(__dirname, "..", "src", f), "utf8");
-  assert.match(src("app.js"), /timingSafeEqual\(h, presented\)/, "bearer tokens");
-  assert.match(src("app.js"), /timingSafeEqual\(x, h\)/, "CalDAV basic auth");
+  // configured tokens: their sha256 looked up in the namespace set (package o-scale), like the store's secrets below;
+  // timing can only tell about the hash, never the token itself
+  assert.match(src("app.js"), /const presented = sha256\(m\[1\]\);\s*\n\s*if \(nsSet\.has\(presented\)/, "bearer tokens: looked up by their sha256");
+  assert.match(src("app.js"), /const h = sha256\(tok\); if \(nsSet\.has\(h\)/, "CalDAV basic auth: looked up by their sha256");
   assert.match(src("broker.js"), /timingSafeEqual\(expected, got\)/, "broker signatures");
   assert.match(src("w10-int.js"), /timingSafeEqual\(want, got\)/, "push action URLs");
   assert.match(src("store.js"), /all\[sha256\(plain\)\]/, "path secrets and API tokens: looked up by their sha256 (no comparison of the secret itself)");

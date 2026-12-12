@@ -12,27 +12,15 @@
           a word (the browser closed): its pointer goes from the others' boards once it is stale (js/spaces/live-board.js STALE_MS).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/edgeless-live.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKEN_A = "edg-live-alice-0123456789abcdef", TOKEN_B = "edg-live-bob-0123456789abcdef";
 let n = 0; const fails = []; let browser;
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 
 async function startServer() {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "edg-live-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B].join(","), TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" });
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/index.html").catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, dataDir, log: () => log, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return startSyncServer({ tmpPrefix: "edg-live-smoke-", env: { TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B].join(","), TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" } });
 }
 async function device(h, name, token) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
@@ -113,6 +101,13 @@ const ptrOn = (A, mb, x, y) => A.ev(([mb, x, y]) => {
   const r = el.getBoundingClientRect(); const sr = Edgeless.state.svg.getBoundingClientRect(); const s = Edgeless._.toScreen(x, y);
   return { dx: Math.abs(r.left + 2 - (sr.left + s.x)), dy: Math.abs(r.top + 2 - (sr.top + s.y)) };
 }, [mb, x, y]);
+/** Turn D's mouse wheel and wait until D's board view has moved: Playwright's mouse.wheel resolves before Firefox and
+ * WebKit deliver the wheel event (CI, Firefox: "B's pan moved the board under its mouse" read the view too early). */
+async function wheel(D, dx, dy) {
+  const v0 = await D.ev(() => JSON.stringify(Edgeless.state.view));
+  await D.p.mouse.wheel(dx, dy);
+  await D.p.waitForFunction(v0 => JSON.stringify(Edgeless.state.view) !== v0, v0, { timeout: 5000 }).catch(() => {});
+}
 /** Wait until A shows B's pointer within 3 px of the board point (x, y). */
 async function ptrAt(A, mb, x, y, ms = 3000) {
   const t0 = Date.now(); let p = null;
@@ -133,22 +128,24 @@ async function ptrAt(A, mb, x, y, ms = 3000) {
     ok(!!(await ptrAt(A, mb, w.x, w.y)), `B's pointer shows on A's board at the board point under B's mouse (${w.x.toFixed(1)}, ${w.y.toFixed(1)})`);
     ok((await A.ev(mb => document.querySelector(`.live-name[data-live-member="${mb}"]`).textContent, mb)) === "Bob Board", "labelled with B's name");
     // B pans (wheel) without moving the mouse: B's pointer is over another board point now
-    await B.p.mouse.wheel(0, 180); await B.p.mouse.wheel(140, 0);
+    await wheel(B, 0, 180); await wheel(B, 140, 0);
     const w2 = await worldAt(B, 520, 310);
     ok(Math.abs(w2.y - w.y) > 40 && Math.abs(w2.x - w.x) > 30, "B's pan moved the board under its mouse");
     ok(!!(await ptrAt(A, mb, w2.x, w2.y)), "after B pans, A shows B's pointer at the new board point");
     // B zooms from the keyboard (about the board's centre), the mouse still where it was
     const s0 = await B.ev(() => Edgeless.state.view.s);
     await B.p.focus("#viewBody .edg"); await B.p.keyboard.press("Control+Equal"); await B.p.keyboard.press("Control+Equal");
+    await B.p.waitForFunction(s0 => Edgeless.state.view.s > s0 * 1.5, s0, { timeout: 5000 }).catch(() => {});
     const w3 = await worldAt(B, 520, 310);
     const s1z = await B.ev(() => Edgeless.state.view.s);
     ok(s1z > s0 * 1.5 && Math.hypot(w3.x - w2.x, w3.y - w2.y) > 10, `B zoomed in (${s0} → ${s1z})`);
     ok(!!(await ptrAt(A, mb, w3.x, w3.y)), "after B zooms, A shows B's pointer at the right board point");
     // A pans and zooms its own view: the pointer stays on the same board point
     const abox = await A.p.locator("#viewBody .edg-svg").boundingBox();
-    await A.p.mouse.move(abox.x + 200, abox.y + 600); await A.p.mouse.wheel(-90, -60);
+    await A.p.mouse.move(abox.x + 200, abox.y + 600); await wheel(A, -90, -60);
     const a0 = await A.ev(() => Edgeless.state.view.s);
     await A.p.focus("#viewBody .edg"); await A.p.keyboard.press("Control+Minus");
+    await A.p.waitForFunction(a0 => Edgeless.state.view.s < a0 * 0.9, a0, { timeout: 5000 }).catch(() => {});
     ok((await A.ev(() => Edgeless.state.view.s)) < a0 * 0.9, "A zoomed out and panned");
     ok(!!(await ptrAt(A, mb, w3.x, w3.y)), "after A pans and zooms, B's pointer is still drawn at the same board point");
     // B selects an element: A sees it outlined around that element
@@ -164,7 +161,7 @@ async function ptrAt(A, mb, x, y, ms = 3000) {
     }, mb);
     ok(out.encloses && out.slack < 8 && out.n === 1, "A outlines exactly the element B selected: " + JSON.stringify(out));
     // a pointer outside A's visible board: a disc at the edge
-    await A.p.mouse.move(abox.x + 600, abox.y + 500); await A.p.mouse.wheel(4000, 0); // A's view moves far right of B's pointer
+    await A.p.mouse.move(abox.x + 600, abox.y + 500); await wheel(A, 4000, 0); // A's view moves far right of B's pointer
     await A.p.waitForSelector(`.lvb-edge[data-live-member="${mb}"]`, { timeout: 3000 });
     const edge = await A.ev(mb => { const e = document.querySelector(`.lvb-edge[data-live-member="${mb}"]`).getBoundingClientRect(); const sr = Edgeless.state.svg.getBoundingClientRect(); return { left: Math.round(e.left - sr.left), right: Math.round(sr.right - e.right), text: document.querySelector(`.lvb-edge[data-live-member="${mb}"]`).textContent, ptr: !!document.querySelector(`.live-ptr[data-live-member="${mb}"]`) }; }, mb);
     ok(edge.left >= 0 && edge.left < 10 && edge.text === "BB" && !edge.ptr, "with B's pointer off A's visible board, a disc with B's initials sits at the left edge: " + JSON.stringify(edge));
@@ -176,7 +173,7 @@ async function ptrAt(A, mb, x, y, ms = 3000) {
     let peak = 0; sent.forEach(x => { peak = Math.max(peak, sent.filter(y => y.at >= x.at && y.at < x.at + 1000).length); });
     ok(sent.length >= 3 && peak <= 20, `B's pointer sweep sent ${sent.length} messages in ${secs.toFixed(1)} s (at most ${peak} in any second)`);
     // B leaves the board: pointer and outline go from A's screen
-    await A.p.mouse.wheel(-4000, 0);
+    await wheel(A, -4000, 0);
     await A.p.waitForSelector(`.live-ptr[data-live-member="${mb}"]`, { timeout: 3000 });
     await B.ev(() => go("next"));
     await A.p.waitForFunction(mb => !document.querySelector(`[data-live-member="${mb}"].live-ptr, [data-live-member="${mb}"].live-esel, [data-live-member="${mb}"].lvb-edge`), mb, { timeout: 3000 });

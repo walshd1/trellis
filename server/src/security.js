@@ -5,8 +5,8 @@
  *  - Response headers on every answer (applyBaseHeaders): nosniff, no-referrer, no framing, a locked-down CSP for API
  *    answers (JSON, attachments, calendars), HSTS once the request arrived over TLS (directly, behind a trusted proxy that
  *    says so, or a public https:// address).
- *  - The web app's own CSP (webAppCsp): a per-response nonce for the inline <script>s of index.html (injectNonce), the CDN
- *    hosts the artifact build loads marked / DOMPurify / KaTeX / Mermaid from, and an open connect-src because the app
+ *  - The web app's own CSP (webAppCsp): a per-response nonce for the inline <script>s of index.html (injectNonce), the exact
+ *    pinned CDN files the app may fall back to (marked / DOMPurify / KaTeX / Mermaid …; never a whole CDN host), and an open connect-src because the app
  *    talks to whatever sync server, CalDAV / WebDAV folder or AI endpoint its user configures.
  *  - JSON without prototype keys (safeJsonParse / stripProtoKeys): "__proto__", "constructor" and "prototype" never reach
  *    a merge or an Object.assign.
@@ -43,16 +43,31 @@ function stripProtoKeys(v, depth = 0) {
 }
 
 /* ---------- headers ---------- */
-const CDN_SCRIPT = ["https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com", "https://unpkg.com"];
+/** The exact pinned library files the app may load from a CDN (each also carries its SRI pin; the same list as app/index.html's
+ *  meta policy, app/test/csp-hashes.test.js): whole CDN hosts would also allow any other package or repository they serve. */
+const CDN_SCRIPT = [
+  "https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.5.1/purify.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js",
+  "https://cdn.jsdelivr.net/npm/mermaid@10.9.8/dist/mermaid.min.js",
+  "https://cdn.jsdelivr.net/npm/hash-wasm@4.12.0/dist/argon2.umd.min.js",
+];
+const CDN_STYLE = ["https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css"];
+const CDN_FONT = ["https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/fonts/"];
 /** Hosts of the embed players the app loads after a click, sandboxed (app/js/notes/docs-embeds.js; same list as app/index.html). */
 const EMBED_FRAMES = ["https://www.youtube-nocookie.com", "https://player.vimeo.com", "https://www.loom.com", "https://www.figma.com", "https://open.spotify.com", "https://codepen.io", "https://maps.google.com", "https://www.openstreetmap.org", "https://docs.google.com", "https://calendar.google.com", "https://www.desmos.com", "https://excalidraw.com", "https://app.diagrams.net", "https://w.soundcloud.com", "https://miro.com"];
 const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox";
-const HSTS = "max-age=31536000";
+// two years (the preload list's minimum is one); includeSubDomains + preload only with TRELLIS_SYNC_HSTS_PRELOAD=1 (docs/SECURITY-MODEL.md 5h)
+const HSTS = "max-age=63072000";
+const HSTS_PRELOAD = HSTS + "; includeSubDomains; preload";
 
 /** True when this request reached us over TLS (directly, or through a trusted proxy that says so). */
 function overTls(req, config) {
   if (req.socket && req.socket.encrypted) return true;
   if (config.trustProxy && /^https$/i.test(String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim())) return true;
+  // a request from the cluster's routing proxy (node token checked by src/cluster/node.js): its X-Forwarded-Proto is trusted
+  if (req.trellisProxied && /^https$/i.test(String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim())) return true;
   return false;
 }
 /** Headers every answer carries; route-specific code may override them (writeHead wins over setHeader). */
@@ -61,15 +76,17 @@ function applyBaseHeaders(req, res, config) {
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Content-Security-Policy", API_CSP);
-  if (overTls(req, config) || (config.hsts === true)) res.setHeader("Strict-Transport-Security", HSTS);
+  // over TLS, behind a trusted https proxy, when forced, or when the configured public address is https (browsers ignore it on
+  // plain http, so it costs nothing there and protects the next visit through the https name)
+  if (overTls(req, config) || config.hsts === true || /^https:/i.test(String(config.publicUrl || ""))) res.setHeader("Strict-Transport-Security", config.hstsPreload ? HSTS_PRELOAD : HSTS);
 }
 /** CSP for the served web app (index.html and other pages). */
 function webAppCsp(nonce) {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' ${CDN_SCRIPT.join(" ")}`,
-    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com ${CDN_SCRIPT.join(" ")}`,
-    `font-src 'self' data: https://fonts.gstatic.com ${CDN_SCRIPT.join(" ")}`,
+    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com ${CDN_STYLE.join(" ")}`,
+    `font-src 'self' data: https://fonts.gstatic.com ${CDN_FONT.join(" ")}`,
     "img-src * data: blob:",
     "media-src * data: blob:",
     "connect-src * data: blob:",
@@ -77,8 +94,8 @@ function webAppCsp(nonce) {
     "child-src 'self' blob:",
     `frame-src 'self' blob: data: ${EMBED_FRAMES.join(" ")}`, // docs wave: click-to-load embed players (app/js/notes/docs-embeds.js)
     "manifest-src 'self'",
-    "object-src 'self' blob: data: https:",
-    "base-uri 'self'",
+    "object-src 'self' blob: https:", // as the page's own meta policy: blob: PDF previews, https: PDFs by address; no data:
+    "base-uri 'none'", // nothing uses <base>
     "form-action 'self'",
     "frame-ancestors 'self'",
   ].join("; ");
@@ -183,4 +200,4 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(x, y) && String(a).length === String(b).length;
 }
 
-module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS };
+module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };

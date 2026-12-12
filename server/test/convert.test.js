@@ -137,7 +137,10 @@ describe("CV-S03..S06 conversions with a fake soffice", () => {
 
   test("CV-S05 the command line: no shell, fixed file names, a fresh isolated profile with macros off, a minimal environment", async () => {
     fake.clear(); process.env.TRELLIS_TEST_SECRET = "leak-me";
-    const r = await h.api("POST", "/v1/convert?to=pdf&name=" + encodeURIComponent("../../etc/passwd; rm -rf /"), { raw: ODT(), headers: { "Content-Type": "text/plain", "Content-Disposition": 'attachment; filename="../../evil.odt"' } });
+    // a caller-chosen file name never reaches the converter: the inbound gate refuses the unknown query key (src/inbound-routes.js)
+    const named = await h.api("POST", "/v1/convert?to=pdf&name=" + encodeURIComponent("../../etc/passwd; rm -rf /"), { raw: ODT(), headers: { "Content-Type": "text/plain" } });
+    assert.equal(named.status, 400); assert.equal(named.json.reason, "unknown_key"); assert.equal(fake.log().length, 0);
+    const r = await h.api("POST", "/v1/convert?to=pdf", { raw: ODT(), headers: { "Content-Type": "text/plain", "Content-Disposition": 'attachment; filename="../../evil.odt"' } });
     delete process.env.TRELLIS_TEST_SECRET;
     assert.equal(r.status, 200); assert.equal(r.headers.get("content-type"), "application/pdf"); assert.equal(r.headers.get("content-disposition"), 'attachment; filename="document.pdf"'); assert.equal(r.headers.get("cache-control"), "no-store");
     const [run] = fake.log(); const a = run.args;

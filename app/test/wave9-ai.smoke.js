@@ -1,8 +1,10 @@
 /* Wave 9 builder D (wave9-ai.js (now js/ai/copilot.js, js/ai/ramble.js, js/i18n/leftovers.js, js/notes/mentions.js) plus small edits in js/ai/ai-writer.js, js/projects/database.js, js/tasks/drawer.js, js/review/flows.js, js/plane/plane.js).
    Test ids W9A-xx are cited in docs/benchmarks/FULL-*.md. Every model call is mocked (host `sample` capability or a routed fake endpoint).
+   Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W9A-05's recording needs Chromium's fake microphone, so
+   other engines check its Ramble button and dialog and skip the rest (a "skip - W9A-05: needs Chromium" line).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave9-ai.smoke.js [id-regex] */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
@@ -182,6 +184,7 @@ const setupWeb = async (ev, wait, provider, extra = {}) => {
     ok(await ev(() => !!document.querySelector('#qaForm [data-act="w9a-ramble"]')), "quick add has a Ramble button with an OpenAI-compatible provider");
     await p.click('#qaForm [data-act="w9a-ramble"]'); await wait(200);
     ok(/Ramble/.test(await modal()) && /Start recording/.test(await modal()), "Ramble dialog");
+    if (!isChromium) return skipChromiumOnly("W9A-05", "fake microphone: recording, transcription, adding the tasks, Anthropic hides the button");
     await p.click('#modalWrap [data-act="w9a-rb-start"]'); await wait(2200);
     ok(/Recording… 0:0[12]/.test(await modal()), "recording from the microphone (MediaRecorder): " + (await modal()).split("\n").find(x => /Recording/.test(x)));
     await p.click('#modalWrap [data-act="w9a-rb-stop"]'); await wait(1500);
@@ -196,7 +199,7 @@ const setupWeb = async (ev, wait, provider, extra = {}) => {
     // without speech to text (Anthropic) there is no Ramble button
     await ev(() => AFA.setCfg({ provider: "anthropic", baseUrl: "https://ai.test" })); await go("next"); await wait(200);
     ok(await ev(() => !document.querySelector('#qaForm [data-act="w9a-ramble"]')), "hidden when the provider can't transcribe");
-  }, { clock: false, launch: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] }, permissions: ["microphone"], route: fakeAI(e => {
+  }, { clock: false, launch: launchOptions(["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]), permissions: isChromium ? ["microphone"] : [], route: fakeAI(e => {
     if (e.path === "/v1/audio/transcriptions") return { text: "Okay so I need to buy compost for the garden, call the plumber on Friday, and renew my passport sometime." };
     if (e.path === "/v1/chat/completions") return { choices: [{ message: { content: JSON.stringify([{ title: "Buy compost", due: null, project: "garden" }, { title: "Call the plumber", due: "2026-11-20", project: null }, { title: "Renew the passport", due: null, project: null }]) } }] };
     return {};
@@ -229,6 +232,17 @@ const setupWeb = async (ev, wait, provider, extra = {}) => {
     await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof W9A !== "undefined"); await wait(300);
     ok(await ev(() => W9A.unreadKeys().size === 0), "read state survives a reload");
   });
+
+  // A provider that answers an error with the JSON body null (some proxies do): the message names the HTTP status. Before,
+  // reading .error of null threw a TypeError and its text was shown instead.
+  await T("W9A-20", async ({ p, ev, wait, ok, go }) => {
+    await setupWeb(ev, wait, "openai");
+    await go("settings/ai");
+    await p.click('#viewBody [data-act="w9a-models"]');
+    await p.waitForFunction(() => /HTTP|502/.test((document.querySelector("#afaTestMsg") || {}).textContent || "") || /null|undefined|properties/.test((document.querySelector("#afaTestMsg") || {}).textContent || ""), null, { timeout: 8000 }).catch(() => {});
+    const msg = await ev(() => (document.querySelector("#afaTestMsg") || {}).textContent || "");
+    ok(/502/.test(msg) && !/null|undefined|properties|TypeError/i.test(msg), "an error answer with a null JSON body shows the HTTP status: " + msg);
+  }, { clock: false, route: fakeAI(() => ({ status: 502, json: null })) });
 
   console.log(fails.length ? `\n${fails.length} failed:\n` + fails.join("\n") : `wave9-ai.smoke.js: ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);

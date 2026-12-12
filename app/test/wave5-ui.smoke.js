@@ -1,7 +1,7 @@
-/* Wave-5 UI fixes (js/tasks/pinned-group.js, quick-add.js, suggested-days.js, quick-add-bar.js, confirm-delete.js, super-productivity-extras.js, habits-and-focus.js, things-extras.js, js/ai/dictation.js, js/review/next-action-context.js plus small edits in core, parse, ui-calendar, ui-extra, ui-sp, ui-todo-tt).
+/* Wave-5 UI fixes (js/tasks/pinned-group.js, quick-add.js, suggested-days.js, quick-add-bar.js, confirm-delete.js, super-productivity-extras.js, habits-and-focus.js, things-extras.js, js/ai/dictation.js, js/review/next-action-fed.js plus small edits in core, parse, ui-calendar, ui-extra, ui-sp, ui-todo-tt).
    Test ids W5U-xx are cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave5-ui.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
@@ -112,14 +112,14 @@ const T = async (id, fn, o = {}) => {
     ok(/Suggested days/.test(await p.textContent("#drawer")) && /least busy/.test(await p.textContent("#drawer")), "labelled Suggested days / least busy");
     await p.click('#drawer [data-act="w5u-sugg"][data-v="2026-11-22"]'); await wait(200);
     ok(await ev(id => S.tasks[id].planned === "2026-11-22" && !S.tasks[id].due, id), "Todoist style: a click sets the planned date");
-    await ev(() => { S.settings.quickAddMode = "mindwtr"; saveSettings(); renderDrawer(); }); await wait(150); await p.click('#drawer [data-act="w5u-sugg"][data-v="2026-11-20"]'); await wait(200);
-    ok(await ev(id => S.tasks[id].due === "2026-11-20", id), "Mindwtr style: a click sets the due date");
+    await ev(() => { S.settings.quickAddMode = "mindwtr"; saveSettings(); renderDrawer(); }); await wait(150); await p.click('#drawer [data-act="w5u-sugg"][data-v="2026-11-20"]');
+    ok(await until(p, id => S.tasks[id].due === "2026-11-20", id), "Mindwtr style: a click sets the due date");
   }, { noExamples: true });
 
   /* W5U-08 MS To Do 75: due / reminder / repeat buttons on the add-task bar */
   await T("W5U-08", async ({ ev, ok, p, wait, go }) => {
-    await go("inbox"); await p.click("#qa"); await wait(150);
-    ok(await ev(() => ["due", "rem", "rep"].every(k => { const b = document.querySelector(`#qaForm [data-act="w5u-qa-pop"][data-v="${k}"]`); return b && b.offsetParent; })), "three buttons visible while typing");
+    await go("inbox"); await p.click("#qa");
+    ok(await until(p, () => ["due", "rem", "rep"].every(k => { const b = document.querySelector(`#qaForm [data-act="w5u-qa-pop"][data-v="${k}"]`); return b && b.offsetParent; })), "three buttons visible while typing");
     await p.click('#qaForm [data-act="w5u-qa-pop"][data-v="due"]'); await wait(100); await p.click('.w5u-qapop [data-act="w5u-qa-set-due"]:nth-child(2)'); await wait(100);
     await p.click('#qaForm [data-act="w5u-qa-pop"][data-v="rem"]'); await wait(100); await p.click('.w5u-qapop [data-act="w5u-qa-set-rem"][data-v="2026-11-17T09:00"]'); await wait(100);
     await p.click('#qaForm [data-act="w5u-qa-pop"][data-v="rep"]'); await wait(100); await p.click('.w5u-qapop [data-act="w5u-qa-set-rep"][data-v="week"]'); await wait(100);
@@ -132,8 +132,8 @@ const T = async (id, fn, o = {}) => {
     ok(!u.due && !u.recurrence, "the next task is plain");
   }, { noExamples: true });
   await T("W5U-08n", async ({ ev, ok, p, wait }) => {
-    await p.click("#qa"); await wait(150); await p.click('#qaForm [data-act="w5u-qa-pop"][data-v="rem"]'); await wait(150);
-    ok(await ev(() => document.documentElement.scrollWidth <= innerWidth + 1 && (() => { const r = document.querySelector(".w5u-qapop").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()), "400px dark: bar and popover fit");
+    await p.click("#qa"); await wait(150); await p.click('#qaForm [data-act="w5u-qa-pop"][data-v="rem"]');
+    ok(await until(p, () => document.documentElement.scrollWidth <= innerWidth + 1 && (() => { const r = document.querySelector(".w5u-qapop").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })()), "400px dark: bar and popover fit");
   }, { width: 400, dark: true });
 
   /* W5U-09 MS To Do 39/54: the To Do key preset turns on confirm-before-delete the first time */
@@ -142,8 +142,8 @@ const T = async (id, fn, o = {}) => {
     await go("settings/keyboard"); await p.selectOption('#viewBody select[data-k="keyPreset"]', "mstodo"); await wait(250);
     ok(await ev(() => S.settings.keyPreset === "mstodo" && S.settings.confirmDelete !== true), "choosing Microsoft To Do doesn't switch it on by itself (C65)");
     await p.waitForSelector('#toasts .ol-toast button', { state: "attached" }); await ev(() => document.querySelector("#toasts .ol-toast button").click()); await p.waitForSelector('#modalWrap [data-cho-pick]');
-    await p.click('#modalWrap [data-act="cho-apply"]'); await wait(200);
-    ok(await ev(() => S.settings.confirmDelete === true), "confirming the offer turns it on");
+    await p.click('#modalWrap [data-act="cho-apply"]');
+    ok(await until(p, () => S.settings.confirmDelete === true), "confirming the offer turns it on");
     await ev(() => { S.settings.confirmDelete = false; saveSettings(); }); await go("settings/keyboard");
     await p.selectOption('#viewBody select[data-k="keyPreset"]', "standard"); await wait(150); await p.selectOption('#viewBody select[data-k="keyPreset"]', "mstodo"); await wait(250);
     ok(await ev(() => S.settings.confirmDelete === false), "only the first time: a later switch keeps the user's choice");
@@ -157,13 +157,13 @@ const T = async (id, fn, o = {}) => {
     const ids = await ev(() => [...document.querySelectorAll('#viewBody [data-act="ux-rebind"]')].map(b => b.dataset.v));
     ok(["spTrack", "spEstimate", "spSchedule", "spTags", "spMoveProject", "spSubtask", "spNotes", "spBacklog", "spMoveUp", "spMoveTop"].every(k => ids.includes(k)), "SP task keys listed: " + ids.filter(i => /^sp/.test(i)).join(","));
     ok(await ev(() => /Start or stop time tracking/.test(document.querySelector('#viewBody [data-kact="spTrack"]').textContent) && /\bY\b/.test(document.querySelector('#viewBody [data-kact="spTrack"] .ux-kkey').textContent)), "default key Y shown");
-    await p.click('#viewBody [data-act="ux-rebind"][data-v="spTrack"]'); await wait(100); await p.keyboard.press("Shift+KeyQ"); await wait(200);
-    ok(await ev(() => S.settings.keyMap.spTrack === "Q"), "recorded Shift+Q");
+    await p.click('#viewBody [data-act="ux-rebind"][data-v="spTrack"]'); await wait(100); await p.keyboard.press("Shift+KeyQ");
+    ok(await until(p, () => S.settings.keyMap.spTrack === "Q"), "recorded Shift+Q");
     await go("next"); const sel = () => ev(id => { const rows = [...document.querySelectorAll("#viewBody .row[data-id]")]; S.kb = rows.findIndex(r => r.dataset.id === id) - 1; kbMove(1); }, a);
     await sel(); await blur(); await p.keyboard.press("y"); await wait(200); ok(await ev(() => !S.settings.tracking), "old key Y no longer starts tracking");
-    await sel(); await blur(); await p.keyboard.press("Shift+KeyQ"); await wait(200); ok(await ev(id => S.settings.tracking && S.settings.tracking.taskId === id, a), "new key starts tracking");
+    await sel(); await blur(); await p.keyboard.press("Shift+KeyQ"); ok(await until(p, id => S.settings.tracking && S.settings.tracking.taskId === id, a), "new key starts tracking");
     await p.keyboard.press("Shift+KeyQ"); await wait(200); ok(await ev(() => !S.settings.tracking), "and stops it");
-    await sel(); await blur(); await p.keyboard.press("g"); await wait(300); ok(await ev(id => S.openId === id && document.activeElement && document.activeElement.id === "d-newtag", a), "G edits tags in the SP preset");
+    await sel(); await blur(); await p.keyboard.press("g"); ok(await until(p, id => S.openId === id && document.activeElement && document.activeElement.id === "d-newtag", a), "G edits tags in the SP preset");
   }, { noExamples: true });
 
   /* W5U-11 SP: break message and sound, rising pitch, complete-project flow */
@@ -181,7 +181,7 @@ const T = async (id, fn, o = {}) => {
     ok(pitches[0] < pitches[1] && pitches[1] < pitches[2], "pitch rises for completions in a row: " + pitches.map(x => x.toFixed(3)));
     await p.clock.fastForward(180000); ok(await ev(() => w5uDonePitch()) === 1, "back to normal after a pause");
     await ev(() => { S.settings.doneSoundRise = false; saveSettings(); }); ok(await ev(() => [w5uDonePitch(), w5uDonePitch()].every(x => x === 1)), "switch off: constant pitch");
-    ok(await ev(() => /pitch/.test(chime.toString())), "chime() takes a pitch");
+    ok(await ev(() => /pitch/.test(String(SOUNDS.chime))), "chime() takes a pitch"); // the sound itself: a build strips the comment in chime()
     // complete project: choose what happens to open tasks, then a summary
     const r = await ev(() => { const pj = createProject({ name: "Garage" }); const other = createProject({ name: "House" }); const a = createTask({ title: "Sweep", status: "next", projectId: pj.id }); const b = createTask({ title: "Sort tools", status: "next", projectId: pj.id }); const c = createTask({ title: "Buy shelves", status: "next", projectId: pj.id }); completeTask(c.id); return { pj: pj.id, other: other.id, a: a.id, b: b.id }; });
     await ev(() => closeModal()); await go("project-" + r.pj);
@@ -259,14 +259,14 @@ const T = async (id, fn, o = {}) => {
     await p.keyboard.type("Later"); await p.keyboard.press("Enter"); await wait(300);
     const hd = await ev(r => { const pj = S.projects[r.k]; const s = pj.sections.find(x => x.title === "Later"); return { order: pj.sections.map(x => x.title), four: S.tasks[r.ids[3]].sectionId === (s && s.id), three: S.tasks[r.ids[2]].sectionId }; }, r0);
     ok(hd.order.join() === "First,Later" && hd.four && hd.three === "sh1", "heading added after First; Four moved under it: " + JSON.stringify(hd));
-    await p.click(".magic-plus"); await wait(150); ok(await ev(() => document.activeElement && document.activeElement.id === "qa"), "a plain click focuses quick add");
+    await p.click(".magic-plus"); ok(await until(p, () => document.activeElement && document.activeElement.id === "qa"), "a plain click focuses quick add");
     await go("settings"); ok(await p.locator(".magic-plus:visible").count() === 0, "hidden on Settings");
     // When: type a day
     const id = await ev(() => createTask({ title: "When typed", status: "inbox" }).id); await ev(id => { S.ui.dsec = { basic: 1, scheduling: 1, organization: 1, details: 1 }; openDrawer(id); }, id); await wait(250);
-    await p.fill("#drawer .w5u-when-nl", "in 3 days"); await p.press("#drawer .w5u-when-nl", "Enter"); await wait(200);
-    ok(await ev(id => S.tasks[id].planned === "2026-11-19" && S.tasks[id].status === "next", id), "typing 'in 3 days' sets When (planned)");
-    await p.fill("#drawer .w5u-when-nl", "someday"); await p.press("#drawer .w5u-when-nl", "Enter"); await wait(200);
-    ok(await ev(id => S.tasks[id].status === "someday", id), "'someday' works too");
+    await p.fill("#drawer .w5u-when-nl", "in 3 days"); await p.press("#drawer .w5u-when-nl", "Enter");
+    ok(await until(p, id => S.tasks[id].planned === "2026-11-19" && S.tasks[id].status === "next", id), "typing 'in 3 days' sets When (planned)");
+    await p.fill("#drawer .w5u-when-nl", "someday"); await p.press("#drawer .w5u-when-nl", "Enter");
+    ok(await until(p, id => S.tasks[id].status === "someday", id), "'someday' works too");
     await ev(() => closeDrawer());
     // Things keys
     await ev(() => { S.settings.keyPreset = "things"; saveSettings(); }); const e1 = await ev(() => createTask({ title: "Evening one", status: "next" }).id);
@@ -277,12 +277,12 @@ const T = async (id, fn, o = {}) => {
     await ev(() => closeModal());
     // Convert to project: checklist → to-dos on by default with the Things keys
     const cid = await ev(() => createTask({ title: "Plan party", status: "next", steps: [{ id: "a", text: "Invite", done: false }, { id: "b", text: "Cake", done: true }] }).id);
-    await ev(id => openDrawer(id), cid); await ev(() => ACT["d-to-project"]()); await wait(150);
-    ok(await ev(() => document.querySelector('#modalWrap input[name="expand"]').checked), "Things keys: expansion checked by default");
+    await ev(id => openDrawer(id), cid); await ev(() => ACT["d-to-project"]());
+    ok(await until(p, () => document.querySelector('#modalWrap input[name="expand"]').checked), "Things keys: expansion checked by default");
     await ev(() => { closeModal(); S.settings.keyPreset = "standard"; saveSettings(); ACT["d-to-project"](); }); await wait(150);
     ok(await ev(() => !document.querySelector('#modalWrap input[name="expand"]').checked), "Standard (Mindwtr): unchecked each time");
-    await ev(() => { closeModal(); S.settings.toProjExpand = "on"; saveSettings(); ACT["d-to-project"](); }); await wait(150);
-    ok(await ev(() => document.querySelector('#modalWrap input[name="expand"]').checked), "Settings can make it always on");
+    await ev(() => { closeModal(); S.settings.toProjExpand = "on"; saveSettings(); ACT["d-to-project"](); });
+    ok(await until(p, () => document.querySelector('#modalWrap input[name="expand"]').checked), "Settings can make it always on");
   }, { noExamples: true });
   await T("W5U-13n", async ({ ev, ok, go }) => {
     const pid = await ev(() => { const k = createProject({ name: "Phone" }); createTask({ title: "Row", status: "next", projectId: k.id }); return k.id; });
@@ -299,8 +299,8 @@ const T = async (id, fn, o = {}) => {
     await p.click('#qaForm [data-act="px-dict"]'); await wait(100);
     ok(await ev(() => DICT.state === "idle" && !DICT.target), "stop ends dictation");
     const id = await ev(() => createTask({ title: "Notes here", status: "next" }).id); await ev(id => { S.ui.dsec = { basic: 1, scheduling: 1, organization: 1, details: 1 }; openDrawer(id); }, id); await wait(250);
-    await p.click('#drawer [data-act="px-dict"][data-v="notes"]'); await wait(150);
-    ok(await ev(id => /buy milk tomorrow/.test(S.tasks[id].notes || ""), id), "dictation into task notes");
+    await p.click('#drawer [data-act="px-dict"][data-v="notes"]');
+    ok(await until(p, id => /buy milk tomorrow/.test(S.tasks[id].notes || ""), id), "dictation into task notes");
   }, { init: FAKE_SR, noExamples: true });
   await T("W5U-14b", async ({ ok, p, go }) => {
     await go("inbox"); ok(await p.locator('#qaForm [data-act="px-dict"]').count() === 0, "no Web Speech API: no button, no errors");

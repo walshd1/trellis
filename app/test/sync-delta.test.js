@@ -239,6 +239,15 @@ ok("DL-05 hostile patches and entries are refused; patch() never touches a proto
   assert.strictEqual(DL.reconstruct("tasks", base, [{ coll: "tasks", id: "t", kind: "full" }]).why, "full");
 });
 
+ok("SEC-CU01 okId refuses ids holding quotes, angle brackets, ampersands, backticks, whitespace or control characters; an entry with one is refused", () => {
+  for (const bad of ['x"y', "x'y", "a<b", "a>b", "a&b", "a`b", "a b", "a\nb", "a\u0000b", "x".repeat(201)]) assert.ok(!DL.okId(bad), JSON.stringify(bad));
+  for (const good of ["t1", "todoist_123", "x.y-z", "a:b"]) assert.ok(DL.okId(good), good);
+  for (const id of ['x"><b>', "a b", "a&b"]) {
+    assert.ok(DL.checkOp({ coll: "tasks", id, kind: "purge", at: 1 }), "op refused: " + JSON.stringify(id));
+    assert.ok(DL.checkEntry({ id: H.encode(T0, 0, "n1"), at: T0, node: "n1", seq: 1, ops: [{ coll: "tasks", id, kind: "purge", at: 1 }] }), "entry refused: " + JSON.stringify(id));
+  }
+});
+
 ok("DL-06 incoming(): the server's version where the client holds the version the op was made from, a merge where it moved on, purges by liveSurvives", () => {
   const v0 = { id: "t", title: "a", notes: "x".repeat(300), createdAt: T0, updatedAt: T0, _clk: { "@": T0, title: H.encode(T0, 0, "n1"), notes: H.encode(T0, 0, "n1") } };
   const v1 = Object.assign(clone(v0), { title: "b", updatedAt: T0 + 10, _clk: Object.assign(clone(v0._clk), { "@": T0 + 10, title: H.encode(T0 + 10, 0, "n2") }) });
@@ -252,6 +261,150 @@ ok("DL-06 incoming(): the server's version where the client holds the version th
   const m = SM.pickRecord(mine, v1, "tasks"); assert.strictEqual(m.title, "b"); assert.strictEqual(m.notes, mine.notes, "the merge keeps both edits");
   assert.deepStrictEqual(DL.incoming("tasks", { coll: "tasks", id: "t", kind: "purge", at: T0 + 100000 }, JSON.stringify(v1)), { act: "delete", at: T0 + 100000 });
   assert.deepStrictEqual(DL.incoming("tasks", { coll: "tasks", id: "t", kind: "purge", at: T0 - 100000 }, JSON.stringify(v1)), { act: "skip" }, "a copy newer than the purge survives it");
+});
+
+
+// DL-07..DL-09 pin behaviour that scripts/mutate.js showed no test held (docs/testing.md "Mutation testing").
+ok("DL-07 checkPatch names the first malformed part (each shape on its own), and accepts the limits exactly", () => {
+  const k200 = "k".repeat(200), keys = n => Array.from({ length: n }, (_, i) => "f" + i);
+  const cases = [
+    [{ s: [["title", 1]], u: "title" }, "u must list fields"],
+    [{ cu: "x" }, "cu must list keys"], [{ cu: [1] }, "cu must list keys"],
+    [{ ko: "x" }, "ko must list keys"], [{ co: [""] }, "co must list keys"], [{ ko: keys(1101) }, "ko must list keys"],
+    [{ a: "x" }, "a must list [field, items] pairs"], [{ a: {} }, "a must list [field, items] pairs"], [{ a: [{ 0: "steps", 1: {}, length: 2 }] }, "a must list [field, items] pairs"],
+    [{ t: {} }, "t must list splices"], [{ t: [{ 0: "notes", 1: 0, 2: 0, 3: "", length: 4 }] }, "t must list [field, at, del, ins] splices"], [{ a: ["x"] }, "a must list [field, items] pairs"], [{ a: [["steps"]] }, "a must list [field, items] pairs"],
+    [{ a: [["", {}]] }, "a must list [field, items] pairs"], [{ a: [["steps", []]] }, "a must list [field, items] pairs"],
+    [{ a: [["steps", { zap: [] }]] }, "unknown array part"],
+    [{ a: [["steps", { put: "x" }]] }, "put must list [key, item] pairs"], [{ a: [["steps", { put: [["s1"]] }]] }, "put must list [key, item] pairs"],
+    [{ a: [["steps", { del: "x" }]] }, "del must list keys"], [{ a: [["steps", { del: [3] }]] }, "del must list keys"],
+    [{ a: [["steps", { ord: "x" }]] }, "ord must list keys"], [{ a: [["steps", { ord: [null] }]] }, "ord must list keys"],
+    [{ t: "x" }, "t must list splices"], [{ t: Array(DL.MAX_SPLICES + 1).fill(["notes", 0, 0, ""]) }, "t must list splices"],
+    [{ t: ["x"] }, "t must list [field, at, del, ins] splices"], [{ t: [["notes", 0, 0]] }, "t must list [field, at, del, ins] splices"],
+    [{ t: [["", 0, 0, ""]] }, "t must list [field, at, del, ins] splices"], [{ t: [["notes", 0.5, 0, ""]] }, "t must list [field, at, del, ins] splices"],
+    [{ t: [["notes", -1, 0, ""]] }, "t must list [field, at, del, ins] splices"], [{ t: [["notes", 0, 1.5, ""]] }, "t must list [field, at, del, ins] splices"],
+    [{ t: [["notes", 0, -1, ""]] }, "t must list [field, at, del, ins] splices"], [{ t: [["notes", 0, 0, 5]] }, "t must list [field, at, del, ins] splices"],
+    [{ s: [[k200 + "k", 1]] }, "s must list [field, value] pairs"],
+    [{ a: [["steps", { put: keys(DL.MAX_PATCH_PARTS + 1).map(k => [k, {}]) }]] }, `a patch may change at most ${DL.MAX_PATCH_PARTS} fields, items and clock entries`],
+    [{ a: [["steps", { del: keys(DL.MAX_PATCH_PARTS + 1) }]] }, `a patch may change at most ${DL.MAX_PATCH_PARTS} fields, items and clock entries`],
+    [{ a: [["steps", { ord: keys(DL.MAX_PATCH_PARTS + 1) }]] }, `a patch may change at most ${DL.MAX_PATCH_PARTS} fields, items and clock entries`],
+    [{ u: keys(DL.MAX_PATCH_PARTS + 1) }, `a patch may change at most ${DL.MAX_PATCH_PARTS} fields, items and clock entries`],
+    [{ cu: keys(DL.MAX_PATCH_PARTS + 1) }, `a patch may change at most ${DL.MAX_PATCH_PARTS} fields, items and clock entries`],
+    [{ c: keys(DL.MAX_PATCH_PARTS + 1).map(k => [k, 1]) }, `a patch may change at most ${DL.MAX_PATCH_PARTS} fields, items and clock entries`],
+  ];
+  for (const [p, want] of cases) assert.strictEqual(DL.checkPatch(p), want, JSON.stringify(p).slice(0, 90));
+  for (const p of [{}, { s: [[k200, 1]] }, { ko: keys(1100) }, { t: Array(DL.MAX_SPLICES).fill(["notes", 0, 0, ""]) }, { u: keys(DL.MAX_PATCH_PARTS) },
+    { a: [["steps", { put: [["s1", {}]], del: ["s2"], ord: ["s1"] }]] }, { c: [["x", "h"], ["y", 2]], cu: ["z"], co: ["x", "y"] }])
+    assert.strictEqual(DL.checkPatch(p), null, "well formed: " + JSON.stringify(p).slice(0, 90));
+});
+
+
+ok("DL-08 diff gives the smallest patch of each kind (items, order, splice, clock entries, key orders), and patch() refuses what does not fit", () => {
+  const st = k => Array.from({ length: k }, (_, i) => ({ id: "s" + i, text: "step number " + i }));
+  const base = { id: "t", title: "a", notes: "x".repeat(200), tags: ["a", "b", "c"], steps: st(5), _clk: { "@": 1, title: "h1", notes: "h2" } };
+  const d = f => { const x = clone(base); f(x); const p = DL.diff("tasks", base, x); assert.strictEqual(JSON.stringify(DL.patch("tasks", base, p)), JSON.stringify(x)); return p; };
+  assert.deepStrictEqual(d(x => { x.steps[2].text = "changed"; }), { a: [["steps", { put: [["s2", { id: "s2", text: "changed" }]] }]] });
+  assert.deepStrictEqual(d(x => { x.steps.splice(0, 1); }), { a: [["steps", { del: ["s0"] }]] });
+  assert.deepStrictEqual(d(x => { x.steps.reverse(); }), { a: [["steps", { ord: ["s4", "s3", "s2", "s1", "s0"] }]] });
+  assert.deepStrictEqual(d(x => { x.steps.push({ id: "s9", text: "n" }); }), { a: [["steps", { put: [["s9", { id: "s9", text: "n" }]] }]] });
+  assert.deepStrictEqual(d(x => { x.notes = x.notes.slice(0, 100) + "Y" + x.notes.slice(101); }), { t: [["notes", 100, 1, "Y"]] });
+  assert.deepStrictEqual(d(x => { x.notes = "short"; }), { s: [["notes", "short"]] }, "a splice no smaller than the value: set whole");
+  assert.deepStrictEqual(d(x => { x._clk.title = "h9"; delete x._clk.notes; x._clk.z = 3; }), { c: [["title", "h9"], ["z", 3]], cu: ["notes"] });
+  assert.deepStrictEqual(d(x => { delete x.title; x.due = 5; }), { s: [["due", 5]], u: ["title"] });
+  assert.deepStrictEqual(d(x => { const t = x.title; delete x.title; x.title = t; }), { ko: ["id", "notes", "tags", "steps", "_clk", "title"] });
+  assert.deepStrictEqual(d(x => { const t = x._clk.title; delete x._clk.title; x._clk.title = t; }), { co: ["@", "notes", "title"] });
+  assert.deepStrictEqual(d(x => { x.tags = ["a", "c", "d"]; }), { s: [["tags", ["a", "c", "d"]]] }, "a short set travels whole");
+  const dup = d(x => { x.steps.push({ id: "s1", text: "dup" }); }); assert.deepStrictEqual(Object.keys(dup), ["s"], "two items with one id: the array travels whole");
+  assert.deepStrictEqual(d(x => { x.steps.push({ text: "no id" }); }).s[0][0], "steps", "an item without an id: whole");
+  const big = Object.assign(clone(base), { steps: st(CF.itemCap("tasks", "steps") + 1) });
+  const bigNext = clone(big); bigNext.steps[0].text = "edited";
+  assert.deepStrictEqual(Object.keys(DL.diff("tasks", big, bigNext)), ["s"], "more items than the cap: whole");
+  assert.strictEqual(DL.diff("tasks", [], {}), null); assert.strictEqual(DL.diff("tasks", {}, null), null);
+  assert.deepStrictEqual(DL.keysOf("id", [{ id: "a" }, { id: "b" }]), ["a", "b"]);
+  for (const v of [[{ id: "a" }, { id: "a" }], [{ id: "a" }, {}], "x", [{ id: "a" }, { id: "b" }, { id: "c" }]]) assert.strictEqual(DL.keysOf("id", v, 2), null, JSON.stringify(v));
+  assert.deepStrictEqual(DL.keysOf("id", [{ id: "a" }, { id: "b" }], 2), ["a", "b"], "exactly the cap");
+  // patch() refusals, by reason
+  const why = (p, b = base) => { try { DL.patch("tasks", clone(b), p); return null; } catch (e) { assert.strictEqual(e.code, "bad_patch"); return e.message; } };
+  assert.strictEqual(why({ a: [["steps", { ord: ["s0", "s1"] }]] }), "ord");
+  assert.strictEqual(why({ a: [["steps", { ord: ["s0", "s0", "s1", "s2", "s3"] }]] }), "ord");
+  assert.strictEqual(why({ a: [["steps", { ord: ["s0", "s1", "s2", "s3", "zz"] }]] }), "ord");
+  assert.strictEqual(why({ a: [["steps", { put: [["new", { id: "new" }]] }]] }, Object.assign(clone(base), { steps: st(CF.itemCap("tasks", "steps")) })), "too many items");
+  assert.strictEqual(why({ a: [["steps", { put: [["s0", { id: "s0" }]], del: ["s0"] }]] }), "put item");
+  assert.strictEqual(why({ a: [["steps", { put: [["new", { id: "new" }]] }]] }, Object.assign(clone(base), { steps: st(CF.itemCap("tasks", "steps") - 1) })), null, "up to exactly the cap");
+  assert.strictEqual(why({ a: [["steps", {}]] }, Object.assign(clone(base), { steps: [{ id: "a" }, { id: "a" }] })), "the array is not keyed");
+  assert.strictEqual(why({ t: [["title", 0, 0, "x"]] }), "not a text field");
+  assert.strictEqual(why({ t: [["notes", 150, 51, ""]] }), "splice out of range");
+  assert.strictEqual(why({ t: [["notes", 150, 50, ""]] }), null, "a splice to the very end fits");
+  assert.strictEqual(why({ s: [["_clk", {}]], c: [["x", 1]] }), "_clk patched twice");
+  assert.strictEqual(why({ c: [["x", 1]] }, { id: "t" }), "no clocks to patch");
+  assert.strictEqual(why({ cu: ["nope"] }), "cu of a missing entry");
+  assert.strictEqual(why({ co: ["@"] }, { id: "t" }), "no clocks to order");
+  assert.strictEqual(why({ ko: ["id", "id", "notes", "tags", "steps", "_clk"] }), "key order");
+  assert.strictEqual(why({ ko: ["id"] }), "key order");
+  assert.strictEqual(why({ co: ["@", "title", "zz"] }), "key order");
+  assert.deepStrictEqual(DL.patch("tasks", base, { c: [["z", 1]], co: ["z", "@", "title", "notes"] })._clk, { z: 1, "@": 1, title: "h1", notes: "h2" }, "clock entries and their order in one patch");
+});
+
+
+ok("DL-09 opFor / reconstruct / incoming / checkOp / checkEntry / settings parts / digest: exact answers at their edges", () => {
+  const r = { id: "t", title: "a" }, rj = JSON.stringify(r);
+  assert.strictEqual(DL.opFor("tasks", "t", rj, r), null, "nothing changed");
+  assert.deepStrictEqual(DL.opFor("tasks", "t", undefined, r), { coll: "tasks", id: "t", kind: "rec", b: "", h: DL.rhash(rj), rec: r });
+  assert.deepStrictEqual(DL.opFor("tasks", "t", rj, { id: "t", title: "b" }), { coll: "tasks", id: "t", kind: "patch", b: DL.rhash(rj), h: DL.rhash(JSON.stringify({ id: "t", title: "b" })), p: { s: [["title", "b"]] } });
+  // a patch exactly as long as the record: the record goes whole
+  assert.strictEqual(DL.opFor("tasks", "", JSON.stringify({ id: "", a: 1 }), { id: "", a: 2 }).kind, "rec");
+  assert.strictEqual(DL.opFor("tasks", "t", "not json", r).kind, "rec", "an unreadable previous version: whole");
+  // reconstruct: whole records with and without h, failures are {ok: false}
+  const r2 = { id: "t", title: "b" }, h2 = DL.rhash(JSON.stringify(r2));
+  assert.deepStrictEqual(DL.reconstruct("tasks", undefined, [{ kind: "rec", rec: r2 }]), { ok: true, rec: r2, tomb: 0, json: JSON.stringify(r2) });
+  assert.deepStrictEqual(DL.reconstruct("tasks", undefined, [{ kind: "rec", rec: r2, h: DL.rhash("x") }]), { ok: false, why: "hash" });
+  assert.deepStrictEqual(DL.reconstruct("tasks", r, [{ kind: "patch", b: DL.rhash(rj), h: h2, p: { zz: 1 } }]), { ok: false, why: "bad_patch" });
+  assert.deepStrictEqual(DL.reconstruct("tasks", r, [{ kind: "patch", b: DL.rhash(rj), h: DL.rhash("x"), p: { s: [["title", "b"]] } }]), { ok: false, why: "hash" });
+  assert.deepStrictEqual(DL.reconstruct("tasks", undefined, [{ kind: "patch", b: DL.rhash(rj), h: h2, p: {} }]), { ok: false, why: "base" });
+  assert.deepStrictEqual(DL.reconstruct("tasks", r, [{ kind: "full" }]), { ok: false, why: "full" });
+  assert.deepStrictEqual(DL.reconstruct("tasks", r, [{ kind: "purge", at: 5 }, { kind: "purge", at: 3 }]), { ok: true, rec: undefined, tomb: 5, json: undefined });
+  // incoming: purges against a missing record, a deleted record purged at exactly its op time, patches
+  assert.deepStrictEqual(DL.incoming("tasks", { kind: "purge", at: 5 }, undefined), { act: "skip" });
+  const del = { id: "t", deletedAt: T0, updatedAt: T0 }; const at = SM.opTime(del);
+  assert.deepStrictEqual(DL.incoming("tasks", { kind: "purge", at }, JSON.stringify(del)), { act: "delete", at }, "purged at its own time: gone");
+  assert.deepStrictEqual(DL.incoming("tasks", { kind: "purge", at: at - 1 }, JSON.stringify(del)), { act: "skip" }, "deleted again after the purge: kept");
+  assert.deepStrictEqual(DL.incoming("tasks", { kind: "patch", b: DL.rhash(rj), h: h2, p: { s: [["title", "b"]] } }, rj), { act: "put", rec: r2 });
+  assert.deepStrictEqual(DL.incoming("tasks", { kind: "patch", b: DL.rhash(rj), h: h2, p: { s: [["title", "b"]] } }, undefined), { act: "unresolved" });
+  assert.deepStrictEqual(DL.incoming("tasks", { kind: "patch", b: DL.rhash(rj), h: DL.rhash("x"), p: { s: [["title", "b"]] } }, rj), { act: "unresolved" }, "a result that does not hash to h");
+  assert.deepStrictEqual(DL.incoming("tasks", { kind: "rec", b: DL.rhash(rj), h: h2, rec: r2 }, rj), { act: "put", rec: r2 });
+  assert.deepStrictEqual(DL.incoming("tasks", { kind: "rec", b: DL.rhash("x"), h: h2, rec: r2 }, rj), { act: "merge", rec: r2 });
+  // checkOp: shapes and messages
+  const hh = DL.rhash(rj), id200 = "i".repeat(200);
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: id200, kind: "purge", at: 0 }), null, "an id of 200 characters, a purge at 0");
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: id200 + "i", kind: "purge", at: 1 }), "op.id must be a record id");
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: "", kind: "purge", at: 1 }), "op.id must be a record id");
+  assert.strictEqual(DL.checkOp("x"), "an op must be an object");
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: "t", kind: ["purge"], at: 1 }), "op.kind must be patch, rec, purge or full");
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: "t", kind: "full" }), null);
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: "t", kind: "patch", b: hh, h: hh, p: {} }), null);
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: "t", kind: "patch", b: "x", h: hh, p: {} }), "a patch needs its b and h hashes");
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: "t", kind: "patch", b: hh, h: { toString: 1 }, p: {} }), "a patch needs its b and h hashes");
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: "t", kind: "patch", b: hh, h: hh, p: { zz: 1 } }), "unknown patch part zz");
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: "t", kind: "rec", b: "", h: hh, rec: { id: "t" } }), null);
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: "t", kind: "rec", b: hh, h: hh, rec: { id: "t" } }), null);
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: "t", kind: "rec", b: "x", h: hh, rec: { id: "t" } }), "a record op needs its h hash");
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: "t", kind: "rec", b: "", h: "x", rec: { id: "t" } }), "a record op needs its h hash");
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: "t", kind: "rec", b: "", h: hh, rec: [] }), "op.rec must be the record with that id");
+  assert.strictEqual(DL.checkOp({ coll: "tasks", id: "t", kind: "rec", b: "", h: hh, rec: { id: "u" } }), "op.rec must be the record with that id");
+  // checkEntry: ops at exactly the cap, a bad op inside, caps.maxOps, at 0
+  const e = { id: H.encode(T0, 0, "n1"), at: 0, node: "n1", seq: 1, ops: Array(DL.MAX_ENTRY_OPS).fill({ coll: "tasks", id: "t", kind: "purge", at: 1 }) };
+  assert.strictEqual(DL.checkEntry(e), null, "at 0 and exactly MAX_ENTRY_OPS ops");
+  assert.strictEqual(DL.checkEntry([]), "an entry must be an object");
+  assert.strictEqual(DL.checkEntry(Object.assign({}, e, { ops: [{ coll: "tasks", id: "t", kind: "purge", at: "x" }] })), "a purge needs its time");
+  assert.strictEqual(DL.checkEntry(Object.assign({}, e, { ops: e.ops.slice(0, 3) }), { maxOps: 2 }), "entry.ops must list at most 2 ops");
+  // settings parts, digests (fixed values: the digest is compared across devices and the server)
+  assert.deepStrictEqual(DL.settingsPart({ settings: { a: 1 } }, "a"), { v: 1, m: 0 });
+  assert.deepStrictEqual(DL.settingsPart({ settings: { a: 1 }, settingsMeta: { a: 5 }, settingsTombstones: { a: { x: 1 } } }, "a"), { v: 1, m: 5, t: { x: 1 } });
+  assert.strictEqual(DL.digest([]), DL.DIGEST0);
+  assert.strictEqual(DL.digest([["tasks", "t1", "{\"id\":\"t1\"}"]]), "f546fc535e58c146");
+  assert.strictEqual(DL.digest([["tasks", "t1", "{\"id\":\"t1\"}"], ["pages", "p", "{}"]]), "efd74ab59479eb99");
+  assert.strictEqual(DL.digest([["pages", "p", "{}"], ["tasks", "t1", "{\"id\":\"t1\"}"]]), "efd74ab59479eb99", "order independent");
+  assert.strictEqual(DL.digestAdd("efd74ab59479eb99", "pages", "p", "{}"), "f546fc535e58c146", "adding a record twice removes it");
+  assert.strictEqual(DL.digestAdd("", "tasks", "t1", "{}"), "30e83dbdc9e73780", "an empty digest reads as zero");
 });
 
 (async () => {

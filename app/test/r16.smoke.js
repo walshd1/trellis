@@ -4,7 +4,8 @@
             shows the warning, in English and in another language; without it, none.
    Run: node app/test/r16.smoke.js   (ONLY=R16S-07 to run one case) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { openServedApp } = require("./device-lib.js");
 const path = require("path");
 const fs = require("fs");
 const http = require("http");
@@ -27,11 +28,7 @@ function fileServer() {
   };
 }
 async function device(fsrv) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
-  const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-  await p.route(/^https?:\/\//, r => (r.request().url().startsWith(fsrv.base) ? r.continue() : r.abort()));
-  await p.goto(fsrv.base + "/index.html#next");
-  await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+  const { ctx, p } = await openServedApp(browser, fsrv.base);
   return { p, ctx, ev: (f, a) => p.evaluate(f, a) };
 }
 const T = async (id, fn) => {

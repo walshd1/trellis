@@ -3,7 +3,7 @@
  * Needs the sync server serving the page, so run it from a folder outside .claude/ (the server refuses dot-folder paths).
  *   LCS-01 Argon2id in the page: the known answer (PHC reference vector) from the worker engine; the derivation time of the
  *          default settings (printed); the main thread keeps running timers meanwhile; nothing loads at start-up
- *   LCS-02 Settings → Sync → turn encryption on: the meter appears on typing, a common password and a short one are refused
+ *   LCS-02 Settings → Sync → turn encryption on: a redraw from a script's load event keeps what is being typed; the meter appears on typing, a common password and a short one are refused
  *          with the reason; Generate a passphrase fills both fields with six words; turning on with it makes an Argon2id key
  *          and the server copy names {name: "argon2id", m: 65536, t: 3, p: 1}
  *   LCS-04 following a newer key generation (sealed under the same passphrase): the write key moves, meta deltaSnap is set, and
@@ -11,26 +11,16 @@
  *   LCS-03 App lock: a common passphrase is refused, a PIN is not checked against the rules
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/l-crypto.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
 let n = 0; const fails = [];
 const ok0 = id => (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
 const TOKEN = "lcr-smoke-owner-0123456789abcdef";
 /** Start the sync server serving this app folder on a free port, with a fresh data folder → {base, close}. */
 async function startServer() {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "lcr-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0" });
-  const ch = spawn(process.execPath, [path.resolve(APP_DIR, "../server/src/server.js")], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/index.html").catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return startSyncServer({ tmpPrefix: "lcr-smoke-", env: { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0" } });
 }
 
 (async () => {
@@ -69,6 +59,22 @@ async function startServer() {
     await ev(() => go("settings/sync")); await p.waitForSelector('#pxEnc form[data-form="px-enc-on"]', { timeout: 15000 });
     const F = '#pxEnc form[data-form="px-enc-on"]';
     await p.type(F + ' input[name="pass"]', "password1234");
+    // a redraw started by a script's load event (WebKit reports it to the code a lazy file's promise resumes) waits while the
+    // field is being typed into, instead of replacing the form and dropping what was typed
+    const kept = await ev(async () => { const t = new EventTarget(); t.addEventListener("load", () => window.refreshSettings()); t.dispatchEvent(new Event("load")); await new Promise(r => setTimeout(r, 250)); return document.querySelector('#pxEnc input[name="pass"]').value; }); // after the batched redraw (100 ms at most)
+    ok(kept === "password1234", "a Settings redraw from a script's load event keeps the passphrase being typed: " + JSON.stringify(kept));
+    // WebKit also reports a finished event (a keystroke's) as window.event to code that runs after it: that is not the user's own
+    // action either, so the redraw is batched and waits, instead of drawing at once over the field (CI: "sword1234" was left)
+    const kept2 = await ev(async () => {
+      const done = new Event("input", { bubbles: true }); document.querySelector('#pxEnc input[name="pass"]').dispatchEvent(done); // finished: eventPhase NONE
+      Object.defineProperty(window, "event", { configurable: true, get: () => done });
+      try { window.refreshSettings(); } finally { delete window.event; }
+      await new Promise(r => setTimeout(r, 250)); return document.querySelector('#pxEnc input[name="pass"]').value;
+    });
+    ok(kept2 === "password1234", "a Settings redraw while a finished keystroke is still reported as the current event keeps it too: " + JSON.stringify(kept2));
+    // and any redraw at all, even one that skips the wait (renderBody straight away), keeps the typed text, caret and focus
+    const kept3 = await ev(() => { renderBody(); const i = document.querySelector('#pxEnc input[name="pass"]'); return { v: i.value, focus: document.activeElement === i, caret: i.selectionStart }; });
+    ok(kept3.v === "password1234" && kept3.focus && kept3.caret === 12, "a redraw that does not wait keeps the typed passphrase, focus and caret: " + JSON.stringify(kept3));
     await p.waitForFunction(() => { const m = document.querySelector("#pxEnc [data-pw-meter]"); return m && m.dataset.code === "common"; }, null, { timeout: 15000 });
     ok(true, "the meter appears while typing and names a common password");
     await p.fill(F + ' input[name="pass2"]', "password1234"); await p.click(F + ' button[type="submit"]');
@@ -80,8 +86,12 @@ async function startServer() {
     ok(true, "a passphrase under 12 characters is refused (also without the browser's minlength)");
     await p.click(F + ' [data-act="pw-gen"]');
     await p.waitForFunction(() => { const i = document.querySelector('#pxEnc input[name="pass"]'); return i && i.value.split("-").length === 6; }, null, { timeout: 10000 });
+    // a redraw that is not the user's own (a lazy file, a server answer: CI Firefox, where one landed just after Generate and
+    // emptied both fields, so the submit below never turned encryption on) keeps the generated passphrase
+    const genKept = await ev(async () => { const t = new EventTarget(); t.addEventListener("load", () => window.refreshSettings()); t.dispatchEvent(new Event("load")); await new Promise(r => setTimeout(r, 250)); const f = document.querySelector('#pxEnc form[data-form="px-enc-on"]'); return { a: f.pass.value, b: f.pass2.value }; });
+    ok(genKept.a.split("-").length === 6 && genKept.a === genKept.b, "a Settings redraw after Generate keeps the generated passphrase in both fields");
     const gen = await ev(() => { const f = document.querySelector('#pxEnc form[data-form="px-enc-on"]'); return { a: f.pass.value, b: f.pass2.value, type: f.pass.type, code: f.querySelector("[data-pw-meter]").dataset.code, note: /Write it down/.test(f.innerText) }; });
-    ok(gen.a === gen.b && gen.a.length >= 12 && gen.type === "text" && gen.code === "" && gen.note, "Generate fills both fields with six words, shown, accepted, with a write-it-down note: " + gen.a.replace(/[a-z]/g, "x"));
+    ok(gen.a === gen.b && gen.a.length >= 12 && gen.type === "text" && gen.code === "" && gen.note, "Generate fills both fields with six words, shown, accepted, with a write-it-down note: " + gen.a.replace(/[a-z]/g, "x") + " " + JSON.stringify({ type: gen.type, code: gen.code, note: gen.note }));
     await p.click(F + ' button[type="submit"]');
     await p.waitForFunction(() => SyncEnc.state().on && SyncEnc.state().unlocked && !PX.encBusy && !PX.syncBusy, null, { timeout: 60000 });
     ok(await ev(() => SyncEnc.state().kdf === "argon2id" && SyncEnc.state().gen === 0), "encryption is on with an Argon2id key, generation 0");
@@ -92,6 +102,11 @@ async function startServer() {
     // credential is re-registered keeping the other devices (Hooks "syncEnc:switched" → js/sync/devices.js rekeyKeep)
     id = "LCS-04"; ok = ok0(id);
     const puts = [];
+    // The stub below plays the server's answer to the re-registration. A real server signs its answers (docs/SECURITY-MODEL.md
+    // 5h stops a network attacker, not the server), so the device meets this server unpinned for it: no key document, pin
+    // forgotten (an unsigned stand-in answer to a pinned device is an interception and stops the sync).
+    await p.route("**/.well-known/trellis-server-key", r => r.fulfill({ status: 404, contentType: "application/json", body: "{\"error\":\"not found\"}" }));
+    await ev(() => localStorage.removeItem("trellis-server-pins"));
     await p.route(/\/v1\/devices\/dev-lcs\/credential$/, r => { puts.push({ method: r.request().method(), body: JSON.parse(r.request().postData() || "{}") }); r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }); });
     const fol = await ev(async pass => {
       TrellisStorage.meta.set("deltaSnap", false);

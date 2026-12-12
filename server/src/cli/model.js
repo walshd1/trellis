@@ -12,6 +12,7 @@
  *   vendor/twb.js       impliedDefaults: the tags, contexts, project and priority a context's filter gives a new task.
  */
 const { QuickAdd, Filter } = require("../../vendor/parse.js");
+const { ymd, stamp: ymdhm } = require("../../vendor/engine.js"); // local "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM"
 const U = require("../../vendor/urgency.js");
 const TP = require("../../vendor/tw-prio.js");
 const { CliError } = require("./config");
@@ -20,12 +21,10 @@ const { CliError } = require("./config");
 globalThis.TrellisSyncMerge = globalThis.TrellisSyncMerge || require("../../vendor/sync-merge.js");
 globalThis.TwPrio = globalThis.TwPrio || TP;
 const TWA = require("../../vendor/tw-export.js");
+globalThis.TWA = globalThis.TWA || TWA; // vendor/parse.js finds uuidAtom (uuid:<Taskwarrior uuid prefix>) on it, as in the app
 const TWB = require("../../vendor/twb.js"); // app/lib/twb.js: a context's write defaults (impliedDefaults)
 
 const DAY = 86400000;
-const pad2 = n => String(n).padStart(2, "0");
-const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-const ymdhm = d => `${ymd(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 const toMs = s => { if (!s) return null; const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(s)); return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime() : null; };
 
 const isDone = t => t.status === "done" || t.status === "archived";
@@ -120,7 +119,11 @@ function compileFilter(words, { projects = {}, tasks = [], active = {}, now = ne
       if (k === "deleted") wantsDeleted = true;
       tests.push(t => STATUS_WORDS[k](t, now)); continue;
     }
-    if ((m = /^uuid:(\S+)$/i.exec(tok))) { const v = m[1].toLowerCase(); tests.push(t => String(t.id).toLowerCase().startsWith(v)); continue; }
+    if ((m = /^uuid:(\S+)$/i.exec(tok))) { // a Trellis id prefix, or a prefix of the Taskwarrior uuid (8+ hex digits)
+      const v = m[1].toLowerCase(); const tw = TWA.isUuidPrefix(v) ? TWA.uuidMatch(v, tasks) : [];
+      if (tw.length > 1) throw new CliError(`the uuid prefix '${m[1]}' matches ${tw.length} tasks; type more of it`, 2);
+      tests.push(t => String(t.id).toLowerCase().startsWith(v) || t.id === tw[0]); continue;
+    }
     // +tag / -tag (Taskwarrior): tagged / not tagged ("a" also matches the nested tag "a/b"); +UPPER / -UPPER are virtual tags
     if ((m = /^([+-])([^\s:@"+-][^\s:"]*)$/.exec(tok)) && !/^[A-Z]{2,}$/.test(m[2])) {
       const v = m[2].toLowerCase(), neg = m[1] === "-";
@@ -168,14 +171,14 @@ function runReport(name, data, words, { active = {}, now = new Date(), also = nu
 const buildWorkingSet = tasks => tasks.filter(isOpen).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id))).map(t => t.id);
 
 /** Parse id words: 3, 3,5, 1-4, uuid:<id or unique prefix of ≥ 4 characters>, a full Trellis id (letters and digits, ≥ 12) or
- *  the Taskwarrior uuid the export gives a task. null when a word is not an id. */
+ *  the Taskwarrior uuid the export gives a task, or a prefix of it (8 or more hex digits). null when a word is not an id. */
 function parseIdWords(words) {
   const out = [];
   for (const w of words) {
     if (/^\d{1,6}(?:-\d{1,6})?(?:,\d{1,6}(?:-\d{1,6})?)*$/.test(w)) {
       for (const part of w.split(",")) { const [a, b] = part.split("-").map(Number); const lo = Math.min(a, b || a), hi = Math.max(a, b || a); if (hi - lo > 1000) throw new CliError(`the range ${part} is too long`, 2); for (let i = lo; i <= hi; i++) out.push({ num: i }); }
     } else if (/^uuid:[A-Za-z0-9_-]{4,80}$/i.test(w)) out.push({ ref: w.slice(5) });
-    else if (/^(?=.*\d)(?=.*[a-z])[a-z0-9]{12,80}$/i.test(w) || /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(w)) out.push({ ref: w });
+    else if (/^(?=.*\d)(?=.*[a-z])[a-z0-9]{12,80}$/i.test(w) || TWA.isUuidPrefix(w)) out.push({ ref: w });
     else return null;
   }
   return out;
@@ -188,7 +191,8 @@ function resolveIds(refs, tasks, ws) {
     else {
       const v = r.ref.toLowerCase();
       const exact = tasks.find(x => String(x.id).toLowerCase() === v || TWA.uuidFor(x.id) === v);
-      const pre = exact ? [exact] : tasks.filter(x => String(x.id).toLowerCase().startsWith(v));
+      let pre = exact ? [exact] : tasks.filter(x => String(x.id).toLowerCase().startsWith(v));
+      if (!exact && TWA.isUuidPrefix(v)) { const tw = TWA.uuidMatch(v, tasks); pre = pre.concat(tasks.filter(x => tw.includes(x.id) && !pre.includes(x))); } // a Taskwarrior uuid prefix
       if (pre.length > 1) throw new CliError(`the id '${r.ref}' matches ${pre.length} tasks; type more of it`, 2);
       t = pre[0]; if (!t) throw new CliError(`no task with id '${r.ref}'`, 2);
     }

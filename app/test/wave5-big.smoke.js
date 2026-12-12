@@ -1,15 +1,17 @@
 /* Wave 5 larger gap closers in the real page (wave5-big.js (now js/core/sandbox.js, js/integrations/issue-sources.js, js/integrations/obsidian-vault.js, js/integrations/plugins-api.js, js/io/sign-in-import.js, js/projects/bookmarks.js, js/projects/workspace-isolation.js, js/tasks/comments.js, js/tasks/rich-notes.js, js/tasks/time-zones.js)). Test ids W5B-Sxx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave5-big.smoke.js   (ONLY=W5B-S01,W5B-S03 runs a subset)
-   Network is blocked except the fake services each test routes; the clock is pinned to 2026-11-16 10:00; locale en-US. */
+   Network is blocked except the fake services each test routes; the clock is pinned to 2026-11-16 10:00; locale en-US.
+   Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W5B-S04's voice-note comment needs Chromium's fake
+   microphone, so other engines stop that test before it (a "skip - W5B-S04: needs Chromium" line). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
-  const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: 900 }, colorScheme: o.dark ? "dark" : "light", locale: "en-US", permissions: ["microphone"] }); const p = await ctx.newPage(); const errs = [];
+  const b = await browserType.launch(launchOptions(["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]));
+  const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: 900 }, colorScheme: o.dark ? "dark" : "light", locale: "en-US", permissions: isChromium ? ["microphone"] : [] }); const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", e => errs.push(e.message));
   const routes = o.routes || {};
   await p.route(/^https?:\/\//, async r => {
@@ -166,6 +168,7 @@ const T = async (id, fn, o = {}) => {
     ok(await ev(id => JSON.stringify(S.tasks[id].comments[0].reactions), id) === '{"👍":["you"]}' && /👍 1/.test(await p.locator("#drawer .cmt .w5b-reacts").innerText()), "reaction added and shown");
     await p.click('#drawer .cmt .w5b-react[data-v="👍"]'); await wait(200);
     ok(await ev(id => JSON.stringify(S.tasks[id].comments[0].reactions), id) === "{}", "clicking it again removes it");
+    if (!isChromium) return skipChromiumOnly("W5B-S04", "fake microphone: voice-note comments");
     const supported = await ev(() => !!(window.fdRecorder && fdRecorder.supported()));
     ok(supported, "audio recording is available (fake microphone)");
     await p.click('#drawer [data-act="w5b-cmt-voice"]'); await wait(1300);
@@ -362,10 +365,20 @@ const T = async (id, fn, o = {}) => {
   await T("W5B-S09", async ({ p, ev, ok, go, wait }) => {
     await go("settings/data");
     ok(/Import by signing in: Trello and Microsoft To Do/.test(await p.locator("#viewBody").innerText()), "Settings → Data offers sign-in imports");
-    await p.fill('form[data-form="w5b-tr-key"] input[name="key"]', "0123456789abcdef0123456789abcdef"); await p.click('form[data-form="w5b-tr-key"] button'); await wait(150);
-    await ev(() => { W5BUI.test.noRedirect = true; }); await p.click('[data-act="w5b-tr-signin"]'); await wait(100);
+    // type into the Trello form and Save until the value is stored: the Settings page can still redraw (its Lazy sections load
+    // and refresh it) between the fill and the click on a busy machine, which empties the field before it is saved
+    const trSave = async (name, value) => {
+      for (let i = 0; i < 5; i++) {
+        await p.fill(`form[data-form="w5b-tr-key"] input[name="${name}"]`, value); await p.click('form[data-form="w5b-tr-key"] button');
+        if (await p.waitForFunction(([k, v]) => (TrellisStorage.meta.get("w5bTrello", {}) || {})[k] === v, [name, value], { timeout: 3000 }).then(() => true, () => false)) return;
+      }
+      throw new Error("the Trello " + name + " was never saved");
+    };
+    await trSave("key", "0123456789abcdef0123456789abcdef");
+    await ev(() => { W5BUI.test.noRedirect = true; }); await p.click('[data-act="w5b-tr-signin"]');
+    await p.waitForFunction(() => !!W5BUI.imports.lastAuth, null, { timeout: 5000 }).catch(() => {});
     ok(/^https:\/\/trello\.com\/1\/authorize\?.*scope=read.*key=0123456789abcdef/.test(await ev(() => W5BUI.imports.lastAuth)), "Sign in with Trello opens Trello's authorize page (read only)");
-    await p.fill('form[data-form="w5b-tr-key"] input[name="token"]', "f".repeat(64)); await p.click('form[data-form="w5b-tr-key"] button'); await wait(150);
+    await trSave("token", "f".repeat(64));
     await p.click('[data-act="w5b-tr-boards"]'); await p.waitForSelector('#viewBody select[name="w5b-tr-board"]', { timeout: 5000 });
     await p.click('[data-act="w5b-tr-import"]'); await p.waitForFunction(() => /Import from Trello/.test((document.querySelector("#modalWrap") || {}).innerText || ""), null, { timeout: 5000 });
     ok(/2\s*new tasks/.test(await p.locator("#modalWrap").innerText()), "the usual import preview opens");

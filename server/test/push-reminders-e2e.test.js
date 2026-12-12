@@ -78,7 +78,7 @@ test("PRE-02 a subscription without prefs keeps the defaults: 'Due now' at a tim
 test("PRE-03 a device with an app lock (prefs.private) gets generic text in its own words and keeps Complete / Snooze; other devices still see the task", async () => {
   const p = await h.api("POST", "/v1/push/subscriptions", { body: { subscription: push.subscription("devP"), label: "P", prefs: { private: true }, labels: { private: "Du hast eine Erinnerung.", complete: "Erledigt" } } });
   assert.equal(p.status, 201);
-  const t = (await h.api("POST", "/v1/tasks", { body: { title: "Secret appointment", notes: "Room 12", props: { due: "2026-11-19T12:00" } } })).json;
+  const t = (await h.api("POST", "/v1/tasks", { body: { title: "Secret appointment", props: { notes: "Room 12", due: "2026-11-19T12:00" } } })).json;
   now = new Date(2026, 10, 19, 12, 1);
   await h.app.w10i.tick(now);
   const mine = push.got.filter(g => g.path === "/push/devP" && g.payload.taskId === t.id);

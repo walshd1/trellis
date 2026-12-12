@@ -6,7 +6,6 @@
 (() => {
   if (!W9A.test) return;
   const IT = LXP("w9a.");
-  const $1 = $; // js/core/core.js
   const T = W9A.test;
 
   /* ======================================================================
@@ -45,10 +44,10 @@ Tags: ${tags.join(", ") || "none"}`;
   }
   /** Draw, update or remove the copilot box in the open drawer (none for done, archived or reference tasks, or with the copilot off). */
   function copPaint() {
-    const dr = $1("#drawer"); const t = S.openId && S.tasks[S.openId];
-    let box = dr && $1("#w9aCop", dr);
+    const dr = $("#drawer"); const t = S.openId && S.tasks[S.openId];
+    let box = dr && $("#w9aCop", dr);
     if (!t || !copOn() || t.completedAt || t.deletedAt || t.status === "archived" || t.status === "reference") { if (box) box.remove(); return; }
-    const anchor = dr && $1(".d-title", dr); if (!anchor) return;
+    const anchor = dr && $(".d-title", dr); if (!anchor) return;
     if (!box) { box = document.createElement("div"); box.id = "w9aCop"; box.className = "w9a-cop"; box.setAttribute("aria-live", "polite"); anchor.insertAdjacentElement("afterend", box); }
     box.innerHTML = copHTML(t);
   }

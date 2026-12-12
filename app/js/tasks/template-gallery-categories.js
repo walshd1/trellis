@@ -9,8 +9,6 @@
   if (!W10A.test) return;
   const IT = LXP("w10a.");
   const W = window;
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = $$;
   const cat = settingsCategory;
 
   /* ======================================================================
@@ -69,18 +67,18 @@
     return `<h2>${esc(LX("w7u.galTitle", "Template gallery"))}</h2><p class="sub">${esc(LX("w7u.galPick", "Pick a ready-made project."))}</p>${toolsHTML("modal")}<div class="stack w7u-gal-pick">${rows}</div>${noneHTML(shown)}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("w7u.cancel", "Cancel"))}</button></div>`;
   }
   /** Open the gallery dialog (loading the data file first when needed). */
-  function galleryModal() { if (!GAL) { galLoad().then(galleryModal, () => { GAL = []; galleryModal(); }); return; } openModal(galModalHTML()); const m = $1("#modalWrap .modal"); if (m) m.classList.add("w10a-gal-modal"); }
+  function galleryModal() { if (!GAL) { galLoad().then(galleryModal, () => { GAL = []; galleryModal(); }); return; } openModal(galModalHTML()); const m = $("#modalWrap .modal"); if (m) m.classList.add("w10a-gal-modal"); }
   W.galleryModal = galleryModal;
   /* filter in place while typing (bodies don't re-render while the user types in #viewBody) */
   function galFilter(root) {
     const st = GS(); let n = 0;
-    $all("[data-gal][data-q]", root).forEach(el => { const on = (!st.cat || el.dataset.cat === st.cat) && (!st.q || st.q.toLowerCase().split(/\s+/).filter(Boolean).every(w => el.dataset.q.includes(w))); el.hidden = !on; if (on) n++; });
-    const none = $1(".w10a-gal-none", root); if (none) none.hidden = n > 0; return n;
+    $$("[data-gal][data-q]", root).forEach(el => { const on = (!st.cat || el.dataset.cat === st.cat) && (!st.q || st.q.toLowerCase().split(/\s+/).filter(Boolean).every(w => el.dataset.q.includes(w))); el.hidden = !on; if (on) n++; });
+    const none = $(".w10a-gal-none", root); if (none) none.hidden = n > 0; return n;
   }
   document.addEventListener("input", e => { const el = e.target; if (!el || !el.classList || !el.classList.contains("w10a-gal-q")) return; GS().q = el.value; galFilter(el.closest(".modal") || el.closest(".w10a-gal") || document); });
   ACT["w10a-gal-cat"] = el => {
     GS().cat = el.dataset.v || ""; const root = el.closest(".modal") || el.closest(".w10a-gal") || document;
-    $all('[data-act="w10a-gal-cat"]', root).forEach(b => b.classList.toggle("on", (b.dataset.v || "") === GS().cat)); galFilter(root);
+    $$('[data-act="w10a-gal-cat"]', root).forEach(b => b.classList.toggle("on", (b.dataset.v || "") === GS().cat)); galFilter(root);
   };
   ACT["w7u-gallery"] = () => galleryModal();
   ACT["w10a-gal-prev"] = el => {
@@ -89,7 +87,7 @@
     const body = secs.map(s => { const ts = t.tasks.filter(x => x.section === s.key); if (!ts.length) return ""; return `${s.name ? `<div class="lbl">${esc(s.name)}</div>` : ""}<ul class="w10a-prev-l">${ts.map(x => `<li>${esc(x.f.title)}${dated && x.f.due ? ` <span class="chip">${esc(IT("galDay", "Day {n}", { n: dayOf(x.f.due) - dayOf(t.ref.first) + 1 }))}</span>` : ""}${(x.f.steps || []).length ? ` <span class="muted w10a-small">${esc(IT("galSteps", "{count, plural, one {# checklist item} other {# checklist items}}", { count: x.f.steps.length }))}</span>` : ""}</li>`).join("")}</ul>`; }).join("");
     openModal(`<h2>${esc(t.name)}</h2><p class="sub">${esc(catLabel(t.cat))} · ${esc(gSum(t))}</p><p class="w10a-small">${esc(t.project.notes)}</p><div class="w10a-prev">${body}</div>${dated ? `<p class="muted w10a-small">${esc(IT("galDated", "Dates are set from the start day you choose."))}</p>` : ""}
       <div class="row-btns"><button type="button" class="btn" data-act="w7u-gallery">${esc(IT("galBack", "Back to the gallery"))}</button><button type="button" class="btn" data-act="w7u-gal-copy" data-v="${esc(t.id)}">${esc(LX("w7u.galCopy", "Save a copy"))}</button><button type="button" class="btn primary" data-act="w7u-gal-use" data-v="${esc(t.id)}">${esc(LX("w7u.galUse", "Use template"))}</button></div>`);
-    const m = $1("#modalWrap .modal"); if (m) m.classList.add("w10a-prev-modal");
+    const m = $("#modalWrap .modal"); if (m) m.classList.add("w10a-prev-modal");
   };
   ACT["w7u-gal-use"] = (el, e, c) => {
     const t = galById(c.v); if (!t) return; const dated = !!t.ref.first;
@@ -107,7 +105,7 @@
   ACT["w7u-gal-copy"] = (el, e, c) => {
     const t = galById(c.v); if (!t) return; const copy = JSON.parse(JSON.stringify(t)); delete copy.gallery; delete copy.cat; copy.id = newId(); copy.createdAt = copy.updatedAt = Date.now();
     S.settings.templates = (S.settings.templates || []).concat([copy]); saveSettings();
-    if ($1("#modalWrap:not([hidden]) .w10a-prev-modal")) closeModal();
+    if ($("#modalWrap:not([hidden]) .w10a-prev-modal")) closeModal();
     scheduleRender(); toast(LX("w7u.galCopied", "Saved “{name}” to your templates", { name: t.name }));
   };
   Object.assign(W10A, { allTemplates, galleryHTML, galleryModal, galLoad, setGallery: g => { GAL = Array.isArray(g) ? g : []; }, GAL_CATS });

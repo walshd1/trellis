@@ -8,7 +8,7 @@
            and syncing loads the module; a web page hands them to the sync server.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/taskwarrior-r4.smoke.js   (ONLY=TW4S-01 runs one). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, onLoad } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -23,7 +23,7 @@ const T = async (id, fn, o = {}) => {
   try {
     p = await ctx.newPage(); p.errs = []; p.scripts = [];
     p.on("pageerror", e => p.errs.push(e.message + " " + (e.stack || "").split("\n").slice(1, 3).join(" ")));
-    p.on("request", r => { if (r.resourceType() === "script") p.scripts.push(r.url().replace(/^.*\/app\//, "")); });
+    await onLoad(p, (u, t) => { if (t === "script") p.scripts.push(u.replace(/^.*\/app\//, "")); });
     await p.route(/^https?:\/\//, r => r.abort());
     await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
     await p.goto(APP + "#inbox"); await ready(p);
@@ -73,7 +73,8 @@ trellis.command("uda-go", "UDA go", async () => {
     ok(get("RT") === get("UPD") && get("RT0") === "null", "a task read from the API and sent back (the read view, or uda null) changes nothing: " + get("RT") + " / " + get("RT0"));
     for (const k of ["proto", "ctor", "date", "big", "name", "shape"]) ok(titles.some(t => t.startsWith("ERR " + k + ": ")), "refused: " + (titles.find(t => t.startsWith("ERR " + k + ":")) || titles.find(t => t.startsWith("NOERR " + k)) || k));
     const err = k => titles.find(t => t.startsWith("ERR " + k + ": ")) || "";
-    ok(/that name isn't allowed/.test(err("proto")) && /constructor isn't allowed/.test(err("ctor")) && /JSON/.test(err("date")) && /4096 bytes/.test(err("big")), "with the reason");
+    // proto / ctor: refused at the inbound boundary (js/integrations/plugin-runner.js, lib/inbound.js) before lib/uda.js sees them
+    ok(/that name isn't allowed/.test(err("proto")) && /isn't allowed/.test(err("ctor")) && /JSON/.test(err("date")) && /4096 bytes/.test(err("big")), "with the reason");
     ok(get("MANY").includes('"lane":"fast"') && get("LIST").includes('"owner":"sam"'), "updateMany and tasks.list carry them too");
     const stored = await ev(() => { const t = all().find(x => x.title === "Sprint task"); return t.uda; });
     ok(JSON.stringify(stored) === JSON.stringify({ [ns + ".sprint"]: "S12", [ns + ".meta"]: { tags: ["a", "b"] }, [ns + ".owner"]: "sam", [ns + ".lane"]: "fast" }), "stored flat on the task: " + JSON.stringify(stored));

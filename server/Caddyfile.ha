@@ -6,6 +6,11 @@
 		# keep >= TRELLIS_SYNC_MAX_BODY / TRELLIS_SYNC_MAX_ATTACHMENT_BYTES
 		max_size 60MB
 	}
+	# the request id and trace context come from this proxy and the server, never from the client
+	# (the server keeps its own request id either way; see TRELLIS_SYNC_UPSTREAM_IDS)
+	request_header -X-Request-Id
+	request_header -Traceparent
+	request_header -Tracestate
 	reverse_proxy trellis-primary:8787 trellis-standby:8787 {
 		lb_policy first
 		health_uri /ready

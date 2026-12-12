@@ -1,0 +1,19 @@
+# Remote state in the cloud's S3-compatible object storage (Ceph RGW / Swift s3api) through the S3 backend with
+# native lock files. Copy to backend.tf (git-ignored); EC2-style credentials (openstack ec2 credentials create) in
+# AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY. On-premises alternative: backend "pg" (examples/bare-metal). The state
+# holds secrets (README, "State").
+terraform {
+  backend "s3" {
+    bucket                      = "example-terraform-state"
+    key                         = "trellis/openstack.tfstate"
+    region                      = "RegionOne"
+    endpoints                   = { s3 = "https://objects.example-scs.cloud" }
+    use_path_style              = true
+    skip_credentials_validation = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_metadata_api_check     = true
+    skip_s3_checksum            = true
+    use_lockfile                = true
+  }
+}

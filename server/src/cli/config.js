@@ -8,6 +8,8 @@
  *   state.json         working set (short ids), undo journal, started tasks, the active context, the encrypted-mode replay
  *                      counters — mode 0600.
  *   trellisrc          settings and aliases (src/cli/rc.js), Taskwarrior style — mode 0600 when the client writes it.
+ *   pins.json          the pinned identity key of each server address ({<base>: {kid, publicKey, pinnedAt}}; src/cli/http.js;
+ *                      docs/SECURITY-MODEL.md 5h) — mode 0600.
  * Every write goes to a temporary file (mode 0600) that is renamed over the target.
  * The token and passphrase never come from argv: login reads the token from a no-echo prompt on the terminal (or one line of
  * standard input when it is not a terminal); the passphrase comes from a no-echo prompt or TRELLIS_PASSPHRASE.
@@ -71,6 +73,12 @@ function createConfig(env) {
       return id;
     },
     state() { if (!state) state = readPrivate(stateFile, { what: "state file" }) || {}; return state; },
+    /** The pinned server keys: {get(base), set(base, pin)} over pins.json. */
+    pins() {
+      const file = path.join(dir, "pins.json");
+      return { get: base => { const all = readPrivate(file, { what: "pins file" }) || {}; const v = Object.hasOwn(all, base) ? all[base] : null; return v && typeof v === "object" ? v : null; },
+        set: (base, v) => { const all = readPrivate(file, { what: "pins file" }) || {}; all[base] = v; writePrivate(file, all); } };
+    },
     saveState() { if (state) writePrivate(stateFile, state); },
   };
   return api;

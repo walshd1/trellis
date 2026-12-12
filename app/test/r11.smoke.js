@@ -15,27 +15,15 @@
    R11F-06 (R11-06) prototype keys and impossible dates through the Import button; a throwing importer is a preview error.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r11.smoke.js   (ONLY=R11F-01,… runs some) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKEN_A = "r11fix-alice-0123456789abcdef01", TOKEN_B = "r11fix-bob-0123456789abcdef0123";
 let n = 0; const fails = []; let browser;
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 
 async function startServer(extra = {}) {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "r11-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B].join(","), TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" }, extra);
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/index.html").catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, dataDir, log: () => log, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return startSyncServer({ tmpPrefix: "r11-smoke-", env: Object.assign({ TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B].join(","), TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" }, extra) });
 }
 /** A person's browser: their own context and personal sync server token. */
 async function device(h, name, token) {
@@ -282,7 +270,7 @@ const T = async (id, fn, opts = {}) => {
     const t = await A.ev(() => { const t = Object.values(S.tasks).find(x => x.title === "Proto keys"); return t && { due: t.due || null, priority: t.priority, raw: t.ext.raw.task.due }; });
     ok(t && t.due === null && t.priority === 0 && t.raw === "2026-99-99", "imported with no rolled-over date and no function priority: " + JSON.stringify(t));
     // an importer that throws: the preview shows the error, nothing is imported, no uncaught exception
-    const e = await A.ev(async () => { const orig = TWA.toPlan; TWA.toPlan = () => { throw new TypeError("boom"); }; try { const f = new File(['[{"uuid":"u","description":"d","status":"pending"}]'], "x.json", { type: "application/json" }); await ACT["io-import-taskwarrior"]({ dataset: {}, files: [f], value: "" }); return { err: IOXUI.pending && IOXUI.pending.plan.error, shown: !!document.querySelector(".modal .io-err") }; } finally { TWA.toPlan = orig; closeModal(); } });
+    const e = await A.ev(async () => { await Lazy.load("importers"); /* TWA.toPlan: js/taskwarrior/tw-format.js, with the importers */ const orig = TWA.toPlan; TWA.toPlan = () => { throw new TypeError("boom"); }; try { const f = new File(['[{"uuid":"u","description":"d","status":"pending"}]'], "x.json", { type: "application/json" }); await ACT["io-import-taskwarrior"]({ dataset: {}, files: [f], value: "" }); return { err: IOXUI.pending && IOXUI.pending.plan.error, shown: !!document.querySelector(".modal .io-err") }; } finally { TWA.toPlan = orig; closeModal(); } });
     ok(e.shown && /could not be read: boom/.test(e.err || ""), "a failing importer is an error in the preview: " + JSON.stringify(e));
   });
 

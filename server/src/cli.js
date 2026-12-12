@@ -14,6 +14,7 @@
  *                           append <text>|prepend <text>|duplicate [mods]|purge|track [@n] [day] HH:MM - HH:MM|untrack @n
  *   trellis context [list|define|delete|<name>|none] | undo | tui | config [name [value]]
  *   trellis completion bash|zsh|fish | _commands | _projects | _tags   shell completion (src/cli/completion.js)
+ *   trellis calc <expression>           a date (eom+2d, now+1wk) or a duration (2h30min) worked out (src/cli/calc.js)
  *   rc.<name>=<value> on any command line; settings and aliases in the rc file (src/cli/rc.js)
  */
 const os = require("node:os");
@@ -34,7 +35,7 @@ const VERSION = require("../package.json").version;
 const TEXT_REPORTS = ["count", "calendar", "summary", "stats", "burndown", "burndown.daily", "burndown.weekly", "burndown.monthly", "history", "history.daily", "history.weekly", "history.monthly", "history.annual"];
 const READ_CMDS = new Set([...M.REPORT_NAMES, "projects", "tags", "export", "info", "_projects", "_tags", ...TEXT_REPORTS]);
 const ID_CMDS = new Set(["done", "delete", "start", "stop", "modify", "annotate", "denotate", "edit", "info", "append", "prepend", "duplicate", "purge", "track", "untrack"]);
-const OTHER_CMDS = new Set(["add", "log", "undo", "tui", "login", "logout", "devices", "setup-key", "help", "version", "key", "config", "import", "context", "completion", "_commands", "_projects", "_tags"]);
+const OTHER_CMDS = new Set(["add", "log", "undo", "tui", "login", "logout", "devices", "setup-key", "help", "version", "key", "config", "import", "context", "completion", "calc", "_commands", "_projects", "_tags"]);
 const ALL_CMDS = new Set([...READ_CMDS, ...ID_CMDS, ...OTHER_CMDS]);
 const ALIASES = { ls: "list", rm: "delete", del: "delete", mod: "modify", ann: "annotate", show: "info", complete: "done", dup: "duplicate", cal: "calendar", "?": "help" };
 /** Commands that ask before changing more than `bulk` tasks at once (Taskwarrior's rc.bulk, default 3). */
@@ -55,6 +56,7 @@ function parseArgv(argv) {
       case "--color": flags.color = true; break;
       case "--no-color": flags.color = false; break;
       case "--insecure-http": flags.insecureHttp = true; break;
+      case "--trust-new-key": flags.trustNewKey = true; break;
       case "--encrypted": flags.encrypted = true; break;
       case "--store-key": flags.storeKey = true; break;
       case "--yes": case "--force": flags.yes = true; break;
@@ -114,6 +116,7 @@ Changes (ids, or a filter: every task it matches; more than 3 tasks ask first):
   import <file>|-         Taskwarrior JSON (task export), through the app's importer; known uuids are updated
   undo                    revert the last change this client made (repeatable)
   tui                     full-screen view (press ? inside for keys)
+  calc <expression>       work out a date (eom+2d, now+1wk, fri) or a duration (2h30min, 3wks); --json for JSON
   completion bash|zsh|fish  print a shell completion script: eval "$(trellis completion bash)" in ~/.bashrc,
                           source <(trellis completion zsh) in ~/.zshrc; it lists _commands, _projects and _tags
 
@@ -121,8 +124,9 @@ Contexts (shared with the app's Taskwarrior contexts):
   context list | context define <name> <filter> | context <name> | context none | context delete <name>
 
 Filters: project:Home +tag -tag @ctx due.before:fri due:today priority:H status:pending|completed|deleted|waiting
-  uuid:<id> limit:<n|page>, free words, virtual tags (+OVERDUE +TODAY +ACTIVE +COMPLETED +DELETED …), or/and/() for grouping.
-IDs: 3, 1-4, 2,5 (the working set the last report numbered), uuid:<prefix>, or a full task id.
+  uuid:<id or Taskwarrior uuid prefix> limit:<n|page>, free words, virtual tags (+OVERDUE +TODAY +ACTIVE +COMPLETED +DELETED …), or/and/() for grouping.
+IDs: 3, 1-4, 2,5 (the working set the last report numbered), uuid:<prefix>, a full task id, or 8+ hex digits of the
+  Taskwarrior uuid (3f2a91bc; info shows it).
 
 Settings: rc.<name>=<value> for one command; the rc file (trellis config shows where) for good:
   trellis config alias.rm delete | config bulk 5 | config defaultwidth 100 | config default.command list | config <name>
@@ -133,7 +137,7 @@ Setup: trellis login [https://sync.example.com]   (token from a no-echo prompt; 
   logout | key forget (drop a stored encryption key)
 Devices: trellis devices (list this library's devices) | trellis setup-key rotate (a new setup key, shown once; the server's
   configured token then stops working for this library: log in again with the new key)
-Options: --json --color --no-color --insecure-http --encrypted --store-key --data-dir DIR [--namespace HEX] --url URL --yes
+Options: --json --color --no-color --insecure-http --trust-new-key --encrypted --store-key --data-dir DIR [--namespace HEX] --url URL --yes
 `;
 
 /* ---------- main ---------- */
@@ -164,6 +168,7 @@ async function main(argv, io = {}) {
     if (cmd === "key") { if (args[0] !== "forget") throw new CliError("usage: trellis key forget", 2); const c = config.load(); delete c.encKey; config.save(c); out("The stored encryption key was removed."); return 0; }
     if (cmd === "config") return configCmd(ctx, args, file.values);
     if (cmd === "completion") { const sc = COMP.script(args[0]); if (!sc) throw new CliError("usage: trellis completion bash|zsh|fish", 2); io.stdout.write(sc); return 0; }
+    if (cmd === "calc") { const r = require("./cli/calc").calc(args, { QuickAdd: M.QuickAdd, now: io.now() }); out(flags.json ? JSON.stringify(r) : r.text); return 0; }
     if (cmd === "_commands") { out(COMP.commands(ALL_CMDS, ALIASES, rc).join("\n")); return 0; }
     if (cmd === "devices" || cmd === "setup-key") return await devicesCmd(ctx, cmd, args);
     ctx.backend = backendFor(ctx);
@@ -217,7 +222,7 @@ function backendFor(ctx) {
   const url = flags.url || io.env.TRELLIS_URL || c.url;
   const token = io.env.TRELLIS_TOKEN || c.token;
   if (!url) throw new CliError("no server: run `trellis login https://your-sync-server`, or set TRELLIS_URL and TRELLIS_TOKEN", 2);
-  const client = createClient({ url, token, insecureHttp: !!(flags.insecureHttp || c.insecureHttp), fetchImpl: io.fetchImpl, warn: ctx.err });
+  const client = createClient({ url, token, insecureHttp: !!(flags.insecureHttp || c.insecureHttp), fetchImpl: io.fetchImpl, warn: ctx.err, pins: config.pins(), trustNewKey: !!flags.trustNewKey });
   const enc = () => B.encryptedBackend(client, { token, config, env: io.env, ask: ctx.ask, storeKey: !!flags.storeKey });
   if (flags.encrypted) return enc();
   // the REST API until a task route answers 409 {encrypted: true}: then the encrypted snapshot path, for the rest of the run
@@ -241,7 +246,7 @@ async function devicesCmd(ctx, cmd, args) {
   const { flags, io, config, out } = ctx;
   const c = config.load(); const url = flags.url || io.env.TRELLIS_URL || c.url; const token = io.env.TRELLIS_TOKEN || c.token;
   if (!url || !token) throw new CliError("no server: run `trellis login https://your-sync-server` first", 2);
-  const client = createClient({ url, token, insecureHttp: !!(flags.insecureHttp || c.insecureHttp), fetchImpl: io.fetchImpl, warn: ctx.err });
+  const client = createClient({ url, token, insecureHttp: !!(flags.insecureHttp || c.insecureHttp), fetchImpl: io.fetchImpl, warn: ctx.err, pins: config.pins(), trustNewKey: !!flags.trustNewKey });
   if (cmd === "devices") {
     const j = (await client.request("GET", "/v1/devices")).json || {};
     if (flags.json) { out(JSON.stringify(j)); return 0; }
@@ -272,7 +277,7 @@ async function login(ctx, args) {
   const { base } = checkUrl(url, { insecureHttp: !!flags.insecureHttp });
   const token = (await promptSecret("Token (input hidden): ", { input: io.stdin, output: io.stderr })).trim();
   if (!token) throw new CliError("no token entered", 2);
-  const client = createClient({ url: base, token, insecureHttp: !!flags.insecureHttp, fetchImpl: io.fetchImpl, warn: ctx.err });
+  const client = createClient({ url: base, token, insecureHttp: !!flags.insecureHttp, fetchImpl: io.fetchImpl, warn: ctx.err, pins: config.pins(), trustNewKey: !!flags.trustNewKey });
   const h = await client.request("GET", "/v1/health");
   if (!h.json || !h.json.capabilities) throw new CliError("the server did not accept that token (or is not a Trellis sync server)", 2);
   let encrypted = false;
@@ -843,7 +848,7 @@ function infoLines(t, { data, ws, active, now, width = 80, paint = term.painter(
   const date = v => (v ? `${C(v)}${M.isOpen(t) ? ` (${M.relDate(v, now)})` : ""}` : "");
   const stamp = ms => (ms ? new Date(ms).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "");
   const rows = [
-    ["ID", i >= 0 ? String(i + 1) : "-"], ["Task id", C(t.id)], ["UUID (Taskwarrior)", M.uuidFor(t.id)], ["Description", C(t.title || "")],
+    ["ID", i >= 0 ? String(i + 1) : "-"], ["Task id", C(t.id)], ["UUID (Taskwarrior)", (t.ext && t.ext.system === "taskwarrior" && typeof t.ext.id === "string" && t.ext.id) || M.uuidFor(t.id)], ["Description", C(t.title || "")],
     ["Status", `${C(t.status || "")}${t.deletedAt ? " (deleted)" : ""}${t.cancelled ? " (cancelled)" : ""} — ${M.twStatus(t, now)}`],
     ["Project", C(M.projPath(data.projects, t.projectId).reverse().join("."))], ["Tags", C((t.tags || []).join(" "))], ["Contexts", C((t.contexts || []).map(x => "@" + x).join(" "))],
     ["Priority", t.priority ? `${t.priority}${M.TP.letter(t.priority) ? " (" + M.TP.letter(t.priority) + ")" : ""}` : ""], ["Due", date(t.due)], ["Scheduled", date(t.planned)], ["Wait (start)", date(t.start)],

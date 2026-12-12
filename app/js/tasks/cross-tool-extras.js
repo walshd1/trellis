@@ -247,7 +247,7 @@ function goalStreak(log, goal, T) {
   for (let i = 0; i < 3660; i++, d = addDays(d, -1)) { if (isDayOff(d)) continue; if ((log[d] || 0) >= goal) streak++; else break; }
   return streak;
 }
-const weekStartOf = d => { const ws = S.settings.weekStart == null ? 1 : S.settings.weekStart; const x = parseYmd(d); return addDays(d, -((x.getDay() - ws + 7) % 7)); };
+const weekStartOf = d => { const ws = calWeekStart(); const x = parseYmd(d); return addDays(d, -((x.getDay() - ws + 7) % 7)); };
 function weekDone(start, log) { let n = 0; for (let i = 0; i < 7; i++) n += log[addDays(start, i)] || 0; return n; }
 /** Consecutive weeks (this week counts once met) at or above the weekly goal; weeks that are all days off are skipped. */
 function weekStreak(log, goal, T) {
@@ -300,9 +300,9 @@ AFTER.push(m => {
   if (!rows.length) return;
   const open = !!(S.ui.blOpen || {})[pid]; const host = rows[0].closest(".pj-list, .pj-body, #viewBody") || $("#viewBody");
   const g = document.createElement("div"); g.className = "group bl-group";
-  g.innerHTML = `<div class="group-h"><button class="twisty ${open ? "open" : ""}" data-act="bl-view" aria-label="${esc(BX("blShow", "Show or hide the backlog"))}" aria-expanded="${open}">${ic("arrowr")}</button>${esc(BX("backlog", "Backlog"))}<span class="n">${rows.length}</span></div><div class="list bl-list" ${open ? "" : "hidden"}></div>`;
+  g.innerHTML = `<div class="group-h"><button class="twisty ${open ? "open" : ""}" data-act="bl-view" aria-label="${esc(BX("blShow", "Show or hide the backlog"))}" aria-expanded="${open}">${ic("arrowr")}</button>${esc(BX("backlog", "Backlog"))}<span class="n">${rows.length}</span></div>${listOpen(esc(BX("backlog", "Backlog")), "bl-list", open ? "" : " hidden")}</div>`;
   const list = g.querySelector(".bl-list"); rows.forEach(el => list.appendChild(el));
-  host.appendChild(g);
+  host.appendChild(g); // js/core/a11y.js renumbers the moved rows (its AFTER entry runs later)
 });
 
 /* ======================================================================
@@ -345,7 +345,7 @@ function searchQueryCore(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId, inbox: p.inbox }; });
   const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined" || !Filter.search) return compileFilter(q);
-  return Filter.search(q, { now: new Date(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: filterMode() });
+  return Filter.search(q, { now: new Date(), projects, areas, includeNulls: false, weekStart: calWeekStart(), mode: filterMode() });
 }
 const HOVER = { timer: null, id: null };
 function hoverHide() { clearTimeout(HOVER.timer); HOVER.id = null; const el = $("#hoverPrev"); if (el) el.hidden = true; }

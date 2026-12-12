@@ -17,7 +17,9 @@
  *        node scripts/codemap.js --fingerprint-diff a.json b.json   compare two fingerprints; exit 1 on a lost global or
  *                                           a per-category order difference (restructure step 3: a split must show none)
  * app/test/codemap.test.js and CI (app-unit job) run the check. After adding, moving or splitting a script: update
- * scripts/codemap-areas.json, then run this. */
+ * scripts/codemap-areas.json, then run this.
+ * lib/ files are generated from the ES modules in app/src/lib (scripts/esm-lib.js): their purpose, size and test references
+ * come from that source, and their globals from scripts/esm-lib.js LIBS (what the generated file declares). */
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -27,6 +29,18 @@ const ROOT = path.join(__dirname, "..");
 const APP = path.join(ROOT, "app");
 const OUT = path.join(ROOT, "docs", "CODEMAP.md");
 const AREAS = path.join(__dirname, "codemap-areas.json");
+/** A script's authored text: app/src/lib/x.js for the generated lib/x.js (scripts/esm-lib.js), else the file itself. */
+function readSource(f) {
+  const m = /^lib\/([\w-]+\.js)$/.exec(f); const src = m && path.join(APP, "src", "lib", m[1]);
+  return fs.readFileSync(src && fs.existsSync(src) ? src : path.join(APP, f), "utf8");
+}
+/** The globals a generated lib/ file defines (scripts/esm-lib.js LIBS), or null for other files. */
+function libGlobals(f) {
+  const m = /^lib\/([\w-]+)\.js$/.exec(f); const lib = m && require("./esm-lib.js").LIBS[m[1]];
+  if (!lib) return null;
+  const how = lib.kind === "prop" || lib.kind === "both" ? "window" : "var";
+  return (lib.global ? [{ name: lib.global, line: 1, how }] : []).concat(lib.extra ? [{ name: /^const (\w+)/.exec(lib.extra)[1], line: 1, how: "var" }] : []);
+}
 const ID = "[A-Za-z_$][\\w$]*";
 const REGISTRIES = ["ROUTES", "AFTER", "NAV_EXTRA", "DRAWER_SECTIONS", "ROW_META", "SETTINGS_SECTIONS", "COMPLETE_HOOKS", "SWEEP_HOOKS", "UNDO_WRAP", "BULK_EXTRA", "PAL_EXTRA", "SIDE_AFTER", "ALERT_AFTER", "HELP_SECTIONS", "PALETTE_PROVIDERS", "DRAWER_BEFORE", "DRAWER_AFTER", "BULK_AFTER", "TASK_MENU", "BUCKET_MENU", "TYPING_TARGETS", "MD_LAYERS", "QA_LAYERS", "SEARCH_DIALECTS", "DICTATION_TARGETS", "ATTACHMENT_STORES", "DROP_TARGETS", "NEXT_ACTION_SKIP", "URL_ACTIONS", "MODAL_AFTER", "PLUGIN_BOOT", "SOURCE_LABELS"];
 const posix = p => p.split(path.sep).join("/");
@@ -91,13 +105,20 @@ function mask(src) {
   return o.join("");
 }
 
-/** Globals a file defines, in source order, each {name, line, how}. */
-function globalsOf(src) {
+/** Globals a file defines, in source order, each {name, line, how}. src is masked text (mask()). With file = {strict}
+ *  (a whole file, not a slice), a declaration at the start of a line that sits inside a block (`if (typeof window …) {`
+ *  with an unindented body) is left out when the block scopes it: const / let / class always, a function in a strict
+ *  file. Other scripts cannot reach those, though they look like globals (js/tasks/time-tracking.js spScheduledOn). */
+function globalsOf(src, file = null) {
   const out = new Map();
-  const add = (name, i, how) => { if (!out.has(name)) out.set(name, { name, line: lineAt(src, i), how }); };
+  let depthAt = null; // the brace depth at each line start (whole files only)
+  if (file) { depthAt = new Map(); let d = 0; depthAt.set(0, 0); for (let i = 0; i < src.length; i++) { const c = src[i]; if (c === "{") d++; else if (c === "}") d--; else if (c === "\n") depthAt.set(i + 1, d); } }
+  const scoped = (i, how) => !!depthAt && depthAt.get(i) > 0 && (how === "let" || how === "class" || (how === "function" && file.strict));
+  const add = (name, i, how, kind = how) => { if (!out.has(name) && !scoped(i, kind)) out.set(name, { name, line: lineAt(src, i), how }); };
   for (const m of src.matchAll(new RegExp(`^(?:async\\s+)?function\\s*\\*?\\s*(${ID})`, "gm"))) add(m[1], m.index, "function");
-  for (const m of src.matchAll(new RegExp(`^(?:const|let|var)\\s+(${ID})\\s*[=;,]`, "gm"))) add(m[1], m.index, "var");
-  for (const m of src.matchAll(new RegExp(`^(?:const|let|var)\\s+${ID}\\s*=[^;\\n]*?,\\s*(${ID})\\s*=`, "gm"))) add(m[1], m.index, "var"); // let a = 1, b = 2
+  const declKind = m => (m[0].startsWith("var") ? "var" : "let");
+  for (const m of src.matchAll(new RegExp(`^(?:const|let|var)\\s+(${ID})\\s*[=;,]`, "gm"))) add(m[1], m.index, "var", declKind(m));
+  for (const m of src.matchAll(new RegExp(`^(?:const|let|var)\\s+${ID}\\s*=[^;\\n]*?,\\s*(${ID})\\s*=`, "gm"))) add(m[1], m.index, "var", declKind(m)); // let a = 1, b = 2
   for (const m of src.matchAll(new RegExp(`^class\\s+(${ID})`, "gm"))) add(m[1], m.index, "class");
   for (const m of src.matchAll(new RegExp(`^(${ID})\\s*=\\s*\\(\\s*(?:\\(\\s*\\)\\s*=>|function\\s*\\()`, "gm"))) add(m[1], m.index, "assign"); // W13E = (() => …)() for a let declared elsewhere
   for (const m of src.matchAll(new RegExp(`\\b(?:window|globalThis)\\.(${ID})\\s*=(?!=)`, "g"))) add(m[1], m.index, "window");
@@ -172,6 +193,11 @@ function scriptOrder(html) {
   return [...html.replace(/<!-- w12c:preload:begin[\s\S]*?w12c:preload:end -->/, "").matchAll(/<script\b[^>]*\bsrc="((?:js|lib)\/[^"]+)"/g)].map(m => m[1]);
 }
 
+/** The Lazy.group("id", {files: […]}) registrations in one source, in order: [{id, files}] (files as listed, js/ and lib/
+ *  paths only). Shared with scripts/bundle.js, which bundles each group's files. */
+function lazyGroups(s) {
+  return [...String(s).matchAll(/\bLazy\.group\(\s*["'`]([\w-]+)["'`]\s*,\s*\{[^}]*?\bfiles:\s*\[([^\]]*)\]/g)].map(g => ({ id: g[1], files: [...g[2].matchAll(/["'`]((?:js|lib)\/[\w./-]+\.js)["'`]/g)].map(m => m[1]) }));
+}
 /** Lazy loaders: Lazy.group("id", {files: […]}) registrations (shown as `file` Lazy.group("id")), "js/x.js" / "lib/x.js"
  *  string literals and lzJS("x") calls → {file: [loader, …]}. */
 function lazyLoads(srcs, html) {
@@ -179,7 +205,7 @@ function lazyLoads(srcs, html) {
   const add = (f, by) => { (out[f] = out[f] || []).includes(by) || out[f].push(by); };
   const scan = (s, by) => {
     const inGroup = new Set();
-    for (const g of s.matchAll(/\bLazy\.group\(\s*["'`]([\w-]+)["'`]\s*,\s*\{[^}]*?\bfiles:\s*\[([^\]]*)\]/g)) for (const m of g[2].matchAll(/["'`]((?:js|lib)\/[\w./-]+\.js)["'`]/g)) { add(m[1], `${by} Lazy.group("${g[1]}")`); inGroup.add(m[1]); }
+    for (const g of lazyGroups(s)) for (const f of g.files) { add(f, `${by} Lazy.group("${g.id}")`); inGroup.add(f); }
     for (const m of s.matchAll(/["'`]((?:js|lib)\/[\w./-]+\.js)["'`]/g)) if (!inGroup.has(m[1])) add(m[1], by);
     for (const m of s.matchAll(/\blzJS\(\s*["'`]([\w./-]+)["'`]/g)) add("js/" + m[1] + ".js", by);
   };
@@ -198,7 +224,7 @@ function namedPaths() {
   const add = (p, by) => out.push({ path: posix(p).replace(/^\.\//, ""), by });
   const html = fs.readFileSync(path.join(APP, "index.html"), "utf8");
   for (const m of html.matchAll(/<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)="((?:js|lib)\/[^"#?]+)"/g)) add(m[1], "app/index.html");
-  const srcs = new Map(listFiles().map(f => [f, fs.readFileSync(path.join(APP, f), "utf8")]));
+  const srcs = new Map(listFiles().map(f => [f, readSource(f)]));
   for (const [f, by] of Object.entries(lazyLoads(srcs, html))) for (const b of by) add(f, b === "index.html (inline)" ? "app/index.html (inline)" : "app/" + b);
   const BW = require("./build-web.js");
   const bwSrc = fs.readFileSync(path.join(__dirname, "build-web.js"), "utf8");
@@ -220,7 +246,7 @@ function analyse() {
   const html = fs.readFileSync(path.join(APP, "index.html"), "utf8");
   const order = scriptOrder(html);
   const files = listFiles();
-  const srcs = new Map(files.map(f => [f, fs.readFileSync(path.join(APP, f), "utf8")]));
+  const srcs = new Map(files.map(f => [f, readSource(f)]));
   const masked = new Map([...srcs].map(([f, s]) => [f, mask(s)]));
   const lazy = lazyLoads(srcs, html);
   let buildWeb = ""; try { buildWeb = fs.readFileSync(path.join(__dirname, "build-web.js"), "utf8"); } catch (e) { /* none */ }
@@ -244,10 +270,9 @@ function analyse() {
   for (const f of files) {
     const s = srcs.get(f);
     const own = sites.filter(x => x.file === f);
-    const globals = globalsOf(masked.get(f)).filter(g => !own.some(x => x.fn === g.name && x.line === g.line)); // window.x = … over an existing global is a patch
+    const globals = libGlobals(f) || globalsOf(masked.get(f), { strict: /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*["']use strict["']/.test(s) }).filter(g => !own.some(x => x.fn === g.name && x.line === g.line)); // window.x = … over an existing global is a patch
     for (const m of s.matchAll(new RegExp(`^Object\\.defineProperty\\(\\s*(?:window|globalThis)\\s*,\\s*["'](${ID})["']`, "gm"))) if (!globals.some(g => g.name === m[1])) globals.push({ name: m[1], line: lineAt(s, m.index), how: "window" }); // a top-level accessor global (PAL_EXTRA)
     const main = mainGlobalOf(s, globals);
-    const base = path.basename(f, ".js");
     const startup = order.indexOf(f);
     let load;
     if (startup >= 0) load = { kind: "startup", pos: startup + 1 };
@@ -287,7 +312,7 @@ function analyse() {
     splits[f] = { blocks, note: sc.note || "" };
   }
   loadOrder(splits, info, order, masked);
-  const sw = require("./startup-metrics.js").weight(html); // code bytes: comments stripped, lib/ included
+  const sw = require("./startup-metrics.js").weight(html); // token bytes: no white space or comments, lib/ included
   return { areasCfg, order, files, info, sites: sites.sort((a, b) => rank(a.file) - rank(b.file) || a.line - b.line), splits, rank, patches: am.totals.patches, startupWeight: sw.code, startupRaw: sw.raw };
 }
 
@@ -387,7 +412,7 @@ function render(r) {
   const nStart = all.filter(i => i.load.kind === "startup").length, nLazy = all.filter(i => i.load.kind === "lazy").length;
   o.push("# Trellis code map", "");
   o.push("<!-- Generated by scripts/codemap.js from the sources and scripts/codemap-areas.json. Do not edit by hand: run `node scripts/codemap.js`. CI runs `node scripts/codemap.js --check`. -->", "");
-  o.push(`Every script under \`app/js\` and \`app/lib\`: ${all.length} files (${all.filter(i => i.file.startsWith("js/")).length} in js/, ${all.filter(i => i.file.startsWith("lib/")).length} in lib/), ${all.reduce((a, i) => a + i.lines, 0).toLocaleString("en-US")} lines; ${nStart} load at start-up (in \`app/index.html\` order), ${nLazy} lazily, the rest only in the native / PWA builds or in Node. Start-up weight (\`app/test/perf-app.js\` startupWeight(), ratcheted by \`app/test/startup.test.js\`: index.html + its start-up js/ and lib/ scripts, comments stripped): ${r.startupWeight.toLocaleString("en-US")} bytes of code (${r.startupRaw.toLocaleString("en-US")} with comments). Override sites (\`scripts/arch-metrics.js\`): ${r.sites.length}; other wrappers (\`patches\`, \`--patches\` lists them): ${r.patches}.`, "");
+  o.push(`Every script under \`app/js\` and \`app/lib\`: ${all.length} files (${all.filter(i => i.file.startsWith("js/")).length} in js/, ${all.filter(i => i.file.startsWith("lib/")).length} in lib/), ${all.reduce((a, i) => a + i.lines, 0).toLocaleString("en-US")} lines; ${nStart} load at start-up (in \`app/index.html\` order), ${nLazy} lazily, the rest only in the native / PWA builds or in Node. Start-up weight (\`app/test/perf-app.js\` startupWeight(), ratcheted by \`app/test/startup.test.js\`: index.html + the token bytes of its start-up js/ and lib/ scripts, no white space or comments): ${r.startupWeight.toLocaleString("en-US")} bytes of code (${r.startupRaw.toLocaleString("en-US")} with comments). Override sites (\`scripts/arch-metrics.js\`): ${r.sites.length}; other wrappers (\`patches\`, \`--patches\` lists them): ${r.patches}.`, "");
   o.push("The layout plan these areas come from: [RESTRUCTURE-PLAN.md](RESTRUCTURE-PLAN.md). \"Planned\" is the file's path after step 2 (or \"split\": a grab-bag file that step 3 splits; its sections are listed under [Grab-bag split map](#grab-bag-split-map)). In \"Tests\", a `*` means the test names the file's main global, not its path. In \"Patches\", a `*` marks a marked reassignment that is not a function override (for example a cache reset).", "");
   o.push("## Areas", "", "| Area | Folder | Files | Lines | Start-up | Lazy | What lives here |", "|---|---|---:|---:|---:|---:|---|");
   for (const a of areasCfg.areas) {
@@ -502,7 +527,7 @@ function fingerprint(r) {
 
 /** Compares two fingerprints, ignoring which file each event is in. Returns { lines, bad }. */
 function fingerprintDiff(a, b) {
-  const o = [], strip = s => s.replace(/  @.*$/, "");
+  const o = [], strip = s => s.replace(/ {2}@.*$/, "");
   o.push(`startupWeight ${a.startupWeight} -> ${b.startupWeight} (${b.startupWeight - a.startupWeight})`);
   const lost = Object.keys(a.globals).filter(g => !b.globals[g]);
   const added = Object.keys(b.globals).filter(g => !a.globals[g]);
@@ -531,7 +556,7 @@ function fingerprintDiff(a, b) {
   return { lines: o, bad: lost.length > 0 || orderDiffs > 0 || counts > 0 || !lazyEq };
 }
 
-module.exports = { fingerprint, fingerprintDiff, layersOf, analyse, render, namedPaths, missingPaths, sectionsOf, globalsOf, purposeOf, mask, listFiles, OUT, AREAS };
+module.exports = { lazyGroups, lazyLoads, scriptOrder, fingerprint, fingerprintDiff, layersOf, analyse, render, namedPaths, missingPaths, sectionsOf, globalsOf, purposeOf, mask, listFiles, OUT, AREAS };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);

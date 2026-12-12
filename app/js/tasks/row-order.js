@@ -57,7 +57,7 @@
       const min = Math.min(...kids.map(el => +(el.dataset.depth || 0))); const blocks = [];
       kids.forEach(el => { if (+(el.dataset.depth || 0) <= min || !blocks.length) blocks.push([el]); else blocks[blocks.length - 1].push(el); });
       const pin = blocks.filter(b => { const t = S.tasks[b[0].dataset.id]; return t && VS(t, "pinned") && isOpen(t); }); if (!pin.length) return;
-      pin.concat(blocks.filter(b => !pin.includes(b))).flat().forEach(el => list.appendChild(el));
+      pin.concat(blocks.filter(b => !pin.includes(b))).flat().forEach(el => list.appendChild(el)); // js/core/a11y.js renumbers them (its AFTER entry runs later)
     });
   });
   /** Pin or unpin task id at the top of its list, with a toast. */
@@ -102,7 +102,7 @@
     if (!trackingOn()) $all('#drawer [data-act="sp-play"], #drawer [data-act="sp-dur"]').forEach(b => b.remove());
     $all("#drawer .file").forEach(f => {
       const del = f.querySelector('[data-act="del-file"]'); const a = del && (t.attachments || []).find(x => x.id === del.dataset.v); if (!a || f.dataset.vxDone) return; f.dataset.vxDone = "1";
-      const src = typeof attSrc === "function" ? attSrc(a) : "/_blob/" + a.id; const type = a.type || "";
+      const src = typeof attSrc === "function" ? attSrc(a, t) : "/_blob/" + a.id; const type = a.type || "";
       const img = f.querySelector("img"); if (img) { img.dataset.act = "vx-zoom"; img.dataset.v = a.id; img.tabIndex = 0; img.setAttribute("role", "button"); img.alt = VT("zoomAlt", "Enlarge {name}", { name: a.name }); img.classList.add("vx-zoomable"); }
       if (/^video\//.test(type)) f.insertAdjacentHTML("afterend", `<div class="vx-prev"><video controls preload="metadata" src="${esc(src)}" aria-label="${esc(a.name)}"></video></div>`);
       else if (/pdf$/i.test(type) || /\.pdf$/i.test(a.name || "")) f.insertAdjacentHTML("afterend", `<div class="vx-prev"><object type="application/pdf" ${pdfData(src)} aria-label="${esc(a.name)}">${attA(a, src)}${esc(VT("openPdf", "Open the PDF"))}</a></object><button type="button" class="btn sm" data-act="vx-pdf" data-v="${esc(a.id)}">${icn("zoom")}${esc(VT("bigger", "View larger"))}</button></div>`);

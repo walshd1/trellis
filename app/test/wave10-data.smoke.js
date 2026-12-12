@@ -6,36 +6,28 @@
    W10D-05 a task created while a sync is in flight is kept and uploaded by a follow-up sync; 30-run stress across two
            devices with random server delays (FULL-MINDWTR 223 note)
    W10D-06 live push: a change on device A reaches device B within seconds without a manual sync or polling; presence
-           start / stop arrive at once; no sync ping-pong; polling fallback when the stream is unavailable (SP-X05)
+           start / stop arrive at once; no sync ping-pong; a change made while the stream was closed arrives with one catch-up sync on reconnect; polling fallback
+           when the stream is unavailable (SP-X05)
    W10D-07 Ramble in Todoist style stores a spoken day as the task date (planned), Mindwtr style as due (Todoist 148)
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-data.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
 const fs = require("fs");
-const os = require("os");
-const net = require("net");
 const crypto = require("crypto");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
 const APP = "file://" + path.join(APP_DIR, "index.html");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKEN = "wave10-data-token-0123456789abcdef";
 let n = 0; const fails = []; let browser;
 const J = JSON.stringify;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 
 async function startServer() {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "w10d-sync-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0" });
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/health").catch(() => null)); if (!up) await sleep(100); }
-  if (!up) throw new Error("sync server did not start: " + log);
+  const h = await startSyncServer({ tmpPrefix: "w10d-sync-", probe: "/health", env: { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0" } });
+  const { base } = h;
   const api = (p, o = {}) => fetch(base + p, Object.assign({}, o, { headers: Object.assign({ Authorization: "Bearer " + TOKEN }, o.headers || {}) }));
-  return { base, dataDir, api, log: () => log, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return Object.assign(h, { api });
 }
 /** A device served by the sync server, with its own storage (device id), set up for the direct server provider. */
 async function device(h, name, o = {}) {
@@ -140,28 +132,36 @@ const T = async (id, fn, o = {}) => {
      "Sync now" shared that run, and applying its result deleted the new local task. Now the apply keeps it and the late
      caller gets a follow-up sync. Deterministic case with a slowed server, then a 30-run stress across two devices. */
   await T("W10D-05", async ({ h, ok, dev }) => {
-    let delay = 0; let puts = 0, gets = 0;
-    // an upload: a snapshot PUT, or a delta request (POST /v1/delta; js/sync/sync-delta.js): each sync run reaches the server slowed
-    const A = await dev("Laptop", { route: p => p.route(/\/v1\/(data|delta)$/, async r => { const m = r.request().method(); if (m === "PUT" || m === "POST") puts++; if (m === "GET") gets++; if (delay) await sleep(delay); r.continue(); }) });
+    let delay = 0; let puts = 0, gets = 0; let gate = null;
+    // an upload: a snapshot PUT, or a delta request (POST /v1/delta; js/sync/sync-delta.js): each sync run reaches the server slowed,
+    // or held until the test opens the gate
+    const A = await dev("Laptop", { route: p => p.route(/\/v1\/(data|delta)$/, async r => { const m = r.request().method(); if (m === "PUT" || m === "POST") puts++; if (m === "GET") gets++; if (gate) await gate.p; if (delay) await sleep(delay); r.continue(); }) });
     const B = await dev("Phone");
     await A.sync(); await B.sync();
-    delay = 500; puts = 0;
+    const hold = () => { let open; gate = { p: new Promise(res => (open = res)) }; gate.open = () => { gate = null; open(); }; return gate; };
+    const untilServer = async () => { const t0 = Date.now(); while (puts + gets < 1) { if (Date.now() - t0 > 30000) throw new Error("the first sync never reached the server"); await sleep(20); } };
+    // the first sync is held at the server (so it has taken its snapshot, however busy the machine) while the task is created
+    let g = hold(); puts = gets = 0;
+    await A.ev(() => { window.__w10p1 = syncNow("selfhosted-web"); });
+    await untilServer();
+    const same = await A.ev(() => { window.__w10t = createTask({ title: "Created during the sync", status: "inbox" }); window.__w10p2 = syncNow("selfhosted-web"); return window.__w10p1 === window.__w10p2; });
+    g.open();
     const r = await A.ev(async () => {
-      const p1 = syncNow("selfhosted-web");
-      await new Promise(res => setTimeout(res, 150));
-      const t = createTask({ title: "Created during the sync", status: "inbox" });
-      const p2 = syncNow("selfhosted-web");
-      const same = p1 === p2;
-      await Promise.all([p1, p2]);
-      return { same, here: !!(S.tasks[t.id] && !S.tasks[t.id].deletedAt), inflight: !!_syncInFlight };
+      await Promise.all([window.__w10p1, window.__w10p2]); const t = window.__w10t;
+      return { here: !!(S.tasks[t.id] && !S.tasks[t.id].deletedAt), inflight: !!_syncInFlight };
     });
+    r.same = same;
     ok(r.here, "the task created while a sync was in flight is still here after that sync applied its result");
     ok(!r.same && puts >= 2, `the second caller got its own follow-up sync (${puts} uploads)`);
     ok(!r.inflight, "no sync left in flight");
     const srv = await (await h.api("/v1/tasks?query=" + encodeURIComponent("Created during"))).json();
     ok(srv.tasks.length === 1, "the server has it");
     // a caller with nothing new shares the running sync (no extra upload)
-    const shared = await A.ev(async () => { const p1 = syncNow("selfhosted-web"); await new Promise(res => setTimeout(res, 100)); const p2 = syncNow("selfhosted-web"); await Promise.all([p1, p2]); return p1 === p2; });
+    g = hold(); puts = gets = 0;
+    await A.ev(() => { window.__w10p1 = syncNow("selfhosted-web"); });
+    await untilServer();
+    const shared = await A.ev(() => { window.__w10p2 = syncNow("selfhosted-web"); return window.__w10p1 === window.__w10p2; });
+    g.open(); await A.ev(() => Promise.all([window.__w10p1, window.__w10p2]));
     ok(shared, "nothing changed meanwhile: the second caller shares the running sync");
     // stress: random server delay and random moment of the edit, 30 runs, B must see every task
     let missing = []; const titles = [];
@@ -187,21 +187,35 @@ const T = async (id, fn, o = {}) => {
   await T("W10D-06", async ({ h, ok, dev }) => {
     const A = await dev("Laptop"), B = await dev("Phone");
     await A.sync(); await B.sync();
+    // the first sync gives each device its own credential, which reopens the stream (and runs one catch-up sync): do that
+    // now rather than when the 3-second check gets to it in the middle of the test (it raced the push in CI)
+    await A.ev(() => W10D.pushTick()); await B.ev(() => W10D.pushTick());
     const live = await B.until(() => W10D.push.state === "live", null, 8000);
     ok(live >= 0, "B's live stream is connected");
     ok(await A.until(() => W10D.push.state === "live", null, 8000) >= 0, "A's too");
-    const pollsB = await B.ev(() => W9D.polls);
+    await sleep(1500); // the catch-up syncs of the reopened streams
+    const pollsB = await B.ev(() => W9D.polls), syncsB = await B.ev(() => W10D.push.syncs);
     const t0 = Date.now();
     await A.ev(() => { createTask({ title: "Pushed from the laptop", status: "inbox" }); return syncNow("selfhosted-web"); });
     const got = await B.until(() => Object.values(S.tasks).some(t => t.title === "Pushed from the laptop"), null, 6000);
-    ok(got >= 0 && Date.now() - t0 < 4000, `B has A's new task ${Date.now() - t0} ms after A's sync, without a manual sync`);
-    ok((await B.ev(() => W9D.polls)) === pollsB && (await B.ev(() => W10D.push.syncs)) >= 1, "it came through the push channel, not a poll");
+    // on a miss, say what each device's push channel saw (CI only: this failed there and passed on every local run)
+    const why = got >= 0 ? "" : " — push A " + J(await A.ev(() => ({ state: W10D.push.state, nudges: W10D.push.nudges, syncs: W10D.push.syncs, err: W10D.push.lastError }))) + ", B " + J(await B.ev(() => ({ state: W10D.push.state, nudges: W10D.push.nudges, syncs: W10D.push.syncs, err: W10D.push.lastError, polls: W9D.polls })));
+    ok(got >= 0 && Date.now() - t0 < 4000, `B has A's new task ${Date.now() - t0} ms after A's sync, without a manual sync${why}`);
+    ok((await B.ev(() => W9D.polls)) === pollsB && (await B.ev(() => W10D.push.syncs)) > syncsB, "it came through the push channel, not a poll");
     // no ping-pong: the answering sync uploads nothing new, so nobody is nudged again
     await sleep(1500);
     const s1 = await Promise.all([A.ev(() => W10D.push.syncs), B.ev(() => W10D.push.syncs)]);
     await sleep(3000);
     const s2 = await Promise.all([A.ev(() => W10D.push.syncs), B.ev(() => W10D.push.syncs)]);
     ok(J(s1) === J(s2), `devices settle: push syncs ${J(s1)} → ${J(s2)} over 3 s`);
+    // a change made while B's stream was closed (no one told B) arrives when the stream opens again: one catch-up sync
+    await B.ev(() => W10D.disconnect());
+    await A.ev(() => { createTask({ title: "Made while B was away", status: "inbox" }); return syncNow("selfhosted-web"); });
+    await sleep(500); // the server announces a change after 100 ms of coalescing and a content check: B's stream is still closed then
+    await B.ev(() => { W10D.connect(); }); // connect() settles only when the stream ends: not awaited
+    const back = await B.until(() => Object.values(S.tasks).some(t => t.title === "Made while B was away"), null, 6000);
+    ok(back >= 0 && (await B.ev(() => W10D.push.lastWhy)) === "reconnect", "a change made while B's stream was closed arrives when it reconnects (catch-up sync)");
+    await sleep(1500);
     // presence: starting the timer on A shows on B at once
     const tid = await A.ev(() => Object.values(S.tasks).find(t => t.title === "Pushed from the laptop").id);
     const p0 = Date.now();
@@ -214,7 +228,8 @@ const T = async (id, fn, o = {}) => {
     const gone = await B.until(() => !W9D.othersTracking().length, null, 6000);
     ok(gone >= 0 && Date.now() - q0 < 4000, `A's stop disappears from B after ${Date.now() - q0} ms`);
     // fallback: a device whose stream can't open (older server) keeps polling / manual sync and works
-    const C = await dev("Tablet", { route: p => p.route(/\/v1\/events/, r => r.fulfill({ status: 404, contentType: "application/json", body: '{"error":"not found"}' })) });
+    // a stream that can't open: the connection drops (an unsigned 404 from a stand-in would be refused as an interception)
+    const C = await dev("Tablet", { route: p => p.route(/\/v1\/events/, r => r.abort()) });
     await sleep(800);
     ok(await C.ev(() => W10D.push.state) === "polling", "without the stream: state polling, " + await C.ev(() => W10D.push.lastError));
     await C.sync();

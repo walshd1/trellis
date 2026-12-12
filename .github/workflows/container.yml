@@ -2,7 +2,9 @@ name: Container image
 
 # The sync server image (server/Dockerfile; package o-ops): on a v* tag, build linux/amd64 + linux/arm64, scan it, push
 # it to GitHub Container Registry, sign it keyless with cosign (Sigstore, the workflow's OIDC identity), and attach a
-# signed SPDX SBOM and a build-provenance attestation. Pull requests that touch the image build and scan it (no push).
+# signed SPDX SBOM and a build-provenance attestation (SLSA). On a tag the SBOM file also gets its own provenance
+# attestation and is attached to the release as trellis-sync-server-image-<tag>-sbom.spdx.json (job release-sbom).
+# Pull requests that touch the image build and scan it (no push).
 # The scan fails on HIGH / CRITICAL vulnerabilities that have a fix, except those listed with a reason and an expiry in
 # .trivyignore. Actions are pinned by commit SHA (the comment names the release); Dependabot keeps them current.
 # Verify a pulled image: docs/OPERATIONS.md "Verify the image".
@@ -72,6 +74,9 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: scan
     runs-on: ubuntu-latest
+    # Signs or publishes: runs in the "release" GitHub Environment, which the maintainer creates with a required reviewer
+    # (docs/RELEASING.md "The release environment"); it signs keyless, so it holds no signing secret.
+    environment: release
     timeout-minutes: 60
     permissions:
       contents: read
@@ -116,6 +121,8 @@ jobs:
             REVISION=${{ github.sha }}
             CREATED=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.created'] }}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6 # 3.1.6 or later: the verification-bypass fixes of December 2026
       - name: Sign the image (keyless)
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -131,6 +138,23 @@ jobs:
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$IMAGE@$DIGEST"
+      # The SBOM as a release file: named for the tag, with its own provenance attestation (gh attestation verify <file>),
+      # handed to the release-sbom job, which alone may write to the release.
+      - name: Name the SBOM for the release
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          mkdir -p release-sbom
+          cp sbom.spdx.json "release-sbom/trellis-sync-server-image-${REF//\//-}-sbom.spdx.json"
+      - name: Build provenance attestation (the SBOM file)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release-sbom/*.spdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-sbom
+          path: release-sbom/*.spdx.json
+          retention-days: 7
       - name: Build provenance attestation
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -150,3 +174,29 @@ jobs:
             echo '```'
             echo "Verify: \`cosign verify $IMAGE@$DIGEST --certificate-identity-regexp '^https://github.com/$GITHUB_REPOSITORY/.github/workflows/container.yml@refs/tags/v' --certificate-oidc-issuer https://token.actions.githubusercontent.com\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  release-sbom:
+    # Tags only: attach the image's SPDX SBOM to the GitHub Release that release.yml drafts for the same tag (waits up to
+    # 30 minutes for the draft to exist). The only job here that may write to releases.
+    if: github.ref_type == 'tag'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write # upload the release asset
+      actions: read # download this run's image-sbom artifact
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Download the SBOM
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name image-sbom --dir sbom
+      - name: Attach it to the release
+        run: |
+          for i in $(seq 1 60); do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$TAG" sbom/*.spdx.json --clobber --repo "$GITHUB_REPOSITORY"; exit 0
+            fi
+            echo "release $TAG not drafted yet ($i/60)"; sleep 30
+          done
+          echo "::error::no release for $TAG after 30 minutes (release.yml creates it)"; exit 1

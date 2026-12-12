@@ -15,7 +15,7 @@
 const TWC = (() => {
   if (!globalThis.document) return {};
   const L2 = TwbLib;
-  const T = (k, fb, v) => LX("twb.c." + k, fb, v);
+  const T = LXP("twb.c.");
   const list = () => (Array.isArray(S.settings.twContexts) ? S.settings.twContexts : []).filter(c => c && c.id && c.name);
   const active = () => { const id = lpGet("twc:active", null); return id ? list().find(c => c.id === id) || null : null; };
   const isDone = isDoneStatus;

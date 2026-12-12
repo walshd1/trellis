@@ -123,6 +123,9 @@ Run before every step: `run-tests --unit`, the suites mapped to the touched file
   - `app/types/globals.d.ts` with `Task`, `Project`, `Page`, `Settings` and `Rule` types taken from CONTRACT.md, plus declarations for `S`, the registries and `TrellisStorage`.
   - Opt in with `// @ts-check` on `recur.js`, `zip.js`, `version.js` and `storage.js` first.
   - Risk: none at runtime.
+  - Done, and taken further: `checkJs` now covers every `app/js` and `app/lib` script (no per-file opt-in), held by a
+    per-file ratchet (`scripts/typecheck.js`, baseline `app/types/tsc-baseline.json`), with a strict tier
+    (`app/tsconfig.strict.json`) at zero errors for the store, storage, sync and security files. docs/testing.md "Type check".
 - **0.4 Docs (S).** Fix CONTRACT.md's stale "Code layout" section, add a "Module map / layering" section and a "Store contract" placeholder.
 
 **Phase 1: Store (the CRDT unlock), in observer-first order**
@@ -310,6 +313,18 @@ The convention:
 - If a bundler is accepted later, this shape converts mechanically to ESM.
 - Avoid a runtime module loader: it adds async ordering problems for no gain.
 
+**Done for `lib/`: ES modules without a build step for the app.** The pure layer is written as ES modules in
+`app/src/lib/<name>.js` (named exports plus a default export, the public object; sibling modules imported with `import`).
+`scripts/esm-lib.js` generates `app/lib/<name>.js` from each: the same global, declared the same way (`const` or a global
+property for the former UMD files), `module.exports` in Node, an import becoming the sibling's global or
+`require("./x.js")`, comments stripped. The page, the service worker, Node tests and `server/scripts/vendor.js` keep
+loading the generated classic scripts, so file:// and `importScripts` are unaffected. The generator is a text splice
+over TypeScript's parse, not `ts.transpileModule` (its CommonJS emit reprints every line and adds `exports.x`
+boilerplate, several KB over the start-up budget). CI: `node scripts/esm-lib.js --check` and `scripts/esm-lib.test.js`
+(Node and classic-script shapes match the source). The sources pass `strict` TypeScript (`app/src/tsconfig.json`, in
+`npm run typecheck`); `app/tsconfig.check.json` checks the generated lib/ only as part of the whole app (per-file
+ratchet; step 0.3). `js/` stays classic scripts.
+
 ## 5. Store and change-event design for the later CRDT step
 
 ```js
@@ -354,9 +369,8 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
     **Done**: `Store.applyRemote(ops)` (origin `remote` + one batch of `put {touch: false, place: true}` / `delete` /
     settings patch); `applySnapshot` and platform.js's fallback merge write through it, and `Store.batch` now delivers one
     change set per batch (ops keep their own origin stack in `op.origins`). W11P's live upload was already suppressed by
-    origin. platform.js keeps its `SY.applying` flag next to the Store listener: it also covers the tick after a sync and
-    applies from other paths (a live-push sync) that an origin check would newly suppress, so dropping it is a behaviour
-    change left for later.
+    origin. platform.js's `SY.applying` flag and its fallback merge are gone (2026-12): its sync-after-edit skips change
+    sets from origin `remote` or `sync`, as the live upload does.
   - With CRDT:
     - A CRDT listener at priority 2 turns `RecordOp.fields` into per-field LWW-register updates (a per-record map CRDT keyed by HLC; the store stamps `rec._clk = {field: hlc}` behind a flag, step 1.x or the first CRDT step).
     - Text fields (`notes`, page bodies) get a sequence CRDT, or the existing block-id merge as an interim.
@@ -437,7 +451,7 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   succeeded; bounded at 1,000 entries / 500,000 characters (`oplogTrunc` names the newest dropped HLC). Storage:
   IndexedDB store `oplog` at schema version 3 (the upgrade only adds missing stores), localStorage key
   `trellis-oplog-v1`, claude.ai db collection `ws/oplog`. No network protocol yet: CONTRACT.md "Op log". (6) Remaining wrappers around sync: wave10-data's and
-  wave5-big's `syncNow`, platform.js's `SY.applying` flag, wave11-perf's memo drop on `persistTask` / `saveTask`.
+  wave5-big's `syncNow`, wave11-perf's memo drop on `persistTask` / `saveTask`.
 
 **CRDT step 1 status (done) and what the next step needs.**
 - Done: load-time baseline (item 1), `lib/hlc.js` (item 2), per-field clocks `_clk` + `pickRecord` on client and server

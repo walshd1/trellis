@@ -7,23 +7,21 @@
 "use strict";
 (() => {
   const FX = LXP("fx.");
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = $$;
   const T0 = () => today();
 
   /* ======================================================================
      7. Task menu: Add task above / below (Todoist)
      ====================================================================== */
   TASK_MENU.push({
-    html: (one, mb) => (one && !one.deletedAt && $1(`#viewBody .row[data-id="${CSS.escape(one.id)}"]`) ? mb("fx-add-above", esc(FX("addAbove", "Add task above")), "plus") + mb("fx-add-below", esc(FX("addBelow", "Add task below")), "plus") : ""),
+    html: (one, mb) => (one && !one.deletedAt && $(`#viewBody .row[data-id="${CSS.escape(one.id)}"]`) ? mb("fx-add-above", esc(FX("addAbove", "Add task above")), "plus") + mb("fx-add-below", esc(FX("addBelow", "Add task below")), "plus") : ""),
     run: (cm, v, ids) => { if (cm === "fx-add-above" || cm === "fx-add-below") { setTimeout(() => inlineAdd(ids[0], cm === "fx-add-above" ? "above" : "below"), 0); return true; } return false; },
   });
   /** Open an inline add field above or below row refId (replacing any other one), focused. */
   function inlineAdd(refId, where) {
-    const ref = S.tasks[refId]; const row = ref && $1(`#viewBody .row[data-id="${CSS.escape(refId)}"]`); if (!row) return;
-    $all("#viewBody .fx-ins").forEach(x => x.remove());
+    const ref = S.tasks[refId]; const row = ref && $(`#viewBody .row[data-id="${CSS.escape(refId)}"]`); if (!row) return;
+    $$("#viewBody .fx-ins").forEach(x => x.remove());
     row.insertAdjacentHTML(where === "above" ? "beforebegin" : "afterend", `<form class="fx-ins inline-add" data-form="fx-ins" data-ref="${esc(refId)}" data-where="${where}" autocomplete="off"><input class="ctl" name="title" placeholder="${esc(where === "above" ? FX("addAbovePh", "New task above “{title}”", { title: (ref.title || "").slice(0, 40) }) : FX("addBelowPh", "New task below “{title}”", { title: (ref.title || "").slice(0, 40) }))}" aria-label="${esc(where === "above" ? FX("addAbove", "Add task above") : FX("addBelow", "Add task below"))}"></form>`);
-    const inp = $1("#viewBody .fx-ins input"); if (inp) inp.focus();
+    const inp = $("#viewBody .fx-ins input"); if (inp) inp.focus();
   }
   document.addEventListener("keydown", e => { if (e.key === "Escape" && e.target && e.target.closest && e.target.closest(".fx-ins")) { e.preventDefault(); e.stopImmediatePropagation(); e.target.closest(".fx-ins").remove(); scheduleRender(); } }, true);
   ACT["form:fx-ins"] = function () { return Layers.run("act:form:fx-ins", fxInsert, arguments, this); };
@@ -80,7 +78,7 @@
   }
   window.quickMove = quickMove;
   /** Redraw the Quick Move list and keep the selected item in view. */
-  const qmRedraw = () => { const l = $1("#modalWrap .fx-qm-list"); if (l) l.innerHTML = qmListHTML(); const on = $1("#modalWrap .fx-qm-i.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" }); };
+  const qmRedraw = () => { const l = $("#modalWrap .fx-qm-list"); if (l) l.innerHTML = qmListHTML(); const on = $("#modalWrap .fx-qm-i.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" }); };
   document.addEventListener("input", e => { if (e.target && e.target.classList && e.target.classList.contains("fx-qm-q")) { QM.items = qmFilter(e.target.value); QM.sel = 0; qmRedraw(); } });
   document.addEventListener("keydown", e => {
     if (!e.target || !e.target.classList || !e.target.classList.contains("fx-qm-q")) return;
@@ -114,7 +112,7 @@
   document.addEventListener("keydown", e => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.key !== "m") return;
     const tag = (e.target && e.target.tagName) || ""; if (/INPUT|TEXTAREA|SELECT/.test(tag) || (e.target && e.target.isContentEditable)) return;
-    if (!$1("#modalWrap").hidden) return;
+    if (!$("#modalWrap").hidden) return;
     if (!qmTargets().length) return;
     e.preventDefault(); quickMove();
   });
@@ -140,7 +138,7 @@
   function somedayNewSection(ids) {
     SD.ids = ids.slice();
     openModal(`<h2>${esc(RV("sdNewTitle", "New someday section"))}</h2><form data-form="fx-sd-new" autocomplete="off"><input class="ctl" name="name" placeholder="${esc(RV("sdNewPh", "Section name"))}" aria-label="${esc(RV("sdNewPh", "Section name"))}" required><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(RV("sdCancel", "Cancel"))}</button><button class="btn primary">${esc(RV("sdNewGo", "Create and move"))}</button></div></form>`);
-    setTimeout(() => { const i = $1('#modalWrap [data-form="fx-sd-new"] input'); if (i) i.focus(); }, 0);
+    setTimeout(() => { const i = $('#modalWrap [data-form="fx-sd-new"] input'); if (i) i.focus(); }, 0);
   }
   ACT["form:fx-sd-new"] = f => {
     const name = f.name.value.trim(); if (!name) return;

@@ -6,9 +6,7 @@
  */
 "use strict";
 (() => {
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = $$;
-  const W = window.W7U = { test: {} };
+  /** @type {any} open namespace: other code adds members (window.W7U is any in app/types/globals.d.ts) */ const W = window.W7U = { test: {} };
 
   /* ======================================================================
      2. MARKDOWN IN TASK NAMES: CALENDAR, GANTT / TIMELINE, NOTIFICATIONS, WINDOW TITLE (Todoist #145)
@@ -35,7 +33,7 @@
   /** Show Markdown task titles formatted in the calendar, Gantt and Plan spots under root (once per element), while Markdown names are on. */
   function decorateMd(root) {
     if (!mdOn() || !root) return;
-    MD_SPOTS.forEach(([sel, attr]) => $all(sel, root).forEach(el => {
+    MD_SPOTS.forEach(([sel, attr]) => $$(sel, root).forEach(el => {
       if (el.dataset.w7uMd) return; const host = el.closest(`[${attr}]`); const t = host && S.tasks[host.getAttribute(attr)]; if (!t || !t.title) return;
       el.dataset.w7uMd = "1";
       if (el.textContent.trim() !== t.title.trim()) return;
@@ -43,7 +41,7 @@
       const p = mdPlain(t.title); [host, el].forEach(x => ["title", "aria-label"].forEach(a => { const v = x.getAttribute(a); if (v && v.includes(t.title)) x.setAttribute(a, v.split(t.title).join(p)); }));
     }));
     // due flags in the time grid: "⚑ 9:00 Pay **rent**" (icon + text)
-    $all(".tc-flag[data-id]", root).forEach(el => {
+    $$(".tc-flag[data-id]", root).forEach(el => {
       if (el.dataset.w7uMd) return; el.dataset.w7uMd = "1"; const t = S.tasks[el.dataset.id]; if (!t || !t.title) return;
       const tn = [...el.childNodes].find(n => n.nodeType === 3 && n.nodeValue.includes(t.title)); if (!tn) return; const h = mdInlineNoLink(t.title); if (!h) return;
       const i = tn.nodeValue.indexOf(t.title); const before = tn.nodeValue.slice(0, i), after = tn.nodeValue.slice(i + t.title.length);
@@ -52,10 +50,10 @@
     });
   }
   W.decorateMd = decorateMd;
-  AFTER.push(() => { try { decorateMd($1("#viewBody")); } catch (e) { console.error(e); } });
+  AFTER.push(() => { try { decorateMd($("#viewBody")); } catch (e) { console.error(e); } });
   let mdQueued = false;
-  const mdObs = new MutationObserver(() => { if (mdQueued) return; mdQueued = true; Promise.resolve().then(() => { mdQueued = false; try { decorateMd($1("#viewBody")); } catch (e) {} }); });
-  (() => { const vb = $1("#viewBody"); if (vb) mdObs.observe(vb, { childList: true, subtree: true }); })();
+  const mdObs = new MutationObserver(() => { if (mdQueued) return; mdQueued = true; Promise.resolve().then(() => { mdQueued = false; try { decorateMd($("#viewBody")); } catch (e) {} }); });
+  (() => { const vb = $("#viewBody"); if (vb) mdObs.observe(vb, { childList: true, subtree: true }); })();
   // Notifications: plain text (no ** or link syntax) in the title and body.
   Pipes.add("notify:text", n => { try { if (mdOn()) return { title: mdPlain(n.title), body: mdPlain(n.body) }; } catch (e) {} return n; });
   // Window title while tracking ("▶ 0:12 Pay **rent**" → "▶ 0:12 Pay rent"); js/tasks/time-tracking.js sets it every tick.

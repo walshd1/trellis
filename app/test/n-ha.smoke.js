@@ -10,11 +10,11 @@
  *          the backup, and "Use the main server again" refuses to go back to it; nothing was lost
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/n-ha.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const net = require("net");
+const { freePort } = require("./sync-server-lib.js");
 const crypto = require("crypto");
 const { spawn, spawnSync } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
@@ -24,7 +24,6 @@ const REPLICA = "nha-smoke-replica-token-0123456789abcdefghij";
 const NS = crypto.createHash("sha256").update(TOKEN).digest("hex");
 let n = 0; const fails = []; let id = "NHA-00";
 const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FAIL " + id + ": " + m); } else console.log("  ok - " + id + ": " + m); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const envFor = (dataDir, port, extra) => Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_REPLICA_TOKEN: REPLICA, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0" }, extra || {});
 /** The sync server on port with dataDir (extra env) → {stop}. */
@@ -60,7 +59,9 @@ const read = f => { try { return fs.readFileSync(f, "utf8"); } catch (e) { retur
     await ev(o => { TrellisStorage.meta.set("w5dServer", { url: o.p, backupUrl: o.s, token: o.t }); TrellisStorage.meta.set("sync", { provider: "selfhosted-web" }); createTask({ title: "HA one", status: "next" }); }, { p: baseP, s: baseS, t: TOKEN });
     ok((await sync()) === "ok", "the device syncs to the primary");
     ok(await ev(() => !W5D.viaBackup()), "through the main address");
-    await ev(() => go("settings/sync")); await sleep(500); // loads Settings → Sync while the page's own server is up
+    // loads Settings → Sync while the page's own server is up, with its lazily loaded parts (the app lock section loads
+    // lib/applock.js and js/security/applock.js): killing the server while they were still loading failed those loads
+    await ev(() => go("settings/sync")); await p.waitForFunction(() => typeof AppLock !== "undefined", null, { timeout: 30000 }).catch(() => {}); await sleep(500);
     ok(await ev(() => !!document.querySelector('input[data-act-change="w5d-srv"][data-k="backupUrl"]')), "Settings → Sync has the backup server address field");
     ok(!!(await until(() => read(path.join(dataS, NS, "data.json")).includes("HA one"))), "the standby copied the library");
 

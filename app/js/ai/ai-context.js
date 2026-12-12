@@ -13,7 +13,7 @@
  * Tests: test/ai-build.smoke.js (AIB-xx), test/r10-notes.smoke.js (R10N-07). */
 "use strict";
 (() => {
-  const W = window, B = W.AIB, L = (k, f, v) => LX("aib." + k, f, v);
+  const W = window, B = W.AIB, L = LXP("aib.");
   const FILE_MAX = 8000, WS_MAX = 16000, READ_MAX = 2 * 1024 * 1024;
   const TEXT = /^(text\/|application\/(json|xml|x-yaml|yaml|x-ndjson))/i, EXT = /\.(txt|md|markdown|csv|tsv|json|ya?ml|xml|log|html?|ini|toml|rst|tex|bib)$/i;
   const isText = (type, name) => TEXT.test(type || "") || EXT.test(name || "");
@@ -75,7 +75,7 @@
       if (x === "[") { arr = ""; continue; }
       if (x === "]") { nums.push(arr); continue; }
       if (x[0] === "(" || x[0] === "<") { const t = decodeStr(str(x), map, w); if (arr !== null) arr += t; else nums.push(t); continue; }
-      if (/^-?\d*\.?\d+$/.test(x)) { if (arr !== null && +x < -180) arr += " "; else if (arr === null) nums.push(+x); continue; }
+      if (/^-?(?:\d*\.)?\d+$/.test(x)) { if (arr !== null && +x < -180) arr += " "; else if (arr === null) nums.push(+x); continue; }
       if (x === "Tj" || x === "TJ") { const v = nums.pop(); if (typeof v === "string") out += v; arr = null; }
       else if (x === "'" || x === '"') { const v = nums.pop(); out += "\n" + (typeof v === "string" ? v : ""); }
       else if (x === "T*" || x === "ET") out += "\n";

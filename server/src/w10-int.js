@@ -25,37 +25,45 @@
  *     an error status, a refused address) refuses the whole write (HTTP 503, nothing stored): nothing passes unchecked,
  *     and the account's write lock is never held longer than the deadline. The address passes the same SSRF guard as
  *     webhooks (checkTarget, SSRF-safe fetch on every call).
- * Routes (full tokens only): /v1/push…, /v1/hooks…, /v1/hooks/before, /v1/plugins/fetch. Public: POST /push/action/<token>, POST /hooks/in/<secret>,
- * POST /slack/in/<secret>.
+ * Routes (full tokens only): /v1/push…, /v1/hooks…, /v1/hooks/before, /v1/plugins/fetch. Creating a webhook (outgoing or
+ * incoming) first passes the hosted-service abuse check when src/app.js set one (setAbuseGate; TRELLIS_SYNC_ABUSE=1).
+ * Public: POST /push/action/<token>, POST /hooks/in/<secret>, POST /slack/in/<secret>.
  */
 const fs = require("node:fs");
 const { safeJsonParse, requestContext } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON); the request context (the subscribing device)
 const fsp = require("node:fs/promises");
 const path = require("node:path");
+const LC = require("./lib-cache"); // the store's working copies (SRV-DATA-01)
 const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
+const { sealerFor, openFields, sealedText, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { readBody, send, HttpError } = require("./http-util");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { createNsRunner } = require("./ns-runner");
 const WP = require("./webpush");
 const T = require("./trellis");
-const { digestOf, reminderTimes } = require("./integrations");
+const { digestOf, reminderTimes, openTask } = require("./integrations");
 const { cleanPrefs, pushReminderTimes } = require("./push-reminders");
 const { inertImages } = require("./email-in");
+const { CTRL_TEXT } = require("./inbound");
 
-const pad = n => String(n).padStart(2, "0");
-const localDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const localIso = d => `${localDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const { pad, ymd: localDay, stamp: localIso } = T.Engine; // local wall-clock "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EVENTS = ["task.created", "task.completed", "task.updated", "task.deleted"];
 const RETRY_MIN = [1, 5, 30, 120, 720]; // minutes after attempt 1, 2, … (6 attempts in all)
-const isDone = t => t.status === "done" || t.status === "archived";
-const openTask = t => t && !t.deletedAt && !t.cancelled && !["done", "archived", "reference"].includes(t.status);
+const { isDone } = T;
 const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: [], index: null, log: [], before: null }, slack: { url: "", digest: false, time: "08:00", lastDigest: null, lastError: null, reminders: false, sent: {}, signingSecret: "" } });
 const BEFORE_DEADLINE_MS = 3000; // round 3: every batch of one write must be answered within this, or the write is refused (503)
 const BEFORE_BATCH = 50, BEFORE_MAX = 500; // changes per hook call; changes per client request (more: refused, 413; server producers split, src/integrations.js)
 
-function createW10Int({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = null, icsFetcher = null, lookup = null }) {
+function createW10Int({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = null, icsFetcher = null, lookup = null, bus = null }) {
   const nsSet = () => new Set(config.tokenHashes || config.tokens.map(sha256));
+  // outgoing webhook queue counters for the metrics (src/node-metrics.js: trellis_webhook_deliveries_total{outcome},
+  // trellis_webhook_queue_depth): ok, retry (failed, will try again), gave_up (dropped after the last retry or because its
+  // webhook is gone: the dead letters), overflow (dropped unsent because a library's queue passed 1000). queued is the
+  // depth summed over every library as the last scheduler run (tick) found it, before that run's deliveries; null before
+  // the first run.
+  const hookStats = { ok: 0, retry: 0, gave_up: 0, overflow: 0, queued: null };
   // Every webhook, Slack and Web Push request goes through the SSRF-safe fetcher (src/safe-fetch.js): the address is
   // resolved and checked on every delivery, the connection is pinned to the checked address, and redirects are never
   // followed. TRELLIS_SYNC_HOOK_ALLOW_HOSTS lists receivers an operator allows on a private network (or over plain http).
@@ -69,11 +77,12 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   const UNREACHABLE = "the address could not be reached";
   const failure = e => { if (logger && isBlocked(e)) logger.warn("outgoing request refused", { reason: "private address" }); return { ok: false, status: 0, error: UNREACHABLE }; };
   const file = ns => path.join(store.nsDir(ns), "w10i.json");
+  const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["w10i.json"]; // signing secrets sealed at rest (src/sealed-secrets.js)
   async function load(ns) {
-    try { const c = Object.assign(DEFAULT(), JSON.parse(await fsp.readFile(file(ns), "utf8"))); c.push = Object.assign(DEFAULT().push, c.push); c.hooks = Object.assign(DEFAULT().hooks, c.hooks); c.slack = Object.assign(DEFAULT().slack, c.slack); return c; }
+    try { const c = Object.assign(DEFAULT(), JSON.parse(await fsp.readFile(file(ns), "utf8"))); c.push = Object.assign(DEFAULT().push, c.push); c.hooks = Object.assign(DEFAULT().hooks, c.hooks); c.slack = Object.assign(DEFAULT().slack, c.slack); return openFields(c, ns, SEALED.paths, sealer, "w10i.json"); }
     catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); }
   }
-  const update = (ns, fn) => store.withLock("w10i:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), JSON.stringify(c)); return r === undefined ? c : r; });
+  const update = (ns, fn) => store.withLock("w10i:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), sealedText(c, ns, SEALED.paths, sealer)); return r === undefined ? c : r; });
 
   /* ---------- keys ---------- */
   let vapid = null, actKey = null;
@@ -110,12 +119,13 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   }
 
   /* ---------- outbound address checks ---------- */
-  /** Validate a webhook / Slack / push address when it is saved → normalized URL. Checked again on every delivery,
-   *  since DNS can change. A host name that doesn't resolve right now is accepted (deliveries re-check it). */
+  /** Validate a webhook / Slack / push / before-write hook address when it is saved → normalized URL (src/safe-fetch.js
+   *  checkSaved: the syntax, and a private address literal or local name refused, nothing looked up). A host name is
+   *  resolved, checked and pinned on every delivery, and one that resolves into a private range fails like one that does
+   *  not resolve (UNREACHABLE). */
   async function checkTarget(raw, { httpsOnly = false, what = "webhook" } = {}) {
-    let u; try { u = safe.checkSyntax(raw, { httpsOnly, what: `${what} address` }); } catch (e) { throw new HttpError(400, e.message); }
-    try { await safe.vet(u, { what: `${what} address` }); }
-    catch (e) { if (isBlocked(e)) throw new HttpError(400, `the ${what} address is on a private network (allow it with TRELLIS_SYNC_HOOK_ALLOW_HOSTS)`); }
+    let u; try { u = safe.checkSaved(raw, { httpsOnly, what: `${what} address` }); }
+    catch (e) { throw new HttpError(400, isBlocked(e) ? `the ${what} address is on a private network (allow it with TRELLIS_SYNC_HOOK_ALLOW_HOSTS)` : e.message); }
     return u.href;
   }
 
@@ -136,8 +146,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     const res = { sent: 0, failed: 0, removed: 0 };
     const out = [];
     for (const s of subs) {
-      const pushFetch = (url, init) => fetchImpl(url, Object.assign({}, init, { redirect: "manual", httpsOnly: true }));
-      let r; try { r = await WP.sendPush(s, payload, { vapid: keys(), fetchImpl: pushFetch, now: now.getTime(), ttl: 6 * 3600, topic: payload.tag ? sha256(String(payload.tag)).slice(0, 32) : null }); }
+      let r; try { r = await pushVia(s, payload, now.getTime(), ns); }
       catch (e) { r = Object.assign(failure(e), { gone: false }); }
       out.push({ id: s.id, r });
       if (r.ok) res.sent++; else if (r.gone) res.removed++; else res.failed++;
@@ -168,9 +177,27 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       members, whose subscriptions live with the space): {ok, status, gone?, error?}. */
   async function sendRaw(s, payload) {
     if (!fetchImpl) return { ok: false, status: 0, error: "push unavailable" };
-    const pushFetch = (url, init) => fetchImpl(url, Object.assign({}, init, { redirect: "manual", httpsOnly: true }));
-    try { await checkTarget(s.endpoint, { httpsOnly: true, what: "push service" }); return await WP.sendPush(s, payload, { vapid: keys(), fetchImpl: pushFetch, now: clock().getTime(), ttl: 6 * 3600, topic: payload.tag ? sha256(String(payload.tag)).slice(0, 32) : null }); }
+    try { await checkTarget(s.endpoint, { httpsOnly: true, what: "push service" }); return await pushVia(s, payload, clock().getTime(), null); }
     catch (e) { return Object.assign(failure(e), { gone: false }); }
+  }
+  /* The message bus (src/bus/index.js): each Web Push request is a trellis.job.push job, encrypted and VAPID-signed here
+     (so whichever node sends it uses this server's keys), sent by the job's handler. With TRELLIS_BUS=memory (the default)
+     the handler runs right here and its answer {status, ok, gone} comes back as before; with a broker the job is queued
+     ({queued: true}, counted as sent) and the consuming node retries it. Without a bus (tests building this module alone):
+     sent directly. */
+  const pushFetch = (url, init) => fetchImpl(url, Object.assign({}, init, { redirect: "manual", httpsOnly: true }));
+  async function pushVia(s, payload, nowMs, ns) {
+    const o = { vapid: keys(), now: nowMs, ttl: 6 * 3600, topic: payload.tag ? sha256(String(payload.tag)).slice(0, 32) : null };
+    if (!bus) return WP.sendPush(s, payload, Object.assign({ fetchImpl: pushFetch }, o));
+    const req = WP.preparePush(s, payload, o);
+    const r = await bus.job("trellis.job.push", Object.assign({ endpoint: req.endpoint, headers: req.headers, body: WP.b64u(req.body) }, ns ? { ns } : {}));
+    return r && r.queued ? { ok: true, status: 202, gone: false, queued: true } : r;
+  }
+  /** The trellis.job.push handler: one prepared push request → {status, ok, gone}. */
+  async function sendPrepared(p) {
+    const r = await pushFetch(p.endpoint, { method: "POST", headers: p.headers, body: WP.unb64u(p.body) });
+    try { await r.arrayBuffer(); } catch { /* ignore */ }
+    return { status: r.status, ok: r.status >= 200 && r.status < 300, gone: r.status === 404 || r.status === 410 };
   }
   /** Reminders that came due in the last two hours and weren't pushed yet, computed per device from its reminder
       preferences (explicit reminders, "Due now"/"Starts now", date-only reminders; server/src/push-reminders.js).
@@ -229,11 +256,16 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   /* ---------- outgoing webhooks ---------- */
   const brief = (t, s) => ({ id: t.id, title: t.title, notes: t.notes || "", status: t.status, priority: t.priority || 0, due: t.due || null, planned: t.planned || null, start: t.start || null,
     projectId: t.projectId || null, project: t.projectId && s.projects && s.projects[t.projectId] ? s.projects[t.projectId].name : null, tags: t.tags || [], contexts: t.contexts || [], completedAt: t.completedAt || null, updatedAt: t.updatedAt || null, createdAt: t.createdAt || null });
-  const indexOf = s => { const ix = {}; for (const t of Object.values(s.tasks || {})) if (t && t.id) ix[t.id] = [t.updatedAt || 0, isDone(t) ? 1 : 0, t.deletedAt ? 1 : 0]; return ix; };
+  /* A task of the store's working copy that the write did not touch (src/lib-cache.js) is the stored copy the previous index
+     was made from: its entry carries over without parsing it. */
+  const kept = (s, prev, id) => !!prev && Object.hasOwn(prev, id) && LC.untouched(s.tasks, id, true);
+  const indexOf = (s, prev = null) => { const ix = {}; const T = s.tasks || {}; for (const id of Object.keys(T)) { if (kept(s, prev, id)) { ix[id] = prev[id]; continue; } const t = T[id]; if (t && t.id) ix[t.id] = [t.updatedAt || 0, isDone(t) ? 1 : 0, t.deletedAt ? 1 : 0]; } return ix; };
   /** Task events between the stored index and a snapshot. */
   function diffEvents(ix, s) {
-    const ev = [];
-    for (const t of Object.values(s.tasks || {})) {
+    const ev = []; const T = s.tasks || {};
+    for (const id of Object.keys(T)) {
+      if (kept(s, ix, id)) continue;
+      const t = T[id];
       if (!t || !t.id) continue; const p = ix[t.id];
       if (!p) { if (!t.deletedAt) ev.push({ event: "task.created", t }); continue; }
       if (t.deletedAt && !p[2]) { ev.push({ event: "task.deleted", t }); continue; }
@@ -244,14 +276,38 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     return ev;
   }
   const sign = (secret, ts, body) => "sha256=" + crypto.createHmac("sha256", secret).update(`${ts}.${body}`).digest("hex");
-  async function deliver(hook, item, now) {
+  /** One webhook delivery, signed now (the trellis.job.webhook handler; each attempt gets a fresh timestamp). */
+  async function deliverNow(p, now) {
     const ts = Math.floor(now.getTime() / 1000);
-    const headers = { "Content-Type": "application/json", "User-Agent": "TrellisSync-Webhooks/1", "X-Trellis-Event": item.event, "X-Trellis-Delivery": item.id, "X-Trellis-Timestamp": String(ts), "X-Trellis-Signature": sign(hook.secret, ts, item.body) };
+    const headers = { "Content-Type": "application/json", "User-Agent": "TrellisSync-Webhooks/1", "X-Trellis-Event": p.event, "X-Trellis-Delivery": p.deliveryId, "X-Trellis-Timestamp": String(ts), "X-Trellis-Signature": sign(p.secret, ts, p.body) };
     try {
-      const r = await fetchImpl(hook.url, { method: "POST", headers, body: item.body, redirect: "manual", signal: AbortSignal.timeout(10000) });
+      const r = await fetchImpl(p.url, { method: "POST", headers, body: p.body, redirect: "manual", signal: AbortSignal.timeout(10000) });
       try { await r.arrayBuffer(); } catch { /* */ }
       return { ok: r.status >= 200 && r.status < 300, status: r.status };
     } catch (e) { return failure(e); }
+  }
+  /* Through the message bus (see pushVia): memory runs deliverNow here and returns its answer, so the queue below keeps
+     retrying on its schedule exactly as before; a broker queues it ({queued: true}: delivered as far as this queue is
+     concerned) and the bus's retries and dead-letter topic take over. A test delivery (direct) always goes out from here:
+     its answer is shown to the person who pressed the button. */
+  async function deliver(hook, item, now, { direct = false } = {}) {
+    const p = { url: hook.url, secret: hook.secret, event: item.event, deliveryId: item.id, body: item.body };
+    if (!bus || direct) return deliverNow(p, now);
+    try {
+      const r = await bus.job("trellis.job.webhook", Object.assign(p, hook.id ? { hookId: String(hook.id) } : {}), { id: item.id, key: hook.id ? String(hook.id) : null });
+      return r && r.queued ? { ok: true, status: 202, queued: true } : r;
+    } catch (e) { if (logger) logger.warn("webhook job not queued", { err: String(e && (e.code || e.name)).slice(0, 60) }); return { ok: false, status: 0, error: "the delivery could not be queued" }; }
+  }
+  if (bus) {
+    // a broker retries a job whose handler throws: failures worth retrying throw there; with memory the answer is returned
+    const retryable = r => !r.ok && (!r.status || r.status === 408 || r.status === 429 || r.status >= 500);
+    bus.subscribe("trellis.job.webhook", { group: "trellis-jobs", handler: async m => { const r = await deliverNow(m.payload, clock()); if (bus.brokered && retryable(r)) throw Object.assign(new Error("webhook delivery failed"), { status: r.status || 0 }); return r; } });
+    bus.subscribe("trellis.job.push", { group: "trellis-jobs", handler: async m => {
+      let r; try { r = await sendPrepared(m.payload); } catch (e) { r = Object.assign(failure(e), { gone: false }); }
+      if (bus.brokered && retryable(r) && !r.gone) throw Object.assign(new Error("push delivery failed"), { status: r.status || 0 });
+      if (bus.brokered && r.gone && logger) logger.info("push subscription gone (reported by the push service)", { status: r.status });
+      return r;
+    } });
   }
   /** Try every queued delivery that is due (first attempts right away, retries on schedule). */
   async function flush(ns, now = clock()) {
@@ -268,6 +324,10 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
         const h = cc.hooks.out.find(x => x.id === q.hookId);
         if (h) Object.assign(h, { lastAt: now.getTime(), lastStatus: r.status, lastError: r.ok ? null : r.error || `HTTP ${r.status}` });
         const gaveUp = !r.ok && (r.dropped || cur.attempt > RETRY_MIN.length);
+        hookStats[r.ok ? "ok" : gaveUp ? "gave_up" : "retry"]++;
+        // wave Q: a receiver whose deliveries keep giving up is turned off (TRELLIS_SYNC_HOOK_DISABLE_AFTER in a row; 0 = never)
+        if (h && r.ok) h.failStreak = 0;
+        else if (h && gaveUp && !r.dropped && (h.failStreak = (h.failStreak || 0) + 1) >= (config.hookDisableAfter == null ? 3 : config.hookDisableAfter) && config.hookDisableAfter !== 0) Object.assign(h, { active: false, disabledAt: now.getTime(), disabledReason: "repeated_failures" });
         if (r.ok || gaveUp) cc.hooks.queue = cc.hooks.queue.filter(x => x !== cur);
         else cur.nextAt = now.getTime() + RETRY_MIN[cur.attempt - 1] * 60000;
         cc.hooks.log = [{ id: q.id, hookId: q.hookId, event: q.event, at: now.getTime(), attempt: cur.attempt, status: r.status, ok: r.ok, gaveUp }].concat(cc.hooks.log).slice(0, 50);
@@ -284,7 +344,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
         c.hooks.queue.push({ id, hookId: h.id, event: e.event, attempt: 0, nextAt: now.getTime(), body: JSON.stringify({ id, event: e.event, createdAt: now.toISOString(), task: brief(e.t, s) }) });
       }
     }
-    if (c.hooks.queue.length > 1000) c.hooks.queue = c.hooks.queue.slice(-1000);
+    if (c.hooks.queue.length > 1000) { hookStats.overflow += c.hooks.queue.length - 1000; c.hooks.queue = c.hooks.queue.slice(-1000); }
   };
   /** After every snapshot write: diff against the stored index and queue events for the namespace's webhooks. */
   async function onWrite(ns, snapshot) {
@@ -296,7 +356,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       if (!c.hooks.out.some(h => h.active !== false)) { c.hooks.index = null; return; }
       const now = clock();
       const ev = c.hooks.index ? diffEvents(c.hooks.index, snapshot).slice(0, 200) : [];
-      c.hooks.index = indexOf(snapshot);
+      c.hooks.index = indexOf(snapshot, c.hooks.index);
       if (ev.length) { enqueue(c, ev, snapshot, now); any = true; }
     });
     if (any) await flush(ns);
@@ -320,6 +380,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     return Object.assign({ events: EVENTS, outgoing: c.hooks.out.map(h => ({ id: h.id, url: h.url, events: h.events || EVENTS, active: h.active !== false, label: h.label || null, lastAt: h.lastAt || null, lastStatus: h.lastStatus || null, lastError: h.lastError || null })),
       queued: c.hooks.queue.length, incoming, slack: { configured: !!c.slack.url, digest: !!c.slack.digest, time: c.slack.time, lastDigest: c.slack.lastDigest || null, lastError: c.slack.lastError || null, reminders: !!c.slack.reminders, capture: !!c.slack.signingSecret }, deliveries: c.hooks.log.slice(0, 20) }, extra);
   }
+  let abuseGate = null; // async fn(ns), rejects with the refusal: set by src/app.js (setAbuseGate) when the abuse controls exist
   async function patchHooks(ns, body) {
     if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
     const secrets = {};
@@ -330,6 +391,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
         const next = [];
         for (const h of body.outgoing) {
           const prev = cc.hooks.out.find(x => h && x.id === h.id) || null;
+          if (!prev && abuseGate) await abuseGate(ns); // a new webhook: the hosted-service abuse check (src/app.js, TRELLIS_SYNC_ABUSE)
           const url = h && h.url ? await checkTarget(h.url) : prev && prev.url;
           if (!url) throw new HttpError(400, "each webhook needs a url");
           const events = Array.isArray(h.events) ? h.events.filter(e => EVENTS.includes(e)) : prev ? prev.events : EVENTS;
@@ -339,7 +401,9 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
           if (!secret || h.rotateSecret) secret = "whsec_" + crypto.randomBytes(24).toString("base64url");
           const id = prev ? prev.id : crypto.randomUUID();
           if (!prev || secret !== prev.secret) secrets[id] = secret;
-          next.push({ id, url, events, active: h.active !== false, label: h.label ? String(h.label).slice(0, 80) : prev ? prev.label || null : null, secret, lastAt: prev ? prev.lastAt : null, lastStatus: prev ? prev.lastStatus : null, lastError: prev ? prev.lastError : null });
+          const active = h.active === undefined && prev ? prev.active !== false : h.active !== false; // wave Q: an id-only entry keeps its state
+          const kept = prev && !active && prev.disabledAt ? { disabledAt: prev.disabledAt, disabledReason: prev.disabledReason } : {};
+          next.push({ id, url, events, active, ...kept, failStreak: prev && !(active && prev.active === false) ? prev.failStreak || 0 : 0, label: h.label ? String(h.label).slice(0, 80) : prev ? prev.label || null : null, secret, lastAt: prev ? prev.lastAt : null, lastStatus: prev ? prev.lastStatus : null, lastError: prev ? prev.lastError : null });
         }
         cc.hooks.out = next;
         cc.hooks.queue = cc.hooks.queue.filter(q => next.some(h => h.id === q.hookId));
@@ -403,7 +467,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       const res = await Promise.all(parts.map((p, k) => askBatch(b, s, p, now, of > 1 ? { batch: k + 1, of } : null, deadline)));
       const rej = res.find(r => r.kind === "reject");
       if (rej) { noteBefore(ns, "rejected", now); throw new HttpError(409, "rejected by the before-write hook: " + rej.reason, { error: "rejected by the before-write hook", reason: rej.reason }); }
-      const bad = res.find(r => r.kind === "fail");
+      const bad = res.find(r => r.kind === "fail" && r.reason === "timeout") || res.find(r => r.kind === "fail"); // a missed deadline is the reason to report
       if (bad) {
         if (logger) logger.warn("before-write hook did not answer: write refused", { reason: bad.reason });
         noteBefore(ns, bad.reason, now);
@@ -440,7 +504,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       if (r.ok && status !== 204) txt = await Promise.race([r.text(), new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error("timeout"), { code: "TIMEOUT" })), Math.max(0, deadline - Date.now())); })]).finally(() => clearTimeout(timer));
       if (Date.now() > deadline) return { kind: "fail", reason: "timeout" };
     } catch (e) {
-      return { kind: "fail", reason: e && e.code === "TIMEOUT" ? "timeout" : "unreachable" };
+      return { kind: "fail", reason: (e && e.code === "TIMEOUT") || Date.now() >= deadline ? "timeout" : "unreachable" }; // an error after the deadline is the deadline's
     }
     if (status < 200 || status >= 300) return { kind: "fail", reason: `HTTP ${status}` };
     // R12 (info): fail closed. 204 or an empty body passes; a body that is not a JSON object (a captive portal's login
@@ -456,7 +520,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     const c = await load(ns); const h = c.hooks.out.find(x => x.id === id);
     if (!h) throw new HttpError(404, "webhook not found");
     const did = crypto.randomUUID();
-    const r = await deliver(h, { id: did, event: "ping", body: JSON.stringify({ id: did, event: "ping", createdAt: now.toISOString(), task: null }) }, now);
+    const r = await deliver(h, { id: did, event: "ping", body: JSON.stringify({ id: did, event: "ping", createdAt: now.toISOString(), task: null }) }, now, { direct: true });
     await update(ns, cc => { const x = cc.hooks.out.find(y => y.id === id); if (x) Object.assign(x, { lastAt: now.getTime(), lastStatus: r.status, lastError: r.ok ? null : r.error || `HTTP ${r.status}` }); });
     return { ok: r.ok, status: r.status, error: r.error || null };
   }
@@ -537,7 +601,8 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     return crypto.timingSafeEqual(want, Buffer.from(sig));
   }
   /** Slack's link markup (<https://x|label>, <mailto:…>, <#C1|general>, <@U1>) as plain text. */
-  const slackPlain = s => String(s || "").replace(/<((?:https?|mailto):[^>|]+)\|([^>]+)>/g, "$2 ($1)").replace(/<((?:https?|mailto):[^>|]+)>/g, "$1").replace(/<#[A-Z0-9]+\|([^>]+)>/g, "#$1").replace(/<[@!]([^>|]+)(?:\|([^>]+))?>/g, (m, a, b) => "@" + (b || a)).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  // [^<>…]: a markup run never holds "<", so each attempt stops at the next one (linear on a run of "<https:")
+  const slackPlain = s => String(s || "").replace(/<((?:https?|mailto):[^<>|]+)\|([^<>]+)>/g, "$2 ($1)").replace(/<((?:https?|mailto):[^<>|]+)>/g, "$1").replace(/<#[A-Z0-9]+\|([^<>]+)>/g, "#$1").replace(/<[@!]([^<>|]+)(?:\|([^<>]+))?>/g, (m, a, b) => "@" + (b || a)).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
   /** One verified Slack request: a slash command ("/trellis Buy milk tomorrow", quick-add rules) or a message action (the
    *  message becomes an Inbox task, its first line the title; a retry of the same message adds nothing). → Slack's JSON answer */
   async function slackIn(ns, form) {
@@ -571,6 +636,8 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     return { title: text };
   }
   async function hookIn(ns, body) {
+    // the input gate's control-character rule (src/inbound.js CTRL_TEXT), which a raw body skips: tab and line breaks only
+    for (const v of Object.values(body && typeof body === "object" ? body : {})) for (const x of Array.isArray(v) ? v : [v]) if (typeof x === "string" && CTRL_TEXT.test(x)) throw new HttpError(400, "the request holds control characters", { code: "input_invalid", reason: "control_char" });
     const title = pick(body, ["title", "text", "name", "summary", "content", "value1"]);
     if (!title) throw new HttpError(400, "send the task in `title` (or text / name / summary / content / value1)");
     const notes = pick(body, ["notes", "description", "body", "value2"]);
@@ -636,6 +703,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       if (seg[1] === "before" && seg.length === 2 && M === "DELETE") return send(res, 200, await patchBefore(ns, { url: null }));
       if (seg[1] === "incoming" && seg.length === 2 && M === "POST") {
         const b = await readJson(req, config.maxJsonBody);
+        if (abuseGate) await abuseGate(ns); // a new incoming webhook: the same abuse check as a new outgoing one
         const { secret, entry } = await store.createSecret(ns, "hookin", { label: b.label || null, prefix: "thin_", max: 10 }).catch(e => { if (e.status === 409) throw new HttpError(409, "at most 10 incoming webhooks"); throw e; });
         return send(res, 201, { id: entry.id, label: entry.label, url: `${base}/hooks/in/${secret}`, createdAt: entry.createdAt });
       }
@@ -701,31 +769,38 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   }
 
   /* ---------- scheduler ---------- */
-  let running = false;
+  const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "w10i" });
   async function tick(now = clock()) {
-    if (running) return { skipped: true };
-    running = true; const out = { pushed: 0, delivered: 0, slack: 0 };
-    try {
-      for (const ns of (config.tokenHashes || config.tokens.map(sha256))) { // wave 11: hashed tokens too
-        let c; try { c = await load(ns); } catch { continue; }
+    const out = { pushed: 0, delivered: 0, slack: 0 };
+    let queued = 0;
+    {
+      const list = (config.tokenHashes || config.tokens.map(sha256)).filter(ns => !config.nsActive || config.nsActive(ns)); // wave 11: hashed tokens too; a cluster node: only the libraries it serves now
+      await runner.run(list, async ns => { // each library on its own (src/ns-runner.js): a slow receiver holds back no other library
+        let c; try { c = await load(ns); } catch { return; }
+        try { queued += c.hooks.queue.length; } catch { /* */ }
         try {
           out.pushed += await pushReminders(ns, c, now);
           if (c.hooks.queue.length) out.delivered += await flush(ns, now);
           if (c.slack.url && c.slack.digest && c.slack.lastDigest !== localDay(now) && `${pad(now.getHours())}:${pad(now.getMinutes())}` >= c.slack.time) { await slackDigest(ns, now); out.slack++; }
           if (c.slack.url && c.slack.reminders) out.slackReminders = (out.slackReminders || 0) + await slackReminders(ns, c, now);
         } catch (e) {
-          if (e && e.status === 409) continue;
+          if (e && e.status === 409) return;
           if (logger) logger.warn("w10i tick failed", { err: String(e && e.message || e).slice(0, 300) });
         }
-      }
-    } finally { running = false; }
+      });
+      hookStats.queued = queued;
+    }
     return out;
   }
   let timer = null;
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, pushNotice, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
+  /** Delivery counters and queue depth for /metrics (trellis_webhook_*). */
+  const stats = () => Object.assign({}, hookStats);
+  /** Clear a webhook's failure streak (turned on again through /api/v1/webhooks). */
+  const resetFailures = (ns, id) => update(ns, cc => { const h = cc.hooks.out.find(x => x.id === id); if (h) { h.failStreak = 0; delete h.disabledAt; delete h.disabledReason; } });
+  return { stats, setAbuseGate: fn => { abuseGate = typeof fn === "function" ? fn : null; }, patchHooks, testHook, resetFailures, route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, pushNotice, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
 }
 
 module.exports = { createW10Int, EVENTS };

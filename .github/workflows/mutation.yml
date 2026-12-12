@@ -1,0 +1,64 @@
+name: Mutation
+
+# Mutation testing of the critical modules (docs/testing.md "Mutation testing"): scripts/mutate.js makes small faults in
+# app/lib/hlc.js, sync-merge.js, seq-text.js, sync-delta.js, server/src/witness.js and the lease / fencing parts of
+# server/src/ha.js (scripts/mutate.js PRESETS) and runs each module's own tests against every fault. It reports the
+# mutants the tests caught and the ones they missed (file:line and the change) and the score per module, uploaded as
+# the "mutation-report" artifact. Not gating: a surviving mutant is a prompt to add a test (or to note an equivalent
+# mutant in docs/testing.md), not a failed build. Nightly and on demand.
+# Actions are pinned by commit SHA (the comment names the release), as in ci.yml.
+
+on:
+  schedule:
+    - cron: "43 2 * * *" # nightly, 02:43 UTC
+  workflow_dispatch:
+    inputs:
+      presets:
+        description: "Modules (scripts/mutate.js PRESETS, comma-separated; 'all' for every one)"
+        default: "all"
+      max:
+        description: "At most this many mutants per module (0: all)"
+        default: "0"
+      seed:
+        description: "Seed for a sample with max (empty: file order)"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation
+  cancel-in-progress: false
+
+jobs:
+  mutation:
+    name: Mutation testing (critical modules)
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Mutate the critical modules and run their tests (report only)
+        env:
+          PRESETS: ${{ github.event.inputs.presets || 'all' }}
+          MAX: ${{ github.event.inputs.max || '0' }}
+          SEED: ${{ github.event.inputs.seed }}
+        # bash with pipefail: a crash of mutate.js (e.g. tests failing without any mutant) fails the step despite tee
+        shell: bash
+        run: |
+          mkdir -p dist/mutation
+          node scripts/mutate.js --preset="$PRESETS" --max="$MAX" ${SEED:+--seed="$SEED"} --jobs=3 --json=dist/mutation/report.json | tee dist/mutation/report.txt
+      - name: Upload the report
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-report
+          path: dist/mutation
+          if-no-files-found: ignore
+          retention-days: 30

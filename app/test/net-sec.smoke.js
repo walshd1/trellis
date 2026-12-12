@@ -10,7 +10,7 @@
    No network: every http(s) request is aborted, and marked + DOMPurify come from node_modules.
    Run: NODE_PATH=node_modules node app/test/net-sec.smoke.js   (ONLY=NS-02 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
 const APP = "file://" + path.join(ROOT, "index.html");
@@ -82,14 +82,14 @@ const lib = (...c) => { for (const x of c) { try { return require.resolve(x); } 
   await T("NS-03", async ({ p, ev, ok }) => {
     const purify = lib("dompurify/dist/purify.min.js", "dompurify/dist/purify.js"), marked = lib("marked/marked.min.js", "marked/lib/marked.umd.js");
     ok(!!(purify && marked), "marked and DOMPurify found in node_modules");
-    await p.addScriptTag({ path: purify }); await p.addScriptTag({ path: marked });
+    await p.addScriptTag({ url: "file://" + purify }); await p.addScriptTag({ url: "file://" + marked }); // a file: URL, not inline: the page CSP has no 'unsafe-inline'
     const { emailToTask } = require(path.join(ROOT, "..", "server", "src", "email-in.js"));
     const text = "Agenda attached ![logo](https://track.example/p.gif?u=me)\nand <img src=\"https://track.example/q.gif\"> thanks";
     const f = emailToTask({ subject: "Meeting", text, from: "Eve <eve@example.com>" });
-    const r = await ev(({ notes, raw }) => {
+    const r = await ev(async ({ notes, raw }) => {
       const imgs = h => { const t = document.createElement("template"); t.innerHTML = h; return [...t.content.querySelectorAll("img")].map(i => i.getAttribute("src")); };
       const id = newId(); S.tasks[id] = Object.assign(blankTask ? blankTask() : {}, { id, title: "Meeting", notes, status: "inbox", createdAt: Date.now(), updatedAt: Date.now() }); saveTask(S.tasks[id]);
-      openDrawer(id);
+      openDrawer(id); await Lazy.load("drawer"); renderDrawer(); // the drawer's body is a Lazy group (js/tasks/drawer-ui.js)
       const box = document.querySelector("#drawer, .drawer"); const drawerImgs = box ? [...box.querySelectorAll("img")].map(i => i.getAttribute("src") || "").filter(s => /track\.example/.test(s)) : null;
       return { libs: typeof marked !== "undefined" && typeof DOMPurify !== "undefined", inert: imgs(notesMarkdownHTML(notes)), control: imgs(notesMarkdownHTML(raw)), drawerImgs, text: box ? box.textContent : "" };
     }, { notes: f.notes, raw: text });

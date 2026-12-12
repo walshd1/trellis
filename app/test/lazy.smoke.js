@@ -2,7 +2,7 @@
  * settings decide what loads at start-up, idle or on a settings change, stubs load on first use, failures can be retried.
  * Uses app/test/fixtures/lazy-a.js and lazy-b.js as a test group. Run: node app/test/lazy.smoke.js (ONLY=LZ-03 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, appPath } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const FIX = ["test/fixtures/lazy-a.js", "test/fixtures/lazy-b.js"];
@@ -15,7 +15,7 @@ const T = async (id, fn, o = {}) => {
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   try {
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-    p.loaded = []; p.on("request", r => { const u = r.url(); if (u.startsWith("file:")) p.loaded.push(u.slice(u.indexOf("/app/") + 5)); });
+    p.loaded = []; p.on("request", r => { const f = appPath(r.url()); if (f) p.loaded.push(f); });
     await p.route(/^https?:\/\//, r => r.abort());
     if (o.init) await p.addInitScript(o.init);
     await p.goto(APP + "#inbox"); await ready(p);
@@ -101,7 +101,7 @@ const tags = (ev, f) => ev(f => document.querySelectorAll(`script[src="${f}"]`).
     await ev(f => { Lazy.group("lza1", { files: [f[0]] }); Lazy.group("lza2", { files: [f[1]] }); }, FIX);
     await ev(() => Lazy.loadAll());
     ok(await ev(() => Lazy.list().every(g => Lazy.loaded(g.id))), "loadAll() loads every group");
-    ok(await ev(() => lzJS("review/contexts-step").then(() => lzSrc("js/review/contexts-step.js")).then(() => document.querySelectorAll('script[src="js/review/contexts-step.js"]').length === 1)), "lzJS and Lazy share one memo per file");
+    ok(await ev(() => lzJS("review/contexts-step").then(() => lzSrc("js/review/contexts-step.js")).then(() => document.querySelectorAll(`script[src="${(window.TRELLIS_BUNDLES || {})["js/review/contexts-step.js"] || "js/review/contexts-step.js"}"]`).length === 1)), "lzJS and Lazy share one memo per file (its bundle's, in a build)");
   });
 
   await T("LZ-08", async ({ ok, ev, wait }) => {

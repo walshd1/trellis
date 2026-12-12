@@ -8,13 +8,17 @@
    2. MARKDOWN NOTES (marked + DOMPurify from cdnjs, built-in fallback)
    ====================================================================== */
 function mdInline(s) {
-  let h = esc(s);
+  let h = esc(s).replace(/\uE001/g, ""); // the link placeholder mark below (private use: callers keep \u0001 / \u0002 for their own) never comes from the text
   const codes = []; h = h.replace(/`([^`]+)`/g, (m, c) => { codes.push(c); return `\u0001${codes.length - 1}\u0001`; });
-  h = h.replace(/\[([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/g, (m, t, u) => `<a href="${u}">${t}</a>`);
-  h = h.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)]+)/g, (m, p, u) => `${p}<a href="${u}">${u}</a>`);
+  // [text](url) links are held out as placeholders while bare addresses are linked: the autolink step would otherwise find
+  // "(https://…" inside the href it just wrote and nest a second <a> in the attribute (an attribute break-out from a title)
+  const links = []; const hold = html => { links.push(html); return `\uE001${links.length - 1}\uE001`; };
+  h = h.replace(/\[([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/g, (m, t, u) => hold(`<a href="${u}">${t}</a>`));
+  h = h.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)\uE001]+)/g, (m, p, u) => `${p}${hold(`<a href="${u}">${u}</a>`)}`);
   h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>");
   h = h.replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>").replace(/(^|[^_\w])_([^_\s][^_]*)_(?!\w)/g, "$1<em>$2</em>");
   h = h.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+  h = h.replace(/\uE001(\d+)\uE001/g, (m, i) => links[+i]);
   return h.replace(/\u0001(\d+)\u0001/g, (m, i) => `<code>${codes[+i]}</code>`);
 }
 /* MD_LAYERS: fns(src, inner) → html around the core renderer, first pushed innermost; Pipes "md:src" / "md:html" run in
@@ -32,10 +36,10 @@ function mdFallback(src) {
     if (code !== null) { if (/^\s*```/.test(ln)) { out += `<pre><code>${esc(code.join("\n"))}</code></pre>`; code = null; } else code.push(ln); continue; }
     if (/^\s*```/.test(ln)) { flushP(); flushL(); code = []; continue; }
     let m;
-    if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { flushP(); flushL(); const n = Math.min(6, m[1].length + 2); out += `<h${n}>${mdInline(m[2])}</h${n}>`; continue; }
-    if ((m = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(ln))) { flushP(); if (list !== "ul") { flushL(); out += `<ul class="md-tasks">`; list = "ul"; } out += `<li><input type="checkbox" disabled ${m[1] !== " " ? "checked" : ""}> ${mdInline(m[2])}</li>`; continue; }
-    if ((m = /^\s*[-*+]\s+(.*)$/.exec(ln))) { flushP(); if (list !== "ul") { flushL(); out += "<ul>"; list = "ul"; } out += `<li>${mdInline(m[1])}</li>`; continue; }
-    if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(ln))) { flushP(); if (list !== "ol") { flushL(); out += "<ol>"; list = "ol"; } out += `<li>${mdInline(m[1])}</li>`; continue; }
+    if ((m = /^(#{1,6})\s+(\S.*|)$/.exec(ln))) { flushP(); flushL(); const n = Math.min(6, m[1].length + 2); out += `<h${n}>${mdInline(m[2])}</h${n}>`; continue; }
+    if ((m = /^\s*[-*+]\s+\[([ xX])\]\s+(?!\s)(.*)$/.exec(ln))) { flushP(); if (list !== "ul") { flushL(); out += `<ul class="md-tasks">`; list = "ul"; } out += `<li><input type="checkbox" disabled ${m[1] !== " " ? "checked" : ""}> ${mdInline(m[2])}</li>`; continue; }
+    if ((m = /^\s*[-*+]\s+(?!\s)(.*)$/.exec(ln))) { flushP(); if (list !== "ul") { flushL(); out += "<ul>"; list = "ul"; } out += `<li>${mdInline(m[1])}</li>`; continue; }
+    if ((m = /^\s*\d+[.)]\s+(?!\s)(.*)$/.exec(ln))) { flushP(); if (list !== "ol") { flushL(); out += "<ol>"; list = "ol"; } out += `<li>${mdInline(m[1])}</li>`; continue; }
     if ((m = /^>\s?(.*)$/.exec(ln))) { flushP(); flushL(); out += `<blockquote>${mdInline(m[1])}</blockquote>`; continue; }
     if (!ln.trim()) { flushP(); flushL(); continue; }
     flushL(); para.push(ln);
@@ -51,7 +55,7 @@ const mdLibs = () => typeof window !== "undefined" && window.marked && typeof wi
    class names only from the editor's own vocabulary (text / highlight colours, task items, code languages), so the app's
    own position:fixed classes can't be borrowed for an overlay. Media get preload="none" in the final pass (js/security/sanitizer.js).
    id / name values get a "user-content-" prefix (WEB-R3-03), so a note can't take the id of one of the app's own elements. */
-const MD_PURIFY = { USE_PROFILES: { html: true }, ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true, FORBID_TAGS: ["style", "link", "meta", "base", "picture", "track"], FORBID_ATTR: ["style", "srcset", "background", "ping", "lowsrc", "dynsrc", "poster", "autoplay", "popover", "popovertarget", "popovertargetaction"] };
+const MD_PURIFY = { USE_PROFILES: { html: true }, ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true, FORBID_TAGS: ["style", "link", "meta", "base", "picture", "track", "form", "button", "select", "textarea", "iframe", "frame", "object", "embed", "template", "noscript", "applet", "portal", "dialog"], FORBID_ATTR: ["style", "srcset", "background", "ping", "lowsrc", "dynsrc", "poster", "autoplay", "popover", "popovertarget", "popovertargetaction"] };
 const MD_CLASS = /^(afe-c-[a-z]+|afe-bg-[a-z]+|ux-task|task-list-item(-checkbox)?|contains-task-list|language-[\w+#.-]{1,40})$/;
 /** Strip author-written classes (except the renderer's own) and inputs / media from raw HTML in a note, so it gets no app styling or controls. */
 function mdAuthorClean(html) {

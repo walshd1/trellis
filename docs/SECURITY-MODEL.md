@@ -22,7 +22,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | API, capture and path-secret tokens | `DATA_DIR/_secrets.json` as sha256 only; shown once at creation | Scoped access (read / write / capture, projects, expiry); calendar feed, MCP, broker, e-mail-in and webhook URLs. |
 | AI provider keys | Browser: AES-GCM ciphertext in localStorage under a non-extractable IndexedDB device key (`app/js/ai/ai-writer.js`); apps: platform secret store | Billing and the user's AI account. |
 | Sync encryption passphrase and keys | Never stored. Derived keys in memory; raw keys in device meta (`syncEncKeys`) only with "Remember on this device" | Everything end-to-end encrypted depends on them. |
-| Integration credentials | Server: `DATA_DIR/<ns>/integrations.json`, `w10i.json` (task-source tokens, webhook signing secrets, Slack URL); file mode 0600 | Access to GitHub, Jira, Microsoft 365 and similar, and the ability to sign webhooks. |
+| Integration credentials | Server: `DATA_DIR/<ns>/integrations.json`, `w10i.json`, `dav-accounts.json`, `workspace.json`, `chat-notify.json`, `omniproject.json`, `imap.json` (task-source tokens, OAuth tokens, app passwords, webhook signing secrets); file mode 0600, the credential fields sealed with AES-256-GCM under `DATA_DIR/_imap.key` (`src/sealed-secrets.js`). The Slack incoming-webhook URL is not sealed | Access to GitHub, Jira, Microsoft 365, Google, Nextcloud and similar, and the ability to sign webhooks. |
 | Server keys | `DATA_DIR/_vapid.json` (Web Push), `DATA_DIR/_w10i.key` (push action URLs), mode 0600 | Forged push actions or notifications. |
 
 ## 2. Actors
@@ -37,11 +37,12 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | **Member of an end-to-end encrypted space** (step S8: a member token plus this device's identity key in the space's signed roster) | As above for its role, but enforced by the other members' devices: its batches and snapshots are taken only while the roster gives its kid editor or above, its comment ops only for its own comments while it is commenter or above, its live ops only as an editor; it holds the space key of each epoch it was a member in | Forge another member's batch, comment or roster change (signatures); add members, raise its own role or rotate without the role the roster requires; read anything written after its removal (no wrap for the new epoch, token revoked); be believed about who wrote a field: **attribution among editors is advisory** (batches carry whole records, so an editor's batch holds other members' edits) |
 | **Server of an end-to-end encrypted space** (step S8) | Storing and relaying sealed batches, snapshots, roster ops, key wraps, comment ops and live messages; enforcing roles on its routes | Read records, comments or live messages; add a member or a key (it cannot sign roster ops, the roster is pinned to the genesis named in the invite link, and admins' devices let a link member in only with a proof made with the space key); hand a device a key of its own (wraps are used only if an admin signed them in the roster); replay, reorder, move or withhold batches unnoticed (per-node seq, chain, signed vectors); roll back a snapshot (per-writer counter). It can still: see sizes, timing, who posts, member names and roles, the space's name; withhold everything (availability); keep serving old ciphertext to a removed member it colludes with (old epochs only) |
 | **Webhook / e-mail caller** (knows a secret URL) | Adding Inbox tasks through that URL | Anything else; growing the library past the record ceiling |
+| **App or page opening a `trellis://` link** (any program on the device, any web page, the hosted app's `?link=`) | Showing a list, task or project; asking to be paired (`trellis://pair`, a dialog the user answers); filling the capture sheet with text (`trellis://share`: the system share sheet, the share target; nothing is added until the user presses Add); once paired, adding tasks with its provider token (create only, rate- and batch-limited, "Ask each time" by default) | Adding anything without a provider token or the URL token; changing, completing or deleting anything without the URL token; getting a token back on a web, script, data or file address; reaching a handler with an unchecked parameter |
 | **Other users on a shared server** | Their own namespaces | Read, guess or exhaust another namespace (disk, rate limits) |
 | **Malicious plug-in** | The plug-in API it was given (pasted: the documented API; package: its manifest permissions) | Touch the page, its storage, the sign-in or the sync keys; reach the network without the `network` permission (package plug-ins) |
 | **Malicious imported file** (backup JSON, Notion / Obsidian / ZIP export, ICS, plug-in ZIP) | Becoming data | Run script, pollute prototypes, exhaust memory (ZIP bombs) |
 | **Malicious web page** | Nothing | Read API answers cross-origin, frame the app, run script through rendered content |
-| **Hostile network** | Nothing | Read or change sync traffic (TLS; E2E encryption on top) |
+| **Hostile network** (an open Wi-Fi, a hostile ISP, a corporate TLS-inspection box or a rogue CA that issues a valid certificate for the server's name) | Nothing, or a position in the path with a certificate the device's TLS accepts | Read or change sync traffic, replay an answer, or reuse a token it sees: TLS first; end-to-end encryption on top for the data, which is the default for every remote sync provider (a server not on this device, WebDAV, Dropbox, OneDrive, Google Drive; section 5, "End-to-end encryption by default"); the server's identity key pinned per server address and checked on every answer (a substituted or altered answer is a hard stop, §5h); a device credential bound to the device's key, so a copy is useless elsewhere (§5h); HSTS and `426` against downgrades to plain http. A person who explicitly confirms "Continue without end-to-end encryption" for a destination keeps the signature and binding checks but not the confidentiality, and the app keeps saying "Not end-to-end encrypted" until encryption is on |
 | **Device on the same local network** (step P7a, only while "On this network" is on in the desktop app) | Seeing that a Trellis app listens (address, port, a random name) | Connect or sync without being paired, learn device ids or keys (even if it saw a pairing or sync code), recognise the group's devices (also once removed: the keys follow the epoch), crash the app with a malformed packet, use the native bridge to reach other hosts |
 | **Malicious sync server or files provider** (red team CRY) | Storing the user's (encrypted) data | With E2E on: read it, inject or delete records, roll it back, learn which task is tracked, crash the client |
 
@@ -52,11 +53,25 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 2. **Rendered content ↔ the app.** Everything a user, an import, an AI model, a link preview or another device wrote is data and
    is rendered through escaping renderers and the sanitiser.
 3. **Plug-in frame ↔ the app.** `<iframe sandbox="allow-scripts">` (no same origin) and a checked postMessage API.
-4. **Device ↔ sync provider.** TLS; with sync encryption on, the provider only ever sees authenticated ciphertext.
-5. **Client ↔ server API.** Bearer tokens per namespace; scopes; per-IP and per-token limits; body limits.
+4. **Device ↔ sync provider.** TLS; with sync encryption on, the provider only ever sees authenticated ciphertext. With a
+   Trellis Sync server also at the application layer, independent of the TLS certificate (§5h): every answer is signed by
+   the server's identity key, which the device pinned on first use (or received from the device that paired it), and every
+   request made with a bound device credential carries a proof made with the device's own non-extractable key. A man in the
+   middle with a valid certificate can still drop traffic and, before the first contact, present its own key (TOFU), but it
+   cannot alter or replay an answer to a device that pinned the real key, nor reuse a credential it saw.
+5. **Client ↔ server API.** Bearer tokens per namespace; scopes; per-IP and per-token limits; body limits. Every request is
+   validated by the inbound gate before any handler runs (§4, "Inbound gate").
 6. **Server ↔ outgoing requests to user-supplied URLs** (webhooks, Slack, Web Push, task sources, calendar feeds, link previews,
    plug-in downloads): `server/src/safe-fetch.js` only.
 7. **Server process ↔ disk.** `DATA_DIR` per namespace, path checks, atomic writes, mode 0600/0700.
+8. **Routing proxy ↔ nodes ↔ control node** (cluster mode, §5e). The node token; only over TLS or private addresses; headers
+   the nodes believe are set by the proxy and stripped from clients; internal paths never forwarded.
+9. **Outside input ↔ the client's code paths.** Deep links, native events, messages, push, shares, files, pastes, sync and
+   peer data, AI and integration answers, the address's hash: checked by one validator where they arrive ([Client inbound
+   boundary](#client-inbound-boundary)).
+10. **Server processes ↔ message broker** (only with `TRELLIS_BUS=amqp|kafka|hybrid`, §5i). Every message is an HMAC-signed
+    envelope under `TRELLIS_BUS_KEY`; jobs are also sealed (AES-256-GCM). A consumer checks size, signature, topic, age and
+    schema before any handler runs. TLS to the broker unless it is on loopback or the operator says otherwise.
 
 ## 4. Mitigations
 
@@ -65,8 +80,8 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | Threat | Mitigation | Where |
 | --- | --- | --- |
 | Clickjacking, MIME sniffing, referrer leaks | Every answer: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox` (JSON, attachments, calendars) | `src/security.js` `applyBaseHeaders`, `src/app.js` `route` |
-| Downgrade to http | `Strict-Transport-Security: max-age=31536000` on TLS sockets, behind a trusted proxy that reports https (`TRELLIS_SYNC_TRUST_PROXY`), or with `TRELLIS_SYNC_HSTS=1`; never from an untrusted `X-Forwarded-Proto` | `src/security.js` `overTls` |
-| XSS in the served web app | CSP for HTML pages with a fresh nonce on every `<script>` per answer (`script-src 'self' 'nonce-…'` + the three CDN hosts; no `unsafe-inline`/`unsafe-eval` for scripts), `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'self'`, `worker-src 'self' blob:`. `connect-src *` because the app talks to whatever sync server, CalDAV / WebDAV folder or AI endpoint its user sets. A 304 carries no CSP, so a cached page keeps the policy whose nonce it holds. `sw.js` and assets carry no CSP (it would limit the service worker). Plug-in srcdoc frames inherit the policy; their scripts carry the page nonce. | `src/webapp.js`, `src/security.js` `webAppCsp` / `injectNonce`, `app/js/integrations/plugins.js` `cspNonce` |
+| Downgrade to http | `Strict-Transport-Security: max-age=63072000` (two years) on TLS sockets, behind a trusted proxy that reports https (`TRELLIS_SYNC_TRUST_PROXY`), when `TRELLIS_SYNC_PUBLIC_URL` is `https://…`, or with `TRELLIS_SYNC_HSTS=1`; never from an untrusted `X-Forwarded-Proto`. `includeSubDomains; preload` only with `TRELLIS_SYNC_HSTS_PRELOAD=1` (hard to undo: see server/README.md). An authenticated request (a bearer or Basic credential, a pairing secret or a new pairing request, an admin or account cookie) over plain http from a public address is answered `426 https_required` before any credential is checked, unless `TRELLIS_SYNC_ALLOW_HTTP=1` (a start-up warning either way on a non-loopback plain-http listener without a trusted proxy or an https public address); loopback and private addresses (RFC 1918, CGNAT / Tailscale 100.64/10, link-local, IPv6 ULA) keep working. A token sent once over a public plain-http path is still exposed (the 426 only refuses the request and tells the client); a device credential bound to its key is not usable from that copy (§5h) | `src/security.js` `overTls` / `applyBaseHeaders`, `src/transport-sec.js` `plainPublic`, `src/app.js` `route`, `test/mitm-binding.test.js` MB-08 / MB-09 |
+| XSS in the served web app | CSP for HTML pages with a fresh nonce on every `<script>` per answer (`script-src 'self' 'nonce-…'` + the three CDN hosts; no `unsafe-inline`/`unsafe-eval` for scripts), `object-src 'self' blob: https:` (blob: PDF previews, PDFs by web address; no `data:`), `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'self'`, `worker-src 'self' blob:`. `connect-src *` because the app talks to whatever sync server, CalDAV / WebDAV folder or AI endpoint its user sets. A 304 carries no CSP, so a cached page keeps the policy whose nonce it holds. `sw.js` and assets carry no CSP (it would limit the service worker). Plug-in srcdoc frames inherit the policy; their scripts carry the page nonce. | `src/webapp.js`, `src/security.js` `webAppCsp` / `injectNonce`, `app/js/integrations/plugins.js` `cspNonce` |
 | CORS abuse | Only listed origins are echoed (with `Vary: Origin`); `*` echoes the caller's origin because `Authorization` needs it, but credentials (cookies, HTTP auth) are never allowed: auth is a bearer token the page must hold | `src/app.js` `corsHeaders` |
 | Large bodies | Every route that reads a body has a limit, checked on `Content-Length` and while streaming: snapshot `TRELLIS_SYNC_MAX_BODY`, JSON `TRELLIS_SYNC_MAX_JSON_BODY`, MCP and broker `TRELLIS_SYNC_MAX_MCP_BODY` (4 MB), attachments and capture audio `TRELLIS_SYNC_MAX_ATTACHMENT_BYTES`, presence 16 kB, push actions 4 kB, e-mail in 10 MB | `src/http-util.js` `readBody`, `src/app.js`, `src/w10-*.js` |
 | Brute force, floods | Failed authentications per IP (`TRELLIS_SYNC_AUTH_FAILURE_MAX`); requests per IP on API routes (static web-app files exempt: PWA installs behind one NAT); requests per token from any address (`TRELLIS_SYNC_TOKEN_RATE_MAX`). The address is the socket peer, or behind `TRELLIS_SYNC_TRUST_PROXY` (1 / N proxies) the X-Forwarded-For entry the outermost trusted proxy appended (the N-th from the right; the leftmost entries are the client's own and never used); IPv6 clients are counted per /64 | `src/app.js` `API_PATH`, `perToken`, `clientIp`, `src/security.js` `createLimiter`, `forwardedIp`, `ipKey`, NSS-04 |
@@ -85,23 +100,23 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | Guessing admin passwords and codes | Wrong passwords: the per-IP failed-authentication limit plus 10 per name per 15 minutes (`429 locked`); unknown names cost the same scrypt work; wrong codes: 5 per administrator per 15 minutes, then the code step is locked (`429 mfa_locked`, Retry-After) even for the right code, and per IP; a code step lasts 5 minutes; failures and lock-outs audited (the typed name is never logged) | `src/admin.js` |
 | Stolen or forged admin sessions | Random 256-bit tokens stored as SHA-256; `HttpOnly; SameSite=Strict` cookie (`__Host-` + `Secure` over https), or a bearer token for scripts; 12 h idle, 7 d absolute, listed and revocable; a step-one session only reaches the code step; cookie writes need `X-Trellis-CSRF` (per-session random value), a JSON body and this server's `Origin`; `/admin` never answers CORS; sign-in over plain http refused except on loopback or with `TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1`; the page has a CSP without inline script or style and builds its DOM with `textContent` | `src/admin.js`, `src/admin-page.js`, `test/l-admin.test.js` LA-09 / LA-10, `app/test/l-auth.smoke.js` |
 | Single sign-on abuse (OIDC) | Authorization Code + PKCE (S256), 256-bit state (one use, 10 minutes, bound to the browser by a `SameSite=Lax` cookie) and nonce; discovery `issuer` must match; ID token RS256 / ES256 only (never `none` / HMAC), key by `kid` from the JWKS, signature, `iss`, `aud` / `azp`, `exp` / `iat` / `nbf` (60 s skew), `nonce`; subject or verified e-mail on `TRELLIS_SYNC_OIDC_ALLOWED`; provider https only (loopback http allowed); TOTP still asked after SSO unless `TRELLIS_SYNC_OIDC_TRUST_MFA=1` | `src/oidc.js`, `test/l-oidc.test.js` (a local fake provider) |
-| Phished admin second factor (m-webauthn) | Passkeys and security keys (WebAuthn) as the second factor: the browser binds each signature to the page's origin and the RP id, so a look-alike site cannot relay it. The server verifies everything with node:crypto and a small CBOR decoder (definite lengths, no tags or floats, depth 16, every length checked; fuzzed): attestation object (fmt "none"; others accepted as "unverified", their statement not checked), clientDataJSON type / challenge (32 random bytes, single use, 3 minutes, bound to the session) / origin (`TRELLIS_SYNC_ADMIN_ORIGIN` or the request's own) / never `crossOrigin`, RP id hash (`TRELLIS_SYNC_ADMIN_RP_ID` or the host name), UP and UV flags (UV required unless `TRELLIS_SYNC_ADMIN_PASSKEY_UV=preferred`, then recorded), COSE keys EC2 P-256 / ES256 and RSA ≥ 2048 / RS256 only, the signature over authenticatorData ‖ SHA-256(clientDataJSON), the signature counter (not going up while both are non-zero: refused, audited `admin.passkey-clone-suspected`). Same lock-out as the code step. A full session confirms a new passkey with a current factor; the last second factor cannot be removed. Sessions record `amr` (`pwd`/`oidc`, `otp`, `hwk`, `swk`, `rec`) | `src/webauthn.js`, `src/admin.js`, `test/m-webauthn.test.js` MW-01…05, `scripts/fuzz/targets/webauthn.js`, `app/test/m-webauthn.smoke.js` |
+| Phished admin second factor (m-webauthn) | Passkeys and security keys (WebAuthn) as the second factor: the browser binds each signature to the page's origin and the RP id, so a look-alike site cannot relay it. The server verifies everything with node:crypto and a small CBOR decoder (definite lengths, no tags or floats, depth 16, every length checked; fuzzed): attestation object (fmt "none"; others accepted as "unverified", their statement not checked), clientDataJSON type / challenge (32 random bytes, single use, 3 minutes, bound to the session) / origin (`TRELLIS_SYNC_ADMIN_ORIGIN` or the request's own) / never `crossOrigin`, RP id hash (`TRELLIS_SYNC_ADMIN_RP_ID` or the host name), UP and UV flags (UV required unless `TRELLIS_SYNC_ADMIN_PASSKEY_UV=preferred`, then recorded), COSE keys EC2 P-256 / ES256 and RSA ≥ 2048 / RS256 only, the signature over authenticatorData ‖ SHA-256(clientDataJSON), the signature counter (not going up while both are non-zero: refused, audited `admin.passkey-clone-suspected`). Same lock-out as the code step. A full session confirms a new passkey with a current factor; the last second factor cannot be removed. Sessions record `amr` (`pwd`/`oidc`, `otp`, `hwk`, `swk`, `rec`) | `src/webauthn.js`, `src/admin.js`, `test/m-webauthn.test.js` MW-01…05, `test/webauthn-refusals.test.js` (each refusal code), `scripts/fuzz/targets/webauthn.js`, `app/test/m-webauthn.smoke.js` |
 | TOTP or recovery codes used where phishing resistance is required (m-webauthn) | `TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT=1`, a server setting switched on the admin page (audited `admin.policy`) or a per-administrator flag: TOTP refused (`403 phishing_resistant_required`, audited) once a passkey exists; without one, password + TOTP only opens passkey enrolment (15 minutes). Recovery codes stay break-glass: audited `admin.recovery-used` `{bypass: "phishing-resistant"}`, a 30-minute session limited to the Account tab (passkeys, administrator list) with a warning banner, lifted only by a passkey sign-in. With single sign-on trusted for MFA, the ID token's `amr` must include `hwk` / `swk` / `phr` / `phrh` (or `TRELLIS_SYNC_OIDC_REQUIRE_AMR` / `_ACR`, `acr_values` sent), else refused and audited `reason: "amr"` / `"acr"`; `amr` / `acr` recorded in the session and the audit line | `src/admin.js`, `src/oidc.js` `amrCheck`, `test/m-webauthn.test.js` MW-06…10 |
-| Audit log tampering | Each line carries the previous line's SHA-256 (`prev`) and its own (`h`), across rotated files; `_audit.head` holds the newest `{seq, h}`; `trellis-sync-server audit verify`, the admin page and the backup tool's `verify` find edited, deleted, inserted, moved and cut lines | `src/audit-log.js`, `src/backup.js`, `test/l-audit.test.js` |
+| Audit log tampering | Each line carries the previous line's SHA-256 (`prev`) and its own (`h`), across rotated files; `_audit.head` holds the newest `{seq, h}`; `trellis-sync-server audit verify`, the admin page and the backup tool's `verify` find edited, deleted, inserted, moved and cut lines. A write that fails (full disk, permissions) is logged at error level (code and place only) and counted in `trellis_audit_write_failures_total`, so a stopped audit log is visible | `src/audit-log.js`, `src/backup.js`, `test/l-audit.test.js` |
 | Path traversal | Attachment paths: at most 8 segments matching `[A-Za-z0-9][A-Za-z0-9._-]*`, no `..`, resolved under the namespace root; blobs: 64 hex characters; web-app files: resolved under the web root, no dot-segments or NUL; page, task and project ids looked up as own properties only | `src/app.js` `attachmentPath`, `src/w10-data.js`, `src/webapp.js`, `src/pages.js`, `src/trellis.js`, `src/areas-sections.js`, `src/caldav.js` |
 | Prototype pollution | JSON bodies parsed without `__proto__` / `constructor` / `prototype` keys and within size, depth and value-count limits (the app's `safeJSON`, vendored from app/lib/sync-merge.js; webhook, e-mail-in, broker, push-action, signed-token and safe-fetch bodies too); uploaded snapshots and MCP arguments stripped in place; the merge (app engine and fallback) skips those keys and reads own properties only | `src/security.js` `safeJsonParse` / `stripProtoKeys`, `src/http-util.js`, `src/service.js`, `src/merge.js`, `src/mcp.js` |
-| MCP abuse | Batches of at most 50 messages; capture text ≤ 20 000 characters; search query ≤ 1000; snapshot strings parsed prototype-safe; path secret + Origin check (claude.ai / claude.com or `TRELLIS_SYNC_CORS_ORIGINS`) | `src/mcp.js`, `src/app.js` |
+| MCP abuse | Batches of at most 50 messages, and none at all when the request names protocol 2025-06-18 or later; capture text ≤ 20 000 characters; search query ≤ 1000; list pages ≤ 200; snapshot strings parsed prototype-safe; a named secret in `Authorization: Bearer` on `/mcp` (or the legacy path secret) + Origin check (claude.ai / claude.com or `TRELLIS_SYNC_CORS_ORIGINS`); scopes (`read`, `capture`, `write`) and project limits enforced per tool on the server, not left to tool annotations; every `tools/call` audited (`mcp.call`: secret name, tool, argument digest, size, outcome) | `src/mcp.js`, `src/app.js` |
 | CalDAV abuse | Bodies ≤ `TRELLIS_SYNC_MAX_JSON_BODY`; iCalendar ≤ 50 000 lines, nesting ≤ 12, ≤ 5000 components (`413`); XML read with regular expressions only (no DTDs, no entity expansion) | `src/ical.js` `parse`, `src/caldav.js` |
 | SSRF | Every outgoing request to a user-supplied address resolves the name, refuses private / loopback / link-local / CGNAT / multicast / mapped addresses, pins the socket to the checked address (no DNS rebinding), caps size and time; redirects re-checked or refused. Operator allow-lists for LAN hosts. | `src/safe-fetch.js`, `test/ssrf.test.js` |
 | Plug-in downloads | Through `safe-fetch.js`, 2 MB cap | `src/w10-int.js` `fetchPlugin` |
 | Document conversion (LibreOffice) | Off unless the operator sets `TRELLIS_SYNC_LIBREOFFICE` (an absolute soffice path, or `auto` to opt in to detection). `read` scope (project-limited and capture tokens refused), per-token rate limit, body cap, ODF signature check (stored `mimetype` first; text / spreadsheet / presentation only), ZIP caps (entries, sizes, ratio; no encrypted or `..` / absolute / backslash names); the package is sanitised before soffice sees it and re-packed. `clean()` is namespace-aware (red team R7-01: it used to match literal prefixes, so `xmlns:xl="…/xlink"` + `<style:background-image xl:href="file:///…">` got a server file into the PDF): every name is resolved to {namespace URI, local name} and every rule applies to the resolved name; a package that binds a known namespace to a non-canonical prefix, re-binds a standard prefix, declares a default namespace or a near-miss of a known URI (which LibreOffice may normalise) is refused, as are DTDs, entities, encodings other than UTF-8 and processing instructions other than the XML declaration (removed); namespaces the writers don't use are stripped with their content; macros, scripts, event listeners, objects, forms, DDE, database fields, linked sections / tables / fonts / templates, formulas, formula conditions, `xml:base`, external cell references and every URI attribute (`*:href` on background / fill / header / bullet / font images and elsewhere, `text:url`, `*-url` / `-uri` / `-src`, `draw:engine`) that is not a picture in the package (or a web / mail link on `text:a`) are removed; `settings.xml` and the old manifest are dropped. soffice runs without a shell, with fixed file names in a fresh 0700 directory, a fresh profile per run whose registry disables macros and active content, link updates and recalculation, trusts no location and removes the http / https / WebDAV / CMIS content providers (so no URL can be fetched), a minimal environment (no server secrets; proxies, and LibreOffice's own proxy setting, at a closed port; `file://` never goes through a proxy), and, on Linux, a sandbox detected at start-up (bubblewrap, else unshare + chroot): read-only system directories, an empty `/tmp`, the run directory as the only writable path, no network, its own PID namespace, the data directory never visible (`TRELLIS_SYNC_CONVERT_SANDBOX`, `_REQUIRED` refuses to convert without one, `_BIND` adds read-only paths); a wall-clock timeout that kills the process group, a concurrency limit with a bounded queue; the run directory is removed after every run and stale ones at start-up. Output is returned as an attachment under a fixed name. | `src/convert.js`, `app/lib/odf.js` `clean()`, `test/convert.test.js` CV-S12…S15, `app/test/odf-sanitiser.test.js` |
 | Shared-space members doing more than their role (plan 2.3) | One default-deny gate (`authorizeMember`) runs before every `/v1` route for a member token: the first entry of `POLICY` matching the method and path names the lowest role allowed or `{deny: reason}`; no entry → `403 space_forbidden`. The role is read from `space.json` on every request and re-checked under the namespace lock by every write and delta request (`requestGuard`), so a removal or demotion refuses requests already in flight. Space namespaces (`sha256("space:" + id)`) are never configured namespaces, so path secrets and CalDAV cannot reach them. A member's delta node and `?delta=` claim must be one of its registered nodes. Route coverage: `test/space-authz.test.js` discovers every `/v1` route family in the source and fails until it has a `POLICY` entry, checks every family × path × method × role against the plan's matrix, and checks that no route before the gate honours a member token | `src/space-authz.js`, `src/spaces.js`, `src/security.js` `requestGuard`, `src/app.js` `v1` |
 | Space content leaking into personal sync, or the other way (S3) | A space is a workspace with its own delta engine, HLC node (`ws:<id>:hlcNode`), op-log entries (`ws`) and sequence; the personal engine sees neither its entries nor its records, personal snapshots (every provider, file sync) and exports leave space records and areas out (exports: unless the person turns it on), purges of space records are the space's tombstones only. Records applied from a space always get its workspace (a member cannot place a record in someone's personal library); records the personal sync applies lose a space workspace; an apply that names a record of the other side is ignored; local writes cannot move a record across the boundary. The server gives every record in a space namespace the space's workspace. The member token lives in the vault; the `#join=` secret is read from the fragment and removed from the address at once; plain-http hosts are refused except this machine. Residuals: the workspace entry (space name, host, space id, never the secret) syncs among the person's own devices; an id collision between a personal and a space record keeps both sides as they are on the device but the two servers keep their copies | `app/js/spaces/spaces.js`, `app/js/sync/crdt.js`, `app/js/sync/sync-delta.js`, `src/service.js` `claim`, `app/test/crdt-converge.test.js` CC-17, `app/test/spaces.smoke.js` |
-| Rendering other members' content (S3) | Members are untrusted users: their records pass the same cleaning (`cleanData` at the Store seam: colours, URLs) and renderers (DOMPurify profile, class allow-list, quiet media, `user-content-` ids) as any synced note; in a space workspace remote images in notes are held behind a "load image" button, so a member cannot plant a zero-click beacon; member names and ids in the members screens are escaped | `app/js/security/client-hardening.js`, `app/js/spaces/spaces-ui.js` |
+| Rendering other members' content (S3) | Members are untrusted users: their records pass the same cleaning (`cleanData` at the Store seam: colours, URLs; if the cleaner did not load, the seam refuses every record write) and renderers (DOMPurify profile, class allow-list, quiet media, `user-content-` ids) as any synced note; in a space workspace remote images in notes are held behind a "load image" button, so a member cannot plant a zero-click beacon; member names and ids in the members screens are escaped | `app/js/security/client-hardening.js`, `app/js/spaces/spaces-ui.js` |
 | Editors forging content in a plain space (S4) | `src/space-content.js` on every write path of a member's request (delta, `PUT /v1/data`, REST): settings keys only from `settingsAllow` (never `syncedPlugins` / `workspaces`, so no plug-in reaches other members); `createdBy` = the pusher on create, immutable after; nothing a clock of another member names may win the merge or land in the stored copy (red team R8-01 / R8-02): every pushed `_clk` entry the record's reference copy (the stored copy, or the copy the server held when it purged the record: src/space-grave.js `grave.json`) does not hold, and that is not one the server held and let go of with the same value (superseded, collected or purged: a fingerprint in the space's server-private `seen.json`; an outdated copy trashed or restored whole, a tombstone collected since), must name one of the pusher's registered nodes, except a foreign entry the merge settles in the reference copy's favour (not newer than its entry; a removal older than its newest write for an item it has no entry for; a write up to the purge of a purged record), and the merged result is checked again so an admitted entry only loses (an item stays or stays removed, a purged record stays purged unless the pusher's own edit revives it with the server's own entries and values); values are bound to clocks (a changed value under the reference copy's clock, or without a clock, is refused); a stale reference copy is taken over only by a copy whose newest clock is the pusher's; a current-clock record cannot be replaced by a clockless or stale copy, and a clockless copy names only the pusher in `modifiedBy`; a purge (no body) of an id the server never held, or whose last writer is another member, must come from a request naming one of the pusher's nodes; so clock-node attribution ("last edited by") is authoritative; sealed batches and encrypted envelopes are refused (their content could not be checked). Commenters write only through `POST /v1/spaces/:id/comments` (own comments only, stamped by the server with the commenter's node); viewers and commenters' devices never push (a pull-only sync) and put local edits back; the device's key guard makes every contenteditable editor of a space record read-only below editor, modals (Peek) and embeds included (red team R10-05). Publishing a space's content needs admin; a server-token publish naming a space's workspace is refused, and one whose ref names a live record of a space the same token created is refused too: that ref check is best-effort (other people's spaces are never consulted, so it is no cross-tenant oracle; red team R10-02 / R10-03) and the app enforces the rule, including for client-built copies such as saved-filter views, which never carry a space's records (red team R10-01). Residual: an editor may still change any field of any record (that is the role); attribution of a field is "who wrote its newest clock", not a signature (end-to-end spaces: S8); the server's memory is bounded (2,000 purged records / 4 MB, 90 days; the 50,000 most recent entries let go of): past it an honest device reviving an old purged record, or bringing back a long-superseded version whole, is refused (stricter, never laxer) | `src/space-content.js`, `src/space-grave.js`, `src/spaces.js` `comments`, `src/space-authz.js`, `test/spaces-enforce.test.js`, `app/js/spaces/spaces.js` `roleGuard` / `pullOnly` |
 | Invite guessing and membership abuse (spaces) | Invite secrets are 128 bits, in the URL fragment of the app's link (never in logs or `Referer`), stored and looked up as sha256; they expire (≤ `TRELLIS_SYNC_INVITE_MAX_TTL`), run out (`maxUses`) and can be revoked. Failed joins count per IP and per space (`TRELLIS_SYNC_JOIN_FAILURE_MAX` / `_SPACE_MAX`, then `429` even for the right secret) and toward the failed-auth limit. Admins cannot grant admin or manage admins (invites, role changes, approvals, removal); ownership moves only by transfer. Removal is immediate: `space.json` first, then the token, then the member's nodes and node keys leave the delta log. Every membership change and failed join is audited without secrets | `src/spaces.js`, `test/spaces-members.test.js` |
 | Live channel of shared spaces (S6) | `/v1/live` is a member route of the gate (viewer+); the route refuses `op` / `changed` below editor (`403 live_forbidden`). A message is at most 4 KB (checked on `Content-Length` and while streaming) and 8 levels deep (counted before `JSON.parse`), then rebuilt field by field from a fixed schema (ids, block ids, bounded integers, finite coordinates, short text without control or bidi characters; anything else dropped) and stamped with the sender's member id and name from `space.json`, so a member cannot speak as another, inject markup fields, or reach another space (streams are keyed by the token's space namespace) or its own member's streams. Rate per member token (`TRELLIS_SYNC_LIVE_RATE`, malformed messages count), stream caps per member, per space and per process, slow subscribers skipped then closed. Nothing is stored (memory only, 30 s), so the channel cannot fill the disk or change the library. Removal and deletion close the member's streams at once (`bye`), and every 25 s ping re-checks membership. The app treats every field as hostile: names and context text set with `textContent` after stripping control and bidi characters, ids pattern-checked and `CSS.escape`d, colours from a fixed palette by member id, never from a message. Whiteboard cursors (step S9) carry only `rec`, finite `canvas {x, y}`, ≤ 50 element ids and `out: true`; the app re-checks them, draws them clipped to the board and drops one after 15 s without news. Residuals: cursors and presence are not signed (spoofing within the member's own identity, e.g. a false position, is low impact, plan 2.7); members of a space see which records the others have open; end-to-end spaces relay only `changed` until S8 seals live messages (`403 live_e2e`); one server process only (several processes need a shared bus) | `src/live.js`, `src/space-authz.js`, `src/spaces.js` `memberDelete` / `destroy`, `app/js/spaces/live.js`, `test/live.test.js` LV-01…08, `app/test/live.smoke.js` |
-| Warm standby: the replica token and API, what a standby holds, fencing (package n-ha) | Off unless `TRELLIS_SYNC_REPLICA_TOKEN` is set (32 to 512 characters, unset: `/v1/replica/*` answers 404). The token is compared in constant time (sha256 of both sides, `timingSafeEqual`), is a separate secret from every library token (a library or admin token never opens the API, the replica token opens nothing else: client routes on a standby answer `503 standby`), has its own lock-out (10 failures in 15 minutes per address, then `429` even for the right token) and request cap, needs HTTPS unless loopback (`TRELLIS_SYNC_REPLICA_ALLOW_HTTP` for a trusted network) and is audited (`replica.connect` at most every 10 minutes per address, `replica.fail` on every refusal; never the token). `GET file?path=` takes only strict relative paths (no empty, `.` or `..` segment, no backslash, NUL or leading dot, at most 16 segments) whose real location is exactly inside DATA_DIR: a symlink anywhere on the way is refused and the file is opened with `O_NOFOLLOW`; `_server.lock`, `_replica.json`, `_epoch.json`, `_admin-local.json`, temp files, `_before-*` and `models/` are never listed or served. A standby checks every answer the same way (paths, 64-hex sha256, sizes, rising seqs; fuzz target `replica`), writes a file only when its sha256 matches, and never follows a primary with a lower epoch than its own. A standby holds exactly what the primary holds, the same sealed envelopes and keys (`_admin.json`, device keys, the server key): protect it like the primary. Administrator sessions on a standby stay in its own `_admin-local.json`; account changes there are refused. Promotion needs shell access to the data directory or a signed-in administrator with a full session (`{confirm: true}`), and is audited (`ha.promote`). Fencing: the epoch (`_epoch.json`, fsynced) is on every answer (`X-Trellis-Epoch`); a primary with `TRELLIS_SYNC_PEER` fences itself when its peer is a primary with a higher epoch (`503 fenced`, kept across restarts, audited `ha.fenced`); devices refuse an answer from a lower epoch than they have seen (`X-Trellis-Min-Epoch`, `409 stale_epoch`) | `src/ha.js`, `src/ha-feed.js`, `src/replica-pull.js`, `src/config.js` `haConfig`, `test/n-ha.test.js`, `test/n-ha-fence.test.js`, `app/js/sync/trellis-sync-http.js` `createFailoverProvider`, `app/test/n-ha-failover.test.js`, `scripts/fuzz/targets/replica.js` |
+| Warm standby: the replica token and API, what a standby holds, fencing (package n-ha) | Off unless `TRELLIS_SYNC_REPLICA_TOKEN` is set (32 to 512 characters, unset: `/v1/replica/*` answers 404). The token is compared in constant time (sha256 of both sides, `timingSafeEqual`), is a separate secret from every library token (a library or admin token never opens the API, the replica token opens nothing else: client routes on a standby answer `503 standby`), has its own lock-out (10 failures in 15 minutes per address, then `429` even for the right token) and request cap, needs HTTPS unless loopback (`TRELLIS_SYNC_REPLICA_ALLOW_HTTP` for a trusted network) and is audited (`replica.connect` at most every 10 minutes per address, `replica.fail` on every refusal; never the token). `GET file?path=` takes only strict relative paths (no empty, `.` or `..` segment, no backslash, NUL or leading dot, at most 16 segments) whose real location is exactly inside DATA_DIR: a symlink anywhere on the way is refused and the file is opened with `O_NOFOLLOW`; `_server.lock`, `_replica.json`, `_epoch.json`, `_admin-local.json`, temp files, `_before-*` and `models/` are never listed or served. A standby checks every answer the same way (paths, 64-hex sha256, sizes, rising seqs; fuzz target `replica`), writes a file only when its sha256 matches, and never follows a primary with a lower epoch than its own. A standby holds exactly what the primary holds, the same sealed envelopes and keys (`_admin.json`, device keys, the server key): protect it like the primary. Administrator sessions on a standby stay in its own `_admin-local.json`; account changes there are refused. Promotion needs shell access to the data directory or a signed-in administrator with a full session (`{confirm: true}`), and is audited (`ha.promote`). Fencing: the epoch (`_epoch.json`, fsynced) is on every answer (`X-Trellis-Epoch`); a primary with `TRELLIS_SYNC_PEER` fences itself when its peer is a primary with a higher epoch (`503 fenced`, kept across restarts, audited `ha.fenced`); devices refuse an answer from a lower epoch than they have seen (`X-Trellis-Min-Epoch`, `409 stale_epoch`). Optional witness (`TRELLIS_SYNC_WITNESS_URL`, `trellis-sync-server witness`): a primary takes writes only while it holds the witness's time-bounded write lease (otherwise `503 standby` with reason `no_lease`, jobs paused), counted from the request's send time for 80 % of its length so the holder stops before the witness can hand it on; a promotion needs the witness's grant with takeover (refused `409 lease_held` while the old primary's lease runs), which raises the epoch above every epoch the witness granted, so the old primary fences itself on its next renewal. The witness token is its own secret (32 to 512 characters, constant-time compare, 20 failures per 15 minutes per address (an IPv6 client by its /64), HTTPS unless loopback) | `src/ha.js`, `src/ha-feed.js`, `src/replica-pull.js`, `src/witness.js`, `src/config.js` `haConfig`, `test/n-ha.test.js`, `test/n-ha-fence.test.js`, `test/n-ha-witness.test.js`, `app/js/sync/trellis-sync-http.js` `createFailoverProvider`, `app/test/n-ha-failover.test.js`, `scripts/fuzz/targets/replica.js` |
 | Metrics leaking data or opening a door (package o-ops) | Off unless `TRELLIS_METRICS=1`; a separate listener (default `127.0.0.1:9464`), never the API port, answering only `GET`/`HEAD /metrics` with timeouts; any non-loopback address needs a bearer token (16+ characters, from a file preferably) or the server refuses to start, and the token is compared in constant time (sha256 of both sides, `timingSafeEqual`). Label values come only from fixed lists (route groups, status classes, operations, roles, job names); everything else passes `safeLabelValue`, which turns IP addresses, long hex runs, token-shaped strings (`t…_` prefixes, 20+ alphanumerics) and anything outside `[A-Za-z0-9_.:/-]{0,48}` into `other`; every metric has a series cap (excess counted, never stored). No paths, library ids, tokens, addresses or user agents appear in the output. Compose binds it inside the container only; the Helm NetworkPolicy admits only the monitoring namespace | `src/metrics.js`, `src/node-metrics.js`, `test/o-metrics.test.js`, `test/o-node-metrics.test.js`, `deploy/test/container.test.js` |
 | Forged log correlation and trace injection (package o-ops) | `X-Request-Id` is taken from the request only when it came through the trusted proxy (`TRELLIS_SYNC_TRUST_PROXY`; in cluster mode the routing proxies are to be trusted through the node token once that code lands) and matches `[A-Za-z0-9._:-]{8,128}`; otherwise the server makes a random id. The same rule holds for `traceparent`. Traces (opt-in, `TRELLIS_OTLP_TRACES_URL`, no credentials in the URL, the auth header from a file) carry only the method, route group and status; the export queue is bounded and never blocks a request | `src/obs.js`, `test/o-obs.test.js` |
 | Container escape and tampering (package o-ops) | The image is `FROM scratch` (node, its C/C++ runtime, the CA bundle, the server: no shell or package manager), pinned by digest, runs as UID 1000; Compose runs it with a read-only root, a `noexec` tmpfs `/tmp`, all capabilities dropped, `no-new-privileges`, pids and memory limits and an init; the Helm chart sets the same (`runAsNonRoot`, seccomp `RuntimeDefault`, no service-account token except the control node, whose Role reaches only its Lease) and its `values.schema.json` refuses a weakened securityContext; pods pass the `restricted` Pod Security Standard (tested on k3s). Secrets are files (Docker secrets, Kubernetes Secret volumes `0440`), never in a ConfigMap, image layer or chart default; the build CA for a TLS-inspecting proxy is a BuildKit secret. Release images are scanned (fixable HIGH/CRITICAL fail), signed keyless (cosign) and carry SBOM and provenance attestations | `server/Dockerfile`, `server/docker-compose*.yml`, `deploy/helm/trellis/`, `.github/workflows/container.yml`, `deploy/test/` |
@@ -114,6 +129,108 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | Publishing from an end-to-end encrypted library | The library stays an encrypted envelope; the app uploads the plain copy only after the user ticks a warning; form answers are queued for the device instead of being written into the library | `app/js/notes/docs-publish.js`, `src/publish.js`, PUB-S06, test/docs-publish.smoke.js DXP-02 |
 | Command-line client (`trellis`, run over SSH): token or passphrase leaking, terminal escape injection, downgrade, oversized answers | The token and passphrase never come from argv (`--token` / `--passphrase` are refused): `trellis login` reads the token from a no-echo prompt (or one line of standard input), the passphrase comes from a no-echo prompt or `TRELLIS_PASSPHRASE`; neither is printed, logged or put in an error message. `~/.config/trellis/config.json` and `state.json` are written 0600 in a 0700 directory, and a file with any group / other permission bit (or another owner) is refused, never read; only an opt-in derived encryption key (`--store-key`), never the passphrase, may be stored. https only: plain http to a non-loopback host is refused unless `--insecure-http` (which warns every run); redirects are not followed. Answers are read up to 16 MB (80 MB for the snapshot) and parsed with the safe JSON parser. Task text is untrusted: every escape sequence (CSI, OSC incl. OSC 52 / 8, DCS, 8-bit C1 forms), control character and bidi override is stripped before it reaches the terminal, in tables, `info`, the TUI and status lines. Edits use `If-Match`; the encrypted path re-merges on `412` with the app's merge and refuses an older sealed copy from a writer it has seen (rollback). `--data-dir` (on the server host) is read-only | `src/cli.js`, `src/cli/{config,http,term,envelope,backends,tui}.js`, test/cli.test.js CLI-07..13, cli-encrypted.test.js, cli-tui.test.js CLI-T-02 |
 
+### Inbound gate: validation before the execution path
+
+Code: `server/src/inbound.js` (the validator and gate), `server/src/inbound-routes.js` (the table). Tests: `test/inbound-routes.test.js`
+(IG-01..06: coverage), `test/inbound-gate.test.js` (rejections). The gate is an **allow-list that fails closed**. A request that no
+entry describes never reaches a handler.
+
+- **One table for every surface.** Each entry is `[methods, pattern, spec]`. It lists the query keys allowed and the body: none,
+  JSON with a schema, a declared JSON passthrough, raw bytes (signed webhooks, e-mail, DAV, cluster) or a live/signal message. The
+  table covers the public routes, `/v1/*`, `/api/v1/*` (generated from `int-api.js`'s own route list), `/admin/*`, `/account/api/*`,
+  billing, the replica API, `/_cluster/**`, `/dav/**` and the static app (a catch-all `GET` that excludes every API prefix).
+  IG-01/02 fail when a handler gains a path or a family that the table lacks, and when the table keeps an entry no handler serves.
+  IG-03 fails for any passthrough, raw or subtree entry without a written reason.
+- **Stage 1 (head), before routing.** This runs in the server callback, before the cluster pre-route, the edge abuse checks and
+  every router. It checks:
+  - the method (an allow-list; others get 405), the URL (at most 8 KB, else 414) and percent-encoding;
+  - control characters in decoded path segments;
+  - the query: at most 64 keys, key syntax, no prototype keys, values at most 8 KB, no control characters, and only the keys the
+    entry allows;
+  - the known headers' syntax and size, with no control characters in any header;
+  - the matched entry (none: 404 `route_unknown`; wrong method: 405 `method_not_allowed` with `Allow`). A path that only the
+    static app's catch-all knows answers 404, as it did before the gate;
+  - the declared body: none allowed, a content type outside the entry's list (415 `input_type`), or a declared length over the
+    entry's limit (413 `input_too_large`).
+- **Stage 2 (body).** Bytes are read once through `http-util.readBody`, which checks them against the matched entry before it
+  returns them. The parser checks depth before `JSON.parse`. A reviver rejects `__proto__`, `constructor` and `prototype` keys,
+  control characters other than tab, CR and LF, and too many nodes or keys. Then the schema runs: types, required and unknown keys
+  (unknown keys are refused unless the schema allows extras), lengths, ranges, enums and patterns. Identifiers are normalised to
+  NFC and may not hold any control character. Values come back as prototype-free objects, and handlers get that value, not their
+  own parse.
+  - `/v1/*` routes served after authentication are validated eagerly in `v1()` (`gate.prepare`). This happens after the bearer
+    check, the shared-space role gate and the scope check, and before any handler. Their stage-1 refusals (unknown route, method
+    or query key, content type, declared size) wait for that point too. So the order stays as it was before the gate: 401, then
+    403, then the gate's 400/404/405/413/415. A client without a credential cannot probe the schemas. Public `/v1` entries
+    (e-mail-in, join, pairing, the abuse challenge, replication) are refused at stage 1 like every other public route.
+  - Other routes are validated at the point the handler first reads the body, still before the handler uses it.
+  - Live and signal messages are validated per message type through `checkMessage` (one schema per type; an unknown type is
+    refused with the channel's own code).
+- **Errors.** 400 `input_invalid`, 413 `input_too_large` (with `limitBytes`), 415 `input_type`, 404 `route_unknown` and 405 `method_not_allowed`,
+  or the route's established code (`invalid_delta`, `live_bad_message`, `signal_bad`), with a stable `reason` and the field name
+  only. Neither the response nor the log line ever echoes the offending value.
+- **Schemas cannot fail open by typo.** Each schema builder throws at start-up on an option it does not know.
+- **Echoed and third-party fields.** A task or project sent back as the API returned it carries server-managed keys (`id`, `v`,
+  `createdAt`, …). These are declared `S.ignored`: accepted after the generic checks, then left out of what the handler gets.
+  The capture webhook is the one body declared `extra: "drop"`, because watches, Shortcuts and automations add their own form
+  fields. Unknown keys there pass the generic checks and are dropped, never passed on. Every other unknown key is refused.
+- **What is coarser, and why.** 66 entries are declared passthrough (`PASS(reason)`): snapshots, deltas, envelopes, plug-in and
+  integration settings, step-up proofs, MCP JSON-RPC. They keep the generic checks (depth, size, prototype keys, control
+  characters), and their handlers keep their own deep validation. 18 entries take raw bytes, either because the bytes are verified
+  as a signature (Stripe, Slack, hooks), or because they are parsed by a strict protocol module (e-mail, DAV, cluster). `_cluster/**`
+  and `dav/**` are subtree entries: the head checks apply, and the node token and DAV parser decide the rest. The cluster
+  control-node, proxy and witness listeners are separate servers with their own routers and node-token authentication; this gate
+  does not cover them.
+- **Messages from the bus** (§5i) go through the same validator. `server/src/bus/topics.js` is an allow-list of topics, each with
+  a closed `S.obj` schema. The bus checks a payload against it before it publishes, and again before a handler sees a consumed
+  message, after the size, signature, age and decryption checks. A topic that is not listed can be neither published nor
+  consumed. IG-06 fails when a topic lacks a closed, bounded schema, or when the source names a topic that is not in the list.
+
+### Connect endpoint: outside providers, declared as data
+
+Code: `server/src/connect.js` and `server/src/connect-providers.js`. Tests: `server/test/connect.test.js` (CN-01..12). Guide:
+server/README.md, "Connecting a new provider".
+
+- **Off by default, per library.** Only the library's own token can turn it on (`PUT /v1/connectors`) or manage
+  connections. API tokens, capture tokens and member tokens are refused (scope check, role gate POLICY `connectors/**`).
+  Turning it off refuses every call at once and keeps the connections.
+- **One credential per connection.** The token (`tcon_`, 256 bits) is shown once, kept as SHA-256 (secret kind `connect`),
+  and carries scope `connect:<provider>`. It always has an expiry (at most a year) and an optional project restriction, can
+  be rotated or revoked, and records its last use. `authenticate()` does not accept kind `connect`, so the token is useless
+  on every other route. A token for another provider is `403`.
+- **Signatures.** An optional HMAC-SHA256 signing secret (`tsig_`) covers timestamp, nonce, method, path and the exact body
+  bytes. The timestamp must be within ±5 minutes; a nonce is single use per connection for 10 minutes (bounded memory); the
+  compare is constant time. The signing secret must be readable to verify, so it sits in `_secrets.json` (0600) and is never
+  listed or logged. The manifest can require signatures.
+- **Order: nothing runs on unchecked input.** The gate comes first (path patterns, headers including the signature
+  headers' shapes, `application/json`, 64 KB). Then: the provider, the failed-sign-in throttle, the token, expiry, provider
+  match, the library switch, the connection's rate limit, the body read once, the signature, the gate's generic JSON checks
+  and the operation's exact schema (unknown keys refused), the Idempotency-Key, and only then the operation.
+- **Manifests are data.**
+  - Input fields are flat and typed.
+  - A map value is exactly `{from}` (a declared field) or `{const}` (a literal checked against its target's type).
+  - Nothing is evaluated: there are no paths, expressions or templates, and template-looking literals are refused.
+  - Targets are an allow-list. `projectId` and server-managed fields are not among them.
+  - A built-in manifest that does not validate stops start-up. A custom connection's definition is validated when it is
+    made, and again (failing closed) on every call.
+- **Blast radius.**
+  - Updates and comments reach only records the connection created (`ext.connection`). A manifest may widen that to
+    `records: "project"`, which needs a project-limited connection and stays inside its projects. Tasks made elsewhere
+    answer `404`, not `403`.
+  - Per-connection rate limit (at most 120 a minute), at most 20 connections per library, the server's per-IP limits and
+    failed sign-in throttle.
+- **Provenance.**
+  - Created tasks carry `activity[0].by: "connector"` and `ext: {system: "connector", provider, connection}`.
+  - The app's client-side hardening (`app/js/security/client-hardening.js` `RTC.ext`) already holds any task with `ext`
+    set for external-content rendering. Its `by` pattern (`webhook|capture|email|imap|form`) does not list `connector`
+    yet; adding it there would make the `by` signal count on its own.
+- **Audit.** `connect.call` for every authenticated call (result, status, code), plus `connect.enable`, `connect.disable`
+  and `connect.connection.create`, `.rotate` and `.revoke`. No bodies, tokens or signing secrets are logged.
+- **Residual.**
+  - Idempotency keys and seen nonces are kept in one process's memory. A restart, or another node in a cluster, does not
+    know them: a replay inside the 5-minute window could pass there once.
+  - The signing secret is stored readable (0600), as webhook secrets are.
+
 ### App (`app/`)
 
 | Threat | Mitigation | Where |
@@ -121,14 +238,61 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | XSS through rendered Markdown / HTML | Renderers escape by construction (the page editor's block parser, list rows, cards). Markdown notes, comments, AI answers and chat go through `notesMarkdownHTML` (marked + DOMPurify, or the escaping fallback) and then a final scrub that removes scripts, frames, unsafe objects, event handlers, script URLs, `srcdoc`, `<base>` / `<meta>` / `<link>` while keeping the renderers' rich markup. Pages fall back to the allow-list sanitiser `TrellisSanitize.html` (allow-listed tags and attributes, http(s) / mailto / tel / attachment links, raster / blob / http(s) images, `data-*` only where the caller allows) when DOMPurify didn't load. Link-preview cards set text with `textContent` and keep only https images. Plug-in dialogs escape every string. | `app/js/security/sanitizer.js` (`TrellisSanitize`), `app/js/tasks/markdown-notes.js`, `app/js/notes/pages.js`, `app/js/notes/editor.js`, `app/js/notes/link-previews.js`, `app/js/tasks/rich-notes.js` |
 | A renderer letting something through | DOM safety net: a MutationObserver strips inline event handlers, `javascript:` / `vbscript:` / `data:text/html` URLs, `srcdoc`, stray `<iframe>`, unsafe `<object>` / `<embed>`, and late `<base>` / `<meta http-equiv>` from everything added to the page (plug-in frames in `#oxPluginHost` and the Settings bookmarklet the app generates for this page's address excepted) | `app/js/security/sanitizer.js` `scrub` |
 | Transclusion | `![[Note]]` embeds render the source with the page editor's escaping renderer, read-only, depth- and cycle-guarded, and pass the safety net | `app/js/notes/wikilinks.js` (builder A), W11X-S04 |
-| AI that writes or sees more | Model calls only through `AFA` (the provider the user set up or claude.ai's consent); none in the sandbox or while the lock is shown, and string prompts are redacted first (`W11X.redact`). Changes the model proposes (AI chat "Make changes", starter space, whiteboard tasks) are a review list: ids must name live records of the open workspace, nothing is written before Apply, and Undo reverts it. Page chat context reads only text files the user picks, local or same-origin attachments and a bounded summary of the open workspace after a dialog (an end-to-end encrypted space needs an extra tick). "Make it real" HTML is cleaned (no script, frame, form, handler or outside address), carries a `default-src 'none'` CSP and shows in an `iframe sandbox=""` that the safety net admits only for that exact document | `app/js/ai/ai-writer.js` (`gate`), `app/js/ai/ai-build.js`, `app/js/ai/ai-context.js`, `app/js/ai/ai-canvas.js` (`cleanHTML`), AIB-01…07 |
+| AI that writes or sees more | Model calls only through `AFA` (the provider the user set up or claude.ai's consent); none in the sandbox or while the lock is shown, and string prompts are redacted first (`W11X.redact`). The check and the redaction run inside each function that calls a model (`aiGate` in `app/js/core/core.js`: the text sampler `CAP.sample`, image generation, speech to text), so a new caller cannot skip them; an architecture test fails on a provider call outside those functions (`app/test/ai-gate.test.js`). Speech to text fetches an attachment only from this page's origin or a `data:` / `blob:` address. Changes the model proposes (AI chat "Make changes", starter space, whiteboard tasks) are a review list: ids must name live records of the open workspace, nothing is written before Apply, and Undo reverts it. Page chat context reads only text files the user picks, local or same-origin attachments and a bounded summary of the open workspace after a dialog (an end-to-end encrypted space needs an extra tick). "Make it real" HTML is cleaned (no script, frame, form, handler or outside address), carries a `default-src 'none'` CSP and shows in an `iframe sandbox=""` that the safety net admits only for that exact document | `app/js/ai/ai-writer.js` (`gate`), `app/js/ai/ai-build.js`, `app/js/ai/ai-context.js`, `app/js/ai/ai-canvas.js` (`cleanHTML`), AIB-01…07 |
 | Malicious imports | Every untrusted JSON text in the app (imports, paste, clipboard, sync, peers, plug-ins, URL parameters, API answers, localStorage) goes through one parser, `SafeJSON` (app/lib/sync-merge.js; CONTRACT.md "Safe JSON"): size checked first, depth and value count counted before `JSON.parse`, prototype keys dropped, never throws; raw `JSON.parse` is ratcheted (app/test/arch.test.js ARCH-5); backup JSON parsed without prototype keys; sync snapshots parsed without them and stripped before a merge; ZIP reading capped (20 000 entries, 200 MB total, 100 MB per entry and at most 200:1 compression for files over 1 MB by default, enforced while inflating even when the directory lies); plug-in ZIPs 200 entries / 4 MB | `app/js/io/importers.js`, `app/js/sync/sync.js` `parseSnapshot` / `dropProtoKeys`, `app/js/io/zip.js`, `app/js/integrations/plugin-packages.js` |
+| URL scheme (`trellis://`, `web+trellis:`, `?link=`) | One allow-list gate before any handler (`FixesUI.gate`, app/js/core/url-scheme.js): known actions and parameter names only, a duplicate, unknown or prototype key refuses the whole link; every value typed and length-capped (title 1,000, notes 20,000, names 200, 50 tags, ids, dates, tokens in their exact format), NFC, no NUL / control / line-separator characters (tab and newline only in notes and multi-line lists), well-formed Unicode; `x-success` / `x-error` / `x-cancel` only with an app callback scheme (never http(s), javascript, data, file, blob, vbscript, intent or trellis). The json command's items are parsed by `SafeJSON` (256 KB, depth 10, 20,000 values, prototype keys refuse the link) and checked against an exact schema. Creating (add, add-project, json create, paste) needs a paired link provider's token or the URL token: providers are paired through a confirmation dialog (`trellis://pair`, one at a time, the name escaped and capped at 40), their 32-byte tokens (`crypto.getRandomValues`) are stored only as SHA-256 in device meta (never synced, exported or backed up), compared in constant time, expire after 7 to 365 days, can be revoked, are create-only, and are limited to 30 links a minute and 50 items a link; "Ask each time" (the default) shows every link's tasks before adding. update and json updates need the URL token, as before. Tasks a link adds are marked (activity `by: "link"`) so remote images in them wait for a click (`RTC.ext`) | `app/js/core/url-scheme.js`, `app/js/core/link-providers.js`; `app/test/link-providers.test.js` LPV-01…16, `app/test/link-providers.smoke.js` LPS-01…02 |
 | Plug-ins | See section 6 | `app/js/integrations/plugins.js`, `app/js/integrations/issue-sources.js`, `app/js/integrations/plugin-packages.js` |
-| Secrets in logs, toasts, backups, exports | The AI key and passphrase are never part of the data that is exported, backed up or synced (device-only storage). On top of that, the app learns its own credentials from its requests (Authorization / API-key headers, `?key=`), the AI key field, platform secret fields and the sync passphrase (in memory only), and redacts them and well-known key shapes (`sk-…`, `AIza…`, `tapi_` / `tcap_` / … Trellis tokens, `whsec_`, GitHub / GitLab / Slack tokens, `Bearer …`) from toasts, on-screen status messages, console output and the debug log | `app/js/security/redaction.js` §3, W11X-S08 |
+| Secrets in logs, toasts, backups, exports | The AI key and passphrase are never part of the data that is exported, backed up or synced (device-only storage). On top of that, the app learns its own credentials from its requests (Authorization / API-key headers, `?key=`), the AI key field, platform secret fields (their handlers register the typed value themselves, as they are defined after the redaction module loads) and the sync passphrase (in memory only), and redacts them and well-known key shapes (`sk-…`, `AIza…`, `tapi_` / `tcap_` / … Trellis tokens, `whsec_`, GitHub / GitLab / Slack tokens, `Bearer …`) from toasts, on-screen status messages, console output and the debug log | `app/js/security/redaction.js` §3, W11X-S08 |
 | PWA treated as a native app | The installed web app (`TRELLIS_PLATFORM: "pwa"`) is a browser page; only Tauri / Capacitor (or the desktop / mobile builds) count as the native apps, so the direct server provider is offered in the PWA | `app/js/sync/server-on-web.js` `apps()` (same fix as `app/js/platform/web-push-settings.js`) |
 
 | Native LibreOffice bridge (desktop) | `office_convert` (declared in build.rs, granted to the main window only) takes the raw ODF bytes and re-checks them before soffice runs: a stored `mimetype` first naming the expected kind, stored entries only, part names limited to content / styles / meta / manifest / pictures, no DTDs, scripts, event listeners, objects, forms, DDE, linked sections / tables / fonts / templates or formulas in any tag; the XML is checked by resolved namespace (aliased or re-bound prefixes, default namespaces, near-miss URIs, undeclared prefixes and namespaces Trellis doesn't write are refused), and every URI attribute (`*:href`, `text:url`, `xml:base`, `draw:engine`, external cell references, office schemes anywhere) may only name a package picture or (on links) http(s) / mailto; then soffice runs without a shell in a fresh 0700 temp directory with fixed names, a fresh macro-free profile without network content providers, an empty environment (proxies at a closed port), a 90 s timeout that kills its process group, and the directory removed. The app re-packs its file through `TrellisOdf.clean()` first. | `desktop/src-tauri/src/office.rs`, `app/js/platform/platform.js` |
 | Injection through office exports | ODT / ODS / ODP / DOCX / XLSX are written by the app's own writers: every user string is XML-escaped (illegal XML characters dropped), links keep only http(s), mailto and #fragments, spreadsheet text is always a text cell (ODS `office:value-type="string"`, XLSX inline strings) and no formula is ever written, so `=`, `+`, `-`, `@` values stay text; web images in a page are linked, never fetched. | `app/lib/docmodel.js`, `app/lib/odf.js`, `app/lib/ooxml.js` |
+
+### Client inbound boundary
+
+Everything the client receives from outside its own code is checked at the point it arrives, by one validator, before any
+handler acts on it: `app/lib/inbound.js` (`TrellisInbound`; named shapes for AI answers in `app/lib/inbound-schemas.js`,
+loaded on first use; API in CONTRACT.md "Inbound boundary"). The rule is **allow-list, reject by default, fail closed**:
+
+- A value matches its shape exactly or is refused whole. Objects are rebuilt from the keys the shape names (`extra: "drop"`
+  for third-party answers that carry fields the app never reads, `"reject"` for Trellis's own messages), so prototypes,
+  getters, class instances and unknown keys never cross. `__proto__` / `constructor` / `prototype` keys refuse the value
+  (sync snapshots drop them instead, as before). Strings have no C0 / DEL control characters unless the shape says they are
+  multi-line (tab, LF, CR) or a file / paste body (only NUL refused: file formats carry other controls as data); no unpaired
+  surrogates; ids are NFC with no bidi controls. Depth, node count, total characters, list and map sizes are capped.
+- URLs are parsed, not matched: allowed schemes (https only by default; loopback http only where a local server is
+  expected), no embedded credentials, no controls or backslashes, optional origin / host allow-lists.
+- A refused value is counted under its family (`TrellisInbound.stats()` / `recent()`: family, code, path, time; never the
+  value, which may be private or hostile). The caller then does nothing (listeners), shows its generic fallback (a push shows
+  the generic reminder text; a refused share field is empty) or reports a plain error (`bad_input`, `bad_file`, `bad_reply`).
+- If the validator is missing where it should be loaded, the code that needs it does not use the input (the push handler
+  shows the generic reminder; the share target keeps no fields). The only optional use is the server's vendored copy of
+  `app/js/integrations/sources.js`, which falls back to SafeJSON's limits.
+
+| Entry | Check | Where |
+| --- | --- | --- |
+| Deep links (`trellis://`, `web+trellis:`), launch parameters, OAuth return | `deepLink` (scheme, parameter names, one value per name, id / route / size checks); launch parameters `LP` (and `LAUNCH_MAX` for a later launch into an open window) | `app/js/platform/platform.js` `parseDeepLink`, `handleLaunchParams`; `app/js/platform/pwa-plus.js` `launchURL` |
+| Native bridge (Tauri events, Capacitor notification actions, the native queue, local API bodies) | per-event shapes (`NOTIF_ACTION`, `QUEUE_ITEM`); JSON through `TrellisInbound.json` | `app/js/platform/platform.js`, `app/js/platform/native-shell.js` |
+| postMessage, service-worker messages, BroadcastChannel, `storage` events | `guard` / `accept` after the origin / frame-source check; signals whose payload is never read are allow-listed in the coverage test with the reason | `app/js/integrations/plugin-runner.js` (`CALL`), `app/js/io/export-zip.js`, `app/js/io/trello-handoff.js`, `app/js/security/applock.js`, `app/js/platform/pwa-sw.js`, `app/js/platform/web-push-settings.js` |
+| Push and `notificationclick` | `PUSH`; addresses then limited to this origin or a subscribed sync server | `app/js/platform/web-push.js` |
+| Share target | text fields ≤ 20,000 characters; files by `fileMeta`, type and total size | `app/js/platform/pwa-sw.js` `parseShare` |
+| Address `#hash` (routes, `#task=`, `#join=`) | `route`, `id`, the join pattern | `app/js/core/main.js`, `app/js/tasks/interact.js`, `app/js/spaces/spaces.js` |
+| Imported, dropped, pasted and opened files (the launch queue) and text | `fileText` (size, name, NUL / binary refused), `dragId`, `pasteText`; pasted HTML then goes through the sanitiser | importers, settings file, ZIP, whiteboard, notes, quick add, attachments |
+| Sync pull, backups | `SNAPSHOT_IN` / `BACKUP_IN`: collections must be maps / lists of records, clocks numbers | `app/js/sync/sync.js` `parseSnapshot`, `app/js/io/importers.js` `backup` |
+| Live channel, P2P frames | event names and event data (`EV_NAME`, `LIVE`); peer frames are bytes of at most one frame (`FRAME_IN`, `RECV`), then `lib/peer-proto.js` checks each message | `app/js/sync/live-push.js`, `app/js/spaces/live.js`, `app/js/spaces/peer-rtc.js`, `app/js/spaces/p2p-lan.js` |
+| AI replies | per-provider shapes (`ai.openai`, `ai.anthropic`, `ai.gemini`, `ai.image` with https / base64 only, `ai.transcript`, `ai.models`) | `app/js/ai/ai-writer.js` `replyJSON`, `app/js/ai/voice-capture.js`, `app/js/platform/platform.js` `aiText` |
+| Integration answers, calendar feeds | `TrellisInbound.json` with a generic `any` shape (JSON-like, capped, no prototype keys); feeds as text without NUL, capped | `app/js/integrations/sources.js`, `app/js/integrations/issue-providers.js`, `app/js/calendar/ics-fetch.js` |
+
+**Enforcement.** `app/test/inbound-coverage.test.js` scans `app/js` for listeners of outside data (`message`,
+`onmessage`, `storage`, `hashchange`, `paste`, `drop`, `push`, `notificationclick`, native events, the launch queue) and
+for the named entry functions, and fails when one neither calls the validator nor is on its commented allow-list. Unit
+tests: `app/test/inbound.test.js`.
+
+**Not covered yet (residual).** `app/js/core/url-scheme.js` (the web `?link=` and `trellis://` actions in the page) is being
+rebuilt separately and does not call `TrellisInbound.deepLink` yet. Answers from the user's own sync server and the
+first-party services Trellis calls (accounts, attachments, docs publishing, signalling, recovery, link titles) still use
+SafeJSON's limits and per-field checks, not declared shapes. Integration answers get the generic shape, not one per
+provider. Pasted HTML relies on DOMPurify and the sanitiser above, not on a shape.
 
 ### Data safety
 
@@ -141,7 +305,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 
 `app/js/security/applock.js`, `app/lib/applock.js`; formats in app/CONTRACT.md "App lock"; tests LK-01…13, LKU-01…04, W13N-03b,
 W10I-U01b, server PRE-03. Opt-in encryption at rest: `app/js/security/atrest.js`, `app/lib/atrest.js`; app/CONTRACT.md "Encryption
-at rest"; tests AR5-01…10, ARU-01…06 (below, "Encrypted at rest").
+at rest"; tests AR5-01…12, ARU-01…08 (below, "Encrypted at rest").
 
 What it is: a **privacy screen** by default (owner decision). While the page is locked nothing of the library is
 drawn or left in the DOM, the window title is neutral, notifications carry no task text, and the app's shortcuts do nothing; it
@@ -155,7 +319,7 @@ it is locked.
 | Shoulder-surfing of the window title, the screen or a notification while the app is locked | Developer tools, extensions or other scripts on the same origin: they can read the data or simply delete the lock record from localStorage |
 | Guessing the PIN through the lock screen: three free attempts, then 15 s doubling per attempt up to one hour, and the counter survives a reload | Offline guessing: a 4–6 digit PIN is a tiny search space; the PBKDF2-SHA256 hash (600,000 iterations, 16-byte salt) only slows each guess. A passphrase is much stronger |
 | Notification previews: in-page notifications, reminders the native shells schedule, and Web Push from the sync server (private previews, and the service worker's own check of the lock) | OS reminders scheduled before the lock was set until they are rescheduled; a push sent by a sync server that ignores the private-previews preference to a browser whose service worker could not read the lock flag (no IndexedDB in the worker) |
-| **Encrypted at rest** (opt-in, passphrase locks only): a copy of the browser profile or disk, a stolen powered-off device, a backup of the profile folder: tasks, projects, pages, settings, the op log, automatic backups, page history and large attachments are AES-256-GCM ciphertext under a data key that only the passphrase unwraps | Script running in the unlocked page (it sees the plaintext); a weak passphrase (offline guessing costs one PBKDF2-SHA256 run of 600,000 iterations per guess); what stays plain (record ids and counts, sizes, device meta outside the vault, the AI chat history, folder backups; see below); a device taken while unlocked |
+| **Encrypted at rest** (opt-in, passphrase locks only): a copy of the browser profile or disk, a stolen powered-off device, a backup of the profile folder: tasks, projects, pages, settings, the op log, automatic backups, page history and large attachments are AES-256-GCM ciphertext under a data key that only the passphrase unwraps (or the lock's passkey, through its WebAuthn PRF output, once the passphrase has enrolled it) | Script running in the unlocked page (it sees the plaintext); a weak passphrase (offline guessing costs one PBKDF2-SHA256 run of 600,000 iterations per guess); what stays plain (record ids and counts, sizes, device meta outside the vault, the AI chat history, folder backups; see below); a device taken while unlocked |
 
 Decisions:
 - **The PIN does not gate decryption.** The existing at-rest encryption protects other things: the sync passphrase (section 5)
@@ -207,22 +371,74 @@ Decisions:
   unlock); the AI chat history, slip-box and Obsidian-watch databases (not yet routed through the seam); a folder backup and
   downloaded backups or exports (the user chose where they go); a live Markdown folder; the names (never values) in
   `trellis-vault-native`. In the desktop and mobile apps the same applies to their local IndexedDB backend.
-  **Passkey or biometrics with encryption at rest (deferred):** while the data is sealed, passkey and biometric unlock are
-  hidden. Plan: a WebAuthn PRF output (HKDF to a KEK) wraps a second copy of the data key in the wrap record (`wraps: [...]`);
-  unlocking with the passkey then unwraps it, never skipping the derivation; the passphrase wrap stays as the fallback.
+  **Passkey unlock with encryption at rest** (tests ARU-07, ARU-08, AR5-11, AR5-12): the lock's passkey can open the sealed
+  data only through a key it derives, never by skipping the derivation. Enrolment needs the current passphrase (Settings →
+  App lock: adding a passkey while encryption is on, or "Let the passkey open it" for a passkey added before): the page makes
+  a fresh 32-byte PRF input, asks for an assertion that evaluates the WebAuthn PRF extension (`prf.eval.first`), opens the
+  data key with the passphrase and wraps the same key a second time under `HKDF-SHA256(PRF output, salt = the PRF input,
+  info "trellis-atrest-v1|prf-kek")` (AES-GCM key wrap, associated data bound to the credential id). The wrap record keeps
+  it next to the passphrase wrap: `wraps: [{kind: "prf", id, salt, iv, ct}]`, no PRF output or other secret. "Use passkey" on
+  the sealed lock screen asks for an assertion with the stored PRF input, checks it as below, derives the KEK from the
+  output and unwraps the data key; a damaged wrap, another authenticator, a cancelled or unverified assertion opens nothing.
+  The passphrase wrap stays as the fallback. Consistency: a new passphrase re-wraps the same data key, so the passkey wrap
+  stays valid and is kept; removing the passkey removes its wrap; turning encryption off deletes the record and every wrap
+  (turning it on again makes a new data key, so the passkey is enrolled again). Where the browser or authenticator gives no
+  PRF output, the passkey is still added for the screen, no wrap is written, and "Use passkey" stays hidden while the data
+  is sealed (Settings says so). Residual: anyone holding the device and passing its user verification (fingerprint, face or
+  device PIN) opens the data, as the passphrase does; the PRF secret lives in the authenticator, so offline guessing of
+  the wrap is not possible. Biometrics in the native shells (no plugin ships) stay hidden while the data is sealed.
 - **Passkey unlock** (round 10, FULL-MINDWTR 302; tests R10C-06, LKU-05). Where the browser has a user-verifying platform
   authenticator (Touch ID / Face ID, Windows Hello, an Android screen lock; a secure page: https or localhost), Settings can add a
   WebAuthn passkey next to the PIN or passphrase, after the current one is typed (adding a way in is a change to the lock). The
   lock record keeps the credential id and its public key (SPKI, ES256 or RS256), never a secret. "Use passkey" on the lock screen
   asks the authenticator with `userVerification: "required"` and a fresh 32-byte challenge, and the page checks the assertion
   itself: client data type, challenge and origin, the RP id hash, the user-present and user-verified flags, and the signature over
-  authenticatorData ‖ SHA-256(clientDataJSON) with the stored key. **The passkey only gates the screen**, exactly as the PIN does:
-  there is no at-rest key for it to unwrap (see the first decision above), so no PRF-extension key wrap is used; with
-  encryption at rest on, passkey unlock is hidden until a PRF-derived key wrapping the data key is built (plan above), never by
-  skipping the derivation. The PIN or passphrase keeps working (a lost device authenticator does not lock anyone out); "Forgot it?" is
+  authenticatorData ‖ SHA-256(clientDataJSON) with the stored key. **Without encryption at rest the passkey only gates the
+  screen**, exactly as the PIN does: there is no at-rest key for it to unwrap (see the first decision above). With encryption
+  at rest on, it also has to unwrap the data key through its PRF output ("Passkey unlock with encryption at rest" above),
+  and without such a wrap it is hidden while the data is sealed. The PIN or passphrase keeps working (a lost device authenticator does not lock anyone out); "Forgot it?" is
   unchanged; removing the lock removes the passkey. Same residual as the PIN: anything that can run script on the origin or edit
   its storage can delete the record, and a passkey adds no protection against that; the authenticator's own attempt limits apply
   to it instead of the PIN back-off.
+
+
+### Places on tags and the Nearby list (G14)
+
+A tag can carry a place, `settings.tagMeta[tag].place = {lat, lng, r}`, and the Nearby page lists the available tasks of
+tags whose place is around the device (js/projects/places.js, the "places" Lazy group of js/projects/tags.js). A place
+is personal and can reveal where someone lives or works, so the feature is built privacy-first:
+
+- **Off by default.** Settings → Choose how Trellis works → Features → Nearby (`featPlaces`). While it is off the code does
+  not load, the sidebar entry and the tag details' Place… button are hidden, and nothing reads the position.
+- **The position is read only while the app is open.** It is read with `watchPosition` only while the Nearby page is on
+  screen and the tab is visible, and the watch stops when the person leaves the page or hides the tab. It is also read once
+  when the person clicks "Use my current location" in the place editor. Trellis asks the browser only on that click or on
+  "Show what's nearby", unless the browser already granted permission. There is no background tracking, no geofencing, no
+  notification and no location history.
+- **The position never leaves memory.** It is not written to localStorage, IndexedDB, the settings, the activity log or
+  diagnostics, and it is never synced or sent. Only a place the person saves on a tag is stored.
+- **No third-party map or geocoding.** A place is typed or pasted: "lat, lng", a `geo:` URI or a maps link that contains
+  coordinates. Only the link's text is read and nothing is fetched. The preview is an SVG drawn on the device. The CSP is
+  unchanged.
+- **Strict validation.** Coordinates must be plain decimals in range (latitude -90 to 90, longitude -180 to 180, rounded to
+  6 decimals). The radius must be whole metres from 25 to 50,000. A stored place is read only through `Places.valid`, so a
+  malformed or hostile value from another device or a tampered server is ignored. Only numbers reach the SVG, and every
+  text is escaped.
+
+**Where a place goes.** It syncs with the rest of `tagMeta` (settings group "tags") to the person's own devices: sealed when
+end-to-end sync encryption is on, readable by their own sync server otherwise, like any other tag field. It is in the
+person's own full backup. It is **not** exposed to other people:
+- A shared space's sync carries records only. Personal settings (`SYNC_KEYS`, `tagMeta` among them) are neither sent nor
+  applied there, so space members never see a member's places.
+- A guest on a project (G11) reads only the server's fixed guest fields (`guestTask`: title, notes, status, dates,
+  comments). These include no tags and no settings.
+- A published view, form or page, and its standalone HTML export, show tag names only, never `tagMeta`.
+- The settings file (Settings → Data, for sharing a setup with others) refuses `tagMeta` (js/io/settings-file.js
+  `LIBRARY`).
+- The plug-in API's `tags.tree` returns names and nesting only.
+Tests: app/test/places.test.js (parsing and validation), app/test/places.smoke.js (off by default, the editor's validation,
+Nearby with a fake position, permission denied, no outside requests, a place synced but absent from a published copy, the
+settings file and a space's sync).
 
 ## 5. End-to-end sync encryption
 
@@ -259,12 +475,42 @@ attachments kept inside task records travel in the sealed snapshot; files the se
 e-mail in, the REST attachments API) are not covered by E2E.
 
 **What E2E does not protect against:** a provider that withholds data or serves the newest copy it has to some devices only
-(denial of service, not forgery): the counter catches an older or different copy from a writer the device has seen, but
-not a server that keeps serving the latest copy it chose to keep (freeze), nor an old genuine copy from a writer this device
-has never seen (first contact has nothing to compare with), so a deletion made on an isolated device can be hidden until
-that device's own copy arrives; a compromised device; a weak passphrase (new passphrases need 12 characters and pass a
+(denial of service, not forgery): the counter catches an older or different copy from a writer the device has seen, and
+since the freshness signals (below) a server that keeps serving the latest copy it chose to keep (freeze), or hides one
+device's writes, is noticed within the warning threshold (3 days by default) when the conditions below hold; but it cannot
+be prevented, and an old genuine copy from a writer this device has never seen is still taken (first contact has nothing to
+compare with), so a deletion made on an isolated device can be hidden until that device's own copy arrives; a compromised device; a weak passphrase (new passphrases need 12 characters and pass a
 blocklist and strength estimate since package l-crypto, but passphrases set before keep working, and a person can still
 choose a guessable one that passes).
+
+**Withholding and freezing: freshness signals** (code: `js/sync/freshness.js`, the keyring hook `onFresh` in
+`js/sync/sync.js`, the heartbeat batch in `js/sync/sync-delta.js`; formats in app/CONTRACT.md "Freshness signals"; tests
+test/sync-freshness.test.js SFR-xx, test/sync-freshness.smoke.js SFS-xx). A server or a man in the middle can hide newer
+data from a device; without a signal that is indistinguishable from nobody having written anything. Each device now keeps,
+on the device only (meta `syncFresh`):
+
+| Signal | Source and rule |
+| --- | --- |
+| Last confirmed write per device | Only what the library's own keyring opened and authenticated: a v2 envelope's sealed `{deviceId, ctr}` after the rollback checks, and the sealed mark `fr = {v, d, s, n, c, p, k}` every envelope and sealed batch now carries (writer's device id, its server device id, name, a counter = max(last + 1, now) on its clock, when it last pulled, and the newest counters it holds for up to 32 other devices: relayed, still sealed, shown as "passed on by another of your devices"). A mark whose `d` differs from its envelope's sealed `deviceId` is ignored; a counter more than a day ahead is refused. Shared spaces' and direct-sync keyrings do not feed it. The server's words never count |
+| The server's claim | GET /v1/devices (only with a device credential of its own, at most every min(6 h, threshold / 3)): each `lastSeenAt` aged against the list's own entry for this device (stamped at that request), so the server's clock is not trusted either. Kept apart and shown as "server says last seen"; matched to a device only through the server id in that device's sealed mark |
+| Heartbeat | A device that wrote nothing acknowledged for threshold / 3 (at most 12 h) seals an empty batch with its mark at its next delta sync (a few hundred bytes; it merges nothing, its key space is the device's own node stream, so it can't conflict). A snapshot exchange writes at every sync anyway. No extra request: it rides the sync the device makes anyway, inside the server's rate limits |
+| Direct sync | With a direct-sync group open, each active peer's last contact this device verified with that peer's own key (a batch or a signed HAVE, js/spaces/peer-sync.js) is listed too (display only; direct sync has its own withheld checks, section 5c) |
+| "silent" warning | The server says device X synced within the threshold, yet the newest authenticated write or heartbeat from X is older than its claim by more than the threshold (or, for a device listed for longer than the threshold, none ever arrived) |
+| "frozen" warning | No fresh server list (another provider, or no credential): a device whose marks arrived at least every 2 × heartbeat stays at one counter for longer than the threshold while this device synced 3+ times over at least half of it |
+| "own" warning | Another device's sealed mark says it pulled more than margin (threshold / 6, at most 1 h) after one of this device's acknowledged writes, yet holds an older counter for this device: the write never reached it (with If-Match on every upload, an honest server can't produce this) |
+
+The warnings are quiet lines in Settings → Sync's status area, each dismissible per incident (an incident is the device and
+the evidence it was raised on; newer evidence that is still stale raises a new one); Settings → Sync → "Last confirmed
+writes" lists every device with a lock (confirmed end to end) or a cloud (the server's word only) and the threshold (1, 3,
+7 or 14 days). Without sync encryption nothing is authenticated: the section says the times are the server's word, and no
+warning is raised. Nothing leaves the device but the mark inside channels that were already sealed. Residual: first contact
+(an old copy from a device never heard from); a device that is genuinely off looks the same as a withheld one ("frozen"
+says so, "silent" needs the server to claim activity, which a server hiding data may simply stop doing: a server that also
+hides the device from its device list leaves only "frozen" and "own"); devices on older versions write no mark (their
+envelopes still count by their sealed counter, but they relay nothing and can't be matched to the server's list, and a
+chain through one can raise "own"); clock skew beyond the margin; signals take up to the threshold to appear; a device
+locked behind its passphrase is reported "silent" while it signs in (the warning names that possibility); everything is
+detection, not prevention.
 
 **Keys remembered on the device** ("Remember on this device", wave L). The remembered sync keys (device meta `syncEncKeys`)
 are never stored raw: on the web they are sealed in the secrets vault (AES-GCM under a non-extractable key kept in the
@@ -276,6 +522,45 @@ start). A copy of the profile without the IndexedDB key cannot open them (AR4-02
 keychain entry (AR4-04, AR4-05); backups, exports, recovery snapshots and sync snapshots never carry them. Residual: script running in
 the page can use the keys (non-extractable stops copying them out, not using them); a browser without IndexedDB / WebCrypto
 keeps them in memory only, so they are not remembered there.
+
+**End-to-end encryption by default for remote providers** (package e2e-default; code `app/js/sync/sync.js` `SyncE2E`,
+`app/js/sync/sync-settings.js`, `app/js/sync/e2e-setup.js`). Before, encryption was optional and off until someone turned it on,
+so whoever could break TLS on the path (a TLS-terminating proxy, a corporate CA, a rogue certificate) or ran the provider saw
+and could change the sync data. Now:
+
+- **Which providers.** Remote: a sync server whose address is not this device (`selfhosted-web`, `selfhosted`; loopback is
+  `localhost`, `*.localhost`, 127.0.0.0/8, `::1`), a WebDAV folder (same rule), Dropbox, OneDrive, Google Drive and the
+  claude.ai connector to a server. Not covered, so unchanged: the folder provider (a folder on this device; whatever syncs that
+  folder is outside Trellis), a loopback server, direct device-to-device sync (its own encryption, section 5c) and provider ids
+  Trellis does not know (a plug-in's). A server on the local network (192.168.x, a `.local` name) counts as remote: it is
+  another machine, and TLS to it is the kind most often intercepted or left unchecked.
+- **Setup.** The first sync to a remote destination is held before anything is sent (Hooks `"sync:before"`, before device
+  registration; error `e2e_choice`) and a dialog asks for a sync passphrase: the strength rules of package l-crypto, a
+  confirmation, Generate, "Remember on this device" as before; "This library already has a sync passphrase" takes an existing
+  one without the rules (older passphrases keep working). A new passphrase over a location already sealed under another one is
+  refused (the data does not open), encryption is turned off again on that device and the dialog asks for the library's
+  passphrase, so a second device cannot fork the library under a new key by mistake.
+- **Skipping** needs the secondary action "Continue without end-to-end encryption" and a confirmation saying who can then read
+  and change the data (the provider, and anyone who breaks or intercepts the connection, for example a TLS-inspecting proxy or
+  a forged certificate). It is recorded for that destination (provider and address) in device meta `e2eChoice`, never synced,
+  so another server or WebDAV folder asks again, and the app does not ask again at each start. Escape or a click outside is not
+  a choice.
+- **Existing plain syncs** keep working: the same dialog is offered once by itself (it never holds the sync); Escape brings it
+  back at the next start, the confirmed "Keep syncing without end-to-end encryption" ends it. The marker "Not end-to-end
+  encrypted" stays in the shell's sync label and in Settings → Sync while a remote destination is not encrypted, whatever was
+  chosen; it opens the same flow and nothing opens by itself after the choice. Plain shared spaces on a remote server show the
+  same marker on their screen, and creating a space on a remote server has "End-to-end encrypted" ticked by default.
+- **Other devices.** A device that joins a library already sealed is asked for the passphrase (the dialog, or Settings → Sync
+  once a sync found the location sealed); when one device turns encryption on, the server refuses the others' plain uploads
+  (`409 encrypted`; file providers: the sealed files do not open), their next sync stops with "The sync data is encrypted…",
+  marks the location sealed (`remoteSealed`, now also for file providers) and the marker asks for the passphrase.
+- **Nothing leaves the device.** The passphrase and the keys stay in the existing flow (`SyncEnc.enable`, derivation on the
+  device); the recorded choice holds a destination name and times, no secret; there is no telemetry.
+- **What the skip path means.** The data on such a destination is protected only by TLS and by the provider's own access
+  control, exactly as every sync was before. With E2E on, the server's task API, capture, calendar feed and connector search
+  still stop working (unchanged trade-off, said in the dialog for servers). Tests: `app/test/e2e-default.test.js` E2D-01…05,
+  `app/test/e2e-default.smoke.js` E2S-01…07 (a local server served as `https://trellis-remote.test` through a Playwright
+  route, `app/test/e2e-lib.js`).
 
 ### 5a. Device identity, signed batches and the signed roster (foundation for P2P sync and E2E spaces)
 
@@ -314,11 +599,12 @@ Plain spaces and personal libraries are unchanged, and nothing of it loads witho
 | Roster flooding (R15-01/03) | Every roster op is verified when it arrives (signature, self-certifying key, pinned genesis) and never stored otherwise; an op whose signer nobody let in waits in a 256-op memory pool, never stored, gossiped, persisted or used as a parent; only keys an owner or admin (or a key they made admin) let in can sign stored ops, so a member cannot make sock keys; `heads()` names applied ops only, at most 32, so a signer folds many heads in step by step. A signer holds at most 64 stored ops (an admin 600; the owner none) and posts at most 24 a day to the server (an admin 200); past the 2,000-op limit the owner's remove, rotate and checkpoint still go in (128 more). The owner's checkpoint (an owner-signed snapshot of the roster on every head, with the chain of transfers from the genesis to the owner) becomes the root: what came before it, or concurrently, is fenced off and pruned, so a busy space never freezes; a device that holds the history takes it only if it states exactly the roster that history gives and its signer was the owner there; a device that never saw the history checks the owner chain. R16-02: a signer's budget never splits the stored sets (an op an admin's op names is taken past it), and a removal is signed on heads without its target's ops. R16-01: a checkpoint whose past is held only in part is refused; each device keeps what it has seen of the roster (root, n, owner, the ops applied) and refuses a served roster that leaves out an op it saw applied, goes back to an earlier root, or swaps in a checkpoint it cannot verify from history unless the owner it knew signed it (or handed over in its owner chain). R16-08: the server checks the daily budget before verifying anything, verifies the stored roster once per space, and limits a member's refused roster requests to 20 a minute. R16-07: the server takes a checkpoint only once every active member's device speaks the protocol that knows checkpoints (an older device would see the space as its genesis alone); a device that meets an operation type it does not know shows "update the app". R17-01: that protocol version is signed in the device's HAVE, taken by the server only from a statement it verified and never lowered, and the gate waits at most 14 days from the first checkpoint it held, so one member cannot block the roster's compaction for good (trade-off: a device left more than that on a release before R16 sees the space as its genesis alone after the checkpoint) |
 | Server lies in its member list (R13-09) | The members screen and every management action come from the verified roster (key, roster name, fingerprint, also in the confirm step); the server's list only maps a key to a member id for display |
 | Server swaps key wraps | Anyone can wrap a key to a device's public key, so a device opens a wrap only if the verified roster holds that exact wrap for its kid, signed by an admin (`genesis.wrap`, `add.wrap`, `rotate.wraps`). The one unsigned source is the link invite's `keyWrap`, authenticated with `k_inv`, which never reaches the server |
-| Replay, reordering, withholding, moved batches | Per-node seq, prev-IV chain and, since R13, a hash link (`ph`: SHA-256 of the previous batch's signature) and sealed vectors per channel (v3's rules, F-B), node ↔ kid binding from the roster (R6-01 without trusting the server), signatures over header and ciphertext. A withheld batch is detected when a later batch names it; a whole-stream freeze (the server answering nothing new) is not distinguishable from silence |
+| Replay, reordering, withholding, moved batches | Per-node seq, prev-IV chain and, since R13, a hash link (`ph`: SHA-256 of the previous batch's signature) and sealed vectors per channel (v3's rules, F-B), node ↔ kid binding from the roster (R6-01 without trusting the server), signatures over header and ciphertext. A withheld batch is detected when a later batch names it; a whole-stream freeze (the server answering nothing new) is not distinguishable from silence (the freshness signals of section 5 cover the personal library, not spaces) |
 | Censorship by snapshot vector (R13-05) | A sealed snapshot vouches only for its writer's own nodes; another member's position is a claim with a chain point `{seq, iv}`, used as the position to fetch from only while the relay's HAVE holds that far, dropped when the node's next batch does not follow it, and dropped when it is past every position the authenticated batches of an answer name for that node while those show batches this device lacks (R14-10: a false claim and an inflated HAVE no longer hide a member; the withheld check then runs on the authenticated position) (P2P: within the producer's signed HAVE, used only when the following batch chains; SNAP only after SNAPW) |
 | Roster fork, stale epoch (R13-10) | Batches and snapshots seal the writer's roster heads and epoch: a batch under an epoch its writer knew was replaced is refused; one sealed on a stale roster is taken with a visible warning and refused once the rotation is 48 h old on the reader; a device that sees signed data under an epoch its roster lacks stops sealing and says so, when the data is an owner's or admin's (R14-04: an editor's claim is kept with its signer and shown, never stops anyone, and goes when the editor is removed or an admin's later batch shows no newer roster; R15: only members who may write count; R17-03: members' claims never stop anyone however many — two editors no longer stop every device, the owner's included — and the server refuses data sealed under an epoch its roster has not reached; trade-off: a device shown an old roster keeps sealing until an owner's or admin's data under the new epoch reaches it). R15-06: such a batch holds only its writer's node (the rest of the sync goes on, the held batch names its signer); R16-10: it stays held, without its position taken, however long the roster lacks that epoch (a server that withholds a rotation only delays those batches; a member who seals under a made-up epoch holds only her own node until she is removed); R17-02: that holds within two epochs of the reader's roster (a rotation it may not have read yet); a batch under an epoch further on is its writer's bad batch, held for the 48-h grace period then skipped, so it no longer freezes her node for tombstone collection or leaves a lasting warning (a server that hides three or more rotations for 48 h makes those batches drop) |
 | Snapshot rollback or forgery | v4 snapshots are signed by an active editor or above and carry a per-writer counter; an older counter, or the same counter with another IV, is refused. A removed or demoted writer's snapshot is not used; an admin's device re-seals its own copy in its place |
 | Removed member | `remove {kid, cutoff}` plus `rotate` to epoch + 1 wrapped to the others only; its token is revoked at once (the server stops serving it even old ciphertext); its batches past the cutoff are skipped by every member, even under the old key it still holds; the cutoff is a chain point (seq, IV, signature hash of the last batch the remover applied), so it cannot rewrite batches up to the cutoff for members that had not received them (R13-06); its genuine batches before the cutoff are taken once their hash chain reaches the pinned batch, across as many relay answers as that takes, with one check per batch (R14-06/07). It keeps what it already synced and any old-epoch ciphertext it copied |
+| Org removal re-key (hosted accounts) | The server cannot sign a roster op or hold a key, so it does what it can without them: it revokes the removed member's token at once (it gets nothing more, old ciphertext included), marks the space and lists the revoked kids in `rekey` for every member (a visible line on the members screen), and pings members over live; an owner's or admin's device that opens the space removes each listed kid its role may remove (an owner's device for admins) and rotates, as an admin's removal does. Inherent remainder: until such a device comes online, the other members keep sealing new changes under the old epoch key, which the removed person still holds, so anything they copy from elsewhere (another member's device, an old backup) in that window is readable to them; the server can make an admin's device remove a key it lists as revoked (it could already deny that member service), never add one, raise a role or read anything | `src/spaces.js` `removeLibraryMembers`, `src/space-e2e.js` `rekeyDue`, `app/js/spaces/spaces-e2e.js` `maintain`, `server/test/spaces-e2e.test.js` SE2-09 |
 | Commenter or viewer writing | The server refuses their batches and snapshots (role gate); members also skip a batch whose signer the roster does not give editor or above, and apply a comment op only to that record's comments, only to the signer's own items, with a counter above the last taken |
 | Editor forging or replaying comments (R13-04, R14-05) | Every comment item is signed by its author's key, with a version its author raises at every change, and checked whenever a batch or snapshot is opened; a deletion is a signed tombstone (in the record's `cmtGone`, or the sealed delete op). An item that does not verify, or is older than the version or tombstone the reader has seen, is replaced by the reader's own copy or dropped; an author member id must be the signer's own. The free-text author label is the signer's own word. R15-02: the versions seen are bounded per signer (1,500 a key), entries of records still on the device are kept before others, and one batch records at most 100 new tombstones of one key, so a member's flood of her own tombstones evicts only her own entries |
 | Live channel downgrade or injection (R13-08) | Whether a space is e2e comes from the device's own record, never the server's hello; non-sealed presence, cursor, op, sync and leave events and hello's peers are dropped in an e2e space; nothing is sent in clear (a message that cannot be sealed is not sent); replay counters are kept per key across reloads, apart for signed and unsigned messages (R14-09: a spoofed unsigned presence cannot make a member's signed edits look like replays) |
@@ -435,6 +721,104 @@ passes; the delta log and the ETag change when a hidden record does (no content)
 the server holds sealed data it cannot read or filter, so project roles and restrictions are refused there (409 `encrypted`);
 hiding a project there would need a per-project key (a sub-roster), out of scope.
 
+### 5b⁗. Spaces and people (WS4: G9, G10, G11, G12)
+
+Code: `server/src/space-convert.js` (G9, G10), `server/src/space-share.js` (G11), `server/src/space-authz.js` (the gate
+rows), `app/js/spaces/spaces-e2e.js` and `spaces-ui.js` (G9), `app/js/spaces/space-accounts.js` and
+`app/js/security/recovery-phrase.js` (G10), `app/js/spaces/share-ui.js` (G11), `app/js/spaces/people-objects.js` (G12).
+Contract: app/CONTRACT.md "Spaces and people (WS4)". Every new route is a row of the default-deny gate, so the role is
+read from space.json on every request and re-checked under the namespace lock for writes.
+
+**G11: a guest on one project.** *Who reads and writes what.* A guest (role `guest`, rank −1) is given one or more
+projects by an admin (`projectShares`, guests only) at `view`, `comment` or `intake`. It reads them only through
+`GET /v1/spaces/:id/guest-projects[/:pid]`, which builds a fixed field list per task (`guestTask`): never the raw record,
+so relations, links, attachments, assignees, custom fields, clocks, the creator's notes on other records and records of
+other projects cannot appear. `comment` adds comments on the project's tasks through `POST …/comments` (effRank gives
+commenter on records of the shared project, nothing else); `intake` adds tasks through its own route only (title ≤ 500,
+notes ≤ 10,000, into the Inbox / Triage / Intake section, status inbox, created by the guest, 60 attempts an hour, the slot
+taken before the write so a burst of parallel requests cannot pass the check together: WSR-08); a guest edits
+nothing. The gate's GUEST list is the only way in: a project guest reaches no pull, push, delta, REST, search, pages,
+attachments, live channel, chat, inbox, audit, publish, roster, keys, convert, rejoin, exports, API tokens or another
+space (each refused in server/test/space-guest-project.test.js GP-04 and the route table of space-authz.test.js).
+*Probing.* Another project's id, a task of another project (by comment), a page, a missing id and an unshared project
+answer the same 404. *What the server learns.* Nothing new: it already holds the plain space. *Revocation.* Removing
+the share, the guest, or changing its role drops `projectShares` at once (the gate reads space.json per request; the
+guest's token is revoked on removal: 401). *Downgrade / replay.* An encrypted space refuses project shares and guest
+routes (409); an old guest invite link is single use and expires; a guest promoted to member loses its project shares.
+
+**G9: converting a plain space to end-to-end encryption.** *Who.* The owner only (gate row `owner`; the route checks
+`ownerId` again under the lock). Refused while the space has guests, pending members or published items (their plain
+copies or server-side views would outlive the switch), and when it already is encrypted. *Key handling.* The owner's
+device registers its public keys; epoch 1's key is made on that device and travels only in the signed genesis wrap, as
+for a space created encrypted. Other members' devices register their own public keys once (`POST …/keys`) and stay
+outside the roster until an owner's or admin's device adds them after comparing fingerprints: the server never adds a
+key, so a server that swaps a member's keys gets nothing unless an admin lets the wrong fingerprint in. *What the server
+holds afterwards.* Under the space and namespace locks it deletes every file of the namespace except space.json (data,
+delta log, graves, attachments and blobs, comments, chat, notices, push subscriptions, HAVE / seen files), tells the
+replication feed of each delete, drops its caches and closes the live channel; server/test/space-convert.test.js CV-02
+walks the directory and finds only space.json and no byte of the library. What remains, and why: space.json (the space's
+name, member names, roles, nodes, public keys and the audit log: the server needs them to authorise requests, as in any
+encrypted space); operator backups and replicas made before the switch (src/backup.js, n-ha) keep the plain copy until
+they rotate out, and restoring one would bring the plain space back on the server (devices that switched do not follow:
+their own record says encrypted, R13-08); devices keep their local plaintext copies. Push subscriptions are dropped, so
+members re-subscribe. *Writes in flight.* A request the gate let in while the space was plain, whose body is still arriving
+when the owner converts, stores nothing: space.json says encrypted (with `wipePending`) before the wipe, under the same
+namespace lock, and the request's guard under that lock refuses (409 `encrypted`) a request that began in a plain space
+(src/spaces.js guard); attachment uploads take that lock for their guard and rename too; and src/store.js refuses any
+plain snapshot for an encrypted space's namespace whoever writes it (server/test/space-ws4-review.test.js WSR-01, WSR-02).
+An upload's temporary file may exist in the namespace for the length of the upload; it is deleted on refusal. A wipe that
+fails half-way (a disk error) leaves the space encrypted with `wipePending`, and the owner's next convert finishes it.
+What the server cannot enforce: an attachment body is opaque, so after the switch a device that has not noticed could
+upload a plain file into the encrypted space. The app checks the space with its server before any plain upload and
+refuses while the space reads encrypted or the answer is missing (js/spaces/collab.js plainOk); an altered or very old
+client is not covered. *Downgrade and replay.* There is no route from encrypted to plain; a member device that has not
+noticed yet, or a replayed old push, gets 409 `encrypted` for plain snapshots, delta pushes, REST, search and comments,
+and every invite made before is revoked. *Trust on first use.* A member's device pins the genesis the server shows if it
+is signed by the key the server lists for the owner; a malicious server could at that moment show a genesis of its own
+and its own "owner" key. The device then shows the owner's fingerprint to compare (toast, members screen), and the real
+owner's device would never let that device in under the server's roster, so the device would see a space nobody else
+is in; the plain copy it had is already on its own disk. The risk is that new writes go to the server's roster until the
+fingerprint is checked: documented, and the same first-use risk as a link invite.
+
+**G10: re-joining spaces after a restore from the recovery phrase.** *What is stored.* The personal library keeps a synced
+setting `spaceAccounts` with, per space, the server, space id, member id, name and the member token sealed under a key
+derived from the personal end-to-end sync key (HKDF-SHA256, info "trellis-space-accounts-v1", AES-256-GCM with the
+server, space and member ids as associated data). It is written only while sync encryption is on and unlocked, so the
+sync server, the space server and anyone without the sync key see only ciphertext (exports of the library carry the same
+sealed form). *Who can now do what.* Whoever holds the recovery phrase (it gives the sync key) can open the tokens: the
+phrase now also stands for the person's space memberships, which it already did indirectly for plain spaces synced into
+the library. *Ties on the server.* A member token carries what it was made through (src/app.js tagRecoverySecrets): `lib`
+(the library a hosted organisation removes it with, removeLibraryMembers), `viaDevice` (removing that device revokes it)
+and `viaRecovery` (turning the phrase sign-in off or replacing it revokes it). A rejoin's new token copies all three from
+the old token, so none of those revocations is escaped by re-joining (WSR-03 to WSR-05); a token whose phrase sign-in is
+off cannot rejoin (403 `recovery_off`), and the old token is checked again after the new one is made, so a revocation
+that runs in between takes the new one too. On the library's own server the app re-joins with its library credential and
+`{memberToken}` (src/space-convert.js rejoinWithLibrary): the new token is then also tied to this library and device, as a
+join with that credential is; a membership tied to another library stays there (409 `member_linked`, WSR-06). A member
+token made through a plain library token with no phrase sign-in is not revoked by turning the phrase sign-in off: a
+member is removed from the space for that. *The server side.* `POST …/rejoin` needs a valid member token of an active,
+non-guest member, and the token must still be the member's current one under the space lock (two rejoins with one token:
+exactly one succeeds, WSR-07; the same check guards `…/keys` and `…/convert`). In a plain space it
+rotates the token (the old one is revoked at once, so a member still has exactly one token) and adds the new device's
+node (at most 8): a stolen token used this way locks out the rightful device, which shows "no longer a member" and can be
+re-invited; the audit log records `member.rejoin`. In an encrypted space it creates a pending member with the new
+device's keys (`rejoinOf` names the old member; an owner's token gives admin), one at a time; only the roster lets it in,
+so a stolen token alone reads nothing. *Revocation.* Removing a member revokes its token; a restore then gets 401 and
+drops the entry; a device's own removed spaces leave the record on its next save. *Replay.* A replaced token cannot
+rejoin (401); node ids are never reused in a space (409 `node_taken`).
+
+**G12: members as Human objects.** Pages of the Human type with the member's id and name, written only by that member's
+own device (or the owner's for members below editor) with `createdBy` = the writer's member id. They carry only what
+every member already sees (the member list). A guest's device makes none, and a guest never reads them (no sync). The
+lists on a person page are computed on the device from records it already holds. *Spoofing.* Any editor can create a page
+with the id `hu-<memberId>` of someone else first. Devices treat a person page as that member's only when its createdBy is
+the member itself or a current owner or admin (people-objects.js genuine()); otherwise it is not shown as the person, the
+chat's @mention does not open it, and the rightful writer neither renames nor takes it over (it stays an ordinary page of
+its maker; ws4-spaces.smoke.js WS4-04). In a plain space the server enforces createdBy (it must be the writer's own id and
+never changes, src/space-content.js); in an encrypted space the server cannot read it and an altered client could set a
+false createdBy, as it could forge any record field there (sealed ops are signed per device, but records do not yet bind
+createdBy to the signer).
+
 ### 5c. Direct sync between devices (steps P4–P7a)
 
 Code: `app/js/spaces/p2p.js` (the Labs switch only), `app/js/spaces/p2p-app.js`, `app/js/spaces/p2p-ui.js`, `app/js/spaces/peer-rtc.js`, `app/lib/qr.js`
@@ -532,6 +916,14 @@ another device's credential. The server stores only the credential's SHA-256 (ki
 lookup API tokens use), with the name, platform, how it was added, created-at and a coarse last-seen (time, and the /24 or
 /48 network, written at most every five minutes). A device credential is the library's namespace with full rights (kind
 `full`, via `device`): sync, REST, events, CalDAV (Basic) and everything else the library token opens, nothing outside it.
+A device credential can be bound to the device's own key (§5h): pairing binds it at once (the complete step carries the
+new device's public key), and an existing device binds it after its next good, signed answer (`PUT
+/v1/devices/:id/proof-key`, proven with that key, once). From then on the credential works only with a proof by that key,
+so it no longer works with Basic (CalDAV clients use an API token or a credential that is not bound), and the device
+list (and the admin page) shows which devices are still bearer-only. The pairing box also carries the approving device's
+pin of the server's identity key: the new device compares it with the key it saw itself and stops on a difference (a man
+in the middle on the new device's path only; it also stops when the trust module that makes this comparison did not
+load), and both screens show the server's fingerprint.
 
 **Migration.** At its next sync with the page's Trellis server a device that holds the library token (or a phrase sign-in
 token) registers itself (`POST /v1/devices` with that token: public id, credential, name, platform), then overwrites the old
@@ -643,6 +1035,359 @@ metadata the server keeps. The erase needs the device online. Pairing codes are 
 hold the library token; their migration is deferred (docs/native.md). Tests: `server/test/devices.test.js` DV-01–DV-12,
 `app/test/j-devices.test.js` JDV-01–06, `app/test/j-devices.smoke.js` JDS-01–10.
 
+### 5e. Cluster: routing proxy, nodes and the control node (package o-scale)
+
+Step 2 of docs/SCALING-PLAN.md (operations: docs/OPERATIONS.md "Cluster"). Nothing below applies until `TRELLIS_NODE_ID`
+is set; a single server is unchanged.
+
+| Party | Holds | Trusted with | Must not be able to |
+| --- | --- | --- | --- |
+| Routing proxy | The node token; the node map; the secret index (first 32 hex digits of sha256 of each secret → namespace); pairing request ids and codes in flight | Sending each request to the node that holds its library; the client address it reports | Read library data (it stores none); be reached on internal paths from outside |
+| Node | Its libraries (as today); the node token; the shared key files | Serving its own libraries; publishing hashes of its secrets and slugs | Serve a library the map gives another node (`421`, replayed by the proxy); write a library frozen for a move |
+| Control node | The map, the move queue, administrators and their sessions, its audit log; the node token | Changing the map and running moves; admin actions across nodes (forwarded with the administrator's name) | Read library contents (it holds no library; admin views are forwarded to the node, which audits them) |
+
+**Node token.** One secret (`TRELLIS_PROXY_NODE_TOKEN`, 32–512 characters) authenticates every internal call: the proxy to
+nodes (index, lookups, forwarded requests' client address), nodes and the control node to each other (map, moves, copy,
+pairing hand-over, admin forwarding). Compared in constant time; wrong tokens are counted per address (429 after 20 per 15
+minutes); accepted only over TLS or from a loopback / private address (`TRELLIS_CLUSTER_ALLOW_HTTP=1` for a lab). It is
+masked in logs. A request without it is an ordinary client request: its `X-Trellis-Client-IP`, `X-Forwarded-*`,
+`X-Trellis-Admin-Actor` and epoch headers are ignored or stripped.
+
+**Header trust.** The proxy removes hop-by-hop headers and every client-sent header that nodes believe from the proxy
+(`X-Trellis-Node-Token`, `X-Trellis-Client-IP`, `X-Trellis-Admin-Actor`, `X-Trellis-Admin-Name`, and
+`X-Trellis-Min-Epoch`, since epochs are per node and the proxy picks the member), drops nodes' `X-Trellis-Epoch` on the
+way back, sets `X-Forwarded-For` from the socket address (or from the last `TRELLIS_PROXY_TRUSTED_HOPS`
+entries), and adds `X-Request-Id`. Tests: O-OP-08 (spoofed client address and node token from outside).
+
+**Proxy index.** The index maps secret-hash prefixes to namespaces, never secrets: a copy of it tells an attacker which
+secrets belong to the same library (and how many each library has), not the secrets or the data. Collisions on 128 bits
+are not a concern; a hash that matches is still authenticated by the node. `TRELLIS_PROXY_INDEX=lookup` keeps no index
+(the proxy asks the nodes and caches what they answer). Unknown tokens are bounded per client address
+(`TRELLIS_PROXY_UNKNOWN_MAX`) and the proxy runs at most 64 node lookups at once, so random tokens cannot turn the proxy
+into a lookup amplifier.
+
+**Paths.** `/_cluster/*`, `/cluster/*` and `/v1/replica/*` are never forwarded from outside (404 at the proxy); nodes
+and the control node also refuse them without the node token. Namespaces in move and admin calls are checked against
+`^[a-f0-9]{64}$` and node ids against `^[a-z0-9][a-z0-9-]{0,31}$` before any path is built; a move copies through the
+standby's replication API scoped to that namespace, with its path checks (no `..`, no links). Test: O-CL-04.
+
+**Moves never lose data.** The destination copies while the source stays writable, then the source freezes writes
+(`TRELLIS_CLUSTER_PAUSE_MS`), the last changes are copied and the two copies are compared file by file (sha256) before
+the map flips, and the flip is written to `map.log` (fsynced) before anyone is told. A failure before the flip undoes the
+move on both sides; after it, the move is only finished forward, also by a control node that takes over. Requests that
+reach the old node later get `421` and are replayed by the proxy only when they changed nothing there
+(`X-Trellis-Replayable`). The old copy stays read-only for a day. Tests: O-CL-05 (concurrent writes during a move, no
+lost or duplicated task), O-OP-01 (write pause time-out), O-CT-03 (control hand-over).
+
+**Administration.** Administrators, sessions, passkeys and single sign-on live on the control node (the same code as on
+one server, `src/admin.js`); the nodes' admin APIs answer only forwarded calls that carry the node token and the
+administrator's name, and each node writes them to its own audit chain under that name. Forwarded calls open the library,
+device, space, audit, hosted-account, billing and feature routes only; plug-in routes accept them only when they opt in
+(`authorize(req, write, {cluster: true})`: billing), so the nodes' abuse and status consoles stay closed to them.
+
+**Hosted service across nodes** (src/cluster/peer.js). Nodes call each other at `POST /_cluster/peer/<name>` and the
+control node at `/cluster/counters` and `/cluster/abuse`, always with the node token and only at addresses from the node
+map or `TRELLIS_NODE_CONTROL_URL`; the proxy never forwards these paths. A node trusts what another node says about an
+account it holds, as it trusts the node token today: an organisation's node asks the caller's node to check a session
+cookie (`saas-session`: the session token travels between nodes like the cookie it came in, the answer carries the
+account's id, address, plan, organisation roles and deletion state, never the passphrase hash or passkeys) and the step-up
+passphrase (`saas-stepup`, under that node's own limit); it changes a member's account only in its organisation roles
+(`saas-account`, under the holder's lock, refused when the account id changed). Shared counters reach the control node as
+`<name>:<sha256 prefix>` keys, never an address or e-mail in clear; the abuse controls' checks carry the client address and
+e-mail to the control node, which holds the node token anyway.
+
+### 5f. Hosted accounts (package p-accounts)
+
+Nothing below applies unless `TRELLIS_SYNC_SAAS=1` (server/src/accounts.js, account-orgs.js, account-gdpr.js; operator
+guide docs/saas.md). A self-hosted server with configured tokens is unchanged.
+
+| Party | Holds | Must not be able to |
+| --- | --- | --- |
+| Visitor (signed out) | nothing | learn whether an address has an account (sign-up and reset answer `202` alike, mails go out in the background, sign-in answers `401` alike); guess a library id (random 256 bits, never derived from the address); flood sign-up, sign-in, reset or mail (per-IP and per-address limits, the shared auth-failure limiter) |
+| Account holder | a session cookie; device credentials of its own library | reach another account's library, devices, sessions, passkeys, export or deletion (every route reads the account from the session, never from the request); reach an organisation it is not a member of (`404`, the same as a made-up id); link a space its library did not create |
+| Organisation admin | members, invitations | invite admins, change roles, delete the organisation or transfer it (owner only) |
+| Server operator | everything on disk | (trusted) — end-to-end encrypted libraries stay unreadable as before |
+
+**Secrets.** Passphrases: scrypt (N=2^15, r=8, p=1, 16-byte salt), never logged or exported. Sessions, link tokens and
+invitations are random 24-byte values with an HMAC tag under the SaaS key (`TRELLIS_SYNC_SAAS_SECRET` or
+`DATA_DIR/_saas.key`), checked before any lookup, stored only as SHA-256 in the secret index, compared in constant time,
+expiring and single-use. Links carry the token in the URL fragment, so it reaches no server log; the app removes it from the
+address at once. Link hosts come from `TRELLIS_SYNC_PUBLIC_URL`, never from the request's `Host` header (except on a
+loopback address), so a forged `Host` can't point a reset link elsewhere. The one other source is an `Origin` that
+exactly matches an entry of `TRELLIS_SYNC_SAAS_APP_ORIGINS` and is `http(s)://`: sign-in, verification, invitation,
+organisation-invitation and reset links then open that listed app origin; billing mails use the listed origin of the
+account's last sign-in (`linkOrigin`, ignored once it is off the list). A missing, unlisted or near-miss `Origin`, or a
+native scheme, gets the public URL, so links can only ever open the public URL or a listed origin (no open redirect;
+p-accounts-cross-origin.test.js PX-07, PX-08).
+
+**Sessions and CSRF.** HttpOnly, `SameSite=Strict`, `Secure` (`__Host-` prefix) over HTTPS; idle 7 days, absolute 30
+days, at most 50 per account; a reset or passphrase change ends the others. State-changing calls need JSON, a same-origin
+`Origin` / `Referer` and the per-session CSRF value (an HMAC of the session token). Bearer tokens never authenticate
+account routes (except the bearer sessions below), and session cookies never authenticate `/v1`. Over plain HTTP the
+routes refuse to answer except on a loopback address (`TRELLIS_SYNC_SAAS_ALLOW_HTTP=1` behind a TLS proxy only).
+
+**The app on another origin** (`TRELLIS_SYNC_SAAS_APP_ORIGINS`, off by default). For each exact listed origin the account
+routes answer CORS with that origin (never `*`, never `Access-Control-Allow-Credentials`, `Vary: Origin`), a new session's
+token is returned in the body instead of a cookie, and requests authenticate with `Authorization: Bearer tas_…` plus the
+CSRF header. A request whose `Origin` is listed is never authenticated by a cookie, and a bearer token is accepted only
+with a listed `Origin`, so neither an ambient cookie nor a stolen token works from an unlisted page, and a forged cross-site
+form can't carry a header. The list refuses `*`, `null`, paths, `file:`, `data:`, `javascript:`, `blob:` and non-loopback
+`http:`. Trade-off: the token is readable by script on the listed origin (the app keeps it in `sessionStorage`, gone with
+the tab and on sign-out), so an XSS on a listed app origin can use the session until it expires or is revoked; a cookie
+session can't be read that way. List only origins that serve this app under its CSP. Step-up (the passphrase) still guards
+export, deletion, passphrase and passkey changes. Passkeys from a listed origin need its host to equal or sit below the
+relying-party id (`TRELLIS_SYNC_SAAS_RP_ID`), and the origin is then added to the ceremonies' allowed origins; a native
+shell's scheme (`capacitor://`, `tauri://`) is never accepted as a WebAuthn origin (`403 passkeys_origin`), so a native
+shell signs in with the passphrase only. Tests: p-accounts-cross-origin.test.js.
+
+**Passkeys.** Discoverable WebAuthn credentials (src/webauthn.js), user verification required by default; challenges are
+stateless (random ‖ expiry ‖ HMAC ‖ issuing node), bound to their purpose and session and used once. In a cluster the
+HMAC also covers the issuing node's id, and a node verifying a challenge another node issued asks that node to spend it
+(`saas-challenge`), so a challenge works once in the whole cluster, also after the account's library moved; when the
+issuer can't be asked the sign-in is refused (fail closed: trying again fetches a new challenge). A restart or a fail-over
+to a standby forgets the issuer's used list (challenges live 3 minutes), as on one server.
+
+**Limits across a cluster.** The sign-up, sign-in, reset, step-up, invitation and per-address mail limits are counted on
+the control node (fixed windows in the leader's memory) and the abuse controls decide there, so a client spread over
+several nodes gets one budget. Fail safe: when the control node does not answer within 2 s each node counts on its own
+again (the per-node budgets of before, never no limit); after a failure a circuit breaker skips the control node for
+`TRELLIS_CLUSTER_CONTROL_BREAKER_MS` (default 5 s, then one probe), so the fallback is immediate rather than a 2 s wait
+per call. The leader snapshots the shared windows and the abuse controls' state to `_shared-limits.json` every
+`TRELLIS_CONTROL_LIMITS_SNAPSHOT_MS` (default 5 s; hashed keys only, no addresses or e-mail addresses in clear except the
+abuse windows' keys, which live in the control data directory with the bans) and a new leader starts from it, so a control
+fail-over loses at most one snapshot interval of counts.
+
+**Deletion.** A request switches the library off at once (its devices get `401`), then after the grace period the sweep
+deletes the library folder, every secret index entry of it, the spaces it created (members' tokens included), its
+attachments and its organisations' memberships, and writes `account.purge` to the audit log.
+
+**Leaving an organisation.** Removing a member (or a member leaving or being purged) also revokes their memberships in
+the organisation's linked spaces that the server can tie to their library, owner excepted, audited
+`org.space-member-remove`. A membership is tied when it was made with the library's device credential, when the join
+carried a valid session of the account (cookie, or a bearer session from a listed origin; a forged or expired one just
+leaves it untied, the join still works), or when a device holding both the member token and a device credential of the
+library later calls `POST /v1/spaces/:id/link` (the member token proves the membership, the credential the library;
+a token already tied to another library gets `409 member_linked`; audited `member.link`). Tying never changes what the
+token can do. In an end-to-end encrypted space the server revokes the token at once (`member.revoke`), drops a pending
+member, and marks the space `rekeyFrom` so every member's view carries `rekey {kids, since, epoch}`; the first owner's or
+admin's device that opens the space signs the removal of each listed key its role may remove and rotates, and the mark
+clears once the new epoch is posted and no revoked key is left in the roster (see 5b, "Org removal re-key"). A
+membership never tied to the account still needs a space admin. Backups taken before still
+hold the data until they are rotated (docs/saas.md "Backups").
+
+### 5g. Billing and the administration consoles (package p-billing)
+
+Nothing below applies unless `TRELLIS_SYNC_BILLING=stripe` (with `TRELLIS_SYNC_SAAS=1`); code server/src/billing*.js,
+operator guide docs/saas.md "Billing". Card data never reaches the server: Checkout and the Customer Portal are Stripe's
+pages, and the server keeps only Stripe ids, plan, status and dates (`DATA_DIR/<library>/billing.json`).
+
+| Party | Holds | Must not be able to |
+| --- | --- | --- |
+| Visitor / forger | the webhook URL | change a plan with a made-up or replayed event (HMAC-SHA256 `Stripe-Signature` over `<t>.<raw body>` under the endpoint secret, compared in constant time against every `v1` value and every configured secret; timestamp within the tolerance, default 300 s; each event id acted on once, ids kept 7 days in `DATA_DIR/_billing-events.json`; the other mode's events ignored); learn anything from the answer (`400` with a reason code only) |
+| Account holder | a session | buy for, or open the portal of, someone else: the payer is resolved from the session (the account itself, or an organisation the caller **owns**); `client_reference_id` and metadata are written by the server; a webhook object only acts on a customer this server created (`tbc_<customer>` in the secret index), never on ids in the event's metadata |
+| Organisation admin (not owner) | members | buy, change or cancel the organisation's plan |
+| Someone with the Stripe dashboard | the Stripe account | (trusted for billing) — can change plans through real events, nothing else on the server |
+| Server operator | everything, the keys | (trusted) |
+
+**Keys.** The secret key and webhook secret come only from the environment or a `_FILE` (0600 is the operator's job),
+are checked for their shape at start, are never echoed in errors, never sent to the app or the admin page, and are
+scrubbed from logs by the logger. Requests to Stripe go over HTTPS only (plain HTTP only to a loopback test fake), with an
+idempotency key on every POST so a retry never makes a second customer or session. Stripe's error texts are not passed on
+(`502 provider_error`). A restricted key with the few permissions listed in docs/saas.md limits what a leaked key can do.
+With a listed app origin, Checkout returns to that origin only when it is `https://`; it is never taken from an
+unlisted `Origin`. A withdrawn deletion resumes only a subscription the deletion itself set to end (`cancelReason`).
+
+**Failure modes.** A webhook that cannot be acted on answers `500` so Stripe sends it again; an unknown customer is
+acknowledged and ignored (in a cluster, an object carrying this server's metadata answers `500` instead, so Stripe retries while the index catches up). Losing the webhook secret means plans stop
+changing, not that they change wrongly. Downgrades never delete data; they refuse growth.
+
+**Administration consoles.** The admin page's Accounts, Billing, Abuse and Status tabs are served by `src/admin-page.js`
+under the page's existing CSP (`script-src 'self'`, no inline script or style, `frame-ancestors 'none'`); the script builds
+every value as a text node (no `innerHTML`; tests PAC-02 and the smoke's markup-in-a-title check). Every action uses the
+admin API with a full administrator session, the CSRF header and JSON, and is audited (`billing.comp`,
+`account.delete-requested`, `abuse.ban`, `status.incident-*`). `GET /admin/api/features` tells the page which tabs exist.
+
+### 5h. Server identity, signed answers and proof of possession (transport hardening)
+
+**Goal.** TLS protects sync traffic only as long as every certificate authority the device trusts behaves, and only when the
+device actually uses TLS. A corporate TLS-inspection box, a rogue or compromised CA, a misissued certificate, a captive
+portal or a plain-http path to a self-hosted server put an attacker in the middle without the device noticing. This section
+makes such an attacker unable to change what a device reads, or to use the device credentials it sees, without relying on
+the certificate. Code: `app/lib/transport-sig.js` (formats; vendored to the server), `server/src/server-key.js`,
+`server/src/transport-sec.js`, `app/js/sync/server-trust.js` (Lazy group `trust`), `server/src/cli/http.js`. Tests:
+`server/test/mitm-binding.test.js` (MB-xx), `app/test/server-trust.test.js` (STR-xx), `app/test/transport-sig.test.js`
+(TSG-xx), `app/test/server-trust.smoke.js` (STS-xx).
+
+**Keys.** ES256 everywhere (ECDSA P-256 with SHA-256, signatures IEEE P1363 r‖s): the one curve WebCrypto verifies in every
+browser and WebView Trellis ships in, and the device identity's algorithm (§5a). Public keys travel as SPKI DER in base64url;
+kid = the first 16 bytes of SHA-256(SPKI); the fingerprint people compare is the base32 of SHA-256(SPKI), 24 characters
+(120 bits) in six groups of four.
+
+- **The server's identity key** is made on first start in `DATA_DIR/_server-key.json` (mode 0600, written durably;
+  `TRELLIS_SYNC_SERVER_KEY_FILE` keeps it elsewhere). `GET /.well-known/trellis-server-key` publishes `{kid, publicKey,
+  alg, createdAt, fingerprint, previous, rotation}`, signed like any answer. The admin page shows the fingerprint;
+  `trellis-sync-server key show` prints it.
+- **A device's proof key** is a non-extractable ECDSA P-256 key per server address in IndexedDB `trellis-transport`
+  (separate from the device identity, so a server cannot link the two), never synced or backed up. The command-line client
+  holds no device key (it uses the library token or an API token).
+
+**Signed answers.** Every answer to `/v1/*` (except the replica feed, mail webhooks and the connect endpoint, which no device
+calls), `/health` and the key document carries `X-Trellis-Sig: v1;k=<kid>;t=<time>;n=<nonce>;m=<b|s>;s=<sig>` over
+
+    trellis-sig-v1 \n kid \n status \n METHOD \n path+query \n nonce \n time \n mode \n SHA-256(body) \n ETag
+
+where the nonce is the request's own (`X-Trellis-Challenge`, 16–64 base64url characters, sent with every request, or the
+proof's nonce). So an answer cannot be altered (body, status, ETag), moved to another request (method, path), or replayed
+(the client checks that the nonce is the one it just sent; a genuine answer to an earlier request of the same method and
+path, which a cache such as an old service worker replays as easily as an attacker, is refused like a lost connection and
+asked again, without the warning: its content is never used, so the replay gains nothing over dropping the request).
+Bodies are built in memory and hashed at `end()`; streamed files (attachments, speech models) are hashed before they are
+sent (cached by path, inode, size and times); Server-Sent Events
+(`/v1/events`, `/v1/live`) sign the head in stream mode (`m=s`, no body hash) and append to every frame a last line
+`sig: <sig>` over `trellis-sse-v1 \n kid \n nonce \n seq \n SHA-256(frame)`, so a frame dropped, reordered, replayed from
+another stream or altered fails on the client, which then ends the stream. CORS exposes `X-Trellis-Sig` and allows the two
+request headers; the inbound gate checks both request headers' exact shapes.
+
+**Signature v2: bound to the credential and the epoch.** A server whose key document says `sig: 2` signs, for a client
+that sends `X-Trellis-Sig-Version: 2`, with `v2` over
+
+    trellis-sig-v2 \n (the v1 fields) \n SHA-256(bearer token) | - \n X-Trellis-Epoch | -
+
+so an answer meant for one credential cannot be handed to a request made with another, and the HA epoch is authenticated.
+A pin records whether its server signs v2; a pin bound that way refuses v1 answers. Pins made before v2 re-read the key
+document once per session (once per run for the command-line client). Devices ignore an unsigned epoch, epochs are capped
+at 15 digits, and cluster nodes neither sign nor send one. CORS allows the new request header.
+
+**Pinning (TOFU).** Before its first request to a server address, the app fetches the key document, checks it against its
+own signature and pins `{kid, publicKey}` for that address in localStorage `trellis-server-pins` (device-local; never in
+sync or backups). Pairing hands the approving device's pin to the new device inside the sealed pairing box (§5d), so a
+paired device does not rely on TOFU alone. From then on an answer that is unsigned, signed by another key, or does not
+verify is a **hard stop**: the request fails with `status 0, code server_untrusted` (never read as a removal or a wipe),
+syncing with that server stops, and an alert dialog explains it. When the server shows a new key, the device follows it only
+through a **rotation statement** in the key document, `trellis-rotate-v1 \n oldKid \n newKid \n newPublicKey \n issuedAt \n
+overlapUntil`, signed by both the pinned key and the new one and inside its overlap window (chains are followed, at most 16
+steps). Without one the dialog shows both fingerprints and a deliberate **Trust the new key**, which works only after
+ticking "I compared the new fingerprint and it matches"; it fetches the key again and pins it only if it is the one shown.
+Settings → Sync → Server identity, the pairing screens (both devices) and the "Allow insecure connections" switch show the
+fingerprint. The command-line client pins the same way in `pins.json` (mode 0600, next to its config), prints the
+fingerprint on first contact, stops with exit code 3 and both fingerprints on a change, and accepts a new key once with
+`--trust-new-key`. A server without the key document (an older version, or a proxy page in its place) is used unpinned and
+Settings says so; once pinned, a server is never used unsigned again. An unsigned `429`, `502`, `503` or `504` (the cluster's
+routing proxy answers these itself) is treated as an outage: the client keeps the status and a numeric `Retry-After` only,
+drops the body and headers, and raises no alert.
+
+**Proof of possession.** A request with a device credential carries `X-Trellis-Proof: v1;k=<key id>;t=<time>;n=<nonce>;
+b=<SHA-256(body)>;s=<sig>` over `trellis-proof-v1 \n METHOD \n path+query \n SHA-256(body) \n time \n nonce \n
+SHA-256(bearer token)`. For a credential with a registered key the server checks the key id, the time within ±120 s
+(`TRELLIS_SYNC_PROOF_WINDOW_S`, 30–900), the nonce once per key inside the window, the signature, that `X-Trellis-Challenge`
+(if sent) equals the nonce, and the body as it is read: a body other than the signed one ends the read with `401 proof_body`
+before any handler acts. Refusals are `401` with `code` `proof_required`, `proof_invalid`, `proof_stale` (with `serverTime`:
+the app learns the offset from signed answers and retries once) or `proof_replayed`. Because the token's hash is signed, a
+proof cannot be moved to another credential, and because the key never leaves the device, a credential copied off the wire
+(a TLS-inspection log, a plain-http hop, a proxy's access log) is useless: it cannot be used as a bearer token, nor through
+Basic (CalDAV) or the public API.
+
+**Policy** (`TRELLIS_SYNC_REQUIRE_PROOF`): `enrolled` (the default) requires a proof for every credential that has a
+registered key and leaves the rest as they were; `all` also refuses full-library credentials without a key (the library
+token, the setup key, the recovery-words sign-in, unbound devices) except to register a device or bind a key, so every
+device must be paired or bound first; `off` ignores proofs (an escape hatch). **Bearer by design**: API tokens (`tapi_`),
+capture tokens, member tokens of shared spaces and connection tokens never take a proof. They are scoped and revocable, and
+meant for scripts, shortcuts, integrations and other people's devices that hold no Trellis key; use them over https only.
+Server-to-server channels (the replica feed, the cluster's node token) are outside this scheme.
+
+**Migration.** Existing devices keep working unchanged: an unbound device credential is still accepted, and after its next
+good signed answer the app binds it (`PUT /v1/devices/:id/proof-key`, proven with the key it registers; `200` once,
+`409 key_exists` if another key holds it, which the app records as a conflict and Settings asks to pair again). A paired
+device is bound at the pairing's complete step. A key is never replaced in place: a device that lost its key (a new browser
+profile, cleared site data) is removed and paired again. The library token keeps working under `enrolled` (it is how the
+first device registers); the app replaces it with a device credential at the first sync (§5d), sending its device key with
+that registration when the server is pinned, so the new credential is bound from its first use. A key rotation or a newer
+key generation replaces the credential (`PUT /v1/devices/:id/credential`) and keeps the device key bound.
+
+**HSTS and plain http.** See §4 "Downgrade to http": two years of HSTS whenever the request is known to be https, preload
+only on request, `426 https_required` for authenticated requests over plain http from public addresses.
+
+**Cluster.** Devices see one server identity only when every node and the standby hold the same key. Give them all
+`TRELLIS_SYNC_SERVER_KEY_FILE` pointing at one key file, made once with `trellis-sync-server key init --file FILE` and
+distributed with the other shared key files (the Helm chart's `server-key` Secret key, the Compose file's shared volume). A
+cluster node refuses to start without that variable, or when the file is missing or unreadable, and never makes a key of
+its own: nodes signing with different keys would stop every device as an interception the moment its library moved, and a
+cluster without identity checks would give up pinning and device proofs without anyone noticing.
+A standby never makes a key of its own: it uses the primary's, which arrives with the replicated data directory; while a
+standby (or a promoted one still waiting for the key) answers `503`, devices treat that as an outage and ask again, never as
+"no key document". Each device keeps one proof key per server identity, so its credential, bound once, works through the
+backup address and every node pinned to the same key. Rotation runs on one copy (`trellis-sync-server key rotate
+--file …`) that is then copied to every node; nodes reload a changed file within seconds. Proof nonces are remembered per
+node; a library is served by one node at a time, so a replay sent to another node meets a node that does not serve it.
+
+**Rotation.** `trellis-sync-server key rotate [--overlap-days N]` (default 30) makes a new key, keeps the old one listed as
+previous, and writes a rotation statement signed by both: devices and the command-line client follow it silently during the
+overlap; a device that comes back after it ends asks its user. `--compromised` writes no statement and withdraws the old
+key's statements: every device stops and asks its user to compare the new fingerprint (the right outcome when the old
+private key may be in someone else's hands).
+
+| Party | Holds | Must not be able to |
+| --- | --- | --- |
+| Network attacker with a valid certificate, after first contact | The path | Change, reorder or replay an answer or event the device accepts; use a bound device credential it saw; make the device accept another key without its user comparing fingerprints |
+| Network attacker before first contact | The path | (can present its own key to that device, as with any trust-on-first-use scheme; pairing from a device that already pinned the real key, or comparing the fingerprint with the admin page, closes this) |
+| Someone holding a copied bound credential | The token | Sign in anywhere (needs the device's non-extractable key) |
+| Someone holding the server's key file | The private key | (can impersonate the server to every device: keep it 0600 and out of reach; rotate with `--compromised` if it leaks) |
+
+**Residuals.** (1) Trust on first use: the first contact of a device that is not paired (the first device of a library, a
+command-line client, a device on an unpaired server address) trusts whatever key it is shown; the fingerprint in
+Settings → Sync and on the admin page lets a careful user check. (2) A web app served by the sync server over the same
+intercepted path is code the attacker controls: pinning protects a device whose app came from elsewhere (an installed
+desktop or mobile app, a PWA already cached, the artifact page, another origin), not a page the interceptor itself served.
+(3) An existing device binds its credential after its first signed answer: a credential an attacker copied before that
+(or from an older app that never binds) stays usable as a bearer token until the device binds, and if the attacker binds it
+first with its own key, the real device gets `409 key_exists`, Settings asks to pair again, and the owner should remove the
+device from another one. Under `all` the window closes for unbound credentials, at the price of re-pairing older devices.
+(4) Bearer-by-design tokens (API, capture, member, connection) stay usable by whoever sees them. (5) The server key sits in
+the data directory, so a backup of it can impersonate the server; restrict backups, or keep the key in
+`TRELLIS_SYNC_SERVER_KEY_FILE` outside the data directory. (6) Proof nonces are kept in memory per process: a restart forgets
+them, so a captured proof could be replayed within its ±120 s window right after a restart. (7) Signatures hide nothing (TLS
+and end-to-end encryption do that), and an attacker in the path can always drop traffic. (8) A device whose clock is off by
+more than the window is corrected from the server's signed time after one `proof_stale` round trip.
+
+### 5i. The message bus (RabbitMQ / Kafka)
+
+None of this applies with the default `TRELLIS_BUS=memory`: publishing is then a function call inside the process, and nothing
+leaves it. With `amqp`, `kafka` or `hybrid` (code `server/src/bus/`, operator guide docs/OPERATIONS.md "Message bus"), servers,
+proxies and the control node exchange jobs (webhook, Web Push and e-mail deliveries), cluster broadcasts (map changed,
+revocations, cache invalidation) and log events (library changed, audit, connect) through a broker. The broker is
+**infrastructure the operator runs, not a party the server trusts**: HTTP stays the source of truth, and a broadcast is only a
+hint to ask the control node or a node sooner.
+
+| Party | Holds | Must not be able to |
+| --- | --- | --- |
+| The broker, or someone with its credentials | the messages in transit and at rest | forge or alter a message (each envelope is HMAC-SHA256 over the exact bytes, `x-trellis-sig: v1=…`, with a key derived from `TRELLIS_BUS_KEY` by HKDF; the comparison is constant-time); read a job (jobs carry webhook secrets and URLs, push endpoints, e-mail text: sealed with AES-256-GCM under a second derived key, with the topic and message id as associated data, so a sealed payload cannot be moved to another topic); replay a message after the age window (24 h, `TRELLIS_BUS_MAX_AGE_MS`; log topics are exempt and rely on id dedup and idempotent handlers); deliver a message twice to the same consumer within the dedup window (an LRU of message ids, `TRELLIS_BUS_DEDUP_SIZE`); make a handler parse an oversized or malformed message (size checked before the signature, the schema after it) |
+| A process that can publish but has no key | broker credentials | get anything acted on: unsigned or wrongly signed messages are counted (`bus_rejected_total{reason="signature"}`) and dropped |
+| A server with the key | the key | (trusted, like any server process: it already holds the data) |
+| Operator | everything | (trusted) |
+
+**What the broker can still do.** It can withhold, delay or reorder messages, and replay one within the age window (the dedup
+LRU drops a replay at the same consumer while the id is still remembered). It sees topic names, message ids, sizes, timing
+and the message key. Keys are namespace ids (SHA-256 of a token, not the token) and node ids. Event payloads are signed but
+not sealed, so an operator's own consumers can read them: library-changed carries a namespace id, a sequence number and a
+kind; audit carries the event name, actor, result and a 12-character namespace prefix; connect carries the provider and
+operation. None carries a title, note, snapshot, token or secret. Withholding a job delays the delivery. The producing
+process's outbox keeps the message until the broker takes it, but cannot make the broker deliver it. Withholding a broadcast
+delays a proxy's reaction until its long poll or cache expiry catches up, which is the behaviour without a bus.
+
+**Keys and transport.** `TRELLIS_BUS_KEY` (at least 32 characters, or `_FILE`) is required for any broker mode and is checked
+at start. `TRELLIS_BUS_KEY_PREVIOUS` is accepted for verification and opening only, for rotation. Broker URLs, SASL
+passwords and the key come from the environment or `_FILE`, are masked by the logger, and are never put in an error or a
+metric label. Connections use TLS (`amqps://`, `TRELLIS_KAFKA_TLS=1`, optional `TRELLIS_BUS_CA_FILE`). A plain-text broker
+address is refused at start unless it is a loopback address or `TRELLIS_BUS_ALLOW_PLAINTEXT=1`.
+
+**Failure modes.** The broker being down never fails or delays an HTTP request that does not need a job's answer. A job or
+event goes to the fsynced outbox (`DATA_DIR/_bus-outbox.log`) first and is sent from there. A full outbox
+(`TRELLIS_BUS_OUTBOX_MAX_ENTRIES` / `_MAX_BYTES`) answers 503 `bus_outbox_full` for requests that queue a job, and drops
+events and broadcasts (counted and logged), so a broker outage cannot fill the disk. A handler that keeps failing sends the
+message to a dead-letter queue after `TRELLIS_BUS_RETRY_ATTEMPTS` (RabbitMQ: the broker keeps the original message; Kafka: the bus publishes `<topic>.dlq`); either way it is signed and sealed like the original.
+Residual: the outbox is per process and is not copied to an HA standby (§5e), so a primary lost with its disk loses what
+was still queued in it.
+
 ## 6. Plug-in sandbox
 
 A plug-in runs in `<iframe sandbox="allow-scripts">` without `allow-same-origin`, so it has an opaque origin: no access to the
@@ -668,21 +1413,258 @@ Still open (residual): pasted plug-ins (no manifest) keep the full API and can r
 plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins shared through sync need a per-device "Allow"
 (`app/js/integrations/plugins-api.js`; SHA-256 pinning of that approval is being added by the app red-team fixes).
 
+### Security audit fixes (December 2026)
+
+A full audit of the server, app, native shells, build and deploy found 2 critical, 17 high and about 26 medium, low and
+informational issues. All are fixed with regression tests, except the residuals listed at the end of this section.
+
+- **Sync integrity.** With encryption on (the e2e personal library or an e2e space), the fallback is always the sealed
+  snapshot exchange, never the plain one; with no sealed exchange the sync stops. Signed answers v2 (§5h) bind an answer to
+  the credential and the epoch.
+- **Server authentication and accounts.**
+  - A credential that must prove possession is refused over Basic (CalDAV) under every policy, `all` included
+    (401 `proof_required`).
+  - A secret made with a device credential (public API tokens, webhooks, `/v1/join` with the phrase sign-in) goes when that
+    device is removed. A deleted account's member tokens are revoked.
+  - Lock-outs (administrator codes, account sign-in, step-up, passkey sign-in) count attempts in flight, so a burst of
+    concurrent guesses is judged only up to the limit (`src/attempts.js`).
+  - WebAuthn's relying party id and origins come from `TRELLIS_SYNC_PUBLIC_URL` or the `*_RP_ID` / `*_ORIGIN` settings,
+    never from the request's Host. Without them passkeys work only on loopback (409 `passkeys_unconfigured`).
+  - Over https only the `__Host-` account cookie is read. A password reset answers in the same time whether or not the
+    account exists. Device and organisation counts and the storage budget are taken under locks.
+  - Administrator ids are looked up as own keys of the account file.
+  - GDPR export and deletion cover the spaces a library created and still owns or belongs to; a space handed over is not
+    purged, and the library's memberships are removed.
+- **Server files and logs.** Attachments and other files are opened once; size, ETag, signed hash and body come from that
+  one handle, and a stream error never reaches `uncaughtException`. Logs redact `/omni/in/<s>`, `/hooks/ws/<provider>/<s>`
+  and the `tomni_`, `tws_`, `tpat_` and `tcon_` prefixes.
+- **Spaces, live and merge.**
+  - Ids that name `Object.prototype` members are refused.
+  - A role change ends that member's live streams at once.
+  - Live streams have a per-tenant share (`TRELLIS_SYNC_LIVE_MAX_SUBS_TENANT`).
+  - E2e spaces no longer report a `delivered` count.
+  - Replacing or deleting an attachment follows project roles. Space chat exposes only `chat/` files.
+  - Sealed comments are capped at 300 a day per key.
+  - `GET /v1/spaces` leaves out spaces the library has left.
+  - A space's budgets follow its owner's plan. The merge budget counts the stored records a merge goes over.
+- **Integrations and outgoing requests.**
+  - The workspace token goes only to the Graph host.
+  - A stored secret stays with its address's origin.
+  - Schedulers run each library separately.
+  - Task-source host names are checked when each call is made (private and unknown hosts get the same message), so a name
+    that later resolves to a private address is still refused. Names are no longer refused when saved.
+  - On-demand digest mail is rate-limited.
+  - Webhooks refuse control characters, and e-mail in strips them.
+- **HA and deploy.** A standby refuses every write by default. The shipped Caddyfiles drop a client's `X-Request-Id`,
+  `traceparent` and `tracestate`. Behind any other proxy or ingress the server still never adopts a client's request id.
+- **App: records and rendering.**
+  - Record ids are checked wherever records enter: the Store seam, delta sync, backup import and the server. An id with
+    quotes, angle brackets, `&`, a backtick, whitespace or control characters, or over 200 characters, is refused, and
+    lists and references drop such ids. Tasks, projects and pages get their field types at the seam (numbers finite,
+    lists arrays, text strings), and the row, sidebar, drawer and project-page sinks escape or coerce what they print.
+  - Each part of the screen draws in its own try, so one bad record cannot stop the others (Settings stays reachable).
+  - An object or list where a colour or link belongs is dropped, tag colours included; row and board colours go through
+    `safeColor`.
+  - A two-click confirm counts only when the app armed it on an earlier click; `data-confirm` arriving in markup does not.
+    Space actions (`spu-`, `spx-`, `rsp-`) and the sharing dialog's actions that change access run only from controls the
+    app drew in its own panel. A member's role change is proposed first and made by a separate button.
+  - The plug-in host is recognised by element reference, not by id.
+  - In a space workspace a remote attachment or cover waits until opened, and a remote PDF is a link rather than an
+    embed. Inline attachment data must be local (`data:` or `blob:`).
+- **Content Security Policy and third-party code.** The CSP lists exact pinned CDN files instead of whole hosts, in the
+  page, the server's headers and the builds; style and font sources name only KaTeX's stylesheet and font folder.
+  `*.claudeusercontent.com` is gone from `script-src`, and `claude.ai` stays only in the artifact build. The desktop
+  shell's `script-src` is `'self'` without `'unsafe-inline'`, with `base-uri` and `form-action` added. Mermaid is 10.9.8,
+  loaded lazily (`js/notes/mermaid-render.js`): strict security level, `htmlLabels: false`, markup in labels passed as
+  text, and the SVG it returns sanitised with DOMPurify's SVG profile before insertion.
+- **App.**
+  - Remote images inside spaces wait for a click in every renderer: transclusions, whiteboard notes, view cells, history and
+    PNG export. Outside spaces, images load without a referrer, and PNG export never fetches remote media.
+  - The "removed from sync" notice comes only from this tab's own wipe record.
+  - Share-target POSTs, like share-sheet navigations, add nothing until Add: only share-sheet navigations are kept, and a
+    cross-site POST is redirected to the app.
+  - The plug-in bridge checks ids as own properties. No-network plug-ins run in a worker: no DOM and no WebRTC (the CSP
+    `webrtc` directive is not enforced by Chromium).
+- **Command line.** Shell completion treats project, tag and command names as data: never word-expanded or evaluated, and
+  replies are shell-quoted. Names with whitespace, control or format characters are not offered.
+- **Desktop.** Calendar feeds no longer skip the outgoing-request approval. A feed's host needs one approval as a calendar
+  source (fetch_ics only, GET, iCalendar body); redirect hops of an approved feed to public https hosts are allowed. The
+  update check is the only built-in exception.
+- **Android.** App-data backup and device-to-device transfer are off.
+
+- **Residuals closed (follow-up wave).**
+  - Writes reuse an in-memory copy of each library while `data.json` is unchanged on disk since this process wrote it
+    (`TRELLIS_SYNC_LIBRARY_CACHE_MB`, default 256, `0` turns it off). A small write to a 45,000-task library dropped from
+    about 970 ms to about 200 ms.
+  - Digest and reminder mail go only to an address the account has confirmed: `POST /v1/integrations/email/verify` sends a
+    link (`tmv_` token, 24 hours, 3 an hour and 5 a day); an unconfirmed address gets `403 mail_unverified`.
+  - An attachment is served only while a record that can see it still lists it by id, not by name.
+  - Tokens made before device tags are listed under Settings → Sync → Devices → "Not tied to a device" and can be removed there
+    or alongside a device. `TRELLIS_SYNC_LEGACY_TOKEN_DAYS` (default `0`, off) retires them after that many days.
+  - Outside spaces, a remote attachment or cover on a record that came from outside (an import, a connector, a shared
+    record) waits for a click; the app sends no referrer (`<meta name="referrer" content="no-referrer">`).
+  - Webhooks, the before-hook, Nextcloud, OmniProject and websocket targets are checked when saved and again when called,
+    against the address actually connected to.
+  - Signed answers v1 are off for a new data directory and stay on for an existing one until turned off
+    (`TRELLIS_SYNC_SIG_V1`, choice recorded in `_transport.json`). Cookie sessions sign `s:<session id>` and send
+    `X-Trellis-Session`. The app and command line always ask for v2. The legacy epoch is accepted only before a device
+    holds a signed one.
+  - The server always makes its own request id. `TRELLIS_SYNC_UPSTREAM_IDS` (with `TRELLIS_SYNC_TRUST_PROXY`) and
+    `TRELLIS_PROXY_UPSTREAM_IDS` log a proxy's id as `upstream_rid` beside it.
+
+**Residuals.**
+- `data.json` is still written whole on each change (about 2 ms per MB). A cold cache, a whole-library upload, a scoped
+  member's write, a before-hook and a full read still parse the whole library.
+- A device holding an epoch from before signed epochs accepts the server's signed epoch once.
+- A third-party client that verifies only v1 signatures needs `TRELLIS_SYNC_SIG_V1=on`.
+- A remote attachment in the owner's own records still loads when opened (the data is the owner's own), without a
+  referrer.
+
+### Server reliability fixes (December 2026)
+
+- **State files fail closed.** `_admin.json`, `_saas.key`, `_epoch.json`, `_setup.json`, `_transport.json`,
+  `_untied-tokens.json`, `billing.json` and the control node's `moves.json` are read by one helper
+  (`src/durable-file.js` `readState`): only a missing file gives the default. A file that cannot be read or parsed stops
+  the server (or the request) with `state_damaged`, naming the file but never its content, and is never overwritten with
+  defaults, so a damaged file cannot reopen the first-administrator setup, replace the accounts key, unfence a node or
+  let retired tokens sign in again. All of them are written by one atomic, fsynced writer (`writeState`). Recovery:
+  docs/OPERATIONS.md "Damaged state files".
+- **Feature switches** in `src/config.js` take one grammar (`1|true|yes|on`, `0|false|no|off`, any case); any other
+  word stops start-up, so a misspelled value cannot leave an outgoing-request feature on.
+- **SMTP client.** Replies are read with line and size limits (`MAX_REPLY_LINE`, `MAX_REPLY_LINES`); an address with a
+  line break is refused inside `sendMail` as a second layer behind the callers' validation.
+- **Web Push** `sendPush` has no fall-back to the built-in `fetch`: the caller passes the SSRF-safe fetcher.
+- **No test switch in production code.** The cluster's slow-final-copy test hook is an injected option, not an
+  environment variable.
+- **Audit log.** A failed write is logged at error level and counted (`trellis_audit_write_failures_total`); see the
+  "Audit log tampering" row of §4.
+
+### Server, MCP and project features (December 2026)
+
+- **Integration credentials sealed at rest** (`src/sealed-secrets.js`). Every stored integration credential (the table
+  in §1) is sealed with the sealing the IMAP watcher already used: AES-256-GCM, a fresh 12-byte IV per value, the 32-byte
+  key in `DATA_DIR/_imap.key` (0600, replicated to a standby), the library as additional data, so a sealed value moved
+  into another library does not open. A primary seals the plain values an older server left on its first start, with the
+  durable writer (temporary file, fsync, rename), so the plain copy is replaced. A value that does not open fails closed
+  (`sealed_unreadable`); it is never read as "no credential" and overwritten. **What it does not do:** sealing protects
+  copies of state files (a stray read, a volume snapshot of the namespace folders, a backup that leaves out the key). It
+  does not stop an attacker who controls the host or the server process, or who has the whole data directory: the key
+  sits next to the data and the server must be able to open the credentials to use them. A full backup made with
+  `trellis-sync-server backup` contains the key; keep it as private as the data. Blocks of the old plain files may stay
+  on disk until the file system reuses them.
+- **MCP secrets.** Named secrets (`POST /v1/mcp-keys`, full library tokens only) travel in the `Authorization` header,
+  so they stay out of URLs, proxy logs and browser history. New ones are read only; `capture` allows `trellis_capture`
+  only; `write` allows the changing tools; a project limit keeps the secret to those projects' tasks and refuses the
+  whole-library tools. The legacy path secret (`/mcp/<secret>`) keeps every scope so existing connectors keep working;
+  revoke it (`DELETE /v1/mcp-url`) once a client uses a header. A cursor of the list tools is a position bound to its
+  filters, never a credential. Tool results carry an `origin` per task and no instructions for the model; text from
+  e-mail, webhooks, forms or task sources remains untrusted input for the client.
+- **security.txt** names the private advisory form; an operator can point it at their own contact
+  (`TRELLIS_SYNC_SECURITY_CONTACT`, https: or mailto: only).
+
+### Page security, storage and AI (December 2026)
+
+- **Content Security Policy.** `base-uri 'none'` in the page's meta policy (`app/index.html`), the built outputs derived
+  from it (`scripts/build-web.js`), the desktop shell (`desktop/src-tauri/tauri.conf.json`) and the server's header
+  (`server/src/security.js` `webAppCsp`); nothing in the app uses `<base>`. The server's `object-src` is
+  `'self' blob: https:` like the page (no `data:`). Two allowances stay on purpose: `object-src https:`, because a PDF
+  attachment or link given by web address is shown in an `<object>` (`app/js/notes/app-link-previews.js`, after the
+  `W10A.pdfUrlOk` check); and `script-src blob:`, because plug-in frames (`srcdoc`, which inherit the page's policy) run
+  the plug-in's code as a blob script through the hashed loader in `app/js/integrations/plugin-runner.js`. Pinned by
+  `app/test/csp-hashes.test.js`, `server/test/security-headers.test.js` (SEC-H03) and `app/test/redteam-client.smoke.js`.
+- **Tabs: one writer, change notices.** `app/js/core/tab-writer.js` (Lazy group "tabs", loaded when idle): with Web Locks one tab holds the
+  lock `trellis-writer` and runs automatic sync (`app/js/sync/auto-sync.js` asks `TrellisTabs.writer()`); the others wait
+  for it. Every tab still saves its own edits. After a save a tab posts `{v, tab, tasks?, projects?, pages?, settings?}` on
+  the BroadcastChannel `trellis-changes`: record ids only, never content. A receiving tab checks the message with
+  `TrellisInbound.guard("bc.changes", …)` (exact keys, ids capped, extra keys refused), then reloads only those ids from its
+  own storage; a record with an unsaved local edit is skipped. Nothing is read from the message beyond ids, so a page on the
+  same origin that posts on the channel can at most make a tab re-read its own storage. Not in the sandbox, in a sealed
+  (locked) session, or for storage kinds other than the browser's. Without Web Locks every tab acts as before. Test:
+  `app/test/tab-writer.smoke.js`.
+- **Strict durability.** IndexedDB transactions that write the change log or the device meta (sync state, acknowledged
+  operations) are opened with `durability: "strict"` (`app/js/core/storage.js` `drain`).
+- **Release file manifest.** The release workflow builds the PWA output and writes `trellis-web-<tag>-manifest.json`
+  (`scripts/web-manifest.js write`): format, version, algorithm and the SHA-256 of every file, keys sorted, so the same
+  build gives the same bytes. It is listed in SHA256SUMS and covered by the build attestation. `web-manifest.js verify
+  <manifest> <url>` fetches every file from a running server (http(s) only, no credentials, no redirects) and reports
+  files that differ or are missing; nonces the server adds to `<script>` tags are removed before hashing. Exit 0 all match,
+  1 a difference, 2 a usage or network error. Tests: `scripts/web-manifest.test.js`, SEC-H05.
+- **Integrity-Policy, report only.** The server's static web handler (`server/src/webapp.js`) sends
+  `Integrity-Policy-Report-Only: blocked-destinations=(script)` with HTML pages. It reports scripts without SRI metadata in
+  browsers that support it; it blocks nothing.
+- **AI session rule.** `app/js/ai/ai-writer.js` section 0. Outside content is an imported or sent-in record (`RTC.ext`),
+  a shared space's record or any record while a space is open, and an attached file or attachment added as page chat
+  context. When any of it is in a model's context (the AI chat, "Make changes", the writer, the page chat), three things
+  change, with no extra model call: the context is sent as one line of JSON (line breaks, `<`, `>`, U+2028 and U+2029
+  escaped) between the lines `BEGIN CONTEXT DATA` and `END CONTEXT DATA`, after a sentence saying it is data and before
+  the request, so text inside it cannot end the block; the answer is marked `outside` and the changes it leads to (writer
+  Replace / Insert on that record, action items, Add to page from the chat or the page chat) go only to the review list
+  (`app/js/ai/ai-build.js` `AIB.review`), where nothing is written before Apply; and a notice says so. Tasks made or changed
+  by AI get an activity entry (`field: "ai"`, provider and model, time of the answer). Remote images in AI answers stay
+  held (`TrellisSafe.aiHTML`). This does not stop a model from being misled by the text; it closes the paths where its
+  answer would change records without a look first. Test: `app/test/ai-session.smoke.js`.
+
 ## 7. Known residual risks
 
+- **Transport hardening (§5h).** First contact with an unpaired server address is trust on first use; a web app served by
+  an intercepting proxy is the proxy's code (pinning protects installed apps and pages from another origin); an existing
+  device's credential is bearer-only until its first signed answer binds it (an attacker who copied it earlier can bind it
+  first, which the device then reports as a conflict); API, capture, member and connection tokens are bearer by design;
+  the server key in the data directory travels with its backups; proof nonces are remembered per process, so a restart
+  reopens the ±120 s replay window once.
+
 - **Operations: metrics, traces, containers (package o-ops).** (1) The metrics endpoint shows operational facts to whoever holds its token: request rates per route group, the number of libraries, disk space, the HA role and lag, authentication-failure counts. That helps an attacker time an attack; keep the listener on a private network and the token secret. (2) Without a token the listener only binds to loopback, but anything that runs on the same host (or in the same pod network namespace) can read it. (3) Trace spans go to a collector the operator chooses, in the clear over `http://`; use `https://` beyond a private network. (4) The image ships the Alpine C/C++ runtime without a package manager, so a library fix needs a rebuild: watch the scan and Dependabot. (5) The Compose single-host HA pair protects against a crashed process, not a lost host. (6) The k3s test applies the manifests, not a real ingress controller, Prometheus Operator or multi-node scheduling; the cluster mode was checked by dry run only (its code is a separate package).
-- **Warm standby (package n-ha).** (1) Fencing has no shared arbiter: during a network partition in which the two servers
-  cannot see each other but devices reach both, both can accept writes until someone fences one; client-side merging and
-  the restored-server flow limit the damage, and the losing side's files are kept in `_before-standby-<time>/` when it is
-  rebuilt, but a change made only there needs a manual look. Use STONITH, a single floating IP or one DNS name
-  (docs/OPERATIONS.md). (2) A device trusts the epoch a server claims: a malicious or compromised server can claim a high
+- **Cluster (package o-scale, §5e).** (1) The node token is one shared secret: whoever holds it can read and move any
+  library, place namespaces and forward admin calls under any administrator's name. Keep it in a secret store, send it
+  only over TLS or a private network, and rotate it on every component together if it leaks (a restart of each). (2) The
+  proxy's secret index links secrets to libraries (which hashes belong together), and the proxy sees every request in the
+  clear when it terminates TLS; a compromised proxy is a man in the middle for every library (as a compromised single
+  server would be for its own), though sealed libraries stay sealed. (3) Publish slugs and shared-space ids are unique per
+  node only: if two nodes mint the same slug (very unlikely for generated slugs, possible for chosen aliases), the
+  proxy routes it to whichever index answered first. (4) With the file lock, only the leader writes the control audit log;
+  a follower's refused node tokens are counted but not audited. (5) A library that moved away keeps its read-only copy on
+  the old node for `TRELLIS_CLUSTER_GRACE_MS` (default one day): delete earlier by hand if a move was for legal reasons.
+  (6) An IMAP watcher of a library that moved away keeps polling on the old node until that node restarts: its writes are
+  refused there (the copy is read-only) and its receipts stay unchanged, so the new node imports the same mail. Nothing is
+  lost or doubled; the cost is wasted polling and error lines in the old node's log.
+- **Warm standby (package n-ha).** (1) Without a witness, fencing has no shared arbiter: during a network partition in
+  which the two servers cannot see each other but devices reach both, both can accept writes until someone fences one;
+  client-side merging and the restored-server flow limit the damage, and the losing side's files are kept in
+  `_before-standby-<time>/` when it is rebuilt, but a change made only there needs a manual look. Use a witness
+  (`TRELLIS_SYNC_WITNESS_URL`: only the holder of its write lease takes writes), STONITH, a single floating IP or one DNS
+  name (docs/OPERATIONS.md). With a witness the trade-off moves to availability: a primary that cannot reach the witness
+  stops taking writes within one lease length, so a witness outage stops writes on the pair (reads continue); the lease's
+  safety assumes the two clocks run within 20 % of each other in rate, and someone holding the witness token can take the
+  lease (a denial of service on writes, no data access: the token opens nothing else). A promotion with the witness
+  unreachable is refused rather than risked. Writes that bypass client routes (the admin page's own settings) are not
+  gated by the lease. (2) A device trusts the epoch a server claims: a malicious or compromised server can claim a high
   epoch, after which the device refuses the honest server until the person reconfigures sync (a denial of service, not a
   data leak: data stays sealed in encrypted libraries, and a rollback of sealed data still meets the replay check). (3)
   The replica token reads the whole data directory, including `_admin.json` and every library's (sealed or plain) data: it
   is as sensitive as a copy of the disk; rotate it if it leaks (set a new one on both servers and restart). (4) A
   multi-file operation can be seen half applied on the standby; devices re-push on failover. (5) A standby a little behind
   shows encrypted libraries the restored-server prompt (the replay check sees an older sealed copy); confirming it merges
-  without loss, but a person could confirm a real rollback by mistake.
+  without loss, but a person could confirm a real rollback by mistake. (6) Model check of the failover rules
+  (`server/test/n-ha-model.test.js`, about 10 s in CI): a breadth-first explicit-state checker explores every interleaving
+  of two servers, one witness and the environment (lease requests and answers delayed, lost or timed out, partitions of
+  any pair and healing, a crash or graceful stop and restart, witness restarts, promotion, the offline `promote`, the peer
+  check, pulls, re-seeding, clients writing to either server with the commit after the gate, and time steps with each
+  holder clock 20 % slow or fast against the witness's) within small bounds: a ttl of two time steps, epochs up to 2, one
+  crash, one offline promote, one lease request per process in flight (about 1.4 million states over four scenarios). It
+  checks in every state and step: at most one server would accept a write; every write commits while the witness counts
+  the committer's lease as live (so two servers' writes never overlap in real time); epochs only rise; two servers never
+  acknowledge writes under one epoch; every acknowledged write is on the current primary or was acknowledged under a lower
+  epoch, so its device re-pushes it. Replication stays asynchronous: the checker shows the promoted standby can lack the
+  last acknowledged writes (the recovery-point window), closed only by the devices' re-push. Without a witness it finds two
+  writers after a partition, as (1) says, and, with arbitrary operator actions, two servers on one epoch. Deliberately
+  broken rules are caught (a holder fraction of 100 %, clocks further apart than 20 %, a lease counted from the answer, an
+  epoch not raised on promotion, a takeover granted while the old lease runs). It found three defects, now fixed with
+  regression tests: a write that passed the gate committed after its lease ran out (a slow upload; every commit now
+  re-checks the lease); the app restarted after a promotion released the lease it had just taken, and a late release could
+  end the fresh app's lease (it is kept now); a fenced node promoted again reused the epoch it was fenced by (promotion and
+  re-seeding now go above it). Not modelled: the devices' minimum-epoch check, two lease requests of one process in flight,
+  the time between the commit-time check and the rename (a disk slower than the lease's 20 % margin could still commit
+  late), writes outside the data and attachment paths (`_secrets.json`, admin settings), the devices' merge.
 - **Server administration (packages l-auth, m-webauthn).** (1) Passkeys and security keys are phishing resistant, but TOTP
   and recovery codes are not, and both stay accepted unless phishing-resistant MFA is required; even then a recovery code
   (break-glass) opens an Account-only session in which its holder can remove the administrator's passkeys (while TOTP
@@ -714,8 +1696,10 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   images as "Image from <host> (not loaded). Load it" buttons and without remote audio / video, the mechanism shared spaces
   use (`app/js/security/client-hardening.js` `RTC.hold`, also in the rich-text editor); nothing is requested before the click.
   Notes the sync server pulls from a one-way task source, and the notes of incoming webhooks, capture and form answers, pass
-  email-in's `inertImages` (`server/src/integrations.js`, `w10-int.js` `hookIn`, `service.js`). Every later render of the
-  block editor (an edit, a synced change, a re-rendered block) keeps a held image held.
+  email-in's `inertImages` (`server/src/integrations.js`, `w10-int.js` `hookIn`, `service.js`).
+  `inertImages` writes `![` as `\!\[` (both escaped: marked unescapes `\[` inside a link label) and drops the title of
+  every line shaped like a block-editor embed, whatever its address holds; the fuzz target `inert` checks the rendered
+  result (docs/testing-fuzz.md). Every later render of the block editor (an edit, a synced change, a re-rendered block) keeps a held image held.
   Residual: a two-way source's notes are stored as they are (rewriting them would write back to the tracker); the app holds
   their images.
 - **Refresh tokens in the secure store** (owner decision, round 20). Dropbox and Microsoft tokens were already sealed in the
@@ -746,7 +1730,8 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   is lost). A token that can write can already change the library directly, so this only adds a targeted way to demote a
   device to snapshot sync.
 - Encrypted delta sync: a server can withhold the newest batches of every device at once (no later batch then names them) or
-  serve a device nothing new (freeze), as it can with snapshots; it can drop batches only by also dropping every later batch
+  serve a device nothing new (freeze), as it can with snapshots (since the freshness signals, section 5, this is noticed
+  within the warning threshold when the device list, a regular heartbeat or another device's sealed mark contradicts it); it can drop batches only by also dropping every later batch
   that names them, which `gap` / `withheld` catch once any of them arrives. A sealed snapshot written by an older client
   names no vector (and one a new client writes on that base, while the server names more coverage than it authenticated,
   is sealed `partial`). Since R6-03 the server's coverage vector for such a snapshot is only a claim, never authenticated
@@ -993,7 +1978,9 @@ plug-in with `tasks.read` + `network` can exfiltrate tasks it lists. Plug-ins sh
   destination and only goes ahead on "Continue"; those records are kept and marked `missing`. Nothing is deleted locally or
   remotely, and no request is made by the check (it reads this device's IndexedDB and the records).
 - **Links (E5).** People links, Plane module links and the drawer links render an `href` only when `W13D.safeHref` accepts it
-  (`javascript:`, `vbscript:`, `file:`, `data:` refused). The Files page Download never puts a `data:` URL in the page: it
+  (`javascript:`, `vbscript:`, `file:`, `data:` refused); `safeUrl` / `TrellisSafe.url` refuse every link while
+  `W13D.safeHref` is missing. The cover photo credit and a Files property address go through `safeUrl` too (a viewable
+  upload of a Files property keeps its `data:` address). The Files page Download never puts a `data:` URL in the page: it
   downloads a revoked-after-60-s `blob:` copy under the file's name.
 
 ### Security review of the parity features (round v80)
@@ -1213,3 +2200,50 @@ account of two-way calendar sync, so it adds no new token store and no new serve
   file that is deleted after recognition.
 - Features → AI off: none of these files load, and nothing is downloaded. Tests: `app/test/h-speech.smoke.js` HSP-01…07,
   `app/test/h-speech.test.js` HS-01…05, `server/test/h-speech-models.test.js` HSM-01…06.
+
+### Package p-edge: public status page, abuse controls, abuse reports
+
+All three are off by default (`TRELLIS_SYNC_STATUS_PAGE`, `TRELLIS_SYNC_ABUSE`, `TRELLIS_SYNC_ABUSE_REPORTS`); off, their
+routes fall through to the server's ordinary 404 and no timer runs. Code: `server/src/edge*.js`; operator guide:
+[OPERATIONS.md, "Hosted service"](OPERATIONS.md#hosted-service-status-page-and-abuse-controls).
+
+- **Status page (public).** Shows component states, uptime and operator text only: no version, address, node URL, tenant,
+  library count or token. Cluster nodes appear by node id. HTML has no script (`default-src 'none'`, the one stylesheet
+  allowed by its hash, `sandbox`); every incident string is HTML- and XML-escaped (tests ST-06). Answers are cacheable
+  (public, 30 s) and count against the per-IP request limit. Incident writes need a full administrator session through
+  `src/admin.js` `authorize` (CSRF header for cookie sessions, JSON only, audited); a library token or no session is 401.
+- **Abuse controls.** Bounded memory (20000 keys per window, 10000 bans, 50000 spent challenges); bans persist in
+  `DATA_DIR/_abuse-bans.json` (0600). Proof-of-work challenges are HMAC-signed (key `DATA_DIR/_abuse.key`, or derived from
+  the node token in a cluster), bound to the client's rate-limit key, expire in 5 minutes and are single use. In a cluster the
+  control node's abuse controls decide for every node (`POST /cluster/abuse`, with the node token), so limits, bans and
+  spent challenges hold cluster-wide; when it can't be asked, or its abuse controls are off, each node decides on its own
+  (per-node limits; a challenge could then be replayed once on each other node within its 5 minutes). Client addresses come from the server's own trusted-proxy rules (`clientIp`), never
+  from a header the client sets. Metric labels carry kinds and reasons only, never an address or e-mail.
+- **Abuse reports.** The form has no script (`form-action 'self'`), a honeypot, an 8 KB body cap, per-address limits and
+  caps per page and in total. Stored reports keep the reporter's coarse network (/24 or /48) and an optional contact
+  address; the report file is 0600 and only administrators read it (JSON; the details are never rendered as HTML by the
+  server). Unpublishing uses the publish module's own removal (index entry, aliases, form answers and visitor talk go).
+
+### Sync, search and dictation features
+
+- **Parent cycles.** A merge can no longer leave records in a parent cycle that hides them from every list. The repair
+  runs inside the shared merge (`app/src/lib/sync-merge.js`), uses only merged data, and so gives the same result on every
+  device and on the server. The cut is a normal write with a clock 1 ms past the edge it removes, so it cannot outrank a
+  later genuine move. A crafted snapshot can make the merge cut one parent link per cycle and nothing else. The checks
+  that run before the merge (record validation, clock clamping, the shared-space write rules) are unchanged and come first.
+  Tests: `app/test/sync-props.test.js` SPR-17, SPR-R6.
+- **Devices away longer than the tombstone TTL.** A device whose last sync is more than 90 days older than the other
+  side's last save can no longer bring back records deleted elsewhere: a live record only it holds, unchanged since that
+  last sync, comes out in the Trash (restorable) instead of live. Nothing is dropped. The horizon is the device's own last
+  sync time (`opts.since`, or `syncedAt` in its snapshot); a copy without one (a sync file, the server's copy, an API
+  upload) is never treated as stale. A forged `syncedAt` can only move the uploader's own records to the Trash, never
+  delete or change the other side's. Residual: a record the stale device edited
+  while away still comes back live, since that edit is newer than its last sync. Delta sync carries no horizon and is
+  unaffected; the server's partial merge of small uploads hands such uploads to the whole merge. Tests:
+  `app/test/sync-merge.test.js` SM-19, `server/test/sec-server-fixes.test.js` SRV-DATA-02.
+- **Search ranking.** `app/src/lib/search-rank.js` only reorders results the query already matched. It reads no other
+  data and runs no user-supplied pattern (regular expressions still go through the query language's checks and budget).
+- **Dictation privacy.** The microphone button names the mode (in-app model, on-device browser recognition, or the
+  browser vendor's speech service). In an end-to-end encrypted space the vendor service, which sends the audio off the
+  device, is refused unless the user allows it on that device (`dictServiceE2e`, device-local, not synced). The in-app
+  model and on-device recognition keep the audio on the device. Tests: `app/test/dictation.test.js` DI-01…06.

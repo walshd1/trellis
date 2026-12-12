@@ -1,0 +1,9 @@
+# Remote state in GCS (locking built in). Copy to backend.tf (git-ignored), then `terraform init -migrate-state`.
+# State holds ids, the static IP and the rendered user data (no secrets: tokens are write-only in Secret Manager).
+terraform {
+  backend "gcs" {
+    bucket             = "example-terraform-state"
+    prefix             = "trellis/gcp-vm"
+    kms_encryption_key = "projects/my-project/locations/europe-west3/keyRings/terraform/cryptoKeys/state"
+  }
+}

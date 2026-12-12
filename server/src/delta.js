@@ -39,10 +39,12 @@ let DL = null, SM = null;
 try { DL = require("../vendor/sync-delta.js"); SM = require("../vendor/sync-merge.js"); } catch { DL = null; SM = null; }
 
 const SRV = "_srv"; // the node of every write that is not a device's delta push (not a valid HLC node id: no device can claim it)
-const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const { isObj } = require("./obj");
 const J = v => JSON.stringify(v === undefined ? null : v);
 const COLLS = ["tasks", "projects", "pages"];
 const NODE_RE = /^(?:[0-9a-z]{1,16}|_srv)$/;
+/** A device's node id: also a key of the log's per-node maps, so never an Object.prototype member name. */
+const okNode = n => typeof n === "string" && DL.NODE_RE.test(n) && n !== "constructor";
 const bad = (msg, extra) => new HttpError(400, msg, Object.assign({ code: "invalid_delta" }, extra || {}));
 
 function createDelta({ store, config, clock = () => new Date(), merge, logger = null }) {
@@ -91,6 +93,8 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
   /** The record JSON (and settings) of the data.json read as cur: from the cache when its etag matches, else parsed from
       cur.text again (writers change cur.snapshot in place). */
   function before(ns, cur) {
+    // the store's in-memory copy (src/lib-cache.js): its records as written, no parse (store: the store keeps them)
+    if (cur.recs && typeof cur.setJson === "string") return { etag: cur.etag, recs: cur.recs, set: cur.setJson, store: true };
     const c = cache.get(ns); if (c && c.etag === cur.etag) return c;
     let snap = null; try { snap = cur.text ? JSON.parse(cur.text) : cur.snapshot; } catch { snap = cur.snapshot; }
     return remember(ns, cur.etag, recsOf(snap), setOf(snap));
@@ -252,7 +256,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       change is found by a diff of every record and logged under node _srv. out.deltaInit (a snapshot PUT of a delta-capable
       device) creates the log; out.deltaAck notes which of a device's entries the snapshot carries. Writes delta.json and
       returns {epoch, vector}, or null when the namespace has no log. */
-  async function onWrite(ns, cur, out, etag) {
+  async function onWrite(ns, cur, out, etag, info = null) {
     if (!enabled) return null;
     const snap = out.snapshot; const enc = isObj(snap) && snap.format === "trellis-sync-enc";
     let log = out.deltaLog || await readLog(ns);
@@ -278,36 +282,39 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     if (!log || (!out.deltaLog && (log.etag !== cur.etag || log.mode !== "plain" || tooManyNodes(log)))) {
       // a new log (the first delta device, or one reset): devices start from this snapshot, so nothing to diff; its digest
       // is the written snapshot's
-      const recs = recsOf(snap); const now = clock().getTime();
+      const recs = info ? info.after : recsOf(snap); const now = clock().getTime();
       if (log && logger) logger.info("delta log reset (data.json changed without a log entry)", { ns: ns.slice(0, 8) });
       log = newLog(etag, digestOf(recs), log);
       if (out.deltaAck) for (const [node, seq] of Object.entries(out.deltaAck)) claim(log, node, seq, out.deltaKey, now);
       fitNodes(log, now);
       if (out.legacyUpload) log.legacyAt = now;
-      await writeLog(ns, log); remember(ns, etag, recs, setOf(snap));
+      await writeLog(ns, log); if (info) cache.delete(ns); else remember(ns, etag, recs, setOf(snap));
       return { epoch: log.epoch, vector: claimVector(log, out.deltaAck) };
     }
-    const b = before(ns, cur); const now = clock().getTime();
-    let recs, set;
-    if (out.deltaLog) { recs = new Map(b.recs); out.deltaRecs.forEach((j, k) => { if (j === undefined) recs.delete(k); else recs.set(k, j); }); set = setOf(snap); }
+    // with the store's copy (b.store, info: src/lib-cache.js) only the records the write changed are diffed, and the store
+    // keeps the records for the next write (no copy here)
+    const b = before(ns, cur); const now = clock().getTime(); const kept = !!(b.store && info);
+    let recs = null, set, changed = null;
+    if (out.deltaLog) { if (!kept) { recs = new Map(b.recs); out.deltaRecs.forEach((j, k) => { if (j === undefined) recs.delete(k); else recs.set(k, j); }); } set = setOf(snap); }
     else {
       if (!log || log.etag !== cur.etag || log.mode !== "plain" || tooManyNodes(log)) {
         if (log && logger) logger.info("delta log reset (data.json changed without a log entry)", { ns: ns.slice(0, 8) });
         log = newLog(cur.etag, digestOf(b.recs), log);
       }
-      const r = opsFor(b.recs, snap, null, log.digest || DL.DIGEST0); log.digest = r.digest;
-      recs = new Map(b.recs); r.recs.forEach((j, k) => { if (j === undefined) recs.delete(k); else recs.set(k, j); });
+      const r = opsFor(b.recs, snap, kept ? new Set(info.changes.keys()) : null, log.digest || DL.DIGEST0); log.digest = r.digest;
+      if (kept) { changed = new Map(); r.recs.forEach((j, k) => { if (b.recs.get(k) !== j) changed.set(k, j); }); }
+      else { recs = new Map(b.recs); r.recs.forEach((j, k) => { if (j === undefined) recs.delete(k); else recs.set(k, j); }); }
       set = setOf(snap);
       const st = set === b.set ? {} : settingsChanges(JSON.parse(b.set), snap);
       if (r.ops.length || Object.keys(st).length) append(log, srvEntry(log, r.ops, st, now));
     }
-    if (spaceNs(ns)) await grave.note(ns, b.recs, out.deltaLog ? out.deltaRecs : changedOf(b.recs, recs), snap); // what a shared space let go of
+    if (spaceNs(ns)) await grave.note(ns, b.recs, out.deltaLog ? out.deltaRecs : changed || changedOf(b.recs, recs), snap); // what a shared space let go of
     if (out.deltaAck) for (const [node, seq] of Object.entries(out.deltaAck)) claim(log, node, seq, out.deltaKey, now);
     fitNodes(log, now);
     if (out.legacyUpload) log.legacyAt = now; // an older client's snapshot: devices without vectors hold collection back
     log.etag = etag;
     await writeLog(ns, log);
-    remember(ns, etag, recs, set);
+    if (kept) cache.delete(ns); else remember(ns, etag, recs, set);
     return { epoch: log.epoch, vector: claimVector(log, out.deltaAck) };
   }
   /** The records whose JSON differs between two maps ("coll/id" → JSON), with their JSON in the second (undefined: gone). */
@@ -318,7 +325,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
   function validate(body) {
     if (!isObj(body)) throw bad("send a JSON object");
     if (body.v !== 1) throw bad("unsupported delta protocol version (this server speaks v: 1)");
-    if (typeof body.node !== "string" || !DL.NODE_RE.test(body.node)) throw bad("node must be this device's HLC node id");
+    if (!okNode(body.node)) throw bad("node must be this device's HLC node id");
     const vector = body.vector === undefined ? {} : body.vector;
     if (!isObj(vector) || Object.keys(vector).length > 1000) throw bad("vector must be an object of {node: seq}");
     for (const [k, v] of Object.entries(vector)) if (!NODE_RE.test(k) || !Number.isInteger(v) || v < 0) throw bad("vector must be an object of {node: seq}");
@@ -451,7 +458,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     if (!isObj(env) || env.format !== "trellis-sync-enc" || env.v !== 3) return "batch must be a sealed envelope {format: \"trellis-sync-enc\", v: 3, …}";
     for (const k of ["salt", "iv", "data"]) if (typeof env[k] !== "string" || !env[k] || !B64.test(env[k])) return `batch.${k} must be a base64 string`;
     if (!isObj(env.kdf) || typeof env.kdf.name !== "string") return "batch.kdf must describe the key derivation";
-    if (typeof env.node !== "string" || !DL.NODE_RE.test(env.node)) return "batch.node must be the sender's node id";
+    if (!okNode(env.node)) return "batch.node must be the sender's node id";
     if (!Number.isInteger(env.seq) || env.seq < 1) return "batch.seq must be a positive integer";
     const extra = Object.keys(env).filter(k => !["format", "v", "kdf", "salt", "iv", "data", "node", "seq"].includes(k));
     if (extra.length) return `unexpected field ${String(extra[0]).slice(0, 40)} in a sealed batch`;
@@ -504,7 +511,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
   }
   async function handleEnc(ns, body, { canWrite, haves = false }) {
     if (!isObj(body) || body.v !== 1) throw bad("unsupported delta protocol version (this server speaks v: 1)");
-    if (typeof body.node !== "string" || !DL.NODE_RE.test(body.node)) throw bad("node must be this device's HLC node id");
+    if (!okNode(body.node)) throw bad("node must be this device's HLC node id");
     const vector = body.vector === undefined || body.vector === null ? {} : body.vector;
     if (!isObj(vector) || Object.keys(vector).length > 1000 || Object.entries(vector).some(([k, v]) => !NODE_RE.test(k) || !Number.isInteger(v) || v < 0)) throw bad("vector must be an object of {node: seq}");
     if (body.epoch !== undefined && body.epoch !== null && (typeof body.epoch !== "string" || !/^[0-9a-f]{16}$/.test(body.epoch))) throw bad("epoch must be the epoch the server named");
@@ -706,7 +713,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       const st = settingsChanges(prevSet, snap, new Set(Object.keys(req.settings)));
       log.digest = ch.digest;
       // item / block tombstones every known node has seen go (logged under _srv below, so the pushing device gets it too)
-      const after = new Map(b0.recs); ch.recs.forEach((j, k) => { if (j === undefined) after.delete(k); else after.set(k, j); });
+      const after = { get: k => (ch.recs.has(k) ? ch.recs.get(k) : b0.recs.get(k)) }; // (only read by key below)
       const gcKeys = collect(log, snap, now, new Set(again.keys())); // not a record a device is fetching to merge
       if (ch.ops.length || Object.keys(st).length || fresh.length) {
         // logged under the device's own sequence numbers; records sent whole with no new entry go under _srv (a device that

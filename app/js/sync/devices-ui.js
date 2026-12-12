@@ -24,7 +24,7 @@
  *    renamed, key changed, pairing paused after wrong codes.
  *  - Pairing limits (server/src/devices.js pairLimits): status reads every 2 s per side, longer when a 429 says so; a
  *    refusal says how long to wait ("Try again in N minutes", from Retry-After).
- * API: DevicesUI = {ensure(), removed(r), afterWipe(hash), notices(list, live), settingsHTML(), test}. */
+ * API: DevicesUI = {ensure(), removed(r), afterWipe(state), notices(list, live), settingsHTML(), test}. */
 "use strict";
 const DevicesUI = (() => {
   const DA = TrellisDeviceAuth;
@@ -81,7 +81,9 @@ const DevicesUI = (() => {
     if (!cred) return; // encryption locked: later
     save({ devGuid: guid, devCred: cred });
     const id = await DA.publicId(guid);
-    const r = await api("/v1/devices", { method: "POST", token: old, body: { id, credential: cred, name: devName(), platform: platform() } });
+    const url = base(); const pk = globalThis.TrellisTrust && TrellisTrust.pin(url) ? await TrellisTrust.proofKey(url).catch(() => null) : null; // bound to this device's key at once (5h)
+    const r = await api("/v1/devices", { method: "POST", token: old, body: Object.assign({ id, credential: cred, name: devName(), platform: platform() }, pk ? { proofKey: pk.spki } : {}) });
+    if (pk && (r.status === 200 || r.status === 201) && r.json && r.json.device && r.json.device.bound) await TrellisTrust.markBound(url, cred).catch(() => {});
     if (r.status === 200 || r.status === 201) {
       save({ token: cred, deviceId: id, devCred: null, devTryAt: null, removed: null, actSince: new Date().toISOString() }); // the library token is gone from this device
       test.migrated++;
@@ -118,19 +120,26 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     if (r.wipe) {
       test.wiping = true;
       const A = await appLock();
-      return A.wipe({ hash: "trellis-removed=wiped&reason=" + encodeURIComponent(r.reason) + "&prev=" + encodeURIComponent(prev) + "&url=" + encodeURIComponent(url) });
+      // what the notice needs travels in this tab's history entry (history.state survives the reload; a link can't set it),
+      // the address only marks that a notice is due
+      try { history.replaceState({ dvWiped: { reason: r.reason, prev, url } }, "", location.pathname + location.search + "#trellis-removed=wiped"); } catch (e) { /* no notice after the reload */ }
+      return A.wipe({});
     }
     save({ token: null, deviceId: null, devGuid: null, devCred: null, rekey: null, removed: { at: Date.now(), reason: r.reason, prev } });
     if (c.token) notice({ reason: r.reason, wiped: false, prev, url });
     redraw();
   }
-  /** The notice after the erase: the page reloaded with "#trellis-removed=…" (js/sync/devices.js). */
-  function afterWipe(hash) {
-    const q = new URLSearchParams(String(hash).replace(/^#/, ""));
+  /** The notice after the erase: the page reloaded with "#trellis-removed=…" (js/sync/devices.js), st: history.state as the
+   * page started. Only when this tab's history entry carries what removed() put there and this device holds no credential any more: an address typed or
+   * opened from a link never shows the notice or changes the sync settings. Nothing is read from the address. */
+  function afterWipe(st) {
+    const w = (st && st.dvWiped) || null, c = cfg();
     try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* keep */ }
-    const url = String(q.get("url") || ""), prev = String(q.get("prev") || "").slice(0, 80);
-    if (/^https?:\/\//.test(url)) save({ url, removed: { at: Date.now(), reason: q.get("reason") || "removed", prev, wiped: true } });
-    notice({ reason: q.get("reason") || "removed", wiped: true, prev, url });
+    if (!w || typeof w !== "object" || c.token || c.deviceId) return false;
+    const url = String(w.url || ""), prev = String(w.prev || "").slice(0, 80), reason = String(w.reason || "removed").slice(0, 20);
+    save(Object.assign(/^https?:\/\/[^\s]+$/.test(url) ? { url } : {}, { removed: { at: Date.now(), reason, prev, wiped: true } }));
+    notice({ reason, wiped: true, prev, url });
+    return true;
   }
   /** The "this device was removed" dialog with "Ask to be added again". */
   function notice(o) {
@@ -155,7 +164,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
       default: return v.name;
     }
   }
-  const D = { list: null, removedList: [], settings: { wipe: true }, you: null, act: [], err: "", at: 0, busy: false };
+  const D = { list: null, removedList: [], untied: [], settings: { wipe: true }, you: null, act: [], err: "", at: 0, busy: false };
   /** Show activity entries (list), skipping what this device did itself and the quiet migration of other devices; live:
    * they came from the event stream. Every entry is kept for the Recent activity list. */
   function notices(list, live) {
@@ -187,7 +196,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     D.busy = true;
     const [l, a] = await Promise.all([api("/v1/devices"), api("/v1/devices/activity")]);
     D.busy = false; D.at = Date.now();
-    if (l.status === 200 && l.json) { D.list = l.json.devices || []; D.removedList = l.json.removed || []; D.settings = l.json.settings || { wipe: true }; D.you = l.json.you; D.err = ""; }
+    if (l.status === 200 && l.json) { D.list = l.json.devices || []; D.removedList = l.json.removed || []; D.untied = Array.isArray(l.json.untied) ? l.json.untied : []; D.settings = l.json.settings || { wipe: true }; D.you = l.json.you; D.err = ""; }
     else { const rm = TrellisDevices.removal({ status: l.status, body: l.json }); if (rm) { removed(rm); return; } D.err = l.status ? T("loadErr", "Couldn't load the devices ({status}).", { status: l.status }) : T("offline", "The sync server can't be reached."); }
     if (a.status === 200 && a.json && Array.isArray(a.json.activity)) { const seen = new Set(D.act.map(x => x.id)); a.json.activity.forEach(e => { if (!seen.has(e.id)) D.act.push(e); }); D.act.sort((x, y) => String(y.at).localeCompare(String(x.at))); D.act = D.act.slice(0, 50); }
     redraw();
@@ -214,11 +223,27 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     const acts = D.act.slice(0, 10).map(e => `<li data-kind="${esc(e.kind)}"><span class="muted dv-small">${esc(day(e.at))}</span> ${esc(sentence(e))}</li>`).join("");
     return `<p class="muted dv-small">${esc(T("intro", "Each device signs in with its own key. Remove a lost device here: it stops syncing at once."))}</p>
       <div class="dv-list">${D.list ? rows || `<p class="muted">${esc(T("none", "No devices."))}</p>` : `<p class="muted">${esc(T("loading", "Loading…"))}</p>`}</div>${D.err ? `<p class="fl-err dv-small" role="alert">${esc(D.err)}</p>` : ""}
+      ${untiedHTML()}
       <label class="switch"><input type="checkbox" data-act-change="dv-wipe" ${D.settings.wipe !== false ? "checked" : ""}><span>${esc(T("wipeSw", "Erase removed devices"))}<div class="sub">${esc(T("wipeSub", "A removed device erases its Trellis data, keys and caches the next time it connects. Turn off to let it keep its data and only stop syncing."))}</div></span></label>
       <div class="fl-inline"><button type="button" class="btn sm primary" data-act="dv-add">${esc(T("add", "Add a device…"))}</button><button type="button" class="btn sm" data-act="dv-refresh">${esc(T("refresh", "Refresh"))}</button></div>
       ${acts ? `<div class="lbl">${esc(T("recent", "Recent activity"))}</div><ul class="dv-act">${acts}</ul>` : ""}
       <p class="muted dv-small">${esc(T("setupNote", "The server's own token is now only a setup key. Once your devices are added, make a new one with “trellis setup-key rotate” so an old copy of it stops working."))}</p>${adminHTML()}`;
   }
+  /** Tokens tied to no device (server/src/untied-tokens.js): API and capture tokens, secret addresses and space
+   * memberships made with the setup key or before devices had keys. Removing a device leaves them working, so each has
+   * Revoke; a legacy one past the server's lifetime (TRELLIS_SYNC_LEGACY_TOKEN_DAYS) stops on its date unless kept. */
+  function untiedHTML() {
+    const u = D.untied || []; if (!u.length) return "";
+    const rows = u.map(t => `<div class="dv-row" data-dv-untied-id="${esc(t.id)}"><div class="dv-main"><b>${esc(t.label || t.kind)}</b><span class="muted dv-small">${esc([T("tokKind", "kind: {kind}", { kind: t.kind }), t.createdAt ? T("added", "added {when}", { when: day(t.createdAt) }) : "", t.legacy ? T("tokLegacy", "made before devices had keys") : "", t.endsAt ? T("tokEnds", "stops working {when}", { when: day(t.endsAt) }) : ""].filter(Boolean).join(" · "))}</span></div>
+        ${t.endsAt ? `<button type="button" class="btn sm" data-act="dv-untied-keep" data-v="${esc(t.id)}">${esc(T("tokKeep", "Keep"))}</button>` : ""}<button type="button" class="btn sm" data-act="dv-untied-x" data-v="${esc(t.id)}">${esc(T("tokRevoke", "Revoke"))}</button></div>`).join("");
+    return `<div class="lbl">${esc(T("tokTitle", "Not tied to a device"))}</div><p class="muted dv-small">${esc(T("tokNote", "These tokens and addresses were made with the setup key or before devices had keys of their own. Removing a device does not revoke them: revoke the ones you no longer use."))}</p>
+      <div class="dv-list">${rows}</div><div class="fl-inline"><button type="button" class="btn sm" data-act="dv-untied-all">${esc(T("tokRevokeAll", "Revoke all of them"))}</button></div>`;
+  }
+  /** Revoke or keep tokens not tied to a device (DELETE / POST under /v1/devices/untied), then redraw; a failure shows a toast. */
+  const untiedCall = async (path, method) => { const r = await api("/v1/devices/untied" + path, { method }); if (r.status !== 200) toast(T("saveErr", "Not saved ({status}).", { status: r.status || "offline" })); loadList(true); return r; };
+  ACT["dv-untied-x"] = el => untiedCall("/" + encodeURIComponent(el.dataset.v), "DELETE");
+  ACT["dv-untied-keep"] = el => untiedCall("/" + encodeURIComponent(el.dataset.v) + "/keep", "POST");
+  ACT["dv-untied-all"] = () => { if (confirm(T("tokRevokeAllQ", "Revoke every token not tied to a device? Integrations that use them stop working."))) untiedCall("", "DELETE"); };
   /** The link to the server's own administration page (server/src/admin.js, /admin; package l-auth): sign-in with two-step
    * verification for the server's operator, apart from this library's devices. Only for an http(s) server address. */
   function adminHTML() {
@@ -234,11 +259,12 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
   ACT["dv-remove"] = el => {
     const id = el.dataset.v, name = el.dataset.n || T("aDevice", "A device"); const self = id === cfg().deviceId;
     const body = self ? T("signOutConfirm", "This device stops syncing with the library. Its data stays here.") : T("removeConfirm", "{name} stops syncing at once and can't sign in again unless a device approves it or you use your recovery words.", { name }) + " " + (D.settings.wipe !== false ? T("removeWipe", "It will erase its Trellis data (tasks, notes, keys) the next time it connects.") : T("removeKeep", "It keeps the data it already has."));
-    openModal(`<div class="dv-dlg" data-dv-confirm="${esc(id)}"><h2>${esc(self ? T("signOutTitle", "Sign out this device?") : T("removeTitle", "Remove {name}?", { name }))}</h2><p>${esc(body)}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn danger" data-act="dv-remove-go" data-v="${esc(id)}">${esc(self ? T("signOut", "Sign out") : T("remove", "Remove"))}</button></div></div>`);
+    openModal(`<div class="dv-dlg" data-dv-confirm="${esc(id)}"><h2>${esc(self ? T("signOutTitle", "Sign out this device?") : T("removeTitle", "Remove {name}?", { name }))}</h2><p>${esc(body)}</p>${!self && (D.untied || []).length ? `<label class="switch"><input type="checkbox" data-dv-untied-also><span>${esc(T("tokAlso", "Also revoke the {n} tokens not tied to any device", { n: D.untied.length }))}<div class="sub">${esc(T("tokAlsoSub", "A lost device may have copies of them. Integrations that use them stop working."))}</div></span></label>` : ""}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn danger" data-act="dv-remove-go" data-v="${esc(id)}">${esc(self ? T("signOut", "Sign out") : T("remove", "Remove"))}</button></div></div>`);
   };
   ACT["dv-remove-go"] = async el => {
     const id = el.dataset.v; const self = id === cfg().deviceId;
-    const r = await api("/v1/devices/" + encodeURIComponent(id), { method: "DELETE" });
+    const also = !self && !!document.querySelector("[data-dv-untied-also]:checked");
+    const r = await api("/v1/devices/" + encodeURIComponent(id) + (also ? "?untied=1" : ""), { method: "DELETE" });
     closeModal();
     if (r.status !== 200) { toast(T("removeErr", "Not removed ({status}).", { status: r.status || "offline" })); return; }
     if (self) { save({ token: null, deviceId: null, devGuid: null, devCred: null, removed: { at: Date.now(), reason: "signed-out", prev: devName() } }); toast(T("signedOut", "This device signed out and no longer syncs.")); redraw(); return; }
@@ -255,13 +281,16 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
       <label>${esc(LX("w5d.srvUrl", "Server address"))}<input class="ctl" type="url" name="url" value="${esc(P.url || "")}" placeholder="https://sync.example.com" spellcheck="false" required></label>
       <label>${esc(T("name", "Device name"))}<input class="ctl" name="name" maxlength="80" value="${esc(P.name || devName())}" required></label>${P.err ? `<p class="afa-err" role="alert">${esc(P.err)}</p>` : ""}
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(T("pairGo", "Get a code"))}</button></div></form>`;
-    else if (P.step === "code") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p>${esc(T("codeHelp", "On a device that is already set up, open Settings → Sync → Devices → Add a device and type this code:"))}</p><p class="dv-code mono" data-dv-code="${esc(P.code)}">${esc(P.code.slice(0, 4) + " " + P.code.slice(4))}</p><p class="muted" role="status">${esc(T("waiting", "Waiting for the other device…"))}</p>${btnCancel()}`;
-    else if (P.step === "sas") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p>${esc(T("sasNew", "Check that the other device shows this code, then approve there:"))}</p><p class="dv-code mono" data-dv-sas="${esc(P.sas)}">${esc(P.sas)}</p><p class="muted">${esc(T("sasWarn", "If the codes differ, decline on the other device: someone may be interfering."))}</p><p class="muted" role="status">${esc(T("waitApprove", "Waiting for approval…"))}</p>${btnCancel()}`;
+    else if (P.step === "code") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p>${esc(T("codeHelp", "On a device that is already set up, open Settings → Sync → Devices → Add a device and type this code:"))}</p><p class="dv-code mono" data-dv-code="${esc(P.code)}">${esc(P.code.slice(0, 4) + " " + P.code.slice(4))}</p>${srvFp(P.url)}<p class="muted" role="status">${esc(T("waiting", "Waiting for the other device…"))}</p>${btnCancel()}`;
+    else if (P.step === "sas") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p>${esc(T("sasNew", "Check that the other device shows this code, then approve there:"))}</p><p class="dv-code mono" data-dv-sas="${esc(P.sas)}">${esc(P.sas)}</p>${srvFp(P.url)}<p class="muted">${esc(T("sasWarn", "If the codes differ, decline on the other device: someone may be interfering."))}</p><p class="muted" role="status">${esc(T("waitApprove", "Waiting for approval…"))}</p>${btnCancel()}`;
     else if (P.step === "working") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p role="status">${esc(T("finishing", "Approved. Setting up this device…"))}</p>`;
-    else h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p class="afa-err" role="alert" data-dv-err="1">${esc(P.err)}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div>`;
+    else h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p class="afa-err" role="alert" data-dv-err="1">${esc(P.err)}</p>${btnClose()}`;
     const box = document.querySelector("#modalWrap .dv-dlg.dv-p"); if (box) box.innerHTML = h; else openModal(`<div class="dv-dlg dv-p">${h}</div>`);
   }
+  /** The server's pinned fingerprint on a pairing screen (both devices show it: they should match; docs/SECURITY-MODEL.md 5h). */
+  const srvFp = url => { const f = globalThis.TrellisTrust && TrellisTrust.fp(url); return f ? `<p class="muted dv-small" data-dv-srvfp="${esc(f)}">${esc(LX("trust.pairFp", "Server fingerprint (the same on both devices): {fp}", { fp: f }))}</p>` : ""; };
   const btnCancel = () => `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button></div>`;
+  const btnClose = () => `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div>`;
   /** Open the new device's dialog (o.prev: the name this device had before it was removed, sent as a hint). */
   function startPair(o = {}) { stopP(); Object.assign(P, { step: "form", err: "", prev: o.prev || null, url: base() || (/^https?:$/.test(location.protocol) ? location.origin : ""), name: o.prev || devName() }); drawP(); }
   ACT["dv-pair-start"] = () => startPair({});
@@ -269,6 +298,8 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     const url = String(f.url.value || "").trim().replace(/\/+$/, ""); P.url = url; P.name = f.name.value.trim();
     const bad = typeof W5D === "object" && W5D.checkSyncUrl ? W5D.checkSyncUrl(url, !!cfg().allowInsecure) : (/^https?:\/\//.test(url) ? "" : "bad address");
     if (bad) { P.err = bad; drawP(); return; }
+    // pin the server on first use before anything is sent (5h): a key-document failure (tampering) stops here
+    try { await Lazy.load("trust"); await TrellisTrust.ensurePin(url); } catch (e) { P.err = (e && e.message) || String(e); drawP(); return; }
     P.kp = await DA.keyPair();
     const r = await api("/v1/devices/pair-request", { url, token: null, method: "POST", body: Object.assign({ pub: P.kp.pub, name: P.name, platform: platform() }, P.prev ? { prev: P.prev } : {}) });
     if (r.status !== 201 || !r.json) { P.err = r.status === 0 ? T("offline", "The sync server can't be reached.") : r.status === 429 || r.status === 503 ? tooMany(r) : r.status === 404 ? T("oldServer", "This sync server doesn't support adding devices yet. Update it.") : T("srvErr", "The server answered {status}.", { status: r.status }); drawP(); return; }
@@ -292,6 +323,11 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     }
     P.timer = setTimeout(pollP, nextPoll(r, P.pollMs || 2000)); // the server allows one status read every 2 s per request
   }
+  /** Does the server key in the approver's box match this device's pin for url (js/sync/server-trust.js matchPin)? Without
+   * the trust module the comparison cannot run, so the answer is no (refused, as js/sync/trellis-sync-http.js trustFor
+   * refuses a pinned server then), never a skipped check. */
+  const pinOk = (url, key) => !!globalThis.TrellisTrust && TrellisTrust.matchPin(url, key) === true;
+  test.pinOk = pinOk;
   /** Approved: open the sealed box (the library key with encryption on), register this device's own credential, save the
    * server address, id and credential, and sync. */
   async function finishP(box) {
@@ -299,10 +335,15 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     try {
       const ctx = { id: P.id, pubN: P.kp.pub, pubA: P.pubA, nonceN: P.nonceN, nonceA: P.nonceA };
       const pay = await DA.open(P.kp.priv, P.pubA, ctx, box);
+      // the approving device's pinned server key came in the box (authenticated by the compared code): a different key here
+      // means this device reached another server than the one the approver trusts (5h)
+      if (!pinOk(P.url, pay && pay.serverKey)) throw new Error(LX("trust.pairMismatch", "This device reached a server with a different identity than the device approving it trusts. Someone may be intercepting this device's connection: nothing was added."));
       if (pay && pay.enc) await SyncEnc.adopt(pay.enc);
       const guid = DA.newGuid(); const cred = await credFor(guid); const id = await DA.publicId(guid);
-      const r = await api("/v1/devices/pair-request/" + P.id, { url: P.url, token: null, headers: { "X-Pair-Secret": P.secret }, method: "POST", body: { step: "complete", id, credential: cred } });
+      const pk = globalThis.TrellisTrust ? await TrellisTrust.proofKey(P.url).catch(() => null) : null; // bound to this device's key at once (5h)
+      const r = await api("/v1/devices/pair-request/" + P.id, { url: P.url, token: null, headers: { "X-Pair-Secret": P.secret }, method: "POST", body: Object.assign({ step: "complete", id, credential: cred }, pk ? { proofKey: pk.spki } : {}) });
       if (r.status !== 201) throw new Error(T("srvErr", "The server answered {status}.", { status: r.status }));
+      if (pk && r.json && r.json.device && r.json.device.bound) await TrellisTrust.markBound(P.url, cred);
       M().set("w5dServer", Object.assign({}, cfg(), { url: P.url, token: cred, deviceId: id, devGuid: guid, devCred: null, removed: null, rekey: null, actSince: new Date().toISOString() }));
       M().patch("sync", { provider: "selfhosted-web" });
       if (P.name) M().set("deviceName", P.name);
@@ -319,7 +360,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     let h; const prev = A.prev ? `<p class="dv-prev">${esc(T("prev", "Previously removed: {name}", { name: A.prev }))}</p>` : "";
     if (A.step === "code") h = `<form class="stack" data-form="dv-claim" autocomplete="off"><h2>${esc(T("addTitle", "Add a device"))}</h2><p class="muted">${esc(T("addHelp", "On the new device, choose “Add this device with another device”. Type the code it shows."))}</p><input class="ctl mono dv-in" name="code" inputmode="numeric" maxlength="12" required aria-label="${esc(T("codeLbl", "Code from the new device"))}">${A.err ? `<p class="afa-err" role="alert">${esc(A.err)}</p>` : ""}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(T("next", "Next"))}</button></div></form>`;
     else if (A.step === "wait") h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p role="status">${esc(T("waitNew", "Waiting for the new device…"))}</p>${btnDeny()}`;
-    else if (A.step === "confirm") h = `<h2>${esc(T("approveTitle", "Approve new device: {name}?", { name: A.name }))}</h2>${A.platform ? `<p class="muted">${esc(A.platform)}</p>` : ""}${prev}<p>${esc(T("sasApprover", "Check that the new device shows this code:"))}</p><p class="dv-code mono" data-dv-sas="${esc(A.sas)}">${esc(A.sas)}</p><p class="muted">${esc(T("approveWarn", "Approving gives it full access to this library, and the encryption key if you use one."))}</p>
+    else if (A.step === "confirm") h = `<h2>${esc(T("approveTitle", "Approve new device: {name}?", { name: A.name }))}</h2>${A.platform ? `<p class="muted">${esc(A.platform)}</p>` : ""}${prev}<p>${esc(T("sasApprover", "Check that the new device shows this code:"))}</p><p class="dv-code mono" data-dv-sas="${esc(A.sas)}">${esc(A.sas)}</p>${srvFp(base())}<p class="muted">${esc(T("approveWarn", "Approving gives it full access to this library, and the encryption key if you use one."))}</p>
       <div class="row-btns"><button type="button" class="btn" data-act="dv-deny">${esc(T("noMatch", "Codes differ: decline"))}</button><button type="button" class="btn primary" data-act="dv-approve">${esc(T("match", "Codes match: approve…"))}</button></div>`;
     else if (A.step === "factor") {
       const f = A.factors || {};
@@ -329,8 +370,8 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
         <form class="stack" data-form="dv-words" autocomplete="off"><textarea class="ctl mono" name="words" rows="3" autocapitalize="none" spellcheck="false" aria-label="${esc(T("words", "Recovery words"))}" placeholder="${esc(T("words", "Recovery words"))}"></textarea>${A.err ? `<p class="afa-err" role="alert" data-dv-ferr="1">${esc(A.err)}</p>` : ""}
         <div class="row-btns"><button type="button" class="btn" data-act="dv-deny">${esc(T("decline", "Decline"))}</button><button type="button" class="btn" data-act="dv-lockset">${esc(T("setPin", "Set a PIN"))}</button><button class="btn primary">${esc(T("useWords", "Approve with the words"))}</button></div></form>`;
     } else if (A.step === "sending") h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p role="status">${esc(T("sending", "Approving…"))}</p>`;
-    else if (A.step === "done") h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p role="status" data-dv-done="1">${esc(T("approved", "Approved. {name} is setting itself up.", { name: A.name }))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div>`;
-    else h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p class="afa-err" role="alert" data-dv-err="1">${esc(A.err)}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div>`;
+    else if (A.step === "done") h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p role="status" data-dv-done="1">${esc(T("approved", "Approved. {name} is setting itself up.", { name: A.name }))}</p>${btnClose()}`;
+    else h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p class="afa-err" role="alert" data-dv-err="1">${esc(A.err)}</p>${btnClose()}`;
     const box = document.querySelector("#modalWrap .dv-dlg.dv-a"); if (box) box.innerHTML = h; else openModal(`<div class="dv-dlg dv-a">${h}</div>`);
     const i = document.querySelector("#modalWrap .dv-a input:not([type=hidden]), #modalWrap .dv-a textarea"); if (i) i.focus();
   }
@@ -398,11 +439,13 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
    * check (factorOk, cleared here), so a wrong PIN or a failed passkey never sends anything. */
   async function approve() {
     if (!A.factorOk) return; A.factorOk = false;
+    try { await Lazy.load("trust"); } catch (e) { /* no pin to hand over */ }
     A.step = "sending"; drawA();
     let enc = null;
     if (SyncEnc.state().on) { enc = await SyncEnc.exportFor(); if (!enc) { A.step = "err"; A.err = T("unlockFirst", "Unlock sync encryption on this device first, then add the device again."); await deny(); drawA(); return; } }
     const ctx = { id: A.id, pubN: A.pubN, pubA: A.kp.pub, nonceN: A.nonceN, nonceA: A.nonceA };
-    const box = await DA.seal(A.kp.priv, A.pubN, ctx, { v: 1, enc, url: base() });
+    const sp = globalThis.TrellisTrust && TrellisTrust.pin(base()); // this device's pinned server key, handed to the new device (5h)
+    const box = await DA.seal(A.kp.priv, A.pubN, ctx, Object.assign({ v: 1, enc, url: base() }, sp ? { serverKey: { kid: sp.kid, publicKey: sp.publicKey } } : {}));
     const r = await api("/v1/devices/pair/" + A.id, { method: "POST", body: { step: "approve", box } });
     test.sent.push(r.status);
     if (r.status !== 200) { A.step = "err"; A.err = T("srvErr", "The server answered {status}.", { status: r.status || "offline" }); drawA(); return; }

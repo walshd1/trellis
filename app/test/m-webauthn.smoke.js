@@ -9,33 +9,26 @@
  *   MWA-03 the policy switch on the Account tab; a recovery code then opens a limited session: the warning banner, only the
  *          Account tab; "Sign in with a passkey to open the console" lifts the limits
  *   MWA-04 no page errors or CSP violations
+ * Firefox / WebKit (TRELLIS_BROWSER, test/browser-lib.js): Playwright has no virtual authenticator there, so MWA-01…03 stop
+ * at the bootstrap form offering the passkey (a "skip - …: needs Chromium" line says what was not checked); MWA-04 runs.
  * Run: node app/test/m-webauthn.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
-const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
+const { browserType, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js");
+const { startSyncServer } = require("./sync-server-lib.js");
 let n = 0;
 const ok0 = id => (c, m) => { n++; if (!c) throw new Error(id + " check failed: " + m); console.log("  ok - " + id + ": " + m); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
 const TOKEN = "mwa-smoke-owner-0123456789abcdef";
 const PW = "a long admin password";
 
 /** Start the sync server on a free port with a fresh data folder → {base, close, dataDir}. */
 async function startServer() {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "mwa-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" });
-  const ch = spawn(process.execPath, [path.resolve(__dirname, "../../server/src/server.js")], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://localhost:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(`http://127.0.0.1:${port}/health`).catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, dataDir, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  const h = await startSyncServer({ tmpPrefix: "mwa-smoke-", probe: "/health", env: { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" } });
+  return { base: `http://localhost:${h.port}`, dataDir: h.dataDir, close: h.close };
 }
 
 (async () => {
-  const browser = await chromium.launch({ args: ["--host-resolver-rules=MAP localhost 127.0.0.1"] }); let h = null; let id = "MWA-01";
+  // Firefox and WebKit resolve localhost to the loopback address themselves: the resolver flag is for Chromium only
+  const browser = await browserType.launch(launchOptions(["--host-resolver-rules=MAP localhost 127.0.0.1"])); let h = null; let id = "MWA-01";
   try {
     h = await startServer();
     const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, locale: "en-US" });
@@ -43,15 +36,27 @@ async function startServer() {
     p.on("pageerror", e => errs.push(e.message)); p.on("console", m => { if (m.type() === "error") errs.push(m.text()); });
     p.on("dialog", d => d.accept());
     await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
-    const cdp = await ctx.newCDPSession(p);
-    await cdp.send("WebAuthn.enable");
-    const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+    let cdp = null, authenticatorId = null;
+    if (isChromium) {
+      cdp = await ctx.newCDPSession(p);
+      await cdp.send("WebAuthn.enable");
+      ({ authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } }));
+    }
     let ok = ok0(id);
     await p.goto(h.base + "/admin");
     await p.waitForSelector('input[name="setupKey"]');
     await p.fill('input[name="setupKey"]', TOKEN); await p.fill('input[name="name"]', "alice"); await p.fill('input[name="password"]', PW);
     await p.click('button[type="submit"]');
     await p.waitForSelector('[data-test="use-passkey"]');
+    if (!isChromium) { // no virtual authenticator: the bootstrap offers the passkey; the passkey steps need Chromium
+      ok(true, "the bootstrap offers a passkey instead of TOTP");
+      for (const sid of ["MWA-01", "MWA-02", "MWA-03"]) skipChromiumOnly(sid, "CDP virtual authenticator");
+      id = "MWA-04"; ok = ok0(id);
+      ok(errs.length === 0, "no page errors or CSP violations: " + errs.join(" | "));
+      await ctx.close();
+      console.log(`m-webauthn smoke: ${n} checks passed`);
+      return;
+    }
     await p.click('[data-test="use-passkey"]');
     await p.fill('input[name="pkname"]', "Laptop");
     await p.click('[data-test="pk-enrol"]');

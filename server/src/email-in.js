@@ -12,7 +12,7 @@
  */
 const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON)
-const { parseMultipart, HttpError } = require("./http-util");
+const { parseMultipart, MULTIPART_MAX_PARTS, HttpError } = require("./http-util");
 
 const first = (...vals) => { for (const v of vals) if (typeof v === "string" && v.trim()) return v; return ""; };
 
@@ -57,20 +57,45 @@ function splitHeaders(raw) {
   const i = raw.search(/\r?\n\r?\n/);
   const head = i < 0 ? raw : raw.slice(0, i), body = i < 0 ? "" : raw.slice(i).replace(/^\r?\n\r?\n/, "");
   const headers = {};
-  head.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/).forEach(l => { const m = /^([^:\s]+):\s*(.*)$/.exec(l); if (m) { const k = m[1].toLowerCase(); if (!(k in headers)) headers[k] = m[2]; } });
+  head.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/).forEach(l => { const m = /^([^:\s]+):(.*)$/.exec(l); if (m) { const k = m[1].toLowerCase(); if (!(k in headers)) headers[k] = m[2].replace(/^\s+/, ""); } });
   return { headers, body };
 }
-/** Minimal RFC 822 reader: headers plus the first text/plain part (falls back to stripped text/html). */
-function parseRaw(raw) {
+/**
+ * The parts of a multipart body (a byte string) between "--boundary" delimiters, found in one linear pass (indexOf from the
+ * last position; nothing is split up front, and the scan stops once the caller has what it needs). budget.left counts the
+ * parts of the whole message, nested ones included: past it a strict read fails with 413 and a lenient one stops reading
+ * parts (IMAP capture: one odd message must not stop the folder). The body was once split into all its parts first, so a
+ * message of a million empty parts built a million strings before the first was read.
+ */
+function* mimeParts(b, boundary, budget) {
+  const delim = "--" + boundary;
+  let pos = b.indexOf(delim);
+  while (pos !== -1) {
+    const start = pos + delim.length;
+    if (b.startsWith("--", start)) return; // the closing delimiter
+    if (budget.left <= 0) {
+      if (budget.strict) throw new HttpError(413, "too many MIME parts", { code: "multipart_parts", limit: budget.max });
+      return;
+    }
+    budget.left--;
+    const next = b.indexOf(delim, start);
+    yield b.slice(start, next === -1 ? b.length : next);
+    pos = next;
+  }
+}
+/** Minimal RFC 822 reader: headers plus the first text/plain part (falls back to stripped text/html). opts.maxParts: parts
+ * read over the whole message (default MULTIPART_MAX_PARTS); opts.strict: 413 past it (the webhook), else the rest is skipped. */
+function parseRaw(raw, opts = {}) {
   // a Buffer keeps the message's own bytes (8-bit bodies in any charset); a string is taken as already decoded UTF-8 text
   const { headers, body } = splitHeaders(Buffer.isBuffer(raw) ? raw.toString("latin1") : Buffer.from(String(raw || ""), "utf8").toString("latin1"));
+  const max = opts.maxParts > 0 ? opts.maxParts : MULTIPART_MAX_PARTS;
+  const budget = { left: max, max, strict: !!opts.strict };
   const textOf = (hdrs, b, depth) => {
     const ct = hdrs["content-type"] || "text/plain";
     const bm = /boundary="?([^";]+)"?/i.exec(ct);
     if (/^multipart\//i.test(ct) && bm && depth < 4) {
-      const parts = b.split("--" + bm[1]).slice(1).filter(p => !/^--/.test(p));
       let html = "";
-      for (const p of parts) {
+      for (const p of mimeParts(b, bm[1], budget)) {
         const sub = splitHeaders(p.replace(/^\r?\n/, ""));
         const t = textOf(sub.headers, sub.body, depth + 1);
         if (t && t.kind === "text") return t;
@@ -85,12 +110,13 @@ function parseRaw(raw) {
     return null;
   };
   const t = textOf(headers, body, 0);
-  const text = !t ? "" : t.kind === "text" ? t.value : t.value.replace(/<(br|\/p|\/div)\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  const text = !t ? "" : t.kind === "text" ? t.value : t.value.replace(/<(br|\/p|\/div)\b[^<>]*>/gi, "\n").replace(/<[^<>]*>/g, "") /* [^<>]: a run of "<" fails at once, linear */.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
   return { subject: decodeWords(headers.subject || ""), from: decodeWords(headers.from || ""), text, messageId: decodeText(bytesOf(headers["message-id"] || ""), "") };
 }
 
-/** Normalise any supported webhook body to {subject, text, from, messageId}. */
-function readInbound(contentType, buf) {
+/** Normalise any supported webhook body to {subject, text, from, messageId}. opts.maxParts: multipart / MIME parts accepted (413 past it). */
+function readInbound(contentType, buf, opts = {}) {
+  const maxParts = opts.maxParts > 0 ? opts.maxParts : MULTIPART_MAX_PARTS; // 413 past it (config.multipartMaxParts)
   const ct = String(contentType || "").toLowerCase();
   let f = {};
   if (ct.startsWith("application/json") || (!ct && /^\s*\{/.test(buf.toString("utf8", 0, 64)))) {
@@ -99,12 +125,12 @@ function readInbound(contentType, buf) {
   } else if (ct.startsWith("application/x-www-form-urlencoded")) {
     for (const [k, v] of new URLSearchParams(buf.toString("utf8"))) f[k] = v;
   } else if (ct.startsWith("multipart/form-data")) {
-    for (const p of parseMultipart(buf, contentType)) if (p.filename === null) f[p.name] = p.data.toString("utf8");
+    for (const p of parseMultipart(buf, contentType, { maxParts })) if (p.filename === null) f[p.name] = p.data.toString("utf8");
   } else if (ct.startsWith("message/rfc822") || ct.startsWith("text/plain") || !ct) {
     f = { raw: buf };
   } else throw new HttpError(415, "send application/json, application/x-www-form-urlencoded, multipart/form-data or message/rfc822");
 
-  const raw = (Buffer.isBuffer(f.raw) && f.raw.length) || (typeof f.raw === "string" && f.raw.trim()) ? parseRaw(f.raw) : null;
+  const raw = (Buffer.isBuffer(f.raw) && f.raw.length) || (typeof f.raw === "string" && f.raw.trim()) ? parseRaw(f.raw, { maxParts, strict: true }) : null;
   const fromFull = f.FromFull && typeof f.FromFull === "object" ? (f.FromFull.Name ? `${f.FromFull.Name} <${f.FromFull.Email}>` : f.FromFull.Email) : "";
   let headerMsgId = "";
   if (typeof f["message-headers"] === "string") { try { const h = safeJsonParse(f["message-headers"], { maxDepth: 4 }); const e = (h || []).find(x => Array.isArray(x) && /^message-id$/i.test(x[0])); if (e) headerMsgId = e[1]; } catch { /* ignore */ } }
@@ -116,26 +142,74 @@ function readInbound(contentType, buf) {
   };
 }
 
-/** NET-02: mail text → notes text whose images stay text. The app renders notes as Markdown with HTML, and loads note images
- * as soon as a task is opened, so a sender's ![…](https://…) or <img src=…> would be a read receipt (tracking pixel) with the
- * reader's IP address. "![" becomes "!\[" and "<img" / "<image" become "&lt;img": rendered, they read as written. */
-const inertImages = s => String(s || "").replace(/!\[/g, "!\\[").replace(/<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)/gi, "&lt;")
-  // block-editor embeds: [name](url "pdf" | "card" | "video" | "audio" | "file") draw an <object>, a player or fetch a link preview
-  // when the task is opened; a link title is dropped so each stays a plain link (any title: kinds added later are covered too)
-  .replace(/(\]\(\S+?)\s+"[^"\n]*"\)/g, "$1)");
+/* NET-02: what makes text inert. The app renders notes as Markdown with HTML, and loads note images as soon as a task is opened,
+ * so a sender's ![…](https://…) or <img src=…> would be a read receipt (tracking pixel) with the reader's IP address:
+ *   "![" becomes "\!\[" (both escaped: marked unescapes "\[" inside a link label, so "[a [!\[i](h)](u)" drew an image; a
+ *   run of backslashes before it keeps its meaning: an even run gets both escapes, an odd one already escapes the "!" and gets the "[" escaped; the lookbehind starts a
+ *   match only at the first backslash of a run, so a long run stays linear),
+ *   "<img" / "<image" / "<iframe" … become "&lt;img" … (rendered, they read as written), and
+ *   block-editor embeds, [name](url "pdf" | "card" | "video" | "audio" | "file"), which draw an <object>, a player or fetch a
+ *   link preview when the task is opened, lose their link title so each stays a plain link (any title: kinds added later are
+ *   covered too). The address part stops at "]" and is bounded: a body of "](" repeated, or one long word, stays linear.
+ *   An embed is a whole line (the app's EMBED_RE, js/notes/editor-core.js: `^\s*[name](\S+ "kind")\s*$`) whose address is
+ *   any run of non-space characters, so any line that starts like a link and ends in a quoted title loses that title too,
+ *   whatever comes between: an address holding '"' or "]" or more than 2 048 characters, or a title removed earlier on the
+ *   line that joined two links into one embed shape, once kept the embed (found by scripts/fuzz/targets/inert.js). Titles
+ *   never span a line break (removing one would join two lines). The line rule starts only at a line start, and each try of
+ *   its title stops at the next quote, so it stays linear as well. */
+const TAGS_RE = /(?<!\\)\\*!\[|<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)/gi; // "![" and the media-tag openers
+const LINE_EMBED = /^([^\S\n\r]*\[[^\]\n\r]*\]\((?:[^\n\r]*?\S)?)[^\S\n\r]+"[^"\n\r]*"\)(?=[^\S\n\r]*$)/;
+const INERT_RE = new RegExp(TAGS_RE.source + "|" + LINE_EMBED.source + /|(\]\([^\s\]"]{1,2048}?)[^\S\n\r]+"[^"\n\r]{0,512}"\)/.source, "gim");
+/** The inert spelling of one TAGS_RE match: "&lt;" for a tag opener; for "![" its run of backslashes, then "\\!\\[" when the run is even
+ * (the "!" is not escaped yet) or "!\\[" when it is odd (its last backslash already escapes the "!"). */
+const inertTag = m => (m[0] === "<" ? "&lt;" : m.slice(0, -2) + ((m.length - 2) % 2 ? "!\\[" : "\\!\\["));
+/** A link's kept part (inside an embed whose title goes) with its own "![" and tag openers made inert as well. */
+const inertBits = s => s.replace(TAGS_RE, inertTag);
+/** Text split at every place inertImages changes: plain strings, and [original, inert] pairs for each changed place, in
+ * order. inertImages joins the inert sides; mergeInert uses the pairs to put the originals back after an edit. */
+function inertPieces(text) {
+  const s = String(text || ""), out = []; let last = 0;
+  s.replace(INERT_RE, (m, line, inline, off) => { out.push(s.slice(last, off), [m, line === undefined && inline === undefined ? inertTag(m) : inertBits(line === undefined ? inline : line) + ")"]); last = off + m.length; return m; });
+  out.push(s.slice(last));
+  return out;
+}
+/** Text from another system → notes whose remote images and embeds stay text (NET-02, above); the same result as replacing
+ * "![", the tag openers and then the embed titles one after the other, in one linear pass. */
+const inertImages = s => inertPieces(s).map(p => (typeof p === "string" ? p : p[1])).join("");
+/** A two-way source's note edited in Trellis → the text to write back: the edited text (as stored, inert) with each inert
+ * place of the remote's raw text that the edit kept turned back into its original markup, in order, so writing it back
+ * does not rewrite the remote's images or embed titles where the person did not touch them. Unless the edit adds image
+ * markup of its own, inertImages(result) is the edited text again, so the next sync sees no change. Places the edit
+ * removed stay removed. */
+function mergeInert(raw, edited) {
+  let out = "", rest = String(edited || "");
+  for (const p of inertPieces(raw)) {
+    // unedited stretches are consumed where they stand, so a place is matched at its own position when the edit was elsewhere
+    if (typeof p === "string") { if (rest.startsWith(p)) { out += p; rest = rest.slice(p.length); } continue; }
+    // notes stored before the spelling changed hold "![" as "!\\[": that place is found too (the nearest of the two wins)
+    let i = rest.startsWith(p[1]) ? 0 : rest.indexOf(p[1]), len = p[1].length;
+    const old = p[0] === "![" ? rest.indexOf("!\\[") : -1;
+    if (old >= 0 && (i < 0 || old < i)) { i = old; len = 3; }
+    if (i < 0) continue;
+    out += rest.slice(0, i) + p[0]; rest = rest.slice(i + len);
+  }
+  return out + rest;
+}
 
 /** Task fields for an inbound email. */
 function emailToTask(mail) {
-  const clean = s => String(s || "").replace(/\r\n?/g, "\n");
+  // control characters other than tab and line breaks (the input gate's rule, src/inbound.js CTRL_TEXT) are dropped: mail
+  // text is taken as it comes, but nothing a JSON write would refuse reaches the library (CalDAV XML, exports)
+  const clean = s => String(s || "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
   let subject = clean(mail.subject).replace(/\s+/g, " ").trim();
   for (let i = 0; i < 3; i++) subject = subject.replace(/^(?:fwd?|fw|re|aw|wg|tr)\s*:\s*/i, "");
   const body = clean(mail.text).replace(/\n{3,}/g, "\n\n").trim();
   const title = (subject || body.split("\n").find(l => l.trim()) || "").trim().slice(0, 500);
   if (!title) throw new HttpError(400, "the email has no subject or text");
   const from = clean(mail.from).replace(/\s+/g, " ").trim().slice(0, 300);
-  const notes = inertImages([from ? `From: ${from}` : "", body].filter(Boolean).join("\n\n")).slice(0, 20000);
+  const notes = inertImages([from ? `From: ${from}` : "", body.slice(0, 20000)].filter(Boolean).join("\n\n")).slice(0, 20000); // cut before the regexes: a 10 MB body is never scanned
   const captureId = mail.messageId ? crypto.createHash("sha256").update(String(mail.messageId).trim()).digest("hex").slice(0, 32) : null;
   return { title, notes, captureId };
 }
 
-module.exports = { readInbound, emailToTask, parseRaw, decodeWords, decodeText, decodeBody, inertImages };
+module.exports = { readInbound, emailToTask, parseRaw, decodeWords, decodeText, decodeBody, inertImages, mergeInert };

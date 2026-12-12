@@ -1,7 +1,7 @@
 /* AppFlowy parity, package B: document pages and the page tree (js/notes/pages.js). Test ids AFP-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-pages.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -81,8 +81,8 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
     ok(await ev(pid => AFP.move(pid, AFP.children(pid)[0].id) === false, pid), "a page can't be moved inside its own sub-page");
     // real drag in the sidebar
     const top = await ev(() => AFP.create({ title: "Loose page" }).id); await ev(() => render()); await wait(200);
-    await p.dragAndDrop(`#side [data-afp-drag="${top}"] .nav`, `#side [data-afp-drag="${pid}"] .nav`); await wait(300);
-    ok(await ev(([t, pid]) => AFP.get(t).parentId === pid, [top, pid]), "dragging a page onto another page in the sidebar nests it");
+    await p.dragAndDrop(`#side [data-afp-drag="${top}"] .nav`, `#side [data-afp-drag="${pid}"] .nav`);
+    ok(await until(p, ([t, pid]) => AFP.get(t).parentId === pid, [top, pid]), "dragging a page onto another page in the sidebar nests it");
   });
 
   /* AFP-03 (row 1, sync): pages travel in sync snapshots, merge per page, deletions travel as tombstones; trash / restore / purge. */
@@ -138,8 +138,8 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
     const id = await ev(() => AFP.create({ title: "Garden ideas", body: "Plant **tomatoes** near the fence" }).id);
     await p.fill("#search", "tomatoes"); await p.press("#search", "Enter"); await wait(400);
     ok(await ev(id => !!document.querySelector(`.afp-search [data-v="${id}"]`), id), "a word from the body finds the page in Search");
-    await p.click(`.afp-search [data-v="${id}"]`); await wait(300);
-    ok(await ev(id => S.route === "page-" + id, id), "the hit opens the page");
+    await p.click(`.afp-search [data-v="${id}"]`);
+    ok(await until(p, id => S.route === "page-" + id, id), "the hit opens the page");
     await p.keyboard.press("Control+k"); await wait(200); await p.keyboard.type("Garden"); await wait(300);
     ok(await ev(id => !!document.querySelector(`#pl-pal-list .afp-pal[data-v="${id}"]`), id), "the command palette lists the page");
   });
@@ -152,25 +152,25 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
     // wave 11 (FULL-ZETTELKASTEN row 23): [[ opens an inline list at the caret (js/notes/wikilinks.js) instead of the modal picker
     ok(await ev(() => !!document.getElementById("w11n-lp") && !document.getElementById("afp-pq")), "typing [[ opens the inline page picker");
     await p.keyboard.type("Supplier"); await wait(250); await p.keyboard.press("Enter"); await wait(500);
-    await blur(p); await wait(300);
-    ok(await ev(([a, b]) => new RegExp("See \\[\\[page:" + a + "\\|Supplier contacts\\]\\]").test(AFP.get(b).body), [a, b]), "the mention token replaced the [[: " + await ev(b => AFP.get(b).body, b));
+    await blur(p);
+    ok(await until(p, ([a, b]) => new RegExp("See \\[\\[page:" + a + "\\|Supplier contacts\\]\\]").test(AFP.get(b).body), [a, b]), "the mention token replaced the [[: " + await ev(b => AFP.get(b).body, b));
     await go("page-" + a);
     ok(await ev(b => !!document.querySelector(`.afp-back [data-route="page-${b}"]`), b), "the linked page lists a backlink (Linked from)");
     // Link to page block (card) from the toolbar
     await go("page-" + b); await p.click('.afp-tools [data-act="afp-link"]'); await wait(200); await p.fill("#afp-pq", "Supp"); await wait(150); await p.click(`[data-act="afp-pick"][data-v="${a}"]`); await wait(300);
     ok(await ev(a => !!document.querySelector(`.afp-card [data-route="page-${a}"]`), a), "Link to page adds a page card block");
-    await p.click(`.afp-card [data-route="page-${a}"]`); await wait(300);
-    ok(await ev(a => S.route === "page-" + a, a), "the card opens the page");
+    await p.click(`.afp-card [data-route="page-${a}"]`);
+    ok(await until(p, a => S.route === "page-" + a, a), "the card opens the page");
     // task notes
     const t = await ev(() => createTask({ title: "Ring the supplier", status: "next" }).id);
     await ev(t => { openDrawer(t); }, t); await wait(300);
     await p.click('#drawer [data-act="d-link-task"]'); await wait(200); await p.fill("#lp-q", "Supplier"); await wait(250);
     ok(await ev(a => !!document.querySelector(`#lp-res .afp-lp[data-v="${a}"]`), a), "Link a task in the drawer also offers pages");
-    await p.click(`#lp-res .afp-lp[data-v="${a}"]`); await wait(300);
-    ok(await ev(([t, a]) => new RegExp("\\[\\[page:" + a).test(S.tasks[t].notes), [t, a]), "the page token lands in the task notes");
+    await p.click(`#lp-res .afp-lp[data-v="${a}"]`);
+    ok(await until(p, ([t, a]) => new RegExp("\\[\\[page:" + a).test(S.tasks[t].notes), [t, a]), "the page token lands in the task notes");
     await ev(t => { S.ui.notesMode = S.ui.notesMode || {}; S.ui.notesMode[t] = "preview"; renderDrawer(); }, t); await wait(200);
     const link = await p.$(`#drawer .afp-mention[data-route="page-${a}"]`); ok(!!link, "the notes preview shows the page link");
-    await link.click(); await wait(300); ok(await ev(a => S.route === "page-" + a, a), "clicking it opens the page");
+    await link.click(); ok(await until(p, a => S.route === "page-" + a, a), "clicking it opens the page");
     ok(await ev(t => !!document.querySelector(`.afp-back [data-route="taskpage-${t}"]`), t), "the task shows up in the page's backlinks");
   });
 
@@ -184,49 +184,49 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
     await p.click(`[data-act="afp-view-add"][data-v="${kanbanVid}"]`); await wait(400);
     ok(await ev(([pg, pj, v]) => AFP.get(pg).body.includes(`[[view:project:${pj}:${v}]]`) && !!document.querySelector(`.afp-embed[data-afp-embed="project:${pj}"] .pv-kanban`) && /Buy grout/.test(document.querySelector(".afp-embed").textContent), [pg, pj, kanbanVid]), "a linked board view of the project shows inside the page");
     const seal = await ev(() => all().find(t => t.title === "Seal tiles").id);
-    await p.dragAndDrop(`.afp-embed .kb-card[data-kb-card="${seal}"]`, ".afp-embed .kb-body >> nth=1"); await wait(300);
-    ok(await ev(([pj, v, id]) => { const view = S.projects[pj].views.find(x => x.id === v); return S.tasks[id].buckets[v] === view.buckets[1].id; }, [pj, kanbanVid, seal]), "a card dragged to another column of the embedded board moves there");
-    await ev(pj => createTask({ title: "Fix the tap", status: "next", projectId: pj }), pj); await wait(300);
-    ok(await ev(() => /Fix the tap/.test(document.querySelector(".afp-embed").textContent)), "it is live: a task added to the project appears");
+    await p.dragAndDrop(`.afp-embed .kb-card[data-kb-card="${seal}"]`, ".afp-embed .kb-body >> nth=1");
+    ok(await until(p, ([pj, v, id]) => { const view = S.projects[pj].views.find(x => x.id === v); return S.tasks[id].buckets[v] === view.buckets[1].id; }, [pj, kanbanVid, seal]), "a card dragged to another column of the embedded board moves there");
+    await ev(pj => createTask({ title: "Fix the tap", status: "next", projectId: pj }), pj);
+    ok(await until(p, () => /Fix the tap/.test(document.querySelector(".afp-embed").textContent)), "it is live: a task added to the project appears");
     const tableVid = await ev(pj => S.projects[pj].views.find(v => v.kind === "table").id, pj);
     await p.selectOption(".afp-embed-v", tableVid); await wait(300);
     ok(await ev(() => !!document.querySelector(".afp-embed .pv-table")), "its own layout: switched to the table (grid) view");
-    await p.selectOption(".afp-embed-v", "cal"); await wait(300);
-    ok(await ev(() => /Buy grout/.test((document.querySelector(".afp-embed .afp-cal") || {}).textContent || "")), "calendar layout puts the task on its due date");
+    await p.selectOption(".afp-embed-v", "cal");
+    ok(await until(p, () => /Buy grout/.test((document.querySelector(".afp-embed .afp-cal") || {}).textContent || "")), "calendar layout puts the task on its due date");
     await p.click('.afp-embed [data-act="open"]:has-text("Buy grout")'); await wait(300);
     ok(await ev(() => !!S.openId && S.tasks[S.openId].title === "Buy grout"), "rows in a linked view open the task");
     await ev(() => closeDrawer()); await wait(200);
     // saved filter
     const f = await ev(() => { const f = { id: "fz1", name: "Due soon", query: "due:<=7d", views: defaultViews() }; S.settings.filters = (S.settings.filters || []).concat([f]); saveSettings(); return f.id; });
     await p.click('.afp-tools [data-act="afp-view"]'); await wait(200); await p.click(`[data-act="afp-view-own"][data-v="${f}"]`); await wait(200);
-    await p.click('[data-act="afp-view-add"] >> nth=0'); await wait(300);
-    ok(await ev(() => document.querySelectorAll(".afp-embed").length === 2 && /Due soon/.test(document.querySelectorAll(".afp-embed")[1].textContent)), "a saved filter can be linked too");
+    await p.click('[data-act="afp-view-add"] >> nth=0');
+    ok(await until(p, () => document.querySelectorAll(".afp-embed").length === 2 && /Due soon/.test(document.querySelectorAll(".afp-embed")[1].textContent)), "a saved filter can be linked too");
     await p.click('.afp-embed >> nth=1 >> [data-act="afp-block-del"]'); await wait(300);
     ok(await ev(pg => document.querySelectorAll(".afp-embed").length === 1 && !/view:filter/.test(AFP.get(pg).body), pg), "removing the block drops the linked view");
-    await p.click('.afp-tools [data-act="afp-view"]'); await wait(200); await p.click('[data-act="afp-view-new"]'); await wait(300);
-    ok(await ev(() => Object.values(S.projects).some(x => x.name === "Reno hub") && document.querySelectorAll(".afp-embed").length === 2), "New project for this page makes a project and embeds it (new inline database)");
+    await p.click('.afp-tools [data-act="afp-view"]'); await wait(200); await p.click('[data-act="afp-view-new"]');
+    ok(await until(p, () => Object.values(S.projects).some(x => x.name === "Reno hub") && document.querySelectorAll(".afp-embed").length === 2), "New project for this page makes a project and embeds it (new inline database)");
   });
 
   /* AFP-08 (rows 39, 40): emoji / uploaded image icons, colour / gradient / image covers, reposition, Unsplash via the wave-7 helper. */
   await T("AFP-08", async ({ p, ev, ok, wait, go }) => {
     const id = await ev(() => AFP.create({ title: "Moodboard" }).id); await go("page-" + id);
-    await p.click('.afp-addrow [data-act="afp-icon"]'); await wait(200); await p.click('.afp-emo[data-i="🎨"]'); await wait(300);
-    ok(await ev(id => AFP.get(id).icon === "🎨" && /🎨/.test(document.querySelector(`#side [data-afp-drag="${id}"]`).textContent) && /🎨/.test(document.querySelector(".afp-icon-big").textContent), id), "emoji icon on the page and in the sidebar");
+    await p.click('.afp-addrow [data-act="afp-icon"]'); await wait(200); await p.click('.afp-emo[data-i="🎨"]');
+    ok(await until(p, id => AFP.get(id).icon === "🎨" && /🎨/.test(document.querySelector(`#side [data-afp-drag="${id}"]`).textContent) && /🎨/.test(document.querySelector(".afp-icon-big").textContent), id), "emoji icon on the page and in the sidebar");
     const png = path.join(os.tmpdir(), "afp-icon.png"); fs.writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR4nGP4z8DwHwqRGBQIAkMgEO6nZbM2AAAAAElFTkSuQmCC", "base64"));
     await p.click(".afp-icon-big"); await wait(200); await p.setInputFiles('[data-act-change="afp-icon-file"]', png); await wait(600);
     ok(await ev(id => /^img:data:image\/png;base64,/.test(AFP.get(id).icon) && !!document.querySelector(`#side [data-afp-drag="${id}"] img.afp-ico-img`), id), "an uploaded image becomes the icon (shown in the tree)");
     const svg = path.join(os.tmpdir(), "afp-icon.svg"); fs.writeFileSync(svg, '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="8" fill="red"/></svg>');
     await p.click(".afp-icon-big"); await wait(200); await p.setInputFiles('[data-act-change="afp-icon-file"]', svg); await wait(600);
     ok(await ev(id => /^img:data:image\/png;base64,/.test(AFP.get(id).icon), id), "an SVG icon is rasterised to PNG (no script can ride along)");
-    await p.click('.afp-addrow [data-act="afp-cover"]'); await wait(200); await p.click('[data-act="afp-cover-set"][data-k="gradient"] >> nth=1'); await wait(300);
-    ok(await ev(id => AFP.get(id).cover.kind === "gradient" && /gradient/.test(document.querySelector(".afp-cover").getAttribute("style")), id), "gradient cover banner");
-    await p.click('.afp-cover [data-act="afp-cover"]'); await wait(200); await p.click('[data-act="afp-cover-set"][data-k="color"] >> nth=2'); await wait(300);
-    ok(await ev(id => AFP.get(id).cover.kind === "color", id), "colour cover");
+    await p.click('.afp-addrow [data-act="afp-cover"]'); await wait(200); await p.click('[data-act="afp-cover-set"][data-k="gradient"] >> nth=1');
+    ok(await until(p, id => AFP.get(id).cover.kind === "gradient" && /gradient/.test(document.querySelector(".afp-cover").getAttribute("style")), id), "gradient cover banner");
+    await p.click('.afp-cover [data-act="afp-cover"]'); await wait(200); await p.click('[data-act="afp-cover-set"][data-k="color"] >> nth=2');
+    ok(await until(p, id => AFP.get(id).cover.kind === "color", id), "colour cover");
     const jpg = path.join(os.tmpdir(), "afp-cover.png"); fs.copyFileSync(png, jpg);
     await p.click('.afp-cover [data-act="afp-cover"]'); await wait(200); await p.setInputFiles('[data-act-change="afp-cover-file"]', jpg); await wait(700);
     ok(await ev(id => AFP.get(id).cover.kind === "img" && /^data:image\/jpeg/.test(AFP.get(id).cover.v), id), "uploaded image cover (kept small as JPEG)");
-    await p.click('.afp-cover [data-act="afp-cover-pos"]'); await wait(200); await p.fill("#afp-cy", "20"); await p.click('[data-act="afp-cover-pos-ok"]'); await wait(300);
-    ok(await ev(id => AFP.get(id).cover.y === 20 && /center 20%/.test(document.querySelector(".afp-cover").getAttribute("style")), id), "reposition the cover");
+    await p.click('.afp-cover [data-act="afp-cover-pos"]'); await wait(200); await p.fill("#afp-cy", "20"); await p.click('[data-act="afp-cover-pos-ok"]');
+    ok(await until(p, id => AFP.get(id).cover.y === 20 && /center 20%/.test(document.querySelector(".afp-cover").getAttribute("style")), id), "reposition the cover");
     // Unsplash through js/settings/list-backgrounds.js: the photo the helper found is used as the cover, with credit
     await p.click('.afp-cover [data-act="afp-cover"]'); await wait(200);
     const hasUns = await ev(() => !!document.querySelector(".afp-cover-modal .w7d-uns"));
@@ -243,8 +243,8 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
     ok(toc.length === 3 && /l1:Intro/.test(toc[0]) && /l2:Setup/.test(toc[1]) && /l3:Tools/.test(toc[2]), "outline block lists the headings by level: " + JSON.stringify(toc));
     ok(await ev(id => /^\[\[toc\]\]/.test(AFP.get(id).body) && document.querySelector(".afp-toc").tagName === "DETAILS", id), "stored as a [[toc]] block, collapsible");
     await p.click('.afp-toc summary'); await wait(100); ok(await ev(() => !document.querySelector(".afp-toc").open), "the outline collapses");
-    await p.click('.afp-tools [data-act="afp-full"]'); await wait(300);
-    ok(await ev(id => AFP.get(id).full && document.querySelector(".afp-doc").classList.contains("afp-full") && document.getElementById("view").classList.contains("wide"), id), "full width page");
+    await p.click('.afp-tools [data-act="afp-full"]');
+    ok(await until(p, id => AFP.get(id).full && document.querySelector(".afp-doc").classList.contains("afp-full") && document.getElementById("view").classList.contains("wide"), id), "full width page");
     await p.click('.afp-tools [data-act="afp-lock"]'); await wait(300);
     ok(await ev(id => AFP.get(id).locked && document.querySelector(".afp-title").readOnly && !document.querySelector(".afp-body [contenteditable=true]") && !document.querySelector(".afp-body textarea:not([readonly])") && !document.querySelector('.afp-tools [data-act="afp-sub"]'), id), "a locked page is read-only (title, body, block tools)");
     await p.click('.afp-tools [data-act="afp-lock"]'); await wait(300);
@@ -263,8 +263,8 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
   await T("AFP-11", async ({ p, ev, ok, wait }) => {
     const t = await ev(() => createTask({ title: "Write the speech", status: "next", notes: "Opening line" }).id);
     await ev(t => openDrawer(t), t); await wait(300);
-    await p.click('#drawer [data-act="afp-task-page"]'); await wait(400);
-    ok(await ev(t => S.route === "taskpage-" + t && document.querySelector(".afp-taskdoc .afp-title").value === "Write the speech", t), "Open as full page shows the task as a document page");
+    await p.click('#drawer [data-act="afp-task-page"]');
+    ok(await until(p, t => S.route === "taskpage-" + t && document.querySelector(".afp-taskdoc .afp-title").value === "Write the speech", t), "Open as full page shows the task as a document page");
     await typeBody(p, " and a joke");
     await blur(p); await wait(700);
     ok(await ev(t => /and a joke/.test(S.tasks[t].notes), t), "notes are edited in the full page: " + await ev(t => S.tasks[t].notes, t));
@@ -324,6 +324,8 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
   await T("AFP-15", async ({ p, ev, ok, wait, go }) => {
     const [a, b] = await ev(() => { const a = AFP.create({ title: "Target" }); const b = AFP.create({ title: "Notes hub", body: "Intro line with [[page:" + a.id + "|Target]] inside" }); return [a.id, b.id]; });
     await go("page-" + b);
+    // the page body waits for the lazy "editor" group (which now also holds js/notes/pages-view.js), so give it time to arrive
+    await p.waitForFunction(a => !!document.querySelector(`.afp-seg .afp-mention[data-route="page-${a}"]`), a, { timeout: 10000 }).catch(() => {});
     ok(await ev(a => { const c = document.querySelector(`.afp-seg .afp-mention[data-route="page-${a}"]`); return !!c && c.getAttribute("contenteditable") === "false" && /Target/.test(c.textContent); }, a), "a page mention shows as a chip inside the editor");
     await typeBody(p, " more"); await blur(p); await wait(600);
     ok(await ev(([a, b]) => new RegExp("\\[\\[page:" + a + "\\|Target\\]\\]").test(AFP.get(b).body) && /more/.test(AFP.get(b).body), [a, b]), "editing around the chip keeps the token: " + await ev(b => AFP.get(b).body, b));

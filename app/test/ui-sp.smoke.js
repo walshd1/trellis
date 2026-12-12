@@ -1,6 +1,6 @@
 /* Smoke test for js/tasks/time-tracking.js (+ focus timer in js/views/views.js, capacity flow in js/calendar/calendar.js).
    Run: node test/ui-sp.smoke.js [--shots] */
-const { chromium } = require("playwright");
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const assert = require("node:assert");
 const FILE = "file://" + path.resolve(__dirname, "../index.html");
@@ -14,7 +14,7 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push("pageerror: " + e.message));
-  page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::ERR_/.test(m.text())) errors.push("console: " + m.text()); });
+  page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|net::ERR_|Navigated away from page/.test(m.text())) errors.push("console: " + m.text()); });
   // Fixed clock: Wednesday 18 Nov 2026 10:00 local
   await page.clock.install({ time: new Date(2026, 10, 18, 10, 0) });
   await page.goto(FILE);
@@ -266,6 +266,8 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
 
   /* 9. My Day sections */
   await ev(() => go("myday")); await tick(300);
+  // the page may still be loading its lazy files (a slow WebKit runner): wait for the sections themselves
+  await until(page, () => { const t = document.getElementById("viewBody").innerText; return t.includes("From previous days") && t.includes("Overdue thing"); }, null, 15000);
   const md = await page.locator("#viewBody").innerText();
   ok("My Day: From previous days", md.includes("From previous days") && md.includes("Overdue thing"));
   ok("My Day: completed group", /Completed/.test(md));

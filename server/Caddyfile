@@ -4,7 +4,15 @@
 		# keep >= TRELLIS_SYNC_MAX_BODY / TRELLIS_SYNC_MAX_ATTACHMENT_BYTES
 		max_size 60MB
 	}
-	reverse_proxy trellis-sync:8787
+	# the request id and trace context come from this proxy and the server, never from the client
+	# (the server keeps its own request id either way; see TRELLIS_SYNC_UPSTREAM_IDS)
+	request_header -X-Request-Id
+	request_header -Traceparent
+	request_header -Tracestate
+	reverse_proxy trellis-sync:8787 {
+		# live-update streams (/v1/events) stay open: flush at once, as in Caddyfile.ha and Caddyfile.cluster
+		flush_interval -1
+	}
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		-Server

@@ -21,7 +21,8 @@
  * checks the member's rank on each record it touches (src/space-content.js scope rules, comments, live editing))].
  *
  * Guests (round 10: a member of role "guest", src/space-share.js) are not ranked: GUEST is their whole list, default deny
- * (the space's name, the pages shared with them, comments, leaving). Nothing of POLICY applies to a guest.
+ * (the space's name, the pages shared with them, comments, leaving; G11: the projects shared with them, read through a fixed
+ * field list, and intake into one). Nothing of POLICY applies to a guest.
  */
 
 const ROLES = ["viewer", "commenter", "editor", "admin", "owner", "guest"]; // ROLES[rank - 1] names a rank (guest: no rank)
@@ -57,7 +58,7 @@ const POLICY = [
   // ---- attachments and blobs (the space's own storage budget) ----
   ["POST DELETE", "attachments/orphans", "admin"], // deletes files nobody references
   ["GET HEAD", "attachments/**", "viewer"],
-  ["PUT DELETE", "attachments/**", "editor"],
+  ["PUT DELETE", "attachments/**", scoped("editor")], // with project roles or page shares: editor on every record naming the file (src/app.js attachmentWritable)
   // ---- the space itself (src/spaces.js) ----
   ["GET HEAD", "spaces/:id", "pending"],
   ["PATCH", "spaces/:id", "admin"],
@@ -74,12 +75,18 @@ const POLICY = [
   ["PUT", "spaces/:id/shared/:pid", "viewer"], // editor on that page (a share, a project role or the space role)
   ["GET HEAD POST", "spaces/:id/shares", "admin"],
   ["GET HEAD POST", "spaces/:id/project-roles", "admin"],
+  ["GET HEAD POST", "spaces/:id/project-shares", "admin"], // G11: a guest's access to one project (src/space-share.js)
   // S8 (src/space-e2e.js): end-to-end encrypted spaces. The roster's own signed rules decide what a POST may do (any member
   // may leave or claim a node for itself; admins and the owner manage); members read the roster, their own key wraps and the
   // sealed comment operations
   ["GET HEAD", "spaces/:id/comments", "viewer"],
   ["GET HEAD POST", "spaces/:id/roster", "viewer"],
   ["GET HEAD", "spaces/:id/keys/mine", "viewer"],
+  // WS4 (src/space-convert.js): the owner turns on end-to-end encryption (G9); a member's device registers its keys once in a
+  // converted space; a member's device restored from the recovery phrase continues (plain) or waits to be let in (e2e, G10)
+  ["POST", "spaces/:id/convert", "owner"],
+  ["POST", "spaces/:id/keys", "viewer"],
+  ["POST", "spaces/:id/rejoin", "viewer"],
   // round "collab" (src/space-collab.js): the chat (viewers read; commenters and up post, edit and delete their own), notices
   // (mentions: commenters and up send; each member reads only its own inbox) and the member's own push subscription
   ["GET HEAD", "spaces/:id/chat", "viewer"],
@@ -92,8 +99,11 @@ const POLICY = [
   // ---- public routes: the bearer token is not read, so a member token adds nothing ----
   ["*", "join/**", deny("public route (the invite secret is the credential; answered before authentication)")],
   ["*", "health", deny("public route (answered before authentication)")],
+  ["*", "abuse/**", deny("public route (proof-of-work challenges of the abuse controls, package p-edge src/edge.js; answered before authentication)")],
   ["*", "replica/**", deny("the primary's replica API (package n-ha, src/ha.js): its own replica token, answered before authentication")],
   ["*", "email-in/**", deny("public route (a path secret of a personal library is the credential)")],
+  ["*", "connect/**", deny("public route (the connect endpoint, src/connect.js: a connection token is the credential; answered before authentication)")],
+  ["*", "connectors/**", PERSONAL], // the connect endpoint's connections (src/connect.js manage): the library's own token
   // ---- not in spaces v1 (plan 2.3, last row) ----
   // ---- the live channel (step S6, src/live.js): every member receives, and sends presence and cursors; "op" and "changed"
   // messages need editor (checked by the route, like a delta push) ----
@@ -116,15 +126,20 @@ const POLICY = [
   ["*", "capture-tokens/**", PERSONAL],
   ["*", "calendar-feed", PERSONAL],
   ["*", "mcp-url", PERSONAL],
+  ["*", "mcp-keys/**", PERSONAL],
   ["*", "broker-url", PERSONAL],
   ["*", "integrations/**", PERSONAL],
   ["*", "push/**", PERSONAL],
   ["*", "hooks/**", PERSONAL],
   ["*", "oauth/**", PERSONAL], // Google token exchange for the web page (src/oauth-google.js)
+  ["*", "workspace/**", PERSONAL], // wave Q: Microsoft 365 / Google Workspace connections (src/int-ws.js)
   ["*", "plugins/**", PERSONAL],
   ["*", "fetch-ics", PERSONAL],
   ["*", "link-preview", PERSONAL],
   ["*", "unsplash/**", PERSONAL],
+  ["*", "nextcloud/**", PERSONAL], // wave Q: Nextcloud and CalDAV accounts (src/int-nextcloud.js)
+  ["*", "chat-notify/**", PERSONAL],
+  ["*", "suites/**", PERSONAL],
 ].map(([m, p, rule]) => Object.freeze({ methods: m === "*" ? null : new Set(m.split(" ")), pattern: p.split("/"), path: p, rule }));
 
 /** A guest's whole list (default deny): [methods, pattern]. */
@@ -132,7 +147,9 @@ const GUEST = [
   ["GET HEAD", "spaces/:id"], // the space's name and the guest's own entry (src/spaces.js view)
   ["GET HEAD", "spaces/:id/shared/**"],
   ["PUT", "spaces/:id/shared/:pid"],
-  ["POST", "spaces/:id/comments"], // on a page shared with it for comments or edits
+  ["POST", "spaces/:id/comments"], // on a page shared with it for comments or edits (G11: or a task of a project shared with it)
+  ["GET HEAD", "spaces/:id/guest-projects/**"], // G11: the projects shared with it, one project with its tasks (fixed fields)
+  ["POST", "spaces/:id/guest-projects/:pid/intake"], // G11: add a task to a project shared with it at the intake level
   ["DELETE", "spaces/:id/members/:mid"], // leave (yourself only: src/spaces.js)
 ].map(([m, p]) => Object.freeze({ methods: new Set(m.split(" ")), pattern: p.split("/"), path: p }));
 

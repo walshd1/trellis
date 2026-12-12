@@ -351,9 +351,7 @@ const Integrations = (() => {
     return { key: "t" + p._n, title: String(title || "").trim(), notes: "", status: "next", cancelled: false, priority: 0, contexts: [], tags: [], energy: null, assignee: "", estimate: null,
       start: null, due: null, end: null, reviewAt: null, recurrence: null, reminders: [], steps: [], taskMode: "task", location: "", createdAt: null, completedAt: null };
   }
-  const appendNotes = (t, s) => { if (s) t.notes = t.notes ? t.notes + "\n\n" + s : s; };
-  // dup-ok: Node-required, runs without i18n.js
-  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : many || one + "s"}`);
+  const { appendNotes, plural, isBlankRow: blankRow } = IMP.kit;
   /** Drop the plan's lookup helpers and fill its counts. → the plan */
   function finish(p) {
     delete p._a; delete p._p; delete p._n;
@@ -377,7 +375,6 @@ const Integrations = (() => {
     return null;
   }
   const cell = (r, idx, f) => (f in idx && r[idx[f]] != null ? String(r[idx[f]]).trim() : "");
-  const blankRow = r => !r || r.every(c => String(c == null ? "" : c).trim() === "");
   function colValues(rows, idx, f) { return f in idx ? rows.map(r => r[idx[f]]).filter(Boolean) : []; }
 
   /* ---------------------------------------------------------------- OpenProject */
@@ -551,6 +548,19 @@ const Integrations = (() => {
     if (!ctxFound && !("tags" in idx)) p.warnings.push("This export has no Context or Tags column, so no contexts were imported.");
     return finish(p);
   }
+  /** An OmniFocus repetition rule (text, or {ruleString, method, …}) → {repeat: the rule as readable text, recurrence: the
+   *  Trellis repeat when its RRULE converts (js/core/recur.js; "fluid" for repeats counted from completion), else null}. */
+  function omniRepeat(rr) {
+    if (!rr) return { repeat: "", recurrence: null };
+    const ruleStr = typeof rr === "string" ? rr : (rr.ruleString || rr.rule || rr.rrule || "");
+    const method = typeof rr === "object" ? String(rr.method || rr.scheduleType || rr.anchorDateKey || "") : "";
+    const repeat = [ruleStr || JSON.stringify(rr), method].filter(Boolean).join(" · ");
+    let recurrence = null;
+    if (ruleStr && /FREQ=/i.test(ruleStr) && typeof Recur !== "undefined" && !/BYSETPOS|HOURLY|MINUTELY/i.test(ruleStr)) {
+      try { const r = Recur.fromRRule(ruleStr.replace(/^RRULE:/i, "")); if (r) recurrence = Object.assign({ ends: { type: "never" } }, r, { strategy: /due.?after|start.?after|completion|fluid/i.test(method) ? "fluid" : (r.strategy || "strict") }); } catch (e) { recurrence = null; }
+    }
+    return { repeat, recurrence };
+  }
   /** OmniFocus JSON (Omni Automation / Shortcuts export, metadata merged or alongside) → plan. */
   function omnifocusJSON(input) {
     let data = input && typeof input === "object" ? SJ.or(JSON.stringify(input), null) : input; // a copy: tidy() edits it
@@ -586,16 +596,8 @@ const Integrations = (() => {
       const tagList = LST(t.tags || t.tagNames || t.tagIDs || t.contexts).map(x => x && typeof x === "object" ? String(x.name || tagNames.get(id(x)) || "") : (tagNames.get(String(x)) || String(x)));
       if (t.context) tagList.push(typeof t.context === "object" ? t.context.name : tagNames.get(String(t.context)) || String(t.context));
       const st = String(t.taskStatus || t.status || "").toLowerCase();
-      const rr = t.repetitionRule || t.repeatRule || t.repeat || t.repetition;
-      let repeat = "", recurrence = null;
-      if (rr) {
-        const ruleStr = typeof rr === "string" ? rr : (rr.ruleString || rr.rule || rr.rrule || "");
-        const method = typeof rr === "object" ? String(rr.method || rr.scheduleType || rr.anchorDateKey || "") : "";
-        repeat = [ruleStr || JSON.stringify(rr), method].filter(Boolean).join(" · ");
-        if (ruleStr && /FREQ=/i.test(ruleStr) && typeof Recur !== "undefined" && !/BYSETPOS|HOURLY|MINUTELY/i.test(ruleStr)) {
-          try { const r = Recur.fromRRule(ruleStr.replace(/^RRULE:/i, "")); if (r) { recurrence = Object.assign({ ends: { type: "never" } }, r, { strategy: /due.?after|start.?after|completion|fluid/i.test(method) ? "fluid" : (r.strategy || "strict") }); repeatsOk++; } } catch (e) { recurrence = null; }
-        }
-      }
+      const { repeat, recurrence } = omniRepeat(t.repetitionRule || t.repeatRule || t.repeat || t.repetition);
+      if (recurrence) repeatsOk++;
       const comp = t.completionDate || t.completedDate || t.dateCompleted;
       const kids = Array.isArray(t.children) ? t.children : Array.isArray(t.subtasks) ? t.subtasks : Array.isArray(t.tasks) ? t.tasks : [];
       return { _id: id(t), title: String(t.name || t.title || "Untitled"), notes: String(t.note || t.notes || ""), start: dt(t.deferDate || t.effectiveDeferDate || t.startDate), due: dt(t.dueDate || t.effectiveDueDate),

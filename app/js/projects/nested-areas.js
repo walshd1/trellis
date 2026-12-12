@@ -84,7 +84,12 @@
   }
   ["new-area", "edit-area", "pj-area-del"].forEach(k => {
     if (!ACT[k]) return;
-    Layers.add("act:" + k, (args, inner) => { const el = args[0]; const r = inner(args); try { const id = el && el.dataset && el.dataset.id; const a = id ? areasAll().find(x => x.id === id) : null; if (k !== "pj-area-del" || a) injectParent(k === "new-area" ? null : a); } catch (e) { console.error(e); } return r; });
+    Layers.add("act:" + k, (args, inner) => {
+      const el = args[0]; const r = inner(args);
+      const go = () => { try { const id = el && el.dataset && el.dataset.id; const a = id ? areasAll().find(x => x.id === id) : null; if (k !== "pj-area-del" || a) injectParent(k === "new-area" ? null : a); } catch (e) { console.error(e); } };
+      if (r instanceof Promise) r.then(go, () => {}); else go(); // the handler may first load the lazy project pages group
+      return r;
+    });
   });
   if (ACT["pj-area-del"]) {
     Layers.add("act:pj-area-del", (args, inner) => {

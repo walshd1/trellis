@@ -21,36 +21,26 @@
    COLL-06 end-to-end space: chat messages and mention notices are sealed boxes on the server (no text, no item id, no
            excerpt in chat.json / inbox.json), and the members' devices open them.
    COLL-08 (round-11 FULL-APPFLOWY N2) a page-mention notice carries the page title: Notifications read it before the page syncs.
+   COLL-09 the library tie (linkLibrary) takes the server and credential from W6D.syncServer() (the apps keep none in
+           w5dServer), runs on join / open / after a sync and never from the poll: a 401 is not retried with the same
+           credential, a 5xx or network failure backs off, and a 200 ties the membership on the server.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/collab.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { startSyncServer } = require("./sync-server-lib.js");
+const { openServedApp } = require("./device-lib.js");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKEN_A = "collab-smoke-alice-0123456789abcdef", TOKEN_B = "collab-smoke-bob-0123456789abcdef", TOKEN_C = "collab-smoke-carol-0123456789abcdef";
 let n = 0; const fails = []; let browser;
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 
 async function startServer() {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "collab-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B, TOKEN_C].join(","), TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" });
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/index.html").catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, dataDir, log: () => log, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return startSyncServer({ tmpPrefix: "collab-smoke-", env: { TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B, TOKEN_C].join(","), TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" } });
 }
 async function device(h, name, token, width = 1280) {
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: "en-US" });
-  const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-  await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
-  await p.goto(h.base + "/index.html#next");
-  await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+  const { ctx, p } = await openServedApp(browser, h.base, { width });
   await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); S.settings.myName = nm; saveSettings(); TrellisSpaces.test.noTimers = true; TrellisSpaces.test.noLive = true; TrellisSpaces.test.debounceMs = 60000; }, [h.base, token, name]);
   return { p, ctx, name, token, ev: (f, a) => p.evaluate(f, a) };
 }
@@ -257,7 +247,10 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     await A.p.waitForTimeout(400);
     ok((await A.ev(() => TrellisCollab.T.sent.length)) === 1, "an edit that adds no mention sends nothing");
     // a commenter's page comment mentioning Alice → Alice's inbox (through the comments endpoint)
-    await spSync(A, ws); await spSync(C, ws);
+    // the page's writes are batched (W9P): flush them before the sync, and sync Cora's device until the page is there
+    // (under load the page had not reached her device yet: "Cannot read properties of undefined (reading 'comments')")
+    await A.ev(() => W9P.flush()); await spSync(A, ws);
+    for (let i = 0; i < 20 && !(await C.ev(pid => !!Store.get("pages", pid), pid)); i++) { await spSync(C, ws); if (i) await C.p.waitForTimeout(250); }
     await C.ev(([pid]) => { const p = Store.get("pages", pid); const c = (p.comments || []).concat([{ id: "cc1", text: "@Alice Archer I added notes", at: Date.now(), by: "x" }]); AFP.update(pid, { comments: c }); }, [pid]);
     await C.p.waitForTimeout(400);
     await A.ev(ws => TrellisCollab.pullInbox(ws), ws);
@@ -285,8 +278,8 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     await B.ev(ws => TrellisCollab.loadChat(ws), ws);
     const cnt = await B.ev(() => (NAV_EXTRA.find(x => x.route === "space-chat") || {}).count());
     ok(String(cnt) === "1", "Bob's sidebar counts one unread message: " + cnt);
-    await B.ev(ws => TrellisCollab.pullInbox(ws), ws);
-    const bb = await waitInbox(B, e => e.rt === "space-chat");
+    // pull until the notice is there: on a slow runner Alice's mention notice can reach the server after a single pull
+    let bb = []; for (let i = 0; i < 40 && !bb.some(e => e.rt === "space-chat" && e.k === "mention"); i++) { await B.ev(ws => TrellisCollab.pullInbox(ws), ws); bb = await waitInbox(B, e => e.rt === "space-chat" && e.k === "mention", 300); }
     ok(bb.some(e => e.rt === "space-chat" && e.k === "mention" && e.by === "Alice Archer"), "the chat mention is a notice in Bob's inbox");
     await B.ev(ws => { OrgWs.switchTo(ws); go("space-chat"); }, ws); await B.p.waitForSelector(".spc-msg", { timeout: 5000 }); await B.p.waitForTimeout(200);
     ok(String(await B.ev(() => (NAV_EXTRA.find(x => x.route === "space-chat") || {}).count())) === "", "opening the chat marks it read");
@@ -319,7 +312,8 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     ok((await B.p.inputValue('select[data-act-change="spc-ntf"]')) === "mentions", "chat notifications default to mentions only");
     await B.p.selectOption('select[data-act-change="spc-ntf"]', "all"); await B.ev(() => { TrellisCollab.T.announced = 0; go("next"); });
     await A.ev(() => go("space-chat")); await A.p.waitForSelector("#spc-text"); await A.p.fill("#spc-text", "Status update"); await A.p.click('form[data-form="spc-send"] button.primary'); await A.p.waitForTimeout(300);
-    await B.ev(ws => TrellisCollab.loadChat(ws), ws);
+    // the message may not have reached the space yet on a loaded runner (a fixed 300 ms once fell short): load until announced
+    await B.p.waitForFunction(ws => TrellisCollab.loadChat(ws).then(() => TrellisCollab.T.announced > 0, () => false), ws, { timeout: 10000, polling: 500 }).catch(() => {});
     ok((await B.ev(() => TrellisCollab.T.announced)) === 1, "with Every message, a new message from someone else is announced");
     await B.ev(() => go("space-chat")); await B.p.waitForSelector('select[data-act-change="spc-ntf"]'); await B.p.selectOption('select[data-act-change="spc-ntf"]', "none"); await B.ev(() => go("next"));
     await A.p.fill("#spc-text", "Ping @Bob Baker"); await A.p.click('form[data-form="spc-send"] button.primary'); await A.p.waitForTimeout(500);
@@ -383,9 +377,26 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     for (const D of [A, B]) await collab(D);
     const sid = ws.slice(2);
     await A.ev(ws => { OrgWs.switchTo(ws); go("space-chat"); }, ws); await A.p.waitForSelector('form[data-form="spc-send"] input[type=file]', { state: "attached", timeout: 20000 });
-    await A.p.setInputFiles('form[data-form="spc-send"] input[type=file]', { name: "secret-plan.txt", mimeType: "text/plain", buffer: Buffer.from("TOP SECRET CONTENT 42") });
-    await A.p.fill("#spc-text", "The plan is attached"); await A.p.click('form[data-form="spc-send"] button.primary');
-    await A.p.waitForSelector(".spc-msg .spc-file", { timeout: 20000 });
+    // the pick must have taken before the redraw is tested (CI WebKit: an input set as the chat finished drawing came back
+    // empty right after the pick, before any redraw of ours); pick again once if it did not
+    const pick = () => A.p.setInputFiles('form[data-form="spc-send"] input[type=file]', { name: "secret-plan.txt", mimeType: "text/plain", buffer: Buffer.from("TOP SECRET CONTENT 42") });
+    const picked = () => until(A.p, () => { const i = document.querySelector('form[data-form="spc-send"] input[type=file]'); return !!i && i.files.length === 1; }, null, 5000);
+    await pick(); if (!(await picked())) { await pick(); await picked(); }
+    // a redraw of the chat after the file is picked (its messages loading, a new message: CI WebKit, where the load ended
+    // just then) replaces the form; the picked file must survive it, or the message goes without it
+    await A.ev(() => { const i = document.querySelector('form[data-form="spc-send"] input[type=file]'); window.__pk = i; window.__steps = ["picked " + (i ? i.files.length : -1)]; });
+    await A.p.fill("#spc-text", "The plan is attached");
+    await A.ev(() => { const i = document.querySelector('form[data-form="spc-send"] input[type=file]'); window.__steps.push("typed " + (i ? i.files.length : -1) + (i === window.__pk ? " same" : " new") + " old " + (window.__pk ? window.__pk.files.length + (window.__pk.isConnected ? " in" : " out") : "-")); });
+    // with the files setter turned off (a browser may refuse it), the composer must keep the picked input itself
+    await A.ev(() => { const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "files"); window.__filesDesc = d; Object.defineProperty(HTMLInputElement.prototype, "files", { configurable: true, get: d.get, set() { /* ignored */ } }); });
+    await A.ev(() => { const i = document.querySelector('form[data-form="spc-send"] input[type=file]'); window.__pre = i ? i.files.length : -1; renderBody(); window.__same = document.querySelector('form[data-form="spc-send"] input[type=file]') === i; });
+    await A.ev(() => Object.defineProperty(HTMLInputElement.prototype, "files", window.__filesDesc));
+    const kept = await until(A.p, () => { const i = document.querySelector('form[data-form="spc-send"] input[type=file]'); return !!i && i.files.length === 1 && i.files[0].name === "secret-plan.txt"; });
+    if (!kept) console.log("  COLL-06c diag (file): " + await A.ev(() => { const fs = document.querySelectorAll('form[data-form="spc-send"] input[type=file]'); const i = fs[0]; let dt = "?"; try { const d = new DataTransfer(); d.items.add(new File(["x"], "x.txt")); dt = "ok " + d.files.length; const p = document.createElement("input"); p.type = "file"; document.body.appendChild(p); p.files = d.files; dt += " set " + p.files.length; p.remove(); dt += " detached " + p.files.length; } catch (e) { dt += " " + String(e && e.name); } return JSON.stringify({ inputs: fs.length, files: i ? i.files.length : -1, route: location.hash, ws: typeof OrgWs === "object" ? OrgWs.active() : null, tabs: typeof TrellisTabs === "object" ? TrellisTabs.state() : null, saveBar: !!document.getElementById("w10u-savebar"), dt, pre: window.__pre, same: window.__same, steps: window.__steps }); }).catch(x => String(x)));
+    ok(kept, "a file picked in the composer survives a redraw of the chat");
+    ok(await A.ev(() => { const t = document.getElementById("spc-text"); return !!t && t.value === "The plan is attached" && document.activeElement === t; }), "so does the text being typed, with the focus"); await A.p.click('form[data-form="spc-send"] button.primary');
+    await A.p.waitForSelector(".spc-msg .spc-file", { timeout: 20000 }).catch(async e => { // (intermittent under load: say what the page saw)
+      console.log("  COLL-06c diag: " + await A.ev(() => JSON.stringify({ trust: typeof TrellisTrust === "object" ? { t: TrellisTrust.test, alerts: [...TrellisTrust.alerts] } : null, msgs: document.querySelectorAll(".spc-msg").length, status: (document.querySelector("#viewBody [role=status], .toast") || {}).textContent || "" })).catch(x => String(x))); throw e; });
     const dir = fs.readdirSync(h.dataDir).map(d => path.join(h.dataDir, d)).filter(d => fs.statSync(d).isDirectory() && fs.existsSync(path.join(d, "space.json")) && JSON.parse(fs.readFileSync(path.join(d, "space.json"), "utf8")).id === sid)[0];
     const chat = fs.readFileSync(path.join(dir, "chat.json"), "utf8");
     const files = fs.readdirSync(path.join(dir, "attachments", "chat"));
@@ -422,6 +433,47 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     await B.ev(() => go("inbox-notifications")); await B.p.waitForSelector(".plw-n-main", { timeout: 5000 });
     const line = await B.p.textContent(`.plw-n-main[data-v="${hit.id}"]`);
     ok(/Meeting/.test(line) && !/deleted item/i.test(line), "Notifications show the page title: " + line);
+  });
+
+  /* COLL-09: the library tie. Bob's device keeps no w5dServer (as the desktop and mobile apps, whose credential is in
+     TrellisPlatform secrets): W6D.syncServer() gives it. The poll (tick) never posts /link; a 401 is kept for that
+     credential, a 500 and a network failure back off; once the backoff is over the next trigger ties it (200). */
+  await T("COLL-09", async ({ h, ok, dev }) => {
+    const A = await dev("Alice Archer", TOKEN_A), B = await dev("Bob Baker", TOKEN_B);
+    const ws = await team(A, [[B, "editor"]], "Tied team");
+    await collab(B);
+    const sid = ws.slice(2); const posts = []; let answer = 401;
+    // The stub below plays the server's 401 and 500. A real server signs those (docs/SECURITY-MODEL.md 5h stops a network
+    // attacker, not the server), so Bob's device meets this server unpinned here: no key document, pin forgotten (an unsigned
+    // stand-in answer to a pinned device is an interception and stops syncing with that server).
+    await B.p.route("**/.well-known/trellis-server-key", r => r.fulfill({ status: 404, contentType: "application/json", body: "{\"error\":\"not found\"}" }));
+    await B.ev(() => localStorage.removeItem("trellis-server-pins"));
+    await B.p.route(new RegExp("/v1/spaces/" + sid + "/link$"), r => { posts.push(r.request().headers().authorization || ""); if (answer === "net") return r.abort(); if (answer) return r.fulfill({ status: answer, contentType: "application/json", body: "{}" }); return r.continue(); });
+    await B.ev(([ws, base, tok]) => {
+      TrellisStorage.meta.set("w5dServer", {}); TrellisStorage.meta.set("ws:" + ws + ":collab", {}); if (TrellisCollab.T.link) TrellisCollab.T.link.clear();
+      W6D.syncServer = async () => ({ base, token: tok }); TrellisCollab.test.linkMs = 1500;
+    }, [ws, h.base, TOKEN_B]);
+    const linkAll = () => B.ev(() => { TrellisCollab.linkAll && TrellisCollab.linkAll(); });
+    const ticks = async k => { for (let i = 0; i < k; i++) { await B.ev(() => TrellisCollab.T.tick && TrellisCollab.T.tick()); await B.p.waitForTimeout(60); } };
+    const lib = () => B.ev(ws => (TrellisStorage.meta.get("ws:" + ws + ":collab", {}) || {}).lib || null, ws);
+    await linkAll(); await B.p.waitForTimeout(300);
+    ok(posts.length === 1 && posts[0] === "Bearer " + TOKEN_B, "linkLibrary posts with W6D.syncServer()'s credential although w5dServer is empty: " + JSON.stringify(posts));
+    await ticks(3); await linkAll(); await B.ev(() => syncNow("selfhosted-web").catch(() => null)); await B.p.waitForTimeout(300);
+    ok(posts.length === 1 && !(await lib()), "after a 401 neither the poll nor a later trigger posts again with that credential: " + posts.length);
+    answer = 500; await B.ev(tok => { W6D.syncServer = async () => ({ base: location.origin, token: tok + "-new" }); }, TOKEN_B);
+    await linkAll(); await B.p.waitForTimeout(150);
+    ok(posts.length === 2, "a new credential is tried: " + posts.length);
+    await ticks(3); await linkAll(); await B.p.waitForTimeout(100);
+    ok(posts.length === 2, "a 500 backs off: no post from the poll or a trigger within the backoff: " + posts.length);
+    answer = "net"; await B.p.waitForTimeout(1700); await linkAll(); await B.p.waitForTimeout(150);
+    ok(posts.length === 3, "after the backoff the next trigger retries: " + posts.length);
+    await linkAll(); await ticks(2);
+    ok(posts.length === 3 && (await B.ev(ws => TrellisCollab.T.link.get(ws).n, ws)) === 2, "a network failure backs off longer (failure 2)");
+    answer = 0; await B.ev(tok => { W6D.syncServer = async () => ({ base: location.origin, token: tok }); }, TOKEN_B);
+    await B.p.waitForTimeout(3200); await linkAll(); await B.p.waitForTimeout(400);
+    ok(posts.length === 4 && (await lib()) === "tied", "then the server's 200 ties it: " + posts.length + " " + (await lib()));
+    await linkAll(); await ticks(2);
+    ok(posts.length === 4, "a tied membership is not posted again");
   });
 
   await browser.close();

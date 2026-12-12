@@ -13,6 +13,11 @@ const ROOT = path.join(__dirname, "..", "..");
 const DIST = path.join(ROOT, "dist", "web-pwa");
 const P = require("../js/platform/platform.js");
 let checks = 0; const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
+/* Adding from a trellis:// link needs a paired link provider (js/core/link-providers.js). The launch links of the stubbed
+   desktop and phone shells carry this token; seedProvider() puts its hash into device meta before the page starts. */
+const LP_TOKEN = "tlp_" + "ab".repeat(32);
+const LP_HASH = require("node:crypto").createHash("sha256").update(LP_TOKEN).digest("hex");
+const seedProvider = h => { if (!localStorage.getItem("trellis-device-v1")) localStorage.setItem("trellis-device-v1", JSON.stringify({ linkProviders: { v: 1, list: [{ id: "0123456789abcdef", client: "Launcher", hash: h, createdAt: Date.now(), expiresAt: Date.now() + 864e5, lastUsedAt: null, mode: "silent", created: 0, scope: "create" }] } })); };
 const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); checks++; };
 
 /* ---------------- ICS parser unit cases (Node) ---------------- */
@@ -66,9 +71,10 @@ function icsUnit() {
   ok(Number.isInteger(sched[0].id) && sched[0].id > 0 && sched[0].id < 2 ** 31, "31-bit notification id");
   const many = Array.from({ length: 80 }, (_, i) => ({ id: "t" + i, title: "T", due: `2026-11-16T${String(i % 24).padStart(2, "0")}:00` }));
   eq(P.computeSchedule(many, now, t => [{ key: "due", at: t.due }]).length, 60, "max 60");
-  // Fallback merge.
-  const m = P.mergeFallback({ format: "trellis-sync", tasks: { x: { id: "x", updatedAt: 1 } }, projects: {}, tombstones: {} }, [{ format: "trellis-sync", tasks: { x: { id: "x", updatedAt: 2, title: "new" }, y: { id: "y", updatedAt: 1 } }, tombstones: { y: 5 } }]);
-  eq([m.tasks.x.title, !!m.tasks.y], ["new", false], "LWW + tombstones");
+  // One sync path: merge and apply live in js/sync/sync.js only (no second merge without the snapshot limits).
+  eq(typeof P.mergeFallback, "undefined", "no fallback merge");
+  const src = fs.readFileSync(path.join(__dirname, "../js/platform/platform.js"), "utf8");
+  ok(!/applySnap|buildSnap|mergeAll|SY\.applying/.test(src), "no fallback snapshot build, apply or merge in platform.js");
 }
 
 /* ---------------- servers ---------------- */
@@ -113,7 +119,7 @@ async function main() {
   icsUnit();
   const b = spawnSync(process.execPath, [path.join(ROOT, "scripts", "build-web.js"), "pwa"], { encoding: "utf8" });
   assert.equal(b.status, 0, "build failed: " + b.stderr + b.stdout);
-  const { chromium } = require("playwright");
+  const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
   const srv = await staticServer(DIST); const base = `http://127.0.0.1:${srv.address().port}/`;
   const dav = await webdavStub("ana", "app-pass-1");
   const browser = await chromium.launch();
@@ -156,12 +162,22 @@ async function main() {
     ok(off === "fetched" || off === "failed", "offline fetch handled");
     await ctx.setOffline(false);
     // Deep link + share target (PWA paths).
-    await page.evaluate(() => TrellisPlatform.handleDeepLink("trellis://add?text=Buy%20milk%20%40errands"));
-    await page.waitForTimeout(200);
+    await page.evaluate(() => TrellisPlatform.handleDeepLink("trellis://add?text=Unpaired%20link")); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => !Object.values(S.tasks).some(t => /Unpaired link/.test(t.title))), "a deep link without a paired provider adds nothing");
+    const lpTok = await page.evaluate(async () => { await lzJS("core/link-providers"); return (await LinkProviders.pair("Test", { mode: "silent" })).token; });
+    await page.evaluate(k => TrellisPlatform.handleDeepLink("trellis://add?text=Buy%20milk%20%40errands&token=" + k), lpTok);
+    await page.waitForFunction(() => Object.values(S.tasks).some(t => /^Buy milk/.test(t.title)), null, { timeout: 5000 }).catch(() => {});
     const milk = await page.evaluate(() => Object.values(S.tasks).find(t => /^Buy milk/.test(t.title)));
     ok(milk && milk.status === "inbox" && (milk.contexts || []).includes("errands"), "deep link adds an inbox task with quick-add parsing");
     await page.goto(base + "?share-target=1&title=Article&text=Read%20this&url=https%3A%2F%2Fexample.com%2Fa"); await waitReady(page); await page.waitForTimeout(400);
-    ok(await page.evaluate(() => Object.values(S.tasks).some(t => t.status === "inbox" && /Read this/.test(t.title + " " + (t.notes || "") + JSON.stringify(t.links || [])))), "share target adds an inbox task");
+    // The GET share target becomes a trellis://share link (js/platform/platform.js handleLaunchParams). Any web page can open
+    // that address too, so it only fills the capture sheet: nothing is added until the user presses Add.
+    await page.waitForFunction(() => { const t = document.querySelector("#capSheet:not([hidden]) #capText"); return t && /Read this/.test(t.value); }, null, { timeout: 5000 }).catch(() => {});
+    ok(await page.evaluate(() => { const t = document.querySelector("#capSheet:not([hidden]) #capText"); return !!t && /Article/.test(t.value) && /Read this/.test(t.value) && /example\.com\/a/.test(t.value); }), "a GET share target fills the capture sheet");
+    ok(await page.evaluate(() => !Object.values(S.tasks).some(t => /Read this/.test(t.title + " " + (t.notes || "") + JSON.stringify(t.links || [])))), "a GET share target adds nothing by itself");
+    await page.evaluate(() => { try { closeCapture(); } catch (e) {} });
+    await page.evaluate(() => TrellisPlatform.handleDeepLink("trellis://share?text=Shared%20note&evil=1"));
+    ok(await page.evaluate(() => !document.querySelector("#capSheet:not([hidden])") || !/Shared note/.test((document.querySelector("#capText") || {}).value || "")), "a share link with an unknown parameter is refused by the gate");
     ok(await page.evaluate(() => !location.search), "share params cleaned from the URL");
     // Settings section is injected.
     await page.evaluate(() => { ACT.settings(); go("settings/sync"); }); await page.waitForTimeout(200);
@@ -195,9 +211,10 @@ async function main() {
 
     /* 3. Reminder glue → stubbed Tauri. */
     const tctx = await browser.newContext({ serviceWorkers: "block" });
+    await tctx.addInitScript(seedProvider, LP_HASH); await tctx.addInitScript(t => { window.__lpTok = t; }, LP_TOKEN);
     await tctx.addInitScript(() => {
       window.__calls = [];
-      window.__TAURI__ = { core: { invoke: (cmd, args) => { window.__calls.push([cmd, JSON.parse(JSON.stringify(args || {}))]); return Promise.resolve(cmd === "deep_link_initial" ? ["trellis://add?text=Launched%20by%20link"] : cmd === "autostart_get" ? false : cmd === "shortcut_get" ? "CommandOrControl+Shift+Space" : cmd === "secret_get" ? null : null); } }, event: { listen: () => Promise.resolve(() => {}), emitTo: () => Promise.resolve() } };
+      window.__TAURI__ = { core: { invoke: (cmd, args) => { window.__calls.push([cmd, JSON.parse(JSON.stringify(args || {}))]); return Promise.resolve(cmd === "deep_link_initial" ? ["trellis://add?text=Launched%20by%20link&token=" + window.__lpTok] : cmd === "autostart_get" ? false : cmd === "shortcut_get" ? "CommandOrControl+Shift+Space" : cmd === "secret_get" ? null : null); } }, event: { listen: () => Promise.resolve(() => {}), emitTo: () => Promise.resolve() } };
     });
     const tp = await tctx.newPage(); watch(tp, "tauri");
     await tp.goto(base); await waitReady(tp); await tp.waitForTimeout(400);
@@ -217,6 +234,7 @@ async function main() {
 
     /* 4. Reminder glue → stubbed Capacitor LocalNotifications + App launch URL + actions. */
     const cctx = await browser.newContext({ serviceWorkers: "block" });
+    await cctx.addInitScript(seedProvider, LP_HASH); await cctx.addInitScript(t => { window.__lpTok = t; }, LP_TOKEN);
     await cctx.addInitScript(() => {
       window.__ln = { scheduled: [], cancelled: [], listeners: {} };
       const L = window.__ln;
@@ -224,7 +242,7 @@ async function main() {
         LocalNotifications: { checkPermissions: async () => ({ display: "granted" }), requestPermissions: async () => ({ display: "granted" }), registerActionTypes: async () => {}, createChannel: async () => {},
           getPending: async () => ({ notifications: L.scheduled.filter(n => !L.cancelled.includes(n.id)).map(n => ({ id: n.id, schedule: n.schedule, extra: n.extra })) }),
           schedule: async o => { L.scheduled.push(...o.notifications); return {}; }, cancel: async o => { L.cancelled.push(...o.notifications.map(n => n.id)); }, addListener: (ev, fn) => { L.listeners[ev] = fn; return { remove() {} }; } },
-        App: { addListener: () => ({ remove() {} }), getLaunchUrl: async () => ({ url: "trellis://add?text=Shared%20from%20Android" }) },
+        App: { addListener: () => ({ remove() {} }), getLaunchUrl: async () => ({ url: "trellis://add?text=Shared%20from%20Android&token=" + window.__lpTok }) },
         Preferences: { _s: {}, async get(o) { return { value: this._s[o.key] ?? null }; }, async set(o) { this._s[o.key] = o.value; }, async remove(o) { delete this._s[o.key]; } },
         CapacitorHttp: { request: async o => {
           (window.__http = window.__http || []).push(o);
@@ -262,7 +280,7 @@ async function main() {
     const ai = await cp.evaluate(async () => {
       const c = TrellisPlatform.config(); c.ai = { enabled: true, provider: "anthropic", baseUrl: "", model: "" }; TrellisPlatform.saveConfig();
       await TrellisPlatform.secrets.set("ai-key", "sk-test"); TrellisPlatform.applyAI();
-      const same = CAP.sample === window.TRELLIS_AI; const out = await CAP.sample.json("Break down: renew passport");
+      const same = CAP.raw === window.TRELLIS_AI; const out = await CAP.sample.json("Break down: renew passport");
       const req = window.__http.find(r => /\/v1\/messages$/.test(r.url)); const body = JSON.parse(req.data);
       c.ai.enabled = false; TrellisPlatform.applyAI();
       return { same, out, url: req.url, key: req.headers["x-api-key"], model: body.model, off: CAP.sample === null };

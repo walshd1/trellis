@@ -4,7 +4,8 @@
  *   PWA-01 the service worker registers, controls the page and has the installed-app handlers (PWASW)
  *   PWA-02 the manifest: POST share target with files, file handlers, launch handler, shortcuts, note taking, screenshots
  *          (real PNGs), edge side panel, handle_links, categories
- *   PWA-03 a POST to the share target (a real form submit with a file) makes one Inbox task with the file attached
+ *   PWA-03 a POST to the share target (a real form submit with a file) opens a review dialog (CPL-02: nothing added yet);
+ *          Add makes one Inbox task with the file attached; Discard drops it
  *   PWA-04 the launch queue consumer (PWAX.launch with FileSystemFileHandle-like objects): .md, .csv, .json (settings file)
  *          open the importers' previews and import nothing; a targetURL runs a shortcut / route
  *   PWA-05 reminder notifications: shown through the worker with Done / Snooze; the worker's action handler (called directly)
@@ -20,6 +21,9 @@
  *   PWA-13 Quick Entry with Autofill: ?pwa=quick-entry fills the add dialog from its title and link, else from a copied link
  *   PWA-09 file:// pages: the PWA build and the plain page start without errors and without a worker; the plain page has no
  *          "pwaplus" group
+ * Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); the checks that call into the service worker itself
+ * (PWA-01's worker check, PWA-05's Done / Snooze / widget actions, PWA-06's periodic and flush) need Playwright's
+ * Chromium-only service-worker API, so other engines print a "skip - <id>: needs Chromium" line for them.
  * Run: node app/test/pwa-plus.smoke.js (Playwright from the repository's node_modules or NODE_PATH). */
 "use strict";
 const assert = require("node:assert/strict");
@@ -27,7 +31,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
-const { chromium } = require("playwright");
+const { browserType, isChromium, grantClipboard, skipChromiumOnly } = require("./browser-lib.js");
 
 const ROOT = path.join(__dirname, "..", "..");
 let n = 0; const fails = [];
@@ -54,7 +58,7 @@ async function main() {
   const out = path.join(tmp, "pwa");
   await require(path.join(ROOT, "scripts", "build-web.js")).build("pwa", { out, quiet: true });
   const srv = await staticServer(out); const base = `http://localhost:${srv.address().port}/`;
-  const browser = await chromium.launch();
+  const browser = await browserType.launch();
   const errs = [];
   const watch = (page, tag) => { page.on("pageerror", e => errs.push(`${tag}: ${e.message}`)); page.on("console", m => { if (m.type() === "error" && !/ERR_|Failed to load|net::|fonts\.g|favicon|status of 40[45]/.test(m.text())) errs.push(`${tag}: ${m.text()}`); }); };
   try {
@@ -63,11 +67,13 @@ async function main() {
     await page.goto(base); await waitReady(page);
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload(); await waitReady(page);
-    const sw = ctx.serviceWorkers()[0] || await ctx.waitForEvent("serviceworker");
+    // the worker itself (sw.evaluate) only in Chromium: Playwright's BrowserContext.serviceWorkers is Chromium-only
+    const sw = isChromium ? (ctx.serviceWorkers()[0] || await ctx.waitForEvent("serviceworker")) : null;
 
     /* PWA-01 */
     ok("PWA-01", await page.evaluate(() => !!navigator.serviceWorker.controller), "the service worker controls the page");
-    ok("PWA-01", await sw.evaluate(() => typeof PWASW === "object" && typeof self.trellisLocalAction === "function"), "the worker loaded js/platform/pwa-sw.js");
+    if (isChromium) ok("PWA-01", await sw.evaluate(() => typeof PWASW === "object" && typeof self.trellisLocalAction === "function"), "the worker loaded js/platform/pwa-sw.js");
+    else skipChromiumOnly("PWA-01", "Playwright service-worker API: the worker loaded js/platform/pwa-sw.js");
     ok("PWA-01", await loadGroup(page), "the Lazy group pwaplus loads (PWAX)");
 
     /* PWA-02 */
@@ -96,6 +102,11 @@ async function main() {
     });
     await page.waitForURL(u => !/share-target/.test(String(u)) || /shared=/.test(String(u)), { timeout: 15000 }).catch(() => {});
     await waitReady(page);
+    // CPL-02: the share waits in a review dialog; nothing is added or uploaded until Add is pressed
+    await page.waitForSelector('#modalWrap form[data-form="pwa-share"]', { timeout: 15000 }).catch(() => {});
+    const rv = await page.evaluate(() => { const f = document.querySelector('#modalWrap form[data-form="pwa-share"]'); return f ? { t: f.elements.t.value, files: [...f.querySelectorAll(".pwa-share-files li")].map(li => li.textContent), n: Object.keys(S.tasks).length, shared: PWAX.shared.length } : null; });
+    ok("PWA-03", rv && rv.t === "Trip photos" && rv.files.length === 2 && rv.n === before && rv.shared === 0, "CPL-02: the share opens a review dialog and adds nothing by itself: " + JSON.stringify(rv));
+    await page.click('#modalWrap form[data-form="pwa-share"] button.primary');
     await page.waitForFunction(() => typeof PWAX === "object" && PWAX.shared.length > 0, null, { timeout: 15000 }).catch(() => {});
     const shared = await page.evaluate(() => { const s = PWAX.shared[0]; const t = s && S.tasks[s.id]; return t ? { title: t.title, notes: t.notes || "", status: t.status, att: (t.attachments || []).map(a => a.name + ":" + a.type), skipped: s.skipped, url: location.search } : null; });
     ok("PWA-03", shared && shared.status === "inbox" && shared.title === "Trip photos", "one Inbox task titled with the shared title: " + JSON.stringify(shared));
@@ -106,6 +117,13 @@ async function main() {
     ok("PWA-03", (await page.evaluate(() => Object.keys(S.tasks).length)) === before + 1, "exactly one task added");
     const left = await page.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open("trellis-pwa-v1"); q.onsuccess = () => r(q.result); }); const n = await new Promise(r => { const c = db.transaction("shares").objectStore("shares").count(); c.onsuccess = () => r(c.result); }); db.close(); return n; });
     ok("PWA-03", left === 0, "the kept share is dropped once used");
+    const disc = await page.evaluate(async () => {
+      const n0 = Object.keys(S.tasks).length; await PWASW.shares.put(window, "sX", { at: Date.now(), title: "Spam", text: "", url: "", files: [new File(["x"], "a.html", { type: "text/html" })], skipped: 0 });
+      await PWAX.takeShare("sX"); const shown = !!document.querySelector('#modalWrap form[data-pwa-share="sX"]');
+      document.querySelector('#modalWrap [data-act="pwa-share-x"]').click(); await new Promise(r => setTimeout(r, 300));
+      return { shown, added: Object.keys(S.tasks).length - n0, kept: !!(await PWASW.shares.get(window, "sX")), open: !document.getElementById("modalWrap").hidden };
+    });
+    ok("PWA-03", disc.shown && disc.added === 0 && !disc.kept && !disc.open, "CPL-02: Discard drops the share and adds nothing: " + JSON.stringify(disc));
 
     /* PWA-04: the launch queue consumer with FileSystemFileHandle-like objects */
     await loadGroup(page);
@@ -139,17 +157,19 @@ async function main() {
     await page.waitForFunction(id => PWAX.notified.includes(id), tid, { timeout: 5000 }).catch(() => {});
     const shown = await page.evaluate(id => { const x = window.__shown.find(n => n.o.data && n.o.data.taskId === id); return x ? { actions: x.o.actions.map(a => a.action), local: x.o.data.local, body: x.o.body } : null; }, tid);
     ok("PWA-05", shown && shown.local && shown.actions.join() === "complete,snooze", "the reminder is shown by the worker with Done and Snooze: " + JSON.stringify(shown));
-    const res = await sw.evaluate(id => self.trellisLocalAction("complete", { local: true, taskId: id }), tid);
-    await page.waitForFunction(id => S.tasks[id] && S.tasks[id].status === "done", tid, { timeout: 5000 }).catch(() => {});
-    ok("PWA-05", res === "queued" && (await page.evaluate(id => S.tasks[id].status, tid)) === "done", "Done from the notification completes the task in the open window");
-    const sid = await page.evaluate(() => createTask({ title: "Call the bank", status: "next" }).id);
-    await sw.evaluate(id => self.trellisLocalAction("snooze", { local: true, taskId: id }), sid);
-    await page.waitForFunction(id => (S.tasks[id].reminders || []).some(r => r.snooze), sid, { timeout: 5000 }).catch(() => {});
-    ok("PWA-05", await page.evaluate(id => (S.tasks[id].reminders || []).some(r => r.snooze), sid), "Snooze 10 min adds a snooze reminder");
-    ok("PWA-05", (await sw.evaluate(() => PWASW.localAction(self, "complete", { taskId: "x" }))) === false, "Web Push reminders (no data.local) are not queued: they call their sync server");
-    const wq = await sw.evaluate(() => PWASW.widgetClick(self, "add", JSON.stringify({ text: "Buy stamps @errands" })));
-    await page.waitForFunction(() => Object.values(S.tasks).some(t => /^Buy stamps/.test(t.title)), null, { timeout: 5000 }).catch(() => {});
-    ok("PWA-05", wq === "queued" && (await page.evaluate(() => Object.values(S.tasks).some(t => /^Buy stamps/.test(t.title) && t.status === "inbox"))), "the Quick add widget's text becomes an Inbox task");
+    if (isChromium) { // Playwright reaches into the service worker only in Chromium (BrowserContext.serviceWorkers)
+      const res = await sw.evaluate(id => self.trellisLocalAction("complete", { local: true, taskId: id }), tid);
+      await page.waitForFunction(id => S.tasks[id] && S.tasks[id].status === "done", tid, { timeout: 5000 }).catch(() => {});
+      ok("PWA-05", res === "queued" && (await page.evaluate(id => S.tasks[id].status, tid)) === "done", "Done from the notification completes the task in the open window");
+      const sid = await page.evaluate(() => createTask({ title: "Call the bank", status: "next" }).id);
+      await sw.evaluate(id => self.trellisLocalAction("snooze", { local: true, taskId: id }), sid);
+      await page.waitForFunction(id => (S.tasks[id].reminders || []).some(r => r.snooze), sid, { timeout: 5000 }).catch(() => {});
+      ok("PWA-05", await page.evaluate(id => (S.tasks[id].reminders || []).some(r => r.snooze), sid), "Snooze 10 min adds a snooze reminder");
+      ok("PWA-05", (await sw.evaluate(() => PWASW.localAction(self, "complete", { taskId: "x" }))) === false, "Web Push reminders (no data.local) are not queued: they call their sync server");
+      const wq = await sw.evaluate(() => PWASW.widgetClick(self, "add", JSON.stringify({ text: "Buy stamps @errands" })));
+      await page.waitForFunction(() => Object.values(S.tasks).some(t => /^Buy stamps/.test(t.title)), null, { timeout: 5000 }).catch(() => {});
+      ok("PWA-05", wq === "queued" && (await page.evaluate(() => Object.values(S.tasks).some(t => /^Buy stamps/.test(t.title) && t.status === "inbox"))), "the Quick add widget's text becomes an Inbox task");
+    } else skipChromiumOnly("PWA-05", "Playwright service-worker API: Done / Snooze / widget actions run in the worker");
     await page.evaluate(() => PWAX.saveWidgets(true)); await page.waitForTimeout(200);
     const wd = await page.evaluate(() => fetch("./widgets/today-data.json").then(r => r.json()));
     ok("PWA-05", wd && wd.title && Array.isArray(wd.items) && typeof wd.count === "number", "the Today widget's data is answered by the worker: " + JSON.stringify(wd).slice(0, 120));
@@ -163,12 +183,14 @@ async function main() {
     /* PWA-06 */
     await loadGroup(page);
     await page.evaluate(() => { window.__syncWhy = []; const orig = TrellisPlatform.runSync; TrellisPlatform.runSync = why => { window.__syncWhy.push(why); return orig(why); }; });
-    const per = await sw.evaluate(() => PWASW.periodic(self));
-    const fl = await sw.evaluate(() => PWASW.flush(self));
-    await page.waitForFunction(() => PWAX.ran.includes("periodic") && PWAX.ran.includes("flush"), null, { timeout: 5000 }).catch(() => {});
-    ok("PWA-06", per === "clients" && fl >= 1 && (await page.evaluate(() => PWAX.ran.includes("periodic") && PWAX.ran.includes("flush"))), "periodic refresh and flush reach the open window");
-    const why = await page.evaluate(() => window.__syncWhy);
-    ok("PWA-06", why.includes("periodic") && why.includes("online"), "round 11: periodic sync and the flush start a real sync round (TrellisPlatform is script scope, not window): " + JSON.stringify(why));
+    if (isChromium) { // Playwright reaches into the service worker only in Chromium (BrowserContext.serviceWorkers)
+      const per = await sw.evaluate(() => PWASW.periodic(self));
+      const fl = await sw.evaluate(() => PWASW.flush(self));
+      await page.waitForFunction(() => PWAX.ran.includes("periodic") && PWAX.ran.includes("flush"), null, { timeout: 5000 }).catch(() => {});
+      ok("PWA-06", per === "clients" && fl >= 1 && (await page.evaluate(() => PWAX.ran.includes("periodic") && PWAX.ran.includes("flush"))), "periodic refresh and flush reach the open window");
+      const why = await page.evaluate(() => window.__syncWhy);
+      ok("PWA-06", why.includes("periodic") && why.includes("online"), "round 11: periodic sync and the flush start a real sync round (TrellisPlatform is script scope, not window): " + JSON.stringify(why));
+    } else skipChromiumOnly("PWA-06", "Playwright service-worker API: periodic refresh and flush from the worker");
     await page.evaluate(() => { VX.updateBadge(true); PWAX.saveBadge(true); }); await page.waitForTimeout(200);
     const badge = await page.evaluate(() => PWASW.kv.get(window, "badge"));
     ok("PWA-06", badge && typeof badge.n === "number", "the badge count is kept for the worker: " + JSON.stringify(badge));
@@ -237,7 +259,7 @@ async function main() {
     /* PWA-13: Quick Entry with Autofill (Things #40): ?pwa=quick-entry with a title and link, then from a copied link */
     const qe = await np.evaluate(async () => { const a = await PWAX.params({ pwa: "quick-entry", title: "Read: Deep work", url: "https://example.com/deep" }); const m = document.querySelector('#modalWrap form[data-form="spv-bm"]'); const r = { a, title: m && m.title.value, url: m && m.url && m.url.value }; closeModal(); return r; });
     ok("PWA-13", qe.a === "quick-entry" && qe.title === "Read: Deep work" && qe.url === "https://example.com/deep", "the Quick entry shortcut opens the add dialog filled from the launch's title and link: " + JSON.stringify(qe));
-    await nctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base.replace(/\/$/, "") });
+    await grantClipboard(nctx, base.replace(/\/$/, "")); // clipboard permissions in Chromium, a navigator.clipboard stand-in elsewhere (browser-lib.js)
     const qc = await np.evaluate(async () => { await navigator.clipboard.writeText("https://example.com/copied"); const from = await PWAX.quickEntry({}); const m = document.querySelector('#modalWrap form[data-form="spv-bm"]'); const r = { from, title: m && m.title.value, url: m && m.url && m.url.value }; m.querySelector("button.primary, button[type=submit]").click(); await new Promise(z => setTimeout(z, 200)); r.task = Object.values(S.tasks).some(t => (t.links || []).some(l => l.url === "https://example.com/copied")); return r; });
     ok("PWA-13", qc.from === "clipboard" && qc.url === "https://example.com/copied" && qc.task, "with nothing passed it autofills the copied link, and Add makes the task with it: " + JSON.stringify(qc));
     await nctx.close();

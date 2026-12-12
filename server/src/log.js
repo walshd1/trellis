@@ -5,13 +5,19 @@
  *  or stack that happens to quote one does not leak it. Tests: test/log-hygiene.test.js, e-sec.test.js, email-in.test.js. */
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40, silent: 99 };
 
-/* Trellis-issued secrets carry a prefix (store.js / devices.js: tapi_ API tokens, tcap_ capture, tcal_ calendar, tmcp_ MCP,
-   tbrk_ broker, tmail_ email-in, thin_ incoming hooks, tslk_ Slack, tmem_ space members, tdv_ devices, tsk_ setup keys, trp_ phrase sign-in, tads_ admin sessions). */
-const PREFIXED = /\bt(?:api|cap|cal|mcp|brk|mail|hin|hk|slk|mem|dv|sk|rp|ads)_[A-Za-z0-9_-]{8,}/g;
+/* Trellis-issued secrets carry a prefix (store.js / devices.js: tapi_ / tpat_ API tokens, tcap_ capture, tcal_ calendar, tmcp_ MCP,
+   tbrk_ broker, tmail_ email-in, thin_ incoming hooks, tslk_ Slack, tomni_ OmniProject hooks, tws_ Graph / Google push,
+   tcon_ connections, tmem_ space members, tdv_ devices, tsk_ setup keys, trp_ phrase sign-in, tads_ admin sessions).
+   test/log-hygiene.test.js checks that every prefix the source issues is listed here. */
+const PREFIXED = /\bt(?:api|pat|cap|cal|mcp|brk|mail|hin|hk|slk|omni|ws|con|mem|dv|sk|rp|ads)_[A-Za-z0-9_-]{8,}/g;
 const AUTH_SCHEME = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const CRED_PARAM = /([?&;](?:access_token|refresh_token|id_token|token|key|api_key|apikey|secret|client_secret|password|pass|sig|signature|code|auth)=)[^&\s"'#]+/gi;
 const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s:@"']+:[^/\s@"']+@/gi;
-const PATH_SECRET = /(\/(?:mcp|broker|v1\/email-in|slack\/in|hooks\/in|push\/action|calendar))\/[A-Za-z0-9_-]{16,200}/g;
+/* Routes whose next path segment is a credential (the path secret authenticates the request). One list for the logger's scrub
+   (any field of any record) and redactPath (the request line). */
+const SECRET_ROUTES = "mcp|broker|v1\\/email-in|slack\\/in|hooks\\/in|push\\/action|calendar|omni\\/in|hooks\\/ws\\/[A-Za-z0-9_-]{1,40}";
+const PATH_SECRET = new RegExp("(\\/(?:" + SECRET_ROUTES + "))\\/[A-Za-z0-9_.~%-]{8,}", "g");
+const ROUTE_HEAD = new RegExp("^(\\/(?:" + SECRET_ROUTES + "))\\/[^/]+");
 
 /** Remove credentials from one string (see the header). secrets: exact strings to mask as well (the configured tokens). */
 function scrub(s, secrets = []) {
@@ -42,15 +48,16 @@ function createLogger(level = "info", sink = line => process.stdout.write(line +
   };
 }
 
+/** log(level, message, fields) over an optional logger: silent without one, and a logger that throws never fails its caller. */
+const optionalLog = logger => (lvl, msg, f) => { try { if (logger) logger[lvl](msg, f || {}); } catch (e) { /* never */ } };
+
 /** Redact path secrets (/mcp/<s>, /broker/<s>, /calendar/<s>.ics, /v1/email-in/<s>, /slack/in/<s>, /hooks/in/<s>,
-    /push/action/<s>, the random address of a published page /p/<s>) and drop the query before logging a URL. */
+    /push/action/<s>, /omni/in/<s>, /hooks/ws/<provider>/<s>: SECRET_ROUTES; the random address of a published page /p/<s>)
+    and drop the query before logging a URL. */
 function redactPath(p) {
   return String(p || "").split("?")[0]
-    .replace(/^\/(mcp|broker)\/[^/]+/, "/$1/<secret>")
-    .replace(/^\/v1\/email-in\/[^/]+/, "/v1/email-in/<secret>")
-    .replace(/^\/(slack\/in|hooks\/in|push\/action)\/[^/]+/, "/$1/<secret>") // Slack capture, incoming webhooks, push actions (e-sec ESEC-06)
-    .replace(/^\/calendar\/[^/]+$/, "/calendar/<secret>.ics")
+    .replace(ROUTE_HEAD, (m, r) => r + "/<secret>" + (r === "/calendar" && m.endsWith(".ics") ? ".ics" : ""))
     .replace(/^\/p\/[A-Za-z0-9_-]{24,64}(?=\/|$)/, "/p/<secret>"); // unlisted published pages (publish.js SLUG_RE); custom aliases stay
 }
 
-module.exports = { createLogger, redactPath, scrub };
+module.exports = { createLogger, optionalLog, redactPath, scrub };

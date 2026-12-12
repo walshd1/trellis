@@ -13,7 +13,7 @@
 const PLV = (() => {
   const H = {};
   if (!globalThis.document) return H; // UI module
-  const T = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("plx.");
   const AF = AFDB, PU = () => ProjectUI, P = Plane;
   const GK = P.GROUP_KEYS;
   const ui = () => (S.ui.plv = S.ui.plv || { pop: null });
@@ -235,7 +235,7 @@ const PLV = (() => {
     const T0 = today();
     if (r.p === "none") return "none";
     if (r.p === "today") return [T0, T0];
-    if (r.p === "week") { const ws = S.settings.weekStart ?? 1; const a = addDays(T0, -((parseYmd(T0).getDay() - ws + 7) % 7)); return [a, addDays(a, 6)]; }
+    if (r.p === "week") { const ws = calWeekStart(); const a = addDays(T0, -((parseYmd(T0).getDay() - ws + 7) % 7)); return [a, addDays(a, 6)]; }
     if (r.p === "next7") return [T0, addDays(T0, 7)];
     if (r.p === "last7") return [addDays(T0, -7), T0];
     if (r.p === "overdue") return [null, addDays(T0, -1)];

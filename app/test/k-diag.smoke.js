@@ -10,9 +10,10 @@
  *   KDG-04 the error ring keeps only the last 20 errors, redacted, in memory (nothing in localStorage)
  * Run: node app/test/k-diag.smoke.js (ONLY=KDG-02 runs one). Network is blocked. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, grantClipboard } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
+const { skipE2E } = require("./e2e-lib.js");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
 
@@ -23,7 +24,7 @@ const SECRETS = ["Renew Priya's passport", "Ask Dr Okafor about the scan results
 
 const T = async (id, fn) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US", acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US", acceptDownloads: true }); await grantClipboard(ctx); // clipboard permissions in Chromium, a navigator.clipboard stand-in elsewhere (browser-lib.js)
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   try {
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => { if (!/KDG boom/.test(e.message)) p.errs.push(e.message); });
@@ -42,6 +43,9 @@ const T = async (id, fn) => {
       saveSettings();
       pxMeta().set("sync", { provider: "selfhosted-web", auto: true, url: url + "/?token=" + tok, lastSyncAt: Date.now() - 60000, lastError: { code: "auth", status: 401, message: "401 from " + url + " with " + tok } });
       pxMeta().set("w5dServer", { url, token: tok });
+      // no automatic "sync when the page opens" (js/sync/auto-sync.js, 1.2 s after boot): that sync fails against the blocked
+      // network and replaces the seeded lastError with its own, at a moment that depends on how busy the machine is
+      pxMeta().set("gxAutoSync", { onOpen: false });
       pxMeta().set("syncHistory", [{ at: Date.now() - 120000, ok: true, added: 2, updated: 1, removed: 0 }, { at: Date.now() - 60000, ok: false, code: "auth" }]);
       if (window.W11X && W11X.addSecret) { W11X.addSecret(tok); W11X.addSecret(pass); }
       // errors that carry a task title, an address and a token
@@ -63,7 +67,7 @@ async function openReport(p, ev, v) {
 }
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
 
   await T("KDG-01", async ({ p, ev, ok }) => {
     ok(await p.evaluate(() => typeof Diagnostics === "undefined"), "the report code is not loaded at start-up");
@@ -88,8 +92,12 @@ async function openReport(p, ev, v) {
   });
 
   await T("KDG-03", async ({ p, ev, ok }) => {
-    // (the seeded sync configuration makes the app talk to its sync server; what matters is that the report never goes out)
+    // (the app talks to its sync server; what matters is that the report never goes out)
     await ev(() => { window.__beacons = 0; const b = navigator.sendBeacon; navigator.sendBeacon = function () { window.__beacons++; return b ? b.apply(this, arguments) : false; }; });
+    // the remote server's first sync asks about end-to-end encryption (js/sync/e2e-setup.js): answer it "without" first, or
+    // that dialog opens at a moment that depends on the machine's load, over the About page this test clicks next
+    await skipE2E(p, "selfhosted-web");
+    await ev(() => GXUI.autoRun("open")); // one automatic sync to the (blocked) sync server, as when the page opens
     const txt = await openReport(p, ev);
     await p.click('#modalWrap [data-act="dgr-copy"]'); await p.waitForTimeout(300);
     const clip = await ev(() => navigator.clipboard.readText());

@@ -1,7 +1,7 @@
 /* Smoke test for ui-extra.js (now js/settings/key-rebinding.js, js/settings/list-themes.js, js/tasks/editor-layout.js, js/tasks/quick-add-tokens.js, js/tasks/rich-text-editor.js): list themes and backgrounds, rich-text notes, task editor layout, quick-add
    highlighting and token switches, per-key rebinding and the Microsoft To Do key preset.
    Run: node test/ui-extra.smoke.js [--shots]. Check ids (UX-xx) are cited in docs/benchmarks/FULL-*.md. */
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const assert = require("node:assert");
 const FILE = "file://" + path.resolve(__dirname, "../index.html");
@@ -13,6 +13,8 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx.route(/^https?:\/\//, r => r.abort()); // offline, as the checks expect (no CDN DOMPurify): CI runners have the internet
+  await ctx.route("**/vendor/purify.min.js", r => r.abort()); // a build (TRELLIS_APP_DIR) ships DOMPurify in vendor/ too
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push("pageerror: " + e.message));

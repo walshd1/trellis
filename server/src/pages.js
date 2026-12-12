@@ -8,7 +8,7 @@
  */
 const { HttpError } = require("./http-util");
 
-const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const { isObj } = require("./obj");
 
 /** Every page in a snapshot: the collection plus legacy settings.pages copies (newer updatedAt wins). */
 function allPages(snapshot) {

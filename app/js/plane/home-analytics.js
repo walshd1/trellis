@@ -7,7 +7,7 @@
  *   3. Per-project features (project.features {cycles, modules, intake, pages}: false = off): project settings switches; an
  *      off feature's UI is hidden for that project (P.featureOn: planning rows in the item panel, grouping and filter choices
  *      (Layers afdb:pl:cycle.avail / pl:module.avail), cycle and module scopes, the intake actions, the project's pages strip).
- * Registers the Lazy group "planehome" (js/plane/home-ui.js and js/plane/home-widgets.js; Settings → Choose how Trellis works →
+ * Registers the Lazy group "planehome" (js/core/html-tag.js, the html tag home-widgets.js uses, js/plane/home-ui.js and js/plane/home-widgets.js; Settings → Choose how Trellis works →
  * Features → Home, analytics and dashboards, featPlaneHome, on by default, and the Plane preset turns it on): its stubs keep the
  * Home, Your work and Dashboards sidebar entries (Lazy.nav), the routes, BODY plh-home / pld (Lazy.body), the ACTs and the
  * analytics card at their old place, and load it on first use. Node: the pure part. Tests: test/plane-b.smoke.js (PLB-8x),
@@ -44,7 +44,7 @@ const PLH = (() => {
   Object.assign(H, { segmentTable, xlsxFiles, csvOf });
   if (!globalThis.document) return H;
 
-  const T = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("plx.");
   const P = Plane, V = PLV;
   const ui = () => (S.ui.plh = S.ui.plh || { x: "stateGroup", seg: "priority", y: "count", scope: "", edit: false });
   const lc = lcTrim; // js/core/core.js
@@ -53,7 +53,7 @@ const PLH = (() => {
      Home, its widgets (js/plane/home-widgets.js: quick links, dashboards, Your work, status updates) and the custom analytics
      card load on first use (js/plane/home-ui.js); these stubs keep the sidebar entries, routes, actions and the card at their
      old place. The Plane preset turns it on. */
-  Lazy.group("planehome", { files: ["js/plane/home-ui.js", "js/plane/home-widgets.js"], key: "featPlaneHome", kb: 22, area: "plane", tools: ["plane"],
+  Lazy.group("planehome", { files: ["js/core/html-tag.js", "js/plane/home-ui.js", "js/plane/home-widgets.js"], key: "featPlaneHome", kb: 22, area: "plane", tools: ["plane"],
     label: () => LX("lzf.plh", "Home, analytics and dashboards"), help: () => LX("lzf.plhH", "Plane-style Home with widgets, Your work, dashboards and custom analytics charts. Who created each item is still recorded while this is off.") });
   const PH = "planehome";
   P.analyticsSections = P.analyticsSections || [];

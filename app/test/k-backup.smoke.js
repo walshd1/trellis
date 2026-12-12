@@ -15,11 +15,11 @@
  *          snapshot exchange, which uploads the change again: nothing lost
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/k-backup.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
-const net = require("net");
+const { freePort } = require("./sync-server-lib.js");
 const { spawn, spawnSync } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
 const SERVER = path.resolve(APP_DIR, "../server/src/server.js");
@@ -28,7 +28,6 @@ const TOKEN2 = "kbk-smoke-solo-library-token-0123456789"; // a second library wi
 const PASS = "backup drill passphrase 2026";
 let n = 0; const fails = []; let id = "KBK-00";
 const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FAIL " + id + ": " + m); } else console.log("  ok - " + id + ": " + m); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const envFor = (dataDir, port) => Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN + "," + TOKEN2, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0" });
 /** The sync server on port with dataDir → {stop}. */
@@ -73,8 +72,11 @@ const tool = (args, dataDir, port) => { const r = spawnSync(process.execPath, [S
     await A.ev(() => { createTask({ title: "BK A1 with a video", status: "next" }); createTask({ title: "BK A2", status: "next" }); });
     ok((await join(A, true)) === "ok", "device A turns encryption on and syncs");
     const mk = `(name) => { const n = 6 * 1024 * 1024 + 77; const u = new Uint8Array(n); for (let i = 0; i < n; i++) u[i] = (i * 7) % 251; return new File([u], name, { type: "video/mp4" }); }`;
-    const up = await A.ev(async mk => { const make = eval(mk); const t = Object.values(S.tasks).find(x => x.title === "BK A1 with a video"); await localAttach(t, [make("drill.mp4")]); await new Promise(r => setTimeout(r, 300)); const n = await W10D.uploadPending(); const a = S.tasks[t.id].attachments[0]; return { n, blob: a && a.blob, enc: !!(a && a.blobEnc) }; }, mk);
-    ok(up.n === 1 && /^[0-9a-f]{64}$/.test(up.blob || "") && up.enc, "A's large attachment is sealed and uploaded to the server's blob store");
+    const up = await A.ev(async mk => { const make = eval(mk); const t = Object.values(S.tasks).find(x => x.title === "BK A1 with a video"); await localAttach(t, [make("drill.mp4")]); let n = 0; const att = () => S.tasks[t.id].attachments[0];
+      // a background upload can already hold this file when uploadPending runs (it then skips it): retry until the blob is set
+      for (let i = 0; i < 60 && !(att() && att().blob); i++) { n += await W10D.uploadPending(); if (!(att() && att().blob)) await new Promise(r => setTimeout(r, 250)); }
+      const a = att(); return { n, blob: a && a.blob, enc: !!(a && a.blobEnc) }; }, mk);
+    ok(up.n <= 1 && /^[0-9a-f]{64}$/.test(up.blob || "") && up.enc, "A's large attachment is sealed and uploaded to the server's blob store: " + JSON.stringify(up));
     ok((await sync(A)) === "ok", "A syncs the attachment record");
     const B = await dev("Phone B");
     ok((await join(B, false)) === "ok", "device B opens the library with the passphrase");

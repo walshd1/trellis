@@ -1,0 +1,27 @@
+# Copy to terraform.tfvars (git-ignored). Secrets come from the environment:
+#   export PROXMOX_VE_API_TOKEN='terraform@pve!trellis=<uuid>'   # API token of the role in the README
+#   eval "$(ssh-agent)" && ssh-add ~/.ssh/pve                      # snippet uploads over SSH
+#   export TF_VAR_library_tokens='["<token>"]'                   # unless secrets_command is set
+#   export TF_VAR_replica_token="$(openssl rand -hex 32)"         # layout = "ha"
+#   export TF_VAR_k3s_token="$(openssl rand -hex 32)"             # layout = "k3s"
+#   export TF_VAR_backup_access_key=... TF_VAR_backup_secret_key=...
+#   export TF_VAR_backup_crypt_password="$(rclone obscure "$(openssl rand -hex 24)")"   # keep the clear value safe
+proxmox_endpoint = "https://pve1.example.internal:8006/"
+node_names       = ["pve1", "pve2"]
+datastore_id     = "local-zfs"
+layout           = "single" # single | ha | k3s
+
+domain = "sync.example.com"
+image  = "ghcr.io/walshd1/trellis-sync-server@sha256:<digest of the release>"
+
+addresses   = { single = "192.0.2.10/24" } # ha: primary / standby; k3s: k3s-1..3
+gateway     = "192.0.2.1"
+dns_servers = ["192.0.2.1"]
+# virtual_ip  = "192.0.2.50/32"            # layout = "ha": DNS points here
+
+backup = { bucket = "trellis-backups", endpoint = "https://minio.example.internal:9000", provider = "Minio" }
+
+# secrets_command = "cat /etc/trellis/secrets.local.env"   # preferred: copy the file in, nothing secret in state
+# template_vm_id  = 9000                                    # clone a cloud-init template instead of downloading
+# admin_cidrs     = ["192.0.2.0/24"]
+# ssh_public_keys = ["ssh-ed25519 AAAA... ops@example.com"]

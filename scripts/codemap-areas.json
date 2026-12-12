@@ -161,6 +161,11 @@
    "to": "js/notes/editor-core.js",
    "note": "The start-up part of the block editor (renderer, registries, preview layer, drawer and block-link hooks), at js/notes/editor.js's old place; it registers the Lazy group \"editor\" (js/notes/editor.js, js/notes/editor-tables.js)."
   },
+  "js/notes/mermaid-render.js": {
+   "area": "notes",
+   "to": "js/notes/mermaid-render.js",
+   "note": "Mermaid diagrams (load, queue, size limit, SVG sanitising), loaded by js/notes/editor-core.js renderMermaid on the first diagram."
+  },
   "js/notes/editor.js": {
    "area": "notes",
    "to": "js/notes/editor.js",
@@ -170,6 +175,10 @@
    "area": "notes",
    "to": "js/notes/pages.js"
   },
+  "js/notes/pages-view.js": {
+   "area": "notes",
+   "to": "js/notes/pages-view.js"
+  },
   "js/security/atrest.js": {
    "area": "security",
    "to": "js/security/atrest.js"
@@ -177,6 +186,11 @@
   "js/security/applock.js": {
    "area": "security",
    "to": "js/security/applock.js"
+  },
+  "js/security/pow-solve.js": {
+   "area": "security",
+   "to": "js/security/pow-solve.js",
+   "note": "Lazy, for the hosted service's sign-up and password reset: solves the sync server's proof-of-work challenge with SubtleCrypto (package p-edge, server/src/edge-abuse.js)."
   },
   "js/tasks/cross-tool-extras.js": {
    "area": "tasks",
@@ -186,6 +200,11 @@
   "js/core/core.js": {
    "area": "core",
    "to": "js/core/core.js"
+  },
+  "js/core/html-tag.js": {
+   "area": "core",
+   "to": "js/core/html-tag.js",
+   "note": "Lazy: the html tagged template (HtmlTag), the first file of each Lazy group whose files use it (\"planehome\")."
   },
   "js/sync/crdt.js": {
    "area": "sync",
@@ -225,6 +244,10 @@
   "js/notes/docs-embeds.js": {
    "area": "notes",
    "to": "js/notes/docs-embeds.js"
+  },
+  "js/notes/docs-diagrams.js": {
+   "area": "notes",
+   "to": "js/notes/docs-diagrams.js"
   },
   "js/notes/drawing-editor.js": {
    "area": "notes",
@@ -340,6 +363,22 @@
    "area": "whiteboard",
    "to": "js/whiteboard/edgeless.js"
   },
+  "js/whiteboard/edgeless-geometry.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-geometry.js"
+  },
+  "js/whiteboard/edgeless-render.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-render.js"
+  },
+  "js/whiteboard/edgeless-inspector.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-inspector.js"
+  },
+  "js/whiteboard/edgeless-input.js": {
+   "area": "whiteboard",
+   "to": "js/whiteboard/edgeless-input.js"
+  },
   "js/whiteboard/whiteboard.js": {
    "area": "whiteboard",
    "to": "js/whiteboard/whiteboard.js"
@@ -421,6 +460,11 @@
    "to": "js/core/url-scheme.js",
    "note": "From js/fixes-ui.js (step 3), at its slot. Its SETTINGS_SECTIONS entry keeps its order."
   },
+  "js/core/link-providers.js": {
+   "area": "core",
+   "to": "js/core/link-providers.js",
+   "note": "Link providers for the URL scheme (pairing, provider tokens, Ask each time, the Settings list, the json schema); not a start-up script: js/core/url-scheme.js loads it with lzJS on first use."
+  },
   "js/tasks/task-menu.js": {
    "area": "tasks",
    "to": "js/tasks/task-menu.js",
@@ -439,6 +483,11 @@
    "area": "i18n",
    "to": "js/i18n/i18n.js"
   },
+  "js/i18n/i18n-en.js": {
+   "area": "i18n",
+   "to": "js/i18n/i18n-en.js",
+   "note": "The whole English catalogue, moved out of js/i18n/i18n.js (start-up weight, step 2): preloaded by index.html beside the start-up scripts and run before the first screen (I18n.whenFull, core.js); js/i18n/i18n.js keeps the first screens' strings, its en-core block written from this file by scripts/i18n-embed.js."
+  },
   "js/spaces/identity.js": {
    "area": "spaces",
    "to": "js/spaces/identity.js"
@@ -455,6 +504,11 @@
    "area": "integrations",
    "to": "js/integrations/sources.js",
    "note": "From js/integrations-extra.js (step 3), at its slot in section order. The pure part, whole: GX keeps module.exports (integrations-extra.test.js and the lazy wave13-cal-more.js require this path) and GX.SOURCES stays the issue-source registry. server/scripts/vendor.js vendors it under its old name, vendor/integrations-extra.js, which server/src/integrations.js requires."
+  },
+  "js/integrations/sources-cal.js": {
+   "area": "integrations",
+   "to": "js/integrations/sources-cal.js",
+   "note": "The two-way calendar sync engine (GX.cal), split from js/integrations/sources.js for the start-up weight: the first file of the \"calsync\" Lazy group."
   },
   "js/integrations/accounts.js": {
    "area": "integrations",
@@ -547,6 +601,16 @@
   "js/spaces/collab.js": {
    "area": "spaces",
    "to": "js/spaces/collab.js"
+  },
+  "js/spaces/space-accounts.js": {
+   "area": "spaces",
+   "to": "js/spaces/space-accounts.js",
+   "note": "Lazy (WS4 G10): the sealed record of this person's space memberships in the personal library, and re-joining after a recovery-phrase restore."
+  },
+  "js/spaces/people-objects.js": {
+   "area": "spaces",
+   "to": "js/spaces/people-objects.js",
+   "note": "Lazy, loaded by js/spaces/collab.js (WS4 G12): members as Human objects of their space."
   },
   "js/spaces/live-board.js": {
    "area": "spaces",
@@ -667,6 +731,11 @@
    "to": "js/projects/activity-log-ui.js",
    "note": "The Activity page, split from js/projects/activity-log.js: the \"activity\" Lazy group."
   },
+  "js/projects/places.js": {
+   "area": "projects",
+   "to": "js/projects/places.js",
+   "note": "Places on tags and the Nearby list while open (G14): the \"places\" Lazy group of js/projects/tags.js, off by default (featPlaces)."
+  },
   "js/integrations/plugins.js": {
    "area": "integrations",
    "to": "js/integrations/plugins.js",
@@ -721,6 +790,11 @@
    "area": "core",
    "to": "js/core/parse.js"
   },
+  "js/core/parse-langs.js": {
+   "area": "core",
+   "to": "js/core/parse-langs.js",
+   "note": "The quick-add date words and time phrases of the interface languages (LOC_WORDS, TIME_WORDS), split from js/core/parse.js for the start-up weight: js/i18n/languages.js loads it with a non-English catalogue; Node requires it from parse.js and the server vendors it."
+  },
   "js/spaces/peer-rtc.js": {
    "area": "spaces",
    "to": "js/spaces/peer-rtc.js"
@@ -736,7 +810,7 @@
   "js/plane/importers.js": {
    "area": "plane",
    "to": "js/plane/importers.js",
-   "note": "Ends with plane-r2.js's pull-requests-through-the-server line (step 3)."
+   "note": "Ends with plane-r2.js's pull-requests-through-the-server line (step 3). Loaded with the \"planeimport\" Lazy group (js/plane/pr-links.js)."
   },
   "js/plane/work-items.js": {
    "area": "plane",
@@ -821,6 +895,18 @@
    "area": "sync",
    "to": "js/sync/sync.js"
   },
+  "js/sync/sync-channels.js": {
+   "area": "sync",
+   "to": "js/sync/sync-channels.js"
+  },
+  "js/sync/sync-transports.js": {
+   "area": "sync",
+   "to": "js/sync/sync-transports.js"
+  },
+  "js/sync/folder-fsa.js": {
+   "area": "sync",
+   "to": "js/sync/folder-fsa.js"
+  },
   "js/taskwarrior/taskwarrior.js": {
    "area": "taskwarrior",
    "to": "js/taskwarrior/taskwarrior.js"
@@ -899,6 +985,11 @@
    "area": "tasks",
    "to": "js/tasks/drawer.js"
   },
+  "js/tasks/drawer-ui.js": {
+   "area": "tasks",
+   "to": "js/tasks/drawer-ui.js",
+   "note": "The drawer's body, editors and ACT handlers split out of js/tasks/drawer.js (start-up weight wave), the Lazy group \"drawer\" (no switch; idle or first open). Opening and closing, renderDrawer and its hook lists, attachments and the copy helpers stay at start-up with an ACT forwarder per handler."
+  },
   "js/settings/list-themes.js": {
    "area": "settings",
    "to": "js/settings/list-themes.js",
@@ -927,6 +1018,11 @@
   "js/review/flows.js": {
    "area": "review",
    "to": "js/review/flows.js"
+  },
+  "js/settings/settings-page.js": {
+   "area": "settings",
+   "to": "js/settings/settings-page.js",
+   "note": "The Settings page (sections, targeted redraws, redraw guards, refreshSettings), moved out of js/review/flows.js; the Lazy group \"settingspage\" of js/review/flows.js."
   },
   "js/review/flows-data.js": {
    "area": "review",
@@ -964,6 +1060,11 @@
    "area": "tasks",
    "to": "js/tasks/planning.js"
   },
+  "js/tasks/planning-pages.js": {
+   "area": "tasks",
+   "to": "js/tasks/planning-pages.js",
+   "note": "The Forecast and Projects outline pages, split from js/tasks/planning.js for the start-up weight: the \"pnpages\" Lazy group."
+  },
   "js/plane/plane.js": {
    "area": "plane",
    "to": "js/plane/plane.js"
@@ -972,10 +1073,20 @@
    "area": "projects",
    "to": "js/projects/project-pages.js"
   },
+  "js/projects/project-pages-ui.js": {
+   "area": "projects",
+   "to": "js/projects/project-pages-ui.js",
+   "note": "The projects list page, project header, list / kanban / table views and the project, area and filter modals split out of js/projects/project-pages.js (start-up weight wave), the Lazy group \"pjpages\" (no switch; idle or first use). Routes, the views model, filters, owners, gantt entry points and CSS stay at start-up with an ACT forwarder per handler."
+  },
   "js/tasks/sp-vikunja-extras.js": {
    "area": "tasks",
    "to": "js/tasks/sp-vikunja-extras.js",
    "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
+  },
+  "js/tasks/sp-vikunja-pages.js": {
+   "area": "tasks",
+   "to": "js/tasks/sp-vikunja-pages.js",
+   "note": "Actions and the Recurring tasks page split from js/tasks/sp-vikunja-extras.js for the start-up weight: the \"spvpages\" Lazy group."
   },
   "js/tasks/time-tracking.js": {
    "area": "tasks",
@@ -986,14 +1097,29 @@
    "to": "js/tasks/time-tracking-ui.js",
    "note": "Finish day, the Worklog and its export and the time-tracking Settings section, split from js/tasks/time-tracking.js: the \"timetracking\" Lazy group."
   },
+  "js/tasks/time-tracking-pages.js": {
+   "area": "tasks",
+   "to": "js/tasks/time-tracking-pages.js",
+   "note": "The Habits and Boards pages, split from js/tasks/time-tracking.js for the start-up weight: the \"sppages\" Lazy group."
+  },
   "js/tasks/todoist-ticktick-extras.js": {
    "area": "tasks",
    "to": "js/tasks/todoist-ticktick-extras.js",
    "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
   },
+  "js/tasks/todoist-ticktick-pages.js": {
+   "area": "tasks",
+   "to": "js/tasks/todoist-ticktick-pages.js",
+   "note": "Pages and dialogs split from js/tasks/todoist-ticktick-extras.js for the start-up weight: the \"ttpages\" Lazy group."
+  },
   "js/views/views.js": {
    "area": "views",
    "to": "js/views/views.js"
+  },
+  "js/views/views-pages.js": {
+   "area": "views",
+   "to": "js/views/views-pages.js",
+   "note": "The History, Trash and Progress pages, split from js/views/views.js for the start-up weight: the \"vwpages\" Lazy group."
   },
   "js/core/version.js": {
    "area": "core",
@@ -1154,10 +1280,25 @@
    "to": "js/integrations/tracker-sources.js",
    "note": "From js/wave10-int.js (step 3), at its slot in section order. Stays at wave10-int.js's slot under its own name (js/integrations/issue-providers.js is wave12-ui's, which builds on these sources). The pure part adds its members to W10I and is module.exports in Node: server/scripts/vendor.js vendors it as vendor/tracker-sources.js for server/src/integrations.js. W10I.installSources now runs after the push settings file, which does not use it."
   },
+  "js/integrations/omniproject.js": {
+   "area": "integrations",
+   "to": "js/integrations/omniproject.js",
+   "note": "Integrations wave (q-omniproject): Settings → OmniProject (connect, connectors and projects, notifications, webhook refresh); the Lazy group \"omniproject\" registered by js/integrations/automation.js."
+  },
   "js/integrations/slack.js": {
    "area": "integrations",
    "to": "js/integrations/slack.js",
    "note": "Deferred-items wave (d-integrations): Slack reminders, capture setup and Send to Slack; the Lazy group \"slack\" registered by js/integrations/automation.js."
+  },
+  "js/integrations/workspace.js": {
+   "area": "integrations",
+   "to": "js/integrations/workspace.js",
+   "note": "Wave Q (qb): Microsoft 365 and Google Workspace through the sync server (server/src/int-ws.js); the Lazy group \"workspace\" registered by js/integrations/automation.js."
+  },
+  "js/integrations/nextcloud.js": {
+   "area": "integrations",
+   "to": "js/integrations/nextcloud.js",
+   "note": "Wave Q: Nextcloud (Login Flow v2), other CalDAV accounts, Talk and Matrix notices, the openDesk / La Suite checklist, through the sync server (server/src/int-nextcloud.js); the Lazy group \"nextcloud\" registered by js/integrations/automation.js."
   },
   "js/integrations/automation.js": {
    "area": "integrations",
@@ -1248,6 +1389,10 @@
    "area": "notes",
    "to": "js/notes/search.js",
    "note": "From js/wave11-search.js (step 3), at its slot in section order. Creates W11S (null without the app). Routes task queries through its SEARCH_DIALECTS entry and decorates the sidebar through SIDE_AFTER (step 5), adds the saved-search ROUTES / BODY entries."
+  },
+  "js/notes/search-dialogs.js": {
+   "area": "notes",
+   "to": "js/notes/search-dialogs.js"
   },
   "js/notes/citations.js": {
    "area": "notes",
@@ -1453,15 +1598,50 @@
    "to": "js/sync/devices.js",
    "note": "j-devices: per-device credentials, removal and pairing (start-up stub; the rest is the devices Lazy group)."
   },
+  "js/sync/freshness.js": {
+   "area": "sync",
+   "to": "js/sync/freshness.js",
+   "note": "Freshness signals: last confirmed writes, server claims, heartbeats and withholding warnings (loaded by sync-settings.js before a sync)."
+  },
+  "js/sync/restored-notice.js": {
+   "area": "sync",
+   "to": "js/sync/restored-notice.js",
+   "note": "The restored-server banner for automatic syncs (loaded by syncNow on a rollback refusal)."
+  },
+  "js/sync/e2e-setup.js": {
+   "area": "sync",
+   "to": "js/sync/e2e-setup.js",
+   "note": "End-to-end encryption by default for remote sync providers: the passphrase step of a first sync, the confirmed skip and the one-time offer (loaded by the setup gate, Sync now and the status marker in sync-settings.js)."
+  },
+  "js/sync/server-trust.js": {
+   "area": "sync",
+   "to": "js/sync/server-trust.js",
+   "note": "5h: server identity pinning, signed-answer checks and device proofs (the trust Lazy group, loaded by js/sync/devices.js)."
+  },
   "js/sync/devices-ui.js": {
    "area": "sync",
    "to": "js/sync/devices-ui.js",
    "note": "j-devices: the devices Lazy group's UI (Settings → Sync → Devices, pairing, removal notices)."
   },
+  "js/sync/account.js": {
+   "area": "sync",
+   "to": "js/sync/account.js",
+   "note": "p-accounts: hosted accounts (Lazy group acct, idle-loaded; only acts when the page's own server runs TRELLIS_SYNC_SAAS=1): sign-up, sign-in, Settings → Sync → Account, organisations, export and deletion."
+  },
   "js/tasks/email-reminders.js": {
    "area": "tasks",
    "to": "js/tasks/email-reminders.js",
-   "note": "From js/wave5-data.js (step 3), at its slot in section order. Its SETTINGS_SECTIONS entry keeps its order."
+   "note": "From js/wave5-data.js (step 3), at its slot in section order. Its SETTINGS_SECTIONS entry (a Lazy.settings stub) keeps its order; the section itself is js/tasks/email-reminders-ui.js."
+  },
+  "js/core/tab-writer.js": {
+   "area": "core",
+   "to": "js/core/tab-writer.js",
+   "note": "Page security and storage wave: one writer tab (Web Locks) and id-only change notices between tabs (BroadcastChannel); the Lazy group \"tabs\" registered by js/sync/auto-sync.js, loaded when idle."
+  },
+  "js/tasks/email-reminders-ui.js": {
+   "area": "tasks",
+   "to": "js/tasks/email-reminders-ui.js",
+   "note": "Security residuals wave: the e-mail settings section and the address confirmation; the Lazy group \"w5d-mail\" registered by js/tasks/email-reminders.js."
   },
   "js/projects/single-action-lists.js": {
    "area": "projects",
@@ -1518,15 +1698,10 @@
    "to": "js/ai/dictation.js",
    "note": "From js/wave5-ui.js (step 3)."
   },
-  "js/review/next-action-context.js": {
-   "area": "review",
-   "to": "js/review/next-action-context.js",
-   "note": "From js/wave5-ui.js (step 3). The plan's review/next-action.js loads at #59."
-  },
   "js/review/next-action-fed.js": {
    "area": "review",
    "to": "js/review/next-action-fed.js",
-   "note": "From js/wave6-data.js (step 3), at its slot in section order. Creates window.W6D (the merged test hook); its NEXT_ACTION_SKIP predicate (fed by an integration) is asked before js/projects/single-action-lists.js's (step 5)."
+   "note": "From js/wave6-data.js (step 3), at its slot in section order; js/review/next-action-context.js (napInContext, from js/wave5-ui.js) folded in by the inbound-boundary work to keep the start-up script count. Creates window.W6D (the merged test hook); its NEXT_ACTION_SKIP predicate (fed by an integration) is asked before js/projects/single-action-lists.js's (step 5)."
   },
   "js/calendar/ics-fetch.js": {
    "area": "calendar",
@@ -1831,6 +2006,10 @@
    "area": "notes",
    "to": "js/notes/zettel.js"
   },
+  "js/notes/zettel-views.js": {
+   "area": "notes",
+   "to": "js/notes/zettel-views.js"
+  },
   "js/io/zip.js": {
    "area": "io",
    "to": "js/io/zip.js"
@@ -1842,6 +2021,9 @@
    "area": "security"
   },
   "lib/bw-sources.js": {
+   "area": "integrations"
+  },
+  "lib/omniproject-source.js": {
    "area": "integrations"
   },
   "lib/crdt-fields.js": {
@@ -1895,6 +2077,9 @@
   "lib/roster.js": {
    "area": "spaces"
   },
+  "lib/search-rank.js": {
+   "area": "notes"
+  },
   "lib/seq-text.js": {
    "area": "spaces"
   },
@@ -1904,7 +2089,16 @@
   "lib/sync-merge.js": {
    "area": "sync"
   },
+  "lib/inbound.js": {
+   "area": "security"
+  },
+  "lib/inbound-schemas.js": {
+   "area": "security"
+  },
   "lib/device-auth.js": {
+   "area": "sync"
+  },
+  "lib/transport-sig.js": {
    "area": "sync"
   },
   "lib/tw-prio.js": {
@@ -1963,6 +2157,41 @@
   "lib/pass-strength.js": {
    "area": "security",
    "note": "Lazy (group passcheck): rules for new passphrases (12 characters, blocklist, names, e-mail), estimate and generator (package l-crypto)."
+  },
+  "js/plane/plane-pages.js": {
+   "area": "plane",
+   "to": "js/plane/plane-pages.js",
+   "note": "Was js/plane/plane.js: project settings, the cycle, module, analytics and stickies pages and their dialogs, loaded with the \"planepages\" Lazy group; plane.js keeps routes, drawer, chips, sweeps, the palette and the stubs."
+  },
+  "js/plane/types-pages.js": {
+   "area": "plane",
+   "to": "js/plane/types-pages.js",
+   "note": "Was js/plane/types.js: the Work item types settings section, the Epics and Initiatives pages, loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/pr-links.js": {
+   "area": "plane",
+   "to": "js/plane/pr-links.js",
+   "note": "Was js/plane/importers.js: the start-up part (Settings → Import card, project-settings Pull requests section, drawer chips, the PR timer) that registers the \"planeimport\" Lazy group."
+  },
+  "js/projects/project-gantt.js": {
+   "area": "projects",
+   "to": "js/projects/project-gantt.js",
+   "note": "Was js/projects/project-pages.js: the Gantt view drawing and bar dragging and the Timeline page, loaded with the \"gantt\" Lazy group."
+  },
+  "js/taskwarrior/tw-format.js": {
+   "area": "taskwarrior",
+   "to": "js/taskwarrior/tw-format.js",
+   "note": "Was js/taskwarrior/taskwarrior.js: the Taskwarrior import and export formats, loaded with the \"importers\" Lazy group and by ACT twa-export."
+  },
+  "js/review/agenda-core.js": {
+   "area": "review",
+   "to": "js/review/agenda-core.js",
+   "note": "New: the agenda builder's pure data rules (AgendaCore), the first file of the \"agendas\" Lazy group of js/review/flows.js."
+  },
+  "js/review/agendas.js": {
+   "area": "review",
+   "to": "js/review/agendas.js",
+   "note": "New: the agenda builder with templates and optional AI minutes, the \"agendas\" Lazy group of js/review/flows.js."
   }
  },
  "split": {}

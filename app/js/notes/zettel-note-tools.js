@@ -205,7 +205,7 @@
   /** The headings of a Markdown body ({level, text}, block ids removed), skipping code fences. */
   function headings(md) {
     const out = []; let code = false;
-    String(md || "").split("\n").forEach(ln => { if (/^\s*(```|~~~)/.test(ln)) { code = !code; return; } if (code) return; const m = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(ln); if (m) out.push({ level: m[1].length, text: m[2].replace(/\s\^[a-z0-9]{4,12}$/, "").replace(/[*_`]/g, "").trim() }); });
+    String(md || "").split("\n").forEach(ln => { if (/^\s*(```|~~~)/.test(ln)) { code = !code; return; } if (code) return; const m = /^(#{1,6})(?:\s+(?!\s)|\s+(?=\s$))(.*?(?:[^\s#]|#(?=\s+#))|.)\s*(?:#+\s*)?$/.exec(ln); if (m) out.push({ level: m[1].length, text: m[2].replace(/\s\^[a-z0-9]{4,12}$/, "").replace(/[*_`]/g, "").trim() }); });
     return out;
   }
   W.headings = headings;
@@ -249,7 +249,7 @@
      ====================================================================== */
   const FN_REF = /\[\^([\p{L}\p{N}_-]{1,40})\](?!:)/gu;
   /** The footnote definitions ([^id]: text) of a Markdown body, first one per id. @returns {Map<string, string>} */
-  function footDefs(md) { const m = new Map(); String(md || "").split("\n").forEach(ln => { const x = /^\[\^([\p{L}\p{N}_-]{1,40})\]:\s*(.*)$/u.exec(ln); if (x && !m.has(x[1])) m.set(x[1], x[2].trim()); }); return m; }
+  function footDefs(md) { const m = new Map(); String(md || "").split("\n").forEach(ln => { const x = /^\[\^([\p{L}\p{N}_-]{1,40})\]:\s*(?!\s)(.*)$/u.exec(ln); if (x && !m.has(x[1])) m.set(x[1], x[2].trim()); }); return m; }
   W.footDefs = footDefs;
   /** Number the [^id] references in a rendered page segment and list their definitions after it (with links back). @returns {number} references found */
   function footnotes(root, md) {

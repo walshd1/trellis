@@ -1,7 +1,7 @@
 /* Wave 9 builder B (wave9-pages.js (now js/io/pdf-export.js, js/io/pdf-writer.js, js/notes/link-previews.js, js/notes/pages-store.js, js/sync/server-api.js)) smoke tests, ids W9P-xx cited in docs/benchmarks/FULL-APPFLOWY.md / FULL-VIKUNJA.md.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave9-pages.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = process.env.W9P_APP || "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -50,7 +50,7 @@ const FAKE = () => {
   /* W9P-01 (AppFlowy row 1): pages are a record collection with their own storage, not a settings key. */
   await T("W9P-01", async ({ p, ev, ok, wait }) => {
     const id = await ev(() => AFP.create({ title: "Collection page", body: "Hello" }).id);
-    await wait(400);
+    await p.waitForFunction(id => { try { const b = JSON.parse(localStorage.getItem("trellis-tasks-v1")); return !!(b && b.pages && b.pages[id]); } catch (e) { return false; } }, id, { timeout: 10000 }).catch(() => {}); // the save is debounced
     const r = await ev(id => { const blob = JSON.parse(localStorage.getItem("trellis-tasks-v1")); return { inColl: !!S.pages[id], blob: !!(blob.pages && blob.pages[id]), legacy: Object.keys(S.settings.pages || {}).length, blobLegacy: Object.keys((blob.settings && blob.settings.pages) || {}).length }; }, id);
     ok(r.inColl && r.blob, "a new page lives in S.pages and the storage backend's pages collection");
     ok(r.legacy === 0 && r.blobLegacy === 0, "settings.pages stays empty");

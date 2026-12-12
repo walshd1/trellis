@@ -6,8 +6,6 @@
 "use strict";
 (() => {
   const IT = LXP("w7u.");
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = $$;
   const W = W7U;
 
   /* ======================================================================
@@ -17,15 +15,15 @@
   const newStepIds = new Set(); W.newSteps = newStepIds; // js/tasks/checklist.js drops an empty one when the drawer closes (Esc)
   /** Focus checklist step sid's text field (or its grip), retrying after the drawer redraws. */
   function focusStep(sid, grip) {
-    const f = () => { const el = $1(grip ? `#drawer .w6u-grip[data-v="${CSS.escape(sid)}"]` : `#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); if (el && document.activeElement !== el) el.focus(); };
+    const f = () => { const el = $(grip ? `#drawer .w6u-grip[data-v="${CSS.escape(sid)}"]` : `#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); if (el && document.activeElement !== el) el.focus(); };
     f(); setTimeout(f, 0); setTimeout(f, 60);
   }
-  const say = msg => { const l = $1("#w6uLive") || $1("#w7uLive"); if (l) l.textContent = msg; };
+  const say = msg => { const l = $("#w6uLive") || $("#w7uLive"); if (l) l.textContent = msg; };
   /** Run a step action on the open task (move up / down, indent, delete, convert to task…), keeping typed text and the focus. → whether it ran */
   function stepAction(sid, what, focusGrip) {
     const t = S.tasks[S.openId]; if (!t) return false; const st = t.steps || []; const i = st.findIndex(s => s.id === sid); if (i < 0) return false;
     // keep text typed but not yet saved
-    const inp = $1(`#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); if (inp && inp.value !== st[i].text) t.steps[i] = Object.assign({}, st[i], { text: inp.value });
+    const inp = $(`#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); if (inp && inp.value !== st[i].text) t.steps[i] = Object.assign({}, st[i], { text: inp.value });
     closeStepMenu();
     if (what === "below") {
       const id = newId(); const ns = t.steps.slice(); ns.splice(i + 1, 0, { id, text: "", done: false }); newStepIds.add(id);
@@ -40,21 +38,21 @@
   W.stepAction = stepAction;
   let menuSid = null; // open menu survives drawer re-renders (debounced saves re-render the drawer)
   /** Close the open step menu, its button collapsed and optionally focused again. */
-  function closeStepMenu(refocus) { menuSid = null; const m = $1("#drawer .w7u-stepmenu"); if (!m) return; const sid = m.dataset.sid; m.remove(); const b = sid && $1(`#drawer .w7u-stepmore[data-v="${CSS.escape(sid)}"]`); if (b) { b.setAttribute("aria-expanded", "false"); if (refocus) b.focus(); } }
+  function closeStepMenu(refocus) { menuSid = null; const m = $("#drawer .w7u-stepmenu"); if (!m) return; const sid = m.dataset.sid; m.remove(); const b = sid && $(`#drawer .w7u-stepmore[data-v="${CSS.escape(sid)}"]`); if (b) { b.setAttribute("aria-expanded", "false"); if (refocus) b.focus(); } }
   /** Open (or toggle) the ⋯ menu of a checklist step: move, indent, convert to task, delete; arrow keys move through it. */
   function openStepMenu(btn, keep) {
-    const sid = btn.dataset.v; const was = $1("#drawer .w7u-stepmenu"); const same = was && was.dataset.sid === sid; if (!keep) { closeStepMenu(); if (same) return; }
+    const sid = btn.dataset.v; const was = $("#drawer .w7u-stepmenu"); const same = was && was.dataset.sid === sid; if (!keep) { closeStepMenu(); if (same) return; }
     const st = stepsOf(); const i = st.findIndex(s => s.id === sid); if (i < 0) return;
     const item = (v, label, key, dis) => `<button type="button" role="menuitem" class="w7u-smi" data-act="w7u-step-do" data-v="${v}" data-sid="${esc(sid)}" ${dis ? 'aria-disabled="true" disabled' : ""}><span>${esc(label)}</span><span class="muted mono w7u-key">${esc(key)}</span></button>`;
     btn.insertAdjacentHTML("afterend", `<div class="w7u-stepmenu" role="menu" data-sid="${esc(sid)}" aria-label="${esc(IT("stepMenu", "Checklist item actions"))}">${item("top", IT("mTop", "Move to top"), "Alt+Shift+↑", i === 0)}${item("bottom", IT("mBottom", "Move to bottom"), "Alt+Shift+↓", i === st.length - 1)}${item("below", IT("mBelow", "Add item below"), "Alt+Enter")}</div>`);
     btn.setAttribute("aria-expanded", "true"); menuSid = sid;
-    const items = $all("#drawer .w7u-stepmenu .w7u-smi:not([disabled])"); const f = items[keep && keep.idx >= 0 ? Math.min(keep.idx, items.length - 1) : 0]; if (f && (!keep || keep.focus)) f.focus();
+    const items = $$("#drawer .w7u-stepmenu .w7u-smi:not([disabled])"); const f = items[keep && keep.idx >= 0 ? Math.min(keep.idx, items.length - 1) : 0]; if (f && (!keep || keep.focus)) f.focus();
   }
   ACT["w7u-step-menu"] = (el, e) => { if (e && e.stopPropagation) e.stopPropagation(); openStepMenu(el); };
   ACT["w7u-step-do"] = (el, e) => { if (e && e.stopPropagation) e.stopPropagation(); stepAction(el.dataset.sid, el.dataset.v, false); };
   /** Add a ⋯ menu button to every checklist step of the drawer (once), before its delete button. */
   function decorateStepMenus() {
-    $all("#drawer .steps > .step[data-w6u-sid]").forEach(el => {
+    $$("#drawer .steps > .step[data-w6u-sid]").forEach(el => {
       if (el.querySelector(".w7u-stepmore")) return; const sid = el.dataset.w6uSid; const del = el.querySelector('[data-act="del-step"]');
       const b = `<button type="button" class="icon-btn sm w7u-stepmore" data-act="w7u-step-menu" data-v="${esc(sid)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(IT("stepMore", "More actions for this item"))}" title="${esc(IT("stepMoreT", "Move to top or bottom, add an item below"))}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg></button>`;
       if (del) del.insertAdjacentHTML("beforebegin", b); else el.insertAdjacentHTML("beforeend", b);
@@ -64,19 +62,19 @@
   // inside a render, even one that throws, keeps the outer level's state), reopened after.
   const menuKeep = [];
   DRAWER_BEFORE.push(() => {
-    const ae = document.activeElement; const inMenu = !!(ae && ae.closest && ae.closest("#drawer .w7u-stepmenu")); const idx = inMenu ? $all("#drawer .w7u-stepmenu .w7u-smi:not([disabled])").indexOf(ae) : -1;
+    const ae = document.activeElement; const inMenu = !!(ae && ae.closest && ae.closest("#drawer .w7u-stepmenu")); const idx = inMenu ? $$("#drawer .w7u-stepmenu .w7u-smi:not([disabled])").indexOf(ae) : -1;
     menuKeep.length = drawerDepth; menuKeep[drawerDepth - 1] = { inMenu, idx, sid: menuSid };
   });
   DRAWER_AFTER.push(() => {
     const { inMenu, idx, sid } = menuKeep[drawerDepth - 1] || {}; menuKeep.length = Math.max(0, drawerDepth - 1);
-    decorateStepMenus(); if (sid && !$1("#drawer .w7u-stepmenu")) { const b = $1(`#drawer .w7u-stepmore[data-v="${CSS.escape(sid)}"]`); if (b) openStepMenu(b, { idx, focus: inMenu }); else menuSid = null; }
+    decorateStepMenus(); if (sid && !$("#drawer .w7u-stepmenu")) { const b = $(`#drawer .w7u-stepmore[data-v="${CSS.escape(sid)}"]`); if (b) openStepMenu(b, { idx, focus: inMenu }); else menuSid = null; }
   });
   // Keys (window capture: before the one-step Alt+↑/↓ move in js/tasks/checklist-drag.js)
   window.addEventListener("keydown", e => {
     const el = e.target; if (!S.openId || !el || !el.closest) return;
     const menu = el.closest("#drawer .w7u-stepmenu");
     if (menu) {
-      const items = $all(".w7u-smi:not([disabled])", menu); const k = items.indexOf(el);
+      const items = $$(".w7u-smi:not([disabled])", menu); const k = items.indexOf(el);
       if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeStepMenu(true); return; }
       if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); const n = items[(k + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]; if (n) n.focus(); return; }
       if (e.key === "Tab") { closeStepMenu(); return; }
@@ -88,19 +86,19 @@
     if (e.altKey && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); e.stopImmediatePropagation(); stepAction(sid, e.key === "ArrowUp" ? "top" : "bottom", grip); return; }
     if (inStep && e.altKey && !e.shiftKey && e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); stepAction(sid, "below"); }
   }, true);
-  document.addEventListener("click", e => { const m = $1("#drawer .w7u-stepmenu"); if (m && !e.target.closest(".w7u-stepmenu, .w7u-stepmore")) closeStepMenu(); }, true);
+  document.addEventListener("click", e => { const m = $("#drawer .w7u-stepmenu"); if (m && !e.target.closest(".w7u-stepmenu, .w7u-stepmore")) closeStepMenu(); }, true);
   // An item added with "Add item below" and left empty goes away again.
   document.addEventListener("focusout", e => {
     const el = e.target; if (!el || !el.dataset || el.dataset.f !== "stepText" || !newStepIds.has(el.dataset.sid)) return;
     const sid = el.dataset.sid; setTimeout(() => {
-      const t = S.tasks[S.openId]; if (!t) return; const cur = $1(`#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); if (cur && document.activeElement === cur) return;
+      const t = S.tasks[S.openId]; if (!t) return; const cur = $(`#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); if (cur && document.activeElement === cur) return;
       const s = (t.steps || []).find(x => x.id === sid); newStepIds.delete(sid);
       if (s && !String((cur ? cur.value : s.text) || "").trim()) { updateTask(t.id, { steps: t.steps.filter(x => x.id !== sid) }); if (typeof renderDrawer === "function") renderDrawer(); }
     }, 0);
   });
 
   /** Add the polite live region used to announce checklist moves (once). */
-  const live = () => { if ($1("#w7uLive") || !document.body) return; const d = document.createElement("div"); d.id = "w7uLive"; d.className = "w6u-sr"; d.setAttribute("aria-live", "polite"); document.body.appendChild(d); };
+  const live = () => { if ($("#w7uLive") || !document.body) return; const d = document.createElement("div"); d.id = "w7uLive"; d.className = "w6u-sr"; d.setAttribute("aria-live", "polite"); document.body.appendChild(d); };
   live();
 
   addStyle(`
@@ -113,8 +111,7 @@
   `);
 })();
 (() => {
-  const W = window.W9U = { test: {} }; // the merged test hook: wave9-ui.js's other files add to it
-  const $1 = (s, r = document) => r.querySelector(s);
+  /** @type {any} open namespace: other code adds members (window.W9U is any in app/types/globals.d.ts) */ const W = window.W9U = { test: {} }; // the merged test hook: wave9-ui.js's other files add to it
 
   /* ======================================================================
      9. CHECKLIST: Alt+Enter THEN Esc LEAVES NO EMPTY ITEM (Mindwtr A23)
@@ -123,7 +120,7 @@
   // first, so that check found no open task. Closing the drawer now drops such items too.
   function dropNewEmptySteps() {
     const ns = window.W7U && W7U.newSteps; const t = S.openId && S.tasks[S.openId]; if (!ns || !ns.size || !t || !Array.isArray(t.steps)) return;
-    const val = sid => { const el = $1(`#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); return el ? el.value : null; };
+    const val = sid => { const el = $(`#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); return el ? el.value : null; };
     const gone = t.steps.filter(s => ns.has(s.id) && !String(val(s.id) ?? s.text ?? "").trim()).map(s => s.id);
     if (!gone.length) return; gone.forEach(id => ns.delete(id)); updateTask(t.id, { steps: t.steps.filter(s => !gone.includes(s.id)) });
   }

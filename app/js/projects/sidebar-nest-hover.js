@@ -57,7 +57,7 @@
       return r;
     });
   }
-  ACT["w7u-tp-set"] = () => { if (typeof closeModal === "function") closeModal(); go("settings/general"); setTimeout(() => { const s = $1('#viewBody select[data-k="toProjExpand"]'); if (s) { try { s.scrollIntoView({ block: "center" }); } catch (e) {} s.focus(); } }, 120); };
+  ACT["w7u-tp-set"] = () => { closeModal(); go("settings/general"); setTimeout(() => { const s = $1('#viewBody select[data-k="toProjExpand"]'); if (s) { try { s.scrollIntoView({ block: "center" }); } catch (e) {} s.focus(); } }, 120); };
 
   addStyle(`
   #side .pnav.w7u-sd-wait{position:relative}

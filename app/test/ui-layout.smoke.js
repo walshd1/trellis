@@ -1,12 +1,12 @@
 /* Smoke test for the layout shell (js/core/ui-layout.js + ui-base sidebar/toolbar + Focus/Board filters).
    Run: node test/ui-layout.smoke.js */
 const path = require("path");
-const { chromium } = require("playwright");
+const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const url = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; console.log("  ok -", m); };
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await browserType.launch();
   const errs = [];
   const p = await b.newPage({ viewport: { width: 1280, height: 860 } });
   p.on("pageerror", e => errs.push(e.message));

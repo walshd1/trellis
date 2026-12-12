@@ -8,7 +8,7 @@
   if (!globalThis.window) return; // Node
   /* The W9D hub (the merged test hook and the Settings helpers the other w9d files share through W9D._h; moved here from
      js/integrations/plugin-objects.js, which loads lazily with the plug-ins) */
-  const W = window.W9D = { msg: {}, busy: {}, polls: 0 };
+  /** @type {any} open namespace: other code adds members (window.W9D is any in app/types/globals.d.ts) */ const W = window.W9D = { msg: {}, busy: {}, polls: 0 };
   const { META, msgHTML, cat, deviceId } = settingsKit(W, "w9d"); // js/core/core.js (refresh and say stay: Settings, else the body)
   /** Redraw after a change: Settings while a Settings page is open, else the body. */
   const refresh = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); else if (typeof renderBody === "function") renderBody(); };

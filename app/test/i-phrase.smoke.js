@@ -18,26 +18,16 @@
  *          Change recovery phrase… is gone
  * Run: NODE_PATH=/opt/node22/lib/node_modules node test/i-phrase.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
 let n = 0; const fails = [];
 const ok0 = id => (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
 const TOKEN = "iph-smoke-owner-0123456789abcdef";
 /** Start the sync server serving this app folder on a free port, with a fresh data folder → {base, close}. */
 async function startServer() {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "iph-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0" });
-  const ch = spawn(process.execPath, [path.resolve(APP_DIR, "../server/src/server.js")], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/index.html").catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return startSyncServer({ tmpPrefix: "iph-smoke-", env: { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0" } });
 }
 
 (async () => {
@@ -122,18 +112,20 @@ async function startServer() {
     // IPH-04 turn off
     id = "IPH-04"; ok = ok0(id);
     const cTok = await C.ev(() => TrellisStorage.meta.get("w5dServer", {}).token);
-    ok((await get("/v1/data", cTok)).status === 200, "(the third device is signed in)");
+    // the third device's own credential is bound to its device key (docs/SECURITY-MODEL.md 5h): it is used from that device
+    const viaC = p => C.ev(([p, t]) => fetch(location.origin + p, { headers: { Authorization: "Bearer " + t } }).then(async r => ({ status: r.status, body: SafeJSON.or(await r.text(), {}) || {} })), [p, cTok]);
+    ok((await viaC("/v1/data")).status === 200, "(the third device is signed in)");
     await A.ev(() => go("settings/sync")); await A.p.waitForSelector('.px-rp-signin [data-act="px-rp-off"]', { timeout: 10000 }); await A.p.click('.px-rp-signin [data-act="px-rp-off"]');
     await A.p.waitForSelector('#modalWrap [data-act="rp-off-go"]');
     const cDev = ((await (await get("/v1/devices", TOKEN)).json()).devices || []).find(d => d.how === "recovery");
     ok(!!cDev, "(the third device is listed as added with the recovery words)");
     await A.p.waitForSelector('#modalWrap [data-rp-off-devices="1"]', { timeout: 10000 });
     const offText = await A.p.textContent("#modalWrap .rp-dlg");
-    ok(/lose access at once/.test(offText) && (await get("/v1/data", cTok)).status === 200, "Turn off asks first, saying signed-in devices lose access; nothing changed yet");
+    ok(/lose access at once/.test(offText) && (await viaC("/v1/data")).status === 200, "Turn off asks first, saying signed-in devices lose access; nothing changed yet");
     ok(offText.includes(cDev.name) && /will be removed too/.test(offText) && /added by approval/.test(offText), "the confirmation lists the device the words added (" + cDev.name + ") and says approved devices stay");
     await A.p.click('#modalWrap [data-act="rp-off-go"]'); await A.p.waitForFunction(() => RecoveryPhrase.test.unregistered === 200, null, { timeout: 10000 });
     ok((await get("/v1/data", newTok)).status === 401 && (await get("/v1/events", newTok)).status === 401, "the words' sign-in token gets 401 at once");
-    const cGone = await get("/v1/data", cTok); const cBody = await cGone.json().catch(() => ({}));
+    const cGone = await viaC("/v1/data"); const cBody = cGone.body;
     ok(cGone.status === 401 && cBody.code === "device_removed" && cBody.reason === "phrase-off", "the device the words added is removed with them (k-data): " + cGone.status + " " + cBody.reason);
     ok(await A.ev(() => RecoveryPhrase.test.removedDevices === 1) && (await A.ev(() => syncNow("selfhosted-web").then(() => "ok", e => "err:" + e))) === "ok", "the turning-off device says one device was removed and keeps syncing");
     await C.ev(() => syncNow("selfhosted-web").catch(() => 0));

@@ -394,9 +394,8 @@ pub fn api_precheck(method: &str, path: &str, host: Option<&str>, origin: Option
 
 /// A fresh API token: 32 random bytes as 64 hex characters.
 pub fn new_api_token() -> String {
-    use rand::RngCore;
     let mut b = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut b);
+    rand::fill(&mut b[..]); // the thread-local CSPRNG (rand 0.10)
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
@@ -698,6 +697,19 @@ mod tests {
         assert!(capture_check(Some("127.0.0.1:5000"), false, 5000, &format!("{tok}x"), tok).is_err());
         assert!(capture_check(Some("127.0.0.1:5000"), false, 5000, "", "").is_err(), "an empty token never matches");
         assert!(ct_eq(tok, tok) && !ct_eq("", tok) && !ct_eq(&tok[..31], tok));
+    }
+
+    /// The shared calendar-marker vectors (also run against the macOS script's JavaScript by
+    /// app/test/native-contract.test.js).
+    #[test]
+    fn marker_vectors() {
+        let v: serde_json::Value = serde_json::from_str(include_str!("../../../app/test/fixtures/native-contract/calendar-marker.json")).unwrap();
+        let cases = v["cases"].as_array().unwrap();
+        assert!(cases.len() >= 10);
+        for c in cases {
+            let (name, id, text, ours) = (c["name"].as_str().unwrap(), c["taskId"].as_str().unwrap(), c["text"].as_str().unwrap(), c["ours"].as_bool().unwrap());
+            assert_eq!(has_marker(text, id), ours, "{name}");
+        }
     }
 
     #[test]

@@ -3,7 +3,7 @@
  * requests none of their files; turning one on loads it without a reload; every group's `when` is covered; presets switch
  * groups; the feature keys survive a settings file round trip. Run: node app/test/features.smoke.js (ONLY=FT-03 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, onLoad, appPath, bundled, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -14,16 +14,18 @@ const GROUPS = {
   taskwarrior: { files: ["js/taskwarrior/reports-ui.js", "js/taskwarrior/timers-and-stats-ui.js", "js/taskwarrior/shortcuts.js"], global: "TWRUI", key: "featTaskwarrior" },
   zettelkasten: { files: ["js/notes/zettel-more-ui.js"], key: "featZettelkasten" },
   activity: { files: ["js/projects/activity-log-ui.js"], key: "featActivity" },
+  places: { files: ["js/projects/places.js"], key: "featPlaces" }, // off by default (G14; test/places.smoke.js)
   gallery: { files: ["js/tasks/template-gallery.js", "js/tasks/template-gallery-categories.js"], global: "galleryHTML", key: "featGallery" },
   reports: { files: ["js/views/reports.js"], key: "featReports" },
-  whiteboard: { files: ["lib/edgeless-geom.js", "js/whiteboard/edgeless.js", "js/whiteboard/edgeless-elements.js", "js/whiteboard/edgeless-arrange.js", "js/whiteboard/edgeless-notes.js", "js/whiteboard/edgeless-mindmap.js",
+  whiteboard: { files: ["lib/edgeless-geom.js", "js/whiteboard/edgeless.js", "js/whiteboard/edgeless-geometry.js", "js/whiteboard/edgeless-render.js", "js/whiteboard/edgeless-inspector.js",
+    "js/whiteboard/edgeless-input.js", "js/whiteboard/edgeless-elements.js", "js/whiteboard/edgeless-arrange.js", "js/whiteboard/edgeless-notes.js", "js/whiteboard/edgeless-mindmap.js",
     "js/whiteboard/edgeless-present.js", "js/whiteboard/edgeless-export.js", "js/whiteboard/edgeless-templates.js", "js/whiteboard/edgeless-frame-pictures.js", "js/whiteboard/edgeless-note-order.js",
     "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], global: "TrellisEdgelessGeom", key: "featWhiteboard" },
   connectors: { files: ["js/integrations/jira-omni.js"], global: "Integrations", key: "featConnectors" },
   obsidian: { files: ["js/integrations/obsidian-watch.js"], key: "featObsidian" },
-  calsync: { files: ["js/calendar/google-calendar.js", "js/calendar/two-way-sync.js"], key: "featCalSync" },
-  planehome: { files: ["js/plane/home-ui.js", "js/plane/home-widgets.js"], key: "featPlaneHome" },
-  importers: { files: ["js/io/importers.js", "js/io/importers-more.js", "js/io/import-preview.js", "js/io/export-formats.js"], global: "IOX", key: "featImporters" },
+  calsync: { files: ["js/integrations/sources-cal.js", "js/calendar/google-calendar.js", "js/calendar/two-way-sync.js"], key: "featCalSync" },
+  planehome: { files: ["js/core/html-tag.js", "js/plane/home-ui.js", "js/plane/home-widgets.js"], key: "featPlaneHome" },
+  importers: { files: ["js/taskwarrior/tw-format.js", "js/io/importers.js", "js/io/importers-more.js", "js/io/import-preview.js", "js/io/export-formats.js"], global: "IOX", key: "featImporters" },
   history: { files: ["js/notes/docs-history-ui.js"], key: "featDocsHistory" },
   publish: { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js"], global: "TrellisDocRender", key: "featPublish" },
   comments: { files: ["js/notes/docs-comments-ui.js"], key: "featDocComments" },
@@ -34,18 +36,41 @@ const GROUPS = {
   ai: { files: ["js/ai/speech-and-suggestions.js", "js/ai/dictation.js", "js/ai/ai-writer.js", "js/ai/copilot.js", "js/ai/ramble.js", "js/ai/chat.js", "js/ai/voice-capture.js"], key: "featAI" }, // Features → AI (js/settings/ai-switch.js; test/d-ai.smoke.js)
   filterbuilder: { files: ["js/views/filter-builder.js"], always: true }, // no switch: part of the saved filter dialog
   database: { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js"], always: true }, // no switch: the database views (Tier 2)
-  editor: { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js"], always: true }, // no switch: the block editor's editing part, wiki links, slip-box note tools, block selection, docs views and code-block tools
+  editor: { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/pages-view.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js"], always: true }, // no switch: the block editor's editing part, wiki links, slip-box note tools, block selection, docs views and code-block tools
+  zkview: { files: ["js/notes/zettel-views.js"], always: true }, // no switch: the slip-box views (js/notes/zettel.js, notes start-up split; at boot while Zettelkasten mode is on, else on first use)
   cite: { files: ["js/notes/citations.js", "js/notes/csl.js", "js/notes/citation-styles.js"], always: true }, // no switch: citations (js/notes/search.js; at boot once the bibliography has references)
   clarify: { files: ["js/review/clarify.js"], always: true }, // no switch: Clarify (process inbox) (js/review/flows.js)
   review: { files: ["js/review/review-wizard.js"], always: true }, // no switch: Weekly / Daily Review and the review overview (js/review/flows.js)
   sweep: { files: ["js/review/mind-sweep.js"], always: true }, // no switch: Mind Sweep and Paste list (js/review/flows.js)
+  agendas: { files: ["js/review/agenda-core.js", "js/review/agendas.js"], always: true }, // no switch: the agenda builder (js/review/flows.js; on first use or when idle)
   flowsdata: { files: ["js/review/flows-data.js"], always: true }, // no switch: Settings → Data's export, restore and import plans (js/review/flows.js)
+  settingspage: { files: ["js/settings/settings-page.js"], always: true }, // no switch: the Settings page, moved out of start-up (js/review/flows.js)
   calendar: { files: ["js/calendar/calendar-page.js", "js/calendar/lunar-festivals.js", "js/calendar/holidays.js", "js/calendar/week-numbers.js", "js/calendar/subscriptions-ui.js", "js/calendar/external-calendars-ui.js"], always: true }, // no switch: the calendar page, its decorations and Settings UI (js/calendar/calendar.js)
   slack: { files: ["js/integrations/slack.js"], always: true }, // no switch: Slack reminders, capture and Send to Slack (js/integrations/automation.js)
+  omniproject: { files: ["lib/omniproject-source.js", "js/integrations/omniproject.js"], always: true }, // no switch: Settings → OmniProject (js/integrations/automation.js)
+  workspace: { files: ["js/integrations/workspace.js"], always: true }, // no switch: Microsoft 365 / Google Workspace through the server (js/integrations/automation.js)
+  nextcloud: { files: ["js/integrations/nextcloud.js"], always: true }, // no switch: Nextcloud / CalDAV accounts, Talk and Matrix notices (js/integrations/automation.js)
+  "w5d-mail": { files: ["js/tasks/email-reminders-ui.js"], always: true }, // no switch: Settings → E-mail notifications (js/tasks/email-reminders.js; loaded on first use)
+  tabs: { files: ["js/core/tab-writer.js"], always: true }, // no switch: one writer tab and change notices between tabs (js/sync/auto-sync.js; loaded when idle)
+  acct: { files: ["js/sync/account.js"], always: true }, // no switch: hosted accounts (loaded when idle); does nothing unless the page's own server runs them (js/sync/devices.js)
   devices: { files: ["lib/device-auth.js", "js/sync/devices-ui.js"] }, // core, no switch: the Devices section, pairing, removal notices (js/sync/devices.js)
   a11y: { files: ["js/core/a11y.js"], always: true }, // no switch: dialog names and focus, row focus, the sync live region (js/core/ui-layout.js; loaded when idle)
   passcheck: { files: ["lib/common-passwords.js", "lib/pass-strength.js", "js/security/pass-ui.js"], always: true }, // no switch: the passphrase rules and meter (js/sync/sync-settings.js; loaded on the first keystroke in a new-passphrase field)
+  trust: { files: ["lib/transport-sig.js", "js/sync/server-trust.js"], always: true }, // no switch: signed-answer checks and the server pin (js/sync/devices.js; loaded with the first Trellis Sync request)
+  gantt: { files: ["js/projects/project-gantt.js"], always: true }, // no switch: the Gantt view and the Timeline page (js/projects/project-pages.js; split out for the start-up weight)
+  planeimport: { files: ["js/plane/importers.js"], always: true }, // no switch: the Jira / Linear / Asana import wizard and pull-request linking (js/plane/pr-links.js; loaded on first use)
+  planepages: { files: ["js/plane/plane-pages.js", "js/plane/types-pages.js"], always: true }, // no switch: the Plane-style project settings, cycle, module, analytics and stickies pages (js/plane/plane.js; split out for the start-up weight)
   gtasks: { files: ["js/integrations/google-tasks.js", "js/integrations/google-tasks-ui.js"] }, // no switch of its own: on while featCalSync is (Google Tasks sync, js/sync/auto-sync.js)
+  // Pages and tracker runners that left start-up (test/startup-split.test.js): no switch; loaded on first use or when idle.
+  sppages: { files: ["js/tasks/time-tracking-pages.js"], always: true }, // habits and boards pages (js/tasks/time-tracking.js)
+  ttpages: { files: ["js/tasks/todoist-ticktick-pages.js"], always: true }, // planned / tomorrow / all / countdowns pages (js/tasks/todoist-ticktick-extras.js)
+  spvpages: { files: ["js/tasks/sp-vikunja-pages.js"], always: true }, // recurring page, saved-filter and kanban forms (js/tasks/sp-vikunja-extras.js)
+  pnpages: { files: ["js/tasks/planning-pages.js"], always: true }, // Forecast and Projects outline (js/tasks/planning.js)
+  vwpages: { files: ["js/views/views-pages.js"], always: true }, // history, trash and progress pages (js/views/views.js)
+  trackers: { files: ["js/integrations/tracker-sources.js"], always: true }, // Jira / OpenProject / Azure DevOps / Linear runners (js/integrations/task-sources.js)
+  // Start-up weight split (test/startup-lazy.smoke.js): no switch; loaded on first use or when idle.
+  pjpages: { files: ["js/projects/project-pages-ui.js"], always: true }, // projects list page, project header, list / kanban / table views and modals (js/projects/project-pages.js)
+  drawer: { files: ["js/tasks/drawer-ui.js"], always: true }, // the task drawer's body, editors and handlers (js/tasks/drawer.js)
 };
 const ALL = Object.values(GROUPS).filter(g => !g.always).flatMap(g => g.files); // the files of the optional features
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */
@@ -57,7 +82,7 @@ const T = async (id, fn, o = {}) => {
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   try {
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-    p.loaded = []; p.on("request", r => { const u = r.url(); const i = u.indexOf("/app/"); if (u.startsWith("file:") && i >= 0) p.loaded.push(u.slice(i + 5)); });
+    p.loaded = []; await onLoad(p, u => { const r = appPath(u); if (r) p.loaded.push(r); });
     await p.route(/^https?:\/\//, r => r.abort());
     if (o.settings) await p.addInitScript(profile(o.settings), [o.settings, o.pages || null]);
     await p.goto(APP + "#inbox"); await ready(p);
@@ -68,8 +93,9 @@ const T = async (id, fn, o = {}) => {
   } catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }
   await ctx.close();
 };
-const requested = (p, files) => files.filter(f => p.loaded.includes(f));
-const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`script[src="${f}"]`)), files);
+/* through bundled(): in a bundled build (TRELLIS_APP_DIR) a file counts as requested, or as having its tag, when its bundle does */
+const requested = (p, files) => files.filter(f => p.loaded.includes(bundled(f)));
+const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`script[src="${f}"]`)), files.map(f => bundled(f)));
 
 (async () => {
   browser = await chromium.launch();
@@ -79,18 +105,19 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(g => Lazy.list().every(x => JSON.stringify(x.files) === JSON.stringify(g[x.id].files) && x.key === g[x.id].key), GROUPS), "each group's files and key");
     const html = require("fs").readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
     ok(Object.values(GROUPS).flatMap(g => g.files).every(f => !html.includes(`src="${f}"`) && !html.includes(`href="${f}"`)), "no group file is a start-up script or preload of index.html");
-    await idle(); await wait(300);
-    ok(await ev(() => Lazy.loaded("office") && typeof OfficeExport === "object" && typeof TrellisOoxml === "object"), "default profile: the office group loads when the browser is idle (today's behaviour)");
+    await idle();
+    ok(await until(p, () => Lazy.loaded("office") && typeof OfficeExport === "object" && typeof TrellisOoxml === "object"), "default profile: the office group loads when the browser is idle (today's behaviour)");
     ok(!(await ev(() => Lazy.loaded("taskwarrior"))) && requested(p, GROUPS.taskwarrior.files).length === 0, "Taskwarrior tools still load only on first use");
     ok(!(await ev(() => Lazy.loaded("activity"))) && requested(p, GROUPS.activity.files).length === 0 && (await ev(() => !!document.querySelector('#side [data-route="activity"]'))), "the Activity page loads only on first visit; its sidebar entry shows by default");
     ok(await ev(() => Lazy.loaded("gallery") && typeof galleryHTML === "function"), "the template gallery loads when the browser is idle (today: at start-up)");
-    await ev(() => go("templates")); await wait(200);
-    ok(await ev(() => document.querySelectorAll("#viewBody .w7u-gal-card").length >= 40), "the Templates page shows the gallery");
+    await ev(() => go("templates"));
+    ok(await until(p, () => document.querySelectorAll("#viewBody .w7u-gal-card").length >= 40), "the Templates page shows the gallery");
     ok(await ev(() => Lazy.loaded("reports") && typeof VX.metricsHTML === "function"), "reports load when the browser is idle");
     await ev(() => go("progress")); await wait(200);
     ok(await ev(() => !!document.querySelector("#viewBody .vx-metrics") && !!document.querySelector('#side [data-route="summary"]')), "Progress shows the metrics charts; the Summary entry shows");
     await ev(() => go("inbox"));
     ok(!(await ev(() => Lazy.loaded("zettelkasten"))) && requested(p, GROUPS.zettelkasten.files).length === 0, "slip box tools do not load while Zettelkasten is off");
+    ok(!(await ev(() => Lazy.loaded("zkview"))) && requested(p, GROUPS.zkview.files).length === 0, "the slip-box views do not load while Zettelkasten is off (notes start-up split)");
     ok(await ev(() => /Burndown and history/.test(document.querySelector("#side").textContent)), "the Taskwarrior sidebar entry shows by default");
     await p.waitForFunction(() => Lazy.loaded("whiteboard"), null, { timeout: 15000 }).catch(() => {}); // 13 files, idle-loaded beside the "ai" group
     ok(await ev(() => Lazy.loaded("whiteboard") && typeof Edgeless.mount === "function" && typeof TrellisEdgelessGeom === "object"), "default profile: the whiteboard loads when the browser is idle");
@@ -103,7 +130,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.loaded("filterbuilder") && typeof VX.fbParse === "function" && Lazy.on("filterbuilder")), "the filter builder (no switch) loads when the browser is idle");
     ok(await ev(() => Lazy.loaded("database") && typeof AFDB._ui.view === "function" && Lazy.on("database")), "the database views (no switch) load when the browser is idle");
     ok(await ev(() => Lazy.loaded("editor") && typeof AFE.mount === "function" && Lazy.on("editor")), "the block editor's editing part (no switch) loads when the browser is idle");
-    ok(await ev(() => ["clarify", "review", "sweep", "flowsdata"].every(id => Lazy.on(id) && Lazy.loaded(id)) && typeof Flows.clarifyStart === "function"), "the review flows (no switch) load when the browser is idle");
+    ok(await ev(() => ["clarify", "review", "sweep", "flowsdata", "settingspage"].every(id => Lazy.on(id) && Lazy.loaded(id)) && typeof Flows.clarifyStart === "function"), "the review flows and the Settings page (no switch) load when the browser is idle");
     await ev(() => go("settings/integrations")); await wait(800);
     await p.waitForFunction(() => Lazy.loaded("connectors") && /OpenProject/.test(document.querySelector("#viewBody").textContent), null, { timeout: 15000 }).catch(() => {}); // a big group; the idle-loaded "ai" group may load beside it
     ok(await ev(() => Lazy.loaded("connectors") && typeof Integrations === "object" && /OpenProject/.test(document.querySelector("#viewBody").textContent)), "opening Settings loads them and shows their Integrations section");
@@ -155,30 +182,42 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
       const keep = S.settings; const out = {};
       const at = (s, id) => { S.settings = s; try { return Lazy.on(id); } finally { S.settings = keep; } };
       for (const [id, key] of KEYED) out[id] = [at({}, id), at({ [key]: false }, id), at({ [key]: true }, id)];
+      out.places = [at({}, "places"), at({ featPlaces: false }, "places"), at({ featPlaces: true }, "places")];
       out.zettelkasten = [at({}, "zettelkasten"), at({ zk: { on: true } }, "zettelkasten"), at({ zk: { on: true }, featZettelkasten: false }, "zettelkasten"), at({ zk: { on: false }, featZettelkasten: true }, "zettelkasten")];
       return out;
     }, KEYED);
     for (const [id, key] of KEYED) ok(JSON.stringify(cases[id]) === "[true,false,true]", `${id}: on unless ${key} is false`);
+    ok(JSON.stringify(cases.places) === "[false,false,true]", "places (Nearby, G14): off unless featPlaces is true");
     ok(JSON.stringify(cases.zettelkasten) === "[false,true,false,true]", "zettelkasten: unset follows zk.on; the feature key wins once set");
     ok(await ev(() => Lazy.on("filterbuilder") && !Lazy.list().find(g => g.id === "filterbuilder").key), "filterbuilder: always on (no key)");
     ok(await ev(() => Lazy.on("docsorg") && !Lazy.list().find(g => g.id === "docsorg").key), "docsorg: always on (no switch; loaded on first use)");
+    ok(await ev(() => Lazy.on("zkview") && !Lazy.list().find(g => g.id === "zkview").key), "zkview: always on (no switch; at boot while Zettelkasten mode is on, else on first use)");
     ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
     ok(await ev(() => Lazy.on("calendar") && !Lazy.list().find(g => g.id === "calendar").key), "calendar: always on (no key; the calendar page, loaded on first draw or when idle)");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "calendar", "cite", "slack", "gtasks", "devices", "a11y", "passcheck"])), "every group's when is covered above");
+    // The page and tracker groups that left start-up (startup-split.test.js; pjpages and drawer: startup-lazy.smoke.js): no switch; loaded on first use or when idle.
+    const PAGES = ["sppages", "ttpages", "spvpages", "pnpages", "vwpages", "trackers", "agendas", "pjpages", "drawer"];
+    ok(await ev(ids => ids.every(id => Lazy.on(id) && !Lazy.list().find(g => g.id === id).key), PAGES), "page and tracker groups: always on (no key; loaded on first use)");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["places", "zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "settingspage", "calendar", "cite", "slack", "omniproject", "workspace", "nextcloud", "gtasks", "devices", "acct", "tabs", "w5d-mail", "a11y", "passcheck", "trust", "zkview", "gantt", "planeimport", "planepages"]).concat(PAGES)), "every group's when is covered above");
+    ok(await ev(() => Lazy.on("nextcloud") && !Lazy.list().find(g => g.id === "nextcloud").key), "nextcloud: always on (no key; the Settings section, loaded on first use)");
+    ok(await ev(() => Lazy.on("w5d-mail") && !Lazy.list().find(g => g.id === "w5d-mail").key), "w5d-mail: always on (no key; the e-mail notifications section, loaded on first use)");
+    ok(await ev(() => Lazy.on("trust") && !Lazy.list().find(g => g.id === "trust").key), "trust: always on (no key; signed-answer checks and the server pin, loaded with the first Trellis Sync request)");
     ok(await ev(() => Lazy.on("passcheck") && !Lazy.list().find(g => g.id === "passcheck").key), "passcheck: always on (no key; the passphrase rules and meter, loaded on the first keystroke)");
     ok(await ev(() => Lazy.on("a11y") && !Lazy.list().find(g => g.id === "a11y").key), "a11y: always on (no key; dialog focus, row focus and the live region, loaded when idle)");
+    ok(await ev(() => ["gantt", "planeimport", "planepages"].every(id => Lazy.on(id) && !Lazy.list().find(g => g.id === id).key)), "gantt, planeimport, planepages: always on (no key; split out of start-up, loaded when idle or on first use)");
     ok(await ev(() => { const keep = S.settings; const at = s => { S.settings = s; try { return Lazy.on("gtasks"); } finally { S.settings = keep; } }; return [at({}), at({ featCalSync: false }), at({ featCalSync: true })].join(); }) === "true,false,true" && await ev(() => !Lazy.list().find(g => g.id === "gtasks").key), "gtasks: no switch of its own, on unless featCalSync is false");
   });
 
   await T("FT-05", async ({ ok, ev, wait, idle }) => {
     await idle(); await wait(300);
+    // more groups load when idle since the start-up split (the page and tracker groups), so a busy machine can need a few idle turns
+    await ev(() => new Promise(r => { const t0 = Date.now(); const f = () => (Lazy.loaded("zettelkasten") || Date.now() - t0 > 8000 ? r() : setTimeout(f, 100)); f(); }));
     ok(await ev(() => Lazy.loaded("zettelkasten")), "with Zettelkasten on (zk.on), slip box tools load when idle");
   }, { settings: { zk: { on: true } } });
 
   await T("FT-10", async ({ p, ok, ev, wait }) => {
     await ev(() => localStorage.setItem("w5b-obs-v1", JSON.stringify({ group: "note", writeBack: true, vault: "Notes" })));
-    await p.reload(); await ready(p); await wait(400);
-    ok(await ev(() => Lazy.loaded("obsidian") && typeof W5BUI.writeBack === "function"), "a vault connected on this device loads the watch at start-up");
+    await p.reload(); await ready(p);
+    ok(await until(p, () => Lazy.loaded("obsidian") && typeof W5BUI.writeBack === "function"), "a vault connected on this device loads the watch at start-up");
     await ev(() => { S.settings.featObsidian = false; saveSettings(); if (window.flushPendingWrites) flushPendingWrites(); }); await wait(800); await p.reload(); await ready(p); await wait(400);
     ok(!(await ev(() => Lazy.loaded("obsidian"))), "switched off, it does not load even with a vault");
   });
@@ -208,8 +247,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
   });
 
   await T("FT-14", async ({ p, ok, ev, wait }) => {
-    await wait(500);
-    ok(await ev(() => Lazy.loaded("calsync") && typeof GXUI.calSyncNow === "function"), "switched on in its section (gxCal.on), it loads at start-up (eagerWhen), so its hook and timer run from boot");
+    ok(await until(p, () => Lazy.loaded("calsync") && typeof GXUI.calSyncNow === "function"), "switched on in its section (gxCal.on), it loads at start-up (eagerWhen), so its hook and timer run from boot");
   }, { settings: { gxCal: { on: true, provider: "google" } } });
 
   await T("FT-15", async ({ p, ok, ev, wait }) => {
@@ -240,17 +278,17 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(!(await ev(() => Lazy.loaded("zettelkasten"))) && requested(p, GROUPS.zettelkasten.files).length === 0, "Zettelkasten on but slip box tools switched off: nothing preloads (the slip box still loads them on first use)");
   }, { settings: { zk: { on: true }, featZettelkasten: false } });
 
-  await T("FT-06", async ({ ok, ev, wait }) => {
+  await T("FT-06", async ({ p, ok, ev, wait }) => {
     await ev(() => lzJS("settings/choices").then(() => lzJS("settings/presets")));
     const plan = await ev(() => Presets.plan("taskwarrior").filter(c => /^feat/.test(c.key)).map(c => c.key + ":" + c.to));
     ok(JSON.stringify(plan) === '["featTaskwarrior:true"]', "the Taskwarrior preset turns Taskwarrior tools on: " + plan);
-    await ev(() => Presets.apply("taskwarrior")); await wait(200);
-    ok(await ev(() => S.settings.featTaskwarrior === true && Lazy.on("taskwarrior") && /Burndown and history/.test(document.querySelector("#side").textContent)), "applying it switches the group on");
+    await ev(() => Presets.apply("taskwarrior"));
+    ok(await until(p, () => S.settings.featTaskwarrior === true && Lazy.on("taskwarrior") && /Burndown and history/.test(document.querySelector("#side").textContent)), "applying it switches the group on");
     ok(await ev(() => Presets.plan("zettlr").some(c => c.key === "featZettelkasten" && c.to === true)), "the Zettlr preset turns slip box tools on");
     await ev(() => { S.settings.featWhiteboard = false; });
     ok(await ev(() => Presets.plan("affine").some(c => c.key === "featWhiteboard" && c.to === true)), "the AFFiNE preset turns whiteboards on");
-    await ev(() => { S.settings.featOffice = false; Presets.apply("trellis"); }); await wait(200);
-    ok(await ev(() => S.settings.featOffice === true && S.settings.featTaskwarrior === true), "Trellis defaults put the features back to their defaults");
+    await ev(() => { S.settings.featOffice = false; Presets.apply("trellis"); });
+    ok(await until(p, () => S.settings.featOffice === true && S.settings.featTaskwarrior === true), "Trellis defaults put the features back to their defaults");
   }, { settings: { featTaskwarrior: false } });
 
   await T("FT-07", async ({ ok, ev }) => {

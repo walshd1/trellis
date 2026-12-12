@@ -32,9 +32,9 @@ const TTL_MS = 120000, MAX_WAIT_S = 25, MAX_ROOMS = 100, PER_ROOM = 64, ROOMS_PE
 const MIN_BYTES = 13 + 16 + 512, MAX_BYTES = 16384, MAX_BODY = 23000;
 const ROOM_RE = /^[A-Za-z0-9_-]{43}$/, B64U_RE = /^[A-Za-z0-9_-]+$/;
 
-const refuse = (status, code, message) => new HttpError(status, message, { code });
+const refuse = HttpError.coded; // (status, code, message)
 
-function createSignal({ config, clock = () => new Date() }) {
+function createSignal({ config, clock = () => new Date(), checkMessage = null }) {
   const now = () => clock().getTime();
   const rate = Math.max(1, Number(config.signalRate) || 30);
   const spaces = new Map(); // ns → {rooms: Map(room → [{id, room, blob, at, h}]), seen: Map(hash → at), waiting: Set, posts: [t…], reads: [t…]}
@@ -63,6 +63,7 @@ function createSignal({ config, clock = () => new Date() }) {
     const s = nsOf(ns), t = now(); prune(s, t);
     if (s.posts.length >= rate) throw refuse(429, "signal_rate", "too many signalling messages for this token; try again in a minute");
     const body = await readJson(req, MAX_BODY);
+    if (checkMessage) checkMessage("signal", body); // the message schema (src/inbound-routes.js MESSAGES), then the seal's shape
     checkBody(body);
     s.posts.push(t);
     const h = crypto.createHash("sha256").update(body.blob).digest("hex");

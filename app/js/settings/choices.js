@@ -42,7 +42,7 @@ const Choices = (() => {
     { id: "C09", area: "capture", key: "defaultDueTime", def: null, type: "time", label: () => E("Default due time (leave empty for date-only)") },
     // Inbox and today
     { id: "C10", area: "today", link: "ibx-mode", shared: true, label: () => T("ibx", "The Inbox: a status or a list") },
-    { id: "C11", area: "today", key: "clarifyMode", def: "guided", label: () => L("settings.clarify"), help: () => E("Guided walks through each GTD question; Quick shows one compact screen."), options: [o("guided", () => E("Guided"), ["mindwtr"]), o("quick", () => E("Quick"), ["todoist", "things"])] },
+    { id: "C11", area: "today", key: "clarifyMode", def: "guided", label: () => LX("settings.clarify", "Clarify (process inbox)"), help: () => E("Guided walks through each GTD question; Quick shows one compact screen."), options: [o("guided", () => E("Guided"), ["mindwtr"]), o("quick", () => E("Quick"), ["todoist", "things"])] },
     { id: "C12", area: "today", key: "nextActionPrompt", def: "", label: () => T("nap", "When a project runs out of next actions"),
       options: [o("", () => T("napAsk", "Ask for the next one"), ["mindwtr"]), o("toast", () => T("napToast", "Show a notice"), ["omnifocus"]), o("off", OFF, ["todoist", "things", "ticktick"])] },
     { id: "C13", area: "today", key: "todayModel", def: "", label: () => T("tm", "Today lists in the sidebar"),
@@ -51,7 +51,7 @@ const Choices = (() => {
     { id: "C15", area: "today", key: "autoMyDay", def: false, own: true, label: () => L("tt.setAutoMyDay"), help: () => L("tt.setAutoMyDaySub"), options: yes(["ticktick", "superprod"], ["mstodo"]) },
     { id: "C18", area: "today", key: "includeStartingToday", def: true, label: () => E("Include tasks starting today in Today"), options: yes(["mindwtr"], ["omnifocus"]) },
     // Tasks and dates
-    { id: "C16", area: "tasks", key: "priorityStyle", def: "todoist", label: () => L("settings.prio"), options: [o("todoist", () => E("Todoist (P1–P4)"), ["todoist"]), o("mindwtr", () => E("Mindwtr (Low–Urgent)"), ["mindwtr"]), o("vikunja", () => E("Vikunja (1–5)"), ["vikunja"])] },
+    { id: "C16", area: "tasks", key: "priorityStyle", def: "todoist", label: () => LX("settings.prio", "Priorities"), options: [o("todoist", () => E("Todoist (P1–P4)"), ["todoist"]), o("mindwtr", () => E("Mindwtr (Low–Urgent)"), ["mindwtr"]), o("vikunja", () => E("Vikunja (1–5)"), ["vikunja"])] },
     { id: "C17", area: "tasks", key: "plannedOverdue", def: "", label: () => L("fd.pOverSet"), options: [o("", AUTO), o(true, ON, ["todoist"]), o(false, OFF, ["things", "omnifocus"])] },
     { id: "C20", area: "tasks", key: "dueSoonDays", def: 2, type: "int", min: 0, max: 14, label: () => L("fd.soonSet") },
     { id: "C22", area: "tasks", key: "weekStart", def: 1, label: () => E("Week starts on"), options: [o(1, () => E("Monday"), ["todoist"]), o(0, () => E("Sunday"), ["things"]), o(6, () => E("Saturday"))],
@@ -66,7 +66,7 @@ const Choices = (() => {
     { id: "C28", area: "tasks", key: "confirmDelete", def: false, label: () => L("fd.confirmDel"), help: () => L("fd.confirmDelSub"), options: yes(["mstodo"], ["things", "mindwtr", "todoist"]) },
     { id: "C29", area: "tasks", key: "trashDays", def: 90, type: "int", min: 1, max: 365, label: () => E("Keep trash for (days)"), apply: () => { S.settings.trashDaysSet = true; sweepNow(); } },
     { id: "C29b", area: "tasks", key: "searchTrash", def: false, label: () => LX("r10p.searchTrash", "Show deleted tasks in search"), help: () => LX("r10p.searchTrashH", "Matches from the Trash appear below the results, each with Restore."), options: yes(["superprod"], []) },
-    { id: "C30", area: "tasks", key: "projectDeleteTasks", def: "ask", label: () => L("w13b.setDel"), options: [o("ask", () => L("w13b.setAsk"), ["mindwtr"]), o("keep", () => L("w13b.setKeep"), ["things"]), o("trash", () => L("w13b.setTrash"), ["todoist"])] },
+    { id: "C30", area: "tasks", key: "projectDeleteTasks", def: "ask", label: () => LX("w13b.setDel", "When a project is deleted"), options: [o("ask", () => LX("w13b.setAsk", "Ask what to do with its tasks"), ["mindwtr"]), o("keep", () => LX("w13b.setKeep", "Keep its tasks, without a project"), ["things"]), o("trash", () => LX("w13b.setTrash", "Move its tasks to Trash too"), ["todoist"])] },
     { id: "C31", area: "tasks", key: "editorLayout.mode", def: "panel", label: () => L("ux.elMode"), options: [o("panel", () => L("ux.modePanel"), ["mstodo", "ticktick"]), o("popup", () => L("ux.modePopup"), ["todoist", "vikunja"]), o("inrow", () => L("ux.modeInrow"), ["mindwtr", "things"])],
       apply: v => ACT["ux-el-mode"](null, null, { v }) }, // js/tasks/editor-layout.js moves an open editor
     { id: "C32", area: "tasks", lp: "f2Mode", def: "", label: () => L("tpl.rename"), options: [o("", () => E("Automatic")), o("row", () => L("w13a.f2Row"), ["mindwtr"]), o("ed", () => L("w13a.f2Ed"), ["todoist", "things"])] },
@@ -98,7 +98,9 @@ const Choices = (() => {
     { id: "C52b", area: "views", key: "archiveRetentionDays", def: null, label: () => E("Delete archived tasks after"), options: [o(null, () => E("Never"), ["things", "mindwtr"]), o(30, () => E("30 days")), o(90, () => E("90 days")), o(180, () => E("180 days")), o(365, () => E("1 year"))], apply: sweepNow },
     { id: "C53", area: "views", lp: "hideDoneSub", def: false, label: () => L("settings.hideDoneSub"), options: yes(["things"], ["todoist", "mindwtr"]) },
     { id: "C54", area: "views", key: "hideEmptySmart", def: false, label: () => L("tt.setHideEmpty"), options: yes(["mstodo"], ["todoist", "things"]) },
-    { id: "C55", area: "views", key: "homeRoute", def: "focus", label: () => L("settings.homeRoute"), options: [o("focus", () => L("nav.focus"), ["mindwtr"]), o("inbox", () => L("nav.inbox"), ["things"]), o("next", () => L("nav.next")), o("myday", () => L("nav.myday"), ["mstodo"]), o("today", () => L("nav.today"), ["todoist", "ticktick"]), o("calendar", () => L("nav.calendar"))] },
+    { id: "C78", area: "views", key: "dueCountdown", def: false, label: () => LX("ws1.dueCd", "Show deadlines as days left"), help: () => LX("ws1.dueCdH", "A due date on a row also says “4 days left” or “2 days ago”. Unset, it follows the Things look."),
+      get: () => !!(S.settings.dueCountdown ?? S.settings.lookFeel === "things"), options: yes(["things"], ["todoist", "mindwtr", "ticktick"]) }, // Things 26 in every look (G2; js/core/ui-base.js dueCountdown)
+    { id: "C55", area: "views", key: "homeRoute", def: "focus", label: () => LX("settings.homeRoute", "Open this view when Trellis starts"), options: [o("focus", () => L("nav.focus"), ["mindwtr"]), o("inbox", () => L("nav.inbox"), ["things"]), o("next", () => L("nav.next")), o("myday", () => L("nav.myday"), ["mstodo"]), o("today", () => L("nav.today"), ["todoist", "ticktick"]), o("calendar", () => L("nav.calendar"))] },
     { id: "C56", area: "views", key: "badgeCount", def: "today", label: () => L("vx.badgeShow"), options: [o("today", () => L("vx.bToday"), ["things", "todoist"]), o("today-inbox", () => L("vx.bTodayInbox")), o("inbox", () => L("vx.bInbox")), o("overdue", () => L("vx.bOverdue"), ["omnifocus"]), o("off", () => L("vx.bOff"))] },
     // Review
     { id: "C57", area: "review", key: "includeFocusStep", def: true, label: () => E("Include the Focus step in Daily Review"), options: yes(["mindwtr"], ["omnifocus"]) },
@@ -108,8 +110,8 @@ const Choices = (() => {
       options: [o("", () => E("Automatic"), ["zettlr"]), o("id", () => T("lsId", "[[page:id|Title]]: survives renames"), ["affine", "anytype"]), o("title", "[[Title]]", ["obsidian"])] },
     { id: "C61", area: "notes", key: "zk.idStyle", def: "time", label: () => L("zk.setIds"), options: [o("time", () => L("zk.idTime"), ["zettlr"]), o("luhmann", () => L("zk.idLuhmann"))] },
     // Keyboard
-    { id: "C64", area: "keys", key: "keyPreset", def: "standard", label: () => L("settings.keyPreset"), apply: v => { setTimeout(() => offerKeys(v), 0); }, // To Do and Things offer their behaviours (C65)
-      options: KEY_PRESET_IDS.map(k => o(k, () => ({ standard: L("settings.keyStandard"), vim: L("settings.keyVim"), emacs: L("settings.keyEmacs") })[k] || KEY_PRESET_LABELS[k] || k, KEY_TOOL[k] ? [KEY_TOOL[k]] : [])) },
+    { id: "C64", area: "keys", key: "keyPreset", def: "standard", label: () => LX("settings.keyPreset", "Shortcut preset"), apply: v => { setTimeout(() => offerKeys(v), 0); }, // To Do and Things offer their behaviours (C65)
+      options: KEY_PRESET_IDS.map(k => o(k, () => ({ standard: L("settings.keyStandard"), vim: LX("settings.keyVim", "Vim"), emacs: LX("settings.keyEmacs", "Emacs") })[k] || KEY_PRESET_LABELS[k] || k, KEY_TOOL[k] ? [KEY_TOOL[k]] : [])) },
     { id: "C66", area: "keys", key: "undoModel", def: "", label: () => T("un", "Ctrl+Z undoes"), options: [o("", () => T("unHist", "Step by step (last 100 changes)"), ["taskwarrior"]), o("last", () => T("unLast", "Only the last action"), ["todoist", "things"])] },
     // Time and reminders
     { id: "C73", area: "time", key: "keepTrackingOnDone", def: false, label: () => L("w9d.trackTitle"), help: () => L("w9d.trackKeep"), options: yes(["superprod"], ["ticktick"]) },

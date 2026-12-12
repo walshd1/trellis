@@ -14,7 +14,8 @@
  * is read with its unknown keys ignored; each known key checked (out of range or not allowed: skipped and listed), unknown
  * keys listed; a preview lists what changes (Settings label where one exists, current → new) and nothing is written until
  * Apply. Apply writes S.settings through saveSettings() (sync and the "settings:saved" hook run) and device prefs through
- * lpSet, then offers one Undo (toast and Ctrl+Z) that puts every changed key back. Missing keys keep their current values. */
+ * lpSet, then offers one Undo (toast and Ctrl+Z) that puts every changed key back. Missing keys keep their current values.
+ * Tests: test/settings-schemas.test.js (KEYS / DEVICE agree with js/settings/presets.js on the keys both name). */
 "use strict";
 (() => {
   const SJ = SafeJSON;
@@ -45,7 +46,7 @@
     autoCompleteParent: B, reviewEvery: { type: "object", nullable: true, keys: { n: INT(1, 365), unit: STR(10, v => /^[a-z]+$/.test(v)) } }, // js/tasks/outline.js
     timeZone: STR(64, v => /^[\w+\-/]*$/.test(v)), language: STR(16, v => /^(auto|[a-z]{2,3}(-[A-Za-z]{2,4})?)$/.test(v)), // js/i18n/languages.js
     confirmDelete: B, rowPlay: ONE("track", "pomodoro"), dueSoonDays: INT(0, 30), // delete-confirm-setting.js, play-button.js, due-soon.js
-    pasteLinesDirect: B, shareLiteral: B, searchTrash: B, filterIncludeEmpty: B, warnUnfinishedDay: B, // Settings → Choose how Trellis works C08, C08b, C29b, C45, C72
+    pasteLinesDirect: B, shareLiteral: B, searchTrash: B, filterIncludeEmpty: B, warnUnfinishedDay: B, dueCountdown: B, // Settings → Choose how Trellis works C08, C08b, C29b, C45, C72, C78
     defaultRelation: STR(40, v => /^[a-z_]+$/.test(v)), projectLabels: B, // C26 (a relation kind, Plane adds some), C41 (wave G)
     density: ONE("comfortable", "compact", "condensed", "spacious"), // js/tasks/markdown-notes.js, js/core/ui-layout.js
     dateFormat: { type: "string", nullable: true, enum: ["iso", "dmy", "mdy", "dmon"] }, // js/views/view-options.js
@@ -69,7 +70,7 @@
     areaSwitcher: ONE("buttons", "switcher"), pomoSlim: { type: "boolean", def: false }, calStarts: { type: "boolean", def: true },
   };
   /* Never in the file, whoever asks (the same test as SettingsFile.allow): secrets, and the library data the settings object carries. */
-  const LIBRARY = new Set(["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns", "workspaces", "tagMeta", "tagOrder", "inboxSections", "forecastTag", "holidayDates", "syncedPlugins", "bgPhotos", "trackPresence", "pages", "zk", "w11sSaved", "w11sBib", "reviewState", "reviewNotes", "lastReview", "lastDailyReview", "dashboards", "drafts", "initiatives", "docViews", "edgTemplates", "homeWidgets", "focusFilters", "colorRules", "customCss", "sync", "ai", "jira", "openproject", "emailCapture", "gxCal", "gxFeeds", "digestFired", "schema", "defaultsRev", "myName"]);
+  const LIBRARY = new Set(["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns", "workspaces", "tagMeta", "tagOrder", "inboxSections", "forecastTag", "holidayDates", "syncedPlugins", "bgPhotos", "trackPresence", "pages", "zk", "w11sSaved", "w11sBib", "reviewState", "reviewNotes", "lastReview", "lastDailyReview", "dashboards", "agendas", "agendaTemplates", "drafts", "initiatives", "docViews", "edgTemplates", "homeWidgets", "focusFilters", "colorRules", "customCss", "sync", "ai", "jira", "openproject", "emailCapture", "gxCal", "gxFeeds", "digestFired", "schema", "defaultsRev", "myName"]);
   const refused = k => LIBRARY.has(k) || SF_DENY.test(k);
   /** The settings keys a file carries (device keys when device), with the keys features add (SettingsFile.extra) and refused keys left out. */
   const keysOf = device => {
@@ -105,17 +106,17 @@
   /** File text → {ok: false, error} or {ok: true, meta, changes: [{scope, key, from, to}], skipped: [{scope, key, why}], unknown: [{scope, key}], newer}. */
   function plan(src) {
     const r = SJ.parse(src, { maxBytes: 1048576, maxDepth: 16, want: "object" });
-    if (!r.ok) return { ok: false, error: r.error.code === "schema" || r.error.code === "syntax" ? T("badJson") : r.error.code === "size" ? T("tooBig") : T("badJson") };
+    if (!r.ok) return { ok: false, error: r.error.code === "schema" || r.error.code === "syntax" ? LX("sf.badJson", "This file couldn't be read as JSON.") : r.error.code === "size" ? LX("sf.tooBig", "This file is too large for a settings file.") : LX("sf.badJson", "This file couldn't be read as JSON.") };
     const f = r.value;
-    if (f.format !== FORMAT) return { ok: false, error: T("badFile") };
-    if (!Number.isInteger(f.version) || f.version < 1) return { ok: false, error: T("badVersion") };
+    if (f.format !== FORMAT) return { ok: false, error: LX("sf.badFile", "This isn't a Trellis settings file.") };
+    if (!Number.isInteger(f.version) || f.version < 1) return { ok: false, error: LX("sf.badVersion", "This settings file's version isn't supported.") };
     const out = { ok: true, meta: { exportedAt: typeof f.exportedAt === "string" ? f.exportedAt.slice(0, 40) : "", app: typeof f.app === "string" ? f.app.slice(0, 20) : "" }, changes: [], skipped: [], unknown: [], newer: f.version > VERSION };
     [["settings", false, curSetting], ["device", true, curDevice]].forEach(([scope, device, cur]) => {
       const part = f[scope]; if (part === undefined || part === null) return;
       if (typeof part !== "object" || Array.isArray(part)) { out.skipped.push({ scope, key: scope, why: "type" }); return; }
       const keys = keysOf(device);
       Object.keys(part).forEach(k => {
-        if (!Object.prototype.hasOwnProperty.call(keys, k)) { out.unknown.push({ scope, key: k }); return; }
+        if (!hasOwn(keys, k)) { out.unknown.push({ scope, key: k }); return; }
         const why = []; const v = fit(part[k], keys[k], why);
         if (v === undefined) { out.skipped.push({ scope, key: k, why: why[0] || "type" }); return; }
         const was = cur(k, keys[k]); const to = keys[k].keys && v && was && typeof was === "object" ? Object.assign({}, was, v) : v;
@@ -127,7 +128,7 @@
 
   /** Apply a plan's changes → the undo function (puts every changed key back). */
   function apply(p) {
-    const before = p.changes.map(c => ({ c, had: c.scope === "settings" ? Object.prototype.hasOwnProperty.call(S.settings, c.key) : lpGet(c.key) !== undefined, v: c.scope === "settings" ? S.settings[c.key] : lpGet(c.key) }));
+    const before = p.changes.map(c => ({ c, had: c.scope === "settings" ? hasOwn(S.settings, c.key) : lpGet(c.key) !== undefined, v: c.scope === "settings" ? S.settings[c.key] : lpGet(c.key) }));
     const put = (scope, k, v, keep) => {
       if (scope === "settings") { if (keep === false) delete S.settings[k]; else S.settings[k] = v === undefined ? v : structuredClone(v); return; }
       const def = keysOf(true)[k] ? keysOf(true)[k].def : undefined;
@@ -142,7 +143,7 @@
     };
     p.changes.forEach(c => put(c.scope, c.key, c.to));
     after();
-    return () => { before.forEach(b => put(b.c.scope, b.c.key, b.v, b.had)); after(); toast(T("undone")); };
+    return () => { before.forEach(b => put(b.c.scope, b.c.key, b.v, b.had)); after(); toast(LX("sf.undone", "Settings put back as they were")); };
   }
 
   /* ---------- preview ---------- */
@@ -175,23 +176,23 @@
     return map;
   }
   /** A setting's value shortened for the preview table ("unset" when empty). */
-  const short = v => { if (v === undefined || v === null || v === "") return T("unset"); const s = typeof v === "string" ? v : J(sorted(v)); return s.length > 60 ? s.slice(0, 57) + "…" : s; };
+  const short = v => { if (v === undefined || v === null || v === "") return LX("sf.unset", "(not set)"); const s = typeof v === "string" ? v : J(sorted(v)); return s.length > 60 ? s.slice(0, 57) + "…" : s; };
   /** A preview row's key cell: its label and the key. */
   const keyCell = (c, map) => { const lab = map[(c.scope === "device" ? "device." : "") + c.key]; return `${lab ? `${esc(lab)}<br>` : ""}<code class="sf-k">${esc((c.scope === "device" ? "device." : "") + c.key)}</code>`; };
   let PLAN = null, FILE_NAME = "";
   /** The import preview: what each key changes from and to, what is skipped and why. */
   function previewHTML(p) {
     const map = labels();
-    const sub = T("from", { file: FILE_NAME || FILE, date: (p.meta.exportedAt || "").slice(0, 10) || "?", app: p.meta.app || "?" });
+    const sub = LX("sf.from", "{file} · exported {date} by Trellis {app}", { file: FILE_NAME || FILE, date: (p.meta.exportedAt || "").slice(0, 10) || "?", app: p.meta.app || "?" });
     const obj = v => !!v && typeof v === "object" && !Array.isArray(v);
     const only = (v, ks) => ks.reduce((o, k) => { o[k] = v[k]; return o; }, {}); // an object's changed fields only
     const rows = p.changes.map(c => { let f = c.from, t = c.to; if (obj(f) && obj(t)) { const ks = Object.keys(Object.assign({}, f, t)).filter(k => J(sorted(f[k])) !== J(sorted(t[k]))).sort(); f = only(f, ks); t = only(t, ks); }
       return `<tr><th scope="row">${keyCell(c, map)}</th><td>${esc(short(f))}</td><td class="sf-ar" aria-hidden="true">→</td><td>${esc(short(t))}</td></tr>`; }).join("");
     const list = (title, items, why) => (items.length ? `<details class="sf-more"><summary>${esc(title)} (${items.length})</summary><ul>${items.map(x => `<li>${keyCell(x, map)}${why ? ` <span class="muted">${esc(T("why." + (["enum", "range", "type", "value"].includes(x.why) ? x.why : "type")))}</span>` : ""}</li>`).join("")}</ul></details>` : "");
-    return `<h2 id="sfTitle">${esc(T("previewTitle"))}</h2><p class="sub">${esc(sub)}</p>
-      ${p.newer ? `<p class="fl-warn">${esc(T("newer"))}</p>` : ""}
-      ${p.changes.length ? `<p>${esc(T("count", { n: p.changes.length }))}</p><div class="sf-scroll"><table class="sf-tab" aria-labelledby="sfTitle"><thead><tr><th scope="col" class="sf-c1">${esc(T("colSetting"))}</th><th scope="col">${esc(T("colNow"))}</th><th class="sf-ar" aria-hidden="true"></th><th scope="col">${esc(T("colNew"))}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p>${esc(T("none"))}</p>`}
-      ${list(T("skipped"), p.skipped, true)}${list(T("unknown"), p.unknown, false)}
+    return `<h2 id="sfTitle">${esc(LX("sf.previewTitle", "Import settings"))}</h2><p class="sub">${esc(sub)}</p>
+      ${p.newer ? `<p class="fl-warn">${esc(LX("sf.newer", "This file comes from a newer version of Trellis. Settings this version doesn't know are ignored."))}</p>` : ""}
+      ${p.changes.length ? `<p>${esc(LX("sf.count", "Settings that change: {n}", { n: p.changes.length }))}</p><div class="sf-scroll"><table class="sf-tab" aria-labelledby="sfTitle"><thead><tr><th scope="col" class="sf-c1">${esc(LX("sf.colSetting", "Setting"))}</th><th scope="col">${esc(T("colNow"))}</th><th class="sf-ar" aria-hidden="true"></th><th scope="col">${esc(LX("sf.colNew", "After import"))}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<p>${esc(LX("sf.none", "Nothing to change: these settings already match yours."))}</p>`}
+      ${list(T("skipped"), p.skipped, true)}${list(LX("sf.unknown", "Ignored (not a setting Trellis imports)"), p.unknown, false)}
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.cancel"))}</button>${p.changes.length ? `<button type="button" class="btn primary" data-act="sf-apply">${esc(T("apply"))}</button>` : ""}</div>`;
   }
   const CSS = ".sf-scroll{max-height:50vh;overflow:auto}.sf-tab{border-collapse:collapse;width:100%;font-size:13px;table-layout:fixed}.sf-tab .sf-c1{width:36%}.sf-tab .sf-ar{width:1.4em;padding:4px 0}.sf-tab th,.sf-tab td{text-align:start;vertical-align:top;padding:4px 6px;border-bottom:1px solid var(--line,#ddd4);overflow-wrap:anywhere}.sf-tab th{overflow-wrap:break-word}.sf-tab thead th{font-weight:600}.sf-k{font-size:11px;opacity:.75}.sf-more{margin:6px 0}.sf-more ul{margin:4px 0;padding-inline-start:18px;font-size:13px}";
@@ -200,19 +201,20 @@
   /** Read a picked settings file (at most 1 MB) and show its preview. */
   async function importFile(f) {
     styles(); FILE_NAME = String(f.name || "").slice(0, 120);
-    if (f.size > 1048576) { PLAN = null; openModal(`<h2>${esc(T("previewTitle"))}</h2><p class="fl-err">${esc(T("tooBig"))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.close"))}</button></div>`); return null; }
-    return importText(await f.text());
+    if (f.size > 1048576) { PLAN = null; openModal(`<h2>${esc(LX("sf.previewTitle", "Import settings"))}</h2><p class="fl-err">${esc(LX("sf.tooBig", "This file is too large for a settings file."))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.close"))}</button></div>`); return null; }
+    let text; try { text = await TrellisInbound.fileText("import.settings", f, { max: 1048576 }); } catch (e) { text = "\u0000"; } // inbound boundary (lib/inbound.js); plan() refuses what is left
+    return importText(text);
   }
   /** Plan a settings file's text and show its preview (or the error). */
   function importText(src) {
     styles(); const p = plan(src);
-    if (!p.ok) { PLAN = null; openModal(`<h2>${esc(T("previewTitle"))}</h2><p class="fl-err" role="alert">${esc(p.error)}</p><p class="sub">${esc(T("unchanged"))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.close"))}</button></div>`); return p; }
+    if (!p.ok) { PLAN = null; openModal(`<h2>${esc(LX("sf.previewTitle", "Import settings"))}</h2><p class="fl-err" role="alert">${esc(p.error)}</p><p class="sub">${esc(LX("sf.unchanged", "Your settings haven't changed."))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.close"))}</button></div>`); return p; }
     PLAN = p; openModal(previewHTML(p)); return p;
   }
   ACT["sf-apply"] = () => {
     const p = PLAN; PLAN = null; if (!p) return;
     closeModal(); const undo = apply(p);
-    toast(T("applied", { n: p.changes.length }), undo, true);
+    toast(LX("sf.applied", "Settings imported ({n} changed)", { n: p.changes.length }), undo, true);
   };
 
   Object.assign(SettingsFile, { FORMAT, VERSION, KEYS, DEVICE, refused, keysOf, build, text, plan, apply, exportFile, importFile, importText, labels });

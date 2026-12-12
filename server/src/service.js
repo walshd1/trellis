@@ -3,8 +3,9 @@ const { inertImages } = require("./email-in");
 const { AsyncLocalStorage } = require("node:async_hooks");
 const { stripProtoKeys, requestContext } = require("./security");
 /** Operations shared by the REST API, the MCP endpoint and the broker binding. */
-const { mergeSnapshots, validateSnapshot, mergeWork, tooDeep, MAX_DEPTH, SKEW_MS } = require("./merge");
+const { mergeSnapshots, mergeInto, mergeCost, validateSnapshot, mergeWork, tooDeep, MAX_DEPTH, SKEW_MS } = require("./merge");
 const { createDelta } = require("./delta");
+const LC = require("./lib-cache");
 const T = require("./trellis");
 const { HttpError } = T;
 
@@ -33,6 +34,9 @@ function createService(store, config, clock = () => new Date()) {
      record that workspace, so records created over REST and records a member pushed with another workspace are the space's
      like the rest, and members' copies (which take the space's workspace on apply) stay identical to the server's. */
   let nsWorkspace = null;
+  // uploads answered with a clock-skew warning (the device's clock is more than SKEW_MS off, or records dated in the
+  // future were clamped): counted for trellis_sync_clock_skew_warnings_total (src/node-metrics.js), never per device
+  let clockSkewWarnings = 0;
   /* the content rules of a shared space's member making this request (src/space-content.js, set by src/spaces.js authorize),
      or null: every write path of the request (delta, PUT /v1/data, REST) applies them */
   const content = () => { const c = requestContext.getStore(); return (c && c.content) || null; };
@@ -41,7 +45,13 @@ function createService(store, config, clock = () => new Date()) {
   function claim(ns, snap) {
     const w = nsWorkspace ? nsWorkspace(ns) : null; if (!w || !snap || typeof snap !== "object") return 0;
     let n = 0;
-    for (const c of ["tasks", "projects", "pages"]) { const m = snap[c]; if (!m || typeof m !== "object") continue; for (const id of Object.keys(m)) { const r = m[id]; if (r && typeof r === "object" && r.workspaceId !== w) { r.workspaceId = w; n++; } } }
+    for (const c of ["tasks", "projects", "pages"]) {
+      const m = snap[c]; if (!m || typeof m !== "object") continue;
+      // a store working copy whose stored records all carry w already: only the records this write touched (src/lib-cache.js)
+      const skip = LC.claimedAs(m, w);
+      for (const id of Object.keys(m)) { if (skip && LC.untouched(m, id)) continue; const r = m[id]; if (r && typeof r === "object" && r.workspaceId !== w) { r.workspaceId = w; n++; } }
+      if (!skip) LC.markClaimed(m, w);
+    }
     return n;
   }
   // delta sync (src/delta.js): POST /v1/delta, and the change log every write of data.json feeds (src/store.js deltaHook)
@@ -129,11 +139,16 @@ function createService(store, config, clock = () => new Date()) {
       // red team R5-02: one upload may not need more per-item merge work than the budget (the merge runs on the event loop)
       const maxWork = config.maxMergeItems;
       if (maxWork) {
-        const work = mergeWork(cur.snapshot, incoming);
-        if (work > maxWork) throw new HttpError(413, `this upload needs too much merge work: ${work} checklist items and text lines in changed records (the server merges at most ${maxWork} per upload; sync fewer changes at once, or raise TRELLIS_SYNC_MAX_MERGE_ITEMS)`, { mergeItems: work, maxMergeItems: maxWork });
+        // SRV-DATA-01: the records the merge goes over count too (src/merge.js mergeCost), not only the per-item merges
+        const work = mergeCost(cur.snapshot, incoming);
+        if (work > maxWork) throw new HttpError(413, `this upload needs too much merge work: ${work} records, checklist items and text lines (the server merges at most ${maxWork} per upload; sync fewer changes at once, or raise TRELLIS_SYNC_MAX_MERGE_ITEMS)`, { mergeItems: work, maxMergeItems: maxWork });
       }
       // a shared space's member: merged against the server's reference copies, then checked again on the result (S4)
-      const { snapshot, stats, upToDate } = mergeSnapshots(cc ? cc.reference(cur.snapshot) : cur.snapshot, incoming, { now });
+      // an upload naming few of a large library's records merges those only (src/merge.js mergeInto)
+      const size = (s, k) => (s && s[k] && typeof s[k] === "object" ? Object.keys(s[k]).length : 0);
+      const had = ["tasks", "projects", "pages"].map(k => size(cur.snapshot, k));
+      // reuse: the stored copy is not read after the merge unless the before-write hook compares against it
+      const { snapshot, stats, upToDate } = mergeInto(cc ? cc.reference(cur.snapshot) : cur.snapshot, incoming, { now, reuse: !hook });
       if (cc) cc.verify(snapshot);
       // the before-write hook sees the tasks this upload adds or changes (the merged copy against the stored one; R11-04)
       if (hook) await checkWrite(ns, cur.snapshot.tasks, snapshot, clock());
@@ -142,15 +157,15 @@ function createService(store, config, clock = () => new Date()) {
       // uploads of distinct records each under the cap no longer add up past it. A kind already over the cap (a lowered
       // setting) may stay there but not grow.
       const max = config.maxItems || 50000;
-      const size = (s, k) => (s && s[k] && typeof s[k] === "object" ? Object.keys(s[k]).length : 0);
-      for (const k of ["tasks", "projects", "pages"]) {
+      for (const [i, k] of ["tasks", "projects", "pages"].entries()) {
         const n = size(snapshot, k);
-        if (n > max && n > size(cur.snapshot, k)) throw new HttpError(507, `this library would hold more than the ${max} ${k} the server keeps`, { error: `this library would hold more than the ${max} ${k} the server keeps`, maxItems: max });
+        if (n > max && n > had[i]) throw new HttpError(507, `this library would hold more than the ${max} ${k} the server keeps`, { error: `this library would hold more than the ${max} ${k} the server keeps`, maxItems: max });
       }
       const skew = typeof incoming.savedAt === "number" ? incoming.savedAt - now : 0;
       let clockSkewWarning = null;
       if (Math.abs(skew) > SKEW_MS || stats.futureTimestampClamps > 0) {
         const ms = Math.max(Math.abs(skew), stats.maxClockSkewMs);
+        clockSkewWarnings++;
         clockSkewWarning = { skewMs: ms, message: `This device's clock looks about ${Math.round(ms / 60000)} minute(s) off the server's. Fix the device clock: newest-edit-wins merging depends on it.` };
       }
       snapshot.lastWriter = { deviceId: incoming.deviceId ?? null, deviceName: incoming.deviceName ?? null, at: now };
@@ -217,7 +232,9 @@ function createService(store, config, clock = () => new Date()) {
       // comment write cannot find, change, return or delete them; 404 like a missing record) and they go back unchanged
       const aside = hideAside(s);
       const hook = beforeWrite ? await beforeWrite.wants(ns) : false;
-      const beforeTasks = hook ? new Map(Object.entries(s.tasks || {}).map(([id, t]) => [id, JSON.stringify(t)])) : null;
+      // the tasks before the write as JSON: from a working copy's stored bytes (no record is parsed: src/lib-cache.js), else
+      // serialised
+      const beforeTasks = hook ? LC.storedJson(s.tasks) || new Map(Object.entries(s.tasks || {}).map(([id, t]) => [id, JSON.stringify(t)])) : null;
       const now = clock();
       const count = () => ["tasks", "projects", "pages"].map(k => (s[k] && typeof s[k] === "object" ? Object.keys(s[k]).length : 0));
       const before = count();
@@ -230,14 +247,15 @@ function createService(store, config, clock = () => new Date()) {
       if (result && result.__noWrite) return { write: false, result: result.value };
       if (beforeTasks) {
         const changes = [];
-        for (const [id, t] of Object.entries(s.tasks || {})) { const was = beforeTasks.get(id); if (was === JSON.stringify(t)) continue; changes.push({ event: was === undefined ? "beforeAdd" : "beforeModify", task: t, old: was === undefined ? null : JSON.parse(was) }); }
+        const N0 = s.tasks || {};
+        for (const id of Object.keys(N0)) { if (LC.untouched(N0, id)) continue; const t = N0[id]; const was = beforeTasks.get(id); if (was === JSON.stringify(t)) continue; changes.push({ event: was === undefined ? "beforeAdd" : "beforeModify", task: t, old: was === undefined ? null : JSON.parse(was) }); }
         const N = s.tasks || {}; for (const [id, was] of beforeTasks) if (!Object.hasOwn(N, id)) { const old = JSON.parse(was); if (old && typeof old === "object") changes.push({ event: "beforeDelete", task: old, old: JSON.parse(was) }); } // a purge (R12-03)
         if (changes.length) await runHook(ns, s, changes, now); // throws to reject (nothing is written); may change s.tasks
       }
       if (cc) {
         if (scopeBefore) cc.scopeWrites(scopeBefore, s);
         cc.settings(cc.changedSettings(was.settings, s.settings));
-        ["tasks", "projects", "pages"].forEach((k, i) => Object.keys(s[k] || {}).forEach(id => { const r = s[k][id]; if (!was.ids[i].has(id) && r && typeof r === "object" && r.createdBy === undefined) r.createdBy = cc.memberId; }));
+        ["tasks", "projects", "pages"].forEach((k, i) => Object.keys(s[k] || {}).forEach(id => { if (was.ids[i].has(id)) return; const r = s[k][id]; if (r && typeof r === "object" && r.createdBy === undefined) r.createdBy = cc.memberId; })); // new records only (reading every record would parse a working copy whole: src/lib-cache.js)
       }
       if (aside) aside.restore();
       claim(ns, s); // a shared space's records carry its workspace (REST, capture: every server-side write)
@@ -294,7 +312,7 @@ function createService(store, config, clock = () => new Date()) {
     return mutate(ns, (s, now) => {
       const f = answerToTask(form, sub);
       const m = /^form:([A-Za-z0-9_-]{1,80})$/.exec(String(form.ref || "")); const pid = m && s.projects && Object.hasOwn(s.projects, m[1]) && !s.projects[m[1]].deletedAt ? m[1] : null; // a project's form: the answer joins its intake
-      const mail = ((sub.fields || []).find(x => x && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(x.value || "").trim())) || {}).value; // the submitter's e-mail (validated by the form)
+      const mail = ((sub.fields || []).find(x => x && /^[^\s@<>]+@[^\s@<>.]+(?:\.[^\s@<>.]+)+$/.test(String(x.value || "").trim())) || {}).value; // the submitter's e-mail (validated by the form)
       const task = T.createTask(s, { title: f.title, notes: inertImages(f.notes), status: "inbox", projectId: pid, formSource: Object.assign({ pub: form.id, title: String(form.title || "").slice(0, 300), ref: String(form.ref || "").slice(0, 200) }, mail ? { email: String(mail).slice(0, 254) } : {}) }, now, { explicitStatus: true, by: "form" });
       return { task };
     });
@@ -321,7 +339,7 @@ function createService(store, config, clock = () => new Date()) {
     return delta.handle(ns, body, Object.assign({}, opts, { view: v ? { hidden: v.hidden, recHidden: v.recHidden, epoch: e => viewEpoch(e, v) } : null, check: opts.hook ? (stored, merged, now) => checkWrite(ns, stored.tasks, merged, now) : null }));
   }
 
-  return { getData, getPlain, putData, mutate, withHookBudget, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta, setNsWorkspace: fn => { nsWorkspace = fn || null; }, setBeforeWrite: h => { beforeWrite = h || null; } };
+  return { stats: () => ({ clockSkewWarnings }), getData, getPlain, putData, mutate, withHookBudget, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta, setNsWorkspace: fn => { nsWorkspace = fn || null; }, setBeforeWrite: h => { beforeWrite = h || null; } };
 }
 
 module.exports = { createService, isEncrypted, ENC_FORMAT };

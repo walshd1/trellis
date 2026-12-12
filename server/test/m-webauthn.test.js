@@ -100,6 +100,9 @@ test("MW-01 CBOR decoder: the WebAuthn subset, and refusals", () => {
   for (const [name, h] of Object.entries(bad)) assert.throws(() => WA.cborDecode(hex(h)), e => e instanceof WA.WebAuthnError && e.code === "cbor", name);
   assert.throws(() => WA.cborDecode(Buffer.from("81".repeat(40) + "00", "hex")), e => e.code === "cbor", "nesting is capped");
   assert.deepEqual(WA.cborDecode(Buffer.from("81".repeat(10) + "00", "hex")).flat(20), [0], "shallow nesting decodes");
+  // fuzz find (scripts/fuzz/corpus/cbor): a leading U+FEFF in a text string is part of the text, not dropped
+  assert.equal(WA.cborDecode(hex("66efbbbf666d74")), "\uFEFFfmt");
+  assert.deepEqual([...WA.cborDecode(hex("a263666d74646e6f6e6566efbbbf666d74646e6f6e65")).keys()], ["fmt", "\uFEFFfmt"], "two different keys, not a duplicate");
 });
 
 test("MW-02 authenticator data and COSE keys", () => {
@@ -301,7 +304,8 @@ test("MW-07 break-glass recovery codes under the policy", async () => {
     assert.equal((await h.adm("GET", "audit", { session: R })).json.code, "recovery_limited");
     const id = v.json.passkey.id;
     assert.equal((await h.adm("PATCH", "passkeys/" + id, { session: R, body: { name: "Spare key" } })).status, 200);
-    assert.equal((await h.adm("PATCH", "passkeys/" + id, { session: R, body: { name: " \u0001 " } })).json.code, "bad_name");
+    assert.equal((await h.adm("PATCH", "passkeys/" + id, { session: R, body: { name: " \u0001 " } })).json.reason, "control_char"); // refused by the inbound gate
+    assert.equal((await h.adm("PATCH", "passkeys/" + id, { session: R, body: { name: "   " } })).json.code, "bad_name");
     const out = await h.assert(R, spare); assert.equal(out.status, 200, out.text); assert.equal(out.json.stage, "full");
     const F2 = out.json.token; assert.deepEqual((await h.adm("GET", "state", { session: F2 })).json.session.amr, ["pwd", "rec", "hwk"]);
     assert.equal((await h.adm("GET", "audit", { session: F2 })).status, 200);

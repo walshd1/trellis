@@ -1,8 +1,8 @@
 /* Trellis platform glue: native notifications, sync providers, capture, calendar feeds and
    bring-your-own AI for the desktop (Tauri), mobile (Capacitor) and installable web (PWA) builds.
    Loaded only in builds made by scripts/build-web.js (right after core.js); the claude.ai
-   artifact never loads it. Every integration with optional modules (storage.js, sync.js, the
-   self-hosted sync client) is guarded, so this file works whether or not they exist.
+   artifact never loads it. Sync runs through js/sync/sync.js (a start-up script of every build): merge, apply, the
+   snapshot limits and the codec live there only.
 
    Globals it adds:  TrellisPlatform, externalCalendarEvents(rangeStart, rangeEnd),
                      TRELLIS_CALENDAR_OVERLAYS (when registerCalendarOverlay is absent),
@@ -13,10 +13,12 @@
    selfhosted-test, test-notify, ics-refresh …), pf-set, pf-secret, pf-provider, pf-webdav, pf-autostart, pf-shortcut,
    form:pf-ics. Registers: Lazy.group pwaplus, Store.on change (reschedule reminders, sync after edits).
    Node: requiring it gives TrellisPlatform. Tests: test/platform.smoke.js, test/redteam-client.smoke.js,
-   test/d-integrations.test.js, test/link-preview-net.test.js, test/wave10-ai.smoke.js. */
+   test/d-integrations.test.js, test/link-preview-net.test.js, test/wave10-ai.smoke.js, test/sync-writer-tab.test.js. */
 "use strict";
 const TrellisPlatform = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
+  // the inbound boundary (lib/inbound.js): every deep link, native event, worker message and AI reply is checked here first
+  const IN = (typeof TrellisInbound === "object" && TrellisInbound) || require("../../lib/inbound.js");
   /** Safe JSON that throws a SyntaxError on failure, as JSON.parse did (web API answers). @param {string} t @param {object} [o] */
   const gj = (t, o) => { const r = SJ.parse(t, o || { maxBytes: 16777216, maxDepth: 64 }); if (!r.ok) throw new SyntaxError(r.error.message); return r.value; };
   const W = typeof window !== "undefined" ? window : null;
@@ -74,14 +76,15 @@ const TrellisPlatform = (() => {
 
   /** trellis://add?text=…  |  web+trellis:add?…  |  trellis://open?id=…  → {action, params} or null */
   function parseDeepLink(raw) {
-    const s = String(raw || "").trim(); const m = s.match(/^(?:web\+)?trellis:(?:\/\/)?([a-z-]*)\/?(?:\?(.*))?$/i);
-    if (!m) return null;
-    const params = {}; new URLSearchParams(m[2] || "").forEach((v, k) => { params[k] = v; });
-    const action = (m[1] || "add").toLowerCase();
+    const link = IN.deepLink(raw); // inbound boundary: scheme, parameter names and values checked; null when anything is off
+    if (!link) return null;
+    const { params, action } = link;
     if (action === "add" || action === "capture" || action === "new") {
       const text = [params.text || params.title || "", params.url || ""].filter(Boolean).join(" ").trim();
       return { action: "add", text, notes: params.notes || "", params };
     }
+    // share: what the system share sheet or the share target hands over; it only fills the capture sheet (handleDeepLink)
+    if (action === "share") return { action, text: [params.title || "", params.text || "", params.url || ""].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" ").trim(), params };
     return { action, params };
   }
 
@@ -95,7 +98,7 @@ const TrellisPlatform = (() => {
 
   /** Pull the first JSON value out of a model reply (handles code fences and chatter). */
   function extractJSON(text) {
-    const s = String(text || "").trim(); const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i); const body = fence ? fence[1].trim() : s;
+    const s = String(text || "").trim(); const fence = s.match(/```(?:json)?([\s\S]*?)```/i); const body = fence ? fence[1].trim() : s;
     { const r = SJ.parse(body, { maxBytes: 4194304, maxDepth: 64 }); if (r.ok) return r.value; }
     const i = body.search(/[[{]/); if (i < 0) throw new Error("The AI reply had no JSON in it.");
     const open = body[i], close = open === "[" ? "]" : "}"; let depth = 0, inStr = false, esc = false;
@@ -109,30 +112,12 @@ const TrellisPlatform = (() => {
 
   /** File names from a WebDAV PROPFIND multistatus body. */
   function parsePropfind(xml) {
-    const out = []; const re = /<(?:[a-z0-9]+:)?href>\s*([^<]+?)\s*<\/(?:[a-z0-9]+:)?href>/gi; let m;
-    while ((m = re.exec(String(xml || "")))) { let h = m[1].replace(/&amp;/g, "&"); try { h = decodeURIComponent(h); } catch (e) {} const name = h.replace(/\/+$/, "").split("/").pop(); if (name) out.push(name); }
+    const out = []; const re = /<(?:[a-z0-9]+:)?href>([^<]*)<\/(?:[a-z0-9]+:)?href>/gi; let m;
+    while ((m = re.exec(String(xml || "")))) { let h = m[1].trim().replace(/&amp;/g, "&"); try { h = decodeURIComponent(h); } catch (e) {} const name = h.replace(/\/+$/, "").split("/").pop(); if (name) out.push(name); }
     return out;
   }
   const SYNC_FILE_RE = /^trellis-sync-[A-Za-z0-9_-][A-Za-z0-9_.-]{0,79}\.json$/;
   const syncFileName = id => `trellis-sync-${String(id).replace(/[^A-Za-z0-9_.-]/g, "").replace(/^\.+/, "").slice(0, 80) || "device"}.json`;
-
-  /** Minimal last-writer-wins merge, used only when sync.js (mergeSnapshots) isn't loaded.
-      Snapshot shape: {format:"trellis-sync", version:1, deviceId, deviceName, savedAt,
-      tasks:{id:Task}, projects:{id:Project}, settings, tombstones:{id:ms}} (arrays accepted too). */
-  function mergeFallback(local, remotes) {
-    const toMap = x => Array.isArray(x) ? Object.fromEntries(x.filter(Boolean).map(o => [o.id, o])) : Object.assign({}, x || {});
-    const stamp = o => Math.max(+o.updatedAt || 0, +o.deletedAt || 0, +o.completedAt || 0);
-    const out = Object.assign({}, local, { tasks: toMap(local.tasks), projects: toMap(local.projects), tombstones: Object.assign({}, local.tombstones || {}) });
-    let settingsAt = +local.settingsUpdatedAt || +local.savedAt || 0;
-    for (const r of remotes) {
-      if (!r || (r.format && r.format !== "trellis-sync")) continue;
-      for (const k of ["tasks", "projects"]) for (const o of Object.values(toMap(r[k]))) { if (!o || !o.id) continue; const cur = out[k][o.id]; if (!cur || stamp(o) > stamp(cur)) out[k][o.id] = o; }
-      Object.entries(r.tombstones || {}).forEach(([id, at]) => { out.tombstones[id] = Math.max(+out.tombstones[id] || 0, +at || 0); });
-      const rAt = +r.settingsUpdatedAt || +r.savedAt || 0; if (r.settings && Object.keys(r.settings).length && rAt > settingsAt) { out.settings = r.settings; settingsAt = rAt; }
-    }
-    for (const [id, at] of Object.entries(out.tombstones)) for (const k of ["tasks", "projects"]) if (out[k][id] && stamp(out[k][id]) <= at) delete out[k][id];
-    return out;
-  }
 
   /* ---------- ICS (iCalendar) ---------- */
   const tzFmt = {};
@@ -284,7 +269,7 @@ const TrellisPlatform = (() => {
     }
     return 0;
   }
-  const pure = { compareVersions, hashId, localToMs, isPrivateHost, checkUrl, computeSchedule, parseDeepLink, captureMode, extractJSON, parsePropfind, mergeFallback, parseICS, expandICS, parseICSTime, syncFileName, SYNC_FILE_RE };
+  const pure = { compareVersions, hashId, localToMs, isPrivateHost, checkUrl, computeSchedule, parseDeepLink, captureMode, extractJSON, parsePropfind, parseICS, expandICS, parseICSTime, syncFileName, SYNC_FILE_RE };
   if (!W || typeof document === "undefined") return pure;
 
   /* =====================================================================
@@ -330,7 +315,7 @@ const TrellisPlatform = (() => {
   /** The default platform configuration: a new device id, notifications on, no sync provider, capture off, no calendar
    * feeds, AI off. */
   const defaults = () => ({
-    deviceId: (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).replace(/[^a-z0-9]/g, ""),
+    deviceId: Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(6)), x => (x % 36).toString(36)).join(""),
     deviceName: "",
     notify: { enabled: true },
     sync: { provider: "", webdav: { url: "", user: "" }, gdrive: { clientId: "", clientSecretSet: false, fullDrive: false, folderId: "", email: "" }, selfhosted: { url: "", backupUrl: "", ha: null }, lastSync: 0, lastError: "" },
@@ -567,10 +552,12 @@ const TrellisPlatform = (() => {
     } catch (err) { log("reschedule failed", err); }
   }
   const rescheduleSoon = () => { clearTimeout(N.timer); N.timer = setTimeout(reschedule, 1500); };
+  const NOTIF_ACTION = { type: "object", extra: "drop", keys: { taskId: { type: "id", max: 256 } } };
   /** Run a notification action on its task: done completes, snooze snoozes 10 minutes, anything else opens it; then
    * reschedules. */
   function onNotificationAction(actionId, extra) {
-    const id = extra && extra.taskId; const t = id && hasS() ? S.tasks[id] : null; if (!t) return;
+    const x = IN.accept("native.notification", extra, NOTIF_ACTION); if (!x || (actionId != null && IN.text(actionId, { max: 64 }) === null)) return; // inbound boundary
+    const id = x.taskId; const t = hasS() && Object.prototype.hasOwnProperty.call(S.tasks, id) ? S.tasks[id] : null; if (!t) return;
     if (actionId === "done") { if (has("completeTask")) completeTask(id); }
     else if (actionId === "snooze") { if (has("snooze")) W.snooze(t, "10"); }
     else { if (has("openDrawer")) openDrawer(id); }
@@ -593,7 +580,6 @@ const TrellisPlatform = (() => {
      its app placeholders), file providers run TrellisSync.runFileSync over a transport
      {list → [{id,name,modifiedTime}], read(id), write(name, text, prevId?) → id, remove(id)},
      and syncs run through its syncNow() so merge, apply and device meta stay in one place.
-     Without sync.js, a small built-in merge/apply keeps the same file layout working.
      ===================================================================== */
   const syncNs = () => { try { if (typeof TrellisSync !== "undefined") return TrellisSync; } catch (e) {} return W.TrellisSync || null; }; // eslint-disable-line no-undef
   const syncFn = name => { const ns = syncNs(); if (ns && typeof ns[name] === "function") return ns[name].bind(ns); return has(name) ? W[name] : null; };
@@ -611,26 +597,8 @@ const TrellisPlatform = (() => {
 
   const PROVIDERS = [];
   const providerById = id => PROVIDERS.find(p => p.id === id) || ((W.SYNC_PROVIDERS || (typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : [])).find(p => p.id === id)); // eslint-disable-line no-undef
-  /** Merge local with each remote snapshot in turn using sync.js mergeSnapshots (a simple fallback merge when sync.js
-   * is missing). */
-  function mergeAll(local, remotes) {
-    const fn = syncFn("mergeSnapshots");
-    if (!fn) return mergeFallback(local, remotes);
-    let acc = local; for (const r of remotes) { const out = fn(acc, r); acc = (out && (out.snapshot || out.merged)) || out || acc; }
-    return acc;
-  }
-  /** One file per device: read all, merge, write our own. Uses sync.js's runFileSync when loaded. */
-  async function runFiles(transport, local, ctx = {}) {
-    const run = syncFn("runFileSync");
-    if (run) return run({ transport, local, deviceId: local.deviceId || deviceId(), since: ctx.since, now: ctx.now || Date.now() });
-    const files = (await transport.list()).filter(f => f && SYNC_FILE_RE.test(f.name));
-    const own = syncFileName(local.deviceId || deviceId()); const remotes = [];
-    for (const f of files) { try { const o = SJ.or((await transport.read(f.id)) || "null", null, { maxDepth: 1024 }); if (o && o.format === "trellis-sync") remotes.push(o); } catch (e) { log("skip unreadable", f.name, e); } }
-    const merged = Object.assign(mergeAll(local, remotes), { format: "trellis-sync", version: 1, deviceId: local.deviceId || deviceId(), deviceName: local.deviceName || deviceName(), savedAt: Date.now() });
-    const prev = files.find(f => f.name === own);
-    await transport.write(own, JSON.stringify(merged), prev && prev.id);
-    return { merged, stats: { files: files.length } };
-  }
+  /** One file per device: read all, merge, write our own, through sync.js's runFileSync. */
+  const runFiles = (transport, local, ctx = {}) => syncFn("runFileSync")({ transport, local, deviceId: local.deviceId || deviceId(), since: ctx.since, now: ctx.now || Date.now() });
 
   // Folder (desktop): a folder inside Dropbox / iCloud Drive / OneDrive / Google Drive for desktop.
   // Also exposed as window.TrellisNative.folder, the bridge sync.js's built-in folder provider expects.
@@ -726,7 +694,9 @@ const TrellisPlatform = (() => {
     else if (e.cap) redirect = gRedirectMobile();
     else throw new Error("Google Drive sign-in is available in the desktop and mobile apps.");
     const url = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: "code", scope: o.scope || gScope(), code_challenge: challenge, code_challenge_method: "S256", state, access_type: "offline", prompt: "consent" });
-    const got = new Promise((resolve, reject) => { G.pending = { resolve, reject, redirect }; setTimeout(() => { if (G.pending) { G.pending = null; reject(new Error("Google sign-in timed out.")); } }, 300000); });
+    // one pending sign-in, bound to its state (and so its verifier), used once, for 5 minutes; a new one ends the old one
+    const prev = G.pending; if (prev) { G.pending = null; clearTimeout(prev.timer); prev.reject(new Error("Google sign-in was started again.")); }
+    const got = new Promise((resolve, reject) => { const p = G.pending = { resolve, reject, redirect, state, exp: Date.now() + 300000, timer: 0 }; p.timer = setTimeout(() => { if (G.pending === p) { G.pending = null; reject(new Error("Google sign-in timed out.")); } }, 300000); });
     if (e.tauri) await invoke("open_url", { url });
     else { const B = capPlugin("Browser"); if (B) await B.open({ url }); else W.open(url, "_system"); }
     const back = new URL(await got); try { const B = capPlugin("Browser"); if (B && e.cap) B.close(); } catch (x) {}
@@ -835,7 +805,7 @@ const TrellisPlatform = (() => {
       if (pushed && pushed.upToDate === true) return { merged: local, stats: pushed.stats, delta }; // the server's copy is what we sent (wave 11)
       const remote = unwrapSnap(await c.pull());
       if (!remote) return { merged: local, stats: pushed && pushed.stats, delta };
-      return syncFn("runProvider") ? { remoteSnapshot: remote, stats: pushed && pushed.stats, delta } : { merged: mergeAll(local, [remote]), stats: pushed && pushed.stats, delta };
+      return { remoteSnapshot: remote, stats: pushed && pushed.stats, delta }; // merged and checked by sync.js runProvider
     },
   });
 
@@ -850,46 +820,19 @@ const TrellisPlatform = (() => {
   }
 
   /* ---------- snapshots + the auto-sync driver ---------- */
-  const SY = { busy: false, applying: false, editTimer: null, interval: null, status: "" };
-  /** This device's sync snapshot: sync.js buildSnapshot when present, else one made from the store, with the device id
-   * and name. */
-  function buildSnap() {
-    const fn = syncFn("buildSnapshot") ? (has("buildSnapshot") ? W.buildSnapshot : null) : null; // the browser glue in sync.js takes no arguments
-    let s = fn ? fn() : null;
-    if (!s || !s.tasks) s = { format: "trellis-sync", version: 1, tasks: JSON.parse(JSON.stringify(Store.all("tasks"))), projects: JSON.parse(JSON.stringify(Store.all("projects"))), settings: S.settings, tombstones: {} }; // every workspace (js/core/store.js)
-    return Object.assign({ format: "trellis-sync", version: 1, deviceName: deviceName(), savedAt: Date.now() }, s, { deviceId: s.deviceId || deviceId() });
-  }
-  /** Apply a merged snapshot as a remote change: sync.js applySnapshot when present, else newer tasks and projects and
-   * the tombstones in one Store.applyRemote batch. SY.applying keeps the result from scheduling another sync. */
-  function applySnap(snap) {
-    SY.applying = true;
-    try {
-      if (has("applySnapshot")) { if (typeof Store !== "undefined") Store.withOrigin("remote", () => W.applySnapshot(snap)); else W.applySnapshot(snap); return; } // js/core/store.js: not local edits
-      const list = x => Array.isArray(x) ? x : Object.values(x || {});
-      const stamp = o => Math.max(+o.updatedAt || 0, +o.deletedAt || 0);
-      const ops = []; // js/core/store.js Store.applyRemote: placed and stored as they are, one "remote" change set
-      const put = { tasks: {}, projects: {} }; const now = (coll, id) => put[coll][id] || S[coll][id]; // the copy a put above placed
-      list(snap.tasks).forEach(t => { const cur = S.tasks[t.id]; if (!cur || stamp(t) > stamp(cur)) { ops.push({ coll: "tasks", rec: t }); put.tasks[t.id] = t; } });
-      list(snap.projects).forEach(p => { const cur = S.projects[p.id]; if (!cur || stamp(p) > stamp(cur)) { ops.push({ coll: "projects", rec: p }); put.projects[p.id] = p; } });
-      Object.keys(snap.tombstones || {}).forEach(id => { if (now("tasks", id)) ops.push({ coll: "tasks", kind: "delete", rec: now("tasks", id) }); if (now("projects", id)) ops.push({ coll: "projects", kind: "delete", rec: now("projects", id) }); });
-      Store.applyRemote(ops);
-      if (has("scheduleRender")) scheduleRender();
-    } finally { setTimeout(() => { SY.applying = false; }, 0); }
-  }
+  const SY = { busy: false, editTimer: null, interval: null, status: "" };
   const errText = e => (e && (e.message || e.code)) || String(e);
   function setSyncStatus(s) { SY.status = s; const el = document.getElementById("pfSyncStatus"); if (el) el.textContent = s; }
-  /** Run one sync with the chosen provider (reason: start, interval, edit, manual …): through syncNow when sync.js is
-   * there, else the provider directly; records the status or the error (toasts for a manual run) and reschedules
+  /** Run one sync with the chosen provider (reason: start, interval, edit, manual …) through sync.js syncNow; records the status or the error (toasts for a manual run) and reschedules
    * reminders. Resolves to the result, or null. */
   async function runSync(reason = "auto") {
     const id = syncCfg().provider; const p = id && providerById(id);
     if (!p || !hasS() || !S.ready || SY.busy) return null;
-    if (p.available && !p.available()) return null;
+    if (reason !== "manual" && typeof TrellisTabs === "object" && !TrellisTabs.writer()) return null; // automatic: the writer tab only (js/core/tab-writer.js)
+    if ((p.available && !p.available()) || (p.paused && p.paused())) return null; // paused: the web folder without its permission (js/sync/folder-fsa.js)
     SY.busy = true; setSyncStatus("Syncing…");
     try {
-      let res;
-      if (has("syncNow")) { SY.applying = true; try { res = await W.syncNow(id); } finally { setTimeout(() => { SY.applying = false; }, 0); } }
-      else { res = await p.sync(buildSnap(), { since: syncCfg().lastSyncAt || null, now: Date.now() }); const merged = res && (res.merged || res.remoteSnapshot); if (merged) applySnap(merged); setSyncCfg({ lastSyncAt: Date.now() }); }
+      const res = await W.syncNow(id);
       setSyncCfg({ lastError: null }); cfg.sync.lastError = ""; saveCfg();
       setSyncStatus(`${viaBackupNative() ? HAT("via", "Synced through the backup server") + " · " : ""}Last synced ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
       if (reason === "manual") toastSafe("Synced");
@@ -902,9 +845,9 @@ const TrellisPlatform = (() => {
       return null;
     } finally { SY.busy = false; }
   }
-  /** Sync 30 seconds after the last local edit (not for writes a sync applied, nor without a provider or with auto-sync
-   * off). */
-  const syncAfterEdit = () => { if (SY.applying || !syncCfg().provider || W.TRELLIS_PLATFORM_AUTOSYNC === false) return; clearTimeout(SY.editTimer); SY.editTimer = setTimeout(() => runSync("edit"), 30000); };
+  /** Sync 30 seconds after the last local edit (not for writes a sync applied: change set cs from origin "remote" or
+   * "sync"; nor without a provider or with auto-sync off). */
+  const syncAfterEdit = cs => { if (Store.from(cs, "remote", "sync") || !syncCfg().provider || W.TRELLIS_PLATFORM_AUTOSYNC === false) return; clearTimeout(SY.editTimer); SY.editTimer = setTimeout(() => runSync("edit"), 30000); };
   /** Sync 1.5 s after start and every 5 minutes while the page is visible (unless TRELLIS_PLATFORM_AUTOSYNC is false). */
   function startAutoSync() {
     if (W.TRELLIS_PLATFORM_AUTOSYNC === false) return;
@@ -925,37 +868,52 @@ const TrellisPlatform = (() => {
     const task = W.quickAdd(t.slice(0, 2000), Object.assign({ status: "inbox" }, notes ? { notes } : {}), { shared: true });
     rescheduleSoon(); return task;
   }
+  /** Is link s the redirect the pending Google sign-in p waits for? "ours": p's redirect address with p's state, in time;
+   * "stray": p's redirect address otherwise (dropped, so a forged or stale link neither finishes nor cancels the sign-in);
+   * "": not a redirect. */
+  function oauthMatch(s, p) {
+    if (!p || !s.startsWith(p.redirect) || !/^($|[?#])/.test(s.slice(p.redirect.length))) return "";
+    let st = null; try { st = new URL(s).searchParams.get("state"); } catch (e) { st = null; }
+    return st && st === p.state && Date.now() < p.exp ? "ours" : "stray";
+  }
   /** Handle a trellis:// link (or the OAuth redirect a pending Google sign-in waits for), ignoring a repeat within 3 s
    * and queueing it until the app is ready: Things-style commands go to js/core/url-scheme.js, capture intents open
    * voice or quick capture, and add / open / go do what they say. */
   function handleDeepLink(url) {
-    const s = String(url || ""); const now = Date.now();
+    const s = IN.text(url, { max: 300000 }); if (s === null || !s) return; // inbound boundary: a string, no control characters
+    const now = Date.now();
     if (DL.seen.has(s) && now - DL.seen.get(s) < 3000) return; DL.seen.set(s, now);
-    if (G.pending && (s.startsWith(G.pending.redirect) || /^http:\/\/127\.0\.0\.1:\d+\/oauth2redirect/.test(s))) { const p = G.pending; G.pending = null; p.resolve(s); return; }
+    const om = oauthMatch(s, G.pending); if (om === "stray") return;
+    if (om === "ours") { const p = G.pending; G.pending = null; clearTimeout(p.timer); p.resolve(s); return; }
     const d = parseDeepLink(s); if (!d) return;
-    if (!ready()) { DL.queue.push(s); return; }
+    if (!ready()) { if (DL.queue.length < 32) DL.queue.push(s); return; }
     // Things-style commands (update / show / json, and add with when/list/tags…) live in js/core/url-scheme.js.
     if (typeof W.trellisUrlAction === "function" && W.trellisUrlAction(d.action, d.params, s)) return;
     const cm = captureMode(d); // native capture intents: quick-settings tile, launcher shortcuts (mobile/scripts/setup-native.js)
     const ramble = cm === "voice" ? (() => { try { return ACT["w9a-ramble"]; } catch (e) { return null; } })() : null; // js/ai/ramble.js
     if (ramble) { ramble(); return; }
     if (cm && has("openCapture")) { openCapture(""); return; }
+    if (d.action === "share") { if (d.text && has("openCapture")) openCapture(d.text.slice(0, 2000)); return; } // the user confirms
     if (d.action === "add") addToInbox(d.text, d.notes);
     else if (d.action === "open" && d.params.id && has("openDrawer")) openDrawer(d.params.id);
     else if ((d.action === "go" || d.action === "view") && d.params.route && has("go")) go(d.params.route);
   }
   const ready = () => hasS() && S.ready && has("quickAdd");
-  function drainDeepLinks() { const q = DL.queue.splice(0); DL.seen.clear(); q.forEach(handleDeepLink); }
+  function drainDeepLinks() { const q = DL.queue.splice(0); DL.seen.clear(); q.forEach(x => (typeof x === "function" ? x() : handleDeepLink(x))); } // a function: trusted native input queued before start-up
   /** The start-up address's launch parameters: ?share-target (GET text, or ?shared=<id> / ?share-error from the installed app's
    *  service worker after a POST share), ?link=, ?pwa=<shortcut action> and ?file-handler (its files come through the launch
    *  queue); the installed app's ones go to js/platform/pwa-plus.js. The parameters then leave the address bar. */
   function handleLaunchParams() {
-    const q = new URLSearchParams(W.location.search); let used = false; const pq = {};
+    const q0 = new URLSearchParams(W.location.search); let used = false; const pq = {};
+    // inbound boundary: each launch parameter is text within its cap (link: a whole trellis:// link, checked again by
+    // handleDeepLink), else it reads as absent
+    const LP = { pwa: 64, shared: 128, "share-error": 64, title: 2000, url: 4096, text: 65536, link: 300000, "share-target": 16, "file-handler": 16 };
+    const q = { get: k => { const v = q0.get(k); return v == null ? null : IN.accept("launch", v, { type: "text", max: LP[k] || 0, multiline: k === "text" }) === undefined ? null : v; } };
     ["pwa", "shared", "share-error"].forEach(k => { if (q.get(k) != null) { pq[k] = q.get(k); used = true; } });
     if (pq.pwa === "quick-entry") ["title", "url", "text"].forEach(k => { if (q.get(k)) pq[k] = q.get(k); }); // Quick Entry with Autofill (pwa-plus.js)
-    if (q.get("share-target") != null && !pq.shared && !pq["share-error"]) { used = true; const text = [q.get("title"), q.get("text"), q.get("url")].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" "); if (text) DL.queue.push("trellis://add?text=" + encodeURIComponent(text)); }
+    if (q.get("share-target") != null && !pq.shared && !pq["share-error"]) { used = true; const text = [q.get("title"), q.get("text"), q.get("url")].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" "); if (text) DL.queue.push("trellis://share?text=" + encodeURIComponent(text)); } // any page can link here: fill the capture sheet, never add
     if (q.get("link")) { used = true; DL.queue.push(q.get("link")); }
-    if (q.get("file-handler") != null || q.get("share-target") != null) used = true;
+    if (q0.get("file-handler") != null || q0.get("share-target") != null) used = true;
     if (Object.keys(pq).length && PWA.on) Lazy.use("pwaplus", () => PWAX.params(pq)); // eslint-disable-line no-undef
     if (used) { try { history.replaceState(null, "", W.location.pathname + W.location.hash); } catch (e) {} }
   }
@@ -968,13 +926,15 @@ const TrellisPlatform = (() => {
   function pwaBoot() {
     if (env().kind !== "pwa" || !W.SETTINGS_CATEGORY_OF || PWA.on) return; // the shell (Lazy, Settings) is there
     PWA.on = true; W.TRELLIS_PWA_BOOT_URL = W.location.href; // the launch queue repeats the start-up address: handled here already
-    Lazy.group("pwaplus", { files: ["js/platform/pwa-sw.js", "js/platform/pwa-plus.js"], eager: "idle", kb: 35, area: "platform" });
+    Lazy.group("pwaplus", { files: ["js/platform/pwa-sw.js", "js/platform/pwa-plus.js"], eager: "idle", kb: 42, area: "platform" });
     const use = fn => Lazy.use("pwaplus", () => fn(PWAX)); // eslint-disable-line no-undef
     Lazy.settings("pwaplus", { id: "pwa-installed", title: () => LX("pwa.title", "Installed app"), html: () => PWAX.sectionHTML() }); // eslint-disable-line no-undef
     Lazy.settings("pwaplus", { id: "pwa-storage", title: () => LX("pwa.storeTitle", "Storage on this device"), html: () => PWAX.storageHTML() }); // eslint-disable-line no-undef
     Object.assign(W.SETTINGS_CATEGORY_OF, { "pwa-installed": "about", "pwa-storage": "data" });
     try { if (W.launchQueue && W.launchQueue.setConsumer) W.launchQueue.setConsumer(p => use(x => x.launch(p))); } catch (e) { /* no launch queue */ }
-    try { if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", e => { const d = e && e.data; if (d && d.type === "trellis-pwa") use(x => x.onMessage(d)); }); } catch (e) { /* */ }
+    // the worker's messages (inbound boundary): {type: "trellis-pwa", what} only, and not from another worker than this page's controller
+    const SWMSG = { type: "object", extra: "drop", keys: { type: { type: "literal", value: "trellis-pwa" }, what: { type: "enum", values: ["queue", "periodic", "flush"] } } };
+    try { if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", IN.guard("sw.pwa", SWMSG, d => use(x => x.onMessage(d)), e => (e && e.source && navigator.serviceWorker.controller && e.source !== navigator.serviceWorker.controller ? undefined : e && e.data))); } catch (e) { /* */ }
     if (has("addStyle")) addStyle("@media (display-mode: window-controls-overlay){.app{margin-top:env(titlebar-area-height,0px);height:calc(100% - env(titlebar-area-height,0px))}}");
   }
 
@@ -1025,6 +985,14 @@ const TrellisPlatform = (() => {
      Bring-your-own AI key (apps only; off by default)
      ===================================================================== */
   const AI_DEFAULTS = { openai: { baseUrl: "https://api.openai.com/v1", model: "" }, anthropic: { baseUrl: "https://api.anthropic.com", model: "claude-opus-5-5" }, gemini: { baseUrl: "https://generativelanguage.googleapis.com", model: "" } };
+  /** A provider's answer checked against its inbound shape (lib/inbound-schemas.js; only the fields read here survive);
+   * throws when it is not JSON or does not match. */
+  async function aiReply(shape, r) {
+    await IN.load();
+    const v = IN.json(shape, r.text || "{}", IN.spec(shape), { maxBytes: 4194304, maxDepth: 64 });
+    if (v === undefined) throw new Error(`The AI provider's answer was refused: it isn't the reply Trellis expects (HTTP ${r.status}).`);
+    return v;
+  }
   /** Send a prompt to the user's own AI provider (Anthropic messages, Gemini generateContent, or an OpenAI-compatible
    * chat/completions endpoint) with the key from the secret store; resolves to the reply text. Throws when AI is off,
    * the model or URL is missing or not allowed, or the request fails. */
@@ -1038,17 +1006,17 @@ const TrellisPlatform = (() => {
     let r, j;
     if (a.provider === "anthropic") {
       r = await http(`${base}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", "x-api-key": key || "", "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, body: JSON.stringify({ model, max_tokens: o.maxTokens || 16000, system, messages: [{ role: "user", content: prompt }] }) });
-      j = gj(r.text || "{}", { maxBytes: 4194304, maxDepth: 64 }); if (r.status !== 200) throw new Error((j.error && j.error.message) || `AI request failed (HTTP ${r.status}).`);
+      j = await aiReply("ai.anthropic", r); if (r.status !== 200) throw new Error((j.error && j.error.message) || `AI request failed (HTTP ${r.status}).`);
       if (j.stop_reason === "refusal") throw new Error("The model declined this request.");
       return (j.content || []).filter(b => b.type === "text").map(b => b.text).join("");
     }
     if (a.provider === "gemini") {
       r = await http(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key || "" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }] }) });
-      j = gj(r.text || "{}", { maxBytes: 4194304, maxDepth: 64 }); if (r.status !== 200) throw new Error((j.error && j.error.message) || `AI request failed (HTTP ${r.status}).`);
+      j = await aiReply("ai.gemini", r); if (r.status !== 200) throw new Error((j.error && j.error.message) || `AI request failed (HTTP ${r.status}).`);
       return ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || "").join("");
     }
     r = await http(`${base}/chat/completions`, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, key ? { Authorization: `Bearer ${key}` } : {}), body: JSON.stringify({ model, messages: [{ role: "system", content: system }, { role: "user", content: prompt }] }) });
-    j = gj(r.text || "{}", { maxBytes: 4194304, maxDepth: 64 }); if (r.status !== 200) throw new Error((j.error && (j.error.message || j.error)) || `AI request failed (HTTP ${r.status}).`);
+    j = await aiReply("ai.openai", r); if (r.status !== 200) throw new Error((j.error && (j.error.message || j.error)) || `AI request failed (HTTP ${r.status}).`);
     return (((j.choices || [])[0] || {}).message || {}).content || "";
   }
   const aiAdapter = { _trellisByo: true, json: async (prompt, o = {}) => extractJSON(await aiText(prompt, Object.assign({ system: "Reply with only valid JSON, no prose and no code fences." }, o))), text: aiText };
@@ -1057,8 +1025,8 @@ const TrellisPlatform = (() => {
   function applyAI() {
     if (typeof CAP === "undefined") return;
     const on = cfg.ai.enabled && env().app;
-    if (on) { W.TRELLIS_AI = aiAdapter; if (!CAP.sample) CAP.sample = aiAdapter; }
-    else { if (W.TRELLIS_AI === aiAdapter) delete W.TRELLIS_AI; if (CAP.sample === aiAdapter) CAP.sample = null; }
+    if (on) { W.TRELLIS_AI = aiAdapter; if (!CAP.raw) CAP.sample = aiAdapter; }
+    else { if (W.TRELLIS_AI === aiAdapter) delete W.TRELLIS_AI; if (CAP.raw === aiAdapter) CAP.sample = null; }
     if (typeof invalidateHeader === "function") invalidateHeader();
     if (has("scheduleRender") && hasS() && S.ready) scheduleRender();
   }
@@ -1163,7 +1131,8 @@ const TrellisPlatform = (() => {
   /** ACT pf-secret: store a secret from a password field in the secret store (empty deletes it), clear the field and
    * drop an old plain WebDAV password from device meta. */
   async function onSecret(el) {
-    const k = el.dataset.key; const v = el.value; await secrets.set(k, v); if (v) S_SET.add(k); else S_SET.delete(k); el.value = "";
+    const k = el.dataset.key; const v = el.value; if (v && W && W.W11X && W11X.addSecret) W11X.addSecret(v); // redacted from logs and toasts from here on (the load-time ACT wrap misses this late handler)
+    await secrets.set(k, v); if (v) S_SET.add(k); else S_SET.delete(k); el.value = "";
     if (k === "webdav-pass" && meta()) { const c = Object.assign({}, meta().get("webdav", {})); if (c.password) { delete c.password; meta().set("webdav", c); } }
     if (k === "ai-key") applyAI(); refreshSettingsUI();
   }
@@ -1188,7 +1157,7 @@ const TrellisPlatform = (() => {
     // every task / project / settings write (js/core/store.js listener, as the persist* wrappers were)
     if (typeof Store !== "undefined" && !N.storeOff) N.storeOff = Store.on("change", cs => cs.ops.forEach(op => {
       if (op.stored) return;
-      try { if (op.coll === "tasks") { rescheduleSoon(); syncAfterEdit(); } else if (op.coll === "projects" || op.coll === "settings") syncAfterEdit(); } catch (e) { /* */ }
+      try { if (op.coll === "tasks") { rescheduleSoon(); syncAfterEdit(cs); } else if (op.coll === "projects" || op.coll === "settings") syncAfterEdit(cs); } catch (e) { /* */ }
     }));
     // Avoid double OS notifications for task reminders already scheduled natively.
     if (env().app && has("fireReminder") && has("sysNotify")) {
@@ -1218,11 +1187,12 @@ const TrellisPlatform = (() => {
     const e = env();
     // Platform event sources.
     if (e.tauri) {
-      tauriListen("trellis://capture", p => { const text = p && (p.text || p); if (ready()) addToInbox(text); else DL.queue.push("trellis://add?text=" + encodeURIComponent(text)); });
-      tauriListen("trellis://deeplink", urls => (Array.isArray(urls) ? urls : [urls]).forEach(handleDeepLink));
-      tauriListen("trellis://oauth", url => handleDeepLink(url));
+      // native shell events (inbound boundary): capture text (the shell's own quick capture: trusted IPC, queued as a call, not a link), one link or a short list of links, the OAuth redirect
+      tauriListen("trellis://capture", IN.guard("native.capture", { type: "oneOf", of: [{ type: "text", max: 65536, multiline: true }, { type: "object", extra: "drop", keys: { text: { type: "text", max: 65536, multiline: true } } }] }, p => { const text = typeof p === "string" ? p : p.text; if (ready()) addToInbox(text); else if (DL.queue.length < 32) DL.queue.push(() => addToInbox(text)); }, p => p));
+      tauriListen("trellis://deeplink", IN.guard("native.deeplink", { type: "oneOf", of: [{ type: "text", max: 300000 }, { type: "array", max: 32, items: { type: "text", max: 300000 } }] }, urls => (Array.isArray(urls) ? urls : [urls]).forEach(handleDeepLink), p => p));
+      tauriListen("trellis://oauth", IN.guard("native.oauth", { type: "text", max: 8192 }, url => handleDeepLink(url), p => p));
       tauriListen("trellis://reminder-fired", () => rescheduleSoon());
-      invoke("deep_link_initial").then(urls => (urls || []).forEach(handleDeepLink), () => {});
+      invoke("deep_link_initial").then(IN.guard("native.deeplink", { type: "array", max: 32, items: { type: "text", max: 300000 } }, urls => urls.forEach(handleDeepLink), p => p || []), () => {});
       invoke("autostart_get").then(v => { UI.autostart = v; }, () => {});
       invoke("shortcut_get").then(v => { UI.shortcut = v; }, () => {});
       invoke("sync_folder_get").then(v => { folderState.path = v; }, () => {});
@@ -1232,11 +1202,11 @@ const TrellisPlatform = (() => {
     if (e.cap) {
       const App = capPlugin("App"), LN = capPlugin("LocalNotifications");
       if (App) {
-        try { App.addListener("appUrlOpen", ev => handleDeepLink(ev && ev.url)); } catch (x) {}
+        try { App.addListener("appUrlOpen", IN.guard("native.deeplink", { type: "text", max: 300000 }, handleDeepLink, ev => ev && ev.url)); } catch (x) {}
         try { App.addListener("resume", () => { reschedule(); runSync("resume"); refreshIcs(); resumeFns.forEach(f => { try { f(); } catch (y) {} }); }); } catch (x) {}
-        try { Promise.resolve(App.getLaunchUrl && App.getLaunchUrl()).then(r => r && r.url && handleDeepLink(r.url), () => {}); } catch (x) {}
+        try { Promise.resolve(App.getLaunchUrl && App.getLaunchUrl()).then(r => r && r.url && IN.guard("native.deeplink", { type: "text", max: 300000 }, handleDeepLink, x => x)(r.url), () => {}); } catch (x) {}
       }
-      if (LN) try { LN.addListener("localNotificationActionPerformed", ev => onNotificationAction(ev && ev.actionId, ev && ev.notification && ev.notification.extra)); } catch (x) {}
+      if (LN) try { LN.addListener("localNotificationActionPerformed", ev => onNotificationAction(ev && ev.actionId, ev && ev.notification && ev.notification.extra)); } catch (x) {} // checked in onNotificationAction (NOTIF_ACTION)
     }
     pwaBoot(); handleLaunchParams();
     nativeBoot(); // round 10: window frame, device calendar, App Group queue (js/platform/native-shell.js)
@@ -1302,7 +1272,7 @@ const TrellisPlatform = (() => {
     openLocal: path => invoke("attachment_open_path", { path }), loadW13D,
     env, config: () => cfg, saveConfig: saveCfg, secrets, http, httpPublic, netForget, nativeFetch, selfHostedClient, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
     google: { signIn: gSignIn, token: gToken, signedIn: key => S_SET.has(key), signOut: async key => { await secrets.del(key); S_SET.delete(key); GK.delete(key); } }, // other Google services (js/calendar/google-calendar.js)
-    handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI, buildSnapshot: buildSnap, applySnapshot: applySnap,
+    handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI,
   });
   return pub;
 })();

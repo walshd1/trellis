@@ -1,6 +1,6 @@
 /* Smoke test for js/tasks/interact.js, the grouped task editor (js/tasks/drawer.js) and the projects index (js/projects/project-pages.js).
    Run: node test/ui-interact.smoke.js */
-const { chromium } = require('playwright');
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require('path');
 const assert = require('node:assert');
 
@@ -75,8 +75,8 @@ async function boot(b, opts = {}) {
   ok(await p.$('#d-done-at'), 'completion time editor opens from the footer');
   const yday = await ev(() => addDays(today(), -1));
   await p.fill('#d-done-at', yday + 'T08:30');
-  await p.click('[data-act="d-done-save"]'); await wait();
-  ok(await ev(([id, d]) => { const c = new Date(S.tasks[id].completedAt); return ymd(c) === d && c.getHours() === 8 && c.getMinutes() === 30; }, [tid, yday]), 'completedAt corrected after completion');
+  await p.click('[data-act="d-done-save"]');
+  ok(await until(p, ([id, d]) => { const c = new Date(S.tasks[id].completedAt); return ymd(c) === d && c.getHours() === 8 && c.getMinutes() === 30; }, [tid, yday]), 'completedAt corrected after completion');
   await ev(id => { reopenTask(id); closeDrawer(); }, tid); await wait();
 
   /* ---------- 2. deep link ---------- */
@@ -137,8 +137,8 @@ async function boot(b, opts = {}) {
   ok(sc && sc.focused && sc.status === 'next' && sc.projectId === kitchen, 'starred capture is focused, Next, in the chosen project');
   ok(await ev(() => !S.ui.qaCap.star && !S.ui.qaCap.dest), 'star and destination reset after the capture');
   await p.click('#qaForm .qa-star'); await wait();
-  await p.fill('#qa', 'Inbox star'); await p.press('#qa', 'Enter'); await wait(250);
-  ok(await ev(() => { const t = Object.values(S.tasks).find(t => t.title === 'Inbox star'); return t.focused && t.status === 'next'; }), 'starring an Inbox capture makes it a Next action');
+  await p.fill('#qa', 'Inbox star'); await p.press('#qa', 'Enter');
+  ok(await until(p, () => { const t = Object.values(S.tasks).find(t => t.title === 'Inbox star'); return t.focused && t.status === 'next'; }), 'starring an Inbox capture makes it a Next action');
   const area = await ev(() => S.settings.areas[0].id);
   await p.selectOption('#qaForm .qa-dest', 'a:' + area); await wait();
   await p.fill('#qa', 'Area capture'); await p.press('#qa', 'Enter'); await wait(250);
@@ -154,42 +154,42 @@ async function boot(b, opts = {}) {
   const labels = await p.$$eval('#ctxMenu [data-cm]', e => e.map(x => x.dataset.cm));
   ok(['open', 'done', 'focus', 'panel', 'dup', 'copy-title', 'copy-link', 'archive', 'cancel', 'trash'].every(k => labels.includes(k)), 'menu has open, complete, focus, submenus, duplicate, copy, archive, cancel, trash');
   await p.click('#ctxMenu [data-cm="panel"][data-v="status"]'); await wait();
-  await p.click('#ctxMenu [data-cm="status"][data-v="someday"]'); await wait(200);
-  ok(await ev(id => S.tasks[id].status === 'someday', first), 'Set status ▸ Someday');
+  await p.click('#ctxMenu [data-cm="status"][data-v="someday"]');
+  ok(await until(p, id => S.tasks[id].status === 'someday', first), 'Set status ▸ Someday');
   ok(await ev(() => document.getElementById('ctxMenu').hidden), 'menu closes after an action');
   await ev(id => updateTask(id, { status: 'next' }), first); await wait(200);
   await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
   await p.click('#ctxMenu [data-cm="panel"][data-v="prio"]'); await wait();
-  await p.click('#ctxMenu [data-cm="prio"][data-v="3"]'); await wait(150);
-  ok(await ev(id => S.tasks[id].priority === 3, first), 'Set priority ▸');
+  await p.click('#ctxMenu [data-cm="prio"][data-v="3"]');
+  ok(await until(p, id => S.tasks[id].priority === 3, first), 'Set priority ▸');
   await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
   await p.click('#ctxMenu [data-cm="panel"][data-v="labels"]'); await wait();
-  await p.click('#ctxMenu [data-cm="ctx"][data-v="phone"]'); await wait(150);
-  ok(await ev(id => S.tasks[id].contexts.includes('phone'), first), 'Add context ▸ toggles @phone');
-  await p.keyboard.press('Escape'); await wait();
-  ok(await ev(() => document.getElementById('ctxMenu').hidden), 'Esc closes the menu');
+  await p.click('#ctxMenu [data-cm="ctx"][data-v="phone"]');
+  ok(await until(p, id => S.tasks[id].contexts.includes('phone'), first), 'Add context ▸ toggles @phone');
+  await p.keyboard.press('Escape');
+  ok(await until(p, () => document.getElementById('ctxMenu').hidden), 'Esc closes the menu');
   await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
   await p.click('#ctxMenu [data-cm="panel"][data-v="project"]'); await wait();
-  await p.click(`#ctxMenu [data-cm="project"][data-v="${kitchen}"]`); await wait(150);
-  ok(await ev(([id, k]) => S.tasks[id].projectId === k, [first, kitchen]), 'Move to project ▸');
+  await p.click(`#ctxMenu [data-cm="project"][data-v="${kitchen}"]`);
+  ok(await until(p, ([id, k]) => S.tasks[id].projectId === k, [first, kitchen]), 'Move to project ▸');
   await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
-  await p.click('#ctxMenu [data-cm="copy-title"]'); await wait(200);
-  ok(await ev(id => window.__lastCopied === S.tasks[id].title, first), 'menu Copy title');
+  await p.click('#ctxMenu [data-cm="copy-title"]');
+  ok(await until(p, id => window.__lastCopied === S.tasks[id].title, first), 'menu Copy title');
   await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
-  await p.click('#ctxMenu [data-cm="focus"]'); await wait(150);
-  ok(await ev(id => S.tasks[id].focused, first), 'menu Focus toggle');
+  await p.click('#ctxMenu [data-cm="focus"]');
+  ok(await until(p, id => S.tasks[id].focused, first), 'menu Focus toggle');
   const before = await ev(() => Object.keys(S.tasks).length);
   await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
   await p.click('#ctxMenu [data-cm="dup"]'); await wait(150);
   ok(await ev(() => Object.keys(S.tasks).length) === before + 1, 'menu Duplicate');
   await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
-  await p.click('#ctxMenu [data-cm="done"]'); await wait(150);
-  ok(await ev(id => S.tasks[id].status === 'done', first), 'menu Complete');
+  await p.click('#ctxMenu [data-cm="done"]');
+  ok(await until(p, id => S.tasks[id].status === 'done', first), 'menu Complete');
   await ev(id => reopenTask(id), first); await wait(150);
   await ev(() => go('next')); await wait(150);
   await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
-  await p.click('#ctxMenu [data-cm="archive"]'); await wait(150);
-  ok(await ev(id => S.tasks[id].status === 'archived', first), 'menu Archive');
+  await p.click('#ctxMenu [data-cm="archive"]');
+  ok(await until(p, id => S.tasks[id].status === 'archived', first), 'menu Archive');
   await ev(id => openDrawer(id), first); await wait(150);
   ok(await p.$('#drawer .d-archived') && await p.$eval('#drawer .d-body', e => e.hasAttribute('inert')), 'archived task opens read-only in the editor');
   await p.click('#drawer .d-archived [data-act="hist-restore"]'); await wait(200);
@@ -220,13 +220,13 @@ async function boot(b, opts = {}) {
   await p.click(`${rowSel}[data-id="${ids[2]}"] .row-title`, { modifiers: ['Control'] }); await wait();
   ok(await ev(() => S.sel.size) === 2 && await ev(() => S.openId) === null, 'Ctrl-click selects without opening');
   ok(await p.isVisible('#bulkbar .bulkbar'), 'bulk bar appears for the selection');
-  await p.click(`${rowSel}[data-id="${ids[3]}"] .row-title`, { modifiers: ['Shift'] }); await wait();
-  ok(await ev(a => a.slice(2, 4).every(id => S.sel.has(id)) && S.sel.size === 3, ids), 'Shift-click selects a range from the last clicked row');
+  await p.click(`${rowSel}[data-id="${ids[3]}"] .row-title`, { modifiers: ['Shift'] });
+  ok(await until(p, a => a.slice(2, 4).every(id => S.sel.has(id)) && S.sel.size === 3, ids), 'Shift-click selects a range from the last clicked row');
   await p.keyboard.press('Control+c'); await wait(200);
   const copied = await ev(() => window.__lastCopied);
   ok(copied.split('\n').length === 3, 'Ctrl+C copies the selected titles, one per line');
-  await p.selectOption('#bulkbar [data-act-change="bulk-status"]', 'waiting'); await wait(200);
-  ok(await ev(() => [...S.sel].every(id => S.tasks[id].status === 'waiting')), 'existing bulk bar applies to the selection');
+  await p.selectOption('#bulkbar [data-act-change="bulk-status"]', 'waiting');
+  ok(await until(p, () => [...S.sel].every(id => S.tasks[id].status === 'waiting')), 'existing bulk bar applies to the selection');
   await ev(() => { [...S.sel].forEach(id => updateTask(id, { status: 'next' })); S.sel.clear(); render(); }); await wait(200);
   await p.click(`${rowSel} .row-meta`, { modifiers: ['Control'] }); await wait();
   await p.keyboard.press('Control+a'); await wait();
@@ -244,8 +244,8 @@ async function boot(b, opts = {}) {
   ok(await p.$$eval('.pjl-row', e => e.filter(x => !x.hidden).length) === 1, 'search narrows the list');
   await p.fill('#pjlSearch', ''); await wait();
   await ev(k => ACT['edit-project']({ dataset: { id: k } }), kitchen); await wait();
-  await p.fill('#modalWrap [name="tags"]', 'home improvement, q3'); await p.click('#modalWrap button.primary'); await wait(200);
-  ok(await ev(k => S.projects[k].tags.join() === 'home-improvement,q3', kitchen), 'project tags saved from the project modal');
+  await p.fill('#modalWrap [name="tags"]', 'home improvement, q3'); await p.click('#modalWrap button.primary');
+  ok(await until(p, k => S.projects[k].tags.join() === 'home-improvement,q3', kitchen), 'project tags saved from the project modal');
   // k-a11y: closing the dialog puts focus back where it was (#pjlSearch), and the list is not redrawn while typing in it
   await ev(() => { if (document.activeElement) document.activeElement.blur(); go('projects'); }); await wait(200);
   await p.click('.pjl-tags [data-act="pjl-tag"][data-v="q3"]'); await wait();
@@ -259,8 +259,8 @@ async function boot(b, opts = {}) {
   const shedArea = await ev(() => S.projects[window.__shed].areaId);
   await ev(([a]) => ProjectUI.projectsReorder(window.__shed, a, 0), [shedArea]); await wait(200);
   ok(await p.$eval(`[data-pjl-area="${shedArea}"] .pjl-row`, e => e.dataset.pjl) === await ev(() => window.__shed), 'reorder within an area puts the project first');
-  await p.click(`.pjl-row[data-pjl="${kitchen}"] .row-title`); await wait(250);
-  ok(await ev(k => S.route === 'project-' + k, kitchen), 'clicking a project row opens it');
+  await p.click(`.pjl-row[data-pjl="${kitchen}"] .row-title`);
+  ok(await until(p, k => S.route === 'project-' + k, kitchen), 'clicking a project row opens it');
 
   /* ---------- 8. project header + section add buttons ---------- */
   ok(await p.$('#projHead .pj-progrow .pj-prog'), 'project header shows a progress bar');
@@ -268,8 +268,8 @@ async function boot(b, opts = {}) {
   const sec = await ev(k => S.projects[k].sections[0], kitchen);
   await p.click(`.pj-secadd[data-v="${sec.id}"]`); await wait(250);
   ok(await p.$(`[data-form="pj-sec-add"][data-v="${sec.id}"] input`), 'section + opens an inline add field');
-  await p.fill(`[data-form="pj-sec-add"][data-v="${sec.id}"] input`, 'Sectioned task'); await p.press(`[data-form="pj-sec-add"][data-v="${sec.id}"] input`, 'Enter'); await wait(250);
-  ok(await ev(([k, s]) => { const t = Object.values(S.tasks).find(t => t.title === 'Sectioned task'); return t && t.projectId === k && t.sectionId === s; }, [kitchen, sec.id]), 'task added straight into that section');
+  await p.fill(`[data-form="pj-sec-add"][data-v="${sec.id}"] input`, 'Sectioned task'); await p.press(`[data-form="pj-sec-add"][data-v="${sec.id}"] input`, 'Enter');
+  ok(await until(p, ([k, s]) => { const t = Object.values(S.tasks).find(t => t.title === 'Sectioned task'); return t && t.projectId === k && t.sectionId === s; }, [kitchen, sec.id]), 'task added straight into that section');
   ok(await ev(() => document.activeElement && document.activeElement.closest('[data-form="pj-sec-add"]') !== null), 'section add field keeps focus for the next task');
 
   ok(!errs.length, 'no page errors: ' + errs.join(' | '));

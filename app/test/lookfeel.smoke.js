@@ -1,7 +1,7 @@
 /* Look-and-feel modes (js/settings/look-and-feel.js) smoke tests, ids LF-xx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/lookfeel.smoke.js   (ONLY=LF-02 runs one; LF_SHOTS=<dir> saves screenshots) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, until, value } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -122,12 +122,12 @@ const contrast = () => {
   /* LF-04: picking a look offers the matching quick-add syntax and shortcuts; Trellis restores the previous detail pane. */
   await T("LF-04", async ({ p, ev, ok, wait, go }) => {
     await go("settings/appearance"); await wait(200);
-    await p.click('[data-sec="lf-look"] input[value="todoist"]', { force: true }); await wait(300);
-    ok(await ev(() => LF.mode() === "todoist" && document.body.classList.contains("lf-todoist")), "clicking the Todoist-style card applies it");
-    const offer = await ev(() => { const o = document.querySelector(".lf-offer"); return o && o.textContent; });
+    await p.click('[data-sec="lf-look"] input[value="todoist"]', { force: true });
+    ok(await until(p, () => LF.mode() === "todoist" && document.body.classList.contains("lf-todoist")), "clicking the Todoist-style card applies it");
+    const offer = await value(p, () => { const o = document.querySelector(".lf-offer"); return o && o.textContent; });
     ok(offer && /Todoist quick-add syntax/.test(offer) && /keyboard shortcuts/.test(offer), "offers the Todoist quick-add syntax and keyboard preset");
-    await p.click('.lf-offer [data-v="both"]'); await wait(200);
-    ok(await ev(() => S.settings.quickAddMode === "todoist" && S.settings.keyPreset === "todoist" && !document.querySelector(".lf-offer")), "“Switch both” sets quickAddMode and keyPreset");
+    await p.click('.lf-offer [data-v="both"]');
+    ok(await until(p, () => S.settings.quickAddMode === "todoist" && S.settings.keyPreset === "todoist" && !document.querySelector(".lf-offer")), "“Switch both” sets quickAddMode and keyPreset");
     await p.click('[data-sec="lf-look"] input[value="mindwtr"]', { force: true }); await wait(300);
     await p.click('.lf-offer [data-v="no"]'); await wait(200);
     // (changed with Choose how Trellis works, C31: a picked look offers its detail pane with the syntax and keys; "Switch both"

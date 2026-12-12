@@ -17,7 +17,7 @@
 (() => {
   if (!globalThis.document) return;
   const W = DocsAI;
-  const { IT, esc, $1, $all } = DX;
+  const { IT, esc, $1 } = DX;
   const { ask, ready, afa: A } = W;
   const safe = md => { let h = ""; try { h = notesMarkdownHTML(String(md || "")); } catch (e) { h = esc(md); } try { return TrellisSafe.aiHTML(h); } catch (e) { return h; } };
   /** The "AI is not available" notice with the reason AFA.status() gives. */
@@ -149,27 +149,36 @@
   /* ---------- chat beside the page ---------- */
   const CH = {}; // pid → {msgs: [{role, content}], ctx: [{kind: "page"|"tag"|"coll", id, label}], busy}
   const chatOf = pid => (CH[pid] = CH[pid] || { msgs: [], ctx: [{ kind: "page", id: pid, label: IT("ai.thisPage", "This page") }], busy: false });
-  /** The context of the chat about a page: the page and the chips the user added (pages, tasks, tags, collections), within a 24,000-character budget. */
-  function context(pid) {
-    const c = chatOf(pid); let out = [], left = 24000;
-    const add = (h, t, mx) => { const s = `### ${h}\n${t}`.slice(0, Math.min(mx || 8000, left)); if (s.length > 20) { out.push(s); left -= s.length; } };
+  /** The context of the chat about a page: the page and the chips the user added (pages, tasks, tags, collections), within a
+   *  24,000-character budget, as text (context) or as {parts: [{head, text}], outside, text} (contextParts), outside telling whether
+   *  any of it is outside content (session rule, js/ai/ai-writer.js AFA.outsideRec: an imported, sent-in or shared record, an
+   *  attached file or attachment). */
+  function contextParts(pid) {
+    const c = chatOf(pid); let out = [], left = 24000, outside = false;
+    const ext = r => { const a = A(); try { if (a && a.outsideRec && a.outsideRec(r)) outside = true; } catch (e) { outside = true; } };
+    const add = (h, t, mx) => { const s = `### ${h}\n${t}`.slice(0, Math.min(mx || 8000, left)); if (s.length > 20) { out.push({ h, s }); left -= s.length; } };
+    ext({});
     c.ctx.forEach(x => {
-      if (x.kind === "page") { const p = DX.page(x.id); if (p) add(IT("ai.ctxPage", "Page: {title}", { title: DX.titleOf(p) }), pageText(p)); }
-      else if (x.kind === "tag") { const ts = all().filter(t => (t.tags || []).includes(x.id)).slice(0, 60); add(IT("ai.ctxTag", "Tasks tagged {tag}", { tag: x.id }), ts.map(t => `- ${t.title}${t.notes ? ": " + String(t.notes).slice(0, 200).replace(/\n/g, " ") : ""}`).join("\n")); }
-      else if (x.text != null) add(x.label, x.text, x.max);
-      else if (x.kind === "coll") { try { DXO.members(x.id).slice(0, 30).forEach(m => { if (m.kind === "page") add(IT("ai.ctxPage", "Page: {title}", { title: DX.titleOf(m.rec) }), pageText(m.rec)); else if (m.kind === "task") add(IT("ai.ctxTask", "Task: {title}", { title: m.rec.title }), String(m.rec.notes || "")); }); } catch (e) { /* no collections */ } }
+      if (x.kind === "page") { const p = DX.page(x.id); if (p) { ext(p); add(IT("ai.ctxPage", "Page: {title}", { title: DX.titleOf(p) }), pageText(p)); } }
+      else if (x.kind === "tag") { const ts = all().filter(t => (t.tags || []).includes(x.id)).slice(0, 60); ts.forEach(ext); add(IT("ai.ctxTag", "Tasks tagged {tag}", { tag: x.id }), ts.map(t => `- ${t.title}${t.notes ? ": " + String(t.notes).slice(0, 200).replace(/\n/g, " ") : ""}`).join("\n")); }
+      else if (x.text != null) { if (/^(file|att):/.test(String(x.id || ""))) outside = true; add(x.label, x.text, x.max); } // an attached file or attachment is outside content
+      else if (x.kind === "coll") { try { DXO.members(x.id).slice(0, 30).forEach(m => { ext(m.rec); if (m.kind === "page") add(IT("ai.ctxPage", "Page: {title}", { title: DX.titleOf(m.rec) }), pageText(m.rec)); else if (m.kind === "task") add(IT("ai.ctxTask", "Task: {title}", { title: m.rec.title }), String(m.rec.notes || "")); }); } catch (e) { /* no collections */ } }
     });
-    return out.join("\n\n");
+    const text = out.map(x => x.s).join("\n\n");
+    return { parts: out.map(x => ({ head: x.h, text: x.s.slice(x.h.length + 5) })), outside, text };
   }
+  const context = pid => contextParts(pid).text;
   /** Send a question in the page's AI chat with its context, keep both messages and redraw. @returns {Promise<string|null>} */
   async function send(pid, q) {
     const c = chatOf(pid); q = String(q || "").trim(); if (!q || c.busy) return null;
     c.msgs.push({ role: "user", content: q }); c.busy = true; draw();
     try {
-      const ctx = context(pid);
-      const msgs = c.msgs.map((m, i) => (i === c.msgs.length - 1 ? { role: "user", content: `Context from the user's documents:\n\n${ctx}\n\nQuestion: ${m.content}` } : m));
+      const cx = contextParts(pid); const a = A();
+      // session rule (js/ai/ai-writer.js): outside content goes as one JSON data block apart from the question, and the answer is marked
+      const ctx = cx.outside && a && a.dataBlock ? a.dataBlock({ documents: cx.parts }) : `Context from the user's documents:\n\n${cx.text}`;
+      const msgs = c.msgs.map((m, i) => (i === c.msgs.length - 1 ? { role: "user", content: `${ctx}\n\nQuestion: ${m.content}` } : { role: m.role, content: m.content }));
       const out = await ask(msgs, { system: "You answer questions about the user's documents inside Trellis. Use the context; say when it does not contain the answer. Reply in Markdown, briefly." });
-      c.msgs.push({ role: "assistant", content: out });
+      c.msgs.push(Object.assign({ role: "assistant", content: out }, cx.outside ? { outside: true } : {}));
     } catch (e) { c.msgs.push({ role: "assistant", content: IT("ai.err", "Couldn't get an AI answer: {msg}", { msg: e.message || e }), err: true }); }
     c.busy = false; draw(); return c.msgs[c.msgs.length - 1];
   }
@@ -183,7 +192,7 @@
     return `<div class="dxc-top"><b>${esc(IT("ai.chat", "Ask AI about this page"))}</b><button type="button" class="icon-btn" data-act="dxa-close" aria-label="${esc(IT("close", "Close"))}" style="margin-left:auto">${ic("x")}</button></div>`
       + `<div class="dxa-ctx"><span class="muted afp-small">${esc(IT("ai.context", "Context:"))}</span>${chips}<select class="ctl sm dxa-add" aria-label="${esc(IT("ai.addCtx", "Add context"))}"><option value="">${esc(IT("ai.addCtx", "Add context"))}</option>${pagesOpt ? `<optgroup label="${esc(IT("ai.pages", "Pages"))}">${pagesOpt}</optgroup>` : ""}${tagOpt ? `<optgroup label="${esc(IT("ai.tags", "Tags"))}">${tagOpt}</optgroup>` : ""}${collOpt ? `<optgroup label="${esc(IT("ai.colls", "Collections"))}">${collOpt}</optgroup>` : ""}${W.ctxMore.map(m => m.opts(pid, c)).join("")}</select></div>`
       + (ready() ? "" : unavailable())
-      + `<div class="dxa-msgs">${c.msgs.map((m, i) => `<div class="dxa-m ${m.role}">${m.role === "user" ? esc(m.content) : `<div class="md-notes">${safe(m.content)}</div>${m.err ? "" : `<div class="dxa-acts"><button type="button" class="btn sm" data-act="dxa-m-ins" data-v="${i}">${esc(IT("ai.toPage", "Insert into page"))}</button><button type="button" class="btn sm" data-act="dxa-m-copy" data-v="${i}">${esc(IT("ai.copy", "Copy"))}</button></div>`}`}</div>`).join("")}${c.busy ? `<p class="muted" role="status">${esc(IT("ai.thinking", "Thinking…"))}</p>` : ""}</div>`
+      + `<div class="dxa-msgs">${c.msgs.map((m, i) => `<div class="dxa-m ${m.role}">${m.role === "user" ? esc(m.content) : `<div class="md-notes">${safe(m.content)}</div>${m.outside && A() && A().outsideNote ? A().outsideNote() : ""}${m.err ? "" : `<div class="dxa-acts"><button type="button" class="btn sm" data-act="dxa-m-ins" data-v="${i}">${esc(IT("ai.toPage", "Insert into page"))}</button><button type="button" class="btn sm" data-act="dxa-m-copy" data-v="${i}">${esc(IT("ai.copy", "Copy"))}</button></div>`}`}</div>`).join("")}${c.busy ? `<p class="muted" role="status">${esc(IT("ai.thinking", "Thinking…"))}</p>` : ""}</div>`
       + `<form class="dxa-form" data-form="dxa-ask"><textarea class="ctl" name="q" rows="2" placeholder="${esc(IT("ai.askPh", "Ask about this page… (Ctrl+Enter)"))}" aria-label="${esc(IT("ai.ask", "Question"))}"></textarea><button class="btn sm primary" ${c.busy ? "disabled" : ""}>${esc(IT("ai.send", "Ask"))}</button></form>`;
   }
   /** The chat panel element (#dxa-panel), created once. */
@@ -201,7 +210,7 @@
   ACT["dxa-open"] = () => { const pid = DX.pageIdNow(); if (S.ui.dxaOpen === pid) { S.ui.dxaOpen = null; draw(); } else open(pid); };
   ACT["dxa-close"] = () => { S.ui.dxaOpen = null; draw(); };
   ACT["dxa-ctx-del"] = (e0, e, c) => { const ch = chatOf(DX.pageIdNow()); ch.ctx.splice(+c.v, 1); draw(); };
-  ACT["dxa-m-ins"] = (e0, e, c) => { const pid = DX.pageIdNow(); const m = chatOf(pid).msgs[+c.v]; const p = DX.page(pid); if (!m || !p || p.locked) return; AFP.update(pid, { body: String(p.body || "").replace(/\s*$/, "") + "\n\n" + m.content }); toast(IT("ai.inserted", "Added to the page.")); };
+  ACT["dxa-m-ins"] = (e0, e, c) => { const pid = DX.pageIdNow(); const m = chatOf(pid).msgs[+c.v]; const p = DX.page(pid); if (!m || !p || p.locked) return; if (m.outside && A() && A().toReview) { A().toReview([{ k: "page.update", id: pid, f: {}, append: m.content }]); return; } AFP.update(pid, { body: String(p.body || "").replace(/\s*$/, "") + "\n\n" + m.content }); toast(IT("ai.inserted", "Added to the page.")); };
   ACT["dxa-m-copy"] = (e0, e, c) => { const m = chatOf(DX.pageIdNow()).msgs[+c.v]; if (m) DX.copy(m.content, IT("ai.copied", "Copied")); };
   ACT["form:dxa-ask"] = f => { const q = f.q.value; f.q.value = ""; send(DX.pageIdNow(), q); };
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("#dxa-panel [data-act]"); if (!t || !ACT[t.dataset.act]) return; e.preventDefault(); e.stopPropagation(); ACT[t.dataset.act](t, e, { v: t.dataset.v }); }, true);

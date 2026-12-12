@@ -5,7 +5,7 @@
    Run: node app/test/settings-file.smoke.js */
 const path = require("path");
 const fs = require("fs");
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 (async () => {
   const b = await chromium.launch(); let fails = 0, n = 0;
   const ok = (c, m) => { n++; if (c) console.log("  ok - " + m); else { fails++; console.log("FAIL " + m); } };
@@ -14,6 +14,7 @@ const { chromium } = require("playwright");
     const errs = []; p.on("pageerror", e => errs.push(String(e.message)));
     await p.goto("file://" + path.join(__dirname, "..", "index.html") + "#settings/data");
     await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
+    await p.evaluate(() => Lazy.load("settingspage")); // the Settings page is the lazy "settingspage" group (idle-loaded; WebKit may not have it yet)
 
     // SF-01 the section is in Settings → Data, keyboard-reachable buttons; the module is not loaded yet
     const r1 = await p.evaluate(() => { render(); const sec = document.querySelector('[data-sec="io-settings-file"]'); const btns = sec ? [...sec.querySelectorAll("button")].map(x => x.textContent.trim()) : [];

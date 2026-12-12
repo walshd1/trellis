@@ -21,7 +21,7 @@ const FRAG = `<title>Trellis Tasks</title>
 <div class="app" id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
-<script src="https://unpkg.com/dompurify@3.5.0/dist/purify.min.js"></script>
+<script src="https://unpkg.com/dompurify@3.5.1/dist/purify.min.js"></script>
 <script src="js/core/engine.js"></script>
 <script src="js/core/core.js"></script>
 <script src="js/core/main.js"></script>`;
@@ -196,6 +196,9 @@ function workerRun(fn, n, edges, o) {
   try {
     const pwa = await B.build("pwa", { out: path.join(tmp, "pwa"), quiet: true });
     const files = f => fs.existsSync(path.join(pwa, f));
+    /* the build's bundles (scripts/bundle.js b/manifest.json): the bundle that holds file f, else f itself */
+    const man = JSON.parse(fs.readFileSync(path.join(pwa, "b/manifest.json"), "utf8"));
+    const holder = f => Object.keys(man.bundles).find(b => man.bundles[b].files.includes(f)) || f;
     t("pwa files", () => {
       for (const f of ["index.html", "manifest.webmanifest", "sw.js", "offline.html", ".nojekyll", "js/platform/platform.js", "js/core/core.js", "vendor/Sortable.min.js", "vendor/marked.min.js", "vendor/purify.min.js", "assets/icons/icon-192.png"]) assert.ok(files(f), f);
       assert.ok(!fs.readdirSync(path.join(pwa, "js")).some(f => /\.(test|smoke)\.js$/.test(f)), "no tests shipped");
@@ -240,7 +243,9 @@ function workerRun(fn, n, edges, o) {
       assert.ok(sw.includes(`const RUNTIME = "trellis-rt-r${B.SW_REV}"`), "versioned runtime cache");
       const shell = JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]);
       for (const f of shell) if (f !== "./") assert.ok(files(f.slice(2)), `precached ${f} exists`);
-      for (const f of ["./", "./index.html", "./offline.html", "./js/platform/platform.js", "./js/core/core.js", "./js/i18n/i18n.js", "./vendor/Sortable.min.js", "./manifest.webmanifest", "./assets/icons/icon-192.png"]) assert.ok(shell.includes(f), f);
+      for (const f of ["./", "./index.html", "./offline.html", "./js/platform/platform.js", "./js/core/core.js", "./js/i18n/i18n.js", "./vendor/Sortable.min.js", "./manifest.webmanifest", "./assets/icons/icon-192.png"]) assert.ok(shell.includes(f.length > 2 ? "./" + holder(f.slice(2)) : f), f);
+      assert.ok(holder("js/core/core.js").startsWith("b/startup-"), "core.js is precached as part of its start-up bundle");
+      for (const f of man.covered) assert.ok(!shell.includes("./" + f), `${f} is not precached (its bundle is)`);
       const html = fs.readFileSync(path.join(pwa, "index.html"), "utf8");
       for (const m of html.matchAll(/<script[^>]+src="([^"]+)"/g)) assert.ok(shell.includes("./" + m[1]), `the preload block's ${m[1]} is precached`);
       new Function(sw); // parses
@@ -257,7 +262,10 @@ function workerRun(fn, n, edges, o) {
       // app/test/startup.test.js SU-03 through scripts/startup-metrics.js precacheCount, which must agree with the build)
       const base = JSON.parse(fs.readFileSync(path.join(ROOT, "app/test/startup-baseline.json"), "utf8")).precache;
       assert.ok(shell.length <= base, `precache holds ${shell.length} files, over the ratchet's ${base}: load new start-up code lazily`);
-      assert.equal(require("./startup-metrics.js").precacheCount(), shell.length, "startup-metrics precacheCount() matches the build");
+      // precacheCount() measures the source page (its individual start-up files): compare with the plan for the unbundled page
+      const plainShell = B.precachePlan(pwa, B.buildHTML(fs.readFileSync(path.join(ROOT, "app/index.html"), "utf8"), "pwa", { storage: true, sync: true, syncHttp: false }).html).shell;
+      assert.equal(require("./startup-metrics.js").precacheCount(), plainShell.length, "startup-metrics precacheCount() matches the build's unbundled plan");
+      assert.ok(shell.length < plainShell.length / 2, `bundled: ${shell.length} precached files (unbundled ${plainShell.length})`);
       console.log(`  note: PWA precache ${shell.length + 1} entries, ${(bytes / 1048576).toFixed(2)} MB (budget ${(B.PRECACHE_BUDGET / 1048576).toFixed(0)} MB)`);
     });
     t("everything else is cached on first use, by content hash", () => {
@@ -266,8 +274,10 @@ function workerRun(fn, n, edges, o) {
       const lazy = JSON.parse(sw.match(/const LAZY = (\{.*\});/)[1]);
       const all = []; const walk = d => fs.readdirSync(path.join(pwa, d), { withFileTypes: true }).forEach(e => e.isDirectory() ? walk(path.join(d, e.name)) : all.push(path.join(d, e.name).split(path.sep).join("/")));
       walk("");
-      for (const f of all) if (f !== "sw.js" && f !== ".nojekyll") assert.ok(shell.has(f) !== Object.prototype.hasOwnProperty.call(lazy, f), `${f} is either precached or loaded on first use`);
-      for (const f of ["locales/de.json", "locales/ja.json", "js/spaces/live.js", "js/taskwarrior/reports-ui.js"]) assert.ok(lazy[f], f);
+      const covered = new Set(man.covered);
+      for (const f of all) if (f !== "sw.js" && f !== ".nojekyll") assert.ok(covered.has(f) ? !shell.has(f) && !Object.prototype.hasOwnProperty.call(lazy, f) : shell.has(f) !== Object.prototype.hasOwnProperty.call(lazy, f), `${f} is either precached or loaded on first use (or, covered by a bundle, neither)`);
+      for (const f of ["locales/de.json", "locales/ja.json", "js/spaces/live.js", holder("js/taskwarrior/reports-ui.js")]) assert.ok(lazy[f], f);
+      assert.ok(holder("js/taskwarrior/reports-ui.js").startsWith("b/") && !lazy["js/taskwarrior/reports-ui.js"], "the worker lists the bundle, not the file it covers");
       const crypto = require("node:crypto");
       for (const [f, h] of Object.entries(lazy)) assert.equal(h, crypto.createHash("sha256").update(fs.readFileSync(path.join(pwa, f))).digest("hex").slice(0, 16), f);
       const locales = JSON.parse(sw.match(/const LOCALES = (\[.*\]);/)[1]);
@@ -307,9 +317,9 @@ function workerRun(fn, n, edges, o) {
     await ta("service worker warms every lazily loaded js/ and lib/ module into the runtime cache (offline after the first visit)", async () => {
       const sw = fs.readFileSync(path.join(pwa, "sw.js"), "utf8");
       const shell = JSON.parse(sw.match(/const SHELL = (\[.*\]);/)[1]); const lazy = JSON.parse(sw.match(/const LAZY = (\{.*\});/)[1]);
-      const want = Object.keys(lazy).filter(f => /^(js|lib)\//.test(f));
-      assert.ok(want.includes("js/notes/office-export.js") && want.includes("lib/ooxml.js") && want.includes("js/taskwarrior/reports-ui.js"), "the Lazy groups' files are in LAZY");
-      assert.ok(!shell.includes("./js/notes/office-export.js"), "and not precached");
+      const want = Object.keys(lazy).filter(f => /^(js|lib|b)\//.test(f)), office = holder("js/notes/office-export.js");
+      assert.ok(office.startsWith("b/lz-office") && holder("lib/ooxml.js") === office && want.includes(office) && want.includes(holder("js/taskwarrior/reports-ui.js")), "the Lazy groups' bundles are in LAZY");
+      assert.ok(!shell.includes("./" + office), "and not precached");
       const caches = new Map(); const open = n => { if (!caches.has(n)) { const m = new Map(); caches.set(n, { m, match: async r => m.get(typeof r === "string" ? r : r.url) || undefined, put: async (r, res) => { m.set(typeof r === "string" ? r : r.url, res); }, keys: async () => [...m.keys()].map(url => ({ url })), delete: async r => m.delete(r.url) }); } return caches.get(n); };
       const H = {}; const fetched = [];
       const self = { location: new URL("https://app.example/"), addEventListener: (k, f) => { H[k] = f; }, skipWaiting: async () => {}, clients: { claim: async () => {} }, navigator: { languages: ["en"] } };
@@ -322,7 +332,7 @@ function workerRun(fn, n, edges, o) {
       for (let i = 0; i < 200 && open(rt).m.size < want.length; i++) await new Promise(r => setTimeout(r, 5));
       const got = new Set([...open(rt).m.keys()].map(u => u.slice("https://app.example/".length)));
       assert.deepEqual(want.filter(f => !got.has(f)), [], "every js/ and lib/ LAZY file is in the runtime cache after activate");
-      assert.equal(open(rt).m.get("https://app.example/js/notes/office-export.js").headers.get("x-trellis-hash"), lazy["js/notes/office-export.js"], "tagged with this build's hash");
+      assert.equal(open(rt).m.get("https://app.example/" + office).headers.get("x-trellis-hash"), lazy[office], "tagged with this build's hash");
       const n0 = fetched.length; await fire("message", "warm-lazy"); assert.equal(fetched.length, n0, "warming again fetches nothing already warm");
       const html = fs.readFileSync(path.join(pwa, "index.html"), "utf8"); assert.ok(html.includes('postMessage("warm-lazy")'), "the page asks the worker to warm when idle");
     });
@@ -346,10 +356,19 @@ function workerRun(fn, n, edges, o) {
       const fire = async (k, ev) => { const ps = []; let res = null; for (const f of H[k]) f(Object.assign({ waitUntil: p => ps.push(p), respondWith: p => { res = p; } }, ev)); await Promise.all(ps); return res && (await res); };
       // share target: a POST with files is kept, then a 303 to the app
       const fd = new FormData(); fd.append("title", "Trip"); fd.append("text", "Look"); fd.append("files", new File([new Uint8Array(8)], "beach.png", { type: "image/png" })); fd.append("files", new File(["MZ"], "tool.exe", { type: "application/x-msdownload" }));
-      const r = await fire("fetch", { request: new Request("https://app.example/?share-target=1", { method: "POST", body: fd }) });
+      const navReq = (u, o) => Object.defineProperty(new Request(u, Object.assign({ referrer: "" }, o)), "mode", { value: "navigate" }); // what the system share sheet sends
+      const r = await fire("fetch", { request: navReq("https://app.example/?share-target=1", { method: "POST", body: fd }) });
       assert.equal(r.status, 303); const loc = new URL(r.headers.get("location")); assert.equal(loc.searchParams.get("share-target"), "1");
       const kept = vm.runInContext("__db.shares", ctx)[loc.searchParams.get("shared")];
       assert.ok(kept && kept.title === "Trip" && kept.text === "Look" && kept.files.length === 1 && kept.files[0].name === "beach.png" && kept.skipped === 1, "the share is kept within its rules");
+      // CPL-02: a form on another site (its referrer) or a POST that is not a navigation is not kept: a plain redirect to the app
+      const n0 = Object.keys(vm.runInContext("__db.shares", ctx)).length;
+      for (const rq of [navReq("https://app.example/?share-target=1", { method: "POST", body: fd, referrer: "https://evil.example/page" }), new Request("https://app.example/?share-target=1", { method: "POST", body: fd })]) {
+        const x = await fire("fetch", { request: rq }); assert.ok(x && x.status === 303 && x.headers.get("location") === "https://app.example/", "CPL-02: answered with the app's address only");
+      }
+      assert.equal(Object.keys(vm.runInContext("__db.shares", ctx)).length, n0, "CPL-02: a cross-site or non-navigation share POST keeps nothing");
+      const same = await fire("fetch", { request: navReq("https://app.example/?share-target=1", { method: "POST", body: fd, referrer: "https://app.example/#inbox" }) });
+      assert.ok(same && /shared=/.test(same.headers.get("location")), "a share from the app's own page is kept");
       const g = await fire("fetch", { request: new Request("https://app.example/?share-target=1&text=x") }); assert.ok(!g || g.status !== 303, "a GET share is the page's (the app shell, no redirect)");
       assert.equal(await fire("fetch", { request: new Request("https://app.example/v1/data", { method: "POST", body: "{}" }) }), null, "other POSTs go to the network");
       // notification actions on the page's reminders: queued, open windows told; Web Push's handler leaves them alone
@@ -368,8 +387,8 @@ function workerRun(fn, n, edges, o) {
       wins = [win]; posted.length = 0; await fire("periodicsync", { tag: "trellis-refresh" }); await fire("sync", { tag: "trellis-flush" }); await fire("sync", { tag: "other" });
       assert.deepEqual(posted.map(m => m.what), ["periodic", "flush"], "with a window open it refreshes and flushes itself");
       // a Web Push reminder still goes to its sync server (the same handler), not the queue
-      fetched.length = 0; await note("complete", { actionUrl: "https://sync.example/a/1", taskId: "t9" });
-      assert.ok(fetched.some(u => u.startsWith("https://sync.example/a/1?a=complete")) && vm.runInContext("__db.queue.length", ctx) === 2, "Web Push Complete posts to the sync server");
+      fetched.length = 0; await note("complete", { actionUrl: "https://app.example/push/action/1", taskId: "t9" }); // the sync server that serves the app (another server must be in the lock flag's origins: test/wave10-int.test.js)
+      assert.ok(fetched.some(u => u.startsWith("https://app.example/push/action/1?a=complete")) && vm.runInContext("__db.queue.length", ctx) === 2, "Web Push Complete posts to the sync server");
       // Windows widgets: the data answered from kv, Quick add queued as a capture, the widgets refreshed through self.widgets
       vm.runInContext(`__db.kv["widget-today"] = { title: "Today", items: [{ title: "Pay rent", when: "Today" }] }; __db.kv["widget-labels"] = { add: "Add" };`, ctx);
       const wd = await fire("fetch", { request: new Request("https://app.example/widgets/today-data.json") });
@@ -388,7 +407,9 @@ function workerRun(fn, n, edges, o) {
       const fd = new FormData(); fd.append("text", "x".repeat(30000));
       for (let i = 0; i < 12; i++) fd.append("files", new File(["a"], `n${i}.md`, { type: "" }));
       const r = PW.parseShare(fd);
-      assert.equal(r.text.length, 20000); assert.equal(r.files.length, PW.MAX_FILES); assert.equal(r.skipped, 2);
+      assert.equal(r.text, "", "over 20,000 characters: refused at the inbound boundary (lib/inbound.js), not cut"); assert.equal(r.files.length, PW.MAX_FILES); assert.equal(r.skipped, 2);
+      const ok = new FormData(); ok.append("title", "Line\none"); ok.append("text", "Bad\u0000text"); ok.append("url", "https://example.com/");
+      assert.deepEqual([PW.parseShare(ok).title, PW.parseShare(ok).text, PW.parseShare(ok).url], ["Line\none", "", "https://example.com/"], "a NUL refuses that field only");
       const big = new FormData(); big.append("files", new File([new Uint8Array(PW.MAX_BYTES + 1)], "huge.png", { type: "image/png" }));
       assert.deepEqual([PW.parseShare(big).files.length, PW.parseShare(big).skipped], [0, 1], "over the size limit");
     });
@@ -412,7 +433,8 @@ function workerRun(fn, n, edges, o) {
     t("version file matches package.json and ships", () => {
       const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
       const src = fs.readFileSync(B.VERSION_FILE, "utf8"); assert.equal(src, B.versionSource(pkg)); assert.equal(require(B.VERSION_FILE), pkg);
-      assert.ok(fs.existsSync(path.join(web, "js", "core", "version.js")) && /src="js\/core\/version\.js"/.test(fs.readFileSync(path.join(web, "index.html"), "utf8")));
+      const wm = JSON.parse(fs.readFileSync(path.join(web, "b/manifest.json"), "utf8")), vb = wm.startup.find(b => wm.bundles[b].files.includes("js/core/version.js"));
+      assert.ok(fs.existsSync(path.join(web, "js", "core", "version.js")) && vb && fs.readFileSync(path.join(web, "index.html"), "utf8").includes(`src="${vb}"`), "version.js ships and loads at start-up (in its start-up bundle)");
       assert.equal(B.syncVersionFile(), false, "already in sync after a build");
     });
     const V = require("./version.js");
@@ -448,6 +470,60 @@ function workerRun(fn, n, edges, o) {
       assert.equal(srv.properties[0].value, "none (Node.js built-ins only)"); assert.deepStrictEqual(doc.dependencies.find(d => d.ref === "trellis-sync-server").dependsOn, []);
       assert.deepStrictEqual(SB.parseCargoLock('version = 3\n\n[[package]]\nname = "a"\nversion = "1.0.0"\nsource = "registry+x"\ndependencies = [\n "b 2.0.0",\n]\n'), [{ name: "a", version: "1.0.0", source: "registry+x", checksum: undefined, dependencies: ["b 2.0.0"] }]);
       assert.equal(JSON.stringify(SB.build()), JSON.stringify(doc), "deterministic");
+    });
+    t("SBOM --part web / server: one deliverable each, valid graphs, server/vendor files hashed from disk and on their pins", () => {
+      const SB = require("./sbom.js");
+      const check = d => {
+        assert.equal(d.bomFormat, "CycloneDX"); assert.equal(d.specVersion, "1.5"); assert.match(d.serialNumber, /^urn:uuid:/);
+        const refs = new Set([d.metadata.component["bom-ref"]]); for (const c of d.components) { refs.add(c["bom-ref"]); for (const s of c.components || []) refs.add(s["bom-ref"]); }
+        for (const x of d.dependencies) for (const r of [x.ref, ...x.dependsOn]) assert.ok(refs.has(r), "graph names a listed component: " + r);
+        assert.ok(!d.components.some(c => /^(npm|cargo):/.test(c["bom-ref"])), "no lockfile tooling in a per-deliverable SBOM");
+      };
+      const web = SB.build("web"); check(web);
+      assert.equal(web.metadata.component.name, "trellis-web");
+      for (const v of B.VENDOR) assert.ok(web.components.some(c => (c.components || []).some(f => f.name === `vendor/${v.file}`)), "web SBOM lists vendor/" + v.file);
+      const srv = SB.build("server"); check(srv);
+      assert.equal(srv.metadata.component.name, "trellis-sync-server"); assert.equal(srv.metadata.component.version, V.rootVersion());
+      const argon = srv.components.find(c => c["bom-ref"].startsWith("server:hash-wasm@"));
+      assert.ok(argon, "server/vendor/argon2.umd.min.js is listed");
+      const pin = B.VENDOR.find(v => v.file === "argon2.umd.min.js").integrity;
+      assert.equal(Buffer.from(argon.hashes[0].content, "hex").toString("base64"), pin.slice(7), "the server's copy matches its pin");
+      assert.ok(argon.properties.some(p => p.name === "trellis:matches-pin" && p.value === "true"));
+      assert.equal(JSON.stringify(SB.build("server")), JSON.stringify(srv), "deterministic");
+      assert.notEqual(web.serialNumber, srv.serialNumber);
+      assert.throws(() => SB.build("desktop"), /unknown --part/);
+    });
+    t("SBOM --all: one run writes the three documents of the per-part runs; ci.yml and release.yml run it once", () => {
+      const SB = require("./sbom.js"), { spawnSync } = require("node:child_process");
+      const dir = fs.mkdtempSync(path.join(tmp, "sbom-")), f = n => path.join(dir, n);
+      const env = Object.assign({}, process.env, { SOURCE_DATE_EPOCH: "1700000000" });
+      const run = a => { const r = spawnSync(process.execPath, [path.join(__dirname, "sbom.js"), ...a], { encoding: "utf8", env }); assert.equal(r.status, 0, r.stderr); };
+      run(["--all", "--out", f("a.json"), "--out-web", f("w.json"), "--out-server", f("s.json")]);
+      run(["--out", f("a1.json")]); run(["--part", "web", "--out", f("w1.json")]); run(["--part", "server", "--out", f("s1.json")]);
+      for (const [x, y] of [["a.json", "a1.json"], ["w.json", "w1.json"], ["s.json", "s1.json"]]) assert.equal(fs.readFileSync(f(x), "utf8"), fs.readFileSync(f(y), "utf8"), x);
+      assert.notEqual(spawnSync(process.execPath, [path.join(__dirname, "sbom.js"), "--all", "--out", "-"], { encoding: "utf8", env }).status, 0, "--all never writes to stdout");
+      for (const wf of ["ci.yml", "release.yml"]) {
+        const y = fs.readFileSync(path.join(ROOT, ".github", "workflows", wf), "utf8");
+        assert.equal((y.match(/node scripts\/sbom\.js\b/g) || []).length, 1, wf + ": one sbom.js run");
+        assert.match(y, /node scripts\/sbom\.js --all\b/, wf);
+      }
+      const { ARGON } = require(path.join(ROOT, "server", "scripts", "vendor.js"));
+      const argon = SB.serverVendorComponents();
+      assert.deepStrictEqual(argon.map(c => c.properties.find(p => p.name === "trellis:file").value), [`server/vendor/${ARGON.file}`], "the server's own vendor list (ARGON)");
+    });
+    t("reproducible build: the PWA's file lists do not depend on directory order", () => {
+      const dir = fs.mkdtempSync(path.join(tmp, "order-"));
+      for (const f of ["index.html", "b.js", "a/z.js", "a/b.json", "css/x.css", "locales/de.json", "locales/en.json", "Z.txt"]) {
+        fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), f);
+      }
+      const html = '<script src="b.js"></script>';
+      const a = B.precachePlan(dir, html);
+      const real = fs.readdirSync;
+      fs.readdirSync = (...args) => real.apply(fs, args).reverse(); // another file system's order
+      let b; try { b = B.precachePlan(dir, html); } finally { fs.readdirSync = real; }
+      assert.deepStrictEqual(b.shell, a.shell); assert.deepStrictEqual(Object.keys(b.lazy), Object.keys(a.lazy)); assert.deepStrictEqual(b.locales, a.locales);
+      assert.deepStrictEqual(a.shell, a.shell.slice().sort(), "sorted");
+      assert.equal(B.serviceWorker("c", a.shell, a.lazy, a.locales), B.serviceWorker("c", b.shell, b.lazy, b.locales));
     });
     t("THIRD_PARTY_NOTICES.md names every vendored and CDN-loaded library with its pinned version", () => {
       const notes = fs.readFileSync(path.join(ROOT, "THIRD_PARTY_NOTICES.md"), "utf8");

@@ -2,7 +2,7 @@
    Ids W11S-xx. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave11-search.smoke.js   (ONLY=W11S-03 runs one;
    W11S_SHOTS=<dir> saves screenshots) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -99,7 +99,7 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
   });
 
   /* W11S-03: app-wide search: notes with snippets; in:; task syntaxes unchanged; advanced queries reach tasks. */
-  await T("W11S-03", async ({ ev, ok, search }) => {
+  await T("W11S-03", async ({ p, ev, ok, search }) => {
     await seedNotes(ev);
     await ev(() => {
       const p = createProject({ name: "Home" });
@@ -125,7 +125,8 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
     ok(adv.mix === "Alpha memory task" && adv.done === "Done memory task" && adv.title === "Alpha memory task", "task terms (status:, project:) still work inside an advanced query; done tasks only when asked");
     await search("(alpha OR beta) memory"); ok(/Alpha memory task\|Beta memory task/.test(await taskTitles()), "the search page lists those tasks");
     await search("memory"); ok(await ev(() => !!document.querySelector('.search-sub [data-act="w11s-save"]') && !!document.querySelector('.search-sub [data-act="w11s-syntax"]')), "Save search and Search syntax buttons on the search page");
-    await ev(() => document.querySelector('[data-act="w11s-syntax"]').click()); const help = await ev(() => document.querySelector(".w11s-help").innerText);
+    // the syntax help lives in js/notes/search-dialogs.js, loaded on first use, so the dialog opens a moment after the click
+    await ev(() => document.querySelector('[data-act="w11s-syntax"]').click()); await p.waitForSelector(".w11s-help", { timeout: 10000 }); const help = await ev(() => document.querySelector(".w11s-help").innerText);
     ok(/status:next/.test(help) && /Tasks only/.test(help) && /in:notes/.test(help) && /Saved filters keep the task filter syntax/.test(help), "the syntax help says where each syntax applies");
   });
 

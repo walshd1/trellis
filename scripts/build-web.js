@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-/* Trellis web build (no bundler).
+/* Trellis web build.
  *
- *   node scripts/build-web.js [web|pwa|desktop|mobile|android|ios|all] [--out DIR]
+ *   node scripts/build-web.js [web|pwa|desktop|mobile|android|ios|artifact|all] [--out DIR] [--no-bundle]
  *   node scripts/build-web.js icons        # regenerate committed icon sets only
  *
  * Copies app/ into dist/web-<target>/ (dist/web for "web"), turns the artifact fragment
@@ -10,7 +10,13 @@
  * web manifest (installed-app features and generated screenshots), a service worker (precached app shell + versioned cache-on-first-use for everything else, lazily loaded
  * modules warmed in the background) and an offline page. Every target ships its js/ and lib/ scripts without comments
  * (scripts/strip-comments.js: token-safe, no renaming; scripts/build-web.test.js checks every file still parses to the same
- * tokens).
+ * tokens), then bundles them (scripts/bundle.js; docs/build.md): the ~240 start-up scripts become a few minified,
+ * content-hashed b/startup-N.<hash>.js chunks (strictness and global declarations kept per file), each Lazy group's files
+ * one b/lz-<group>.<hash>.js, other lazily loaded files a bundle of their own, with b/manifest.json and the
+ * window.TRELLIS_BUNDLES map that js/core/ui-base.js lzSrc loads through; the individual stripped files stay as the
+ * fallback for anything loaded by path. --no-bundle ships the individual files only (debugging). The service worker lists
+ * the bundles, not the files they cover. "artifact" writes dist/artifact: index.html kept as the artifact fragment (CDN
+ * tags, no platform glue), the bundles, locales and assets, without the files the bundles cover: a hosted static page.
  * Icons are rendered from the lattice mark with a small pure-Node PNG encoder (zlib only).
  */
 "use strict";
@@ -31,7 +37,7 @@ const VERSION_FILE = path.join(APP, "js", "core", "version.js");
  * inject a tag; a missing languages file would skip the strip step). scripts/codemap.js --check checks the list too. */
 const APP_FILES = { storage: "js/core/storage.js", sync: "js/sync/sync.js", syncHttp: "js/sync/trellis-sync-http.js", platform: "js/platform/platform.js", languages: "js/i18n/languages.js" };
 /* Scripts the generated service worker loads with importScripts (relative to the build root). */
-const SW_IMPORTS = ["js/platform/web-push.js", "js/platform/pwa-sw.js"];
+const SW_IMPORTS = ["lib/inbound.js", "js/platform/web-push.js", "js/platform/pwa-sw.js"]; // lib/inbound.js first: the inbound boundary the other two check pushes and shares with
 /** The absolute path of an app file this script names (under app/, or under a build's output folder); throws when missing. */
 function appFile(rel, base = APP) {
   const f = path.join(base, ...rel.split("/"));
@@ -61,6 +67,7 @@ const TARGETS = {
   pwa: { out: "dist/web-pwa", platform: "pwa" },
   desktop: { out: "dist/web-desktop", platform: "desktop" },
   mobile: { out: "dist/web-mobile", platform: "mobile" },
+  artifact: { out: "dist/artifact", platform: null, fragment: true }, // the artifact fragment, bundled (no vendor/, no platform glue)
 };
 const ALIASES = { android: "mobile", ios: "mobile" };
 
@@ -70,11 +77,12 @@ const ALIASES = { android: "mobile", ios: "mobile" };
 const VENDOR = [
   { pkg: "sortablejs", version: "1.15.2", file: "Sortable.min.js", from: "Sortable.min.js", integrity: "sha384-BSxuMLxX+FCbTdYec3TbXlnMGEEM2QXTFdtDaveen71o+jswm2J36+xFqp8k4VHM" },
   { pkg: "marked", version: "12.0.2", file: "marked.min.js", from: "marked.min.js", integrity: "sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" },
-  { pkg: "dompurify", version: "3.5.0", file: "purify.min.js", from: "dist/purify.min.js", integrity: "sha384-DOUwTXbuiiQxlONuue5N42674XXDfjIJ/LTPtJMZ2ZV1Ir4NRQ3OnM/yM505YQAc" },
+  { pkg: "dompurify", version: "3.5.1", file: "purify.min.js", from: "dist/purify.min.js", integrity: "sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" },
   // Mermaid (diagrams in notes, FULL-ZETTELKASTEN 136): loaded on first use from vendor/ (js/notes/editor-core.js renderMermaid),
   // never at start-up, so it is cached on first use, not precached. optional: a build that cannot fetch it still succeeds
-  // and the app falls back to the CDN copy (same pin); a copy that doesn't match the pin is still refused.
-  { pkg: "mermaid", version: "10.9.1", file: "mermaid.min.js", from: "dist/mermaid.min.js", integrity: "sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr", optional: true },
+  // and the app falls back to the CDN copy (same pin); a copy that doesn't match the pin is still refused (and removed).
+  // 10.9.8: the 10.x line with the upstream XSS fixes (the SHA-384 of the npm package's own file, which jsDelivr's /npm/ path serves).
+  { pkg: "mermaid", version: "10.9.8", file: "mermaid.min.js", from: "dist/mermaid.min.js", integrity: "sha384-N3QqR/7q+xm3BGX+CBbNI8AUmRRqcsDzToy+0z1NLDI0QmTKW8zvwLvqulJgk3dP", optional: true },
   // Argon2id for sync passphrases (package l-crypto): hash-wasm's argon2 build (MIT, 29 kB, WebAssembly embedded). Never at
   // start-up: lib/kdf.js runs it in js/sync/kdf-worker.js on the first key derivation (main thread / CDN pin as fallback).
   // server/scripts/vendor.js copies the same pinned file for the `trellis` client.
@@ -225,6 +233,13 @@ function platformScript(target) {
     : JSON.stringify(TARGETS[target].platform);
   return `<script>window.TRELLIS_PLATFORM = ${plat};window.TRELLIS_BUILD = ${JSON.stringify(build)};</script>`;
 }
+/** The page's meta CSP allows inline scripts only by their sha256 (no 'unsafe-inline'; app/test/csp-hashes.test.js): add the
+ *  hashes of the inline scripts a build writes (platform settings, service worker registration) to its script-src. */
+function cspHashInline(html) {
+  const sha = s => `'sha256-${crypto.createHash("sha256").update(s, "utf8").digest("base64")}'`;
+  const want = new Set([...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m => sha(m[1])));
+  return html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*?script-src 'self')([^;"]*)/i, (all, a, b) => a + [...want].filter(h => !b.includes(h)).map(h => " " + h).join("") + b);
+}
 /**
  * Build the full document for a target.
  * @returns {{html: string, scripts: string[]}} scripts = local script paths referenced
@@ -242,6 +257,8 @@ function buildHTML(fragment, target, extras = {}) {
   head = head.map(h => h.replace(/<script\b([^>]*?)\bsrc="(https?:\/\/[^"]+)"([^>]*)><\/script>/gi, toVendor));
   // CDN preload links (scripts/preload-sync.js): builds load the vendored copies, so the CDN fetch would be wasted
   head = head.filter(h => !(/^<link\b[^>]*\brel="preload"/i.test(h) && vendorSrcFor((h.match(/\bhref="(https?:\/\/[^"]+)"/i) || [])[1] || "")));
+  // claude.ai script sources are for the artifact page only (the source page and the artifact target): no other build runs there.
+  head = head.map(h => /http-equiv="Content-Security-Policy"/i.test(h) ? h.replace(/(script-src[^;"]*?) https:\/\/claude\.ai https:\/\/\*\.claude\.ai(?=[;"])/i, "$1") : h);
   // The desktop shell has its own, stricter CSP (desktop/src-tauri/tauri.conf.json); the page's meta CSP is for browsers.
   if (target === "desktop") head = head.filter(h => !/http-equiv="Content-Security-Policy"/i.test(h));
   const has = f => new RegExp(`src="${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`).test(body);
@@ -277,7 +294,7 @@ function buildHTML(fragment, target, extras = {}) {
     `<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">`,
   ];
   if (target === "pwa") meta.push(`<link rel="manifest" href="manifest.webmanifest">`, `<meta name="apple-mobile-web-app-capable" content="yes">`, `<meta name="mobile-web-app-capable" content="yes">`, `<meta name="apple-mobile-web-app-title" content="Trellis">`);
-  const html = `<!doctype html>\n<html lang="en">\n<head>\n${meta.join("\n")}\n${rest.join("\n")}\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+  const html = cspHashInline(`<!doctype html>\n<html lang="en">\n<head>\n${meta.join("\n")}\n${rest.join("\n")}\n</head>\n<body>\n${body}\n</body>\n</html>\n`);
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/gi)].map(m => m[1]).filter(s => !/^https?:/i.test(s));
   return { html, scripts };
 }
@@ -368,7 +385,7 @@ function offlineHTML() {
 <body><main><img src="assets/icons/icon.svg" alt=""><h1>You're offline</h1><p>Trellis hasn't finished saving itself on this device yet. Connect once and reload; after that it opens without a connection.</p><button onclick="location.reload()">Try again</button></main></body></html>\n`;
 }
 /** Bump when the service worker logic changes: a new cache name makes existing installs drop their old caches. */
-const SW_REV = 5;
+const SW_REV = 6; // 6: bundles (b/*.js) are static files and warmed like js/ and lib/
 /** Most bytes the PWA may precache at install (the app shell: index.html, the preload block's scripts, CSS, icons, the
     manifest and the offline page). Everything else is cached on first use. scripts/build-web.test.js enforces it. */
 const PRECACHE_BUDGET = 7 * 1024 * 1024;
@@ -377,10 +394,11 @@ function isShell(f, scripts) {
   if (/\.(test|smoke)\.js$|\.md$|(^|\/)(tests?|docs?|samples?)\//i.test(f)) return false;
   return f === "index.html" || f === "offline.html" || f === "manifest.webmanifest" || scripts.has(f) || /^assets\/icons\//.test(f) || /^css\/[^/]+\.css$/.test(f);
 }
-/** Split a PWA build's files into the precached shell and the files cached on first use (each with its content hash). */
-function precachePlan(out, html) {
+/** Split a PWA build's files into the precached shell and the files cached on first use (each with its content hash).
+ *  skip: files neither list names (the files a bundle covers, scripts/bundle.js manifest.covered: the page loads the bundle). */
+function precachePlan(out, html, skip = new Set()) {
   const refs = new Set([...html.matchAll(/<(?:script\b[^>]*\bsrc|link\b[^>]*\bhref)="([^"#?]+)"/gi)].map(m => m[1]).filter(s => !/^(https?:|data:|\/\/)/i.test(s)));
-  const files = listFiles(out).filter(f => f !== "sw.js" && f !== ".nojekyll");
+  const files = listFiles(out).filter(f => f !== "sw.js" && f !== ".nojekyll" && !skip.has(f));
   const shell = files.filter(f => isShell(f, refs));
   const lazy = {}; for (const f of files) if (!shell.includes(f)) lazy[f] = crypto.createHash("sha256").update(fs.readFileSync(path.join(out, f))).digest("hex").slice(0, 16);
   const bytes = shell.reduce((s, f) => s + fs.statSync(path.join(out, f)).size, 0);
@@ -419,7 +437,7 @@ const HASH = "x-trellis-hash";
 const BASE = new URL("./", self.location.href).pathname; // the folder the app is served from
 const SHELL_PATHS = new Set(SHELL.map(f => new URL(f, self.location.href).pathname));
 const NEVER = /^(v1|push|hooks|caldav|\\.well-known|mcp|healthz|api)(\\/|$)/i;
-const STATIC = /^(js|lib|css|vendor|assets|locales|fonts|icons|img|images|sounds)\\/[^?#]*\\.(m?js|css|json|png|svg|ico|jpe?g|webp|gif|woff2?|ttf|txt|mp3|wav|ogg|wasm)$/i;
+const STATIC = /^(js|lib|b|css|vendor|assets|locales|fonts|icons|img|images|sounds)\\/[^?#]*\\.(m?js|css|json|png|svg|ico|jpe?g|webp|gif|woff2?|ttf|txt|mp3|wav|ogg|wasm)$/i;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const relPath = url => (url.origin === self.location.origin && url.pathname.startsWith(BASE) ? url.pathname.slice(BASE.length) : null);
 const abs = rel => new URL(rel, self.location.href).href;
@@ -464,7 +482,7 @@ async function warm(rel) {
 /** Every lazily loaded module (LAZY under js/ and lib/) into the runtime cache, a few at a time; files already there with
     this build's hash are skipped, so the page can ask again (message "warm-lazy") at no cost. */
 async function warmLazy() {
-  const l = Object.keys(LAZY).filter(f => /^(js|lib)\\//.test(f));
+  const l = Object.keys(LAZY).filter(f => /^(js|lib|b)\\//.test(f));
   for (let i = 0; i < l.length; i += 4) await Promise.all(l.slice(i, i + 4).map(f => warm(f).catch(() => { /* fetched on first use instead */ })));
 }
 self.addEventListener("install", e => {
@@ -493,9 +511,15 @@ async function adopt(old, rt) {
     if ((await sha16(res.clone())) === LAZY[rel]) await rt.put(key, await tagged(res, LAZY[rel]));
   }
 }
+const KEEP = [CACHE, RUNTIME, FONT_CACHE];
+/** Delete this app's caches of other builds again (activate deleted them once): the worker being replaced can still finish a
+    cache write it started before it was replaced (the pre-fix worker cached every GET, the snapshot /v1/data too), and that
+    write creates its old cache anew after the cleanup. Nothing reads those caches; this keeps a poisoned answer from staying
+    on the device. Run 2 s after activate and on every page load. */
+async function sweepStale() { for (const k of await caches.keys()) if (!KEEP.includes(k) && k.startsWith("trellis-")) await caches.delete(k); }
 self.addEventListener("activate", e => {
   e.waitUntil((async () => {
-    const keep = new Set([CACHE, RUNTIME, FONT_CACHE]);
+    const keep = new Set(KEEP);
     const rt = await caches.open(RUNTIME);
     for (const k of await caches.keys()) {
       if (keep.has(k) || !k.startsWith("trellis-")) continue;
@@ -506,6 +530,7 @@ self.addEventListener("activate", e => {
     for (const r of await rt.keys()) { const u = new URL(r.url); const rel = relPath(u); if (rel == null || !own(LAZY, rel)) await rt.delete(r); }
     await self.clients.claim();
     warmLazy(); // in the background: activation does not wait for it
+    setTimeout(() => sweepStale().catch(() => null), 2000); // and again once the replaced worker's last writes have landed
   })());
 });
 self.addEventListener("message", e => { if (e.data === "skip-waiting") self.skipWaiting(); else if (e.data === "warm-lazy" && e.waitUntil) e.waitUntil(warmLazy()); });
@@ -534,6 +559,7 @@ self.addEventListener("fetch", e => {
     if (!allowed(url)) return; // the sync server's API and anything else dynamic: straight to the network, never cached
     const rel = relPath(url);
     if (req.mode === "navigate" && (rel === "" || rel === "index.html")) {
+      e.waitUntil(sweepStale().catch(() => null)); // a cache of another build that came back after activate (see sweepStale)
       e.respondWith(fromCache(BASE + "index.html").then(hit => hit || fetch(req).catch(() => fromCache(BASE + "offline.html").then(o => o || Response.error()))));
       return;
     }
@@ -624,7 +650,7 @@ async function ensureVendor(log, opts = {}) {
     let ver = null; try { ver = JSON.parse(fs.readFileSync(path.join(root, "node_modules", v.pkg, "package.json"), "utf8")).version; } catch (e) {}
     const have = fs.existsSync(dst) ? fs.readFileSync(dst) : null;
     if (have && ok(have, v) && !(fs.existsSync(nm) && ver === v.version && !have.equals(fs.readFileSync(nm)) && ok(fs.readFileSync(nm), v))) continue;
-    if (have && !ok(have, v)) log(`app/vendor/${v.file} doesn't match its pinned SHA-384; replacing it`);
+    if (have && !ok(have, v)) { log(`app/vendor/${v.file} doesn't match its pinned SHA-384; replacing it`); fs.rmSync(dst); } // never left behind if the new copy can't be had
     let buf = null, from = "";
     if (fs.existsSync(nm) && ver === v.version) { const b = fs.readFileSync(nm); if (ok(b, v)) { buf = b; from = "node_modules"; } else log(`node_modules/${v.pkg}/${v.from} doesn't match its pinned SHA-384; not used`); }
     if (!buf) {
@@ -656,7 +682,8 @@ function sha(files, base) { const h = crypto.createHash("sha256"); files.sort().
    ====================================================================== */
 async function build(targetArg = "web", opts = {}) {
   const target = ALIASES[targetArg] || targetArg;
-  if (!TARGETS[target]) throw new Error(`Unknown target "${targetArg}". Use web, pwa, desktop, mobile (android/ios) or all.`);
+  if (!TARGETS[target]) throw new Error(`Unknown target "${targetArg}". Use web, pwa, desktop, mobile (android/ios), artifact or all.`);
+  const fragment = !!TARGETS[target].fragment;
   const log = opts.quiet ? () => {} : m => console.log(`[build-web:${target}] ${m}`);
   const out = path.resolve(ROOT, opts.out || TARGETS[target].out);
   if (!fs.existsSync(path.join(APP, "assets", "icons", "icon-512.png"))) { log("generating icons"); generateIcons(); }
@@ -666,10 +693,10 @@ async function build(targetArg = "web", opts = {}) {
   // Copy app files (not tests or docs).
   copyDir(path.join(APP, "js"), path.join(out, "js"), s => !/\.test\.js$|\.smoke\.js$/.test(s));
   copyDir(path.join(APP, "lib"), path.join(out, "lib"), s => !/\.test\.js$|\.smoke\.js$/.test(s)); // pure modules shared with the server (lib/sync-merge.js)
-  copyDir(path.join(APP, "vendor"), path.join(out, "vendor"));
+  if (!fragment) copyDir(path.join(APP, "vendor"), path.join(out, "vendor")); // the artifact keeps its CDN tags (and lazy CDN fallbacks)
   copyDir(path.join(APP, "assets"), path.join(out, "assets"));
   copyDir(path.join(APP, "locales"), path.join(out, "locales"), s => !/\.js$/.test(s)); // the builds fetch the JSON; locales/<code>.js is the file:// page's fallback
-  if (target === "web") fs.rmSync(appFile(APP_FILES.platform, out));
+  if (target === "web" || fragment) fs.rmSync(appFile(APP_FILES.platform, out));
   // Interface languages: js/i18n/languages.js loads locales/<code>.json on demand (the plain page also falls back to the generated
   // locales/<code>.js where it cannot fetch; the builds always can, so that fallback is switched off here).
   { const ix = appFile(APP_FILES.languages, out); const before = fs.statSync(ix).size; fs.writeFileSync(ix, require("./i18n-embed.js").strip(fs.readFileSync(ix, "utf8"))); log(`js/i18n/languages.js ${(before / 1024).toFixed(0)} KB -> ${(fs.statSync(ix).size / 1024).toFixed(0)} KB (languages load from locales/*.json)`); }
@@ -680,8 +707,19 @@ async function build(targetArg = "web", opts = {}) {
   // them; appFile throws when one is missing rather than wrapping the server's client or injecting tags.
   appFile(APP_FILES.storage); appFile(APP_FILES.sync); appFile(APP_FILES.syncHttp);
   const extras = { storage: true, sync: true, syncHttp: false };
-  const { html, scripts } = buildHTML(fs.readFileSync(path.join(APP, "index.html"), "utf8"), target, extras);
+  const source = fs.readFileSync(path.join(APP, "index.html"), "utf8");
+  let html = fragment ? source : buildHTML(source, target, extras).html, covered = new Set();
+  if (opts.bundle !== false) {
+    // scripts/bundle.js: start-up chunks, Lazy group bundles, TRELLIS_BUNDLES (whose inline script needs its CSP hash)
+    const BU = require("./bundle.js"), r = BU.bundle(out, html, { keep: target === "pwa" ? SW_IMPORTS : [] });
+    html = cspHashInline(r.html); covered = new Set(r.manifest.covered);
+    const n = Object.values(r.manifest.bundles), c = BU.startupCost(out, html);
+    log(`bundled ${n.reduce((s, b) => s + b.files.length, 0)} scripts into ${n.length} bundles (${r.manifest.startup.length} at start-up); start-up ${c.requests} scripts, ${(c.raw / 1024).toFixed(0)} KB (${(c.gzip / 1024).toFixed(0)} KB gzip)`);
+    // the artifact is a hosted page: the covered files go (nothing names them; every other build keeps them as the fallback)
+    if (fragment) for (const f of covered) fs.rmSync(path.join(out, f));
+  }
   fs.writeFileSync(path.join(out, "index.html"), html);
+  const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/gi)].map(m => m[1]).filter(s => !/^https?:/i.test(s));
   for (const s of scripts) if (!fs.existsSync(path.join(out, s))) throw new Error(`index.html references ${s}, which is missing from the build`);
   if (target === "pwa") for (const s of SW_IMPORTS) appFile(s, out); // the service worker's importScripts sits in a try: check its paths here
   if (target === "desktop") fs.writeFileSync(path.join(out, "capture.html"), captureHTML());
@@ -691,13 +729,13 @@ async function build(targetArg = "web", opts = {}) {
     for (const [f, card] of Object.entries(WIDGET_TEMPLATES)) { fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.writeFileSync(path.join(out, f), JSON.stringify(card) + "\n"); }
     for (const x of SCREENSHOTS) { fs.mkdirSync(path.dirname(path.join(out, x.file)), { recursive: true }); fs.writeFileSync(path.join(out, x.file), renderScreenshot(x.w, x.h, x.form_factor === "narrow")); }
     fs.writeFileSync(path.join(out, ".nojekyll"), "");
-    const plan = precachePlan(out, html);
+    const plan = precachePlan(out, html, covered);
     if (plan.bytes > PRECACHE_BUDGET) throw new Error(`the PWA precache is ${(plan.bytes / 1048576).toFixed(2)} MB, over its ${(PRECACHE_BUDGET / 1048576).toFixed(0)} MB budget: load large or rarely used code lazily`);
     const cacheName = `trellis-${PKG.version}-r${SW_REV}-${sha(plan.shell.slice(), out)}`;
     fs.writeFileSync(path.join(out, "sw.js"), serviceWorker(cacheName, ["./", ...plan.shell.map(f => "./" + f)], plan.lazy, plan.locales));
     log(`service worker cache ${cacheName}: precache ${plan.shell.length} files, ${(plan.bytes / 1048576).toFixed(2)} MB; ${Object.keys(plan.lazy).length} files on first use`);
   }
-  log(`wrote ${path.relative(ROOT, out)}`);
+  log(`wrote ${path.relative(ROOT, out)}${fragment ? ` (${listFiles(out).length} files)` : ""}`);
   return out;
 }
 /** Strip comments from every .js file under out/js and out/lib (scripts/strip-comments.js). → {files, before, after} bytes. */
@@ -710,19 +748,23 @@ function stripScripts(out) {
   }
   return r;
 }
-function listFiles(dir, base = dir) {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? listFiles(path.join(dir, e.name), base) : [path.relative(base, path.join(dir, e.name)).split(path.sep).join("/")]);
+/** Every file under dir as a "/"-separated path relative to it, sorted by code unit: directory order differs between
+ *  file systems and checkouts, and sw.js lists these paths, so sorting keeps the build reproducible (docs/RELEASING.md). */
+function listFiles(dir) {
+  const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.relative(dir, path.join(d, e.name)).split(path.sep).join("/")]);
+  return walk(dir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)); // once, over the whole list
 }
 
-module.exports = { APP_FILES, SW_IMPORTS, FILE_TYPES, SCREENSHOTS, WIDGET_TEMPLATES, renderScreenshot, build, buildHTML, stripScripts, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
+module.exports = { APP_FILES, SW_IMPORTS, FILE_TYPES, SCREENSHOTS, WIDGET_TEMPLATES, renderScreenshot, build, buildHTML, cspHashInline, stripScripts, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
 
 if (require.main === module) {
   const args = process.argv.slice(2); const oi = args.indexOf("--out"); const out = oi >= 0 ? args.splice(oi, 2)[1] : undefined;
+  const nb = args.indexOf("--no-bundle"), bundle = nb < 0; if (nb >= 0) args.splice(nb, 1); // --no-bundle: the individual files only (debugging)
   const t = args[0] || "web";
   (async () => {
     if (t === "version") { console.log(`[build-web] version.js ${syncVersionFile() ? "updated to" : "already at"} ${PKG.version}`); return; }
     if (t === "icons") { const w = generateIcons(); console.log(`[build-web] wrote ${w.length} icon files`); return; }
-    if (t === "all") { for (const k of Object.keys(TARGETS)) await build(k); return; }
-    await build(t, { out });
+    if (t === "all") { for (const k of Object.keys(TARGETS)) await build(k, { bundle }); return; }
+    await build(t, { out, bundle });
   })().catch(e => { console.error(`[build-web] ${e.message}`); process.exit(1); });
 }

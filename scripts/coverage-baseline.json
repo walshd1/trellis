@@ -1,0 +1,21 @@
+{
+  "note": "Coverage ratchet (scripts/coverage.js --check): per folder, the line and branch shares may not fall more than the tolerance below these. Raise with `node scripts/coverage.js --write-baseline` after coverage rose.",
+  "tolerance": 0.5,
+  "folders": {
+    "app/js": {
+      "lines": 29.92,
+      "branches": 76.33,
+      "functions": 73.4
+    },
+    "app/lib": {
+      "lines": 98.26,
+      "branches": 86.34,
+      "functions": 96.59
+    },
+    "server/src": {
+      "lines": 93.15,
+      "branches": 76.93,
+      "functions": 88.7
+    }
+  }
+}

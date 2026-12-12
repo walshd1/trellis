@@ -89,4 +89,65 @@ ok("HLC-08 deviceNode: made once and kept in device meta (hlcNode); a bad stored
   assert.match(H.deviceNode({ get() { throw new Error("x"); }, set() { throw new Error("y"); } }), /^[0-9a-z]{10}$/);
 });
 
+// HLC-09..12 pin behaviour that scripts/mutate.js showed no test held (docs/testing.md "Mutation testing").
+ok("HLC-09 boundaries: exactly MAX_SKEW ahead is still accepted (recv, a stored last value, clamp); the largest time encodes", () => {
+  const edge = H.encode(T0 + H.MAX_SKEW, 2, "bb");
+  const c = H.create({ node: "aa", now: () => T0 }); assert.strictEqual(c.recv(edge), true, "recv at exactly the limit");
+  assert.deepStrictEqual(H.decode(c.tick()), { ms: T0 + H.MAX_SKEW, counter: 3, node: "aa" });
+  const d = H.create({ node: "aa", now: () => T0, last: edge }); assert.deepStrictEqual(H.decode(d.tick()), { ms: T0 + H.MAX_SKEW, counter: 3, node: "aa" }, "a stored last value at the limit is resumed");
+  assert.strictEqual(H.clamp(edge, T0), edge, "clamp leaves a time at the limit alone");
+  assert.strictEqual(H.clamp(H.encode(T0 + H.MAX_SKEW + 1, 2, "bb"), T0), H.encode(T0, 0, "bb"));
+  assert.deepStrictEqual(H.decode(H.encode(Number.MAX_SAFE_INTEGER, 1e9, "a")), { ms: 36 ** 9 - 1, counter: 36 ** 4 - 1, node: "a" }, "times and counters clamp to the largest that fit");
+  assert.strictEqual(H.compare(H.encode(T0 + 1, 0, "a"), H.encode(T0, 0, "a")), 1);
+  assert.strictEqual(H.compare(H.encode(T0, 0, "a"), H.encode(T0 + 1, 0, "a")), -1);
+});
+
+ok("HLC-10 recv and tick take an explicit time only when it is a finite number; recv adopts only a later (ms, counter)", () => {
+  const c = H.create({ node: "aa", now: () => T0 });
+  assert.strictEqual(H.decode(c.tick(T0 + 5000)).ms, T0 + 5000, "tick(now) uses the time given");
+  for (const bad of [NaN, Infinity, "123"]) { const k = H.create({ node: "aa", now: () => T0 }); assert.strictEqual(H.decode(k.tick(bad)).ms, T0, "tick(" + bad + ") falls back to the wall clock"); }
+  // recv(h, now): the limit is from the time given, and a non-finite time falls back to the wall clock
+  const r = H.create({ node: "aa", now: () => T0 });
+  assert.strictEqual(r.recv(H.encode(T0 + 10 * 60000, 0, "bb"), T0 + 6 * 60000), true, "within MAX_SKEW of the time given");
+  assert.strictEqual(H.create({ node: "aa", now: () => T0 }).recv(H.encode(T0 + 10 * 60000, 0, "bb"), NaN), false, "NaN: the wall clock decides");
+  assert.strictEqual(H.create({ node: "aa", now: () => T0 }).recv(H.encode(T0 + 10 * 60000, 0, "bb"), Infinity), false);
+  // the same millisecond: only a higher counter moves the clock; an earlier millisecond never does, whatever its counter
+  const s = H.create({ node: "aa", now: () => T0 - 1000, last: H.encode(T0, 5, "aa") });
+  s.recv(H.encode(T0, 2, "bb")); assert.deepStrictEqual(H.decode(s.tick()), { ms: T0, counter: 6, node: "aa" }, "same ms, lower counter: kept");
+  s.recv(H.encode(T0, 9, "bb")); assert.deepStrictEqual(H.decode(s.tick()), { ms: T0, counter: 10, node: "aa" }, "same ms, higher counter: adopted");
+  s.recv(H.encode(T0 - 1, 99, "bb")); assert.deepStrictEqual(H.decode(s.tick()), { ms: T0, counter: 11, node: "aa" }, "earlier ms, higher counter: kept");
+  // without opts.now the clock reads Date.now()
+  const w = H.create({ node: "aa" }); const before = Date.now(); const ms = H.decode(w.tick()).ms; assert.ok(ms >= before && ms <= Date.now());
+});
+
+ok("HLC-11 a floor (R16-06) holds even past MAX_SKEW, up to a day ahead; only a later (ms, counter) than last moves the clock", () => {
+  const day = 864e5;
+  const f1 = H.create({ node: "aa", now: () => T0, floor: H.encode(T0 + H.MAX_SKEW + 60000, 4, "aa") });
+  assert.deepStrictEqual(H.decode(f1.tick()), { ms: T0 + H.MAX_SKEW + 60000, counter: 5, node: "aa" }, "a floor past MAX_SKEW holds");
+  assert.strictEqual(H.create({ node: "aa", now: () => T0, floor: H.encode(T0 + 60000, 4, "aa") }).last(), "", "a floor alone: last() stays empty until the first tick");
+  const f2 = H.create({ node: "aa", now: () => T0, floor: H.encode(T0 + day, 0, "aa") });
+  assert.strictEqual(H.decode(f2.tick()).ms, T0 + day, "exactly a day ahead still holds");
+  const f3 = H.create({ node: "aa", now: () => T0, floor: H.encode(T0 + day + 1, 0, "aa") });
+  assert.strictEqual(H.decode(f3.tick()).ms, T0, "more than a day ahead: ignored");
+  const last = H.encode(T0, 5, "aa");
+  const same = (floor, want, msg) => assert.deepStrictEqual(H.decode(H.create({ node: "aa", now: () => T0 - 1000, last, floor }).tick()), want, msg);
+  same(H.encode(T0, 9, "aa"), { ms: T0, counter: 10, node: "aa" }, "same ms, higher counter: the floor wins");
+  same(H.encode(T0, 2, "aa"), { ms: T0, counter: 6, node: "aa" }, "same ms, lower counter: last wins");
+  same(H.encode(T0 - 1, 99, "aa"), { ms: T0, counter: 6, node: "aa" }, "earlier ms, higher counter: last wins");
+  same(H.encode(T0 + 1, 0, "aa"), { ms: T0 + 1, counter: 1, node: "aa" }, "later ms: the floor wins");
+});
+
+ok("HLC-12 newNode(rand) uses the generator it is given; without one, WebCrypto's getRandomValues when there is one", () => {
+  assert.strictEqual(H.newNode(() => 0), "0000000000");
+  assert.strictEqual(H.newNode(() => 0.999), "zzzzzzzzzz");
+  const desc = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: { getRandomValues: b => { b.fill(37); return b; } } });
+  try {
+    assert.strictEqual(H.newNode(), "1111111111", "the bytes come from crypto.getRandomValues (37 % 36 = 1)");
+    assert.strictEqual(H.newNode(() => 0), "0000000000", "a generator given wins over WebCrypto");
+    Object.defineProperty(globalThis, "crypto", { configurable: true, value: { getRandomValues: "no" } });
+    assert.match(H.newNode(), /^[0-9a-z]{10}$/, "no usable getRandomValues: Math.random");
+  } finally { if (desc) Object.defineProperty(globalThis, "crypto", desc); else delete globalThis.crypto; }
+});
+
 console.log(`hlc.test.js: ${n} checks passed`);

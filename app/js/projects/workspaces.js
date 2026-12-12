@@ -18,7 +18,7 @@ if (typeof module !== "undefined") module.exports = OrgX;
 if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== "undefined") (() => {
   const IT = LXP("ox.");
   const TS = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage : null);
-  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const own = hasOwn; // core.js
   const ui = () => (S.ui.ox = S.ui.ox || {});
   const curRoute = () => String(S.route || "");
   const rerender = () => { headKey = null; render(); };

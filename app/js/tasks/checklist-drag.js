@@ -6,9 +6,7 @@
 "use strict";
 (() => {
   const IT = LXP("w6u.");
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = $$;
-  const W = window.W6U = { test: {} };
+  /** @type {any} open namespace: other code adds members (window.W6U is any in app/types/globals.d.ts) */ const W = window.W6U = { test: {} };
 
   /* ======================================================================
      2. REORDER CHECKLIST STEPS (Microsoft To Do #76)
@@ -23,8 +21,8 @@
   W.moveStep = moveStep;
   /** Give each checklist step of the drawer its id and a drag grip (once), so steps can be reordered by pointer or keys. */
   function decorateSteps() {
-    const box = $1("#drawer .steps"); if (!box) return;
-    $all(":scope > .step", box).forEach(el => {
+    const box = $("#drawer .steps"); if (!box) return;
+    $$(":scope > .step", box).forEach(el => {
       const inp = el.querySelector("input[data-sid]"); if (!inp || el.dataset.w6uSid) return;
       el.dataset.w6uSid = inp.dataset.sid;
       el.insertAdjacentHTML("afterbegin", `<button type="button" class="w6u-grip grip icon-btn sm" data-act="w6u-step-move" data-v="${esc(inp.dataset.sid)}" aria-label="${esc(IT("stepGrip", "Move step (drag, or use the arrow keys)"))}" title="${esc(IT("stepGripT", "Drag to reorder"))}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/></svg></button>`);
@@ -39,7 +37,7 @@
   const applyStepFocus = () => {
     if (!stepFocus || Date.now() > stepFocus.until) { stepFocus = null; return; }
     const sel = stepFocus.grip ? `#drawer .w6u-grip[data-v="${CSS.escape(stepFocus.sid)}"]` : `#drawer input[data-f="stepText"][data-sid="${CSS.escape(stepFocus.sid)}"]`;
-    const el = $1(sel); if (el && document.activeElement !== el) el.focus();
+    const el = $(sel); if (el && document.activeElement !== el) el.focus();
   };
   const refocusGrip = (sid, grip = true) => { stepFocus = { sid, grip, until: Date.now() + 1500 }; applyStepFocus(); setTimeout(applyStepFocus, 0); };
   document.addEventListener("keydown", e => {
@@ -53,7 +51,7 @@
     if (moveStep(S.openId, sid, i + (e.key === "ArrowUp" ? -1 : 1))) {
       refocusGrip(sid, grip);
       const t = S.tasks[S.openId]; const n = stepIdx(sid);
-      const live = $1("#w6uLive"); if (live) live.textContent = IT("stepMoved", "Step moved to position {n} of {count}", { n: n + 1, count: t.steps.length });
+      const live = $("#w6uLive"); if (live) live.textContent = IT("stepMoved", "Step moved to position {n} of {count}", { n: n + 1, count: t.steps.length });
     }
   }, true);
   // Pointer drag: from the grip or anywhere on the step row (a vertical move onto another step reorders).
@@ -65,7 +63,7 @@
     if (e.target.closest(".w6u-grip")) e.preventDefault();
   }, true);
   /** Remove the drag marks (before / after / dragging) from the drawer's steps. */
-  const clearStepOver = () => $all("#drawer .w6u-step-before, #drawer .w6u-step-after, #drawer .w6u-step-drag").forEach(x => x.classList.remove("w6u-step-before", "w6u-step-after", "w6u-step-drag"));
+  const clearStepOver = () => $$("#drawer .w6u-step-before, #drawer .w6u-step-after, #drawer .w6u-step-drag").forEach(x => x.classList.remove("w6u-step-before", "w6u-step-after", "w6u-step-drag"));
   document.addEventListener("pointermove", e => {
     if (!sd) return; if (!sd.moving && Math.abs(e.clientY - sd.y) < 6) return;
     const el = document.elementFromPoint(e.clientX, e.clientY); const over = el && el.closest && el.closest("#drawer .steps > .step[data-w6u-sid]");
@@ -84,7 +82,7 @@
   document.addEventListener("pointercancel", () => { sd = null; clearStepOver(); }, true);
 
   /* live region for keyboard moves */
-  const live = () => { if ($1("#w6uLive") || !document.body) return; const d = document.createElement("div"); d.id = "w6uLive"; d.className = "w6u-sr"; d.setAttribute("aria-live", "polite"); document.body.appendChild(d); };
+  const live = () => { if ($("#w6uLive") || !document.body) return; const d = document.createElement("div"); d.id = "w6uLive"; d.className = "w6u-sr"; d.setAttribute("aria-live", "polite"); document.body.appendChild(d); };
   live();
 
   addStyle(`

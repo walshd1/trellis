@@ -45,7 +45,7 @@
   }
   /** Apply the TaskPaper text of a paste link (the importers loaded). */
   function pasteNow(text, a) {
-    const plan = IOX.taskpaper(text, { now: typeof wallNow === "function" ? wallNow() : new Date(), contexts: allContexts() });
+    const plan = IOX.taskpaper(text, { now: wallNow(), contexts: allContexts() });
     if (!plan || plan.error) { toast((plan && plan.error) || W5("pasteBad", "The TaskPaper text couldn't be read.")); return true; }
     const rec = IOXUI.applyPlan(plan, { src: "TaskPaper", batch: newId() });
     const target = String(a.target || a.project || "").trim();
@@ -55,7 +55,7 @@
       if (p) rec.tasks.forEach(id => { const t = S.tasks[id]; if (t && !t.projectId) updateTask(id, { projectId: p.id, status: t.status === "inbox" ? "next" : t.status }); });
     }
     toast(W5("pasted", "Pasted {n} tasks from TaskPaper", { n: rec.tasks.length }), () => IOXUI.undoImport(rec));
-    if (typeof scheduleRender === "function") scheduleRender();
+    scheduleRender();
     return true;
   }
   W.urlPaste = urlPaste;

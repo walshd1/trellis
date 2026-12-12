@@ -5,7 +5,6 @@
 (function () {
   const W = W11X;
   const L = (k, fb, v) => (typeof LX === "function" ? LX("w11x." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
-  const escH = s => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
   /* ======================================================================
      4. SYNC WARNINGS (files left out: plain while encryption is on, or rolled back)
@@ -27,9 +26,9 @@
     if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF["w11x-rot"] = "sync";
     SETTINGS_SECTIONS.push({ id: "w11x-rot", title: () => L("rotTitle", "Change sync passphrase"), html: () => {
       const st = SyncEnc.state(); if (!st.on || !st.unlocked) return "";
-      return `<p class="muted">${escH(L("rotHelp", "Encrypts your sync data with a new passphrase from the next sync on. Other devices then ask for the new passphrase."))}</p>${typeof TrellisDevices === "object" && TrellisDevices.active() ? `<p class="muted" data-dv-rotwarn>${escH(LX("dev.rotWarn", "Your other devices will be signed out of the sync server and need to be added again (Settings → Sync → Devices). This device stays signed in."))}</p>` : ""}
-        <form class="fl-inline" data-form="w11x-rot" autocomplete="off"><label class="lbl">${escH(L("rotNew", "New passphrase"))}<input class="ctl" type="password" name="pass" minlength="12" autocomplete="new-password" data-pw></label><button class="btn">${escH(L("rotBtn", "Change passphrase"))}</button>${pxPwExtras()}</form>
-        ${R.msg ? `<p class="px-msg ${R.kind}" role="status" data-w11x-msg>${escH(R.msg)}</p>` : ""}`;
+      return `<p class="muted">${esc(L("rotHelp", "Encrypts your sync data with a new passphrase from the next sync on. Other devices then ask for the new passphrase."))}</p>${typeof TrellisDevices === "object" && TrellisDevices.active() ? `<p class="muted" data-dv-rotwarn>${esc(LX("dev.rotWarn", "Your other devices will be signed out of the sync server and need to be added again (Settings → Sync → Devices). This device stays signed in."))}</p>` : ""}
+        <form class="fl-inline" data-form="w11x-rot" autocomplete="off"><label class="lbl">${esc(L("rotNew", "New passphrase"))}<input class="ctl" type="password" name="pass" minlength="12" autocomplete="new-password" data-pw></label><button class="btn">${esc(L("rotBtn", "Change passphrase"))}</button>${pxPwExtras()}</form>
+        ${R.msg ? `<p class="px-msg ${R.kind}" role="status" data-w11x-msg>${esc(R.msg)}</p>` : ""}`;
     } });
     if (typeof ACT !== "undefined") ACT["form:w11x-rot"] = async f => {
       const pass = f.pass.value;

@@ -37,7 +37,7 @@
   /** A link target safe to put in href, or "". opts.schemes: a RegExp of extra allowed schemes. */
   function safeUrl(u, opts) {
     const raw = String(u == null ? "" : u).trim();
-    if (!raw || (W.W13D && !W13D.safeHref(raw))) return ""; // N8: every link through W13D.safeHref (index.html)
+    if (!raw || !W.W13D || !W13D.safeHref(raw)) return ""; // N8: every link through W13D.safeHref (index.html); refused without it
     if (/^#[\w\-/:.%?=&~]*$/.test(raw)) return raw; // the app's own routes (#inbox, #project-x, #task/abc)
     const s = raw.replace(CTRL, "");
     const m = /^([a-z][a-z0-9+.-]*):/i.exec(s);
@@ -51,8 +51,8 @@
   /** Script-capable URL ("javascript:", "vbscript:", "data:text/html" …): never kept in a stored url/href field. */
   const scriptUrl = u => { const s = String(u == null ? "" : u).replace(CTRL, "").toLowerCase(); return /^(javascript|vbscript|livescript|mocha):/.test(s) || /^data:(text\/html|application\/xhtml|text\/xml|application\/xml)/.test(s); };
   const NAMED = /^[a-z]{3,24}$/i;
-  const NUM = "\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)(?:%|deg|rad|turn)?\\s*";
-  const FN = new RegExp(`^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\((?:${NUM}[,/]?){2,4}${NUM}?\\)$`, "i");
+  const NUM = "-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:%|deg|rad|turn)?"; // 3-5 numbers, each after a separator (not "12" read as 1,2)
+  const FN = new RegExp(`^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\\(\\s*${NUM}(?:(?:\\s+(?:[,/]\\s*)?|[,/]\\s*|(?=-))${NUM}){2,4}\\s*\\)$`, "i");
   /** A CSS colour token, or `fallback` ("" by default). */
   function safeColor(c, fallback) {
     const s = String(c == null ? "" : c).trim();
@@ -62,27 +62,54 @@
   }
   const COLOR_KEY = /^(color|colour)$/i;
   const URL_KEY = /^(url|href|link|src)$/i;
-  /** Clean records in place: drop invalid colour values and script URLs. Returns the number of values removed. */
+  /* Ids (CU-01): every "id" and reference field (projectId, parentId …) in a record or in the items of its lists, at any
+     depth outside ext and _clk, is a usable id (js/core/ids.js isId), "" or a plain value; an item (or map entry) whose id is
+     not goes, and so does a bad reference field. Colours and links (CU-04): an object or list where a colour or URL belongs
+     goes too. */
+  const REF = /^(id|(project|parent|area|section|workspace|cycle|type|bucket)Id)$/;
+  const isObj = v => !!v && typeof v === "object";
+  const okRef = v => v == null || v === "" || (typeof v === "string" ? TrellisIds.isId(v) : !isObj(v));
+  const badCss = v => isObj(v) || (typeof v === "string" && v && !safeColor(v));
+  /** Clean records in place: drop invalid colour values, script URLs, items with an unusable id and bad reference fields.
+   *  Returns the number of values removed. */
   function cleanData(root, depth) {
     let n = 0; const seen = new Set();
-    const walk = (o, d) => {
-      if (!o || typeof o !== "object" || d > 12 || seen.has(o)) return; seen.add(o);
-      if (Array.isArray(o)) { for (const x of o) walk(x, d + 1); return; }
-      for (const k of Object.keys(o)) {
+    // zk.src is a Zettelkasten note's source (author, title, url …), not an address; its fields are still checked
+    const walk = (o, d, ext, pk) => {
+      if (!isObj(o) || d > 12 || seen.has(o)) return; seen.add(o);
+      for (const k of Object.keys(o).reverse()) {
         const v = o[k];
-        if (typeof v === "string") {
-          if (COLOR_KEY.test(k) && v && !safeColor(v)) { delete o[k]; n++; }
-          else if (URL_KEY.test(k) && scriptUrl(v)) { delete o[k]; n++; }
-        } else if (v && typeof v === "object") {
-          if (k === "_clk") continue; // per-field clocks (js/sync/crdt.js): {field: hlc}, never rendered; a "color" entry is a clock, not a colour
-          if (k === "tagColors" && !Array.isArray(v)) { for (const t of Object.keys(v)) if (typeof v[t] === "string" && v[t] && !safeColor(v[t])) { delete v[t]; n++; } }
-          walk(v, d + 1);
+        if ((!ext && ((isObj(v) && "id" in v && !okRef(v.id)) || (REF.test(k) && !okRef(v)))) || (COLOR_KEY.test(k) && badCss(v)) || (URL_KEY.test(k) && (isObj(v) ? !(pk === "zk" && k === "src" && !Array.isArray(v)) : scriptUrl(v)))) { if (Array.isArray(o)) o.splice(+k, 1); else delete o[k]; n++; }
+        else if (isObj(v) && k !== "_clk") { // _clk: per-field clocks (js/sync/crdt.js): {field: hlc}, never rendered
+          if (k === "tagColors") for (const t of Object.keys(v)) if (badCss(v[t])) { delete v[t]; n++; }
+          walk(v, d + 1, ext || k === "ext", k);
         }
       }
     };
     walk(root, depth || 0);
     return n;
   }
+  /* Field types (CU-03 / CU-05): the fields lists, rows and the engine read have their type. Numbers are finite numbers (a
+     numeric text becomes one); lists are arrays (of text for tags, contexts and modules, of objects otherwise); text is text (a title
+     or name that isn't becomes ""). Anything else goes. */
+  const SHAPE = {
+    tasks: "estimate num pushCount priority percent timeSpent order|tags contexts steps comments attachments links reminders relations activity modules|title notes status assignee due start reviewAt energy location",
+    projects: "order num|tags sections views|name notes status identifier due start", pages: "order|tags|title"
+  };
+  /** Shape a record of coll in place (and cleanData it); false when it has no usable id (the caller drops it). */
+  function shape(coll, r) {
+    if (!isObj(r) || !TrellisIds.isId(r.id)) return false;
+    SHAPE[coll].split("|").forEach((f, i) => f.split(" ").forEach(k => {
+      let v = r[k]; if (v == null) return;
+      if (!i) { if (typeof v === "string" && v.trim()) v = +v; if (typeof v === "number" && isFinite(v)) r[k] = v; else delete r[k]; }
+      else if (i < 2) { const ok = x => (/^(ta|con|mod)/.test(k) ? typeof x === "string" : isObj(x) && !Array.isArray(x)); if (!Array.isArray(v)) delete r[k]; else if (!v.every(ok)) r[k] = v.filter(ok); }
+      else if (typeof v !== "string") { if (/^(title|name)$/.test(k)) r[k] = ""; else delete r[k]; }
+    }));
+    cleanData(r);
+    return true;
+  }
+  /** Shape every record of a collection map in place; the ones that can't be a record go. Returns how many went. */
+  const shapeAll = (coll, map) => { let n = 0; if (isObj(map)) for (const id of Object.keys(map)) if (!TrellisIds.isId(id) || !shape(coll, map[id])) { delete map[id]; n++; } return n; };
 
   /* ======================================================================
      2. SHA-256 (SUP-01 / WEB-01)
@@ -240,7 +267,7 @@
     return tpl.innerHTML;
   }
 
-  W.TrellisSafe = { url: safeUrl, color: safeColor, scriptUrl, cleanData, sha256Hex, aiHTML, remoteImages, remoteHosts: remoteImages, hostOf, css: safeCss, cleanStyles, quietMedia, t: IT };
+  W.TrellisSafe = { url: safeUrl, color: safeColor, scriptUrl, cleanData, shape, shapeAll, sha256Hex, aiHTML, remoteImages, remoteHosts: remoteImages, hostOf, css: safeCss, cleanStyles, quietMedia, t: IT };
   if (typeof W.safeUrl !== "function") W.safeUrl = safeUrl;
   if (typeof W.safeColor !== "function") W.safeColor = safeColor;
 
@@ -428,7 +455,7 @@
           // one when the parser reaches it, so without this wait the app could become ready (and render, and accept a
           // #token= return) before later modules had registered their hooks.
           try { if (typeof document !== "undefined" && document.readyState === "loading") await bounded(new Promise(res => document.addEventListener("DOMContentLoaded", res, { once: true })), 15000); } catch (e) { /* */ }
-          try { if (r) { cleanData(r.tasks); cleanData(r.projects); cleanData(r.pages); cleanData(r.settings); } } catch (e) { /* */ }
+          try { if (r) { ["tasks", "projects", "pages"].forEach(c => shapeAll(c, r[c])); cleanData(r.settings); } } catch (e) { /* */ }
           return r;
         };
       }

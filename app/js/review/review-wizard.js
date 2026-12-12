@@ -34,7 +34,7 @@
     };
   }
   /** Midnight of the first day of this week (Settings → week start, Monday by default). */
-  function weekStartDate() { const ws = S.settings.weekStart ?? 1; const d = new Date(); d.setHours(0, 0, 0, 0); for (let i = 0; i < 7 && d.getDay() !== ws; i++) d.setDate(d.getDate() - 1); return d; }
+  function weekStartDate() { const ws = calWeekStart(); const d = new Date(); d.setHours(0, 0, 0, 0); for (let i = 0; i < 7 && d.getDay() !== ws; i++) d.setDate(d.getDate() - 1); return d; }
   /** The daily review's lists: open tasks due today or overdue, and tasks starting today. */
   function dailyToday() {
     const T = T0(); const ts = liveTasks().filter(t => isOpen(t) && !["someday", "reference"].includes(t.status));
@@ -105,8 +105,8 @@
     const shown = list.filter(s => !(kind === "daily" && s.id === "focus" && S.settings.includeFocusStep === false));
     const ci = shown.findIndex(s => s.id === step.id);
     const pct = Math.round(ci / Math.max(1, shown.length - 1) * 100);
-    return `<div class="fl-wiz" data-wiz="${kind}"><div class="fl-stepof"><button type="button" data-act="nav" data-route="review-home">${ic("back", "i mini")}${esc(L("review.title"))}</button><span aria-live="polite">${esc(L("review.stepOf", { n: ci + 1, total: shown.length }))}</span></div>
-      <div class="fl-bar" role="progressbar" aria-label="${esc(L("review.progress"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}"><i style="width:${Math.min(100, pct)}%"></i></div><ol class="fl-prog" aria-label="${esc(I7("rvProgress", "Review progress"))}">${shown.map((s, i) => `<li class="${i < ci ? "done" : ""} ${i === ci ? "on" : ""}" ${i === ci ? 'aria-current="step"' : ""}><span>${i < ci ? "✓" : i + 1}</span><b>${esc(rvT(kind, s, "label"))}</b></li>`).join("")}</ol>
+    return `<div class="fl-wiz" data-wiz="${kind}"><div class="fl-stepof"><button type="button" data-act="nav" data-route="review-home">${ic("back", "i mini")}${esc(L("review.title"))}</button><span aria-live="polite">${esc(LX("review.stepOf", "Step {n} of {total}", { n: ci + 1, total: shown.length }))}</span></div>
+      <div class="fl-bar" role="progressbar" aria-label="${esc(LX("review.progress", "Review progress"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}"><i style="width:${Math.min(100, pct)}%"></i></div><ol class="fl-prog" aria-label="${esc(I7("rvProgress", "Review progress"))}">${shown.map((s, i) => `<li class="${i < ci ? "done" : ""} ${i === ci ? "on" : ""}" ${i === ci ? 'aria-current="step"' : ""}><span>${i < ci ? "✓" : i + 1}</span><b>${esc(rvT(kind, s, "label"))}</b></li>`).join("")}</ol>
       ${(u.skipped[kind] || []).map(m => `<div class="fl-skip">${ic("arrowr")}${esc(m)}</div>`).join("")}
       <section class="fl-sbody" data-step="${step.id}"><h2>${esc(rvT(kind, step, "title"))}</h2>${step.desc ? `<p class="muted">${esc(rvT(kind, step, "desc"))}</p>` : ""}${step.body()}</section>
       <div class="fl-nav">${cur > 0 ? `<button type="button" class="btn" data-act="fl" data-do="rv-nav" data-v="-1" data-k="${kind}">${esc(I7("back", "Back"))}</button>` : "<span></span>"}
@@ -121,15 +121,15 @@
   BODY.review = () => wizardHTML("weekly");
   BODY.daily = () => wizardHTML("daily");
   /* Review overview (Mindwtr Review screen): Daily + Weekly cards with last-done dates, and status quick filters. */
-  const lastLabel = d => d ? (diffDays(d, T0()) === 0 ? L("review.today") : L("review.lastDone", { when: fmtDate(d) })) : L("review.never");
+  const lastLabel = d => d ? (diffDays(d, T0()) === 0 ? L("review.today") : LX("review.lastDone", "Last done {when}", { when: fmtDate(d) })) : LX("review.never", "Not done yet");
   const RH_FILTERS = [
     { id: "all", label: () => LX("r10v.rhAll", "All tasks"), list: () => liveTasks().filter(t => isOpen(t) && t.status !== "reference"), pills: true }, // Mindwtr review workspace (round 10)
     { id: "inbox", label: () => L("nav.inbox"), list: () => liveTasks().filter(t => t.status === "inbox"), route: "inbox" },
     { id: "next", label: () => L("nav.next"), list: () => { const c = c0(); const later = Engine.laterMap(S.projects, liveTasks()); return liveTasks().filter(t => Engine.isAvailable(t, c, later)); }, route: "next" },
     { id: "waiting", label: () => L("nav.waiting"), list: () => waitingAll(), route: "waiting" },
     { id: "someday", label: () => L("nav.someday"), list: () => somedayAll(), route: "someday" },
-    { id: "noNext", label: () => L("review.noNext"), projects: () => activeOnly().filter(p => !Engine.projectHasNextAction(p, liveTasks())), warn: true },
-    { id: "stale", label: () => L("review.stale"), list: () => stale().tasks, projects: () => stale().projects, warn: true },
+    { id: "noNext", label: () => LX("review.noNext", "Projects without a next action"), projects: () => activeOnly().filter(p => !Engine.projectHasNextAction(p, liveTasks())), warn: true },
+    { id: "stale", label: () => LX("review.stale", "Stale"), list: () => stale().tasks, projects: () => stale().projects, warn: true },
   ];
   /** The review overview page: the Daily and Weekly cards (last run, due, continue), the Contexts-step switch, and filter pills
    * (all tasks with status pills — the default —, inbox, next, waiting, someday, projects without a next action, stale) with the list of the chosen one. */
@@ -139,16 +139,16 @@
     const rs = st.reviewState || {}; const dIn = rs.daily && rs.daily.date === T; const wIn = !!rs.weekly;
     const card = (kind, icon, title, desc, last, due, inProg) => `<div class="card rh-card"><h3>${ic(icon)}${esc(title)}</h3><p>${esc(desc)}</p><p>${due ? `<span class="rh-due">${esc(L("review.due"))}</span> · ` : ""}${esc(last)}</p>
       <div class="hstack"><button type="button" class="btn primary" data-act="nav" data-route="${kind}">${ic(inProg ? "arrowr" : "play")}${esc(inProg ? L("review.continue") : L("review.start"))}</button></div></div>`;
-    let h = `<div class="rh-cards">${card("daily", "sun", L("review.daily"), L("review.dailyDesc"), lastLabel(st.lastDailyReview), false, dIn)}${card("review", "review", L("review.weekly"), L("review.weeklyDesc"), lastLabel(st.lastReview), wDue, wIn)}</div>${rvCtxSw()}`;
+    let h = `<div class="rh-cards">${card("daily", "sun", LX("review.daily", "Daily review"), LX("review.dailyDesc", "Today and calendar, new captures, waiting items, then today's focus."), lastLabel(st.lastDailyReview), false, dIn)}${card("review", "review", L("review.weekly"), LX("review.weeklyDesc", "Inbox, stale items, calendar, waiting, projects and someday, one step at a time."), lastLabel(st.lastReview), wDue, wIn)}</div>${rvCtxSw()}`;
     const cur = U().rh || "all";
     const counts = RH_FILTERS.map(f => (f.list ? f.list().length : 0) + (f.projects ? f.projects().length : 0));
     h += `<div class="rh-pills" role="tablist" aria-label="${esc(L("review.filters"))}">${RH_FILTERS.map((f, i) => `<button type="button" role="tab" class="rh-pill ${cur === f.id ? "on" : ""} ${f.warn && counts[i] ? "warn" : ""}" aria-selected="${cur === f.id}" data-act="fl" data-do="rh-pick" data-v="${f.id}">${esc(f.label())}<span class="n">${counts[i]}</span></button>`).join("")}</div>`;
     const f = RH_FILTERS.find(x => x.id === cur) || RH_FILTERS[0];
     const ts = f.list ? f.list().sort(byDefault) : []; const ps = f.projects ? f.projects() : [];
     h += `<div class="group"><div class="group-h">${esc(f.label())}<span class="n">${ts.length + ps.length}</span>${f.route ? `<button type="button" class="btn sm" style="margin-left:auto" data-act="nav" data-route="${f.route}">${esc(L("review.openList"))}${ic("arrowr")}</button>` : ""}</div>`;
-    if (ps.length) h += `<div class="list">${ps.map(p => `<div class="row" data-act="nav" data-route="project-${esc(p.id)}"><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin-top:5px"></span><div class="row-main"><div class="row-title">${esc(p.name)}</div><div class="row-meta"><span>${esc(f.id === "noNext" ? L("review.needsNext") : L("review.noActivity"))}</span></div></div></div>`).join("")}</div>`;
-    if (ts.length) h += listHTML(ts.slice(0, 50), { showStatus: f.pills ? "all" : f.id === "stale" }) + (ts.length > 50 ? `<p class="muted">${esc(L("review.more", { count: ts.length - 50 }))}</p>` : "");
-    if (!ts.length && !ps.length) h += `<p class="muted pad">${esc(L("review.empty"))}</p>`;
+    if (ps.length) h += `<div class="list">${ps.map(p => `<div class="row" data-act="nav" data-route="project-${esc(p.id)}"><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin-top:5px"></span><div class="row-main"><div class="row-title">${esc(p.name)}</div><div class="row-meta"><span>${esc(f.id === "noNext" ? LX("review.needsNext", "Needs a next action") : LX("review.noActivity", "No recent activity"))}</span></div></div></div>`).join("")}</div>`;
+    if (ts.length) h += listHTML(ts.slice(0, 50), { showStatus: f.pills ? "all" : f.id === "stale" }, esc(f.label())) + (ts.length > 50 ? `<p class="muted">${esc(L("review.more", { count: ts.length - 50 }))}</p>` : "");
+    if (!ts.length && !ps.length) h += `<p class="muted pad">${esc(LX("review.empty", "Nothing here right now."))}</p>`;
     return h + "</div>";
   };
   DO["rh-pick"] = el => { U().rh = el.dataset.v; renderBody(); };
@@ -179,10 +179,10 @@
     const s = stale(); const ai = U().ai || {};
     if (!s.tasks.length && !s.projects.length) return `<p class="muted">${esc(I7s("Nothing left here. Everything stale has been handled."))}</p>`;
     let h = CAP.sample && aiOn() && s.tasks.length ? `<div class="filters" style="margin:0 0 10px">${b("rv-ai", "Suggest with AI", { cls: "sm", icon: "spark" })}<span class="lbl">${esc(I7s("AI suggests; nothing changes until you click."))}</span></div>` : "";
-    if (s.tasks.length) h += `<div class="list">${s.tasks.map(t => {
+    if (s.tasks.length) h += `${listOpen()}${s.tasks.map((t, i, a) => {
       const sg = ai[t.id];
       const acts = `<div class="fl-acts">${b("rv-keep", "Keep", { id: t.id })}${b("rv-someday", "Someday", { id: t.id })}${b("rv-archive", "Archive", { id: t.id })}${b("rv-break", "Break down", { id: t.id })}</div>`;
-      return rowHTML(t, { showStatus: true, actions: acts, extra: `<span>${esc(I7("untouched", "Untouched {ago}", { ago: fmtAgo(t.updatedAt || t.createdAt) }))}</span>` }) + (sg ? `<div class="fl-ai">${ic("spark")}<b>${esc(I7s(AI_LABEL[sg.action]))}</b>${esc(sg.reason || "")}${b("rv-ai-apply", "Apply", { cls: "sm primary", id: t.id })}</div>` : "");
+      return rowHTML(t, { showStatus: true, actions: acts, ps: i + 1, sz: a.length, extra: `<span>${esc(I7("untouched", "Untouched {ago}", { ago: fmtAgo(t.updatedAt || t.createdAt) }))}</span>` }) + (sg ? `<div class="fl-ai" role="listitem">${ic("spark")}<b>${esc(I7s(AI_LABEL[sg.action]))}</b>${esc(sg.reason || "")}${b("rv-ai-apply", "Apply", { cls: "sm primary", id: t.id })}</div>` : "");
     }).join("")}</div>`;
     if (s.projects.length) h += `<h3 class="fl-h">${esc(I7s("Quiet projects"))}</h3>` + s.projects.map(p => `<div class="fl-card"><h4><span class="dot" style="background:${esc(p.color || "var(--muted)")}"></span>${esc(p.name)}</h4><div class="meta">${esc(I7s("No activity for 14 days or more"))}</div><div class="fl-inline">${b("rv-pkeep", "Still active", { cls: "sm", id: p.id })}<button type="button" class="btn sm" data-act="nav" data-route="project-${esc(p.id)}">${esc(I7s("Open project"))}</button></div></div>`).join("");
     return h;
@@ -324,7 +324,7 @@
     const star = t => `<div class="fl-acts">${b("dv-focus", VS(t, "focused") ? I7s("Remove from focus") : "Focus", { id: t.id, cls: VS(t, "focused") ? "primary" : "", icon: "focus" })}</div>`;
     let h = `<p class="muted">${esc(I7("pickUpTo", "Pick up to {n} tasks for Today's Focus.", { n: lim }))} <b>${esc(I7("nOfM", "{n} of {total}", { n: f.focus.length, total: lim }))}</b> ${esc(I7("chosen", "chosen."))}</p>`;
     if (f.focus.length) h += groupHTML("Today's Focus", f.focus, { rowOpts: t => ({ actions: star(t) }) });
-    h += f.cand.length ? `<div class="group"><div class="group-h">${esc(I7s("Candidates"))}<span class="n">${f.cand.length}</span></div>${listHTML(f.cand, t => ({ actions: star(t) }))}</div>` : `<p class="muted">${esc(I7s("No available next actions right now."))}</p>`;
+    h += f.cand.length ? groupHTML("Candidates", f.cand, { rowOpts: t => ({ actions: star(t) }) }) : `<p class="muted">${esc(I7s("No available next actions right now."))}</p>`;
     return h;
   }
   /** Add a task to Today's Focus from the daily review, or remove it; toasts when Focus is full. */

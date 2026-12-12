@@ -4,7 +4,7 @@
    search, German). CHO-K*: each new key switches its behaviour and its unset default is today's behaviour. CHO-S*: sync
    group, shapes, shared spaces. CHO-F*: the fixes made on the way. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, buildSkip } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
@@ -13,6 +13,7 @@ let n = 0; const fails = []; let browser;
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").some(x => id.startsWith(x))) return;
+  if (buildSkip(id)) return; // against a build (TRELLIS_APP_DIR): checks only the plain page can pass
   const ctx = await browser.newContext(Object.assign({ viewport: { width: o.width || 1280, height: 900 }, locale: "en-US", colorScheme: o.scheme || "light" }, o.ctx || {}));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   let p;
@@ -312,7 +313,8 @@ const T = async (id, fn, o = {}) => {
     ok(await ev(() => S.settings.quickAddMode === "superprod"), "and picking it sets quickAddMode");
   });
   await T("CHO-F3", async ({ ev, ok }) => {
-    const bad = await ev(() => { go("settings"); const cats = [...document.querySelectorAll(".st-cats [data-route]")].map(b => b.dataset.route.split("/")[1]); return Object.entries(SETTINGS_CATEGORY_OF).filter(([, c]) => c && !cats.includes(c)).map(([k, c]) => k + "→" + c); });
+    // the Settings page is the "settingspage" Lazy group (js/settings/settings-page.js): loaded first, so go() draws it at once
+    const bad = await ev(async () => { await Lazy.load("settingspage"); go("settings"); const cats = [...document.querySelectorAll(".st-cats [data-route]")].map(b => b.dataset.route.split("/")[1]); return Object.entries(SETTINGS_CATEGORY_OF).filter(([, c]) => c && !cats.includes(c)).map(([k, c]) => k + "→" + c); });
     ok(bad.length === 0, "every section's Settings category exists (dxe-diagrams was “editor”): " + bad.join(","));
     ok(await ev(() => SETTINGS_CATEGORY_OF["dxe-diagrams"] === "integrations" && SETTINGS_CATEGORY_OF["w9d-track"] === "time"), "Diagrams under Integrations; the tracked-task section under Time");
   });

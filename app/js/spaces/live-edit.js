@@ -21,8 +21,10 @@
  *   - Two sessions for one block (someone typed from an older copy: their bases differ): every device orders the two by
  *     key; the device whose session comes second gives way: it asks for the first one's state, carries its own typing and
  *     the block's base text over with joinMerge, and continues in the first session. Nothing is silently dropped.
- *   - A session ends 6 s after its last op (or when its block leaves the screen, or past the seq-text limits); the block
- *     is then just saved normally, and a stored change held back for it is shown (EditMerge.refresh).
+ *   - A session ends 6 s after its last op (or past the seq-text limits, or when its block is replaced by another kind of
+ *     block); the block is then just saved normally, and a stored change held back for it is shown (EditMerge.refresh). When
+ *     no editor shows the record for a moment (it is drawn anew, or the member stepped away), the session waits for it and
+ *     takes its block back when it is shown again, so the block shows the session's text, not an older stored copy.
  * Where it applies: page bodies and task notes in a shared space whose live stream is up, for members with the editor
  * role (the server refuses ops from viewers and commenters), in paragraphs, headings and list items (code blocks, tables
  * and embeds keep the per-block merge). Personal workspaces never load this file. End-to-end encrypted spaces (step S8):
@@ -43,14 +45,14 @@ const TrellisLiveEdit = (() => {
   const A = W.AFE;
   if (!LV || !SQ || !SPX || !A || !(A.registerLive instanceof Function) || !(A.state instanceof Function)) return null;
   const CF = typeof TrellisCrdtFields === "object" ? TrellisCrdtFields : null;
-  const IDLE_MS = 6000, FLUSH_MS = 50, ASK_MS = 3000, STALE_MS = 4000, MAX_SESSIONS = 64, MAX_LOG = 5000, MAX_MSG = 3300, PIECE_BYTES = 3000, MAX_PIECES = 64;
+  const IDLE_MS = 6000, FLUSH_MS = 50, ASK_MS = 3000, STALE_MS = 4000, SEND_MS = 15000, OFFLINE_MS = 60000, MAX_SESSIONS = 64, MAX_LOG = 5000, MAX_MSG = 3300, PIECE_BYTES = 3000, MAX_PIECES = 64;
   const EL_RE = /^(P|H[1-6]|LI)$/, BASE_RE = /^[0-9a-z]{1,64}$/, BLOCK_RE = /^o\d{1,5}$/, NONCE_RE = /^[a-z0-9]{1,16}$/, ZW = /​/g;
   const fnv = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
   const hash = s => (CF && CF.hash instanceof Function ? CF.hash(s) : fnv(s));
   const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
   const now = () => Date.now();
   const rnd = () => Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, "") || "x";
-  const T = { sessions: new Map(), byEl: new Map(), pre: new WeakMap(), asm: new Map(), applying: false, composing: null, siteSeq: 0, sent: 0, recv: 0, adopted: 0, yielded: 0, snapshots: 0, test: {} };
+  const T = { sessions: new Map(), byEl: new Map(), pre: new WeakMap(), asm: new Map(), applying: false, composing: null, siteSeq: 0, sent: 0, recv: 0, adopted: 0, yielded: 0, snapshots: 0, drops: {}, test: {} };
 
   /* ======================================================================
      1. BLOCK TEXT (the block's own text nodes: no nested list items, no atoms, no zero-width spaces)
@@ -79,12 +81,14 @@ const TrellisLiveEdit = (() => {
     }
     return o;
   }
+  /** The list nested directly in a block (a list item's sub-list), if any: the block's own text ends before it. */
+  const nestedList = el => [...el.childNodes].find(n => n.nodeType === 1 && /^(UL|OL)$/.test(n.tagName));
   /** A text offset in the block → a DOM point {node, offset}. */
   function pointAt(ed, el, off) {
     let left = off; const ns = tnodes(ed, el);
     for (const t of ns) { const len = vis(t.nodeValue).length; if (left <= len) return { node: t, offset: rawAt(t.nodeValue, left) }; left -= len; }
     if (ns.length) { const t = ns[ns.length - 1]; return { node: t, offset: t.nodeValue.length }; }
-    const list = [...el.childNodes].find(n => n.nodeType === 1 && /^(UL|OL)$/.test(n.tagName));
+    const list = nestedList(el);
     return { node: el, offset: list ? [...el.childNodes].indexOf(list) : el.childNodes.length };
   }
   /** Replace del characters at text offset pos of the block by ins, in its own text nodes (marks around them stay). */
@@ -103,12 +107,12 @@ const TrellisLiveEdit = (() => {
       for (const t of ns) { const len = vis(t.nodeValue).length; if (pos <= acc + len) { const k = rawAt(t.nodeValue, pos - acc); t.nodeValue = t.nodeValue.slice(0, k) + ins + t.nodeValue.slice(k); done = true; break; } acc += len; }
       if (!done && ns.length) { const t = ns[ns.length - 1]; t.nodeValue += ins; done = true; }
       if (!done) { // an empty block: its placeholder <br> gives way to the text
-        const tn = W.document.createTextNode(ins); const list = [...el.childNodes].find(n => n.nodeType === 1 && /^(UL|OL)$/.test(n.tagName));
+        const tn = W.document.createTextNode(ins); const list = nestedList(el);
         [...el.childNodes].forEach(n => { if (n.nodeName === "BR" && (!list || n.compareDocumentPosition(list) & 4)) n.remove(); });
         el.insertBefore(tn, list || null);
       }
     }
-    if (!textOf(ed, el).length && !el.querySelector("br")) { const list = [...el.childNodes].find(n => n.nodeType === 1 && /^(UL|OL)$/.test(n.tagName)); el.insertBefore(W.document.createElement("br"), list || null); }
+    if (!textOf(ed, el).length && !el.querySelector("br")) el.insertBefore(W.document.createElement("br"), nestedList(el) || null);
   }
 
   /* ======================================================================
@@ -123,7 +127,7 @@ const TrellisLiveEdit = (() => {
    * when MAX_SESSIONS are open (null when all are bound). */
   function newSession(c, block, base) {
     if (T.sessions.size >= MAX_SESSIONS) { const old = [...T.sessions.values()].filter(x => !x.el).sort((a, b) => a.at - b.at)[0]; if (!old) return null; drop(old, "full"); }
-    const S = { key: keyOf(c.ws, c.rec, c.field, c.seg, block, base), ws: c.ws, rec: c.rec, field: c.field, seg: c.seg, block, base, ord: +block.slice(1), site: newSite(), doc: null, el: null, ed: null, tag: null, out: [], outAt: 0, log: [], q: 0, seen: new Map(), at: now(), askAt: 0, sending: false, retryAt: 0 };
+    const S = { key: keyOf(c.ws, c.rec, c.field, c.seg, block, base), ws: c.ws, rec: c.rec, field: c.field, seg: c.seg, block, base, ord: +block.slice(1), site: newSite(), doc: null, el: null, ed: null, tag: null, out: [], outAt: 0, log: [], q: 0, seen: new Map(), at: now(), askAt: 0, sending: false, sentAt: 0, retryAt: 0 };
     T.sessions.set(S.key, S); return S;
   }
   /** Attach session S to block element el of editor ed (and index it by element). */
@@ -136,7 +140,7 @@ const TrellisLiveEdit = (() => {
   function drop(S, why) {
     if (T.sessions.get(S.key) === S) T.sessions.delete(S.key);
     const had = !!S.el; if (S.el && T.byEl.get(S.el) === S) T.byEl.delete(S.el);
-    S.el = null; S.dropped = why;
+    S.el = null; S.dropped = why; T.drops[why] = (T.drops[why] || 0) + 1;
     // the block is on the normal save path again: a stored change held back for it can be shown now
     if (had && why !== "yield" && typeof EditMerge === "object" && EditMerge.refresh instanceof Function) setTimeout(() => { try { EditMerge.refresh(S.rec.coll, S.rec.id); } catch (e) { console.error(e); } }, 0);
   }
@@ -219,12 +223,20 @@ const TrellisLiveEdit = (() => {
       bind(S, ed, el); if (log(S, r.ops)) queue(S, r.ops); render(S, S.doc.text());
       return true;
     }
+    // no editor shows the record right now (the whole editor is being drawn anew): the session waits for it unbound, and is
+    // bound again when it is back (onChange, the 1 s tick). Dropped here, the redrawn editor showed the stored copy, which can
+    // be older than the session, and the next typing began a second session from that stale text (LE-03 under load lost
+    // another member's last words). Another kind of block where it was ends the session.
+    if (!eds.length) { if (S.el && T.byEl.get(S.el) === S) T.byEl.delete(S.el); S.el = null; S.ed = null; S.waitEd = S.waitEd || now(); return false; }
     drop(S, "gone"); return false;
   }
+  /** Sessions of this device waiting for their editor (rebind): bound again into the editors on screen. */
+  function rebindWaiting(c) { for (const S of [...T.sessions.values()]) if (!S.el && S.doc && S.waitEd && (!c || sameBlock(S, c)) && editorsOf(S).length && rebind(S)) S.waitEd = 0; }
   /** AFE change hook: an editor's content changed. */
   function onChange(st) {
     if (T.applying) return;
     const ed = st.ed; const c = ctxFor(ed); if (!c) return;
+    rebindWaiting(c); // a session whose editor was drawn anew takes its block back before this change is looked at
     for (const S of [...T.sessions.values()]) if (S.ed === ed && S.el && S.doc && !(T.composing && S.el.contains(T.composing))) reconcile(S);
     const s = W.getSelection ? W.getSelection() : null;
     const el = s && s.rangeCount ? LV.blockOf(ed, s.anchorNode) : null;
@@ -266,11 +278,19 @@ const TrellisLiveEdit = (() => {
     flushTimer = null; let more = false;
     for (const S of T.sessions.values()) {
       if (!S.out.length) continue;
-      if (now() - S.outAt > STALE_MS) { drop(S, "stale"); continue; } // stale ops are not sent; the block is on the save path
+      // stale ops are not sent; the block is on the save path. A batch still on its way is not stale (a slow server or a busy
+      // device took more than STALE_MS for one POST, and the ops queued behind it were dropped while it was still being
+      // taken: the others never got them, LE-03), unless the POST itself hangs past SEND_MS
+      // While the space's live stream is down the ops wait for it (up to OFFLINE_MS) instead: dropped after 4 s, the block went
+      // to the save path, which keeps one device's copy of a block typed in on two devices (LE-03 under load lost "!" or
+      // "(late) "); sent once the stream is back, the others take them (a gap: they ask and merge the state, joinMerge)
+      // (the 4 s count again from the stream's return, or the ops would be dropped at once when it came back)
+      const up = LV.isLive(S.ws); if (!up) S.downAt = now();
+      if (S.sending ? now() - S.sentAt > SEND_MS : !up ? now() - S.outAt > OFFLINE_MS : now() - Math.max(S.outAt, S.downAt || 0) > STALE_MS) { drop(S, "stale"); continue; }
       if (S.sending || S.retryAt > now()) { more = true; continue; }
       const batch = []; let size = 300;
       for (const op of S.out) { const n = utf8(JSON.stringify(op)) + 1; if (batch.length && (size + n > MAX_MSG || batch.length >= 200)) break; batch.push(op); size += n; }
-      S.sending = true;
+      S.sending = true; S.sentAt = now();
       LV.send(S.ws, { kind: "op", rec: S.rec, field: S.field, seg: S.seg, block: S.block, base: S.base, q: S.q + 1, ops: batch }).then(ok => {
         S.sending = false;
         if (ok) { S.q++; S.out.splice(0, batch.length); S.outAt = now(); T.sent++; } else S.retryAt = now() + 300;
@@ -343,28 +363,58 @@ const TrellisLiveEdit = (() => {
     ask(S, false);
     return false;
   }
+  /** The part [a, b) of str that the text hay does not already hold at either end: the longest start of str found in hay and
+   * the longest end of what is left found in hay are taken off (a run of typing that another copy holds all but the last
+   * letters of, or a saved copy that holds its first part). Long strings are left whole. */
+  function uncovered(str, hay) {
+    if (!str || str.length > 2000) return [0, str ? str.length : 0];
+    let a = str.length; while (a > 0 && !hay.includes(str.slice(0, a))) a--;
+    let b = a; while (b < str.length && !hay.includes(str.slice(b))) b++;
+    return [a, b];
+  }
   /**
    * The stretch of text (the block's copy, not in the session yet) that this device typed itself: {from, to} indices of text.
    * Taken only when the copy is the session's base text (its "0" characters, removed ones included) with one stretch typed
-   * in at one spot (nothing of the base removed) that the session does not already show there; anything else (a copy with
+   * in at one spot (nothing of the base removed) that the session does not already hold anywhere; anything else (a copy with
    * other people's saved edits, several changes) gives an empty span and the plain line-up of joinMerge.
    */
   function ownSpan(doc, text) {
     const none = { from: 0, to: 0 };
     let base = ""; for (const r of doc.runs()) if (r.s === SQ.BASE) base += r.t;
     const d = SQ.diff(base, text); if (d.del > 0 || !d.ins) return none;
-    if (doc.text().slice(d.pos, d.pos + d.ins.length) === d.ins) return none; // the session holds it already (a save of it)
-    return { from: d.pos, to: d.pos + d.ins.length };
+    // what the session holds of it already: a save of someone's typing that reached this device before its page opened.
+    // Looked for anywhere in the session's text, not at the base position: typing before that spot (another member's, at the
+    // start of the paragraph) moves it along, and the saved copy then passed for this device's own typing and was added a
+    // second time (LE-03: "… far away! and keeps on running f")
+    const [a, b] = uncovered(d.ins, doc.text()); if (a >= b) return none; // (only the part the session lacks is its own)
+    return { from: d.pos + a, to: d.pos + b };
+  }
+  /** The text of session doc `mineDoc` (this device's site `site`) carried into `themDoc`, another session of the same block
+   * (joinMerge ops, applied to themDoc). Only this device's typing and the block's base text are carried: the others' typing in
+   * `mineDoc` is carried by its authors. */
+  function carryOver(mineDoc, themDoc, site) {
+    // characters this device typed and the block's base text: the others' typing in `mine` is carried by its authors
+    const sites = []; mineDoc.runs().forEach(r => { if (!r.d) for (let k = 0; k < r.n; k++) sites.push(r.s); });
+    // what `them` already holds of a stretch of this device's typing (a save of it became part of their base text: all of it,
+    // or all but its last letters) is lined up like any other text, not carried whole: carried whole it was added a second
+    // time (LE-03 under load: "Now Now (late) …", "… ok! and keeps on running far away")
+    const txt = mineDoc.text(), theirs = themDoc.text(), held = new Uint8Array(sites.length);
+    for (let i = 0; i < sites.length;) {
+      if (sites[i] !== site) { i++; continue; }
+      let j = i; while (j < sites.length && sites[j] === site) j++;
+      const [a, b] = uncovered(txt.slice(i, j), theirs); held.fill(1, i, i + a); held.fill(1, i + b, j); // all but the middle part `them` lacks
+      i = j;
+    }
+    // own: this device's typing is not in `them` (another session): never lined up letter by letter with what the others typed
+    // there (round 10, FULL-PLANE bug 3), so each word arrives whole
+    const res = SQ.joinMerge(themDoc, mineDoc.text(), { allow: i => sites[i] === site || sites[i] === "0", own: i => sites[i] === site && !held[i], chunk: WIRE_INSERT });
+    return res;
   }
   /** This device's session `mine` comes second to `them` for the same block: carry its text over and continue in `them`. */
   function giveWay(mine, them) {
     if (!them.doc) { ask(them, true); return; }
     reconcile(mine); if (!mine.el) return;
-    // characters this device typed and the block's base text: the others' typing in `mine` is carried by its authors
-    const sites = []; mine.doc.runs().forEach(r => { if (!r.d) for (let k = 0; k < r.n; k++) sites.push(r.s); });
-    // own: this device's typing is not in `them` (another session): never lined up letter by letter with what the others typed
-    // there (round 10, FULL-PLANE bug 3), so each word arrives whole
-    const res = SQ.joinMerge(them.doc, mine.doc.text(), { allow: i => sites[i] === mine.site || sites[i] === "0", own: i => sites[i] === mine.site, chunk: WIRE_INSERT });
+    const res = carryOver(mine.doc, them.doc, mine.site);
     if (!res.ok) return; // too large to line up: both stay; the block's saves decide (the per-block merge)
     const ed = mine.ed, el = mine.el;
     drop(mine, "yield"); T.yielded++;
@@ -464,7 +514,8 @@ const TrellisLiveEdit = (() => {
   LV.onOp(onOp);
   LV.onSync(onSync);
   // the stream came back: ops may have been missed meanwhile; every session this device shows asks for the state
-  LV.onHello(ws => { for (const S of T.sessions.values()) if (S.ws === ws && S.el) { S.askAt = 0; ask(S, true); } });
+  // and typing made while it was down is sent (reconcile)
+  LV.onHello(ws => { for (const S of [...T.sessions.values()]) if (S.ws === ws && S.el) { if (S.doc) reconcile(S); S.askAt = 0; ask(S, true); } });
   // the text of a block right before an edit, so the edit's session starts from it
   W.document.addEventListener("beforeinput", e => {
     const ed = LV.edOf(e.target); if (!ed || !ctxFor(ed)) return;
@@ -478,8 +529,16 @@ const TrellisLiveEdit = (() => {
   }, true);
   setInterval(() => {
     const t = now();
+    rebindWaiting(null);
     for (const S of [...T.sessions.values()]) {
-      if (S.el && !S.el.isConnected && S.doc) reconcile(S);
+      // a session holding others' ops for a block this device shows but has not bound yet (its request for the session's
+      // state got no answer: a lost message) asks again, at most every ASK_MS, until it binds or ends (LE-03 under load: a
+      // device never joined a session and kept its own copy)
+      if (!S.el && !S.waitEd && S.log.length && t - S.at < IDLE_MS) tryBind(S);
+      // typing the change hook did not turn into ops (the live stream was reconnecting, so the editor was not live for a
+      // moment: LE-03 lost a late joiner's last letters) is taken now, before the session can end as idle; a block whose node
+      // was replaced is bound again (rebind)
+      if (S.el && S.doc && !(T.composing && S.el.contains(T.composing))) reconcile(S);
       if (t - S.at > IDLE_MS && !S.out.length && !S.sending && !S.answering) drop(S, "idle");
     }
     for (const [k, a] of T.asm) if (t - a.at > 10000) T.asm.delete(k);
@@ -488,7 +547,7 @@ const TrellisLiveEdit = (() => {
   const API = {
     sessions: () => [...T.sessions.values()].map(S => ({ key: S.key, block: S.block, base: S.base, bound: !!S.el, text: S.doc ? S.doc.text() : null, out: S.out.length, site: S.site })),
     session: el => { const S = T.byEl.get(el); return S ? { key: S.key, text: S.doc ? S.doc.text() : null } : null; },
-    T, test: T.test,
+    T, test: Object.assign(T.test, { ownSpan, carryOver }),
   };
   return API;
 })();

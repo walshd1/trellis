@@ -1,12 +1,14 @@
 /* Round-2 audit bugs (docs/benchmarks/FULL-ANYTYPE.md B1–B7, FULL-AFFINE.md B1–B2, FULL-PLANE.md bugs 1–6), ids R2B-xx.
    Each check failed before its fix. Real mouse and keyboard where the bug was reached that way; R2B-12 publishes on the
-   real sync server.
+   real sync server. Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js through docs-lib.js); outside Chromium the
+   R2B-09 paste is the paste event Ctrl+V would send (the page cannot fill the system clipboard there).
    Run: node test/r2-bugs.smoke.js */
 "use strict";
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
 const { harness, typeIn, newPage, body } = require("./docs-lib");
+const { isChromium, grantClipboard, firePaste } = require("./browser-lib.js");
 const H = harness("r2-bugs.smoke.js", { lazy: ["whiteboard"] }); // the whiteboard canvas is a Lazy group
 const { T } = H;
 const ui = ev => ev(() => OM.ui().then(() => true));
@@ -136,9 +138,12 @@ H.run(async () => {
     const board = await ev(() => { const b = AFP.create({ title: "Spec", body: "" }); AFP.update(b.id, { edgeless: [{ id: "fr1", type: "frame", x: 0, y: 0, w: 300, h: 200, title: "Frame 1" }] }); return b.id; });
     const pid = await newPage(p, "Pasted", "x"); await wait(400);
     await typeIn(p, pid, ["Enter"]);
-    await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    await ev(tok => navigator.clipboard.writeText(tok), `[[edgeless:${board}~fr1|Frame 1]]`);
-    await p.keyboard.press("Control+v");
+    const link = `[[edgeless:${board}~fr1|Frame 1]]`;
+    if (isChromium) { // Chromium: the real clipboard and a real Ctrl+V
+      await grantClipboard(p.context());
+      await ev(tok => navigator.clipboard.writeText(tok), link);
+      await p.keyboard.press("Control+v");
+    } else await ev(firePaste, link); // Firefox / WebKit: the page cannot fill the system clipboard; what Ctrl+V does with it
     await wait(400);
     ok(await ev(() => !!document.querySelector("#viewBody .edg-chip")), "the pasted link is a chip right away");
     ok(/\[\[edgeless:/.test(await body(p, pid)), "and is saved");

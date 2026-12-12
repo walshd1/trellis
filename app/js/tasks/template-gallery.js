@@ -6,7 +6,6 @@
 "use strict";
 (() => {
   const IT = LXP("w7u.");
-  const $1 = (s, r = document) => r.querySelector(s);
   const W = W7U;
 
   /* ======================================================================

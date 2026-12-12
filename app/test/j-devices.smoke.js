@@ -26,42 +26,43 @@
    JDS-11 pairing limits (package k-pairrate): wrong codes lock the library's pairing; the claim dialog says how long to
           wait ("Try again in N seconds", from Retry-After) and the open device shows "Several wrong pairing codes were
           entered" (the server here locks after 3 wrong codes).
+   JDS-12 CPL-01: a page load whose address carries "#trellis-removed=…&url=…" (a link) changes no sync setting, shows no
+          notice and the address is cleared; only this tab's own erase record (history.state from removed()) shows it.
+   Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); JDS-04's passkey needs Chromium's virtual authenticator (CDP),
+   so other engines approve that device with the PIN instead (a "skip - JDS-04: needs Chromium" line).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/j-devices.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
+const { startSyncServer } = require("./sync-server-lib.js");
 const APP_DIR = path.resolve(__dirname, "..");
 let n = 0; const fails = []; let browser;
 let id = "JDS-00"; const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const pt = s.address().port; s.close(() => r(pt)); }); });
 const TOKEN = "jdv-smoke-library-token-0123456789abcdef";
 const PIN = "2468";
 /** The sync server serving this app/ on a free port with a fresh data folder → {base, close}. */
 async function startServer() {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "jdv-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0", TRELLIS_SYNC_PAIR_RATE_MAX: "100", TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX: "3" });
-  const ch = spawn(process.execPath, [path.resolve(APP_DIR, "../server/src/server.js")], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://localhost:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(`http://127.0.0.1:${port}/index.html`).catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, api: `http://127.0.0.1:${port}`, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  const h = await startSyncServer({ tmpPrefix: "jdv-smoke-", env: { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAIL_MAX: "0", TRELLIS_SYNC_PAIR_RATE_MAX: "100", TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX: "3",
+    // JDS-11: the wrong codes are counted in a fixed window from the first one (60 s by default); on a starved machine the
+    // three wrong codes could straddle its end, the count started again and the fourth code got "no device waiting" instead
+    // of the lock. A 10-minute window keeps the three in one (the lock itself still lasts 1 minute)
+    TRELLIS_SYNC_RATE_WINDOW_MS: "600000" } });
+  return { base: `http://localhost:${h.port}`, api: h.base, close: h.close };
 }
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
   const ctxs = [], all = []; let h = null;
   const get = (p, tok) => fetch(h.api + p, { headers: { Authorization: "Bearer " + tok } });
+  /** A request from device d's page (its fetch adds the proof of its device key: a bound credential works only there, docs/SECURITY-MODEL.md 5h) → status. */
+  const viaPage = (d, p, tok) => d.ev(([p, t]) => fetch(location.origin + p, { headers: { Authorization: "Bearer " + t } }).then(r => r.status), [p, tok]);
   /** A device: its own browser context on the server's page, named name. */
   const dev = async (name, o = {}) => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" }); ctxs.push(ctx);
     const p = await ctx.newPage(); const d = { p, ctx, name, errs: [], ev: (f, a) => p.evaluate(f, a) };
     p.on("pageerror", e => d.errs.push(e.message)); all.push(d);
     await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
-    if (o.webauthn) { d.cdp = await ctx.newCDPSession(p); await d.cdp.send("WebAuthn.enable"); d.auth = (await d.cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } })).authenticatorId; }
+    if (isChromium && o.webauthn) { d.cdp = await ctx.newCDPSession(p); await d.cdp.send("WebAuthn.enable"); d.auth = (await d.cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } })).authenticatorId; }
     await d.ev(() => 0).catch(() => 0);
     await open(d);
     return d;
@@ -115,7 +116,7 @@ async function startServer() {
     const list0 = await (await get("/v1/devices", TOKEN)).json();
     ok(list0.devices.length === 1 && list0.devices[0].id === cA.deviceId && list0.devices[0].how === "token" && list0.settings.wipe === true, "the server lists it, added with the token; erase is on by default");
     ok(!JSON.stringify(list0).includes(cA.devGuid) && !JSON.stringify(list0).includes(cA.token), "the list holds neither the secret device id nor the credential");
-    ok((await get("/v1/data", cA.token)).status === 200, "the credential signs in");
+    ok(await viaPage(A, "/v1/data", cA.token) === 200, "the credential signs in (from its own device: it is bound to the device's key)");
     await devicesSection(A);
     ok(await A.ev(id => { const r = document.querySelector(`.dv-row[data-dv-id="${id}"]`); return !!r && /This device/.test(r.textContent) && /Sign out/.test(r.textContent); }, cA.deviceId), "Settings → Sync → Devices lists it as This device");
     // A gets an app lock PIN (and later a passkey)
@@ -164,24 +165,33 @@ async function startServer() {
 
     // ---------------------------------------------------------------- JDS-04 passkey
     id = "JDS-04";
-    await A.ev(() => go("settings/general")); await A.p.waitForSelector('#lkSet form[data-form="lk-pk-add"]', { timeout: 15000 });
-    await A.p.fill('#lkSet form[data-form="lk-pk-add"] input[name="c"]', PIN); await A.p.click('#lkSet form[data-form="lk-pk-add"] button[type="submit"]');
-    await A.p.waitForSelector('#lkSet [data-lk-pk="on"]', { timeout: 15000 });
+    if (isChromium) { // the app lock's passkey: made with the CDP virtual authenticator
+      await A.ev(() => go("settings/general")); await A.p.waitForSelector('#lkSet form[data-form="lk-pk-add"]', { timeout: 15000 });
+      await A.p.fill('#lkSet form[data-form="lk-pk-add"] input[name="c"]', PIN); await A.p.click('#lkSet form[data-form="lk-pk-add"] button[type="submit"]');
+      await A.p.waitForSelector('#lkSet [data-lk-pk="on"]', { timeout: 15000 });
+    }
     const Dd = await dev("Desktop D");
-    await pairToCodes(Dd, A); await A.p.click('#modalWrap [data-act="dv-approve"]'); await A.p.waitForSelector('#modalWrap [data-act="dv-pk"]', { timeout: 10000 });
-    ok(await A.ev(() => !!document.querySelector('#modalWrap form[data-form="dv-approve"] input[name="pin"]')), "the approver offers Use passkey and Enter PIN");
-    await A.cdp.send("WebAuthn.setUserVerified", { authenticatorId: A.auth, isUserVerified: false });
-    await A.p.click('#modalWrap [data-act="dv-pk"]'); await A.p.waitForSelector("#modalWrap [data-dv-ferr]", { timeout: 15000 });
-    ok(/passkey wasn't confirmed/.test(await A.p.textContent("#modalWrap [data-dv-ferr]")) && await sentCount(A) === 2 && await reqState(Dd) === "revealed", "user verification off: refused, nothing sent");
-    await A.cdp.send("WebAuthn.setUserVerified", { authenticatorId: A.auth, isUserVerified: true });
-    await A.ev(() => { window.__get0 = navigator.credentials.get; navigator.credentials.get = () => Promise.reject(new DOMException("cancelled", "NotAllowedError")); });
-    await A.ev(() => { const e = document.querySelector("#modalWrap [data-dv-ferr]"); if (e) e.remove(); });
-    await A.p.click('#modalWrap [data-act="dv-pk"]'); await A.p.waitForSelector("#modalWrap [data-dv-ferr]", { timeout: 15000 });
-    ok(await sentCount(A) === 2 && await reqState(Dd) === "revealed", "a cancelled assertion sends nothing");
-    await A.ev(() => { navigator.credentials.get = window.__get0; });
-    await A.p.click('#modalWrap [data-act="dv-pk"]'); await A.p.waitForSelector("#modalWrap [data-dv-done]", { timeout: 15000 });
-    ok(await A.ev(() => DevicesUI.test.factor) === "pk", "a verified passkey assertion approves");
-    await waitPaired(Dd, "Sealed devices task"); ok(true, "D decrypts the library");
+    if (isChromium) {
+      await pairToCodes(Dd, A); await A.p.click('#modalWrap [data-act="dv-approve"]'); await A.p.waitForSelector('#modalWrap [data-act="dv-pk"]', { timeout: 10000 });
+      ok(await A.ev(() => !!document.querySelector('#modalWrap form[data-form="dv-approve"] input[name="pin"]')), "the approver offers Use passkey and Enter PIN");
+      await A.cdp.send("WebAuthn.setUserVerified", { authenticatorId: A.auth, isUserVerified: false });
+      await A.p.click('#modalWrap [data-act="dv-pk"]'); await A.p.waitForSelector("#modalWrap [data-dv-ferr]", { timeout: 15000 });
+      ok(/passkey wasn't confirmed/.test(await A.p.textContent("#modalWrap [data-dv-ferr]")) && await sentCount(A) === 2 && await reqState(Dd) === "revealed", "user verification off: refused, nothing sent");
+      await A.cdp.send("WebAuthn.setUserVerified", { authenticatorId: A.auth, isUserVerified: true });
+      await A.ev(() => { window.__get0 = navigator.credentials.get; navigator.credentials.get = () => Promise.reject(new DOMException("cancelled", "NotAllowedError")); });
+      await A.ev(() => { const e = document.querySelector("#modalWrap [data-dv-ferr]"); if (e) e.remove(); });
+      await A.p.click('#modalWrap [data-act="dv-pk"]'); await A.p.waitForSelector("#modalWrap [data-dv-ferr]", { timeout: 15000 });
+      ok(await sentCount(A) === 2 && await reqState(Dd) === "revealed", "a cancelled assertion sends nothing");
+      await A.ev(() => { navigator.credentials.get = window.__get0; });
+      await A.p.click('#modalWrap [data-act="dv-pk"]'); await A.p.waitForSelector("#modalWrap [data-dv-done]", { timeout: 15000 });
+      ok(await A.ev(() => DevicesUI.test.factor) === "pk", "a verified passkey assertion approves");
+      await waitPaired(Dd, "Sealed devices task"); ok(true, "D decrypts the library");
+    } else { // no virtual authenticator: D is approved with the PIN so the later steps have it
+      skipChromiumOnly("JDS-04", "CDP virtual authenticator: adding a passkey and approving with it");
+      await pairToCodes(Dd, A); await A.p.click('#modalWrap [data-act="dv-approve"]'); await A.p.waitForSelector('#modalWrap form[data-form="dv-approve"] input[name="pin"]', { timeout: 10000 });
+      await approvePin(A, PIN); await A.p.waitForSelector("#modalWrap [data-dv-done]", { timeout: 15000 });
+      await waitPaired(Dd, "Sealed devices task"); ok(true, "D (approved with the PIN) decrypts the library");
+    }
     await A.ev(() => closeModal());
 
     // ---------------------------------------------------------------- JDS-05 no PIN, no passkey: set one up or the words; JDS-06 the addition notice
@@ -215,11 +225,19 @@ async function startServer() {
     await A.p.click(`.dv-row[data-dv-id="${cB.deviceId}"] [data-act="dv-rename"]`); await A.p.fill('form[data-form="dv-rename"] input[name="name"]', "Phone B (work)"); await A.p.click('form[data-form="dv-rename"] button');
     await A.p.waitForFunction(id => /Phone B \(work\)/.test((document.querySelector(`.dv-row[data-dv-id="${id}"]`) || {}).textContent || ""), cB.deviceId, { timeout: 15000 });
     ok(true, "Rename");
+    // SRV-AUTH-03: a token made with the setup key is tied to no device: listed with Revoke, and the removal offers to revoke it
+    const untied = await (await fetch(h.api + "/v1/api-tokens", { method: "POST", headers: { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ label: "Untied script", scopes: ["read"] }) })).json();
+    await A.ev(() => { DevicesUI._D.at = 0; }); await A.p.click('[data-act="dv-refresh"]');
+    await A.p.waitForSelector(`[data-dv-untied-id="${untied.id}"]`, { timeout: 15000 });
+    ok(/Untied script/.test(await A.p.textContent(`[data-dv-untied-id="${untied.id}"]`)) && !!(await A.p.$(`[data-dv-untied-id="${untied.id}"] [data-act="dv-untied-x"]`)), "Not tied to a device: the token, with Revoke");
     await A.p.click(`.dv-row[data-dv-id="${cB.deviceId}"] [data-act="dv-remove"]`); await A.p.waitForSelector("#modalWrap [data-dv-confirm]");
+    ok(!!(await A.p.$("#modalWrap input[data-dv-untied-also]")), "the removal offers to revoke the tokens tied to no device");
+    await A.p.check("#modalWrap input[data-dv-untied-also]");
     const conf = await A.p.textContent("#modalWrap [data-dv-confirm]");
     ok(/Remove Phone B \(work\)\?/.test(conf) && /erase its Trellis data \(tasks, notes, keys\) the next time it connects/.test(conf), "the confirmation says the device erases its data when it next connects: " + conf);
     await A.p.click('#modalWrap [data-act="dv-remove-go"]');
     await A.p.waitForFunction(id => !document.querySelector(`.dv-row[data-dv-id="${id}"]`), cB.deviceId, { timeout: 15000 });
+    ok((await get("/v1/data", untied.token)).status === 401, "and, ticked, revokes them with the device");
     const rm = await get("/v1/data", cB.token);
     const rmBody = await rm.json();
     ok(rm.status === 401 && rmBody.code === "device_removed" && rmBody.device === cB.deviceId && rmBody.wipe === true, "B's credential now answers 401 device_removed with wipe");
@@ -283,7 +301,7 @@ async function startServer() {
     await A.p.fill('form[data-form="w11x-rot"] input[name="pass"]', "a brand new passphrase 42"); await A.p.click('form[data-form="w11x-rot"] button');
     await A.p.waitForFunction(() => !(TrellisStorage.meta.get("w5dServer", {}) || {}).rekey && /Passphrase changed/.test(document.body.textContent), null, { timeout: 20000 });
     const cA2 = await cfgOf(A);
-    ok(cA2.token !== cA.token && cA2.deviceId === cA.deviceId && (await get("/v1/data", cA2.token)).status === 200 && (await get("/v1/data", cA.token)).status === 401, "the rotating device re-registered its new credential");
+    ok(cA2.token !== cA.token && cA2.deviceId === cA.deviceId && await viaPage(A, "/v1/data", cA2.token) === 200 && (await get("/v1/data", cA.token)).status === 401, "the rotating device re-registered its new credential");
     const rC = await (await get("/v1/data", cC.token)).json();
     ok(rC.code === "device_removed" && rC.reason === "rotated" && rC.wipe === false && (await get("/v1/data", cD.token)).status === 401, "the other devices are signed out, never erased");
     await sync(C); await C.p.waitForSelector('#modalWrap [data-dv-notice="removed"]', { timeout: 15000 });
@@ -296,6 +314,8 @@ async function startServer() {
     await devicesSection(A); await A.p.click('[data-act="dv-add"]');
     for (let i = 0; i < 4; i++) {
       await A.p.waitForSelector('#modalWrap form[data-form="dv-claim"] input[name="code"]', { timeout: 10000 });
+      // drop the previous answer first, so the wait below is for this code's answer (the text is the same each time)
+      await A.p.evaluate(() => document.querySelectorAll("#modalWrap .dv-a .afa-err").forEach(e => e.remove()));
       await A.p.fill('#modalWrap form[data-form="dv-claim"] input[name="code"]', "9999000" + i); await A.p.click('#modalWrap form[data-form="dv-claim"] button.primary');
       await A.p.waitForSelector("#modalWrap .dv-a .afa-err", { timeout: 10000 });
     }
@@ -307,6 +327,21 @@ async function startServer() {
     const nL = (await notices(A)).find(x => x.kind === "pair-locked");
     ok(/Several wrong pairing codes were entered\. Adding devices is paused for 1 minute\./.test(nL.text) && !/9999000/.test(nL.text), "the device is told, without the codes");
     await A.ev(() => closeModal());
+
+    // ---------------------------------------------------------------- JDS-12 a "#trellis-removed" address from a link (CPL-01)
+    id = "JDS-12";
+    const F = await dev("Tablet F");
+    await F.ev(b => { TrellisStorage.meta.set("w5dServer", { url: b, token: "jdv-f-credential-0123456789", deviceId: "dvF" }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); }, h.base);
+    const cF = await cfgOf(F);
+    await F.p.goto("about:blank");
+    await F.p.goto(h.base + "/index.html#trellis-removed=wiped&reason=rotated&prev=Phone&url=" + encodeURIComponent("http://127.0.0.1:9/evil"));
+    await F.p.waitForFunction(() => typeof S !== "undefined" && S.ready && !/trellis-removed/.test(location.hash), null, { timeout: 20000 });
+    await F.p.waitForTimeout(500);
+    const cF2 = await cfgOf(F);
+    ok(cF2.url === h.base && cF2.token === cF.token && cF2.deviceId === "dvF" && !cF2.removed, "CPL-01: the address changes no sync setting: " + cF2.url);
+    ok(await F.ev(() => !document.querySelector("#modalWrap [data-dv-notice]") && !/trellis-removed/.test(location.href)), "CPL-01: no removal notice, and the address is cleared");
+    await F.ev(() => TrellisStorage.meta.set("w5dServer", {}));
+    ok(await F.ev(() => DevicesUI.afterWipe(null) === false && DevicesUI.afterWipe({}) === false && !(TrellisStorage.meta.get("w5dServer", {}) || {}).url), "CPL-01: even with no credential, the notice needs this tab's own erase record");
 
     const errs = all.flatMap(d => d.errs); if (errs.length) throw new Error("page errors: " + errs.join(" | "));
   } catch (e) {

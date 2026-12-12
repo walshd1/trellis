@@ -127,17 +127,21 @@ H.run(async () => {
     ok(words.length === 12 && await ev(ws => ws.every(w => RecoveryPhrase.WORDS.includes(w)), words), "12 words from the list are shown: " + words.join(" "));
     await p.click('#modalWrap [data-act="rp-next"]'); await wait(200);
     ok(await ev(() => !document.querySelector("#modalWrap .rp-grid")), "after “I've written it down” the words are no longer shown");
-    await p.fill("#modalWrap .rp-in", words.slice().reverse().join(" ")); await p.click("#modalWrap button.primary"); await wait(300);
-    ok(await ev(() => /out of order|isn't the phrase/.test(document.querySelector("#modalWrap .afa-err").textContent) && !SyncEnc.state().on), "a wrong order is refused and nothing is turned on");
+    await p.fill("#modalWrap .rp-in", words.slice().reverse().join(" ")); await p.click("#modalWrap button.primary");
+    // the check is async (it derives and compares): wait for the error to be drawn instead of reading it after a fixed 300 ms
+    await p.waitForFunction(() => { const e = document.querySelector("#modalWrap .afa-err"); return !!(e && e.textContent.trim()); }, null, { timeout: 10000 }).catch(() => {});
+    ok(await ev(() => { const e = document.querySelector("#modalWrap .afa-err"); return !!e && /out of order|isn't the phrase/.test(e.textContent) && !SyncEnc.state().on; }), "a wrong order is refused and nothing is turned on");
     await p.fill("#modalWrap .rp-in", words.map(w => w.slice(0, 4)).join(" ")); await p.click("#modalWrap button.primary"); await wait(1500);
     ok(await ev(() => SyncEnc.state().on && SyncEnc.state().unlocked), "typing the words back (first four letters) turns encryption on with keys derived");
     const stored = await ev(() => JSON.stringify(localStorage) + JSON.stringify(TrellisStorage.meta.get("syncEnc", {})));
     ok(!stored.includes(words.join(" ")), "the joined phrase is nowhere in storage");
     await ev(() => SyncEnc.lock()); await wait(100);
     await ev(() => RecoveryPhrase.open("restore")); await wait(200);
-    const bad = words.slice(); bad[3] = bad[3] === "abandon" ? "ability" : "abandon";
-    await p.fill("#modalWrap .rp-in", bad.join(" ")); await p.click("#modalWrap button.primary"); await wait(300);
-    ok(await ev(() => /wrong or out of order/.test(document.querySelector("#modalWrap .afa-err").textContent)), "a mistyped word is caught by the checksum before anything is derived");
+    // a swapped word keeps a valid 4-bit checksum 1 time in 16: take the first replacement the checksum really refuses
+    const bad = await ev(async ws => { for (const w of RecoveryPhrase.WORDS) { if (w === ws[3]) continue; const b = ws.slice(); b[3] = w; try { await RecoveryPhrase.wordsToBytes(b.join(" ")); } catch (e) { return b; } } return null; }, words);
+    await p.fill("#modalWrap .rp-in", bad.join(" ")); await p.click("#modalWrap button.primary");
+    // the restore dialog may still be drawing on a busy machine: wait for its error line (CI read it before it existed)
+    ok(await p.waitForFunction(() => { const e = document.querySelector("#modalWrap .afa-err"); return !!e && /wrong or out of order/.test(e.textContent); }, null, { timeout: 10000 }).then(() => true, () => false), "a mistyped word is caught by the checksum before anything is derived");
     await p.fill("#modalWrap .rp-in", words.join("  ").toUpperCase()); await p.click("#modalWrap button.primary"); await wait(1500);
     ok(await ev(() => SyncEnc.state().unlocked), "the phrase restores (unlocks) encryption on this device");
   });

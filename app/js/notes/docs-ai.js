@@ -17,8 +17,8 @@
 "use strict";
 const DocsAI = (() => {
   if (!globalThis.document) return {};
-  const { IT, esc, $1, $all } = DX;
-  const W = { test: {}, prompts: [], ctxMore: [] }; // ctxMore: [{id, opts(pid, chat) → html, pick(v, add, pid)}] (js/ai/ai-context.js)
+  const { IT, esc, $1 } = DX;
+  const W = { test: {}, prompts: recentLog(), ctxMore: [] }; // ctxMore: [{id, opts(pid, chat) → html, pick(v, add, pid)}] (js/ai/ai-context.js)
   const A = () => window.AFA || null;
   const ready = () => { const a = A(); return !!(a && a.status && a.status().ok); };
   /** Ask the AI (js/ai/ai-writer.js AFA.ask, after the "ai" Lazy group has loaded) and return its answer without a surrounding Markdown fence; W.prompts keeps the prompt for the tests. @returns {Promise<string>} */

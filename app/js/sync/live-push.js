@@ -60,7 +60,10 @@
    * are skipped). */
   function onEvent(ev, data) {
     P.last = { ev, at: Date.now() };
-    if (ev === "hello") { P.state = "live"; P.hello = data; try { P.events = new URL(P.base, location.href).origin; } catch (e) { /* keep */ } (data.presence || []).forEach(p => { if (p.device !== wireDevice()) P.presence[p.device] = p; }); refresh(); return; }
+    // a stream opened again (a dropped connection, a new credential after the first sync, failover): a write by someone else
+    // after the last server time the previous stream showed was announced to nobody, so catch up with one sync
+    const seen = P.seenAt || 0; if (data && typeof data.at === "number") P.seenAt = Math.max(seen, data.at);
+    if (ev === "hello") { const l = data.last; if (seen && l && typeof l.at === "number" && l.at > seen && l.by !== wireDevice() && !pushTimer) pushTimer = setTimeout(() => runPushSync("reconnect"), 150 + Math.floor(Math.random() * 250)); P.state = "live"; P.hello = data; try { P.events = new URL(P.base, location.href).origin; } catch (e) { /* keep */ } (data.presence || []).forEach(p => { if (p.device !== wireDevice()) P.presence[p.device] = p; }); refresh(); return; }
     if (ev === "devices") { Hooks.emit("devices:event", data); return; } // a device added, removed, renamed … (js/sync/devices.js)
     if (ev === "presence") { if (data.device === wireDevice()) return; P.presence[data.device] = data; P.nudges++; runPushSync("presence"); return; }
     if (ev === "changed") {
@@ -73,15 +76,19 @@
   }
   W.onEvent = onEvent;
   let ctl = null, retryMs = 5000, retryTimer = null, connecting = false;
+  // the inbound boundary (lib/inbound.js): an event name and a JSON object whose known fields have their types
+  const EV_NAME = { type: "text", max: 32, pattern: /^[a-z][a-z0-9_-]*$/ };
+  const DEV = { type: "text", max: 256, optional: true };
+  const LIVE = { type: "object", extra: "allow", keys: { device: DEV, by: DEV, presence: { type: "array", max: 1000, optional: true, items: { type: "object", extra: "allow", keys: { device: DEV } } } } };
   /** Feed Server-Sent Events text into state.buf and dispatch every complete event (event:, data:, retry: lines; data
    * parsed with SafeJSON limits). */
   function parseStream(text, state) {
-    state.buf += text; let i;
+    state.buf += text; if (state.buf.length > 4 << 20) { state.buf = ""; return; } let i;
     while ((i = state.buf.indexOf("\n\n")) >= 0) {
       const block = state.buf.slice(0, i); state.buf = state.buf.slice(i + 2);
       let ev = "message", data = "";
       block.split("\n").forEach(l => { if (l.startsWith("event:")) ev = l.slice(6).trim(); else if (l.startsWith("data:")) data += l.slice(5).trim(); else if (l.startsWith("retry:")) { const v = +l.slice(6); if (v >= 1000) retryMs = Math.min(60000, v); } });
-      if (data) { const r = SafeJSON.parse(data, { maxBytes: 1048576, maxDepth: 32 }); if (r.ok) try { onEvent(ev, r.value); } catch (e) { /* bad event */ } }
+      if (data && TrellisInbound.accept("live.push", ev, EV_NAME) !== undefined) { const v = TrellisInbound.json("live.push", data, LIVE, { maxBytes: 1048576, maxDepth: 16 }); if (v !== undefined) try { onEvent(ev, v); } catch (e) { /* bad event */ } }
     }
   }
   W.parseStream = parseStream;

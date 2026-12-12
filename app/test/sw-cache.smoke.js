@@ -4,11 +4,14 @@
    every API request.
    SWC-01  two devices (browser contexts, service workers on) create tasks on both sides over several syncs and reloads:
            nothing disappears, every change arrives, REST changes arrive, the push-device list is fresh.
-   SWC-02  no cache holds an API answer (/v1/*), only the app's static files.
+   SWC-02  no cache holds an API answer (/v1/*), only the app's static files (the content-hashed bundles under b/ too).
    SWC-03  upgrade: a device running the pre-fix service worker (cache-first for every same-origin GET) has a poisoned
            /v1/data entry and gets stale snapshots; after the server is updated to the new build, one reload brings the
-           new worker in, the poisoned cache is gone and sync is correct again.
-   SWC-05  precache trimming (rev 3): a first visit precaches the app shell only; offline right after it the task app
+           new worker in, the poisoned cache is gone and sync is correct again; an old cache written anew after the
+           cleanup (the replaced worker finishing a write) is deleted on the next page load; unchanged lazily loaded files
+           (a bundle keeps its content-hashed name while its bytes are the same) move over into the runtime cache.
+   SWC-05  precache trimming (rev 3): a first visit precaches the app shell only (the start-up bundles, not the files
+           they hold); offline right after it the task app
            starts and works, in the browser's language (warmed at install); a lazily loaded file fetched once online is
            there offline, one never fetched is not (it was not precached).
    SWC-04  Todoist #35: in the real PWA build (TRELLIS_PLATFORM = "pwa"), Settings → Reminders offers "Turn on for this
@@ -22,7 +25,7 @@ const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 
 const ROOT = path.join(__dirname, "..", "..");
 const OLD = process.env.TRELLIS_SW_TEST_OLD === "1";
@@ -73,6 +76,9 @@ async function main() {
   const newCache = newSw.match(/const CACHE = "([^"]+)"/)[1];
   const runtimeCache = (newSw.match(/const RUNTIME = "([^"]+)"/) || [])[1];
   const lazyHash = JSON.parse((newSw.match(/const LAZY = (\{.*\});/) || [0, "{}"])[1]);
+  // the build bundles its scripts (scripts/bundle.js): the file that holds app file f is its bundle (b/<name>.<hash>.js)
+  const bman = JSON.parse(fs.readFileSync(path.join(NEW, "b", "manifest.json"), "utf8"));
+  const holder = f => bman.map[f] || (Object.entries(bman.bundles).find(([, v]) => v.files.includes(f)) || [f])[0];
   copyDir(NEW, WEB);
   // A port the system hands out (listen on 0), not a random one in 47000-49000: that range is inside Linux's ephemeral
   // ports, so under load it was sometimes taken (EADDRINUSE: the server exited and every page load was refused). Wait for
@@ -124,7 +130,7 @@ async function main() {
     // (SWC-03 "C's new task survives sync and reload", SWC-05 "offline: a new task is kept across a reload"). Wait for the
     // queue first; what the checks prove (the change is stored and survives the reload) is unchanged.
     p.reloadApp = async () => { await p.evaluate(() => TrellisStorage.current && TrellisStorage.current.flush ? TrellisStorage.current.flush() : null); await p.reload({ waitUntil: "domcontentloaded" }); await ready(p); };
-    p.apiCached = () => p.evaluate(async () => { const out = []; for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) { const u = new URL(r.url); if (u.origin === location.origin && !/^\/(js|lib|css|vendor|assets|locales)\/|^\/(index\.html|offline\.html|manifest\.webmanifest)?$/.test(u.pathname)) out.push(k + " " + u.pathname); } } return out; });
+    p.apiCached = () => p.evaluate(async () => { const out = []; for (const k of await caches.keys()) { const c = await caches.open(k); for (const r of await c.keys()) { const u = new URL(r.url); if (u.origin === location.origin && !/^\/(js|lib|b|css|vendor|assets|locales)\/|^\/(index\.html|offline\.html|manifest\.webmanifest)?$/.test(u.pathname)) out.push(k + " " + u.pathname); } } return out; });
     return p;
   }
   const allHave = async (p, titles) => { const miss = []; for (const t of titles) if (!(await p.has(t))) miss.push(t); return miss; };
@@ -186,7 +192,9 @@ async function main() {
       // GET /v1/data straight from the page (what the snapshot pull asks; the old worker caches it and answers it from its
       // cache from then on). The sync's own result proves nothing either way: the snapshot exchange may PUT first and take
       // the merged answer of the PUT, and the first sync of a fresh device asks no GET at all.
-      const restSeen = () => C.evaluate(tok => fetch("/v1/data", { headers: { Authorization: "Bearer " + tok } }).then(r => r.text()).then(t => t.includes("REST before update")), TOK);
+      // A stale answer the old worker replays from its cache fails today's signature check (docs/SECURITY-MODEL.md 5h: it
+      // answers an earlier request's nonce), so the page refuses it (stale_answer, like a lost connection): refused counts as not seen.
+      const restSeen = () => C.evaluate(tok => fetch("/v1/data", { headers: { Authorization: "Bearer " + tok } }).then(r => r.text()).then(t => t.includes("REST before update"), e => { if (e && e.code === "stale_answer") return false; throw e; }), TOK);
       await restSeen(); // poisons the old worker's cache with the snapshot before the REST task
       await api("POST", "/v1/tasks", { title: "REST before update" });
       await snap(); await C.sync();
@@ -219,10 +227,21 @@ async function main() {
       ok(await C.evaluate(c => caches.keys().then(k => k.includes(c) && !k.includes("trellis-2.0.0-prefix0000")), newCache), "after one reload the new worker is active and the old cache is deleted");
       if (!OLD) {
         const rt = await C.evaluate(rc => caches.open(rc).then(c => c.keys()).then(ks => ks.map(r => new URL(r.url).pathname)), runtimeCache);
-        ok(rt.includes("/js/taskwarrior/reports-ui.js") && !rt.some(x => /^\/locales\//.test(x)), "unchanged lazily loaded files move over from the old precache (other languages do not): " + rt.length + " files");
+        // bundles are named by their content, so an unchanged one keeps its name and its bytes: it moves over (adopt()), and a
+        // changed one is a new name the old cache never held
+        const rep = "/" + holder("js/taskwarrior/reports-ui.js");
+        ok(rt.includes(rep) && !rt.some(x => /^\/locales\//.test(x)), `unchanged lazily loaded files move over from the old precache (${rep}; other languages do not): ` + rt.length + " files");
       }
-      ok((await C.apiCached()).length === 0, "the poisoned /v1/data entry is gone");
+      // the replaced worker can finish a cache write after the cleanup, which creates its cache anew; the new worker deletes
+      // such a cache again 2 s after it activates (sw.js sweepStale)
+      let left = await C.apiCached(); for (let i = 0; i < 50 && left.length; i++) { await C.waitForTimeout(200); left = await C.apiCached(); }
+      ok(left.length === 0, "the poisoned /v1/data entry is gone: " + JSON.stringify(left));
       ok(await restSeen(), "GET /v1/data answers the server's current snapshot");
+      // a cache of the old build created anew after the cleanup (the replaced worker finishing a write) is deleted on the next page load
+      await C.evaluate(() => caches.open("trellis-2.0.0-prefix0000").then(c => c.put("/v1/data", new Response("stale"))));
+      await C.reloadApp();
+      let back = true; for (let i = 0; i < 25 && back; i++) { back = await C.evaluate(() => caches.keys().then(k => k.includes("trellis-2.0.0-prefix0000"))); if (back) await C.waitForTimeout(200); }
+      ok(!back && (await C.apiCached()).length === 0, "an old build's cache that came back after the cleanup is gone after the next page load");
       await C.reloadApp();
       ok(await C.sync() === "ok" && await C.has("REST before update") && await C.has("C1"), "C syncs correctly again and keeps its own task");
       await api("POST", "/v1/tasks", { title: "REST after update" });
@@ -235,18 +254,21 @@ async function main() {
       copyDir(NEW, WEB);
       const D = await device(open, { ctx: { locale: "de-DE" } }); const ctx = D.context();
       const pre = await D.evaluate(c => caches.open(c).then(x => x.keys()).then(ks => ks.map(r => new URL(r.url).pathname)), newCache);
-      ok(pre.includes("/js/core/core.js") && pre.includes("/index.html") && pre.includes("/vendor/Sortable.min.js"), `the precache holds the app shell (${pre.length} entries)`);
+      const core = "/" + holder("js/core/core.js"); // a start-up bundle
+      ok(pre.includes(core) && pre.includes("/index.html") && pre.includes("/vendor/Sortable.min.js"), `the precache holds the app shell (${core}, ${pre.length} entries)`);
+      ok(!pre.some(x => bman.covered.includes(x.slice(1))), "the files a bundle holds are not precached on their own");
       ok(!pre.some(x => /^\/locales\/|\/js\/(live|live-edit|tw-reports-ui|objects-graph)\.js$/.test(x)), "no lazily loaded module or language is precached: " + pre.filter(x => /^\/locales\//.test(x)).join(" "));
       const swLangs = await D.evaluate(rc => caches.open(rc).then(c => c.match("/locales/de.json")).then(r => r && r.headers.get("x-trellis-hash")), runtimeCache);
       ok(swLangs === lazyHash["locales/de.json"], "install warmed the browser's language (de) in the runtime cache, tagged with this build's hash: " + swLangs);
-      const lazyText = await D.evaluate(() => fetch("js/taskwarrior/reports-ui.js").then(r => r.ok ? r.text() : "HTTP " + r.status));
-      ok(lazyText.length > 1000, "a lazily loaded module is fetched once online");
-      const tag = await D.evaluate(rc => caches.open(rc).then(c => c.match("/js/taskwarrior/reports-ui.js")).then(r => r && r.headers.get("x-trellis-hash")), runtimeCache);
-      ok(tag === lazyHash["js/taskwarrior/reports-ui.js"], "it is now in the runtime cache with this build's hash");
+      const rel = holder("js/taskwarrior/reports-ui.js"), never = holder("js/objects/objects-graph.js"); // what the page loads for them
+      const lazyText = await D.evaluate(u => fetch(u).then(r => r.ok ? r.text() : "HTTP " + r.status), rel);
+      ok(lazyText.length > 1000, "a lazily loaded module is fetched once online (" + rel + ")");
+      const tag = await D.evaluate(([rc, u]) => caches.open(rc).then(c => c.match("/" + u)).then(r => r && r.headers.get("x-trellis-hash")), [runtimeCache, rel]);
+      ok(tag && tag === lazyHash[rel], "it is now in the runtime cache with this build's hash");
       await ctx.setOffline(true);
       try {
-        ok(await D.evaluate(() => fetch("js/taskwarrior/reports-ui.js").then(r => r.text(), e => "ERR " + e.message)) === lazyText, "offline: the module fetched once is served from the cache");
-        ok(await D.evaluate(() => fetch("js/objects/objects-graph.js").then(r => "HTTP " + r.status, () => "failed")) !== "HTTP 200", "offline: a module never fetched is not there (it was not precached)");
+        ok(await D.evaluate(u => fetch(u).then(r => r.text(), e => "ERR " + e.message), rel) === lazyText, "offline: the module fetched once is served from the cache");
+        ok(await D.evaluate(u => fetch(u).then(r => "HTTP " + r.status, () => "failed"), never) !== "HTTP 200", "offline: a module never fetched is not there (it was not precached): " + never);
         D.errs.length = 0;
         await D.reload({ waitUntil: "domcontentloaded" }); await ready(D);
         ok(await D.evaluate(() => !!navigator.serviceWorker.controller && navigator.onLine === false), "offline reload: the app starts from the precache");

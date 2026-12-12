@@ -26,30 +26,20 @@
            line and type different words at the same moment, several rounds (some right after a session ended, which used
            to start two sessions whose words were lined up letter by letter); every round both bodies converge with both words
            whole. The pure counterpart is test/seq-text.test.js SQ-R10a/b.
+   Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); R10C-06 needs Chromium's virtual authenticator (CDP), so other
+   engines print a "skip - R10C-06: needs Chromium" line for it.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-collab.smoke.js (ONLY=R10C-01,… runs some) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, skipChromiumOnly } = require("./browser-lib.js");
+const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKEN_A = "r10c-smoke-alice-0123456789abcdef", TOKEN_B = "r10c-smoke-bob-0123456789abcdef", TOKEN_C = "r10c-smoke-carol-0123456789abcdef";
 let n = 0; const fails = []; let browser;
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 
 /** The sync server with shared spaces, the live channel and publishing on, serving the app from app/. */
 async function startServer(extra = {}) {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "r10c-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B, TOKEN_C].join(","), TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_LIVE: "1" }, extra);
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/index.html").catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, dataDir, log: () => log, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return startSyncServer({ tmpPrefix: "r10c-smoke-", env: Object.assign({ TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B, TOKEN_C].join(","), TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_LIVE: "1" }, extra) });
 }
 /** A browser context (one person or device) with the server set as its sync provider. */
 async function device(h, name, token, opts = {}) {
@@ -95,7 +85,7 @@ const T = async (id, fn) => {
 };
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
 
   await T("R10C-01", async ({ ok, dev }) => {
     const A = await dev("Alice", TOKEN_A, { spaces: false });
@@ -244,11 +234,20 @@ const T = async (id, fn) => {
     await A.ev(ws => TrellisSpaces.refresh(ws), ws);
     for (const D of [A, B]) await D.ev(() => TrellisSpaces.loadCollab());
     await A.ev(ws => { S.ui.spcWs = ws; go("space-chat"); }, ws);
-    await A.p.waitForSelector('form[data-form="spc-send"] input[type=file]', { state: "attached", timeout: 15000 });
-    await A.p.setInputFiles('form[data-form="spc-send"] input[type=file]', { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("meeting notes body") });
-    await A.p.click("#spc-text");
-    await A.p.keyboard.type("Plan: **ship it** with `npm ci`, see [docs](https://example.com/d) <script>alert(1)</script>");
-    await A.p.keyboard.press("Shift+Enter"); await A.p.keyboard.type("- first");
+    // the chat view can redraw while the message is composed (the roster refresh and the collaboration module arriving): a
+    // redraw replaces the file input, and the message then went without its file (a busy machine). Fill the form, and fill it
+    // again until the file and the text are both still there right before sending
+    const msg = "Plan: **ship it** with `npm ci`, see [docs](https://example.com/d) <script>alert(1)</script>";
+    for (let k = 0; k < 5; k++) {
+      await A.p.waitForSelector('form[data-form="spc-send"] input[type=file]', { state: "attached", timeout: 15000 });
+      await A.p.setInputFiles('form[data-form="spc-send"] input[type=file]', { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("meeting notes body") });
+      await A.p.fill("#spc-text", "");
+      await A.p.click("#spc-text");
+      await A.p.keyboard.type(msg);
+      await A.p.keyboard.press("Shift+Enter"); await A.p.keyboard.type("- first");
+      await A.p.waitForTimeout(200);
+      if (await A.ev(m => { const f = document.querySelector('form[data-form="spc-send"] input[type=file]'), t = document.getElementById("spc-text"); return !!f && f.files.length === 1 && !!t && t.value.startsWith(m); }, msg)) break;
+    }
     await A.p.click('form[data-form="spc-send"] button.primary');
     await A.p.waitForSelector(".spc-msg .spc-file", { timeout: 15000 });
     await B.ev(ws => { S.ui.spcWs = ws; go("space-chat"); }, ws);
@@ -263,11 +262,14 @@ const T = async (id, fn) => {
   });
 
   await T("R10C-06", async ({ h, ok }) => {
+    if (!isChromium) return skipChromiumOnly("R10C-06", "CDP virtual authenticator: app lock passkey");
     const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 }, locale: "en-US" }); const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
     try {
       const base = h.base.replace("127.0.0.1", "localhost");
       await p.route(/^https?:\/\//, r => (r.request().url().startsWith(base) ? r.continue() : r.abort()));
-      const cdp = await ctx.newCDPSession(p); await cdp.send("WebAuthn.enable");
+      let cdp = null;
+      if (isChromium) cdp = await ctx.newCDPSession(p); // (only Chromium gets here: the skip above)
+      await cdp.send("WebAuthn.enable");
       const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
       await p.goto(base + "/index.html#next"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
       await p.evaluate(() => createTask({ title: "Private plan", status: "next" }));

@@ -3,7 +3,7 @@
 "use strict";
 const Redaction = (function () {
   const SEC = Pipes.claimSecurity("redaction"); // first: before any other global is read (js/core/ui-base.js Pipes)
-  const W = window.W11X = window.W11X || {};
+  /** @type {any} open namespace: other code adds members (window.W11X is any in app/types/globals.d.ts) */ const W = window.W11X = window.W11X || {};
 
   /* ======================================================================
      3. SECRET REDACTION
@@ -47,7 +47,9 @@ const Redaction = (function () {
   W.learn = learn; // native HTTP: platform.js
   if (typeof window.fetch === "function" && !window.fetch._w11x) {
     const f0 = window.fetch;
-    const f1 = function (url, init) { learn(url, init); return f0.apply(this, arguments); };
+    // a request to a known Trellis Sync server's API goes through its identity checks (js/sync/trellis-sync-http.js viaTrust,
+    // docs/SECURITY-MODEL.md 5h); the page keeps this one fetch wrapper
+    const f1 = function (url, init) { learn(url, init); return typeof TrellisSyncHttp !== "undefined" && TrellisSyncHttp.viaTrust ? TrellisSyncHttp.viaTrust(f0.bind(window), url, init) : f0.apply(this, arguments); };
     f1._w11x = true; window.fetch = f1;
   }
   /* the sync passphrase and the AI key pass through these on their way to being used */
@@ -59,6 +61,8 @@ const Redaction = (function () {
     /** Wrap ACT[name] once so the value pick(el) returns (a key or token typed into that field) is remembered as a
      * secret before the original handler runs. */
     const wrapAct = (name, pick) => { const f = ACT[name]; if (typeof f !== "function" || f._w11x) return; const g = function (el) { try { const v = pick(el); if (v) addSecret(v); } catch (e) { /* */ } return f.apply(this, arguments); }; g._w11x = true; ACT[name] = g; };
+    // afa-key and pf-secret are defined after this file loads, so their handlers also call W11X.addSecret themselves
+    // (test/secret-fields.test.js); the wraps here cover a build that defines them earlier
     wrapAct("afa-key", el => el && el.value); // js/ai/ai-writer.js API key field
     wrapAct("pf-secret", el => el && el.value); // js/platform/platform.js secrets (tokens, passwords, AI key in the apps)
     wrapAct("w5d-srv", el => el && el.dataset && el.dataset.k === "token" && el.value);

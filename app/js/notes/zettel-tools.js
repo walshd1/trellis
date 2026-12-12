@@ -24,7 +24,7 @@ const ZKX = (() => {
   /* The slip box's extra views and tools as a Lazy group (CONTRACT.md section 5 "Lazy groups"): loaded when the browser is idle
      while Settings → Choose how Trellis works → Features → Slip box tools is on (featZettelkasten; unset, it follows the
      Zettelkasten switch zk.on), and on first use as before. */
-  Lazy.group("zettelkasten", { files: ["js/notes/zettel-more-ui.js"], needs: ["cite"], key: "featZettelkasten", def: s => !!(s.zk && s.zk.on), eager: "idle", kb: 61, area: "notes", tools: ["zettlr"],
+  Lazy.group("zettelkasten", { files: ["js/notes/zettel-more-ui.js"], needs: ["cite", "zkview"], key: "featZettelkasten", def: s => !!(s.zk && s.zk.on), eager: "idle", kb: 61, area: "notes", tools: ["zettlr"],
     label: () => LX("lzf.zk", "Slip box tools"), help: () => LX("lzf.zkH", "Extra slip box views and tools, made ready in the background. Until you set it, it follows the Zettelkasten switch.") });
   const again = () => load().then(() => renderBody(), () => {});
   "focus xh board".split(" ").forEach(a => { const n = "zkx-" + a, f = (el, e, c) => load().then(() => ACT[n] !== f && ACT[n](el, e, c)); ACT[n] = f; });

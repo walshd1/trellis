@@ -62,7 +62,7 @@ const TrellisSpaces = (() => {
   /* ---------- registry (device meta "spaces") ---------- */
   const conf = () => { const m = meta(); const c = m ? m.get("spaces", null) : null; return plain(c) ? c : { on: false, list: {} }; };
   const listMap = () => (plain(conf().list) ? conf().list : {});
-  const saveConf = c => { const m = meta(); if (m) m.set("spaces", c); };
+  const saveConf = c => { const m = meta(); if (m) m.set("spaces", c); if (typeof SyncEnc === "object" && SyncEnc.state().on) accounts().then(a => a.soon(), () => {}); }; // WS4 G10: the sealed record (js/spaces/space-accounts.js)
   /** Merge patch into this device's record of space wsId in device meta "spaces" and save. Returns the new record. */
   function patchSpace(wsId, patch) { const c = Object.assign({}, conf()); c.list = Object.assign({}, listMap()); c.list[wsId] = Object.assign({}, c.list[wsId] || {}, patch); saveConf(c); return c.list[wsId]; }
   const get = wsId => (own(listMap(), wsId) ? listMap()[wsId] : null);
@@ -70,7 +70,6 @@ const TrellisSpaces = (() => {
   const active = () => Object.keys(listMap()).length > 0;
   /** A space joined here, or a space workspace in the (synced) workspace list that this device has not joined. */
   const any = () => active() || wsEntries().some(w => w && plain(w.space) && !w.deleted);
-  const ID_RE = /^[A-Za-z0-9_-]{22}$/;
   const wsIdOf = spaceId => "sp" + spaceId;
   const wsEntries = () => { const st = W && S.settings; return st && Array.isArray(st.workspaces) ? st.workspaces : []; };
   /** A space workspace: joined on this device, or marked as one in the (synced) workspace list. */
@@ -194,7 +193,8 @@ const TrellisSpaces = (() => {
     if (get(wsId)) { meta().set("ws:" + wsId + ":hlcNode", TrellisHLC.newNode()); TrellisCrdt.forgetWs(wsId); meta().set("ws:" + wsId + ":deltaSync", undefined); }
     const node = TrellisCrdt.wsNode(wsId);
     const extra = j.genesis ? await e2eJoin(wsId, j, node) : {}; // step S8: this device's public keys (and a link invite's proof)
-    const r = await call(j.host, "POST", "/v1/join", { body: Object.assign({ spaceId: j.spaceId, secret: j.secret, name: String(opts.name || myName()).slice(0, 80), node }, extra) });
+    const sv = meta().get("w5dServer", {}) || {}; // on our own server, our token ties the membership to our library
+    const r = await call(j.host, "POST", "/v1/join", { token: cleanBase(sv.url) === j.host ? sv.token : null, body: Object.assign({ spaceId: j.spaceId, secret: j.secret, name: String(opts.name || myName()).slice(0, 80), node }, extra) });
     await W.TrellisVault.set(vaultKey(wsId), r.token);
     const c = Object.assign({}, conf(), { on: true }); c.list = Object.assign({}, listMap()); c.list[wsId] = Object.assign({ host: j.host, spaceId: j.spaceId, name: r.name || "", memberId: r.memberId, role: r.role, status: r.status, node, joinedAt: Date.now() }, j.genesis ? { e2e: true, genesis: j.genesis } : {}); saveConf(c);
     if (r.role !== "guest") ensureEntry(wsId, r.name, j.host, j.spaceId); // a guest's pages show under "Shared with me" only
@@ -235,9 +235,10 @@ const TrellisSpaces = (() => {
     const members = Array.isArray(v.members) ? v.members.slice(0, 500).map(x => Object.assign({ id: String(x.id || ""), name: String(x.name || "").slice(0, 80), role: String(x.role || ""), nodes: Array.isArray(x.nodes) ? x.nodes.filter(n => typeof n === "string").slice(0, 8) : [] }, keyOf(x))) : [];
     const was = s.status;
     const former = Array.isArray(v.former) ? v.former.slice(0, 200).map(x => ({ id: String((x && x.id) || ""), name: String((x && x.name) || "").slice(0, 80) })).filter(x => /^m[0-9a-f]{16}$/.test(x.id)) : [];
-    const out = patchSpace(wsId, { name: String(v.name || s.name || "").slice(0, 100), role: v.status === "pending" ? null : v.myRole, status: v.status === "pending" ? "pending" : "active", members, former, pending: Array.isArray(v.pending) ? v.pending.slice(0, 200) : undefined, settingsAllow: v.settingsAllow, checkedAt: Date.now(),
+    const out = patchSpace(wsId, { name: String(v.name || s.name || "").slice(0, 100), role: v.status === "pending" ? null : v.myRole, status: v.status === "pending" ? "pending" : "active", members, former, pending: Array.isArray(v.pending) ? v.pending.slice(0, 200) : undefined, settingsAllow: v.settingsAllow, rekey: v.rekey, checkedAt: Date.now(),
       myProjects: plain(v.myProjects) ? v.myProjects : {}, mySharedCount: Number(v.mySharedCount) || 0, projectRoles: plain(v.projectRoles) ? v.projectRoles : undefined, shares: plain(v.shares) ? v.shares : undefined }); // round 10: grants
-    if (s.e2e && out.status === "active" && rank(out.role) >= RANK.admin) e2eMaintain(wsId, out).catch(() => {}); // step S8: link members in, rotations after a leave
+    if (s.e2e && out.status === "active" && rank(out.role) >= RANK.admin) e2eMaintain(wsId, out).catch(e => reportSaveError(e, "space-keys", 1)); // step S8: link members in, rotations after a leave
+    if (v.e2e && !s.e2e && out.status === "active") e2e().then(a => a.converted(wsId, v)).catch(() => {}); // WS4 G9: the owner turned on end-to-end encryption
     if (v.name && v.name !== s.name && out.role !== "guest") ensureEntry(wsId, v.name, s.host, s.spaceId);
     if (was === "pending" && out.status === "active") { toastOnce(SP("approved", "You were let into {name}.", { name: out.name })); sync(wsId).catch(() => {}); loadLive(); }
     rerender();
@@ -311,10 +312,13 @@ const TrellisSpaces = (() => {
     if (dr && dr.hidden && [...ids].some(id => dr.innerHTML.includes(id))) dr.replaceChildren();
     if (shown) { try { render(); } catch (e) { console.error(e); } }
   }
+  /** Apply a merge plan (SM().planApply: the puts and deletes per collection) to the space's records; → what applySpace gives. */
+  const applyPlan = (wsId, plan) => { const ops = []; [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); }); return applySpace(wsId, ops); };
   /** The space's snapshot exchange: read the server's copy, merge it with this space's records here, apply, upload the
       result with ?delta=<node>:<seq> (the server then knows this device's position); records the server answers in `hide`
-      (restricted projects) are dropped here. */
+      (restricted projects) are dropped here. Never for an end-to-end space (its records would leave in plain text). */
   async function snapshotX(wsId, client, seq, node, key) {
+    if ((get(wsId) || {}).e2e) throw { code: "tool_error", message: "Sealed sync only" };
     const m = meta(); const vm = TrellisDeltaSync.wsMeta(m, wsId); const now = Date.now();
     const local = SM().buildSnapshotFrom(stateOf(wsId), Object.assign(vm.all(), { deviceId: TS().deviceId(), deviceName: myName(), syncGroups: { off: SM().SYNC_KEYS.slice() } }), now);
     ["settingsTrack", "settingsTombstones", "tombstones", "settingsEdits"].forEach(k => vm.set(k, local.meta[k]));
@@ -323,9 +327,7 @@ const TrellisSpaces = (() => {
     const srv = g && plain(g.snapshot) && g.snapshot.format === "trellis-sync" ? g.snapshot : null;
     const merged = srv ? SM().mergeSnapshots(snap, srv, { now }).snapshot : snap;
     const plan = SM().planApply(stateOf(wsId), merged, { base: snap, skip: SM().SYNC_KEYS.slice() });
-    const ops = [];
-    [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); });
-    applySpace(wsId, ops);
+    applyPlan(wsId, plan);
     vm.set("tombstones", Object.assign({}, merged.tombstones || {}));
     const up = Object.assign({}, merged, { settings: {}, settingsMeta: {}, settingsTombstones: {}, deviceId: snap.deviceId, deviceName: snap.deviceName, savedAt: now });
     const q = seq != null ? "delta=" + node + ":" + seq + "&dk=" + TrellisDeltaSync.nodeKey(vm, node) : null;
@@ -566,7 +568,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
       W.document.addEventListener("keydown", e => { if (!roEd(e.target) || NAV.test(e.key) || ((e.ctrlKey || e.metaKey) && /^[acf]$/i.test(e.key))) return; e.preventDefault(); e.stopImmediatePropagation(); }, true);
       ["paste", "cut", "drop"].forEach(t => W.document.addEventListener(t, e => { if (roEd(e.target)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true));
     } catch (e) { /* no page */ }
-    if (!T.test.noTimers) setInterval(() => { if (active() && (!W.document || W.document.visibilityState !== "hidden")) { syncAll(); loadLive(); } }, 30000);
+    setInterval(() => { if (!T.test.noTimers && active() && (!W.document || W.document.visibilityState !== "hidden")) { syncAll(); loadLive(); } }, 30000); // noTimers is read at each tick: a test sets it after start-up
     setTimeout(() => { loadLive(); autoCollab(); }, 0); // the live channel (live.js) and collab.js for the spaces this device is in
     list().forEach(s => { if (s.status === "pending") poll(s.wsId); });
   }
@@ -638,9 +640,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
     // out (a member that only reads creates none) are dropped without a tombstone
     if (json.scoped === true) { const gone = []; ["tasks", "projects", "pages"].forEach(c => { const srv = plain(json[c]) ? json[c] : {}; const tb = plain(json.tombstones) ? json.tombstones : {}; Object.keys(stateOf(wsId)[c]).forEach(id => { if (!own(srv, id) && !own(tb, id)) gone.push({ coll: c, id }); }); }); hideRecords(wsId, gone); }
     const plan = SM().planApply(stateOf(wsId), json, { skip: SM().SYNC_KEYS.slice() });
-    const ops = [];
-    [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); });
-    const n = applySpace(wsId, ops);
+    const n = applyPlan(wsId, plan);
     patchSpace(wsId, { viewEtag: res.headers.get("ETag") || null });
     return { mode: "pull", applied: n };
   }
@@ -745,24 +745,26 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   const registerCollab = c => { COL = c; };
   const loadCollab = () => (COL ? Promise.resolve(COL) : lzJS("spaces/collab").then(() => COL));
   /** js/spaces/share-ui.js: "Shared with me", the page viewer and editor, People with access, project roles (round 10). */
+  const accounts = () => lzJS("spaces/space-accounts").then(() => TrellisSpaceAccounts); // WS4 G10
   const loadShare = () => (W.TrellisShareUI ? Promise.resolve(W.TrellisShareUI) : lzJS("spaces/share-ui").then(() => W.TrellisShareUI));
-  const autoCollab = () => { if (!T.test.noCollab && list().some(s => s.status === "active")) loadCollab().catch(() => {}); };
+  const autoCollab = () => { if (!T.test.noCollab && list().some(s => s.status === "active")) loadCollab().then(C => C.linkAll()).catch(() => {}); }; // (collab.js linkLibrary: on join and open)
   const col = (f, d) => (...a) => (COL ? COL[f](...a) : d === 1 ? a[0] : d);
 
   /* ---------- step S8: end-to-end encrypted spaces (spaces-e2e.js with lib/roster.js and identity.js, loaded on
      demand once this device holds or creates one: personal use and plain spaces load none of it) ---------- */
   let e2eP = null;
   const E2E_LIBS = [["lib/bytes.js", () => typeof TrellisBytes === "object"], ["lib/roster.js", () => typeof TrellisRoster === "object"], ["js/spaces/identity.js", () => typeof TrellisIdentity === "object"], ["lib/peer-proto.js", () => typeof TrellisPeerProto === "object"], ["lib/gc-mark.js", () => typeof TrellisGcMark === "object"], ["js/spaces/spaces-e2e.js", () => typeof TrellisSpacesE2E === "object"]];
-  /** Load the end-to-end scripts (E2E_LIBS) in order, skipping those present; one shared load, reset after a failure. */
+  /** Load the end-to-end scripts (E2E_LIBS) in order after js/sync/sync-channels.js (TrellisSync.useChannels), skipping those
+   * present; one shared load, reset after a failure. */
   function loadE2E() {
-    if (E2E_LIBS.every(x => x[1]())) return Promise.resolve(true);
-    if (!e2eP) e2eP = E2E_LIBS.reduce((p, [src, has]) => p.then(() => (has() ? null : new Promise((res, rej) => { const el = W.document.createElement("script"); el.src = src; el.async = true; el.onload = res; el.onerror = () => rej(new Error(src)); W.document.head.appendChild(el); }))), Promise.resolve())
+    if (E2E_LIBS.every(x => x[1]())) return TrellisSync.useChannels().then(() => true);
+    if (!e2eP) e2eP = E2E_LIBS.reduce((p, [src, has]) => p.then(() => (has() ? null : new Promise((res, rej) => { const el = W.document.createElement("script"); el.src = src; el.async = true; el.onload = res; el.onerror = () => rej(new Error(src)); W.document.head.appendChild(el); }))), TrellisSync.useChannels())
       .then(() => { if (!E2E_LIBS.every(x => x[1]())) throw new Error("spaces-e2e"); return true; }).catch(e => { e2eP = null; throw e; });
     return e2eP;
   }
   let E2A = null; // the glue (spaces-e2e.js app()), once loaded
   /** The end-to-end app object (TrellisSpacesE2E.app with this file's helpers), loading the scripts first; made once. */
-  const e2e = () => loadE2E().then(() => E2A || (E2A = TrellisSpacesE2E.app({ meta, plain, own, get, api, call, httpErr, roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, refresh, schedule, sync: w => sync(w), reseal: w => e2eReseal(w), toastOnce, SP, myName, TS, T, Store, DS: TrellisDeltaSync, SM: SM(), Identity: TrellisIdentity, Sync: TrellisSync, Roster: TrellisRoster })));
+  const e2e = () => loadE2E().then(() => E2A || (E2A = TrellisSpacesE2E.app({ meta, plain, own, get, api, call, httpErr, roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, applyPlan, refresh, schedule, sync: w => sync(w), reseal: w => e2eReseal(w), toastOnce, SP, myName, TS, T, Store, DS: TrellisDeltaSync, SM: SM(), Identity: TrellisIdentity, Sync: TrellisSync, Roster: TrellisRoster })));
   const e2eOf = wsId => e2e().then(a => a.handle(wsId));
   const e2eJoin = (wsId, j, node) => e2e().then(a => a.join(wsId, j, node));
   const e2ePrepare = wsId => e2e().then(a => a.prepare(wsId));
@@ -774,12 +776,13 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
   const e2eOpen = (wsId, d) => e2e().then(a => a.open(wsId, d));
   /** After a rotation: the next sync seals a fresh snapshot under the new epoch (the server then drops the older batches). */
   function e2eReseal(wsId) { meta().set("ws:" + wsId + ":deltaSnap", true); schedule(wsId, 200); }
-  const API = { recRank, editAny, isGuest, loadShare, vsGet, membersOf: col("membersOf", []), isMe: col("isMe", false), mentionNames: col("mentionNames", []), personLabel: col("personLabel", 1), personValue: col("personValue", 1), loadCollab, registerCollab, collab: () => COL, loadLive, loadE2E, e2eOf, e2eAct, e2eSeal, e2eOpen, e2eReseal, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, ownRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, hideRecords, noteState, T, test: T.test, RANK, SP };
+  const API = { recRank, editAny, isGuest, loadShare, vsGet, membersOf: col("membersOf", []), isMe: col("isMe", false), mentionNames: col("mentionNames", []), personLabel: col("personLabel", 1), personValue: col("personValue", 1), loadCollab, registerCollab, collab: () => COL, loadLive, loadE2E, e2eOf, e2eAct, e2eConvert: (wsId, pv) => e2e().then(a => a.convert(wsId, pv)), e2eKeys: () => e2e().then(a => a.pubKeys()), accounts, myName, restored: (wsId, n, h, s) => { if (get(wsId).role !== "guest") ensureEntry(wsId, n, h, s); afterJoin(wsId); }, e2eSeal, e2eOpen, e2eReseal, registerLive, authFetch, live: () => LIVE, openWs, readOnly: wsId => rank(roleOf(wsId)) < RANK.editor, commentOps, applyMode, active, any, list, get, isSpaceWs, isSpaceRec, ownRec, wsIdOf, parseJoin, preview, join, create, sync, syncAll, refresh, api, spacePath, forget, forExport, memberName, lastEditor, roleOf, canEdit, rank, holdImages, linkOf, hostLabel, cleanBase, loadUI, registerUI, patchSpace, conf, saveConf, applySpace, hideRecords, noteState, T, test: T.test, RANK, SP };
   if (W) {
     // a #join= link: read and cleared at once (the secret is in the fragment: it never reaches a server log or the history)
     // (the address as the event names it: the app's router may already have replaced an unknown #route by then)
     const takeJoin = ev => {
-      const url = String((ev && ev.newURL) || W.location.href); const at = url.indexOf("#join="); if (at < 0) return;
+      // inbound boundary (lib/inbound.js): the address as text within 8 KB; parseJoin then allows only the invite's exact shape
+      const url = TrellisInbound.text(String((ev && ev.newURL) || W.location.href), { max: 8192 }); if (!url) return; const at = url.indexOf("#join="); if (at < 0) return;
       const j = parseJoin(url.slice(at));
       try { if (String(W.location.hash || "").startsWith("#join=")) W.history.replaceState(null, "", W.location.pathname + W.location.search + "#" + (S.route || "")); } catch (e) { /* keep going */ }
       if (!j) { toastOnce(SP("badLink", "This is not a Trellis invite link.")); return; }

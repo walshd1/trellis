@@ -27,8 +27,8 @@ each release carries. `scripts/build-web.test.js` fails when a vendored library 
 |---|---|---|
 | SortableJS 1.15.2 (`sortablejs`) | MIT | Touch-friendly drag and drop (Kanban, boards); vendored |
 | marked 12.0.2 (`marked`) | MIT | Markdown rendering in task notes; vendored |
-| DOMPurify 3.5.0 (`dompurify`) | Apache-2.0 / MPL-2.0 | Sanitising rendered Markdown; vendored |
-| Mermaid 10.9.1 (`mermaid`) | MIT | Diagrams in notes (`app/js/notes/editor-core.js`); vendored when the build can fetch it, else loaded from the CDN on first use with the same SRI pin |
+| DOMPurify 3.5.1 (`dompurify`) | Apache-2.0 / MPL-2.0 | Sanitising rendered Markdown; vendored |
+| Mermaid 10.9.8 (`mermaid`) | MIT | Diagrams in notes (`app/js/notes/mermaid-render.js`); vendored when the build can fetch it, else loaded from the CDN on first use with the same SRI pin |
 | KaTeX 0.16.9 (`katex`) | MIT | Maths in notes (`app/js/notes/editor-core.js`); loaded from the CDN on first use with an SRI pin, not vendored (the built-in MathML fallback is used offline) |
 | DejaVu Sans 2.37 (`dejavu-fonts-ttf@2.37.3`, jsDelivr) | Bitstream Vera / DejaVu font licence (free, embedding allowed) | Subset into exported PDFs for non-Latin text (`app/js/io/pdf-unicode-writer.js`); fetched only when a page needs it |
 | whisper.cpp for WebAssembly (`@fugood/node-whisper-wasm` 1.1.3: `whisper-node.js`, `whisper-node.wasm`; whisper.cpp by Georgi Gerganov and contributors) | MIT | Offline transcription (`app/js/ai/stt-whisper-worker.js`); vendored by `scripts/build-web.js`, loaded only when a speech model is downloaded and used. No model is shipped. |

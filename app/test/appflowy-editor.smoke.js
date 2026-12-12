@@ -1,7 +1,7 @@
 /* Wave 8 package A: AppFlowy-style block editor (js/notes/editor.js). Test ids AFE-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-editor.smoke.js [id-regex] */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, grantClipboard } = require("./browser-lib.js");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 const { until } = require("./wait-lib"); // AFE-17: wait for the menus
@@ -9,10 +9,11 @@ let n = 0; const fails = [];
 const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
 const T = async (id, fn, o = {}) => {
   if (only && !only.test(id)) return;
-  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: o.height || 900 }, colorScheme: o.dark ? "dark" : "light", locale: "en-US", permissions: ["clipboard-read", "clipboard-write"] });
+  const b = await browserType.launch(); const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: o.height || 900 }, colorScheme: o.dark ? "dark" : "light", locale: "en-US" }); await grantClipboard(ctx); // clipboard permissions in Chromium, a navigator.clipboard stand-in elsewhere (browser-lib.js)
   const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", e => errs.push(e.message + " @ " + String(e.stack || "").split("\n").slice(1, 3).join(" < ")));
   await p.route(/^https?:\/\//, r => r.abort());
+  await p.route("**/vendor/{marked,purify}.min.js", r => r.abort()); // a build (TRELLIS_APP_DIR) ships them in vendor/: blocked like the CDN
   if (o.init) await p.addInitScript(o.init);
   await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
   await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof AFE !== "undefined"); await p.evaluate(() => Lazy.load("editor"));
@@ -267,8 +268,8 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     ok(/class="katex" data-mode="block"/.test(viaCdn), "with KaTeX loaded (cdnjs " + "0.16.9) it renders through KaTeX");
     const mid = await ev(() => createTask({ title: "m", status: "reference", notes: "```mermaid\ngraph TD;A-->B\n```" }).id); await ev(id => { S.ui.notesMode = {}; openDrawer(id); }, mid); await wait(200);
     await ev(() => { const m = document.querySelector("#d-notes-preview .afe-mermaid"); if (m) m.scrollIntoView(); }); await wait(300); // diagrams render lazily, once in view (WEB-R3-01)
-    ok(await ev(() => !!document.querySelector("#d-notes-preview .afe-mermaid svg")), "with Mermaid loaded (cdnjs 10.9.1) the diagram renders in the preview");
-    ok(await ev(() => /cdnjs\.cloudflare\.com\/ajax\/libs\/KaTeX\/0\.16\.9\//.test(AFE.CDN.katex) && /mermaid\/10\.9\.1\//.test(AFE.CDN.mermaid)), "pinned CDN versions");
+    ok(await ev(() => !!document.querySelector("#d-notes-preview .afe-mermaid svg")), "with Mermaid loaded (10.9.8) the diagram renders in the preview");
+    ok(await ev(() => /cdnjs\.cloudflare\.com\/ajax\/libs\/KaTeX\/0\.16\.9\//.test(AFE.CDN.katex) && /mermaid@10\.9\.8\//.test(AFE.CDN.mermaid)), "pinned CDN versions");
     void html;
   });
 
@@ -406,13 +407,17 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     await p.click("#ux-rich > p:last-child"); await type("alpha beta alpha gamma");
     let md = await save(id);
     ok(/:::: columns\n::: column\nleft side\n:::\n::: column\nmiddle\n:::\n::: column\n\n:::\n::::/.test(md), "columns stored as directive fences: " + JSON.stringify(md));
-    await p.click("#ux-rich > p:last-child"); await p.keyboard.press("Control+f"); await wait(100);
+    // each step waits for its result (not 100 ms): on a busy machine the key press is handled later, and typing the query
+    // before the find field has focus would type it into the note
+    const until = (f, a) => p.waitForFunction(f, a, { timeout: 5000 }).catch(() => {});
+    await p.click("#ux-rich > p:last-child"); await p.keyboard.press("Control+f");
+    await until(() => document.activeElement && document.activeElement.classList.contains("afe-find-q"));
     ok(await ev(() => document.activeElement && document.activeElement.classList.contains("afe-find-q")), "Ctrl+F opens a find bar in the note");
-    await p.keyboard.type("alpha"); await wait(100);
+    await p.keyboard.type("alpha"); await until(() => /1 of 2/.test((document.querySelector("#drawer .afe-find-n") || {}).textContent || ""));
     ok(await ev(() => /1 of 2/.test(document.querySelector("#drawer .afe-find-n").textContent)), "match count");
-    await p.fill("#drawer .afe-find-r", "delta"); await p.click('#drawer .afe-find [data-fd="rep"]'); await wait(100);
+    await p.fill("#drawer .afe-find-r", "delta"); await p.click('#drawer .afe-find [data-fd="rep"]'); await until(() => /delta beta alpha/.test(document.querySelector("#ux-rich").innerText));
     ok(await ev(() => /delta beta alpha/.test(document.querySelector("#ux-rich").innerText)), "Replace");
-    await p.fill("#drawer .afe-find-q", "a"); await p.fill("#drawer .afe-find-r", "A"); await p.click('#drawer .afe-find [data-fd="all"]'); await wait(100);
+    await p.fill("#drawer .afe-find-q", "a"); await p.fill("#drawer .afe-find-r", "A"); await p.click('#drawer .afe-find [data-fd="all"]'); await until(() => /deltA betA AlphA gAmmA/.test(document.querySelector("#ux-rich").innerText));
     md = await save(id); ok(/deltA betA AlphA gAmmA/.test(md), "Replace all: " + JSON.stringify(md));
     await p.click("#ux-rich > p:last-child"); await p.keyboard.press("End"); await type(["Enter", "שלום עולם"]);
     ok(await ev(() => { const ps = document.querySelectorAll("#ux-rich > p"); return getComputedStyle(ps[ps.length - 1]).direction; }) === "rtl", "a Hebrew paragraph is right-to-left automatically in an English UI");
@@ -426,10 +431,11 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
 
   /* AFE-19 AFE.mount API for document pages (package B): value, onChange, readOnly, getValue, destroy */
   await T("AFE-19", async ({ p, ok, ev, wait, type }) => {
-    // #host lives inside #viewBody, which the app redraws: a render still queued from start-up (calendar overlay, AI
-    // writer "load") used to wipe it before the first click. Wait for the page to settle, then hold redraws meanwhile.
+    // #host is its own layer on <body>, outside everything the app redraws: inside #viewBody a redraw that bypasses the
+    // render hold (a lazy group finishing, a route update) could replace it mid-click on a slow CI machine ("element was
+    // detached from the DOM" until the click timed out). Redraws are held as well, and the page is left to settle first.
     await p.waitForFunction(() => document.readyState === "complete" && !rq);
-    await ev(() => { window.__relRender = holdRender(); const host = document.createElement("div"); host.id = "host"; document.querySelector("#viewBody").prepend(host); window.__changes = []; window.__ed = AFE.mount(host, { value: "# Page\n\n- [ ] item", onChange: md => window.__changes.push(md) }); });
+    await ev(() => { window.__relRender = holdRender(); const host = document.createElement("div"); host.id = "host"; host.style.cssText = "position:fixed;inset:40px auto auto 40px;width:640px;max-height:80vh;overflow:auto;z-index:2147483000;background:var(--surface,#fff)"; document.body.appendChild(host); window.__changes = []; window.__ed = AFE.mount(host, { value: "# Page\n\n- [ ] item", onChange: md => window.__changes.push(md) }); });
     ok(await ev(() => !!document.querySelector("#host .afe-ed[contenteditable=true] h1") && typeof __ed.getValue === "function" && typeof __ed.destroy === "function"), "mount renders an editable editor and returns {getValue, destroy}");
     await p.click("#host li.ux-task"); await p.keyboard.press("End"); await type(["Enter", "second"]);
     ok(await ev(() => __ed.getValue() === "# Page\n\n- [ ] item\n- [ ] second" && __changes[__changes.length - 1] === __ed.getValue()), "typing calls onChange with Markdown");
@@ -443,7 +449,7 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     await ev(() => __ro.setReadOnly(false)); ok(await ev(() => document.querySelector("#host .afe-ed").isContentEditable), "setReadOnly(false) switches to editing");
     ok(await ev(() => { AFE.registerSlash({ id: "afetest", label: "Test item", keywords: "zzqq", icon: "📄", run: () => { window.__sub = 1; } }); return true; }), "other modules can add slash items");
     await p.click("#host .afe-ed p:last-child"); await type(["Enter", "/test item", "Enter"]); ok(await ev(() => window.__sub === 1), "a registered slash item runs");
-    await ev(() => window.__relRender());
+    await ev(() => { window.__relRender(); document.querySelector("#host").remove(); });
   });
 
   /* AFE-20 round trip of every extension and the preview of extensions with marked unavailable */

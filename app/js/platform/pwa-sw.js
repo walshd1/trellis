@@ -3,7 +3,9 @@
  * it with importScripts (scripts/build-web.js SW_IMPORTS) and calls PWASW.install(self), which adds:
  *   - the share target (manifest share_target, POST multipart): the shared title / text / link and files (images, PDFs, text
  *     files; at most 10 files and 25 MB) go into IndexedDB "trellis-pwa-v1" (store "shares") and the browser is sent on to
- *     ./?share-target=1&shared=<id> (303), where the page makes one Inbox task with the files as attachments;
+ *     ./?share-target=1&shared=<id> (303), where the page shows them for review and makes one Inbox task with the files as
+ *     attachments only when the user presses Add; a POST from another site's page (its referrer) or not a navigation is
+ *     answered with a plain redirect to the app and nothing is kept;
  *   - reminder notification actions: the page's reminders (data.local, js/platform/pwa-plus.js) carry the same Complete /
  *     Snooze actions as Web Push reminders, and js/platform/web-push.js's one notificationclick handler takes both; without
  *     a sync server's actionUrl it calls sw.trellisLocalAction (set here): the action goes into the queue (store "queue")
@@ -64,14 +66,19 @@ const PWASW = (() => {
   };
 
   /* ---------- share target ---------- */
+  // the inbound boundary (lib/inbound.js, the worker's first import): shared text and file names are checked before they are kept
+  const IN = typeof TrellisInbound === "object" && TrellisInbound ? TrellisInbound : typeof require === "function" ? require("../../lib/inbound.js") : null;
+  const FILE_META = { type: "object", keys: { name: { type: "text", max: 1024 }, size: { type: "integer", min: 0, max: MAX_BYTES }, type: { type: "text", max: 256 } } };
   /** The shared fields and files of a share-target form (FormData-like: get / getAll), within the limits; pure.
    *  → {title, text, url, files: [File], skipped} (skipped: files left out for their type, the count or the size). */
   function parseShare(fd) {
-    const str = k => { const v = fd.get(k); return typeof v === "string" ? v.slice(0, 20000) : ""; };
+    // a field that is not short text (control characters, unpaired surrogates, over 20,000 characters) is refused: kept as ""
+    const str = k => { const v = fd.get(k); return typeof v === "string" && IN && IN.accept("share", v, { type: "text", max: 20000, multiline: true }) !== undefined ? v : ""; };
     const out = { title: str("title"), text: str("text"), url: str("url"), files: [], skipped: 0 };
     let bytes = 0;
     for (const f of fd.getAll("files") || []) {
       if (!f || typeof f === "string" || typeof f.size !== "number") continue;
+      if (!IN || IN.accept("share.file", { name: String(f.name || ""), size: f.size, type: String(f.type || "") }, FILE_META) === undefined) { out.skipped++; continue; }
       const okType = TYPE_OK.test(f.type || "") || EXT_OK.test(f.name || "");
       if (!okType || out.files.length >= MAX_FILES || bytes + f.size > MAX_BYTES) { out.skipped++; continue; }
       bytes += f.size; out.files.push(f);
@@ -79,7 +86,7 @@ const PWASW = (() => {
     return out;
   }
   /** The share id for a new share: time plus random letters. */
-  const newId = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const newId = () => "s" + Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(8)), x => (x % 36).toString(36)).join("");
   /** Handle a share-target POST: keep what was shared, then send the browser to the app (303) to make the task. */
   async function onShare(g, req) {
     let id = null;
@@ -125,7 +132,10 @@ const PWASW = (() => {
   async function widgetClick(g, action, data) {
     if (action === "add") {
       let d = data; try { if (typeof d === "string") d = d.length < 65536 ? await new Response(d).json() : {}; } catch (e) { d = {}; } // the inputs (a JSON string in some builds)
-      const text = String((d && (d.text || (d.inputs && d.inputs.text))) || "").trim().slice(0, 2000);
+      // inbound boundary: the widget's inputs are {text} or {inputs: {text}} with short text, else nothing is added
+      const T = { type: "text", max: 2000, multiline: true, optional: true };
+      const v = IN ? IN.accept("widget", d, { type: "object", extra: "drop", keys: { text: T, inputs: { type: "object", extra: "drop", optional: true, keys: { text: T } } } }) : undefined;
+      const text = String((v && (v.text || (v.inputs && v.inputs.text))) || "").trim();
       if (!text) return "empty";
       await queue.add(g, { kind: "capture", text, at: Date.now() });
       tell(await windows(g), "queue"); await widgetsUpdate(g, "quickadd"); return "queued";
@@ -171,7 +181,9 @@ const PWASW = (() => {
     sw.addEventListener("fetch", e => {
       const r = e.request; if (r.method !== "POST") return;
       const u = new URL(r.url); if (u.origin !== sw.location.origin || !u.searchParams.has("share-target")) return;
-      e.respondWith(onShare(sw, r));
+      // the system share sheet opens the app (a navigation without a referrer); a form on another site is not kept
+      let ref = ""; try { ref = r.referrer ? new URL(r.referrer).origin : ""; } catch (x) { ref = "?"; }
+      e.respondWith(r.mode === "navigate" && (!ref || ref === sw.location.origin) ? onShare(sw, r) : Response.redirect(new URL("./", sw.location.href).href, 303));
     });
     sw.trellisLocalAction = (action, d) => localAction(sw, action, d); // js/platform/web-push.js notificationclick
     const base = new URL("./", sw.location.href).pathname;
@@ -184,7 +196,8 @@ const PWASW = (() => {
     sw.addEventListener("widgetinstall", e => e.waitUntil(widgetsUpdate(sw, e.widget && e.widget.definition && e.widget.definition.tag)));
     sw.addEventListener("widgetresume", e => e.waitUntil(widgetsUpdate(sw, e.widget && e.widget.definition && e.widget.definition.tag)));
     sw.addEventListener("widgetclick", e => e.waitUntil(widgetClick(sw, e.action, e.data)));
-    sw.addEventListener("message", e => { const d = e.data; if (d && d.type === MSG && d.what === "widgets" && e.waitUntil) e.waitUntil(widgetsUpdate(sw)); });
+    // inbound boundary: only {type: MSG, what: "widgets"} from a page of this origin (the browser only delivers those to the worker)
+    if (IN) sw.addEventListener("message", IN.guard("sw.message", { type: "object", extra: "drop", keys: { type: { type: "literal", value: MSG }, what: { type: "literal", value: "widgets" } } }, (d, e) => { if (e.waitUntil) e.waitUntil(widgetsUpdate(sw)); }));
     sw.addEventListener("periodicsync", e => { if (e.tag === PERIODIC) e.waitUntil(periodic(sw)); });
     sw.addEventListener("sync", e => { if (e.tag === FLUSH) e.waitUntil(flush(sw)); });
     return true;

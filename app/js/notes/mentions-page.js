@@ -30,7 +30,7 @@
     const sel = S.ui.afaMen || ""; const list = allMentions().filter(m => !sel || m.person === sel);
     const ps = [...new Set(allMentions().map(m => m.person))];
     return `<div class="filters"><button type="button" class="chip btnchip ${sel ? "" : "on"}" data-act="afa-men" data-v="">${esc(IT("menAll"))}</button>${ps.map(p => `<button type="button" class="chip btnchip ${sel === p ? "on" : ""}" data-act="afa-men" data-v="${esc(p)}">@${esc(p)}</button>`).join("")}</div>
-      ${list.length ? `<div class="list afa-men-list">${list.map(m => `<div class="row" data-act="open" data-id="${esc(m.task.id)}"><span class="chip">@${esc(m.person)}</span><span class="row-title">${esc(m.task.title)}</span><span class="muted afa-small">${esc(m.where === "comment" ? IT("inComment") : IT("inNotes"))} · ${esc(new Date(m.at).toLocaleDateString())}</span></div>`).join("")}</div>` : (typeof emptyHTML === "function" ? emptyHTML("people", IT("menNone"), IT("menNoneSub")) : "")}`;
+      ${list.length ? `${flatList(0, list, m => `<div class="row" data-act="open" data-id="${esc(m.task.id)}"><span class="chip">@${esc(m.person)}</span><span class="row-title">${esc(m.task.title)}</span><span class="muted afa-small">${esc(m.where === "comment" ? IT("inComment") : IT("inNotes"))} · ${esc(new Date(m.at).toLocaleDateString())}</span></div>`, "afa-men-list")}` : (typeof emptyHTML === "function" ? emptyHTML("people", IT("menNone"), IT("menNoneSub")) : "")}`;
   };
   ACT["afa-men"] = (el, e, c) => { S.ui.afaMen = c.v; renderBody(); };
   NAV_EXTRA.push({ group: "extras", route: "mentions", label: IT("menTitle"), icon: "people", count: () => "" });

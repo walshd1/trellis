@@ -8,7 +8,6 @@
   const IT = LXP("w10u.");
   const IW = LXP("w9u.");
   const W = W10U;
-  const $1 = (s, r = document) => r.querySelector(s);
 
   /* ======================================================================
      8. PASTE SEVERAL LINES INTO AN INLINE NEW-TASK FIELD (TickTick gap 8, Things gap 9)
@@ -31,7 +30,7 @@
   document.addEventListener("paste", e => {
     const el = e.target; if (!el || !/^(INPUT|TEXTAREA)$/.test(el.tagName) || !el.closest) return;
     const f = el.closest("form[data-form]"); if (!f || !(f.dataset.form in INLINE) || el.name !== INLINE[f.dataset.form]) return;
-    const text = e.clipboardData && e.clipboardData.getData("text/plain"); const lines = pasteLines(text); if (lines.length < 2) return;
+    const text = TrellisInbound.pasteText(e) || ""; const lines = pasteLines(text); if (lines.length < 2) return;
     e.preventDefault(); e.stopImmediatePropagation();
     const inModal = !!el.closest("#modalWrap");
     IP = { form: f, sel: formSel(f), name: f.dataset.form, field: INLINE[f.dataset.form], raw: text, lines, before: el.value, start: el.selectionStart, end: el.selectionEnd, inModal };
@@ -39,7 +38,7 @@
       const old = f.querySelector(".w10u-pinl"); if (old) old.remove();
       f.insertAdjacentHTML("beforeend", `<div class="w10u-pinl w9u-paste">${dialogBody(lines).replace(/<h2>/, "<b>").replace(/<\/h2>/, "</b>")}</div>`);
     } else openModal(`<div class="w9u-paste w10u-paste">${dialogBody(lines)}</div>`);
-    setTimeout(() => { const b = $1('[data-act="w10u-paste"][data-v="many"]'); if (b) b.focus(); }, 0);
+    setTimeout(() => { const b = $('[data-act="w10u-paste"][data-v="many"]'); if (b) b.focus(); }, 0);
   }, true);
   ACT["w10u-paste"] = (el, e, c) => {
     const P = IP; IP = null; if (!P) return;

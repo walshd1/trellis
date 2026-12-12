@@ -135,7 +135,7 @@
       if (fence) { buf.push(ln); if (new RegExp("^\\s*" + (fence[0] === "`" ? "`" : "~") + "{" + fence.length + ",}\\s*$").test(ln)) fence = null; continue; }
       if ((m = /^\s*(`{3,}|~{3,})/.exec(ln))) { fence = m[1]; buf.push(ln); continue; }
       if ((m = /^\s*!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)\s*$/.exec(ln))) { flush(); out.push({ k: "img", alt: m[1].split("|")[0].trim(), src: m[2] }); continue; }
-      if (ln.includes("|") && i + 1 < L.length && /^\s*\|?\s*:?-{3,}/.test(L[i + 1])) {
+      if (ln.includes("|") && i + 1 < L.length && /^\s*(?:\|\s*)?:?-{3,}/.test(L[i + 1])) {
         flush(); const rows = [ln]; let j = i + 2; while (j < L.length && L[j].includes("|") && L[j].trim()) rows.push(L[j++]); i = j - 1;
         out.push({ k: "table", rows: rows.map(r => r.replace(/^\s*\||\|\s*$/g, "").split(/(?<!\\)\|/).map(c => c.trim().replace(/<br\s*\/?>/gi, " ").replace(/\\\|/g, "|"))) }); continue;
       }
@@ -278,7 +278,7 @@
     const pdfAct = async (el, e, c) => {
       const id = (c && c.v) || (el && el.dataset && el.dataset.v); if (typeof closeModal === "function") closeModal();
       const A = W.AFP; const p = A && A.get ? A.get(id) : null; if (!p) return;
-      const d = new Date(); const pad = n => String(n).padStart(2, "0");
+      const d = new Date();
       const title = String(p.title || "").trim() || LX("w9p.untitled", "Untitled");
       let r; try { r = await exportPdf(title, p.body || "", { titleOf: pid => { const x = A.get(pid); return x ? A.titleOf(x) : ""; }, date: `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}` }); }
       catch (x) { console.error(x); r = { fallback: [], reason: "error" }; }

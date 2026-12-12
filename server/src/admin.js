@@ -58,12 +58,15 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { HttpError } = require("./trellis");
+const { sha256 } = require("./store");
 const { createLimiter, safeJsonParse, coarseIp, overTls, requestContext } = require("./security");
+const { takeAttempt } = require("./attempts"); // the code step's lock-out counts attempts in flight (no check-then-act)
 const TOTP = require("./totp");
 const AuditLog = require("./audit-log");
 const WA = require("./webauthn");
 const { amrCheck } = require("./oidc");
 const { noteWrite } = require("./ha-feed"); // replication change feed (package n-ha)
+const { readState, writeState } = require("./durable-file");
 
 const FILE = "_admin.json";
 const MIN = 60 * 1000, HOUR = 60 * MIN;
@@ -73,8 +76,8 @@ const NAME_RE = /^[A-Za-z0-9._@+-]{1,64}$/;
 const PW_MIN = 10, PW_MAX = 1024;
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const TOKEN_KINDS = ["api", "capture", "calendar", "mcp", "broker", "email", "hookin", "slackin", "recovery"]; // revocable by an admin
-const sha = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 const rid = (n = 9) => crypto.randomBytes(n).toString("base64url");
+const isObj = j => !!j && typeof j === "object" && !Array.isArray(j);
 
 /* ---------- passwords ---------- */
 /** A password → "scrypt$N$r$p$salt$hash" (base64url). */
@@ -100,18 +103,17 @@ function checkNewPassword(pw) {
 /* ---------- the account file (shared with the host's command line, src/admin-cli.js) ---------- */
 /** DATA_DIR/_admin.json, read fresh → {v, admins, sessions}. */
 function loadDb(dataDir) {
-  let j = null; try { j = safeJsonParse(fs.readFileSync(path.join(dataDir, FILE), "utf8")); } catch (e) { j = null; }
-  if (!j || typeof j !== "object") j = {};
+  // fails closed (src/durable-file.js): only a missing file is "no administrator yet"; a damaged one throws
+  const j = readState(path.join(dataDir, FILE), { missing: () => ({}), parse: safeJsonParse, valid: isObj });
   if (!j.admins || typeof j.admins !== "object" || Array.isArray(j.admins)) j.admins = {};
   if (!j.sessions || typeof j.sessions !== "object" || Array.isArray(j.sessions)) j.sessions = {};
   if (!j.settings || typeof j.settings !== "object" || Array.isArray(j.settings)) j.settings = {};
   j.v = 1; return j;
 }
-/** Write DATA_DIR/_admin.json (temporary file, mode 0600, renamed over it). */
+/** Write DATA_DIR/_admin.json (src/durable-file.js: temporary file, mode 0600, fsynced, renamed over it). */
 function saveDb(dataDir, j) {
-  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const f = path.join(dataDir, FILE), tmp = `${f}.${process.pid}.${rid(4)}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(j), { mode: 0o600 }); fs.renameSync(tmp, f);
+  const f = path.join(dataDir, FILE);
+  writeState(f, JSON.stringify(j));
   noteWrite(f);
 }
 /** Whether an administrator has a confirmed TOTP authenticator. */
@@ -137,7 +139,7 @@ const byName = (j, name) => Object.values(j.admins).find(a => String(a.name).toL
  * The admin subsystem. opts: {config, store, devices, spaces, audit, logger, clock, authFails, nsSet, publicBase(req),
  * clientIp(req), oidc}. Returns {enrolled(), route(req, res, url) → whether it answered, startupCheck()}.
  */
-function createAdmin({ config, store, devices, spaces = null, audit, logger = null, clock = () => new Date(), authFails, nsSet, publicBase, clientIp, oidc = null, ha = null }) {
+function createAdmin({ config, store, devices, spaces = null, audit, logger = null, clock = () => new Date(), authFails, nsSet, publicBase, clientIp, oidc = null, ha = null, serverKey = null }) {
   const dir = config.dataDir;
   const now = () => clock().getTime();
   const ms = () => now();
@@ -157,7 +159,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     j.sessions = l && l.sessions && typeof l.sessions === "object" && !Array.isArray(l.sessions) ? l.sessions : {};
     const used = l && l.used && typeof l.used === "object" ? l.used : {};
     for (const [id, u] of Object.entries(used)) {
-      const a = j.admins[id]; if (!a || !u || typeof u !== "object") continue;
+      const a = Object.hasOwn(j.admins, id) ? j.admins[id] : null; if (!a || !u || typeof u !== "object") continue;
       if (a.totp && Number(u.step) > Number(a.totp.lastStep || 0)) a.totp.lastStep = Number(u.step);
       for (const pk of passkeysOf(a)) { const c = u.pk && Number(u.pk[pk.id]); if (c > Number(pk.signCount || 0)) pk.signCount = c; }
     }
@@ -171,8 +173,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     if (accountsOf(j) !== accountsOf(load())) throw new HttpError(409, "this server is a standby: change administrator accounts on the primary", { code: "standby" });
     const used = {};
     for (const a of Object.values(j.admins)) used[a.id] = { step: a.totp ? Number(a.totp.lastStep || 0) : 0, pk: Object.fromEntries(passkeysOf(a).map(pk => [pk.id, Number(pk.signCount || 0)])) };
-    const tmp = `${LOCAL}.${process.pid}.${rid(4)}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify({ v: 1, sessions: j.sessions, used }), { mode: 0o600 }); fs.renameSync(tmp, LOCAL);
+    writeState(LOCAL, JSON.stringify({ v: 1, sessions: j.sessions, used }));
   }
   /** Change the account file under an in-process lock (fn edits it in place; its answer is returned). */
   function edit(fn) {
@@ -183,7 +184,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
 
   /* ---------- sessions ---------- */
   const secureReq = req => overTls(req, config) || /^https:/i.test(config.publicUrl || "");
-  const hostOf = req => String((config.trustProxy && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
+  const hostOf = req => String(((config.trustProxy || req.trellisProxied) && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
   const loopback = req => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(hostOf(req));
   const cookieName = secure => (secure ? "__Host-trellis-admin" : "trellis-admin");
   /** Refuse sign-in over plain http to a non-loopback host (unless TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1). */
@@ -208,7 +209,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /** Drop expired sessions from j. */
   function prune(j) {
     const t = now();
-    for (const [h, s] of Object.entries(j.sessions)) if (!j.admins[s.adminId] || s.expiresAt <= t || (s.stage === "full" && t - s.lastSeenAt > IDLE_MS)) delete j.sessions[h];
+    for (const [h, s] of Object.entries(j.sessions)) if (!Object.hasOwn(j.admins, s.adminId) || s.expiresAt <= t || (s.stage === "full" && t - s.lastSeenAt > IDLE_MS)) delete j.sessions[h];
   }
   /** Start a session of stage for admin a in j → {token, s}. extra: {amr (how it was signed in), idp ({amr, acr} of a
    * single sign-on)}. */
@@ -217,14 +218,18 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     const token = "tads_" + crypto.randomBytes(32).toString("base64url"); const t = now();
     const s = { id: rid(), adminId: a.id, stage, via, amr: extra.amr || [via === "oidc" ? "oidc" : "pwd"], createdAt: t, lastSeenAt: t, expiresAt: t + (stage === "full" ? ABS_MS : STAGE_MS[stage]), ip: coarseIp(clientIp(req)), ua: String(req.headers["user-agent"] || "").slice(0, 120), csrf: rid(24) };
     if (extra.idp) s.idp = extra.idp;
-    j.sessions[sha(token)] = s;
+    j.sessions[sha256(token)] = s;
     return { token, s };
   }
   /** The session the request presents, if live → {h, s, admin, viaCookie}; refreshes its last use (written once a minute). */
   async function current(req) {
+    // a request the control node forwards for one of its administrators (src/cluster/control.js), checked by the node token
+    // (src/cluster/node.js sets req.trellisAdmin only then, and only for the library, device, space, audit, account, billing and
+    // feature routes)
+    if (req.trellisAdmin) { const c = requestContext.getStore(); if (c) c.actor = "admin:" + req.trellisAdmin.id; return { h: "cluster:" + req.trellisAdmin.id, s: { stage: "full", csrf: "", amr: ["cluster"], via: "cluster" }, admin: { id: req.trellisAdmin.id, name: req.trellisAdmin.name, recovery: [] }, viaCookie: false }; }
     const p = presented(req); if (!p) return null;
-    const h = sha(p.token); let j = load(); const s = j.sessions[h]; const t = now();
-    if (!s || !j.admins[s.adminId]) return null;
+    const h = sha256(p.token); let j = load(); const s = j.sessions[h]; const t = now();
+    if (!s || !Object.hasOwn(j.admins, s.adminId)) return null;
     if (s.expiresAt <= t || (s.stage === "full" && t - s.lastSeenAt > IDLE_MS)) { await edit(x => { delete x.sessions[h]; }); return null; }
     if (t - s.lastSeenAt > MIN) { await edit(x => { if (x.sessions[h]) x.sessions[h].lastSeenAt = t; }); j = load(); }
     const c = requestContext.getStore(); if (c) c.actor = "admin:" + s.adminId;
@@ -252,10 +257,12 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     const body = Object.assign({ stage: s.stage, csrf: s.csrf, expiresAt: new Date(s.expiresAt).toISOString() }, out, bearer ? { token } : {});
     return send(res, status, body, Object.assign({ "Cache-Control": "no-store" }, bearer ? {} : { "Set-Cookie": cookie(req, token, Math.floor((s.expiresAt - now()) / 1000)) }));
   }
-  const ipKeyOf = req => "ip:" + clientIp(req);
   /** Count a failed sign-in step (per IP in the server-wide limiter). */
   const failIp = req => { if (authFails) authFails.hit(clientIp(req)); };
   const ipThrottled = req => !!authFails && authFails.over(clientIp(req));
+  /** A second-factor attempt for administrator key: a ticket on its lock-out and the address's failed sign-ins (src/attempts.js),
+   *  or null when either is at its limit. */
+  const mfaAttempt = async (req, key) => { const t = await takeAttempt([[mfaFails, key], [authFails, clientIp(req)]]); return t.over ? null : t; };
   const tooMany = (res, send, retryMs, code, msg) => send(res, 429, { error: msg || "too many attempts; try again later", code }, { "Retry-After": String(Math.max(1, Math.ceil(retryMs / 1000))) });
 
   /* ---------- second factor ---------- */
@@ -294,14 +301,20 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     const c = challenges.get(h); challenges.delete(h);
     return c && c.purpose === purpose && c.exp > now() ? c.ch : null;
   }
-  /** The WebAuthn RP id for a request: TRELLIS_SYNC_ADMIN_RP_ID, else the request's host name (no port). */
-  const rpIdOf = req => config.adminRpId || hostOf(req).replace(/:\d+$/, "");
-  /** The page origins a ceremony may come from: TRELLIS_SYNC_ADMIN_ORIGIN, else the request's own and the public URL's. */
+  /** The origin passkeys are pinned to: TRELLIS_SYNC_PUBLIC_URL's; without one only a loopback request's own (development),
+   *  never a Host or X-Forwarded-Host a request names. null: not set up (the ceremonies answer 409 passkeys_unconfigured). */
+  function pinnedOrigin(req) {
+    if (config.publicUrl) { try { return new URL(config.publicUrl).origin.toLowerCase(); } catch (e) { return null; } }
+    return loopback(req) ? (secureReq(req) ? "https://" : "http://") + hostOf(req) : null;
+  }
+  const unpinned = () => new HttpError(409, "passkeys need this server's public address: set TRELLIS_SYNC_PUBLIC_URL (or TRELLIS_SYNC_ADMIN_RP_ID and TRELLIS_SYNC_ADMIN_ORIGIN)", { code: "passkeys_unconfigured" });
+  /** The WebAuthn RP id: TRELLIS_SYNC_ADMIN_RP_ID, else the pinned origin's host name. */
+  const rpIdOf = req => { if (config.adminRpId) return config.adminRpId; const o = pinnedOrigin(req); if (!o) throw unpinned(); return new URL(o).hostname; };
+  /** The page origins a ceremony may come from: TRELLIS_SYNC_ADMIN_ORIGIN, else the pinned origin. */
   function originsOf(req) {
     if (config.adminOrigins && config.adminOrigins.length) return config.adminOrigins;
-    const out = new Set([(secureReq(req) ? "https://" : "http://") + hostOf(req)]);
-    try { out.add(new URL(publicBase(req)).origin); } catch (e) { /* no usable public URL */ }
-    return [...out];
+    const o = pinnedOrigin(req); if (!o) throw unpinned();
+    return [o];
   }
   const requireUv = () => config.adminPasskeyUv !== "preferred";
   const cleanName = x => String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 64);
@@ -336,8 +349,8 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     } catch (e) { return { ok: false, reason: e.code || "error", clone: e.code === "clone", pk }; }
   }
   /** Audit a refused passkey check (a suspected clone separately) and count it against the code step's lock-out. */
-  function passkeyFailed(req, key, out, event) {
-    failIp(req); const n = mfaFails.hit(key);
+  async function passkeyFailed(t, key, out, event) {
+    const [n] = await t.fail();
     if (out.clone) audit("admin.passkey-clone-suspected", { result: "fail", target: key, credential: out.pk.id.slice(0, 16) });
     audit(event, { result: "fail", how: "passkey", reason: out.reason });
     if (n === mfaFails.max) audit("admin.lockout", { result: "fail", target: key, minutes: 15 });
@@ -349,19 +362,22 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
    */
   async function stepUp(req, sess, b, event) {
     const key = "admin:" + sess.admin.id;
-    if (mfaFails.over(key)) throw new HttpError(429, "too many wrong codes; try again later", { code: "mfa_locked" });
-    const out = await edit(j => {
-      const a = j.admins[sess.admin.id];
-      if (!a || !localFactor(a)) return { ok: !!a };
-      if (b.assertion) return useAssertion(req, a, b.assertion, sess.h);
-      if (prRequired(config, j, a) && passkeysOf(a).length) return { ok: false, reason: "policy" };
-      return { ok: useTotp(a, b.code), reason: "code" };
-    });
-    if (out.ok) return;
-    if (out.reason === "policy") { audit(event, { result: "fail", how: "totp", reason: "policy" }); throw new HttpError(403, PR_MSG, { code: "phishing_resistant_required" }); }
-    if (b.assertion) passkeyFailed(req, key, out, event);
-    else { mfaFails.hit(key); audit(event, { result: "fail", reason: "code" }); }
-    throw new HttpError(401, b.assertion ? "the passkey check failed; try again" : "enter a current code from your authenticator", { code: "bad_code" });
+    const t = await takeAttempt([[mfaFails, key]]);
+    if (t.over) throw new HttpError(429, "too many wrong codes; try again later", { code: "mfa_locked" });
+    try {
+      const out = await edit(j => {
+        const a = j.admins[sess.admin.id];
+        if (!a || !localFactor(a)) return { ok: !!a };
+        if (b.assertion) return useAssertion(req, a, b.assertion, sess.h);
+        if (prRequired(config, j, a) && passkeysOf(a).length) return { ok: false, reason: "policy" };
+        return { ok: useTotp(a, b.code), reason: "code" };
+      });
+      if (out.ok) return;
+      if (out.reason === "policy") { audit(event, { result: "fail", how: "totp", reason: "policy" }); throw new HttpError(403, PR_MSG, { code: "phishing_resistant_required" }); }
+      if (b.assertion) { failIp(req); await passkeyFailed(t, key, out, event); }
+      else { await t.fail(); audit(event, { result: "fail", reason: "code" }); }
+      throw new HttpError(401, b.assertion ? "the passkey check failed; try again" : "enter a current code from your authenticator", { code: "bad_code" });
+    } finally { t.ok(); }
   }
   /** The policy as the page shows it. */
   const policyView = j => ({ requirePhishingResistant: !!j.settings.requirePhishingResistant, env: !!config.adminRequirePhishingResistant, effective: !!(config.adminRequirePhishingResistant || j.settings.requirePhishingResistant) });
@@ -387,7 +403,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /** One library's tokens (no secrets: kind, id, label, dates, scopes) and devices. */
   async function library(ns) {
     const all = await store.loadSecrets(); const tokens = [];
-    for (const e of Object.values(all)) if (e.ns === ns && TOKEN_KINDS.includes(e.kind)) tokens.push({ kind: e.kind, id: e.id, label: e.label || null, createdAt: e.createdAt, scopes: e.scopes || undefined, expiresAt: e.expiresAt || undefined, viaDevice: e.viaDevice ? String(e.viaDevice).split(":")[1] : undefined });
+    for (const e of Object.values(all)) if (e.ns === ns && TOKEN_KINDS.includes(e.kind)) tokens.push({ kind: e.kind, id: e.id, label: e.label || null, createdAt: e.createdAt, scopes: e.scopes || undefined, expiresAt: e.expiresAt || undefined, lastUsedAt: e.lastUsedAt || undefined, viaDevice: e.viaDevice ? String(e.viaDevice).split(":")[1] : undefined });
     const { live } = await devices.entries(ns);
     return { ns, id: ns.slice(0, 12), retired: devices.retired(ns), tokens, devices: (await devices.listAll()).filter(d => d.ns === ns).map(d => Object.assign({}, d, { ns: undefined })), deviceCount: live.length };
   }
@@ -397,7 +413,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     let idx = { spaces: {} }; try { idx = safeJsonParse(fs.readFileSync(path.join(dir, "_spaces.json"), "utf8")) || idx; } catch (e) { /* none */ }
     const out = [];
     for (const [id, x] of Object.entries(idx.spaces || {})) {
-      const sp = await spaces.load(require("./store").sha256("space:" + id)).catch(() => null); if (!sp) continue;
+      const sp = await spaces.load(sha256("space:" + id)).catch(() => null); if (!sp) continue;
       const members = Object.values(sp.members || {}).filter(m => !m.removedAt);
       out.push({ id, name: sp.name || "", e2e: !!sp.e2e, members: members.length, pending: Object.keys(sp.pending || {}).length, roles: members.reduce((o, m) => { o[m.role] = (o[m.role] || 0) + 1; return o; }, {}), creator: String((x && x.creator) || "").slice(0, 12), createdAt: x && x.createdAt ? new Date(x.createdAt).toISOString() : null });
     }
@@ -417,6 +433,8 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
       const asset = p === "/admin" ? { type: "text/html; charset=utf-8", body: page.HTML } : p === "/admin/app.js" ? { type: "text/javascript; charset=utf-8", body: page.JS } : { type: "text/css; charset=utf-8", body: page.CSS };
       return send(res, 200, asset.body, { "Content-Type": asset.type, "Content-Security-Policy": page.CSP, "Cache-Control": "no-store" }), true;
     }
+    // wave Q (src/int-gov-oidc.js): the signing key's JWKS and the provider's back-channel logout (no session, no CSRF: server to server)
+    if (oidc && oidc.extraRoute && await oidc.extraRoute(req, res, p, { send, audit, endSessions: match => edit(j => { let n = 0; for (const [h, s] of Object.entries(j.sessions)) if (match(s.idp)) { delete j.sessions[h]; n++; } return n; }) })) return true;
     if (p === "/admin/oidc/start" || p === "/admin/oidc/callback") { await oidcRoute(req, res, url, p, send); return true; }
     if (!p.startsWith("/admin/api/")) throw new HttpError(404, "not found");
     const part = p.split("/").slice(3); // after /admin/api ("part", not "seg": these are not /v1 routes, test/space-authz.test.js)
@@ -471,22 +489,27 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     if (part[0] === "login" && part[1] === "mfa" && part.length === 2 && M === "POST") {
       if (stage !== "mfa") throw new HttpError(409, "this session is not waiting for a code", { code: "wrong_stage" });
       const key = "admin:" + me.id;
-      if (mfaFails.over(key) || ipThrottled(req)) { audit("admin.mfa", { result: "fail", reason: "locked" }); return tooMany(res, send, Math.max(mfaFails.retryAfterMs(key), 1000), "mfa_locked", "too many wrong codes; the code step is locked for a while"), true; }
-      const b = await body();
-      const out = await edit(j => {
-        const a = j.admins[me.id]; if (!a) return { ok: false };
-        const pr = prRequired(config, j, a);
-        if (typeof b.recovery === "string" && b.recovery) { const left = useRecovery(a, b.recovery); return { ok: left >= 0, left, how: "recovery", pr }; }
-        if (pr && passkeysOf(a).length) return { ok: false, how: "totp", policy: true };
-        return { ok: useTotp(a, b.code), how: "totp", pr };
-      });
-      if (out.policy) { audit("admin.mfa", { result: "fail", how: "totp", reason: "policy" }); throw new HttpError(403, PR_MSG, { code: "phishing_resistant_required" }); }
-      if (!out.ok) {
-        failIp(req); const n = mfaFails.hit(key);
-        audit("admin.mfa", { result: "fail", how: out.how, reason: "code" });
-        if (n === mfaFails.max) audit("admin.lockout", { result: "fail", target: key, minutes: 15 });
-        throw new HttpError(401, out.how === "recovery" ? "that recovery code is wrong or was used" : "wrong or already used code", { code: "bad_code" });
-      }
+      // the attempt is counted as pending before the body and the check below are awaited (src/attempts.js)
+      const t = await mfaAttempt(req, key);
+      if (!t) { audit("admin.mfa", { result: "fail", reason: "locked" }); return tooMany(res, send, Math.max(mfaFails.retryAfterMs(key), 1000), "mfa_locked", "too many wrong codes; the code step is locked for a while"), true; }
+      let out;
+      try {
+        const b = await body();
+        out = await edit(j => {
+          const a = j.admins[me.id]; if (!a) return { ok: false };
+          const pr = prRequired(config, j, a);
+          if (typeof b.recovery === "string" && b.recovery) { const left = useRecovery(a, b.recovery); return { ok: left >= 0, left, how: "recovery", pr }; }
+          if (pr && passkeysOf(a).length) return { ok: false, how: "totp", policy: true };
+          return { ok: useTotp(a, b.code), how: "totp", pr };
+        });
+        if (out.policy) { audit("admin.mfa", { result: "fail", how: "totp", reason: "policy" }); throw new HttpError(403, PR_MSG, { code: "phishing_resistant_required" }); }
+        if (!out.ok) {
+          const [n] = await t.fail();
+          audit("admin.mfa", { result: "fail", how: out.how, reason: "code" });
+          if (n === mfaFails.max) audit("admin.lockout", { result: "fail", target: key, minutes: 15 });
+          throw new HttpError(401, out.how === "recovery" ? "that recovery code is wrong or was used" : "wrong or already used code", { code: "bad_code" });
+        }
+      } finally { t.ok(); }
       mfaFails.reset(key);
       // under the phishing-resistant policy a recovery code is break-glass (Account tab only) and TOTP only opens passkey enrolment
       const next = !out.pr ? "full" : out.how === "recovery" ? "recovery" : "pkenrol";
@@ -500,10 +523,14 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     if (part[0] === "login" && part[1] === "passkey" && part.length === 2 && M === "POST") {
       if (stage !== "mfa" && stage !== "recovery") throw new HttpError(409, "this session is not waiting for a second factor", { code: "wrong_stage" });
       const key = "admin:" + me.id;
-      if (mfaFails.over(key) || ipThrottled(req)) { audit("admin.mfa", { result: "fail", how: "passkey", reason: "locked" }); return tooMany(res, send, Math.max(mfaFails.retryAfterMs(key), 1000), "mfa_locked", "too many failed attempts; the second step is locked for a while"), true; }
-      const b = await body(64 * 1024);
-      const out = await edit(j => (j.admins[me.id] ? useAssertion(req, j.admins[me.id], b.credential, sess.h) : { ok: false, reason: "gone" }));
-      if (!out.ok) { passkeyFailed(req, key, out, "admin.mfa"); throw new HttpError(401, out.clone ? "this security key's counter went backwards, so it may have been copied; sign-in refused (use another key or a recovery code)" : "the passkey check failed; try again", { code: out.clone ? "passkey_clone" : "bad_passkey" }); }
+      const t = await mfaAttempt(req, key);
+      if (!t) { audit("admin.mfa", { result: "fail", how: "passkey", reason: "locked" }); return tooMany(res, send, Math.max(mfaFails.retryAfterMs(key), 1000), "mfa_locked", "too many failed attempts; the second step is locked for a while"), true; }
+      let out;
+      try {
+        const b = await body(64 * 1024);
+        out = await edit(j => (j.admins[me.id] ? useAssertion(req, j.admins[me.id], b.credential, sess.h) : { ok: false, reason: "gone" }));
+        if (!out.ok) { await passkeyFailed(t, key, out, "admin.mfa"); throw new HttpError(401, out.clone ? "this security key's counter went backwards, so it may have been copied; sign-in refused (use another key or a recovery code)" : "the passkey check failed; try again", { code: out.clone ? "passkey_clone" : "bad_passkey" }); }
+      } finally { t.ok(); }
       mfaFails.reset(key);
       const amr = (sess.s.amr || ["pwd"]).concat(pkKind(out.pk));
       const r = await edit(j => { delete j.sessions[sess.h]; return openSession(j, j.admins[me.id], "full", sess.s.via, req, { amr, idp: sess.s.idp }); });
@@ -606,20 +633,24 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
         return send(res, 200, { secret, uri, qr: qrSvg(uri) }, { "Cache-Control": "no-store" }), true;
       }
       const key = "admin:" + me.id;
-      if (mfaFails.over(key)) return tooMany(res, send, mfaFails.retryAfterMs(key), "mfa_locked"), true;
-      const out = await edit(j => {
-        const a = j.admins[me.id]; const pend = a.totpPending;
-        if (!pend) return { err: "no_pending" };
-        const step = TOTP.verifyTotp(TOTP.base32Decode(pend.secret), b.code, now(), {});
-        if (step < 0) return { err: "bad_code" };
-        const replaced = !!(a.totp && a.totp.confirmedAt);
-        a.totp = { secret: pend.secret, confirmedAt: new Date(now()).toISOString(), lastStep: step }; a.totpPending = null;
-        const codes = newRecovery(a);
-        let next = null; if (stage === "enrol") { delete j.sessions[sess.h]; next = openSession(j, a, prRequired(config, j, a) ? "pkenrol" : "full", sess.s.via, req, { amr: (sess.s.amr || ["pwd"]).concat("otp"), idp: sess.s.idp }); }
-        return { codes, replaced, next };
-      });
-      if (out.err === "no_pending") throw new HttpError(409, "start the enrolment first", { code: "no_pending" });
-      if (out.err) { mfaFails.hit(key); audit("admin.mfa-enrol", { result: "fail", reason: "code" }); throw new HttpError(401, "that code does not match; check the time on your device", { code: "bad_code" }); }
+      const t = await takeAttempt([[mfaFails, key]]);
+      if (t.over) return tooMany(res, send, mfaFails.retryAfterMs(key), "mfa_locked"), true;
+      let out;
+      try {
+        out = await edit(j => {
+          const a = j.admins[me.id]; const pend = a.totpPending;
+          if (!pend) return { err: "no_pending" };
+          const step = TOTP.verifyTotp(TOTP.base32Decode(pend.secret), b.code, now(), {});
+          if (step < 0) return { err: "bad_code" };
+          const replaced = !!(a.totp && a.totp.confirmedAt);
+          a.totp = { secret: pend.secret, confirmedAt: new Date(now()).toISOString(), lastStep: step }; a.totpPending = null;
+          const codes = newRecovery(a);
+          let next = null; if (stage === "enrol") { delete j.sessions[sess.h]; next = openSession(j, a, prRequired(config, j, a) ? "pkenrol" : "full", sess.s.via, req, { amr: (sess.s.amr || ["pwd"]).concat("otp"), idp: sess.s.idp }); }
+          return { codes, replaced, next };
+        });
+        if (out.err === "no_pending") throw new HttpError(409, "start the enrolment first", { code: "no_pending" });
+        if (out.err) { await t.fail(); audit("admin.mfa-enrol", { result: "fail", reason: "code" }); throw new HttpError(401, "that code does not match; check the time on your device", { code: "bad_code" }); }
+      } finally { t.ok(); }
       audit(out.replaced ? "admin.mfa-reset" : "admin.mfa-enrol", { target: key, how: "totp" });
       if (out.next) return sendSession(req, res, send, 200, { recoveryCodes: out.codes }, out.next.token, out.next.s, !sess.viaCookie), true;
       return send(res, 200, { recoveryCodes: out.codes, stage: "full" }), true;
@@ -697,8 +728,23 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
         return send(res, 200, { ok: true, epoch: r.epoch, role: "primary" }), true;
       }
     }
+    // which optional consoles the page shows (src/admin-page.js): hosted accounts, billing, abuse controls and reports, status
+    // page, and the Cluster tab on a control node (its embedded admin app, src/cluster/control.js controlAdminApp, sets
+    // config.clusterControl; the control node answers /admin/api/cluster/… itself)
+    if (part[0] === "features" && part.length === 1 && M === "GET") return send(res, 200, { accounts: !!accounts, billing: !!(accounts && config.billing), abuse: !!config.abuse, reports: !!(config.abuseReports && config.publish !== false), status: !!config.statusPage, statusPath: config.statusPage ? config.statusPath : null, cluster: !!config.clusterControl, serverKey: serverKey && serverKey.get() ? { kid: serverKey.kid(), fingerprint: serverKey.fingerprint(), proofPolicy: config.requireProof || "enrolled" } : null }), true; // serverKey: the identity fingerprint devices pin (docs/SECURITY-MODEL.md 5h)
     if (part[0] === "devices" && part.length === 1 && M === "GET") return send(res, 200, { devices: (await devices.listAll()).map(d => Object.assign(d, { library: d.ns.slice(0, 12) })) }), true;
     if (part[0] === "spaces" && part.length === 1 && M === "GET") return send(res, 200, { enabled: !!spaces, spaces: await spaceList() }), true;
+    // hosted accounts (src/accounts.js, TRELLIS_SYNC_SAAS=1): list, plan, schedule or cancel a deletion; 404 when off
+    if (part[0] === "accounts") {
+      if (!accounts) throw new HttpError(404, "hosted accounts are off on this server");
+      if (part.length === 1 && M === "GET") return send(res, 200, { accounts: await accounts.list({ limit: Number(q.limit) || 200 }) }), true;
+      const ans = /^[A-Za-z0-9_-]{22}$/.test(String(part[1] || "")) ? await accounts.nsOfAccount(part[1]) : null;
+      if (!ans) throw new HttpError(404, "no such account");
+      if (part.length === 2 && M === "GET") { const a = await accounts.loadAccount(ans); return send(res, 200, { id: a.id, email: a.email, createdAt: a.createdAt, plan: a.plan || "free", limits: accounts.limitsFor({ kind: "account", id: a.id, plan: a.plan || "free" }), orgs: a.orgs, deletion: a.deletion || null, devices: (await devices.entries(ans)).live.length }), true; }
+      if (part.length === 3 && part[2] === "delete" && M === "POST") { const b = await body(); if (b.confirm !== true) throw new HttpError(400, "send {confirm: true}", { code: "confirm" }); const a = await accounts.scheduleDelete(ans, { by: "admin" }); return send(res, 202, { ok: true, deletion: a.deletion }), true; }
+      if (part.length === 4 && part[2] === "delete" && part[3] === "cancel" && M === "POST") { await body(); await accounts.cancelDelete(ans); return send(res, 200, { ok: true }), true; }
+      throw new HttpError(404, "not found");
+    }
     if (part[0] === "libraries") {
       if (part.length === 1 && M === "GET") return send(res, 200, { libraries: await libraries() }), true;
       const ns = nsOf(part[1]);
@@ -728,7 +774,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /** The library whose setup key this is (a configured, not retired token, or a rotated `tsk_` key), else null. */
   async function setupKeyNs(key) {
     if (typeof key !== "string" || key.length < 16 || key.length > 512) return null;
-    const h = sha(key);
+    const h = sha256(key);
     if (nsSet.has(h) && !devices.retired(h)) return h;
     const e = await store.lookupSecret(key);
     return e && e.kind === "setup" && nsSet.has(e.ns) ? e.ns : null;
@@ -773,7 +819,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
       return htmlPage(res, e.code === "not_allowed" ? 403 : 400, "Sign-in failed", (e.code ? e.message : "The identity provider could not be reached.") + (e.code ? ` (${e.code})` : ""), clear);
     }
     const key = who.iss + "|" + who.sub;
-    const idp = { amr: who.amr || [], acr: who.acr || null };
+    const idp = Object.assign({ amr: who.amr || [], acr: who.acr || null }, "sid" in who ? { loa: who.loa || null, iss: who.iss, sub: who.sub, sid: who.sid || null } : {}); // wave Q: the session's provider identity, for back-channel logout
     const r = await edit(j => {
       let a = Object.values(j.admins).find(x => (x.oidc || []).includes(key));
       // how the person signed in at the provider: the configured amr / acr lists always; the phishing-resistant default
@@ -803,8 +849,24 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     return true;
   }
   /** Whether the request presents a live full admin session (an administrator's /v1/health shows replication lag). */
+  let accounts = null; // src/accounts.js, handed in by src/app.js when hosted accounts are on
+  /** src/app.js: the hosted-accounts module, for /admin/api/accounts. */
+  const setAccounts = a => { accounts = a || null; };
   async function fullSession(req) { try { const c = await current(req); return !!c && c.s.stage === "full"; } catch (e) { return false; } }
-  return { enrolled, route, startupCheck, setupKeyNs, fullSession };
+  /**
+   * The administrator behind a request with a full session, for routes another module answers (the control node's cluster
+   * API and its forwarding to nodes, src/cluster/control.js) → {id, name}; throws 401 without one. write: also the CSRF and
+   * same-origin checks of a state-changing request.
+   */
+  /** A full administrator session for a route outside this file (write: CSRF rules too) → {id, name}; 401 otherwise. A
+   * session the control node forwards (via "cluster") counts only where the route opts in with {cluster: true} (billing). */
+  async function authorize(req, write = false, { cluster = false } = {}) {
+    const c = await current(req);
+    if (!c || c.s.stage !== "full" || (c.s.via === "cluster" && !cluster)) throw new HttpError(401, "sign in as an administrator", { code: "admin_required" });
+    if (write) checkWrite(req, c);
+    return { id: c.admin.id, name: c.admin.name };
+  }
+  return { enrolled, route, startupCheck, setupKeyNs, fullSession, authorize, setAccounts };
 }
 
 module.exports = { createAdmin, hashPassword, checkPassword, checkNewPassword, loadDb, saveDb, enrolledIn, hasMfa, totpOn, passkeysOf, prRequired, newAdmin, byName, NAME_RE, FILE };

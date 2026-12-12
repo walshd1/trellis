@@ -57,7 +57,7 @@
     const type = (rec && rec.mimeType) || (chunks[0] && chunks[0].type) || "audio/webm";
     const blob = new Blob(chunks, { type }); if (!blob.size || !target) { toast(FD("recEmpty", "Nothing was recorded.")); return; }
     const ext = /mp4/.test(type) ? "m4a" : /ogg/.test(type) ? "ogg" : "webm";
-    const stamp = new Date(); const pad = n => String(n).padStart(2, "0");
+    const stamp = new Date();
     const name = `${FD("recName", "Voice note")} ${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())} ${pad(stamp.getHours())}-${pad(stamp.getMinutes())}.${ext}`;
     const file = new File([blob], name, { type: type.split(";")[0] });
     let t = target.kind === "task" ? S.tasks[target.id] : null;
@@ -112,7 +112,7 @@
   window.addEventListener("drop", e => {
     if (!hasFiles(e)) return; const d = dropTarget(e); if (!d || !canAttach()) return;
     e.preventDefault(); e.stopImmediatePropagation(); unmark();
-    const files = [...(e.dataTransfer.files || [])]; if (!files.length) return;
+    const files = [...(e.dataTransfer.files || [])].filter(f => TrellisInbound.fileMeta("drop.file", f, { max: 2147483648 })); if (!files.length) return; // inbound boundary (lib/inbound.js): name and size; uploadFiles keeps its own limits
     const t = S.tasks[d.id];
     Promise.resolve(uploadFiles(t, files)).then(() => { const c = S.tasks[d.id]; toast(FD("dropped", "Attached {count, plural, one {# file} other {# files}} to “{title}”", { count: files.length, title: ((c || t).title || "").slice(0, 40) })); scheduleRender(); });
   }, true);

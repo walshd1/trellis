@@ -2,20 +2,30 @@
  * Loaded by a classic script tag in index.html after core.js. Declares the registries other files add to (Hooks, Pipes
  * with the sealed SECURITY stages, Layers, Lazy groups, ROUTES, AFTER, SETTINGS_SECTIONS, CHOICES …; CONTRACT.md section
  * 5) and the render loop (render, scheduleRender, renderSide, renderHead, rowHTML).
- * Fires render:guard, render:before, render:after, render:end, body:guard; pipes areas:filter, quickadd:chips,
+ * Fires render:guard, render:before, render:after, render:end, body:guard, body:draw; pipes areas:filter, quickadd:chips,
  * quickadd:fields, row:html, tasks:sort, toolbar:html; layers routeMeta, filterState, areaFiltered, activeFilterCount,
  * quickAdd. Settings sections: Projects and areas (w13b), App lock. No ACT handlers (those are in main.js).
  * Tests: test/hooks-pipes.test.js, test/lazy.smoke.js, test/e-lazy.smoke.js, test/features.smoke.js, test/ui-flows.smoke.js,
  * test/globals.smoke.js, test/redteam-client.smoke.js. */
 "use strict";
 /* ---------- plug-in registries ---------- */
+/** @type {((route: string) => RouteMeta | null)[]} */
 const ROUTES = [];   // fns(route) → meta | null   (meta: {kind, title, sub, defaults, placeholder, wide, noQuickAdd})
+/** @type {Record<string, (meta: RouteMeta) => string>} */
 const BODY = {};     // kind → (meta) → html
+/** @type {Record<string, ActHandler>} */
 const ACT = {};      // data-act name → (el, event, ctx {id, v, task}) → void
+/** @type {((meta: RouteMeta) => void)[]} */
 const AFTER = [];    // fns(meta) run after body render (bind non-delegated widgets)
+/** @type {((meta: RouteMeta) => void)[]} */
+const AFTER_LAST = []; // fns(meta) run after every AFTER fn, also those of files loaded later (put back what a redraw replaced)
+/** @type {{ group?: string, route: string, label: string | (() => string), icon?: string, count?: () => number, [key: string]: any }[]} */
 const NAV_EXTRA = []; // sidebar items: {group, route, label, icon, count?: () => n}
+/** @type {((task: Task) => string)[]} */
 const DRAWER_SECTIONS = []; // fns(task) → html inserted in the task drawer (after Relations)
+/** @type {((task: Task) => string)[]} */
 const ROW_META = []; // fns(task) → html string (extra row-meta chips) or ""
+/** @type {SettingsSection[]} */
 const SETTINGS_SECTIONS = []; // {id, title: () => string, html: () => string} — extra Settings sections (rendered by js/review/flows.js)
 /* Settings file (js/io/settings-file.js, lazy; CONTRACT.md "Settings file"): SettingsFile.allow(key, shape, {device, label})
    adds an S.settings key (device: a lpGet key) with its SafeJSON.check shape to Export / Import settings; false for a name
@@ -112,12 +122,15 @@ let W13B = null, W13E = null; const lzP = {};
    script has run or failed (lzUnhint), or when the group's load fails before reaching it. Without preload support the files
    simply download one by one as before. Relative URLs resolve like the script's (file://, http(s), the artifact, the builds). */
 const lzHints = {}, lzPre = (() => { try { return document.createElement("link").relList.supports("preload"); } catch (e) { return false; } })();
+/* A built page maps each lazily loaded file to the bundle that holds it (window.TRELLIS_BUNDLES, scripts/bundle.js): the
+   files of one bundle share its one load and hint; the plain page has no map and loads each file itself. */
+const lzB = src => (window.TRELLIS_BUNDLES || {})[src] || src;
 /** Hint each app script of srcs that is neither loading, loaded nor hinted. */
-const lzHint = srcs => { if (lzPre) srcs.forEach(src => { if (lzP[src] || lzHints[src]) return; const l = lzHints[src] = document.createElement("link"); l.rel = "preload"; l.as = "script"; l.href = src; l.dataset.lz = ""; document.head.appendChild(l); }); };
+const lzHint = srcs => { if (lzPre) srcs.forEach(src => { src = lzB(src); if (lzP[src] || lzHints[src]) return; const l = lzHints[src] = document.createElement("link"); l.rel = "preload"; l.as = "script"; l.href = src; l.dataset.lz = ""; document.head.appendChild(l); }); };
 /** Drop the hint for src, if any. */
-const lzUnhint = src => { const l = lzHints[src]; if (l) { delete lzHints[src]; l.remove(); } };
+const lzUnhint = src => { const l = lzHints[src = lzB(src)]; if (l) { delete lzHints[src]; l.remove(); } };
 /** Load one app script ("js/…" / "lib/…") once: one memo per path, shared by lzJS and Lazy (no script runs twice); a failed load can be retried. */
-const lzSrc = src => lzP[src] || (lzP[src] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = () => { lzUnhint(src); res(); }; s.onerror = () => { lzUnhint(src); delete lzP[src]; rej(Error(src)); }; document.head.appendChild(s); }));
+const lzSrc = src => lzP[src = lzB(src)] || (lzP[src] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = () => { lzUnhint(src); res(); }; s.onerror = () => { lzUnhint(src); delete lzP[src]; rej(Error(src)); }; document.head.appendChild(s); }));
 const lzJS = f => lzSrc("js/" + f + ".js");
 /* Lazy groups (CONTRACT.md section 5 "Lazy groups"; tests: test/lazy.smoke.js LZ-*). Lazy.group(id, {files, key?, def?(s), when?(s),
    eager?, eagerWhen?(s), needs?, label?, help?, area?, kb?}) names files loaded in order, once (lzSrc), after the groups in needs. when(S.settings) (default: the
@@ -186,6 +199,17 @@ const lazyLayer = (group, point, fn, after) => Layers.add(point, (args, inner, s
   if (after) { Lazy.use(group, after); return inner(args); }
   return Lazy.use(group, () => fn(args, inner, self));
 });
+/* A BODY entry that keeps its place for the Layers wrapped around it (bodyLayers / Layers.add("body:kind") in other files)
+   while its renderer loads with a Lazy group: BODY[kind] = lazyBody(group, kind) stays the entry those layers wrap, and the
+   group's file puts the renderer in LZ_BODY[kind]. Before the load: "Loading…" (the layers see that), the group loads and
+   the body is drawn again (test/startup-split.test.js). */
+const LZ_BODY = {};
+/** The BODY entry for kind: LZ_BODY[kind] once the group is in, else "Loading…" while it loads. */
+const lazyBody = (group, kind) => function () {
+  if (LZ_BODY[kind]) return LZ_BODY[kind].apply(this, arguments);
+  Lazy.use(group, () => { if (LZ_BODY[kind]) renderBody(); });
+  return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
+};
 const w13b = () => lzJS("projects/project-tools").then(() => W13B);
 const w13h = (f, ...a) => (W13B ? W13B[f](...a) : (w13b().then(() => render(), () => {}), ""));
 const w13eJS = f => (f === "moveGuard" || f === "missingFor" ? lzJS("sync/move-guard") : lzJS("review/contexts-step")); // W13E function → its file
@@ -227,7 +251,7 @@ const finePointer = () => typeof matchMedia === "function" && matchMedia("(point
 const isPhone = () => typeof matchMedia === "function" && matchMedia("(max-width: 700px)").matches;
 
 /* ---------- render loop ---------- */
-let rq = false, bodyDeferred = false, headKey = null, renderOff = 0;
+let rq = false, bodyDeferred = false, headKey = null, renderOff = 0, viewTitle = ""; // viewTitle: the page title the body was last drawn with (listOpen)
 /** The next renderBody redraws the header (its cache key no longer matches). */
 const invalidateHeader = () => { headKey = null; };
 /** Runs fn() with renderBody and refreshSettings doing nothing (calls dropped, not deferred; render itself still runs). */
@@ -260,10 +284,13 @@ let lkP = null;
 ["keydown", "keyup", "keypress", "copy", "cut", "paste", "dragover", "drop"].forEach(n => window.addEventListener(n, e => { if (!isLocked()) return; e.stopImmediatePropagation(); if (n[0] === "d") e.preventDefault(); else if (n === "keydown") try { AppLock.key(e); } catch (x) { /* not loaded yet */ } }, true));
 /** Load the encryption-at-rest code (js/core/storage.js loadAtRest), then lib/applock.js and js/security/applock.js once,
  * in order; resolves to AppLock (a failed load rejects and lets the next call try again). */
-const appLock = () => lkP || (lkP = ["lib/applock.js", "js/security/applock.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { lkP = null; rej(new Error(src)); }; document.head.appendChild(s); })), TrellisStorage.loadAtRest().catch(() => null)).then(() => AppLock));
+const appLock = () => lkP || (lkP = ["lib/applock.js", "js/security/applock.js"].reduce((p, src) => p.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { lkP = null; rej(Error(src)); }; document.head.appendChild(s); })), TrellisStorage.loadAtRest().catch(String)).then(() => AppLock));
 if (isLocked()) appLock();
 window.addEventListener("storage", e => { if (e.key === "trellis-lock-v1" && e.newValue && !lkP) appLock(); }); // a lock set in another tab
-SETTINGS_SECTIONS.push({ id: "lock", title: () => L("lock.title"), html: () => { let h = ""; try { h = AppLock.html(); } catch (e) { appLock().then(A => A.fill()); } return `<div id="lkSet">${h}</div>`; } });
+// back from the back/forward cache, which gets no storage events: a lock set meanwhile is loaded, and locks when hidden counts
+window.addEventListener("pageshow", e => { let set = false; try { set = !!localStorage.getItem("trellis-lock-v1"); } catch (x) { /* */ } if (e.persisted && set && !lkP) appLock().then(A => { const r = A.rec(); if (r && r.hide) A.lock(); }, String); });
+// (a failed load, e.g. the server that serves the page is down, leaves the section empty and the next render tries again: no unhandled rejection)
+SETTINGS_SECTIONS.push({ id: "lock", title: () => L("lock.title"), html: () => { let h = ""; try { h = AppLock.html(); } catch (e) { appLock().then(A => A.fill(), String); } return `<div id="lkSet">${h}</div>`; } });
 PALETTE_PROVIDERS.push(() => [{ group: "Commands", label: () => L("lock.now"), hint: "Ctrl+Shift+L", run: () => setTimeout(() => appLock().then(A => A.lockNow()), 0) }]);
 document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === "KeyL" && !e.defaultPrevented) { e.preventDefault(); appLock().then(A => A.lockNow()); } });
 /* Hooks.ask("render:guard") (false: skip the render), then "render:before" / "render:after" first and last in the render, locked
@@ -285,12 +312,13 @@ function renderNow() {
       b.toggle("dens-compact", dn === "compact"); b.toggle("dens-spacious", dn === "spacious"); b.toggle("dens-condensed", dn === "condensed");
       document.body.dataset.route = (S.search ? "search" : String(S.route || "").split(/[-/]/)[0]);
     }
-    renderSideSoon(); renderSync();
-    if (typeof renderTabbar === "function") renderTabbar();
-    if (S.dragging || typingIn($("#viewBody"))) bodyDeferred = true; else renderBody();
-    const dr = $("#drawer"); if (S.openId && !dr.hidden && !typingIn(dr) && typeof renderDrawer === "function") renderDrawer();
-    if (typeof renderAlerts === "function") renderAlerts();
-    if (typeof renderBulkBar === "function") renderBulkBar();
+    const seg = f => { try { f(); } catch (e) { console.error(e); } }; // a part that fails leaves the others (and Settings) drawn
+    seg(renderSideSoon); seg(renderSync);
+    if (typeof renderTabbar === "function") seg(renderTabbar);
+    if (S.dragging || typingIn($("#viewBody"))) bodyDeferred = true; else seg(renderBody);
+    const dr = $("#drawer"); if (S.openId && !dr.hidden && !typingIn(dr) && typeof renderDrawer === "function") seg(renderDrawer);
+    if (typeof renderAlerts === "function") seg(renderAlerts);
+    if (typeof renderBulkBar === "function") seg(renderBulkBar);
   }
   Hooks.emit("render:after");
 }
@@ -423,7 +451,7 @@ function renderSide() { return RenderPass.outer("side", () => RenderPass.pass(()
   areas.forEach(a => {
     const ps = roots.filter(p => p.areaId === a.id && !p.favorite).sort((x, y) => (y.focused - x.focused) || (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
     const f = (S.ui.areaFilter || {})[a.id];
-    ph += `<div class="area-name area-drop" data-area-drop="${a.id}">${sw ? "" : `<button class="area-filter ${f || ""}" data-act="area-cycle" data-v="${a.id}" title="${esc(LX("ix.areaFilter", "Filter by area: selected → excluded → off"))}">${f === "in" ? ic("check", "i mini") : f === "out" ? ic("x", "i mini") : `<span class="dot" style="background:${esc(a.color || "var(--muted)")};margin:0"></span>`}</button>`}<button type="button" class="w12u-alink" data-act="nav" data-route="area-${esc(a.id)}" title="${esc(LX("w12u.openArea", "Open the area: its projects and pages"))}">${esc(a.name)}</button></div>` + ps.map(p => projectNav(p, c, 0)).join("");
+    ph += `<div class="area-name area-drop" data-area-drop="${esc(a.id)}">${sw ? "" : `<button class="area-filter ${f || ""}" data-act="area-cycle" data-v="${esc(a.id)}" title="${esc(LX("ix.areaFilter", "Filter by area: selected → excluded → off"))}">${f === "in" ? ic("check", "i mini") : f === "out" ? ic("x", "i mini") : `<span class="dot" style="background:${esc(a.color || "var(--muted)")};margin:0"></span>`}</button>`}<button type="button" class="w12u-alink" data-act="nav" data-route="area-${esc(a.id)}" title="${esc(LX("w12u.openArea", "Open the area: its projects and pages"))}">${esc(a.name)}</button></div>` + ps.map(p => projectNav(p, c, 0)).join("");
   });
   const loose = roots.filter(p => (!p.areaId || !areaById(p.areaId)) && !p.favorite).sort((x, y) => (y.focused - x.focused) || (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
   if (loose.length) ph += `<div class="area-name area-drop" data-area-drop="">${areas.length ? esc(L("nav.noArea")) : ""}</div>` + loose.map(p => projectNav(p, c, 0)).join("");
@@ -446,7 +474,7 @@ function compileFilter(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId, inbox: p.inbox }; });
   const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined") return { test: () => true, errors: [] };
-  return Filter.compile(q, { now: wallNow(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: filterMode() });
+  return Filter.compile(q, { now: wallNow(), projects, areas, includeNulls: false, weekStart: calWeekStart(), mode: filterMode() });
 }
 
 /* ---------- task rows ---------- */
@@ -456,9 +484,10 @@ function fmtExact(s) {
   const txt = c ? (f ? d.toLocaleDateString(undefined, { weekday: "short" }) + " " : "") + c : typeof fmtDateCustom === "function" && f ? fmtDateCustom(dateOf(s), true) : d.toLocaleDateString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric" });
   return txt + (String(s).length > 10 ? " " + fmtTime(String(s).slice(11, 16)) : "");
 }
-/** Things deadline countdown (round 10, Things #26): in the Things look a deadline chip also says "4 days left" or "2 days ago". */
+/** Deadline countdown (round 10, Things #26): a deadline chip also says "4 days left" or "2 days ago" with Choose how Trellis
+ * works → "Show deadlines as days left" (dueCountdown; unset follows the Things look). */
 function dueCountdown(t) {
-  if (!t || !t.due || !isOpen(t) || S.settings.lookFeel !== "things") return "";
+  if (!t || !t.due || !isOpen(t) || !(S.settings.dueCountdown ?? S.settings.lookFeel === "things")) return ""; // C78b: any look
   const n = diffDays(today(), dateOf(t.due)); if (!n) return "";
   return ` <span class="th-left">${esc(n > 0 ? LX("tt.cdLeft", "{count, plural, one {# day left} other {# days left}}", { count: n }) : LX("tt.cdAgo", "{count, plural, one {# day ago} other {# days ago}}", { count: -n }))}</span>`;
 }
@@ -483,11 +512,12 @@ function rowMeta(t, o = {}) {
   if (t.notes) meta.push(`<span>${ic("note")}</span>`);
   if ((t.attachments || []).length + (t.links || []).length) meta.push(`<span>${ic("clip")}${t.attachments.length + t.links.length}</span>`);
   if ((t.comments || []).length) meta.push(`<span>${ic("note")}${t.comments.length}</span>`);
-  if ((t.pushCount || 0) >= 3) meta.push(`<span class="m-over" title="Postponed ${t.pushCount} times">${ic("hourglass")}${t.pushCount}</span>`);
+  if ((t.pushCount || 0) >= 3) meta.push(`<span class="m-over" title="Postponed ${+t.pushCount} times">${ic("hourglass")}${+t.pushCount}</span>`);
   if (Engine.isBlocked(t, S.tasks)) meta.push(`<span class="m-over">${ic("lock")}Blocked</span>`);
   if (o.showStatus && t.status !== "done" && (o.showStatus === "all" || t.status !== "next")) meta.push(`<span>${esc(STATUS[t.status])}</span>`); // "all": Next too (review All tasks)
   if (t.cancelled) meta.push(`<span>Cancelled</span>`);
-  if (p && !o.noProject) meta.push(`<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}${p.identifier && t.num ? ` <span class="mono">${esc(p.identifier)}-${t.num}</span>` : ""}</span>`);
+  if (p && !o.noProject) meta.push(`<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}${p.identifier && t.num ? ` <span class="mono">${esc(p.identifier)}-${esc(t.num)}</span>` : ""}</span>`);
+  else if (p && p.identifier && t.num) meta.push(`<span class="mono m-ident">${esc(p.identifier)}-${esc(t.num)}</span>`); // the project's own list (VK-T26)
   ROW_META.forEach(fn => { try { const x = fn(t); if (x) meta.push(x); } catch (e) {} });
   if (o.extra) meta.push(o.extra);
   return meta;
@@ -500,14 +530,14 @@ const detailsOn = (view = curView()) => lpGet("details:" + view, true) !== false
  * actions, twisty, noProject … */
 function rowHTML(t, o = {}) { const o0 = arguments[1]; return RenderPass.outer("row", () => { // render-perf's windowing layer (o0: the opts as passed)
   const full = o.details !== undefined ? o.details : detailsOn();
-  const meta = full ? rowMeta(t, o) : compactMeta(t, o); const done = isDoneStatus(t);
-  return Pipes.run("row:html", `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}"${o.depth ? ` data-depth="${o.depth}"` : ""} ${t.color || o.depth ? `style="${t.color ? `--tc:${esc(t.color)};` : ""}${o.depth ? `--depth:${o.depth}` : ""}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${t.id}"` : finePointer() ? `draggable="true" data-task-drag="${t.id}"` : ""}>
-    ${S.sel.size ? `<input type="checkbox" class="pick" data-act="pick" data-id="${t.id}" ${S.sel.has(t.id) ? "checked" : ""} aria-label="${esc(I7("selectTask", "Select task"))}">` : ""}${o.twisty || ""}
-    <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${done ? "Mark not done" : "Complete"}">${ic("check")}</button>
+  const meta = full ? rowMeta(t, o) : compactMeta(t, o); const done = isDoneStatus(t), i = esc(t.id); // ids escaped too (CU-01)
+  return Pipes.run("row:html", `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${i}"${o.depth ? ` data-depth="${o.depth}"` : ""}${liA(o.depth, o.ps, o.sz)} ${t.color || o.depth ? `style="${t.color ? `--tc:${esc(safeColor(t.color))};` : ""}${o.depth ? `--depth:${o.depth}` : ""}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${i}"` : finePointer() ? `draggable="true" data-task-drag="${i}"` : ""}>
+    ${S.sel.size ? `<input type="checkbox" class="pick" data-act="pick" data-id="${i}" ${S.sel.has(t.id) ? "checked" : ""} aria-label="${esc(I7("selectTask", "Select task"))}">` : ""}${o.twisty || ""}
+    <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${i}" aria-label="${done ? "Mark not done" : "Complete"}">${ic("check")}</button>
     <div class="row-main ${full ? "" : "compact"}"><div class="row-title">${o.crumb || ""}${t.color ? `<span class="tdot"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}${o.later ? ` <span class="later-tag">Later in sequence</span>` : ""}</div>${full && t.notes ? notesLineHTML(t.notes) : ""}${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>
-    ${o.actions || ""}<button type="button" class="row-acts" data-act="row-menu" data-id="${t.id}" aria-label="${esc(L("row.actions", { title: t.title || "" }))}">${esc(L("row.actionsShort"))}</button>
-    ${t.status !== "reference" && !done ? `<button class="tog focus ${VS(t, "focused") ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>` : ""}
-    <button class="tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important" title="Important">${ic("star")}</button></div>`, t, o);
+    ${o.actions || ""}<button type="button" class="row-acts" data-act="row-menu" data-id="${i}" aria-label="${esc(L("row.actions", { title: t.title || "" }))}">${esc(L("row.actionsShort"))}</button>
+    ${t.status !== "reference" && !done ? `<button class="tog focus ${VS(t, "focused") ? "on" : ""}" data-act="focus" data-id="${i}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>` : ""}
+    <button class="tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${i}" aria-label="Important" title="Important">${ic("star")}</button></div>`, t, o);
 }, t, o0); }
 /** Mindwtr Details toggle: the first non-empty description line, rendered as inline Markdown (links shown as text). */
 /** The first line of a task's notes for a row with Details on: inline Markdown without web links; [[task:id|label]] /
@@ -536,13 +566,30 @@ function compactMeta(t, o = {}) {
   if (o.extra) meta.push(o.extra);
   return meta;
 }
-const listHTML = (ts, o) => `<div class="list">${typeof nestedRowsHTML === "function" ? nestedRowsHTML(ts, o) : ts.map(t => rowHTML(t, typeof o === "function" ? o(t) : o)).join("")}</div>`; // nestedRowsHTML: subtasks under parents (js/tasks/outline.js)
+/** A task row's list semantics: role listitem, aria-level (depth + 1) and its place among the rows of its level (i of n); "" without n (a row outside a list). */
+const liA = (d, i, n) => n ? ` role="listitem" aria-level="${(d || 0) + 1}" aria-posinset="${i}" aria-setsize="${n}"` : "";
+/** Number items per level for their list semantics: each item's [level (dep(x), capped at 6), place, its level's set]; a
+ * shallower item ends the deeper levels' sets, so a set's length is its size once all are placed (js/tasks/outline.js
+ * nestedRowsHTML, js/core/a11y.js relist). */
+const liLevels = (a, dep, p = []) => a.map(x => { const d = Math.min(+dep(x) || 0, 6); p.length = d + 1; const s = p[d] ||= []; return [d, s.push(x), s]; });
+/** A task list's accessible name from its heading's html, for an attribute: its text (tags dropped) without the count
+ * badge (.n), on one line. */
+const nameOf = h => String(h).replace(/<span class="n">[^<]*<\/span>|<[^>]*>/g, " ").replace(/\s+/g, " ").trim().replace(/"/g, "&quot;");
+/** A task list's opening tag (.list plus cls, then attributes at). name: its heading's html (role list named after it);
+ * 0, "" or left out: role list named after the page's title (its h1); false: a plain .list (no task rows in it). */
+const listOpen = (name, cls, at = "") => { const n = nameOf(name || viewTitle); return `<div class="list${cls ? " " + cls : ""}"${at}${name === false ? "" : ` role="list"${n ? ` aria-label="${n}"` : ""}`}>`; };
+/** A flat task list (no nesting): listOpen(name, cls), then each task's row with opts f(t, i) and its place in the list. */
+const rowsList = (name, ts, f, cls) => listOpen(name, cls) + ts.map((t, i) => rowHTML(t, { ...f && f(t, i), ps: i + 1, sz: ts.length })).join("") + "</div>";
+/** A flat list of a view's own task rows: listOpen(name, cls), then f(item) for each item (html that starts with the
+ * row's "<div"), which gets the row's list semantics and place (liA). */
+const flatList = (name, a, f, cls) => listOpen(name, cls) + a.map((x, i) => f(x).replace("<div", "<div" + liA(0, i + 1, a.length))).join("") + "</div>";
+const listHTML = (ts, o, name) => listOpen(name) + nestedRowsHTML(ts, o) + "</div>"; // nestedRowsHTML: subtasks under parents (js/tasks/outline.js)
 /** A list group with its title and rows (a twisty when it has a key; collapsed by S.ui.expanded or o.collapsed); empty
  * for no tasks unless o.always. */
 function groupHTML(title, ts, o = {}) {
   if (!ts.length && !o.always) return "";
   const key = o.key; const collapsed = key && S.ui.expanded[key] === false || (key && o.collapsed && S.ui.expanded[key] !== true);
-  return `<div class="group"><div class="group-h ${o.cls || ""}">${key ? `<button class="twisty ${collapsed ? "" : "open"}" data-act="twist" data-v="${esc(key)}" data-default="${o.collapsed ? "closed" : "open"}" aria-label="${esc(LX("ix.toggleGroup", "Toggle group"))}">${ic("arrowr")}</button>` : ""}${I7h(title)}<span class="n">${ts.length}</span>${o.right || ""}</div>${collapsed ? "" : ts.length ? listHTML(ts, o.rowOpts || o) : (o.emptyText ? `<p class="muted pad">${I7h(o.emptyText)}</p>` : "")}</div>`;
+  return `<div class="group"><div class="group-h ${o.cls || ""}">${key ? `<button class="twisty ${collapsed ? "" : "open"}" data-act="twist" data-v="${esc(key)}" data-default="${o.collapsed ? "closed" : "open"}" aria-label="${esc(LX("ix.toggleGroup", "Toggle group"))}">${ic("arrowr")}</button>` : ""}${I7h(title)}<span class="n">${ts.length}</span>${o.right || ""}</div>${collapsed ? "" : ts.length ? listHTML(ts, o.rowOpts || o, I7h(title)) : (o.emptyText ? `<p class="muted pad">${I7h(o.emptyText)}</p>` : "")}</div>`;
 }
 /** The Show / Hide completed (count) button for list key; empty when nothing is done. */
 function doneToggle(key, done, o) {
@@ -586,7 +633,10 @@ function routeMetaBase(route) {
 }
 
 /* ---------- head + quick add ---------- */
-const headKeyOf = m => (S.search ? "search:" : "") + S.route + ":" + (m && m.headKey || "") + ":" + (m && m.toolbar ? toolbarKey(m.toolbar) : "");
+// "!" while the route has no meta yet: a page whose route a later script adds (js/tasks/todoist-ticktick-extras.js
+// "tomorrow"), drawn while the library was still opening, got an empty head and kept it, its key being the same once
+// the meta arrived (fixes-ui FX-01)
+const headKeyOf = m => (S.search ? "search:" : "") + S.route + ":" + (m ? m.headKey || "" : "!") + ":" + (m && m.toolbar ? toolbarKey(m.toolbar) : "");
 /** Draw the view header for route meta m: title, sub and actions, then the quick-add box with its preview and help
  * (keeping its text and focus across redraws); empty for noHead. */
 function renderHead(m) {
@@ -607,7 +657,7 @@ function renderHead(m) {
  * areas, people and the date settings. */
 function qaOpts() {
   return { mode: S.settings.quickAddMode || "mindwtr", now: wallNow(), lang: typeof I18n !== "undefined" ? I18n.lang : "en", projects: activeProjects().map(p => ({ id: p.id, name: p.name, parentId: p.parentId || null, sections: (p.sections || []).map(x => ({ id: x.id, name: x.title || x.name || "" })) })), templates: (S.settings.templates || []).map(x => ({ id: x.id, name: x.name })), areas: visibleAreas().map(a => ({ id: a.id, name: a.name })),
-    people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: S.settings.weekStart || 1 }, plainDate: S.settings.plainDateMeans, repeatStrategy: S.settings.defaultRepeatStrategy, repeatMode: S.settings.defaultRepeatMode };
+    people: (S.settings.people || []).map(p => p.name), settings: { detectDates: S.settings.detectDates !== false, cleanDates: S.settings.cleanDates !== false, defaultDueTime: S.settings.defaultDueTime || null, weekStart: calWeekStart() }, plainDate: S.settings.plainDateMeans, repeatStrategy: S.settings.defaultRepeatStrategy, repeatMode: S.settings.defaultRepeatMode };
 }
 /* QA_LAYERS: fns(text, inner) → parsed, first pushed innermost; parseQuickBelow(fn, text): the layers pushed before fn
    (app/CONTRACT.md section 5). */
@@ -683,7 +733,7 @@ function renderBody() { return RenderPass.outer("body", () => RenderPass.pass(()
   if (renderOff || isLocked()) return; // withoutRender (js/core/render-perf.js's body layer checks it first, before the pass)
   bodyDeferred = false;
   const vb = $("#viewBody");
-  const m = routeMeta(S.search ? "search" : S.route);
+  const m = routeMeta(S.search ? "search" : S.route); viewTitle = esc(m && m.title || "");
   if (headKeyOf(m) !== headKey) renderHead(m);
   if (!S.ready) { vb.innerHTML = S.loadError ? `<div class="banner">Couldn't reach your saved tasks. Check your connection, then reopen this page.</div>` : `<div class="empty"><p>Opening your lists…</p></div>`; return; }
   // Routes registered by scripts that load after main.js (e.g. #calendar-week-<date>, #tomorrow) are unknown while the page
@@ -694,8 +744,8 @@ function renderBody() { return RenderPass.outer("body", () => RenderPass.pass(()
   if (S.mode === "local" && !S.ui.bannerHidden) h += `<div class="banner local-banner"><span>${esc(L("shell.localBanner"))}</span><button type="button" class="icon-btn sm" data-act="banner-hide" aria-label="${esc(L("shell.hideBanner"))}" title="${esc(L("shell.hideBanner"))}">${ic("x")}</button></div>`;
   const fn = BODY[m.kind];
   h += fn ? fn(m) : `<p class="muted">This view is loading.</p>`;
-  vb.innerHTML = h;
-  AFTER.forEach(f => { try { f(m); } catch (e) { console.error(e); } });
+  if (Hooks.ask("body:draw", { vb, html: h, meta: m })) vb.innerHTML = h; // a "body:draw" listener that returns false drew it itself (js/settings/settings-page.js: only the changed Settings sections)
+  AFTER.concat(AFTER_LAST).forEach(f => { try { f(m); } catch (e) { console.error(e); } });
 })); }
 /** The empty-library callout (load examples or open getting started); empty once there are tasks or projects. */
 function onboarding() {
@@ -728,7 +778,7 @@ BODY.myday = () => {
   const sugg = areaFiltered(all()).filter(t => isOpen(t) && VS(t, "myDay") !== T && (t.status === "next" || t.status === "inbox") && ((t.due && dateOf(t.due) <= addDays(T, 1)) || t.starred || t.priority >= 4)).sort(byDefault).slice(0, 6);
   let h = open.length ? listHTML(open) : emptyHTML("sun", I7("planDay", "Plan your day"), I7("planDaySub", "Add a few tasks you want to finish today. My Day starts fresh every morning."));
   h += doneToggle("myday", done);
-  if (sugg.length) h += `<div class="group"><div class="group-h">Suggestions<span class="n">${sugg.length}</span></div>${listHTML(sugg, t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }))}</div>`;
+  h += groupHTML("Suggestions", sugg, { rowOpts: t => ({ actions: `<button class="btn sm" data-act="myday-add" data-id="${t.id}">${ic("plus")}My Day</button>` }) });
   return h + onboarding();
 };
 BODY.today = () => {
@@ -751,7 +801,7 @@ BODY.today = () => {
 function upcomingLaterHTML(ts, end, upDay) {
   const later = ts.map(t => [t, upDay(t)]).filter(([, d]) => d && d > end).sort((a, b) => a[1].localeCompare(b[1]) || byDefault(a[0], b[0]));
   if (!later.length) return "";
-  const ws = S.settings.weekStart ?? 1; const groups = []; let from = addDays(end, 1);
+  const ws = calWeekStart(); const groups = []; let from = addDays(end, 1);
   for (let i = 0; i < 4; i++) { const to = addDays(from, 6 - ((parseYmd(from).getDay() - ws + 7) % 7)); groups.push({ from, to, label: LX("r10v.weekOf", "Week of {date}", { date: calLong(from, { month: "short", day: "numeric" }) }), key: "w" }); from = addDays(to, 1); }
   for (let i = 0; i < 12; i++) {
     const d = parseYmd(from); const last = ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0));
@@ -805,7 +855,7 @@ function applyNextFilters(list, f = filterState("next")) {
   if (f.time) list = list.filter(t => (f.time === "none" ? !t.estimate : t.estimate && t.estimate <= f.time));
   if (f.project) list = list.filter(t => f.project === "__none" ? !t.projectId : t.projectId === f.project);
   if ((f.prio || []).length) list = list.filter(t => f.prio.includes(t.priority || 0));
-  if (f.due) { const T = today(), ws = S.settings.weekStart ?? 1, wk = addDays(T, 6 - ((parseYmd(T).getDay() - ws + 7) % 7)); list = list.filter(t => { const d = t.due ? dateOf(t.due) : null; return f.due === "none" ? !d : !!d && (f.due === "overdue" ? d < T : f.due === "today" ? d === T : d >= T && d <= wk); }); }
+  if (f.due) { const T = today(), ws = calWeekStart(), wk = addDays(T, 6 - ((parseYmd(T).getDay() - ws + 7) % 7)); list = list.filter(t => { const d = t.due ? dateOf(t.due) : null; return f.due === "none" ? !d : !!d && (f.due === "overdue" ? d < T : f.due === "today" ? d === T : d >= T && d <= wk); }); }
   if (f.area) list = list.filter(t => f.area === "__none" ? !taskAreaId(t) : taskAreaId(t) === f.area);
   if (f.q) { const w = f.q.toLowerCase().split(/\s+/).filter(Boolean); list = list.filter(t => { const s = (t.title + " " + (t.notes || "") + " " + (t.assignee || "")).toLowerCase(); return w.every(x => s.includes(x)); }); }
   return list;
@@ -818,8 +868,6 @@ function activeFilterCountBase(scope) {
 }
 /** A key of a scope's filter state (without the words) and open popover, for redrawing the header only when it changed. */
 const filterKey = scope => JSON.stringify([Object.assign({}, filterState(scope), { q: undefined }), S.ui.fpop === scope, scope === "focus" ? [S.ui.focusRange, S.ui.focusSaved, (S.settings.focusFilters || []).length] : 0]);
-/** Old inline chip rows (kept for other modules that still call it). */
-function contextChips() { return `<div class="filters" data-fscope="next">${filterBodyHTML("next")}</div>`; }
 /** The filter popover of a scope: context and tag chips (in / out), any / all, energy, time, project, area, priority
  * and due choices (Focus scopes also its saved filters). */
 function filterBodyHTML(scope) {

@@ -300,7 +300,7 @@
   /* Checklist paste: several lines → one item per line (bullets, numbers and [ ] / [x] recognised). */
   function checklistLines(text) {
     return String(text).split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
-      l = l.replace(/^(?:[-*+•]|\d+[.)])\s+/, ""); const m = /^\[( |x|X)\]\s*(.*)$/.exec(l);
+      l = l.replace(/^(?:[-*+•]|\d+[.)])\s+/, ""); const m = /^\[( |x|X)\]\s*(?!\s)(.*)$/.exec(l);
       return m ? { text: m[2].trim(), done: m[1].toLowerCase() === "x" } : { text: l, done: false };
     }).filter(x => x.text);
   }
@@ -308,7 +308,7 @@
   window.addEventListener("paste", e => {
     const el = e.target; if (!el || !el.id) return;
     if (el.id === "d-newstep") {
-      const txt = e.clipboardData && e.clipboardData.getData("text/plain"); if (!txt || !/\n/.test(txt.trim())) return;
+      const txt = TrellisInbound.pasteText(e); if (!txt || !/\n/.test(txt.trim())) return;
       const t = S.tasks[S.openId]; if (!t) return; e.preventDefault(); e.stopImmediatePropagation(); // replaces js/tasks/planning.js's paste handler and keeps [x] as checked
       const before = clone(t.steps || []);
       const items = checklistLines(txt); t.steps = before.concat(items.map(x => ({ id: newId(), text: x.text, done: x.done }))); saveTask(t); renderDrawer();
@@ -323,8 +323,10 @@
   }, true);
   /* Local file attachments (no asset store: files are kept inside the task, up to 5 MB each). */
   const LOCAL_MAX = 5 * 1024 * 1024;
-  // ATTACHMENT_STORES (js/tasks/drawer.js) first; each attach wraps the stores pushed before it, this inline one innermost
-  window.attSrc = a => { for (let i = ATTACHMENT_STORES.length - 1; i >= 0; i--) { const s = ATTACHMENT_STORES[i].src; const u = s && s(a); if (u !== undefined) return u; } return a.data || (/^(https?:|blob:|data:)/.test(a.url || "") ? a.url : "/_blob/" + a.id); };
+  // ATTACHMENT_STORES (js/tasks/drawer.js) first; each attach wraps the stores pushed before it, this inline one innermost.
+  // Inline data must stay on this machine; a remote url waits ("") in a space workspace or, given its record t, on a record
+  // that came from outside (RTC.ext: imports, mail, webhooks, connectors), so opening a task fetches nothing.
+  window.attSrc = (a, t) => { for (let i = ATTACHMENT_STORES.length - 1; i >= 0; i--) { const s = ATTACHMENT_STORES[i].src; const u = s && s(a); if (u !== undefined) return u; } const R = window.RTC && RTC.remote, d = a.data, u = a.url || ""; if (d) return R && R(d) ? "" : d; return /^(blob:|data:)/.test(u) ? u : /^https?:/.test(u) ? (R && R(u) && ((t && RTC.ext(t)) || (typeof TrellisSpaces === "object" && TrellisSpaces.holdImages())) ? "" : u) : "/_blob/" + a.id; };
   /** Attach files through the attachment stores from index i down (each may handle them or pass them on), ending with the inline store. */
   const attachIn = (i, owner, files, kind) => { const st = ATTACHMENT_STORES[i]; return i < 0 ? attachInline(owner, files, kind) : st.attach ? st.attach(owner, files, kind, (o, f, k) => attachIn(i - 1, o, f, k)) : attachIn(i - 1, owner, files, kind); };
   window.localAttach = (owner, files, kind) => attachIn(ATTACHMENT_STORES.length - 1, owner, files, kind);
@@ -553,7 +555,7 @@
   SETTINGS_SECTIONS.push({ id: "tasknotes", title: () => MGX("tnTitle", "Export as TaskNotes"), html: () => `<p class="muted" style="margin:0;font-size:12px">${esc(MGX("tnSub", "A ZIP with one Markdown file per task (YAML frontmatter: status, priority, dates, contexts, tags, project), ready for the Obsidian TaskNotes plugin."))}</p><div><button type="button" class="btn" data-act="export-tasknotes">${ic("archive")}${esc(MGX("tnBtn", "Export as TaskNotes (ZIP)"))}</button></div>` });
 
   // This file loads after main.js, whose first render may already have run: render again with the hooks above in place.
-  headKey = null; if (typeof scheduleRender === "function") scheduleRender();
+  headKey = null; scheduleRender();
 
   addStyle(`
   .mg-evs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;font-size:13px}

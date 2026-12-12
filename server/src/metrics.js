@@ -27,6 +27,7 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
+const v8 = require("node:v8");
 const { monitorEventLoopDelay, PerformanceObserver, constants: perfConstants } = require("node:perf_hooks");
 
 const CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8";
@@ -36,7 +37,7 @@ const SAFE_VALUE = /^[A-Za-z0-9_.:/-]{0,48}$/;
 const HEX_RUN = /[0-9a-fA-F]{16,}/;
 const TOKEN_RUN = /[A-Za-z0-9]{20,}|^t[a-z]{2,4}_[A-Za-z0-9_-]{8,}/; // a random token, or a Trellis-issued secret (log.js PREFIXED)
 const IPV4 = /(^|[^0-9])\d{1,3}(\.\d{1,3}){3}([^0-9]|$)/;
-const IPV6 = /^[0-9a-fA-F:]*:[0-9a-fA-F:]*:[0-9a-fA-F:.]*$/;
+const IPV6 = /^(?=(?:[^:]*:){2})[0-9a-fA-F:.]*$/; // two colons or more, hex digits, colons and dots only (linear: no overlapping runs)
 const DEFAULT_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 1, 2.5, 5, 10];
 
 /** A label value fit for a metric, or "other" (see the header: no ids, addresses, e-mails or free text). */
@@ -161,7 +162,8 @@ function createRegistry(opts = {}) {
 }
 
 /**
- * Process and Node.js runtime metrics on reg: CPU, memory, start time, event-loop delay, GC, and
+ * Process and Node.js runtime metrics on reg: CPU, memory (and its heap / container limits), start time, event-loop delay,
+ * GC, the wall clock (trellis_time_seconds) and
  * trellis_build_info{component,version}. → stop() (ends the event-loop monitor and the GC observer).
  * @param {ReturnType<typeof createRegistry>} reg @param {{component: string, version?: string}} o
  */
@@ -170,6 +172,13 @@ function registerProcessMetrics(reg, o) {
   const rss = reg.gauge("process_resident_memory_bytes", "Resident memory size in bytes.");
   const start = reg.gauge("process_start_time_seconds", "Start time of the process since the Unix epoch, in seconds.");
   const heap = reg.gauge("nodejs_heap_used_bytes", "V8 heap in use, in bytes.");
+  // the ceilings the two memory gauges above run into, so alerts can use ratios instead of fixed sizes: V8's heap limit
+  // (--max-old-space-size or its default) and the container / cgroup memory limit (0 when there is none)
+  const heapLimit = reg.gauge("nodejs_heap_size_limit_bytes", "V8 heap size limit, in bytes; the process fails with out-of-memory past it.");
+  const memLimit = reg.gauge("process_memory_limit_bytes", "Memory limit of the process's container (cgroup), in bytes; 0 when there is none.");
+  // the server's wall clock at scrape time: compared with Prometheus' own scrape timestamp, it shows a server clock that
+  // drifted (newest-edit-wins merging, sign-in codes, OIDC and TLS all depend on it)
+  const clock = reg.gauge("trellis_time_seconds", "The server's wall-clock time when it was scraped, in seconds since the Unix epoch.");
   const lagP99 = reg.gauge("nodejs_eventloop_lag_p99_seconds", "99th percentile of the event-loop delay since the previous scrape, in seconds.");
   const lagMax = reg.gauge("nodejs_eventloop_lag_max_seconds", "Largest event-loop delay since the previous scrape, in seconds.");
   const KINDS = ["minor", "major", "incremental", "weakcb", "other"];
@@ -188,9 +197,22 @@ function registerProcessMetrics(reg, o) {
   reg.addCollector(() => {
     const u = process.cpuUsage(); cpu.set({}, (u.user + u.system) / 1e6);
     const mem = process.memoryUsage(); rss.set({}, mem.rss); heap.set({}, mem.heapUsed);
+    heapLimit.set({}, v8.getHeapStatistics().heap_size_limit);
+    memLimit.set({}, memoryLimit());
+    clock.set({}, Date.now() / 1000);
     lagP99.set({}, loop.percentile(99) / 1e9); lagMax.set({}, loop.max / 1e9); loop.reset();
   });
   return { stop() { loop.disable(); if (obs) obs.disconnect(); } };
+}
+
+/**
+ * The container memory limit in bytes, 0 when there is none. process.constrainedMemory() reads the cgroup limit (it
+ * answers 0, undefined, or a huge "unlimited" value such as 2^63 when there is no limit, depending on the Node version).
+ */
+function memoryLimit() {
+  let n = 0;
+  try { n = typeof process.constrainedMemory === "function" ? Number(process.constrainedMemory()) || 0 : 0; } catch (e) { n = 0; }
+  return n > 0 && n < 2 ** 52 ? n : 0;
 }
 
 /* ---------- component stats() → metrics (contract names; the lead wires proxy and control after merging) ---------- */
@@ -213,6 +235,23 @@ const STATS_SPECS = {
     control_lease_renew_failures_total: { type: "counter", help: "Failed renewals of the control node's leadership lock." },
     control_nodes: { type: "gauge", help: "Nodes in the node map, by state.", label: "state", values: ["active", "draining", "down", "other"] },
     control_admin_sessions: { type: "gauge", help: "Open administrator sessions on the control node." },
+  },
+  // the message bus (src/bus/index.js stats()); topic names come from the fixed catalogue (src/bus/topics.js)
+  bus: {
+    bus_up: { type: "gauge", help: "1 when every message broker the bus needs is connected (always 1 with TRELLIS_BUS=memory)." },
+    bus_published_total: { type: "counter", help: "Messages published (queued in the outbox, or delivered in-process), by topic.", label: "topic", max: 32 },
+    bus_consumed_total: { type: "counter", help: "Messages a handler finished, by topic.", label: "topic", max: 32 },
+    bus_rejected_total: { type: "counter", help: "Received messages refused before any handler (signature, age, schema …), by reason.", label: "reason", values: ["size", "signature", "json", "envelope", "topic", "future", "stale", "seal", "schema", "other"] },
+    bus_retries_total: { type: "counter", help: "Handler attempts that failed and were retried, by topic.", label: "topic", max: 32 },
+    bus_dead_letters_total: { type: "counter", help: "Messages whose handler failed every attempt, by topic.", label: "topic", max: 32 },
+    bus_dropped_total: { type: "counter", help: "Events and broadcasts not published (outbox full, invalid payload), by topic.", label: "topic", max: 32 },
+    bus_handler_errors_total: { type: "counter", help: "Handler attempts that threw, by topic.", label: "topic", max: 32 },
+    bus_duplicates_total: { type: "counter", help: "Redelivered messages dropped by their id." },
+    bus_outbox_depth: { type: "gauge", help: "Messages in the outbox waiting for the broker." },
+    bus_outbox_bytes: { type: "gauge", help: "Bytes of the messages waiting in the outbox." },
+    bus_outbox_full: { type: "gauge", help: "1 while the outbox is full (jobs answer 503, events are dropped)." },
+    bus_outbox_oldest_seconds: { type: "gauge", help: "Age of the oldest message waiting in the outbox." },
+    bus_outbox_send_errors_total: { type: "counter", help: "Attempts to hand an outbox message to the broker that failed." },
   },
   node: {
     node_libraries: { type: "gauge", help: "Libraries this node owns." },
@@ -303,4 +342,4 @@ async function startMetricsServer({ registry, env = process.env, logger = null }
   return server;
 }
 
-module.exports = { createRegistry, safeLabelValue, registerProcessMetrics, registerStats, STATS_SPECS, startMetricsServer, metricsConfig, CONTENT_TYPE, DEFAULT_BUCKETS };
+module.exports = { memoryLimit, createRegistry, safeLabelValue, registerProcessMetrics, registerStats, STATS_SPECS, startMetricsServer, metricsConfig, CONTENT_TYPE, DEFAULT_BUCKETS };

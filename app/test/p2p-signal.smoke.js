@@ -16,27 +16,15 @@
            (SIG, forwarded to the device it names) and connect directly; an edit travels between them.
    Run: node app/test/p2p-signal.smoke.js   (ONLY=P2PS-02 to run one case) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKEN = "p2p-signal-smoke-token-0123456789";
 let n = 0; const fails = []; let browser;
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 
 async function startServer() {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "p2ps-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SIGNAL: "1" });
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/index.html").catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, dataDir, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return startSyncServer({ tmpPrefix: "p2ps-smoke-", env: { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SIGNAL: "1" } });
 }
 /** A device; every /v1/signal request it makes is recorded (method, URL, body). */
 async function device(h, name, o = {}) {
@@ -122,7 +110,10 @@ const T = async (id, fn) => {
       for (const w of posts) {
         const b = JSON.parse(w.body); if (!(Object.keys(b).sort().join() === "blob,room" && /^[A-Za-z0-9_-]{43}$/.test(b.room) && /^[A-Za-z0-9_-]+$/.test(b.blob))) throw new Error("a post that is not {room, blob}: " + w.body.slice(0, 80));
         const bytes = Buffer.from(b.blob, "base64url").toString("latin1");
-        for (const s of secrets) if (w.body.includes(s) || bytes.includes(s)) throw new Error("a signalling post shows " + s);
+        // the blob's base64url text is random: a 3-letter word like "sdp" turns up in it by chance (about 1 post in 250), so the
+        // words are looked for in the rest of the post and in the blob's decoded bytes, where plain text would show
+        const outer = w.body.replace(b.blob, "");
+        for (const s of secrets) if (outer.includes(s) || bytes.includes(s)) throw new Error("a signalling post shows " + s);
         rooms.add(b.room); sizes.add(b.blob.length);
       }
       ok(reads.every(w => [...new URL(w.url).searchParams.keys()].every(k => ["rooms", "after", "wait"].includes(k)) && !secrets.some(s => w.url.includes(s))), "every post is {room, blob} only; every read names rooms, a cursor and a wait only");
@@ -135,6 +126,11 @@ const T = async (id, fn) => {
       const flip = s => { const i = 200; return s.slice(0, i) + (s[i] === "A" ? "B" : "A") + s.slice(i + 1); };
       const before = await sig(A); const sess0 = await sessions(A);
       let served = false;
+      // The hostile relay is the server itself, which signs its own answers (docs/SECURITY-MODEL.md 5h stops a network
+      // attacker, not the server): A meets the server unpinned from here (no key document, pin forgotten), so the rewritten
+      // reads stand in for the server's own and the blobs' seals are what refuses them.
+      await A.p.route("**/.well-known/trellis-server-key", r => r.fulfill({ status: 404, contentType: "application/json", body: "{\"error\":\"not found\"}" }));
+      await A.ev(() => localStorage.removeItem("trellis-server-pins"));
       await A.p.route(/\/v1\/signal\?/, async r => {
         if (served) return r.continue(); served = true;
         const after = Number(new URL(r.request().url()).searchParams.get("after")) || 0;

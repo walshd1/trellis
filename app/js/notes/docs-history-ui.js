@@ -29,8 +29,9 @@
     while (i < n) out.push({ op: "del", md: x[i++] }); while (j < m) out.push({ op: "add", md: y[j++] });
     return out;
   }
-  /** A version's Markdown rendered for the preview (the editor's renderer, then DOMPurify). */
-  const render = md => { try { const h = window.AFE && AFE.renderHTML ? AFE.renderHTML(md) : `<p>${esc(md)}</p>`; return window.DOMPurify ? DOMPurify.sanitize(h) : h; } catch (e) { return `<p>${esc(md)}</p>`; } };
+  /** A version's Markdown rendered for the preview (the editor's renderer, which holds remote images in a space and loads
+   *  the rest without a referrer, then DOMPurify keeping that). */
+  const render = md => { try { const h = window.AFE && AFE.renderHTML ? AFE.renderHTML(md) : `<p>${esc(md)}</p>`; return window.DOMPurify ? DOMPurify.sanitize(h, { ADD_ATTR: ["referrerpolicy"] }) : h; } catch (e) { return `<p>${esc(md)}</p>`; } };
   /** The differences between two versions as a line diff (added and removed lines marked, counts, a title change on top). */
   function diffHTML(a, b, titleA, titleB) {
     const d = diff(a, b); const adds = d.filter(x => x.op === "add").length, dels = d.filter(x => x.op === "del").length;

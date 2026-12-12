@@ -5,10 +5,10 @@
  * while Settings → Choose how Trellis works → Features → Worklog and Finish day (featTimeTracking, on by default) is on, and on
  * first use either way (a page, an action or the Settings section).
  * Uses SP._h (the block-scoped helpers of js/tasks/time-tracking.js); sets SP._h.settingsHTML (window.spSettingsHTML calls it).
- * ACT handlers: sp-fd-tab, sp-fd-week, sp-fd-time, sp-fd-brk, sp-fd-met, sp-fd-reflect, sp-fd-remind, form:sp-fd-add, sp-fd-move, sp-fd-day, sp-fd-save,
+ * ACT handlers: sp-fd-offer (the one-time unfinished-day warning offer, G3), sp-fd-tab, sp-fd-week, sp-fd-time, sp-fd-brk, sp-fd-met, sp-fd-reflect, sp-fd-remind, form:sp-fd-add, sp-fd-move, sp-fd-day, sp-fd-save,
  *   sp-wl-tog, sp-wl-edit, sp-wl-set, sp-wl-restore, sp-export, sp-ex, sp-ex-col, sp-ex-copy, sp-ex-dl, sp-set.
  * Registers: BODY "finish-day", BODY.worklog. Layer points: act:sp-fd-save, body:worklog (js/views/boards.js layers both).
- * Settings written: workDays, metrics (not in SYNC_KEYS), the sp / pomo / flowtime / workHours keys of the Settings section.
+ * Settings written: workDays, metrics (not in SYNC_KEYS), warnUnfinishedDay (the offer; device pref fdOfferShown), the sp / pomo / flowtime / workHours keys of the Settings section.
  * Tests: ui-sp.smoke.js, views-extra.smoke.js, extension-order.smoke.js (Lazy.load first), features.smoke.js. */
 "use strict";
 (() => {
@@ -40,6 +40,7 @@ BODY["finish-day"] = () => {
     <div><div class="k">${esc(I7s("Focus sessions"))}</div><div class="v mono">${sessions.length}<span class="muted"> · ${sessions.reduce((a, s) => a + (s.minutes || 0), 0)} min</span></div></div>
     ${counters.length ? `<div><div class="k">${esc(I7s("Counters"))}</div><div class="sp-mini">${counters.map(c => `<span class="chip"><span class="sp-cdot" style="background:${esc(c.color || "var(--accent)")}"></span>${esc(c.title)}: ${esc(spCounterVal(c, d))}</span>`).join("")}</div></div>` : ""}
   </div></div>`;
+  if (spFdOffer(d)) h += `<div class="card sp-fd-offer" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px" role="group" aria-label="${esc(LX("ws1.fdOfferQ", "Warn me before closing with the day unfinished?"))}"><span>${ic("bell")}${esc(LX("ws1.fdOfferQ", "Warn me before closing with the day unfinished?"))}</span><span class="hstack"><button class="btn sm primary" data-act="sp-fd-offer" data-v="on">${esc(LX("ws1.fdOfferOn", "Turn on"))}</button><button class="btn sm" data-act="sp-fd-offer" data-v="off">${esc(LX("ws1.fdOfferNo", "No thanks"))}</button></span></div>`;
   h += `<div class="tabbar" role="tablist">${[["review", I7s("Review tasks")], ["evaluate", I7s("Evaluate")], ["plan", spIsFriday() ? I7s("Plan next week") : I7s("Plan tomorrow")]].map(([k, l]) => `<button role="tab" class="${tab === k ? "on" : ""}" data-act="sp-fd-tab" data-v="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div>`;
   if (tab === "review") {
     const due = ts.filter(t => t.due && dateOf(t.due) === T);
@@ -74,10 +75,18 @@ function spWeekPlanHTML(d) {
   let h = `<div class="section-t">This week</div>` + spTable(wk.map(x => `<tr><td>${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "long" }))}</td><td class="mono">${H(Object.values(S.tasks).reduce((a, t) => a + (spTsd(t)[x] || 0), 0))}</td><td class="mono">${Object.values(S.tasks).filter(t => spDoneOn(t, x)).length}</td></tr>`), ["Day", I7s("Worked"), "Done"]);
   const open = ts.filter(t => isOpen(t) && t.status !== "reference" && t.status !== "someday" && ((VS(t, "myDay") && VS(t, "myDay") >= wk[0] && VS(t, "myDay") <= addDays(wk[0], 6)) || (t.due && dateOf(t.due) <= addDays(wk[0], 6))));
   h += `<div class="section-t">Plan next week</div><p class="muted" style="font-size:12px">${esc(I7s("Unfinished tasks from this week. Pick a day to move each one."))}</p>`;
-  h += open.length ? `<div class="list">${open.sort(byDefault).map(t => rowHTML(t, { actions: `<span class="seg sm sp-days">${next.map(x => `<button class="${t.due && dateOf(t.due) === x ? "on" : ""}" data-act="sp-fd-day" data-id="${t.id}" data-v="${x}">${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "short" }))}</button>`).join("")}</span>` })).join("")}</div>` : `<p class="muted">${esc(I7s("No unfinished tasks this week."))}</p>`;
+  h += open.length ? `${rowsList(0, open.sort(byDefault), t => ({ actions: `<span class="seg sm sp-days">${next.map(x => `<button class="${t.due && dateOf(t.due) === x ? "on" : ""}" data-act="sp-fd-day" data-id="${t.id}" data-v="${x}">${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "short" }))}</button>`).join("")}</span>` }))}` : `<p class="muted">${esc(I7s("No unfinished tasks this week."))}</p>`;
   h += `<div class="sp-mini" style="margin-top:8px">${next.map(x => `<span class="chip">${esc(parseYmd(x).toLocaleDateString(undefined, { weekday: "short" }))}: ${ts.filter(t => isOpen(t) && t.due && dateOf(t.due) === x).length}</span>`).join("")}</div>`;
   return h;
 }
+/** Offer the unfinished-day warning (SuperProd SP-FD08, G3): once per device (lpGet fdOfferShown), while the day d is tracked and
+ * unfinished and Choose how Trellis works → C72 (warnUnfinishedDay) was never set. */
+function spFdOffer(d) { return S.settings.warnUnfinishedDay == null && !lpGet("fdOfferShown") && spDayOpen(d); }
+ACT["sp-fd-offer"] = (el, e, c) => {
+  const on = c.v === "on"; S.settings.warnUnfinishedDay = on; lpSet("fdOfferShown", true); saveSettings();
+  toast(on ? LX("ws1.fdOfferDone", "You'll be asked before closing with the day unfinished. Change it in Settings → Choose how Trellis works.") : LX("ws1.fdOfferLater", "No warning. You can turn it on in Settings → Choose how Trellis works."));
+  renderBody();
+};
 ACT["sp-fd-tab"] = (el, e, c) => { S.ui.fdTab = c.v; renderBody(); };
 ACT["sp-fd-week"] = () => { S.ui.fdWeek = !spIsFriday(); headKey = null; renderBody(); };
 ACT["sp-fd-time"] = (el, e, c) => { const d = spDay(); const wd = spWorkDay(d); if (!el.value) { wd[c.v] = null; } else { const [h, m] = el.value.split(":").map(Number); const x = parseYmd(d); x.setHours(h, m, 0, 0); wd[c.v] = x.getTime(); } saveSettings(); };
@@ -109,6 +118,7 @@ ACT["sp-fd-save"] = () => {
   const d = spDay(); if (S.settings.tracking) spStop({ silent: true });
   const done = all().filter(t => t.status === "done" && spDoneOn(t, d));
   done.forEach(t => { t.status = "archived"; t.archivedAt = Date.now(); saveTask(t); });
+  if (spFdOffer(d)) lpSet("fdOfferShown", true); // saved without answering: don't offer again
   spMetrics(d).finished = true; saveSettings();
   const el = document.createElement("div"); el.className = "toast";
   el.innerHTML = `<span>Day saved. Archived ${done.length} completed task${done.length === 1 ? "" : "s"}.</span><button>${esc(I7s("View in History"))}</button>`;

@@ -7,7 +7,6 @@
 "use strict";
 (() => {
   const IT = LXP("w6u.");
-  const $all = $$;
   const W = W6U;
 
   /* ======================================================================
@@ -33,7 +32,7 @@
     const x = pool[brkPick]; return `<div class="w6u-brkimg" aria-hidden="true">${x.svg || `<img src="${esc(x.img.data)}" alt="">`}</div>`;
   }
   ALERT_AFTER.push(() => {
-    const cards = $all(".alert.sp-break"); if (!cards.length) brkPick = null;
+    const cards = $$(".alert.sp-break"); if (!cards.length) brkPick = null;
     if (brkImgOn()) cards.forEach(c => { if (c.querySelector(".w6u-brkimg")) return; const k = c.querySelector(".a-k"); if (k) k.insertAdjacentHTML("beforebegin", breakPicHTML()); });
   });
   Pipes.add("sp:settings", h => {

@@ -1,6 +1,6 @@
 # Trellis Sync Server
 
-A small sync backend for the [Trellis](../README.md) task manager that you host yourself. It is one Node 22 process with no npm dependencies. It stores each account as a JSON file on disk and offers:
+A small sync backend for the [Trellis](../README.md) task manager that you host yourself. It is one Node 24 process with no npm dependencies. It stores each account as a JSON file on disk and offers:
 
 - **Delta sync** (`POST /v1/delta`). Devices exchange only the changes since they last synced, by a per-device version vector; the server merges them with the same code as a snapshot upload and keeps a bounded log of changes per sync space (see [Delta sync](#delta-sync)).
 - **Snapshot sync** (`GET`/`PUT /v1/data`). The server merges each upload into its own copy with the same merge code the Trellis apps use (`vendor/sync-merge.js`, from app/lib/sync-merge.js). It never overwrites blindly.
@@ -54,7 +54,7 @@ cp .env.example .env            # set TRELLIS_SYNC_DOMAIN and TRELLIS_SYNC_TOKEN
 docker compose up -d            # Caddy gets a Let's Encrypt certificate for the domain
 ```
 
-The image is `node:22-alpine` and runs as the non-root `node` user. Data lives in the `/data` volume, and a healthcheck calls `/health`. The image also holds the Trellis web app (the PWA build, made in a first build stage by `scripts/build-web.js pwa`) and serves it at `https://your-domain/`, so the build context is the **repository root** (Compose already sets this). Without Compose, from the repository root:
+The image takes Node from `node:24-alpine` (pinned by digest in `server/Dockerfile`), runs on an empty (scratch) base and runs as the non-root user 1000. Data lives in the `/data` volume, and a healthcheck calls `/health`. The image also holds the Trellis web app (the PWA build, made in a first build stage by `scripts/build-web.js pwa`) and serves it at `https://your-domain/`, so the build context is the **repository root** (Compose already sets this). Without Compose, from the repository root:
 
 ```bash
 docker build -f server/Dockerfile -t trellis-sync .
@@ -74,6 +74,10 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 
 ## Environment variables
 
+On/off switches take `1`, `true`, `yes` or `on` (on) and `0`, `false`, `no` or `off` (off), in any letter case; unset or
+empty keeps the default shown. Any other value stops the server at start-up with a message naming the variable. Where a
+row below says "`1` turns it on" or "`off` turns it off", any word of the same group does the same.
+
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `TRELLIS_SYNC_TOKENS` | none | Comma-separated bearer tokens, each 20–512 characters of `A-Z a-z 0-9 . _ ~ + / = -`. **Each token is a separate namespace** stored under `DATA_DIR/<sha256(token)>/`. Changing a token therefore moves to a new, empty namespace. |
@@ -81,11 +85,14 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_ALLOW_INSECURE_DEV` | off | Allows starting with no tokens, using a fixed dev token. Development only. |
 | `TRELLIS_SYNC_DATA_DIR` | `./data` (`/data` in Docker) | Storage root. |
 | `PORT` / `TRELLIS_SYNC_HOST` | `8787` / `0.0.0.0` | Listen address. |
-| `TRELLIS_SYNC_PUBLIC_URL` | derived from the request | Base for generated calendar, MCP and broker URLs, e.g. `https://sync.example.com`. |
+| `TRELLIS_SYNC_PUBLIC_URL` | derived from the request | Base for generated calendar, MCP and broker URLs, e.g. `https://sync.example.com`. Without it the base comes from a trusted proxy (`TRELLIS_SYNC_TRUST_PROXY`), else from the request's Host header only when that names this server (loopback, the listen host, this machine's own name or addresses, or `TRELLIS_SYNC_ALLOWED_HOSTS`); any other Host gives `http://localhost:<port>` links and a warning, so a client cannot point links at another site. Set it on any server reached through a public name. |
+| `TRELLIS_SYNC_ALLOWED_HOSTS` | none | Without `TRELLIS_SYNC_PUBLIC_URL`: further host names (comma-separated; `*.example.com` covers subdomains) a request's Host may name for generated links, e.g. a LAN name such as `nas.lan`. |
+| `TRELLIS_SYNC_SECURITY_CONTACT` | the project's advisory form | Contact named in `/.well-known/security.txt` (`https:` or `mailto:` only; any other value stops the server at start). `off` serves no file (404). The file also names the disclosure policy in SECURITY.md and expires one year after it is served. |
 | `TRELLIS_SYNC_CORS_ORIGINS` | none | Exact browser origins allowed by CORS, e.g. the PWA origin, `capacitor://localhost`, `tauri://localhost`. Use `*` only for testing. |
 | `TRELLIS_SYNC_MAX_BODY` | 50 MB | Largest `PUT /v1/data` request. Larger requests get `413 {error, limitBytes}`. |
 | `TRELLIS_SYNC_MAX_JSON_BODY` | 2 MB | Largest REST, capture or token request. |
 | `TRELLIS_SYNC_MAX_ATTACHMENT_BYTES` | 50 MB | Largest attachment upload. |
+| `TRELLIS_SYNC_MULTIPART_MAX_PARTS` | 1000 | Parts one `multipart/form-data` body (capture, e-mail in) or MIME message (e-mail in) may hold; past it `413 {error, code: "multipart_parts", limit}`. A capture form's text fields together are held to `TRELLIS_SYNC_MAX_JSON_BODY`; only the recording may use the attachment limit. |
 | `TRELLIS_SYNC_MAX_ITEMS` | 50000 | Largest number of tasks, projects or pages per uploaded snapshot, and the ceiling for the merged library: an upload whose merge would pass it, and records created on the server (REST, capture, e-mail in, webhooks, CalDAV, MCP), get `507`. |
 | `TRELLIS_SYNC_DELTA` | on | `off` (or `0`) answers `POST /v1/delta` with `404`, as an older server does: devices use the snapshot exchange. |
 | `TRELLIS_SYNC_DELTA_MAX_ENTRIES` | 5000 | Entries the delta log of one sync space keeps (`delta.json`); past it the oldest go, and a device whose version vector needs one of them falls back to the snapshot exchange (`fallback: "truncated"`). |
@@ -107,9 +114,16 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_TOKEN_HASHES` | none | Comma-separated sha256 hex digests of tokens, accepted like `TRELLIS_SYNC_TOKENS` without the server configuration holding the token itself. |
 | `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` | 2 GB | Storage budget per namespace over all attachments, capture recordings and large-attachment blobs, reserved before each upload (`507` past it). `TRELLIS_SYNC_BLOB_QUOTA_BYTES`, the older blob-only setting, is used when only it is set. |
 | `TRELLIS_SYNC_MAX_MCP_BODY` | 4 MB | Largest MCP connector or broker request. |
-| `TRELLIS_SYNC_HSTS` | off | Always send `Strict-Transport-Security` (it is sent anyway on TLS connections and behind a trusted proxy that reports https). |
+| `TRELLIS_SYNC_HSTS` | off | Always send `Strict-Transport-Security: max-age=63072000` (two years; it is sent anyway on TLS connections, behind a trusted proxy that reports https, and when `TRELLIS_SYNC_PUBLIC_URL` is `https://…`). |
+| `TRELLIS_SYNC_HSTS_PRELOAD` | off | `1` adds `includeSubDomains; preload` to HSTS. **Hard to undo**: once a browser has seen it, every subdomain of the host must serve HTTPS for two years, and once the domain is on the browsers' preload list (submitted at hstspreload.org, which requires these directives on the registrable domain itself), removal takes months to reach users. Turn it on only when every subdomain of the domain is HTTPS-only for good. |
+| `TRELLIS_SYNC_ALLOW_HTTP` | off | `1` accepts authenticated requests over plain http from public addresses. Without it they get `426 {code: "https_required"}` before any credential is checked (anything with an `Authorization` header or pairing secret, new pairing requests, admin and account cookies); loopback and private addresses (10/8, 172.16/12, 192.168/16, 100.64/10, link-local, IPv6 ULA) always work, and so does any request a trusted proxy (`TRELLIS_SYNC_TRUST_PROXY`) does not mark `X-Forwarded-Proto: http`. A non-loopback plain-http listener without a trusted proxy or an https public URL logs a warning at start-up either way. Lab use only. |
+| `TRELLIS_SYNC_SIG_V1` | off for a new data directory, on for an existing one | Signed answers in the older v1 form for clients that do not ask for v2 (`X-Trellis-Sig-Version: 2`). `off`: such answers go out unsigned (the app and the `trellis` command line always ask for v2; a client that checks signatures refuses an unsigned answer); `on`: v1 for them, as before. Unset, it is decided once per data directory and kept in `DATA_DIR/_transport.json`: off for a new one, on for one that already holds data. |
+| `TRELLIS_SYNC_REQUIRE_PROOF` | `enrolled` | Device proofs (docs/SECURITY-MODEL.md "5h"). `enrolled`: a device credential bound to a device key works only with an `X-Trellis-Proof` made by that key; `all`: also refuses full-library credentials without a key (configured token, setup key, phrase sign-in, unbound devices) except to register a device or bind a key, so every device must be paired or bound first, and CalDAV with a password (HTTP Basic, which carries no proof) is refused (`401 proof_required`); `off`: proofs are ignored. API, capture, member and connection tokens are bearer by design under every setting. |
+| `TRELLIS_SYNC_PROOF_WINDOW_S` | 120 | How far a proof's time may be from the server's, in seconds (30–900). Each proof's nonce is accepted once inside the window. |
+| `TRELLIS_SYNC_SERVER_KEY_FILE` | `DATA_DIR/_server-key.json` | The server's identity key (made on first start, mode 0600). In a cluster or with a warm standby, point every node at one shared copy so devices see one identity; keep it outside the data directory to keep it out of data backups. Required on a cluster node (it refuses to start without it, or when the file is missing): make the file once with `trellis-sync-server key init --file FILE`. |
 | `TRELLIS_SYNC_WEB_CSP` | on | `off` serves the web app's pages without their Content-Security-Policy (troubleshooting only; the API's own headers stay). |
 | `TRELLIS_SYNC_TRUST_PROXY` | off | Trust `X-Forwarded-For`, `-Proto` and `-Host`. Enable it only when the proxy is the server's only peer. `1` (or `true`): one proxy, the client is the rightmost X-Forwarded-For entry; a number N: N proxies in a row (the N-th entry from the right). Entries left of that are written by the client and ignored. |
+| `TRELLIS_SYNC_UPSTREAM_IDS` | off | `1` (with `TRELLIS_SYNC_TRUST_PROXY`): the proxy in front sets its own `X-Request-Id` and trace context, overwriting a client's; its id is logged as `upstream_rid` (16–64 characters of `[A-Za-z0-9_-]` only) and its `traceparent` continued. The request id itself is always the server's own. |
 | `TRELLIS_SYNC_BROKER_PSK` | none | Same value as OmniProject's `BROKER_PSK`. Enables PSK envelopes, request-signature checks and response signing. |
 | `TRELLIS_SYNC_BROKER_REQUIRE_SIG` | off | Reject unsigned broker calls (OmniProject's `BROKER_REQUIRE_SIG` counterpart). |
 | `TZ` | system | Time zone for quick-add dates ("tomorrow 5pm"), recurrence and the completion log. Trellis dates are wall-clock values. |
@@ -147,7 +161,80 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_PRIMARY_URL` | (none) | On a standby: the public URL of the primary, named in its `503 standby` answers so clients and operators know where to go. |
 | `TRELLIS_SYNC_PEER` | (none) | The other server of the pair. A primary checks it at start and every `TRELLIS_SYNC_PEER_CHECK_MS`; when the peer is a primary with a higher epoch, this one fences itself (`503 fenced`). |
 | `TRELLIS_SYNC_PEER_CHECK_MS` | 15000 | How often a primary asks its peer's `/v1/health`. |
+| `TRELLIS_SYNC_WITNESS_URL` | (none: no arbiter) | The witness (`trellis-sync-server witness`) that grants the pair's write lease; set on both servers. A primary then takes writes only while it holds the lease (else `503 standby`, reason `no_lease`) and a promotion needs the witness's grant ([Witness](../docs/OPERATIONS.md#witness-write-lease)). Unset: the pair as before, without an arbiter. |
+| `TRELLIS_SYNC_WITNESS_TOKEN` | (none) | The secret the two servers and the witness share, 32 to 512 characters; required with `TRELLIS_SYNC_WITNESS_URL` and by `trellis-sync-server witness`. |
+| `TRELLIS_SYNC_WITNESS_LEASE_MS` | 10000 | The write lease's length (1000 to 120000); renewed every third of it, and counted by the holder for 80 % of it from the request's send time. |
+| `TRELLIS_WITNESS_PORT` | 8789 | `trellis-sync-server witness`: its port. |
+| `TRELLIS_WITNESS_HOST` | `0.0.0.0` | `trellis-sync-server witness`: its listen address. |
+| `TRELLIS_WITNESS_DATA_DIR` | `./witness-data` | `trellis-sync-server witness`: the folder of its lease state (`witness.json`: epoch and holder). |
 | `TRELLIS_SYNC_REPLICA_RING` | 10000 | Changes the primary keeps in memory for standbys; a standby further behind does a full resync. |
+| `TRELLIS_NODE_ID` | (none: not in a cluster) | Runs this server as a node of a cluster (docs/OPERATIONS.md "Cluster"): its id in the node map (a-z, 0-9, -). Needs `TRELLIS_PROXY_NODE_TOKEN`. |
+| `TRELLIS_NODE_CONTROL_URL` | (none) | A node's control node address (map changes, placements, the move protocol's map checks). |
+| `TRELLIS_PROXY_NODE_TOKEN` | (none) | The shared secret of proxies, nodes and the control node, 32 to 512 characters; sent as X-Trellis-Node-Token or Bearer, only over TLS or from a private address. |
+| `TRELLIS_CLUSTER_PAUSE_MS` | 5000 | A move's write pause on the source: a request waits at most this long, then gets 503 + Retry-After: 1. |
+| `TRELLIS_CLUSTER_GRACE_MS` | 86400000 | How long a node keeps the read-only old copy of a library that moved away before deleting it. |
+| `TRELLIS_CLUSTER_MAP_POLL_MS` | 5000 | A node's retry delay for the control node's map long poll. |
+| `TRELLIS_CLUSTER_CONTROL_BREAKER_MS` | 5000 | After a failed control-node call (shared limits, abuse checks), a node decides locally this long without asking, then lets one call through as a probe (`0` = no circuit breaker). |
+| `TRELLIS_CLUSTER_ALLOW_HTTP` | off | `1` accepts the node token over plain http from any address (default: TLS, or a loopback / private address). |
+| `TRELLIS_CLUSTER_CA_FILE` | (none) | PEM with the CA of https node, proxy and control addresses inside the cluster. |
+| `TRELLIS_CLUSTER_CONTROL_URL` | `http://127.0.0.1:8788` | The control node the `trellis-sync-server cluster …` commands talk to. |
+| `TRELLIS_BUS` | `memory` | The [message bus](../docs/OPERATIONS.md#message-bus): `memory` (in-process, no broker; the default), `amqp` (RabbitMQ), `kafka`, or `hybrid` (jobs and broadcasts on RabbitMQ, log events on Kafka). Any other value refuses to start. |
+| `TRELLIS_BUS_KEY` | (none) | Needed for any broker mode (or `TRELLIS_BUS_KEY_FILE`): 32 to 512 characters, the same on every process. Signs every message (HMAC-SHA256) and seals jobs (AES-256-GCM). |
+| `TRELLIS_BUS_KEY_PREVIOUS` | (none) | The key before a rotation (or `_FILE`): still accepted for verifying and opening, never used to send. |
+| `TRELLIS_AMQP_URL` | (none) | RabbitMQ address for `amqp` / `hybrid` (or `TRELLIS_AMQP_URL_FILE`): `amqps://user:pass@host:5671/vhost`; plain `amqp://` only to a loopback address or with `TRELLIS_BUS_ALLOW_PLAINTEXT=1`. |
+| `TRELLIS_KAFKA_BROKERS` | (none) | Kafka bootstrap brokers for `kafka` / `hybrid`, `host:port` comma-separated. |
+| `TRELLIS_KAFKA_CLIENT_ID` | `trellis-sync` | The client id this process gives Kafka. |
+| `TRELLIS_KAFKA_TLS` | TLS unless every broker is loopback | `1` / `0`: TLS to the Kafka brokers. `0` off loopback also needs `TRELLIS_BUS_ALLOW_PLAINTEXT=1`. |
+| `TRELLIS_KAFKA_SASL_MECHANISM` | (none) | `plain`, `scram-sha-256` or `scram-sha-512`, with `TRELLIS_KAFKA_SASL_USERNAME` and `TRELLIS_KAFKA_SASL_PASSWORD` (or `_FILE`). PLAIN needs TLS off loopback. |
+| `TRELLIS_KAFKA_SASL_USERNAME` | (none) | Kafka SASL user name. |
+| `TRELLIS_KAFKA_SASL_PASSWORD` | (none) | Kafka SASL password (or `TRELLIS_KAFKA_SASL_PASSWORD_FILE`); masked in logs. |
+| `TRELLIS_BUS_CA_FILE` | (none) | PEM with the CA of the broker's TLS certificate (RabbitMQ and Kafka). |
+| `TRELLIS_BUS_ALLOW_PLAINTEXT` | off | `1` allows plain TCP to a broker that is not on a loopback address (a lab only). |
+| `TRELLIS_BUS_MAX_MESSAGE_BYTES` | 262144 | Largest message the bus sends or accepts; larger ones are refused before the signature check. |
+| `TRELLIS_BUS_MAX_AGE_MS` | 86400000 | A job or broadcast older than this (or more than 5 minutes in the future) is refused as a replay; log events are exempt. |
+| `TRELLIS_BUS_RETRY_ATTEMPTS` | 5 | Attempts of a failing handler before the message is dead-lettered (RabbitMQ: the broker's `<queue>.dlq`; Kafka: `<topic>.dlq`; broadcasts are dropped). |
+| `TRELLIS_BUS_RETRY_BASE_MS` | 1000 | First retry delay of a failing handler; doubles each time, with ±20 % jitter. |
+| `TRELLIS_BUS_RETRY_MAX_MS` | 60000 | Longest retry delay of a failing handler. |
+| `TRELLIS_BUS_CONCURRENCY` | 4 | Messages one subscription handles at once (the prefetch). |
+| `TRELLIS_BUS_DEDUP_SIZE` | 10000 | Message ids each subscription remembers to drop redeliveries. |
+| `TRELLIS_BUS_OUTBOX_MAX_ENTRIES` | 50000 | Messages the outbox (`DATA_DIR/_bus-outbox.log`) holds while the broker is away; when full, requests that queue a job get 503 and events are dropped. |
+| `TRELLIS_BUS_OUTBOX_MAX_BYTES` | 67108864 | Bytes the outbox holds while the broker is away (same behaviour when full). |
+| `TRELLIS_SYNC_SECRETS_JOURNAL_MIN` | 5000 | From this many secrets on, secret changes are appended to `_secrets.journal` instead of rewriting `_secrets.json`. |
+| `TRELLIS_SYNC_LIBRARY_CACHE_MB` | 256 | Memory (MB) for the libraries kept in memory after a write, so the next small write serialises and diffs only the records it changes (data.json is still written whole). A library is charged about twice its data.json size; the least recently used go first; `0` turns it off. |
+| `TRELLIS_SYNC_EVENTS_MAX` | 1000 | Open event streams (`GET /v1/events`, live updates) per server process; past it 503. A cluster node sized as in docs/CAPACITY.md takes 10000 or more (raise the open-file limit with it). |
+| `UV_THREADPOOL_SIZE` | 16 | Threads for file reads, fsync and crypto (Node default 4, too few for many libraries: docs/CAPACITY.md). |
+| `TRELLIS_PROXY_MAP` | (none) | The routing proxy's node map: a JSON file's path, or `control` (fetched from the control node). |
+| `TRELLIS_PROXY_CONTROL_URL` | (none) | The control node address(es) for the proxy, comma-separated (the one whose /ready answers 200 leads). |
+| `TRELLIS_PROXY_TRUSTED_HOPS` | 0 | How many proxies in front of the routing proxy append to X-Forwarded-For (0: the socket address is the client). |
+| `TRELLIS_PROXY_UPSTREAM_IDS` | off | `1` (with `TRELLIS_PROXY_TRUSTED_HOPS`): the proxy in front sets its own `X-Request-Id` and trace context; the routing proxy passes the id to the node as `X-Trellis-Upstream-Id` (logged as `upstream_rid`) and the `traceparent` / `tracestate` on. Off: both are dropped and every request id is the proxy's own. |
+| `TRELLIS_PROXY_WITH_CONTROL` | off | `1` runs the control node inside the proxy process (port `TRELLIS_CONTROL_PORT`, loopback). |
+| `TRELLIS_PROXY_HOST` | `0.0.0.0` | The proxy's listen address (port: `PORT`, default 8787). |
+| `TRELLIS_PROXY_INDEX` | `follow` | `lookup`: the proxy follows no secret index and caches what its lookups answer (less memory). |
+| `TRELLIS_PROXY_MAX_BODY` | 67108864 | Largest request body the proxy forwards (413 past it). |
+| `TRELLIS_PROXY_UPSTREAM_TIMEOUT_MS` | 60000 | Time a node has to answer through the proxy (event streams are exempt once open). |
+| `TRELLIS_PROXY_AUTH_FAIL_MAX` | 50 | Failed sign-ins per client address per window at the proxy, then 429. |
+| `TRELLIS_PROXY_UNKNOWN_MAX` | 30 | Tokens no node knows, per client address per window, then 429. |
+| `TRELLIS_PROXY_LIMIT_WINDOW_MS` | 900000 | The window of the two proxy limits above. |
+| `TRELLIS_PROXY_HEALTH_MS` | 2000 | How often the proxy checks each node's and standby's /ready. |
+| `TRELLIS_PROXY_MAP_POLL_MS` | 2000 | The proxy's retry delay for the control node's map long poll. |
+| `TRELLIS_PROXY_MAX_SOCKETS` | 1024 | Keep-alive connections per node from one proxy. |
+| `TRELLIS_SHUTDOWN_GRACE_MS` | 20000 | On SIGTERM the proxy and the control node finish requests and moves in flight within this time, then exit 0. |
+| `TRELLIS_CONTROL_DATA_DIR` | `./control-data` | The control node's folder: map.json, map.log, moves.json, administrators, its audit log, the file lock. |
+| `TRELLIS_CONTROL_PORT` | 8788 | The control node's port (`trellis-sync-server control` also takes `PORT`). |
+| `TRELLIS_CONTROL_HOST` | `0.0.0.0` | The control node's listen address. |
+| `TRELLIS_CONTROL_LOCK` | `file` | Leadership lock: `file` (one folder) or `k8s-lease` (a Kubernetes Lease through the service account). |
+| `TRELLIS_CONTROL_LEASE_NAME` | `trellis-control` | The Lease's name with `k8s-lease`. |
+| `TRELLIS_CONTROL_LOCK_TTL_MS` | 15000 | The lock's lifetime; renewed every third of it. |
+| `TRELLIS_CONTROL_ID` | the host name | This replica's id in the lock (a random suffix is added). |
+| `TRELLIS_CONTROL_ADVERTISE_URL` | `http://127.0.0.1:<port>` | The address other control replicas reach this one at (the follower mirror). |
+| `TRELLIS_CONTROL_MOVE_GAP_MS` | 2000 | Pause between two moves (moves run one at a time). |
+| `TRELLIS_CONTROL_COPY_TIMEOUT_MS` | 3600000 | How long a move's first copy may take before the move is aborted. |
+| `TRELLIS_CONTROL_REBALANCE_MIN_MS` | 60000 | At most one `cluster rebalance` per this period. |
+| `TRELLIS_CONTROL_HEALTH_MS` | 2000 | How often the control node checks the nodes' /ready. |
+| `TRELLIS_CONTROL_LIMITS_SNAPSHOT_MS` | 5000 | How often the control leader writes the shared limit counts and abuse windows to `_shared-limits.json`, so a new leader starts from them (`0` = never). |
+| `TRELLIS_K8S_API` / `TRELLIS_K8S_TOKEN_FILE` / `TRELLIS_K8S_CA_FILE` / `TRELLIS_K8S_NAMESPACE_FILE` | the in-cluster API and service account files | Overrides of the Kubernetes API address and the mounted service account files (tests). |
+| `KUBERNETES_SERVICE_HOST` / `KUBERNETES_SERVICE_PORT` | set by Kubernetes | The in-cluster API address the Lease lock uses. |
+| `HOSTNAME` | set by the system | The default control replica id. |
 | `TRELLIS_SYNC_REPLICA_SCAN_MS` | 60000 | How often the primary scans the data directory for changes no writer reported (`0` = never). |
 | `TRELLIS_SYNC_REPLICA_RECONCILE_MS` | 1800000 | How often a standby compares its whole copy with the primary's manifest (`0` = only at start). |
 | `TRELLIS_SYNC_READY_TIMEOUT_MS` | 2000 | Time the `/ready` probe write may take before the answer is `503 disk`. |
@@ -163,8 +250,8 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_HEALTHCHECK_PORT` / `TRELLIS_HEALTHCHECK_PATH` | `PORT` / `/ready` | What the image's health check (`src/healthcheck.js`) asks on 127.0.0.1: 200 is healthy, and so is a standby's `503 standby`. |
 | `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` | off | `1` allows administrator sign-in at `/admin` over plain http to a host that is not loopback (a trusted network without TLS). Off: such sign-ins are refused with `https_required`. |
 | `TRELLIS_SYNC_ADMIN_ISSUER` | `Trellis sync` | The name authenticator apps show for this server's TOTP entry (also the WebAuthn relying-party name for passkeys). |
-| `TRELLIS_SYNC_ADMIN_RP_ID` | the request's host name | The WebAuthn RP id of administrator passkeys: a domain name, never an IP address (open `/admin` by name, or `localhost`). Set it when the page is reached under several names; a passkey works only under its RP id and its subdomains. |
-| `TRELLIS_SYNC_ADMIN_ORIGIN` | the request's own origin and the public URL's | Page origins accepted for passkey ceremonies, comma-separated (e.g. `https://sync.example.org`). |
+| `TRELLIS_SYNC_ADMIN_RP_ID` | the host name of `TRELLIS_SYNC_PUBLIC_URL` (never the request's Host) | The WebAuthn RP id of administrator passkeys: a domain name, never an IP address (open `/admin` by name, or `localhost`). Set it when the page is reached under several names; a passkey works only under its RP id and its subdomains. |
+| `TRELLIS_SYNC_ADMIN_ORIGIN` | the public URL's origin (without a public URL: only a loopback address's own, for development; else passkeys are off) | Page origins accepted for passkey ceremonies, comma-separated (e.g. `https://sync.example.org`). |
 | `TRELLIS_SYNC_ADMIN_PASSKEY_UV` | `required` | `preferred` also accepts security keys without a PIN or biometrics (user verification missing is recorded); default `required`. |
 | `TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT` | off | `1`: administrators must use a passkey or security key: TOTP is refused once they have one, and without one TOTP only opens passkey enrolment. Recovery codes stay a break-glass path (Account tab only, audited). The admin page can also switch this on as a server setting. |
 | `TRELLIS_SYNC_OIDC_ISSUER` | none | Single sign-on for administrators: the identity provider's issuer URL (https; discovery at `<issuer>/.well-known/openid-configuration`). Off while unset. |
@@ -176,8 +263,42 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_OIDC_TRUST_MFA` | off | `1`: a single sign-on counts as both factors (your provider enforces MFA). Off: TOTP is still set up and asked after the provider signs you in. |
 | `TRELLIS_SYNC_OIDC_REQUIRE_AMR` | none | Authentication methods (`amr`, RFC 8176) the ID token must include one of, comma-separated (e.g. `hwk,swk,phr,phrh`). Unset and `TRELLIS_SYNC_OIDC_REQUIRE_ACR` unset: no check, except that with `TRELLIS_SYNC_OIDC_TRUST_MFA=1` and phishing-resistant MFA required, `amr` must include `hwk`, `swk`, `phr` or `phrh`. |
 | `TRELLIS_SYNC_OIDC_REQUIRE_ACR` | none | Accepted `acr` values, comma-separated; also sent to the provider as `acr_values`. |
+| `TRELLIS_SYNC_OIDC_PRESET` | none | Fills in what an identity provider expects for administrator sign-in, unless the matching variable is set. Suites: `keycloak`, `nextcloud` or `proconnect` (scopes, required `acr`, claims request; docs/integrations/opendesk-lasuite.md). Government: `govuk-one-login`, `govuk-one-login-integration`, `eu-login`, `eu-login-acceptance`, `franceconnect`, `franceconnect-integration`, `bundid`, `keycloak-broker` or `spid-cie-broker`. See [docs/integrations/government-uk.md](../docs/integrations/government-uk.md) and [government-eu.md](../docs/integrations/government-eu.md). |
+| `TRELLIS_SYNC_OIDC_CLAIMS` | none | A JSON claims request (OpenID Connect Core 5.5), sent as the `claims` parameter; at most 2000 characters. |
+| `TRELLIS_SYNC_NEXTCLOUD` | on | `0` turns off the Nextcloud / CalDAV accounts, chat notices (Talk, Matrix) and suite checklist routes. Nothing connects until a user adds an account. See docs/integrations/nextcloud.md. |
+| `TRELLIS_SYNC_OIDC_CLIENT_AUTH` | from the preset, else `client_secret_post` | How the server authenticates to the provider's token endpoint: `client_secret_post`, `client_secret_basic`, `private_key_jwt` or `none`. |
+| `TRELLIS_SYNC_OIDC_PRIVATE_KEY_FILE` | none | PEM file with the RSA or EC P-256 private key for `private_key_jwt` (its public half is published at `/admin/oidc/jwks.json`). |
+| `TRELLIS_SYNC_OIDC_PRIVATE_KEY` | none | The same key as PEM text, when a file is not practical. |
+| `TRELLIS_SYNC_OIDC_KEY_ID` | the key's RFC 7638 thumbprint | The `kid` of the signing key. |
+| `TRELLIS_SYNC_OIDC_VTR` | `Cl.Cm` with a One Login preset | GOV.UK One Login vectors of trust, comma-separated; the ID token's `vot` must be one of them. |
+| `TRELLIS_SYNC_OIDC_MIN_LOA` | none | The lowest eIDAS level of assurance accepted: `low`, `substantial` or `high`. |
+| `TRELLIS_SYNC_OIDC_LOA_MAP` | none | Extra `acr value=level` pairs, comma-separated (for a broker's own values). |
+| `TRELLIS_SYNC_OIDC_USERINFO` | on with a preset | `1` reads the provider's userinfo endpoint after sign-in (e-mail address, name); `0` does not. |
+| `TRELLIS_SYNC_OIDC_UI_LOCALES` | none | Sent to the provider as `ui_locales` (e.g. `cy` for Welsh). |
+| `TRELLIS_SYNC_OIDC_ALLOW_HOSTS` | none | Identity provider or broker hosts the server may reach although they are on a private network (a Keycloak inside your network). |
+| `TRELLIS_SYNC_NOTIFY_API_KEY_FILE` | none | File holding a GOV.UK Notify API key; reminders, digests and text messages then go through Notify. See [docs/integrations/government-uk.md](../docs/integrations/government-uk.md). |
+| `TRELLIS_SYNC_NOTIFY_API_KEY` | none | The GOV.UK Notify API key itself, when a file is not practical. |
+| `TRELLIS_SYNC_NOTIFY_EMAIL_TEMPLATE_ID` | none | Notify e-mail template (placeholders `((subject))` and `((body))`); set, e-mail goes through Notify instead of SMTP. |
+| `TRELLIS_SYNC_NOTIFY_DIGEST_EMAIL_TEMPLATE_ID` | the e-mail template | A separate Notify template for the daily digest e-mail. |
+| `TRELLIS_SYNC_NOTIFY_SMS_TEMPLATE_ID` | none | Notify text message template (placeholder `((body))`); turns on SMS reminders and digests. |
+| `TRELLIS_SYNC_NOTIFY_DIGEST_SMS_TEMPLATE_ID` | the SMS template | A separate Notify template for the SMS digest. |
+| `TRELLIS_SYNC_NOTIFY_BASE_URL` | `https://api.notifications.service.gov.uk` | The Notify API address (for a local fake in tests). |
+| `TRELLIS_SYNC_NOTIFY_ALLOW_HOSTS` | none | Notify hosts the server may reach although private (a fake or proxy on your network). |
+| `TRELLIS_SYNC_PUBLIC_API` | off | `1` turns on the public, versioned API at `/api/v1` with personal access tokens. See [docs/api/README.md](../docs/api/README.md). |
+| `TRELLIS_SYNC_API_RATE_MAX` | `600` | Public API requests per token per rate window (`0` = only the general per-token limit). |
+| `TRELLIS_SYNC_API_CORS_ORIGINS` | none | Browser origins allowed to call `/api/v1`, comma-separated, exact matches (`*` is ignored). |
+| `TRELLIS_SYNC_HOOK_DISABLE_AFTER` | `3` | Outgoing webhooks are turned off after this many deliveries in a row gave up (`0` = never). |
 | `TRELLIS_SYNC_HOOK_ALLOW_HOSTS` | (none) | Host names or addresses that outgoing webhooks, the Slack digest and Web Push endpoints may use even when private or plain `http://` (a receiver on your LAN). Every other address must resolve only to public addresses: the server resolves the name when the address is saved and again on every delivery, connects only to the address it checked, and never follows redirects. See [docs/automation.md](../docs/automation.md). |
 | `TRELLIS_SYNC_GOOGLE_CLIENT_ID`, `TRELLIS_SYNC_GOOGLE_CLIENT_SECRET` | (none) | A Google OAuth *Web application* client for the web page's Google Calendar and Google Tasks two-way sync. With both set, `POST /v1/oauth/google/token` (full sync tokens only) exchanges the page's authorization code + PKCE verifier, and later its refresh token, adding the secret, which never leaves the server; the server stores no Google token. `TRELLIS_SYNC_GOOGLE_TOKEN_URL` overrides Google's token endpoint (tests). See [docs/google-calendar.md](../docs/google-calendar.md) and [docs/google-tasks.md](../docs/google-tasks.md); the relay passes whatever scopes the page's sign-in asked for (Calendar, and Tasks once the user allows it) and keeps no token. |
+| `TRELLIS_SYNC_MS_CLIENT_ID`, `TRELLIS_SYNC_MS_CLIENT_SECRET` | (none) | An Entra ID app registration (Web) for the Microsoft 365 connection the server holds (Outlook calendar, OneDrive / SharePoint links, To Do push); off until both are set. See [docs/integrations/microsoft-365.md](../docs/integrations/microsoft-365.md). |
+| `TRELLIS_SYNC_MS_TENANT` | `organizations` | The tenant segment of the Microsoft sign-in: your tenant id for a single-tenant app, `organizations` for a multitenant one. |
+| `TRELLIS_SYNC_MS_TENANTS` | (none) | Tenant ids allowed to connect Microsoft 365, comma-separated (checked against the sign-in's `tid`); empty: any tenant the app registration accepts. |
+| `TRELLIS_SYNC_MS_AUTHORITY`, `TRELLIS_SYNC_MS_GRAPH_URL` | Microsoft's | Overrides of the Microsoft login and Graph addresses (tests use local fakes). |
+| `TRELLIS_SYNC_GOOGLE_AUTH_URL`, `TRELLIS_SYNC_GOOGLE_API_URL` | Google's | Overrides of Google's authorization and API addresses (tests use local fakes). |
+| `TRELLIS_SYNC_GOOGLE_GMAIL_SCOPE` | `metadata` | `readonly`: the Google Workspace connection asks for `gmail.readonly` instead of `gmail.metadata` (both restricted scopes). See [docs/integrations/google-workspace.md](../docs/integrations/google-workspace.md). |
+| `TRELLIS_SYNC_GOOGLE_HOSTED_DOMAIN` | (none) | Only Google accounts of this Workspace domain may connect Google Workspace (userinfo `hd`). |
+| `TRELLIS_SYNC_OIDC_TENANTS` | (none) | Admin sign-in with a multitenant Entra issuer: the tenant ids whose ID tokens are accepted, comma-separated. |
+| `TRELLIS_SYNC_OIDC_HOSTED_DOMAIN` | (none) | Admin sign-in with Google: sent as `hd` and required in the ID token's `hd` claim. |
 | `TRELLIS_SYNC_SOURCE_ALLOW_HOSTS` | (none) | Host names or addresses that task-source base URLs (a self-hosted Jira, GitLab, Gitea, Redmine, OpenProject …) may use even when they are on a private network. Every other base URL must resolve only to public addresses; it is checked when saved, on every request and on every redirect hop. |
 | `TRELLIS_SYNC_VAPID_SUBJECT` | `mailto:trellis@<public host>` | Contact sent to push services in the VAPID token. |
 | `TRELLIS_SYNC_VAPID_PUBLIC_KEY` / `TRELLIS_SYNC_VAPID_PRIVATE_KEY` | generated | Web Push key pair (base64url P-256). By default the server makes one on first use and keeps it in `DATA_DIR/_vapid.json`; changing it signs every device out of push. |
@@ -189,9 +310,11 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_JOIN_FAILURE_MAX` / `TRELLIS_SYNC_JOIN_FAILURE_SPACE_MAX` | 10 / 50 | Failed `POST /v1/join` attempts per client IP / per space in each `TRELLIS_SYNC_RATE_WINDOW_MS`; past either every join from there (even with a valid secret) is `429`. Failed joins also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`. |
 | `TRELLIS_SYNC_LIVE` | on with spaces | The [live channel](#live-channel-of-shared-spaces) of shared spaces (`/v1/live`: presence, cursors, "changed" nudges). `0` turns it off (`404`; the apps fall back to their periodic sync). Nothing without `TRELLIS_SYNC_SPACES=1`. |
 | `TRELLIS_SYNC_LIVE_MAX_SUBS` / `TRELLIS_SYNC_LIVE_RATE` | 200 / 20 | Open live streams per server process (`503` beyond); live messages per second per member token (a burst of twice that; `429 live_rate` beyond). |
+| `TRELLIS_SYNC_LIVE_MAX_SUBS_TENANT` | a quarter of `TRELLIS_SYNC_LIVE_MAX_SUBS`, at least 64 | Open live streams of the spaces one library (server token or account) created (`503 live_tenant_streams` beyond), so one tenant cannot take every stream of a shared server. |
 | `TRELLIS_SYNC_CHAT_RATE` / `TRELLIS_SYNC_NOTIFY_RATE` | 30 / 60 | Chat operations / mention notices (each recipient counts) per member token per minute in a shared space (`429 collab_rate` beyond; "Collaboration in shared spaces" below). |
 | `TRELLIS_SYNC_LIVE_OP_RATE` | 30 | Live co-editing messages (`op`, `sync`; step S7) per second per member token, a budget of their own next to `TRELLIS_SYNC_LIVE_RATE` (a burst of twice that; `429 live_rate` beyond). The app sends at most one op batch per 50 ms while someone types. |
 | `TRELLIS_SYNC_MAX_DEVICES` | 100 | Devices per library ([Devices](#devices); `409` beyond). |
+| `TRELLIS_SYNC_LEGACY_TOKEN_DAYS` | 0 (no limit) | Days that tokens tied to no device and made before this version first started (API, capture, calendar, MCP, broker, e-mail-in, hook and connection tokens, linked space memberships) keep working; counted from that first start (`DATA_DIR/_untied-tokens.json`). Settings → Sync → Devices lists them with the date, Keep and Revoke ([Devices](#devices)). 0: they keep working; they are still listed and can be revoked. |
 | `TRELLIS_SYNC_PAIR_RATE_MAX` / `TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX` / `TRELLIS_SYNC_PAIR_TTL_MS` | 10 / 10 / 600000 | New pairing requests per client IP, and wrong pairing codes per library, in each `TRELLIS_SYNC_RATE_WINDOW_MS` (`429` beyond; reaching the wrong-code limit locks the library's pairing, see `TRELLIS_SYNC_PAIR_LOCK_STEPS`; wrong codes also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`); how long a pairing request lives (10 minutes). |
 | `TRELLIS_SYNC_PAIR_READD_MAX` / `TRELLIS_SYNC_PAIR_PENDING_PER_IP` / `TRELLIS_SYNC_PAIR_MAX_PENDING` | 5 / 5 / 500 | "Add me again" pairing requests (with `prev`) per client IP per hour; open pairing requests per client IP; open pairing requests on the whole server (`503` with `Retry-After` past it). |
 | `TRELLIS_SYNC_PAIR_POLL_MAX` / `TRELLIS_SYNC_PAIR_STEP_MAX` / `TRELLIS_SYNC_PAIR_SECRET_FAIL_MAX` | 30 / 10 / 5 | Status reads (one every 2 s) and protocol steps per pairing request and side per minute; wrong `X-Pair-Secret` values that cancel a request. |
@@ -200,6 +323,41 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_SYNC_LOG_LEVEL` / `TRELLIS_SYNC_LOG_REQUESTS` | `info` / off | Structured JSON logs. By default only failed and slow requests are logged. Logs never contain tokens, path secrets or task content. |
 | `TRELLIS_SYNC_SIGNAL` / `TRELLIS_SYNC_SIGNAL_ONLY` / `TRELLIS_SYNC_SIGNAL_RATE` | off / off / 30 | The [signalling relay](#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). `TRELLIS_SYNC_SIGNAL_ONLY=1` turns it on and every other route off (a small relay that holds no data). Posts per minute per token. |
 | `TRELLIS_SYNC_MODELS_DIR` | `DATA_DIR/models` | Folder of speech models served at `/v1/models` to this server's own users (put whisper.cpp `ggml-tiny*.bin` / `ggml-base*.bin` files, or a `manifest.json`, there). `off` (or `0`) turns the route off (`404`). |
+| `TRELLIS_SYNC_STATUS_PAGE` | off | `1` serves a public status page (HTML without script, JSON, Atom feed of incidents) with component states, uptime over 24 h / 7 d / 90 d and operator-posted incidents and maintenance; see docs/OPERATIONS.md "Hosted service: status page and abuse controls". |
+| `TRELLIS_SYNC_STATUS_PATH` | `/status` | Where the status page is served (`<path>`, `<path>.json`, `<path>/feed.atom`): 1 to 3 segments of `a-z 0-9 _ -`, not a path the server already uses (`/v1`, `/admin`, `/p` …). |
+| `TRELLIS_SYNC_STATUS_TITLE` | `Service status` | The status page's heading and feed title (at most 80 characters). |
+| `TRELLIS_SYNC_ABUSE` | off | `1` turns on the abuse controls for a hosted service: sliding-window limits per client address and network (IPv4 /24, IPv6 /56) for sign-up, sign-in, password reset, invites, publishing, webhook creation and abuse reports; temporary bans (kept in `DATA_DIR/_abuse-bans.json`, admin API `/admin/api/abuse/bans`); e-mail domain rules. Per node in a cluster. |
+| `TRELLIS_SYNC_ABUSE_LIMITS` | built-in | Overrides as `kind:address/network/seconds`, comma-separated (for example `signup:3/10/3600,signin:30/150/600`); kinds `signup`, `signin`, `reset`, `invite`, `publish`, `webhook`, `report`. |
+| `TRELLIS_SYNC_ABUSE_POW` / `TRELLIS_SYNC_ABUSE_POW_BITS` / `TRELLIS_SYNC_ABUSE_POW_KINDS` | off / 16 / `signup,reset` | Proof-of-work challenges instead of a third-party CAPTCHA (`GET /v1/abuse/challenge?kind=`): `load` asks only from an address half-way to its limit or while more than 30 challenges a minute are issued, `always` on every such check; the base difficulty in leading zero bits (8 to 24, rising by up to 6 under load); which kinds may ask. |
+| `TRELLIS_SYNC_ABUSE_BAN_MINUTES` | 60 | Length of an automatic ban (20 refusals, 30 reported failures or 4 reported abuses from one address in an hour); at most 43200. |
+| `TRELLIS_SYNC_ABUSE_DISPOSABLE_FILE` | none | A file of disposable e-mail domains (one per line, `#` comments, at most 200000 lines) refused for sign-ups and invites, in addition to the small built-in list. Nothing is looked up online. |
+| `TRELLIS_SYNC_ABUSE_EMAIL_ALLOW` / `TRELLIS_SYNC_ABUSE_EMAIL_DENY` | none / none | E-mail domains (subdomains included) sign-ups and invites must use / may not use. A non-empty allow list refuses every other domain and wins over the disposable list. |
+| `TRELLIS_SYNC_ABUSE_REPORTS` | on with `TRELLIS_SYNC_ABUSE` | `1` adds "Report abuse" to published pages (`/p/<slug>/report`, a plain form, rate-limited); reports wait for the operator at `/admin/api/abuse/reports`, who can dismiss them or unpublish the page. `0` turns it off. |
+| `TRELLIS_SYNC_SAAS` | off | `1` turns on [hosted accounts](#hosted-accounts): self sign-up with e-mail and passphrase, cookie sessions, organisations, the GDPR export and account deletion (`/account/api`). Libraries then come from sign-ups, so `TRELLIS_SYNC_TOKENS` is optional. Operator guide: [docs/saas.md](../docs/saas.md). |
+| `TRELLIS_SYNC_SAAS_SECRET` | `DATA_DIR/_saas.key` | Key (at least 32 characters) that signs account links, session CSRF values and passkey challenges. Unset, the server makes a random one in the data folder; every node of a cluster needs the same value. Changing it voids open links and signs everyone out. |
+| `TRELLIS_SYNC_SAAS_SIGNUP` | on | `0` closes self sign-up (existing accounts keep working; invitations to organisations still need an account). |
+| `TRELLIS_SYNC_SAAS_NAME` | `Trellis` | The service name in account e-mails and the app's account screen. |
+| `TRELLIS_SYNC_SAAS_ALLOW_HTTP` | off | `1` lets the account routes answer over plain HTTP on a non-loopback address (only behind a TLS proxy that does not set `X-Forwarded-Proto`; never on the open internet). |
+| `TRELLIS_SYNC_SAAS_SIGNUP_MAX` | 5 | Sign-ups per client IP per hour; `0` turns the limit off. |
+| `TRELLIS_SYNC_SAAS_SIGNIN_MAX` | 20 | Sign-in attempts per client IP per 15 minutes (each address also 10 per 15 minutes); `0` turns the limit off. Failed sign-ins also count toward `TRELLIS_SYNC_AUTH_FAILURE_MAX`. |
+| `TRELLIS_SYNC_SAAS_RESET_MAX` | 5 | Passphrase reset requests per client IP per hour; `0` turns the limit off. |
+| `TRELLIS_SYNC_SAAS_INVITE_MAX` | 50 | Organisation invitations per account per day. |
+| `TRELLIS_SYNC_SAAS_DELETE_GRACE_DAYS` | 7 | Days between an account deletion request and the hard delete (cancel possible until then). |
+| `TRELLIS_SYNC_SAAS_ORGS_MAX` / `TRELLIS_SYNC_SAAS_ORG_SEATS` | 5 / 0 | Organisations an account may own; seats per organisation on the free plan (members plus open invitations; `0` = unlimited). A billing plug-in can override both per account or organisation (`accounts.setLimitsProvider`). |
+| `TRELLIS_SYNC_SAAS_RP_ID` / `TRELLIS_SYNC_SAAS_ORIGIN` | host of `TRELLIS_SYNC_PUBLIC_URL` / its origin | WebAuthn relying-party id and the allowed origins (comma-separated) of passkey sign-in. |
+| `TRELLIS_SYNC_SAAS_APP_ORIGINS` | none | Exact origins (comma-separated) of the app served elsewhere or in a native shell, e.g. `https://app.example.com,capacitor://localhost`, that may use the account screen against this server: CORS without credentials and bearer sessions (docs/saas.md). No `*`, paths, `file:`/`data:`; plain `http://` only on a loopback host. Passkeys only from listed https origins under `TRELLIS_SYNC_SAAS_RP_ID`. Links in account mails open the listed `http(s)://` origin the request came from (billing mails: the account's last sign-in origin), otherwise `TRELLIS_SYNC_PUBLIC_URL`. |
+| `TRELLIS_SYNC_SAAS_PASSKEY_UV` | `required` | `preferred` accepts passkeys without user verification (PIN or biometrics). |
+| `TRELLIS_SYNC_BILLING` | off | `stripe` turns on [billing](#billing) (needs `TRELLIS_SYNC_SAAS=1`): plans, Stripe Checkout and Customer Portal, signed webhooks at `/billing/stripe/webhook`. Any other value refuses to start. Operator guide: [docs/saas.md "Billing"](../docs/saas.md#billing). |
+| `TRELLIS_SYNC_BILLING_PLANS` | none (required with billing) | Path of the plans file: `{"plans": {"<id>": {name, for: account \| org, prices: {month, year}, limits: {storageQuotaBytes, maxDataBytes, maxDevices, spacesMax, spaceMaxMembers, orgsMax, seats}, description}}}`. Validated strictly at start (unknown keys, bad or repeated price ids stop the server); `free` is built in. |
+| `TRELLIS_SYNC_BILLING_STRIPE_KEY` | none (this or the `_FILE` variant is required with billing) | The Stripe secret key (`sk_test_…` / `sk_live_…`, or a restricted `rk_…` key). Never logged or shown. A test key makes the admin page and the app say "test mode". |
+| `TRELLIS_SYNC_BILLING_STRIPE_KEY_FILE` | none | A file holding the Stripe secret key (preferred over the variable; keep it readable only by the server). |
+| `TRELLIS_SYNC_BILLING_STRIPE_WEBHOOK_SECRET` | none (this or the `_FILE` variant is required with billing) | The webhook endpoint's signing secret (`whsec_…`; comma-separated while rotating). |
+| `TRELLIS_SYNC_BILLING_STRIPE_WEBHOOK_SECRET_FILE` | none | A file holding the webhook signing secret(s). |
+| `TRELLIS_SYNC_BILLING_STRIPE_API` | `https://api.stripe.com` | Stripe API base; plain `http://` only to a loopback address (tests' fake). |
+| `TRELLIS_SYNC_BILLING_GRACE_DAYS` | 7 | Days after a failed payment before the plan falls to free (0–90). |
+| `TRELLIS_SYNC_BILLING_WEBHOOK_TOLERANCE` | 300 | Seconds a webhook's signed timestamp may differ from the server's clock (30–3600). |
+| `TRELLIS_SYNC_BILLING_RETURN_URL` | `TRELLIS_SYNC_PUBLIC_URL` + `/` | Where Checkout and the portal send people back (`#trellis-billing=done` / `=cancel` is appended for Checkout); a listed https app origin (`TRELLIS_SYNC_SAAS_APP_ORIGINS`) the request came from wins. |
+| `TRELLIS_SYNC_BILLING_AUTOMATIC_TAX` | off | `1` turns on Stripe Tax: Checkout calculates tax (`automatic_tax`) and collects the billing address and tax ids; existing subscriptions are switched to automatic tax once. Set up Stripe Tax in the dashboard first. |
 
 ## API
 
@@ -246,11 +404,15 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `GET/POST/DELETE /v1/email-in` | `POST` creates the secret capture URL (`/v1/email-in/<secret>`, shown once) and revokes the previous one; `DELETE` revokes it; `GET` says whether one exists. |
 | `POST /v1/email-in/<secret>` | No bearer token: the path secret is the credential. Accepts the inbound-mail webhooks below and creates an Inbox task (subject → title with `Fwd:`/`Re:` removed, text body → notes, sender → a `From:` line at the top of the notes; an empty subject uses the first body line). The Message-ID makes webhook retries idempotent (`200 {replayed:true}`). Answers `201 {ok, id}` without task data. |
 | `GET /calendar/<secret>.ics` | No auth. Read-only iCalendar. A timed start becomes an event lasting the task's estimate (30 min if none), and a due date becomes an all-day event. Done, archived, reference, cancelled and deleted tasks are left out, as are tasks in projects that are not active. Events carry **titles only**. |
-| `GET/POST/DELETE /v1/mcp-url` | Creates, rotates or revokes the MCP connector URL (`/mcp/<secret>`). |
+| `GET/POST/DELETE /v1/mcp-url` | Creates, rotates or revokes the MCP connector URL (`/mcp/<secret>`). Legacy: the URL has full scope. See [MCP connector](#mcp-connector-named-secrets). |
+| `GET/POST /v1/mcp-keys`, `DELETE /v1/mcp-keys/<id>` | Named MCP secrets (`tmcp_…`, at most 20): `POST {name, scopes?, projects?, expiresAt? or expiresInDays?, pathForm?}` returns the secret once; `GET` lists names, scopes, projects and expiry (never the secret); `DELETE` revokes one. Full-token, personal space only. |
+| `POST /mcp` | MCP Streamable HTTP with `Authorization: Bearer tmcp_…` (a named secret or the legacy URL secret). |
+| `GET /.well-known/security.txt` | No auth. RFC 9116 contact file (see `TRELLIS_SYNC_SECURITY_CONTACT`). |
 | `GET/POST/DELETE /v1/broker-url` | Creates, rotates or revokes the OmniProject broker URL (`/broker/<secret>`). |
 | `GET/PATCH /v1/integrations` | Per-account integration settings: `{email:{to, reminders, digest, digestTime:"HH:MM"}, sources:[{id?, type, token?, baseUrl?, projectName?, writeBack?, planId?, bucketId?}], sourcesAuto: minutes}`. Tokens are write-only (`hasToken` comes back); omit `token` to keep the saved one. See [E-mail reminders](#e-mail-reminders-and-daily-digest) and [Task sources](#task-sources-github-gitlab-microsoft-365). |
 | `GET/PUT/DELETE /v1/integrations/imap`, `POST /v1/integrations/imap/check` | E-mail capture from an IMAP folder (see [IMAP folder capture](#imap-folder-capture)). Server-config tokens only. |
-| `POST /v1/integrations/email/test`, `POST /v1/integrations/email/digest` | Send a test e-mail, or the digest now. `501` without SMTP. |
+| `POST /v1/integrations/email/test`, `POST /v1/integrations/email/digest` | Send a test e-mail, or the digest now. `501` without SMTP; `403 mail_unverified` until the address is confirmed. |
+| `POST /v1/integrations/email/verify`, `POST /v1/integrations/email/confirm` `{token}` | Mail goes only to a confirmed address. `verify` sends the confirmation (a link `PUBLIC_URL/#trellis-vmail=<token>` and the same code; single use, 24 hours, stored hashed; at most 3 an hour and 5 a day per library, `429 mail_rate`); `confirm` takes the code (`400 verify_invalid` otherwise). A new `email.to` is unconfirmed again; the account's own sign-in address counts as confirmed once verified. `GET /v1/integrations` shows `email.verified` and `email.verifyPending`. An address set before this change gets one confirmation from the scheduler and nothing else until it is confirmed. |
 | `POST /v1/integrations/sources/sync` | `{ids?}`. Fetch the saved sources now; returns per-source counts (`created, updated, completed, reopened, closedRemote, reopenedRemote, unchanged, conflicts, error`). |
 | `POST /v1/integrations/sources/worklog` | `{id, ref, day: "YYYY-MM-DD", seconds, comment?}` (wave 12). Uploads tracked time of one day as a worklog on the issue of a saved source that takes worklogs (Jira today), with the token stored on the server, through the SSRF-safe fetcher. Web pages use it because Jira answers no browser CORS requests. `424` when the tracker refuses. |
 | `GET /v1/fetch-ics?url=` | Fetches a calendar feed (`http(s)://` or `webcal://`) for the web app when the calendar's host blocks browser requests (no CORS). SSRF-safe: full token only; no user:password URLs; ports 80, 443 or ≥ 1024; every address the host resolves to must be public (no loopback, private, link-local/metadata, CGNAT, multicast, ULA, mapped/NAT64 forms) and the connection is pinned to the checked address; at most 3 redirects, each checked; size and time limits; the body must be iCalendar. Returns `text/calendar`, or `{error}` with `400`, `403` (private address), `413`, `422` (not a calendar), `502`, `504`. |
@@ -475,6 +637,12 @@ forgets the old token.
 - `PATCH /v1/devices/:id` `{name}`: rename. `DELETE /v1/devices/:id`: remove (its own id: sign out, never erased). The old
   credential then gets `401 {error, code: "device_removed", device, wipe, reason}`, its event streams close and the secrets it
   created are revoked.
+- Tokens tied to no device (made with the setup key or the configured token, or before devices had keys) stay when a
+  device is removed. `GET /v1/devices` lists them as `untied: [{id, kind, label, createdAt, lastUsedAt, legacy, endsAt,
+  spaceId?}]` (and `legacyDays`); `DELETE /v1/devices/untied/:id` revokes one, `DELETE /v1/devices/untied` all of them,
+  `DELETE /v1/devices/:id?untied=1` removes a device and revokes them too (`untiedRevoked`), `POST
+  /v1/devices/untied/:id/keep` keeps a legacy one past `TRELLIS_SYNC_LEGACY_TOKEN_DAYS`. A space member token linked by a
+  device (`POST /v1/spaces/:id/link`) is tied to that device.
 - `PUT /v1/devices/:id/credential` `{credential, others: "remove"?}` (that device only): a new credential after a key rotation;
   `others: "remove"` removes every other device (reason `rotated`, never erased).
 - `GET`/`PATCH /v1/devices/settings` `{wipe}`: "Erase removed devices" (default `true`): a removed device erases its local
@@ -496,8 +664,99 @@ forgets the old token.
   administrator is enrolled it answers `403 {code: "admin_required"}`: rotate on the administration page instead
   ([Server administration](#server-administration)).
 
+**Device keys** (docs/SECURITY-MODEL.md "5h"). `POST /v1/devices` and the pairing's `complete` step take an optional
+`proofKey` (a P-256 public key, SPKI DER in base64url; `400 bad_proof_key` otherwise). `PUT /v1/devices/:id/proof-key`
+`{proofKey}` (that device only, proven with the key it registers) binds an existing credential once: the same key again is
+`200 {already: true}`, another key `409 key_exists`. A bound credential needs `X-Trellis-Proof` on every request (also
+rejected through Basic); `GET /v1/devices` marks each device `bound`, and the admin page lists the devices still
+bearer-only. A device that lost its key is removed and paired again.
+
 **Command line.** `trellis devices [--json]` lists the devices. `trellis setup-key rotate [--yes]` makes a new setup key,
 prints it once and saves it as the client's token (not when the token came from `TRELLIS_TOKEN`).
+
+## Hosted accounts
+
+Off unless `TRELLIS_SYNC_SAAS=1` (src/accounts.js, account-orgs.js, account-gdpr.js, account-util.js; operator guide in
+[docs/saas.md](../docs/saas.md)). People sign up with an e-mail address and a passphrase, verify the address from a link,
+and get one personal library with a random id (never derived from the address). The app shows its account screen
+(Settings → Sync → Account, `app/js/sync/account.js`) only when this server serves the page and answers
+`GET /account/api/info` with `{saas: true}`; `/health` carries the same object as `saas`.
+
+- **Sessions.** An HttpOnly, `SameSite=Strict` cookie (`__Host-trellis-acct` over HTTPS, `trellis-acct` on a loopback
+  address), idle timeout 7 days, at most 30 days. Every state-changing call needs `Content-Type: application/json`, a
+  same-origin `Origin` / `Referer` and the `X-Trellis-CSRF` value from the last answer. Bearer tokens never open account routes.
+- **E-mail.** Verification, reset, invitation and notice mails go through SMTP (`TRELLIS_SYNC_SMTP_*`) or GOV.UK Notify.
+  Links use `TRELLIS_SYNC_PUBLIC_URL` (the request's host only on a loopback address) and the fragment, so the token is
+  never sent to a server or logged: `#trellis-verify=`, `#trellis-reset=` (1 hour), `#trellis-invite=` (7 days). Links
+  are HMAC-signed, expire and work once. Mails are sent in the background, so answers take the same time whether or not
+  the address has an account (sign-up and reset always answer `202`; sign-in answers `401` alike for a wrong passphrase
+  and an unknown address).
+- **Passphrases** are hashed with scrypt (N=2^15, r=8, p=1), 10–1024 characters. Sensitive calls (export, deletion,
+  passphrase change, adding a passkey, deleting or transferring an organisation) ask for it again.
+- **Devices.** `POST /account/api/devices {id, credential, name}` registers a device credential (the format of
+  [Devices](#devices)) on the account's library; the device then syncs on `/v1` like any other.
+
+| Route (`/account/api/…`) | What it does |
+|---|---|
+| `GET info` | `{saas, signup, passkeys, name, deleteGraceDays}` |
+| `POST signup {email, passphrase}` → `202` | sends the verification link (or an "already registered" notice to the owner) |
+| `POST verify {token, passphrase}` → `201` | creates the account and library, signs in |
+| `POST signin {email, passphrase}`; `POST signin/passkey/options`, `POST signin/passkey {credential}` | sign in |
+| `POST reset-request {email}` → `202`; `POST reset {token, passphrase}` | reset; every session ends |
+| `POST signout`; `GET me`; `POST passphrase {current, passphrase}` | |
+| `GET sessions`, `DELETE sessions/:id` | the account's browsers |
+| `POST passkeys/options {passphrase}`, `POST passkeys {credential, name}`, `DELETE passkeys/:id` | passkeys (discoverable) |
+| `GET devices`, `POST devices`, `DELETE devices/:id` | the library's devices |
+| `POST export {passphrase}` | the GDPR export, a ZIP: account, sessions, devices, index entries (no hashes), the library's files, the spaces it created, organisations, audit entries |
+| `POST delete {passphrase}` → `202`; `POST delete/cancel` | deletion after the grace period (`409 owns_orgs` while it owns organisations); the library is off meanwhile |
+| `GET orgs`, `POST orgs {name}`, `POST orgs/accept {token}` | organisations |
+| `GET`/`PATCH {name}`/`DELETE {passphrase}` `orgs/:id` | one organisation (non-members: `404`) |
+| `GET`/`POST {email, role}` `orgs/:id/invites`, `DELETE orgs/:id/invites/:iid` | invitations (owner, admin; admins invite members only) |
+| `PATCH orgs/:id/members/:accountId {role}`, `DELETE orgs/:id/members/:accountId` | roles (owner), removal (owner, admin; anyone may leave; the owner can't) |
+| `POST orgs/:id/transfer {to, passphrase}` | ownership to a member; the old owner becomes admin |
+| `GET`/`POST {spaceId}`/`DELETE orgs/:id/spaces[/:spaceId]` | link a shared space the caller's library created |
+
+The server administrator sees accounts at `/admin/api/accounts` (list, one, `POST :id/delete {confirm: true}`,
+`POST :id/delete/cancel`), on the admin page's Accounts tab, and on the command line: `trellis-sync-server account list |
+export <email> [--out FILE] | delete <email> [--now] [--force] | cancel-delete <email>` (server stopped; see docs/saas.md).
+
+## Billing
+
+Off unless `TRELLIS_SYNC_BILLING=stripe` with hosted accounts on (src/billing.js, billing-stripe.js, billing-plans.js,
+billing-config.js; operator guide in [docs/saas.md "Billing"](../docs/saas.md#billing); threat model in
+[docs/SECURITY-MODEL.md §5g](../docs/SECURITY-MODEL.md)). Node built-ins only: the Stripe API is called over HTTPS with
+form-encoded bodies, an `Idempotency-Key` on every POST and one retry.
+
+- **Plans** come from `TRELLIS_SYNC_BILLING_PLANS`. A plan's limits replace the server-wide ones for the payer: per account
+  library the storage budget (`storageQuotaBytes`, 507 past it), `data.json`'s size (`maxDataBytes`, 507), spaces created
+  (`spacesMax`) and their members (`spaceMaxMembers`), devices (`maxDevices`), organisations owned (`orgsMax`); per
+  organisation the seats (`seats`). A plan change applies within a minute (at once on the node that made it); a lowered
+  budget refuses growth, never deletes.
+- **Who pays.** An account buys plans with `"for": "account"`; an organisation's owner buys plans with `"for": "org"`
+  for it, and the subscription's quantity follows the members (`org.seats`; a failed update is retried hourly).
+- **The plan in force**: an administrator's comp; else the subscription's plan while it is `active` / `trialing`, or
+  `past_due` / `unpaid` within the grace period; else `free`. Changes are audited (`account.plan`, `org.plan`,
+  `billing.*`) and mailed (payment failed, moved to free, subscription ended).
+- **Webhook** `POST /billing/stripe/webhook`: Stripe-Signature HMAC-SHA256 over `<t>.<raw body>` (constant-time,
+  timestamp tolerance), each event id acted on once (7 days), the other mode (test / live) ignored, only customers this
+  server made. Handled: `checkout.session.completed`, `customer.subscription.created` / `.updated` / `.deleted`,
+  `invoice.payment_failed`, `invoice.paid` / `invoice.payment_succeeded`. Signature failures answer `400`, failures to act
+  `500` (Stripe sends again).
+- **Deletion.** A deletion request sets the subscription to end with the paid period; the purge (or deleting an
+  organisation) cancels it at once. The Stripe customer and its invoices stay in Stripe.
+
+| Route | What it does |
+|---|---|
+| `GET /account/api/billing` | `{enabled, testMode, plans: [{id, name, for, description, intervals, limits}], account: {plan, status, interval, currentPeriodEnd, cancelAtPeriodEnd, graceUntil, comp, portal}, orgs: [the organisations the caller owns, same fields]}` |
+| `POST /account/api/billing/checkout {plan, interval?, org?}` | a Checkout Session → `{url}` (`409 subscribed` while a subscription runs: change it in the portal) |
+| `POST /account/api/billing/portal {org?}` | a Customer Portal session → `{url}` (`409 no_customer` before the first checkout) |
+| `POST /billing/stripe/webhook` | Stripe's events (no session; the signature authenticates) |
+| `GET /admin/api/billing` | mode, grace days, plans with price ids, webhook counters (full admin session) |
+| `GET /admin/api/billing/subscriptions` | every payer: plan, billed plan, status, interval, seats, period end, grace, comp, customer id |
+| `POST /admin/api/billing/accounts/:id/plan {plan \| null, note?}`, `…/orgs/:id/plan` | comp a plan (or end the comp); audited `billing.comp` |
+
+The account routes take the session cookie and CSRF header of [Hosted accounts](#hosted-accounts); provider failures
+answer `502 provider_error` without Stripe's message.
 
 ## Server administration
 
@@ -637,7 +896,8 @@ The member's role (`owner`, `admin`, `editor`, `commenter`, `viewer`, or `pendin
 | --- | --- | --- |
 | `POST /v1/spaces` | server token (`TRELLIS_SYNC_SPACE_CREATORS`) | `{name, node, memberName?, e2e?, signPub?, dhPub?}` → `201 {spaceId, memberId, token, role: "owner", name, e2e}`. `node` is the creating device's HLC node id for the space. `409 spaces_max` past `TRELLIS_SYNC_SPACES_MAX`. |
 | `GET /v1/spaces` | server token | The spaces this token created: `{spaces: [{id, name, createdAt, e2e, members}]}`. |
-| `GET /v1/spaces/:id` | member (pending too) | `{id, name, e2e, createdAt, keyEpoch, myId, myRole, status, settingsAllow, members: [{id, name, role, nodes}], pending?}` (`pending` for admins); a pending member gets only its own status. |
+| `GET /v1/spaces/:id` | member (pending too) | `{id, name, e2e, createdAt, keyEpoch, myId, myRole, status, settingsAllow, members: [{id, name, role, nodes}], pending?, rekey?}` (`pending` for admins; `rekey {kids, since, epoch}` in an e2e space an organisation removal left due a new key, until an admin's device has removed those keys and rotated); a pending member gets only its own status. |
+| `POST /v1/spaces/:id/link` | server token (device credential) | `{memberToken}` of a member of this space: ties that membership to the caller's library so an organisation removal of the account finds it (hosted accounts). `200 {ok, spaceId, memberId, linked}`, idempotent; `404 member_unknown` (no such member of this space), `409 member_linked` (tied to another library). The member token keeps working as before; audited `member.link`. |
 | `DELETE /v1/spaces/:id` | owner | Revokes every member token and deletes the space's namespace directory. |
 | `PATCH /v1/spaces/:id` | admin+ | `{name?, settingsAllow?}`. `settingsAllow` (synced settings keys editors may change) never takes `syncedPlugins` or `workspaces`. |
 | `POST /v1/spaces/:id/invites` | admin+ | `{role, mode: "approve" \| "link", expiresIn (seconds, 60…TRELLIS_SYNC_INVITE_MAX_TTL), maxUses (1–100, default 1), keyWrap?}` → `201 {inviteId, secret, role, mode, maxUses, expiresAt}`. The 128-bit secret is shown once; the space keeps its sha256. Admins may invite editors, commenters and viewers; only the owner invites admins (`403 role_not_grantable`). Default mode `approve`. |
@@ -761,6 +1021,92 @@ await p.push(merged, { ifMatch: etag });   // on 412: pull again and repeat
 
 In each app, open Settings → Sync → Self-hosted and enter the server URL and token. For the PWA or native webviews, add their origin to `TRELLIS_SYNC_CORS_ORIGINS`.
 
+## Connecting a new provider
+
+`POST /v1/connect/:provider/:operation` lets an outside service create and update records. Each provider is a
+declarative **manifest** (`src/connect-providers.js`), so connecting one needs no new endpoint code. The endpoint is off
+for every library until its owner turns it on, and every call passes the inbound gate first (docs/SECURITY-MODEL.md,
+"Connect endpoint").
+
+**Turning it on and making a connection** (the library's own token; API tokens and member tokens get `403`):
+
+| Route | Notes |
+| --- | --- |
+| `GET /v1/connectors` | `{enabled, changedAt, providers, connections}`. |
+| `PUT /v1/connectors` | `{enabled: true \| false}`. When off, every call answers `403 connect_disabled`. Connections are kept. |
+| `GET /v1/connectors/connections` | The connections: `id, label, provider, scope ("connect:<provider>"), projects, expiresAt, expired, signing, createdAt, lastUsedAt, rotatedAt` (custom connections also return their `custom` definition). Secrets are never listed. |
+| `POST /v1/connectors/connections` | `{provider, label, expiresAt \| expiresInDays (required, 1–365), projects?, signing?, custom?}` → `201` with `token` (`tcon_…`) and, when signing, `signingSecret` (`tsig_…`). Both are **shown once**. The token is stored as its SHA-256; the signing secret stays in `DATA_DIR/_secrets.json` (0600) because the server must verify with it. At most 20 connections per library. `projects` limits the connection to those projects: new tasks land in the first one. |
+| `POST /v1/connectors/connections/:id/rotate` | `{signing?}` → a new `token` (and a new `signingSecret` if the connection signs). The old token stops working at once. The connection keeps its id, so it keeps the records it created. |
+| `DELETE /v1/connectors/connections/:id` | Revokes the connection. Its records stay. |
+
+**A call.** Send `Authorization: Bearer tcon_…` and `Content-Type: application/json`, with a body of at most 64 KB. The
+operations are `task.create`, `task.update-own`, `comment.create` and `ping`. Each manifest allows only some of them, and
+others answer `400 operation_not_allowed`. An unknown provider is `404 provider_unknown`; an operation outside that set is
+a `404` from the gate.
+
+- **Signed calls.** If the connection has a signing secret, or the manifest says `hmac: "required"`, also send these headers:
+  - `X-Trellis-Timestamp`: Unix seconds, within ±5 minutes of the server's clock;
+  - `X-Trellis-Nonce`: 16 to 128 characters of `A-Z a-z 0-9 _ -`, single use for 10 minutes;
+  - `X-Trellis-Signature: sha256=<hex>`: HMAC-SHA256 of `<ts>.<nonce>.POST.<path>.<raw body>` with the signing secret.
+
+  A missing, invalid or stale signature is `401` (`signature_required`, `signature_invalid`, `signature_stale`); a reused
+  nonce is `409 signature_replayed`.
+- **Input.** The body must match the operation's input exactly. An unknown key, a wrong type, a length, range or enum
+  violation, a control character, a prototype key or bad JSON is `400 input_invalid {reason, field}`, and nothing has run.
+- **Idempotency.** An `Idempotency-Key` header makes a retry replay the first answer, with `Idempotent-Replayed: true`, for
+  24 hours on the same connection. The same key with another body is `422`. Keys live in the server process's memory.
+- **Rate limit.** Each connection has its own limit (the manifest's `rate`, at most 120 calls a minute). Over it, the answer
+  is `429` with `Retry-After`.
+- **Which records.** `task.update-own` and `comment.create` reach only tasks this connection created. Other tasks are `404`.
+  If the manifest says `records: "project"` and the connection is limited to projects, they can also reach tasks in those
+  projects. A project-limited connection never reaches outside its projects.
+- **Provenance and audit.**
+  - New tasks carry `activity[0].by: "connector"` (with `provider`) and `ext: {system: "connector", provider, connection}`.
+    Updates are logged with `by: "connector"`.
+  - Every call is audited as `connect.call` (provider, operation, connection, status). Connection changes are audited as
+    `connect.enable`, `connect.disable` and `connect.connection.create`, `connect.connection.rotate` and
+    `connect.connection.revoke`. No bodies or secrets are logged.
+- `GET /v1/connect/openapi.json` (public) is an OpenAPI 3.1 description of the call. It gives each provider's input per
+  operation as `components.schemas["<provider>.<operation>"]`.
+
+**A manifest.** A manifest is data, never code. To add a provider, pass its manifest to `createConnect` (the server loads
+the built-in list in `src/connect-providers.js` `BUILTIN`; tests pass `opts.connectProviders`). A manifest that does not
+pass `validateManifest` stops the server at start-up.
+
+```js
+{
+  id: "acme-desk", name: "Acme Desk",
+  auth: { hmac: "required" },                 // "off" | "optional" | "required"; the connection token is always needed
+  rate: { max: 60, windowSec: 60 },           // per connection
+  operations: {
+    "task.create": {
+      input: { fields: {
+        summary:  { type: "string", max: 300, required: true },
+        details:  { type: "string", max: 5000 },
+        labels:   { type: "string-array", max: 40, maxItems: 10 },
+        severity: { type: "integer", min: 0, max: 5 } } },
+      map: { title: { from: "summary" }, notes: { from: "details" }, tags: { from: "labels" }, priority: { from: "severity" } } },
+    "comment.create": {
+      input: { fields: { ticket: { type: "string", max: 80, required: true }, text: { type: "string", max: 2000, required: true } } },
+      target: "ticket",                       // the input field that holds the task id
+      map: { text: { from: "text" } } },
+    "ping": {}
+  }
+}
+```
+
+- **Field types:** `string` (`max`, `min`, `enum`), `integer` and `number` (`min`, `max`), `boolean`, and `string-array`
+  (`max` per item, `maxItems`).
+- **Map targets:** `title`, `notes`, `due`, `start`, `priority` (0–5), `tags` and `status` (`inbox`, `next`, `waiting`,
+  `someday`) for tasks; `text` for comments. `projectId` is never mapped: it comes from the connection.
+- **Map values:** each is exactly `{from: "<declared input field>"}` or `{const: <literal>}`. There are no paths,
+  expressions or templates. A literal that looks like a template (`${…}`, `{{…}}`, `<%…%>`, backticks) is refused.
+  Values also pass the same task-field checks as `POST /v1/tasks`.
+
+**The `custom` provider** has no operations of its own. Each custom connection supplies them as data in
+`custom: {operations: {…}}`, the `operations` part of a manifest. It is checked by the same rules when the connection is
+made, and an invalid one answers `400 manifest_invalid`.
+
 ## claude.ai custom connector ("Trellis Sync")
 
 The Trellis page published on claude.ai can sync through an MCP connector:
@@ -781,6 +1127,37 @@ The endpoint uses MCP Streamable HTTP (protocol `2025-06-18`, also `2025-03-26` 
 - `trellis_sync_sources`: takes `{sources?, ids?}`; fetches the configured [task sources](#task-sources-github-gitlab-microsoft-365) on the server and returns per-source counts (tokens are never echoed).
 
 To revoke the connector, call `DELETE /v1/mcp-url`; `POST` issues a new URL. Requests that carry an `Origin` header must come from claude.ai or claude.com, or from an origin in `TRELLIS_SYNC_CORS_ORIGINS`.
+
+The secret-in-the-path form above is **legacy**. It keeps working with full scope (read, capture and write) so existing connectors do not break, but a URL ends up in logs, history and screenshots more easily than a header. For new clients use a named secret (next section).
+
+## MCP connector (named secrets)
+
+A named secret is sent as `Authorization: Bearer tmcp_…` to `POST /mcp`. Each one has a name, scopes, an optional project limit and an optional expiry, so you can give each AI client only what it needs and revoke it alone.
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"laptop assistant","scopes":["read"],"expiresInDays":90}' \
+  https://sync.example.com/v1/mcp-keys
+```
+
+The answer carries the secret once (`token`) and the `url` to use (`https://sync.example.com/mcp`). `GET /v1/mcp-keys` lists the secrets without their values; `DELETE /v1/mcp-keys/<id>` revokes one.
+
+- **Scopes.** `read` (the default) allows the read tools; `capture` allows `trellis_capture` only; `write` allows capture, the lifecycle tools, `trellis_put_data`, `trellis_notifications` and `trellis_sync_sources`. `trellis_put_data` needs `read` and `write`. The server checks the scope on every call: `tools/list` shows only the allowed tools, and any other call gets a `403` tool error.
+- **Project limit.** `projects: ["<id>", …]` limits the secret to tasks in those projects. Such a secret cannot use the whole-snapshot tools (`trellis_get_data`, `trellis_put_data`), the account tools (`trellis_notifications`, `trellis_sync_sources`) or `trellis_list_people`. For a project-limited or capture-only secret, `trellis_capture` takes the text as the title, as sent, and the task lands in the Inbox (no quick add, so the text cannot pick or create a project).
+- **Expiry.** `expiresAt` (ISO time) or `expiresInDays`. An expired or unknown secret gets `401` with `WWW-Authenticate: Bearer`, and counts as a failed login for the IP throttle.
+- **Path form.** `pathForm: true` also accepts the named secret as `/mcp/<secret>` for clients that cannot send a header. It keeps the secret's scopes and is not recommended.
+- **Batches.** JSON-RPC batches are refused for protocol `2025-06-18` and later (the protocol removed them); older protocols still accept them.
+- **Audit.** Every tool call writes `mcp.call` to the audit log: the secret's name and id, the tool, a sha256 digest of the arguments (never the argument text), the outcome (`ok`, `error`, `denied`, `unknown_tool`) and the result size.
+- The order of checks is unchanged: the IP throttle first, then the secret, then the per-secret rate limit, the `Origin` check, the method and body checks, and the encrypted-space refusal.
+
+Read tools for both forms:
+
+- `trellis_list_tasks`: `{view?: open (default)|all|inbox|next|waiting|someday|reference|done|archived, projectId?, dateField?: due|start, from?, to?, query?, cursor?, limit? (≤ 200), format?: concise|detailed}`. Returns a page and `nextCursor`; pass the cursor back with the same filters.
+- `trellis_get_task`: `{id}`. One task in full.
+- `trellis_list_projects`: `{query?, cursor?, limit?}`. Live projects with their open task counts, paged the same way.
+- `trellis_search`: `{query, limit?}`.
+
+Every tool declares an `outputSchema` and returns `structuredContent` next to the text. Tasks carry an `origin` field (`source:<system>`, `form`, or who created it) when it is known.
 
 ## OmniProject broker (`BROKER_URL`)
 
@@ -899,7 +1276,11 @@ Wave 12 added `clickup` (personal token), `trello` (API key in `user` + token) a
 | `shortcut` | API token (`Shortcut-Token`) | `GET /api/v3/search/stories?query=owner:<me>` | `PUT /api/v3/stories/{id}` with the workflow's done / unstarted state |
 | `trac` | `baseUrl`, login in `user` + password (XML-RPC plug-in's JSON-RPC at `/login/rpc`, Basic) | `ticket.query` owner = login, then `ticket.get` | `ticket.update` action resolve (fixed) / reopen |
 
+OmniProject, the hub over Jira, ServiceNow, SAP and its other connectors (`omniproject`; `vendor/omniproject-source.js` from the app's `lib/omniproject-source.js`, extras in `src/int-omniproject.js`): `baseUrl` + a read-only API token (Bearer), the assignee identities in `user`, an optional project-id filter in `planId`. Fetches `GET /api/projects`, each project's `GET /api/projects/{id}/issues` and `GET /api/tasks`, keeping only id, title, status, due date and link. Write-back sends `PATCH` with `origin: "trellis"`, which today's OmniProject refuses for API tokens (403). Connect, connectors and projects, notifications through the hub and the webhook refresh (`POST /omni/in/<secret>`): docs/integrations/omniproject.md. Tested against a local stand-in only (`test/qc-omniproject.test.js`).
+
 On a redirect to another host the source fetcher drops `Authorization`, `X-BUGZILLA-API-KEY` and `Shortcut-Token`, and refuses to resend a request body there.
+
+**Title / project templates and label map** (Bugwarrior's per-service templates; Taskwarrior audit row 230): any source except the two-way Microsoft lists takes `titleTpl` (for example `{title} ({repo}#{number})`), `projectTpl` (for example `{repo}`: the project, made on first use) and `labelMap` (`[{label, to}]`, at most 50; `to` is `tag:<name>` (an empty name drops the tag), `priority:H|M|L|0–5` or `prop:<Property>=<value>`, a property of the task's project; rows whose target doesn't read are dropped) in `PATCH /v1/integrations`, and `GET` shows them. Placeholders: `{title}` (the item's own title), `{repo}` (repository or tracker project), `{number}`, `{id}` (the identifier the default title shows), `{state}`, `{labels}`, `{url}`; an unknown placeholder stays as typed. They apply when an item becomes or updates a task, so a changed title template retitles the tasks on the next sync. Labels not in the map become tags as before. The app's Settings → Integrations → Task sources has the same fields for each source (`app/js/integrations/tracker-sources.js`); tested in `test/ws2-templates.test.js`.
 
 ## Web Push, webhooks and plug-in downloads
 
@@ -914,6 +1295,8 @@ Exactly what it covers (red team R11-04):
 - **Not checked:** the app's own sync with the account's full token (`PUT /v1/data` and `POST /v1/delta` from Trellis on your devices). Refusing an upload would leave a device unable to sync its own edit, so app edits are checked on the device by the in-page hooks (Settings → Integrations → Hooks). Shared spaces have no hook, and end-to-end encrypted data can't be read by the server, so it is never checked.
 
 ## Local MCP helper (desktop AI clients)
+
+`server/mcpb/` holds a manifest for an MCP bundle (`.mcpb`) of this helper, so desktop clients that install bundles can add it with one file. `node server/mcpb/pack.js --out trellis.mcpb` builds it; see `server/mcpb/README.md`.
 
 Round 10: the remote connector also offers `trellis_complete_task` and `trellis_archive_task` (optional `expectedVersion`,
 the task's ETag: a changed task is refused), `trellis_reopen_task`, `trellis_restore_task` and `trellis_list_people`; the
@@ -955,6 +1338,7 @@ trellis login https://sync.example.com   # asks for the token with a no-echo pro
 - A config file other users can read (any group / other permission bit) or that another user owns is **refused** with a message saying how to fix it (`chmod 600 …`); the same holds for `state.json` next to it.
 - Instead of the file: `TRELLIS_URL` and `TRELLIS_TOKEN` (the environment wins over the file). `trellis logout` removes the token; `trellis config` shows what is configured (never the token).
 - Plain `http://` is accepted only for a loopback host (127.0.0.1, ::1, localhost); anything else needs `--insecure-http` and prints a warning on every run. Redirects are not followed.
+- Server identity: on first contact the client fetches the server's identity key (`/.well-known/trellis-server-key`), prints its fingerprint (compare it with the admin page) and pins it per server address in `pins.json` (mode 0600, next to the config). Every answer must then be signed by that key over this request, or the command stops with exit code 3 before using it. A key the pinned one vouched for (`key rotate`) is followed silently; any other new key stops the client with both fingerprints until it runs once with `--trust-new-key`. A server without the key document (an older version) is used unpinned, with a warning.
 - Colours follow the terminal: off when the output is not a terminal, with `NO_COLOR` set or `TERM=dumb`; `--color` / `--no-color` force them. Tables fit the terminal width (columns drop in order on narrow screens; `--width N` overrides); piped output is plain text, and every read command takes `--json`.
 
 ### Over SSH
@@ -983,11 +1367,11 @@ sudo -u trellis trellis --data-dir /data list
 | `<ids> info` (or `trellis <ids>`) | every field, notes, checklist, annotations and the urgency terms |
 | `export` | a Taskwarrior `task export` JSON array (done tasks included; `status:deleted` adds deleted ones) |
 
-Filters go before or after the report name and are joined with AND, as in Taskwarrior: `project:Home` (sub-projects as `Home.Garden`), `+tag` / `-tag`, `@context`, `due:today`, `due.before:fri`, `scheduled.after:now`, `priority:H` (H = High and above, M, L, `none`, 0–5), `status:pending|completed|deleted|waiting|recurring` (or a Trellis status), `uuid:<id prefix>`, `limit:5`, free words (title, notes and annotations), virtual tags (`+OVERDUE`, `+TODAY`, `+WEEK`, `+ACTIVE`, `+BLOCKED` …) and, with `or` / `and` / parentheses, the app's whole filter language. Terms are compiled by the app's own filter code (vendored `parse.js`), so they mean what they mean in the app's filter box.
+Filters go before or after the report name and are joined with AND, as in Taskwarrior: `project:Home` (sub-projects as `Home.Garden`), `+tag` / `-tag`, `@context`, `due:today`, `due.before:fri`, `scheduled.after:now`, `priority:H` (H = High and above, M, L, `none`, 0–5), `status:pending|completed|deleted|waiting|recurring` (or a Trellis status), `uuid:<id prefix>` (a Trellis id prefix, or 8+ hex digits of the Taskwarrior uuid; a prefix that matches several tasks is refused with the count), `limit:5`, free words (title, notes and annotations), virtual tags (`+OVERDUE`, `+TODAY`, `+WEEK`, `+ACTIVE`, `+BLOCKED` …) and, with `or` / `and` / parentheses, the app's whole filter language. Terms are compiled by the app's own filter code (vendored `parse.js`), so they mean what they mean in the app's filter box.
 
 **Urgency** is the app's urgency model (`app/lib/urgency.js`, Taskwarrior's coefficients): due date, priority, the Focus star / `next` tag, age, annotations, tags, project, planned date, blocking / blocked relations, waiting, and tasks started with `trellis start`.
 
-**IDs** are Taskwarrior-style: every report numbers the open tasks 1, 2, 3 … in creation order (the working set, saved in the config directory for the server in use). The numbers stay put while you work (`trellis 2 done` leaves task 3 as 3) until the next report renumbers. A new task gets the next number at once. `uuid:<prefix>`, a full Trellis task id and the Taskwarrior uuid of `export` work too; ranges and lists: `1-4`, `2,5`.
+**IDs** are Taskwarrior-style: every report numbers the open tasks 1, 2, 3 … in creation order (the working set, saved in the config directory for the server in use). The numbers stay put while you work (`trellis 2 done` leaves task 3 as 3) until the next report renumbers. A new task gets the next number at once. `uuid:<prefix>`, a full Trellis task id and the Taskwarrior uuid of `export` (or an imported task's own uuid) work too, as does a prefix of that uuid of 8 or more hex digits (`trellis 3f2a91bc done`); ranges and lists: `1-4`, `2,5`.
 
 ### Changes
 
@@ -1032,6 +1416,7 @@ trellis context [list|define <name> <filter>|delete <name>|<name>|none]
 trellis login [URL] | logout | config [<name> [<value>]] | key forget | help | --version
 trellis devices [--json] | setup-key rotate [--yes]   (this library's devices; a new setup key, shown once)
 trellis completion bash|zsh|fish | _commands | _projects | _tags   (shell completion; the script calls the three helpers)
+trellis calc <expression> [--json]   (a date such as eom+2d or now+1wk in local time, or a duration such as 2h30min as PT2H30M)
 rc.<name>=<value> on any command line; rc file ~/.config/trellis/trellisrc (or $TRELLISRC): defaultwidth color bulk confirmation default.command context alias.<name>
 options: --json --color --no-color --width N --insecure-http --encrypted --store-key --data-dir DIR --namespace HEX --url URL --yes
 env: TRELLIS_URL TRELLIS_TOKEN TRELLIS_PASSPHRASE TRELLIS_CONFIG_DIR XDG_CONFIG_HOME NO_COLOR VISUAL EDITOR
@@ -1061,7 +1446,7 @@ A second server can follow the first as a warm standby and take over when it fai
 [docs/OPERATIONS.md](../docs/OPERATIONS.md#high-availability-warm-standby).
 
 - **Readiness:** `GET /ready` answers `200 {"ready": true, "role": "primary"}` only on the primary that holds `_server.lock` and can write a
-  probe file; otherwise `503 {"ready": false, "role", "reason": "standby" | "lock" | "disk" | "fenced"}`. `/v1/health` adds `role`,
+  probe file; otherwise `503 {"ready": false, "role", "reason": "standby" | "lock" | "disk" | "fenced" | "lease"}`. `/v1/health` adds `role`,
   `epoch` and `ready`; with the replica token or an administrator's full session it adds `ha` (the replication position and
   lag on a standby). `/health` stays the liveness check.
 - **Replication (pull):** with `TRELLIS_SYNC_REPLICA_TOKEN` set the primary serves `GET /v1/replica/changes?since=&instance=`
@@ -1077,7 +1462,8 @@ A second server can follow the first as a warm standby and take over when it fai
   epoch in `DATA_DIR/_epoch.json`; a running standby becomes the primary in place. Audited `ha.promote`.
 - **Fencing:** every answer carries `X-Trellis-Epoch`; a standby refuses a primary with a lower epoch; a primary with
   `TRELLIS_SYNC_PEER` fences itself when the peer is a primary with a higher epoch; a device sending `X-Trellis-Min-Epoch`
-  above the server's epoch gets `409 stale_epoch`. Best effort, without an arbiter: see the split-brain notes in OPERATIONS.
+  above the server's epoch gets `409 stale_epoch`. Best effort, without an arbiter: see the split-brain notes in OPERATIONS;
+  with a witness (`TRELLIS_SYNC_WITNESS_URL`) only the holder of its write lease takes writes.
 
 ## Backup and restore
 
@@ -1141,12 +1527,15 @@ up while serving, change things, destroy the folder, restore, resync, compare).
 
 ## Security notes
 
-- Always serve the server over HTTPS behind a reverse proxy. The server speaks plain HTTP only.
+- Always serve the server over HTTPS behind a reverse proxy. The server speaks plain HTTP only. Authenticated requests over plain http from public addresses are refused with `426` (`TRELLIS_SYNC_ALLOW_HTTP`); HSTS (two years) is sent whenever the request is known to be https.
+- **Server identity key.** Every API answer carries `X-Trellis-Sig`, a signature by the server's identity key (`DATA_DIR/_server-key.json` or `TRELLIS_SYNC_SERVER_KEY_FILE`, mode 0600), which the apps and the command-line client pin on first use and check on every answer, so a man in the middle with a valid certificate cannot change what they read (docs/SECURITY-MODEL.md "5h"). `trellis-sync-server key init --file FILE` makes a new key file (it refuses to overwrite one); `key show` prints its fingerprint (also on the admin page). `trellis-sync-server key rotate [--overlap-days N]` (default 30) makes a new key and a rotation statement signed by the old and the new key, which devices follow silently until the overlap ends; `key rotate --compromised` writes no statement, so every device stops and asks its user to compare the new fingerprint. Both take `--data DIR` / `--file FILE`; a running server picks the new key up within seconds. In a cluster or with a standby, give every node the same key file (a cluster node refuses to start without `TRELLIS_SYNC_SERVER_KEY_FILE`). When the file sits in a read-only Kubernetes Secret, rotate a copy with `key rotate --file` and update the Secret; the nodes pick the change up within seconds. Anyone with the key file can impersonate the server: keep it out of reach and out of widely shared backups.
 - Treat tokens like passwords. Comparisons use sha256 hashes and `crypto.timingSafeEqual` across every configured token. Repeated failures from one IP get `429`.
+- Stored integration credentials (CalDAV account passwords, Microsoft and Google tokens, task-source tokens, chat and webhook secrets) are sealed at rest with AES-256-GCM under `DATA_DIR/_imap.key`, and plain values are sealed on first start. This keeps them out of a copied data file or backup without the key; it does not stop an attacker who can read the whole data directory or the server's memory. Keep `_imap.key` out of widely shared backups.
 - Calendar, MCP, broker and email-in URLs are bearer secrets of 192 random bits each. Only their hashes are stored, they are shown once, and each can be rotated or revoked. Removing a token from `TRELLIS_SYNC_TOKENS` disables every secret and capture token in its namespace.
 - Capture-only tokens are for devices that should only add tasks.
 - CORS is allowlist-only. Responses send `nosniff` and `no-referrer`, and attachments are served as `Content-Disposition: attachment`.
 - Logs are structured JSON. They redact path secrets and never include tokens or snapshot content.
+- Every request passes the inbound gate (`src/inbound.js`, table in `src/inbound-routes.js`) before any handler runs: unknown routes are 404, unknown methods 405, unknown query keys, unknown body fields, control characters, prototype keys and over-deep JSON are 400 `input_invalid`, wrong content types 415 and oversized bodies 413. Errors carry a stable `reason` and the field name, never the value. A new route needs a table entry (the IG tests fail without one). See docs/SECURITY-MODEL.md, "Inbound gate".
 
 ## Limitations
 

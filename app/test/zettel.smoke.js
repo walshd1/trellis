@@ -1,7 +1,7 @@
 /* Zettelkasten mode (js/notes/zettel.js) smoke tests, ids ZK-xx.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/zettel.smoke.js   (ZK_SHOTS=<dir> saves screenshots, ONLY=ZK-05 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = process.env.ZK_APP || "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -19,6 +19,8 @@ const T = async (id, fn, o = {}) => {
     await p.addStyleTag({ content: "#alerts{display:none!important}" });
     const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(250));
     if (o.on !== false) await ev(() => { ZK.setCfg({ on: true }); ZK.test.noDownload = true; ZK.test.popDelay = 0; });
+    // the views are the Lazy group "zkview" (js/notes/zettel-views.js), loaded as soon as the mode is turned on: wait for it
+    if (o.on !== false) await p.waitForFunction(() => Lazy.loaded("zkview"), null, { timeout: 10000 });
     await fn({ p, ctx, ev, wait, ok, go });
     if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | "));
   } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
@@ -64,10 +66,10 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(lh.join(",") === "1,2,1a,1b,1c,1a1", "Luhmann style: 1 → after 2, branch 1a, after 1a 1b, another branch from 1 → 1c, after 1a when 1b is taken → branch 1a1: " + lh);
     const id1 = await ev(() => ZK.index().byZk.get("1").id), id2 = await ev(() => ZK.index().byZk.get("2").id); await go("page-" + id2);
     ok(await ev(() => document.querySelector(".afp-doc .zk-id-big").textContent === "2"), "the note ID is shown in the title area");
-    await p.click('#viewBody [data-act="zk-after"]'); await wait(400);
-    ok(await ev(() => { const id = String(S.route).slice(5); return AFP.get(id).zk.id === "3" && AFP.get(id).zk.up === "2"; }), "“New note after this” opens the next note in the sequence");
-    await go("page-" + id1); await p.click('#viewBody [data-act="zk-branch"]'); await wait(400);
-    ok(await ev(() => AFP.get(String(S.route).slice(5)).zk.id === "1d"), "“New branch from this” opens the next free branch ID");
+    await p.click('#viewBody [data-act="zk-after"]');
+    ok(await until(p, () => { const id = String(S.route).slice(5); return AFP.get(id).zk.id === "3" && AFP.get(id).zk.up === "2"; }), "“New note after this” opens the next note in the sequence");
+    await go("page-" + id1); await p.click('#viewBody [data-act="zk-branch"]');
+    ok(await until(p, () => AFP.get(String(S.route).slice(5)).zk.id === "1d"), "“New branch from this” opens the next free branch ID");
     const ln = await ev(() => { const t = ZK.createNote({ title: "Target", type: "permanent" }); const s1 = ZK.createNote({ title: "Src A", body: `Short form [[${t.zk.id}]].` }); const s2 = ZK.createNote({ title: "Src B", body: `Long form [[${t.zk.id} Target]].` }); const before = ZK.backlinks(t.id).length; AFP.update(t.id, { title: "Renamed target" }); return { before, after: ZK.backlinks(t.id).map(b => b.p.title).sort().join(","), id: t.id }; });
     ok(ln.before === 2 && ln.after === "Src A,Src B", "[[ID]] and [[ID Title]] links resolve, and still do after the title changes");
     await go("page-" + await ev(() => ZK.index().byTitle.get("src b").id)); await wait(300);
@@ -79,29 +81,29 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     const ids = await ev(() => ["f1", "f2", "f3"].map((t, i) => ZK.createNote({ title: "Fleeting " + i, body: "A quick thought " + i }).id).concat([ZK.createNote({ title: "Perm", type: "permanent" }).id, ZK.createNote({ title: "Hub", type: "structure" }).id]));
     await go("zk");
     ok(await ev(() => document.querySelectorAll("#zk-results .zk-row").length === 5), "the slip box lists every note");
-    await p.click('#viewBody [data-act="zk-ftype"][data-v="fleeting"]'); await wait(200);
-    ok(await ev(() => document.querySelectorAll("#zk-results .zk-row").length === 3), "filter by type: fleeting");
-    await p.click('#viewBody [data-act="zk-ftype"][data-v="structure"]'); await wait(200);
-    ok(await ev(() => document.querySelectorAll("#zk-results .zk-row").length === 1), "filter by type: structure (hub) notes");
+    await p.click('#viewBody [data-act="zk-ftype"][data-v="fleeting"]');
+    ok(await until(p, () => document.querySelectorAll("#zk-results .zk-row").length === 3), "filter by type: fleeting");
+    await p.click('#viewBody [data-act="zk-ftype"][data-v="structure"]');
+    ok(await until(p, () => document.querySelectorAll("#zk-results .zk-row").length === 1), "filter by type: structure (hub) notes");
     await go("zk-inbox");
     const counts = await ev(() => [...document.querySelectorAll(".zk-count b")].map(b => b.textContent).join(","));
     ok(counts === "3,0,1,1", "the inbox shows counts per type (fleeting, literature, permanent, structure): " + counts);
     ok(await ev(() => document.querySelector(".zk-proc b").textContent === "Fleeting 0"), "it shows the oldest fleeting note first");
-    await p.click('#viewBody [data-act="zk-proc"][data-to="permanent"]'); await wait(250);
-    ok(await ev(ids => { const z = AFP.get(ids[0]).zk; return z.type === "permanent" && z.processed > 0; }, ids), "fleeting → permanent records when it was processed");
+    await p.click('#viewBody [data-act="zk-proc"][data-to="permanent"]');
+    ok(await until(p, ids => { const z = AFP.get(ids[0]).zk; return z.type === "permanent" && z.processed > 0; }, ids), "fleeting → permanent records when it was processed");
     await p.click('#viewBody [data-act="zk-proc"][data-to="literature"]'); await wait(250);
     await p.fill('[data-zk-inbox-src="author"]', "Sönke Ahrens"); await p.fill('[data-zk-inbox-src="title"]', "How to Take Smart Notes"); await p.fill('[data-zk-inbox-src="year"]', "2017"); await p.fill('[data-zk-inbox-src="url"]', "https://example.com/book"); await p.fill('[data-zk-inbox-src="page"]', "42");
-    await p.click('#viewBody [data-act="zk-proc-lit"]'); await wait(250);
-    ok(await ev(ids => { const z = AFP.get(ids[1]).zk; return z.type === "literature" && z.src.author === "Sönke Ahrens" && z.src.year === "2017" && z.src.page === "42" && z.src.url === "https://example.com/book"; }, ids), "fleeting → literature with its source (author, title, year, URL, page)");
+    await p.click('#viewBody [data-act="zk-proc-lit"]');
+    ok(await until(p, ids => { const z = AFP.get(ids[1]).zk; return z.type === "literature" && z.src.author === "Sönke Ahrens" && z.src.year === "2017" && z.src.page === "42" && z.src.url === "https://example.com/book"; }, ids), "fleeting → literature with its source (author, title, year, URL, page)");
     ok(await ev(() => [...document.querySelectorAll(".zk-count b")].map(b => b.textContent).join(",") === "1,1,2,1"), "counts update as notes are processed");
     await p.click('#viewBody [data-act="zk-proc-del"]'); await p.click('#viewBody [data-act="zk-proc-del"]'); await wait(250);
     ok(await ev(ids => !!AFP.get(ids[2]).deletedAt && !!document.querySelector("#viewBody .empty"), ids), "“Let go” (second click) moves it to the Trash and the inbox is empty");
     await go("page-" + ids[1]);
     ok(await ev(() => document.querySelector('[data-zk-src="author"]').value === "Sönke Ahrens"), "a literature note shows its source fields under the title");
-    await p.fill('[data-zk-src="page"]', "43"); await p.press('[data-zk-src="page"]', "Tab"); await wait(200);
-    ok(await ev(ids => AFP.get(ids[1]).zk.src.page === "43", ids), "source fields save on change");
-    await p.selectOption("#viewBody select.zk-type", "structure"); await wait(200);
-    ok(await ev(ids => AFP.get(ids[1]).zk.type === "structure", ids), "the type picker in the title area changes the type");
+    await p.fill('[data-zk-src="page"]', "43"); await p.press('[data-zk-src="page"]', "Tab");
+    ok(await until(p, ids => AFP.get(ids[1]).zk.src.page === "43", ids), "source fields save on change");
+    await p.selectOption("#viewBody select.zk-type", "structure");
+    ok(await until(p, ids => AFP.get(ids[1]).zk.type === "structure", ids), "the type picker in the title area changes the type");
   });
 
   /* ZK-04 (item 4): backlinks with context, unlinked mentions + one-click link, orphans, Folgezettel tree, hover preview. */
@@ -129,8 +131,7 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(/Spaced repetition/.test(await ev(() => document.getElementById("zk-pop").innerText)) && /growing intervals/.test(await ev(() => document.getElementById("zk-pop").innerText)), "hovering a link in the text previews the linked note");
     // tree
     const t = await ev(() => { ZK.setCfg({ idStyle: "luhmann" }); const x = ZK.createNote({ title: "Root" }); const y = ZK.newRelated(x.id, "branch"); const z = ZK.newRelated(y.id, "branch"); ZK.newRelated(x.id, "seq"); go("zk-tree"); return [x.zk.id, y.zk.id, z.zk.id]; });
-    await wait(300);
-    ok(await ev(ids => { const li = [...document.querySelectorAll(".zk-tree > li")].find(l => l.querySelector(".zk-tnode .zk-id").textContent === ids[0]); return li && li.querySelector(":scope > ul > li > .zk-tnode .zk-id").textContent === ids[1] && li.querySelector(":scope > ul > li > ul > li > .zk-tnode .zk-id").textContent === ids[2]; }, t), "the sequence view nests branches under their notes: " + t);
+    ok(await until(p, ids => { const li = [...document.querySelectorAll(".zk-tree > li")].find(l => l.querySelector(".zk-tnode .zk-id").textContent === ids[0]); return li && li.querySelector(":scope > ul > li > .zk-tnode .zk-id").textContent === ids[1] && li.querySelector(":scope > ul > li > ul > li > .zk-tnode .zk-id").textContent === ids[2]; }, t), "the sequence view nests branches under their notes: " + t);
     await go("page-" + await ev(id => ZK.index().byZk.get(id).id, t[1]));
     ok(await ev(() => /Up/.test(document.querySelector(".zk-panel .zk-sub").innerText) && /Branches/.test(document.querySelector(".zk-panel .zk-sub").innerText)), "a note shows its place in the sequence (up, branches)");
   });
@@ -138,39 +139,46 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
   /* ZK-05 (item 5): graph view — global and local (depth 1–2), colour by type or tag, filters, zoom / pan, click to open, 1,000 notes. */
   await T("ZK-05", async ({ p, ev, ok, wait, go }) => {
     const r = await ev(() => { const a = ZK.createNote({ title: "Hub", type: "structure", body: "#ai" }); const b = ZK.createNote({ title: "B", type: "permanent", body: `[[${a.zk.id}]] #ai/ml` }); const c = ZK.createNote({ title: "C", type: "permanent", body: `[[${b.zk.id}]] #bio` }); const d = ZK.createNote({ title: "D", type: "fleeting", body: `[[${c.zk.id}]]` }); return { a: a.id, b: b.id, c: c.id, d: d.id }; });
-    await go("zk-graph"); await wait(200);
-    ok(await ev(() => { const g = ZK.graph().cache; return g.nodes.length === 4 && g.edges.length === 3; }), "global graph: every note and link");
-    await go("page-" + r.a); await p.click('#viewBody [data-act="zk-local"]'); await wait(300);
-    ok(await ev(() => ZK.graph().cache.nodes.length === 2 && String(S.route) === "zk-graph"), "local graph of a note, depth 1");
-    await p.selectOption('#viewBody select[data-act-change="zk-g-depth"]', "2"); await wait(250);
-    ok(await ev(() => ZK.graph().cache.nodes.length === 3), "depth 2");
+    await go("zk-graph");
+    ok(await until(p, () => { const g = ZK.graph().cache; return g.nodes.length === 4 && g.edges.length === 3; }), "global graph: every note and link");
+    await go("page-" + r.a); await p.click('#viewBody [data-act="zk-local"]');
+    ok(await until(p, () => ZK.graph().cache.nodes.length === 2 && String(S.route) === "zk-graph"), "local graph of a note, depth 1");
+    await p.selectOption('#viewBody select[data-act-change="zk-g-depth"]', "2");
+    ok(await until(p, () => ZK.graph().cache.nodes.length === 3), "depth 2");
     await p.click('#viewBody [data-act="zk-g-global"]'); await wait(250);
-    await p.uncheck('#viewBody input[data-act-change="zk-g-type"][data-v="fleeting"]'); await wait(250);
-    ok(await ev(() => ZK.graph().cache.nodes.length === 3), "type filter hides fleeting notes");
-    await p.selectOption('#viewBody select[data-act-change="zk-g-tag"]', "ai"); await wait(250);
-    ok(await ev(() => ZK.graph().cache.nodes.map(n => n.p.title).sort().join() === "B,Hub"), "tag filter (nested #ai/ml counts for #ai)");
-    await p.selectOption('#viewBody select[data-act-change="zk-g-color"]', "tag"); await wait(250);
-    ok(await ev(() => { const g = ZK.graph().cache; return g.nodes[0].color === g.nodes[1].color; }), "colour by tag (top-level tag)");
+    await p.uncheck('#viewBody input[data-act-change="zk-g-type"][data-v="fleeting"]');
+    ok(await until(p, () => ZK.graph().cache.nodes.length === 3), "type filter hides fleeting notes");
+    await p.selectOption('#viewBody select[data-act-change="zk-g-tag"]', "ai");
+    ok(await until(p, () => ZK.graph().cache.nodes.map(n => n.p.title).sort().join() === "B,Hub"), "tag filter (nested #ai/ml counts for #ai)");
+    await p.selectOption('#viewBody select[data-act-change="zk-g-color"]', "tag");
+    ok(await until(p, () => { const g = ZK.graph().cache; return g.nodes[0].color === g.nodes[1].color; }), "colour by tag (top-level tag)");
     const s0 = await ev(() => ZK.graph().view.s);
     const box = await p.locator("#zk-canvas").boundingBox();
-    await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.wheel(0, -300); await wait(100);
-    ok(await ev(s0 => ZK.graph().view.s > s0, s0), "wheel zooms in");
+    await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.wheel(0, -300);
+    ok(await until(p, s0 => ZK.graph().view.s > s0, s0), "wheel zooms in");
     const t0 = await ev(() => ZK.graph().view.tx);
-    await p.mouse.move(box.x + 10, box.y + 10); await p.mouse.down(); await p.mouse.move(box.x + 90, box.y + 50, { steps: 5 }); await p.mouse.up(); await wait(100);
-    ok(await ev(t0 => Math.abs(ZK.graph().view.tx - t0 - 80) < 2, t0), "drag pans");
+    await p.mouse.move(box.x + 10, box.y + 10); await p.mouse.down(); await p.mouse.move(box.x + 90, box.y + 50, { steps: 5 }); await p.mouse.up();
+    ok(await until(p, t0 => Math.abs(ZK.graph().view.tx - t0 - 80) < 2, t0), "drag pans");
     await p.click('#viewBody [data-act="zk-g-fit"]');
     const pos = await ev(id => ZK.nodePos(id), r.b);
-    await p.mouse.click(pos.x, pos.y); await wait(300);
-    ok(await ev(id => String(S.route) === "page-" + id, r.b), "clicking a note opens it");
+    await p.mouse.click(pos.x, pos.y);
+    ok(await until(p, id => String(S.route) === "page-" + id, r.b), "clicking a note opens it");
     // 1,000 notes
     await ev(() => { S.ui.zkG = null; const ids = []; for (let i = 0; i < 1000; i++) { const t = ["fleeting", "literature", "permanent", "structure"][i % 4]; const lk = i ? `[[${ids[Math.floor(((i * 7919) % 997) / 997 * i)]}]] [[${ids[(i * 31) % i]}]]` : ""; const p = ZK.createNote({ title: "Bulk " + i, type: t, body: lk + ` #t${i % 9}` }); ids.push(p.zk.id); } });
     const t1 = Date.now(); await go("zk-graph"); await wait(100); const took = Date.now() - t1;
     const perf = await ev(() => ({ layout: ZK.perf.layout, draw: ZK.perf.draw, n: ZK.graph().cache.nodes.length, e: ZK.graph().cache.edges.length }));
     ok(perf.n === 1004 && perf.layout < 4000 && perf.draw < 400, "1,000 notes: layout " + Math.round(perf.layout) + " ms, draw " + Math.round(perf.draw) + " ms, " + perf.e + " links (route shown in " + took + " ms)");
-    const z0 = Date.now(); await ev(() => ZK.zoomAt(1.5)); await ev(() => ZK.zoomAt(1 / 1.5)); ok(Date.now() - z0 < 1000, "zooming 1,000 notes stays responsive");
+    // timed inside the page (two redraws), not across two round trips to the browser, which a busy runner stretches
+    const zt = await ev(() => { const t = performance.now(); ZK.zoomAt(1.5); ZK.zoomAt(1 / 1.5); return performance.now() - t; });
+    ok(zt < 1000, "zooming 1,000 notes stays responsive: two redraws in " + Math.round(zt) + " ms");
+    // a graph this large is laid out again in a worker after a quick first layout (zettel.js computeGraph: cache.pending), and
+    // the canvas moves its notes when the worker answers: wait for that, or the click can land after the notes moved (a slow CI
+    // runner opened another note)
+    await p.waitForFunction(() => ZK.graph().cache && !ZK.graph().cache.pending, null, { timeout: 20000 });
+    await ev(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const pos2 = await ev(() => { const g = ZK.graph().cache; return ZK.nodePos(g.nodes[500].p.id); });
     const want = await ev(() => ZK.graph().cache.nodes[500].p.id);
-    await p.mouse.click(pos2.x, pos2.y); await wait(300);
+    await p.mouse.click(pos2.x, pos2.y); await p.waitForFunction(() => /^page-/.test(String(S.route)), null, { timeout: 5000 }).catch(() => {});
     ok(await ev(() => /^page-/.test(String(S.route))) && await ev(w => { const id = String(S.route).slice(5); const g = ZK.graph().cache; const i = g.nodes.findIndex(n => n.p.id === id); const j = g.nodes.findIndex(n => n.p.id === w); return i >= 0 && Math.hypot(g.x[i] - g.x[j], g.y[i] - g.y[j]) * ZK.graph().view.s < 13; }, want), "clicking among 1,000 notes opens the note under the pointer");
     await shot(p, "zk-graph-1000");
   });
@@ -179,8 +187,8 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
   await T("ZK-06", async ({ p, ev, ok, wait, go }) => {
     const r = await ev(() => { const a = ZK.createNote({ title: "Zebra stripes", body: "#nature/animals Zebra stripes keep flies away." }); const b = ZK.createNote({ title: "Camouflage", body: `#nature [[${a.zk.id}]]` }); const c = ZK.createNote({ title: "Old one", body: "#method" }); AFP.create({ title: "Zebra page outside the box", body: "zebra" }); createTask({ title: "Zebra task", status: "next" }); return { a: a.id, b: b.id, c: c.id }; });
     await ev(() => { ZK.test.rand = () => 0.99; });
-    await go("zk"); await p.locator('[data-act="zk-random"]:visible').first().click(); await wait(300);
-    ok(await ev(() => /^page-/.test(String(S.route)) && ZK.index().byPid.has(String(S.route).slice(5))), "Random note opens a note from the slip box");
+    await go("zk"); await p.locator('[data-act="zk-random"]:visible').first().click();
+    ok(await until(p, () => /^page-/.test(String(S.route)) && ZK.index().byPid.has(String(S.route).slice(5))), "Random note opens a note from the slip box");
     const before = String(await ev(() => S.route)); await p.locator('[data-act="zk-random"]:visible').first().click(); await wait(300);
     ok(String(await ev(() => S.route)) !== before, "…never the one you are on");
     await ev(r => { ZK.setZk(r.a, { seen: Date.now() }); ZK.setZk(r.b, { seen: Date.now() - 1000 }); ZK.setZk(r.c, { seen: Date.now() - 30 * 864e5 }); }, r);
@@ -189,26 +197,26 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(rv[0].includes("Zebra stripes") && rv[0].includes("Old one") && !rv[0].includes("Camouflage"), "“Notes without outgoing links”: " + rv[0]);
     ok(rv[1][0] === "Old one", "“Oldest unrevisited” starts with the note opened longest ago: " + rv[1].join(","));
     ok(rv[2].join() === "Old one", "orphans listed in Review");
-    await go("page-" + r.c); await wait(300);
-    ok(await ev(r => Date.now() - AFP.get(r.c).zk.seen < 5000, r), "opening a note marks it revisited");
+    await go("page-" + r.c);
+    ok(await until(p, r => Date.now() - AFP.get(r.c).zk.seen < 5000, r), "opening a note marks it revisited");
     await go("zk-tags");
     const tags = await ev(() => [...document.querySelectorAll(".zk-tagb")].map(b => b.textContent.replace(/\s+/g, "")));
     ok(tags.join(",") === "#method1,#nature2,#animals1", "nested tag browser with counts (#nature/animals counts for #nature): " + tags);
-    await p.click('#viewBody [data-act="zk-ftag"][data-v="nature"]'); await wait(300);
-    ok(await ev(() => S.route === "zk" && document.querySelectorAll("#zk-results .zk-row").length === 2), "clicking a tag lists its notes (sub-tags included)");
+    await p.click('#viewBody [data-act="zk-ftag"][data-v="nature"]');
+    ok(await until(p, () => S.route === "zk" && document.querySelectorAll("#zk-results .zk-row").length === 2), "clicking a tag lists its notes (sub-tags included)");
     await p.click('#viewBody [data-act="zk-ftag"][data-v=""]'); await wait(200);
     await p.fill("#zk-q", "zebra"); await wait(200);
     const hits = await ev(() => [...document.querySelectorAll("#zk-results .zk-row .row-title")].map(x => x.textContent));
     ok(hits.length === 2 && hits.every(h => !/outside|task/i.test(h)), "full-text search covers only slip-box notes (not other pages or tasks): " + hits.join(" | "));
-    await p.fill("#zk-q", "flies"); await wait(200);
-    ok(await ev(() => document.querySelectorAll("#zk-results .zk-row").length === 1), "search matches note text");
+    await p.fill("#zk-q", "flies");
+    ok(await until(p, () => document.querySelectorAll("#zk-results .zk-row").length === 1), "search matches note text");
   });
 
   /* ZK-07 (item 7): word count with a soft limit, split selection into a new note, merge notes. */
   await T("ZK-07", async ({ p, ev, ok, wait, go }) => {
     const r = await ev(() => { ZK.setCfg({ wordLimit: 8 }); const a = ZK.createNote({ title: "Long note", type: "permanent", body: "One two three four five.\n\nThe second idea deserves its own note.\n\n#keep" }); const b = ZK.createNote({ title: "Other", type: "permanent", body: "Merge me. #extra" }); const c = ZK.createNote({ title: "Linker", type: "permanent", body: `Points to [[${b.zk.id} Other]] and [[page:${b.id}|Other]].` }); return { a: a.id, b: b.id, c: c.id, bz: b.zk.id, az: a.zk.id }; });
-    await go("page-" + r.a); await wait(300);
-    ok(await ev(() => { const w = document.querySelector(".zk-wc"); return w.classList.contains("warn") && /over the 8-word limit/.test(w.textContent); }), "word count warns above the configured limit: " + await ev(() => document.querySelector(".zk-wc").textContent));
+    await go("page-" + r.a);
+    ok(await until(p, () => { const w = document.querySelector(".zk-wc"); return w.classList.contains("warn") && /over the 8-word limit/.test(w.textContent); }), "word count warns above the configured limit: " + await ev(() => document.querySelector(".zk-wc").textContent));
     await ev(() => ZK.setCfg({ wordLimit: 500 })); await wait(200);
     ok(await ev(() => !document.querySelector(".zk-wc").classList.contains("warn") && /^\d+ words$/.test(document.querySelector(".zk-wc").textContent)), "under the limit: just the count");
     // select "The second idea deserves its own note." in the editor
@@ -238,14 +246,14 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(await ev(() => /Email Ana/.test(document.querySelector(".zk-panel").innerText)), "the note lists its open tasks");
     await go("inbox");
     ok(await ev(pid => { const c = document.querySelector(`.zk-srcchip[data-route="page-${pid}"]`); return c && /Project idea/.test(c.textContent); }, pid), "task rows show their source note");
-    await p.click(".zk-srcchip"); await wait(300);
-    ok(await ev(pid => S.route === "page-" + pid, pid), "the chip opens the note");
-    await ev(() => { const t = all().find(x => x.title === "Email Ana about the draft"); openDrawer(t.id); }); await wait(300);
-    ok(await ev(() => /Source note/.test(document.querySelector("#drawer").innerText) && /Project idea/.test(document.querySelector("#drawer .zk-dsec").innerText)), "the task drawer shows the source note");
+    await p.click(".zk-srcchip");
+    ok(await until(p, pid => S.route === "page-" + pid, pid), "the chip opens the note");
+    await ev(() => { const t = all().find(x => x.title === "Email Ana about the draft"); openDrawer(t.id); });
+    ok(await until(p, () => /Source note/.test(document.querySelector("#drawer").innerText) && /Project idea/.test(document.querySelector("#drawer .zk-dsec").innerText)), "the task drawer shows the source note");
     await ev(() => { closeDrawer(); completeTask(all().find(x => x.title === "Email Ana about the draft").id); }); await go("page-" + pid);
     ok(await ev(() => !/Email Ana/.test(document.querySelector(".zk-panel").innerText)), "done tasks leave the note's open-task list");
-    await p.click('#viewBody [data-act="zk-task"]'); await wait(200);
-    ok(await ev(() => document.querySelector('#modalWrap [data-act="zk-task-do"][disabled]') && /Already a task/.test(document.querySelector("#modalWrap").innerText)), "a line that is already a task is marked");
+    await p.click('#viewBody [data-act="zk-task"]');
+    ok(await until(p, () => document.querySelector('#modalWrap [data-act="zk-task-do"][disabled]') && /Already a task/.test(document.querySelector("#modalWrap").innerText)), "a line that is already a task is marked");
   });
 
   /* ZK-09 (item 9): import an Obsidian / Zettlr / The Archive folder; export the slip box as "ID Title.md" files in a ZIP. */
@@ -286,15 +294,15 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     await ev(() => openPalette()); await wait(150); await p.fill("#pl-pal-q", "slip box"); await wait(150);
     const items = await ev(() => [...document.querySelectorAll("#pl-pal-list .pl-pal-item")].map(b => b.innerText.replace(/\s+/g, " ")));
     ok(["New note", "Random note", "Graph", "Process inbox"].every(k => items.some(i => i.includes("Slip box: " + k))), "palette: New note, Random note, Graph, Process inbox: " + items.join(" | "));
-    await p.click('#pl-pal-list .pl-pal-item:has-text("Slip box: Process inbox")'); await wait(300);
-    ok(await ev(() => S.route === "zk-inbox"), "a palette entry runs");
+    await p.click('#pl-pal-list .pl-pal-item:has-text("Slip box: Process inbox")');
+    ok(await until(p, () => S.route === "zk-inbox"), "a palette entry runs");
     await go("inbox");
-    await p.keyboard.press("Alt+Shift+KeyG"); await wait(300); ok(await ev(() => S.route === "zk-graph"), "Alt+Shift+G opens the graph");
-    await p.keyboard.press("Alt+Shift+KeyI"); await wait(300); ok(await ev(() => S.route === "zk-inbox"), "Alt+Shift+I opens the inbox");
-    await p.keyboard.press("Alt+Shift+KeyR"); await wait(300); ok(await ev(() => /^page-/.test(String(S.route))), "Alt+Shift+R opens a random note");
+    await p.keyboard.press("Alt+Shift+KeyG"); ok(await until(p, () => S.route === "zk-graph"), "Alt+Shift+G opens the graph");
+    await p.keyboard.press("Alt+Shift+KeyI"); ok(await until(p, () => S.route === "zk-inbox"), "Alt+Shift+I opens the inbox");
+    await p.keyboard.press("Alt+Shift+KeyR"); ok(await until(p, () => /^page-/.test(String(S.route))), "Alt+Shift+R opens a random note");
     const nBefore = await ev(() => ZK.index().ns.length);
-    await go("inbox"); await p.keyboard.press("Alt+Shift+KeyZ"); await wait(400);
-    ok(await ev(n => ZK.index().ns.length === n + 1 && /^page-/.test(String(S.route)), nBefore), "Alt+Shift+Z makes a new note and opens it");
+    await go("inbox"); await p.keyboard.press("Alt+Shift+KeyZ");
+    ok(await until(p, n => ZK.index().ns.length === n + 1 && /^page-/.test(String(S.route)), nBefore), "Alt+Shift+Z makes a new note and opens it");
     ok(await ev(() => ["zkNew", "zkRandom", "zkGraph", "zkInbox"].every(k => UX.effKey(k))), "the shortcuts can be changed in Settings → Keyboard");
     await ev(() => ZK.setCfg({ on: false })); await ev(() => openPalette()); await wait(100); await p.fill("#pl-pal-q", "slip box"); await wait(150);
     ok(await ev(() => ![...document.querySelectorAll("#pl-pal-list .pl-pal-item")].some(b => /Slip box:/.test(b.innerText))), "no palette entries while the mode is off");

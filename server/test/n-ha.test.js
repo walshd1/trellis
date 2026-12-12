@@ -41,7 +41,7 @@ describe("readiness and a data directory from the base commit", () => {
     assert.equal(d.headers.get("x-trellis-epoch"), "0");
     const att = await api(s.base, "GET", "/v1/attachments/base/hello.txt"); assert.equal(att.text, "hello from base");
     assert.ok(!fs.existsSync(path.join(dir, "_epoch.json")), "no epoch file is written for a plain primary");
-    assert.deepEqual(fs.readdirSync(dir).filter(n => n !== "_server.lock" && !before.includes(n)), [], "no new files");
+    assert.deepEqual(fs.readdirSync(dir).filter(n => n !== "_server.lock" && n !== "_server-key.json" && n !== "_untied-tokens.json" && !before.includes(n)), [], "no new files"); // _untied-tokens.json: when this version first ran (src/untied-tokens.js)
     assert.equal((await rep(s.base, "changes?since=0")).status, 404, "the replica API is off without a token");
     // the answer names no path or secret
     assert.ok(!/\/tmp|trellis-ha|token/i.test(r.text));
@@ -49,6 +49,7 @@ describe("readiness and a data directory from the base commit", () => {
   test("/ready is 503 with reason disk when the probe write fails", { skip: process.getuid && process.getuid() === 0 ? "root ignores folder permissions" : false }, async () => {
     const s = await spawnServer({}); cleanup.push(() => s.stop());
     fs.chmodSync(s.dataDir, 0o500);
+    await new Promise(r => setTimeout(r, 1200)); // the start-up wait's probe answer is reused for a second (src/ha.js)
     try { const r = await api(s.base, "GET", "/ready", { token: null }); assert.equal(r.status, 503); assert.equal(r.json.reason, "disk"); }
     finally { fs.chmodSync(s.dataDir, 0o700); }
   });
@@ -131,9 +132,12 @@ describe("the replica API: token, lock-out, https, paths", () => {
     const waiting = rep(p.base, `changes?since=${st.seq}&instance=${st.instance}&wait=10`);
     await new Promise(r => setTimeout(r, 200));
     await api(p.base, "PUT", "/v1/data", { body: snapWith("a2", "two") });
-    const c = RP.parseChanges((await waiting).json);
-    const d = c.changes.find(x => x.path === NS + "/data.json");
-    assert.ok(d, "data.json in the feed: " + JSON.stringify(c.changes));
+    // the long poll wakes on the first change, which can be the audit head the PUT writes first: read on until data.json shows
+    let c = RP.parseChanges((await waiting).json), seen = c.changes.slice(), d;
+    for (let i = 0; i < 20 && !(d = seen.find(x => x.path === NS + "/data.json")); i++) {
+      c = RP.parseChanges((await rep(p.base, `changes?since=${c.seq}&instance=${st.instance}&wait=2`)).json); seen = seen.concat(c.changes);
+    }
+    assert.ok(d, "data.json in the feed: " + JSON.stringify(seen));
     assert.match(d.sha256, /^[a-f0-9]{64}$/);
   });
 });
@@ -150,7 +154,7 @@ describe("replication to a standby, promotion", () => {
   });
   const same = rel => { try { return sha(path.join(p.dataDir, rel)) === sha(path.join(s.dataDir, rel)); } catch (e) { return false; } };
   test("initial copy: data, attachments, secrets, audit log; never the lock or temporary files", async () => {
-    await waitUntil(() => same(NS + "/data.json") && same(NS + "/attachments/gone/b.txt") && same("_audit.log"), 10000, "initial copy");
+    await waitUntil(() => same(NS + "/data.json") && same(NS + "/attachments/gone/b.txt") && same("_audit.log") && fs.existsSync(path.join(s.dataDir, "_replica.json")), 30000, () => "initial copy; still different or missing: " + [NS + "/data.json", NS + "/attachments/gone/b.txt", "_audit.log"].filter(r => !same(r)).concat(fs.existsSync(path.join(s.dataDir, "_replica.json")) ? [] : ["_replica.json"]).join(", ") + "; standby log: " + s.logs().slice(-600)); // generous: the full suite runs many servers at once; the position is written after the files land
     assert.ok(same("_secrets.json") || !fs.existsSync(path.join(p.dataDir, "_secrets.json")));
     assert.ok(!fs.existsSync(path.join(s.dataDir, "x.tmp")));
     assert.notEqual(fs.readFileSync(path.join(s.dataDir, "_server.lock"), "utf8"), fs.readFileSync(path.join(p.dataDir, "_server.lock"), "utf8"), "each keeps its own lock");
@@ -161,14 +165,14 @@ describe("replication to a standby, promotion", () => {
     await api(p.base, "PUT", "/v1/data", { body: snapWith("r2", "after the standby") });
     await api(p.base, "PUT", "/v1/attachments/keep/c.txt", { body: "attachment C" });
     assert.equal((await api(p.base, "DELETE", "/v1/attachments/gone/b.txt")).status, 200);
-    await waitUntil(() => same(NS + "/data.json") && same(NS + "/attachments/keep/c.txt") && !fs.existsSync(path.join(s.dataDir, NS, "attachments/gone/b.txt")), 10000, "incremental");
+    await waitUntil(() => same(NS + "/data.json") && same(NS + "/attachments/keep/c.txt") && !fs.existsSync(path.join(s.dataDir, NS, "attachments/gone/b.txt")), 30000, "incremental");
     assert.match(fs.readFileSync(path.join(s.dataDir, NS, "data.json"), "utf8"), /after the standby/);
   });
   test("a file written by another process on the primary (the host's command line) arrives through the scan", async () => {
     fs.writeFileSync(path.join(p.dataDir, "_outside.json"), JSON.stringify({ by: "outside" }));
-    await waitUntil(() => same("_outside.json"), 10000, "the scan reported it");
+    await waitUntil(() => same("_outside.json"), 30000, "the scan reported it"); // generous, as above: many servers at once
     fs.rmSync(path.join(p.dataDir, "_outside.json"));
-    await waitUntil(() => !fs.existsSync(path.join(s.dataDir, "_outside.json")), 10000, "and its removal");
+    await waitUntil(() => !fs.existsSync(path.join(s.dataDir, "_outside.json")), 30000, "and its removal");
   });
   test("the standby refuses client routes (503 standby + primary + Retry-After), serves /health; /ready 503; lag reported", async () => {
     const d = await api(s.base, "GET", "/v1/data");
@@ -178,9 +182,13 @@ describe("replication to a standby, promotion", () => {
     assert.equal((await api(s.base, "GET", "/p/whatever", { token: null })).status, 503);
     const h = await api(s.base, "GET", "/health", { token: null }); assert.equal(h.status, 200); assert.equal(h.json.role, "standby"); assert.equal(h.json.ready, false);
     const r = await api(s.base, "GET", "/ready", { token: null }); assert.equal(r.status, 503); assert.equal(r.json.reason, "standby");
-    const v = await waitUntil(async () => { const x = await api(s.base, "GET", "/v1/health", { token: REPLICA }); return x.json.ha && x.json.ha.replica && x.json.ha.replica.lagChanges === 0 && x.json.ha.replica; }, 10000, "lag");
+    // caught up and following: lagChanges keeps its last value while a round that failed (following false) backs off
+    const v = await waitUntil(async () => { const x = await api(s.base, "GET", "/v1/health", { token: REPLICA }); const r = x.json.ha && x.json.ha.replica; return r && r.lagChanges === 0 && r.following === true && r; }, 30000, "lag");
     assert.equal(typeof v.lagSeconds, "number"); assert.ok(v.lagSeconds < 30); assert.equal(v.following, true);
     assert.equal((await api(s.base, "GET", "/v1/health", { token: null })).json.ha, undefined, "no lag for anonymous callers");
+    // the scheme is case-insensitive (RFC 9110), as on every other route
+    const lower = await fetch(s.base + "/v1/health", { headers: { Authorization: "bearer " + REPLICA } }).then(r => r.json());
+    assert.ok(lower.ha && lower.ha.replica, "a lower-case \"bearer\" with the replica token also gets the ha view");
     assert.equal((await rep(s.base, "status")).status, 503, "a standby has no replica API");
   });
   test("the standby runs no background jobs and writes nothing of its own into the replicated files", async () => {
@@ -194,8 +202,11 @@ describe("replication to a standby, promotion", () => {
     await p.stop();
     p = await spawnServer({ TRELLIS_SYNC_REPLICA_TOKEN: REPLICA }, { dataDir: p.dataDir, port: p.port }); cleanup.push(() => p.stop());
     await api(p.base, "PUT", "/v1/data", { body: snapWith("r3", "after restart") });
-    await waitUntil(() => same(NS + "/data.json"), 15000, "after primary restart");
-    const v = (await api(s.base, "GET", "/v1/health", { token: REPLICA })).json.ha.replica;
+    // the standby's retries back off (1, 2, 4 … 30 s) while the primary is down, and a restart under the full suite's load
+    // can take several seconds: allow one whole back-off step past the restart
+    await waitUntil(() => same(NS + "/data.json"), 45000, "after primary restart");
+    // the resync count is updated when the resync finishes, which can be just after its files land
+    const v = await waitUntil(async () => { const r = (await api(s.base, "GET", "/v1/health", { token: REPLICA })).json.ha.replica; return r && r.resyncs >= 2 && r; }, 10000, "resync counted").catch(async () => (await api(s.base, "GET", "/v1/health", { token: REPLICA })).json.ha.replica);
     assert.ok(v.resyncs >= 2, "resynced again: " + v.resyncs);
   });
   test("promote on the command line: the running standby becomes the primary (epoch 1), serves sync, devices re-push", async () => {

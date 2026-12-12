@@ -1,7 +1,7 @@
 /* Super Productivity and Vikunja gap closers (js/tasks/sp-vikunja-extras.js and its call sites). Test ids SV-xx are cited in
    docs/benchmarks/FULL-SUPERPROD.md and FULL-VIKUNJA.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/sp-vik.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = []; let browser;
@@ -51,8 +51,8 @@ const T = async (id, fn, o = {}) => {
     ok((await day()).split(",")[0] === d0.split(",")[2], "My Day: a task moved to the top stays there");
     // a sorted list refuses with a hint instead of silently doing nothing
     await ev(() => { lpSet("sort:inbox", "title"); headKey = null; }); await go("inbox"); await hl("Mv A");
-    await p.keyboard.press("Control+Shift+ArrowUp"); await wait();
-    ok(await ev(() => [...document.querySelectorAll("#toasts .toast")].some(x => /sorted by/.test(x.textContent))), "a sorted list explains why the task didn't move");
+    await p.keyboard.press("Control+Shift+ArrowUp");
+    ok(await until(p, () => [...document.querySelectorAll("#toasts .toast")].some(x => /sorted by/.test(x.textContent))), "a sorted list explains why the task didn't move");
     await ev(() => lpSet("sort:inbox", null));
   });
 
@@ -88,8 +88,8 @@ const T = async (id, fn, o = {}) => {
     await p.click("#qa");
     ok(await ev(() => document.querySelector("#spvQaBar").classList.contains("on")), "add bar options show while the add bar is focused");
     // Alt+3 top
-    await p.keyboard.press("Alt+Digit3"); await wait();
-    ok(await ev(() => S.settings.spvAddTop === true), "Alt+3 switches new tasks to the top");
+    await p.keyboard.press("Alt+Digit3");
+    ok(await until(p, () => S.settings.spvAddTop === true), "Alt+3 switches new tasks to the top");
     await p.fill("#qa", "Newest on top"); await p.press("#qa", "Enter"); await wait(250);
     ok((await rows())[0] === "Newest on top", "the new task is added at the top of the list");
     await p.click("#qa"); await p.keyboard.press("Alt+Digit3"); await wait();
@@ -113,10 +113,10 @@ const T = async (id, fn, o = {}) => {
     ok(t.notes === "Grey, 2 kg", "the note field becomes the task's notes");
     ok(await ev(() => !document.querySelectorAll("#spvQaBar .spv-qa-chips .chip").length), "picked fields reset after adding");
     // Alt+1 search mode adds an existing task to the current list (My Day)
-    await go("myday"); await p.click("#qa"); await p.keyboard.press("Alt+Digit1"); await wait();
-    ok(await ev(() => document.querySelector("#qa").placeholder.includes("existing")), "Alt+1 switches the add bar to search mode");
-    await p.fill("#qa", "grout"); await wait();
-    ok(await ev(() => [...document.querySelectorAll("#spvQaRes .spv-res")].some(b => /Buy grout/.test(b.textContent))), "matching tasks are listed");
+    await go("myday"); await p.click("#qa"); await p.keyboard.press("Alt+Digit1");
+    ok(await until(p, () => document.querySelector("#qa").placeholder.includes("existing")), "Alt+1 switches the add bar to search mode");
+    await p.fill("#qa", "grout");
+    ok(await until(p, () => [...document.querySelectorAll("#spvQaRes .spv-res")].some(b => /Buy grout/.test(b.textContent))), "matching tasks are listed");
     await p.press("#qa", "Enter"); await wait(250);
     ok(await ev(() => Object.values(S.tasks).find(x => x.title === "Buy grout").myDay === today()), "Enter adds the existing task to My Day (no new task)");
     ok(await ev(() => Object.values(S.tasks).filter(x => x.title === "grout").length === 0), "no new task was created");
@@ -131,19 +131,19 @@ const T = async (id, fn, o = {}) => {
     ok(t.title === "Call the plumber" && t.tags.includes("home") && t.contexts.includes("phone"), "tokens in an edited title become tags and contexts: " + JSON.stringify([t.title, t.tags, t.contexts]));
     await mode("superprod");
     await ev(id => openDrawer(id), id); await wait();
-    await p.fill("#d-title", "Call the plumber 30m"); await p.press("#d-title", "Enter"); await wait(250);
-    ok(await ev(id => S.tasks[id].estimate === 30 && S.tasks[id].title === "Call the plumber", id), "Super Productivity syntax: an estimate typed into the title is applied");
+    await p.fill("#d-title", "Call the plumber 30m"); await p.press("#d-title", "Enter");
+    ok(await until(p, id => S.tasks[id].estimate === 30 && S.tasks[id].title === "Call the plumber", id), "Super Productivity syntax: an estimate typed into the title is applied");
     await ev(() => { S.settings.spvReparse = false; saveSettings(); }); await ev(id => openDrawer(id), id); await wait();
-    await p.fill("#d-title", "Keep #literal"); await p.press("#d-title", "Enter"); await wait(250);
-    ok(await ev(id => S.tasks[id].title === "Keep #literal", id), "the setting turns re-reading off");
+    await p.fill("#d-title", "Keep #literal"); await p.press("#d-title", "Enter");
+    ok(await until(p, id => S.tasks[id].title === "Keep #literal", id), "the setting turns re-reading off");
     // default estimates
     await ev(() => { S.settings.spvEstTask = 25; S.settings.spvEstSub = 10; saveSettings(); S.settings.keyPreset = "superprod"; }); await go("inbox");
-    await p.fill("#qa", "Estimated by default"); await p.press("#qa", "Enter"); await wait(250);
-    ok(await ev(() => Object.values(S.tasks).find(x => x.title === "Estimated by default").estimate === 25), "a new task gets the default estimate");
+    await p.fill("#qa", "Estimated by default"); await p.press("#qa", "Enter");
+    ok(await until(p, () => Object.values(S.tasks).find(x => x.title === "Estimated by default").estimate === 25), "a new task gets the default estimate");
     await ev(() => { const r = [...document.querySelectorAll("#viewBody .row[data-id]")]; S.kb = r.findIndex(x => S.tasks[x.dataset.id].title === "Estimated by default"); document.activeElement.blur(); });
-    await p.keyboard.press("a"); await wait(); await p.fill('#modalWrap input[name="title"]', "Child est"); await p.locator("#modalWrap form").evaluate(f => f.requestSubmit()); await wait(200);
-    ok(await ev(() => Object.values(S.tasks).find(x => x.title === "Child est").estimate === 10), "a new subtask gets the subtask default estimate");
-    ok(await ev(() => { const par = Object.values(S.tasks).find(x => x.title === "Estimated by default"); return [...document.querySelectorAll(`#viewBody .row[data-id="${par.id}"] .spv-est`)].length === 1; }), "SP-S06: the parent row shows its subtasks' estimate sum");
+    await p.keyboard.press("a"); await wait(); await p.fill('#modalWrap input[name="title"]', "Child est"); await p.locator("#modalWrap form").evaluate(f => f.requestSubmit());
+    ok(await until(p, () => Object.values(S.tasks).find(x => x.title === "Child est").estimate === 10), "a new subtask gets the subtask default estimate");
+    ok(await until(p, () => { const par = Object.values(S.tasks).find(x => x.title === "Estimated by default"); return [...document.querySelectorAll(`#viewBody .row[data-id="${par.id}"] .spv-est`)].length === 1; }), "SP-S06: the parent row shows its subtasks' estimate sum");
   });
 
   await T("SV-06", async ({ p, ev, wait, ok, go }) => { // SP-R06 keep every missed copy; SP-R11 template; SP-R12 inherit subtasks
@@ -172,12 +172,12 @@ const T = async (id, fn, o = {}) => {
     await ev(id => openDrawer(id), id); await wait();
     const dates = await ev(() => [...document.querySelectorAll('#drawer [data-act="spv-rep-skip"]')].map(b => b.dataset.v));
     ok(dates[0] === "2026-11-23" && dates.length === 6, "the details panel lists the coming dates: " + dates.join());
-    await p.click('#drawer [data-act="spv-rep-skip"][data-v="2026-11-23"]'); await wait();
-    ok(await ev(id => S.tasks[id].recurrence.skipDates.includes("2026-11-23"), id), "Skip stores that one date");
+    await p.click('#drawer [data-act="spv-rep-skip"][data-v="2026-11-23"]');
+    ok(await until(p, id => S.tasks[id].recurrence.skipDates.includes("2026-11-23"), id), "Skip stores that one date");
     ok(await ev(id => !Recur.occurrences(S.tasks[id], "2026-11-17", "2026-12-31").map(d => d.slice(0, 10)).includes("2026-11-23"), id), "future repeats (Upcoming, Forecast) leave the skipped date out");
     await go("upcoming"); ok(await ev(() => ![...document.querySelectorAll("#viewBody [data-ghost]")].some(g => { const day = g.closest(".group"); return day && /23/.test(day.querySelector(".group-h").textContent) && S.tasks[g.dataset.ghost].title === "Gym"; })), "Upcoming shows no ghost row on the skipped day");
-    await ev(id => { closeDrawer(); completeTask(id); }, id); await wait();
-    ok(await ev(id => Object.values(S.tasks).find(t => t.copiedFrom === id).due === "2026-11-30", id), "completing the current copy jumps over the skipped date");
+    await ev(id => { closeDrawer(); completeTask(id); }, id);
+    ok(await until(p, id => Object.values(S.tasks).find(t => t.copiedFrom === id).due === "2026-11-30", id), "completing the current copy jumps over the skipped date");
     const nid = await ev(id => Object.values(S.tasks).find(t => t.copiedFrom === id).id, id);
     await ev(id => openDrawer(id), nid); await wait();
     await p.click('#drawer [data-act="spv-rep-sep"][data-v="2026-12-07"]'); await wait();
@@ -193,12 +193,12 @@ const T = async (id, fn, o = {}) => {
     await go("next");
     ok(await ev(id => /1\/3/.test((document.querySelector(`#viewBody .row[data-id="${id}"] .spv-ck`) || {}).textContent || ""), id), "the row shows checklist progress 1/3");
     await ev(id => openDrawer(id), id); await wait();
-    await p.click('#drawer [data-act-change="spv-ck"][data-v="1"]'); await wait();
-    ok(await ev(id => S.tasks[id].notes.includes("- [x] Charger"), id), "ticking an item in the details panel updates the notes");
-    await p.click('#drawer [data-act="spv-ck-all"][data-v="1"]'); await wait();
-    ok(await ev(id => (S.tasks[id].notes.match(/\[x\]/g) || []).length === 3, id), "Check all");
-    await p.click('#drawer [data-act="spv-ck-all"][data-v="0"]'); await wait();
-    ok(await ev(id => (S.tasks[id].notes.match(/\[ \]/g) || []).length === 3, id), "Uncheck all");
+    await p.click('#drawer [data-act-change="spv-ck"][data-v="1"]');
+    ok(await until(p, id => S.tasks[id].notes.includes("- [x] Charger"), id), "ticking an item in the details panel updates the notes");
+    await p.click('#drawer [data-act="spv-ck-all"][data-v="1"]');
+    ok(await until(p, id => (S.tasks[id].notes.match(/\[x\]/g) || []).length === 3, id), "Check all");
+    await p.click('#drawer [data-act="spv-ck-all"][data-v="0"]');
+    ok(await until(p, id => (S.tasks[id].notes.match(/\[ \]/g) || []).length === 3, id), "Uncheck all");
     await p.click('#drawer [data-act-change="spv-ck"][data-v="0"]'); await wait();
     await p.click('#drawer [data-act="spv-ck-clear"]'); await wait();
     ok(await ev(id => S.tasks[id].notes === "Trip list\n- [ ] Charger\n- [ ] Socks", id), "Clear completed drops ticked items and keeps prose");
@@ -232,10 +232,10 @@ const T = async (id, fn, o = {}) => {
 
   await T("SV-11", async ({ p, ev, wait, ok }) => { // VK-F07 filter editor autocomplete
     await ev(() => ACT["new-filter"]()); await wait();
-    await p.fill('#modalWrap textarea[name="query"]', ""); await p.type('#modalWrap textarea[name="query"]', "pri"); await wait();
-    ok(await ev(() => [...document.querySelectorAll("#modalWrap .spv-ac-o")].some(o => /^priority/.test(o.textContent))), "typing a field name suggests fields");
-    await p.keyboard.press("Tab"); await wait();
-    ok(await ev(() => document.querySelector('#modalWrap textarea[name="query"]').value === "priority "), "Tab accepts the suggestion");
+    await p.fill('#modalWrap textarea[name="query"]', ""); await p.type('#modalWrap textarea[name="query"]', "pri");
+    ok(await until(p, () => [...document.querySelectorAll("#modalWrap .spv-ac-o")].some(o => /^priority/.test(o.textContent))), "typing a field name suggests fields");
+    await p.keyboard.press("Tab");
+    ok(await until(p, () => document.querySelector('#modalWrap textarea[name="query"]').value === "priority "), "Tab accepts the suggestion");
     ok(await ev(() => [...document.querySelectorAll("#modalWrap .spv-ac-o")].some(o => /^>=/.test(o.textContent))), "after a field, operators are suggested");
     await p.type('#modalWrap textarea[name="query"]', ">= 3 && labels in "); await wait();
     const labels = await ev(() => [...document.querySelectorAll("#modalWrap .spv-ac-o")].map(o => o.firstChild.textContent));
@@ -245,8 +245,8 @@ const T = async (id, fn, o = {}) => {
     const q = await ev(() => document.querySelector('#modalWrap textarea[name="query"]').value);
     ok(q.startsWith("priority >= 3 && labels in ") && q.length > "priority >= 3 && labels in ".length, "Arrow + Enter inserts a label: " + q);
     ok(await ev(() => /matching task/.test(document.querySelector("#modalWrap [data-pj-fq-out]").textContent)), "the query still validates live");
-    await p.fill('#modalWrap textarea[name="query"]', "done = false && project in "); await p.type('#modalWrap textarea[name="query"]', "Ref"); await wait();
-    ok(await ev(() => [...document.querySelectorAll("#modalWrap .spv-ac-o")].some(o => /Refresh the kitchen/.test(o.textContent))), "project names are suggested (quoted when they have spaces)");
+    await p.fill('#modalWrap textarea[name="query"]', "done = false && project in "); await p.type('#modalWrap textarea[name="query"]', "Ref");
+    ok(await until(p, () => [...document.querySelectorAll("#modalWrap .spv-ac-o")].some(o => /Refresh the kitchen/.test(o.textContent))), "project names are suggested (quoted when they have spaces)");
   });
 
   await T("SV-12", async ({ p, ev, wait, ok, go }) => { // VK-V29 filter-based Kanban buckets
@@ -255,8 +255,8 @@ const T = async (id, fn, o = {}) => {
     await go("project-" + pid);
     const v = await ev(pid => S.projects[pid].views.find(x => x.kind === "kanban").buckets.map(b => b.id), pid);
     await p.click(`#viewBody .kb-col[data-bucket="${v[1]}"] [data-act="pj-pop"]`); await wait();
-    await p.click(`#viewBody .kb-col[data-bucket="${v[1]}"] [data-act="spv-kb-mode"]`); await wait(250);
-    ok(await ev(pid => S.projects[pid].views.find(x => x.kind === "kanban").bucketMode === "filter", pid), "a column menu switches the board to filter-based buckets");
+    await p.click(`#viewBody .kb-col[data-bucket="${v[1]}"] [data-act="spv-kb-mode"]`);
+    ok(await until(p, pid => S.projects[pid].views.find(x => x.kind === "kanban").bucketMode === "filter", pid), "a column menu switches the board to filter-based buckets");
     await p.click(`#viewBody .kb-col[data-bucket="${v[1]}"] [data-act="pj-pop"]`); await wait();
     await p.fill(`#viewBody .kb-col[data-bucket="${v[1]}"] form[data-form="spv-kb-filter"] input`, "priority >= 3 && done = false");
     await p.locator(`#viewBody .kb-col[data-bucket="${v[1]}"] form[data-form="spv-kb-filter"]`).evaluate(f => f.requestSubmit()); await wait(250);
@@ -287,11 +287,11 @@ const T = async (id, fn, o = {}) => {
     const it3 = await ev(() => [...document.querySelectorAll("#pl-pal-list .pl-pal-item")].map(x => x.textContent));
     ok(it3.some(x => /#palettelabel/.test(x)) && it3.some(x => /Labelled for palette/.test(x)), "*label lists the label and its tasks");
     await p.fill("#pl-pal-q", "+Refresh measure"); await p.locator("#pl-pal-q").dispatchEvent("input"); await wait();
-    await p.press("#pl-pal-q", "Enter"); await wait();
-    ok(await ev(() => S.openId && /Measure/.test(S.tasks[S.openId].title)), "Enter opens the task");
+    await p.press("#pl-pal-q", "Enter");
+    ok(await until(p, () => S.openId && /Measure/.test(S.tasks[S.openId].title)), "Enter opens the task");
     await ev(() => closeDrawer()); await mode("todoist"); await p.keyboard.press("Control+k"); await wait();
-    await p.fill("#pl-pal-q", "#Refresh"); await p.locator("#pl-pal-q").dispatchEvent("input"); await wait();
-    ok(await ev(() => [...document.querySelectorAll("#pl-pal-list .pl-pal-item")].some(x => /Refresh the kitchen/.test(x.textContent))), "Todoist mode: #Project scopes to a project");
+    await p.fill("#pl-pal-q", "#Refresh"); await p.locator("#pl-pal-q").dispatchEvent("input");
+    ok(await until(p, () => [...document.querySelectorAll("#pl-pal-list .pl-pal-item")].some(x => /Refresh the kitchen/.test(x.textContent))), "Todoist mode: #Project scopes to a project");
     await p.fill("#pl-pal-q", "kitchen"); await p.locator("#pl-pal-q").dispatchEvent("input"); await wait();
     ok(await ev(() => [...document.querySelectorAll("#pl-pal-list .pl-pal-g")].some(x => x.textContent === "Navigate")), "an unscoped query keeps the normal palette");
   });
@@ -340,19 +340,19 @@ const T = async (id, fn, o = {}) => {
     const g = await ev(() => { const pj = createProject({ name: "Gantt K" }); const x = createTask({ title: "Kbar", status: "next", projectId: pj.id, start: "2026-11-17", end: "2026-11-19" }); const v = pj.views.find(v => v.kind === "gantt"); pj.viewId = v.id; saveProject(pj); return { pj: pj.id, x: x.id }; });
     await go("project-" + g.pj);
     ok(await ev(x => { const b = document.querySelector(`[data-gbar="${x}"]`); return b && b.tabIndex === 0 && /Kbar/.test(b.getAttribute("aria-label")); }, g.x), "bars are keyboard focusable and labelled");
-    await p.focus(`[data-gbar="${g.x}"]`); await p.keyboard.press("ArrowRight"); await wait(250);
-    ok(await ev(x => S.tasks[x].start === "2026-11-18" && S.tasks[x].end === "2026-11-20", g.x), "→ moves the bar a day later");
+    await p.focus(`[data-gbar="${g.x}"]`); await p.keyboard.press("ArrowRight");
+    ok(await until(p, x => S.tasks[x].start === "2026-11-18" && S.tasks[x].end === "2026-11-20", g.x), "→ moves the bar a day later");
     ok(await ev(x => document.activeElement && document.activeElement.dataset.gbar === x, g.x), "focus stays on the bar");
-    await p.keyboard.press("Shift+ArrowRight"); await wait(250);
-    ok(await ev(x => S.tasks[x].start === "2026-11-18" && S.tasks[x].end === "2026-11-21", g.x), "Shift+→ extends the end");
-    await p.keyboard.press("Shift+ArrowLeft"); await wait(250);
-    ok(await ev(x => S.tasks[x].start === "2026-11-17" && S.tasks[x].end === "2026-11-21", g.x), "Shift+← extends the start");
-    await p.keyboard.press("Control+ArrowLeft"); await wait(250);
-    ok(await ev(x => S.tasks[x].end === "2026-11-20", g.x), "Ctrl+← shrinks from the end");
-    await p.keyboard.press("Control+ArrowRight"); await wait(250);
-    ok(await ev(x => S.tasks[x].start === "2026-11-18", g.x), "Ctrl+→ shrinks from the start");
-    await p.keyboard.press("ArrowLeft"); await wait(250);
-    ok(await ev(x => S.tasks[x].start === "2026-11-17" && S.tasks[x].end === "2026-11-19", g.x), "← moves it a day earlier");
+    await p.keyboard.press("Shift+ArrowRight");
+    ok(await until(p, x => S.tasks[x].start === "2026-11-18" && S.tasks[x].end === "2026-11-21", g.x), "Shift+→ extends the end");
+    await p.keyboard.press("Shift+ArrowLeft");
+    ok(await until(p, x => S.tasks[x].start === "2026-11-17" && S.tasks[x].end === "2026-11-21", g.x), "Shift+← extends the start");
+    await p.keyboard.press("Control+ArrowLeft");
+    ok(await until(p, x => S.tasks[x].end === "2026-11-20", g.x), "Ctrl+← shrinks from the end");
+    await p.keyboard.press("Control+ArrowRight");
+    ok(await until(p, x => S.tasks[x].start === "2026-11-18", g.x), "Ctrl+→ shrinks from the start");
+    await p.keyboard.press("ArrowLeft");
+    ok(await until(p, x => S.tasks[x].start === "2026-11-17" && S.tasks[x].end === "2026-11-19", g.x), "← moves it a day earlier");
   });
 
   await T("SV-19", async ({ p, ev, wait, ok, go }) => { // VK-H03 greeting, VK-H04 recently viewed projects, VK-K10 notification history
@@ -364,18 +364,18 @@ const T = async (id, fn, o = {}) => {
     ok(await ev(() => !document.querySelector("#viewBody .spv-recent [data-route]")), "they can be hidden");
     const id = await ev(() => createTask({ title: "Ring the bank", status: "next", reminders: [{ id: "rb", type: "abs", at: "2026-11-16T10:01" }] }).id);
     await p.clock.fastForward(2 * 60000); await ev(() => checkReminders()); await wait();
-    await ev(() => { S.alerts = []; renderAlerts(); }); await wait();
-    ok(await ev(() => document.querySelector("#spvBell").classList.contains("on")), "the bell marks unread notifications");
-    await p.click("#spvBell"); await wait();
-    ok(await ev(() => [...document.querySelectorAll("#modalWrap .spv-notes li")].some(li => /Ring the bank/.test(li.textContent))), "the bell lists fired reminders after they were dismissed");
-    await p.click('#modalWrap [data-act="spv-note-open"]'); await wait();
-    ok(await ev(id => S.openId === id, id), "a notification opens its task");
+    await ev(() => { S.alerts = []; renderAlerts(); });
+    ok(await until(p, () => document.querySelector("#spvBell").classList.contains("on")), "the bell marks unread notifications");
+    await p.click("#spvBell");
+    ok(await until(p, () => [...document.querySelectorAll("#modalWrap .spv-notes li")].some(li => /Ring the bank/.test(li.textContent))), "the bell lists fired reminders after they were dismissed");
+    await p.click('#modalWrap [data-act="spv-note-open"]');
+    ok(await until(p, id => S.openId === id, id), "a notification opens its task");
   });
 
   await T("SV-20", async ({ p, ev, wait, ok, go }) => { // SP-A03 default notes template; SP-A15 hide one project from the sidebar
     await ev(() => { S.settings.spvNotesTpl = "## Goal\n\n## Steps\n- [ ] "; saveSettings(); }); await go("inbox");
-    await p.fill("#qa", "Template me"); await p.press("#qa", "Enter"); await wait(250);
-    ok(await ev(() => Object.values(S.tasks).find(t => t.title === "Template me").notes.startsWith("## Goal")), "a new task starts with the default notes");
+    await p.fill("#qa", "Template me"); await p.press("#qa", "Enter");
+    ok(await until(p, () => Object.values(S.tasks).find(t => t.title === "Template me").notes.startsWith("## Goal")), "a new task starts with the default notes");
     const pid = await ev(() => Object.values(S.projects).find(x => x.name === "Refresh the kitchen").id);
     await go("project-" + pid); await p.click('[data-act="spv-sidehide"]'); await wait(); await go("inbox");
     ok(await ev(pid => !document.querySelector(`#side .pnav[data-proj-drag="${pid}"]`) && S.projects[pid].status === "active", pid), "the project leaves the sidebar but stays active");

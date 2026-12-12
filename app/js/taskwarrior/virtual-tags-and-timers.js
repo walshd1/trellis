@@ -12,7 +12,7 @@
 globalThis.TW2 = (() => {
   if (!globalThis.document) return {};
   const L2 = TwR2Lib;
-  const T = (k, fb, v) => LX("tw2." + k, fb, v);
+  const T = LXP("tw2.");
   const H = { };
 
   /* ---------------------------------------------------------------- virtual-tag names are not tags */

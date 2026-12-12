@@ -11,7 +11,7 @@
    DoS checks assert a time bound with simulated library cost, so they stay fast and need no CDN.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/redteam-client3.smoke.js   (ONLY=RTC3-02 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const zlib = require("zlib");
@@ -58,12 +58,12 @@ function pocDiagram(nodes) {
 /* A stand-in for Mermaid whose layout costs ~4 ms per edge on the main thread (the real one is super-linear), and that
    records what it was asked to render, the initialise options and how many renders overlapped. */
 const FAKE_MERMAID = () => {
-  window.__mmd = { calls: [], init: null, active: 0, maxActive: 0 };
+  window.__mmd = { calls: [], init: null, active: 0, maxActive: 0, maxLayout: 0 };
   window.mermaid = {
     initialize(o) { window.__mmd.init = o; },
     async render(id, src) {
       const M = window.__mmd; M.calls.push(src); M.active++; M.maxActive = Math.max(M.maxActive, M.active);
-      const edges = (src.match(/-->/g) || []).length; const t0 = performance.now(); while (performance.now() - t0 < edges * 4) { /* layout */ }
+      const edges = (src.match(/-->/g) || []).length; const t0 = performance.now(); while (performance.now() - t0 < edges * 4) { /* layout */ } M.maxLayout = Math.max(M.maxLayout, performance.now() - t0);
       await new Promise(r => setTimeout(r, 30)); M.active--;
       return { svg: `<svg data-edges="${edges}"></svg>` };
     }
@@ -76,6 +76,7 @@ const FAKE_MERMAID = () => {
   /* RTC3-01 (WEB-R3-01) */
   await T("RTC3-01", async ({ p, ev, wait, ok }) => {
     const poc = pocDiagram(230);
+    await ev(() => lzJS("notes/mermaid-render")); // the size estimate loads with the renderer, on the first diagram
     ok(await ev(poc => AFE.mermaidTooBig(poc) && AFE.mermaidSize(poc).edges >= 459, poc), "the PoC diagram (230 nodes, 459 edges, " + poc.length + " B) is over the automatic limit");
     ok(await ev(poc => AFE.mermaidTooBig(poc), pocDiagram(70)) && await ev(() => AFE.mermaidTooBig("graph LR\n" + "A&B&C&D&E&F&G&H&I&J&K&L --> M&N&O&P&Q&R&S&T&U&V&W&X")), "a 70-node fan-out (139 edges) and a 144-edge '&' cross product are over it too (the limits sit well below Mermaid's 500 edges)");
     ok(await ev(() => !AFE.mermaidTooBig("graph TD\n  A[Start] --> B{Is it working?}\n  B -->|Yes| C[Ship it]\n  B -->|No| D[Debug] --> B\n  C --> E((Done))") && !AFE.mermaidTooBig("sequenceDiagram\n  Alice->>John: Hello John, how are you today and what are you working on?\n  John-->>Alice: Great, thanks for asking!")), "ordinary flowcharts and sequence diagrams are not");
@@ -86,14 +87,27 @@ const FAKE_MERMAID = () => {
     const id = await ev(notes => createTask({ title: "diagrams", status: "reference", notes }).id, notes);
     // a 10 ms ticker measures the longest main-thread stall from opening the note until its diagrams are drawn
     await ev(() => { window.__gap = 0; let last = performance.now(); window.__tick = setInterval(() => { const t = performance.now(); window.__gap = Math.max(window.__gap, t - last); last = t; }, 10); });
+    // the Lazy groups that load when the browser is idle redraw the whole page when they arrive ("plugins" does), drawing the
+    // drawer's notes preview anew; on a busy machine that came seconds after the drawer opened: load them first
+    await ev(() => Promise.all(Lazy.list().filter(g => g.eager && Lazy.on(g.id)).map(g => Lazy.load(g.id).catch(() => {}))));
     await ev(id => { S.ui.notesMode = {}; openDrawer(id); }, id);
     await p.waitForSelector("#d-notes-preview .afe-mermaid");
+    await ev(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); // and the redraw openDrawer asks for
     await ev(() => { window.__gap = 0; const all = document.querySelectorAll("#d-notes-preview .afe-mermaid"); all[all.length - 1].scrollIntoView({ block: "center" }); }); // diagrams render once in view
-    await p.waitForFunction(() => document.querySelectorAll("#d-notes-preview .afe-mermaid[data-state=ok]").length === 3, null, { timeout: 5000 });
+    // one at a time: slow on a busy CI runner (the stall is measured separately). The drawer can still redraw its notes
+    // preview after the scroll (new diagram elements, scrolled back to the top, below the fold): keep the last one in view
+    await p.waitForFunction(() => {
+      const all = document.querySelectorAll("#d-notes-preview .afe-mermaid"); if (document.querySelectorAll("#d-notes-preview .afe-mermaid[data-state=ok]").length === 3) return true;
+      const last = all[all.length - 1]; if (last && last !== window.__rtcLast) { window.__rtcLast = last; last.scrollIntoView({ block: "center" }); }
+      return false;
+    }, null, { timeout: 15000, polling: 100 });
     const gap = await ev(() => { clearInterval(window.__tick); return Math.round(window.__gap); });
     const M = await ev(() => window.__mmd);
     ok(!M.calls.some(s => s.length > 4000 || (s.match(/-->/g) || []).length > 100) && M.calls.length === 3, "opening the note never hands the PoC diagram to Mermaid (" + M.calls.length + " small renders)");
-    ok(gap < 400, "the page never stalls for long while the diagrams render: longest stall " + gap + " ms (the PoC diagram alone would stall ~1.8 s here, 17 s with the real Mermaid)");
+    ok(M.maxLayout < 100, "no diagram layout blocks the page for long: longest " + Math.round(M.maxLayout) + " ms (the PoC diagram's would be " + 459 * 4 + " ms, 17 s with the real Mermaid)");
+    // the whole page's longest stall also counts the drawer's own drawing, which a CPU-starved machine slows (up to ~700 ms seen
+    // at 6x throttling): the bound sits below the PoC layout's 1.8 s, which the fake Mermaid spends in real time whatever the CPU
+    ok(gap < 1200, "the page never stalls for long while the diagrams render: longest stall " + gap + " ms (the PoC diagram alone would stall at least 1.8 s here)");
     ok(M.maxActive === 1, "diagrams render one at a time");
     ok(M.init && M.init.securityLevel === "strict" && M.init.maxEdges <= 300 && M.init.maxTextSize <= 50000 && M.init.startOnLoad === false, "Mermaid initialised with a hard ceiling: " + JSON.stringify({ maxEdges: M.init.maxEdges, maxTextSize: M.init.maxTextSize }));
     const big = p.locator("#d-notes-preview .afe-mermaid[data-state=big]");
@@ -155,7 +169,8 @@ const FAKE_MERMAID = () => {
   /* RTC3-04 (NAT-01): the Rust guard is tested by cargo test (exfil_guard); here, its shape */
   await T("RTC3-04", async ({ ok }) => {
     const lib = fs.readFileSync(path.join(ROOT, "..", "desktop", "src-tauri", "src", "lib.rs"), "utf8");
-    ok(!/BUILTIN_WRITE_HOSTS/.test(lib) && /fn exfil_guard\(\)/.test(lib) && /Purpose::Feed/.test(lib) && /fn host_group/.test(lib), "no unprompted write hosts; reads need approval too (calendar feeds excepted); Google is one approval");
+    ok(!/BUILTIN_WRITE_HOSTS/.test(lib) && /fn exfil_guard\(\)/.test(lib) && /Purpose::Feed/.test(lib) && /fn host_group/.test(lib), "no unprompted write hosts; reads need approval too; Google is one approval");
+    ok(/let builtin = reads && \(purpose == Purpose::FeedHop \|\|/.test(lib) && /trusted_feed_hosts/.test(lib) && /NAT-02/.test(lib), "NAT-02: a calendar feed's first host needs approval as a calendar source (only its redirect hops are exempt)");
     ok(/check_target\(&u, reads, purpose, approved\)/.test(lib) && /guarded_fetch\(&app, "GET", &raw, h, None, 20, ICS_MAX, Purpose::Feed\)/.test(lib) && /HTTP_MAX, Purpose::Any\)/.test(lib), "http_request is checked as Any, fetch_ics as a feed");
   }, { noGoto: true });
 

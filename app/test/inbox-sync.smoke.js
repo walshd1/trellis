@@ -7,35 +7,22 @@
            one device while the other captured offline into the project: both converge on the Inbox status.
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/inbox-sync.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { startSyncServer } = require("./sync-server-lib.js");
+const { openServedApp } = require("./device-lib.js");
 const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKEN = "inbox-sync-token-0123456789abcdef";
 let n = 0; const fails = []; let browser;
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 
 async function startServer() {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "inbox-sync-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_PUBLIC_URL: `http://127.0.0.1:${port}` });
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/index.html").catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
-  if (!up) throw new Error("sync server did not start: " + log);
+  const h = await startSyncServer({ tmpPrefix: "inbox-sync-", env: ({ port }) => ({ TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_PUBLIC_URL: `http://127.0.0.1:${port}` }) });
+  const { base } = h;
   const api = (method, p, body, type = "application/json") => fetch(base + p, { method, headers: { Authorization: "Bearer " + TOKEN, "Content-Type": type }, body: body == null ? undefined : type === "application/json" ? JSON.stringify(body) : body }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
-  return { base, api, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return Object.assign(h, { api });
 }
 async function device(h, name) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
-  const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-  await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
-  await p.goto(h.base + "/index.html#inbox");
-  await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+  const { ctx, p } = await openServedApp(browser, h.base, { height: 860, hash: "inbox" });
   await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); }, [h.base, TOKEN, name]);
   return { p, ctx, name, ev: (f, a) => p.evaluate(f, a) };
 }
@@ -72,7 +59,7 @@ const T = async (id, fn) => {
     const b = await state(B);
     ok(b.mode === "project" && b.inboxProjects.join() === "inbox:active", "B follows: the Inbox is a project (its module loaded by itself) " + JSON.stringify(b));
     ok(b.tasks.join() === "Buy milk|inbox|inbox,Call Sam|inbox|inbox", "B: the tasks are in the Inbox project, still unprocessed");
-    ok(await B.ev(() => { go("settings/general"); return document.querySelector('select[data-act-change="ibx-mode"]').value; }) === "project", "B's Settings show 'a project'");
+    ok(await B.ev(async () => { await Lazy.load("settingspage"); go("settings/general"); return document.querySelector('select[data-act-change="ibx-mode"]').value; }) === "project", "B's Settings show 'a project'");
     await B.ev(() => quickAdd("From B", { status: "inbox" })); await sync(B); await sync(A);
     ok((await state(A)).tasks.includes("From B|inbox|inbox"), "B's capture reaches A in the Inbox project");
   });
