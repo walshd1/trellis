@@ -1519,6 +1519,25 @@ informational issues. All are fixed with regression tests, except the residuals 
 - A remote attachment in the owner's own records still loads when opened (the data is the owner's own), without a
   referrer.
 
+### Server reliability fixes (December 2026)
+
+- **State files fail closed.** `_admin.json`, `_saas.key`, `_epoch.json`, `_setup.json`, `_transport.json`,
+  `_untied-tokens.json`, `billing.json` and the control node's `moves.json` are read by one helper
+  (`src/durable-file.js` `readState`): only a missing file gives the default. A file that cannot be read or parsed stops
+  the server (or the request) with `state_damaged`, naming the file but never its content, and is never overwritten with
+  defaults, so a damaged file cannot reopen the first-administrator setup, replace the accounts key, unfence a node or
+  let retired tokens sign in again. All of them are written by one atomic, fsynced writer (`writeState`). Recovery:
+  docs/OPERATIONS.md "Damaged state files".
+- **Feature switches** in `src/config.js` take one grammar (`1|true|yes|on`, `0|false|no|off`, any case); any other
+  word stops start-up, so a misspelled value cannot leave an outgoing-request feature on.
+- **SMTP client.** Replies are read with line and size limits (`MAX_REPLY_LINE`, `MAX_REPLY_LINES`); an address with a
+  line break is refused inside `sendMail` as a second layer behind the callers' validation.
+- **Web Push** `sendPush` has no fall-back to the built-in `fetch`: the caller passes the SSRF-safe fetcher.
+- **No test switch in production code.** The cluster's slow-final-copy test hook is an injected option, not an
+  environment variable.
+- **Audit log.** A failed write is logged at error level and counted (`trellis_audit_write_failures_total`); see the
+  "Audit log tampering" row of §4.
+
 ## 7. Known residual risks
 
 - **Transport hardening (§5h).** First contact with an unpaired server address is trust on first use; a web app served by
