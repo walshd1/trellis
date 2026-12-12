@@ -5,7 +5,7 @@
  * "importers" first, so backups work with that feature off). The schedule runs at start-up and on visibility changes, so this file
  * stays eager. Registers: ACT io-bk-now, -set, -dl, -del, -restore, -folder, -folder-off, -folder-perm; SETTINGS_SECTIONS.
  * Node: requiring this file gives the pure schedule {EVERY_MS, backupDue, rotate}. Tests: test/io-extra.smoke.js,
- * test/workspaces-scope.smoke.js, test/io-extra.test.js IO-U14. */
+ * test/workspaces-scope.smoke.js, test/io-extra.test.js IO-U14, test/save-errors.smoke.js SE-05, SE-06. */
 "use strict";
 (function (P) {
   if (typeof window === "undefined") { module.exports = P; return; }
@@ -67,7 +67,8 @@
       await loadList(); refresh();
       return r;
     })();
-    try { const r = await busy; W.bkFails = 0; return r; } finally { busy = null; }
+    // a failed automatic run is counted and reported here, once, however many triggers wait for it (W.bkFails)
+    try { const r = await busy; W.bkFails = 0; return r; } catch (e) { if (reason !== "manual") { W.bkFails = (W.bkFails || 0) + 1; reportSaveError(e, "backup", 1); } throw e; } finally { busy = null; }
   }
   /** Run a backup when one is due (on, not in the sandbox, the interval passed since the last). → Promise */
   async function checkDue() {
@@ -124,9 +125,9 @@
     if (typeof migrateIfNeeded === "function") migrateIfNeeded();
     persistSettings(); try { headKey = null; } catch (e) {} if (S.sel) S.sel.clear(); scheduleRender();
   }
-  // a failed automatic backup is counted (W.bkFails, reset by the next backup) and reported quietly; the section says so
-  // after the second failure in a row
-  const bkErr = e => { W.bkFails = (W.bkFails || 0) + 1; reportSaveError(e, "backup", 1); refresh(); };
+  // a failed automatic backup is counted (W.bkFails, reset by the next backup) and reported quietly by runBackup; the
+  // section says so after the second failure in a row
+  const bkErr = () => refresh();
   if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(() => { checkDue().catch(bkErr); });
   setInterval(() => { checkDue().catch(bkErr); }, 10 * 60e3);
   (function boot(n) { if (typeof S !== "undefined" && S.ready) { loadList().then(() => { refresh(); return checkDue(); }).catch(bkErr); metaGet("folder").then(m => { if (m && m.handle) { W.folder = m.handle; refresh(); } }).catch(() => {}); } else if (n < 120) setTimeout(() => boot(n + 1), 250); })(0);

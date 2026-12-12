@@ -898,6 +898,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   page comes back into view and the sync 30 seconds after an edit) and the apps' sync driver (start, interval, edits,
   background sync) did not ask which tab is the writer, so a second tab still ran automatic syncs. The Sync now button
   still works in any tab. Test: app/test/sync-writer-tab.test.js.
+- A failed automatic backup is counted once. When several triggers (returning to the page, the periodic check, a
+  sweep) waited for the same backup run, each of them counted its failure, so Settings could say that backups keep
+  failing after a single failed run. Test: app/test/save-errors.smoke.js SE-06.
 
 ## [2.0.0-beta.1] - unreleased
 
