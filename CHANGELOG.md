@@ -19,6 +19,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   do not offer the "condensed" density, presets accept only day / week / month as the review unit where the settings
   file accepts any short word, and hidden sidebar entries are capped at 60 in a preset and 200 in a settings file.
   Test: `app/test/settings-schemas.test.js` SSC-01 to SSC-03.
+- App: one call to your own Trellis Sync server with its token, `W6D.serverJSON` (`js/calendar/ics-fetch.js`), replaces
+  the copies the Web Push settings and the worklog upload each had. The requests, answers and refusals are the same,
+  and the helper adds one check: the token is only sent to the server's own address, so a path that would point the
+  call at another host is refused before anything is sent. Start-up code is 165 bytes smaller. Test:
+  `app/test/server-json.test.js` SJ-01 to SJ-04.
 
 ### Server reliability fixes
 - With a before-write hook set, a write no longer parses every stored task to find what changed: tasks the write did not

@@ -3,7 +3,7 @@
  * push subscription with the sync server (which sends reminders while Trellis is closed); preferences follow settings:saved;
  * a notification click opens its task. Loads at start-up (index.html): js/integrations/automation.js, plugin-packages.js and
  * tracker-sources.js use its hub. Registers: ACT w10i-push-on, -off, -load, -test; SETTINGS_SECTIONS w10i-push; Hooks
- * "settings:saved"; a service-worker message listener. Tests: test/wave10-int.smoke.js, test/applock.smoke.js, test/audit8-app.smoke.js. */
+ * "settings:saved"; a service-worker message listener. Tests: test/wave10-int.smoke.js, test/applock.smoke.js, test/audit8-app.smoke.js, test/server-json.test.js (api). */
 "use strict";
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined" || typeof ACT === "undefined" || typeof S === "undefined") return;
@@ -28,15 +28,8 @@
     try { return window.W6D && typeof W6D.syncServer === "function" ? await W6D.syncServer() : null; } catch (e) { return null; }
   }
   /** Call the sync server's REST API (method, path, JSON body; s0: a server to use). Throws {code: no_server} or the server's error. → Promise of the JSON */
-  async function api(method, path, body, s0) {
-    const s = s0 || await server(); if (!s) throw { code: "no_server" };
-    const f = W.fetch || (typeof fetch === "function" ? fetch.bind(window) : null);
-    let r; try { r = await f(s.base + path, { method, headers: Object.assign({ Authorization: "Bearer " + s.token, Accept: "application/json" }, body !== undefined ? { "Content-Type": "application/json" } : {}), body: body !== undefined ? JSON.stringify(body) : undefined }); }
-    catch (e) { throw { code: "server_unavailable", message: IT("srvDown", "Your Trellis Sync server couldn't be reached.") }; }
-    let j = null; try { j = await r.json(); } catch (e) { j = null; }
-    if (!r.ok) throw { status: r.status, message: r.status === 404 && !(j && j.error) ? IT("srvOld", "Your Trellis Sync server doesn't support this yet; update it.") : (j && j.error) || "HTTP " + r.status };
-    return j;
-  }
+  const api = (method, path, body, s0) => W6D.serverJSON({ server, fetch: () => W.fetch || (typeof fetch === "function" ? fetch.bind(window) : null), none: "no_server", json: true,
+    down: IT("srvDown", "Your Trellis Sync server couldn't be reached."), old: IT("srvOld", "Your Trellis Sync server doesn't support this yet; update it.") }, method, path, body, s0); // js/calendar/ics-fetch.js
 
   /* ---------------- 1. Notifications with Trellis closed (Web Push) ---------------- */
   /** What this browser offers for Web Push (supported, permission, subscribe), or the test stand-in W.env. */
