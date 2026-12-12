@@ -381,7 +381,10 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     // a redraw of the chat after the file is picked (its messages loading, a new message: CI WebKit, where the load ended
     // just then) replaces the form; the picked file must survive it, or the message goes without it
     await A.p.fill("#spc-text", "The plan is attached");
+    // as in WebKit, the page may not set the files of another input: the composer must keep the picked input itself
+    await A.ev(() => { const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "files"); window.__filesDesc = d; Object.defineProperty(HTMLInputElement.prototype, "files", { configurable: true, get: d.get, set() { /* ignored, as WebKit does */ } }); });
     await A.ev(() => renderBody());
+    await A.ev(() => Object.defineProperty(HTMLInputElement.prototype, "files", window.__filesDesc));
     const kept = await until(A.p, () => { const i = document.querySelector('form[data-form="spc-send"] input[type=file]'); return !!i && i.files.length === 1 && i.files[0].name === "secret-plan.txt"; });
     if (!kept) console.log("  COLL-06c diag (file): " + await A.ev(() => { const fs = document.querySelectorAll('form[data-form="spc-send"] input[type=file]'); const i = fs[0]; let dt = "?"; try { const d = new DataTransfer(); d.items.add(new File(["x"], "x.txt")); dt = "ok " + d.files.length; } catch (e) { dt = String(e && e.name); } return JSON.stringify({ inputs: fs.length, files: i ? i.files.length : -1, route: location.hash, ws: typeof OrgWs === "object" ? OrgWs.active() : null, tabs: typeof TrellisTabs === "object" ? TrellisTabs.state() : null, saveBar: !!document.getElementById("w10u-savebar"), dt }); }).catch(x => String(x)));
     ok(kept, "a file picked in the composer survives a redraw of the chat");

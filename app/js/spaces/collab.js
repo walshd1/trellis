@@ -555,16 +555,18 @@
      which replaces the form: the files picked, kept per space until the message is sent (they used to be dropped, and the
      message went without them), and the text typed, with its caret and focus (it used to be wiped). collab.smoke.js
      COLL-06c. */
-  const picks = new Map(); let draft = null;
+  const picks = new Map(); const pickEls = new Map(); let draft = null;
   const PICK = 'form[data-form="spc-send"] input[type=file]';
+  /** Remember the files picked in input i for space w, and the input itself (it keeps them once detached). */
+  const remember = (w, i) => { picks.set(w, [...i.files]); pickEls.set(w, i); };
   document.addEventListener("change", e => {
     const i = /** @type {HTMLInputElement} */ (e.target); const w = curWs();
     if (!w || !i || !i.matches || !i.matches(PICK)) return;
-    if (i.files && i.files.length) picks.set(w, [...i.files]); else picks.delete(w);
+    if (i.files && i.files.length) remember(w, i); else { picks.delete(w); pickEls.delete(w); }
   });
   // and just before each body redraw (a redraw can come before the input's change event has been handled)
   Hooks.on("body:guard", () => {
-    const i = /** @type {HTMLInputElement|null} */ (document.querySelector(PICK)); const w = onChat() && curWs(); if (w && i && i.files && i.files.length) picks.set(w, [...i.files]);
+    const i = /** @type {HTMLInputElement|null} */ (document.querySelector(PICK)); const w = onChat() && curWs(); if (w && i && i.files && i.files.length) remember(w, i);
     const t = /** @type {HTMLTextAreaElement|null} */ (document.getElementById("spc-text"));
     draft = w && t && t.value ? { w, text: t.value, focus: document.activeElement === t, a: t.selectionStart, b: t.selectionEnd } : null;
   });
@@ -574,10 +576,14 @@
     if (!d || d.w !== wsId || !t || t.value) return;
     t.value = d.text; if (d.focus) { t.focus({ preventScroll: true }); try { t.setSelectionRange(d.a, d.b); } catch (e) { /* no caret */ } }
   };
-  /** Put the files kept for wsId back into the composer's file input after a redraw (where the engine lets a page set them). */
+  /** Put the files kept for wsId back into the composer after a redraw: the picked input itself goes back in place of the
+   * new empty one (every engine keeps a detached input's files; WebKit does not let a page set them on another input),
+   * else the files are set on the new input where the engine allows it. */
   const keepPicks = wsId => {
     const i = /** @type {HTMLInputElement|null} */ (document.querySelector(PICK)); const kept = picks.get(wsId);
     if (!i || !kept || (i.files && i.files.length)) return;
+    const old = pickEls.get(wsId);
+    if (old && old !== i && !old.isConnected && old.files && old.files.length) { i.replaceWith(old); return; }
     try { const dt = new DataTransfer(); kept.forEach(f => dt.items.add(f)); i.files = dt.files; } catch (e) { /* the send reads picks instead */ }
   };
   AFTER.push(() => {
@@ -598,7 +604,7 @@
     if (picked.length) { try { op.files = await uploadFiles(wsId, picked, op.id); } catch (e) { fail(e); return; } } // round 10: attachments first
     if (S.ui.spcReply && msgOf(S.ui.spcReply)) op.reply = S.ui.spcReply;
     if (S.ui.spcRef && S.ui.spcRef.ws === wsId) op.ref = { coll: S.ui.spcRef.coll, id: S.ui.spcRef.id };
-    S.ui.spcErr = ""; f.text.value = ""; picks.delete(wsId); if (f.files && f.files.value) f.files.value = "";
+    S.ui.spcErr = ""; f.text.value = ""; picks.delete(wsId); pickEls.delete(wsId); if (f.files && f.files.value) f.files.value = "";
     postChat(wsId, op).then(() => {
       S.ui.spcReply = null; S.ui.spcRef = null;
       const ms = membersOf(wsId).filter(m => m.id !== me(wsId)); const who = Object.keys(mentionCounts(text, ms));

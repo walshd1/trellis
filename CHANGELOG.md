@@ -943,6 +943,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Tabs: the writer tab is chosen from a definite Web Locks answer (`ifAvailable`), and a tab counts as the writer until
   that answer comes. A tab used to mark itself as waiting after a zero timer when the browser answered later (as some
   engines do), so an automatic sync started in that moment, such as the one after signing in, was skipped. Test: TWU-01..03.
+- Space chat: a file picked in the composer stays in it when the chat is redrawn in Safari and other WebKit browsers.
+  The redraw puts the picked file input itself back in place of the new empty one; it used to copy the files to the new
+  input, which WebKit does not let a page do, so the composer showed no file (the message still carried it). Test:
+  collab.smoke.js COLL-06c, which now runs with that WebKit limit in every browser.
 - Dictation: when the open workspace's space cannot be looked up, it now counts as an encrypted space, so dictation does
   not fall back to the browser's speech service without the device setting that allows it. Test: DI-07.
 - Only the writer tab syncs automatically. The web page's own automatic triggers (the 5-minute check, the sync when the
