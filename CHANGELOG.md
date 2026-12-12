@@ -18,6 +18,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   path of the service reaches both after-write hooks.
 - The gauge `trellis_sse_connections_limit{channel="events"}` reports the configured `TRELLIS_SYNC_EVENTS_MAX`; it
   always showed the default 1000.
+- A failed write to the audit log now logs `audit write failed` at error level (error code and place, never the
+  record) and increments the new counter `trellis_audit_write_failures_total`. The request still goes on, and the
+  append stays synchronous.
 
 ### Added
 - Places on tags and a Nearby list while Trellis is open (OmniFocus 9, web part). Turn on Settings → Choose how Trellis

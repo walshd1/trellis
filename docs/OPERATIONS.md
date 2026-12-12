@@ -879,6 +879,7 @@ agents ever become label values, every metric has a series cap, and anything ove
 | `trellis_job_runs_total`, `trellis_job_failures_total` | counter | `task` (`integrations`, `push_webhooks`, `imap`, `audit_verify`, `omniproject`) |
 | `trellis_job_last_success_timestamp_seconds` | gauge | `task` |
 | `trellis_audit_chain_ok`, `trellis_audit_chain_last_verify_timestamp_seconds` | gauge | checked every `TRELLIS_METRICS_AUDIT_VERIFY_MS` |
+| `trellis_audit_write_failures_total` | counter | audit records this process could not write (full disk, permissions); each also logs `audit write failed` at error level with the error code and place. Alert on any increase |
 | `trellis_backup_last_success_timestamp_seconds` | gauge | from `_backup-status.json`, written by `server.js backup` |
 | `trellis_build_info` | gauge | `component`, `version` |
 | `trellis_metrics_series_dropped_total` | counter | `metric` |
