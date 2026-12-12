@@ -275,7 +275,8 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
     if (window.IOXUI && IOXUI.deliver) IOXUI.deliver(`trellis-${today()}.taskwarrior.json`, JSON.stringify(recs, null, 1), "application/json");
     return recs;
   });
-  ACT["twa-set"] = el => { const k = el.dataset.k; S.settings[k] = el.type === "checkbox" ? el.checked || null : el.value || null; saveSettings(); scheduleRender(); };
+  // only the keys of this section's own controls
+  ACT["twa-set"] = el => { const k = el.dataset.k; if (!/^twa(Comments|ShortIds|Expire)$/.test(k)) return; S.settings[k] = el.type === "checkbox" ? el.checked || null : el.value || null; saveSettings(); scheduleRender(); };
   Object.assign(window.SETTINGS_CATEGORY_OF || {}, { twa: "data" });
   SETTINGS_SECTIONS.push({ id: "twa", title: () => "Taskwarrior", html: () => `<div class="fl-inline"><label class="btn sm io-file">${ic("note")}${esc(LX("io.twBtn", "Taskwarrior export (JSON)"))}<input type="file" hidden accept=".json,.jsonl,.txt,application/json,text/plain" data-act-change="io-import-taskwarrior"></label><button type="button" class="btn sm" data-act="twa-export">${ic("archive")}${esc(TT("expBtn", "Export Taskwarrior JSON"))}</button></div>
     <label class="switch"><input type="checkbox" data-act-change="twa-set" data-k="twaComments" ${S.settings.twaComments ? "checked" : ""}><span>${esc(TT("showComments", "Show comments under task titles"))}</span></label>
