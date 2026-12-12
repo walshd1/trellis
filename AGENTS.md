@@ -87,8 +87,9 @@ The threat model and the guarantees a change must keep are in [docs/SECURITY-MOD
 
 ## Start-up budget
 
-The app's start-up code weight (index.html plus every start-up `js/` and `lib/` script without comments) has a hard
-limit in `app/test/startup-baseline.json` (`codeWeightLimit`, about 4 KB of headroom), checked by
+The app's start-up code weight (index.html plus the token bytes of every start-up `js/` and `lib/` script: the length
+of its code tokens, so comments, indentation and line breaks are free) has a hard limit in
+`app/test/startup-baseline.json` (`codeWeightLimit` = `codeWeight` + `headroom`), checked by
 `app/test/startup.test.js`; the start-up script count and the PWA precache count may only fall. New features load
 through a `Lazy` group, not as new start-up scripts; new English strings that only lazy code uses go to
 `app/locales/lazy.json`. The timing budgets are in `app/test/perf-budget.json` (`node scripts/perf.js`).

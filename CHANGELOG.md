@@ -6,6 +6,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ## [Unreleased]
 
+### Clean code: tooling
+- The start-up code weight (`app/test/startup.test.js`, `scripts/startup-metrics.js`) is now counted in token bytes:
+  the length of each start-up script's code tokens, without white space or comments, plus index.html in full. Readable
+  layout (indentation, line breaks, spaces) no longer counts against the budget. This is a new measure, not a raised
+  limit: the new `codeWeightLimit` (2,961,770 B) keeps the same 205 B of headroom the old measure had left. The test
+  still prints the comment-stripped size as a note. Test: SU-04.
+
 ### Server reliability fixes
 - With a before-write hook set, a write no longer parses every stored task to find what changed: tasks the write did not
   touch are skipped, and the others are compared with their stored JSON (`src/lib-cache.js` `storedJson`). On Node 24

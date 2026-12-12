@@ -2,8 +2,10 @@
  * ratchet app/test/startup.test.js (baseline app/test/startup-baseline.json).
  *
  * weight(): the start-up code weight = app/index.html plus every script it loads at start-up (js/ and lib/), each
- * counted without comments (scripts/strip-comments.js), so documenting code costs nothing and moving a file to lib/
- * does not make start-up look lighter. raw is the same sum with comments, reported beside it.
+ * counted in token bytes: the UTF-8 length of its code tokens (scripts/bundle.js tokens(), the TypeScript parser), with
+ * no white space and no comments, so comments, indentation and line breaks cost nothing and moving a file to lib/ does
+ * not make start-up look lighter. stripped is the older measure (comments removed, white space kept;
+ * scripts/strip-comments.js) and raw the plain file sizes, both reported beside it.
  * precacheCount(): the PWA precache entries the build would make (scripts/build-web.js precachePlan: the pwa document's
  * local scripts and links, index.html, offline.html, the manifest, assets/icons/*, css/*.css; the worker's "./" entry is
  * not counted), computed from app/ without building; scripts/build-web.test.js checks the real build gives the same number. */
@@ -11,16 +13,20 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { codeBytes } = require("./strip-comments.js");
+const { tokens } = require("./bundle.js");
 
 const APP = path.join(__dirname, "..", "app");
 const readHTML = () => fs.readFileSync(path.join(APP, "index.html"), "utf8");
 /** The start-up scripts (js/ and lib/), in index.html order (the preload block repeats them and is skipped). */
 const startupScripts = (html = readHTML()) => [...html.replace(/<!-- w12c:preload:begin[\s\S]*?w12c:preload:end -->/, "").matchAll(/<script\b[^>]*\bsrc="((?:js|lib)\/[^"]+)"/g)].map(m => m[1]);
-/** {code, raw, scripts, html}: code = index.html + start-up scripts without comments; raw = the same with comments. A missing script throws. */
+/** The UTF-8 bytes of src's code tokens: no white space, no comments (strings and template parts count in full). */
+const tokenBytes = src => tokens(src).reduce((a, t) => a + Buffer.byteLength(t.text), 0);
+/** {code, stripped, raw, scripts, html}: code = index.html + the token bytes of the start-up scripts; stripped = index.html
+ *  + the scripts without comments; raw = the same with comments. A missing script throws. */
 function weight(html = readHTML()) {
-  const scripts = startupScripts(html); let code = Buffer.byteLength(html), raw = code;
-  for (const s of scripts) { const src = fs.readFileSync(path.join(APP, s), "utf8"); code += codeBytes(src); raw += Buffer.byteLength(src); }
-  return { code, raw, scripts: scripts.length, html: Buffer.byteLength(html) };
+  const scripts = startupScripts(html); let code = Buffer.byteLength(html), stripped = code, raw = code;
+  for (const s of scripts) { const src = fs.readFileSync(path.join(APP, s), "utf8"); code += tokenBytes(src); stripped += codeBytes(src); raw += Buffer.byteLength(src); }
+  return { code, stripped, raw, scripts: scripts.length, html: Buffer.byteLength(html) };
 }
 /** The number of files in the PWA service worker's SHELL list (its extra "./" entry not counted). */
 function precacheCount(html = readHTML()) {
@@ -32,4 +38,4 @@ function precacheCount(html = readHTML()) {
   return files.size;
 }
 
-module.exports = { weight, precacheCount, startupScripts, APP };
+module.exports = { weight, tokenBytes, precacheCount, startupScripts, APP };

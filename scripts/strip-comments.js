@@ -1,6 +1,6 @@
 /* Token-safe JavaScript comment stripper (no dependencies). Used by scripts/build-web.js (every build target ships its
- * js/ and lib/ files without comments), by the start-up code weight measure (app/test/perf-app.js startupWeight(),
- * scripts/codemap.js, app/test/startup.test.js) and by scripts/comment-metrics.js.
+ * js/ and lib/ files without comments), by scripts/startup-metrics.js (the comment-stripped size it reports beside the
+ * token-byte start-up weight) and by scripts/comment-metrics.js.
  *
  * What it guarantees: strings, template literals (with nested ${…}) and regular-expression literals pass through
  * byte for byte; no identifier is renamed or removed (js/core/render-perf.js builds a Worker from fn.toString(), so the

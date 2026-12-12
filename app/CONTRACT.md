@@ -36,12 +36,12 @@ wraps a global function (each feature's "At a glance" list names what it registe
 Rules for every change (docs/RESTRUCTURE-PLAN.md section 0): persisted names never change (localStorage, IndexedDB and
 meta keys, settings keys, sync and record fields, plug-in API names), nor do the names tests, locales or user content
 reach (i18n keys such as `w13e.*`, `data-act` / ACT names, CSS class prefixes, route names and URL actions). Start-up
-weight (`app/test/perf-app.js` `startupWeight()`) never rises above its budget.
+weight (`app/test/perf-app.js` `startupWeight()`, token bytes of the start-up scripts) never rises above its budget.
 
 Ratchets (numbers that may only improve; each test prints how to lower its baseline when a number falls):
 - start-up: `app/test/startup.test.js` with `app/test/startup-baseline.json` (scripts/startup-metrics.js). The start-up
-  script count, the start-up **code weight** (index.html plus every start-up `js/` and `lib/` script with comments
-  stripped by scripts/strip-comments.js, so comments cost nothing and lib/ is not a loophole) against its limit, and the
+  script count, the start-up **code weight** (index.html plus the token bytes of every start-up `js/` and `lib/` script,
+  so comments and white space cost nothing and lib/ is not a loophole) against its limit, and the
   PWA precache file count (scripts/build-web.test.js checks the real build against the same baseline);
 - duplicate functions: `app/test/dups.test.js` with `app/test/dup-baseline.json` (scripts/dup-metrics.js): module-level
   functions whose body (locals renamed) copies another's. A copy that must stay (a Node or vendored module, a security
