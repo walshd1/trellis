@@ -591,7 +591,7 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Task sources: a host name is checked when each call is made rather than refused when saved.
 - Desktop: a calendar feed's host needs one approval as a calendar source before its first fetch.
 - A standby refuses every write by default.
-- New setting `TRELLIS_SYNC_LIVE_MAX_SUBS_TENANT`: each tenant's share of live streams (server/README.md).
+- New setting `TRELLIS_SYNC_LIVE_MAX_SUBS_TENANT`: each tenant's share of live streams (docs/OPERATIONS.md).
 - Translations: the 73 strings added by the latest feature wave (deadline countdowns and the finish-day offer, issue-source
   templates, Taskwarrior uuid prefixes, AI picture restyle and generate, web folder sync, project guest pages, space
   end-to-end encryption, re-joining shared spaces and person pages) are translated into all 29 languages, and
