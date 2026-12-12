@@ -681,10 +681,10 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const a = e && e.spaceId === sid ? await authMember(e) : null;
     if (!a) throw new HttpError(404, "no member of this space has that token", { code: "member_unknown" });
     if (e.lib && e.lib !== auth.ns) throw new HttpError(409, "this membership is already tied to another library", { code: "member_linked" });
-    if (!e.lib) {
-      await store.updateSecret(a.ns, "member", e.id, { lib: auth.ns });
-      await update(a.ns, async sp => { record(sp, a.ns, "member.link", { by: a.memberId, member: a.memberId }); });
-    }
+    // a member token tied to no device is tied to the device linking it, so removing that device revokes it too
+    const tie = auth.via === "device" && auth.deviceId && !e.viaDevice && !e.viaRecovery ? { viaDevice: auth.ns + ":" + auth.deviceId } : {};
+    if (!e.lib || tie.viaDevice) await store.updateSecret(a.ns, "member", e.id, Object.assign(e.lib ? {} : { lib: auth.ns }, tie));
+    if (!e.lib) await update(a.ns, async sp => { record(sp, a.ns, "member.link", { by: a.memberId, member: a.memberId }); });
     return send(res, 200, { ok: true, spaceId: sid, memberId: a.memberId, linked: true });
   }
 

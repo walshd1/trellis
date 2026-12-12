@@ -5,7 +5,7 @@ const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const crypto = require("node:crypto");
-const { startApp, TOKEN_A } = require("./helpers");
+const { startApp, ownMail, TOKEN_A } = require("./helpers");
 const { parseKey, notifyJwt, cleanPhone } = require("../src/int-gov-notify");
 const { createLogger } = require("../src/log");
 
@@ -65,6 +65,7 @@ describe("qd GOV.UK Notify", () => {
     await h.api("POST", "/v1/tasks", { body: { title: "Renew passport", props: { status: "next", due: day(NOW) } } });
     const patch = await h.api("PATCH", "/v1/integrations", { body: { email: { to: "officer@example.gov.uk", digest: true, reminders: true, digestTime: "08:00" } } });
     assert.equal(patch.status, 200, patch.text); assert.equal(patch.json.smtpConfigured, true, "Notify counts as a mailer");
+    await ownMail(h);
     F.sent = [];
     const r = await h.api("POST", "/v1/integrations/email/digest");
     assert.equal(r.status, 200, r.text); assert.equal(r.json.sent, true);

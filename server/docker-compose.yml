@@ -52,7 +52,7 @@ services:
     environment:
       TRELLIS_SYNC_DATA_DIR: /data
       TRELLIS_SYNC_PUBLIC_URL: https://${TRELLIS_SYNC_DOMAIN}
-      # Caddy is the only peer, so forwarded client IPs (and X-Request-Id) can be trusted.
+      # Caddy is the only peer, so forwarded client IPs can be trusted (request ids are always the server's own).
       TRELLIS_SYNC_TRUST_PROXY: "1"
       TRELLIS_SHUTDOWN_GRACE_MS: "20000"
       # metrics: off unless .env sets TRELLIS_METRICS=1 (and TRELLIS_METRICS_TOKEN: required off loopback)

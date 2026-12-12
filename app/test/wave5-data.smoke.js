@@ -354,6 +354,11 @@ const CLAUDE = `window.__mcpCalls = []; window.claude = { use: async cap => cap 
     await ev(() => { W5D.mail = { smtpConfigured: true, email: { to: "", reminders: false, digest: false, digestTime: "08:00" } }; go("settings/reminders"); }); await wait(50);
     await p.check('form[data-form="w5d-mail"] input[name="reminders"]'); await lateRedraw(); await wait(50);
     ok(await ev(() => document.querySelector('form[data-form="w5d-mail"] input[name="reminders"]').checked), "a ticked box is still ticked after a late redraw");
+    // SRV-OUTBOUND-05: an unconfirmed address says so, offers "send it again" and a code field; test and digest wait for it
+    await ev(() => { W5D.mail = { smtpConfigured: true, email: { to: "me@example.com", verified: false, verifyPending: true, reminders: true, digest: false, digestTime: "08:00" } }; go("settings/calendar"); go("settings/reminders"); }); await wait(50);
+    ok(await ev(() => { const f = document.querySelector('form[data-form="w5d-mail"]'); return !!f && /me@example\.com/.test(f.querySelector(".w5d-unconf").textContent) && !!f.querySelector('[data-act="w5d-mail-verify"]') && !!f.querySelector('input[name="code"]') && f.querySelector('[data-act="w5d-mail-test"]').disabled && f.querySelector('[data-act="w5d-mail-digest"]').disabled; }), "the unconfirmed address: notice, resend, code field; test and digest off");
+    await ev(() => { W5D.mail.email.verified = true; go("settings/calendar"); go("settings/reminders"); }); await wait(50);
+    ok(await ev(() => !document.querySelector('form[data-form="w5d-mail"] .w5d-unconf') && !document.querySelector('form[data-form="w5d-mail"] [data-act="w5d-mail-test"]').disabled), "confirmed: no notice, test on");
     await ev(() => go("settings/calendar")); await wait(50);
     const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:w5-15", "SUMMARY:Picked late", "DTSTART:20261116T140000", "DTEND:20261116T150000", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
     const [chooser] = await Promise.all([p.waitForEvent("filechooser", { timeout: 10000 }), p.locator('input[data-act-change="vx-ics-file"]').evaluate(i => i.click())]);

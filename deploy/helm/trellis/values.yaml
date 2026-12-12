@@ -51,7 +51,9 @@ secrets:
 # docs/OPERATIONS.md "Environment variable reference" can go here.
 config:
   TRELLIS_SYNC_PUBLIC_URL: "https://sync.example.com"
-  # the ingress controller (or the proxies) is the only peer: trust one X-Forwarded-For hop and X-Request-Id
+  # the ingress controller (or the proxies) is the only peer: trust one X-Forwarded-For hop. Request ids are always the
+  # server's own; add TRELLIS_SYNC_UPSTREAM_IDS: "1" only if the controller overwrites X-Request-ID and traceparent
+  # (the configuration-snippet under ingress.annotations) and you want its id logged as upstream_rid
   TRELLIS_SYNC_TRUST_PROXY: "1"
   TRELLIS_SYNC_LOG_LEVEL: info
 
@@ -165,10 +167,10 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
-    # ingress-nginx passes on a client's own X-Request-ID and trace headers, and TRELLIS_SYNC_TRUST_PROXY makes
-    # the server take them, so clients could pick their log and trace ids. If your controller allows snippet
-    # annotations (allow-snippet-annotations; off by default from v1.9, and then this annotation is refused),
-    # uncomment this to replace them:
+    # ingress-nginx passes on a client's own X-Request-ID and trace headers. The server never adopts them (its
+    # request ids are its own), so this is optional: with it, the controller's own id can be logged next to the
+    # server's (config.TRELLIS_SYNC_UPSTREAM_IDS: "1"). If your controller allows snippet annotations
+    # (allow-snippet-annotations; off by default from v1.9, and then this annotation is refused), uncomment:
     # nginx.ingress.kubernetes.io/configuration-snippet: |
     #   proxy_set_header X-Request-ID $request_id;
     #   proxy_set_header traceparent "";

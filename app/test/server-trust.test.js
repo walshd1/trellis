@@ -184,7 +184,7 @@ const tamper = fn => async (u, i) => { const r = await fetch(u, i); const hd = n
     await ok("SRV-AUTH-01 / CC-01: an answer is bound to the credential that asked (another library's signed answer is a hard stop, never downgraded); the epoch is used only when signed, and a forged one remembered earlier recovers", async () => {
       const d4 = require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "tt-epoch-"));
       require("../../server/src/ha.js").writeEpochFile(d4, { epoch: 4 }); // a server promoted four times
-      const h4 = await startApp({ TRELLIS_SYNC_DATA_DIR: d4 }); const b4 = h4.base;
+      const h4 = await startApp({ TRELLIS_SYNC_DATA_DIR: d4, TRELLIS_SYNC_SIG_V1: "on" }); const b4 = h4.base; // v1 on: the downgrade to v1 below is refused
       try {
         await h4.api("PUT", "/v1/data", { body: { format: "trellis-sync", version: 1, tasks: { v1: { id: "v1", title: "mine", updatedAt: 2 } } } });
         await h4.api("PUT", "/v1/data", { token: TOKEN_B, body: { format: "trellis-sync", version: 1, tasks: { evil: { id: "evil", title: "other library", updatedAt: 9 } } } });
@@ -220,6 +220,13 @@ const tamper = fn => async (u, i) => { const r = await fetch(u, i); const hd = n
           const old = Http.memoryState({ epoch: 999999999999999 });
           await Http.createFailoverProvider({ mainUrl: b4, token: TOKEN_A, fetch: raw, state: old }).pull();
           assert.deepStrictEqual([old.get().epoch, old.get().ev], [4, 1], "recovered");
+          // SRV-AUTH-06: the window closes on the first signed epoch, also when it equals the one remembered: a lower epoch
+          // after that is refused (a state from before signed epochs gives way at most once, and only before its first one)
+          const same = Http.memoryState({ epoch: 4 });
+          await Http.createFailoverProvider({ mainUrl: b4, token: TOKEN_A, fetch: raw, state: same }).pull();
+          assert.deepStrictEqual([same.get().epoch, same.get().ev], [4, 1], "the equal signed epoch closes the window");
+          same.set({ epoch: 9 });
+          await assert.rejects(Http.createFailoverProvider({ mainUrl: b4, token: TOKEN_A, fetch: raw, state: same }).pull(), e => e.status === 409 && e.body.code === "stale_epoch", "no second give-way");
           // once remembered from a signed answer, a lower epoch is refused as before
           const hi = Http.memoryState({ epoch: 9, ev: 1 });
           await assert.rejects(Http.createFailoverProvider({ mainUrl: b4, token: TOKEN_A, fetch: raw, state: hi }).pull(), e => e.status === 409 && e.body.code === "stale_epoch");

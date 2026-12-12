@@ -1,7 +1,8 @@
 "use strict";
 /**
  * Package o-ops: request ids, the logger wrapper and the optional OTLP/HTTP trace export (src/obs.js), and request ids
- * end to end through the app (X-Request-Id answered, kept only from a trusted proxy, written on log lines).
+ * end to end through the app (X-Request-Id answered, never adopted from a client, written on log lines; an upstream
+ * proxy's id logged apart under TRELLIS_SYNC_UPSTREAM_IDS).
  * Ids: OOPS-O01 … OOPS-O07.
  */
 const test = require("node:test");
@@ -18,7 +19,7 @@ const { loadConfig } = require("../src/config");
 
 const TOKEN = "obs-test-library-token-0123456789abcdef";
 
-test("OOPS-O01 requestId: incoming id only when trusted and well-formed, else a fresh random id", () => {
+test("OOPS-O01 requestId: incoming id only from the cluster's own proxy and well-formed, else a fresh random id", () => {
   const req = h => ({ headers: h });
   assert.equal(OBS.requestId(req({ "x-request-id": "abc12345-proxy" }), true), "abc12345-proxy");
   const fresh = OBS.requestId(req({ "x-request-id": "abc12345-proxy" }), false);
@@ -100,7 +101,7 @@ async function startApp(env = {}, opts = {}) {
   return { app, base: `http://127.0.0.1:${app.server.address().port}`, lines, close: () => new Promise(r => app.server.close(r)) };
 }
 
-test("OOPS-O06 the app answers X-Request-Id; an incoming one is ignored unless TRELLIS_SYNC_TRUST_PROXY", async () => {
+test("OOPS-O06 the app answers X-Request-Id; an incoming one is never adopted, TRELLIS_SYNC_TRUST_PROXY included", async () => {
   const a = await startApp();
   try {
     const r = await fetch(a.base + "/v1/data", { headers: { Authorization: "Bearer " + TOKEN, "X-Request-Id": "client-chosen-id-1" } });
@@ -110,12 +111,54 @@ test("OOPS-O06 the app answers X-Request-Id; an incoming one is ignored unless T
     for (const end = Date.now() + 5000; !find() && Date.now() < end;) await new Promise(res => setTimeout(res, 10)); // logged as the answer finishes
     const line = find(); assert.ok(line, "the request was logged");
     assert.equal(line.rid, rid, "the request log line carries the id");
+    assert.equal(line.upstream_rid, undefined);
   } finally { await a.close(); }
   const b = await startApp({ TRELLIS_SYNC_TRUST_PROXY: "1" });
   try {
     const r = await fetch(b.base + "/health", { headers: { "X-Request-Id": "proxy-set-id-0001" } });
-    assert.equal(r.headers.get("x-request-id"), "proxy-set-id-0001");
+    assert.notEqual(r.headers.get("x-request-id"), "proxy-set-id-0001", "SRV-CLUSTER-02: a trusted proxy may pass a client's id on");
   } finally { await b.close(); }
+});
+
+test("SRV-CLUSTER-02 an upstream id is logged apart, only under TRELLIS_SYNC_UPSTREAM_IDS with a trusted proxy and in the strict shape", async () => {
+  const req = h => ({ headers: h });
+  assert.equal(OBS.upstreamId(req({ "x-request-id": "0af7651916cd43dd8448eb211c80319c" })), "0af7651916cd43dd8448eb211c80319c");
+  assert.equal(OBS.upstreamId(req({ "x-request-id": "123e4567-e89b-12d3-a456-426614174000" })), "123e4567-e89b-12d3-a456-426614174000");
+  for (const bad of ["short-id", "has.dots.and:colons.0001", "x".repeat(65), "a b c d e f g h i j k", "<script>alert(1)</script>"]) assert.equal(OBS.upstreamId(req({ "x-request-id": bad })), null, bad);
+  const up = "0af7651916cd43dd8448eb211c80319c";
+  const logOf = async (env, rid) => {
+    const a = await startApp(env);
+    try {
+      const r = await fetch(a.base + "/v1/data", { headers: { Authorization: "Bearer " + TOKEN, "X-Request-Id": rid } });
+      const find = () => a.lines.find(l => l.msg === "request" && l.path === "/v1/data");
+      for (const end = Date.now() + 5000; !find() && Date.now() < end;) await new Promise(res => setTimeout(res, 10));
+      return { line: find(), rid: r.headers.get("x-request-id") };
+    } finally { await a.close(); }
+  };
+  let o = await logOf({ TRELLIS_SYNC_TRUST_PROXY: "1", TRELLIS_SYNC_UPSTREAM_IDS: "1" }, up);
+  assert.notEqual(o.rid, up, "the server's own id stays the request id");
+  assert.equal(o.line.rid, o.rid); assert.equal(o.line.upstream_rid, up, "the proxy's id is logged apart");
+  o = await logOf({ TRELLIS_SYNC_TRUST_PROXY: "1" }, up);
+  assert.equal(o.line.upstream_rid, undefined, "without the opt-in nothing of the client's is logged");
+  o = await logOf({ TRELLIS_SYNC_UPSTREAM_IDS: "1" }, up);
+  assert.equal(o.line.upstream_rid, undefined, "the opt-in needs a trusted proxy");
+  o = await logOf({ TRELLIS_SYNC_TRUST_PROXY: "1", TRELLIS_SYNC_UPSTREAM_IDS: "1" }, "forged.id:with-dots");
+  assert.equal(o.line.upstream_rid, undefined, "an id outside the strict shape is dropped");
+});
+
+test("SRV-CLUSTER-02 a traceparent is continued only from the cluster's own proxy or under the upstream opt-in", () => {
+  const seen = [];
+  const tracer = { start: (req, cont) => { seen.push(cont); return null; }, end: () => {} };
+  const obs = OBS.createHttpObserver({ tracer });
+  const res = () => ({ setHeader() {}, on() {} });
+  const req = o => Object.assign({ method: "GET", url: "/v1/data", headers: { traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "x-request-id": "client.chosen.id.0001", "x-trellis-upstream-id": "0af7651916cd43dd8448eb211c80319c" } }, o);
+  const plain = req({}); obs.observe(plain, res());
+  const viaProxy = req({ trustUpstream: true }); obs.observe(viaProxy, res());
+  const ours = req({ trustRid: true }); obs.observe(ours, res());
+  assert.deepEqual(seen, [false, true, true]);
+  assert.equal(plain.upstreamRid, null); assert.notEqual(plain.rid, "client.chosen.id.0001");
+  assert.equal(viaProxy.upstreamRid, null, "x-request-id is not in the strict upstream shape"); assert.notEqual(viaProxy.rid, "client.chosen.id.0001");
+  assert.equal(ours.rid, "client.chosen.id.0001", "the cluster proxy's own id (node token checked by the caller)"); assert.equal(ours.upstreamRid, "0af7651916cd43dd8448eb211c80319c");
 });
 
 test("OOPS-O07 opts.trustRequestId overrides the trust rule (cluster: the node-token check)", async () => {

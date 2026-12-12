@@ -191,6 +191,7 @@ const HEADER_RULES = {
   origin: v => v.length <= 1024,
   "last-event-id": v => v.length <= 64 && /^[\x21-\x7e]*$/.test(v),
   "x-request-id": v => v.length <= 200,
+  "x-trellis-upstream-id": v => v.length <= 64,
   // the connect endpoint's signature (src/connect.js)
   "x-trellis-timestamp": v => /^\d{1,12}$/.test(v),
   "x-trellis-nonce": v => /^[A-Za-z0-9_-]{16,128}$/.test(v),
@@ -199,6 +200,7 @@ const HEADER_RULES = {
   "x-trellis-proof": v => /^v1;k=[A-Za-z0-9_-]{22};t=\d{9,12};n=[A-Za-z0-9_-]{16,64};b=[A-Za-z0-9_-]{43};s=[A-Za-z0-9_-]{86}$/.test(v),
   "x-trellis-challenge": v => /^[A-Za-z0-9_-]{16,64}$/.test(v),
   "x-trellis-sig-version": v => /^\d$/.test(v),
+  "x-trellis-session": v => /^[A-Za-z0-9_-]{22}$/.test(v), // a cookie session's public id (src/transport-sec.js)
 };
 /** The headers every request may carry are checked by shape (HEADER_RULES); any header value with a control character other than tab is refused. */
 function checkHeaders(req) {

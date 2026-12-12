@@ -48,6 +48,7 @@ const { createAdmin } = require("./admin"); // server administration with a seco
 const { createOidc } = require("./oidc"); // optional single sign-on for administrators (TRELLIS_SYNC_OIDC_*)
 const { createConnect } = require("./connect"); // the generic, sanitised connect endpoint for outside providers (src/connect-providers.js)
 const GQ = { ...require("./int-gov-oidc"), ...require("./int-gov-notify"), ...require("./int-api") }; // wave Q: government sign-in presets, GOV.UK Notify, the public API /api/v1
+const { createUntiedTokens } = require("./untied-tokens");
 const { createHa } = require("./ha"); // warm standby: roles, readiness, the replica API, promotion, fencing (package n-ha)
 const OBS = require("./obs"); // request ids, request observer (package o-ops; metrics: src/node-metrics.js)
 const { createEdge } = require("./edge"); // package p-edge: public status page, abuse controls, abuse reports (all off by default)
@@ -58,7 +59,7 @@ const { createWiring } = require("./bus/wire");
 const { busSecrets } = require("./bus/config");
 const Inbound = require("./inbound"); // the inbound gate: every request is checked against src/inbound-routes.js before any handler runs
 const { createServerKey } = require("./server-key"); // the server's identity key (docs/SECURITY-MODEL.md 5h)
-const { createTransportSec } = require("./transport-sec"); // signed answers, device proofs, plain-http refusal (5h)
+const { createTransportSec, resolveSigV1 } = require("./transport-sec"); // signed answers, device proofs, plain-http refusal (5h)
 const { buildRoutes, MESSAGES } = require("./inbound-routes"); // shared spaces' live channel (/v1/live, step S6): presence, cursors, "changed" // shared spaces (TRELLIS_SYNC_SPACES=1): member tokens, the role gate (src/space-authz.js)
 
 const VERSION = require("../package.json").version;
@@ -132,19 +133,22 @@ function createApp(config, opts = {}) {
   const busReady = opts.bus ? Promise.resolve() : bus.start().catch(e => logger.error("message bus did not start", { err: String(e && (e.code || e.message)).slice(0, 200) }));
   const busWiring = createWiring({ bus, config, logger });
   const ha = createHa({ config, logger, store, clock, clientIp: req => clientIp(req) }); // src/ha.js
-  // per request: an id (X-Request-Id, kept from a trusted proxy only) and, when opts.httpObs comes from
-  // src/node-metrics.js, RED metrics; opts.trustRequestId(req) overrides who may set the id (a cluster's node-token check)
+  // per request: the server's own id (X-Request-Id; src/obs.js) and, when opts.httpObs comes from src/node-metrics.js, RED
+  // metrics; opts.trustRequestId(req): a request from the cluster's own routing proxy (the node-token check), whose id is
+  // kept. The id of a proxy in front is logged apart (upstream_rid) under TRELLIS_SYNC_UPSTREAM_IDS only.
   const httpObs = opts.httpObs || OBS.createHttpObserver({});
-  const trustRid = opts.trustRequestId || (() => !!config.trustProxy);
+  const trustRid = opts.trustRequestId || (() => false);
   let draining = false; // src/drain.js: SIGTERM received; /ready answers 503 and every answer closes its connection
   const open = new Set(); // responses not finished yet (setDraining marks those whose headers are not out yet)
   // the server's identity key and the request / answer security layer (src/server-key.js, src/transport-sec.js); a standby
   // never makes a key of its own: it serves the primary's, replicated with the data directory
   // a cluster node makes no key either: every node signs with the one shared file (TRELLIS_SYNC_SERVER_KEY_FILE, required by
   // src/config.js), so a library moving to another node keeps its identity; a missing or unreadable file stops the start
+  // signed answers v1 (TRELLIS_SYNC_SIG_V1): decided before the key is made, so a new data directory is told from an old one
+  const sigV1 = resolveSigV1(config, () => !config.cluster && ha.role() !== "standby");
   const serverKey = opts.serverKey || createServerKey({ config, logger, clock, canCreate: () => !config.cluster && ha.role() !== "standby" });
   if (config.cluster && !opts.serverKey && !serverKey.load()) throw new Error(`no server identity key at ${config.serverKeyFile}: make it once with \`trellis-sync-server key init --file ${config.serverKeyFile}\` and give every node of the cluster that same file`);
-  const tsec = createTransportSec({ config, logger, clock, serverKey });
+  const tsec = createTransportSec({ config, logger, clock, serverKey, sigV1 });
   { const w = tsec.startupWarning(); if (w) logger.warn(w); }
   // a standby logs its events but writes no audit line of its own; each chained line is also a trellis.event.audit event,
   // connect events a trellis.event.connect, and revocations a trellis.cluster.revoke broadcast (src/bus/wire.js)
@@ -194,7 +198,11 @@ function createApp(config, opts = {}) {
   const signal = config.signal ? createSignal({ config, clock, checkMessage }) : null;
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
   let admin = null; // set below (it needs devices; devices asks it whether an administrator is enrolled)
-  const devices = createDevices({ store, config, clock, audit, w10d, w10i, logger, nsSet, authFails, adminEnrolled: () => !!admin && admin.enrolled() }); // src/devices.js
+  // tokens no device removal revokes (made with the setup key, or before device tagging): listed, revocable, and a
+  // legacy one stops after TRELLIS_SYNC_LEGACY_TOKEN_DAYS when that is set (src/untied-tokens.js)
+  const untied = createUntiedTokens({ store, config, clock, audit, canWrite: () => !config.cluster && ha.role() !== "standby" });
+  untied.mark(); untied.guard();
+  const devices = createDevices({ store, config, clock, audit, w10d, w10i, logger, nsSet, authFails, adminEnrolled: () => !!admin && admin.enrolled(), untied }); // src/devices.js
   const requests = createLimiter(config.rateWindowMs, config.rateMax);
   const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax);
   const convertRate = createLimiter(config.convertRateWindowMs || 60000, config.convertRateMax == null ? 10 : config.convertRateMax); // per token, POST /v1/convert
@@ -259,6 +267,7 @@ function createApp(config, opts = {}) {
   // account mail is a trellis.job.email job too (kind "account-…"); the handler above sends it (or hands it to opts.accountMail)
   const accountMail = (to, subject, text, kind) => bus.job("trellis.job.email", { to: String(to), subject: String(subject), text: String(text), kind: String(kind || "").slice(0, 64) });
   const accounts = config.saas ? require("./accounts").createAccounts({ store, config, clock, audit, logger, nsSet, devices, spaces, quota, service, w10d, live, ha, publicBase, clientIp, authFails, abuse: edge.abuse, mail: config.smtp || govNotify.enabled || opts.accountMail ? accountMail : null }) : null;
+  if (accounts) tsec.setSessionIdOf(accounts.sessionIdOf); // signed answers name the cookie session (X-Trellis-Session)
   if (accounts) { admin.setAccounts(accounts); if (!config.publicUrl) logger.warn("hosted accounts are on but TRELLIS_SYNC_PUBLIC_URL is unset: account e-mails can't carry links (docs/saas.md)"); }
   // package p-billing (src/billing.js; TRELLIS_SYNC_BILLING=stripe): plans, Stripe Checkout / portal / webhooks; null when off
   const billing = accounts && config.billing ? require("./billing").createBilling({ config, accounts, store, audit, logger, clock, admin, publicBase, retryDelayMs: opts.billingRetryMs }) : null;
@@ -271,7 +280,7 @@ function createApp(config, opts = {}) {
     return {
       "Access-Control-Allow-Origin": o, Vary: "Origin",
       "Access-Control-Allow-Methods": "GET, HEAD, PUT, POST, PATCH, DELETE, OPTIONS",
-      "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, X-Trellis-Device, X-Trellis-Min-Epoch, X-Trellis-Proof, X-Trellis-Challenge, X-Trellis-Sig-Version",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, If-Match, If-None-Match, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, X-Trellis-Device, X-Trellis-Min-Epoch, X-Trellis-Proof, X-Trellis-Challenge, X-Trellis-Sig-Version, X-Trellis-Session",
       "Access-Control-Expose-Headers": "ETag, Mcp-Session-Id, Retry-After, X-Trellis-Epoch, X-Trellis-Sig",
       "Access-Control-Max-Age": "600",
     };
@@ -1237,22 +1246,23 @@ function createApp(config, opts = {}) {
     const t0 = Date.now();
     res.req = req;
     req.trustRid = !!trustRid(req);
-    const rid = httpObs.observe(req, res);
+    req.trustUpstream = !!config.upstreamIds;
+    const rid = httpObs.observe(req, res); const urid = req.upstreamRid || undefined;
     if (draining) res.setHeader("Connection", "close");
     open.add(res); res.on("close", () => open.delete(res));
     // the inbound gate's first stage (src/inbound.js head): request line, headers, the route, its query and body declaration;
     // nothing below (the cluster's internal API included) runs for a request it refuses
     try { gate.head(req, new URL("http://local" + (String(req.url).startsWith("/") ? req.url : "/" + req.url))); }
-    catch (err) { if (!err.status) { err = new HttpError(400, "invalid request URL", { code: "input_invalid", reason: "pattern" }); } res.on("finish", () => { if (config.logRequests) logger.info("request", { method: req.method, path: redactPath(req.url), status: res.statusCode, rid }); }); for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v); applyBaseHeaders(req, res, config);
+    catch (err) { if (!err.status) { err = new HttpError(400, "invalid request URL", { code: "input_invalid", reason: "pattern" }); } res.on("finish", () => { if (config.logRequests) logger.info("request", { method: req.method, path: redactPath(req.url), status: res.statusCode, rid, upstream_rid: urid }); }); for (const [k, v] of Object.entries(corsHeaders(req))) res.setHeader(k, v); applyBaseHeaders(req, res, config);
       if (err.headers && err.headers.Allow) res.setHeader("Allow", err.headers.Allow);
       if (/^\/api(?:\/|$)/.test(String(req.url))) return publicApi.fail(res, req, err); // the public API answers in problem+json
       return sendError(res, err); }
     if (cluster && cluster.preRoute(req, res)) return; // a bad node token (answered), or the internal API (src/cluster/node.js)
     res.on("finish", () => {
       const ms = Date.now() - t0;
-      if (config.logRequests || res.statusCode >= 500 || ms > 2000) logger[res.statusCode >= 500 ? "error" : "info"]("request", { method: req.method, path: redactPath(req.url), status: res.statusCode, ms, rid });
+      if (config.logRequests || res.statusCode >= 500 || ms > 2000) logger[res.statusCode >= 500 ? "error" : "info"]("request", { method: req.method, path: redactPath(req.url), status: res.statusCode, ms, rid, upstream_rid: urid });
     });
-    requestContext.run({ ip: clientIp(req), ua: req.headers["user-agent"] || "", rid }, () => route(req, res)).catch(err => {
+    requestContext.run({ ip: clientIp(req), ua: req.headers["user-agent"] || "", rid, urid }, () => route(req, res)).catch(err => {
       if (!err.status || err.status >= 500) logger.error("handler error", { path: redactPath(req.url), err: String(err && err.stack || err).slice(0, 2000) });
       if (res.headersSent) { res.destroy(); return; }
       sendError(res, err);

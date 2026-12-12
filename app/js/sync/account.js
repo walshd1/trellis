@@ -43,6 +43,9 @@ const TrellisAccount = (() => {
     try { if (v === undefined) return sessionStorage.getItem(k) || ""; if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch (e) { /* no storage */ }
     return v || "";
   }
+  /** The public id of this page's cookie session (js/sync/server-trust.js names it on requests without a token, so a
+   *  signed answer is for this session): sid(v) keeps it, sid(null) forgets it. */
+  function sid(v) { try { const k = "trellis-sid:" + location.origin; if (v && /^[A-Za-z0-9_-]{22}$/.test(v)) localStorage.setItem(k, v); else if (v === null) localStorage.removeItem(k); } catch (e) { /* no storage */ } }
   /** One account API call (same origin with the cookie, or st.base with the bearer token; CSRF) → {status, json, blob}. */
   async function api(method, p, body, o = {}) {
     test.calls++;
@@ -57,6 +60,7 @@ const TrellisAccount = (() => {
     const json = SafeJSON.or(await r.text(), null, { maxBytes: 1048576, maxDepth: 8 }) || {};
     if (typeof json.csrf === "string") st.csrf = json.csrf;
     if (b && typeof json.session === "string" && /^tas_/.test(json.session)) tok(json.session);
+    if (!b && typeof json.sessionId === "string") sid(json.sessionId); else if (!b && p === "/me" && r.status === 401) sid(null);
     // the server's abuse controls (TRELLIS_SYNC_ABUSE_POW) asked for a proof of work: solve it here (no third party) and send once more
     if (r.status === 401 && !o.pow && json.challenge && /^pow_(required|invalid)$/.test(json.code || "")) {
       try { await lzJS("security/pow-solve"); say(TrellisPow.label(), "ok"); return await api(method, p, body, Object.assign({}, o, { pow: await TrellisPow.solve(json.challenge.challenge, json.challenge.bits) })); }
@@ -226,7 +230,7 @@ const TrellisAccount = (() => {
     } catch (e) { st.busy = false; say((e && e.message) || String(e), "err"); }
   };
   ACT["acct-dev-rm"] = async el => { if (!confirm(T("devRmQ", "Remove this device from your account? It stops syncing."))) return; const r = await api("DELETE", "/devices/" + encodeURIComponent(el.dataset.v), {}); if (r.status !== 200) return say(errOf(r), "err"); loadMe(); };
-  ACT["acct-signout"] = async () => { await api("POST", "/signout", {}); if (st.base) tok(null); st.me = null; st.csrf = ""; st.devices = st.orgs = null; st.view = "signin"; say(T("signedOut", "Signed out. This device keeps syncing until you remove it.")); };
+  ACT["acct-signout"] = async () => { await api("POST", "/signout", {}); if (st.base) tok(null); else sid(null); st.me = null; st.csrf = ""; st.devices = st.orgs = null; st.view = "signin"; say(T("signedOut", "Signed out. This device keeps syncing until you remove it.")); };
 
   /* ---------- passphrase, export, deletion (each asks for the passphrase) ---------- */
   const STEP = {
@@ -329,6 +333,10 @@ const TrellisAccount = (() => {
   }
 
   addStyle(`.acct-list{list-style:none;padding:0;margin:6px 0;display:flex;flex-direction:column;gap:4px}.acct-row{display:flex;gap:8px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:8px}.acct-row>span:first-child,.acct-row>.linklike{flex:1;min-width:0;overflow-wrap:anywhere}.acct .linklike{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;text-align:start}.acct h4{margin:14px 0 4px}`);
+  // the confirmation link of the e-mail notifications address (any sync server, hosted accounts or not): the w5d-mail group
+  // confirms it on the sync server this device uses (js/tasks/email-reminders-ui.js)
+  { const g = Lazy.list().find(x => x.id === "acct"), vm = /^#trellis-vmail=(tmv_[A-Za-z0-9_-]{43})$/.exec(String((g && g.h) || location.hash));
+    if (vm) { if (g) g.h = null; try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* keep going */ } Lazy.use("w5d-mail", () => W5D.mailConfirm(vm[1])); } }
   probe().catch(e => console.warn("account:", e && e.message));
   return { info: () => st.info || null, me: () => st.me, probe, hash, test, _st: st };
 })();

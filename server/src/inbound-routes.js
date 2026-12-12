@@ -253,7 +253,10 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET PATCH PUT", V + "/devices/settings", { body: J(S.obj({ wipe: S.bool() }), 4096) });
   add("POST", V + "/devices/pair/claim", { body: J(S.obj({ code: S.str({ max: 32 }), pub: S.str({ max: 200 }) }), 4096) });
   add("GET POST DELETE", V + "/devices/pair/:pid", { params: { pid: /^[A-Za-z0-9_-]{22}$/ }, body: P("a pairing step (src/devices.js pairRoute checks each)", 4096) });
-  add("PATCH DELETE", V + "/devices/:id", { body: J(S.obj({ name: S.str({ max: 200, nfc: true }) }), 4096) });
+  add("DELETE", V + "/devices/untied", { body: EMPTY }); // tokens tied to no device (src/untied-tokens.js)
+  add("DELETE", V + "/devices/untied/:tid", { params: { tid: ID }, body: EMPTY });
+  add("POST", V + "/devices/untied/:tid/keep", { params: { tid: ID }, body: EMPTY });
+  add("PATCH DELETE", V + "/devices/:id", { q: { untied: BOOLISH }, body: J(S.obj({ name: S.str({ max: 200, nfc: true }) }), 4096) });
   add("PUT", V + "/devices/:id/proof-key", { body: J(S.obj({ proofKey: S.str({ max: 200 }) }, { req: ["proofKey"] }), 4096), why: "a device binds its credential to its device key (src/devices.js; docs/SECURITY-MODEL.md 5h)" });
   add("PUT", V + "/devices/:id/credential", { body: J(S.obj({ credential: S.str({ max: 200 }), others: S.enumOf("remove", "keep") }), 4096) });
   // speech models, link previews, Unsplash, conversion, calendar fetch
@@ -275,7 +278,8 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   // integrations (each area's settings are rebuilt field by field by its module: declared passthrough)
   const INT = why => P(why, "maxJsonBody");
   add("GET PATCH PUT", V + "/integrations", { body: INT("integration settings: src/integrations.js applyPatch keeps known fields only") });
-  add("POST", V + "/integrations/email/:act", { params: { act: /^(?:test|digest)$/ }, body: EMPTY });
+  add("POST", V + "/integrations/email/:act", { params: { act: /^(?:test|digest|verify)$/ }, body: EMPTY });
+  add("POST", V + "/integrations/email/confirm", { body: J(S.obj({ token: S.str({ max: 60, re: /^tmv_[A-Za-z0-9_-]{43}$/ }) }, { req: ["token"] }), 4096) });
   add("POST", V + "/integrations/sources/worklog", { body: INT("a work log entry (src/integrations.js worklog)") });
   add("POST", V + "/integrations/sources/sync", { body: J(S.obj({ ids: S.maybe(S.arr(S.str({ max: 200 }), { max: 500 })) })) });
   add("POST", V + "/integrations/prs", { body: INT("pull request sources (src/prsync.js list checks each)") });

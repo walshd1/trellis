@@ -4,7 +4,7 @@
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
-const { startApp, startSpaces, task, TOKEN_A, TOKEN_B } = require("./helpers");
+const { startApp, startSpaces, task, ownMail, TOKEN_A, TOKEN_B } = require("./helpers");
 
 const pad36 = (n, w) => { const s = Math.max(0, Math.floor(n)).toString(36); return s.length >= w ? s.slice(-w) : "0".repeat(w - s.length) + s; };
 const hlc = (ms, node, ctr = 0) => pad36(ms, 9) + pad36(ctr, 4) + node;
@@ -385,7 +385,7 @@ describe("outbound integrations: e-mail sent on request", () => {
     const sink = await smtpSink(); let now = Date.parse("2026-11-16T09:00:00Z");
     const h = await startApp({ TRELLIS_SYNC_SMTP_HOST: "127.0.0.1", TRELLIS_SYNC_SMTP_PORT: String(sink.port), TRELLIS_SYNC_SMTP_STARTTLS: "off", TRELLIS_SYNC_SMTP_FROM: "bot@example.com", TRELLIS_SYNC_WEB_DIR: "off" }, { clock: () => new Date(now) });
     try {
-      const to = addr => h.api("PATCH", "/v1/integrations", { body: { email: { to: addr } } });
+      const to = async addr => { await h.api("PATCH", "/v1/integrations", { body: { email: { to: addr } } }); await ownMail(h); };
       await to("one@example.com");
       const codes = [];
       for (let i = 0; i < 4; i++) codes.push((await h.api("POST", i % 2 ? "/v1/integrations/email/digest" : "/v1/integrations/email/test")).status);

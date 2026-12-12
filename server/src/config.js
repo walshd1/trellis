@@ -127,6 +127,15 @@ function loadConfig(env = process.env) {
     // "1" / "true" / "yes": one proxy in front (its X-Forwarded-For entry, the rightmost, is the client); a number N: N proxies in a row
     trustProxyHops: bool(env.TRELLIS_SYNC_TRUST_PROXY) ? 1 : Math.min(int(env.TRELLIS_SYNC_TRUST_PROXY, 0), 10),
     trustProxy: bool(env.TRELLIS_SYNC_TRUST_PROXY) || int(env.TRELLIS_SYNC_TRUST_PROXY, 0) > 0,
+    // "1": the trusted proxy in front sets (overwrites) X-Request-Id and the W3C trace context itself, so its id is logged
+    // as upstream_rid and its traceparent continued (src/obs.js); off: the server's own id only, every trace starts here
+    upstreamIds: bool(env.TRELLIS_SYNC_UPSTREAM_IDS) && (bool(env.TRELLIS_SYNC_TRUST_PROXY) || int(env.TRELLIS_SYNC_TRUST_PROXY, 0) > 0),
+    // days a legacy token (made before device tagging, tied to no device) keeps working after this version's first start;
+    // 0 (the default): no limit (src/untied-tokens.js)
+    // signed answers v1 for clients that do not ask for v2: "on" / "off"; unset: off for a new data directory, on for
+    // one that already held data (DATA_DIR/_transport.json keeps the choice; src/transport-sec.js resolveSigV1)
+    sigV1: /^(?:on|1|true|yes)$/i.test(String(env.TRELLIS_SYNC_SIG_V1 || "").trim()) ? "on" : /^(?:off|0|false|no)$/i.test(String(env.TRELLIS_SYNC_SIG_V1 || "").trim()) ? "off" : "",
+    legacyTokenDays: Math.min(Math.max(int(env.TRELLIS_SYNC_LEGACY_TOKEN_DAYS, 0), 0), 3650),
     brokerPsk: (env.TRELLIS_SYNC_BROKER_PSK || "").trim(),
     brokerRequireSig: bool(env.TRELLIS_SYNC_BROKER_REQUIRE_SIG),
     logLevel: env.TRELLIS_SYNC_LOG_LEVEL || "info",

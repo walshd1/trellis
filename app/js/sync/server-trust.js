@@ -98,7 +98,8 @@ const TrellisTrust = (() => {
    *  throws {status, code: "unavailable"} on another failure. */
   async function keyDoc(base, raw) {
     const nonce = TS.nonce(); const target = "/.well-known/trellis-server-key";
-    const r = await raw(norm(base) + target, { headers: { Accept: "application/json", "X-Trellis-Challenge": nonce }, cache: "no-store" });
+    // v2 asked for always: a server with TRELLIS_SYNC_SIG_V1=off signs nothing else; an older one answers v1, still checked
+    const r = await raw(norm(base) + target, { headers: { Accept: "application/json", "X-Trellis-Challenge": nonce, "X-Trellis-Sig-Version": "2" }, cache: "no-store" });
     if (!r.ok) {
       try { if (r.body) r.body.cancel().catch(() => {}); } catch (e) { /* gone */ }
       if (NO_DOC.has(r.status)) return null; // no such route: an older server
@@ -129,8 +130,14 @@ const TrellisTrust = (() => {
   async function answerOk(r, bytes, key, { method, target, nonce, cred }, mode) {
     const s = TS.parseSig(r.headers.get("x-trellis-sig"));
     if (!s || s.kid !== key.kid || s.mode !== (mode || "b") || s.nonce !== nonce || (key.b && s.v !== 2)) return false;
-    return TS.verify(key.publicKey, TS.respText({ v: s.v, kid: s.kid, status: r.status, method, target, nonce, t: s.t, mode: s.mode, bodyHash: bytes && (await TS.hashB64u(bytes)), etag: r.headers.get("etag") || "", cred, epoch: r.headers.get("x-trellis-epoch") }), s.sig);
+    const bodyHash = bytes && (await TS.hashB64u(bytes));
+    // a named cookie session ("s:<id>"): the answer is for that session, or for none ("s:-": the server did not use the
+    // cookie, so no other session's answer can pass as ours)
+    for (const c of /^s:/.test(cred || "") && s.v === 2 ? [cred, "s:-"] : [cred]) if (await TS.verify(key.publicKey, TS.respText({ v: s.v, kid: s.kid, status: r.status, method, target, nonce, t: s.t, mode: s.mode, bodyHash, etag: r.headers.get("etag") || "", cred: c, epoch: r.headers.get("x-trellis-epoch") }), s.sig)) return true;
+    return false;
   }
+  /** The public id of this page's cookie session at base (js/sync/account.js keeps it), for a request without a token. */
+  const sidOf = base => { try { const v = G.location && G.location.origin === base ? G.localStorage.getItem("trellis-sid:" + base) : ""; return /^[A-Za-z0-9_-]{22}$/.test(v || "") ? v : ""; } catch (e) { return ""; } };
   /** A signature by another kid than the pinned one: follow a rotation statement signed by the pinned key, else stop. */
   async function newKid(base, kid, raw) {
     const p = pin(base); const d = await keyDoc(base, raw);
@@ -178,9 +185,10 @@ const TrellisTrust = (() => {
     const h = new Headers(i.headers || {});
     const { bytes, type } = await bodyOf(i.body);
     if (i.body != null) { i.body = bytes; if (type && !h.has("content-type")) h.set("content-type", type); }
-    const nonce = TS.nonce(); h.set("X-Trellis-Challenge", nonce); if (p.b) h.set("X-Trellis-Sig-Version", "2");
+    const nonce = TS.nonce(); h.set("X-Trellis-Challenge", nonce); h.set("X-Trellis-Sig-Version", "2"); // a pin with b takes v2 only (answerOk)
     const tok = (/^Bearer\s+(\S+)\s*$/i.exec(h.get("authorization") || "") || [])[1] || "";
-    const cred = tok ? await TS.hashB64u(tok) : null;
+    const sid = tok ? "" : sidOf(base); if (sid) h.set("X-Trellis-Session", sid); // answers name the cookie session (v2)
+    const cred = tok ? await TS.hashB64u(tok) : sid ? "s:" + sid : null;
     if (/^tdv_/.test(tok) && G.crypto && G.crypto.subtle) {
       try {
         const k = await proofKey(base); const t = nowS(base); const bodyHash = await TS.hashB64u(bytes);

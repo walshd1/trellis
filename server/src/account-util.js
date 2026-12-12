@@ -124,8 +124,11 @@ function appOrigins(raw) {
 /** "Authorization: Bearer tas_…": the account session the app on a listed origin presents (src/accounts.js presented,
  * src/cluster/proxy.js routing by session) → match[1] = the token. */
 const SESSION_BEARER_RE = /^Bearer\s+(tas_[A-Za-z0-9_.-]{40,80})\s*$/;
+/** A session's public id: what the app sends as X-Trellis-Session so signed answers name the session they were made for
+ * (src/transport-sec.js; the session token itself never leaves the cookie). 22 base64url characters. */
+const sessionId = token => require("node:crypto").createHash("sha256").update("trellis-session-id\n" + String(token)).digest("base64url").slice(0, 22);
 
 /* ---------- the export's ZIP writer and reader (src/account-zip.js: stored entries, ZIP64 when needed) ---------- */
 const { zipWriter, readZip } = require("./account-zip");
 
-module.exports = { appOrigins, parseEmail, emailKey, signToken, checkToken, mac, hashPassphrase, checkPassphrase, passphraseProblem, zipWriter, readZip, sha256, SESSION_BEARER_RE, PW_MIN, PW_MAX, EMAIL_MAX };
+module.exports = { appOrigins, parseEmail, emailKey, signToken, checkToken, mac, hashPassphrase, checkPassphrase, passphraseProblem, zipWriter, readZip, sha256, SESSION_BEARER_RE, sessionId, PW_MIN, PW_MAX, EMAIL_MAX };

@@ -9,7 +9,6 @@
  */
 const fsp = require("node:fs/promises");
 const path = require("node:path");
-const net = require("node:net");
 const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { sendMail } = require("./smtp");
@@ -36,6 +35,7 @@ try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/omniproject-
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** The scheme, host and port a URL names ("" for none or a malformed one): a stored secret goes to one destination only. */
 const originOf = u => { try { return u ? new URL(String(u).trim()).origin.toLowerCase() : ""; } catch { return "?"; } };
+const addrKey = a => String(a || "").trim().toLowerCase(); // an e-mail address as compared for confirmation
 const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:".]+(?:\.[^\s@<>(),;:".]+)+$/; // domain labels split on dots: no overlapping runs to backtrack over
 const SOURCE_TYPES = ["github", "gitlab", "mstodo", "outlookMail", "planner"].concat(W10I_SOURCES);
 const { pad, ymd: localDay, stamp: localIso } = T.Engine; // local wall-clock "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
@@ -123,21 +123,18 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   // a host that resolves into a private range and one that does not resolve fail alike (UNREACHABLE)
   fetchImpl = fetchImpl || ((u, init) => safe.fetch(u, init).catch(e => { throw isBlocked(e) || (e instanceof TypeError && /host name could not be found/.test(e.message)) ? Object.assign(new TypeError(UNREACHABLE), { code: "unreachable" }) : e; }));
   let tokenProvider = null; // wave Q: (ns, sourceType) → a Microsoft 365 access token from src/int-ws.js, for sources with auth "workspace"
-  /** Check the base URLs of sources about to be saved (also checked again on every request). → throws HttpError(400). */
-  /** A base URL that names a host by a public-looking DNS name (not an address, not localhost / a single label). */
-  const byName = u => { const h = String(u.hostname || "").replace(/^\[|\]$/g, "").toLowerCase(); return !net.isIP(h) && h.includes(".") && !/(^|\.)localhost\.?$/.test(h); };
-  /** Base URLs that are addresses on a private network (or localhost) are refused here; names are checked on each call,
-   *  and a call to a name that resolves into a private range fails like one that does not resolve (fetchImpl). */
+  /** Check the base URLs of sources about to be saved → throws HttpError(400). safe.checkSaved: the syntax, and addresses
+   *  on a private network (or localhost) refused; a host name is not looked up here but on each call, and a call to a name
+   *  that resolves into a private range fails like one that does not resolve (fetchImpl). */
   async function checkSources(list) {
     for (const s of Array.isArray(list) ? list : []) {
       const raw = s && s.baseUrl ? String(s.baseUrl).trim() : "";
       if (!raw) continue;
-      let u; try { u = safe.checkSyntax(raw, { what: "baseUrl" }); } catch (e) { throw new HttpError(400, e.message); }
-      if (byName(u)) continue; // a host name: not looked up here (the answer would tell what it resolves to); every call checks it
-      try { await safe.vet(u, { what: "baseUrl" }); }
-      catch (e) { if (isBlocked(e)) throw new HttpError(400, "the source's baseUrl is on a private network (allow it with TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)"); }
+      try { safe.checkSaved(raw, { what: "baseUrl" }); }
+      catch (e) { throw new HttpError(400, isBlocked(e) ? "the source's baseUrl is on a private network (allow it with TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)" : e.message); }
     }
   }
+
   const file = ns => path.join(store.nsDir(ns), "integrations.json");
   async function load(ns) {
     try { return Object.assign(DEFAULT(), JSON.parse(await fsp.readFile(file(ns), "utf8"))); }
@@ -161,10 +158,11 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     if (k) t.cf = cf; // a task made in this write
   }
   /** Public view: tokens are never returned. */
-  function view(c) {
+  function view(c, verified = c.email.verifiedTo === addrKey(c.email.to) && !!c.email.to) {
+    const v = c.email.verify;
     return {
       smtpConfigured: mailOn(),
-      email: { to: c.email.to, reminders: !!c.email.reminders, digest: !!c.email.digest, digestTime: c.email.digestTime, lastDigest: c.email.lastDigest || null, follow: !!c.email.follow, followEvents: Array.isArray(c.email.followEvents) ? c.email.followEvents : FOLLOW_EVENTS.slice(), followMine: !!c.email.followMine, lastFollow: c.email.lastFollow || 0 },
+      email: { to: c.email.to, verified: !!verified, verifyPending: !verified && !!(v && v.hash && v.exp > clock().getTime()), reminders: !!c.email.reminders, digest: !!c.email.digest, digestTime: c.email.digestTime, lastDigest: c.email.lastDigest || null, follow: !!c.email.follow, followEvents: Array.isArray(c.email.followEvents) ? c.email.followEvents : FOLLOW_EVENTS.slice(), followMine: !!c.email.followMine, lastFollow: c.email.lastFollow || 0 },
       sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, user: s.user || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, includeUnassigned: !!s.includeUnassigned, titleTpl: s.titleTpl || "", projectTpl: s.projectTpl || "", labelMap: s.labelMap || [], hasToken: !!(s.token || s.refreshToken || s.auth === "workspace"), auth: s.auth || null, lastSync: s.lastSync || null, lastError: s.lastError || null })),
       sourcesAuto: c.sourcesAuto || 0, lastSourceSync: c.lastSourceSync || null, lastSourceResult: c.lastSourceResult || null, sourceTypes: SOURCE_TYPES, sourcesAvailable: !!GX,
     };
@@ -173,7 +171,12 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
     if (body.email) {
       const e = body.email;
-      if ("to" in e) { if (e.to !== "" && (typeof e.to !== "string" || !EMAIL_RE.test(e.to.trim()) || e.to.length > 254)) throw new HttpError(400, "email.to must be an e-mail address"); c.email.to = String(e.to).trim(); }
+      if ("to" in e) {
+        if (e.to !== "" && (typeof e.to !== "string" || !EMAIL_RE.test(e.to.trim()) || e.to.length > 254)) throw new HttpError(400, "email.to must be an e-mail address");
+        const to = String(e.to).trim();
+        if (addrKey(to) !== addrKey(c.email.to)) { delete c.email.verifiedTo; delete c.email.verify; } // a new address is confirmed anew
+        c.email.to = to;
+      }
       if ("reminders" in e) c.email.reminders = !!e.reminders;
       if ("digest" in e) c.email.digest = !!e.digest;
       if ("digestTime" in e) { if (!TIME_RE.test(String(e.digestTime))) throw new HttpError(400, "email.digestTime must be HH:MM"); c.email.digestTime = e.digestTime; }
@@ -232,6 +235,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     const n = d.overdue.length + d.today.length;
     let sent = false;
     if (n || force) {
+      await mustOwn(ns, c);
       if (force) { mailReady(); await onDemand(ns, c.email.to); }
       const subject = n ? `Trellis: ${d.overdue.length ? `${d.overdue.length} overdue` : ""}${d.overdue.length && d.today.length ? ", " : ""}${d.today.length ? `${d.today.length} due today` : ""}` : "Trellis: nothing overdue";
       await mail(c.email.to, subject, n ? digestText(d, snapshot, config.publicUrl) : "Nothing is overdue or due today.", "digest");
@@ -403,17 +407,71 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     if (log.filter(x => at - x[0] < 3600000).length >= DEMAND_HOUR || log.length >= DEMAND_DAY || (!tos.has(tag) && tos.size >= DEMAND_TO)) throw new HttpError(429, "too many e-mails sent on request; try again later", { code: "mail_rate" });
     log.push([at, tag]); cc.email.demand = log;
   });
-  async function testMail(ns) { const c = await load(ns); if (!c.email.to) throw new HttpError(400, "set email.to first"); mailReady(); await onDemand(ns, c.email.to); await mail(c.email.to, "Trellis test e-mail", "E-mail from your Trellis sync server works.", "", { direct: true }); return { ok: true, to: c.email.to }; }
+  async function testMail(ns) { const c = await load(ns); if (!c.email.to) throw new HttpError(400, "set email.to first"); mailReady(); await mustOwn(ns, c); await onDemand(ns, c.email.to); await mail(c.email.to, "Trellis test e-mail", "E-mail from your Trellis sync server works.", "", { direct: true }); return { ok: true, to: c.email.to }; }
+
+  /* ---------- address ownership ----------
+     Mail goes only to an address its owner confirmed: a confirmation mail carries a single-use link (and the same code to
+     paste) that expires after a day; only its SHA-256 is stored. Until then the address gets that confirmation and
+     nothing else. Confirmations count apart from other mail: at most VERIFY_HOUR an hour and VERIFY_DAY a day per library,
+     whatever the address (a changed address does not reset the count). A new address is unconfirmed again. The account's
+     own sign-in address counts as confirmed when hosted accounts verified it (DATA_DIR/<ns>/account.json verifiedAt). */
+  const VERIFY_TTL = 864e5, VERIFY_HOUR = 3, VERIFY_DAY = 5, VERIFY_TRIES = 5;
+  async function accountOwns(ns, to) {
+    try { const a = JSON.parse(await fsp.readFile(path.join(store.nsDir(ns), "account.json"), "utf8")); return !!(a && a.verifiedAt && a.email && addrKey(a.email) === addrKey(to)); }
+    catch { return false; }
+  }
+  const owned = async (ns, c) => !!c.email.to && (c.email.verifiedTo === addrKey(c.email.to) || await accountOwns(ns, c.email.to));
+  async function mustOwn(ns, c) { if (!await owned(ns, c)) throw new HttpError(403, "confirm this e-mail address first: open the link in the confirmation e-mail, or send a new one", { code: "mail_unverified" }); }
+  const viewOf = async (ns, c) => view(c, await owned(ns, c));
+  /** Send the confirmation for email.to → {ok, to, verified}; 429 code mail_rate past the limits. */
+  async function sendVerify(ns) {
+    mailReady();
+    const c = await load(ns);
+    if (!c.email.to) throw new HttpError(400, "set email.to first");
+    if (await owned(ns, c)) return { ok: true, to: c.email.to, verified: true };
+    const token = "tmv_" + crypto.randomBytes(32).toString("base64url");
+    const to = await update(ns, cc => {
+      const at = clock().getTime();
+      const log = (Array.isArray(cc.email.verifySent) ? cc.email.verifySent : []).filter(x => typeof x === "number" && at - x < 864e5);
+      if (log.filter(x => at - x < 36e5).length >= VERIFY_HOUR || log.length >= VERIFY_DAY) throw new HttpError(429, "too many confirmation e-mails; try again later", { code: "mail_rate" });
+      log.push(at); cc.email.verifySent = log;
+      cc.email.verify = { hash: sha256(token), to: addrKey(cc.email.to), exp: at + VERIFY_TTL, tries: 0 };
+      return cc.email.to;
+    });
+    const link = config.publicUrl ? `${config.publicUrl}/#trellis-vmail=${token}` : "";
+    const text = ["Someone asked your Trellis sync server to send task reminders and digests to this address.", "",
+      link ? `To confirm it is yours, open this link:\n${link}\n\nor paste this code in Trellis (Settings → Integrations → E-mail):` : "To confirm it is yours, paste this code in Trellis (Settings → Integrations → E-mail):",
+      token, "", "The link works once and expires in 24 hours. If you did not ask for this, ignore this e-mail: nothing else will be sent to you."].join("\n");
+    await mail(to, "Confirm your e-mail address for Trellis", text, "verify", { direct: true });
+    return { ok: true, to, verified: false };
+  }
+  /** Confirm email.to with the token from the confirmation mail → {ok, verified: true}; 400 code verify_invalid otherwise. */
+  async function confirmMail(ns, token) {
+    const bad = () => new HttpError(400, "this confirmation is not valid any more; send a new one", { code: "verify_invalid" });
+    if (typeof token !== "string" || !/^tmv_[A-Za-z0-9_-]{43}$/.test(token)) throw bad();
+    return update(ns, cc => {
+      const v = cc.email.verify;
+      if (!v || !v.hash || !(v.exp > clock().getTime()) || v.to !== addrKey(cc.email.to)) throw bad();
+      if (!crypto.timingSafeEqual(Buffer.from(sha256(token)), Buffer.from(String(v.hash).padEnd(64).slice(0, 64)))) {
+        v.tries = (v.tries || 0) + 1; if (v.tries >= VERIFY_TRIES) delete cc.email.verify;
+        throw bad();
+      }
+      cc.email.verifiedTo = v.to; delete cc.email.verify;
+      return { ok: true, to: cc.email.to, verified: true };
+    });
+  }
 
   /* ---------- REST: /v1/integrations ---------- */
   async function route(req, res, { seg, M, ns, readJson, send }) {
     if (seg.length === 1) {
-      if (M === "GET") return send(res, 200, view(await load(ns)));
-      if (M === "PATCH" || M === "PUT") { const body = await readJson(req, config.maxJsonBody); if (body && Array.isArray(body.sources)) await checkSources(body.sources); const c = await update(ns, cc => applyPatch(cc, body)); return send(res, 200, view(c)); }
+      if (M === "GET") { const c = await load(ns); return send(res, 200, await viewOf(ns, c)); }
+      if (M === "PATCH" || M === "PUT") { const body = await readJson(req, config.maxJsonBody); if (body && Array.isArray(body.sources)) await checkSources(body.sources); const c = await update(ns, cc => applyPatch(cc, body)); return send(res, 200, await viewOf(ns, c)); }
       throw new HttpError(405, "method not allowed");
     }
     if (seg[1] === "email" && seg[2] === "test" && M === "POST") return send(res, 200, await testMail(ns));
     if (seg[1] === "email" && seg[2] === "digest" && M === "POST") return send(res, 200, await sendDigest(ns, { force: true }));
+    if (seg[1] === "email" && seg[2] === "verify" && M === "POST") return send(res, 200, await sendVerify(ns));
+    if (seg[1] === "email" && seg[2] === "confirm" && M === "POST") { const body = await readJson(req, 4096); return send(res, 200, await confirmMail(ns, body && body.token)); }
     if (seg[1] === "sources" && seg[2] === "worklog" && M === "POST") return send(res, 200, await worklog(ns, await readJson(req, config.maxJsonBody)));
     if (seg[1] === "sources" && seg[2] === "sync" && M === "POST") { const body = await readJson(req, config.maxJsonBody); return send(res, 200, await syncSources(ns, { only: Array.isArray(body.ids) ? body.ids : null })); }
     throw new HttpError(404, "not found");
@@ -429,6 +487,11 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     await runner.run(list, async ns => {
         let c; try { c = await load(ns); } catch { return; }
         try {
+          if (mailOn() && c.email.to && (c.email.reminders || c.email.digest || c.email.follow) && !await owned(ns, c)) {
+            // an address set before confirmations existed (or never confirmed): one confirmation, then nothing until confirmed
+            if (!c.email.verifyAuto && !c.email.verify) { await update(ns, cc => { cc.email.verifyAuto = true; }); await sendVerify(ns).catch(() => {}); }
+            return;
+          }
           if (mailOn() && c.email.to && c.email.reminders) out.reminders += await sendReminders(ns, c, now);
           if (mailOn() && c.email.to && c.email.follow && now.getTime() - (c.email.lastFollow || 0) >= 15 * 60000) out.follow = (out.follow || 0) + await sendFollow(ns, c, now);
           if (mailOn() && c.email.to && c.email.digest && c.email.lastDigest !== localDay(now) && `${pad(now.getHours())}:${pad(now.getMinutes())}` >= c.email.digestTime) { const r = await sendDigest(ns); if (r.sent) out.digests++; }
@@ -444,7 +507,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, idle: runner.idle, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, mail, view, digestOf, reminderTimes };
+  return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, idle: runner.idle, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, sendVerify, confirmMail, owned, mail, view, viewOf, digestOf, reminderTimes };
 }
 
 module.exports = { createIntegrations, digestOf, reminderTimes, openTask, originOf, SOURCE_TYPES };

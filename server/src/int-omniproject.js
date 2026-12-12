@@ -31,7 +31,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { createNsRunner } = require("./ns-runner");
-const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { createSafeFetch, isUnreachable } = require("./safe-fetch");
 const { safeJsonParse } = require("./security");
 const T = require("./trellis");
 const { reminderTimes: REMIND, openTask, originOf } = require("./integrations");
@@ -69,7 +69,9 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
   }
   const update = (ns, fn) => store.withLock("omni:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), JSON.stringify(c)); return r === undefined ? c : r; });
   const sourceOf = ic => (ic.sources || []).find(s => s.type === TYPE) || null;
-  const failMsg = e => (isBlocked(e) ? "the OmniProject address is on a private network (allow it with TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)" : `${(e && e.code) || "error"}: ${String((e && e.message) || "").slice(0, 200)}`);
+  // a private address, a name that does not resolve and one that does not answer read alike (src/safe-fetch.js isUnreachable)
+  const UNREACHABLE = "the OmniProject address could not be reached (a host on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
+  const failMsg = e => (isUnreachable(e) ? UNREACHABLE : `${(e && e.code) || "error"}: ${String((e && e.message) || "").slice(0, 200)}`);
 
   /** Public view: no token or secret, only whether one is saved. */
   async function view(ns) {
@@ -155,7 +157,7 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
       if (r.status < 200 || r.status >= 300) return { ok: false, chat: false, dispatch: [], error: `HTTP ${r.status}${j && j.error ? ": " + String(j.error).slice(0, 120) : ""}` };
       const dispatch = (j && Array.isArray(j.dispatch) ? j.dispatch : []).filter(d => d && typeof d.channel === "string").slice(0, 20).map(d => ({ route: String(d.route || "").slice(0, 80), channel: d.channel.slice(0, 40) }));
       return { ok: true, chat: dispatch.some(d => CHAT.has(d.channel)), dispatch, error: null };
-    } catch (e) { return { ok: false, chat: false, dispatch: [], error: isBlocked(e) ? "the OmniProject address is on a private network" : "OmniProject could not be reached" }; }
+    } catch (e) { return { ok: false, chat: false, dispatch: [], error: "OmniProject could not be reached" }; }
   }
   /** The account's own Slack webhook (src/w10-int.js), when it should stand in: none if absent or if it already posts reminders. */
   async function slackUrl(ns, forReminders) {

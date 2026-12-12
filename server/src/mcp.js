@@ -67,12 +67,12 @@ const TOOLS = [
   {
     name: "trellis_notifications",
     title: "E-mail reminders and digest",
-    description: "Read or change this account's e-mail notifications on the Trellis Sync server (reminders when they come due, and a daily digest of overdue and due-today tasks). Send `email` to change settings, `test: true` to send a test e-mail, `digest: true` to send the digest now. Returns the current settings and whether the server can send mail.",
+    description: "Read or change this account's e-mail notifications on the Trellis Sync server (reminders when they come due, and a daily digest of overdue and due-today tasks). Send `email` to change settings, `verify: true` to send the confirmation e-mail to the address, `confirm` with the code from that e-mail, `test: true` to send a test e-mail, `digest: true` to send the digest now. Mail goes only to a confirmed address. Returns the current settings and whether the server can send mail.",
     inputSchema: {
       type: "object",
       properties: {
         email: { type: "object", properties: { to: { type: "string" }, reminders: { type: "boolean" }, digest: { type: "boolean" }, digestTime: { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" } }, additionalProperties: false },
-        test: { type: "boolean" }, digest: { type: "boolean" },
+        test: { type: "boolean" }, digest: { type: "boolean" }, verify: { type: "boolean" }, confirm: { type: "string", pattern: "^tmv_[A-Za-z0-9_-]{43}$" },
       },
       additionalProperties: false,
     },
@@ -127,10 +127,12 @@ function createMcpHandler(service, { integrations = null } = {}) {
           if (args.email && typeof args.email === "object") await integrations.update(ns, c => { integrations.applyPatch(c, { email: args.email }); });
           const out = {};
           try {
+            if (args.confirm) out.confirm = await integrations.confirmMail(ns, args.confirm);
+            if (args.verify) out.verify = await integrations.sendVerify(ns);
             if (args.test) out.test = await integrations.testMail(ns);
             if (args.digest) out.digest = await integrations.sendDigest(ns, { force: true });
           } catch (e) { if (e.status) return toolResult({ error: e.message, status: e.status }, true); throw e; } // 501: no SMTP on this server
-          const v = integrations.view(await integrations.load(ns));
+          const v = await integrations.viewOf(ns, await integrations.load(ns));
           return toolResult(Object.assign({ ok: true, smtpConfigured: v.smtpConfigured, email: v.email }, out));
         }
         case "trellis_complete_task": case "trellis_archive_task": case "trellis_reopen_task": case "trellis_restore_task": {

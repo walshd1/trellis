@@ -110,9 +110,9 @@ function createNodeMetrics(o) {
 
   /* ---------- requests ---------- */
   /** The request observer for createApp (opts.httpObs): request ids, RED metrics and the sync SLO metrics. */
-  function httpObserver(trusted, tracer) {
+  function httpObserver(ours, tracer) {
     return OBS.createHttpObserver({
-      trusted, tracer, classify,
+      ours, tracer, classify,
       onFinish({ req, group, status, seconds, aborted }) {
         httpReq.inc({ group, code_class: OBS.codeClass(status) });
         if (!STREAMS.has(group)) httpDur.observe({ group }, seconds);

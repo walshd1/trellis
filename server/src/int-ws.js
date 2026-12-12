@@ -293,7 +293,7 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
       ? { type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", contentUrl: null, content: { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.4", body: [{ type: "TextBlock", text: chatSafe(title), weight: "Bolder", size: "Medium", wrap: true }].concat(lines.map(l => ({ type: "TextBlock", text: chatSafe(l), wrap: true, spacing: "Small" }))), actions: base ? [{ type: "Action.OpenUrl", title: "Open Trellis", url: base }] : [] } }] }
       : { text: [`*${chatSafe(title)}*`].concat(lines.map(chatSafe), base ? [`<${base}|Open Trellis>`] : []).join("\n") };
     let r; try { r = await chatFetch(url, { method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify(body) }); await r.text(); }
-    catch (e) { return { ok: false, status: 0, error: isBlocked(e) ? "the address is on a private network" : "couldn't reach the webhook" }; }
+    catch (e) { if (logger && isBlocked(e)) logger.warn("chat webhook refused", { reason: "private address" }); return { ok: false, status: 0, error: "couldn't reach the webhook" }; } // a private address reads like a missing one
     const ok = r.status >= 200 && r.status < 300;
     return { ok, status: r.status, error: ok ? null : `HTTP ${r.status}` };
   }
