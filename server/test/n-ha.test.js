@@ -154,7 +154,7 @@ describe("replication to a standby, promotion", () => {
   });
   const same = rel => { try { return sha(path.join(p.dataDir, rel)) === sha(path.join(s.dataDir, rel)); } catch (e) { return false; } };
   test("initial copy: data, attachments, secrets, audit log; never the lock or temporary files", async () => {
-    await waitUntil(() => same(NS + "/data.json") && same(NS + "/attachments/gone/b.txt") && same("_audit.log") && fs.existsSync(path.join(s.dataDir, "_replica.json")), 30000, "initial copy"); // generous: the full suite runs many servers at once; the position is written after the files land
+    await waitUntil(() => same(NS + "/data.json") && same(NS + "/attachments/gone/b.txt") && same("_audit.log") && fs.existsSync(path.join(s.dataDir, "_replica.json")), 30000, () => "initial copy; still different or missing: " + [NS + "/data.json", NS + "/attachments/gone/b.txt", "_audit.log"].filter(r => !same(r)).concat(fs.existsSync(path.join(s.dataDir, "_replica.json")) ? [] : ["_replica.json"]).join(", ") + "; standby log: " + s.logs().slice(-600)); // generous: the full suite runs many servers at once; the position is written after the files land
     assert.ok(same("_secrets.json") || !fs.existsSync(path.join(p.dataDir, "_secrets.json")));
     assert.ok(!fs.existsSync(path.join(s.dataDir, "x.tmp")));
     assert.notEqual(fs.readFileSync(path.join(s.dataDir, "_server.lock"), "utf8"), fs.readFileSync(path.join(p.dataDir, "_server.lock"), "utf8"), "each keeps its own lock");
