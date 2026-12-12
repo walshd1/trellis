@@ -44,7 +44,7 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   // document from, and can't navigate the frame to one. The frame keeps only this relay (calls up, answers and events down);
   // the worker's prelude gives the bridge its window / parent / message-source shape.
   const WORKER_HOST = "(function(){var t=document.querySelector('script[data-plw]');var w=new Worker(URL.createObjectURL(new Blob([t.textContent],{type:'text/javascript'})));t.remove();addEventListener('message',function(e){if(e.source===parent)w.postMessage(e.data)});w.onmessage=function(e){parent.postMessage(e.data,'*')}})();";
-  const WORKER_PRE = "var window=self,parent={postMessage:function(m){self.postMessage(m)}};(function(a){self.addEventListener=function(t,f,o){return a.call(self,t,t==='message'&&typeof f==='function'?function(e){f({data:e.data,source:parent})}:f,o)}})(self.addEventListener);\n";
+  const WORKER_PRE = "var window=self,parent={postMessage:function(m){self.postMessage(m)}};(function(a){self.addEventListener=function(t,f,o){return a.call(self,t,t==='message'&&f instanceof Function?function(e){f({data:e.data,source:parent})}:f,o)}})(self.addEventListener);\n";
   /** The sandboxed iframe document for a plug-in: CSP with a nonce (network only when allowed), the bridge script and its
    *  code (without the network permission: both in a worker, WORKER_HOST). */
   function srcdoc(code, perms) {
@@ -121,6 +121,7 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
      "constructor", "toString" …) or "prototype" is never an id. Refused wherever a call carries an id: a plain text argument, a
      list of them, or a field named id / ids / …Id / …Ids at any depth (the keys themselves are checked by CALL above). */
   const notId = v => typeof v === "string" && (v === "prototype" || v in Object.prototype);
+  /** Whether a call's value v (under key k) holds such an id anywhere, 16 levels deep at most (deeper counts as bad). */
   const badId = (v, k, d = 0) => d > 16 ? true : Array.isArray(v) ? v.some(x => badId(x, k, d + 1)) : v && typeof v === "object" ? Object.keys(v).some(x => badId(v[x], x, d + 1)) : (k === null || /^ids?$|Ids?$/.test(k)) && notId(v);
   window.addEventListener("message", e => {
     if (!e.data || typeof e.data !== "object" || !e.data.oxCall) return; // not a plug-in call: another listener's message
