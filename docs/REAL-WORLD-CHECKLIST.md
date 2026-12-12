@@ -52,7 +52,7 @@ For every failure give:
 
 | For | What | Where to create it |
 |---|---|---|
-| Server | A VPS or home server with a public domain, ports 80/443 open, Node 22 and/or Docker | Any host. DNS A/AAAA record pointing at it |
+| Server | A VPS or home server with a public domain, ports 80/443 open, Node 24 and/or Docker | Any host. DNS A/AAAA record pointing at it |
 | Server token | A random string of 20 or more characters | `openssl rand -base64 32 \| tr -d '=+/'` |
 | WebDAV | Nextcloud app password | Nextcloud → Settings → Security → Devices & sessions → **Create new app password**. The address is under Files → Settings (bottom left) → WebDAV |
 | Google Drive | OAuth client IDs (Desktop / Android / iOS) | Follow `docs/google-oauth.md` (console.cloud.google.com) |
@@ -126,7 +126,7 @@ If you only have a few minutes, run these. They cover the riskiest unverified pa
 
 ### S-01 Install with bare Node
 - [ ] **S-01**
-- **Prereqs:** Node 22 or later (`node --version`), a checkout of the repo.
+- **Prereqs:** Node 24 or later (`node --version`), a checkout of the repo.
 - **Steps:**
   ```bash
   cd server
@@ -644,7 +644,7 @@ Make, IFTTT, Slack)*.
 
 ### D-01 Desktop build commands
 - [ ] **D-01**
-- **Prereqs:** Node 22, Rust (rustup, 1.77 or later). Linux:
+- **Prereqs:** Node 24, Rust (rustup, 1.77 or later). Linux:
   `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev`.
   Windows: VS Build Tools (C++) and WebView2. macOS: Xcode Command Line Tools.
 - **Steps:**

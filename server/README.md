@@ -1,6 +1,6 @@
 # Trellis Sync Server
 
-A small sync backend for the [Trellis](../README.md) task manager that you host yourself. It is one Node 22 process with no npm dependencies. It stores each account as a JSON file on disk and offers:
+A small sync backend for the [Trellis](../README.md) task manager that you host yourself. It is one Node 24 process with no npm dependencies. It stores each account as a JSON file on disk and offers:
 
 - **Delta sync** (`POST /v1/delta`). Devices exchange only the changes since they last synced, by a per-device version vector; the server merges them with the same code as a snapshot upload and keeps a bounded log of changes per sync space (see [Delta sync](#delta-sync)).
 - **Snapshot sync** (`GET`/`PUT /v1/data`). The server merges each upload into its own copy with the same merge code the Trellis apps use (`vendor/sync-merge.js`, from app/lib/sync-merge.js). It never overwrites blindly.
@@ -54,7 +54,7 @@ cp .env.example .env            # set TRELLIS_SYNC_DOMAIN and TRELLIS_SYNC_TOKEN
 docker compose up -d            # Caddy gets a Let's Encrypt certificate for the domain
 ```
 
-The image is `node:22-alpine` and runs as the non-root `node` user. Data lives in the `/data` volume, and a healthcheck calls `/health`. The image also holds the Trellis web app (the PWA build, made in a first build stage by `scripts/build-web.js pwa`) and serves it at `https://your-domain/`, so the build context is the **repository root** (Compose already sets this). Without Compose, from the repository root:
+The image takes Node from `node:24-alpine` (pinned by digest in `server/Dockerfile`), runs on an empty (scratch) base and runs as the non-root user 1000. Data lives in the `/data` volume, and a healthcheck calls `/health`. The image also holds the Trellis web app (the PWA build, made in a first build stage by `scripts/build-web.js pwa`) and serves it at `https://your-domain/`, so the build context is the **repository root** (Compose already sets this). Without Compose, from the repository root:
 
 ```bash
 docker build -f server/Dockerfile -t trellis-sync .

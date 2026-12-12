@@ -1,7 +1,7 @@
 # Running the Trellis Sync Server
 
 An operations guide for people who host `server/` for themselves, a household or a small team. The server is one Node.js
-process with no dependencies beyond Node.js 22; it keeps everything in one data directory. For what each route does and
+process with no dependencies beyond Node.js 24 (the floor since 2.0; CI also runs Node 26); it keeps everything in one data directory. For what each route does and
 every option in detail, see [server/README.md](../server/README.md); for the threat model, [SECURITY-MODEL.md](SECURITY-MODEL.md).
 
 **Contents:** [Deploy](#deploy) · [HTTPS](#https-through-a-reverse-proxy) · [First devices and the setup key](#first-devices-and-the-setup-key) ·
@@ -50,7 +50,7 @@ The image and the Compose files are locked down by default (package o-ops). What
 | Setting | Where | Effect |
 | --- | --- | --- |
 | `FROM scratch` runtime | Dockerfile | Only the `node` binary, musl, libstdc++, libgcc, the CA bundle, the server and the web app. No shell, package manager or `wget`: `docker exec … sh` does not work; run the server's own commands as `docker compose exec trellis-sync /usr/local/bin/node /app/src/server.js <command>`. |
-| Base pinned by digest | Dockerfile `ARG NODE_IMAGE` | The build is reproducible; Dependabot proposes digest bumps. Behind a Docker Hub rate limit pass the same digest through a mirror: `--build-arg NODE_IMAGE=mirror.gcr.io/library/node:22-alpine@sha256:<digest>` (Compose reads `NODE_IMAGE` from `.env`). |
+| Base pinned by digest | Dockerfile `ARG NODE_IMAGE` | The build is reproducible; Dependabot proposes digest bumps. Behind a Docker Hub rate limit pass the same digest through a mirror: `--build-arg NODE_IMAGE=mirror.gcr.io/library/node:24-alpine@sha256:<digest>` (Compose reads `NODE_IMAGE` from `.env`). |
 | `USER 1000:1000` | Dockerfile, `user:` | Never root. 1000 is the id of the old image's `node` user, so existing volumes work without a `chown`. |
 | `read_only: true`, `tmpfs: /tmp` | Compose | The root file system cannot be changed; the server writes only to `/data` and a 64 MB `/tmp` (`noexec`). |
 | `cap_drop: [ALL]`, `no-new-privileges` | Compose | No Linux capabilities (the server listens on 8787, not a privileged port), no setuid escalation. |
