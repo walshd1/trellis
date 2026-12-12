@@ -37,7 +37,7 @@
   /** A link target safe to put in href, or "". opts.schemes: a RegExp of extra allowed schemes. */
   function safeUrl(u, opts) {
     const raw = String(u == null ? "" : u).trim();
-    if (!raw || (W.W13D && !W13D.safeHref(raw))) return ""; // N8: every link through W13D.safeHref (index.html)
+    if (!raw || !W.W13D || !W13D.safeHref(raw)) return ""; // N8: every link through W13D.safeHref (index.html); refused without it
     if (/^#[\w\-/:.%?=&~]*$/.test(raw)) return raw; // the app's own routes (#inbox, #project-x, #task/abc)
     const s = raw.replace(CTRL, "");
     const m = /^([a-z][a-z0-9+.-]*):/i.exec(s);
