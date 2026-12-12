@@ -381,8 +381,8 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
 - **Writing.** `Store.put(coll, rec, {touch}?)`, `coll` = `"tasks" | "projects" | "pages" | "settings"` (settings: `rec` is
   `S.settings`). `touch` (default `true`) is a save: after the interceptors it stamps `updatedAt` (records), places the
   record in `S[coll]` (`Store.bind(() => S)` in core.js) and asks for a redraw. `touch: false` writes the record as it is
-  (`updatedAt` unchanged: restores, compat callers); `{touch: false, place: true}` also places it (sync apply, migration,
-  platform.js's fallback merge: core.js `placeRecord(coll, rec)`). `Store.delete(coll, rec)` takes the record or an
+  (`updatedAt` unchanged: restores, compat callers); `{touch: false, place: true}` also places it (sync apply, migration:
+  core.js `placeRecord(coll, rec)`). `Store.delete(coll, rec)` takes the record or an
   `{id, deletedAt}` stub; it drops the record from the state and the views (callers that still `delete S.tasks[id]` first do no harm), and the backend records a tombstone.
   `saveTask` / `saveProject` / `saveSettings` call `Store.put(coll, rec)`; `persistTask(t, del?)` / `persistProject` /
   `persistPage` / `persistSettings()` are compat shims for `Store.put(…, {touch: false})` / `Store.delete`. Do not wrap
@@ -464,11 +464,9 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
 - `Store.applyRemote(ops)`: writes from another device. `withOrigin("remote")` (not stacked again inside `applySnapshot`)
   + one `Store.batch` of `{coll, rec}` → `put(coll, rec, {touch: false, place: true})`, `{coll, kind: "delete", id, ts}` /
   `{coll, kind: "delete", rec: {id, deletedAt}}` → `Store.delete`, `{coll: "settings", patch}` → keys merged into
-  `S.settings` + `put("settings", …, {touch: false})`. `applySnapshot` (js/sync/sync.js) writes its whole plan through it, and
-  platform.js's fallback merge too: storage writes the records at the end of the batch, and every listener sees one
-  `remote` change set. Upload listeners skip it by origin (W11P: `Store.from(cs, "remote", "sync")`); platform.js's
-  sync-after-edit still also checks its own `SY.applying` flag, which covers writes made in the tick after a sync (see
-  docs/REFACTOR-PLAN.md section 5).
+  `S.settings` + `put("settings", …, {touch: false})`. `applySnapshot` (js/sync/sync.js) writes its whole plan through it: storage writes the records at the end of the batch, and every listener sees one
+  `remote` change set. Upload listeners skip it by origin (W11P: `Store.from(cs, "remote", "sync")`), and so does platform.js's
+  sync-after-edit.
 - Listeners today, in order: CRDT js/sync/crdt.js per-field clock stamper (see "Per-field clocks"); PERSIST core.js storage adapter (`persistOp`); OBSERVE js/projects/workspaces.js view filter (after a
   settings write or replace: the workspace list may have changed), js/projects/workspace-isolation.js own-settings capture (settings writes),
   `W9P` settings.pages migration and page memory (js/notes/pages-store.js; the migration runs after the capture), `W10U`

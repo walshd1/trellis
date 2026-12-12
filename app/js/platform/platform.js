@@ -1,8 +1,8 @@
 /* Trellis platform glue: native notifications, sync providers, capture, calendar feeds and
    bring-your-own AI for the desktop (Tauri), mobile (Capacitor) and installable web (PWA) builds.
    Loaded only in builds made by scripts/build-web.js (right after core.js); the claude.ai
-   artifact never loads it. Every integration with optional modules (storage.js, sync.js, the
-   self-hosted sync client) is guarded, so this file works whether or not they exist.
+   artifact never loads it. Sync runs through js/sync/sync.js (a start-up script of every build): merge, apply, the
+   snapshot limits and the codec live there only.
 
    Globals it adds:  TrellisPlatform, externalCalendarEvents(rangeStart, rangeEnd),
                      TRELLIS_CALENDAR_OVERLAYS (when registerCalendarOverlay is absent),
@@ -118,24 +118,6 @@ const TrellisPlatform = (() => {
   }
   const SYNC_FILE_RE = /^trellis-sync-[A-Za-z0-9_-][A-Za-z0-9_.-]{0,79}\.json$/;
   const syncFileName = id => `trellis-sync-${String(id).replace(/[^A-Za-z0-9_.-]/g, "").replace(/^\.+/, "").slice(0, 80) || "device"}.json`;
-
-  /** Minimal last-writer-wins merge, used only when sync.js (mergeSnapshots) isn't loaded.
-      Snapshot shape: {format:"trellis-sync", version:1, deviceId, deviceName, savedAt,
-      tasks:{id:Task}, projects:{id:Project}, settings, tombstones:{id:ms}} (arrays accepted too). */
-  function mergeFallback(local, remotes) {
-    const toMap = x => Array.isArray(x) ? Object.fromEntries(x.filter(Boolean).map(o => [o.id, o])) : Object.assign({}, x || {});
-    const stamp = o => Math.max(+o.updatedAt || 0, +o.deletedAt || 0, +o.completedAt || 0);
-    const out = Object.assign({}, local, { tasks: toMap(local.tasks), projects: toMap(local.projects), tombstones: Object.assign({}, local.tombstones || {}) });
-    let settingsAt = +local.settingsUpdatedAt || +local.savedAt || 0;
-    for (const r of remotes) {
-      if (!r || (r.format && r.format !== "trellis-sync")) continue;
-      for (const k of ["tasks", "projects"]) for (const o of Object.values(toMap(r[k]))) { if (!o || !o.id) continue; const cur = out[k][o.id]; if (!cur || stamp(o) > stamp(cur)) out[k][o.id] = o; }
-      Object.entries(r.tombstones || {}).forEach(([id, at]) => { out.tombstones[id] = Math.max(+out.tombstones[id] || 0, +at || 0); });
-      const rAt = +r.settingsUpdatedAt || +r.savedAt || 0; if (r.settings && Object.keys(r.settings).length && rAt > settingsAt) { out.settings = r.settings; settingsAt = rAt; }
-    }
-    for (const [id, at] of Object.entries(out.tombstones)) for (const k of ["tasks", "projects"]) if (out[k][id] && stamp(out[k][id]) <= at) delete out[k][id];
-    return out;
-  }
 
   /* ---------- ICS (iCalendar) ---------- */
   const tzFmt = {};
@@ -287,7 +269,7 @@ const TrellisPlatform = (() => {
     }
     return 0;
   }
-  const pure = { compareVersions, hashId, localToMs, isPrivateHost, checkUrl, computeSchedule, parseDeepLink, captureMode, extractJSON, parsePropfind, mergeFallback, parseICS, expandICS, parseICSTime, syncFileName, SYNC_FILE_RE };
+  const pure = { compareVersions, hashId, localToMs, isPrivateHost, checkUrl, computeSchedule, parseDeepLink, captureMode, extractJSON, parsePropfind, parseICS, expandICS, parseICSTime, syncFileName, SYNC_FILE_RE };
   if (!W || typeof document === "undefined") return pure;
 
   /* =====================================================================
@@ -598,7 +580,6 @@ const TrellisPlatform = (() => {
      its app placeholders), file providers run TrellisSync.runFileSync over a transport
      {list → [{id,name,modifiedTime}], read(id), write(name, text, prevId?) → id, remove(id)},
      and syncs run through its syncNow() so merge, apply and device meta stay in one place.
-     Without sync.js, a small built-in merge/apply keeps the same file layout working.
      ===================================================================== */
   const syncNs = () => { try { if (typeof TrellisSync !== "undefined") return TrellisSync; } catch (e) {} return W.TrellisSync || null; }; // eslint-disable-line no-undef
   const syncFn = name => { const ns = syncNs(); if (ns && typeof ns[name] === "function") return ns[name].bind(ns); return has(name) ? W[name] : null; };
@@ -616,26 +597,8 @@ const TrellisPlatform = (() => {
 
   const PROVIDERS = [];
   const providerById = id => PROVIDERS.find(p => p.id === id) || ((W.SYNC_PROVIDERS || (typeof SYNC_PROVIDERS !== "undefined" ? SYNC_PROVIDERS : [])).find(p => p.id === id)); // eslint-disable-line no-undef
-  /** Merge local with each remote snapshot in turn using sync.js mergeSnapshots (a simple fallback merge when sync.js
-   * is missing). */
-  function mergeAll(local, remotes) {
-    const fn = syncFn("mergeSnapshots");
-    if (!fn) return mergeFallback(local, remotes);
-    let acc = local; for (const r of remotes) { const out = fn(acc, r); acc = (out && (out.snapshot || out.merged)) || out || acc; }
-    return acc;
-  }
-  /** One file per device: read all, merge, write our own. Uses sync.js's runFileSync when loaded. */
-  async function runFiles(transport, local, ctx = {}) {
-    const run = syncFn("runFileSync");
-    if (run) return run({ transport, local, deviceId: local.deviceId || deviceId(), since: ctx.since, now: ctx.now || Date.now() });
-    const files = (await transport.list()).filter(f => f && SYNC_FILE_RE.test(f.name));
-    const own = syncFileName(local.deviceId || deviceId()); const remotes = [];
-    for (const f of files) { try { const o = SJ.or((await transport.read(f.id)) || "null", null, { maxDepth: 1024 }); if (o && o.format === "trellis-sync") remotes.push(o); } catch (e) { log("skip unreadable", f.name, e); } }
-    const merged = Object.assign(mergeAll(local, remotes), { format: "trellis-sync", version: 1, deviceId: local.deviceId || deviceId(), deviceName: local.deviceName || deviceName(), savedAt: Date.now() });
-    const prev = files.find(f => f.name === own);
-    await transport.write(own, JSON.stringify(merged), prev && prev.id);
-    return { merged, stats: { files: files.length } };
-  }
+  /** One file per device: read all, merge, write our own, through sync.js's runFileSync. */
+  const runFiles = (transport, local, ctx = {}) => syncFn("runFileSync")({ transport, local, deviceId: local.deviceId || deviceId(), since: ctx.since, now: ctx.now || Date.now() });
 
   // Folder (desktop): a folder inside Dropbox / iCloud Drive / OneDrive / Google Drive for desktop.
   // Also exposed as window.TrellisNative.folder, the bridge sync.js's built-in folder provider expects.
@@ -842,7 +805,7 @@ const TrellisPlatform = (() => {
       if (pushed && pushed.upToDate === true) return { merged: local, stats: pushed.stats, delta }; // the server's copy is what we sent (wave 11)
       const remote = unwrapSnap(await c.pull());
       if (!remote) return { merged: local, stats: pushed && pushed.stats, delta };
-      return syncFn("runProvider") ? { remoteSnapshot: remote, stats: pushed && pushed.stats, delta } : { merged: mergeAll(local, [remote]), stats: pushed && pushed.stats, delta };
+      return { remoteSnapshot: remote, stats: pushed && pushed.stats, delta }; // merged and checked by sync.js runProvider
     },
   });
 
@@ -857,36 +820,10 @@ const TrellisPlatform = (() => {
   }
 
   /* ---------- snapshots + the auto-sync driver ---------- */
-  const SY = { busy: false, applying: false, editTimer: null, interval: null, status: "" };
-  /** This device's sync snapshot: sync.js buildSnapshot when present, else one made from the store, with the device id
-   * and name. */
-  function buildSnap() {
-    const fn = syncFn("buildSnapshot") ? (has("buildSnapshot") ? W.buildSnapshot : null) : null; // the browser glue in sync.js takes no arguments
-    let s = fn ? fn() : null;
-    if (!s || !s.tasks) s = { format: "trellis-sync", version: 1, tasks: JSON.parse(JSON.stringify(Store.all("tasks"))), projects: JSON.parse(JSON.stringify(Store.all("projects"))), settings: S.settings, tombstones: {} }; // every workspace (js/core/store.js)
-    return Object.assign({ format: "trellis-sync", version: 1, deviceName: deviceName(), savedAt: Date.now() }, s, { deviceId: s.deviceId || deviceId() });
-  }
-  /** Apply a merged snapshot as a remote change: sync.js applySnapshot when present, else newer tasks and projects and
-   * the tombstones in one Store.applyRemote batch. SY.applying keeps the result from scheduling another sync. */
-  function applySnap(snap) {
-    SY.applying = true;
-    try {
-      if (has("applySnapshot")) { if (typeof Store !== "undefined") Store.withOrigin("remote", () => W.applySnapshot(snap)); else W.applySnapshot(snap); return; } // js/core/store.js: not local edits
-      const list = x => Array.isArray(x) ? x : Object.values(x || {});
-      const stamp = o => Math.max(+o.updatedAt || 0, +o.deletedAt || 0);
-      const ops = []; // js/core/store.js Store.applyRemote: placed and stored as they are, one "remote" change set
-      const put = { tasks: {}, projects: {} }; const now = (coll, id) => put[coll][id] || S[coll][id]; // the copy a put above placed
-      list(snap.tasks).forEach(t => { const cur = S.tasks[t.id]; if (!cur || stamp(t) > stamp(cur)) { ops.push({ coll: "tasks", rec: t }); put.tasks[t.id] = t; } });
-      list(snap.projects).forEach(p => { const cur = S.projects[p.id]; if (!cur || stamp(p) > stamp(cur)) { ops.push({ coll: "projects", rec: p }); put.projects[p.id] = p; } });
-      Object.keys(snap.tombstones || {}).forEach(id => { if (now("tasks", id)) ops.push({ coll: "tasks", kind: "delete", rec: now("tasks", id) }); if (now("projects", id)) ops.push({ coll: "projects", kind: "delete", rec: now("projects", id) }); });
-      Store.applyRemote(ops);
-      if (has("scheduleRender")) scheduleRender();
-    } finally { setTimeout(() => { SY.applying = false; }, 0); }
-  }
+  const SY = { busy: false, editTimer: null, interval: null, status: "" };
   const errText = e => (e && (e.message || e.code)) || String(e);
   function setSyncStatus(s) { SY.status = s; const el = document.getElementById("pfSyncStatus"); if (el) el.textContent = s; }
-  /** Run one sync with the chosen provider (reason: start, interval, edit, manual …): through syncNow when sync.js is
-   * there, else the provider directly; records the status or the error (toasts for a manual run) and reschedules
+  /** Run one sync with the chosen provider (reason: start, interval, edit, manual …) through sync.js syncNow; records the status or the error (toasts for a manual run) and reschedules
    * reminders. Resolves to the result, or null. */
   async function runSync(reason = "auto") {
     const id = syncCfg().provider; const p = id && providerById(id);
@@ -894,9 +831,7 @@ const TrellisPlatform = (() => {
     if ((p.available && !p.available()) || (p.paused && p.paused())) return null; // paused: the web folder without its permission (js/sync/folder-fsa.js)
     SY.busy = true; setSyncStatus("Syncing…");
     try {
-      let res;
-      if (has("syncNow")) { SY.applying = true; try { res = await W.syncNow(id); } finally { setTimeout(() => { SY.applying = false; }, 0); } }
-      else { res = await p.sync(buildSnap(), { since: syncCfg().lastSyncAt || null, now: Date.now() }); const merged = res && (res.merged || res.remoteSnapshot); if (merged) applySnap(merged); setSyncCfg({ lastSyncAt: Date.now() }); }
+      const res = await W.syncNow(id);
       setSyncCfg({ lastError: null }); cfg.sync.lastError = ""; saveCfg();
       setSyncStatus(`${viaBackupNative() ? HAT("via", "Synced through the backup server") + " · " : ""}Last synced ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
       if (reason === "manual") toastSafe("Synced");
@@ -909,9 +844,9 @@ const TrellisPlatform = (() => {
       return null;
     } finally { SY.busy = false; }
   }
-  /** Sync 30 seconds after the last local edit (not for writes a sync applied, nor without a provider or with auto-sync
-   * off). */
-  const syncAfterEdit = () => { if (SY.applying || !syncCfg().provider || W.TRELLIS_PLATFORM_AUTOSYNC === false) return; clearTimeout(SY.editTimer); SY.editTimer = setTimeout(() => runSync("edit"), 30000); };
+  /** Sync 30 seconds after the last local edit (not for writes a sync applied: change set cs from origin "remote" or
+   * "sync"; nor without a provider or with auto-sync off). */
+  const syncAfterEdit = cs => { if (Store.from(cs, "remote", "sync") || !syncCfg().provider || W.TRELLIS_PLATFORM_AUTOSYNC === false) return; clearTimeout(SY.editTimer); SY.editTimer = setTimeout(() => runSync("edit"), 30000); };
   /** Sync 1.5 s after start and every 5 minutes while the page is visible (unless TRELLIS_PLATFORM_AUTOSYNC is false). */
   function startAutoSync() {
     if (W.TRELLIS_PLATFORM_AUTOSYNC === false) return;
@@ -1220,7 +1155,7 @@ const TrellisPlatform = (() => {
     // every task / project / settings write (js/core/store.js listener, as the persist* wrappers were)
     if (typeof Store !== "undefined" && !N.storeOff) N.storeOff = Store.on("change", cs => cs.ops.forEach(op => {
       if (op.stored) return;
-      try { if (op.coll === "tasks") { rescheduleSoon(); syncAfterEdit(); } else if (op.coll === "projects" || op.coll === "settings") syncAfterEdit(); } catch (e) { /* */ }
+      try { if (op.coll === "tasks") { rescheduleSoon(); syncAfterEdit(cs); } else if (op.coll === "projects" || op.coll === "settings") syncAfterEdit(cs); } catch (e) { /* */ }
     }));
     // Avoid double OS notifications for task reminders already scheduled natively.
     if (env().app && has("fireReminder") && has("sysNotify")) {
@@ -1335,7 +1270,7 @@ const TrellisPlatform = (() => {
     openLocal: path => invoke("attachment_open_path", { path }), loadW13D,
     env, config: () => cfg, saveConfig: saveCfg, secrets, http, httpPublic, netForget, nativeFetch, selfHostedClient, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
     google: { signIn: gSignIn, token: gToken, signedIn: key => S_SET.has(key), signOut: async key => { await secrets.del(key); S_SET.delete(key); GK.delete(key); } }, // other Google services (js/calendar/google-calendar.js)
-    handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI, buildSnapshot: buildSnap, applySnapshot: applySnap,
+    handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI,
   });
   return pub;
 })();
