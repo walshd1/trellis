@@ -1,0 +1,4 @@
+{
+  "note": "Known exceptions for app/test/load-order.test.js (LO-01): \"<start-up file> <global>\" pairs where a start-up script uses, while it loads, a global that only a later start-up script declares. The list may only shrink: a new pair fails the test; a pair that no longer occurs is printed so it can be removed. Empty when first recorded (2026-12-12).",
+  "exceptions": []
+}
