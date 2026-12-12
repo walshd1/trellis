@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "หน้านี้เข้าถึงระบบติดตาม issue ไม่ได้ ใช้แอป Trellis หรือเว็บแอปที่ติดตั้ง",
   "w5b.wlDrawer": "บันทึกงานใน issue",
   "w5b.wlState": "อัปโหลดแล้ว {sent} รอ: {wait}",
+  "w5b.wlSandbox": "การอัปโหลดบันทึกการทำงานปิดอยู่ในแซนด์บ็อกซ์",
   "w5b.wlTaskBtn": "อัปโหลดเวลาที่จับ",
   "w5b.trSaved": "บันทึกแล้ว กด โหลดบอร์ด",
   "w5b.trNeedKey": "ป้อน API key ของ Trello ก่อน (trello.com/power-ups/admin → Power-Up ของคุณ → API key)",

@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "यह पेज इश्यू ट्रैकर तक नहीं पहुँच सकता। Trellis ऐप या इंस्टॉल किया वेब ऐप इस्तेमाल करें।",
   "w5b.wlDrawer": "इश्यू पर कार्य लॉग",
   "w5b.wlState": "अपलोड {sent}; प्रतीक्षा में: {wait}।",
+  "w5b.wlSandbox": "सैंडबॉक्स में वर्कलॉग अपलोड बंद है।",
   "w5b.wlTaskBtn": "ट्रैक किया समय अपलोड करें",
   "w5b.trSaved": "सहेजा गया। बोर्ड लोड करें दबाएँ।",
   "w5b.trNeedKey": "पहले अपनी Trello API कुंजी डालें (trello.com/power-ups/admin → आपका Power-Up → API key)।",

@@ -312,6 +312,7 @@ function reportSaveError(e, where, quiet) {
   try { console.warn("save failed", where, code); Hooks.emit("save:failed", { where, quota: isQuotaErr(e), quiet: !!quiet, code }); } catch (x) { /* Hooks not loaded yet */ }
 }
 const saveErr = e => reportSaveError(e, "store");
+if (typeof TrellisStorage != "undefined") TrellisStorage.reportWrite = reportSaveError; // storage.js meta / journal writes
 /* Fallback when storage.js isn't loaded (test harnesses): the original single-blob localStorage store. */
 function fallbackLocalStore() {
   let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify(Store.state())); } catch (e) {} }, 250); };

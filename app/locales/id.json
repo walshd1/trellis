@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Halaman ini tidak dapat menjangkau pelacak issue. Gunakan aplikasi Trellis atau aplikasi web terpasang.",
   "w5b.wlDrawer": "Log kerja pada issue",
   "w5b.wlState": "Diunggah {sent}; menunggu: {wait}.",
+  "w5b.wlSandbox": "Unggah log kerja dimatikan di sandbox.",
   "w5b.wlTaskBtn": "Unggah waktu yang dilacak",
   "w5b.trSaved": "Tersimpan. Tekan Muat papan.",
   "w5b.trNeedKey": "Masukkan kunci API Trello Anda dulu (trello.com/power-ups/admin → Power-Up Anda → API key).",

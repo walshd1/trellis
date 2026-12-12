@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Bu sayfa sorun takip sistemlerine ulaşamıyor. Trellis uygulamalarını veya kurulu web uygulamasını kullanın.",
   "w5b.wlDrawer": "Sorundaki iş günlüğü",
   "w5b.wlState": "Yüklendi: {sent}; bekliyor: {wait}.",
+  "w5b.wlSandbox": "Çalışma kaydı yükleme sanal alanda kapalı.",
   "w5b.wlTaskBtn": "Takip edilen süreyi yükle",
   "w5b.trSaved": "Kaydedildi. Panoları yükle'ye basın.",
   "w5b.trNeedKey": "Önce Trello API anahtarınızı girin (trello.com/power-ups/admin → Power-Up'ınız → API anahtarı).",

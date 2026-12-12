@@ -14,9 +14,9 @@
 (() => {
   const { DO, U, b, getK, setK, catOf, SETTINGS_CATS, isSettingsRoute, refreshPage, liveTasks, plural, steps, rvCtxSw } = Flows;
   /** The settings keys DO set / set-btn may write: the keys of the controls this page draws (each helper below declares
-   * its key) and of the few drawn by hand (Quick add syntax, Clarify, js/settings/date-display.js). A control naming any
+   * its key) and of the few drawn elsewhere (Quick add syntax, Clarify, js/settings/date-display.js, the review overview switch). A control naming any
    * other key changes nothing. */
-  const KEYS = new Set(["quickAddMode", "clarifyMode", "timeFormat", "showTaskAge", ...["twoMin", "projectEarly", "contexts", "schedule", "reference"].map(k => "clarifySteps." + k)]);
+  const KEYS = new Set(["quickAddMode", "clarifyMode", "timeFormat", "showTaskAge", "reviewContexts", ...["twoMin", "projectEarly", "contexts", "schedule", "reference"].map(k => "clarifySteps." + k)]);
   const decl = f => (k, ...a) => { KEYS.add(k); return f(k, ...a); };
   const swc = decl(Flows.swc);
   /** A Settings select for dotted key k, its options [[value, label]], typed str / num / bool. */

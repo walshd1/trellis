@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "此頁面無法存取議題追蹤系統。請使用 Trellis App 或已安裝的網頁 App。",
   "w5b.wlDrawer": "議題上的工作日誌",
   "w5b.wlState": "已上傳：{sent}；等待中：{wait}。",
+  "w5b.wlSandbox": "沙盒中已關閉工作日誌上傳。",
   "w5b.wlTaskBtn": "上傳追蹤時間",
   "w5b.trSaved": "已儲存。請點選「載入看板」。",
   "w5b.trNeedKey": "請先輸入你的 Trello API 金鑰（trello.com/power-ups/admin → 你的 Power-Up → API 金鑰）。",

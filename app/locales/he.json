@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "הדף הזה לא יכול להגיע למערכות issues. השתמשו באפליקציות Trellis או באפליקציית הרשת המותקנת.",
   "w5b.wlDrawer": "יומן עבודה ב-issue",
   "w5b.wlState": "הועלו {sent}; ממתינים: {wait}.",
+  "w5b.wlSandbox": "העלאת יומן עבודה כבויה בארגז החול.",
   "w5b.wlTaskBtn": "העלאת הזמן שנמדד",
   "w5b.trSaved": "נשמר. לחצו על טעינת לוחות.",
   "w5b.trNeedKey": "הזינו קודם את מפתח ה-API של Trello ‏(trello.com/power-ups/admin ← ה-Power-Up שלכם ← API key).",

@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Cette page ne peut pas joindre les outils de suivi de tickets. Utilisez les applications Trellis ou l’application web installée.",
   "w5b.wlDrawer": "Journal de travail sur le ticket",
   "w5b.wlState": "Envoyé : {sent} ; en attente : {wait}.",
+  "w5b.wlSandbox": "L’envoi du journal de travail est désactivé dans le bac à sable.",
   "w5b.wlTaskBtn": "Envoyer le temps suivi",
   "w5b.trSaved": "Enregistré. Appuyez sur Charger les tableaux.",
   "w5b.trNeedKey": "Saisissez d’abord votre clé d’API Trello (trello.com/power-ups/admin → votre Power-Up → clé d’API).",

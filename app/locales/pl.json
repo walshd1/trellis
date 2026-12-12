@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Ta strona nie ma dostępu do systemów zgłoszeń. Użyj aplikacji Trellis lub zainstalowanej aplikacji internetowej.",
   "w5b.wlDrawer": "Dziennik pracy w zgłoszeniu",
   "w5b.wlState": "Przesłano: {sent}; oczekuje: {wait}.",
+  "w5b.wlSandbox": "Przesyłanie dziennika pracy jest wyłączone w piaskownicy.",
   "w5b.wlTaskBtn": "Prześlij śledzony czas",
   "w5b.trSaved": "Zapisano. Naciśnij Wczytaj tablice.",
   "w5b.trNeedKey": "Najpierw wpisz klucz API Trello (trello.com/power-ups/admin → Twój Power-Up → klucz API).",

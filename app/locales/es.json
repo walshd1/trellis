@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Esta página no puede conectar con gestores de incidencias. Usa las aplicaciones de Trellis o la aplicación web instalada.",
   "w5b.wlDrawer": "Registro de trabajo en la incidencia",
   "w5b.wlState": "Subido: {sent}; pendiente: {wait}.",
+  "w5b.wlSandbox": "La subida del registro de trabajo está desactivada en el entorno de prueba.",
   "w5b.wlTaskBtn": "Subir tiempo registrado",
   "w5b.trSaved": "Guardado. Pulsa Cargar tableros.",
   "w5b.trNeedKey": "Primero introduce tu clave de API de Trello (trello.com/power-ups/admin → tu Power-Up → clave de API).",

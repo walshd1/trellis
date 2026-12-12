@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Esta página não consegue acessar rastreadores de issues. Use os apps do Trellis ou o app web instalado.",
   "w5b.wlDrawer": "Registro de trabalho na issue",
   "w5b.wlState": "Enviado: {sent}; aguardando: {wait}.",
+  "w5b.wlSandbox": "O envio do registro de trabalho está desativado no ambiente de teste.",
   "w5b.wlTaskBtn": "Enviar tempo registrado",
   "w5b.trSaved": "Salvo. Toque em Carregar quadros.",
   "w5b.trNeedKey": "Primeiro digite sua chave de API do Trello (trello.com/power-ups/admin → seu Power-Up → chave de API).",

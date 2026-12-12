@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Tato stránka nemá přístup k systémům pro sledování issues. Použijte aplikace Trellis nebo nainstalovanou webovou aplikaci.",
   "w5b.wlDrawer": "Pracovní deník u issue",
   "w5b.wlState": "Nahráno {sent}; čeká: {wait}.",
+  "w5b.wlSandbox": "Nahrávání pracovního výkazu je v izolovaném prostředí vypnuté.",
   "w5b.wlTaskBtn": "Nahrát sledovaný čas",
   "w5b.trSaved": "Uloženo. Stiskněte Načíst nástěnky.",
   "w5b.trNeedKey": "Nejprve zadejte svůj klíč API Trello (trello.com/power-ups/admin → váš Power-Up → klíč API).",

@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Diese Seite kann keine Issue-Tracker erreichen. Nutze die Trellis-Apps oder die installierte Web-App.",
   "w5b.wlDrawer": "Arbeitsprotokoll im Issue",
   "w5b.wlState": "Hochgeladen: {sent}; ausstehend: {wait}.",
+  "w5b.wlSandbox": "Das Hochladen von Arbeitszeiten ist in der Sandbox aus.",
   "w5b.wlTaskBtn": "Erfasste Zeit hochladen",
   "w5b.trSaved": "Gespeichert. Tippe auf „Boards laden“.",
   "w5b.trNeedKey": "Gib zuerst deinen Trello-API-Schlüssel ein (trello.com/power-ups/admin → dein Power-Up → API-Schlüssel).",

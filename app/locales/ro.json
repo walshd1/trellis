@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Această pagină nu poate accesa sistemele de issue-uri. Folosește aplicațiile Trellis sau aplicația web instalată.",
   "w5b.wlDrawer": "Jurnal de lucru pe issue",
   "w5b.wlState": "Încărcate {sent}; în așteptare: {wait}.",
+  "w5b.wlSandbox": "Încărcarea jurnalului de lucru este oprită în modul de test.",
   "w5b.wlTaskBtn": "Încarcă timpul cronometrat",
   "w5b.trSaved": "Salvat. Apasă Încarcă panourile.",
   "w5b.trNeedKey": "Introdu mai întâi cheia API Trello (trello.com/power-ups/admin → Power-Up-ul tău → API key).",

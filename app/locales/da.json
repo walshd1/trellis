@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Denne side kan ikke nå issue-trackere. Brug Trellis-apps eller den installerede webapp.",
   "w5b.wlDrawer": "Arbejdslog på issuet",
   "w5b.wlState": "Uploadet {sent}; venter: {wait}.",
+  "w5b.wlSandbox": "Upload af arbejdslog er slået fra i sandkassen.",
   "w5b.wlTaskBtn": "Upload registreret tid",
   "w5b.trSaved": "Gemt. Tryk på Indlæs tavler.",
   "w5b.trNeedKey": "Indtast først din Trello-API-nøgle (trello.com/power-ups/admin → dit Power-Up → API-nøgle).",

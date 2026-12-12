@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "此页面无法访问议题跟踪系统。请使用 Trellis 应用或已安装的网页应用。",
   "w5b.wlDrawer": "议题上的工作日志",
   "w5b.wlState": "已上传：{sent}；等待中：{wait}。",
+  "w5b.wlSandbox": "沙盒中已关闭工作日志上传。",
   "w5b.wlTaskBtn": "上传追踪时间",
   "w5b.trSaved": "已保存。请点击“加载看板”。",
   "w5b.trNeedKey": "请先输入你的 Trello API 密钥（trello.com/power-ups/admin → 你的 Power-Up → API 密钥）。",

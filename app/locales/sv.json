@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Den här sidan kan inte nå ärendehanterare. Använd Trellis-apparna eller den installerade webbappen.",
   "w5b.wlDrawer": "Arbetslogg på ärendet",
   "w5b.wlState": "Uppladdat {sent}; väntar: {wait}.",
+  "w5b.wlSandbox": "Uppladdning av arbetslogg är av i sandlådan.",
   "w5b.wlTaskBtn": "Ladda upp registrerad tid",
   "w5b.trSaved": "Sparat. Tryck på Läs in tavlor.",
   "w5b.trNeedKey": "Ange först din Trello-API-nyckel (trello.com/power-ups/admin → din Power-Up → API-nyckel).",

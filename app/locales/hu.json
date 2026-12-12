@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Ez az oldal nem éri el az issue-követőket. Használd a Trellis alkalmazásokat vagy a telepített webalkalmazást.",
   "w5b.wlDrawer": "Munkanapló az issue-n",
   "w5b.wlState": "Feltöltve: {sent}; várakozik: {wait}.",
+  "w5b.wlSandbox": "A munkanapló feltöltése ki van kapcsolva a homokozóban.",
   "w5b.wlTaskBtn": "Követett idő feltöltése",
   "w5b.trSaved": "Mentve. Nyomd meg a Táblák betöltése gombot.",
   "w5b.trNeedKey": "Előbb add meg a Trello API-kulcsodat (trello.com/power-ups/admin → a Power-Upod → API-kulcs).",

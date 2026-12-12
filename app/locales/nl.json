@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Deze pagina kan geen issuetrackers bereiken. Gebruik de Trellis-apps of de geïnstalleerde webapp.",
   "w5b.wlDrawer": "Werklog op het issue",
   "w5b.wlState": "Geüpload: {sent}; wachtend: {wait}.",
+  "w5b.wlSandbox": "Werklog uploaden staat uit in de sandbox.",
   "w5b.wlTaskBtn": "Geregistreerde tijd uploaden",
   "w5b.trSaved": "Opgeslagen. Druk op Borden laden.",
   "w5b.trNeedKey": "Voer eerst je Trello-API-sleutel in (trello.com/power-ups/admin → je Power-Up → API-sleutel).",

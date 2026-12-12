@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Questa pagina non può raggiungere i sistemi di issue tracking. Usa le app di Trellis o l’app web installata.",
   "w5b.wlDrawer": "Registro lavoro sull’issue",
   "w5b.wlState": "Caricato: {sent}; in attesa: {wait}.",
+  "w5b.wlSandbox": "Il caricamento del registro di lavoro è disattivato nella sandbox.",
   "w5b.wlTaskBtn": "Carica tempo monitorato",
   "w5b.trSaved": "Salvato. Premi Carica bacheche.",
   "w5b.trNeedKey": "Inserisci prima la tua chiave API di Trello (trello.com/power-ups/admin → il tuo Power-Up → chiave API).",

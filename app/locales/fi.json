@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Tämä sivu ei tavoita issue-järjestelmiä. Käytä Trellis-sovelluksia tai asennettua verkkosovellusta.",
   "w5b.wlDrawer": "Työloki issuessa",
   "w5b.wlState": "Lähetetty {sent}; odottaa: {wait}.",
+  "w5b.wlSandbox": "Työlokin lataus on pois päältä hiekkalaatikossa.",
   "w5b.wlTaskBtn": "Lähetä seurattu aika",
   "w5b.trSaved": "Tallennettu. Paina Lataa taulut.",
   "w5b.trNeedKey": "Anna ensin Trellon API-avain (trello.com/power-ups/admin → Power-Upisi → API key).",

@@ -22,6 +22,7 @@ const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSE
       await new Promise(r => setTimeout(r, 1500));
       if (TrellisStorage.current && TrellisStorage.current.flush) { try { TrellisStorage.current.flush(); } catch (e) {} }
       await new Promise(r => setTimeout(r, 600));
+      const bar = document.getElementById("w10u-savebar"); if (bar) seen.push(bar.textContent); // a failed write raises the save-failure banner (Hooks "save:failed")
       window.toast = o; for (let k = 0; k < 40; k++) localStorage.removeItem("filler-" + k); for (let k = 0; k < 64; k++) localStorage.removeItem("fillsmall-" + k);
       return seen;
     });

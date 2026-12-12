@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "Trang này không truy cập được trình theo dõi issue. Hãy dùng ứng dụng Trellis hoặc ứng dụng web đã cài.",
   "w5b.wlDrawer": "Nhật ký công việc trên issue",
   "w5b.wlState": "Đã tải lên {sent}; đang chờ: {wait}.",
+  "w5b.wlSandbox": "Tải lên nhật ký công việc bị tắt trong môi trường thử.",
   "w5b.wlTaskBtn": "Tải lên thời gian đã theo dõi",
   "w5b.trSaved": "Đã lưu. Nhấn Tải bảng.",
   "w5b.trNeedKey": "Hãy nhập khóa API Trello trước (trello.com/power-ups/admin → Power-Up của bạn → khóa API).",

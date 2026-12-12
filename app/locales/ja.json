@@ -3059,6 +3059,7 @@
   "w5b.wlPage": "このページからは Issue トラッカーにアクセスできません。Trellis アプリかインストール版 Web アプリを使ってください。",
   "w5b.wlDrawer": "Issue の作業ログ",
   "w5b.wlState": "アップロード済み: {sent}、待機中: {wait}。",
+  "w5b.wlSandbox": "サンドボックスでは作業ログのアップロードはオフです。",
   "w5b.wlTaskBtn": "計測時間をアップロード",
   "w5b.trSaved": "保存しました。「ボードを読み込む」を押してください。",
   "w5b.trNeedKey": "先に Trello の API キーを入力してください（trello.com/power-ups/admin → あなたの Power-Up → API キー）。",
