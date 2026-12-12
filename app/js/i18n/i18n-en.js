@@ -2986,6 +2986,7 @@
     "w5b.wlPage": "This page can't reach issue trackers. Use the Trellis apps or the installed web app.",
     "w5b.wlDrawer": "Worklog on the issue",
     "w5b.wlState": "Uploaded {sent}; waiting: {wait}.",
+    "w5b.wlSandbox": "Worklog upload is off in the sandbox.",
     "w5b.wlTaskBtn": "Upload tracked time",
     "w5b.trSaved": "Saved. Press Load boards.",
     "w5b.trNeedKey": "Enter your Trello API key first (trello.com/power-ups/admin → your Power-Up → API key).",

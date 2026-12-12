@@ -38,6 +38,9 @@ const TrellisStorage = (() => {
   const LS_KEY = "trellis-tasks-v1";
   const META_KEY = "trellis-device-v1";
   const OPLOG_KEY = "trellis-oplog-v1";
+  /** A failed write: core.js reportSaveError when it is loaded (not in Node). @param {any} e @param {string} w @param {number} [q] quiet */
+  // @ts-ignore: a page global (js/core/core.js)
+  const rse = (e, w, q) => { if (typeof reportSaveError == "function") reportSaveError(e, w, q); };
   const IDB_VERSION = 3; // v2: + "pages"; v3: + "oplog" (CRDT step 1)
   /** Entries as stored: objects with a string id (anything else is dropped on read). */
   const validOps = /** @param {any} list @returns {any[]} */ list => (Array.isArray(list) ? list.filter(e => e && typeof e === "object" && typeof e.id === "string" && Array.isArray(e.ops)) : []);
@@ -56,9 +59,9 @@ const TrellisStorage = (() => {
     if (hasLS()) { try { metaObj = SJ.or(localStorage.getItem(META_KEY), {}) || {}; } catch (e) { metaObj = {}; } }
     return metaObj;
   }
-  /** Write the device meta to localStorage and hand a copy to the IndexedDB mirror when one is set (errors ignored). */
+  /** Write the device meta to localStorage (a failure is reported) and hand a copy to the IndexedDB mirror when one is set. */
   function saveMeta() {
-    if (hasLS()) { try { localStorage.setItem(META_KEY, JSON.stringify(metaObj)); } catch (e) {} }
+    if (hasLS()) { try { localStorage.setItem(META_KEY, JSON.stringify(metaObj)); } catch (e) { rse(e, "meta"); } }
     if (metaMirror) { try { metaMirror(clone(metaObj)); } catch (e) {} }
   }
   /* Workspace isolation (js/projects/workspace-isolation.js, CONTRACT.md "Workspace isolation"): while a workspace with its own sync target
@@ -330,7 +333,7 @@ const TrellisStorage = (() => {
     const replayFrom = clone(journal);
     function jSave() {
       clearTimeout(jTimer); jTimer = null; if (!hasLS()) return;
-      try { if (Object.keys(journal).length) localStorage.setItem(JKEY, JSON.stringify(journal)); else localStorage.removeItem(JKEY); } catch (e) {}
+      try { if (Object.keys(journal).length) localStorage.setItem(JKEY, JSON.stringify(journal)); else localStorage.removeItem(JKEY); } catch (e) { rse(e, "journal", 1); } // the database write reports its own failure
     }
     const jLater = () => { if (!jTimer) jTimer = setTimeout(jSave, 1000); };
     /** @param {any} ref @param {any} data @param {any} [jr] */

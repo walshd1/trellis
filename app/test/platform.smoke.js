@@ -71,9 +71,10 @@ function icsUnit() {
   ok(Number.isInteger(sched[0].id) && sched[0].id > 0 && sched[0].id < 2 ** 31, "31-bit notification id");
   const many = Array.from({ length: 80 }, (_, i) => ({ id: "t" + i, title: "T", due: `2026-11-16T${String(i % 24).padStart(2, "0")}:00` }));
   eq(P.computeSchedule(many, now, t => [{ key: "due", at: t.due }]).length, 60, "max 60");
-  // Fallback merge.
-  const m = P.mergeFallback({ format: "trellis-sync", tasks: { x: { id: "x", updatedAt: 1 } }, projects: {}, tombstones: {} }, [{ format: "trellis-sync", tasks: { x: { id: "x", updatedAt: 2, title: "new" }, y: { id: "y", updatedAt: 1 } }, tombstones: { y: 5 } }]);
-  eq([m.tasks.x.title, !!m.tasks.y], ["new", false], "LWW + tombstones");
+  // One sync path: merge and apply live in js/sync/sync.js only (no second merge without the snapshot limits).
+  eq(typeof P.mergeFallback, "undefined", "no fallback merge");
+  const src = fs.readFileSync(path.join(__dirname, "../js/platform/platform.js"), "utf8");
+  ok(!/applySnap|buildSnap|mergeAll|SY\.applying/.test(src), "no fallback snapshot build, apply or merge in platform.js");
 }
 
 /* ---------------- servers ---------------- */
@@ -279,7 +280,7 @@ async function main() {
     const ai = await cp.evaluate(async () => {
       const c = TrellisPlatform.config(); c.ai = { enabled: true, provider: "anthropic", baseUrl: "", model: "" }; TrellisPlatform.saveConfig();
       await TrellisPlatform.secrets.set("ai-key", "sk-test"); TrellisPlatform.applyAI();
-      const same = CAP.sample === window.TRELLIS_AI; const out = await CAP.sample.json("Break down: renew passport");
+      const same = CAP.raw === window.TRELLIS_AI; const out = await CAP.sample.json("Break down: renew passport");
       const req = window.__http.find(r => /\/v1\/messages$/.test(r.url)); const body = JSON.parse(req.data);
       c.ai.enabled = false; TrellisPlatform.applyAI();
       return { same, out, url: req.url, key: req.headers["x-api-key"], model: body.model, off: CAP.sample === null };

@@ -7,7 +7,7 @@
  *  - Modals: change type, new type, new object, add property, property settings, widgets.
  * The views, queries, dates and the global graph are js/objects/objects-views.js, objects-dates.js and objects-graph.js, loaded
  * with it. State per device: localStorage om-lib-v1 (library views and type filter), om-tv-<typeId> (views of Plane types).
- * Globals: OMUI (U.h: helpers shared with the other objects files). Tests: test/objects.smoke.js (OBJ-xx), test/files.smoke.js. */
+ * Globals: OMUI (U.h: helpers shared with the other objects files). Tests: test/objects.smoke.js (OBJ-xx), test/files.smoke.js, test/link-checks.test.js. */
 "use strict";
 const OMUI = (() => {
   const M = ObjModel; const IT = LXP("om.");
@@ -27,7 +27,8 @@ const OMUI = (() => {
     if (x.file) return `href="#" data-act="nav" data-route="file-${esc(x.file)}"`; // an existing file object (FULL-ANYTYPE 10)
     const u = String(x.url || "");
     if (/^data:/i.test(u) && !/^data:(image\/(png|jpe?g|gif|webp|bmp|avif)|application\/pdf|audio\/[\w.+-]+|video\/[\w.+-]+)[;,]/i.test(u)) return `href="#" data-act="om-file-dl" ${A} data-v="${esc(x.id)}" download="${esc(x.name || "file")}"`;
-    return `href="${esc(u)}" target="_blank" rel="noopener"`;
+    // a viewable upload (data: of the types above) opens as it is; any other address only through the link allow-list
+    return `href="${esc(/^data:/i.test(u) ? u : safeUrl(u) || "#")}" target="_blank" rel="noopener"`;
   };
   /** A format's display name: PROP_TYPES labels are functions (localised at call time) or plain strings (some add-on formats). */
   const fmtLabel = f => { const l = PROP_TYPES[f] && PROP_TYPES[f].label; return (l && (l.call ? l() : String(l))) || f; };

@@ -1124,7 +1124,11 @@ const TrellisSpacesE2E = (() => {
         sealed again under the new key. */
     async function e2eMaintain(wsId, view) {
       if (T.e2eBusy) return; T.e2eBusy = true;
-      try { const h = await e2eOf(wsId); if (!h) return; const done = await h.maintain(view); if (done.some(d => d.rotate)) X.reseal(wsId); if (done.some(d => d.add)) setTimeout(() => { refresh(wsId).catch(() => {}); }, 0); }
+      // failures in a row (a {fail} entry or a throw) are counted on the space (upkeepFails, 0 after a clean run); the
+      // members screen warns from the second one on (js/spaces/spaces-ui.js)
+      const fails = n => X.patchSpace(wsId, { upkeepFails: n ? (Number((get(wsId) || {}).upkeepFails) || 0) + 1 : 0 });
+      try { const h = await e2eOf(wsId); if (!h) return; const done = await h.maintain(view); fails(done.some(d => d.fail)); if (done.some(d => d.rotate)) X.reseal(wsId); if (done.some(d => d.add)) setTimeout(() => { refresh(wsId).catch(() => {}); }, 0); }
+      catch (e) { fails(1); throw e; }
       finally { T.e2eBusy = false; }
     }
     /** Members screens (js/spaces/spaces-ui.js): signed roster operations instead of the plain management routes. */

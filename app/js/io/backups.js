@@ -67,7 +67,7 @@
       await loadList(); refresh();
       return r;
     })();
-    try { return await busy; } finally { busy = null; }
+    try { const r = await busy; W.bkFails = 0; return r; } finally { busy = null; }
   }
   /** Run a backup when one is due (on, not in the sandbox, the interval passed since the last). → Promise */
   async function checkDue() {
@@ -124,10 +124,13 @@
     if (typeof migrateIfNeeded === "function") migrateIfNeeded();
     persistSettings(); try { headKey = null; } catch (e) {} if (S.sel) S.sel.clear(); scheduleRender();
   }
-  if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(() => { checkDue().catch(() => {}); });
-  setInterval(() => { checkDue().catch(() => {}); }, 10 * 60e3);
-  (function boot(n) { if (typeof S !== "undefined" && S.ready) { loadList().then(() => { refresh(); return checkDue(); }).catch(() => {}); metaGet("folder").then(m => { if (m && m.handle) { W.folder = m.handle; refresh(); } }).catch(() => {}); } else if (n < 120) setTimeout(() => boot(n + 1), 250); })(0);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkDue().catch(() => {}); });
+  // a failed automatic backup is counted (W.bkFails, reset by the next backup) and reported quietly; the section says so
+  // after the second failure in a row
+  const bkErr = e => { W.bkFails = (W.bkFails || 0) + 1; reportSaveError(e, "backup", 1); refresh(); };
+  if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(() => { checkDue().catch(bkErr); });
+  setInterval(() => { checkDue().catch(bkErr); }, 10 * 60e3);
+  (function boot(n) { if (typeof S !== "undefined" && S.ready) { loadList().then(() => { refresh(); return checkDue(); }).catch(bkErr); metaGet("folder").then(m => { if (m && m.handle) { W.folder = m.handle; refresh(); } }).catch(() => {}); } else if (n < 120) setTimeout(() => boot(n + 1), 250); })(0);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkDue().catch(bkErr); });
 
   SETTINGS_SECTIONS.push({ id: "io-backup", title: () => IT("bkTitle", "Automatic backups"), html: () => {
     const c = bkCfg(); const last = (lpOk && lpGet("ioBackupAt", 0)) || 0;
@@ -138,6 +141,7 @@
     <div class="io-grid"><label class="io-field">${esc(IT("bkEvery", "How often"))}<select class="ctl" data-act-change="io-bk-set" data-k="every">${EV.map(([v, l]) => `<option value="${v}" ${c.every === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
       <label class="io-field">${esc(IT("bkKeep", "Keep"))}<select class="ctl" data-act-change="io-bk-set" data-k="keep">${[3, 5, 7, 14, 30].map(n => `<option value="${n}" ${+c.keep === n ? "selected" : ""}>${esc(IT("bkKeepN", "{n} backups", { n }))}</option>`).join("")}</select></label></div>
     ${fsOK() ? `<div class="io-folder">${W.folder ? `<span>${esc(IT("fdUsing", "Also saving copies to the folder “{name}”.", { name: W.folder.name || "" }))}</span><button type="button" class="btn sm" data-act="io-bk-folder-perm">${esc(IT("fdAllow", "Allow access"))}</button><button type="button" class="btn sm" data-act="io-bk-folder-off">${esc(IT("fdOff", "Stop"))}</button>` : `<button type="button" class="btn sm" data-act="io-bk-folder">${ic("archive")}${esc(IT("fdPick", "Also save copies to a folder…"))}</button>`}${W.folderMsg ? `<span class="muted io-small">${esc(W.folderMsg)}</span>` : ""}</div>` : ""}
+    ${W.bkFails > 1 ? `<p class="io-small" role="alert">${esc(IT("bkFailing", "Automatic backups keep failing. Check the free storage on this device, then use Back up now."))}</p>` : ""}
     <div class="io-bks">${rows || `<p class="muted" style="margin:0">${esc(IT("bkNone", "No backups yet."))}</p>`}</div>
     <div class="fl-inline"><button type="button" class="btn sm" data-act="io-bk-now">${ic("archive")}${esc(IT("bkNow", "Back up now"))}</button><span class="muted io-small">${esc(last ? IT("bkLast", "Last checked {when}", { when: new Date(last).toLocaleString() }) : "")}${W.idb === false ? " " + esc(IT("bkMem", "This browser blocks local databases, so backups last only until the page is closed.")) : ""}</span></div>`;
   } });

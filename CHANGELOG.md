@@ -798,6 +798,24 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   Gateway. The chart needs Kubernetes 1.33 or later (1.35+ recommended); the rendered manifests, schema tests and
   Terraform version checks follow. The Terraform module's default ingress class is the Traefik controller it can
   install.
+### App reliability and safety fixes
+- A failed save is reported (a `save:failed` event; the storage banner listens to it) instead of being swallowed: when
+  leaving a workspace a failed save no longer reloads the page, flushing the open pages carries on past a failed one, and
+  the device meta, journal, sync file clean-up, sync key import, change log, backups and space key upkeep all report.
+  Automatic backups that keep failing, and a space key renewal that keeps failing, now show a warning in Settings.
+- The browser builds' unused second sync path in `platform.js` is removed; sync runs through the one sync engine.
+- AI: the sandbox / lock check and secret redaction now run inside image generation, speech to text and the model
+  sampler used by the copilot and the suggestions, so no caller can skip them; an attachment is fetched for speech to
+  text only from this page's own origin (or a data: / blob: address).
+- Security checks that rely on another module now refuse when that module is missing: links without the link check,
+  record writes without the record cleaner, and device pairing without the server-pin check.
+- The Docs sidebar group redraws when its content changes at the same length.
+- An API key or secret typed into the AI key field or the apps' secret fields is redacted from logs and messages from
+  then on.
+- The cover photo credit link and a Files property link go through the link allow-list.
+- The Settings page, the Taskwarrior settings and the home chart widgets write only the keys of their own controls.
+- Test hooks keep recorded AI prompts, exported files and sent notices for the last 20 entries only.
+- Worklog upload to issue trackers is off in the sample-data sandbox.
 
 ## [2.0.0-beta.1] - unreleased
 

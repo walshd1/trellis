@@ -369,9 +369,8 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
     **Done**: `Store.applyRemote(ops)` (origin `remote` + one batch of `put {touch: false, place: true}` / `delete` /
     settings patch); `applySnapshot` and platform.js's fallback merge write through it, and `Store.batch` now delivers one
     change set per batch (ops keep their own origin stack in `op.origins`). W11P's live upload was already suppressed by
-    origin. platform.js keeps its `SY.applying` flag next to the Store listener: it also covers the tick after a sync and
-    applies from other paths (a live-push sync) that an origin check would newly suppress, so dropping it is a behaviour
-    change left for later.
+    origin. platform.js's `SY.applying` flag and its fallback merge are gone (2026-12): its sync-after-edit skips change
+    sets from origin `remote` or `sync`, as the live upload does.
   - With CRDT:
     - A CRDT listener at priority 2 turns `RecordOp.fields` into per-field LWW-register updates (a per-record map CRDT keyed by HLC; the store stamps `rec._clk = {field: hlc}` behind a flag, step 1.x or the first CRDT step).
     - Text fields (`notes`, page bodies) get a sequence CRDT, or the existing block-id merge as an interim.
@@ -452,7 +451,7 @@ Store.applyRemote(ops)               // = withOrigin("remote") + put/delete with
   succeeded; bounded at 1,000 entries / 500,000 characters (`oplogTrunc` names the newest dropped HLC). Storage:
   IndexedDB store `oplog` at schema version 3 (the upgrade only adds missing stores), localStorage key
   `trellis-oplog-v1`, claude.ai db collection `ws/oplog`. No network protocol yet: CONTRACT.md "Op log". (6) Remaining wrappers around sync: wave10-data's and
-  wave5-big's `syncNow`, platform.js's `SY.applying` flag, wave11-perf's memo drop on `persistTask` / `saveTask`.
+  wave5-big's `syncNow`, wave11-perf's memo drop on `persistTask` / `saveTask`.
 
 **CRDT step 1 status (done) and what the next step needs.**
 - Done: load-time baseline (item 1), `lib/hlc.js` (item 2), per-field clocks `_clk` + `pickRecord` on client and server

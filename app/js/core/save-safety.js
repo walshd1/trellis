@@ -1,7 +1,8 @@
 /* Save-failure banner with Try again, instead of a passing toast; it stays until a save works again (prefix w10u).
  * Loaded by a classic script tag in index.html after core.js. A failed or quota-exceeded write shows the banner; Try again
  * writes every record again and flushes; the next change in the Store retries on its own (Store.on change).
- * ACT: w10u-save-retry, w10u-save-hide. No settings. Tests: test/wave10-ui.smoke.js, test/extension-order.smoke.js. */
+ * ACT: w10u-save-retry, w10u-save-hide. Hooks: save:failed (js/core/core.js reportSaveError). No settings. Tests:
+ * test/wave10-ui.smoke.js, test/extension-order.smoke.js, test/save-errors.smoke.js. */
 "use strict";
 (() => {
   const IT = LXP("w10u.");
@@ -10,11 +11,10 @@
   /* ======================================================================
      4. SAVE-FAILURE BANNER WITH TRY AGAIN (Mindwtr A31)
      ====================================================================== */
-  // core.js reports a failed write with toast(toast.saveFailed | toast.saveQuota). Those two messages now raise a banner
-  // that stays until a save works: "Try again" writes every task, project, page and the settings again; the next edit
-  // does the same in the background. The banner closes itself once a full write goes through.
+  // A failed write (core.js reportSaveError: Hooks "save:failed", not quiet) raises a banner that stays until a save
+  // works: "Try again" writes every task, project, page and the settings again; the next edit does the same in the
+  // background. The banner closes itself once a full write goes through.
   const SV = { failing: false, quota: false, errAt: 0, busy: false, still: false, auto: null };
-  const txk = k => (typeof tx === "function" ? tx(k) : k);
   /** The save-failure banner: the message (a storage-full one for quota errors, "Still couldn't …" after a failed
    * retry) and the Try again button (Saving… while busy). */
   function bannerHTML() {
@@ -37,11 +37,7 @@
     SV.failing = true; showBanner();
   }
   W.saveState = SV;
-  Hooks.on("toast:show", c => { // a throw in saveFailed is logged and still shows no toast; one in txk leaves toast (c.error), as before
-    const msg = c.msg; let hit;
-    try { hit = typeof msg === "string" && (msg === txk("toast.saveFailed") || msg === txk("toast.saveQuota")); } catch (e) { c.error = e; return false; }
-    if (hit) { try { saveFailed(msg === txk("toast.saveQuota")); } catch (e) { console.error(e); } return false; }
-  });
+  Hooks.on("save:failed", c => { if (!c.quiet) saveFailed(c.quota); }); // a throw is logged by Hooks.emit
   const curStore = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.current) || null;
   /** Try again: write every task, project, page and the settings again and flush the store, then wait 350 ms. Resolves
    * true (banner hidden, a "saved" toast when it had failed) or false (banner shown again). silent: no banner while it

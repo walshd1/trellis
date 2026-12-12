@@ -61,6 +61,7 @@
     if (W13C.localStt()) return W13C.stt(blob); // offline, on this device (js/ai/stt-local.js)
     const A = W.AFA; const c = A.cfg(); const st = A.status();
     if (!st.stt) throw verr("unavailable", IT("noStt", "Speech to text needs an OpenAI-compatible or Gemini provider (Settings → AI)."));
+    aiGate(""); // js/core/core.js: no upload in the sandbox or while locked (the on-device engine above sends nothing)
     const key = await A.keyStore.get(); const lang = STT_LANGS.includes(c.sttLang) ? c.sttLang : "";
     if (c.provider === "gemini") return geminiTranscribe(blob, c, key, lang);
     const fd = new FormData(); fd.append("file", blob, name || "audio.webm"); fd.append("model", c.sttModel || STT_DEF.openai.model); if (lang) fd.append("language", lang);

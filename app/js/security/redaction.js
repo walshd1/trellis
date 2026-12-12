@@ -61,6 +61,8 @@ const Redaction = (function () {
     /** Wrap ACT[name] once so the value pick(el) returns (a key or token typed into that field) is remembered as a
      * secret before the original handler runs. */
     const wrapAct = (name, pick) => { const f = ACT[name]; if (typeof f !== "function" || f._w11x) return; const g = function (el) { try { const v = pick(el); if (v) addSecret(v); } catch (e) { /* */ } return f.apply(this, arguments); }; g._w11x = true; ACT[name] = g; };
+    // afa-key and pf-secret are defined after this file loads, so their handlers also call W11X.addSecret themselves
+    // (test/secret-fields.test.js); the wraps here cover a build that defines them earlier
     wrapAct("afa-key", el => el && el.value); // js/ai/ai-writer.js API key field
     wrapAct("pf-secret", el => el && el.value); // js/platform/platform.js secrets (tokens, passwords, AI key in the apps)
     wrapAct("w5d-srv", el => el && el.dataset && el.dataset.k === "token" && el.value);

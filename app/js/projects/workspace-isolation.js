@@ -88,8 +88,10 @@ if (typeof module !== "undefined") module.exports = W5B;
   async function saveAndReload() {
     if (reloading) return; reloading = true;
     try { toast(IT("wsReload", "Opening the workspace…")); } catch (e) {}
-    try { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id]) saveTask(S.tasks[id]); }); } catch (e) {}
-    try { const c = TS() && TS().current; if (c && c.flush) await c.flush(); } catch (e) {}
+    let bad = 0; // a failed save: reported (banner) and no reload, so the edits stay in this window
+    try { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id]) saveTask(S.tasks[id]); }); } catch (e) { bad = 1; reportSaveError(e, "workspace"); }
+    try { const c = TS() && TS().current; if (c && c.flush) await c.flush(); } catch (e) { bad = 1; reportSaveError(e, "workspace"); }
+    if (bad) { reloading = false; return; }
     W.reloads = (W.reloads || 0) + 1;
     if (W.test.noReload) { reloading = false; return; }
     setTimeout(() => location.reload(), 60);

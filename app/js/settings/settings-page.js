@@ -12,13 +12,19 @@
    Tests: settings-redraw.smoke.js, wave7-ui.smoke.js, g-notes.smoke.js, l-crypto.smoke.js, wave5-data.smoke.js, lazy.smoke.js. */
 "use strict";
 (() => {
-  const { DO, U, b, getK, setK, swc, catOf, SETTINGS_CATS, isSettingsRoute, refreshPage, liveTasks, plural, steps, rvCtxSw } = Flows;
+  const { DO, U, b, getK, setK, catOf, SETTINGS_CATS, isSettingsRoute, refreshPage, liveTasks, plural, steps, rvCtxSw } = Flows;
+  /** The settings keys DO set / set-btn may write: the keys of the controls this page draws (each helper below declares
+   * its key) and of the few drawn by hand (Quick add syntax, Clarify, js/settings/date-display.js). A control naming any
+   * other key changes nothing. */
+  const KEYS = new Set(["quickAddMode", "clarifyMode", "timeFormat", "showTaskAge", ...["twoMin", "projectEarly", "contexts", "schedule", "reference"].map(k => "clarifySteps." + k)]);
+  const decl = f => (k, ...a) => { KEYS.add(k); return f(k, ...a); };
+  const swc = decl(Flows.swc);
   /** A Settings select for dotted key k, its options [[value, label]], typed str / num / bool. */
-  const selc = (k, label, opts, type = "str", def) => { const cur = getK(k, def); return `<label>${I7h(label)}<select class="ctl" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="${type}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(cur ?? "") === String(v) ? "selected" : ""}>${esc(I7s(l))}</option>`).join("")}</select></label>`; };
+  const selc = decl((k, label, opts, type = "str", def) => { const cur = getK(k, def); return `<label>${I7h(label)}<select class="ctl" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="${type}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(cur ?? "") === String(v) ? "selected" : ""}>${esc(I7s(l))}</option>`).join("")}</select></label>`; });
   /** A Settings number field for dotted key k, between min and max. */
-  const numc = (k, label, min, max, def) => `<label>${I7h(label)}<input class="ctl" type="number" min="${min}" max="${max}" value="${esc(getK(k, def) ?? "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="num" data-min="${min}" data-max="${max}" style="max-width:140px"></label>`;
+  const numc = decl((k, label, min, max, def) => `<label>${I7h(label)}<input class="ctl" type="number" min="${min}" max="${max}" value="${esc(getK(k, def) ?? "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="num" data-min="${min}" data-max="${max}" style="max-width:140px"></label>`);
   /** A Settings time field for dotted key k (empty means none). */
-  const timec = (k, label) => `<label>${I7h(label)}<input class="ctl" type="time" value="${esc(getK(k, "") || "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="strnull" style="max-width:160px"></label>`;
+  const timec = decl((k, label) => `<label>${I7h(label)}<input class="ctl" type="time" value="${esc(getK(k, "") || "")}" data-act-change="fl-change" data-do="set" data-k="${k}" data-type="strnull" style="max-width:160px"></label>`);
   const secBox = (id, title, body) => `<section class="fl-sec st-sec" data-sec="${id}"><h3>${title}</h3><div class="stack">${body}</div></section>`;
   const CAT_ALIAS = { import: "data", export: "data", backup: "data" }; // #settings/import etc. (js/io/import-ui.js) open Data
   /** The Settings category the route names (#settings/<cat>, with the import / export / backup aliases), or null for the
@@ -295,7 +301,7 @@
   /** Save one Settings field (data-k, typed by data-type bool / num / numnull / strnull / str), asking first where a change
    * would delete archived items, then redraw. */
   DO["set"] = (el) => {
-    const k = el.dataset.k, ty = el.dataset.type; let v;
+    const k = el.dataset.k, ty = el.dataset.type; let v; if (!KEYS.has(k)) return;
     if (ty === "bool") v = el.checked;
     else if (ty === "num") { v = Number(el.value); if (!Number.isFinite(v) || el.value === "") v = Number(el.dataset.min || 0) || getK(k, 0); if (el.dataset.min) v = Math.max(+el.dataset.min, v); if (el.dataset.max) v = Math.min(+el.dataset.max, v); }
     else if (ty === "numnull") v = el.value === "" ? null : Number(el.value);
@@ -312,7 +318,7 @@
     headKey = null;
     refreshPage();
   };
-  DO["set-btn"] = (el) => { setK(el.dataset.k, el.dataset.v); saveSettings(); refreshPage(); };
+  DO["set-btn"] = (el) => { if (!KEYS.has(el.dataset.k)) return; setK(el.dataset.k, el.dataset.v); saveSettings(); refreshPage(); };
   /** Pick a focus-timer preset (25/5, 50/10 … or custom): work and break minutes; saves and redraws. */
   DO["pomo"] = (el) => {
     const v = el.dataset.v; const p = Object.assign({ enabled: true, work: 25, brk: 5, custom: { work: 45, brk: 10 } }, S.settings.pomo || {});

@@ -323,6 +323,11 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     }
     P.timer = setTimeout(pollP, nextPoll(r, P.pollMs || 2000)); // the server allows one status read every 2 s per request
   }
+  /** Does the server key in the approver's box match this device's pin for url (js/sync/server-trust.js matchPin)? Without
+   * the trust module the comparison cannot run, so the answer is no (refused, as js/sync/trellis-sync-http.js trustFor
+   * refuses a pinned server then), never a skipped check. */
+  const pinOk = (url, key) => !!globalThis.TrellisTrust && TrellisTrust.matchPin(url, key) === true;
+  test.pinOk = pinOk;
   /** Approved: open the sealed box (the library key with encryption on), register this device's own credential, save the
    * server address, id and credential, and sync. */
   async function finishP(box) {
@@ -332,7 +337,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
       const pay = await DA.open(P.kp.priv, P.pubA, ctx, box);
       // the approving device's pinned server key came in the box (authenticated by the compared code): a different key here
       // means this device reached another server than the one the approver trusts (5h)
-      if (globalThis.TrellisTrust && !TrellisTrust.matchPin(P.url, pay && pay.serverKey)) throw new Error(LX("trust.pairMismatch", "This device reached a server with a different identity than the device approving it trusts. Someone may be intercepting this device's connection: nothing was added."));
+      if (!pinOk(P.url, pay && pay.serverKey)) throw new Error(LX("trust.pairMismatch", "This device reached a server with a different identity than the device approving it trusts. Someone may be intercepting this device's connection: nothing was added."));
       if (pay && pay.enc) await SyncEnc.adopt(pay.enc);
       const guid = DA.newGuid(); const cred = await credFor(guid); const id = await DA.publicId(guid);
       const pk = globalThis.TrellisTrust ? await TrellisTrust.proofKey(P.url).catch(() => null) : null; // bound to this device's key at once (5h)

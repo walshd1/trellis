@@ -237,7 +237,7 @@ const TrellisSpaces = (() => {
     const former = Array.isArray(v.former) ? v.former.slice(0, 200).map(x => ({ id: String((x && x.id) || ""), name: String((x && x.name) || "").slice(0, 80) })).filter(x => /^m[0-9a-f]{16}$/.test(x.id)) : [];
     const out = patchSpace(wsId, { name: String(v.name || s.name || "").slice(0, 100), role: v.status === "pending" ? null : v.myRole, status: v.status === "pending" ? "pending" : "active", members, former, pending: Array.isArray(v.pending) ? v.pending.slice(0, 200) : undefined, settingsAllow: v.settingsAllow, rekey: v.rekey, checkedAt: Date.now(),
       myProjects: plain(v.myProjects) ? v.myProjects : {}, mySharedCount: Number(v.mySharedCount) || 0, projectRoles: plain(v.projectRoles) ? v.projectRoles : undefined, shares: plain(v.shares) ? v.shares : undefined }); // round 10: grants
-    if (s.e2e && out.status === "active" && rank(out.role) >= RANK.admin) e2eMaintain(wsId, out).catch(() => {}); // step S8: link members in, rotations after a leave
+    if (s.e2e && out.status === "active" && rank(out.role) >= RANK.admin) e2eMaintain(wsId, out).catch(e => reportSaveError(e, "space-keys", 1)); // step S8: link members in, rotations after a leave
     if (v.e2e && !s.e2e && out.status === "active") e2e().then(a => a.converted(wsId, v)).catch(() => {}); // WS4 G9: the owner turned on end-to-end encryption
     if (v.name && v.name !== s.name && out.role !== "guest") ensureEntry(wsId, v.name, s.host, s.spaceId);
     if (was === "pending" && out.status === "active") { toastOnce(SP("approved", "You were let into {name}.", { name: out.name })); sync(wsId).catch(() => {}); loadLive(); }

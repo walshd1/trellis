@@ -17,7 +17,10 @@
    * rtc-img-load), no-referrer note images, cleanData at the Store.put seam and the notice styles. Sets window.RTC
    * (stats). */
   function harden() {
-  if (typeof window === "undefined" || !window.TrellisSafe) return;
+  if (typeof window === "undefined") return;
+  // without TrellisSafe the Store seam cannot check a record: every record write is refused, not let through unchecked
+  // (the missing security stage also raises the fail-closed banner of js/core/ui-base.js)
+  if (!window.TrellisSafe) { Store.intercept(op => { if (op.kind === "put") op.reject = "unchecked"; }, Store.PRIO.INTERCEPT - 5); return; }
   const W = window, TS = W.TrellisSafe;
   const RTC = W.RTC = W.RTC || { stats: { cleaned: 0, imgLoads: 0 } };
 

@@ -3,10 +3,10 @@
  * store.js, before ui-base.js and the feature files; nearly every feature file uses its globals (S, the shared helpers,
  * createTask / updateTask / completeTask …, saveTask, toast, fmtDate …). initBackend() is called by js/core/main.js at
  * the end of start-up. Fires hooks task:save / task:saved, task:beforeComplete, task:complete / task:completed,
- * task:reopened, task:beforeTrash, project:complete / project:completed, settings:saved, toast:show; pipes task:patch,
+ * task:reopened, task:beforeTrash, project:complete / project:completed, settings:saved, toast:show, save:failed; pipes task:patch,
  * project:new, contexts:all, tags:all, toast:msg; layer duplicateProject. Registers Store.on("change") for persistence
  * and re-render. No ACT handlers. Tests: test/helpers.test.js, test/contract.test.js, test/wave12-core.test.js,
- * test/ids.test.js, test/ui-flows.smoke.js, test/storage-full.smoke.js, test/globals.smoke.js. */
+ * test/ids.test.js, test/ui-flows.smoke.js, test/storage-full.smoke.js, test/globals.smoke.js, test/save-errors.smoke.js. */
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -240,7 +240,19 @@ Store.bind(() => S); Store.expose(S);
 /* Tasks and projects are recorded at load (as field digests, store.js): the first local edit of a loaded record knows
    which fields it changed (op.prev / op.fields), so js/sync/crdt.js stamps only those. */
 Store.commitAtLoad("tasks"); Store.commitAtLoad("projects");
-const CAP = { sample: null, assets: null, downloads: null };
+/** The AI gate: no model call in the sample-data sandbox or while the app is locked; secrets redacted from the prompt (a
+ * string or [{role, content}]; js/security/redaction.js). Throws {code: "off"}. → the prompt to send */
+const aiGate = x => {
+  if (Sandbox.active || isLocked()) throw Object.assign(new Error(LX("aib.off")), { code: "off" });
+  const r = window.W11X && W11X.redact;
+  return !r ? x : typeof x == "string" ? r(x) : Array.isArray(x) ? x.map(m => (m && typeof m.content == "string" ? Object.assign({}, m, { content: r(m.content) }) : m)) : x;
+};
+/* The model sampler: whoever installs one (claude.ai's "sample" below, the apps' adapter in js/platform/platform.js, the
+   own-key adapter in js/ai/ai-writer.js) sets CAP.sample; CAP.raw keeps it, and CAP.sample reads it back behind aiGate (the
+   call itself, json and text), so no caller can skip the gate. Compare installed samplers through CAP.raw. */
+const CAP = { raw: null, gated: null, assets: null, downloads: null,
+  get sample() { return this.gated; },
+  set sample(s) { this.raw = s; this.gated = s && Object.assign(typeof s == "function" ? (x, o) => s(aiGate(x), o) : {}, s, ...["json", "text"].filter(k => typeof s[k] == "function").map(k => ({ [k]: (x, o) => s[k](aiGate(x), o) }))); } };
 /* all(): the live tasks. During a render pass js/core/render-perf.js sets ALL_MEMO.on, and repeated calls reuse one scan of
    S.tasks (a fresh copy each time, so callers may sort it); saves, deletes and workspace scope changes drop the scan. */
 const ALL_MEMO = { on: 0, list: null, tasks: null };
@@ -289,7 +301,17 @@ let store = null; // active TrellisStorage backend
 const Sandbox = { active: false, useStore(s) { const was = store; store = s; return was; } };
 /** Browsers report a full store as code 22 / QuotaExceededError (Chromium, Safari) or 1014 / NS_ERROR_DOM_QUOTA_REACHED (Firefox). */
 const isQuotaErr = e => !!e && (e.code === "quota_exceeded" || e.code === 22 || e.code === 1014 || e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
-const saveErr = e => toast(isQuotaErr(e) ? tx("toast.saveQuota") : tx("toast.saveFailed"));
+/** An array for test hooks that keeps whole only its last 20 entries: older ones are blanked ("" or {}), so prompts and
+ * exported files do not pile up in page memory; the length still counts every entry. Tests: test/test-recorders.test.js */
+function recentLog() { const a = /** @type {any} */ ([]); a.push = function (x) { const n = Array.prototype.push.call(this, x); if (n > 20) this[n - 21] = typeof this[n - 21] == "string" ? "" : {}; return n; }; return a; }
+/** Report a failed write (where: a short place name; quiet: the caller shows its own state, no save-failure banner). Logs
+ * the place and the error's name or code only, never content, and emits Hooks "save:failed" {where, quota, quiet, code};
+ * the save-failure banner (js/core/save-safety.js) listens. Never throws (also before ui-base.js defines Hooks). */
+function reportSaveError(e, where, quiet) {
+  const code = (e && (e.name || e.code)) || "error";
+  try { console.warn("save failed", where, code); Hooks.emit("save:failed", { where, quota: isQuotaErr(e), quiet: !!quiet, code }); } catch (x) { /* Hooks not loaded yet */ }
+}
+const saveErr = e => reportSaveError(e, "store");
 /* Fallback when storage.js isn't loaded (test harnesses): the original single-blob localStorage store. */
 function fallbackLocalStore() {
   let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify(Store.state())); } catch (e) {} }, 250); };

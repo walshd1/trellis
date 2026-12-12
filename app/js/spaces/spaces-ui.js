@@ -112,6 +112,8 @@
     if (s.e2eUpdate) h += `<p class="spu-warn" role="alert" data-spu-update>${ic("lock")}<span>${esc(SP("e2eUpdateWarn", "Another member uses a newer version of Trellis: update the app to keep this space's member list current."))}</span></p>`; // red team R16-07
     // a hosted organisation took someone out (server/src/space-e2e.js "rekey"): an owner's or admin's device signs it (spaces-e2e.js maintain)
     if (s.rekey && s.status === "active") h += `<p class="spu-msg" role="status" data-spu-rekey>${ic("lock")}<span>${esc(SP("e2eRekey", "The organisation removed someone from this space. The server no longer gives them anything; the space key changes as soon as an owner's or admin's device opens the space, and until then new changes are sealed under the old key."))}</span></p>`;
+    // key upkeep after a change to the member list failed twice or more in a row (js/spaces/spaces-e2e.js e2eMaintain)
+    if (s.upkeepFails > 1) h += `<p class="spu-warn" role="alert" data-spu-upkeep>${ic("lock")}<span>${esc(SP("e2eUpkeepWarn", "This device could not renew the space key after a change to the member list, and keeps trying. Until it works, someone removed may still be able to read new changes."))}</span></p>`;
     if (s.e2eStale) h += `<p class="spu-warn" role="alert" data-spu-stale>${ic("lock")}<span>${esc(SP("e2eStaleWarn", "A member's device wrote under the space's previous key without having seen the latest change to the member list: someone removed may be able to read what it wrote. If this keeps happening, the server may be showing that member an old member list."))}</span></p>`;
     return h;
   }
