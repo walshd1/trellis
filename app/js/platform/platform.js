@@ -1024,8 +1024,8 @@ const TrellisPlatform = (() => {
   function applyAI() {
     if (typeof CAP === "undefined") return;
     const on = cfg.ai.enabled && env().app;
-    if (on) { W.TRELLIS_AI = aiAdapter; if (!CAP.sample) CAP.sample = aiAdapter; }
-    else { if (W.TRELLIS_AI === aiAdapter) delete W.TRELLIS_AI; if (CAP.sample === aiAdapter) CAP.sample = null; }
+    if (on) { W.TRELLIS_AI = aiAdapter; if (!CAP.raw) CAP.sample = aiAdapter; }
+    else { if (W.TRELLIS_AI === aiAdapter) delete W.TRELLIS_AI; if (CAP.raw === aiAdapter) CAP.sample = null; }
     if (typeof invalidateHeader === "function") invalidateHeader();
     if (has("scheduleRender") && hasS() && S.ready) scheduleRender();
   }

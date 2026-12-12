@@ -157,8 +157,8 @@
   function applyWeb(boot) {
     if (typeof CAP === "undefined") return;
     const was = CAP.sample;
-    if (webOn()) { if (!CAP.sample) CAP.sample = webAdapter; }
-    else if (CAP.sample === webAdapter) CAP.sample = null;
+    if (webOn()) { if (!CAP.raw) CAP.sample = webAdapter; }
+    else if (CAP.raw === webAdapter) CAP.sample = null;
     if (boot && CAP.sample === was) return;
     try { invalidateHeader(); } catch (e) {}
     if (typeof scheduleRender === "function" && typeof S !== "undefined" && S.ready) scheduleRender();
@@ -176,8 +176,9 @@
   }
   const SYS = "You are the writing assistant inside Trellis, a task manager. Reply with only the requested output in Markdown, with no preamble and no closing remarks.";
   /** Text from the active model. input: a prompt string or [{role, content}] ending on a user turn. */
-  /* no call in the sandbox or while locked; secrets redacted (js/security/redaction.js) */
-  const gate = x => { if (Sandbox.active || isLocked()) throw err("off", LX("aib.off")); const r = W.W11X && W.W11X.redact; return !r ? x : typeof x === "string" ? r(x) : Array.isArray(x) ? x.map(m => (m && typeof m.content === "string" ? Object.assign({}, m, { content: r(m.content) }) : m)) : x; };
+  /* no call in the sandbox or while locked; secrets redacted (js/security/redaction.js): js/core/core.js aiGate, which also
+     guards every call through CAP.sample */
+  const gate = aiGate;
   /** A prompt gated and logged, with the provider that will answer it; throws "unavailable" with the reason when none can. → {input, st} */
   const prepare = input => { input = gate(input); T.prompts.push(input); const st = status(); if (!st.ok) throw err("unavailable", st.why); return { input, st }; };
   /** Ask the AI for text, through the first available provider (claude.ai host, the apps' adapter, the user's endpoint); throws "unavailable" with the reason. → Promise<string> */
@@ -211,6 +212,7 @@
   /* -- image generation and transcription (OpenAI-compatible endpoints only) -- */
   async function generateImage(prompt) {
     const st = status(); if (!st.images) throw err("unavailable", IT("noImages"));
+    prompt = gate(String(prompt || "")); T.prompts.push(prompt);
     const c = cfg();
     const j = await postJSON(base(c) + "/images/generations", authHeaders(c, await KS.get()), { model: c.imageModel || "gpt-image-1", prompt, n: 1, size: "1024x1024" }, "ai.image"); // url: https only (the shape)
     return imgOut(j);
@@ -239,6 +241,7 @@
   /** Transcribe a recording with the provider's speech-to-text model (multipart upload, timeout). → Promise<string> */
   async function transcribe(blob, name) {
     const st = status(); if (!st.stt) throw err("unavailable", IT("noStt"));
+    gate(""); // no upload in the sandbox or while locked
     const c = cfg(); const auth = authHeaders(c, await KS.get()); const fd = new FormData();
     fd.append("file", blob, name || "audio.webm"); fd.append("model", c.sttModel || "whisper-1");
     const r = await timedFetch(base(c) + "/audio/transcriptions", { method: "POST", headers: auth, body: fd });
@@ -475,7 +478,7 @@
     const prompt = imgPrompt(); if (!prompt) { IMG.error = LX("aimg.ph"); renderImg(); return; }
     IMG.busy = true; IMG.error = ""; renderImg();
     try {
-      const blob = o.mode === "restyle" ? await editImage(await toPng(o.src), prompt) : await generateImage(gate(prompt));
+      const blob = o.mode === "restyle" ? await editImage(await toPng(o.src), prompt) : await generateImage(prompt);
       if (IMG.o !== o) return;
       if (IMG.out) URL.revokeObjectURL(IMG.out.url);
       IMG.out = { blob, url: URL.createObjectURL(blob) };
@@ -812,7 +815,11 @@
     const t = S.tasks[S.openId]; const a = t && (t.attachments || []).find(x => x.id === c.v); if (!a) return;
     el.disabled = true; el.textContent = IT("thinking");
     try {
-      const src = typeof attSrc === "function" ? attSrc(a) : a.data; const blob = await (await fetch(src)).blob();
+      const src = typeof attSrc === "function" ? attSrc(a) : a.data;
+      // only this page's own files (data:, blob: or the same origin), as js/ai/ai-context.js checks before the same fetch
+      let ok = /^(data:|blob:)/.test(src); if (!ok) { try { ok = location.origin !== "null" && new URL(src, location.href).origin === location.origin; } catch (e) { ok = false; } }
+      if (!ok) throw err("bad_src", IT("errAny"));
+      const blob = await (await fetch(src)).blob();
       const text = await transcribe(blob, a.name); const id = t.id; TX()[id] = (TX()[id] ? TX()[id] + "\n\n" : "") + text; (S.ui.afaTxOpen = S.ui.afaTxOpen || {})[id] = true;
     } catch (x) { toast(errText(x)); }
     if (typeof renderDrawer === "function") renderDrawer();

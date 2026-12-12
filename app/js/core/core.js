@@ -240,7 +240,19 @@ Store.bind(() => S); Store.expose(S);
 /* Tasks and projects are recorded at load (as field digests, store.js): the first local edit of a loaded record knows
    which fields it changed (op.prev / op.fields), so js/sync/crdt.js stamps only those. */
 Store.commitAtLoad("tasks"); Store.commitAtLoad("projects");
-const CAP = { sample: null, assets: null, downloads: null };
+/** The AI gate: no model call in the sample-data sandbox or while the app is locked; secrets redacted from the prompt (a
+ * string or [{role, content}]; js/security/redaction.js). Throws {code: "off"}. → the prompt to send */
+const aiGate = x => {
+  if (Sandbox.active || isLocked()) throw Object.assign(new Error(LX("aib.off")), { code: "off" });
+  const r = window.W11X && W11X.redact;
+  return !r ? x : typeof x == "string" ? r(x) : Array.isArray(x) ? x.map(m => (m && typeof m.content == "string" ? Object.assign({}, m, { content: r(m.content) }) : m)) : x;
+};
+/* The model sampler: whoever installs one (claude.ai's "sample" below, the apps' adapter in js/platform/platform.js, the
+   own-key adapter in js/ai/ai-writer.js) sets CAP.sample; CAP.raw keeps it, and CAP.sample reads it back behind aiGate (the
+   call itself, json and text), so no caller can skip the gate. Compare installed samplers through CAP.raw. */
+const CAP = { raw: null, gated: null, assets: null, downloads: null,
+  get sample() { return this.gated; },
+  set sample(s) { this.raw = s; this.gated = s && Object.assign(typeof s == "function" ? (x, o) => s(aiGate(x), o) : {}, s, ...["json", "text"].filter(k => typeof s[k] == "function").map(k => ({ [k]: (x, o) => s[k](aiGate(x), o) }))); } };
 /* all(): the live tasks. During a render pass js/core/render-perf.js sets ALL_MEMO.on, and repeated calls reuse one scan of
    S.tasks (a fresh copy each time, so callers may sort it); saves, deletes and workspace scope changes drop the scan. */
 const ALL_MEMO = { on: 0, list: null, tasks: null };

@@ -280,7 +280,7 @@ async function main() {
     const ai = await cp.evaluate(async () => {
       const c = TrellisPlatform.config(); c.ai = { enabled: true, provider: "anthropic", baseUrl: "", model: "" }; TrellisPlatform.saveConfig();
       await TrellisPlatform.secrets.set("ai-key", "sk-test"); TrellisPlatform.applyAI();
-      const same = CAP.sample === window.TRELLIS_AI; const out = await CAP.sample.json("Break down: renew passport");
+      const same = CAP.raw === window.TRELLIS_AI; const out = await CAP.sample.json("Break down: renew passport");
       const req = window.__http.find(r => /\/v1\/messages$/.test(r.url)); const body = JSON.parse(req.data);
       c.ai.enabled = false; TrellisPlatform.applyAI();
       return { same, out, url: req.url, key: req.headers["x-api-key"], model: body.model, off: CAP.sample === null };
