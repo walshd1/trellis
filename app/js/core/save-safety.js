@@ -5,7 +5,7 @@
  * test/wave10-ui.smoke.js, test/extension-order.smoke.js, test/save-errors.smoke.js. */
 "use strict";
 (() => {
-  const IT = LXP("w10u.");
+  const IT = LXP("w10u."); // the banner's strings are in the English catalogue (start-up: no fallback copies)
   const W = W10U;
 
   /* ======================================================================
@@ -18,9 +18,9 @@
   /** The save-failure banner: the message (a storage-full one for quota errors, "Still couldn't …" after a failed
    * retry) and the Try again button (Saving… while busy). */
   function bannerHTML() {
-    const head = SV.still ? IT("sbStill", "Still couldn't save your latest changes.") : IT("sbHead", "Your latest changes could not be saved.");
-    const body = SV.quota ? IT("sbQuota", "Storage is full. Empty the trash or delete old tasks, then try again.") : IT("sbBody", "They are kept in this window for now. Check your storage or connection, then try again.");
-    return `<div class="w10u-sb-t"><b>${esc(head)}</b> <span>${esc(body)}</span></div><div class="w10u-sb-b"><button type="button" class="btn sm primary" data-act="w10u-save-retry" ${SV.busy ? "disabled" : ""}>${esc(SV.busy ? IT("sbBusy", "Saving…") : IT("sbRetry", "Try again"))}</button><button type="button" class="icon-btn" data-act="w10u-save-hide" aria-label="${esc(IT("sbHide", "Hide this message"))}" title="${esc(IT("sbHide", "Hide this message"))}">${typeof ic === "function" ? ic("x") : "×"}</button></div>`;
+    const head = SV.still ? IT("sbStill") : IT("sbHead");
+    const body = SV.quota ? IT("sbQuota") : IT("sbBody");
+    return `<div class="w10u-sb-t"><b>${esc(head)}</b> <span>${esc(body)}</span></div><div class="w10u-sb-b"><button type="button" class="btn sm primary" data-act="w10u-save-retry" ${SV.busy ? "disabled" : ""}>${esc(SV.busy ? IT("sbBusy") : IT("sbRetry"))}</button><button type="button" class="icon-btn" data-act="w10u-save-hide" aria-label="${esc(IT("sbHide"))}" title="${esc(IT("sbHide"))}">${typeof ic === "function" ? ic("x") : "×"}</button></div>`;
   }
   /** Show the save-failure banner (created once, role alert). */
   function showBanner() {
@@ -58,7 +58,7 @@
         SV.busy = false;
         if (SV.errAt >= t0) { SV.failing = true; SV.still = !silent || SV.still; showBanner(); return false; }
         const was = SV.failing; SV.failing = false; SV.still = false; hideBanner();
-        if (was && typeof toast === "function") toast(IT("sbSaved", "Your changes are saved."));
+        if (was && typeof toast === "function") toast(IT("sbSaved"));
         return true;
       });
   }
