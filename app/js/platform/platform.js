@@ -1130,7 +1130,8 @@ const TrellisPlatform = (() => {
   /** ACT pf-secret: store a secret from a password field in the secret store (empty deletes it), clear the field and
    * drop an old plain WebDAV password from device meta. */
   async function onSecret(el) {
-    const k = el.dataset.key; const v = el.value; await secrets.set(k, v); if (v) S_SET.add(k); else S_SET.delete(k); el.value = "";
+    const k = el.dataset.key; const v = el.value; if (v && W && W.W11X && W11X.addSecret) W11X.addSecret(v); // redacted from logs and toasts from here on (the load-time ACT wrap misses this late handler)
+    await secrets.set(k, v); if (v) S_SET.add(k); else S_SET.delete(k); el.value = "";
     if (k === "webdav-pass" && meta()) { const c = Object.assign({}, meta().get("webdav", {})); if (c.password) { delete c.password; meta().set("webdav", c); } }
     if (k === "ai-key") applyAI(); refreshSettingsUI();
   }
