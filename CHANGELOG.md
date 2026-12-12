@@ -21,6 +21,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - A failed write to the audit log now logs `audit write failed` at error level (error code and place, never the
   record) and increments the new counter `trellis_audit_write_failures_total`. The request still goes on, and the
   append stays synchronous.
+- The SMTP client reads replies with limits (4096 characters per line, 200 lines per reply or replies held) and ends
+  the connection with an `smtp_protocol` error beyond them, as the IMAP reader does. It also refuses a sender or
+  recipient address that contains a line break (`bad_address`), as a second layer behind the callers' checks.
 
 ### Added
 - Places on tags and a Nearby list while Trellis is open (OmniFocus 9, web part). Turn on Settings → Choose how Trellis
