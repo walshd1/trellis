@@ -144,7 +144,7 @@ describe("named MCP secrets", () => {
 
   test("MK-06 one audit record per call, with a digest and never the arguments", async () => {
     const k = await key({ name: "audited", scopes: ["read"] });
-    const secretText = "a very private search phrase 4711";
+    const secretText = "a very private search phrase zebraquokka"; // letters outside hex, so no digest or id can contain them
     await mcp(call("trellis_search", { query: secretText }), { bearer: k.token });
     await mcp(call("trellis_capture", { text: secretText }), { bearer: k.token });
     const lines = audit().filter(l => l.event === "mcp.call" && l.key === "audited");
@@ -153,7 +153,7 @@ describe("named MCP secrets", () => {
     assert.equal(lines[0].keyId, k.id); assert.equal(lines[0].form, "bearer");
     assert.equal(lines[1].tool, "trellis_capture"); assert.equal(lines[1].outcome, "denied"); assert.equal(lines[1].result, "fail");
     const raw = fs.readFileSync(path.join(h.dataDir, "_audit.log"), "utf8");
-    assert.ok(!raw.includes("4711") && !raw.includes(k.token), "no argument text and no secret in the audit log");
+    assert.ok(!raw.includes("zebraquokka") && !raw.includes(k.token), "no argument text and no secret in the audit log");
   });
 
   test("MK-07 narrow tools: views, projects, date ranges, cursors, formats, origin", async () => {
