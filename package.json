@@ -15,6 +15,8 @@
     "lint:regex": "eslint --no-config-lookup -c eslint.regex.config.mjs app/js app/lib app/src server/src",
     "arch": "node scripts/arch-metrics.js",
     "codemap": "node scripts/codemap.js",
+    "gen": "node scripts/gen.js",
+    "gen:check": "node scripts/gen.js --check",
     "version:check": "node scripts/version.js --check",
     "sbom": "node scripts/sbom.js",
     "perf": "node scripts/perf.js",

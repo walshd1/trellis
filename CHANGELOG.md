@@ -23,6 +23,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   start-up script declares (its top level and the functions it calls at once; code in other functions runs later).
   There are no exceptions today; `app/test/load-order-baseline.json` holds any future ones and may only shrink.
   Tests: LO-01, LO-02.
+- `npm run gen` runs every generator in dependency order (app/lib, server/vendor, the locale scripts, the preload
+  block, docs/CODEMAP.md, the environment table, docs/TESTMAP.md) and `npm run gen:check` runs their checks and the
+  version check without writing anything (`scripts/gen.js`; server/vendor is compared with what its script would
+  write). No new dependencies. Tests: GEN-01..03.
 
 ### Server reliability fixes
 - With a before-write hook set, a write no longer parses every stored task to find what changed: tasks the write did not
