@@ -1456,6 +1456,26 @@ informational issues. All are fixed with regression tests, except the residuals 
   - Webhooks refuse control characters, and e-mail in strips them.
 - **HA and deploy.** A standby refuses every write by default. The shipped Caddyfiles drop a client's `X-Request-Id`,
   `traceparent` and `tracestate`. The Helm chart documents an optional ingress-nginx snippet that does the same.
+- **App: records and rendering.**
+  - Record ids are checked wherever records enter: the Store seam, delta sync, backup import and the server. An id with
+    quotes, angle brackets, `&`, a backtick, whitespace or control characters, or over 200 characters, is refused, and
+    lists and references drop such ids. Tasks, projects and pages get their field types at the seam (numbers finite,
+    lists arrays, text strings), and the row, sidebar, drawer and project-page sinks escape or coerce what they print.
+  - Each part of the screen draws in its own try, so one bad record cannot stop the others (Settings stays reachable).
+  - An object or list where a colour or link belongs is dropped, tag colours included; row and board colours go through
+    `safeColor`.
+  - A two-click confirm counts only when the app armed it on an earlier click; `data-confirm` arriving in markup does not.
+    Space actions (`spu-`, `spx-`, `rsp-`) and the sharing dialog's actions that change access run only from controls the
+    app drew in its own panel. A member's role change is proposed first and made by a separate button.
+  - The plug-in host is recognised by element reference, not by id.
+  - In a space workspace a remote attachment or cover waits until opened, and a remote PDF is a link rather than an
+    embed. Inline attachment data must be local (`data:` or `blob:`).
+- **Content Security Policy and third-party code.** The CSP lists exact pinned CDN files instead of whole hosts, in the
+  page, the server's headers and the builds; style and font sources name only KaTeX's stylesheet and font folder.
+  `*.claudeusercontent.com` is gone from `script-src`, and `claude.ai` stays only in the artifact build. The desktop
+  shell's `script-src` is `'self'` without `'unsafe-inline'`, with `base-uri` and `form-action` added. Mermaid is 10.9.8,
+  loaded lazily (`js/notes/mermaid-render.js`): strict security level, `htmlLabels: false`, markup in labels passed as
+  text, and the SVG it returns sanitised with DOMPurify's SVG profile before insertion.
 - **App.**
   - Remote images inside spaces wait for a click in every renderer: transclusions, whiteboard notes, view cells, history and
     PNG export. Outside spaces, images load without a referrer, and PNG export never fetches remote media.
@@ -1477,7 +1497,8 @@ informational issues. All are fixed with regression tests, except the residuals 
 - On-demand digest mail is throttled, but there is no proof that the account owns the address.
 - An attachment stays readable while a visible record mentions its name.
 - Tokens made before this change carry no device tag, so removing a device does not revoke them.
-- A remote PDF `<object>` embed is not held behind a click inside spaces.
+- Outside spaces, a remote attachment or cover in the owner's own library still loads when the task opens (the data is
+  the owner's own); images there load without a referrer.
 - Webhooks, the before-hook and Nextcloud still check private DNS names when saved, not when called.
 - Signed answers v1 still serve clients that do not ask for v2, and cookie sessions sign with `-` in the credential field.
   A device holding an epoch from before the change accepts the server's signed epoch once.

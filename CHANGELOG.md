@@ -321,6 +321,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   - App: remote images inside spaces wait for a click in every renderer (whiteboard notes, transclusions, view cells,
     history, PNG export); share-target POSTs add nothing until Add; the "removed from sync" notice needs this tab's own
     wipe record; the plug-in bridge checks own properties; no-network plug-ins run in a worker.
+  - App records: ids with markup characters or whitespace are refused at every entry point (Store, delta sync, backup
+    import, server), and field types are enforced at the Store; one bad record can no longer stop the screen drawing.
+  - Two-click confirms keep their armed state in memory; space and sharing actions run only from the app's own panels;
+    a member's role change needs a confirm click.
+  - Spaces: remote attachments, covers and PDF embeds wait for a click.
+  - Content Security Policy: exact pinned CDN files instead of whole hosts; the desktop shell drops `'unsafe-inline'`.
+  - Mermaid 10.9.1 → 10.9.8, loaded lazily with strict settings, label markup passed as text, and its SVG sanitised
+    before insertion (tracked in VENDOR and the SBOM).
   - Command line: shell completion treats names as data and quotes its replies.
   - Android: app-data backup and device-to-device transfer are off.
   - Deploy: the Caddyfiles drop a client's request and trace ids; the Helm chart documents the ingress-nginx equivalent.
