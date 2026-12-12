@@ -72,6 +72,7 @@ function writeKeyFile(file, rec) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   writeDurable(file, JSON.stringify(rec, null, 1) + "\n");
   try { fs.chmodSync(file, 0o600); } catch { /* not every platform */ }
+  require("./ha-feed").noteWrite(file); // a standby copies a new or rotated key at once (no-op without a feed; never throws)
 }
 
 function createServerKey({ config, logger = null, clock = () => new Date(), canCreate = () => true }) {

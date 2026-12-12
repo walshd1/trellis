@@ -348,6 +348,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   - Follow-ups to the audit fixes: a Zettelkasten note's source (author, title, year…) is kept by the record checks; an
     old cached answer made for another of the page's credentials is treated as a stale copy (retried), not as an
     interception; the page Share dialog's guest invite works again under the own-panel rule.
+  - A primary makes its server identity key when it starts, and a new or rotated key reaches a standby at once: with v1
+    signatures off a new primary made its key only on first use, after a standby's first copy, so a promoted standby
+    showed another identity and devices could not sync through it.
 - DOMPurify 3.5.0 → 3.5.1, a sanitiser hardening release: option copies that the browser mirrors into `<selectedcontent>`
   during in-place sanitising are now cleaned too, and the root element is no longer cloned and hoisted. Vendored copy, CDN
   pin and SRI hash (`app/index.html`, `scripts/build-web.js`), `package.json` and the lockfile all move together. The

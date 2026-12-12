@@ -256,6 +256,16 @@ describe("SRV-AUTH-01 signed answers: v1 off for a new data directory, cookie se
   const TS = require("../vendor/transport-sig.js");
   const sha = b => crypto.createHash("sha256").update(b).digest("base64url");
   const get = (h, p, { v2 = true, token = TOKEN_A, headers = {} } = {}) => fetch(h.base + p, { headers: Object.assign({ "X-Trellis-Challenge": TS.nonce() }, token ? { Authorization: "Bearer " + token } : {}, v2 ? { "X-Trellis-Sig-Version": "2" } : {}, headers) });
+  test("SRV-AUTH-01 a primary makes its identity key at start, after the v1 decision, so a standby's first copy holds it", async () => {
+    const h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" });
+    try {
+      // no request has been made: with v1 off nothing else would create the key before a standby's first full copy
+      assert.ok(fs.existsSync(path.join(h.dataDir, "_server-key.json")), "the key file exists right after start");
+      assert.equal(JSON.parse(fs.readFileSync(path.join(h.dataDir, "_transport.json"), "utf8")).sigV1, false, "still decided as a new directory");
+    } finally { await h.close(); }
+    const src = fs.readFileSync(path.join(__dirname, "..", "src", "server-key.js"), "utf8");
+    assert.match(src, /noteWrite\(file\)/, "a new or rotated key is reported to the replication feed");
+  });
   test("SRV-AUTH-01 a new data directory signs v2 only (TRELLIS_SYNC_SIG_V1 unset); the choice is kept; on / off override it", async () => {
     const h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" });
     try {

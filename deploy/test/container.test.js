@@ -130,7 +130,9 @@ describe("single mode (docker-compose.yml)", { skip }, () => {
     assert.match(m.text, /^trellis_build_info\{component="node",version="[^"]+"\} 1$/m);
     assert.doesNotMatch(m.text, new RegExp(ENV.TRELLIS_TEST_TOKEN), "no token in the metrics");
     const logs = p.run(["logs", "--no-color", "trellis-sync"]).stdout;
-    assert.match(logs, /"rid":"test-request-0001"/, "the request log line carries the request id");
+    const rid = get.headers.get("x-request-id");
+    assert.ok(logs.includes(`"rid":"${rid}"`), "the request log line carries the server's own request id");
+    assert.doesNotMatch(logs, /"rid":"test-request-0001"/, "a client's X-Request-Id is never logged as the request id");
     assert.doesNotMatch(logs, new RegExp(ENV.TRELLIS_TEST_TOKEN));
   });
 

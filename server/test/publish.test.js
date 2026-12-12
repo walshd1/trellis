@@ -376,7 +376,7 @@ describe("PUB-S09 security review v80: vote stuffing, address keys, storage, hel
   });
   test("a read-only view carries no item keys: no keys stored, no r-<id> anchors", async () => {
     const ro = (await pub(h, { kind: "view", ref: "view:project:p7", title: "Read only", doc: doc(undefined) })).json;
-    const g = await get(h, ro.path); assert.doesNotMatch(g.text, /id="r-|k1/);
+    const g = await get(h, ro.path); assert.doesNotMatch(g.text, /id="r-|\bk1\b/); // \b: a random CSP nonce may hold "k1"
     assert.doesNotMatch(fs.readFileSync(find(h.dataDir, ro.id + ".json"), "utf8"), /"keys"/);
   });
   test("talk files count against the namespace's storage budget", async () => {

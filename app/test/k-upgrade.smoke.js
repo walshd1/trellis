@@ -40,7 +40,7 @@ const readFix = (pid, f) => JSON.parse(fs.readFileSync(path.join(FIX, pid, f), "
 function copyDir(from, to) { fs.mkdirSync(to, { recursive: true }); for (const e of fs.readdirSync(from, { withFileTypes: true })) { const a = path.join(from, e.name), b = path.join(to, e.name); if (e.isDirectory()) copyDir(a, b); else fs.copyFileSync(a, b); } }
 /** Every file under dir → {relative path: contents}, without the running server's lock file (_server.lock, src/backup.js) and its
  *  identity key (_server-key.json: made on the first start of this version, a new file, not a rewrite). */
-function filesOf(dir, base = dir, out = {}) { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) filesOf(f, base, out); else if (!["_server.lock", "_server-key.json"].includes(path.relative(base, f))) out[path.relative(base, f)] = fs.readFileSync(f, "utf8"); } return out; }
+function filesOf(dir, base = dir, out = {}) { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) filesOf(f, base, out); else if (!["_server.lock", "_server-key.json", "_transport.json", "_untied-tokens.json"].includes(path.relative(base, f))) out[path.relative(base, f)] = fs.readFileSync(f, "utf8"); } return out; }
 /** This version's sync server on dataDir, serving this app/ → {base, stop}. */
 async function startServer(dataDir) {
   const port = await freePort();

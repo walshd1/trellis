@@ -170,6 +170,8 @@ function createApp(config, opts = {}) {
   const sigV1 = resolveSigV1(config, () => !config.cluster && ha.role() !== "standby");
   const serverKey = opts.serverKey || createServerKey({ config, logger, clock, canCreate: () => !config.cluster && ha.role() !== "standby" });
   if (config.cluster && !opts.serverKey && !serverKey.load()) throw new Error(`no server identity key at ${config.serverKeyFile}: make it once with \`trellis-sync-server key init --file ${config.serverKeyFile}\` and give every node of the cluster that same file`);
+  // a primary makes its key at start: a standby's first full copy then holds it (made later, it waits for the feed)
+  if (!config.cluster && ha.role() !== "standby" && !opts.serverKey) { try { serverKey.get(); } catch (e) { logger.warn("the server identity key could not be made at start", { err: String(e && e.message).slice(0, 200) }); } }
   const tsec = createTransportSec({ config, logger, clock, serverKey, sigV1 });
   { const w = tsec.startupWarning(); if (w) logger.warn(w); }
   // a standby logs its events but writes no audit line of its own; each chained line is also a trellis.event.audit event,
