@@ -66,6 +66,7 @@ const AuditLog = require("./audit-log");
 const WA = require("./webauthn");
 const { amrCheck } = require("./oidc");
 const { noteWrite } = require("./ha-feed"); // replication change feed (package n-ha)
+const { readState, writeState } = require("./durable-file");
 
 const FILE = "_admin.json";
 const MIN = 60 * 1000, HOUR = 60 * MIN;
@@ -76,6 +77,7 @@ const PW_MIN = 10, PW_MAX = 1024;
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const TOKEN_KINDS = ["api", "capture", "calendar", "mcp", "broker", "email", "hookin", "slackin", "recovery"]; // revocable by an admin
 const rid = (n = 9) => crypto.randomBytes(n).toString("base64url");
+const isObj = j => !!j && typeof j === "object" && !Array.isArray(j);
 
 /* ---------- passwords ---------- */
 /** A password → "scrypt$N$r$p$salt$hash" (base64url). */
@@ -101,18 +103,17 @@ function checkNewPassword(pw) {
 /* ---------- the account file (shared with the host's command line, src/admin-cli.js) ---------- */
 /** DATA_DIR/_admin.json, read fresh → {v, admins, sessions}. */
 function loadDb(dataDir) {
-  let j = null; try { j = safeJsonParse(fs.readFileSync(path.join(dataDir, FILE), "utf8")); } catch (e) { j = null; }
-  if (!j || typeof j !== "object") j = {};
+  // fails closed (src/durable-file.js): only a missing file is "no administrator yet"; a damaged one throws
+  const j = readState(path.join(dataDir, FILE), { missing: () => ({}), parse: safeJsonParse, valid: isObj });
   if (!j.admins || typeof j.admins !== "object" || Array.isArray(j.admins)) j.admins = {};
   if (!j.sessions || typeof j.sessions !== "object" || Array.isArray(j.sessions)) j.sessions = {};
   if (!j.settings || typeof j.settings !== "object" || Array.isArray(j.settings)) j.settings = {};
   j.v = 1; return j;
 }
-/** Write DATA_DIR/_admin.json (temporary file, mode 0600, renamed over it). */
+/** Write DATA_DIR/_admin.json (src/durable-file.js: temporary file, mode 0600, fsynced, renamed over it). */
 function saveDb(dataDir, j) {
-  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const f = path.join(dataDir, FILE), tmp = `${f}.${process.pid}.${rid(4)}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(j), { mode: 0o600 }); fs.renameSync(tmp, f);
+  const f = path.join(dataDir, FILE);
+  writeState(f, JSON.stringify(j));
   noteWrite(f);
 }
 /** Whether an administrator has a confirmed TOTP authenticator. */
@@ -172,8 +173,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     if (accountsOf(j) !== accountsOf(load())) throw new HttpError(409, "this server is a standby: change administrator accounts on the primary", { code: "standby" });
     const used = {};
     for (const a of Object.values(j.admins)) used[a.id] = { step: a.totp ? Number(a.totp.lastStep || 0) : 0, pk: Object.fromEntries(passkeysOf(a).map(pk => [pk.id, Number(pk.signCount || 0)])) };
-    const tmp = `${LOCAL}.${process.pid}.${rid(4)}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify({ v: 1, sessions: j.sessions, used }), { mode: 0o600 }); fs.renameSync(tmp, LOCAL);
+    writeState(LOCAL, JSON.stringify({ v: 1, sessions: j.sessions, used }));
   }
   /** Change the account file under an in-process lock (fn edits it in place; its answer is returned). */
   function edit(fn) {

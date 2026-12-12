@@ -69,7 +69,7 @@ const net = require("./net");
 const { createHealth } = require("./health");
 const { createFileLock, createLeaseLock } = require("./lock");
 const { safeJsonParse, createLimiter, ipKey } = require("../security");
-const { writeDurable } = require("../durable-file");
+const { writeDurable, readState, writeState } = require("../durable-file");
 const { wireCtx } = require("../edge-abuse");
 const { optionalLog } = require("../log");
 
@@ -147,6 +147,24 @@ function createMapStore(dir, logger) {
   };
 }
 
+/**
+ * After a move's flip: activate on the destination, then release on the source, each retried 5 times (the source also
+ * follows the map). Each step keeps its own error, so a release that succeeds never hides a failed activate: a failed
+ * activate (or a failed release) throws. deps: {nodeCall(id, path, body), sleep(ms)}.
+ */
+async function forwardMove({ nodeCall, sleep }, mv, group, version) {
+  let activateErr = null, releaseErr = null;
+  for (let i = 0; i < 5; i++) {
+    try { await nodeCall(mv.to, "/_cluster/move/activate", { move: mv.id, ns: group, version }); activateErr = null; break; } catch (e) { activateErr = e; await sleep(300); }
+  }
+  for (let i = 0; i < 5; i++) {
+    try { await nodeCall(mv.from, "/_cluster/move/release", { move: mv.id, ns: group, to: mv.to }); releaseErr = null; break; }
+    catch (e) { releaseErr = e; if (e.status === 409) { releaseErr = null; break; } await sleep(300); } // 409 not_frozen: the source already followed the map
+  }
+  if (activateErr) throw activateErr;
+  if (releaseErr) throw releaseErr;
+}
+
 function createControl({ cfg, logger = null, app = null, bus = null }) {
   const log = optionalLog(logger);
   fs.mkdirSync(cfg.dataDir, { recursive: true, mode: 0o700 });
@@ -161,8 +179,10 @@ function createControl({ cfg, logger = null, app = null, bus = null }) {
   const st = { leader: false, renewFailures: 0, lastRenew: 0, stopping: false, adminSessions: 0, adminAt: 0 };
   const movesF = path.join(cfg.dataDir, "moves.json");
   let moves = { v: 1, queue: [], done: [] };
-  const loadMoves = () => { try { const j = safeJsonParse(fs.readFileSync(movesF, "utf8")); if (j && Array.isArray(j.queue)) moves = { v: 1, queue: j.queue, done: Array.isArray(j.done) ? j.done : [] }; } catch (e) { /* none yet */ } };
-  const saveMoves = () => writeDurable(movesF, JSON.stringify(moves));
+  // none yet when missing; a damaged file stops the control node (src/durable-file.js) instead of reading as "no moves",
+  // which would leave a move the map still lists without an end
+  const loadMoves = () => { const j = readState(movesF, { missing: null, parse: safeJsonParse, valid: x => !!x && typeof x === "object" && Array.isArray(x.queue) }); if (j) moves = { v: 1, queue: j.queue, done: Array.isArray(j.done) ? j.done : [] }; };
+  const saveMoves = () => writeState(movesF, JSON.stringify(moves));
   loadMoves();
   let lastRebalance = 0;
 
@@ -281,18 +301,8 @@ function createControl({ cfg, logger = null, app = null, bus = null }) {
       finish(mv, "failed", msg);
     }
   }
-  /** After the flip: activate on the destination, release on the source (retried; the source also follows the map). */
-  async function forward(mv, group, version) {
-    let err = null;
-    for (let i = 0; i < 5; i++) {
-      try { await nodeCall(mv.to, "/_cluster/move/activate", { move: mv.id, ns: group, version }); err = null; break; } catch (e) { err = e; await sleep(300); }
-    }
-    for (let i = 0; i < 5; i++) {
-      try { await nodeCall(mv.from, "/_cluster/move/release", { move: mv.id, ns: group, to: mv.to }); err = null; break; }
-      catch (e) { err = e; if (e.status === 409) { err = null; break; } await sleep(300); } // 409 not_frozen: the source already followed the map
-    }
-    if (err) throw err;
-  }
+  /** After the flip: activate on the destination, release on the source (forwardMove above). */
+  function forward(mv, group, version) { return forwardMove({ nodeCall, sleep }, mv, group, version); }
   async function abortOnNodes(mv, group) {
     for (const id of [mv.to, mv.from]) { try { await nodeCall(id, "/_cluster/move/abort", { move: mv.id, ns: group }); } catch (e) { log("warn", "move abort call failed", { move: mv.id, node: id, err: String(e.message) }); } }
   }
@@ -831,4 +841,4 @@ function controlAdminApp(cfg, env, logger) {
   return createApp(c, { logger });
 }
 
-module.exports = { createControl, controlConfig, controlAdminApp, createMapStore };
+module.exports = { createControl, controlConfig, controlAdminApp, createMapStore, forwardMove };

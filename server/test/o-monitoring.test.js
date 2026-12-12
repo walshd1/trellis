@@ -3,7 +3,7 @@
  * Package o-ops: the metrics added for the alert rules (deploy/observability/rules): memory limits and the wall clock
  * (src/metrics.js registerProcessMetrics), live-update stream caps, client clock-skew warnings, and the outgoing webhook
  * queue (deliveries by outcome, queue depth) from src/node-metrics.js on a real app.
- * Ids: OOPS-W01 … OOPS-W05.
+ * Ids: OOPS-W01 … OOPS-W06.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -64,6 +64,15 @@ test("OOPS-W03 stream caps: events 1000 always, live = TRELLIS_SYNC_LIVE_MAX_SUB
   const b = bind(off);
   try { assert.equal(val(await b.scrape(), "trellis_sse_connections_limit", { channel: "live" }), undefined, "no live channel, no cap series"); }
   finally { b.nm.stop(); await off.close(); }
+});
+
+test("OOPS-W06 the events stream cap gauge reports the configured TRELLIS_SYNC_EVENTS_MAX, not the default", async () => {
+  const h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_EVENTS_MAX: "37" });
+  const { nm, scrape } = bind(h);
+  try {
+    assert.equal(h.app.w10d.stats().max, 37);
+    assert.equal(val(await scrape(), "trellis_sse_connections_limit", { channel: "events" }), 37);
+  } finally { nm.stop(); await h.close(); }
 });
 
 test("OOPS-W04 a sync upload from a device with a wrong clock is counted once; a correct clock is not", async () => {

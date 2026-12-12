@@ -105,6 +105,7 @@ function createNodeMetrics(o) {
   const hookQueue = reg.gauge("trellis_webhook_queue_depth", "Outgoing webhook deliveries waiting (first attempts and retries), summed over libraries at the last scheduler run.");
   const auditOk = reg.gauge("trellis_audit_chain_ok", "1 when the audit log's hash chain verified at the last check, 0 when it is broken.");
   const auditAt = reg.gauge("trellis_audit_chain_last_verify_timestamp_seconds", "Time of the last audit chain check.");
+  const auditWriteFail = reg.counter("trellis_audit_write_failures_total", "Audit records this process could not write to the audit log (the request went on; an error line names the code and place).");
   const backupAt = reg.gauge("trellis_backup_last_success_timestamp_seconds", "Time of the last successful backup (DATA_DIR/_backup-status.json; 0 when none is recorded).");
   require("./edge").registerMetrics(reg, () => app); // package p-edge: trellis_abuse_* (read from the live app at scrape time)
 
@@ -192,6 +193,7 @@ function createNodeMetrics(o) {
     libraries.set({}, (config.tokenHashes || config.tokens || []).length);
     try { const s = fs.statfsSync(config.dataDir); diskTotal.set({}, s.blocks * s.bsize); diskFree.set({}, s.bavail * s.bsize); } catch (e) { /* no data dir yet */ }
     const b = BK.lastBackupAt(config.dataDir); backupAt.set({}, b ? Math.round(b / 1000) : 0);
+    auditWriteFail.set({}, AUDIT.stats().writeFailures);
     if (now() - auditCheckedAt >= auditEveryMs || !auditCheckedAt) {
       auditCheckedAt = now();
       try { const r = AUDIT.verify(config.dataDir); auditOk.set({}, r.ok ? 1 : 0); jobRuns.inc({ task: "audit_verify" }); jobLast.set({ task: "audit_verify" }, Math.round(now() / 1000)); }

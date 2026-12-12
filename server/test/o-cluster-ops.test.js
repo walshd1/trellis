@@ -32,7 +32,7 @@ function openStream(base, token) {
 test("o-cluster-ops A: write pause, streams across a move, rebalance, drain, map history and audit", { timeout: 240000 }, async t => {
   const c = await H.startCluster({
     nodes: 2, tokens: [[H.libToken(1), H.libToken(3), H.libToken(4)], [H.libToken(2)]],
-    envNode: { TRELLIS_CLUSTER_PAUSE_MS: "800", TRELLIS_CLUSTER_TEST_SLOW_FINAL_MS: "2500" },
+    envNode: { TRELLIS_CLUSTER_PAUSE_MS: "800", TRELLIS_TEST_SLOW_FINAL_MS: "2500" }, nodeArgs: ["--require", require.resolve("./o-cluster-slow-final")],
     envControl: { TRELLIS_CONTROL_REBALANCE_MIN_MS: "60000" },
   });
   t.after(() => c.stop());

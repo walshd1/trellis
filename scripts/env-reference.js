@@ -2,7 +2,8 @@
 /* Environment-variable reference for docs/OPERATIONS.md, generated from the sync server's sources.
  *   node scripts/env-reference.js           rewrite the block between the env-reference markers in docs/OPERATIONS.md
  *   node scripts/env-reference.js --check   exit 1 when the block is out of date (a variable was added, renamed or removed)
- * Every variable the server, the `trellis` CLI or the local MCP helper reads (env.X / process.env.X in server/src) is listed
+ * Every variable the server, the `trellis` CLI or the local MCP helper reads (env.X / process.env.X / flag(env, "X") in
+ * server/src) is listed
  * once. Default and purpose come from the server/README.md "Environment variables" table when it documents the variable
  * (first sentence only; the README stays the full reference), else from server/src/config.js (its default expression and
  * the comment on that line). Shell variables the CLI honours (EDITOR, NO_COLOR, ...) are left out.
@@ -58,7 +59,8 @@ function sources() {
 /** Variable name → files that read it. TZ counts when a file reads process.env.TZ (ical.js uses the process time zone). */
 function variables(src = sources()) {
   const vars = new Map();
-  for (const [f, s] of Object.entries(src)) for (const m of s.matchAll(/\b(?:process\.)?env\.([A-Z][A-Z0-9_]*)\b/g)) {
+  // env.NAME, process.env.NAME, and config.js's on/off switches flag(env, "NAME")
+  for (const [f, s] of Object.entries(src)) for (const m of s.matchAll(/\b(?:(?:process\.)?env\.|flag\(env, ")([A-Z][A-Z0-9_]*)\b/g)) {
     if (SHELL.has(m[1])) continue;
     if (!vars.has(m[1])) vars.set(m[1], new Set()); vars.get(m[1]).add(f);
   }
@@ -95,13 +97,15 @@ function configHints(src = sources()) {
   const out = new Map(); const cfg = src["config.js"] || "";
   const MB = 1024 * 1024;
   for (const line of cfg.split("\n")) {
-    const names = [...line.matchAll(/env\.([A-Z][A-Z0-9_]*)/g)].map(m => m[1]); if (!names.length) continue;
+    const names = [...line.matchAll(/(?:env\.|flag\(env, ")([A-Z][A-Z0-9_]*)/g)].map(m => m[1]); if (!names.length) continue;
     const note = (/(?<![:"'\w])\/\/\s*(.+)$/.exec(line) || [])[1]; // a trailing comment, not the // of a URL
     for (const n of names) {
       if (out.has(n)) continue;
       const m = new RegExp(`int\\(env\\.${n},\\s*([0-9 *+]+(?:MB|\\* 1024|\\* 60|\\* 3600|\\* 86400)?[0-9 *+]*)\\)`).exec(line);
       let def = null;
       if (m) { const expr = m[1].trim(); try { const v = Function("MB", `return (${expr});`)(MB); def = v % MB === 0 && v >= MB ? `${v / MB} MB` : String(v); } catch (e) { def = expr; } }
+      else if (new RegExp(`flag\\(env, "${n}", true\\)`).test(line)) def = "on";
+      else if (new RegExp(`flag\\(env, "${n}"\\)`).test(line)) def = "off";
       else if (new RegExp(`\\? true : bool\\(env\\.${n}\\)`).test(line)) def = "on";
       else if (new RegExp(`bool\\(env\\.${n}\\)`).test(line)) def = "off";
       else if (new RegExp(`env\\.${n} !== "off"`).test(line)) def = "on";

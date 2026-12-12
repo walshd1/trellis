@@ -20,6 +20,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { safeJsonParse } = require("./security");
+const { readState, writeState } = require("./durable-file");
 
 const KINDS = ["api", "capture", "calendar", "mcp", "broker", "email", "hookin", "slackin", "connect", "wshook", "omniproject"];
 const untied = e => !!e && !e.viaDevice && !e.viaRecovery;
@@ -28,12 +29,14 @@ function createUntiedTokens({ store, config, clock = () => new Date(), audit = (
   const file = path.join(config.dataDir, "_untied-tokens.json");
   const days = Math.max(0, Number(config.legacyTokenDays) || 0);
   let since = null;
-  try { const j = safeJsonParse(fs.readFileSync(file, "utf8")); if (j && typeof j.since === "string" && Date.parse(j.since)) since = j.since; } catch (e) { since = null; }
+  // not written yet when missing; a damaged marker throws (src/durable-file.js) rather than starting a new "since" date
+  const marker = readState(file, { missing: null, parse: safeJsonParse, valid: j => !!j && typeof j === "object" && typeof j.since === "string" && !!Date.parse(j.since) });
+  if (marker) since = marker.since;
   /** Write the marker once: every untied secret made before it is legacy. */
   function mark() {
     if (since || !canWrite()) return;
     since = new Date(clock().getTime()).toISOString();
-    try { fs.mkdirSync(config.dataDir, { recursive: true, mode: 0o700 }); fs.writeFileSync(file, JSON.stringify({ since }), { mode: 0o600 }); } catch (e) { /* read-only: nothing is legacy */ since = null; }
+    try { writeState(file, JSON.stringify({ since })); } catch (e) { /* read-only: nothing is legacy */ since = null; }
   }
   const legacy = e => untied(e) && !!since && String(e.createdAt || "") < since;
   /** When a legacy token stops working (ms), or 0 for no limit. */

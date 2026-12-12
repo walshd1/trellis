@@ -99,7 +99,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     for (const w of watchers) { try { if (w.has(ns)) w.changed(ns, { by, member, at, enc: h === null }); } catch (e) { /* a listener never fails the nudge */ } }
   }
   /* every write path of the service nudges the subscribed devices (the snapshot PUT names its device) */
-  for (const name of ["putData", "mutate", "capture", "emailIn", "delta"]) {
+  for (const name of ["putData", "mutate", "capture", "emailIn", "formIn", "delta"]) { // test/write-hooks.test.js: every write path
     const f = service[name]; if (typeof f !== "function") continue;
     service[name] = async function (ns, ...args) {
       const r = await f.call(this, ns, ...args);
@@ -225,7 +225,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   function closeAll() { for (const set of subs.values()) for (const s of [...set]) { try { s.res.write(`retry: 1000\n\n`); write(s, "bye", { reason: "shutdown", at: now() }); s.res.end(); } catch (e) { /* ignore */ } } }
   /** End every open event stream of ns (a cluster move: the devices reconnect through the proxy to the new node). */
   function endNs(ns) { const set = subs.get(ns); let n = 0; if (set) for (const s of [...set]) { try { s.res.write("retry: 1000\n\n"); s.res.end(); n++; } catch (e) { /* closed */ } } return n; }
-  const stats = () => ({ streams: total, max: MAX_TOTAL, namespaces: subs.size }); // max: the stream cap (503 beyond)
+  const stats = () => ({ streams: total, max: maxTotal, namespaces: subs.size }); // max: the effective stream cap (503 beyond)
 
   /** Another channel that wants the same "changed" nudges (after the same content-hash check): src/live.js. */
   const watch = w => { if (w && typeof w.has === "function" && typeof w.changed === "function") watchers.push(w); };

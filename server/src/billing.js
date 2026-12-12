@@ -52,6 +52,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
+const { readStateAsync } = require("./durable-file");
 const { HttpError, readBody } = require("./http-util");
 /* Stripe API paths start with V1 (kept out of literal "/v1/…" strings so the sync API's route scanners in test/ do not take
  * them for routes of this server). */
@@ -117,11 +118,9 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
 
   /* ---------- billing.json ---------- */
   const file = ns => path.join(store.nsDir(ns), "billing.json");
-  async function read(ns) {
-    let text; try { text = await fsp.readFile(file(ns), "utf8"); } catch (e) { if (e.code === "ENOENT") return null; throw e; }
-    let b = null; try { b = safeJsonParse(text, { maxDepth: 8 }); } catch (e) { b = null; }
-    return b && b.v === 1 ? b : null;
-  }
+  /** ns's billing state, or null when it has none. A damaged file throws (src/durable-file.js) instead of reading as
+   * "no billing state", so edit() never writes a fresh record over it. */
+  const read = ns => readStateAsync(file(ns), { missing: null, parse: t => safeJsonParse(t, { maxDepth: 8 }), valid: b => !!b && typeof b === "object" && b.v === 1 });
   /** Change ns's billing.json under its lock (fn edits it in place; created for subject on first use) → fn's answer or it. */
   const edit = (ns, subject, fn) => store.withLock("billing:" + ns, async () => {
     let b = await read(ns); const fresh = !b;

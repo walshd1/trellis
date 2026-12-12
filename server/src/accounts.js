@@ -73,6 +73,7 @@ const U = require("./account-util");
 const { createOrgs } = require("./account-orgs");
 const G = require("./account-gdpr");
 const { optionalLog } = require("./log");
+const { readState, writeState } = require("./durable-file");
 
 const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_IDLE = 7 * DAY, SESSION_ABS = 30 * DAY, SESSIONS_MAX = 50, SEEN_FLUSH = 5 * MIN;
@@ -83,13 +84,16 @@ const COOKIE_RE = /^\s*(__Host-trellis-acct|trellis-acct)=(tas_[A-Za-z0-9_.-]{40
 const rid = (n = 16) => crypto.randomBytes(n).toString("base64url");
 const clean = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, "").trim().slice(0, max);
 
-/** The SaaS key (HMAC of tokens, CSRF values and challenges): TRELLIS_SYNC_SAAS_SECRET, else DATA_DIR/_saas.key (made once,
- * mode 0600). Every node of a cluster needs the same one (docs/saas.md). */
+/** The SaaS key (HMAC of tokens, CSRF values and challenges): TRELLIS_SYNC_SAAS_SECRET, else DATA_DIR/_saas.key (made once
+ * when it does not exist, written durably with mode 0600). Every node of a cluster needs the same one (docs/saas.md). A
+ * key file that exists but cannot be read, or holds no valid key, stops the server (src/durable-file.js): a new key
+ * would sign every account out and break every link made with the old one. */
 function saasKey(config) {
   if (config.saasSecret) return Buffer.from(String(config.saasSecret), "utf8");
   const f = path.join(config.dataDir, "_saas.key");
-  try { const k = fs.readFileSync(f, "utf8").trim(); if (/^[A-Za-z0-9_-]{43,}$/.test(k)) return Buffer.from(k, "utf8"); } catch (e) { /* made below */ }
-  const k = rid(32); fs.mkdirSync(config.dataDir, { recursive: true, mode: 0o700 }); fs.writeFileSync(f, k, { mode: 0o600 });
+  const have = readState(f, { missing: null, parse: t => String(t).trim(), valid: k => /^[A-Za-z0-9_-]{43,}$/.test(k) });
+  if (have) return Buffer.from(have, "utf8");
+  const k = rid(32); writeState(f, k);
   return Buffer.from(k, "utf8");
 }
 

@@ -91,7 +91,7 @@ const TOPICS = Object.freeze([
     schema: S.obj({
       ns: ns(),
       seq: S.int({ min: 0 }),
-      kind: S.enumOf("putData", "mutate", "capture", "emailIn", "delta"),
+      kind: S.enumOf("putData", "mutate", "capture", "emailIn", "formIn", "delta"),
       by: opt(S.id(/^[A-Za-z0-9._:-]{1,80}$/, { max: 80 })),
       at: S.int({ min: 0 }),
       node: opt(S.str({ max: 32, re: /^[a-z0-9][a-z0-9-]{0,31}$/ })),

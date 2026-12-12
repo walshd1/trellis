@@ -341,6 +341,11 @@ Optional features that make outgoing requests (link previews, calendar-feed fetc
 by default and protected against server-side request forgery; turn off what you don't use (`TRELLIS_SYNC_LINK_PREVIEW=off`,
 `TRELLIS_SYNC_ICS_FETCH=off`, `TRELLIS_SYNC_PUBLISH=off`, `TRELLIS_SYNC_WEBDAV_PROXY=0`).
 
+On/off switches of the sync server (those read by `src/config.js`) all take the same words, in any letter case: `1`,
+`true`, `yes` or `on` turn a feature on; `0`, `false`, `no` or `off` turn it off; unset or empty keeps the default. Any
+other value stops the server at start-up with a message naming the variable, so a typing error cannot leave a feature on
+or off by surprise. `TRELLIS_SYNC_TRUST_PROXY` also takes a number of trusted proxy hops (at most 10).
+
 ## Data directory and permissions
 
 Everything the server knows is in `TRELLIS_SYNC_DATA_DIR`: per library (`<sha256 of the token>/`) its `data.json`,
@@ -355,6 +360,34 @@ revocation, ids and labels only) and the Web Push keys.
   `chmod 700`.
 - Encrypt the disk or volume at rest if the host is shared or in the cloud: libraries are only end-to-end encrypted when
   the user turns on encryption in the app, and `integrations.json` holds third-party tokens.
+
+### Damaged state files
+
+The small state files at the top of the data directory, and a few per library, are read strictly: a missing file means
+"not created yet", but a file that exists and cannot be read or parsed stops the server (or the request) with an error
+instead of being treated as empty. This covers `_admin.json` (administrator accounts), `_saas.key` (the hosted-accounts
+key), `_epoch.json` (the HA epoch and fence), `_setup.json` (rotated setup keys and retired configured tokens),
+`_transport.json`, `_untied-tokens.json`, each library's `billing.json` and the control node's `moves.json`. Reading
+any of them as empty would reopen the first-administrator setup, replace the accounts key (signing everyone out), unfence
+a fenced node, let retired tokens sign in again, or drop billing state and queued moves. These files are written
+atomically and durably (temporary file, fsync, rename, folder fsync), so damage normally means a disk, permission or
+manual-editing fault.
+
+The error names the file and the kind of fault (`state_damaged`, for example `read failed: EACCES` or `not readable as
+stored`), never its content. A copy of the damaged file is kept beside it as `<name>.damaged-<time>`; the file itself
+stays in place, so a restart refuses again instead of starting with empty state. To recover:
+
+1. Stop the server (or the control node). Check the disk (`df`, `dmesg`) and the file's owner and mode (`0600`, owned by
+   the service user, uid 1000 in Docker): a permission fault is fixed by `chown`/`chmod` alone, and the server starts.
+2. Otherwise restore that one file from the latest backup (see [Backups](#backups)) into the data directory, with mode
+   `0600`. On an HA standby, the primary's copy is the source; on a cluster, a control replica's `moves.json` is.
+3. Start the server and check `GET /health` and the log. Keep the `.damaged-*` copy until you are sure, then delete it:
+   it may hold secrets (password hashes, keys).
+4. Only if no backup exists: for `_untied-tokens.json` and `_transport.json`, removing the file lets the server decide
+   again (untied tokens count as made after the new date; the transport policy is decided from the data present). For
+   `_saas.key` and `_admin.json`, removing the file signs every hosted account out, or reopens the first-administrator
+   setup to the holder of a library setup key; do it only on a trusted network and enrol an administrator at once
+   (`trellis-sync-server admin create <name>`). Never remove `_epoch.json` on a node that may have been fenced.
 
 ## Backups
 
@@ -695,7 +728,7 @@ poll would.
 | `trellis.cluster.map-changed` | broadcast | no | the control node after each map commit | proxies and nodes: fetch the map now |
 | `trellis.cluster.revoke` | broadcast | no | secret revoke, device removal, admin session revoke (the audit wrapper) | proxies: forget cached lookups for the namespace |
 | `trellis.cluster.cache-invalidate` | broadcast | yes | a node in a cluster after a secret is created | proxies: drop a cached "unknown" for its hash, or refresh the map |
-| `trellis.event.library-changed` | log (key: namespace) | no | every write (put, mutate, capture, e-mail in, a delta that changed something) | your own consumers (ids and a sequence number only) |
+| `trellis.event.library-changed` | log (key: namespace) | no | every write (put, mutate, capture, e-mail in, a public form answer, a delta that changed something) | your own consumers (ids and a sequence number only) |
 | `trellis.event.audit` | log (key: node) | no | every hash-chained audit line | your own consumers (SIEM) |
 | `trellis.event.connect` | log (key: namespace) | no | connect-endpoint calls and connection changes | your own consumers |
 
@@ -851,6 +884,7 @@ agents ever become label values, every metric has a series cap, and anything ove
 | `trellis_job_runs_total`, `trellis_job_failures_total` | counter | `task` (`integrations`, `push_webhooks`, `imap`, `audit_verify`, `omniproject`) |
 | `trellis_job_last_success_timestamp_seconds` | gauge | `task` |
 | `trellis_audit_chain_ok`, `trellis_audit_chain_last_verify_timestamp_seconds` | gauge | checked every `TRELLIS_METRICS_AUDIT_VERIFY_MS` |
+| `trellis_audit_write_failures_total` | counter | audit records this process could not write (full disk, permissions); each also logs `audit write failed` at error level with the error code and place. Alert on any increase |
 | `trellis_backup_last_success_timestamp_seconds` | gauge | from `_backup-status.json`, written by `server.js backup` |
 | `trellis_build_info` | gauge | `component`, `version` |
 | `trellis_metrics_series_dropped_total` | counter | `metric` |
@@ -1150,7 +1184,7 @@ in full.
 
 <!-- env-reference:start (generated by node scripts/env-reference.js; do not edit by hand) -->
 
-### Sync server (332 variables)
+### Sync server (331 variables)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -1183,7 +1217,6 @@ in full.
 | `TRELLIS_CLUSTER_GRACE_MS` | 86400000 | How long a node keeps the read-only old copy of a library that moved away before deleting it. |
 | `TRELLIS_CLUSTER_MAP_POLL_MS` | 5000 | A node's retry delay for the control node's map long poll. |
 | `TRELLIS_CLUSTER_PAUSE_MS` | 5000 | A move's write pause on the source: a request waits at most this long, then gets 503 + Retry-After: 1. |
-| `TRELLIS_CLUSTER_TEST_SLOW_FINAL_MS` | (none) | Tests only: slows a move's final copy by this many ms. |
 | `TRELLIS_CONTROL_ADVERTISE_URL` | `http://127.0.0.1:<port>` | The address other control replicas reach this one at (the follower mirror). |
 | `TRELLIS_CONTROL_COPY_TIMEOUT_MS` | 3600000 | How long a move's first copy may take before the move is aborted. |
 | `TRELLIS_CONTROL_DATA_DIR` | `./control-data` | The control node's folder: map.json, map.log, moves.json, administrators, its audit log, the file lock. |

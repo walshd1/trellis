@@ -6,6 +6,39 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ## [Unreleased]
 
+### Server reliability fixes
+- State files that exist but cannot be read or parsed now stop the server with an error naming the file
+  (`state_damaged`), instead of being read as empty: `_admin.json`, `_saas.key`, `_epoch.json`, `_setup.json`,
+  `_transport.json`, `_untied-tokens.json`, `billing.json` and the control node's `moves.json`. Only a missing file gives
+  the default. A copy of the damaged file is kept as `<name>.damaged-<time>`; recovery steps are in docs/OPERATIONS.md
+  "Damaged state files". An unreadable `_saas.key` is never replaced by a new key. These files are now all written
+  atomically and durably (temporary file, fsync, rename, folder fsync) through one writer (`src/durable-file.js`).
+- An answer to a public form now nudges open event streams and emits `trellis.event.library-changed` (kind `formIn`),
+  like every other write; before, connected devices learnt of it only at their next sync. A test checks that every write
+  path of the service reaches both after-write hooks.
+- The gauge `trellis_sse_connections_limit{channel="events"}` reports the configured `TRELLIS_SYNC_EVENTS_MAX`; it
+  always showed the default 1000.
+- A failed write to the audit log now logs `audit write failed` at error level (error code and place, never the
+  record) and increments the new counter `trellis_audit_write_failures_total`. The request still goes on, and the
+  append stays synchronous.
+- The SMTP client reads replies with limits (4096 characters per line, 200 lines per reply or replies held) and ends
+  the connection with an `smtp_protocol` error beyond them, as the IMAP reader does. It also refuses a sender or
+  recipient address that contains a line break (`bad_address`), as a second layer behind the callers' checks.
+- The cluster node no longer reads the test-only variable `TRELLIS_CLUSTER_TEST_SLOW_FINAL_MS`; tests slow a move's
+  final copy through an injected hook (`createApp` option `clusterHooks`) instead. The variable is removed from the
+  environment reference.
+- `sendPush` (Web Push) requires the caller's fetcher and no longer falls back to the built-in `fetch`; the server
+  already passes its SSRF-safe fetcher.
+- Cluster moves: after the flip, a failed activation on the destination is no longer hidden by a successful release on
+  the source. Each step keeps its own error; the move is then recorded as done with an "after the flip" note instead of
+  a clean finish.
+- On/off switches read by the sync server's `src/config.js` share one strict grammar: `1`, `true`, `yes`, `on` and `0`,
+  `false`, `no`, `off`, in any letter case; unset or empty keeps the default. Before, `false`, `no` and `OFF` left five
+  features on (publishing, link previews, calendar fetching, delta sync and its clean-up), and `on` turned four others
+  off (for example `TRELLIS_SYNC_LIVE=on`). **Any other word now stops the server at start-up** with a message naming the
+  variable; check your environment for misspelled values before upgrading. `TRELLIS_SYNC_TRUST_PROXY` still takes a
+  number of hops.
+
 ### Added
 - Places on tags and a Nearby list while Trellis is open (OmniFocus 9, web part). Turn on Settings → Choose how Trellis
   works → Features → Nearby (off by default). Then a tag's Details has a Place… button: type or paste coordinates
