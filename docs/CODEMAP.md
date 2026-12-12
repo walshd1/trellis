@@ -575,7 +575,7 @@ Server identity pinning and device proofs for requests to a Trellis Sync server
 
 - 349 lines, lazy, loaded by `js/sync/devices.js Lazy.group("trust")`; 5h: server identity pinning, signed-answer checks and device proofs (the trust Lazy group, loaded by js/sync/devices.js).
 - Defines (main: `TrellisTrust`): `TrellisTrust`
-- Tests: collab.smoke.js*, features.smoke.js, guarded-checks.test.js*, server-trust.smoke.js, server-trust.test.js
+- Tests: collab.smoke.js*, features.smoke.js, guarded-checks.test.js*, p2p-signal.smoke.js*, server-trust.smoke.js, server-trust.test.js
 
 <a id="f-js-sync-sync-channels-js"></a>
 ### js/sync/sync-channels.js
