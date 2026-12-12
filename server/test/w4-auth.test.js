@@ -377,4 +377,19 @@ describe("SRV-ACCOUNTS-07: plan limits hold under concurrency", () => {
       assert.equal(more.filter(r => r.status === "fulfilled").length, 1, JSON.stringify(more.map(r => r.status)));
     } finally { await h.close(); }
   });
+  test("admin sessions naming an Object.prototype key are not administrators (own-property lookups)", async () => {
+    const { createAdmin, FILE } = require("../src/admin");
+    const { sha256 } = require("../src/store");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-adm-proto-"));
+    try {
+      fs.writeFileSync(path.join(dir, FILE), JSON.stringify({ admins: {}, sessions: {}, settings: {} }));
+      const tok = "tads_" + "A".repeat(43); const t = Date.now();
+      const sess = { adminId: "constructor", stage: "full", csrf: "", via: "password", expiresAt: t + 3600e3, lastSeenAt: t };
+      fs.writeFileSync(path.join(dir, "_admin-local.json"), JSON.stringify({ sessions: { [sha256(tok)]: sess }, used: { constructor: { step: 9 } } }));
+      const adm = createAdmin({ config: { dataDir: dir }, store: {}, devices: {}, audit: () => {}, authFails: createLimiter(60e3, 10), nsSet: () => {}, publicBase: () => null, clientIp: () => "127.0.0.1", ha: { role: () => "standby" } });
+      const req = { headers: { authorization: "Bearer " + tok }, socket: {} };
+      await assert.rejects(adm.authorize(req), e => e.status === 401);
+      assert.equal(await adm.fullSession(req), false);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
 });

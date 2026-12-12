@@ -158,7 +158,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     j.sessions = l && l.sessions && typeof l.sessions === "object" && !Array.isArray(l.sessions) ? l.sessions : {};
     const used = l && l.used && typeof l.used === "object" ? l.used : {};
     for (const [id, u] of Object.entries(used)) {
-      const a = j.admins[id]; if (!a || !u || typeof u !== "object") continue;
+      const a = Object.hasOwn(j.admins, id) ? j.admins[id] : null; if (!a || !u || typeof u !== "object") continue;
       if (a.totp && Number(u.step) > Number(a.totp.lastStep || 0)) a.totp.lastStep = Number(u.step);
       for (const pk of passkeysOf(a)) { const c = u.pk && Number(u.pk[pk.id]); if (c > Number(pk.signCount || 0)) pk.signCount = c; }
     }
@@ -209,7 +209,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /** Drop expired sessions from j. */
   function prune(j) {
     const t = now();
-    for (const [h, s] of Object.entries(j.sessions)) if (!j.admins[s.adminId] || s.expiresAt <= t || (s.stage === "full" && t - s.lastSeenAt > IDLE_MS)) delete j.sessions[h];
+    for (const [h, s] of Object.entries(j.sessions)) if (!Object.hasOwn(j.admins, s.adminId) || s.expiresAt <= t || (s.stage === "full" && t - s.lastSeenAt > IDLE_MS)) delete j.sessions[h];
   }
   /** Start a session of stage for admin a in j → {token, s}. extra: {amr (how it was signed in), idp ({amr, acr} of a
    * single sign-on)}. */
@@ -229,7 +229,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     if (req.trellisAdmin) { const c = requestContext.getStore(); if (c) c.actor = "admin:" + req.trellisAdmin.id; return { h: "cluster:" + req.trellisAdmin.id, s: { stage: "full", csrf: "", amr: ["cluster"], via: "cluster" }, admin: { id: req.trellisAdmin.id, name: req.trellisAdmin.name, recovery: [] }, viaCookie: false }; }
     const p = presented(req); if (!p) return null;
     const h = sha256(p.token); let j = load(); const s = j.sessions[h]; const t = now();
-    if (!s || !j.admins[s.adminId]) return null;
+    if (!s || !Object.hasOwn(j.admins, s.adminId)) return null;
     if (s.expiresAt <= t || (s.stage === "full" && t - s.lastSeenAt > IDLE_MS)) { await edit(x => { delete x.sessions[h]; }); return null; }
     if (t - s.lastSeenAt > MIN) { await edit(x => { if (x.sessions[h]) x.sessions[h].lastSeenAt = t; }); j = load(); }
     const c = requestContext.getStore(); if (c) c.actor = "admin:" + s.adminId;

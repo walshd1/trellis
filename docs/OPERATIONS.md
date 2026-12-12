@@ -869,7 +869,9 @@ Every answer carries `X-Request-Id`, and the server's log lines for that request
 same `rid`, so a user's report ("it failed at 14:02, request id …") finds the log line. The server makes a fresh id unless
 the request came through the trusted proxy (`TRELLIS_SYNC_TRUST_PROXY`) with an `X-Request-Id` of 8 to 128 safe characters;
 from anyone else the header is ignored. The proxy must not pass on a client's own `X-Request-Id`, `traceparent` or
-`tracestate` (the shipped Caddyfiles and the examples above remove them), or clients could choose log and trace ids.
+`tracestate` (the shipped Caddyfiles and the examples above remove them), or clients could choose log and trace ids. ingress-nginx passes them on; the Helm chart's `ingress.annotations` has a commented-out `configuration-snippet`
+that replaces them, for controllers that allow snippet annotations. Without it, client-chosen ids only affect log and
+trace correlation, not access.
 
 `TRELLIS_OTLP_TRACES_URL` sends request spans over OTLP/HTTP (JSON) to an OpenTelemetry collector, sampled at
 `TRELLIS_OTLP_TRACES_SAMPLE` (default 10 %). A span carries only the method, the route group and the status: no paths,

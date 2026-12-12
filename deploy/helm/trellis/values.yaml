@@ -165,6 +165,14 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # ingress-nginx passes on a client's own X-Request-ID and trace headers, and TRELLIS_SYNC_TRUST_PROXY makes
+    # the server take them, so clients could pick their log and trace ids. If your controller allows snippet
+    # annotations (allow-snippet-annotations; off by default from v1.9, and then this annotation is refused),
+    # uncomment this to replace them:
+    # nginx.ingress.kubernetes.io/configuration-snippet: |
+    #   proxy_set_header X-Request-ID $request_id;
+    #   proxy_set_header traceparent "";
+    #   proxy_set_header tracestate "";
 
 metrics:
   # -- the separate metrics listener on 9464 (bearer token: the Secret's metrics-token)
