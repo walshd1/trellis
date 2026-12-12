@@ -59,7 +59,7 @@ Folder: `app/js/core`. Contract: [CONTRACT.md, core](../app/CONTRACT.md#feature-
 | [`js/core/a11y.js`](#f-js-core-a11y-js) | 145 | lazy, loaded by `js/core/ui-layout.js Lazy.group("a11y")` | stays | Keyboard and screen-reader glue for WCAG 2.2 AA, with dialog names, focus trap and return, keyboard row focus, tab arrows and a sync live region |
 | [`js/core/link-providers.js`](#f-js-core-link-providers-js) | 262 | lazy, loaded by `js/core/url-scheme.js` | stays | Link providers: the apps allowed to add tasks through trellis:// links (Shortcuts, Raycast, Alfred, Tasker, a bookmarklet …), their pairing, tokens and limits, the "Ask … |
 | [`js/core/parse-langs.js`](#f-js-core-parse-langs-js) | 277 | lazy, loaded by `js/i18n/languages.js` | stays | Trellis — the quick-add parser's date and time words in the interface languages (js/core/parse.js LOC_WORDS and TIME_WORDS, moved out of start-up: about 37 KB that only … |
-| [`js/core/tab-writer.js`](#f-js-core-tab-writer-js) | 117 | lazy, loaded by `js/sync/auto-sync.js Lazy.group("tabs")` | stays | One writer tab and change notices between tabs (suggestion 16 |
+| [`js/core/tab-writer.js`](#f-js-core-tab-writer-js) | 117 | lazy, loaded by `js/sync/auto-sync.js Lazy.group("tabs")` | stays | One writer tab and change notices between tabs |
 
 <a id="f-js-core-engine-js"></a>
 ### js/core/engine.js
@@ -249,7 +249,7 @@ Trellis — the quick-add parser's date and time words in the interface language
 <a id="f-js-core-tab-writer-js"></a>
 ### js/core/tab-writer.js
 
-One writer tab and change notices between tabs (suggestion 16
+One writer tab and change notices between tabs
 
 - 117 lines, lazy, loaded by `js/sync/auto-sync.js Lazy.group("tabs")`; Page security and storage wave: one writer tab (Web Locks) and id-only change notices between tabs (BroadcastChannel); the Lazy group "tabs" registered by js/sync/auto-sync.js, loaded when idle.
 - Tests: features.smoke.js, tab-writer.smoke.js

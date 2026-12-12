@@ -1549,7 +1549,7 @@ informational issues. All are fixed with regression tests, except the residuals 
   `W10A.pdfUrlOk` check); and `script-src blob:`, because plug-in frames (`srcdoc`, which inherit the page's policy) run
   the plug-in's code as a blob script through the hashed loader in `app/js/integrations/plugin-runner.js`. Pinned by
   `app/test/csp-hashes.test.js`, `server/test/security-headers.test.js` (SEC-H03) and `app/test/redteam-client.smoke.js`.
-- **Several tabs.** `app/js/core/tab-writer.js` (Lazy group "tabs", loaded when idle): with Web Locks one tab holds the
+- **Tabs: one writer, change notices.** `app/js/core/tab-writer.js` (Lazy group "tabs", loaded when idle): with Web Locks one tab holds the
   lock `trellis-writer` and runs automatic sync (`app/js/sync/auto-sync.js` asks `TrellisTabs.writer()`); the others wait
   for it. Every tab still saves its own edits. After a save a tab posts `{v, tab, tasks?, projects?, pages?, settings?}` on
   the BroadcastChannel `trellis-changes`: record ids only, never content. A receiving tab checks the message with

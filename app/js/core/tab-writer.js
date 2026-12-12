@@ -1,4 +1,4 @@
-/* One writer tab and change notices between tabs (suggestion 16; docs/SECURITY-MODEL.md "Tabs: one writer, change notices").
+/* One writer tab and change notices between tabs. Suggestion 16; docs/SECURITY-MODEL.md "Tabs: one writer, change notices".
  * Loaded when the browser is next idle after start-up (Lazy group "tabs", registered in js/sync/auto-sync.js); not in the
  * sandbox, not on the claude.ai page (its db backend has live snapshots of its own) and not while the library is sealed
  * (encryption at rest: a notice could not be read back without the key, so nothing is sent).
@@ -26,7 +26,7 @@
   const tab = Math.random().toString(36).slice(2, 10);
   /** "pending" until Web Locks answers, then "writer" or "waiting"; "fallback" without Web Locks. */
   let role = "pending";
-  const locks = (() => { try { return navigator.locks && typeof navigator.locks.request === "function" ? navigator.locks : null; } catch (e) { return null; } })();
+  const locks = (() => { try { return navigator.locks && navigator.locks.request ? navigator.locks : null; } catch (e) { return null; } })();
   if (!locks) role = "fallback";
   else {
     try {
@@ -40,7 +40,7 @@
   /** The storage backend this tab reads notices from, or null when notices are off for it (see the header). */
   function backend() {
     const st = TS && TS.current;
-    if (!st || st.sealed || (G.Sandbox && G.Sandbox.active) || G.W5B_SANDBOX) return null;
+    if (!st || st.sealed || Sandbox.active || G.W5B_SANDBOX) return null;
     return st.kind === "local" || st.kind === "indexeddb" ? st : null;
   }
   const ID = { type: "array", items: { type: "id", max: 128 }, max: 5000, optional: true };
@@ -50,6 +50,7 @@
   /** @type {Record<string, Set<string>>} */ let pend = {}; let pendSettings = false; let /** @type {any} */ timer = null;
   /** @type {BroadcastChannel | null} */ let bc = null;
   try { bc = new BroadcastChannel("trellis-changes"); } catch (e) { bc = null; }
+  /** Post the ids collected since the last notice, once this tab's writes have reached storage (st.flush), so a tab that reloads them reads the new values. */
   async function send() {
     timer = null; const st = backend(); if (!bc || !st) { pend = {}; pendSettings = false; return; }
     /** @type {any} */ const msg = { v: 1, tab };
@@ -60,7 +61,7 @@
     try { await (st.flush ? st.flush() : null); } catch (e) { /* the write reports its own failure */ }
     try { bc.postMessage(msg); } catch (e) { /* channel closed */ }
   }
-  if (typeof Store !== "undefined") Store.on("change", cs => {
+  Store.on("change", cs => {
     if (!bc || Store.from(cs, "load", "sandbox")) return;
     cs.ops.forEach(op => {
       if (op.stored) return; // already in storage when it came (a load, a live snapshot): not this tab's write
@@ -71,13 +72,12 @@
   }, Store.PRIO.OBSERVE);
 
   /* ---------- receiving ---------- */
-  /** @param {IDBRequest} r @returns {Promise<any>} */
-  const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const req = TS.idbReq; // an IndexedDB request as a promise (js/core/storage.js)
   /** The records named by msg (null for a record that is gone) and, when asked, the stored settings, read from storage. */
   async function read(/** @type {any} */ st, /** @type {any} */ msg) {
     /** @type {any} */ const out = { settings: undefined };
     if (st.kind === "local" && st.where && st.where() === "localStorage") {
-      let o = null; try { o = JSON.parse(localStorage.getItem(TS.LS_KEY) || "null"); } catch (e) { return null; }
+      let o = null; try { o = SafeJSON.or(localStorage.getItem(TS.LS_KEY), null); } catch (e) { return null; }
       if (!o || typeof o !== "object") return null;
       COLLS.forEach(c => { out[c] = {}; (msg[c] || []).forEach((/** @type {string} */ id) => { const r = o[c] && Object.prototype.hasOwnProperty.call(o[c], id) ? o[c][id] : null; out[c][id] = r && typeof r === "object" && r.id === id ? r : null; }); });
       if (msg.settings) out.settings = o.settings && typeof o.settings === "object" ? o.settings : null;
@@ -105,7 +105,7 @@
       ids.forEach(id => { const r = got[c][id]; if (r) m[id] = r; else delete m[id]; n++; });
       next[c] = m;
     });
-    if (got.settings && typeof defaultSettings === "function") { next.settings = Object.assign(defaultSettings(), got.settings); n++; }
+    if (got.settings) { next.settings = Object.assign(defaultSettings(), got.settings); n++; }
     if (!n) return 0;
     Store.replaceAll(next, { origin: "load" });
     try { scheduleRender(); } catch (e) { /* no view (tests) */ }
