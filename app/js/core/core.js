@@ -306,7 +306,7 @@ const isQuotaErr = e => !!e && (e.code === "quota_exceeded" || e.code === 22 || 
  * the save-failure banner (js/core/save-safety.js) listens. Never throws (also before ui-base.js defines Hooks). */
 /** An array for test hooks that keeps whole only its last 20 entries: older ones are blanked ("" or {}), so prompts and
  * exported files do not pile up in page memory; the length still counts every entry. Tests: test/test-recorders.test.js */
-function recentLog() { const a = []; a.push = function (x) { const n = Array.prototype.push.call(this, x); if (n > 20) this[n - 21] = typeof this[n - 21] == "string" ? "" : {}; return n; }; return a; }
+function recentLog() { const a = /** @type {any} */ ([]); a.push = function (x) { const n = Array.prototype.push.call(this, x); if (n > 20) this[n - 21] = typeof this[n - 21] == "string" ? "" : {}; return n; }; return a; }
 function reportSaveError(e, where, quiet) {
   const code = (e && (e.name || e.code)) || "error";
   try { console.warn("save failed", where, code); Hooks.emit("save:failed", { where, quota: isQuotaErr(e), quiet: !!quiet, code }); } catch (x) { /* Hooks not loaded yet */ }
