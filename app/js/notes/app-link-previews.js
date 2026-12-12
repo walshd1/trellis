@@ -26,6 +26,7 @@
   function pdfUrlOk(u) {
     u = String(u || ""); if (!/^https:\/\//i.test(u) && !(/^http:\/\//i.test(u) && location.protocol !== "https:")) return false;
     if (cspBlocked || isHost() || (W.__TAURI__ && W.__TAURI__.core)) return false;
+    if (typeof TrellisSpaces === "object" && TrellisSpaces.holdImages()) return false; // a space member's PDF is a link, not a zero-click load
     for (const meta of document.querySelectorAll('meta[http-equiv="Content-Security-Policy" i]')) { // every policy must allow it (rtc: the page ships its own)
       const dir = {}; String(meta.content || "").split(";").forEach(p => { const a = p.trim().split(/\s+/); if (a[0]) dir[a[0].toLowerCase()] = a.slice(1); });
       const list = dir["object-src"] || dir["default-src"]; if (list && !list.some(s => s === "*" || s === "https:" || u.startsWith(s.replace(/\/?\*?$/, "")))) return false;

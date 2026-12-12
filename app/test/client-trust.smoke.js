@@ -3,9 +3,11 @@
  *            such records (and list items / references with such ids); nothing injected runs or appears
  *   SEC-CU03 wrong-typed numbers, lists and text in tasks, projects and pages get their types; the views still draw
  *   SEC-CU05 one part of the screen that throws does not stop the others (Settings still opens)
- *   SEC-CU04 an object, list or invalid string where a colour or link belongs is dropped; a row's colour goes through safeColor
+ *   SEC-CU04 an object, list or invalid string where a colour or link belongs is dropped; a row's colour goes through safeColor;
+ *     attachment sources: inline data stays local, a remote attachment or cover waits in a space workspace
  *   SEC-CU06 a data-confirm arriving in markup does not count as an armed two-click confirm; shared-space actions run only
- *            from the panel the app drew; a role change is proposed first and made by the app's own button
+ *            from the panel the app drew (spaces and the sharing dialog); a role change is proposed first and made by the app's
+ *            own button
  *   SEC-CU02 an element merely carrying the plug-in host's id gets no exemption from the DOM safety net
  *   SEC-SUPPLY01 the SVG Mermaid returns is sanitised before insertion (scripts, foreign objects, handlers, outside links,
  *            loading CSS removed); markup in a diagram's labels reaches Mermaid's layout only as text
@@ -98,6 +100,15 @@ const BAD_IDS = ['x"><img src=x onerror="window.__hit=1">', "a b", "x'y", "a<b",
     ok(r.links === "l1,l2+", "an object where a URL belongs is dropped (the item stays)");
     ok(r.tc === "b", "tag colours keep only valid colour strings");
     ok(!r.html, "a row's inline colour goes through safeColor");
+    const at = await ev(() => {
+      const far = { id: "a1", type: "image/png", url: "https://example.invalid/cover.png" }, bad = { id: "a2", type: "image/png", data: "https://example.invalid/d.png" };
+      const TSp = typeof TrellisSpaces === "object" ? TrellisSpaces : null, had = TSp && TSp.holdImages; const out = { personal: attSrc(far), data: attSrc(bad), local: attSrc({ id: "a3", data: "data:image/png;base64,AA==" }), pdfLib: W10A.pdfUrlOk("https://example.invalid/a.pdf") };
+      if (TSp) TSp.holdImages = () => true; else window.TrellisSpaces = { holdImages: () => true };
+      try { out.space = attSrc(far); out.pdf = W10A.pdfUrlOk("https://example.invalid/a.pdf"); } finally { if (TSp) TSp.holdImages = had; else delete window.TrellisSpaces; }
+      return out;
+    });
+    ok(at.data === "" && /^data:/.test(at.local), "inline attachment data must stay on this machine (a web address there loads nothing)");
+    ok(at.personal === "https://example.invalid/cover.png" && at.space === "" && at.pdfLib === true && at.pdf === false, "a remote attachment, cover or PDF embed loads in the library but waits in a space workspace: " + JSON.stringify(at));
   });
 
   await T("SEC-CU06", async ({ p, ok, ev }) => {
@@ -109,6 +120,19 @@ const BAD_IDS = ['x"><img src=x onerror="window.__hit=1">', "a b", "x'y", "a<b",
     await ev(() => { const b = document.createElement("button"); b.id = "stray2"; b.dataset.act = "trash-empty"; document.body.appendChild(b); });
     await ev(() => { const b = document.getElementById("stray2"); b.click(); b.click(); });
     ok(await ev(() => !S.tasks.tr1), "the app's own two-click confirm still works");
+    const shr = await ev(async () => {
+      if (typeof TrellisSpaces !== "object" || typeof lzJS !== "function") return null;
+      await lzJS("spaces/share-ui"); const UI = globalThis.TrellisShareUI; if (!UI) return null;
+      const api0 = TrellisSpaces.api, sp0 = TrellisSpaces.spacePath; let calls = 0; TrellisSpaces.api = async () => { calls++; return { roles: {} }; }; TrellisSpaces.spacePath = () => "/x";
+      try {
+        UI.PR.pid = "p1"; UI.PR.wsId = "ws1";
+        const sel = document.createElement("select"); sel.dataset.actChange = "shr-prole"; sel.dataset.v = "m0123456789abcdef"; sel.innerHTML = '<option value="admin" selected>admin</option>';
+        document.body.appendChild(sel); sel.dispatchEvent(new Event("change", { bubbles: true })); await new Promise(r => setTimeout(r, 100));
+        return { calls };
+      } finally { TrellisSpaces.api = api0; TrellisSpaces.spacePath = sp0; document.getElementById("modalWrap") && typeof closeModal === "function" && closeModal(); }
+    });
+    if (shr) ok(shr.calls === 0, "a project-role change from a control outside the sharing dialog does nothing");
+    else ok(true, "sharing dialog not built in this page: skipped");
     const sp = await ev(async () => {
       if (typeof TrellisSpaces !== "object" || !TrellisSpaces.loadUI) return null;
       const UI = await TrellisSpaces.loadUI();

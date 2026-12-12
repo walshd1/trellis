@@ -49,7 +49,7 @@ const pdfData = s => (/^https?:/i.test(s) ? `data="${esc(s)}"` : `data-pdf="${es
 /** Load the drawer's PDF previews: each object[data-pdf] gets its file as a blob URL typed application/pdf (once). */
 const pdfObjs = () => document.querySelectorAll("object[data-pdf]").forEach(o => { const s = o.dataset.pdf; o.removeAttribute("data-pdf"); fetch(s).then(r => r.blob()).then(b => { o.data = URL.createObjectURL(new Blob([b], { type: "application/pdf" })); }, () => {}); });
 /** The opening <a> of an attachment link: a safe href for viewable types (else "#"), opened through att-open in a new tab. */
-const attA = (a, src) => `<a href="${esc((!/^data:/i.test(src) && attView(a.type) && W13D.safeHref(src)) || "#")}" data-act="att-open" data-v="${esc(a.id)}" target="_blank" rel="noopener">`;
+const attA = (a, src) => `<a href="${esc((!/^data:/i.test(src) && attView(a.type) && W13D.safeHref(src || a.url)) || "#")}" data-act="att-open" data-v="${esc(a.id)}" target="_blank" rel="noopener">`;
 /** Open an attachment in a new tab: a data: URL becomes a blob URL (types that can't be viewed safely as a download), text shown as plain text. */
 function attOpen(src, name, type) {
   const m = /^data:([^;,]*)(?![^;,])([^,]*),/i.exec(src = String(src || ""));
@@ -58,7 +58,7 @@ function attOpen(src, name, type) {
   if (attView(type)) { const w = window.open(src, "_blank"); if (w) w.opener = null; return; }
   const x = document.createElement("a"); x.href = src; x.download = name || "file"; x.target = "_blank"; x.rel = "noopener"; /* R19-07 */ document.body.appendChild(x); x.click(); x.remove();
 }
-ACT["att-open"] = el => { let a = null; Object.values(S.tasks).concat(Object.values(S.projects)).some(o => (a = ((o && o.attachments) || []).find(x => x.id === el.dataset.v))); if (el.dataset.src || a) attOpen(el.dataset.src || attSrc(a), a && a.name, a && a.type); };
+ACT["att-open"] = el => { let a = null; Object.values(S.tasks).concat(Object.values(S.projects)).some(o => (a = ((o && o.attachments) || []).find(x => x.id === el.dataset.v))); if (el.dataset.src || a) attOpen(el.dataset.src || attSrc(a) || a.url, a && a.name, a && a.type); };
 function renderDrawer() { return RenderPass.pass(() => { drawerDepth++; try { return drawRender(); } finally { drawerDepth--; } }); } // the render pass outermost (js/core/core.js RenderPass)
 /** Draw the drawer for S.openId (DRAWER_BEFORE last pushed first, then the sections, DRAWER_SECTIONS and DRAWER_AFTER in push order); closes it when the task is gone. */
 function drawRender() {

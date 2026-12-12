@@ -323,8 +323,9 @@
   }, true);
   /* Local file attachments (no asset store: files are kept inside the task, up to 5 MB each). */
   const LOCAL_MAX = 5 * 1024 * 1024;
-  // ATTACHMENT_STORES (js/tasks/drawer.js) first; each attach wraps the stores pushed before it, this inline one innermost
-  window.attSrc = a => { for (let i = ATTACHMENT_STORES.length - 1; i >= 0; i--) { const s = ATTACHMENT_STORES[i].src; const u = s && s(a); if (u !== undefined) return u; } return a.data || (/^(https?:|blob:|data:)/.test(a.url || "") ? a.url : "/_blob/" + a.id); };
+  // ATTACHMENT_STORES (js/tasks/drawer.js) first; each attach wraps the stores pushed before it, this inline one innermost.
+  // Inline data must stay on this machine; a remote url waits ("") in a space workspace, so opening a task fetches nothing.
+  window.attSrc = a => { for (let i = ATTACHMENT_STORES.length - 1; i >= 0; i--) { const s = ATTACHMENT_STORES[i].src; const u = s && s(a); if (u !== undefined) return u; } const R = window.RTC && RTC.remote, d = a.data, u = a.url || ""; if (d) return R && R(d) ? "" : d; return /^(blob:|data:)/.test(u) ? u : /^https?:/.test(u) ? (R && R(u) && typeof TrellisSpaces === "object" && TrellisSpaces.holdImages() ? "" : u) : "/_blob/" + a.id; };
   /** Attach files through the attachment stores from index i down (each may handle them or pass them on), ending with the inline store. */
   const attachIn = (i, owner, files, kind) => { const st = ATTACHMENT_STORES[i]; return i < 0 ? attachInline(owner, files, kind) : st.attach ? st.attach(owner, files, kind, (o, f, k) => attachIn(i - 1, o, f, k)) : attachIn(i - 1, owner, files, kind); };
   window.localAttach = (owner, files, kind) => attachIn(ATTACHMENT_STORES.length - 1, owner, files, kind);

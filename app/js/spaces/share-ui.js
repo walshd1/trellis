@@ -278,6 +278,11 @@ const TrellisShareUI = (() => {
   };
 
   BODY["shr-list"] = () => listHTML();
+  /* CU-06: actions that change sharing (levels, guests, invites, project roles and restrictions, saves) run only from controls
+     in a panel this module drew in the dialog, never from a data-act copied into a page's rendered text (.shr-doc) */
+  ["shr-level", "form:shr-add", "form:shr-guest", "form:shr-save", "shr-prole", "shr-prestrict", "pgx-level", "form:pgx-invite", "form:pgx-add", "pgx-task"].forEach(k => {
+    const f = ACT[k]; ACT[k] = (el, ...a) => (el && el.closest && el.closest("#modalWrap .shr-page, #modalWrap .shr-proj, #modalWrap .pgx-proj") && !el.closest(".shr-doc") ? f(el, ...a) : undefined);
+  });
   addStyle(`.pgx-list{list-style:none;padding:0;margin:0 0 6px}.pgx-t.done>.choice{opacity:.6}.pgx-tb{padding:4px 12px 8px}.pgx-notes{white-space:pre-wrap}`);
   addStyle(`.shr-list .shr-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:start}.shr-doc{max-height:50vh;overflow:auto;border:1px solid var(--line,#ddd);border-radius:8px;padding:8px 12px;margin:8px 0}.shr-cmts{list-style:none;padding:0;margin:4px 0 8px}.shr-cmts li{padding:4px 0;border-bottom:1px solid var(--line,#eee)}.shr-people{list-style:none;padding:0;margin:4px 0}.shr-people li{padding:3px 0}.shr-body{min-height:240px}`);
   return Object.assign(W, { fill, refresh, open, openProject, projects, PR });
