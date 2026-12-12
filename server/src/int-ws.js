@@ -51,6 +51,7 @@ const { safeJsonParse, safeEqual } = require("./security");
 const { digestOf, reminderTimes, openTask } = require("./integrations");
 const { createM365 } = require("./int-m365");
 const { createGws } = require("./int-gws");
+const { sealerFor, openFields, sealedText, SEALED_FILES } = require("./sealed-secrets");
 
 const STATE_TTL_MS = 10 * 60 * 1000, MAX_PENDING = 500;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -111,12 +112,13 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
 
   /* ---------- per-account state ---------- */
   const file = ns => path.join(store.nsDir(ns), "workspace.json");
+  const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["workspace.json"]; // tokens sealed at rest (src/sealed-secrets.js)
   async function load(ns) {
-    let c; try { c = Object.assign(DEFAULT(), safeJsonParse(await fsp.readFile(file(ns), "utf8"))); } catch (e) { if (e.code && e.code !== "ENOENT") throw e; c = DEFAULT(); }
+    let c; try { c = openFields(Object.assign(DEFAULT(), safeJsonParse(await fsp.readFile(file(ns), "utf8"))), ns, SEALED.paths, sealer, "workspace.json"); } catch (e) { if (e.code && e.code !== "ENOENT") throw e; c = DEFAULT(); }
     c.notify = { teams: Object.assign(chatDefault(), c.notify && c.notify.teams), gchat: Object.assign(chatDefault(), c.notify && c.notify.gchat) };
     return c;
   }
-  const update = (ns, fn) => store.withLock("ws:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), JSON.stringify(c)); return r === undefined ? c : r; });
+  const update = (ns, fn) => store.withLock("ws:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), sealedText(c, ns, SEALED.paths, sealer)); return r === undefined ? c : r; });
 
   /** The public view: who is connected, which features, sync state; never a token, a secret or a webhook address. */
   function view(c) {

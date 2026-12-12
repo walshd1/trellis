@@ -41,7 +41,7 @@ x-trellis-image: &trellis-image
     context: ..
     dockerfile: server/Dockerfile
     args:
-      NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694}
+      NODE_IMAGE: ${NODE_IMAGE:-node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4}
   image: ${TRELLIS_IMAGE:-trellis-sync-server:local}
   env_file: .env
 

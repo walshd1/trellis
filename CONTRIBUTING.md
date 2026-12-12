@@ -6,7 +6,7 @@ public issue.
 
 ## Set up
 
-- Node.js 22 or newer. `npm ci` at the repository root installs the test and build tooling (Playwright, TypeScript) and the
+- Node.js 24 or newer (`.nvmrc` names it). `npm ci` at the repository root installs the test and build tooling (Playwright, TypeScript) and the
   browser libraries the builds vendor.
 - The web app in `app/` has no build step: open `app/index.html`, or serve the folder.
 - The sync server in `server/` uses Node.js built-ins only: `cd server && npm start` (no install). It must stay

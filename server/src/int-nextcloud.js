@@ -41,6 +41,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
+const { sealerFor, openFields, sealedText, SEALED_FILES } = require("./sealed-secrets");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const UNREACHABLE = "the Nextcloud server could not be reached (a server on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
 const { createNsRunner } = require("./ns-runner");
@@ -65,11 +66,12 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
   const sf = createSafeFetch({ allowHosts: [...(config.sourceAllowHosts || []), ...(config.webdavAllowHosts || [])], allowEnv: "TRELLIS_SYNC_SOURCE_ALLOW_HOSTS", httpsOnly: true, redirect: "follow", timeoutMs: 30000, maxBytes: 20 * 1024 * 1024, agent: "Trellis", lookup: lookup || undefined });
   const doFetch = fetchImpl || sf.fetch;
   const chat = createChatNotify({ store, service, config, clock, fetchImpl: doFetch, logger, audit });
+  const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["dav-accounts.json"]; // app passwords sealed at rest (src/sealed-secrets.js)
   const flows = new Map(); // flowId → {ns, server, endpoint, token, at}
 
   const file = ns => path.join(store.nsDir(ns), "dav-accounts.json");
-  async function load(ns) { try { return Object.assign(DEFAULT(), safeJsonParse(await fsp.readFile(file(ns), "utf8"), { maxDepth: 10 })); } catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); } }
-  const update = (ns, fn) => store.withLock("dav:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), JSON.stringify(c)); return r === undefined ? c : r; });
+  async function load(ns) { try { return openFields(Object.assign(DEFAULT(), safeJsonParse(await fsp.readFile(file(ns), "utf8"), { maxDepth: 10 })), ns, SEALED.paths, sealer, "dav-accounts.json"); } catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); } }
+  const update = (ns, fn) => store.withLock("dav:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), sealedText(c, ns, SEALED.paths, sealer)); return r === undefined ? c : r; });
   const acctView = a => ({ id: a.id, kind: a.kind, label: a.label || null, server: a.server, user: a.user, hasSecret: !!a.secret, connectedAt: a.connectedAt || null,
     calendars: (a.calendars || []).map(c => ({ url: c.url, name: c.name, comps: c.comps, color: c.color || null, mode: c.mode || "off", projectId: c.projectId || null })),
     events: Object.assign({ projects: [], inbox: false, importNew: false, importProjectId: null }, a.events), auto: a.auto || 0, files: a.kind === "nextcloud",

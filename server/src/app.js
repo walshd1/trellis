@@ -8,7 +8,8 @@ const { Store, sha256, etagOf, markWrote } = require("./store");
 const HAF = require("./ha-feed"); // replication change feed (package n-ha)
 const { createService, isEncrypted } = require("./service");
 const { createPublish } = require("./publish"); // docs wave: public read-only pages, views and intake forms (/p/<slug>)
-const { createMcpHandler } = require("./mcp");
+const { securityTxt } = require("./security-txt"); // /.well-known/security.txt
+const { createMcpHandler, grantOf: mcpGrantOf, SCOPES: MCP_SCOPES } = require("./mcp");
 const { createBroker } = require("./broker");
 const { buildIcs } = require("./ics");
 const { handleAreasSections } = require("./areas-sections");
@@ -195,7 +196,7 @@ function createApp(config, opts = {}) {
   // opts.accountMail test seam when one is given. With TRELLIS_BUS=memory it runs inside the publisher's call.
   const sendEmailNow = (to, subject, text, kind) => (govNotify.enabled && govNotify.emailOn() ? govNotify.sendEmail(to, subject, text, kind) : config.smtp && config.smtp.host ? require("./smtp").sendMail(Object.assign({}, config.smtp, { to, subject, text })) : Promise.reject(new Error("no mailer configured")));
   busWiring.email((to, subject, text, kind) => (opts.accountMail && /^account-/.test(kind) ? opts.accountMail(to, subject, text, kind) : sendEmailNow(to, subject, text, kind)));
-  const mcp = createMcpHandler(service, { integrations });
+  const mcp = createMcpHandler(service, { integrations, audit }); // every tools/call is audited (src/mcp.js auditCall)
   const imap = createImapWatch({ store, service, config, clock, logger, env: opts.imapEnv || process.env, lookup: opts.icsLookup || null, ca: opts.imapCa || null }); // TLS only, SSRF-checked host
   const linkPreview = createLinkPreview(config, icsFetcher); // wave 9: link cards (same SSRF-safe fetch as calendar feeds)
   const unsplash = createUnsplash(config, { fetchImpl: opts.fetch || createSafeFetch({ redirect: "follow", timeoutMs: 10000, maxBytes: 5 * 1024 * 1024, agent: "TrellisSync-unsplash", lookup: opts.icsLookup || undefined }).fetch }); // wave 9: operator-key proxy
@@ -418,6 +419,21 @@ function createApp(config, opts = {}) {
     const ns = await secretNs(secret, kind);
     if (!ns) { authFails.hit(ip); throw new HttpError(404, "not found"); }
     return ns;
+  }
+
+  /** An MCP request after its secret was accepted (either form): the Origin, the method, the body, then src/mcp.js with
+   *  the secret's grant (its scopes and project limit). The order of these checks is the one the path form always had. */
+  async function mcpRoute(req, res, ns, grant) {
+    const origin = req.headers.origin;
+    if (origin && !originAllowed(origin) && !CLAUDE_ORIGINS.some(re => re.test(origin))) throw new HttpError(403, "origin not allowed");
+    if (req.method === "GET") return send(res, 405, { error: "this MCP server does not offer an SSE stream; use POST" }, { Allow: "POST, DELETE" });
+    if (req.method === "DELETE") return send(res, 204, null);
+    if (req.method !== "POST") throw new HttpError(405, "method not allowed");
+    let body;
+    const buf = await readBody(req, config.maxMcpBody || config.maxJsonBody);
+    try { body = safeJsonParse(buf.toString("utf8")); } catch { return send(res, 400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }); }
+    const r = await mcp.handle(ns, body, req.headers, grant);
+    return send(res, r.status, r.body === undefined ? null : r.body, r.headers || {});
   }
 
   /** A capture request's body → {fields, audio}: the form or JSON fields (plain text is {text}) and, from a multipart
@@ -875,6 +891,42 @@ function createApp(config, opts = {}) {
       throw new HttpError(405, "method not allowed");
     }
 
+    // ---- named MCP secrets (src/mcp.js; server/README.md "MCP connector"): sent as "Authorization: Bearer" to the fixed /mcp. Each has a
+    //      name, scopes (read, capture, write; read only unless asked), an optional project limit and expiry, and only
+    //      with pathForm: true also works in the older /mcp/<secret> address. Full tokens only (checkScope refuses API
+    //      tokens, the role gate refuses members); creating and revoking one is audited (auditSecrets). ----
+    if (seg[0] === "mcp-keys") {
+      if (seg.length === 1 && M === "POST") {
+        const body = await readJson(req, config.maxJsonBody);
+        const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : typeof body.label === "string" ? body.label.trim().slice(0, 100) : "";
+        if (!name) throw new HttpError(400, "send a `name` for the MCP secret");
+        const scopes = body.scopes === undefined ? ["read"] : [...new Set(Array.isArray(body.scopes) ? body.scopes : [])];
+        if (!scopes.length || scopes.some(x => !MCP_SCOPES.includes(x))) throw new HttpError(400, "`scopes` must list one or more of " + MCP_SCOPES.join(", "));
+        const projects = [...new Set(Array.isArray(body.projects) ? body.projects : [])];
+        if (projects.some(x => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(x)) || projects.length > 100) throw new HttpError(400, "`projects` must be a list of project ids");
+        let expiresAt = null;
+        if (body.expiresAt != null && body.expiresAt !== "") { const t = Date.parse(body.expiresAt); if (!Number.isFinite(t)) throw new HttpError(400, "`expiresAt` must be a date"); expiresAt = new Date(t).toISOString(); }
+        else if (body.expiresInDays != null) { const d = Number(body.expiresInDays); if (!(d > 0 && d <= 3650)) throw new HttpError(400, "`expiresInDays` must be 1-3650"); expiresAt = new Date(clock().getTime() + d * 864e5).toISOString(); }
+        if (expiresAt && Date.parse(expiresAt) <= clock().getTime()) throw new HttpError(400, "the expiry date is in the past");
+        const pathForm = body.pathForm === true;
+        const { secret, entry } = await store.createSecret(ns, "mcpkey", { label: name, prefix: "tmcp_", max: 20, extra: { scopes, projects, expiresAt, pathForm } });
+        const base = publicBase(req);
+        return send(res, 201, Object.assign({ id: entry.id, name: entry.label, token: secret, scopes, projects, expiresAt, pathForm, createdAt: entry.createdAt, url: base + "/mcp" }, pathForm ? { pathUrl: `${base}/mcp/${secret}` } : {}), { "Cache-Control": "no-store" });
+      }
+      if (seg.length === 1 && M === "GET") {
+        await store.loadSecrets();
+        const keys = store.secretsOf(ns, "mcpkey").map(([, e]) => ({ id: e.id, name: e.label, scopes: e.scopes || ["read"], projects: e.projects || [], expiresAt: e.expiresAt || null, pathForm: e.pathForm === true, createdAt: e.createdAt })).sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt)));
+        const legacy = await store.listSecrets(ns, "mcp");
+        return send(res, 200, { keys, connectorUrl: legacy.length ? { id: legacy[0].id, createdAt: legacy[0].createdAt, scopes: MCP_SCOPES } : null });
+      }
+      if (seg.length === 2 && M === "DELETE") {
+        const n = await store.revokeSecret(ns, "mcpkey", seg[1]);
+        if (!n) throw new HttpError(404, "MCP secret not found");
+        return send(res, 200, { ok: true });
+      }
+      throw new HttpError(404, "not found");
+    }
+
     // ---- publish to the web (src/publish.js): the device uploads a plain copy of one item ----
     if (seg[0] === "publish") {
       if (seg.length === 1 && M === "POST") await abuseGate("publish", ns); // a new published item (TRELLIS_SYNC_ABUSE)
@@ -1215,6 +1267,11 @@ function createApp(config, opts = {}) {
 
     // CalDAV (VTODO collections per project) for Apple Reminders, Thunderbird, DAVx5 / Tasks.org …
     if (p === "/.well-known/caldav" || p === "/.well-known/caldav/") return send(res, 301, "", { Location: "/dav/" });
+    // where to report a vulnerability (RFC 9116, src/security-txt.js); TRELLIS_SYNC_SECURITY_CONTACT=off turns it off
+    if (p === "/.well-known/security.txt" && (req.method === "GET" || req.method === "HEAD")) {
+      if (config.securityContact === "off") throw new HttpError(404, "not found");
+      return send(res, 200, securityTxt({ contact: config.securityContact || null, publicUrl: config.publicUrl, now: clock() }), { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=86400" });
+    }
     // the server's public identity key (src/server-key.js): clients pin it on first use and compare its fingerprint
     if (p === "/.well-known/trellis-server-key" || p === "/.well-known/trellis-server-key/") { const d = serverKey.document(); return d ? send(res, 200, d, { "Cache-Control": "no-store" }) : send(res, 503, { error: "this server has no identity key yet", code: "no_server_key" }, { "Retry-After": "5" }); } // a promoted standby waiting for the primary's key: try again
     if (p === "/dav" || p.startsWith("/dav/")) {
@@ -1244,20 +1301,30 @@ function createApp(config, opts = {}) {
       return send(res, 200, buildIcs(snapshot, { now: clock().getTime() }), { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "private, max-age=300" });
     }
 
-    if ((m = /^\/mcp\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
-      const ns = await pathSecretNs(m[1], "mcp", ip);
-      const origin = req.headers.origin;
-      if (origin && !originAllowed(origin) && !CLAUDE_ORIGINS.some(re => re.test(origin))) throw new HttpError(403, "origin not allowed");
-      if (req.method === "GET") return send(res, 405, { error: "this MCP server does not offer an SSE stream; use POST" }, { Allow: "POST, DELETE" });
-      if (req.method === "DELETE") return send(res, 204, null);
-      if (req.method !== "POST") throw new HttpError(405, "method not allowed");
-      let body;
-      const buf = await readBody(req, config.maxMcpBody || config.maxJsonBody);
-      try { body = safeJsonParse(buf.toString("utf8")); } catch { return send(res, 400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }); }
-      const r = await mcp.handle(ns, body, req.headers);
-      return send(res, r.status, r.body === undefined ? null : r.body, r.headers || {});
+    // MCP (src/mcp.js): a named secret in the Authorization header on the fixed /mcp, or the older secret in the path.
+    // Both run the same checks in the same order: the failed-sign-in throttle and the secret, the Origin, the method, the
+    // body; the tools then refuse an encrypted library (src/service.js getPlain).
+    if (p === "/mcp" || p === "/mcp/") {
+      if (authFails.over(ip)) throw new HttpError(429, "too many requests");
+      const presented = bearerOf(req);
+      const e = presented ? await store.lookupSecret(presented) : null;
+      const known = !!e && (e.kind === "mcpkey" || e.kind === "mcp") && nsSet.has(e.ns);
+      const expired = known && e.expiresAt && Date.parse(e.expiresAt) <= clock().getTime();
+      if (!known || expired) {
+        authFailed(); req.resume();
+        return send(res, 401, { jsonrpc: "2.0", id: null, error: { code: -32001, message: expired ? "this MCP secret has expired" : "send an MCP secret: Authorization: Bearer <secret>" } }, { "WWW-Authenticate": `Bearer realm="trellis-mcp"${expired ? ', error="invalid_token"' : ""}` });
+      }
+      if (perToken.exceeded("mcp:" + (e.id || e.ns))) { req.resume(); return tooMany(res, "too many requests for this MCP secret; try again later"); } // per secret
+      return mcpRoute(req, res, e.ns, mcpGrantOf(e, "bearer"));
     }
-
+    if ((m = /^\/mcp\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
+      if (authFails.over(ip)) throw new HttpError(429, "too many requests");
+      const e = await store.lookupSecret(m[1]);
+      // the path form: the connector URL's secret (every scope, as before), or a named secret made with pathForm: true
+      const ok = !!e && nsSet.has(e.ns) && (e.kind === "mcp" || (e.kind === "mcpkey" && e.pathForm === true && !(e.expiresAt && Date.parse(e.expiresAt) <= clock().getTime())));
+      if (!ok) { authFails.hit(ip); throw new HttpError(404, "not found"); }
+      return mcpRoute(req, res, e.ns, mcpGrantOf(e, "path"));
+    }
     if ((m = /^\/broker\/([A-Za-z0-9_-]{16,200})\/?$/.exec(p))) {
       if (throttled()) return send(res, 429, { success: false, message: "too many requests" });
       const ns = await secretNs(m[1], "broker");

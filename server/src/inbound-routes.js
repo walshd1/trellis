@@ -64,6 +64,7 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   /* ---------------- health, readiness, discovery ---------------- */
   add("GET", "/health"); add("GET", "/ready"); add("GET", "/v1/health");
   add("GET", "/.well-known/caldav");
+  add("GET", "/.well-known/security.txt", { why: "where to report a vulnerability (RFC 9116; src/security-txt.js)" });
   add("GET", "/.well-known/trellis-server-key", { why: "the server's public identity key (src/server-key.js; docs/SECURITY-MODEL.md 5h)" });
   add("GET", "/v1", { why: "the /v1 root: authenticated, then 404" });
 
@@ -78,6 +79,7 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET POST", "/v1/devices/pair-request/:pid", { params: { pid: /^[A-Za-z0-9_-]{22}$/ }, body: P("a pairing step {step, commit | nonce | …}: src/devices.js checks each field of each step", 4096) });
   add("GET POST", "/v1/abuse/challenge", { q: { kind: S.str({ max: 40 }) }, body: P("a proof-of-work answer, checked by src/edge-abuse.js", 4096) });
   add("GET", "/calendar/:file", { params: { file: /^[A-Za-z0-9_-]{16,200}\.ics$/ } });
+  add("GET POST DELETE", "/mcp", { body: P("a JSON-RPC 2.0 call: src/mcp.js checks the envelope and each tool's arguments", "maxMcpBody", { ownParseError: true }), why: "the MCP endpoint with a named secret in the Authorization header (src/mcp.js)" });
   add("GET POST DELETE", "/mcp/:secret", { body: P("a JSON-RPC 2.0 call: src/mcp.js checks the envelope and each tool's arguments", "maxMcpBody", { ownParseError: true }) });
   add("POST", "/broker/:secret", { body: raw({ ct: ["application/json", "text/plain", "none"], max: "maxMcpBody" }), why: "OmniProject broker wire format, parsed by src/broker.js" });
   add("POST", "/push/action/:tok", { params: { tok: /^[A-Za-z0-9_-]{20,400}\.[A-Za-z0-9_-]{16,40}$/ }, q: { a: S.str({ max: 40 }), m: INT_Q }, body: raw({ ct: ["*"], max: 4096 }), why: "a notification action: the action token is the credential; the body (optional JSON {action, minutes}) is read by src/w10-int.js" });
@@ -245,6 +247,8 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET POST", V + "/capture-tokens", { body: J(S.obj({ label: S.maybe(LABEL) })) });
   add("DELETE", V + "/capture-tokens/:id", { body: EMPTY });
   add("GET PUT DELETE", V + "/recovery", { body: J(S.obj({ token: S.str({ max: 200 }) }), 4096) });
+  add("GET POST", V + "/mcp-keys", { body: J(S.obj({ name: S.maybe(LABEL), label: S.maybe(LABEL), scopes: S.arr(S.str({ max: 40 }), { max: 20 }), projects: S.arr(S.str({ max: 80 }), { max: 100 }), expiresAt: S.maybe(S.str({ max: 64 })), expiresInDays: S.maybe(S.num({ min: -1e9, max: 1e9 })), pathForm: S.maybe(S.bool()) })) });
+  add("DELETE", V + "/mcp-keys/:id", { body: EMPTY });
   add("GET POST DELETE", V + "/:secretUrl", { params: { secretUrl: /^(?:calendar-feed|mcp-url|broker-url|email-in)$/ }, body: EMPTY });
   // devices and the setup key (src/devices.js)
   add("GET POST", V + "/setup-key", { body: EMPTY });

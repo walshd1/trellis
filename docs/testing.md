@@ -31,18 +31,18 @@ The exit status is 1 when any tier that ran failed. A skipped tier never fails t
 |---|---|---|---|
 | `unit` | app unit tests, including the architecture, duplication and comment ratchets | `npm ci` | `node scripts/run-tests.js --unit` |
 | `smoke` (slow) | Playwright smoke suites of the app, in parallel shards | `npm ci`, `npx playwright install chromium`, a checkout outside hidden folders | `node scripts/run-tests.js --smoke --shard=K/N` |
-| `server` | the sync server suite without the HA chaos tests | Node 22 | `cd server && node --test test/*.test.js` (minus `n-ha*`) |
+| `server` | the sync server suite without the HA chaos tests | Node 24 and 26 | `cd server && node --test test/*.test.js` (minus `n-ha*`) |
 | `build` | build script tests (bundles, version, SBOM, notices) | `npm ci` | `node scripts/build-web.test.js` |
 | `tools` | the tests of the tooling scripts: every `scripts/*.test.js` not in another tier (bundle, coverage, mutation, property harness, retry, version, visual, and the CI policy test that checks the workflows themselves); all run even when one fails | `npm ci` | `node scripts/test-all.js --only=tools` |
-| `fuzz` | the fuzzers' regression corpus and a fixed-seed run per target | Node 22 | `node scripts/fuzz/run.js --ci` |
+| `fuzz` | the fuzzers' regression corpus and a fixed-seed run per target | Node 24 | `node scripts/fuzz/run.js --ci` |
 | `regex-lint` | ESLint with `eslint-plugin-regexp` over app and server code (where the branch has it) | `npm ci` | `npm run lint:regex` |
 | `typecheck` | TypeScript over every app script: per-file ratchet, strict tier at zero (see [Type check](#type-check)) | `npm ci` | `npm run typecheck`, `node scripts/typecheck.test.js` |
 | `deploy` | Helm chart and rendered manifests against the Kubernetes schemas and policy, Compose / Dockerfile hardening, alert rules and dashboards | `npm ci` | `node --test deploy/test/{k8s,observability,docker-static}.test.js` |
 | `containers` (slow) | promtool / amtool / caddy in their pinned images; with the image built, the image itself and real Compose stacks (single and HA: sync round trip, drain, promotion, fencing) | Docker (and `trellis-sync-server:local`) | `node --test deploy/test/tools.test.js deploy/test/container.test.js` |
 | `k3s` (slow) | k3s in a privileged container: the single and HA manifests under the restricted Pod Security Standard | Docker, the image | `OOPS_K3S=1 node --test deploy/test/k3s.test.js` |
 | `terraform` | `terraform fmt`, `init -backend=false`, `validate` and `terraform test` with mock providers for every module and example (`TF_CHECK_DIRS="proxmox bare-metal"` for some) | `terraform` or `tofu` (`TERRAFORM=...`), registry access or a mirror (`TF_CLI_CONFIG_FILE`) | `scripts/tf-check.sh` |
-| `loadtest` (slow) | the load-test tool: histograms, the open-loop scheduler and a short distributed run against a real node (where the branch has it) | Node 22 | `node --test scripts/loadtest/loadtest.test.js` |
-| `chaos-ha` (slow) | warm standby: replication, promotion, epoch fencing, partitions; `n-ha-model.test.js` model-checks the failover rules exhaustively within small bounds (about 1.4 million states, 10 s; SECURITY-MODEL.md §7) | Node 22 | `cd server && node --test test/n-ha*.test.js` |
+| `loadtest` (slow) | the load-test tool: histograms, the open-loop scheduler and a short distributed run against a real node (where the branch has it) | Node 24 | `node --test scripts/loadtest/loadtest.test.js` |
+| `chaos-ha` (slow) | warm standby: replication, promotion, epoch fencing, partitions; `n-ha-model.test.js` model-checks the failover rules exhaustively within small bounds (about 1.4 million states, 10 s; SECURITY-MODEL.md §7) | Node 24 | `cd server && node --test test/n-ha*.test.js` |
 
 Details per tier: [deploy/test/README.md](../deploy/test/README.md) (deploy, containers, k3s),
 [deploy/terraform/README.md](../deploy/terraform/README.md) ("Running the checks", including offline validation with a

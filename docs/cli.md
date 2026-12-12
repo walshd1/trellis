@@ -2,7 +2,7 @@
 
 `trellis` reads and changes your Trellis tasks from a terminal, Taskwarrior style, and has a full-screen view
 (`trellis tui`) in the manner of taskwarrior-tui. It talks to your Trellis Sync Server, so it works on any machine you can
-SSH into. It is part of the server package (`server/src/cli.js`), needs Node 22 or later and has no dependencies. The
+SSH into. It is part of the server package (`server/src/cli.js`), needs Node 24 or later and has no dependencies. The
 full reference is in [server/README.md, "Command line"](../server/README.md#command-line-trellis).
 
 ## Start

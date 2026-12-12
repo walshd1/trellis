@@ -1,8 +1,25 @@
 "use strict";
 /**
  * Minimal MCP server over Streamable HTTP (spec 2025-06-18), JSON responses only (no SSE).
- * Mounted at POST /mcp/<connectorSecret>; the path secret identifies the namespace.
- * Methods: initialize, notifications/*, ping, tools/list, tools/call.
+ *
+ * Two ways in (src/app.js; server/README.md "MCP connector"):
+ *   POST /mcp with "Authorization: Bearer <secret>"  a named MCP secret of the library (tmcp_…, made with POST
+ *                                                     /v1/mcp-keys): its own scopes (read, capture, write; read only
+ *                                                     by default), an optional project limit and an optional expiry
+ *   POST /mcp/<secret>                                 the older path form (POST /v1/mcp-url): the secret is in the
+ *                                                     address, so it reaches proxy logs and browser history. Kept for
+ *                                                     clients that cannot send a header; its secret keeps every scope.
+ * Both resolve to a grant {name, id, scopes, projects, form} that this module enforces per tool on the server (tool
+ * annotations are only hints to the client): tools/list shows the tools the grant may call, and tools/call refuses the
+ * rest (403). Every tools/call writes one audit record (event mcp.call: the secret's name and id, the tool, a SHA-256
+ * digest of the arguments, the result's size and the outcome; never the argument text or the result).
+ *
+ * JSON-RPC batches: protocol 2025-06-18 removed them, so a batch is refused (400) when the request names that revision
+ * or a later one (MCP-Protocol-Version, or an initialize inside the batch); older revisions keep them (at most 50).
+ *
+ * Methods: initialize, notifications/*, ping, tools/list, tools/call. Every tool declares an outputSchema and returns
+ * structuredContent; task records carry an origin (where the text came from: capture, email, webhook, form, imap,
+ * gmail, a task source …) so a client can treat text from outside the library with care.
  */
 const crypto = require("node:crypto");
 const T = require("./trellis");
@@ -12,6 +29,9 @@ const MAX_BATCH = 50, MAX_TEXT = 20000;
 
 const SUPPORTED = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const LATEST = SUPPORTED[0];
+const NO_BATCH_FROM = "2025-06-18"; // the revision that removed JSON-RPC batching
+const SCOPES = ["read", "capture", "write"];
+const FULL = Object.freeze({ name: "full", id: null, scopes: SCOPES, projects: [], form: "internal" });
 const SERVER_INFO = { name: "trellis-sync", title: "Trellis Sync", version: require("../package.json").version };
 
 const TOOLS = [
@@ -84,15 +104,110 @@ const TOOLS = [
   { name: "trellis_reopen_task", title: "Reopen a Trellis task", description: "Turn a done, archived or cancelled task back into an open one with the same id (status next by default, or inbox, waiting, someday). Refuses tasks in Trash and the finished instance of a repeating task that already has its next one.", inputSchema: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["next", "inbox", "waiting", "someday"] }, expectedVersion: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
   { name: "trellis_restore_task", title: "Restore a Trellis task from Trash", description: "Bring a task back from Trash.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
   { name: "trellis_list_people", title: "List people", description: "The people in Trellis (Settings → People), read-only.", inputSchema: { type: "object", properties: { deleted: { type: "boolean" } }, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } },
+  // state-of-the-art suggestion 5: narrow reads (a page of tasks, one task, a page of projects) instead of the whole snapshot
+  {
+    name: "trellis_list_tasks",
+    title: "List Trellis tasks",
+    description: "A page of tasks. Filter by view (a status, or open / all), projectId, a date range on due or start, and text. Returns at most `limit` tasks and a `nextCursor` for the next page. format concise (default) gives the main fields; detailed gives whole records.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        view: { type: "string", enum: ["open", "all", "inbox", "next", "waiting", "someday", "reference", "done", "archived"], description: "open (default): not done or archived; all: every live task; or one status." },
+        projectId: { type: ["string", "null"], description: "Only this project's tasks (null: tasks without a project)." },
+        dateField: { type: "string", enum: ["due", "start"], description: "The date the range applies to (default due)." },
+        from: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "First day of the range (YYYY-MM-DD), inclusive." },
+        to: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Last day of the range (YYYY-MM-DD), inclusive." },
+        query: { type: "string", maxLength: 1000 },
+        cursor: { type: "string", maxLength: 200, description: "nextCursor from the previous page (the same filters)." },
+        limit: { type: "integer", minimum: 1, maximum: 200 },
+        format: { type: "string", enum: ["concise", "detailed"] },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  { name: "trellis_get_task", title: "Get a Trellis task", description: "One task by id: the whole record, its version (for expectedVersion) and its origin.", inputSchema: { type: "object", properties: { id: { type: "string", maxLength: 80 } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } },
+  {
+    name: "trellis_list_projects",
+    title: "List Trellis projects",
+    description: "A page of live projects with their open task counts. Returns at most `limit` projects and a `nextCursor`.",
+    inputSchema: { type: "object", properties: { query: { type: "string", maxLength: 1000 }, cursor: { type: "string", maxLength: 200 }, limit: { type: "integer", minimum: 1, maximum: 200 } }, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
 ];
+
+/* Output schemas (MCP 2025-06-18 tools/list outputSchema). They describe structuredContent and stay open
+   (additionalProperties allowed, nothing required) so a tool error ({error, status}) conforms too. */
+const obj = (properties, extra = {}) => Object.assign({ type: "object", properties }, extra);
+const ERR = { error: { type: "string" }, status: { type: "integer" } };
+const ORIGIN = { type: ["string", "null"], description: "Where the task's text came from (capture, email, webhook, form, imap, gmail, guest, api, source:<system>), or null when it was made in the app." };
+const TASK_BRIEF = obj({ id: { type: "string" }, title: { type: "string" }, status: { type: "string" }, projectId: { type: ["string", "null"] }, due: { type: ["string", "null"] }, start: { type: ["string", "null"] }, tags: { type: "array", items: { type: "string" } }, contexts: { type: "array", items: { type: "string" } }, priority: { type: "number" }, completedAt: { type: ["number", "null"] }, origin: ORIGIN });
+const TASK_OBJ = obj({ id: { type: "string" }, title: { type: "string" }, status: { type: "string" }, origin: ORIGIN });
+const MUTATED = obj(Object.assign({ ok: { type: "boolean" }, version: { type: "string" }, task: TASK_OBJ, next: { type: ["object", "null"] }, already: { type: "boolean" } }, ERR));
+const OUTPUT = {
+  trellis_get_data: obj(Object.assign({ format: { type: "string" }, version: { type: "integer" }, tasks: { type: "object" }, projects: { type: "object" }, settings: { type: "object" }, tombstones: { type: "object" }, etag: { type: "string" } }, ERR)),
+  trellis_put_data: obj(Object.assign({ ok: { type: "boolean" }, stats: { type: ["object", "null"] }, etag: { type: "string" } }, ERR)),
+  trellis_capture: obj(Object.assign({ ok: { type: "boolean" }, task: TASK_OBJ }, ERR)),
+  trellis_search: obj(Object.assign({ query: { type: "string" }, tasks: { type: "array", items: TASK_OBJ }, projects: { type: "array", items: { type: "object" } }, taskTotal: { type: "integer" }, projectTotal: { type: "integer" } }, ERR)),
+  trellis_sync_sources: obj(Object.assign({ ok: { type: "boolean" }, sources: { type: "array", items: { type: "object" } } }, ERR)),
+  trellis_notifications: obj(Object.assign({ ok: { type: "boolean" }, smtpConfigured: { type: "boolean" }, email: { type: ["object", "null"] } }, ERR)),
+  trellis_complete_task: MUTATED, trellis_archive_task: MUTATED, trellis_reopen_task: MUTATED, trellis_restore_task: MUTATED,
+  trellis_list_people: obj(Object.assign({ people: { type: "array", items: { type: "object" } } }, ERR)),
+  trellis_list_tasks: obj(Object.assign({ tasks: { type: "array", items: TASK_BRIEF }, total: { type: "integer" }, nextCursor: { type: ["string", "null"] } }, ERR)),
+  trellis_get_task: obj(Object.assign({ task: TASK_OBJ, version: { type: "string" }, origin: ORIGIN }, ERR)),
+  trellis_list_projects: obj(Object.assign({ projects: { type: "array", items: obj({ id: { type: "string" }, name: { type: "string" }, status: { type: ["string", "null"] }, openTasks: { type: "integer" } }) }, total: { type: "integer" }, nextCursor: { type: ["string", "null"] } }, ERR)),
+};
+for (const t of TOOLS) t.outputSchema = OUTPUT[t.name];
+
+/* Scopes per tool, enforced on the server. capture: trellis_capture only (write includes it); write: every other change.
+   A project-limited secret reaches the tools that can be held to its projects (PROJECT_OK) and nothing else. */
+const NEEDS = {
+  trellis_get_data: ["read"], trellis_search: ["read"], trellis_list_people: ["read"], trellis_list_tasks: ["read"], trellis_get_task: ["read"], trellis_list_projects: ["read"],
+  trellis_capture: ["capture"], trellis_put_data: ["read", "write"], trellis_sync_sources: ["write"], trellis_notifications: ["write"],
+  trellis_complete_task: ["write"], trellis_archive_task: ["write"], trellis_reopen_task: ["write"], trellis_restore_task: ["write"],
+};
+const PROJECT_OK = new Set(["trellis_search", "trellis_list_tasks", "trellis_get_task", "trellis_list_projects", "trellis_capture", "trellis_complete_task", "trellis_archive_task", "trellis_reopen_task", "trellis_restore_task"]);
+/** Whether grant may call tool name (an unknown tool: false). */
+function allowed(grant, name) {
+  const need = Object.hasOwn(NEEDS, name) ? NEEDS[name] : null; if (!need) return false;
+  const has = s => grant.scopes.includes(s) || (s === "capture" && grant.scopes.includes("write"));
+  if (!need.every(has)) return false;
+  return !(grant.projects && grant.projects.length) || PROJECT_OK.has(name);
+}
+
+/** Where a task's text came from (null: made in an app). */
+function originOf(t) {
+  if (!t || typeof t !== "object") return null;
+  if (t.ext && typeof t.ext === "object" && typeof t.ext.system === "string") return "source:" + t.ext.system.slice(0, 40);
+  if (t.formSource) return "form";
+  const first = Array.isArray(t.activity) ? t.activity.find(a => a && a.field === "created") : null;
+  return first && typeof first.by === "string" && first.by !== "app" ? first.by.slice(0, 40) : null;
+}
+const withOrigin = t => Object.assign({}, t, { origin: originOf(t) });
+const brief = t => ({ id: t.id, title: t.title || "", status: t.status, projectId: t.projectId || null, due: t.due || null, start: t.start || null, tags: t.tags || [], contexts: t.contexts || [], priority: t.priority || 0, completedAt: t.completedAt || null, origin: originOf(t) });
+
+/* Cursors: an offset bound to the filters it was made for (a state handle, never a credential). */
+const filterKey = f => crypto.createHash("sha256").update(JSON.stringify(f)).digest("base64url").slice(0, 16);
+const makeCursor = (offset, f) => Buffer.from(JSON.stringify({ o: offset, f: filterKey(f) })).toString("base64url");
+function readCursor(c, f) {
+  if (c === undefined || c === null || c === "") return 0;
+  let j; try { j = JSON.parse(Buffer.from(String(c), "base64url").toString("utf8")); } catch { j = null; }
+  if (!j || !Number.isSafeInteger(j.o) || j.o < 0 || j.f !== filterKey(f)) { const e = new Error("the cursor does not belong to these filters; start again without it"); e.status = 400; throw e; }
+  return j.o;
+}
+const pageLimit = v => (Number.isInteger(v) ? Math.min(200, Math.max(1, v)) : 50);
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const rpcError = (id, code, message, data) => ({ jsonrpc: "2.0", id: id ?? null, error: Object.assign({ code, message }, data ? { data } : {}) });
 const rpcResult = (id, result) => ({ jsonrpc: "2.0", id, result });
 const toolResult = (obj, isError = false) => ({ content: [{ type: "text", text: JSON.stringify(obj) }], structuredContent: obj, isError });
 
-function createMcpHandler(service, { integrations = null } = {}) {
-  async function callTool(ns, name, args) {
+function createMcpHandler(service, { integrations = null, audit = null } = {}) {
+  /** A project-limited grant's set of project ids, or null. */
+  const limitOf = grant => (grant && grant.projects && grant.projects.length ? new Set(grant.projects) : null);
+  async function callTool(ns, name, args, grant = FULL) {
     args = args && typeof args === "object" ? args : {};
+    const lim = limitOf(grant);
     try {
       switch (name) {
         case "trellis_get_data": {
@@ -110,11 +225,18 @@ function createMcpHandler(service, { integrations = null } = {}) {
           if (typeof args.text !== "string" || !args.text.trim()) return toolResult({ error: "send `text`", status: 400 }, true);
           if (args.text.length > MAX_TEXT) return toolResult({ error: `text is longer than ${MAX_TEXT} characters`, status: 413 }, true);
           const r = await service.capture(ns, { text: args.text });
-          return toolResult({ ok: true, task: r.task });
+          return toolResult({ ok: true, task: withOrigin(r.task) });
         }
         case "trellis_search": {
           const limit = Number.isInteger(args.limit) ? Math.min(200, Math.max(1, args.limit)) : 50;
-          return toolResult(await service.search(ns, { query: String(args.query || "").slice(0, 1000), taskLimit: limit, projectLimit: limit }));
+          const query = String(args.query || "").slice(0, 1000);
+          if (lim) { // a project-limited secret: only its projects and their tasks
+            const { snapshot } = await service.getPlain(ns);
+            const tasks = T.listTasks(snapshot, { query, all: true }).filter(t => lim.has(t.projectId)), projects = T.listProjects(snapshot, { query }).filter(p => lim.has(p.id));
+            return toolResult({ query, tasks: tasks.slice(0, limit).map(withOrigin), projects: projects.slice(0, limit), taskTotal: tasks.length, projectTotal: projects.length, taskLimit: limit, taskOffset: 0, projectLimit: limit, projectOffset: 0 });
+          }
+          const r = await service.search(ns, { query, taskLimit: limit, projectLimit: limit });
+          return toolResult(Object.assign({}, r, { tasks: r.tasks.map(withOrigin) }));
         }
         case "trellis_sync_sources": {
           if (!integrations) return toolResult({ error: "task sources aren't available on this server" }, true);
@@ -141,7 +263,7 @@ function createMcpHandler(service, { integrations = null } = {}) {
           const ver = typeof args.expectedVersion === "string" ? args.expectedVersion : null;
           const r = await service.mutate(ns, (s, n) => {
             const cur = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null;
-            if (!cur) throw new T.HttpError(404, "task not found");
+            if (!cur || (lim && !lim.has(cur.projectId))) throw new T.HttpError(404, "task not found");
             if (name !== "trellis_restore_task") T.checkVersion(cur, ver);
             if (name === "trellis_complete_task") return T.completeTask(s, id, n);
             if (name === "trellis_archive_task") return { task: T.archiveTask(s, id, n) };
@@ -154,6 +276,43 @@ function createMcpHandler(service, { integrations = null } = {}) {
           const { snapshot } = await service.getPlain(ns);
           return toolResult({ people: T.listPeople(snapshot, { deleted: args.deleted === true }) });
         }
+        case "trellis_list_tasks": {
+          const view = args.view === undefined ? "open" : args.view;
+          if (!(view === "open" || view === "all" || T.STATUSES.includes(view))) return toolResult({ error: "unknown view", status: 400 }, true);
+          const dateField = args.dateField === undefined ? "due" : args.dateField;
+          if (dateField !== "due" && dateField !== "start") return toolResult({ error: "dateField is due or start", status: 400 }, true);
+          for (const k of ["from", "to"]) if (args[k] !== undefined && !(typeof args[k] === "string" && DAY_RE.test(args[k]))) return toolResult({ error: `${k} is a day (YYYY-MM-DD)`, status: 400 }, true);
+          if (args.projectId !== undefined && args.projectId !== null && typeof args.projectId !== "string") return toolResult({ error: "projectId is a project id or null", status: 400 }, true);
+          const detailed = args.format === "detailed";
+          const query = typeof args.query === "string" ? args.query.slice(0, 1000) : "";
+          const f = { view, projectId: args.projectId === undefined ? undefined : args.projectId || null, dateField, from: args.from || null, to: args.to || null, query, lim: lim ? [...lim].sort() : null };
+          const offset = readCursor(args.cursor, f), limit = pageLimit(args.limit);
+          const { snapshot } = await service.getPlain(ns);
+          let list = T.listTasks(snapshot, { query, status: view === "open" || view === "all" ? null : view, all: view === "all", projectId: f.projectId });
+          if (lim) list = list.filter(t => lim.has(t.projectId));
+          if (f.from || f.to) list = list.filter(t => { const d = typeof t[dateField] === "string" ? t[dateField].slice(0, 10) : ""; return !!d && (!f.from || d >= f.from) && (!f.to || d <= f.to); });
+          const page = list.slice(offset, offset + limit);
+          return toolResult({ tasks: page.map(detailed ? withOrigin : brief), total: list.length, nextCursor: offset + limit < list.length ? makeCursor(offset + limit, f) : null });
+        }
+        case "trellis_get_task": {
+          const id = typeof args.id === "string" ? args.id : "";
+          if (!id) return toolResult({ error: "send `id`", status: 400 }, true);
+          const { snapshot } = await service.getPlain(ns);
+          const t = T.getTask(snapshot, id);
+          if (lim && !lim.has(t.projectId)) throw new T.HttpError(404, "task not found");
+          return toolResult({ task: withOrigin(t), version: T.taskVersion(t), origin: originOf(t) });
+        }
+        case "trellis_list_projects": {
+          const query = typeof args.query === "string" ? args.query.slice(0, 1000) : "";
+          const f = { query, lim: lim ? [...lim].sort() : null };
+          const offset = readCursor(args.cursor, f), limit = pageLimit(args.limit);
+          const { snapshot } = await service.getPlain(ns);
+          let list = T.listProjects(snapshot, { query });
+          if (lim) list = list.filter(p => lim.has(p.id));
+          const open = new Map(); for (const t of T.listTasks(snapshot, {})) if (t.projectId) open.set(t.projectId, (open.get(t.projectId) || 0) + 1);
+          const page = list.slice(offset, offset + limit).map(p => ({ id: p.id, name: p.name || "", status: p.status || null, areaId: p.areaId || null, openTasks: open.get(p.id) || 0 }));
+          return toolResult({ projects: page, total: list.length, nextCursor: offset + limit < list.length ? makeCursor(offset + limit, f) : null });
+        }
         default:
           return null;
       }
@@ -164,7 +323,15 @@ function createMcpHandler(service, { integrations = null } = {}) {
   }
 
   /** Handle one JSON-RPC message. Returns a response object, or null for notifications. */
-  async function handleMessage(ns, msg, session) {
+  /** One audit record per tools/call: the secret's name and id, the tool, the arguments' digest, the outcome, the size. */
+  function auditCall(ns, grant, name, args, outcome, size) {
+    if (!audit) return;
+    const tool = typeof name === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(name) ? name : "invalid";
+    let digest = null; try { digest = crypto.createHash("sha256").update(JSON.stringify(args === undefined ? null : args)).digest("hex"); } catch { digest = null; }
+    try { audit("mcp.call", { ns, target: "mcp:" + tool, key: grant.name, keyId: grant.id || null, form: grant.form, tool, args: digest, outcome, size, result: outcome === "ok" ? "ok" : "fail" }); } catch (e) { /* an audit write never fails a call */ }
+  }
+
+  async function handleMessage(ns, msg, session, grant) {
     if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
       // A response object sent by the client (we never send requests) is just accepted.
       if (msg && msg.jsonrpc === "2.0" && ("result" in msg || "error" in msg)) return null;
@@ -187,11 +354,18 @@ function createMcpHandler(service, { integrations = null } = {}) {
         });
       }
       case "ping": return rpcResult(id, {});
-      case "tools/list": return rpcResult(id, { tools: TOOLS });
+      case "tools/list": return rpcResult(id, { tools: grant === FULL ? TOOLS : TOOLS.filter(t => allowed(grant, t.name)) });
       case "tools/call": {
         const name = params && params.name;
-        const r = await callTool(ns, name, params && params.arguments);
-        if (!r) return rpcError(id, -32602, `Unknown tool: ${name}`);
+        const args = params && params.arguments;
+        if (!Object.hasOwn(NEEDS, typeof name === "string" ? name : "")) { auditCall(ns, grant, name, args, "unknown_tool", 0); return rpcError(id, -32602, `Unknown tool: ${String(name).slice(0, 100)}`); }
+        if (!allowed(grant, name)) { // scopes are enforced here, not left to the client's reading of the annotations
+          auditCall(ns, grant, name, args, "denied", 0);
+          return rpcResult(id, toolResult({ error: grant.projects && grant.projects.length && NEEDS[name].every(x => grant.scopes.includes(x) || (x === "capture" && grant.scopes.includes("write"))) ? "this MCP secret is limited to some projects and can't use this tool" : `this MCP secret has no ${NEEDS[name].filter(x => !grant.scopes.includes(x)).join(" and ")} permission for this tool`, status: 403 }, true));
+        }
+        let r;
+        try { r = await callTool(ns, name, args, grant); } catch (e) { auditCall(ns, grant, name, args, "error", 0); throw e; }
+        auditCall(ns, grant, name, args, r.isError ? "error" : "ok", Buffer.byteLength(r.content[0].text));
         return rpcResult(id, r);
       }
       case "resources/list": return rpcResult(id, { resources: [] });
@@ -201,7 +375,8 @@ function createMcpHandler(service, { integrations = null } = {}) {
   }
 
   /** @returns {Promise<{status:number, body?:any, headers?:object}>} */
-  async function handle(ns, body, headers) {
+  /** grant: what the presented secret may do ({name, id, scopes, projects, form}); omitted: every scope (internal use). */
+  async function handle(ns, body, headers, grant = FULL) {
     const pv = headers["mcp-protocol-version"];
     if (pv && !SUPPORTED.includes(pv)) return { status: 400, body: rpcError(null, -32600, `Unsupported MCP-Protocol-Version: ${pv}`) };
     const session = {};
@@ -209,9 +384,13 @@ function createMcpHandler(service, { integrations = null } = {}) {
     const msgs = batch ? body : [body];
     if (!msgs.length) return { status: 400, body: rpcError(null, -32600, "Empty batch") };
     if (msgs.length > MAX_BATCH) return { status: 413, body: rpcError(null, -32600, `Batch larger than ${MAX_BATCH} messages`) };
+    // 2025-06-18 removed JSON-RPC batching: refused when the request names that revision or a later one
+    if (batch && ((pv && pv >= NO_BATCH_FROM) || msgs.some(m => m && m.method === "initialize" && m.params && typeof m.params.protocolVersion === "string" && m.params.protocolVersion >= NO_BATCH_FROM))) {
+      return { status: 400, body: rpcError(null, -32600, `JSON-RPC batches are not supported from protocol ${NO_BATCH_FROM}; send one message per request`) };
+    }
     const out = [];
     // the before-write hook's bound of 500 changes holds for the whole HTTP request, every call of a batch together (R12)
-    const all = async () => { for (const m of msgs) { const r = await handleMessage(ns, m, session); if (r) out.push(r); } };
+    const all = async () => { for (const m of msgs) { const r = await handleMessage(ns, m, session, grant); if (r) out.push(r); } };
     await (service.withHookBudget ? service.withHookBudget(all) : all());
     const h = {};
     if (session.isInitialize) h["Mcp-Session-Id"] = crypto.randomUUID();
@@ -222,4 +401,14 @@ function createMcpHandler(service, { integrations = null } = {}) {
   return { handle, callTool, TOOLS };
 }
 
-module.exports = { createMcpHandler, SUPPORTED, TOOLS };
+/**
+ * The grant of a stored MCP secret entry (src/store.js): kind "mcp" (the path form's secret, every scope) or "mcpkey"
+ * (a named secret: its scopes and projects). form: "path" or "bearer".
+ */
+function grantOf(entry, form) {
+  if (entry.kind === "mcp") return { name: "connector-url", id: entry.id || null, scopes: SCOPES, projects: [], form };
+  const scopes = Array.isArray(entry.scopes) ? entry.scopes.filter(x => SCOPES.includes(x)) : [];
+  return { name: String(entry.label || "mcp").slice(0, 100), id: entry.id || null, scopes: scopes.length ? scopes : ["read"], projects: Array.isArray(entry.projects) ? entry.projects.slice(0, 100) : [], form };
+}
+
+module.exports = { createMcpHandler, SUPPORTED, TOOLS, SCOPES, NEEDS, grantOf, allowed, originOf };

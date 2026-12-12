@@ -22,6 +22,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
+const { sealerFor, openFields, sealedText, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { HttpError } = require("./http-util");
 const { safeJsonParse } = require("./security");
 const { digestOf, reminderTimes, openTask, originOf } = require("./integrations");
@@ -53,8 +54,9 @@ function digestLines(snapshot, now) {
 
 function createChatNotify({ store, service, config, clock = () => new Date(), fetchImpl, logger = null, audit = () => {} }) {
   const file = ns => path.join(store.nsDir(ns), "chat-notify.json");
-  async function load(ns) { try { return Object.assign(DEFAULT(), safeJsonParse(await fsp.readFile(file(ns), "utf8"), { maxDepth: 8 })); } catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); } }
-  const update = (ns, fn) => store.withLock("chat:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), JSON.stringify(c)); return r === undefined ? c : r; });
+  const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["chat-notify.json"]; // secrets sealed at rest (src/sealed-secrets.js)
+  async function load(ns) { try { return openFields(Object.assign(DEFAULT(), safeJsonParse(await fsp.readFile(file(ns), "utf8"), { maxDepth: 8 })), ns, SEALED.paths, sealer, "chat-notify.json"); } catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); } }
+  const update = (ns, fn) => store.withLock("chat:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), sealedText(c, ns, SEALED.paths, sealer)); return r === undefined ? c : r; });
   function view(c) {
     const t = c.talk, m = c.matrix;
     return {

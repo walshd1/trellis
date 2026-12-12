@@ -44,7 +44,10 @@ before(async () => {
 });
 after(async () => { await h.close(); await graph.close(); await google.close(); await hook.close(); });
 
-const wsFile = () => JSON.parse(fs.readFileSync(path.join(h.dataDir, NS, "workspace.json"), "utf8"));
+const SS = require("../src/sealed-secrets");
+const wsRaw = () => fs.readFileSync(path.join(h.dataDir, NS, "workspace.json"), "utf8");
+// the stored tokens are sealed at rest (src/sealed-secrets.js): opened here with the server's key
+const wsFile = () => SS.openFields(JSON.parse(wsRaw()), NS, SS.SEALED_FILES["workspace.json"].paths, SS.sealerFor(h.dataDir));
 const auditLines = () => fs.readFileSync(path.join(h.dataDir, "_audit.log"), "utf8").trim().split("\n").map(l => JSON.parse(l));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, ms = 5000) { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await sleep(50); } throw new Error("timed out"); }
@@ -78,6 +81,7 @@ test("QBW-01 Microsoft connect: PKCE, state bound to the browser, tokens kept on
   assert.equal(v.json.microsoft.account.tenantId, graph.tid);
   assert.ok(!/msat-|msrt-|ms-secret/.test(v.text), "no token or secret in the API answer");
   assert.match(wsFile().microsoft.refreshToken, /^msrt-/);
+  assert.ok(!/msat-|msrt-/.test(wsRaw()), "the tokens are sealed in workspace.json");
   assert.ok(auditLines().some(l => l.event === "integration.connect" && l.provider === "microsoft" && l.result === "ok"));
   // the same state again: refused (one use)
   const again = await fetch(`${h.base}/oauth/ws/callback?code=x&state=${encodeURIComponent(c.state)}`, { headers: { Cookie: c.cookie } });

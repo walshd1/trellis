@@ -34,7 +34,7 @@ docker build -f server/Dockerfile -t trellis-sync-server:local .
 ## Networks that need help
 
 - **Docker Hub rate limit (429).** Pull the same digests through a mirror: `DOCKER_MIRROR=mirror.gcr.io` for the tool
-  images, `--build-arg NODE_IMAGE=mirror.gcr.io/library/node:22-alpine@sha256:<digest in server/Dockerfile>` for the build,
+  images, `--build-arg NODE_IMAGE=mirror.gcr.io/library/node:24-alpine@sha256:<digest in server/Dockerfile>` for the build,
   `HELM_IMAGE=mirror.gcr.io/alpine/helm:3.16.4@sha256:…` for the chart render, `K3S_IMAGE=mirror.gcr.io/rancher/k3s:v1.31.4-k3s1`.
 - **A TLS-inspecting proxy.** Build with the proxy's CA as a BuildKit secret (never in a layer):
   `docker build --network host --secret id=build_ca,src=/path/ca.pem --build-arg HTTPS_PROXY=$HTTPS_PROXY …`.

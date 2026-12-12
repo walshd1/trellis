@@ -6,7 +6,7 @@
  *   node scripts/version.js sync            update every target from the root version
  *   node scripts/version.js --check         exit 1 (listing the files) when a target disagrees with the root version
  * Targets (TARGETS below): package.json and package-lock.json of the root, desktop/ and mobile/; server/package.json (the
- * sync server reports it at GET /health and `trellis version`); desktop/src-tauri/tauri.conf.json (plus
+ * sync server reports it at GET /health and `trellis version`); server/mcpb/manifest.json (the MCP bundle); desktop/src-tauri/tauri.conf.json (plus
  * bundle.windows.wix.version, since MSI needs a numeric four-part version), desktop/src-tauri/Cargo.toml and the crate's
  * entry in Cargo.lock; deploy/helm/trellis/Chart.yaml appVersion (the default image tag; re-render deploy/k8s after a
  * change: node scripts/k8s-render.js); app/js/core/version.js (the template is scripts/build-web.js versionSource). The native Android and
@@ -86,6 +86,7 @@ const TARGETS = [
   pkgTarget("desktop/package.json"), lockTarget("desktop/package-lock.json"),
   pkgTarget("mobile/package.json"), lockTarget("mobile/package-lock.json"),
   pkgTarget("server/package.json"),
+  pkgTarget("server/mcpb/manifest.json"), // the local MCP helper's bundle (server/mcpb/pack.js)
   textTarget("desktop/src-tauri/tauri.conf.json", TOP_VERSION),
   textTarget("desktop/src-tauri/tauri.conf.json", /("wix": \{ "version": ")([^"]+)(")/, { label: "desktop/src-tauri/tauri.conf.json bundle.windows.wix.version", expect: wixVersion }),
   textTarget("desktop/src-tauri/Cargo.toml", /(\[package\][^[]*?\nversion = ")([^"]+)(")/),

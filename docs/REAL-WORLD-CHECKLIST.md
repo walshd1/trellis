@@ -52,7 +52,7 @@ For every failure give:
 
 | For | What | Where to create it |
 |---|---|---|
-| Server | A VPS or home server with a public domain, ports 80/443 open, Node 22 and/or Docker | Any host. DNS A/AAAA record pointing at it |
+| Server | A VPS or home server with a public domain, ports 80/443 open, Node 24 and/or Docker | Any host. DNS A/AAAA record pointing at it |
 | Server token | A random string of 20 or more characters | `openssl rand -base64 32 \| tr -d '=+/'` |
 | WebDAV | Nextcloud app password | Nextcloud → Settings → Security → Devices & sessions → **Create new app password**. The address is under Files → Settings (bottom left) → WebDAV |
 | Google Drive | OAuth client IDs (Desktop / Android / iOS) | Follow `docs/google-oauth.md` (console.cloud.google.com) |
@@ -126,7 +126,7 @@ If you only have a few minutes, run these. They cover the riskiest unverified pa
 
 ### S-01 Install with bare Node
 - [ ] **S-01**
-- **Prereqs:** Node 22 or later (`node --version`), a checkout of the repo.
+- **Prereqs:** Node 24 or later (`node --version`), a checkout of the repo.
 - **Steps:**
   ```bash
   cd server
@@ -279,6 +279,15 @@ If you only have a few minutes, run these. They cover the riskiest unverified pa
   in claude.ai → Settings → Sync → *Trellis Sync server (via claude.ai connector)* → Sync now.
 - **Expected:** the page syncs with the same library as your other devices.
 - **If it fails:** the connector error in claude.ai, and the Settings → Sync message.
+
+### S-12b Named MCP secret (Bearer)
+- [ ] **S-12b**
+- **Steps:** `curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"test","scopes":["read"],"expiresInDays":1}' $SYNC/v1/mcp-keys`
+  → copy `token`. Add the server to an MCP client that sends headers (for example `claude mcp add --transport http
+  trellis $SYNC/mcp --header "Authorization: Bearer <token>"`), list tasks, then ask it to capture a task.
+- **Expected:** the list works; the capture is refused (read scope); the admin audit log shows `mcp.call` lines with the
+  name `test` and no task text. After `DELETE /v1/mcp-keys/<id>` the client gets `401`.
+- **If it fails:** the client's error, and the `mcp.call` audit lines.
 
 ---
 
@@ -644,7 +653,7 @@ Make, IFTTT, Slack)*.
 
 ### D-01 Desktop build commands
 - [ ] **D-01**
-- **Prereqs:** Node 22, Rust (rustup, 1.77 or later). Linux:
+- **Prereqs:** Node 24, Rust (rustup, 1.77 or later). Linux:
   `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev`.
   Windows: VS Build Tools (C++) and WebView2. macOS: Xcode Command Line Tools.
 - **Steps:**

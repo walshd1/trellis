@@ -43,7 +43,7 @@ test("OOPS-L01 Dockerfile lint: pinned base, scratch runtime, non-root USER, HEA
   const text = fs.readFileSync(path.join(SERVER, "Dockerfile"), "utf8");
   const ins = instructions(text);
   const args = Object.fromEntries(ins.filter(i => i.op === "ARG").map(i => i.args.split("=")).map(([k, ...v]) => [k.trim(), v.join("=")]));
-  assert.match(args.NODE_IMAGE, /^node:22-alpine@sha256:[0-9a-f]{64}$/, "the default base is docker.io-compatible and pinned by digest");
+  assert.match(args.NODE_IMAGE, /^node:24-alpine@sha256:[0-9a-f]{64}$/, "the default base is docker.io-compatible and pinned by digest");
   const stages = new Set();
   for (const f of ins.filter(i => i.op === "FROM")) {
     const [ref, , alias] = f.args.split(/\s+/);
@@ -99,7 +99,7 @@ test("OOPS-L03 third-party images pinned by digest; the Trellis image from a bui
   for (const f of COMPOSE) {
     const c = load(f);
     for (const [name, s] of Object.entries(c.services)) {
-      if (name.startsWith("trellis-")) { assert.match(s.image, /^\$\{TRELLIS_IMAGE:-[^}]+\}$/, `${f} ${name}: image`); if (s.build) assert.match(s.build.args.NODE_IMAGE, /^\$\{NODE_IMAGE:-node:22-alpine@sha256:[0-9a-f]{64}\}$/); continue; }
+      if (name.startsWith("trellis-")) { assert.match(s.image, /^\$\{TRELLIS_IMAGE:-[^}]+\}$/, `${f} ${name}: image`); if (s.build) assert.match(s.build.args.NODE_IMAGE, /^\$\{NODE_IMAGE:-node:24-alpine@sha256:[0-9a-f]{64}\}$/); continue; }
       assert.match(s.image, DIGEST, `${f} ${name}: ${s.image} must be pinned by digest`);
       assert.equal(s.privileged, undefined);
     }

@@ -2,8 +2,8 @@
 # Build from the REPOSITORY ROOT (the web app lives in ../app):
 #   docker build -f server/Dockerfile -t trellis-sync .
 # Behind a Docker Hub rate limit, pull the same base image (same digest) through a mirror:
-#   docker build -f server/Dockerfile --build-arg NODE_IMAGE=mirror.gcr.io/library/node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 -t trellis-sync .
-#   (public.ecr.aws/docker/library/node:22-alpine@sha256:… works too)
+#   docker build -f server/Dockerfile --build-arg NODE_IMAGE=mirror.gcr.io/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 -t trellis-sync .
+#   (public.ecr.aws/docker/library/node:24-alpine@sha256:… works too)
 #
 # What the image is (docs/OPERATIONS.md "Docker hardening"):
 #  - the base image is pinned by digest (a multi-arch index: linux/amd64 and linux/arm64 resolve from the same digest);
@@ -17,10 +17,10 @@
 #    conversion (TRELLIS_SYNC_LIBREOFFICE), which spawns a converter.
 #
 # Bumping the base image: look up the new digest of the tag (it is the index digest, the same on every mirror):
-#   docker buildx imagetools inspect node:22-alpine        (first lines: "Digest: sha256:…")
+#   docker buildx imagetools inspect node:24-alpine        (first lines: "Digest: sha256:…")
 # then replace the digest below and in the comment above, rebuild, run `node --test deploy/test/docker-static.test.js` and the
 # container test (deploy/test/README.md). Dependabot (docker ecosystem) proposes the bump in a pull request.
-ARG NODE_IMAGE=node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694
+ARG NODE_IMAGE=node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4
 
 # ---- stage 1: build the web app (dist/web-pwa) with the repo's own no-bundler build script ----
 FROM ${NODE_IMAGE} AS web
@@ -73,7 +73,7 @@ LABEL org.opencontainers.image.title="trellis-sync-server" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.created="${CREATED}" \
-      org.opencontainers.image.base.name="scratch (node from node:22-alpine)"
+      org.opencontainers.image.base.name="scratch (node from node:24-alpine)"
 COPY --from=rootfs /rootfs/ /
 WORKDIR /app
 COPY server/package.json ./

@@ -11,6 +11,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
+const { sealerFor, openFields, sealedText, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { sendMail } = require("./smtp");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const { createNsRunner } = require("./ns-runner");
@@ -137,11 +138,12 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   }
 
   const file = ns => path.join(store.nsDir(ns), "integrations.json");
+  const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["integrations.json"]; // source tokens sealed at rest (src/sealed-secrets.js)
   async function load(ns) {
-    try { return Object.assign(DEFAULT(), JSON.parse(await fsp.readFile(file(ns), "utf8"))); }
+    try { return openFields(Object.assign(DEFAULT(), JSON.parse(await fsp.readFile(file(ns), "utf8"))), ns, SEALED.paths, sealer, "integrations.json"); }
     catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); }
   }
-  const update = (ns, fn) => store.withLock("int:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), JSON.stringify(c)); return r === undefined ? c : r; });
+  const update = (ns, fn) => store.withLock("int:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), sealedText(c, ns, SEALED.paths, sealer)); return r === undefined ? c : r; });
 
   /** A label map as stored: at most 50 {label, to} rows whose target reads (vendor/tracker-sources.js labelTarget). */
   const labelMapOf = list => list.filter(x => x && typeof x.label === "string" && typeof x.to === "string" && x.label.trim() && (!TPL || TPL.labelTarget(x.to))).slice(0, 50).map(x => ({ label: x.label.trim().slice(0, 100), to: x.to.trim().slice(0, 200) }));

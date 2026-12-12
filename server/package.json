@@ -6,7 +6,7 @@
   "private": true,
   "main": "src/app.js",
   "bin": { "trellis-sync-server": "src/server.js", "trellis-mcp": "src/mcp-stdio.js", "trellis": "src/cli.js" },
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=24" },
   "scripts": {
     "start": "node src/server.js",
     "mcp": "node src/mcp-stdio.js",

@@ -1,6 +1,6 @@
 # Trellis Sync Server
 
-A small sync backend for the [Trellis](../README.md) task manager that you host yourself. It is one Node 22 process with no npm dependencies. It stores each account as a JSON file on disk and offers:
+A small sync backend for the [Trellis](../README.md) task manager that you host yourself. It is one Node 24 process with no npm dependencies. It stores each account as a JSON file on disk and offers:
 
 - **Delta sync** (`POST /v1/delta`). Devices exchange only the changes since they last synced, by a per-device version vector; the server merges them with the same code as a snapshot upload and keeps a bounded log of changes per sync space (see [Delta sync](#delta-sync)).
 - **Snapshot sync** (`GET`/`PUT /v1/data`). The server merges each upload into its own copy with the same merge code the Trellis apps use (`vendor/sync-merge.js`, from app/lib/sync-merge.js). It never overwrites blindly.
@@ -54,7 +54,7 @@ cp .env.example .env            # set TRELLIS_SYNC_DOMAIN and TRELLIS_SYNC_TOKEN
 docker compose up -d            # Caddy gets a Let's Encrypt certificate for the domain
 ```
 
-The image is `node:22-alpine` and runs as the non-root `node` user. Data lives in the `/data` volume, and a healthcheck calls `/health`. The image also holds the Trellis web app (the PWA build, made in a first build stage by `scripts/build-web.js pwa`) and serves it at `https://your-domain/`, so the build context is the **repository root** (Compose already sets this). Without Compose, from the repository root:
+The image takes Node from `node:24-alpine` (pinned by digest in `server/Dockerfile`), runs on an empty (scratch) base and runs as the non-root user 1000. Data lives in the `/data` volume, and a healthcheck calls `/health`. The image also holds the Trellis web app (the PWA build, made in a first build stage by `scripts/build-web.js pwa`) and serves it at `https://your-domain/`, so the build context is the **repository root** (Compose already sets this). Without Compose, from the repository root:
 
 ```bash
 docker build -f server/Dockerfile -t trellis-sync .
@@ -87,6 +87,7 @@ row below says "`1` turns it on" or "`off` turns it off", any word of the same g
 | `PORT` / `TRELLIS_SYNC_HOST` | `8787` / `0.0.0.0` | Listen address. |
 | `TRELLIS_SYNC_PUBLIC_URL` | derived from the request | Base for generated calendar, MCP and broker URLs, e.g. `https://sync.example.com`. Without it the base comes from a trusted proxy (`TRELLIS_SYNC_TRUST_PROXY`), else from the request's Host header only when that names this server (loopback, the listen host, this machine's own name or addresses, or `TRELLIS_SYNC_ALLOWED_HOSTS`); any other Host gives `http://localhost:<port>` links and a warning, so a client cannot point links at another site. Set it on any server reached through a public name. |
 | `TRELLIS_SYNC_ALLOWED_HOSTS` | none | Without `TRELLIS_SYNC_PUBLIC_URL`: further host names (comma-separated; `*.example.com` covers subdomains) a request's Host may name for generated links, e.g. a LAN name such as `nas.lan`. |
+| `TRELLIS_SYNC_SECURITY_CONTACT` | the project's advisory form | Contact named in `/.well-known/security.txt` (`https:` or `mailto:` only; any other value stops the server at start). `off` serves no file (404). The file also names the disclosure policy in SECURITY.md and expires one year after it is served. |
 | `TRELLIS_SYNC_CORS_ORIGINS` | none | Exact browser origins allowed by CORS, e.g. the PWA origin, `capacitor://localhost`, `tauri://localhost`. Use `*` only for testing. |
 | `TRELLIS_SYNC_MAX_BODY` | 50 MB | Largest `PUT /v1/data` request. Larger requests get `413 {error, limitBytes}`. |
 | `TRELLIS_SYNC_MAX_JSON_BODY` | 2 MB | Largest REST, capture or token request. |
@@ -403,7 +404,10 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `GET/POST/DELETE /v1/email-in` | `POST` creates the secret capture URL (`/v1/email-in/<secret>`, shown once) and revokes the previous one; `DELETE` revokes it; `GET` says whether one exists. |
 | `POST /v1/email-in/<secret>` | No bearer token: the path secret is the credential. Accepts the inbound-mail webhooks below and creates an Inbox task (subject → title with `Fwd:`/`Re:` removed, text body → notes, sender → a `From:` line at the top of the notes; an empty subject uses the first body line). The Message-ID makes webhook retries idempotent (`200 {replayed:true}`). Answers `201 {ok, id}` without task data. |
 | `GET /calendar/<secret>.ics` | No auth. Read-only iCalendar. A timed start becomes an event lasting the task's estimate (30 min if none), and a due date becomes an all-day event. Done, archived, reference, cancelled and deleted tasks are left out, as are tasks in projects that are not active. Events carry **titles only**. |
-| `GET/POST/DELETE /v1/mcp-url` | Creates, rotates or revokes the MCP connector URL (`/mcp/<secret>`). |
+| `GET/POST/DELETE /v1/mcp-url` | Creates, rotates or revokes the MCP connector URL (`/mcp/<secret>`). Legacy: the URL has full scope. See [MCP connector](#mcp-connector-named-secrets). |
+| `GET/POST /v1/mcp-keys`, `DELETE /v1/mcp-keys/<id>` | Named MCP secrets (`tmcp_…`, at most 20): `POST {name, scopes?, projects?, expiresAt? or expiresInDays?, pathForm?}` returns the secret once; `GET` lists names, scopes, projects and expiry (never the secret); `DELETE` revokes one. Full-token, personal space only. |
+| `POST /mcp` | MCP Streamable HTTP with `Authorization: Bearer tmcp_…` (a named secret or the legacy URL secret). |
+| `GET /.well-known/security.txt` | No auth. RFC 9116 contact file (see `TRELLIS_SYNC_SECURITY_CONTACT`). |
 | `GET/POST/DELETE /v1/broker-url` | Creates, rotates or revokes the OmniProject broker URL (`/broker/<secret>`). |
 | `GET/PATCH /v1/integrations` | Per-account integration settings: `{email:{to, reminders, digest, digestTime:"HH:MM"}, sources:[{id?, type, token?, baseUrl?, projectName?, writeBack?, planId?, bucketId?}], sourcesAuto: minutes}`. Tokens are write-only (`hasToken` comes back); omit `token` to keep the saved one. See [E-mail reminders](#e-mail-reminders-and-daily-digest) and [Task sources](#task-sources-github-gitlab-microsoft-365). |
 | `GET/PUT/DELETE /v1/integrations/imap`, `POST /v1/integrations/imap/check` | E-mail capture from an IMAP folder (see [IMAP folder capture](#imap-folder-capture)). Server-config tokens only. |
@@ -1124,6 +1128,37 @@ The endpoint uses MCP Streamable HTTP (protocol `2025-06-18`, also `2025-03-26` 
 
 To revoke the connector, call `DELETE /v1/mcp-url`; `POST` issues a new URL. Requests that carry an `Origin` header must come from claude.ai or claude.com, or from an origin in `TRELLIS_SYNC_CORS_ORIGINS`.
 
+The secret-in-the-path form above is **legacy**. It keeps working with full scope (read, capture and write) so existing connectors do not break, but a URL ends up in logs, history and screenshots more easily than a header. For new clients use a named secret (next section).
+
+## MCP connector (named secrets)
+
+A named secret is sent as `Authorization: Bearer tmcp_…` to `POST /mcp`. Each one has a name, scopes, an optional project limit and an optional expiry, so you can give each AI client only what it needs and revoke it alone.
+
+```sh
+curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"laptop assistant","scopes":["read"],"expiresInDays":90}' \
+  https://sync.example.com/v1/mcp-keys
+```
+
+The answer carries the secret once (`token`) and the `url` to use (`https://sync.example.com/mcp`). `GET /v1/mcp-keys` lists the secrets without their values; `DELETE /v1/mcp-keys/<id>` revokes one.
+
+- **Scopes.** `read` (the default) allows the read tools; `capture` allows `trellis_capture` only; `write` allows capture, the lifecycle tools, `trellis_put_data`, `trellis_notifications` and `trellis_sync_sources`. `trellis_put_data` needs `read` and `write`. The server checks the scope on every call: `tools/list` shows only the allowed tools, and any other call gets a `403` tool error.
+- **Project limit.** `projects: ["<id>", …]` limits the secret to tasks in those projects. Such a secret cannot use the whole-snapshot tools (`trellis_get_data`, `trellis_put_data`), the account tools (`trellis_notifications`, `trellis_sync_sources`) or `trellis_list_people`.
+- **Expiry.** `expiresAt` (ISO time) or `expiresInDays`. An expired or unknown secret gets `401` with `WWW-Authenticate: Bearer`, and counts as a failed login for the IP throttle.
+- **Path form.** `pathForm: true` also accepts the named secret as `/mcp/<secret>` for clients that cannot send a header. It keeps the secret's scopes and is not recommended.
+- **Batches.** JSON-RPC batches are refused for protocol `2025-06-18` and later (the protocol removed them); older protocols still accept them.
+- **Audit.** Every tool call writes `mcp.call` to the audit log: the secret's name and id, the tool, a sha256 digest of the arguments (never the argument text), the outcome (`ok`, `error`, `denied`, `unknown_tool`) and the result size.
+- The order of checks is unchanged: the IP throttle first, then the secret, then the per-secret rate limit, the `Origin` check, the method and body checks, and the encrypted-space refusal.
+
+Read tools for both forms:
+
+- `trellis_list_tasks`: `{view?: open (default)|all|inbox|next|waiting|someday|reference|done|archived, projectId?, dateField?: due|start, from?, to?, query?, cursor?, limit? (≤ 200), format?: concise|detailed}`. Returns a page and `nextCursor`; pass the cursor back with the same filters.
+- `trellis_get_task`: `{id}`. One task in full.
+- `trellis_list_projects`: `{query?, cursor?, limit?}`. Live projects with their open task counts, paged the same way.
+- `trellis_search`: `{query, limit?}`.
+
+Every tool declares an `outputSchema` and returns `structuredContent` next to the text. Tasks carry an `origin` field (`source:<system>`, `form`, or who created it) when it is known.
+
 ## OmniProject broker (`BROKER_URL`)
 
 OmniProject can use Trellis as a backend through its broker HTTP binding (`docs/BROKER-HTTP-BINDING.md`):
@@ -1260,6 +1295,8 @@ Exactly what it covers (red team R11-04):
 - **Not checked:** the app's own sync with the account's full token (`PUT /v1/data` and `POST /v1/delta` from Trellis on your devices). Refusing an upload would leave a device unable to sync its own edit, so app edits are checked on the device by the in-page hooks (Settings → Integrations → Hooks). Shared spaces have no hook, and end-to-end encrypted data can't be read by the server, so it is never checked.
 
 ## Local MCP helper (desktop AI clients)
+
+`server/mcpb/` holds a manifest for an MCP bundle (`.mcpb`) of this helper, so desktop clients that install bundles can add it with one file. `node server/mcpb/pack.js --out trellis.mcpb` builds it; see `server/mcpb/README.md`.
 
 Round 10: the remote connector also offers `trellis_complete_task` and `trellis_archive_task` (optional `expectedVersion`,
 the task's ETag: a changed task is refused), `trellis_reopen_task`, `trellis_restore_task` and `trellis_list_people`; the
@@ -1493,6 +1530,7 @@ up while serving, change things, destroy the folder, restore, resync, compare).
 - Always serve the server over HTTPS behind a reverse proxy. The server speaks plain HTTP only. Authenticated requests over plain http from public addresses are refused with `426` (`TRELLIS_SYNC_ALLOW_HTTP`); HSTS (two years) is sent whenever the request is known to be https.
 - **Server identity key.** Every API answer carries `X-Trellis-Sig`, a signature by the server's identity key (`DATA_DIR/_server-key.json` or `TRELLIS_SYNC_SERVER_KEY_FILE`, mode 0600), which the apps and the command-line client pin on first use and check on every answer, so a man in the middle with a valid certificate cannot change what they read (docs/SECURITY-MODEL.md "5h"). `trellis-sync-server key init --file FILE` makes a new key file (it refuses to overwrite one); `key show` prints its fingerprint (also on the admin page). `trellis-sync-server key rotate [--overlap-days N]` (default 30) makes a new key and a rotation statement signed by the old and the new key, which devices follow silently until the overlap ends; `key rotate --compromised` writes no statement, so every device stops and asks its user to compare the new fingerprint. Both take `--data DIR` / `--file FILE`; a running server picks the new key up within seconds. In a cluster or with a standby, give every node the same key file (a cluster node refuses to start without `TRELLIS_SYNC_SERVER_KEY_FILE`). When the file sits in a read-only Kubernetes Secret, rotate a copy with `key rotate --file` and update the Secret; the nodes pick the change up within seconds. Anyone with the key file can impersonate the server: keep it out of reach and out of widely shared backups.
 - Treat tokens like passwords. Comparisons use sha256 hashes and `crypto.timingSafeEqual` across every configured token. Repeated failures from one IP get `429`.
+- Stored integration credentials (CalDAV account passwords, Microsoft and Google tokens, task-source tokens, chat and webhook secrets) are sealed at rest with AES-256-GCM under `DATA_DIR/_imap.key`, and plain values are sealed on first start. This keeps them out of a copied data file or backup without the key; it does not stop an attacker who can read the whole data directory or the server's memory. Keep `_imap.key` out of widely shared backups.
 - Calendar, MCP, broker and email-in URLs are bearer secrets of 192 random bits each. Only their hashes are stored, they are shown once, and each can be rotated or revoked. Removing a token from `TRELLIS_SYNC_TOKENS` disables every secret and capture token in its namespace.
 - Capture-only tokens are for devices that should only add tasks.
 - CORS is allowlist-only. Responses send `nosniff` and `no-referrer`, and attachments are served as `Content-Disposition: attachment`.

@@ -37,6 +37,16 @@ function list(v) { return String(v || "").split(/[,\n]/).map(s => s.trim()).filt
  * Build the runtime config from an env object (process.env by default).
  * Throws with a readable message on a fatal misconfiguration.
  */
+/** TRELLIS_SYNC_SECURITY_CONTACT → null (the project's contact), "off", or a checked https: / mailto: address. */
+function securityContactOf(v) {
+  const s = String(v || "").trim();
+  if (!s) return null;
+  if (/^(off|0|false|no)$/i.test(s)) return "off";
+  const ok = require("./security-txt").checkContact(s);
+  if (!ok) throw new Error("TRELLIS_SYNC_SECURITY_CONTACT must be an https: address or a mailto: address (or off)");
+  return ok;
+}
+
 function loadConfig(env = process.env) {
   const tokens = list(env.TRELLIS_SYNC_TOKENS);
   if (env.TRELLIS_SYNC_TOKENS_FILE) {
@@ -68,6 +78,7 @@ function loadConfig(env = process.env) {
     host: env.TRELLIS_SYNC_HOST || "0.0.0.0",
     dataDir: path.resolve(env.TRELLIS_SYNC_DATA_DIR || "./data"),
     publicUrl: (env.TRELLIS_SYNC_PUBLIC_URL || "").replace(/\/+$/, ""),
+    securityContact: securityContactOf(env.TRELLIS_SYNC_SECURITY_CONTACT), // Contact of /.well-known/security.txt (https: or mailto:; off: no file; unset: the project's advisory form)
     // without a public URL: the host names (Host header) links may be built from besides loopback, the listen host and this
     // machine's own names and addresses (src/http-util.js createSelfHostCheck); "*.example.com" covers subdomains
     allowedHosts: list(env.TRELLIS_SYNC_ALLOWED_HOSTS).map(h => h.toLowerCase()),
