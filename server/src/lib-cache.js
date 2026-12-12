@@ -17,6 +17,7 @@
  * from disk. Entries are made only from bytes this process wrote (JSON.stringify output), never from a file read from disk.
  * The cache is bounded by bytes (TRELLIS_SYNC_LIBRARY_CACHE_MB; 0 turns it off), least recently used first out.
  */
+const { safeJsonParse } = require("./security");
 const COLLS = new Set(["tasks", "projects", "pages"]);
 const LAZY = new WeakMap(); // a collection of a working copy → {entry, ver, m, claimed}
 const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -50,7 +51,7 @@ function lazyColl(entry, m) {
   const o = {};
   for (const [id, buf] of m) {
     const put = v => { Object.defineProperty(o, id, { value: v, writable: true, enumerable: true, configurable: true }); };
-    Object.defineProperty(o, id, { enumerable: true, configurable: true, get() { const v = JSON.parse(recJson(id, buf)); put(v); return v; }, set: put });
+    Object.defineProperty(o, id, { enumerable: true, configurable: true, get() { const v = safeJsonParse(recJson(id, buf)); put(v); return v; }, set: put });
   }
   LAZY.set(o, { entry, ver: entry.ver, m, claimed: null });
   return o;
@@ -60,7 +61,7 @@ function working(entry) {
   const s = {};
   for (const k of entry.order) {
     const m = entry.colls.get(k);
-    Object.defineProperty(s, k, { value: m ? lazyColl(entry, m) : JSON.parse(entry.top.get(k)), writable: true, enumerable: true, configurable: true });
+    Object.defineProperty(s, k, { value: m ? lazyColl(entry, m) : safeJsonParse(entry.top.get(k)), writable: true, enumerable: true, configurable: true });
   }
   return s;
 }
@@ -180,7 +181,7 @@ function scan(buf) {
   else for (;;) {
     if (buf[i] !== 0x22) return null;
     const ks = i; i = skipString(buf, i); if (i < 0) return null;
-    const key = JSON.parse(buf.toString("utf8", ks, i));
+    const key = safeJsonParse(buf.toString("utf8", ks, i));
     if (buf[i++] !== 0x3a) return null;
     if (COLLS.has(key) && buf[i] === 0x7b) {
       const m = new Map(); i++;
@@ -188,7 +189,7 @@ function scan(buf) {
       else for (;;) {
         const rs = i; if (buf[i] !== 0x22) return null;
         i = skipString(buf, i); if (i < 0) return null;
-        const id = JSON.parse(buf.toString("utf8", rs, i));
+        const id = safeJsonParse(buf.toString("utf8", rs, i));
         if (buf[i] !== 0x3a) return null;
         i = skipValue(buf, i + 1); if (i < 0) return null;
         m.set(id, buf.subarray(rs, i)); records++;

@@ -239,6 +239,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     return `<div class="lbl">${esc(T("tokTitle", "Not tied to a device"))}</div><p class="muted dv-small">${esc(T("tokNote", "These tokens and addresses were made with the setup key or before devices had keys of their own. Removing a device does not revoke them: revoke the ones you no longer use."))}</p>
       <div class="dv-list">${rows}</div><div class="fl-inline"><button type="button" class="btn sm" data-act="dv-untied-all">${esc(T("tokRevokeAll", "Revoke all of them"))}</button></div>`;
   }
+  /** Revoke or keep tokens not tied to a device (DELETE / POST under /v1/devices/untied), then redraw; a failure shows a toast. */
   const untiedCall = async (path, method) => { const r = await api("/v1/devices/untied" + path, { method }); if (r.status !== 200) toast(T("saveErr", "Not saved ({status}).", { status: r.status || "offline" })); loadList(true); return r; };
   ACT["dv-untied-x"] = el => untiedCall("/" + encodeURIComponent(el.dataset.v), "DELETE");
   ACT["dv-untied-keep"] = el => untiedCall("/" + encodeURIComponent(el.dataset.v) + "/keep", "POST");

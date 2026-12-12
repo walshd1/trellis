@@ -41,7 +41,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const TS = require("../vendor/transport-sig.js");
 const { HttpError } = require("./http-util");
-const { overTls } = require("./security");
+const { overTls, safeJsonParse } = require("./security");
 
 const SIGNED = /^\/(?:v1(?:\/|$)|health\/?$|\.well-known\/trellis-server-key\/?$)/;
 // bearer-only or self-authenticated: the replica feed (its own token, a long NDJSON stream), the mail webhook a mail service
@@ -68,7 +68,7 @@ function resolveSigV1(config, canWrite = () => true) {
   if (config.sigV1 === "on" || config.sigV1 === "off") return config.sigV1 === "on";
   const dir = config.dataDir; if (!dir) return true;
   const file = path.join(dir, "_transport.json");
-  try { const j = JSON.parse(fs.readFileSync(file, "utf8")); if (j && typeof j.sigV1 === "boolean") return j.sigV1; } catch (e) { /* none yet */ }
+  try { const j = safeJsonParse(fs.readFileSync(file, "utf8")); if (j && typeof j.sigV1 === "boolean") return j.sigV1; } catch (e) { /* none yet */ }
   let had = false;
   try { had = ["_server-key.json", "_secrets.json", "_secrets.journal"].some(f => fs.existsSync(path.join(dir, f))) || fs.readdirSync(dir).some(n => /^[a-f0-9]{64}$/.test(n)); } catch (e) { had = false; }
   if (!had && canWrite()) { try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(file, JSON.stringify({ sigV1: had, decidedAt: new Date().toISOString() }), { mode: 0o600 }); } catch (e) { /* read-only: decided again next start */ } }

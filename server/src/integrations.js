@@ -14,6 +14,7 @@ const { atomicWrite, sha256 } = require("./store");
 const { sendMail } = require("./smtp");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const { createNsRunner } = require("./ns-runner");
+const { safeJsonParse } = require("./security");
 const UNREACHABLE = "the source could not be reached (a host on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
 const { inertImages, mergeInert } = require("./email-in");
 const T = require("./trellis");
@@ -417,7 +418,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
      own sign-in address counts as confirmed when hosted accounts verified it (DATA_DIR/<ns>/account.json verifiedAt). */
   const VERIFY_TTL = 864e5, VERIFY_HOUR = 3, VERIFY_DAY = 5, VERIFY_TRIES = 5;
   async function accountOwns(ns, to) {
-    try { const a = JSON.parse(await fsp.readFile(path.join(store.nsDir(ns), "account.json"), "utf8")); return !!(a && a.verifiedAt && a.email && addrKey(a.email) === addrKey(to)); }
+    try { const a = safeJsonParse(await fsp.readFile(path.join(store.nsDir(ns), "account.json"), "utf8")); return !!(a && a.verifiedAt && a.email && addrKey(a.email) === addrKey(to)); }
     catch { return false; }
   }
   const owned = async (ns, c) => !!c.email.to && (c.email.verifiedTo === addrKey(c.email.to) || await accountOwns(ns, c.email.to));
