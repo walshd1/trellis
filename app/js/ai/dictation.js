@@ -25,11 +25,11 @@
   const SR0 = () => window.SpeechRecognition || window.webkitSpeechRecognition;
   const lang = () => { const l = typeof I18n !== "undefined" ? I18n.lang : ""; return l && l !== "en" ? l : (navigator.language || "en-US"); };
   /** Whether the in-app model can transcribe: a downloaded offline model or a registered engine chosen in Settings. */
-  const appReady = () => typeof W13C !== "undefined" && !!W13C.stt && !!(lpGet("sttLocalReady", "") || lpGet("sttEngine", ""));
+  const appReady = () => { try { return !!W13C.stt && !!(lpGet("sttLocalReady", "") || lpGet("sttEngine", "")); } catch (e) { return false; } }; // W13C: js/ai/stt-offline.js, lazy
   /** Whether the open workspace is an end-to-end encrypted space. */
   const e2eSpace = () => { try { const sp = TrellisSpaces.get(OrgWs.active()); return !!(sp && sp.e2e); } catch (e) { return false; } };
   /** Whether this browser can be asked for on-device recognition (processLocally and the static available()). */
-  const canLocal = SR => typeof SR === "function" && typeof SR.available === "function" && !!SR.prototype && "processLocally" in SR.prototype;
+  const canLocal = SR => !!(SR && SR.available && SR.prototype) && "processLocally" in SR.prototype;
   const LABEL = { app: () => IT("dictModeApp", "in-app speech model, on this device"), device: () => IT("dictModeDevice", "on-device recognition by the browser"), service: () => IT("dictModeService", "the browser's speech service (audio is sent to it)") };
 
   /* ======================================================================
@@ -48,7 +48,7 @@
       if (app && lpGet("sttProvider", "") === "local") return "app";
       if (SR && dev[lang()] === "available") return "device";
       if (e2e && app) return "app";
-      if (typeof SR !== "function") return app ? "app" : "none";
+      if (!SR) return app ? "app" : "none";
       return e2e && lpGet("dictServiceE2e", null) !== true ? "blocked" : "service";
     }
     /** Web Speech recognition, on this device (processLocally) or by the vendor's service. */
@@ -69,7 +69,7 @@
     function startApp() {
       reason = "";
       const md = navigator.mediaDevices;
-      if (!md || typeof md.getUserMedia !== "function" || typeof MediaRecorder !== "function") return Promise.reject({ code: "unavailable" });
+      if (!md || !md.getUserMedia || typeof MediaRecorder !== "function") return Promise.reject({ code: "unavailable" });
       return md.getUserMedia({ audio: true }).then(stream => {
         const chunks = []; mr = new MediaRecorder(stream);
         mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
@@ -87,8 +87,7 @@
     function refuse() {
       const msg = IT("dictE2e", "This space is end-to-end encrypted, so dictation stays on this device. Download the offline speech model in Settings → AI → Voice capture, or allow the browser's speech service for encrypted spaces.");
       const tgt = DICT.target;
-      if (typeof toastActions === "function") toastActions(msg, [{ label: IT("dictE2eAllow", "Allow the speech service"), fn: () => { lpSet("dictServiceE2e", true); if (tgt && ACT["px-dict"]) ACT["px-dict"](null, null, { v: tgt }); } }]);
-      else toast(msg);
+      toastActions(msg, [{ label: IT("dictE2eAllow", "Allow the speech service"), fn: () => { lpSet("dictServiceE2e", true); if (tgt && ACT["px-dict"]) ACT["px-dict"](null, null, { v: tgt }); } }]); // js/tasks/outline.js (start-up)
     }
     probe(lang());
     return {
@@ -100,7 +99,7 @@
       probe: () => probe(lang()),
       start() {
         const l = lang(); mode = pick();
-        if (dev[l] === "downloadable" && typeof SR.install === "function") { // from the click: install the language pack for next time
+        if (dev[l] === "downloadable" && SR.install) { // from the click: install the language pack for next time
           try { Promise.resolve(SR.install(opts(l))).then(ok => { if (ok) { dev[l] = "available"; toast(IT("dictPackOk", "Dictation can now run on this device.")); } }, () => {}); } catch (e) { /* refused */ }
           dev[l] = "downloading"; toast(IT("dictPack", "Downloading the speech language pack, so dictation can run on this device next time."));
         } else if (canLocal(SR)) probe(l);
@@ -115,8 +114,8 @@
    *  gets start / stop, interim results and the mode it uses (mode(), label()). */
   function setupSpeech() {
     if (typeof DICT === "undefined" || DICT.ns || (window.claude && typeof window.claude.use === "function")) return;
-    const SR = SR0(); if (typeof SR !== "function" && !appReady()) return;
-    const ns = speechNs(typeof SR === "function" ? SR : null); DICT.ns = ns; W.dict = "webspeech";
+    const SR = SR0() || null; if (!SR && !appReady()) return;
+    const ns = speechNs(SR); DICT.ns = ns; W.dict = "webspeech";
     ns.onPartial(e => { DICT.partial = e.text || ""; pxDictLive(); });
     ns.onFinal(e => { DICT.partial = ""; pxDictAppend(e.text || ""); pxDictLive(); });
     ns.onState(e => {

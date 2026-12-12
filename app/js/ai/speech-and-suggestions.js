@@ -39,7 +39,7 @@ function dictationBtnHTML(target) {
     for an engine that does not say (claude.ai's dictation). */
 function pxDictMode() {
   const ns = DICT.ns; let mode = "", lbl = "";
-  try { if (ns && typeof ns.mode === "function") { mode = String(ns.mode() || ""); lbl = String(ns.label(mode) || ""); } } catch (e) { mode = ""; }
+  try { if (ns && ns.mode && ns.label) { mode = String(ns.mode() || ""); lbl = String(ns.label(mode) || ""); } } catch (e) { mode = ""; }
   return { mode, tail: lbl ? " · " + lbl : "" };
 }
 /** Bring every microphone button's pressed state, label and mode up to date, and the live partial text. */
