@@ -5462,7 +5462,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `r` | `js/core/core.js` L11 |
 | `reactivateProject` | `js/core/core.js` L696 |
 | `READY_Q` | `js/core/core.js` L378 |
-| `recentLog` | `js/core/core.js` L309 |
+| `recentLog` | `js/core/core.js` L306 |
 | `recordSettingsEdits` | `js/sync/sync.js` L762 |
 | `RecoveryPhrase` | `js/security/recovery-phrase.js` L44 |
 | `recoverySnapshot` | `js/io/recovery-snapshots.js` L91 |
