@@ -159,6 +159,7 @@ const TrellisDeltaSync = (() => {
       for (const e of res.entries || []) {
         if (e.st) Object.entries(e.st).forEach(([k, p]) => { if (takeSetting(k, p, patch, pushedSettings)) nset++; });
         for (const op of e.ops || []) {
+          if (!D.okId(op.id)) continue; // a record without a usable id is never taken in (nor pushed back)
           const k = keyOf(op.coll, op.id); if (hidden.has(k)) continue; const cj = cur(k);
           const d = D.incoming(op.coll, op, cj);
           if (d.act === "put") take(k, op.coll, d.rec, false);
@@ -168,6 +169,7 @@ const TrellisDeltaSync = (() => {
         }
       }
       for (const m of (res.merged || []).concat(res.wanted || [])) {
+        if (!D.okId(m.id)) continue;
         const k = keyOf(m.coll, m.id); unresolved.delete(k); if (hidden.has(k)) continue;
         if (plain(m.rec)) {
           const cj = cur(k);

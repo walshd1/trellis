@@ -207,7 +207,7 @@ function incoming(coll, op, curJson, cur) {
 }
 const isTime = ( v) => typeof v === "number" && isFinite(v) && v >= 0;
 const isHash = ( v) => typeof v === "string" && HASH_RE.test(v);
-const okId = ( id) => typeof id === "string" && id.length > 0 && id.length <= MAX_ID && !/[\u0000-\u001f]/.test(id) && !UNSAFE(id);
+const okId = ( id) => typeof id === "string" && id.length > 0 && id.length <= MAX_ID && !/[\s\u0000-\u001f\u007f-\u009f"'`<>&]/.test(id) && !UNSAFE(id);
 function checkOp(op) {
   if (!plain(op)) return "an op must be an object";
   if (!COLLS.includes(op.coll)) return "op.coll must be tasks, projects or pages";

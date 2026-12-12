@@ -239,6 +239,15 @@ ok("DL-05 hostile patches and entries are refused; patch() never touches a proto
   assert.strictEqual(DL.reconstruct("tasks", base, [{ coll: "tasks", id: "t", kind: "full" }]).why, "full");
 });
 
+ok("SEC-CU01 okId refuses ids holding quotes, angle brackets, ampersands, backticks, whitespace or control characters; an entry with one is refused", () => {
+  for (const bad of ['x"y', "x'y", "a<b", "a>b", "a&b", "a`b", "a b", "a\nb", "a\u0000b", "x".repeat(201)]) assert.ok(!DL.okId(bad), JSON.stringify(bad));
+  for (const good of ["t1", "todoist_123", "x.y-z", "a:b"]) assert.ok(DL.okId(good), good);
+  for (const id of ['x"><b>', "a b", "a&b"]) {
+    assert.ok(DL.checkOp({ coll: "tasks", id, kind: "purge", at: 1 }), "op refused: " + JSON.stringify(id));
+    assert.ok(DL.checkEntry({ id: H.encode(T0, 0, "n1"), at: T0, node: "n1", seq: 1, ops: [{ coll: "tasks", id, kind: "purge", at: 1 }] }), "entry refused: " + JSON.stringify(id));
+  }
+});
+
 ok("DL-06 incoming(): the server's version where the client holds the version the op was made from, a merge where it moved on, purges by liveSurvives", () => {
   const v0 = { id: "t", title: "a", notes: "x".repeat(300), createdAt: T0, updatedAt: T0, _clk: { "@": T0, title: H.encode(T0, 0, "n1"), notes: H.encode(T0, 0, "n1") } };
   const v1 = Object.assign(clone(v0), { title: "b", updatedAt: T0 + 10, _clk: Object.assign(clone(v0._clk), { "@": T0 + 10, title: H.encode(T0 + 10, 0, "n2") }) });

@@ -162,6 +162,9 @@ ACT["bulk-tag"] = el => { const v = el.value; if (!v) return; const tag = v.slic
 ACT["bulk-ctx"] = el => { const v = el.value; if (!v) return; const c = v.slice(1); [...S.sel].forEach(id => { const t = S.tasks[id]; updateTask(id, { contexts: v[0] === "+" ? [...new Set([...(t.contexts || []), c])] : (t.contexts || []).filter(x => x !== c) }); }); };
 
 /* ---------- delegation ---------- */
+// CU-06: a two-click confirm's data-confirm counts only on an element this app armed on an earlier click (kept in memory):
+// markup that arrives with the attribute set (a synced record's) starts unarmed
+const ARMED = new WeakSet();
 document.addEventListener("click", e => {
   const el = e.target.closest("[data-act]"); if (!el) return;
   if (el.closest(".menu") === null && S.ui.drawerMenu && !el.closest("#drawer")) { S.ui.drawerMenu = false; }
@@ -169,7 +172,9 @@ document.addEventListener("click", e => {
   if (el.tagName === "INPUT" && (el.type === "checkbox") && a !== "pick" && a !== "rv" && ACT[a]) { /* checkbox acts handled on change */ }
   if (!fn) return;
   if (el.tagName === "A") e.preventDefault();
+  if (!ARMED.has(el)) delete el.dataset.confirm;
   try { fn(el, e, { id: el.dataset.id, v: el.dataset.v, task: S.tasks[el.dataset.id] }); } catch (err) { console.error(err); toast("Something went wrong with that action. Try again."); }
+  if (el.dataset.confirm) ARMED.add(el);
 });
 document.addEventListener("change", e => {
   const el = e.target.closest("[data-act-change]"); if (!el) return;

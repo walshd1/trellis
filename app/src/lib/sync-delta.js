@@ -299,7 +299,8 @@ function incoming(coll, op, curJson, cur) {
 const isTime = (/** @type {any} */ v) => typeof v === "number" && isFinite(v) && v >= 0;
 // strings only: RegExp.test(v) converts v first, and {"toString": 1} from a hostile peer's JSON throws there
 const isHash = (/** @type {any} */ v) => typeof v === "string" && HASH_RE.test(v);
-const okId = (/** @type {any} */ id) => typeof id === "string" && id.length > 0 && id.length <= MAX_ID && !/[\u0000-\u001f]/.test(id) && !UNSAFE(id);
+// a record id (js/core/ids.js isId): no white space, control characters, quotes, backticks, < > or &; never a prototype key
+const okId = (/** @type {any} */ id) => typeof id === "string" && id.length > 0 && id.length <= MAX_ID && !/[\s\u0000-\u001f\u007f-\u009f"'`<>&]/.test(id) && !UNSAFE(id);
 /** Shape check of one untrusted op. @param {any} op @returns {string | null} */
 function checkOp(op) {
   if (!plain(op)) return "an op must be an object";

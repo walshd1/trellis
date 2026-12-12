@@ -32,7 +32,7 @@ t("W12C-N02", "marked and Sortable pins agree between index.html and build-web.j
   const B = require(path.join(ROOT, "scripts", "build-web.js"));
   // Mermaid is not in index.html (loaded on first use): its pin must agree with js/notes/editor-core.js's CDN URL and SRI (R10N-08)
   const core = fs.readFileSync(path.join(ROOT, "app", "js", "notes", "editor-core.js"), "utf8");
-  B.VENDOR.filter(x => x.pkg === "mermaid").forEach(v => assert.ok(core.includes(`mermaid/${v.version}/mermaid.min.js`) && core.includes(`mermaid: "${v.integrity}"`), "mermaid " + v.version + " pinned in editor-core.js"));
+  B.VENDOR.filter(x => x.pkg === "mermaid").forEach(v => assert.ok(core.includes(`mermaid@${v.version}/dist/mermaid.min.js`) && core.includes(`mermaid: "${v.integrity}"`), "mermaid " + v.version + " pinned in editor-core.js"));
   // hash-wasm (Argon2id) is no script tag either: loaded on first key derivation, its pin must agree with lib/kdf.js (LCR)
   const kdf = fs.readFileSync(path.join(ROOT, "app", "lib", "kdf.js"), "utf8");
   B.VENDOR.filter(x => x.pkg === "hash-wasm").forEach(v => assert.ok(kdf.includes(`hash-wasm@${v.version}/dist/${v.file}`) && kdf.includes(`"${v.integrity}"`), "hash-wasm " + v.version + " pinned in lib/kdf.js"));

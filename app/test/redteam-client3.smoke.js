@@ -76,6 +76,7 @@ const FAKE_MERMAID = () => {
   /* RTC3-01 (WEB-R3-01) */
   await T("RTC3-01", async ({ p, ev, wait, ok }) => {
     const poc = pocDiagram(230);
+    await ev(() => lzJS("notes/mermaid-render")); // the size estimate loads with the renderer, on the first diagram
     ok(await ev(poc => AFE.mermaidTooBig(poc) && AFE.mermaidSize(poc).edges >= 459, poc), "the PoC diagram (230 nodes, 459 edges, " + poc.length + " B) is over the automatic limit");
     ok(await ev(poc => AFE.mermaidTooBig(poc), pocDiagram(70)) && await ev(() => AFE.mermaidTooBig("graph LR\n" + "A&B&C&D&E&F&G&H&I&J&K&L --> M&N&O&P&Q&R&S&T&U&V&W&X")), "a 70-node fan-out (139 edges) and a 144-edge '&' cross product are over it too (the limits sit well below Mermaid's 500 edges)");
     ok(await ev(() => !AFE.mermaidTooBig("graph TD\n  A[Start] --> B{Is it working?}\n  B -->|Yes| C[Ship it]\n  B -->|No| D[Debug] --> B\n  C --> E((Done))") && !AFE.mermaidTooBig("sequenceDiagram\n  Alice->>John: Hello John, how are you today and what are you working on?\n  John-->>Alice: Great, thanks for asking!")), "ordinary flowcharts and sequence diagrams are not");

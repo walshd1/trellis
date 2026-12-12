@@ -7,12 +7,13 @@
  *
  * Every id format already in data stays valid everywhere: the old newId() (Date.now() in base 36 + 5 random base-36
  * characters, 13 characters), the server's (base 36 time + 8 hex), imported ids (Todoist / Mindwtr / 24-hex), "pg…"
- * page ids, test ids like "a". Nothing parses or validates the shape of an id; TrellisIds.isId only checks that a value
- * can be used as one (a non-empty string without control characters, at most 200 characters).
+ * page ids, test ids like "a". Nothing parses the shape of an id; TrellisIds.isId checks that a value can be used as one: a
+ * non-empty string of at most 200 characters without white space, control characters, quotes, backticks, <, > or &. The
+ * store seam (js/security/client-hardening.js, TrellisSafe.shape) refuses records whose id is not.
  *
  *   TrellisIds.newId()      a new 16-character id
  *   TrellisIds.isNew(id)    whether id has the new shape (informational: never use it to reject an id)
- *   TrellisIds.isId(id)     whether id is usable as a record id (any format, old or new) */
+ *   TrellisIds.isId(id)     whether id is usable as a record id (any format, old or new, within the characters above) */
 "use strict";
 const TrellisIds = (() => {
   const LETTERS = "abcdefghijklmnopqrstuvwxyz";
@@ -45,8 +46,9 @@ const TrellisIds = (() => {
   const NEW_RE = /^[a-z][0-9a-z]{15}$/;
   /** @param {any} id */
   const isNew = id => typeof id === "string" && NEW_RE.test(id);
+  // white space, control characters, quotes, backticks, < > & (an id is drawn in markup and attributes): never in an id
   // eslint-disable-next-line no-control-regex
-  const BAD = /[\u0000-\u001f\u007f]/;
+  const BAD = /[\s\u0000-\u001f\u007f-\u009f"'`<>&]/;
   /** @param {any} id */
   const isId = id => typeof id === "string" && id.length > 0 && id.length <= 200 && !BAD.test(id);
   return { newId, isNew, isId, LEN };

@@ -53,11 +53,16 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     const run = net ? `<script type="text/plain" data-plg>${boot}<\/script><script type="text/plain" data-plg>${safe}<\/script>` : `<script type="text/plain" data-plw>${WORKER_PRE}${boot}\n;${safe}<\/script><script type="text/plain" data-plg>${WORKER_HOST}<\/script>`;
     return `<!doctype html><html><head><meta charset="utf-8">${net ? "" : NO_NET_CSP}<style>body{font:13px system-ui,sans-serif;margin:8px;color:#333;background:#fff}</style></head><body>${run}<script${N}>${FRAME_LOADER}<\/script></body></html>`;
   }
-  /** The hidden container for plug-in panels, made on first use. */
+  let hostEl = null;
+  /** The hidden container for plug-in panels, made on first use and kept by reference (an element elsewhere with the same id
+   *  is never used); the DOM safety net (js/security/sanitizer.js W11X.pluginHost) exempts this element only. */
   function host() {
-    let h = document.getElementById("oxPluginHost");
-    if (!h) { h = document.createElement("div"); h.id = "oxPluginHost"; h.hidden = true; h.setAttribute("aria-label", IT("plgPanels", "Plugin panels")); document.body.appendChild(h); }
-    return h;
+    if (!hostEl || !hostEl.isConnected) {
+      const h = hostEl = document.createElement("div"); h.id = "oxPluginHost"; h.hidden = true; h.setAttribute("aria-label", IT("plgPanels", "Plugin panels"));
+      if (window.W11X && W11X.pluginHost) W11X.pluginHost(h);
+      document.body.appendChild(h);
+    }
+    return hostEl;
   }
   /** Start a plug-in in its own sandboxed iframe (allow-scripts only), stopping any earlier copy. */
   function startPlugin(pl) {
@@ -147,7 +152,7 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   ACT["ox-plg-panel"] = el => { const r = running[el.dataset.id]; if (!r) return; const h = host(); const showing = !h.hidden && h.dataset.show === el.dataset.id; [...h.children].forEach(f => { f.hidden = f.dataset.plugin !== el.dataset.id; }); h.dataset.show = el.dataset.id; h.hidden = showing; renderBody(); };
   const sections = {}; // Settings section id → html(), drawn by the stubs in js/integrations/plugins.js
   sections["ox-plugins"] = () => {
-    const s = pstate(); const u = ui(); const h0 = document.getElementById("oxPluginHost");
+    const s = pstate(); const u = ui(); const h0 = hostEl;
     return `<div class="callout ox-warn">${ic("lock")}<span>${esc(IT("plgWarn", "Plugins run code that you paste in. Only add code you trust and have read. Each plugin runs in a sandboxed frame without access to this page, your sign-in or your other data; it can list, add, change and complete tasks only through the plugin API, and it may reach the internet. Plugins stay on this device and don't sync."))}</span></div>
       <label class="switch"><input type="checkbox" data-act-change="ox-plg-enable" ${s.enabled ? "checked" : ""}><span>${esc(IT("plgEnable", "Allow plugins on this device"))}</span></label>
       ${s.list.length ? `<div class="ox-plg-list">${s.list.map(p => { const r = running[p.id]; return `<div class="ox-plg"><label class="switch"><input type="checkbox" data-act-change="ox-plg-toggle" data-v="${esc(p.id)}" ${p.on ? "checked" : ""} ${s.enabled ? "" : "disabled"}><span><b>${esc(p.name)}</b> <span class="muted ox-small">${esc(r ? IT("plgRunning", "running") : IT("plgStopped", "stopped"))}</span></span></label><span class="sp"></span>${r ? r.commands.map(c => `<button type="button" class="btn sm" data-act="ox-plg-run" data-id="${esc(p.id)}" data-v="${esc(c.id)}">${esc(c.label)}</button>`).join("") + `<button type="button" class="btn sm" data-act="ox-plg-panel" data-id="${esc(p.id)}">${esc(h0 && !h0.hidden && h0.dataset.show === p.id ? IT("plgHide", "Hide panel") : IT("plgShow", "Show panel"))}</button>` : ""}<button type="button" class="btn sm ${u.confirm === "plg:" + p.id ? "danger" : ""}" data-act="ox-plg-del" data-v="${esc(p.id)}">${esc(u.confirm === "plg:" + p.id ? IT("plgDelConfirm", "Confirm remove") : IT("plgDel", "Remove"))}</button></div>`; }).join("")}</div>` : ""}

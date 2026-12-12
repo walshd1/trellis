@@ -312,12 +312,13 @@ function renderNow() {
       b.toggle("dens-compact", dn === "compact"); b.toggle("dens-spacious", dn === "spacious"); b.toggle("dens-condensed", dn === "condensed");
       document.body.dataset.route = (S.search ? "search" : String(S.route || "").split(/[-/]/)[0]);
     }
-    renderSideSoon(); renderSync();
-    if (typeof renderTabbar === "function") renderTabbar();
-    if (S.dragging || typingIn($("#viewBody"))) bodyDeferred = true; else renderBody();
-    const dr = $("#drawer"); if (S.openId && !dr.hidden && !typingIn(dr) && typeof renderDrawer === "function") renderDrawer();
-    if (typeof renderAlerts === "function") renderAlerts();
-    if (typeof renderBulkBar === "function") renderBulkBar();
+    const seg = f => { try { f(); } catch (e) { console.error(e); } }; // a part that fails leaves the others (and Settings) drawn
+    seg(renderSideSoon); seg(renderSync);
+    if (typeof renderTabbar === "function") seg(renderTabbar);
+    if (S.dragging || typingIn($("#viewBody"))) bodyDeferred = true; else seg(renderBody);
+    const dr = $("#drawer"); if (S.openId && !dr.hidden && !typingIn(dr) && typeof renderDrawer === "function") seg(renderDrawer);
+    if (typeof renderAlerts === "function") seg(renderAlerts);
+    if (typeof renderBulkBar === "function") seg(renderBulkBar);
   }
   Hooks.emit("render:after");
 }
@@ -450,7 +451,7 @@ function renderSide() { return RenderPass.outer("side", () => RenderPass.pass(()
   areas.forEach(a => {
     const ps = roots.filter(p => p.areaId === a.id && !p.favorite).sort((x, y) => (y.focused - x.focused) || (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
     const f = (S.ui.areaFilter || {})[a.id];
-    ph += `<div class="area-name area-drop" data-area-drop="${a.id}">${sw ? "" : `<button class="area-filter ${f || ""}" data-act="area-cycle" data-v="${a.id}" title="${esc(LX("ix.areaFilter", "Filter by area: selected → excluded → off"))}">${f === "in" ? ic("check", "i mini") : f === "out" ? ic("x", "i mini") : `<span class="dot" style="background:${esc(a.color || "var(--muted)")};margin:0"></span>`}</button>`}<button type="button" class="w12u-alink" data-act="nav" data-route="area-${esc(a.id)}" title="${esc(LX("w12u.openArea", "Open the area: its projects and pages"))}">${esc(a.name)}</button></div>` + ps.map(p => projectNav(p, c, 0)).join("");
+    ph += `<div class="area-name area-drop" data-area-drop="${esc(a.id)}">${sw ? "" : `<button class="area-filter ${f || ""}" data-act="area-cycle" data-v="${esc(a.id)}" title="${esc(LX("ix.areaFilter", "Filter by area: selected → excluded → off"))}">${f === "in" ? ic("check", "i mini") : f === "out" ? ic("x", "i mini") : `<span class="dot" style="background:${esc(a.color || "var(--muted)")};margin:0"></span>`}</button>`}<button type="button" class="w12u-alink" data-act="nav" data-route="area-${esc(a.id)}" title="${esc(LX("w12u.openArea", "Open the area: its projects and pages"))}">${esc(a.name)}</button></div>` + ps.map(p => projectNav(p, c, 0)).join("");
   });
   const loose = roots.filter(p => (!p.areaId || !areaById(p.areaId)) && !p.favorite).sort((x, y) => (y.focused - x.focused) || (x.order ?? 1e9) - (y.order ?? 1e9) || x.name.localeCompare(y.name));
   if (loose.length) ph += `<div class="area-name area-drop" data-area-drop="">${areas.length ? esc(L("nav.noArea")) : ""}</div>` + loose.map(p => projectNav(p, c, 0)).join("");
@@ -511,12 +512,12 @@ function rowMeta(t, o = {}) {
   if (t.notes) meta.push(`<span>${ic("note")}</span>`);
   if ((t.attachments || []).length + (t.links || []).length) meta.push(`<span>${ic("clip")}${t.attachments.length + t.links.length}</span>`);
   if ((t.comments || []).length) meta.push(`<span>${ic("note")}${t.comments.length}</span>`);
-  if ((t.pushCount || 0) >= 3) meta.push(`<span class="m-over" title="Postponed ${t.pushCount} times">${ic("hourglass")}${t.pushCount}</span>`);
+  if ((t.pushCount || 0) >= 3) meta.push(`<span class="m-over" title="Postponed ${+t.pushCount} times">${ic("hourglass")}${+t.pushCount}</span>`);
   if (Engine.isBlocked(t, S.tasks)) meta.push(`<span class="m-over">${ic("lock")}Blocked</span>`);
   if (o.showStatus && t.status !== "done" && (o.showStatus === "all" || t.status !== "next")) meta.push(`<span>${esc(STATUS[t.status])}</span>`); // "all": Next too (review All tasks)
   if (t.cancelled) meta.push(`<span>Cancelled</span>`);
-  if (p && !o.noProject) meta.push(`<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}${p.identifier && t.num ? ` <span class="mono">${esc(p.identifier)}-${t.num}</span>` : ""}</span>`);
-  else if (p && p.identifier && t.num) meta.push(`<span class="mono m-ident">${esc(p.identifier)}-${t.num}</span>`); // the project's own list (VK-T26)
+  if (p && !o.noProject) meta.push(`<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}${p.identifier && t.num ? ` <span class="mono">${esc(p.identifier)}-${esc(t.num)}</span>` : ""}</span>`);
+  else if (p && p.identifier && t.num) meta.push(`<span class="mono m-ident">${esc(p.identifier)}-${esc(t.num)}</span>`); // the project's own list (VK-T26)
   ROW_META.forEach(fn => { try { const x = fn(t); if (x) meta.push(x); } catch (e) {} });
   if (o.extra) meta.push(o.extra);
   return meta;
@@ -529,14 +530,14 @@ const detailsOn = (view = curView()) => lpGet("details:" + view, true) !== false
  * actions, twisty, noProject … */
 function rowHTML(t, o = {}) { const o0 = arguments[1]; return RenderPass.outer("row", () => { // render-perf's windowing layer (o0: the opts as passed)
   const full = o.details !== undefined ? o.details : detailsOn();
-  const meta = full ? rowMeta(t, o) : compactMeta(t, o); const done = isDoneStatus(t);
-  return Pipes.run("row:html", `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${t.id}"${o.depth ? ` data-depth="${o.depth}"` : ""}${liA(o.depth, o.ps, o.sz)} ${t.color || o.depth ? `style="${t.color ? `--tc:${esc(t.color)};` : ""}${o.depth ? `--depth:${o.depth}` : ""}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${t.id}"` : finePointer() ? `draggable="true" data-task-drag="${t.id}"` : ""}>
-    ${S.sel.size ? `<input type="checkbox" class="pick" data-act="pick" data-id="${t.id}" ${S.sel.has(t.id) ? "checked" : ""} aria-label="${esc(I7("selectTask", "Select task"))}">` : ""}${o.twisty || ""}
-    <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${done ? "Mark not done" : "Complete"}">${ic("check")}</button>
+  const meta = full ? rowMeta(t, o) : compactMeta(t, o); const done = isDoneStatus(t), i = esc(t.id); // ids escaped too (CU-01)
+  return Pipes.run("row:html", `<div class="row ${done ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""} ${o.later ? "is-later" : ""} ${S.sel.has(t.id) ? "picked" : ""}" data-act="open" data-id="${i}"${o.depth ? ` data-depth="${o.depth}"` : ""}${liA(o.depth, o.ps, o.sz)} ${t.color || o.depth ? `style="${t.color ? `--tc:${esc(safeColor(t.color))};` : ""}${o.depth ? `--depth:${o.depth}` : ""}"` : ""} ${o.drag ? `draggable="true" data-drag-task="${i}"` : finePointer() ? `draggable="true" data-task-drag="${i}"` : ""}>
+    ${S.sel.size ? `<input type="checkbox" class="pick" data-act="pick" data-id="${i}" ${S.sel.has(t.id) ? "checked" : ""} aria-label="${esc(I7("selectTask", "Select task"))}">` : ""}${o.twisty || ""}
+    <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${i}" aria-label="${done ? "Mark not done" : "Complete"}">${ic("check")}</button>
     <div class="row-main ${full ? "" : "compact"}"><div class="row-title">${o.crumb || ""}${t.color ? `<span class="tdot"></span>` : ""}${esc(t.title) || "<em>Untitled</em>"}${o.later ? ` <span class="later-tag">Later in sequence</span>` : ""}</div>${full && t.notes ? notesLineHTML(t.notes) : ""}${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>
-    ${o.actions || ""}<button type="button" class="row-acts" data-act="row-menu" data-id="${t.id}" aria-label="${esc(L("row.actions", { title: t.title || "" }))}">${esc(L("row.actionsShort"))}</button>
-    ${t.status !== "reference" && !done ? `<button class="tog focus ${VS(t, "focused") ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>` : ""}
-    <button class="tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important" title="Important">${ic("star")}</button></div>`, t, o);
+    ${o.actions || ""}<button type="button" class="row-acts" data-act="row-menu" data-id="${i}" aria-label="${esc(L("row.actions", { title: t.title || "" }))}">${esc(L("row.actionsShort"))}</button>
+    ${t.status !== "reference" && !done ? `<button class="tog focus ${VS(t, "focused") ? "on" : ""}" data-act="focus" data-id="${i}" aria-label="Today's Focus" title="Today's Focus">${ic("focus")}</button>` : ""}
+    <button class="tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${i}" aria-label="Important" title="Important">${ic("star")}</button></div>`, t, o);
 }, t, o0); }
 /** Mindwtr Details toggle: the first non-empty description line, rendered as inline Markdown (links shown as text). */
 /** The first line of a task's notes for a row with Details on: inline Markdown without web links; [[task:id|label]] /

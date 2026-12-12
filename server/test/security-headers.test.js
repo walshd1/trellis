@@ -46,7 +46,7 @@ test("SEC-H02 HSTS behind a trusted TLS proxy (X-Forwarded-Proto: https) or when
   try { assert.match((await f.api("GET", "/health")).headers.get("strict-transport-security"), /max-age/); } finally { await f.close(); }
 });
 
-test("SEC-H03 web app: CSP with a fresh nonce on every inline script, CDN hosts allowed, no unsafe-eval, framing same-origin only; sw.js and assets carry no CSP", async () => {
+test("SEC-H03 web app: CSP with a fresh nonce on every inline script, pinned CDN files allowed, no unsafe-eval, framing same-origin only; sw.js and assets carry no CSP", async () => {
   const dir = webDir();
   const h = await startApp({ TRELLIS_SYNC_WEB_DIR: dir });
   try {
@@ -76,6 +76,17 @@ test("SEC-H04 injectNonce / webAppCsp units", () => {
   assert.equal(injectNonce('<script>a</script><script src="x.js"></script><SCRIPT type="module">b</SCRIPT><scripts>', "N1"), '<script nonce="N1">a</script><script nonce="N1" src="x.js"></script><script nonce="N1" type="module">b</SCRIPT><scripts>');
   assert.equal(injectNonce('<script nonce="old">a</script>', "N2"), '<script nonce="old">a</script>', "an existing nonce is left alone");
   assert.match(webAppCsp("abc"), /script-src 'self' 'nonce-abc' /);
+});
+
+test("SEC-CSP web app CSP: CDN sources are exact pinned files, never a whole host or a user-content domain", () => {
+  const dirs = Object.fromEntries(webAppCsp("n").split(";").map(d => d.trim().split(/\s+/)).map(a => [a[0], a.slice(1)]));
+  const cdn = dirs["script-src"].filter(s => /^https:/.test(s));
+  assert.ok(cdn.includes("https://cdn.jsdelivr.net/npm/mermaid@10.9.8/dist/mermaid.min.js") && cdn.includes("https://cdn.jsdelivr.net/npm/hash-wasm@4.12.0/dist/argon2.umd.min.js"));
+  for (const s of cdn) assert.match(s, /^https:\/\/[^/*]+\/.+\.js$/, "one pinned file: " + s);
+  for (const d of ["script-src", "style-src", "font-src"]) for (const s of dirs[d]) {
+    assert.doesNotMatch(s, /^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|unpkg\.com)\/?$/, `${d}: whole host ${s}`);
+    assert.doesNotMatch(s, /claudeusercontent|unpkg/, `${d}: ${s}`);
+  }
 });
 
 test("SEC-H05 CORS: no wildcard with credentials; unknown origins get no CORS headers; a listed origin is echoed with Vary", async () => {
