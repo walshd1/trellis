@@ -1656,8 +1656,10 @@ const sideSig = p => p.ev(() => {
     same(await p.ev(() => {
       const out = []; S.settings.zk = { on: true }; saveSettings();
       try {
-        const a = ZK.createNote({ title: "Rose care", body: "roses need sun #plants", type: "permanent" }); ZK.createNote({ title: "Fleeting rose", body: "rose idea", type: "fleeting" });
-        ZK.createNote({ title: "Soil", body: "loam #plants/soil", type: "literature" });
+        const a = ZK.createNote({ title: "Rose care", body: "roses need sun #plants", type: "permanent" }); const b = ZK.createNote({ title: "Fleeting rose", body: "rose idea", type: "fleeting" });
+        const c = ZK.createNote({ title: "Soil", body: "loam #plants/soil", type: "literature" });
+        // equal scores fall back to the newest save: fixed save times, so a slow runner (notes saved in different ms) reads the same order
+        [c, b, a].forEach((n, i) => { AFP.get(n.id).updatedAt = 1797000000000 + i; });
         const show = h => (Array.isArray(h) ? h.map(x => (x && (x.p || x.page || x).id && AFP.titleOf(x.p || x.page || x)) || typeof x).join(",") : xoK.sig(typeof h === "string" ? h : JSON.stringify(h)));
         for (const [q, o] of [["", {}], ["rose", {}], ["rose", { type: "fleeting" }], ["plants", { tag: "plants" }], ["title:soil", {}], ["rose OR soil", { type: "permanent" }]]) out.push("zk " + JSON.stringify(q) + JSON.stringify(o) + " " + show(ZK.search(q, o)));
         go("zk"); const m = routeMeta("zk"); out.push("zk body " + xoK.sig(BODY.zk(m))); out.push("zk body other " + xoK.sig(BODY.zk(Object.assign({}, m, { zk: "graph" }))));
