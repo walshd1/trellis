@@ -14,6 +14,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   (`{error, code, ...}`), the same as the long form. The connector API and the signalling relay used it through private
   copies, which are gone; the status page's admin routes use it. Every answer is unchanged: same status, message and
   body. Test: `server/test/http-error-coded.test.js` HEC-01 to HEC-03.
+- App: a test checks that the two settings checkers, the presets table and the settings file's table, give the same
+  shape to every key both name. It found three differences, listed in the test and left as they are for now: presets
+  do not offer the "condensed" density, presets accept only day / week / month as the review unit where the settings
+  file accepts any short word, and hidden sidebar entries are capped at 60 in a preset and 200 in a settings file.
+  Test: `app/test/settings-schemas.test.js` SSC-01 to SSC-03.
 
 ### Server reliability fixes
 - With a before-write hook set, a write no longer parses every stored task to find what changed: tasks the write did not
