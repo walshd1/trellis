@@ -5,6 +5,7 @@
  *   SE-03 W9P.flush (js/notes/pages-store.js): one page that cannot be written is reported once; the next page is still written
  *   SE-04 switching into an isolated workspace (js/projects/workspace-isolation.js): no reload after a failed save
  *   SE-05 automatic backups (js/io/backups.js): failures are reported quietly and Settings says so after the second one
+ *   SE-06 a failed backup run that several triggers wait for at once is counted and reported once
  * Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/save-errors.smoke.js */
 "use strict";
 const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
@@ -69,6 +70,14 @@ const bar = ev => ev(() => { const el = document.getElementById("w10u-savebar");
     ok(/^backup:quiet(,backup:quiet)+$/.test(r[0]) && r[1] === r[0].split(",").length, "each failed backup is reported quietly and counted: " + r);
     await ev(() => go("settings/data")); await wait(400);
     ok(await ev(() => /Automatic backups keep failing/.test(document.body.textContent)), "Settings says backups keep failing");
+  });
+
+  await T("SE-06", async ({ ev, ok, wait }) => {
+    // window.__runs: backup runs that reached the store (each one fails); two triggers at once share one run
+    await ev(() => { window.__runs = 0; const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function () { if (this.name === "snaps") { window.__runs++; throw new DOMException("disk", "UnknownError"); } return put.apply(this, arguments); }; });
+    await ev(() => { createTask({ title: "Backup me", status: "next" }); lpSet("ioBackupAt", 0); document.dispatchEvent(new Event("visibilitychange")); document.dispatchEvent(new Event("visibilitychange")); }); await wait(400);
+    const r = await ev(() => [window.__se.length, IOXUI.bkFails, window.__runs]);
+    ok(r[2] >= 1 && r[0] === r[2] && r[1] === r[2], "each failed run is reported and counted once, however many triggers wait for it (reports, count, runs): " + r);
   });
 
   console.log(`\n${n} checks, ${fails.length} failed`);

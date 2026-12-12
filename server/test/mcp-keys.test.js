@@ -8,7 +8,7 @@
           as a bearer too; a named secret is refused in the path form unless made with pathForm: true; expiry is 401
    MK-03  scopes are enforced on the server: tools/list shows what the secret may call; a read-only secret can't capture
           or write (403 tool error); capture-only captures only; a project-limited secret sees and changes only its
-          projects and is refused the whole-library tools
+          projects and is refused the whole-library tools; for both, capture text is the title as sent (no quick add)
    MK-04  the path form keeps every scope (nothing breaks for existing connectors)
    MK-05  JSON-RPC batches are refused for protocol 2025-06-18 (header, or an initialize inside), kept for older ones
    MK-06  every tools/call writes one audit record: secret name, tool, a digest of the arguments, outcome, size; never
@@ -119,6 +119,17 @@ describe("named MCP secrets", () => {
     assert.deepEqual(s.tasks.map(t => t.id).sort(), ["a1", "a3"], "Beta one is outside the limit");
     const lp = (await mcp(call("trellis_list_projects"), { bearer: pa.token })).json.result.structuredContent;
     assert.deepEqual(lp.projects.map(p => p.id), ["pA"]);
+
+    // capture text is not read as quick add for a capture-only or project-limited secret (as for a capture-only API token,
+    // REST /v1/capture): "+Beta" can't file the task into a project outside the limit, "+Gamma" can't create a project
+    const before = Object.keys((await h.api("GET", "/v1/data")).json.projects).sort();
+    for (const [tok, text] of [[pa.token, "Limited into +Beta"], [pa.token, "Limited makes +Gamma"], [co.token, "Capture-only into +Beta"]]) {
+      const r = (await mcp(call("trellis_capture", { text }), { bearer: tok })).json.result;
+      assert.equal(r.isError, false, text);
+      assert.equal(r.structuredContent.task.title, text, "the text is the title as sent");
+      assert.equal((await h.api("GET", "/v1/tasks/" + r.structuredContent.task.id)).json.projectId ?? null, null, text);
+    }
+    assert.deepEqual(Object.keys((await h.api("GET", "/v1/data")).json.projects).sort(), before, "no project created");
   });
 
   test("MK-04 the path form keeps every scope", async () => {

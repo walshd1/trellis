@@ -1,5 +1,5 @@
 /* Sync settings and runner, sync encryption, connector helper (PX).
- * Loads at start-up (index.html; PX, pxRefresh and the sync runner are page globals). Tests: test/w13-wave-e.smoke.js, test/wave11-sec.smoke.js, test/extension-order.smoke.js. */
+ * Loads at start-up (index.html; PX, pxRefresh and the sync runner are page globals). Tests: test/w13-wave-e.smoke.js, test/wave11-sec.smoke.js, test/extension-order.smoke.js, test/sync-writer-tab.test.js. */
 "use strict";
 const PX = { syncBusy: false, syncMsg: "", syncKind: "", syncConsent: false, emailBusy: false, emailMsg: "", emailKind: "", labels: null, gcal: { events: [], fetchedAt: null, busy: false, msg: "", range: null }, ai: { timer: null, ctl: null, sugg: null, used: {} } };
 const pxT = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k);
@@ -266,7 +266,8 @@ function pxSyncHistoryHTML() {
   return `<details class="px-hist"><summary>${esc(pxT("sync.history", { count: h.length }))}</summary><ul>${h.map(x => `<li><span class="mono">${esc(pxWhen(x.at))}</span> ${x.ok ? esc(pxT("sync.result", { added: x.added, updated: x.updated, removed: x.removed })) + (x.conflicts ? " · " + esc(pxT("sync.conflicts", { count: x.conflicts })) : "") : `<span class="m-over">${esc(pxT("sync.failed", { code: x.code }))}</span>`}${x.manual ? "" : ` <span class="muted">(${esc(pxT("sync.auto"))})</span>`}</li>`).join("")}</ul></details>`;
 }
 /* Auto-sync triggers (Mindwtr): besides the 5-minute check, sync when the page regains focus (30 s throttle) and 30 s after edits. */
-const pxAutoOk = () => { const cfg = pxSyncCfg(); return cfg.auto && cfg.provider && PX.syncConsent && !PX.syncBusy && S.ready && !(typeof SyncEnc !== "undefined" && SyncEnc.state().on && !SyncEnc.state().unlocked); };
+// (and only in the writer tab, js/core/tab-writer.js)
+const pxAutoOk = () => { const cfg = pxSyncCfg(); return cfg.auto && cfg.provider && PX.syncConsent && !PX.syncBusy && S.ready && !(typeof SyncEnc !== "undefined" && SyncEnc.state().on && !SyncEnc.state().unlocked) && (typeof TrellisTabs != "object" || TrellisTabs.writer()); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden && pxAutoOk() && Date.now() - (pxSyncCfg().lastSyncAt || 0) >= 30000) pxRunSync(false); });
 let pxEditTimer = null;
 /** After a local edit in the web page (not the apps): when automatic sync may run, sync 3 seconds after the last edit
@@ -298,12 +299,7 @@ Layers.add("sync:prepare", async (args, inner) => { await pxFresh().catch(Boolea
 Hooks.on("sync:after", c => { if (c && c.result) Promise.resolve(c.result).then(() => globalThis.SyncFresh && SyncFresh.synced(true), () => globalThis.SyncFresh && SyncFresh.synced(false)); });
 SETTINGS_SECTIONS.push({ id: "sfr-fresh", title: () => (globalThis.SyncFresh ? SyncFresh.title() : LX("sfr.title", "Last confirmed writes")), html: () => (globalThis.SyncFresh ? SyncFresh.sectionHTML() : (pxFresh().then(() => pxRefresh(), Boolean), "")) });
 try { SETTINGS_CATEGORY_OF["sfr-fresh"] = "sync"; } catch (e) { /* older settings layout */ }
-setInterval(() => {
-  const cfg = pxSyncCfg();
-  if (!cfg.auto || !cfg.provider || !PX.syncConsent || PX.syncBusy || document.hidden || !S.ready) return;
-  if (typeof SyncEnc !== "undefined" && SyncEnc.state().on && !SyncEnc.state().unlocked) return; // paused until the passphrase is entered
-  if (Date.now() - (cfg.lastSyncAt || 0) >= 5 * 60000) pxRunSync(false);
-}, 30000);
+setInterval(() => { if (!document.hidden && pxAutoOk() && Date.now() - (pxSyncCfg().lastSyncAt || 0) >= 5 * 60000) pxRunSync(false); }, 30000); // pxAutoOk: paused while encryption is locked
 
 addStyle(`
 .px-msg{margin:0;font-size:13px;padding:6px 10px;border-radius:8px;background:var(--surface-2);overflow-wrap:anywhere}
