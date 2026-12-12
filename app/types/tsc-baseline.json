@@ -1,6 +1,6 @@
 {
   "note": "Per-file tsc error counts for app/tsconfig.check.json + app/tsconfig.worker.json (scripts/typecheck.js). A file may not go above its count, and a file not listed must have none. Lower it after a fix: node scripts/typecheck.js --update. Raising a count needs --allow-increase and a reason in the pull request.",
-  "total": 865,
+  "total": 863,
   "files": {
     "app/js/ai/ai-build.js": 2,
     "app/js/ai/ai-canvas.js": 2,
@@ -36,7 +36,7 @@
     "app/js/integrations/obsidian-vault.js": 1,
     "app/js/integrations/obsidian-watch.js": 6,
     "app/js/integrations/plugin-commands.js": 8,
-    "app/js/integrations/plugin-runner.js": 3,
+    "app/js/integrations/plugin-runner.js": 2,
     "app/js/integrations/sources-cal.js": 8,
     "app/js/integrations/sources.js": 10,
     "app/js/integrations/task-sources.js": 4,
@@ -64,7 +64,7 @@
     "app/js/notes/docs-png-render.js": 9,
     "app/js/notes/docs-publish-ui.js": 1,
     "app/js/notes/docs-publish.js": 7,
-    "app/js/notes/editor-core.js": 7,
+    "app/js/notes/editor-core.js": 6,
     "app/js/notes/editor-tables.js": 9,
     "app/js/notes/editor.js": 27,
     "app/js/notes/mentions-page.js": 2,
