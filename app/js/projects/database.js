@@ -450,7 +450,7 @@ const PROP_TYPES = {};
   function coverOf(t, v) {
     const isImg = a => /^image\//.test(a.type || "") || /\.(png|jpe?g|gif|webp|svg|avif)(\?|$)/i.test(a.name || a.url || "");
     let src = "";
-    if (v.cardCover === "att") { const a = (t.attachments || []).find(isImg); if (a) src = typeof attSrc === "function" ? attSrc(a) : "/_blob/" + a.id; }
+    if (v.cardCover === "att") { const a = (t.attachments || []).find(isImg); if (a) src = typeof attSrc === "function" ? attSrc(a, t) : "/_blob/" + a.id; }
     else if (String(v.cardCover || "").startsWith("cf:")) { const f = fieldFor(t, v.cardCover, null); const x = f && (getV(t, f) || []).find(isImg); if (x) src = fileHref(t, x); }
     return src;
   }

@@ -103,11 +103,20 @@ const BAD_IDS = ['x"><img src=x onerror="window.__hit=1">', "a b", "x'y", "a<b",
     const at = await ev(() => {
       const far = { id: "a1", type: "image/png", url: "https://example.invalid/cover.png" }, bad = { id: "a2", type: "image/png", data: "https://example.invalid/d.png" };
       const TSp = typeof TrellisSpaces === "object" ? TrellisSpaces : null, had = TSp && TSp.holdImages; const out = { personal: attSrc(far), data: attSrc(bad), local: attSrc({ id: "a3", data: "data:image/png;base64,AA==" }), pdfLib: W10A.pdfUrlOk("https://example.invalid/a.pdf") };
+      out.ext = attSrc(far, { id: "x", importId: "b1" }); out.own = attSrc(far, { id: "y" });
+      out.referrer = (document.querySelector('meta[name="referrer"]') || {}).content || "";
       if (TSp) TSp.holdImages = () => true; else window.TrellisSpaces = { holdImages: () => true };
       try { out.space = attSrc(far); out.pdf = W10A.pdfUrlOk("https://example.invalid/a.pdf"); } finally { if (TSp) TSp.holdImages = had; else delete window.TrellisSpaces; }
       return out;
     });
+    await ev(() => { Store.put("tasks", { id: "imp1", title: "imported", status: "todo", createdAt: 1, importId: "b1", attachments: [{ id: "f1", name: "c.png", type: "image/png", size: 1, url: "https://example.invalid/imp.png" }], coverId: "f1" }); window.__reqs = []; });
+    const seen = []; p.on("request", r => { if (/example\.invalid/.test(r.url())) seen.push(r.url()); });
+    await ev(() => { if (typeof openDrawer === "function") openDrawer("imp1"); else { S.openId = "imp1"; render(); } });
+    await p.waitForTimeout(500);
+    ok(!seen.length && await ev(() => !!document.querySelector("#drawer .file") && !document.querySelector('#drawer img[src*="example.invalid"]')), "opening an imported task does not fetch its remote image attachment: " + JSON.stringify(seen));
     ok(at.data === "" && /^data:/.test(at.local), "inline attachment data must stay on this machine (a web address there loads nothing)");
+    ok(at.ext === "" && at.own === "https://example.invalid/cover.png", "a remote attachment or cover on an imported record waits for a click; the owner's own loads");
+    ok(at.referrer === "no-referrer", "the page sends no referrer with anything it loads");
     ok(at.personal === "https://example.invalid/cover.png" && at.space === "" && at.pdfLib === true && at.pdf === false, "a remote attachment, cover or PDF embed loads in the library but waits in a space workspace: " + JSON.stringify(at));
   });
 

@@ -162,7 +162,7 @@
   ACT["afd-roll"] = withF((p, f, el) => { f.rollup = Object.assign({ fn: "count" }, f.rollup, { [el.dataset.v]: el.value }); if (el.dataset.v === "target") { const tf = Object.values(S.projects).flatMap(fieldsOf).find(x => "cf:" + x.id === el.value); f.rollup.targetName = tf ? tf.name : ""; } });
   /** A board / gallery card for task t: cover, title, done box, property chips and subtask count; draggable when the view allows moving cards. */
   function cardHTML(t, v, R, draggable) {
-    const cover = coverOf(t, v) || ((t.coverId && (t.attachments || []).find(a => a.id === t.coverId)) ? (typeof attSrc === "function" ? attSrc(t.attachments.find(a => a.id === t.coverId)) : "/_blob/" + t.coverId) : "");
+    const cover = coverOf(t, v) || ((t.coverId && (t.attachments || []).find(a => a.id === t.coverId)) ? (typeof attSrc === "function" ? attSrc(t.attachments.find(a => a.id === t.coverId), t) : "/_blob/" + t.coverId) : "");
     const props = cardPropsHTML(t, { cardProps: Array.isArray(v.cardProps) ? v.cardProps : Array.isArray(v.displayProps) ? v.displayProps : (W.defaultProps && W.defaultProps(R, v)) || ["due", "priority", "tags", "assignee"] }, R); // displayProps: the Plane Display menu (js/plane/views.js)
     return `<div class="kb-card afd-card ${isDoneStatus(t) ? "is-done" : ""}" data-act="open" data-id="${esc(t.id)}" data-afd-card="${esc(t.id)}" ${draggable ? `draggable="true"` : ""} tabindex="0">${cover ? `<img class="kb-cover" src="${esc(cover)}" alt="">` : ""}<div class="kb-title">${isDoneStatus(t) ? ic("check", "i kb-done") : ""}${esc(t.title) || `<em>${esc(IT("untitled", "Untitled"))}</em>`}</div>${props ? `<div class="row-meta afd-cprops">${props}</div>` : ""}</div>`;
   }
