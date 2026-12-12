@@ -41,13 +41,16 @@
   /** Delete a page (+ a tombstone in the backend). */
   function remove(id, now) { if (!window.W5B_SANDBOX) Store.delete("pages", { id, deletedAt: now || Date.now() }); }
   /** Write every page that changed since it was written (Store.dirty: edits made in place by other modules); a page that
-   *  left the collection without a delete becomes one (+ tombstone). Returns the number of writes. */
+   *  left the collection without a delete becomes one (+ tombstone). A write that throws is reported once (core.js
+   *  reportSaveError) and the other pages are still written. Returns the number of writes. */
   function flush() {
     if (window.W5B_SANDBOX) return 0;
     migrateIfNeeded();
-    const now = Date.now(); const c = coll(); let n = 0;
-    recs().forEach(g => { if (Store.dirty("pages", g)) { save(g, now); n++; } });
-    Store.committedIds("pages").forEach(id => { if (!own(c, id)) { remove(id, now); n++; } });
+    const now = Date.now(); const c = coll(); let n = 0, bad = null;
+    const each = f => { try { f(); n++; } catch (e) { bad = e; } };
+    recs().forEach(g => { if (Store.dirty("pages", g)) each(() => save(g, now)); });
+    Store.committedIds("pages").forEach(id => { if (!own(c, id)) each(() => remove(id, now)); });
+    if (bad) reportSaveError(bad, "pages");
     if (n) W.flushes++;
     return n;
   }

@@ -22,6 +22,8 @@
  *   loaded on the first sync with either provider); in Node this file requires both.
  * Loads at start-up (index.html; TrellisSync; Node: module.exports). Tests: test/sync.test.js, test/crdt-converge.test.js, test/envelope4.test.js, test/sync-channels.test.js, test/wave11-sec.test.js, test/sync-split.test.js. */
 "use strict";
+/** A failed write in sync, quiet (sync shows its own state): js/core/core.js reportSaveError when it is loaded (not in Node). */
+const syncSaveErr = (e, w) => { if (typeof reportSaveError == "function") reportSaveError(e, w, 1); };
 const TrellisSync = (() => {
   /* The pure merge lives in lib/sync-merge.js (TrellisSyncMerge; also vendored to the server). In Node it is required. */
   const SM = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js");
@@ -652,7 +654,7 @@ const TrellisSync = (() => {
     merged = Object.assign({}, merged, { deviceId, deviceName: local.deviceName || "", savedAt: now });
     const fileId = await transport.write(ownName, await codec.encode(JSON.stringify(merged), { deviceId, savedAt: now }), own[0] ? own[0].id : undefined);
     if (typeof codec.committed === "function") codec.committed();
-    for (const f of own.slice(1)) { if (f.id !== fileId) { try { await transport.remove(f.id); } catch (e) {} } }
+    for (const f of own.slice(1)) { if (f.id !== fileId) { try { await transport.remove(f.id); } catch (e) { syncSaveErr(e, "sync-file"); } } }
     const byDev = new Map(); devices.forEach(d => { const p = byDev.get(d.deviceId); if (!p || num(d.savedAt) > num(p.savedAt)) byDev.set(d.deviceId, d); }); // far-future savedAt was dropped above: it never wins
     return { merged, stats: Object.assign(diffStats(local, merged), { conflicts, conflictIds }), devices: [...byDev.values()], skipped, rejected, fileId };
   }
@@ -882,7 +884,7 @@ const SyncEnc = (() => {
    * keyring; keys already there stay. */
   async function importRemembered() {
     const keys = M() && M().get("syncEncKeys", null);
-    if (keys && typeof keys === "object") for (const [salt, raw] of Object.entries(keys)) { if (ring.hasKey(salt)) continue; try { ring.setKey(salt, await TrellisSync.importKey(raw)); } catch (e) {} }
+    if (keys && typeof keys === "object") for (const [salt, raw] of Object.entries(keys)) { if (ring.hasKey(salt)) continue; try { ring.setKey(salt, await TrellisSync.importKey(raw)); } catch (e) { syncSaveErr(e, "sync-keys"); } }
   }
   const loaded = (async () => {
     if (typeof TrellisVault !== "undefined" && TrellisVault.ready) { try { await TrellisVault.ready; } catch (e) { /* none */ } } // rtc (WEB-03): remembered keys live in the vault (js/security/secrets-and-allowlists.js)
@@ -896,7 +898,7 @@ const SyncEnc = (() => {
   /** Save every key in the keyring (exported, by salt) in meta syncEncKeys, which the vault keeps encrypted. */
   async function storeKeys() {
     if (!M()) return; const out = {};
-    for (const s of ring.salts()) { try { out[s] = await TrellisSync.exportKey(ring.getKey(s)); } catch (e) {} }
+    for (const s of ring.salts()) { try { out[s] = await TrellisSync.exportKey(ring.getKey(s)); } catch (e) { syncSaveErr(e, "sync-keys"); } }
     M().set("syncEncKeys", out);
   }
   function setRemember(on) { remember = !!on; if (remember) storeKeys(); else if (M()) M().set("syncEncKeys", null); persist(); }

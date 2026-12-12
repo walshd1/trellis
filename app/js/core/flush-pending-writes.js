@@ -19,8 +19,9 @@
      ====================================================================== */
   function flushPending(reason) {
     W.flushes.push(reason || "manual");
-    try { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { clearTimeout(debTimers[id]); delete debTimers[id]; const t = S.tasks[id]; if (t) saveTask(t); }); } catch (e) {}
-    try { if (typeof store !== "undefined" && store && typeof store.flush === "function") store.flush(); } catch (e) {}
+    const bad = e => reportSaveError(e, "flush"); // never throws (pagehide)
+    try { Object.keys(debTimers).forEach(id => { clearTimeout(debTimers[id]); delete debTimers[id]; const t = S.tasks[id]; if (t) saveTask(t); }); } catch (e) { bad(e); }
+    try { if (store && typeof store.flush === "function") Promise.resolve(store.flush()).catch(bad); } catch (e) { bad(e); }
   }
   window.flushPendingWrites = flushPending;
   window.addEventListener("pagehide", () => flushPending("pagehide"));

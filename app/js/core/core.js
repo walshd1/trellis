@@ -3,10 +3,10 @@
  * store.js, before ui-base.js and the feature files; nearly every feature file uses its globals (S, the shared helpers,
  * createTask / updateTask / completeTask …, saveTask, toast, fmtDate …). initBackend() is called by js/core/main.js at
  * the end of start-up. Fires hooks task:save / task:saved, task:beforeComplete, task:complete / task:completed,
- * task:reopened, task:beforeTrash, project:complete / project:completed, settings:saved, toast:show; pipes task:patch,
+ * task:reopened, task:beforeTrash, project:complete / project:completed, settings:saved, toast:show, save:failed; pipes task:patch,
  * project:new, contexts:all, tags:all, toast:msg; layer duplicateProject. Registers Store.on("change") for persistence
  * and re-render. No ACT handlers. Tests: test/helpers.test.js, test/contract.test.js, test/wave12-core.test.js,
- * test/ids.test.js, test/ui-flows.smoke.js, test/storage-full.smoke.js, test/globals.smoke.js. */
+ * test/ids.test.js, test/ui-flows.smoke.js, test/storage-full.smoke.js, test/globals.smoke.js, test/save-errors.smoke.js. */
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -289,7 +289,14 @@ let store = null; // active TrellisStorage backend
 const Sandbox = { active: false, useStore(s) { const was = store; store = s; return was; } };
 /** Browsers report a full store as code 22 / QuotaExceededError (Chromium, Safari) or 1014 / NS_ERROR_DOM_QUOTA_REACHED (Firefox). */
 const isQuotaErr = e => !!e && (e.code === "quota_exceeded" || e.code === 22 || e.code === 1014 || e.name === "QuotaExceededError" || e.name === "NS_ERROR_DOM_QUOTA_REACHED");
-const saveErr = e => toast(isQuotaErr(e) ? tx("toast.saveQuota") : tx("toast.saveFailed"));
+/** Report a failed write (where: a short place name; quiet: the caller shows its own state, no save-failure banner). Logs
+ * the place and the error's name or code only, never content, and emits Hooks "save:failed" {where, quota, quiet, code};
+ * the save-failure banner (js/core/save-safety.js) listens. Never throws (also before ui-base.js defines Hooks). */
+function reportSaveError(e, where, quiet) {
+  const code = (e && (e.name || e.code)) || "error";
+  try { console.warn("save failed", where, code); Hooks.emit("save:failed", { where, quota: isQuotaErr(e), quiet: !!quiet, code }); } catch (x) { /* Hooks not loaded yet */ }
+}
+const saveErr = e => reportSaveError(e, "store");
 /* Fallback when storage.js isn't loaded (test harnesses): the original single-blob localStorage store. */
 function fallbackLocalStore() {
   let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify(Store.state())); } catch (e) {} }, 250); };

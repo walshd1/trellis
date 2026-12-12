@@ -259,7 +259,7 @@ const paste = async (h, sel, text) => {
     ok(r.n > 0 && r.l >= 0 && r.r <= r.vw && r.sx <= r.vw, "results fit " + JSON.stringify(r));
     await p.locator("#w10u-ss-list .w10u-ss-item").first().tap(); await wait(400);
     ok(await ev(() => /^settings\//.test(S.route) && !!document.querySelector("#viewBody [data-hl]")), "tapping a result opens and highlights it");
-    await ev(() => toast(tx("toast.saveFailed"))); await wait(150);
+    await ev(() => reportSaveError(new Error("x"), "test")); await wait(150);
     const b = await ev(() => { const e = document.querySelector("#w10u-savebar").getBoundingClientRect(); return { l: e.left, r: e.right, vw: innerWidth }; });
     ok(b.l >= 0 && b.r <= b.vw, "save banner fits " + JSON.stringify(b));
   }, { width: 400, dark: true, touch: true });

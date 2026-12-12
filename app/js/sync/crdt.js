@@ -271,7 +271,7 @@ const TrellisCrdt = (() => {
       });
       dels.forEach(op => logged.push({ coll: op.coll, id: String(op.id), kind: "purge", at: num(op.rec && op.rec.deletedAt) || cs.at }));
       if (keys.length) logged.push({ coll: "settings", kind: "keys", keys: [...new Set(keys)] });
-      if (logged.length && oplog.ready()) { try { oplog.append(Object.assign({ id: hlc || ck.tick(now), at: cs.at, node: nd, seq: nextSeq(ws) }, ws ? { ws } : {}, { ops: logged })); } catch (e) { /* best effort */ } }
+      if (logged.length && oplog.ready()) { try { oplog.append(Object.assign({ id: hlc || ck.tick(now), at: cs.at, node: nd, seq: nextSeq(ws) }, ws ? { ws } : {}, { ops: logged })); } catch (e) { if (typeof reportSaveError == "function") reportSaveError(e, "oplog", 1); } } // best effort: quiet
       if (ticks) saveLast(ws);
       return todo;
     }

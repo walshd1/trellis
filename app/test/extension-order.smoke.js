@@ -85,7 +85,8 @@
      XO-48 render / renderBody deferred inside wsAllScope (the w5b render hook still runs), withoutRender, the sandbox
            banner; applySnapshot: plain, sandbox (nothing applied), null, shared with an isolated workspace, inside the
            isolated workspace (its records, areas and own settings), and a write after it
-     XO-49b guards that throw (workspace isolation, save-safety's check) leave the call, nothing applied
+     XO-49b guards that throw (workspace isolation) leave the call, nothing applied; a toast no longer runs a save check
+           (save failures come as the "save:failed" event), so a throwing translation does not stop it
      XO-49 the sandbox: the storage backend swapped, syncNow refused (live push sees the refusal), no recovery snapshot by any
            path (recoverySnapshot, recoverySnapshots.take, the TaskNotes export, Take a snapshot now: a toast instead),
            no reminder or digest by any path (checkReminders, visibilitychange, the start-up timer in js/core/main.js)
@@ -1067,22 +1068,22 @@ const sideSig = p => p.ev(() => {
       step("hash", () => { S.sel.add(t1.id); location.hash = "someday"; window.dispatchEvent(new HashChangeEvent("hashchange")); return S.sel.size; });
       step("nested", () => { const off = Hooks.on("render:after", () => { off(); go("inbox"); }); S.sel.add(t1.id); return go("next"); });
       S.sel.clear = clr;
-      // toasts: save failures raise the banner instead (js/core/save-safety.js)
+      // toasts; save failures (reportSaveError → "save:failed") raise the banner instead (js/core/save-safety.js)
       const toastSig = () => { const ts = [...document.querySelectorAll("#toasts .toast")].map(x => x.textContent); document.getElementById("toasts").innerHTML = ""; const b = document.getElementById("w10u-savebar"); const r = ts.join("|") + " ; bar " + (b ? b.textContent : "none") + " ; failing " + W10U.saveState.failing + " quota " + W10U.saveState.quota; if (b) b.remove(); W10U.saveState.failing = false; W10U.saveState.quota = false; return r; };
       out.push("toast plain => " + String(toast("Hello")) + " ; " + toastSig());
-      out.push("toast saveFailed => " + String(toast(tx("toast.saveFailed"))) + " ; " + toastSig());
-      out.push("toast quota => " + String(toast(tx("toast.saveQuota"), () => {})) + " ; " + toastSig());
+      out.push("report saveFailed => " + String(reportSaveError(new Error("x"), "test")) + " ; " + toastSig());
+      out.push("report quota => " + String(reportSaveError(new DOMException("q", "QuotaExceededError"), "test")) + " ; " + toastSig());
       out.push("toast undo => " + String(toast("Did it", () => {})) + " ; " + toastSig());
       out.push("toast non-string => " + String(toast(42)) + " ; " + toastSig());
       const g0 = document.getElementById; document.getElementById = function (id) { if (id === "w10u-savebar") throw new Error("dom"); return g0.call(document, id); };
-      try { toast(tx("toast.saveFailed")); } catch (e) { /* the old wrapper threw */ } document.getElementById = g0;
-      out.push("toast throwing banner => " + toastSig().split(" ; ")[0]);
+      try { reportSaveError(new Error("x"), "test"); } catch (e) { out.push("report threw"); } document.getElementById = g0;
+      out.push("report throwing banner => " + toastSig().split(" ; ")[0]);
       // settings saves re-send the push preferences 1.5 s later (js/platform/web-push-settings.js)
       const w = W10IUI; const a0 = w.prefsTimer; const r = saveSettings(); const a1 = w.prefsTimer; saveSettings(); const a2 = w.prefsTimer;
       let seen = null; Store.on("change", cs => { if (seen === "arm" && cs.ops.some(o => o.coll === "settings")) seen = w.prefsTimer === a2 ? "before the timer" : "after the timer"; });
       seen = "arm"; saveSettings(); out.push("saveSettings => " + String(r) + " ; timer " + (a1 !== a0) + " " + (a2 !== a1) + " ; change seen " + seen);
       return out;
-    }), ["same route => undefined ;  ; route next sel 1 w9u true ae xoIn","other route => undefined ; blur@next sel1 w9utrue,clear@next/w9utrue,blur@next sel0 w9ufalse ; route waiting sel 0 w9u false ae -","no selection => undefined ; blur@waiting sel0 w9ufalse ; route inbox sel 0 w9u false ae -","focus outside => undefined ; clear@inbox/w9ufalse ; route next sel 0 w9u false ae xoIn","project default view => undefined ; blur@next sel0 w9ufalse view v1,blur@next sel0 w9ufalse view v2 ; route project-* sel 0 w9u false ae -","to trash => undefined ; clear@project-*/w9ufalse,clear@project-*/w9ufalse ; route trash sel 0 w9u false ae -","from trash => undefined ; clear@trash/w9ufalse,clear@trash/w9ufalse ; route next sel 0 w9u false ae -","hash => 0 ; clear@someday/w9ufalse ; route someday sel 0 w9u false ae -","nested => undefined ; clear@someday/w9ufalse ; route inbox sel 0 w9u false ae -","toast plain => undefined ; Hello ; bar none ; failing false quota false","toast saveFailed => undefined ;  ; bar Your latest changes could not be saved. They are kept in this window for now. Check your storage or connection, then try again.Try again ; failing true quota false","toast quota => undefined ;  ; bar Your latest changes could not be saved. Storage is full. Empty the trash or delete old tasks, then try again.Try again ; failing true quota true","toast undo => undefined ; Did itUndo ; bar none ; failing false quota false","toast non-string => undefined ; 42 ; bar none ; failing false quota false","toast throwing banner => ","saveSettings => undefined ; timer true true ; change seen before the timer"]);
+    }), ["same route => undefined ;  ; route next sel 1 w9u true ae xoIn","other route => undefined ; blur@next sel1 w9utrue,clear@next/w9utrue,blur@next sel0 w9ufalse ; route waiting sel 0 w9u false ae -","no selection => undefined ; blur@waiting sel0 w9ufalse ; route inbox sel 0 w9u false ae -","focus outside => undefined ; clear@inbox/w9ufalse ; route next sel 0 w9u false ae xoIn","project default view => undefined ; blur@next sel0 w9ufalse view v1,blur@next sel0 w9ufalse view v2 ; route project-* sel 0 w9u false ae -","to trash => undefined ; clear@project-*/w9ufalse,clear@project-*/w9ufalse ; route trash sel 0 w9u false ae -","from trash => undefined ; clear@trash/w9ufalse,clear@trash/w9ufalse ; route next sel 0 w9u false ae -","hash => 0 ; clear@someday/w9ufalse ; route someday sel 0 w9u false ae -","nested => undefined ; clear@someday/w9ufalse ; route inbox sel 0 w9u false ae -","toast plain => undefined ; Hello ; bar none ; failing false quota false","report saveFailed => undefined ;  ; bar Your latest changes could not be saved. They are kept in this window for now. Check your storage or connection, then try again.Try again ; failing true quota false","report quota => undefined ;  ; bar Your latest changes could not be saved. Storage is full. Empty the trash or delete old tasks, then try again.Try again ; failing true quota true","toast undo => undefined ; Did itUndo ; bar none ; failing false quota false","toast non-string => undefined ; 42 ; bar none ; failing false quota false","report throwing banner => ","saveSettings => undefined ; timer true true ; change seen before the timer"]);
   });
 
   await T("XO-46", async (p, ok, same) => {
@@ -1214,10 +1215,10 @@ const sideSig = p => p.ev(() => {
       OrgWs.active = act;
       const t0 = I18n.t; let shown = 0; const n0 = document.querySelectorAll(".toast").length;
       I18n.t = () => { throw new Error("tx boom"); };
-      step("toast, save check throws", () => { try { return String(toast("XO hello")); } finally { I18n.t = t0; shown = document.querySelectorAll(".toast").length - n0; } });
+      step("toast, translation throws", () => { try { return String(toast("XO hello")); } finally { I18n.t = t0; shown = document.querySelectorAll(".toast").length - n0; } });
       out.push("toasts shown " + shown);
       return out;
-    }), ["xt applied false","apply, isolation throws => threw boom ; before 0","toast, save check throws => threw tx boom ; before 0","toasts shown 0"]);
+    }), ["xt applied false","apply, isolation throws => threw boom ; before 0","toast, translation throws => undefined ; before 0","toasts shown 1"]);
   });
 
   /* Batch 7: render passes and memos (js/core/render-perf.js), the sanitiser's final passes, redaction */
