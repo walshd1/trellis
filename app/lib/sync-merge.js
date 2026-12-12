@@ -506,7 +506,7 @@ function mergeSnapshotsImpl(a, b, opts) {
   const stats = { added: 0, updated: 0, removed: 0, conflicts: 0, conflictIds: ([]), cycleIds: ([]), staleIds: ([]) };
   const own = ( o, k) => (hop(o, k) ? o[k] : undefined);
   [a.tombstones, b.tombstones].forEach(tb => Object.entries(tb || {}).forEach(([id, ts]) => { if (now - ts <= TTL) out.tombstones[id] = Math.max(own(out.tombstones, id) || 0, ts); }));
-  const hz = (s, t) => num(t != null ? t : "syncedAt" in s ? s.syncedAt : s.savedAt), ha = hz(a, since), hb = hz(b);
+  const hz = (s, t) => (t != null ? num(t) : "syncedAt" in s ? num(s.syncedAt) : 1 / 0), ha = hz(a, since), hb = hz(b);
   const old = ( h, g, o) => h < num(o.savedAt) - TTL && g >= h && COLLS.some(c => Object.keys(o[c] || {}).length) && h, oa = old(ha, hb, b), ob = old(hb, ha, a);
   COLLS.forEach(col => {
     const A = a[col] || {}, B = b[col] || {};

@@ -2167,13 +2167,15 @@ routes fall through to the server's ordinary 404 and no timer runs. Code: `serve
   later genuine move. A crafted snapshot can make the merge cut one parent link per cycle and nothing else. The checks
   that run before the merge (record validation, clock clamping, the shared-space write rules) are unchanged and come first.
   Tests: `app/test/sync-props.test.js` SPR-17, SPR-R6.
-- **Devices away longer than the tombstone TTL.** A device, sync file or server copy whose last sync is more than 90 days
-  older than the other side's last save can no longer bring back records deleted elsewhere: a live record only it holds,
-  unchanged since that last sync, comes out in the Trash (restorable) instead of live. Nothing is dropped. The horizon
-  is the device's own last sync time (`syncedAt` in the snapshot, else its `savedAt`). A forged `syncedAt` can only move
-  a side's own records to the Trash, never delete or change the other side's. Residual: a record the stale device edited
+- **Devices away longer than the tombstone TTL.** A device whose last sync is more than 90 days older than the other
+  side's last save can no longer bring back records deleted elsewhere: a live record only it holds, unchanged since that
+  last sync, comes out in the Trash (restorable) instead of live. Nothing is dropped. The horizon is the device's own last
+  sync time (`opts.since`, or `syncedAt` in its snapshot); a copy without one (a sync file, the server's copy, an API
+  upload) is never treated as stale. A forged `syncedAt` can only move the uploader's own records to the Trash, never
+  delete or change the other side's. Residual: a record the stale device edited
   while away still comes back live, since that edit is newer than its last sync. Delta sync carries no horizon and is
-  unaffected. Tests: `app/test/sync-merge.test.js` SM-19.
+  unaffected; the server's partial merge of small uploads hands such uploads to the whole merge. Tests:
+  `app/test/sync-merge.test.js` SM-19, `server/test/sec-server-fixes.test.js` SRV-DATA-02.
 - **Search ranking.** `app/src/lib/search-rank.js` only reorders results the query already matched. It reads no other
   data and runs no user-supplied pattern (regular expressions still go through the query language's checks and budget).
 - **Dictation privacy.** The microphone button names the mode (in-app model, on-device browser recognition, or the

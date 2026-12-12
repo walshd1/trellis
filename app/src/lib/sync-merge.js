@@ -791,12 +791,13 @@ function mergeSnapshotsImpl(a, b, opts) {
   const own = (/** @type {any} */ o, /** @type {string} */ k) => (hop(o, k) ? o[k] : undefined);
   [a.tombstones, b.tombstones].forEach(tb => Object.entries(tb || {}).forEach(([id, ts]) => { if (now - ts <= TTL) out.tombstones[id] = Math.max(own(out.tombstones, id) || 0, ts); }));
   /* Stale sides (app/CONTRACT.md "Devices away longer than the tombstone TTL"): a side's horizon is the last successful sync of
-     the device it comes from (opts.since for a, else its syncedAt, which buildSnapshotFrom writes), else its savedAt (a
-     sync file or server copy is as new as its last write). When it is more than TTL older than the other side's savedAt,
-     the other side has seen it (its own horizon is not older) and holds records, a live record only the stale side has,
+     the device it comes from (opts.since for a, else its syncedAt, which buildSnapshotFrom writes). A side without one (a
+     sync file, the server's copy, an older app or an API upload) has no horizon and is never stale: an old copy nobody
+     wrote to missed nothing. When a horizon is more than TTL older than the other side's savedAt, the other side's own
+     horizon is not older (none counts as newest) and the other side holds records, a live record only the stale side has,
      unchanged since its horizon and with no tombstone left, was removed on the other side so long ago that the tombstone
      expired: it comes out in the trash (deletedAt = updatedAt = now; restorable there) instead of live again (staleIds). */
-  const hz = /** @param {any} s @param {any} [t] */ (s, t) => num(t != null ? t : "syncedAt" in s ? s.syncedAt : s.savedAt), ha = hz(a, since), hb = hz(b);
+  const hz = /** @param {any} s @param {any} [t] */ (s, t) => (t != null ? num(t) : "syncedAt" in s ? num(s.syncedAt) : 1 / 0), ha = hz(a, since), hb = hz(b);
   const old = (/** @type {number} */ h, /** @type {number} */ g, /** @type {any} */ o) => h < num(o.savedAt) - TTL && g >= h && COLLS.some(c => Object.keys(o[c] || {}).length) && h, oa = old(ha, hb, b), ob = old(hb, ha, a);
   COLLS.forEach(col => {
     const A = a[col] || {}, B = b[col] || {};

@@ -364,9 +364,9 @@ ok("SM-19 a device or snapshot away longer than the tombstone TTL does not bring
   live(snap({ savedAt: T, syncedAt: 0 }, { tasks: { mine: rec("mine", T - 120 * D) } }), snap({ savedAt: T - 100 * D }, { tasks: { theirs: rec("theirs", T - 101 * D) } }), "a device that never synced (syncedAt 0) neither loses its records nor trashes the server's");
   // every device away: the first back (last sync 100 days ago) never saw what another device uploaded 99 days ago
   live(snap({ savedAt: T, syncedAt: T - 100 * D }, { tasks: { mine: rec("mine", T - 101 * D) } }), snap({ savedAt: T - 99 * D }, { tasks: { theirs: rec("theirs", T - 99.5 * D) } }), "records the device never saw are new to it, not removed");
-  // an old sync file (no syncedAt: its savedAt) merged into a current copy
-  const m5 = SM.mergeSnapshots(snap({ savedAt: T - D, syncedAt: T - D }, { tasks: { fresh: rec("fresh", T - 3 * D) } }), snap({ savedAt: T - 100 * D }, { tasks: { gone: rec("gone", T - 120 * D) } }), { now: T });
-  assert.strictEqual(m5.snapshot.tasks.gone.deletedAt, T, "a file written 100 days ago does not bring back what the current copy removed");
+  // a copy without a horizon (a sync file, the server's copy, an API upload: no syncedAt) is never stale, however old its savedAt
+  live(snap({ savedAt: T - D, syncedAt: T - D }, { tasks: { fresh: rec("fresh", T - 3 * D) } }), snap({ savedAt: T - 100 * D }, { tasks: { gone: rec("gone", T - 120 * D) } }), "an old sync file keeps its records");
+  live(snap({ savedAt: T - 100 * D }, { tasks: { gone: rec("gone", T - 120 * D) } }), snap({ savedAt: T }, { tasks: { fresh: rec("fresh", T - 3 * D) } }), "a server copy nobody wrote to for 100 days keeps its records against an upload without syncedAt");
   // buildSnapshotFrom writes the device's last sync (device meta sync.lastSyncAt) as syncedAt, 0 before the first one
   assert.strictEqual(SM.buildSnapshotFrom({ tasks: {} }, { sync: { lastSyncAt: 12345 } }, T).snapshot.syncedAt, 12345);
   assert.strictEqual(SM.buildSnapshotFrom({ tasks: {} }, {}, T).snapshot.syncedAt, 0);

@@ -1359,15 +1359,18 @@ back as live records. The snapshot merge applies this rule:
 
 - A side's horizon is the last successful sync of the device it comes from: `opts.since` for the local side, otherwise
   the snapshot's `syncedAt`, which `buildSnapshotFrom` writes from device meta `sync.lastSyncAt` (0 for a device that never
-  synced). A snapshot without `syncedAt` (a sync file, a server copy, an older app) counts from its `savedAt`.
+  synced). A snapshot without `syncedAt` (a sync file, the server's copy, an older app, an API upload) has no horizon and
+  is never stale: a copy nobody wrote to for a long time missed nothing.
 - A side is stale when its horizon is more than the TTL older than the other side's `savedAt`, the other side's own
-  horizon is not older, and the other side holds records.
+  horizon is not older (no horizon counts as newest), and the other side holds records.
 - A record that only the stale side has, that is live, has no tombstone left, and has not changed since the stale side's
   horizon, is quarantined. It comes out in the Trash (`deletedAt` = `updatedAt` = now), whole and restorable there, rather
   than live again. Its id is in the merge stats (`staleIds`; the server's `stats.staleIds`, at most 50).
 - A record the stale device changed while away stays live. Records the other side also holds merge as before.
 
-Delta sync is not affected: its batches carry no horizon. Tests: test/sync-merge.test.js SM-19.
+Delta sync is not affected: its batches carry no horizon. The server's partial merge of a small upload
+(server/src/merge.js `mergeInto`) hands an upload from a stale device, and one that closes a parent cycle, to the whole
+merge, so its result stays the same. Tests: test/sync-merge.test.js SM-19, server/test/sec-server-fixes.test.js SRV-DATA-02.
 
 #### Per-field clocks
 
