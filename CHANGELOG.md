@@ -817,6 +817,24 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Test hooks keep recorded AI prompts, exported files and sent notices for the last 20 entries only.
 - Worklog upload to issue trackers is off in the sample-data sandbox.
 
+### Sync, search and dictation features
+- Sync repairs parent cycles. When two devices move records under each other at the same time (task A under B on one
+  device, B under A on the other), every snapshot merge now breaks the cycle at the member whose parent change is newest.
+  The same code runs on the app and the server, and both pick the same record. The repaired ids are in the merge stats
+  (`cycleIds`). See app/CONTRACT.md "Parent cycles".
+- A device that has not synced for more than 90 days (the tombstone lifetime) no longer brings back records that were
+  deleted elsewhere while it was away. Such records come out in the Trash, where they can be restored, instead of live
+  again. Records the device changed while away stay live. Snapshots now carry the device's last sync time (`syncedAt`),
+  and the merge stats list the affected ids (`staleIds`). See app/CONTRACT.md "Devices away longer than the tombstone TTL".
+- Search ranks matching notes and pages by relevance (BM25, with title words weighted three times body words). Filters
+  still decide what matches, and equal scores keep the previous order (title matches first, then newest). The ranking
+  module loads on the first search, so the start-up code does not grow.
+- Dictation names where speech is recognised: the in-app speech model, on-device recognition by the browser, or the
+  browser's speech service. It prefers on-device recognition where the browser offers it (`processLocally`,
+  `SpeechRecognition.available`), and installs a missing language pack on request (`SpeechRecognition.install`). In an
+  end-to-end encrypted space dictation uses on-device recognition or the in-app model, and the browser's speech service
+  only after the user allows it on that device.
+
 ## [2.0.0-beta.1] - unreleased
 
 First public beta of Trellis 2. It merges the long-running `feat/sync-and-native` branch (966 commits since the 2.0 web app on

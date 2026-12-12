@@ -2158,3 +2158,25 @@ routes fall through to the server's ordinary 404 and no timer runs. Code: `serve
   caps per page and in total. Stored reports keep the reporter's coarse network (/24 or /48) and an optional contact
   address; the report file is 0600 and only administrators read it (JSON; the details are never rendered as HTML by the
   server). Unpublishing uses the publish module's own removal (index entry, aliases, form answers and visitor talk go).
+
+### Sync, search and dictation features
+
+- **Parent cycles.** A merge can no longer leave records in a parent cycle that hides them from every list. The repair
+  runs inside the shared merge (`app/src/lib/sync-merge.js`), uses only merged data, and so gives the same result on every
+  device and on the server. The cut is a normal write with a clock 1 ms past the edge it removes, so it cannot outrank a
+  later genuine move. A crafted snapshot can make the merge cut one parent link per cycle and nothing else. The checks
+  that run before the merge (record validation, clock clamping, the shared-space write rules) are unchanged and come first.
+  Tests: `app/test/sync-props.test.js` SPR-17, SPR-R6.
+- **Devices away longer than the tombstone TTL.** A device, sync file or server copy whose last sync is more than 90 days
+  older than the other side's last save can no longer bring back records deleted elsewhere: a live record only it holds,
+  unchanged since that last sync, comes out in the Trash (restorable) instead of live. Nothing is dropped. The horizon
+  is the device's own last sync time (`syncedAt` in the snapshot, else its `savedAt`). A forged `syncedAt` can only move
+  a side's own records to the Trash, never delete or change the other side's. Residual: a record the stale device edited
+  while away still comes back live, since that edit is newer than its last sync. Delta sync carries no horizon and is
+  unaffected. Tests: `app/test/sync-merge.test.js` SM-19.
+- **Search ranking.** `app/src/lib/search-rank.js` only reorders results the query already matched. It reads no other
+  data and runs no user-supplied pattern (regular expressions still go through the query language's checks and budget).
+- **Dictation privacy.** The microphone button names the mode (in-app model, on-device browser recognition, or the
+  browser vendor's speech service). In an end-to-end encrypted space the vendor service, which sends the audio off the
+  device, is refused unless the user allows it on that device (`dictServiceE2e`, device-local, not synced). The in-app
+  model and on-device recognition keep the audio on the device. Tests: `app/test/dictation.test.js` DI-01…06.
