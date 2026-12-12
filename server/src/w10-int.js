@@ -33,6 +33,7 @@ const fs = require("node:fs");
 const { safeJsonParse, requestContext } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON); the request context (the subscribing device)
 const fsp = require("node:fs/promises");
 const path = require("node:path");
+const LC = require("./lib-cache"); // the store's working copies (SRV-DATA-01)
 const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { readBody, send, HttpError } = require("./http-util");
@@ -252,11 +253,16 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   /* ---------- outgoing webhooks ---------- */
   const brief = (t, s) => ({ id: t.id, title: t.title, notes: t.notes || "", status: t.status, priority: t.priority || 0, due: t.due || null, planned: t.planned || null, start: t.start || null,
     projectId: t.projectId || null, project: t.projectId && s.projects && s.projects[t.projectId] ? s.projects[t.projectId].name : null, tags: t.tags || [], contexts: t.contexts || [], completedAt: t.completedAt || null, updatedAt: t.updatedAt || null, createdAt: t.createdAt || null });
-  const indexOf = s => { const ix = {}; for (const t of Object.values(s.tasks || {})) if (t && t.id) ix[t.id] = [t.updatedAt || 0, isDone(t) ? 1 : 0, t.deletedAt ? 1 : 0]; return ix; };
+  /* A task of the store's working copy that the write did not touch (src/lib-cache.js) is the stored copy the previous index
+     was made from: its entry carries over without parsing it. */
+  const kept = (s, prev, id) => !!prev && Object.hasOwn(prev, id) && LC.untouched(s.tasks, id, true);
+  const indexOf = (s, prev = null) => { const ix = {}; const T = s.tasks || {}; for (const id of Object.keys(T)) { if (kept(s, prev, id)) { ix[id] = prev[id]; continue; } const t = T[id]; if (t && t.id) ix[t.id] = [t.updatedAt || 0, isDone(t) ? 1 : 0, t.deletedAt ? 1 : 0]; } return ix; };
   /** Task events between the stored index and a snapshot. */
   function diffEvents(ix, s) {
-    const ev = [];
-    for (const t of Object.values(s.tasks || {})) {
+    const ev = []; const T = s.tasks || {};
+    for (const id of Object.keys(T)) {
+      if (kept(s, ix, id)) continue;
+      const t = T[id];
       if (!t || !t.id) continue; const p = ix[t.id];
       if (!p) { if (!t.deletedAt) ev.push({ event: "task.created", t }); continue; }
       if (t.deletedAt && !p[2]) { ev.push({ event: "task.deleted", t }); continue; }
@@ -347,7 +353,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       if (!c.hooks.out.some(h => h.active !== false)) { c.hooks.index = null; return; }
       const now = clock();
       const ev = c.hooks.index ? diffEvents(c.hooks.index, snapshot).slice(0, 200) : [];
-      c.hooks.index = indexOf(snapshot);
+      c.hooks.index = indexOf(snapshot, c.hooks.index);
       if (ev.length) { enqueue(c, ev, snapshot, now); any = true; }
     });
     if (any) await flush(ns);

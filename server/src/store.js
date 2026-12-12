@@ -14,6 +14,7 @@ const crypto = require("node:crypto");
 const { emptySnapshot } = require("./merge");
 const { requestGuard, requestContext, safeJsonParse } = require("./security");
 const { noteWrite, noteDelete } = require("./ha-feed"); // replication change feed (package n-ha)
+const LC = require("./lib-cache"); // the libraries this process wrote last, in memory (SRV-DATA-01)
 
 const sha256 = s => crypto.createHash("sha256").update(s).digest("hex");
 const randomSecret = (prefix, bytes = 24) => prefix + crypto.randomBytes(bytes).toString("base64url");
@@ -26,10 +27,17 @@ async function atomicWrite(file, data) {
   await fsp.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
   const fh = await fsp.open(tmp, "w", 0o600);
-  try { await fh.writeFile(data); await fh.sync(); } finally { await fh.close(); }
+  let st;
+  try { await fh.writeFile(data); await fh.sync(); st = await fh.stat(); } finally { await fh.close(); }
   await fsp.rename(tmp, file);
   noteWrite(file); // a standby pulls it (src/ha-feed.js)
   for (const h of writeHooks) { try { h(file); } catch (e) { /* a listener never fails a write */ } }
+  return st; // the written file's stat (a rename keeps its inode, size and mtime)
+}
+/** The ETag of bytes buf (the same as etagOf of their text), hashed off the event loop. */
+async function etagOfBytes(buf) {
+  const d = Buffer.from(await crypto.webcrypto.subtle.digest("SHA-256", buf));
+  return `"${d.toString("hex").slice(0, 32)}"`;
 }
 /* Listeners of atomic writes (a cluster node follows _published.json and _spaces.json: src/cluster/node.js); onWrite(fn) →
    a function that removes it. */
@@ -39,8 +47,10 @@ const onWrite = fn => { writeHooks.add(fn); return () => writeHooks.delete(fn); 
 class Store {
   /** opts.maxDataBytes: size budget of one namespace's data.json (wave 11, red team SRV2-03); 0 / unset = no budget. */
   /** opts.secretsJournalMin: entries from which secret changes go to the journal (see "secrets" below; default 5000). */
-  constructor(dataDir, { maxDataBytes = 0, secretsJournalMin = 5000 } = {}) {
+  /** opts.libraryCacheBytes: memory for the libraries kept parsed between writes (src/lib-cache.js); 0 = none. */
+  constructor(dataDir, { maxDataBytes = 0, secretsJournalMin = 5000, libraryCacheBytes = 0 } = {}) {
     this.dataDir = dataDir;
+    this.libCache = new LC.LibCache(libraryCacheBytes);
     this.maxDataBytes = Number(maxDataBytes) > 0 ? Number(maxDataBytes) : 0;
     this.locks = new Map();
     this.secrets = null; // lazy-loaded {hash: entry}
@@ -83,10 +93,25 @@ class Store {
   read(ns) { return this._guarded(ns, "read", () => this.readRaw(ns)); }
   /** read without the cluster guard (update holds the namespace lock and has checked it already). */
   async readRaw(ns) {
+    const file = this.dataFile(ns);
+    // the copy this process wrote last, while data.json is still that file (src/lib-cache.js): a working copy of it
+    const ent = this.libCache.peek(ns);
+    if (ent) {
+      let st = null; try { st = await fsp.stat(file); } catch (e) { st = null; }
+      if (st && LC.sameStat(st, ent.stat) && this.libCache.peek(ns) === ent) {
+        this.libCache.touch(ns);
+        // [entry]: the version read (src/store.js update); recs / setJson: the records and settings before a write, for the
+        // delta log's diff (src/delta.js before)
+        const r = { snapshot: LC.working(ent), etag: ent.etag, exists: true, bytes: ent.bytes };
+        return Object.defineProperties(r, { entry: { value: ent }, ver: { value: ent.ver }, recs: { value: new LC.RecView(ent) }, setJson: { value: ent.setJson() } });
+      }
+      this.libCache.drop(ns);
+    }
     try {
-      const text = await fsp.readFile(this.dataFile(ns), "utf8");
+      const buf = await fsp.readFile(file);
+      const text = buf.toString("utf8");
       // text: the file as read (not enumerable), for the delta log's diff of what a writer changed (src/delta.js)
-      return Object.defineProperty({ snapshot: JSON.parse(text), etag: etagOf(text), exists: true, bytes: Buffer.byteLength(text) }, "text", { value: text });
+      return Object.defineProperty({ snapshot: JSON.parse(text), etag: await etagOfBytes(buf), exists: true, bytes: buf.length }, "text", { value: text });
     } catch (e) {
       if (e.code !== "ENOENT") throw e;
       const snapshot = emptySnapshot(0);
@@ -97,9 +122,12 @@ class Store {
   /** @returns {Promise<string>} the new etag */
   async write(ns, snapshot) {
     const text = JSON.stringify(snapshot);
+    this.libCache.drop(ns);
     await atomicWrite(this.dataFile(ns), text);
     return etagOf(text);
   }
+  /** Forget the in-memory copy of ns (src/lib-cache.js; a stat check catches any other writer of data.json too). */
+  forgetLibrary(ns) { this.libCache.drop(ns); }
 
   /** The data.json budget of ns: its own (hosted mode: the account's plan, through maxDataFor = async ns → bytes | null,
       set by src/accounts.js) when one is given (0 = none), else maxDataBytes. */
@@ -128,22 +156,46 @@ class Store {
         err.status = 409; err.extra = { error: err.message, code: "encrypted", encrypted: true };
         throw err;
       }
-      const text = JSON.stringify(out.snapshot);
-      const bytes = Buffer.byteLength(text);
+      // SRV-DATA-01: a working copy of the library this process wrote last is written from its stored bytes, serialising
+      // only the records the writer touched (src/lib-cache.js); anything else is serialised whole
+      const ent = cur.entry && cur.ver === cur.entry.ver && this.libCache.peek(ns) === cur.entry ? cur.entry : null;
+      const plan = ent ? LC.assemble(out.snapshot, ent) : null;
+      const bytes = plan ? plan.len : null;
       const max = await this.maxDataOf(ns);
-      if (max && bytes > max && bytes > (cur.bytes || 0)) {
+      const over = n => max && n > max && n > (cur.bytes || 0);
+      const refuse = () => {
         const err = new Error(`the synced library would pass this server's limit of ${max} bytes per sync space`);
         err.status = 507; err.extra = { error: err.message, maxDataBytes: max };
-        throw err;
-      }
-      const etag = etagOf(text);
+        return err;
+      };
+      if (plan && over(bytes)) throw refuse();
+      const buf = plan ? Buffer.concat(plan.parts, plan.len) : Buffer.from(JSON.stringify(out.snapshot));
+      if (!plan && over(buf.length)) throw refuse();
+      const etag = await etagOfBytes(buf);
       // delta sync (src/delta.js): the change goes into the namespace's delta log first, then data.json (a log whose etag is
       // not data.json's is reset, so a crash in between makes devices fall back to the snapshot exchange, never miss a change)
-      const delta = this.deltaHook ? await this.deltaHook.onWrite(ns, cur, out, etag) : null;
-      await atomicWrite(this.dataFile(ns), text);
+      // info: the records the write changed (from the plan), so the log is not a diff of every record
+      const info = plan ? { before: cur.recs, after: new LC.RecView(ent, plan.changes), changes: plan.changes } : null;
+      const delta = this.deltaHook ? await this.deltaHook.onWrite(ns, cur, out, etag, info) : null;
+      let st;
+      try { st = await atomicWrite(this.dataFile(ns), buf); } catch (e) { this.libCache.drop(ns); throw e; }
       markWrote();
+      this.remember(ns, plan ? LC.commit(ent, plan, etag, st) : null, buf, out.snapshot, etag, st);
       return Object.assign({}, out, { etag, delta });
     }));
+  }
+
+  /** Keep what was just written to ns in the library cache: the entry a plan committed, else one cut from the bytes written
+      (a plain snapshot small enough to keep; never an encrypted one). */
+  remember(ns, committed, buf, snapshot, etag, st) {
+    const c = this.libCache;
+    if (!c.enabled) return;
+    if (committed) { c.set(ns, committed); return; }
+    c.drop(ns);
+    if (!snapshot || snapshot.format !== "trellis-sync" || buf.length * 2 > c.max) return;
+    const ent = LC.scan(buf); if (!ent) return;
+    ent.etag = etag; ent.stat = LC.statOf(st);
+    c.set(ns, ent);
   }
 
   /* ---------- secrets (capture tokens, calendar / MCP / broker path secrets) ----------
@@ -332,4 +384,4 @@ class Store {
   }
 }
 
-module.exports = { Store, sha256, etagOf, atomicWrite, randomSecret, markWrote, onWrite };
+module.exports = { Store, sha256, etagOf, etagOfBytes, atomicWrite, randomSecret, markWrote, onWrite };

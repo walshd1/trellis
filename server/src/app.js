@@ -94,6 +94,28 @@ function parseIfNoneMatch(h) {
 }
 /** A record's strong ETag: the hash of its JSON. */
 const recordTag = r => etagOf(JSON.stringify(r));
+/** The attachment store path rel (under /v1/attachments/) as an attachment entry of the app names it: path, blob
+    (blobs/<sha256>), id (capture/<file>) or url (…/v1/attachments/<rel>). */
+function entryIsFile(a, rel) {
+  if (!a || typeof a !== "object") return false;
+  const p = x => typeof x === "string" && x.split(/[?#]/)[0].replace(/^(?:[a-z][a-z0-9+.-]*:\/\/[^/]*)?\/?(?:v1\/)?(?:attachments\/)?/i, "") === rel;
+  return p(a.path) || (typeof a.blob === "string" && "blobs/" + a.blob === rel) || a.id === rel || (typeof a.url === "string" && /\/v1\/attachments\//.test(a.url) && p(a.url.slice(a.url.indexOf("/v1/attachments/"))));
+}
+/** The attachment ids under which record r holds the file at rel (its attachments list, a page's synced history), or null. */
+function attachmentHeld(r, rel) {
+  const ids = [];
+  if (Array.isArray(r.attachments)) for (const a of r.attachments) if (entryIsFile(a, rel)) ids.push(typeof a.id === "string" ? a.id : "");
+  if (Array.isArray(r.hist)) for (const h of r.hist) if (h && typeof h === "object" && typeof h.blob === "string" && "blobs/" + h.blob === rel) ids.push("");
+  return ids.length ? ids.filter(Boolean) : null;
+}
+/** Does record r show one of the attachments ids inline (app/src/lib/fileobj.js uses: attachment:<id>, att:<id>,
+    data-att="<id>" in its text or properties, a whiteboard element's att)? */
+function showsAttachment(r, ids) {
+  if (Array.isArray(r.edgeless) && r.edgeless.some(el => el && typeof el === "object" && ids.has(el.att))) return true;
+  const text = JSON.stringify(r); const re = /(?:attachment:|att:|data-att=\\?")([A-Za-z0-9_-]{1,80})/g; let m;
+  while ((m = re.exec(text))) if (ids.has(m[1])) return true;
+  return false;
+}
 /** Whether an If-Match header (absent and "*" match anything; a weak tag counts as its strong form) names another version of cur. */
 const staleIfMatch = (ifMatch, cur) => !!ifMatch && ifMatch !== "*" && ifMatch.replace(/^W\//, "") !== recordTag(cur);
 /** Capability flags GET /v1/health lists for an authenticated caller (round 10, N7). */
@@ -124,7 +146,7 @@ function tagRecoverySecrets(store) {
 function createApp(config, opts = {}) {
   // the log scrubs library tokens and, with billing on, the Stripe keys (never logged on purpose; this is the safety net)
   const { logger = createLogger(config.logLevel, undefined, { secrets: (config.allowInsecureDev ? [] : config.tokens).concat(config.billing ? [config.billing.stripeKey].concat(config.billing.webhookSecrets) : []).concat(busSecrets(config.bus)) }), clock = () => new Date() } = opts;
-  const store = new Store(config.dataDir, { maxDataBytes: config.maxDataBytes, secretsJournalMin: config.secretsJournalMin });
+  const store = new Store(config.dataDir, { maxDataBytes: config.maxDataBytes, secretsJournalMin: config.secretsJournalMin, libraryCacheBytes: (config.libraryCacheMb || 0) * 1024 * 1024 });
   // the message bus (src/bus/index.js; docs/OPERATIONS.md "Message bus"): TRELLIS_BUS=memory (the default) keeps every job,
   // broadcast and event in this process with today's behaviour; amqp / kafka / hybrid add a durable outbox and brokers.
   // opts.bus / opts.busAdapters are test seams (an injected bus, or fake adapters).
@@ -902,20 +924,32 @@ function createApp(config, opts = {}) {
     }
     return out;
   }
-  /** Restricted projects (src/space-share.js viewOf): a member with a view does not read, replace or delete a file only
-      records hidden from it name (404 as for a missing file); a file a visible record or the space's chat names, or none names (an upload not yet
-      referenced), stays readable. */
+  /** Restricted projects (src/space-share.js viewOf): a member with a view reads, replaces or deletes a file that a record
+      hidden from it holds or names only through a record it may see that holds the file (the attachment entry: path, blob,
+      id or url, or a page's synced history), or one that shows it inline by its attachment id (att:<id>, attachment:<id>,
+      data-att, a whiteboard element); a chat file (chat/<name>) also through the space's chat messages that carry it. A
+      visible record that only mentions the file's name or path is not enough (404 as for a missing file). A file no hidden
+      record holds or names (one only visible records use, an upload not yet referenced) stays readable. */
   async function attachmentSeen(ns, rel) {
     const c = requestContext.getStore(); const v = c && c.view; if (!v) return;
     const { snapshot } = await store.read(ns); if (isEncrypted(snapshot)) return;
     const hid = v.hidden(snapshot); if (!hid.size) return;
-    const hidden = []; for (const k of hid) { const i = k.indexOf("/"); const m = snapshot[k.slice(0, i)]; if (m && typeof m === "object") hidden.push(m[k.slice(i + 1)]); }
     const names = [rel, path.basename(rel)];
-    const hit = text => names.some(n => text.includes(n));
-    if (!hit(JSON.stringify(hidden))) return;
-    // the chat names only its own uploads (chat/<name>): a message mentioning another file's name does not make it readable
-    let chat = ""; if (rel.startsWith("chat/")) try { chat = await fsp.readFile(path.join(store.nsDir(ns), "chat.json"), "utf8"); } catch (e) { chat = ""; }
-    if (!hit(JSON.stringify(v.filter(snapshot)) + chat)) throw new HttpError(404, "attachment not found");
+    const recs = []; // ["coll/id", record, attachment ids of this file it holds | null]
+    for (const coll of ["tasks", "projects", "pages"]) {
+      const m = snapshot[coll]; if (!m || typeof m !== "object") continue;
+      for (const id of Object.keys(m)) { const r = m[id]; if (r && typeof r === "object") recs.push([coll + "/" + id, r, attachmentHeld(r, rel)]); }
+    }
+    if (!recs.some(([k, r, held]) => hid.has(k) && (held || names.some(n => JSON.stringify(r).includes(n))))) return;
+    if (recs.some(([k, , held]) => held && !hid.has(k))) return; // a record it may see holds the file
+    const ids = new Set(); for (const [, , held] of recs) if (held) held.forEach(x => ids.add(x));
+    if (ids.size && recs.some(([k, r]) => !hid.has(k) && showsAttachment(r, ids))) return; // shown inline by its attachment id
+    if (rel.startsWith("chat/")) { // the chat's own uploads: a message that carries the file (not one that mentions its name)
+      let chat = null; try { chat = safeJsonParse(await fsp.readFile(path.join(store.nsDir(ns), "chat.json"), "utf8")); } catch (e) { chat = null; }
+      const ops = chat && Array.isArray(chat.ops) ? chat.ops : [];
+      if (ops.some(o => o && Array.isArray(o.files) && o.files.some(f => f === rel || (f && typeof f === "object" && f.p === rel)))) return;
+    }
+    throw new HttpError(404, "attachment not found");
   }
   /** Project roles and page shares (src/space-share.js): replacing or deleting a file needs the editor role on every record
       that names it (as changing the record itself does, src/space-content.js scope rules); a file no record names needs

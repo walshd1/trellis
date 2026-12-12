@@ -536,7 +536,9 @@ function mergeInto(stored, incoming, opts = {}) {
   const out = Object.assign({}, r.snapshot); // the top-level fields as the whole merge makes them
   for (const c of COLLS3) {
     const S = isObj(stored[c]) ? stored[c] : {}, M = isObj(r.snapshot[c]) ? r.snapshot[c] : {};
-    const o = Object.assign({}, S);
+    // opts.reuse: the caller's stored copy is its own working copy (src/store.js) and is not read again: changed in place
+    // (copying a store working copy would read every record of it: src/lib-cache.js)
+    const o = opts.reuse && isObj(stored[c]) ? S : Object.assign({}, S);
     for (const id of ids) { if (own(M, id)) o[id] = M[id]; else delete o[id]; }
     out[c] = o;
   }

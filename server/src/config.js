@@ -290,6 +290,8 @@ function loadConfig(env = process.env) {
     ...clusterConfig(env),
     // _secrets.json: from this many entries, changes go to an append-only journal instead of rewriting the file (src/store.js)
     secretsJournalMin: int(env.TRELLIS_SYNC_SECRETS_JOURNAL_MIN, 5000),
+    // libraries kept in memory between writes, so a small write costs what it changes (src/lib-cache.js); MB, 0 = off
+    libraryCacheMb: int(env.TRELLIS_SYNC_LIBRARY_CACHE_MB, 256),
     ...require("./int-gov-api-config").govApiConfig(env), // wave Q: government sign-in presets, GOV.UK Notify, the public API /api/v1
     ...require("./edge-config").edgeConfig(env), // package p-edge: status page, abuse controls, abuse reports (src/edge.js)
     ...require("./billing-config").billingConfig(env), // package p-billing: plans and Stripe (src/billing.js); off unless TRELLIS_SYNC_BILLING=stripe
