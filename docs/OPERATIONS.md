@@ -408,6 +408,32 @@ stays in place, so a restart refuses again instead of starting with empty state.
    setup to the holder of a library setup key; do it only on a trusted network and enrol an administrator at once
    (`trellis-sync-server admin create <name>`). Never remove `_epoch.json` on a node that may have been fenced.
 
+### Sealed integration credentials
+
+The credentials the server keeps for integrations (Nextcloud and CalDAV passwords, Microsoft 365 and Google Workspace
+tokens, task-source tokens, the Nextcloud Talk secret and Matrix token, OmniProject secrets, webhook and Slack signing
+secrets, the IMAP app password) are sealed inside their state files with AES-256-GCM under `DATA_DIR/_imap.key` (made
+once, mode `0600`; `src/sealed-secrets.js`). The field keeps its name; its value is `{"v": 1, "iv", "tag", "data"}`.
+
+- **Upgrading.** On its first start as a primary, the server seals the plain values an older version left, file by file,
+  under each file's own lock, and replaces each file atomically (temporary file, fsync, rename). The log says
+  `sealed stored integration credentials` with the number of files and fields, never a value. Nothing else to do.
+- **What it protects.** A copy of a namespace folder, a volume snapshot or one state file no longer shows a token. It
+  does **not** protect against anyone who can also read `_imap.key`: someone in control of the host or the server
+  process, or anyone with a full backup (the built-in `backup` command copies the key with the data). Keep the file mode,
+  encrypt the disk and the backups; if you copy backups to a less trusted place, keep `_imap.key` apart from them.
+- **Old plain copies.** The rename replaces the file, but blocks of the old file may remain on the disk until reused, and
+  backups made before the upgrade still hold plain values. Rotate the third-party tokens (reconnect the integration) if an
+  older backup may have leaked.
+- **Losing the key.** If `_imap.key` is lost or replaced, a sealed value no longer opens: the integration's requests fail
+  with `sealed_unreadable` (the server never treats it as "no credential" and never overwrites it). Restore `_imap.key`
+  from the backup it came with, or disconnect and connect the integration again. On HA the standby receives the key with
+  the data; on a cluster every node holds the same `_imap.key` (it is one of the shared key files of
+  [Runbook: add a node](#runbook-add-a-node), and a move refuses to start while they differ), so sealed values move with
+  their library.
+- **Rolling back** to a version from before this change: those integrations need connecting again (the older server
+  cannot read sealed values).
+
 ## Backups
 
 The data directory is the whole state, and writes are atomic, so a file-level copy taken while the server runs is
@@ -1178,7 +1204,11 @@ jurisdictions a host that is told about illegal content must act on it.
 - [ ] `TRELLIS_SYNC_ADMIN_ALLOW_HTTP` unset (admin sign-in only over https or on localhost).
 - [ ] Runs as an unprivileged user (Docker image: UID 1000 with a read-only root and no capabilities, [Docker hardening](#docker-hardening); systemd: a dedicated `trellis` user with the sandboxing above).
 - [ ] Metrics, if on, behind a token on a private address (`TRELLIS_METRICS_TOKEN_FILE`), never published to the internet; the image deployed by digest after `cosign verify` ([Verify the image](#verify-the-image)).
-- [ ] Data directory `0700`, owned by the service user, on an encrypted disk; backups encrypted, off-site and test-restored.
+- [ ] Data directory `0700`, owned by the service user, on an encrypted disk; backups encrypted, off-site and test-restored;
+      `_imap.key` (the key that seals integration credentials) treated as secret as the data itself.
+- [ ] MCP clients use named secrets in the `Authorization` header (`POST /v1/mcp-keys`, read only unless more is needed,
+      with an expiry); the legacy `/mcp/<secret>` address revoked (`DELETE /v1/mcp-url`) once no client needs it; the
+      `mcp.call` audit records reviewed now and then.
 - [ ] `TRELLIS_SYNC_CORS_ORIGINS` lists exact origins only.
 - [ ] Budgets set on shared servers: `TRELLIS_SYNC_STORAGE_QUOTA_BYTES`, `TRELLIS_SYNC_MAX_DATA_BYTES`, `TRELLIS_SYNC_MAX_DEVICES`.
 - [ ] Features you don't use turned off (link previews, calendar fetching, publishing, WebDAV relay, shared spaces,
@@ -1491,7 +1521,7 @@ in full.
 | `TRELLIS_SYNC_SAAS_SIGNUP` | on | `0` closes self sign-up (existing accounts keep working; invitations to organisations still need an account). |
 | `TRELLIS_SYNC_SAAS_SIGNUP_MAX` | 5 | Sign-ups per client IP per hour; `0` turns the limit off. |
 | `TRELLIS_SYNC_SECRETS_JOURNAL_MIN` | 5000 | From this many secrets on, secret changes are appended to `_secrets.journal` instead of rewriting `_secrets.json`. |
-| `TRELLIS_SYNC_SECURITY_CONTACT` | none | Contact of /.well-known/security.txt (https: or mailto:; off: no file; unset: the project's advisory form) |
+| `TRELLIS_SYNC_SECURITY_CONTACT` | the project's advisory form | Contact named in `/.well-known/security.txt` (`https:` or `mailto:` only; any other value stops the server at start). |
 | `TRELLIS_SYNC_SERVER_KEY_FILE` | `DATA_DIR/_server-key.json` | The server's identity key (made on first start, mode 0600). |
 | `TRELLIS_SYNC_SIGNAL` | off | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |
 | `TRELLIS_SYNC_SIGNAL_ONLY` | off | The [signalling relay](../server/README.md#signalling-relay-for-direct-sync) of direct sync between devices (`/v1/signal`). |

@@ -22,7 +22,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | API, capture and path-secret tokens | `DATA_DIR/_secrets.json` as sha256 only; shown once at creation | Scoped access (read / write / capture, projects, expiry); calendar feed, MCP, broker, e-mail-in and webhook URLs. |
 | AI provider keys | Browser: AES-GCM ciphertext in localStorage under a non-extractable IndexedDB device key (`app/js/ai/ai-writer.js`); apps: platform secret store | Billing and the user's AI account. |
 | Sync encryption passphrase and keys | Never stored. Derived keys in memory; raw keys in device meta (`syncEncKeys`) only with "Remember on this device" | Everything end-to-end encrypted depends on them. |
-| Integration credentials | Server: `DATA_DIR/<ns>/integrations.json`, `w10i.json` (task-source tokens, webhook signing secrets, Slack URL); file mode 0600 | Access to GitHub, Jira, Microsoft 365 and similar, and the ability to sign webhooks. |
+| Integration credentials | Server: `DATA_DIR/<ns>/integrations.json`, `w10i.json`, `dav-accounts.json`, `workspace.json`, `chat-notify.json`, `omniproject.json`, `imap.json` (task-source tokens, OAuth tokens, app passwords, webhook signing secrets); file mode 0600, the credential fields sealed with AES-256-GCM under `DATA_DIR/_imap.key` (`src/sealed-secrets.js`). The Slack incoming-webhook URL is not sealed | Access to GitHub, Jira, Microsoft 365, Google, Nextcloud and similar, and the ability to sign webhooks. |
 | Server keys | `DATA_DIR/_vapid.json` (Web Push), `DATA_DIR/_w10i.key` (push action URLs), mode 0600 | Forged push actions or notifications. |
 
 ## 2. Actors
@@ -105,7 +105,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | Audit log tampering | Each line carries the previous line's SHA-256 (`prev`) and its own (`h`), across rotated files; `_audit.head` holds the newest `{seq, h}`; `trellis-sync-server audit verify`, the admin page and the backup tool's `verify` find edited, deleted, inserted, moved and cut lines. A write that fails (full disk, permissions) is logged at error level (code and place only) and counted in `trellis_audit_write_failures_total`, so a stopped audit log is visible | `src/audit-log.js`, `src/backup.js`, `test/l-audit.test.js` |
 | Path traversal | Attachment paths: at most 8 segments matching `[A-Za-z0-9][A-Za-z0-9._-]*`, no `..`, resolved under the namespace root; blobs: 64 hex characters; web-app files: resolved under the web root, no dot-segments or NUL; page, task and project ids looked up as own properties only | `src/app.js` `attachmentPath`, `src/w10-data.js`, `src/webapp.js`, `src/pages.js`, `src/trellis.js`, `src/areas-sections.js`, `src/caldav.js` |
 | Prototype pollution | JSON bodies parsed without `__proto__` / `constructor` / `prototype` keys and within size, depth and value-count limits (the app's `safeJSON`, vendored from app/lib/sync-merge.js; webhook, e-mail-in, broker, push-action, signed-token and safe-fetch bodies too); uploaded snapshots and MCP arguments stripped in place; the merge (app engine and fallback) skips those keys and reads own properties only | `src/security.js` `safeJsonParse` / `stripProtoKeys`, `src/http-util.js`, `src/service.js`, `src/merge.js`, `src/mcp.js` |
-| MCP abuse | Batches of at most 50 messages; capture text ≤ 20 000 characters; search query ≤ 1000; snapshot strings parsed prototype-safe; path secret + Origin check (claude.ai / claude.com or `TRELLIS_SYNC_CORS_ORIGINS`) | `src/mcp.js`, `src/app.js` |
+| MCP abuse | Batches of at most 50 messages, and none at all when the request names protocol 2025-06-18 or later; capture text ≤ 20 000 characters; search query ≤ 1000; list pages ≤ 200; snapshot strings parsed prototype-safe; a named secret in `Authorization: Bearer` on `/mcp` (or the legacy path secret) + Origin check (claude.ai / claude.com or `TRELLIS_SYNC_CORS_ORIGINS`); scopes (`read`, `capture`, `write`) and project limits enforced per tool on the server, not left to tool annotations; every `tools/call` audited (`mcp.call`: secret name, tool, argument digest, size, outcome) | `src/mcp.js`, `src/app.js` |
 | CalDAV abuse | Bodies ≤ `TRELLIS_SYNC_MAX_JSON_BODY`; iCalendar ≤ 50 000 lines, nesting ≤ 12, ≤ 5000 components (`413`); XML read with regular expressions only (no DTDs, no entity expansion) | `src/ical.js` `parse`, `src/caldav.js` |
 | SSRF | Every outgoing request to a user-supplied address resolves the name, refuses private / loopback / link-local / CGNAT / multicast / mapped addresses, pins the socket to the checked address (no DNS rebinding), caps size and time; redirects re-checked or refused. Operator allow-lists for LAN hosts. | `src/safe-fetch.js`, `test/ssrf.test.js` |
 | Plug-in downloads | Through `safe-fetch.js`, 2 MB cap | `src/w10-int.js` `fetchPlugin` |
@@ -1538,6 +1538,29 @@ informational issues. All are fixed with regression tests, except the residuals 
   environment variable.
 - **Audit log.** A failed write is logged at error level and counted (`trellis_audit_write_failures_total`); see the
   "Audit log tampering" row of §4.
+
+### Server, MCP and project features (December 2026)
+
+- **Integration credentials sealed at rest** (`src/sealed-secrets.js`). Every stored integration credential (the table
+  in §1) is sealed with the sealing the IMAP watcher already used: AES-256-GCM, a fresh 12-byte IV per value, the 32-byte
+  key in `DATA_DIR/_imap.key` (0600, replicated to a standby), the library as additional data, so a sealed value moved
+  into another library does not open. A primary seals the plain values an older server left on its first start, with the
+  durable writer (temporary file, fsync, rename), so the plain copy is replaced. A value that does not open fails closed
+  (`sealed_unreadable`); it is never read as "no credential" and overwritten. **What it does not do:** sealing protects
+  copies of state files (a stray read, a volume snapshot of the namespace folders, a backup that leaves out the key). It
+  does not stop an attacker who controls the host or the server process, or who has the whole data directory: the key
+  sits next to the data and the server must be able to open the credentials to use them. A full backup made with
+  `trellis-sync-server backup` contains the key; keep it as private as the data. Blocks of the old plain files may stay
+  on disk until the file system reuses them.
+- **MCP secrets.** Named secrets (`POST /v1/mcp-keys`, full library tokens only) travel in the `Authorization` header,
+  so they stay out of URLs, proxy logs and browser history. New ones are read only; `capture` allows `trellis_capture`
+  only; `write` allows the changing tools; a project limit keeps the secret to those projects' tasks and refuses the
+  whole-library tools. The legacy path secret (`/mcp/<secret>`) keeps every scope so existing connectors keep working;
+  revoke it (`DELETE /v1/mcp-url`) once a client uses a header. A cursor of the list tools is a position bound to its
+  filters, never a credential. Tool results carry an `origin` per task and no instructions for the model; text from
+  e-mail, webhooks, forms or task sources remains untrusted input for the client.
+- **security.txt** names the private advisory form; an operator can point it at their own contact
+  (`TRELLIS_SYNC_SECURITY_CONTACT`, https: or mailto: only).
 
 ## 7. Known residual risks
 

@@ -280,6 +280,15 @@ If you only have a few minutes, run these. They cover the riskiest unverified pa
 - **Expected:** the page syncs with the same library as your other devices.
 - **If it fails:** the connector error in claude.ai, and the Settings → Sync message.
 
+### S-12b Named MCP secret (Bearer)
+- [ ] **S-12b**
+- **Steps:** `curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"test","scopes":["read"],"expiresInDays":1}' $SYNC/v1/mcp-keys`
+  → copy `token`. Add the server to an MCP client that sends headers (for example `claude mcp add --transport http
+  trellis $SYNC/mcp --header "Authorization: Bearer <token>"`), list tasks, then ask it to capture a task.
+- **Expected:** the list works; the capture is refused (read scope); the admin audit log shows `mcp.call` lines with the
+  name `test` and no task text. After `DELETE /v1/mcp-keys/<id>` the client gets `401`.
+- **If it fails:** the client's error, and the `mcp.call` audit lines.
+
 ---
 
 ## 3. Sync providers (each with end-to-end encryption on)

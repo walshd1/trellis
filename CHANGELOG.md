@@ -816,6 +816,41 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - The Settings page, the Taskwarrior settings and the home chart widgets write only the keys of their own controls.
 - Test hooks keep recorded AI prompts, exported files and sent notices for the last 20 entries only.
 - Worklog upload to issue trackers is off in the sample-data sandbox.
+### Server, MCP and project features
+- Stored integration credentials are sealed at rest with the IMAP watcher's sealing (AES-256-GCM under
+  `DATA_DIR/_imap.key`, the library as additional data): Nextcloud and CalDAV passwords (`dav-accounts.json`), Microsoft
+  365 and Google Workspace tokens (`workspace.json`), task-source tokens (`integrations.json`), the Nextcloud Talk secret
+  and Matrix token (`chat-notify.json`), the OmniProject secrets (`omniproject.json`) and webhook and Slack signing
+  secrets (`w10i.json`). Field names are unchanged; the value becomes `{v, iv, tag, data}`. A primary seals the plain
+  values an older server left once, on start, with the durable writer, which replaces the plain copy. A value that does
+  not open (the key file lost or replaced) fails with `sealed_unreadable` instead of being read as empty. Sealing protects
+  copies of the state files, not a host whose attacker can also read the key; a full backup includes the key
+  (docs/OPERATIONS.md "Sealed integration credentials"). Going back to an older server needs those integrations to be
+  connected again.
+- MCP: named secrets per library with scopes (`read`, `capture`, `write`; read only by default), an optional project
+  limit and an optional expiry, made with `POST /v1/mcp-keys` (listed with `GET`, revoked with `DELETE
+  /v1/mcp-keys/<id>`) and sent as `Authorization: Bearer` to the fixed `/mcp`. Scopes are enforced per tool on the
+  server, and `tools/list` shows only the tools a secret may call. Every `tools/call` writes an `mcp.call` audit record
+  (secret name and id, tool, SHA-256 of the arguments, result size, outcome; never the argument text). JSON-RPC batches
+  are refused when the request names protocol 2025-06-18 or later. The `/mcp/<secret>` address from `POST /v1/mcp-url`
+  keeps working with every scope; it is now the legacy form, because the secret travels in the URL. A named secret works
+  in the path only when made with `pathForm: true`. Throttling of failed secrets, the Origin check and the refusal to
+  serve encrypted libraries run in the same order for both forms.
+- MCP tools: `trellis_list_tasks` (a view or status, a project, a date range on due or start, text, `limit` and a
+  `cursor`, concise or detailed records), `trellis_get_task` and `trellis_list_projects`. Every tool declares an
+  `outputSchema`, and task records carry an `origin` (capture, email, webhook, form, imap, gmail, `source:<system>`)
+  so a client can tell text that came from outside the library. The existing tools keep their names and arguments.
+- Node.js 24 is the minimum (`engines` `>=24` for the root and the server, `.nvmrc`). The server image takes Node 24.24.0
+  from `node:24-alpine` pinned by digest (`sha256:0b019592…`). CI runs the server suite on Node 24 and 26; the other jobs
+  run on 24.
+- `/.well-known/security.txt` (RFC 9116) on every sync server: Contact is the repository's private advisory form,
+  Policy is SECURITY.md, Expires is one year out. `TRELLIS_SYNC_SECURITY_CONTACT` sets an operator's own https: or
+  mailto: contact, or `off`. SECURITY.md has a disclosure policy (embargo, credit, advisories).
+- Repository files: `AGENTS.md` (rules for coding agents), `skills/trellis/SKILL.md` (the CLI and the MCP tools), an
+  `.mcpb` bundle manifest for the local MCP helper with a pack script (`server/mcpb/`; read-only unless the user allows
+  changes, the token kept as a sensitive setting), `publiccode.yml`, `.github/CODEOWNERS` (the workflows, cryptography,
+  merge, sign-in and file-write paths), `.editorconfig` and `.nvmrc`. Tests: `scripts/repo-meta.test.js`,
+  `server/test/mcpb.test.js`.
 
 ## [2.0.0-beta.1] - unreleased
 
