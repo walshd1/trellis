@@ -9,7 +9,10 @@
 	request_header -X-Request-Id
 	request_header -Traceparent
 	request_header -Tracestate
-	reverse_proxy trellis-sync:8787
+	reverse_proxy trellis-sync:8787 {
+		# live-update streams (/v1/events) stay open: flush at once, as in Caddyfile.ha and Caddyfile.cluster
+		flush_interval -1
+	}
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		-Server
