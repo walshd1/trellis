@@ -4512,7 +4512,9 @@ button carries it as `data-mode`.
 - `device`, on-device recognition by the browser: `SpeechRecognition` with `processLocally = true`. It is used once
   `SpeechRecognition.available({langs: [language], processLocally: true})` answers `"available"`. When it answers
   `"downloadable"`, pressing the microphone calls `SpeechRecognition.install()` with the same options, for the next
-  dictation. The answer is cached per language and asked again at every start.
+  dictation. `available()` is asked only when the microphone is pressed, never at set-up (some Chromium builds without
+  the on-device service crash the page when asked): the first press waits for the answer, later presses use the cached
+  answer and refresh it. Until the first press the button names no mode.
 - `service`, the browser vendor's speech service: the Web Speech API without `processLocally`. The audio goes to it.
 
 The choice is made at every start. The in-app model comes first when Voice capture is set to "On this device" and a

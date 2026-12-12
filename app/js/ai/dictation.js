@@ -10,8 +10,9 @@
  *   "device"  on-device recognition by the browser: SpeechRecognition with processLocally = true, used once
  *             SpeechRecognition.available({langs: [language], processLocally: true}) answers "available". A "downloadable"
  *             language pack is installed with SpeechRecognition.install(the same options) when the microphone is pressed,
- *             for the next dictation (the answer is cached per language and asked again at every start, so the click
- *             starts the recogniser straight away, while it still counts as a user action)
+ *             for the next dictation. available() is asked only when the microphone is pressed (the first press waits for
+ *             the answer; later ones use the cached answer and refresh it), never at set-up: some Chromium builds without
+ *             the on-device service crash the page when asked
  *   "service" the browser vendor's speech service (the Web Speech API without processLocally): the audio goes to it
  * The choice, at every start: the in-app model when Voice capture is set to "On this device" and a model or engine is
  * ready; else on-device recognition when available; else, in an end-to-end encrypted space (the open workspace is a space
@@ -42,10 +43,12 @@
     const opts = l => ({ langs: [l], processLocally: true });
     /** Ask (again) whether on-device recognition is available for the language (cached for the next start). */
     const probe = l => { if (!canLocal(SR)) return Promise.resolve(); try { return Promise.resolve(SR.available(opts(l))).then(s => { dev[l] = String(s || ""); }, () => { dev[l] = "unavailable"; }); } catch (e) { dev[l] = "unavailable"; return Promise.resolve(); } };
-    /** The mode the next start uses (see the header): "app" | "device" | "service" | "blocked" (encrypted space, nothing local) | "none". */
-    function pick() {
+    /** The mode the next start uses (see the header): "app" | "device" | "service" | "blocked" (encrypted space, nothing local) | "none".
+        peek: "" while the browser has not been asked about on-device recognition for the language yet (it is asked at a start). */
+    function pick(peek) {
       const app = appReady(), e2e = e2eSpace();
       if (app && lpGet("sttProvider", "") === "local") return "app";
+      if (peek && canLocal(SR) && !(lang() in dev)) return "";
       if (SR && dev[lang()] === "available") return "device";
       if (e2e && app) return "app";
       if (!SR) return app ? "app" : "none";
@@ -89,26 +92,32 @@
       const tgt = DICT.target;
       toastActions(msg, [{ label: IT("dictE2eAllow", "Allow the speech service"), fn: () => { lpSet("dictServiceE2e", true); if (tgt && ACT["px-dict"]) ACT["px-dict"](null, null, { v: tgt }); } }]); // js/tasks/outline.js (start-up)
     }
-    probe(lang());
     return {
       onPartial: f => cb.partial.push(f), onFinal: f => cb.final.push(f), onState: f => cb.state.push(f),
       /** The mode of the running (or last) dictation, else the one the next start would use. */
-      mode: () => mode || pick(),
+      mode: () => mode || pick(true),
       /** The words for a mode (default: mode()), "" for none. */
-      label: m => { const f = LABEL[m || mode || pick()]; return f ? f() : ""; },
+      label: m => { const f = LABEL[m || mode || pick(true)]; return f ? f() : ""; },
       probe: () => probe(lang()),
+      /* available() is first asked here, from the click, not at set-up: some Chromium builds without the on-device service
+         crash the page when it is asked (seen headless); the first start waits for the answer, later ones refresh it. */
       start() {
-        const l = lang(); mode = pick();
-        if (dev[l] === "downloadable" && SR.install) { // from the click: install the language pack for next time
-          try { Promise.resolve(SR.install(opts(l))).then(ok => { if (ok) { dev[l] = "available"; toast(IT("dictPackOk", "Dictation can now run on this device.")); } }, () => {}); } catch (e) { /* refused */ }
-          dev[l] = "downloading"; toast(IT("dictPack", "Downloading the speech language pack, so dictation can run on this device next time."));
-        } else if (canLocal(SR)) probe(l);
-        if (mode === "blocked") { refuse(); mode = ""; return Promise.reject({ code: "e2e_local" }); }
-        if (mode === "none") { mode = ""; return Promise.reject({ code: "unavailable" }); }
-        return mode === "app" ? startApp() : startSR(mode === "device");
+        const l = lang(), first = canLocal(SR) && !(l in dev);
+        return first ? probe(l).then(() => begin(l, true)) : begin(l, false);
       },
       stop() { try { if (mr && mr.state !== "inactive") mr.stop(); else if (rec) rec.stop(); } catch (e) {} return Promise.resolve(); },
     };
+    /** Start in the mode pick() gives now (asked: the browser was just asked about on-device recognition). */
+    function begin(l, asked) {
+      mode = pick();
+      if (dev[l] === "downloadable" && SR.install) { // from the click: install the language pack for next time
+        try { Promise.resolve(SR.install(opts(l))).then(ok => { if (ok) { dev[l] = "available"; toast(IT("dictPackOk", "Dictation can now run on this device.")); } }, () => {}); } catch (e) { /* refused */ }
+        dev[l] = "downloading"; toast(IT("dictPack", "Downloading the speech language pack, so dictation can run on this device next time."));
+      } else if (!asked && canLocal(SR)) probe(l);
+      if (mode === "blocked") { refuse(); mode = ""; return Promise.reject({ code: "e2e_local" }); }
+      if (mode === "none") { mode = ""; return Promise.reject({ code: "unavailable" }); }
+      return mode === "app" ? startApp() : startSR(mode === "device");
+    }
   }
   /** Set up dictation once (not inside claude.ai; not without SpeechRecognition unless the in-app model is ready): DICT.ns
    *  gets start / stop, interim results and the mode it uses (mode(), label()). */

@@ -53,9 +53,10 @@ const dictate = async (env, target = "qa") => { env.DICT.target = target; let er
 
 ok("DI-01 on-device recognition when the browser has it for the language: processLocally on, labelled as the browser's on-device recogniser", async () => {
   const f = fakeSR({ local: "available" }); const env = load({ SR: f.SR }); await tick();
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(f.asked[0])), { langs: ["en-GB"], processLocally: true }, "SpeechRecognition.available({langs, processLocally})");
-  assert.strictEqual(env.DICT.ns.mode(), "device"); assert.match(env.DICT.ns.label(), /on-device recognition by the browser/);
+  assert.strictEqual(f.asked.length, 0, "not asked at set-up (some Chromium builds crash the page when asked)"); assert.strictEqual(env.DICT.ns.mode(), "", "not known yet");
   assert.strictEqual(await dictate(env), null);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(f.asked[0])), { langs: ["en-GB"], processLocally: true }, "SpeechRecognition.available({langs, processLocally}), asked from the press");
+  assert.strictEqual(env.DICT.ns.mode(), "device"); assert.match(env.DICT.ns.label(), /on-device recognition by the browser/);
   assert.strictEqual(f.made.length, 1); assert.strictEqual(f.made[0].processLocally, true, "the recogniser runs on this device");
   assert.deepStrictEqual(env.appended, [" buy milk"]);
   assert.strictEqual(env.states[0].mode, "device");
@@ -69,8 +70,7 @@ ok("DI-02 no processLocally (an older browser): the vendor's speech service, lab
 
 ok("DI-03 a downloadable language pack is installed from the click (for next time); this dictation uses the service, the next one the device", async () => {
   let state = "downloadable"; const f = fakeSR({ local: () => state }); const env = load({ SR: f.SR }); await tick();
-  assert.strictEqual(env.DICT.ns.mode(), "service");
-  state = "available"; await dictate(env);
+  await dictate(env); state = "available";
   assert.strictEqual(f.installs.length, 1); assert.deepStrictEqual(JSON.parse(JSON.stringify(f.installs[0])), { langs: ["en-GB"], processLocally: true });
   assert.ok(f.made[0].processLocally !== true, "this one: not yet local");
   assert.ok(env.toasts.some(t => /language pack/.test(t)) && env.toasts.some(t => /can now run on this device/.test(t)));
@@ -88,7 +88,7 @@ ok("DI-04 end-to-end encrypted space: never the vendor's service unless allowed;
   env.actions[0][0].fn(); assert.strictEqual(env.prefs.dictServiceE2e, true, "allowed on this device"); assert.strictEqual(again, "qa", "and dictation starts again");
   assert.strictEqual(env.DICT.ns.mode(), "service");
   // on-device recognition available: used
-  f = fakeSR({ local: "available" }); env = load({ SR: f.SR, e2e: true }); await tick(); assert.strictEqual(env.DICT.ns.mode(), "device");
+  f = fakeSR({ local: "available" }); env = load({ SR: f.SR, e2e: true }); await tick(); assert.strictEqual(await dictate(env), null); assert.strictEqual(f.made[0].processLocally, true); assert.strictEqual(env.states[0].mode, "device");
   // the in-app model downloaded: used instead of the service
   f = fakeSR(); env = load({ SR: f.SR, e2e: true, prefs: { sttLocalReady: "tiny" } }); await tick(); assert.strictEqual(env.DICT.ns.mode(), "app");
   // outside an encrypted space the same browser uses the service
@@ -111,7 +111,8 @@ ok("DI-05 the in-app model: records, transcribes on this device (W13C.stt) and a
 ok("DI-06 set-up: no SpeechRecognition and no in-app model: no engine (no button); the in-app model alone is enough", async () => {
   assert.strictEqual(load({}).DICT.ns, null);
   const env = load({ prefs: { sttLocalReady: "tiny" } }); assert.ok(env.DICT.ns, "an engine"); assert.strictEqual(env.DICT.ns.mode(), "app");
-  const env2 = load({ SR: fakeSR({ local: () => { throw new Error("broken"); } }).SR }); await tick(); assert.strictEqual(env2.DICT.ns.mode(), "service", "a throwing available() counts as unavailable");
+  const f2 = fakeSR({ local: () => { throw new Error("broken"); } }), env2 = load({ SR: f2.SR }); await tick(); await dictate(env2);
+  assert.notStrictEqual(f2.made[0].processLocally, true); assert.strictEqual(env2.DICT.ns.mode(), "service", "a throwing available() counts as unavailable");
 });
 
 (async () => {
