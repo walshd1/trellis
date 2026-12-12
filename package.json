@@ -13,6 +13,7 @@
     "test:all-tiers": "node scripts/test-all.js",
     "typecheck": "node scripts/typecheck.js",
     "lint:regex": "eslint --no-config-lookup -c eslint.regex.config.mjs app/js app/lib app/src server/src",
+    "lint:tools": "eslint -c eslint.config.js scripts server/scripts",
     "arch": "node scripts/arch-metrics.js",
     "codemap": "node scripts/codemap.js",
     "gen": "node scripts/gen.js",

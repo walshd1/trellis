@@ -36,6 +36,7 @@ from permissively licensed projects needs a marked block naming the original and
 | Tooling and repository files | `node --test scripts/*.test.js` (minus `build-web` and `typecheck`, which run on their own) |
 | Deploy files (Compose, Helm, Dockerfile) | `node --test deploy/test/*.test.js` |
 | Type check (per-file ratchet) | `npm run typecheck` |
+| Lint the tooling (`scripts/`, `server/scripts/`; ESLint recommended) | `npm run lint:tools` |
 | Every tier this machine can run | `npm run test:all-tiers` (`-- --fast` leaves out the slow ones) |
 
 Generated files and ratchets CI checks; run them before a pull request. `npm run gen` rewrites every generated file in

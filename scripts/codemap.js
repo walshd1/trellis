@@ -273,7 +273,6 @@ function analyse() {
     const globals = libGlobals(f) || globalsOf(masked.get(f), { strict: /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*["']use strict["']/.test(s) }).filter(g => !own.some(x => x.fn === g.name && x.line === g.line)); // window.x = … over an existing global is a patch
     for (const m of s.matchAll(new RegExp(`^Object\\.defineProperty\\(\\s*(?:window|globalThis)\\s*,\\s*["'](${ID})["']`, "gm"))) if (!globals.some(g => g.name === m[1])) globals.push({ name: m[1], line: lineAt(s, m.index), how: "window" }); // a top-level accessor global (PAL_EXTRA)
     const main = mainGlobalOf(s, globals);
-    const base = path.basename(f, ".js");
     const startup = order.indexOf(f);
     let load;
     if (startup >= 0) load = { kind: "startup", pos: startup + 1 };
@@ -528,7 +527,7 @@ function fingerprint(r) {
 
 /** Compares two fingerprints, ignoring which file each event is in. Returns { lines, bad }. */
 function fingerprintDiff(a, b) {
-  const o = [], strip = s => s.replace(/  @.*$/, "");
+  const o = [], strip = s => s.replace(/ {2}@.*$/, "");
   o.push(`startupWeight ${a.startupWeight} -> ${b.startupWeight} (${b.startupWeight - a.startupWeight})`);
   const lost = Object.keys(a.globals).filter(g => !b.globals[g]);
   const added = Object.keys(b.globals).filter(g => !a.globals[g]);

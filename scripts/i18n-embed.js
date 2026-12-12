@@ -50,8 +50,8 @@ function readLocaleJs(code) { const src = fs.readFileSync(localeJsFile(code), "u
  * lists; their text, order and spelling come from i18n-en.js, so an edit there is copied here, and a key i18n-en.js no
  * longer has is dropped. */
 const I18N = path.join(APP, "js", "i18n", "i18n.js"), I18N_EN = path.join(APP, "js", "i18n", "i18n-en.js");
-const CORE_RE = /(\/\* en-core:begin[\s\S]*?\*\/\n  const EN = \{\n)([\s\S]*?)(\n  \};\n  \/\* en-core:end \*\/)/;
-const LINE_RE = /^    ("(?:[^"\\]|\\.)*"): /;
+const CORE_RE = /(\/\* en-core:begin[\s\S]*?\*\/\n {2}const EN = \{\n)([\s\S]*?)(\n {2}\};\n {2}\/\* en-core:end \*\/)/;
+const LINE_RE = /^ {4}("(?:[^"\\]|\\.)*"): /;
 /** The "key": "text" lines of a catalogue body, without their trailing commas, keyed by key (in order). */
 const catLines = body => new Map(body.split("\n").filter(l => LINE_RE.test(l)).map(l => [JSON.parse(LINE_RE.exec(l)[1]), l.replace(/,$/, "")]));
 /** js/i18n/i18n.js source with its en-core block rebuilt from i18n-en.js source enSrc. */

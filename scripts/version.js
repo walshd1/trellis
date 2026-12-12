@@ -67,7 +67,7 @@ const textTarget = (file, re, extra = {}) => Object.assign({
   },
 }, extra);
 /* The package's own top-level "version" key in a 2-space-indented JSON file (before any nested object opens). */
-const TOP_VERSION = /^(\{[^{]*?\n  "version": ")([^"]+)(")/;
+const TOP_VERSION = /^(\{[^{]*?\n {2}"version": ")([^"]+)(")/;
 const pkgTarget = file => textTarget(file, TOP_VERSION);
 /** package-lock.json: the top-level "version" and packages[""].version must both match. */
 const lockTarget = file => ({
@@ -75,7 +75,7 @@ const lockTarget = file => ({
   read: () => { const j = readJSON(at(file)); return j.version === j.packages[""].version ? j.version : `${j.version} / ${j.packages[""].version}`; },
   write: v => {
     const s = fs.readFileSync(at(file), "utf8");
-    fs.writeFileSync(at(file), s.replace(TOP_VERSION, (_, a, _v, b) => a + v + b).replace(/(\n    "": \{[^{}]*?\n      "version": ")[^"]+(")/, (_, a, b) => a + v + b));
+    fs.writeFileSync(at(file), s.replace(TOP_VERSION, (_, a, _v, b) => a + v + b).replace(/(\n {4}"": \{[^{}]*?\n {6}"version": ")[^"]+(")/, (_, a, b) => a + v + b));
   },
 });
 

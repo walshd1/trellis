@@ -27,6 +27,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   block, docs/CODEMAP.md, the environment table, docs/TESTMAP.md) and `npm run gen:check` runs their checks and the
   version check without writing anything (`scripts/gen.js`; server/vendor is compared with what its script would
   write). No new dependencies. Tests: GEN-01..03.
+- The tooling scripts (`scripts/*.js`, `server/scripts/*.js`) are linted with ESLint's recommended rules
+  (`eslint.config.js`, `npm run lint:tools`, using the ESLint already in the devDependencies; nothing new installed).
+  Empty `catch` blocks and `{ x, ...rest }` omissions are allowed; files that hand functions to the browser skip
+  `no-undef`. The findings were fixed: three unused variables or functions removed and five regular expressions
+  written with `{n}` instead of runs of spaces (same matches). Test: LNT-01.
 
 ### Server reliability fixes
 - With a before-write hook set, a write no longer parses every stored task to find what changed: tasks the write did not
