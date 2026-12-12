@@ -22,6 +22,7 @@
             no module, no require), the handle finds its libraries: its codec signs and takes HAVE statements (step P5)
    Run: node app/test/spaces-e2e.test.js */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const W0 = require("./fixtures/e2e-world.js");
 const { assert, fs, path, SM, C, H, DS, TS, ID, R, E2E, has, TOKEN, COLLS, clone, stable, server, device, same, rejects, settle, makeSpace, invite, join, nsDir, attacker } = W0;
 
@@ -314,7 +315,7 @@ ok("E2E-11 as classic scripts in a page (libraries not on globalThis, no require
 });
 
 (async () => {
-  if (!has) { console.log("spaces-e2e.test.js: no server/ checkout: skipped"); return; }
+  if (!has) { return skip("spaces-e2e.test.js", "no server/ checkout"); }
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
   console.log(`spaces-e2e.test.js: ${n} checks passed`);

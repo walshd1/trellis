@@ -9,6 +9,7 @@
    (roster property cases: app/test/roster.test.js RO-16/18)
    Run: node app/test/r14.test.js [prefix] */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const assert = require("node:assert");
 const R = require("../lib/roster.js");
 const I = require("../js/spaces/identity.js");
@@ -165,7 +166,7 @@ T("R14-11 a roster written at 089888a (each op stamped with its signer's wall cl
 
 /* ---------- end-to-end encrypted spaces: the real sync server and member devices (app/test/fixtures/e2e-world.js) ---------- */
 const W0 = require("./fixtures/e2e-world.js");
-const E = (name, fn) => T(name, async () => { if (!W0.has) { console.log("    (no server/ checkout: skipped)"); return; } const srv = await W0.server(); try { await fn(srv); } finally { await srv.close(); } });
+const E = (name, fn) => T(name, async () => { if (!W0.has) { return skip("r14.test.js " + name, "no server/ checkout"); } const srv = await W0.server(); try { await fn(srv); } finally { await srv.close(); } });
 const errOf = async p => { try { await p; return null; } catch (e) { return e; } };
 /** a member's modified client: its next batch is one it sealed itself, under any epoch, with any key. Red team R17-03: the
     server refuses an envelope under an epoch its roster has not reached, so a hostile server relays it to the devices `to`. */

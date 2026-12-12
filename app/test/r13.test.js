@@ -15,6 +15,7 @@
      R13-info live replay counters per key across reloads; P2P needs_key on a forwarded batch not counted against the forwarder
    Run: node app/test/r13.test.js [prefix] */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const W0 = require("./fixtures/e2e-world.js");
 const { assert, TS, ID, R, E2E, has, server, device, settle, makeSpace, invite, join, attacker, clone } = W0;
 
@@ -359,7 +360,7 @@ T("R13-info P2P: a forwarded batch this device cannot open yet (needs_key: a rot
 });
 
 (async () => {
-  if (!has) { console.log("r13.test.js: no server/ checkout: skipped"); return; }
+  if (!has) { return skip("r13.test.js", "no server/ checkout"); }
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
   console.log(`r13.test.js: ${n} checks passed`);

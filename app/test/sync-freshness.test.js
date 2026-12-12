@@ -20,6 +20,7 @@
             the first through the second's relayed counters, and a server that keeps serving an old copy is caught (own)
    Run: node app/test/sync-freshness.test.js */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -213,7 +214,7 @@ function device(srv, name, T = 3 * DAY) {
 }
 
 ok("SFR-04b the delta engine seals one empty heartbeat batch when due, none otherwise; it merges nothing and is evidence for the other device", async () => {
-  if (!hasServer) { console.log("    (no server/ checkout: skipped)"); return; }
+  if (!hasServer) { return skip("sync-freshness.test.js", "no server/ checkout"); }
   const srv = await server();
   try {
     const A = device(srv, "devA"), B = device(srv, "devB");
@@ -233,7 +234,7 @@ ok("SFR-04b the delta engine seals one empty heartbeat batch when due, none othe
 });
 
 ok("SFR-08 snapshot exchanges carry the marks, a third device learns of the first by relay, a server serving an old copy is caught", async () => {
-  if (!hasServer) { console.log("    (no server/ checkout: skipped)"); return; }
+  if (!hasServer) { return skip("sync-freshness.test.js", "no server/ checkout"); }
   const srv = await server();
   try {
     const A = device(srv, "devA"), B = device(srv, "devB"), Cd = device(srv, "devC");

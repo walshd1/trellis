@@ -43,6 +43,8 @@ jobs:
           git diff --exit-code -- vendor || (echo "server/vendor is out of date: run 'node scripts/vendor.js ../app' in server/" && exit 1)
       - name: Server tests (incl. security-*.test.js and ssrf.test.js)
         working-directory: server
+        env:
+          TRELLIS_NO_SKIP: "1" # the app/ checkout is here: a test that would skip without it fails instead
         run: node --test test/*.test.js
 
   bus-integration:
@@ -153,7 +155,14 @@ jobs:
           node scripts/esm-lib.test.js
       - name: Property-testing harness and model checker self-tests (scripts/prop.test.js)
         run: node scripts/prop.test.js
+      # The unit tests check the vendored libraries' SHA-384 (W12C-N01): fill app/vendor as the build does.
+      - name: Fill app/vendor (pinned libraries, SHA-384 checked)
+        run: node -e 'require("./scripts/build-web.js").ensureVendor(() => {}).catch(e => { console.error(e); process.exit(1); })'
+      # TRELLIS_NO_SKIP=1: this job has every prerequisite (server/ checkout, app/vendor, git), so a check that skips
+      # (app/test/skip-lib.js) fails its suite instead of passing without running.
       - name: Unit tests (app/test/*.test.js, including the architecture ratchet arch.test.js)
+        env:
+          TRELLIS_NO_SKIP: "1"
         run: node scripts/run-tests.js --unit
 
   coverage:

@@ -1,6 +1,7 @@
 /* Wave 12 builder A (js/sync/live-upload-switch.js and the hardening fixes around it): Node checks, ids W12C-Nxx.
    Run: node app/test/wave12-core.test.js */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -27,6 +28,7 @@ t("W12C-N01", "DOMPurify ≥ 3.4.17 with one version and one SHA-384 everywhere"
   if (fs.existsSync(nm) && JSON.parse(fs.readFileSync(path.join(ROOT, "node_modules", "dompurify", "package.json"), "utf8")).version === ver) assert.strictEqual(sri(fs.readFileSync(nm)), v.integrity, "SRI = SHA-384 of the npm file");
   const vend = path.join(APP, "vendor", "purify.min.js");
   if (fs.existsSync(vend)) assert.strictEqual(sri(fs.readFileSync(vend)), v.integrity, "app/vendor/purify.min.js is the pinned file (run node scripts/build-web.js web to refresh)");
+  else skip("W12C-N01 vendored DOMPurify", "app/vendor/purify.min.js missing (node scripts/build-web.js web fills app/vendor)");
 });
 t("W12C-N02", "marked and Sortable pins agree between index.html and build-web.js", () => {
   const B = require(path.join(ROOT, "scripts", "build-web.js"));
