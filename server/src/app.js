@@ -891,7 +891,7 @@ function createApp(config, opts = {}) {
       throw new HttpError(405, "method not allowed");
     }
 
-    // ---- named MCP secrets (src/mcp.js; docs/MCP.md): sent as "Authorization: Bearer" to the fixed /mcp. Each has a
+    // ---- named MCP secrets (src/mcp.js; server/README.md "MCP connector"): sent as "Authorization: Bearer" to the fixed /mcp. Each has a
     //      name, scopes (read, capture, write; read only unless asked), an optional project limit and expiry, and only
     //      with pathForm: true also works in the older /mcp/<secret> address. Full tokens only (checkScope refuses API
     //      tokens, the role gate refuses members); creating and revoking one is audited (auditSecrets). ----

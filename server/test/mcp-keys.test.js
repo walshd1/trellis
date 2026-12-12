@@ -1,6 +1,6 @@
 "use strict";
 /* Named, scoped MCP secrets in the Authorization header, batches, audit records and the narrow read tools
-   (src/mcp.js, src/app.js; state-of-the-art suggestions 4 and 5; docs/MCP.md).
+   (src/mcp.js, src/app.js; state-of-the-art suggestions 4 and 5; server/README.md "MCP connector").
 
    MK-01  POST /v1/mcp-keys: read only unless asked; scopes, projects and dates checked; listed without the secret;
           API tokens and members can't manage them; revoked with DELETE

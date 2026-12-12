@@ -1,0 +1,78 @@
+{
+  "manifest_version": "0.3",
+  "name": "trellis",
+  "version": "2.0.0-beta.1",
+  "display_name": "Trellis",
+  "description": "Read your Trellis tasks and projects from a desktop AI client. Read-only unless you allow changes.",
+  "long_description": "The Trellis local MCP helper (server/src/mcp-stdio.js) over stdio. It reads either the folder your Trellis apps sync to, or a Trellis Sync server through its REST API with a token you give it. It is read-only by default: the tools that add, complete, change or delete tasks are offered only when you turn on 'Allow changes'.\n\nWhatever the assistant reads through these tools is sent to the AI provider that runs the assistant. The stdio transport is not a sandbox: this helper runs with your user account's access to files and the network. Give it a read-only API token (Trellis Settings, API tokens, scope read) rather than the library's own token.",
+  "author": { "name": "Trellis contributors", "url": "https://github.com/walshd1/trellis" },
+  "repository": { "type": "git", "url": "https://github.com/walshd1/trellis" },
+  "homepage": "https://github.com/walshd1/trellis",
+  "documentation": "https://github.com/walshd1/trellis/blob/main/server/mcpb/README.md",
+  "support": "https://github.com/walshd1/trellis/issues",
+  "license": "MIT",
+  "keywords": ["tasks", "gtd", "todo", "trellis"],
+  "server": {
+    "type": "node",
+    "entry_point": "server/src/mcp-stdio.js",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/src/mcp-stdio.js"],
+      "env": {
+        "TRELLIS_MCP_FOLDER": "${user_config.folder}",
+        "TRELLIS_SYNC_URL": "${user_config.server_url}",
+        "TRELLIS_SYNC_TOKEN": "${user_config.token}",
+        "TRELLIS_MCP_WRITE": "${user_config.allow_write}"
+      }
+    }
+  },
+  "tools": [
+    { "name": "trellis_list_tasks", "description": "List tasks, filtered by status, project or text." },
+    { "name": "trellis_get_task", "description": "One task by id." },
+    { "name": "trellis_list_projects", "description": "Live projects with their open task counts." },
+    { "name": "trellis_search", "description": "Search tasks and projects by text." },
+    { "name": "trellis_list_people", "description": "The people in Trellis." },
+    { "name": "trellis_add_task", "description": "Create a task (only with Allow changes)." },
+    { "name": "trellis_complete_task", "description": "Complete a task (only with Allow changes)." },
+    { "name": "trellis_archive_task", "description": "Archive a task (only with Allow changes)." },
+    { "name": "trellis_reopen_task", "description": "Reopen a task (only with Allow changes)." },
+    { "name": "trellis_restore_task", "description": "Restore a task from Trash (only with Allow changes)." },
+    { "name": "trellis_update_task", "description": "Change task fields (only with Allow changes)." },
+    { "name": "trellis_delete_task", "description": "Move a task to Trash (only with Allow changes)." }
+  ],
+  "user_config": {
+    "folder": {
+      "type": "directory",
+      "title": "Trellis sync folder",
+      "description": "The folder your Trellis apps sync to (Settings, Sync, Folder on this device). Used when no server address is set.",
+      "required": false,
+      "default": ""
+    },
+    "server_url": {
+      "type": "string",
+      "title": "Trellis Sync server address",
+      "description": "For example https://sync.example.com. When set, it is used instead of the folder, with the token below.",
+      "required": false,
+      "default": ""
+    },
+    "token": {
+      "type": "string",
+      "title": "Trellis API token",
+      "description": "A read-only API token (scope read) for the server. Kept in the operating system's keychain by the client.",
+      "sensitive": true,
+      "required": false,
+      "default": ""
+    },
+    "allow_write": {
+      "type": "boolean",
+      "title": "Allow changes",
+      "description": "Off: read-only. On: the assistant may add, complete, change and delete tasks.",
+      "required": false,
+      "default": false
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": { "node": ">=24" }
+  }
+}

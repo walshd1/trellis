@@ -2,7 +2,7 @@
 /**
  * Minimal MCP server over Streamable HTTP (spec 2025-06-18), JSON responses only (no SSE).
  *
- * Two ways in (src/app.js; docs/MCP.md):
+ * Two ways in (src/app.js; server/README.md "MCP connector"):
  *   POST /mcp with "Authorization: Bearer <secret>"  a named MCP secret of the library (tmcp_…, made with POST
  *                                                     /v1/mcp-keys): its own scopes (read, capture, write; read only
  *                                                     by default), an optional project limit and an optional expiry
