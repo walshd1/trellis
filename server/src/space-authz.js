@@ -126,6 +126,7 @@ const POLICY = [
   ["*", "capture-tokens/**", PERSONAL],
   ["*", "calendar-feed", PERSONAL],
   ["*", "mcp-url", PERSONAL],
+  ["*", "mcp-keys/**", PERSONAL],
   ["*", "broker-url", PERSONAL],
   ["*", "integrations/**", PERSONAL],
   ["*", "push/**", PERSONAL],
