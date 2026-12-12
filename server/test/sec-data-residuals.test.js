@@ -33,6 +33,11 @@ describe("SRV-DATA-01: a small write costs what it changes", () => {
     const text = JSON.stringify(big); const base = [];
     for (let k = 0; k < 3; k++) { const t0 = process.hrtime.bigint(); JSON.stringify(JSON.parse(text)); base.push(ms(t0)); }
     const unit = median(base);
+    // and the disk's: one write and fsync of the same bytes beside the server's data (every write still stores the whole
+    // file; on a runner whose disk is slow that, not the parsing, sets the time, so it is not counted against the code)
+    const probe = path.join(h.dataDir, "_probe.tmp"); const disk = [];
+    for (let k = 0; k < 3; k++) { const t0 = process.hrtime.bigint(); const fd = fs.openSync(probe, "w"); fs.writeSync(fd, text); fs.fsyncSync(fd); fs.closeSync(fd); disk.push(ms(t0)); }
+    fs.rmSync(probe, { force: true }); const io = median(disk);
     const timed = async (label, fn) => {
       const xs = [];
       for (let k = 0; k < 5; k++) { const t0 = process.hrtime.bigint(); const res = await fn(k); xs.push(ms(t0)); assert.ok(res.status < 300, label + " " + res.status + " " + res.text); }
@@ -45,9 +50,9 @@ describe("SRV-DATA-01: a small write costs what it changes", () => {
       await timed("delta push of one record", k => h.api("POST", "/v1/delta", { body: { v: 1, node: "abc", epoch: r.json.delta.epoch, vector: {}, full: [{ coll: "tasks", id: "d" + k, rec: { id: "d" + k, title: "delta", status: "next", updatedAt: Date.now(), createdAt: 3, deletedAt: null } }] } })),
       await timed("delta pull", () => h.api("POST", "/v1/delta", { body: { v: 1, node: "abc", epoch: r.json.delta.epoch, vector: {} } })),
     ];
-    t.diagnostic(`parse + serialise ${unit.toFixed(0)} ms; ` + runs.map(x => `${x.label} ${x.ms.toFixed(0)} ms`).join(", "));
+    t.diagnostic(`parse + serialise ${unit.toFixed(0)} ms; write + fsync ${io.toFixed(0)} ms; ` + runs.map(x => `${x.label} ${x.ms.toFixed(0)} ms`).join(", "));
     // before: about five times the unit per write; now about one (the whole file is still written, fsynced and hashed)
-    for (const x of runs) assert.ok(x.ms < unit * 2.5, `${x.label}: ${x.ms.toFixed(0)} ms per write, one parse + serialisation of the library takes ${unit.toFixed(0)} ms`);
+    for (const x of runs) assert.ok(x.ms < unit * 2.5 + io * 2, `${x.label}: ${x.ms.toFixed(0)} ms per write, one parse + serialisation of the library takes ${unit.toFixed(0)} ms, one write + fsync of it ${io.toFixed(0)} ms`);
     // and the library is intact: every write landed, nothing else changed
     const d = await h.api("GET", "/v1/data");
     assert.equal(Object.keys(d.json.tasks).length, N + 5 + 5 + 5); assert.ok(d.json.tasks.d4);
