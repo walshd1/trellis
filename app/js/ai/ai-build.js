@@ -70,7 +70,7 @@ const AIB = (() => {
   /* ---------- the review list ---------- */
   const PLANS = new Map(); let seq = 0;
   /** A new review plan {id, ops, skipped, pick (one box per op), state: "open"}, kept in PLANS by id. → the plan */
-  function plan(ops, skipped, extra) { const p = Object.assign({ id: "aib" + ++seq, ops, skipped: skipped || 0, pick: ops.map(() => true), state: "open", n: 0 }, extra || {}); PLANS.set(p.id, p); return p; }
+  function plan(ops, skipped, extra) { const p = Object.assign({ id: "aib" + ++seq, ops, skipped: skipped || 0, pick: ops.map(() => true), state: "open", n: 0, prov: A() && A().provenance ? A().provenance() : null }, extra || {}); PLANS.set(p.id, p); return p; }
   const FL = { title: ["sort.title", "Title"], name: ["mg.name", "Name"], due: ["sort.due", "Due date"], status: ["mg.tlStatus", "Status"], priority: ["sort.priority", "Priority"], notes: ["vx.notes", "Notes"], body: ["afd.t.text", "Text"], tags: ["filters.tags", "Tags"], projectId: ["filters.project", "Project"] };
   const STL = { inbox: ["nav.inbox", "Inbox"], next: ["projects.nextAction", "Next action"], waiting: ["ix.lit.waitingFor", "Waiting for"], someday: ["nav.someday", "Someday / Maybe"], reference: ["nav.reference", "Reference"] };
   const KIND = { task: ["om.bt.task", "Task"], project: ["om.bt.project", "Project"], page: ["om.bt.page", "Page"], type: ["plx.type", "Type"], prop: ["afd.rollTarget", "Property"] };
@@ -131,7 +131,7 @@ const AIB = (() => {
     "task.create": (o, m) => {
       const f = Object.assign({}, o.f); const pid = o.projectId || (o.projectRef && m[o.projectRef]); if (pid) f.projectId = pid;
       if (!f.status) f.status = pid ? "next" : "inbox"; (f.tags || []).forEach(ensureTag);
-      const t = createTask(f, { implicitStatus: !o.f.status }); if (o.ref) m[o.ref] = t.id;
+      const t = createTask(f, { implicitStatus: !o.f.status }); if (o.ref) m[o.ref] = t.id; o.made = t.id;
       return () => { if (S.tasks[t.id]) purgeTask(t.id); };
     },
     "task.update": o => {
@@ -163,6 +163,9 @@ const AIB = (() => {
       if (u) { undos.push(u); n++; o.err = false; } else o.err = true;
     }));
     p.made = m; p.n = n; p.state = "applied";
+    // the tasks this plan made or changed note it in their activity: the provider, model and time of the answer (js/ai/ai-writer.js markAI)
+    const ids = p.ops.filter((o, i) => p.pick[i] && !o.err && /^task\./.test(o.k)).map(o => o.made || o.id).filter(Boolean);
+    if (ids.length && A() && A().markAI) { try { A().markAI(ids, p.prov); } catch (e) { console.error(e); } }
     p.undoAll = () => { for (let i = undos.length - 1; i >= 0; i--) { try { undos[i](); } catch (e) { console.error(e); } } };
     drawPlan(p); scheduleRender();
     toast(L("applied", "{count, plural, one {# change saved} other {# changes saved}}", { count: n }), () => undo(p));
@@ -189,12 +192,12 @@ const AIB = (() => {
 {"do":"create_page","ref":string,"title":string,"body":Markdown?,"parent":page id or the ref of a page created here?}
 {"do":"update_page","id":page id,"title":string?,"append":Markdown added at the end?}
 Reply with "changes": [] when the request needs no change.`;
-  /** The "Make changes" prompt: the chat's context block, the projects, types and objects the answer may refer to, and the JSON op format. */
+  /** The "Make changes" prompt: the chat's context block, the projects, types and objects the answer may refer to, and the JSON op format. → {text, outside} (outside: the context held outside content, so it is a JSON data block) */
   function buildPrompt(qs) {
     const src = lpGet("afaChatSrc", null);
     const c = A().contextBlock(qs, src);
     const projs = Object.values(S.projects).filter(p => !p.deletedAt && p.status !== "archived" && (!src || !src.length || src.includes(p.id))).slice(0, 80).map(p => `[pr:${p.id}] ${p.name}`).join("\n");
-    return `${BUILD}\n\n${c.text}\nProject ids:\n${projs || "(none)"}`;
+    return { text: `${BUILD}\n\n${c.text}\nProject ids:\n${projs || "(none)"}`, outside: !!c.outside };
   }
   const MSG = new WeakMap(); // assistant message → its plan
   /** Send a "Make changes" request from the chat: adds the question, asks the model for ops (askJSON), turns them into a plan and renders it. → the plan or null */
@@ -202,11 +205,12 @@ Reply with "changes": [] when the request needs no change.`;
     const C = A().chat, st = C.st; const text = String(qv || "").trim(); if (!text || st.busy) return null;
     st.msgs.push({ role: "user", content: text }); st.busy = true; st.error = ""; C.render(); let p = null;
     try {
-      const ctx = buildPrompt(st.msgs.filter(m => m.role === "user").slice(-3).map(m => m.content).join(" "));
+      const bp = buildPrompt(st.msgs.filter(m => m.role === "user").slice(-3).map(m => m.content).join(" ")), ctx = bp.text;
       const hist = st.msgs.slice(-8, -1).map(m => (m.role === "user" ? "User: " : "Assistant: ") + m.content).join("\n");
       const r = await askJSON(`${ctx}\n\n${hist ? "Conversation so far:\n" + hist + "\n\n" : ""}Request: ${text}`);
       const { ops, skipped } = norm(r && r.changes); p = plan(ops, skipped);
       const msg = { role: "assistant", content: line(r && r.summary, 2000) || (ops.length ? L("review", "Nothing is saved until you apply.") : L("none", "No changes proposed.")) };
+      if (bp.outside) msg.outside = true; // the notice (js/ai/ai-writer.js); its changes are a review list already
       st.msgs.push(msg); MSG.set(msg, p);
     } catch (e) { st.error = errMsg(e); }
     st.busy = false; try { if (W.W10A && W10A.persist) W10A.persist(); } catch (e) { /* not saved */ }

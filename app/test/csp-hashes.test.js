@@ -40,7 +40,8 @@ t("sources kept and narrowed", () => {
   for (const s of ["'self'", "blob:", "https://claude.ai", "https://*.claude.ai"]) assert.ok(scripts.includes(s), "script-src keeps " + s);
   assert.deepEqual(P["object-src"], ["'self'", "blob:", "https:"], "object-src: blob: PDF previews and https: PDFs by address (js/notes/app-link-previews.js pdfUrlOk), no data:");
   assert.ok(!P["frame-src"].includes("data:") && P["frame-src"].includes("blob:"), "frame-src has no data:");
-  assert.deepEqual(P["base-uri"], ["'self'"]);
+  assert.deepEqual(P["base-uri"], ["'none'"], "base-uri 'none': no page or frame uses <base> (suggestion 18)");
+  assert.ok(scripts.includes("blob:"), "script-src keeps blob: only for plug-in frames (srcdoc inherits this policy; js/integrations/plugin-runner.js FRAME_LOADER)");
 });
 
 t("builds hash the inline scripts they add", () => {
@@ -101,6 +102,9 @@ t("SEC-CSP: script-src lists exact pinned CDN files, no bare third-party host", 
   const ds = tauri["script-src"].split(/\s+/);
   assert.ok(!ds.includes("'unsafe-inline'") && !ds.includes("'unsafe-eval'"), "desktop script-src has no 'unsafe-inline' (the shell hashes the page's inline scripts)");
   exactOnly(ds, "desktop");
+  assert.equal(tauri["base-uri"], "'none'", "desktop base-uri 'none'");
+  assert.deepEqual(hdr["base-uri"], ["'none'"], "server base-uri 'none'");
+  assert.deepEqual(hdr["object-src"], ["'self'", "blob:", "https:"], "server object-src: no data:");
 });
 
 console.log(`csp-hashes.test.js: ${n} checks passed`);

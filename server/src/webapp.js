@@ -56,6 +56,9 @@ function createWebApp(dir) {
     const headers = { "Content-Type": TYPES[ext] || "application/octet-stream", "Content-Length": String(st.size), ETag: etag,
       "Cache-Control": ext === ".html" || path.basename(full) === "sw.js" || ext === ".webmanifest" ? "no-cache" : "public, max-age=3600", "X-Content-Type-Options": "nosniff" };
     if (html) headers["X-Frame-Options"] = "SAMEORIGIN";
+    // Integrity-Policy in report-only mode (suggestion 17): the browser reports, in its console, scripts the page loads
+    // without integrity metadata; nothing is blocked. The release's file manifest (scripts/web-manifest.js) covers the files.
+    if (html) headers["Integrity-Policy-Report-Only"] = "blocked-destinations=(script)";
     if (path.basename(full) === "sw.js") headers["Service-Worker-Allowed"] = "/";
     const inm = req.headers["if-none-match"];
     if (inm && inm.split(",").map(s => s.trim()).includes(etag)) { res.writeHead(304, { ETag: etag }); res.end(); return true; }

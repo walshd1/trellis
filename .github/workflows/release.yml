@@ -2,7 +2,8 @@ name: Release
 
 # Builds installers for Windows, macOS (universal) and Linux with Tauri, an Android APK and an iOS archive with Capacitor,
 # and attaches them to a draft GitHub Release together with SHA256SUMS, CycloneDX SBOMs (everything, the web app, the sync
-# server; the container image's SPDX SBOM is attached by container.yml) and build-provenance attestations (SLSA).
+# server; the container image's SPDX SBOM is attached by container.yml), the web app's file manifest
+# (scripts/web-manifest.js) and build-provenance attestations (SLSA).
 # Signing is optional: every signing step runs only when its secrets are set (docs/RELEASING.md lists them). The jobs that
 # sign or publish run in the "release" environment, which needs the maintainer's approval (docs/RELEASING.md).
 # Actions are pinned by commit SHA (the comment names the release); Dependabot keeps them current.
@@ -54,7 +55,7 @@ jobs:
           ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1)
           if [ -z "$ID" ]; then
             BODY="Desktop installers, the Android APK and the iOS archive for Trellis $TAG. What changed: CHANGELOG.md. Unsigned builds: see docs/native.md.
-          Verify a download: \`sha256sum -c SHA256SUMS --ignore-missing\` and \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`. Software bills of materials (CycloneDX): trellis-$TAG-sbom.cdx.json (everything), trellis-web-$TAG-sbom.cdx.json, trellis-sync-server-$TAG-sbom.cdx.json; the container image: trellis-sync-server-image-$TAG-sbom.spdx.json (SPDX)."
+          Verify a download: \`sha256sum -c SHA256SUMS --ignore-missing\` and \`gh attestation verify <file> --repo $GITHUB_REPOSITORY\`. Software bills of materials (CycloneDX): trellis-$TAG-sbom.cdx.json (everything), trellis-web-$TAG-sbom.cdx.json, trellis-sync-server-$TAG-sbom.cdx.json; the container image: trellis-sync-server-image-$TAG-sbom.spdx.json (SPDX). Web app file manifest: trellis-web-$TAG-manifest.json (check a running server with node scripts/web-manifest.js verify)."
             ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" -X POST -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="Trellis $TAG" -F draft=true -F prerelease="$PRE" \
               -f body="$BODY" --jq .id)
           fi
@@ -370,6 +371,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          cache: npm
+      # --ignore-scripts: no package's install script runs in a job that can sign (as the container build does)
+      - name: Install dependencies (the web build's vendored libraries and its bundler)
+        run: npm ci --ignore-scripts
+      - name: Build the web app (dist/web-pwa, what the sync server and its container serve)
+        run: node scripts/build-web.js pwa
       - name: Software bills of materials (CycloneDX; everything, the web app, the sync server)
         run: |
           mkdir -p "$RUNNER_TEMP/release"
@@ -381,6 +388,11 @@ jobs:
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release" --clobber
           rm -f "$RUNNER_TEMP/release/SHA256SUMS"
           ls -l "$RUNNER_TEMP/release"
+      # The SHA-256 of every file of the web build (scripts/web-manifest.js); a server is checked against it with
+      # `node scripts/web-manifest.js verify trellis-web-<tag>-manifest.json https://<server>/`. Written after the download
+      # so a rerun replaces an older copy; SHA256SUMS lists it and the attestation step below covers it.
+      - name: Web app file manifest
+        run: node scripts/web-manifest.js write dist/web-pwa --out "$RUNNER_TEMP/release/trellis-web-$TAG-manifest.json"
       - name: SHA256SUMS
         working-directory: ${{ runner.temp }}/release
         run: |
@@ -393,7 +405,8 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/release/*
-      - name: Attach SHA256SUMS and the SBOMs to the draft release
+      - name: Attach SHA256SUMS, the SBOMs and the web app file manifest to the draft release
         run: |
           gh release upload "$TAG" "$RUNNER_TEMP/release/SHA256SUMS" "$RUNNER_TEMP/release/trellis-$TAG-sbom.cdx.json" \
-            "$RUNNER_TEMP/release/trellis-web-$TAG-sbom.cdx.json" "$RUNNER_TEMP/release/trellis-sync-server-$TAG-sbom.cdx.json" --clobber --repo "$GITHUB_REPOSITORY"
+            "$RUNNER_TEMP/release/trellis-web-$TAG-sbom.cdx.json" "$RUNNER_TEMP/release/trellis-sync-server-$TAG-sbom.cdx.json" \
+            "$RUNNER_TEMP/release/trellis-web-$TAG-manifest.json" --clobber --repo "$GITHUB_REPOSITORY"

@@ -94,8 +94,8 @@ function webAppCsp(nonce) {
     "child-src 'self' blob:",
     `frame-src 'self' blob: data: ${EMBED_FRAMES.join(" ")}`, // docs wave: click-to-load embed players (app/js/notes/docs-embeds.js)
     "manifest-src 'self'",
-    "object-src 'self' blob: data: https:",
-    "base-uri 'self'",
+    "object-src 'self' blob: https:", // as the page's own meta policy: blob: PDF previews, https: PDFs by address; no data:
+    "base-uri 'none'", // nothing uses <base>
     "form-action 'self'",
     "frame-ancestors 'self'",
   ].join("; ");

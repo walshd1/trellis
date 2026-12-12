@@ -1628,6 +1628,11 @@
    "to": "js/tasks/email-reminders.js",
    "note": "From js/wave5-data.js (step 3), at its slot in section order. Its SETTINGS_SECTIONS entry (a Lazy.settings stub) keeps its order; the section itself is js/tasks/email-reminders-ui.js."
   },
+  "js/core/tab-writer.js": {
+   "area": "core",
+   "to": "js/core/tab-writer.js",
+   "note": "Page security and storage wave: one writer tab (Web Locks) and id-only change notices between tabs (BroadcastChannel); the Lazy group \"tabs\" registered by js/sync/auto-sync.js, loaded when idle."
+  },
   "js/tasks/email-reminders-ui.js": {
    "area": "tasks",
    "to": "js/tasks/email-reminders-ui.js",

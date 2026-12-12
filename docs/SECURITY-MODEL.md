@@ -81,7 +81,7 @@ input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.
 | --- | --- | --- |
 | Clickjacking, MIME sniffing, referrer leaks | Every answer: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox` (JSON, attachments, calendars) | `src/security.js` `applyBaseHeaders`, `src/app.js` `route` |
 | Downgrade to http | `Strict-Transport-Security: max-age=63072000` (two years) on TLS sockets, behind a trusted proxy that reports https (`TRELLIS_SYNC_TRUST_PROXY`), when `TRELLIS_SYNC_PUBLIC_URL` is `https://…`, or with `TRELLIS_SYNC_HSTS=1`; never from an untrusted `X-Forwarded-Proto`. `includeSubDomains; preload` only with `TRELLIS_SYNC_HSTS_PRELOAD=1` (hard to undo: see server/README.md). An authenticated request (a bearer or Basic credential, a pairing secret or a new pairing request, an admin or account cookie) over plain http from a public address is answered `426 https_required` before any credential is checked, unless `TRELLIS_SYNC_ALLOW_HTTP=1` (a start-up warning either way on a non-loopback plain-http listener without a trusted proxy or an https public address); loopback and private addresses (RFC 1918, CGNAT / Tailscale 100.64/10, link-local, IPv6 ULA) keep working. A token sent once over a public plain-http path is still exposed (the 426 only refuses the request and tells the client); a device credential bound to its key is not usable from that copy (§5h) | `src/security.js` `overTls` / `applyBaseHeaders`, `src/transport-sec.js` `plainPublic`, `src/app.js` `route`, `test/mitm-binding.test.js` MB-08 / MB-09 |
-| XSS in the served web app | CSP for HTML pages with a fresh nonce on every `<script>` per answer (`script-src 'self' 'nonce-…'` + the three CDN hosts; no `unsafe-inline`/`unsafe-eval` for scripts), `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'self'`, `worker-src 'self' blob:`. `connect-src *` because the app talks to whatever sync server, CalDAV / WebDAV folder or AI endpoint its user sets. A 304 carries no CSP, so a cached page keeps the policy whose nonce it holds. `sw.js` and assets carry no CSP (it would limit the service worker). Plug-in srcdoc frames inherit the policy; their scripts carry the page nonce. | `src/webapp.js`, `src/security.js` `webAppCsp` / `injectNonce`, `app/js/integrations/plugins.js` `cspNonce` |
+| XSS in the served web app | CSP for HTML pages with a fresh nonce on every `<script>` per answer (`script-src 'self' 'nonce-…'` + the three CDN hosts; no `unsafe-inline`/`unsafe-eval` for scripts), `object-src 'self' blob: https:` (blob: PDF previews, PDFs by web address; no `data:`), `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'self'`, `worker-src 'self' blob:`. `connect-src *` because the app talks to whatever sync server, CalDAV / WebDAV folder or AI endpoint its user sets. A 304 carries no CSP, so a cached page keeps the policy whose nonce it holds. `sw.js` and assets carry no CSP (it would limit the service worker). Plug-in srcdoc frames inherit the policy; their scripts carry the page nonce. | `src/webapp.js`, `src/security.js` `webAppCsp` / `injectNonce`, `app/js/integrations/plugins.js` `cspNonce` |
 | CORS abuse | Only listed origins are echoed (with `Vary: Origin`); `*` echoes the caller's origin because `Authorization` needs it, but credentials (cookies, HTTP auth) are never allowed: auth is a bearer token the page must hold | `src/app.js` `corsHeaders` |
 | Large bodies | Every route that reads a body has a limit, checked on `Content-Length` and while streaming: snapshot `TRELLIS_SYNC_MAX_BODY`, JSON `TRELLIS_SYNC_MAX_JSON_BODY`, MCP and broker `TRELLIS_SYNC_MAX_MCP_BODY` (4 MB), attachments and capture audio `TRELLIS_SYNC_MAX_ATTACHMENT_BYTES`, presence 16 kB, push actions 4 kB, e-mail in 10 MB | `src/http-util.js` `readBody`, `src/app.js`, `src/w10-*.js` |
 | Brute force, floods | Failed authentications per IP (`TRELLIS_SYNC_AUTH_FAILURE_MAX`); requests per IP on API routes (static web-app files exempt: PWA installs behind one NAT); requests per token from any address (`TRELLIS_SYNC_TOKEN_RATE_MAX`). The address is the socket peer, or behind `TRELLIS_SYNC_TRUST_PROXY` (1 / N proxies) the X-Forwarded-For entry the outermost trusted proxy appended (the N-th from the right; the leftmost entries are the client's own and never used); IPv6 clients are counted per /64 | `src/app.js` `API_PATH`, `perToken`, `clientIp`, `src/security.js` `createLimiter`, `forwardedIp`, `ipKey`, NSS-04 |
@@ -1561,6 +1561,48 @@ informational issues. All are fixed with regression tests, except the residuals 
   e-mail, webhooks, forms or task sources remains untrusted input for the client.
 - **security.txt** names the private advisory form; an operator can point it at their own contact
   (`TRELLIS_SYNC_SECURITY_CONTACT`, https: or mailto: only).
+
+### Page security, storage and AI (December 2026)
+
+- **Content Security Policy.** `base-uri 'none'` in the page's meta policy (`app/index.html`), the built outputs derived
+  from it (`scripts/build-web.js`), the desktop shell (`desktop/src-tauri/tauri.conf.json`) and the server's header
+  (`server/src/security.js` `webAppCsp`); nothing in the app uses `<base>`. The server's `object-src` is
+  `'self' blob: https:` like the page (no `data:`). Two allowances stay on purpose: `object-src https:`, because a PDF
+  attachment or link given by web address is shown in an `<object>` (`app/js/notes/app-link-previews.js`, after the
+  `W10A.pdfUrlOk` check); and `script-src blob:`, because plug-in frames (`srcdoc`, which inherit the page's policy) run
+  the plug-in's code as a blob script through the hashed loader in `app/js/integrations/plugin-runner.js`. Pinned by
+  `app/test/csp-hashes.test.js`, `server/test/security-headers.test.js` (SEC-H03) and `app/test/redteam-client.smoke.js`.
+- **Tabs: one writer, change notices.** `app/js/core/tab-writer.js` (Lazy group "tabs", loaded when idle): with Web Locks one tab holds the
+  lock `trellis-writer` and runs automatic sync (`app/js/sync/auto-sync.js` asks `TrellisTabs.writer()`); the others wait
+  for it. Every tab still saves its own edits. After a save a tab posts `{v, tab, tasks?, projects?, pages?, settings?}` on
+  the BroadcastChannel `trellis-changes`: record ids only, never content. A receiving tab checks the message with
+  `TrellisInbound.guard("bc.changes", …)` (exact keys, ids capped, extra keys refused), then reloads only those ids from its
+  own storage; a record with an unsaved local edit is skipped. Nothing is read from the message beyond ids, so a page on the
+  same origin that posts on the channel can at most make a tab re-read its own storage. Not in the sandbox, in a sealed
+  (locked) session, or for storage kinds other than the browser's. Without Web Locks every tab acts as before. Test:
+  `app/test/tab-writer.smoke.js`.
+- **Strict durability.** IndexedDB transactions that write the change log or the device meta (sync state, acknowledged
+  operations) are opened with `durability: "strict"` (`app/js/core/storage.js` `drain`).
+- **Release file manifest.** The release workflow builds the PWA output and writes `trellis-web-<tag>-manifest.json`
+  (`scripts/web-manifest.js write`): format, version, algorithm and the SHA-256 of every file, keys sorted, so the same
+  build gives the same bytes. It is listed in SHA256SUMS and covered by the build attestation. `web-manifest.js verify
+  <manifest> <url>` fetches every file from a running server (http(s) only, no credentials, no redirects) and reports
+  files that differ or are missing; nonces the server adds to `<script>` tags are removed before hashing. Exit 0 all match,
+  1 a difference, 2 a usage or network error. Tests: `scripts/web-manifest.test.js`, SEC-H05.
+- **Integrity-Policy, report only.** The server's static web handler (`server/src/webapp.js`) sends
+  `Integrity-Policy-Report-Only: blocked-destinations=(script)` with HTML pages. It reports scripts without SRI metadata in
+  browsers that support it; it blocks nothing.
+- **AI session rule.** `app/js/ai/ai-writer.js` section 0. Outside content is an imported or sent-in record (`RTC.ext`),
+  a shared space's record or any record while a space is open, and an attached file or attachment added as page chat
+  context. When any of it is in a model's context (the AI chat, "Make changes", the writer, the page chat), three things
+  change, with no extra model call: the context is sent as one line of JSON (line breaks, `<`, `>`, U+2028 and U+2029
+  escaped) between the lines `BEGIN CONTEXT DATA` and `END CONTEXT DATA`, after a sentence saying it is data and before
+  the request, so text inside it cannot end the block; the answer is marked `outside` and the changes it leads to (writer
+  Replace / Insert on that record, action items, Add to page from the chat or the page chat) go only to the review list
+  (`app/js/ai/ai-build.js` `AIB.review`), where nothing is written before Apply; and a notice says so. Tasks made or changed
+  by AI get an activity entry (`field: "ai"`, provider and model, time of the answer). Remote images in AI answers stay
+  held (`TrellisSafe.aiHTML`). This does not stop a model from being misled by the text; it closes the paths where its
+  answer would change records without a look first. Test: `app/test/ai-session.smoke.js`.
 
 ## 7. Known residual risks
 

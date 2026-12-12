@@ -261,7 +261,8 @@ const TrellisStorage = (() => {
       while (queue.length) {
         const ops = queue.splice(0, queue.length);
         await new Promise((res, rej) => {
-          const tx = d.transaction(["tasks", "projects", "pages", "kv", "oplog"], "readwrite");
+          // strict durability (flushed to disk before complete) for the op log and the device meta (sync bookkeeping)
+          const tx = d.transaction(["tasks", "projects", "pages", "kv", "oplog"], "readwrite", ops.some(o => o[0] === "oplog" || o[3] === "meta") ? { durability: "strict" } : {});
           const /** @type {Record<string, IDBObjectStore>} */ oss = {}; ops.forEach(([store, kind, v, key]) => { if (kind === "noop") return; const os = oss[store] || (oss[store] = tx.objectStore(store)); if (kind === "put") os.put(v, key); else if (kind === "clear") os.clear(); else os.delete(key); });
           tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
         }).catch(e => { if (opts.onWriteError) opts.onWriteError(e); });

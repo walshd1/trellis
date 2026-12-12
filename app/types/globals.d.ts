@@ -226,6 +226,8 @@ declare var Filter: typeof import("../js/core/parse.js")["Filter"];
 declare var QuickAdd: typeof import("../js/core/parse.js")["QuickAdd"];
 declare var Recur: typeof import("../js/core/recur.js");
 declare var TrellisStorage: typeof import("../js/core/storage.js");
+/** One writer tab and change notices between tabs (js/core/tab-writer.js, Lazy group "tabs"; absent until it loads). */
+declare var TrellisTabs: { writer(): boolean; state(): string; tab: string; notice(m: any): void; _apply(m: any): Promise<number> } | undefined;
 declare var Store: typeof import("../js/core/store.js");
 declare var TRELLIS_VERSION: typeof import("../js/core/version.js");
 declare var I18n: typeof import("../js/i18n/i18n.js");

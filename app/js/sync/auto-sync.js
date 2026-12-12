@@ -30,6 +30,7 @@
   async function autoRun(reason) {
     const sc = META().get("sync", {}) || {};
     if (apps() || !sc.auto || !sc.provider || typeof pxRunSync !== "function" || typeof PX === "undefined" || PX.syncBusy) return false;
+    if (typeof TrellisTabs === "object" && !TrellisTabs.writer()) return false; // another tab is the writer (js/core/tab-writer.js)
     if (typeof SyncEnc !== "undefined" && SyncEnc.state().on && !SyncEnc.state().unlocked) return false;
     if (SYNC_PROVIDERS.find(p => p.id === sc.provider)?.paused?.()) return false; // e.g. the web folder waits for its permission (js/sync/folder-fsa.js)
     PX.syncConsent = true; // the viewer opted in to automatic sync and has synced on this device before
@@ -77,6 +78,7 @@
     { id: "gx-auto", title: () => IT("autoTitle", "Automatic sync on this page"), html: autoHTML },
   );
 
+  Lazy.group("tabs", { files: ["js/core/tab-writer.js"], eager: "idle" }); // one writer tab, change notices
   /* boot */
   setTimeout(() => {
     // Finish an OAuth sign-in only once the app is ready: every start-up script has run by then, among them

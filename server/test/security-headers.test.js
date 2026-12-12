@@ -59,7 +59,8 @@ test("SEC-H03 web app: CSP with a fresh nonce on every inline script, pinned CDN
     assert.equal(tags.length, 4); assert.ok(tags.every(t => t.includes(`nonce="${n1}"`)), "every script tag carries the nonce");
     assert.ok(!html2.includes(n1));
     assert.equal(Number(r1.headers.get("content-length")), Buffer.byteLength(html1));
-    for (const d of ["default-src 'self'", "object-src 'self' blob: data: https:", "base-uri 'self'", "frame-ancestors 'self'", "https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "worker-src 'self' blob:", "connect-src *"]) assert.ok(csp1.includes(d), d);
+    for (const d of ["default-src 'self'", "object-src 'self' blob: https:", "base-uri 'none'", "frame-ancestors 'self'", "https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "worker-src 'self' blob:", "connect-src *"]) assert.ok(csp1.includes(d), d);
+    assert.ok(!/object-src[^;]*data:/.test(csp1), "object-src has no data:");
     assert.ok(!/unsafe-eval/.test(csp1) && !/script-src[^;]*unsafe-inline/.test(csp1), "no unsafe-eval / inline scripts without the nonce");
     assert.equal(r1.headers.get("x-frame-options"), "SAMEORIGIN");
     // a revalidation (304) keeps the cached page's own policy: no new CSP header
@@ -69,6 +70,23 @@ test("SEC-H03 web app: CSP with a fresh nonce on every inline script, pinned CDN
     assert.equal(sw.status, 200); assert.equal(sw.headers.get("content-security-policy"), null, "a CSP on the worker script would limit the service worker");
     assert.equal(sw.headers.get("x-content-type-options"), "nosniff");
     assert.equal((await fetch(h.base + "/js/app.js")).headers.get("content-security-policy"), null);
+  } finally { await h.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("SEC-H05 web app: Integrity-Policy-Report-Only on pages only; a running server matches the build's file manifest (scripts/web-manifest.js)", async () => {
+  const WM = require("../../scripts/web-manifest.js");
+  const dir = webDir();
+  const h = await startApp({ TRELLIS_SYNC_WEB_DIR: dir });
+  try {
+    assert.equal((await fetch(h.base + "/")).headers.get("integrity-policy-report-only"), "blocked-destinations=(script)");
+    assert.equal((await fetch(h.base + "/js/app.js")).headers.get("integrity-policy-report-only"), null, "not on scripts");
+    assert.equal((await h.api("GET", "/health")).headers.get("integrity-policy-report-only"), null, "not on API answers");
+    const m = WM.build(dir);
+    const r = await WM.verify(m, h.base + "/");
+    assert.equal(r.ok, true, JSON.stringify(r.bad)); assert.equal(r.checked, 3);
+    fs.writeFileSync(path.join(dir, "js", "app.js"), "console.log(2)");
+    const r2 = await WM.verify(m, h.base);
+    assert.equal(r2.ok, false); assert.deepEqual(r2.bad.map(b => b.path), ["js/app.js"]);
   } finally { await h.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
