@@ -25,18 +25,24 @@
   const TS = G.TrellisStorage;
   const COLLS = ["tasks", "projects", "pages"];
   const tab = Math.random().toString(36).slice(2, 10);
-  /** "pending" until Web Locks answers, then "writer" or "waiting"; "fallback" without Web Locks. */
+  /** "pending" until Web Locks answers, then "writer" or "waiting" (until the writer tab closes); "fallback" without Web
+   * Locks. The first request asks only if the lock is free (ifAvailable), so the answer is definite whenever the browser
+   * gives it: some engines answer after a later task, and a timer guess left such a tab "waiting" with nobody syncing. */
   let role = "pending";
   const locks = (() => { try { return navigator.locks && navigator.locks.request ? navigator.locks : null; } catch (e) { return null; } })();
+  const hold = () => { role = "writer"; return new Promise(() => {}); }; // held until the tab closes
   if (!locks) role = "fallback";
   else {
     try {
-      locks.request("trellis-writer", () => { role = "writer"; return new Promise(() => {}); }).catch(() => { role = "fallback"; });
-      setTimeout(() => { if (role === "pending") role = "waiting"; }, 0); // a free lock is granted before this runs
+      locks.request("trellis-writer", { ifAvailable: true }, (/** @type {any} */ l) => {
+        if (l) return hold();
+        role = "waiting"; locks.request("trellis-writer", hold).catch(() => { role = "fallback"; });
+      }).catch(() => { role = "fallback"; });
     } catch (e) { role = "fallback"; }
   }
-  /** Whether this tab writes the sync bookkeeping: the elected tab, or every tab without Web Locks. */
-  const writer = () => role === "writer" || role === "fallback";
+  /** Whether this tab writes the sync bookkeeping: the elected tab, every tab without Web Locks, and a tab whose answer has
+   * not come yet (as before this file loads: a trigger in that moment is not lost). */
+  const writer = () => role !== "waiting";
 
   /** The storage backend this tab reads notices from, or null when notices are off for it (see the header). */
   function backend() {

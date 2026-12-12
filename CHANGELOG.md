@@ -921,6 +921,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   only after the user allows it on that device.
 
 ### Fixes to the new features
+- Tabs: the writer tab is chosen from a definite Web Locks answer (`ifAvailable`), and a tab counts as the writer until
+  that answer comes. A tab used to mark itself as waiting after a zero timer when the browser answered later (as some
+  engines do), so an automatic sync started in that moment, such as the one after signing in, was skipped. Test: TWU-01..03.
 - Dictation: when the open workspace's space cannot be looked up, it now counts as an encrypted space, so dictation does
   not fall back to the browser's speech service without the device setting that allows it. Test: DI-07.
 - Only the writer tab syncs automatically. The web page's own automatic triggers (the 5-minute check, the sync when the
