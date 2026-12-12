@@ -74,14 +74,15 @@
    *  Returns the number of values removed. */
   function cleanData(root, depth) {
     let n = 0; const seen = new Set();
-    const walk = (o, d, ext) => {
+    // zk.src is a Zettelkasten note's source (author, title, url …), not an address; its fields are still checked
+    const walk = (o, d, ext, pk) => {
       if (!isObj(o) || d > 12 || seen.has(o)) return; seen.add(o);
       for (const k of Object.keys(o).reverse()) {
         const v = o[k];
-        if ((!ext && ((isObj(v) && "id" in v && !okRef(v.id)) || (REF.test(k) && !okRef(v)))) || (COLOR_KEY.test(k) && badCss(v)) || (URL_KEY.test(k) && (isObj(v) || scriptUrl(v)))) { if (Array.isArray(o)) o.splice(+k, 1); else delete o[k]; n++; }
+        if ((!ext && ((isObj(v) && "id" in v && !okRef(v.id)) || (REF.test(k) && !okRef(v)))) || (COLOR_KEY.test(k) && badCss(v)) || (URL_KEY.test(k) && (isObj(v) ? !(pk === "zk" && k === "src" && !Array.isArray(v)) : scriptUrl(v)))) { if (Array.isArray(o)) o.splice(+k, 1); else delete o[k]; n++; }
         else if (isObj(v) && k !== "_clk") { // _clk: per-field clocks (js/sync/crdt.js): {field: hlc}, never rendered
           if (k === "tagColors") for (const t of Object.keys(v)) if (badCss(v[t])) { delete v[t]; n++; }
-          walk(v, d + 1, ext || k === "ext");
+          walk(v, d + 1, ext || k === "ext", k);
         }
       }
     };

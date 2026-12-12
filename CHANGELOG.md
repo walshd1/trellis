@@ -345,6 +345,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     proxy's id as `upstream_rid`.
   - Attachments are served only while a visible record lists them by id.
   - Remote attachments on imported or connector records wait for a click outside spaces too; the app sends no referrer.
+  - Follow-ups to the audit fixes: a Zettelkasten note's source (author, title, year…) is kept by the record checks; an
+    old cached answer made for another of the page's credentials is treated as a stale copy (retried), not as an
+    interception; the page Share dialog's guest invite works again under the own-panel rule.
 - DOMPurify 3.5.0 → 3.5.1, a sanitiser hardening release: option copies that the browser mirrors into `<selectedcontent>`
   during in-place sanitising are now cleaned too, and the root element is no longer cloned and hoisted. Vendored copy, CDN
   pin and SRI hash (`app/index.html`, `scripts/build-web.js`), `package.json` and the lockfile all move together. The

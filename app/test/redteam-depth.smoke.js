@@ -1,6 +1,6 @@
 /* Red team round 4, R4-01: a record or a restored collection nested thousands of levels deep is pruned at the Store seam
    (js/security/client-hardening.js interceptor), so saving, reloading and building the sync snapshot never overflow the stack. R4-02: a
-   record id with selector characters can't break row lookups (CSS.escape). */
+   record id with selector characters is refused at the Store seam and can't break row lookups. */
 const path = require("path");
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 (async () => {
@@ -28,8 +28,9 @@ const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSE
     ok(r.repDepth > 0 && r.repDepth < r.max, "a restored collection is pruned too");
     ok(r.snapOk === true && r.saveOk === true, "the sync snapshot builds and storage saves without a stack overflow");
     const sel = await p.evaluate(() => { const t = createTask({ title: "odd id", status: "inbox" }); const odd = 'a"] , *'; delete S.tasks[t.id]; t.id = odd; Store.put("tasks", t); go("inbox"); render();
-      try { const k = S.tasks[odd]; return !!k && document.querySelectorAll(`#viewBody .row[data-id="${CSS.escape(odd)}"]`).length <= 1; } catch (e) { return String(e.message); } });
-    ok(sel === true, "a record id with selector characters is looked up safely: " + sel);
+      try { const k = Store.get("tasks", odd); return !k && document.querySelectorAll(`#viewBody .row[data-id="${CSS.escape(odd)}"]`).length === 0; } catch (e) { return String(e.message); } });
+    // since the audit fixes the Store seam refuses such an id outright (js/core/ids.js isId); rendering must not throw either
+    ok(sel === true, "a record id with selector characters is refused at the Store and nothing breaks: " + sel);
     ok(!errs.some(e => /Maximum call stack|selector/i.test(e)), "no stack-overflow or selector errors on the page: " + JSON.stringify(errs.slice(0, 3)));
     await ctx.close();
   } catch (e) { fails++; console.log("FAIL " + e.message); }

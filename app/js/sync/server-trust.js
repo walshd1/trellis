@@ -136,6 +136,11 @@ const TrellisTrust = (() => {
     for (const c of /^s:/.test(cred || "") && s.v === 2 ? [cred, "s:-"] : [cred]) if (await TS.verify(key.publicKey, TS.respText({ v: s.v, kid: s.kid, status: r.status, method, target, nonce, t: s.t, mode: s.mode, bodyHash, etag: r.headers.get("etag") || "", cred: c, epoch: r.headers.get("x-trellis-epoch") }), s.sig)) return true;
     return false;
   }
+  /* Credentials (their hashes) this page sent to each server, newest last, at most 8: a cache replaying an earlier answer
+     may have stored one made for another of them (the app's device token, a test's API token) */
+  const used = new Map();
+  /** answerOk for any of creds. */
+  const anyOk = async (r, bytes, key, o, creds) => { for (const cred of new Set(creds)) if (await answerOk(r, bytes, key, Object.assign({}, o, { cred }))) return true; return false; };
   /** The public id of this page's cookie session at base (js/sync/account.js keeps it), for a request without a token. */
   const sidOf = base => { try { const v = G.location && G.location.origin === base ? G.localStorage.getItem("trellis-sid:" + base) : ""; return /^[A-Za-z0-9_-]{22}$/.test(v || "") ? v : ""; } catch (e) { return ""; } };
   /** A signature by another kid than the pinned one: follow a rotation statement signed by the pinned key, else stop. */
@@ -189,6 +194,7 @@ const TrellisTrust = (() => {
     const tok = (/^Bearer\s+(\S+)\s*$/i.exec(h.get("authorization") || "") || [])[1] || "";
     const sid = tok ? "" : sidOf(base); if (sid) h.set("X-Trellis-Session", sid); // answers name the cookie session (v2)
     const cred = tok ? await TS.hashB64u(tok) : sid ? "s:" + sid : null;
+    if (cred) { const k = used.get(base) || new Set(); k.delete(cred); k.add(cred); if (k.size > 8) k.delete(k.values().next().value); used.set(base, k); }
     if (/^tdv_/.test(tok) && G.crypto && G.crypto.subtle) {
       try {
         const k = await proofKey(base); const t = nowS(base); const bodyHash = await TS.hashB64u(bytes);
@@ -209,7 +215,7 @@ const TrellisTrust = (() => {
         // replay: a cache did it (an old service worker, a proxy) as easily as an attacker, and refusing its content is all
         // that matters, so it fails like a lost connection (retried later) instead of stopping the sync with a warning
         const old = s.mode === "b" ? new Uint8Array(await r.arrayBuffer()) : null;
-        if (old && s.kid === key.kid && (await answerOk(r, old, key, { method, target, nonce: s.nonce, cred }))) { test.stale++; throw Object.assign(new Error(T("stale", "The sync server's answer was an old copy (a cache replayed it). Trellis didn't use it; it will ask again.")), { status: 0, code: "stale_answer" }); }
+        if (old && s.kid === key.kid && (await anyOk(r, old, key, { method, target, nonce: s.nonce }, [cred, ...(used.get(base) || [])]))) { test.stale++; throw Object.assign(new Error(T("stale", "The sync server's answer was an old copy (a cache replayed it). Trellis didn't use it; it will ask again.")), { status: 0, code: "stale_answer" }); }
         throw untrusted(base, "bad_sig");
       }
       if (s.mode === "s" && (!/^text\/event-stream/i.test(r.headers.get("content-type") || "") || !(await answerOk(r, null, key, { method, target, nonce, cred }, "s")))) throw untrusted(base, "bad_sig");

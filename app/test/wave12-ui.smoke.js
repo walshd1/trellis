@@ -200,7 +200,7 @@ const openGap = async (p, ev, id) => {
     const md = "| Item | Detail |\n| --- | --- |\n| ![logo](https://example.com/a.png) | intro<br>```js<br>const x = 1 \\| 2;<br>  return x;<br>```<br>after |\n| Plain | - one<br>- two |";
     ok(await ev(md => AFE.roundTrip(md), md) === md, "Markdown round trip keeps the image, the code block (with its | and indent) and the list in cells");
     const view = await ev(md => AFE.renderHTML(md), md);
-    ok(/<td><img src="https:\/\/example.com\/a.png" alt="logo"><\/td>/.test(view) && /<pre class="afe-cl-code" data-k="code" data-lang="js"[^>]*><code>const x = 1 \| 2;\n  return x;<\/code><\/pre>after/.test(view) && /data-k="ul">one/.test(view), "read-only render: an image and a code block inside the cells");
+    ok(/<td><img referrerpolicy="no-referrer" src="https:\/\/example.com\/a.png" alt="logo"><\/td>/.test(view) && /<pre class="afe-cl-code" data-k="code" data-lang="js"[^>]*><code>const x = 1 \| 2;\n  return x;<\/code><\/pre>after/.test(view) && /data-k="ul">one/.test(view), "read-only render: an image and a code block inside the cells");
     const id = await ev(md => AFP.create({ title: "Cells", body: md }).id, md); await go("page-" + id); await wait(300);
     ok(await ev(() => !!document.querySelector('#viewBody .afe-ed td pre.afe-cl-code') && !!document.querySelector("#viewBody .afe-ed td img")), "the editor shows them inside the cells");
     // toolbar: a code block in the "Plain" cell
