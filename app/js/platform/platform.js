@@ -13,7 +13,7 @@
    selfhosted-test, test-notify, ics-refresh …), pf-set, pf-secret, pf-provider, pf-webdav, pf-autostart, pf-shortcut,
    form:pf-ics. Registers: Lazy.group pwaplus, Store.on change (reschedule reminders, sync after edits).
    Node: requiring it gives TrellisPlatform. Tests: test/platform.smoke.js, test/redteam-client.smoke.js,
-   test/d-integrations.test.js, test/link-preview-net.test.js, test/wave10-ai.smoke.js. */
+   test/d-integrations.test.js, test/link-preview-net.test.js, test/wave10-ai.smoke.js, test/sync-writer-tab.test.js. */
 "use strict";
 const TrellisPlatform = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
@@ -828,6 +828,7 @@ const TrellisPlatform = (() => {
   async function runSync(reason = "auto") {
     const id = syncCfg().provider; const p = id && providerById(id);
     if (!p || !hasS() || !S.ready || SY.busy) return null;
+    if (reason !== "manual" && typeof TrellisTabs === "object" && !TrellisTabs.writer()) return null; // automatic: the writer tab only (js/core/tab-writer.js)
     if ((p.available && !p.available()) || (p.paused && p.paused())) return null; // paused: the web folder without its permission (js/sync/folder-fsa.js)
     SY.busy = true; setSyncStatus("Syncing…");
     try {

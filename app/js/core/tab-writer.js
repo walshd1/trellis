@@ -4,7 +4,8 @@
  * (encryption at rest: a notice could not be read back without the key, so nothing is sent).
  *
  * Writer: the Web Locks API elects one tab per origin ("trellis-writer", held until the tab closes; the next tab waiting
- * gets it then). Only the writer runs automatic sync (js/sync/auto-sync.js autoRun asks TrellisTabs.writer()), so the
+ * gets it then). Only the writer runs automatic sync (js/sync/auto-sync.js autoRun, js/sync/sync-settings.js pxAutoOk and
+ * js/platform/platform.js runSync ask TrellisTabs.writer()), so the
  * sync bookkeeping (what the server acknowledged, the op log, tombstones) has one writer at a time. Without Web Locks
  * every tab counts as the writer, which is how Trellis behaved before.
  *
@@ -16,7 +17,7 @@
  * the whole library (the localStorage blob) carries the other tab's changes instead of overwriting them. A record this tab
  * is still about to save (core.js debTimers) is left as it is.
  *
- * Global: TrellisTabs {writer(), state(), notice(msg) (tests), _apply(msg) (tests)}. Tests: test/tab-writer.smoke.js. */
+ * Global: TrellisTabs {writer(), state(), notice(msg) (tests), _apply(msg) (tests)}. Tests: test/tab-writer.smoke.js, test/sync-writer-tab.test.js. */
 "use strict";
 (function () {
   const G = /** @type {any} */ (globalThis);

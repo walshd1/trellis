@@ -893,6 +893,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   end-to-end encrypted space dictation uses on-device recognition or the in-app model, and the browser's speech service
   only after the user allows it on that device.
 
+### Fixes to the new features
+- Only the writer tab syncs automatically. The web page's own automatic triggers (the 5-minute check, the sync when the
+  page comes back into view and the sync 30 seconds after an edit) and the apps' sync driver (start, interval, edits,
+  background sync) did not ask which tab is the writer, so a second tab still ran automatic syncs. The Sync now button
+  still works in any tab. Test: app/test/sync-writer-tab.test.js.
+
 ## [2.0.0-beta.1] - unreleased
 
 First public beta of Trellis 2. It merges the long-running `feat/sync-and-native` branch (966 commits since the 2.0 web app on
