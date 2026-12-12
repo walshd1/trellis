@@ -224,7 +224,9 @@ function createMcpHandler(service, { integrations = null, audit = null } = {}) {
         case "trellis_capture": {
           if (typeof args.text !== "string" || !args.text.trim()) return toolResult({ error: "send `text`", status: 400 }, true);
           if (args.text.length > MAX_TEXT) return toolResult({ error: `text is longer than ${MAX_TEXT} characters`, status: 413 }, true);
-          const r = await service.capture(ns, { text: args.text });
+          // a capture-only or project-limited secret: the text is the title as sent, not quick add (which can file the task
+          // into any project or create one), as for a capture-only API token on POST /v1/capture
+          const r = await service.capture(ns, { text: args.text, restricted: !!lim || !grant.scopes.includes("write") });
           return toolResult({ ok: true, task: withOrigin(r.task) });
         }
         case "trellis_search": {

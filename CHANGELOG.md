@@ -901,6 +901,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - A failed automatic backup is counted once. When several triggers (returning to the page, the periodic check, a
   sweep) waited for the same backup run, each of them counted its failure, so Settings could say that backups keep
   failing after a single failed run. Test: app/test/save-errors.smoke.js SE-06.
+- MCP `trellis_capture` with a capture-only or project-limited secret keeps the text as the title and the task in the
+  Inbox, as a capture-only API token does on `POST /v1/capture`. Before, the text was read as quick add, so `+Name` could
+  file the task into a project outside the secret's limit or create a new project. Test: server/test/mcp-keys.test.js
+  MK-03.
 
 ## [2.0.0-beta.1] - unreleased
 
