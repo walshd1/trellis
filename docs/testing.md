@@ -478,7 +478,9 @@ The checker is exhaustive, so it has no seed. The bound is set per configuration
 | `ci` (default) | every push | about 50,000 states in all, about 20 s |
 | `large` | `SMC_BOUND=large`; nightly in `.github/workflows/fuzz.yml` | about 1,060,000 states in all (SMC-01 279k, SMC-02 106k, SMC-03 133k, SMC-04 545k), about 10 min on a loaded 4-core machine |
 
-`SMC_MAX_STATES` caps each configuration (default 400,000; a configuration that reaches it fails as incomplete),
+`SMC_MAX_STATES` caps each configuration (default 400,000; a configuration that reaches it fails as incomplete; the
+nightly run sets 800,000, because SMC-04 needs 545,451 states at the large bound, measured with
+`SMC_BOUND=large SMC_ONLY=SMC-04 SMC_MAX_STATES=800000 node app/test/sync-model.test.js`, about 6 minutes),
 `SMC_ONLY=<regex>` picks configurations and `SMC_CFG='{"edits":3,"sends":3}'` overrides the bound of the selected ones.
 The large bound found a real bug that the CI bound is too small to reach (sync-props SPR-R5).
 
@@ -490,7 +492,7 @@ behaviour and the model's bounds keep one delete in SMC-02, where the case would
 ### Nightly
 
 The Fuzz workflow (`.github/workflows/fuzz.yml`) runs `sync-props.test.js` with `PROP_SCALE=20` and the night's seed,
-then `sync-model.test.js` with `SMC_BOUND=large`. A failure there prints the same reproduce line; replay it locally with
+then `sync-model.test.js` with `SMC_BOUND=large` and `SMC_MAX_STATES=800000`. A failure there prints the same reproduce line; replay it locally with
 that seed.
 
 ## Mutation testing
