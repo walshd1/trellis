@@ -30,6 +30,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
+const { sealerFor, openFields, sealedText, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { createNsRunner } = require("./ns-runner");
 const { createSafeFetch, isUnreachable } = require("./safe-fetch");
 const { safeJsonParse } = require("./security");
@@ -63,11 +64,12 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
   const omniFetch = fetchImpl || createSafeFetch({ allowHosts: config.sourceAllowHosts || [], allowEnv: "TRELLIS_SYNC_SOURCE_ALLOW_HOSTS", redirect: "manual", timeoutMs: 15000, maxBytes: 4 * 1024 * 1024, agent: "TrellisSync-omniproject", lookup: lookup || undefined }).fetch;
   const slackFetch = fetchImpl || createSafeFetch({ allowHosts: config.hookAllowHosts || [], allowEnv: "TRELLIS_SYNC_HOOK_ALLOW_HOSTS", redirect: "manual", timeoutMs: 10000, maxBytes: 256 * 1024, agent: "TrellisSync-Webhooks/1", lookup: lookup || undefined }).fetch;
   const file = ns => path.join(store.nsDir(ns), "omniproject.json");
+  const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["omniproject.json"]; // secrets sealed at rest (src/sealed-secrets.js)
   async function load(ns) {
-    try { const c = Object.assign(DEFAULT(), safeJsonParse(await fsp.readFile(file(ns), "utf8"))); c.notify = Object.assign(DEFAULT().notify, c.notify); c.webhook = Object.assign(DEFAULT().webhook, c.webhook); return c; }
+    try { const c = Object.assign(DEFAULT(), safeJsonParse(await fsp.readFile(file(ns), "utf8"))); c.notify = Object.assign(DEFAULT().notify, c.notify); c.webhook = Object.assign(DEFAULT().webhook, c.webhook); return openFields(c, ns, SEALED.paths, sealer, "omniproject.json"); }
     catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); }
   }
-  const update = (ns, fn) => store.withLock("omni:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), JSON.stringify(c)); return r === undefined ? c : r; });
+  const update = (ns, fn) => store.withLock("omni:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), sealedText(c, ns, SEALED.paths, sealer)); return r === undefined ? c : r; });
   const sourceOf = ic => (ic.sources || []).find(s => s.type === TYPE) || null;
   // a private address, a name that does not resolve and one that does not answer read alike (src/safe-fetch.js isUnreachable)
   const UNREACHABLE = "the OmniProject address could not be reached (a host on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";

@@ -28,7 +28,7 @@ const path = require("node:path");
 const net = require("node:net");
 const tls = require("node:tls");
 const dns = require("node:dns");
-const crypto = require("node:crypto");
+const { sealerFor } = require("./sealed-secrets");
 const { atomicWrite, sha256 } = require("./store");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const { parseRaw, decodeWords, inertImages } = require("./email-in");
@@ -209,30 +209,11 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
   const safe = createSafeFetch({ lookup: lookup || undefined });
   const resolve = lookup || (h => dns.promises.lookup(h, { all: true, verbatim: true }));
   const file = ns => path.join(store.nsDir(ns), "imap.json");
-  const keyFile = () => path.join(config.dataDir, "_imap.key");
 
-  /* ---- the sealed password ---- */
-  let key = null;
-  function secretKey() {
-    if (key) return key;
-    try { key = fs.readFileSync(keyFile()); if (key.length !== 32) throw new Error("bad key"); }
-    catch (e) {
-      if (e.code !== "ENOENT") throw e;
-      key = crypto.randomBytes(32);
-      try { fs.writeFileSync(keyFile(), key, { mode: 0o600, flag: "wx" }); require("./ha-feed").noteWrite(keyFile()); } catch (x) { if (x.code !== "EEXIST") throw x; key = fs.readFileSync(keyFile()); }
-    }
-    return key;
-  }
-  function seal(ns, plain) {
-    const iv = crypto.randomBytes(12); const c = crypto.createCipheriv("aes-256-gcm", secretKey(), iv); c.setAAD(Buffer.from(ns));
-    const data = Buffer.concat([c.update(String(plain), "utf8"), c.final()]);
-    return { v: 1, iv: iv.toString("base64"), tag: c.getAuthTag().toString("base64"), data: data.toString("base64") };
-  }
-  function unseal(ns, s) {
-    if (!s || s.v !== 1) return "";
-    const d = crypto.createDecipheriv("aes-256-gcm", secretKey(), Buffer.from(s.iv, "base64")); d.setAAD(Buffer.from(ns)); d.setAuthTag(Buffer.from(s.tag, "base64"));
-    return Buffer.concat([d.update(Buffer.from(s.data, "base64")), d.final()]).toString("utf8");
-  }
+  /* ---- the sealed password (src/sealed-secrets.js: the same key and format seal every stored integration credential) ---- */
+  const sealer = sealerFor(config.dataDir);
+  const seal = (ns, plain) => sealer.seal(ns, plain);
+  const unseal = (ns, s) => sealer.unseal(ns, s);
 
   async function load(ns) { try { return JSON.parse(await fsp.readFile(file(ns), "utf8")); } catch (e) { if (e.code === "ENOENT") return null; throw e; } }
   const save = (ns, c) => atomicWrite(file(ns), JSON.stringify(c));

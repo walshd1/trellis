@@ -101,7 +101,11 @@ if (config.cluster) METRICS.registerStats(nm.registry, () => app && app.cluster 
 // the message bus's numbers (trellis_bus_*; src/bus/index.js) when it talks to a broker
 if (config.bus && config.bus.kind !== "memory") METRICS.registerStats(nm.registry, () => app && app.bus ? app.bus.stats() : {}, METRICS.STATS_SPECS.bus);
 /** Start the background jobs: e-mail reminders, digest, task sources, Web Push, webhook retries, IMAP watchers (a primary only). */
+let sealedOnce = false;
 function startJobs(a) {
+  // stored integration credentials written in plain text by an older server are sealed once, before the jobs read them
+  // (src/sealed-secrets.js; a primary that holds the write lease only)
+  if (!sealedOnce) { sealedOnce = true; require("./sealed-secrets").migrate({ dataDir: config.dataDir, store: a.store, logger }).catch(e => logger.warn("sealing stored credentials failed", { err: String((e && e.code) || (e && e.name) || "error") })); }
   if (config.integrationsTickMs <= 0) return;
   // the same schedule as the modules' own start(), counted (trellis_job_runs_total, _failures_total, _last_success…)
   nm.startJob("integrations", () => a.integrations.tick(), config.integrationsTickMs);
