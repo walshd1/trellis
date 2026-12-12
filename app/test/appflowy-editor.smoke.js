@@ -268,8 +268,8 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     ok(/class="katex" data-mode="block"/.test(viaCdn), "with KaTeX loaded (cdnjs " + "0.16.9) it renders through KaTeX");
     const mid = await ev(() => createTask({ title: "m", status: "reference", notes: "```mermaid\ngraph TD;A-->B\n```" }).id); await ev(id => { S.ui.notesMode = {}; openDrawer(id); }, mid); await wait(200);
     await ev(() => { const m = document.querySelector("#d-notes-preview .afe-mermaid"); if (m) m.scrollIntoView(); }); await wait(300); // diagrams render lazily, once in view (WEB-R3-01)
-    ok(await ev(() => !!document.querySelector("#d-notes-preview .afe-mermaid svg")), "with Mermaid loaded (cdnjs 10.9.1) the diagram renders in the preview");
-    ok(await ev(() => /cdnjs\.cloudflare\.com\/ajax\/libs\/KaTeX\/0\.16\.9\//.test(AFE.CDN.katex) && /mermaid\/10\.9\.1\//.test(AFE.CDN.mermaid)), "pinned CDN versions");
+    ok(await ev(() => !!document.querySelector("#d-notes-preview .afe-mermaid svg")), "with Mermaid loaded (10.9.8) the diagram renders in the preview");
+    ok(await ev(() => /cdnjs\.cloudflare\.com\/ajax\/libs\/KaTeX\/0\.16\.9\//.test(AFE.CDN.katex) && /mermaid@10\.9\.8\//.test(AFE.CDN.mermaid)), "pinned CDN versions");
     void html;
   });
 

@@ -80,8 +80,9 @@ const VENDOR = [
   { pkg: "dompurify", version: "3.5.1", file: "purify.min.js", from: "dist/purify.min.js", integrity: "sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" },
   // Mermaid (diagrams in notes, FULL-ZETTELKASTEN 136): loaded on first use from vendor/ (js/notes/editor-core.js renderMermaid),
   // never at start-up, so it is cached on first use, not precached. optional: a build that cannot fetch it still succeeds
-  // and the app falls back to the CDN copy (same pin); a copy that doesn't match the pin is still refused.
-  { pkg: "mermaid", version: "10.9.1", file: "mermaid.min.js", from: "dist/mermaid.min.js", integrity: "sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr", optional: true },
+  // and the app falls back to the CDN copy (same pin); a copy that doesn't match the pin is still refused (and removed).
+  // 10.9.8: the 10.x line with the upstream XSS fixes (the SHA-384 of the npm package's own file, which jsDelivr's /npm/ path serves).
+  { pkg: "mermaid", version: "10.9.8", file: "mermaid.min.js", from: "dist/mermaid.min.js", integrity: "sha384-N3QqR/7q+xm3BGX+CBbNI8AUmRRqcsDzToy+0z1NLDI0QmTKW8zvwLvqulJgk3dP", optional: true },
   // Argon2id for sync passphrases (package l-crypto): hash-wasm's argon2 build (MIT, 29 kB, WebAssembly embedded). Never at
   // start-up: lib/kdf.js runs it in js/sync/kdf-worker.js on the first key derivation (main thread / CDN pin as fallback).
   // server/scripts/vendor.js copies the same pinned file for the `trellis` client.
@@ -256,6 +257,8 @@ function buildHTML(fragment, target, extras = {}) {
   head = head.map(h => h.replace(/<script\b([^>]*?)\bsrc="(https?:\/\/[^"]+)"([^>]*)><\/script>/gi, toVendor));
   // CDN preload links (scripts/preload-sync.js): builds load the vendored copies, so the CDN fetch would be wasted
   head = head.filter(h => !(/^<link\b[^>]*\brel="preload"/i.test(h) && vendorSrcFor((h.match(/\bhref="(https?:\/\/[^"]+)"/i) || [])[1] || "")));
+  // claude.ai script sources are for the artifact page only (the source page and the artifact target): no other build runs there.
+  head = head.map(h => /http-equiv="Content-Security-Policy"/i.test(h) ? h.replace(/(script-src[^;"]*?) https:\/\/claude\.ai https:\/\/\*\.claude\.ai(?=[;"])/i, "$1") : h);
   // The desktop shell has its own, stricter CSP (desktop/src-tauri/tauri.conf.json); the page's meta CSP is for browsers.
   if (target === "desktop") head = head.filter(h => !/http-equiv="Content-Security-Policy"/i.test(h));
   const has = f => new RegExp(`src="${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`).test(body);
@@ -647,7 +650,7 @@ async function ensureVendor(log, opts = {}) {
     let ver = null; try { ver = JSON.parse(fs.readFileSync(path.join(root, "node_modules", v.pkg, "package.json"), "utf8")).version; } catch (e) {}
     const have = fs.existsSync(dst) ? fs.readFileSync(dst) : null;
     if (have && ok(have, v) && !(fs.existsSync(nm) && ver === v.version && !have.equals(fs.readFileSync(nm)) && ok(fs.readFileSync(nm), v))) continue;
-    if (have && !ok(have, v)) log(`app/vendor/${v.file} doesn't match its pinned SHA-384; replacing it`);
+    if (have && !ok(have, v)) { log(`app/vendor/${v.file} doesn't match its pinned SHA-384; replacing it`); fs.rmSync(dst); } // never left behind if the new copy can't be had
     let buf = null, from = "";
     if (fs.existsSync(nm) && ver === v.version) { const b = fs.readFileSync(nm); if (ok(b, v)) { buf = b; from = "node_modules"; } else log(`node_modules/${v.pkg}/${v.from} doesn't match its pinned SHA-384; not used`); }
     if (!buf) {

@@ -161,6 +161,11 @@
    "to": "js/notes/editor-core.js",
    "note": "The start-up part of the block editor (renderer, registries, preview layer, drawer and block-link hooks), at js/notes/editor.js's old place; it registers the Lazy group \"editor\" (js/notes/editor.js, js/notes/editor-tables.js)."
   },
+  "js/notes/mermaid-render.js": {
+   "area": "notes",
+   "to": "js/notes/mermaid-render.js",
+   "note": "Mermaid diagrams (load, queue, size limit, SVG sanitising), loaded by js/notes/editor-core.js renderMermaid on the first diagram."
+  },
   "js/notes/editor.js": {
    "area": "notes",
    "to": "js/notes/editor.js",

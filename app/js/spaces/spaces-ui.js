@@ -5,14 +5,14 @@
  * spaces in exports". Member names and ids come from other people: every one goes through esc(), and ids used in
  * selectors through CSS.escape (R4-02). No state of its own besides what is on screen (SpacesUI.view).
  * Loaded lazily (loaded by js/spaces/spaces.js). ACT: spu-go, spu-home, spu-export, form:spu-create, form:spu-paste,
- * form:spu-join, form:spu-invite, spu-copy, spu-letin, spu-approve …, spx-pv / spx-go (WS4 G9: the owner turns on end-to-end
+ * form:spu-join, form:spu-invite, spu-copy, spu-letin, spu-approve, spu-role (proposes) / spu-role-ok …, spx-pv / spx-go (WS4 G9: the owner turns on end-to-end
  * encryption, src/space-convert.js). Tests: test/ws4-spaces.smoke.js, test/r16.smoke.js, test/spaces-e2e.smoke.js,
  * test/spaces-r3.smoke.js, test/spaces.smoke.js. */
 "use strict";
 (function () {
   if (typeof window !== "object" || typeof TrellisSpaces !== "object" || !TrellisSpaces.registerUI) return;
   const X = TrellisSpaces; const SP = X.SP;
-  const V = { ws: null, invite: null, audit: null, confirm: null, busy: false, msg: "", pending: null, joinErr: "", e2e: null };
+  const V = { ws: null, invite: null, audit: null, confirm: null, confirmTo: null, root: null, busy: false, msg: "", pending: null, joinErr: "", e2e: null };
   const roleName = r => (r === "guest" ? LX("r10c.guest", "Guest") : SP("r." + r, r));
   const GRANT = { owner: ["admin", "editor", "commenter", "viewer"], admin: ["editor", "commenter", "viewer"] };
   /** The roles role may grant in space s: guests only in a plain space (round 10, server/src/space-share.js). */
@@ -20,8 +20,14 @@
   const canManage = (actor, target) => (actor === "owner" ? target !== "owner" : actor === "admin" ? X.rank(target) < X.RANK.admin : false);
   /** A readable message for a space API error: the translated text for its error code (sp.e.<code>), else its message. */
   const errText = e => { const c = e && e.body && e.body.code; return c && /^[a-z_]{2,40}$/.test(c) ? SP("e." + c, (e.body && e.body.error) || e.message || String(c)) : String((e && e.message) || e); };
-  const show = html => openModal(`<div class="spu" data-spu>${html}</div>`);
+  /* CU-06: the panel element this module drew (V.root) is the only place its actions run from (see the end of the file) */
+  const show = html => { openModal(`<div class="spu" data-spu>${html}</div>`); V.root = mw.querySelector("[data-spu]"); };
   const btn = (act, label, extra = "") => `<button type="button" class="btn sm" data-act="${act}" ${extra}>${esc(label)}</button>`;
+  /** A member's role picker: picking a role only proposes it (V.confirm "role:<id>"); the button beside it makes the change. */
+  const roleSel = (id, roles, cur) => {
+    const ask = V.confirm === "role:" + id, want = ask ? V.confirmTo : cur;
+    return `<select class="ctl sm" data-act-change="spu-role" data-v="${esc(id)}" aria-label="${esc(SP("role", "Role"))}">${roles.concat(roles.includes(cur) ? [] : [cur]).map(r => `<option value="${esc(r)}" ${r === want ? "selected" : ""}>${esc(roleName(r))}</option>`).join("")}</select>${ask ? " " + btn("spu-role-ok", SP("sure", "Click again to confirm"), `data-v="${esc(id)}"`) : ""}`;
+  };
 
   /* ---------- the list: create, join ---------- */
   /** Shared spaces are not end-to-end encrypted yet (step S8): the Create and Join screens say who can read them (round-3
@@ -90,7 +96,7 @@
     const role = ed.myRole;
     let h = `<h3>${esc(SP("members", "Members"))}</h3><table class="spu-table" data-spu-roster><tbody>${ed.members.map(m => {
       const can = !m.self && canManage(role, m.role);
-      const sel = can ? `<select class="ctl sm" data-act-change="spu-role" data-v="${esc(m.kid)}" aria-label="${esc(SP("role", "Role"))}">${(GRANT[role] || []).concat((GRANT[role] || []).includes(m.role) ? [] : [m.role]).map(r => `<option value="${esc(r)}" ${r === m.role ? "selected" : ""}>${esc(roleName(r))}</option>`).join("")}</select>` : esc(roleName(m.role));
+      const sel = can ? roleSel(m.kid, GRANT[role] || [], m.role) : esc(roleName(m.role));
       const rm = can ? btn("spu-remove", V.confirm === "rm:" + m.kid ? SP("sureRmFp", "Click again to remove {name} (fingerprint {fp})", { name: m.name || "?", fp: fpText(m.kid) }) : SP("remove", "Remove"), `data-v="${esc(m.kid)}"`) : "";
       return `<tr data-kid="${esc(m.kid)}"><td>${esc(m.name)}${m.self ? ` <span class="muted">(${esc(SP("you", "You"))})</span>` : ""}<br><span class="mono muted" data-spu-mfp>${esc(fpText(m.kid))}</span></td><td>${sel}</td><td>${rm}</td></tr>`;
     }).join("")}</tbody></table>`;
@@ -114,7 +120,7 @@
     const me = s.memberId, members = (s.members || []);
     return `<h3>${esc(SP("members", "Members"))}</h3><table class="spu-table"><tbody>${members.map(m => {
       const self = m.id === me; const can = !self && canManage(role, m.role);
-      const sel = can ? `<select class="ctl sm" data-act-change="spu-role" data-v="${esc(m.id)}" aria-label="${esc(SP("role", "Role"))}">${grantList(role, s).concat(grantList(role, s).includes(m.role) ? [] : [m.role]).map(r => `<option value="${esc(r)}" ${r === m.role ? "selected" : ""}>${esc(roleName(r))}</option>`).join("")}</select>` : esc(roleName(m.role));
+      const sel = can ? roleSel(m.id, grantList(role, s), m.role) : esc(roleName(m.role));
       const rm = can ? btn("spu-remove", V.confirm === "rm:" + m.id ? SP("sure", "Click again to confirm") : SP("remove", "Remove"), `data-v="${esc(m.id)}"`) : "";
       return `<tr data-mid="${esc(m.id)}"><td>${esc(m.name)}${self ? ` <span class="muted">(${esc(SP("you", "You"))})</span>` : ""}</td><td>${sel}</td><td>${rm}</td></tr>`;
     }).join("")}</tbody></table>`;
@@ -220,7 +226,12 @@
   // R13-09: e2e rows carry the roster kid itself (data-v); nothing maps a server member id to a key
   ACT["spu-letin"] = (el, e, c) => act(() => { const w = V.e2e && V.e2e.data.waiting.find(x => x.kid === c.v); if (!w) throw new Error("gone"); return X.e2eAct(V.ws, "approve", w); }, SP("approvedOne", "Let in."));
   ACT["spu-approve"] = (el, e, c) => act(() => (e2e() ? X.e2eAct(V.ws, "approve", (X.get(V.ws).pending || []).find(p => p.id === c.v)) : X.api(V.ws, "POST", P("/members/" + encodeURIComponent(c.v)), { approve: true })), SP("approvedOne", "Let in."));
-  ACT["spu-role"] = el => act(() => (e2e() ? X.e2eAct(V.ws, "role", el.dataset.v, el.value) : X.api(V.ws, "POST", P("/members/" + encodeURIComponent(el.dataset.v)), { role: el.value })), SP("roleSet", "Role changed."));
+  ACT["spu-role"] = el => { V.confirm = "role:" + el.dataset.v; V.confirmTo = el.value; redraw(); };
+  ACT["spu-role-ok"] = (el, e, c) => {
+    if (V.confirm !== "role:" + c.v) return;
+    const role = V.confirmTo; V.confirm = V.confirmTo = null;
+    act(() => (e2e() ? X.e2eAct(V.ws, "role", c.v, role) : X.api(V.ws, "POST", P("/members/" + encodeURIComponent(c.v)), { role })), SP("roleSet", "Role changed."));
+  };
   ACT["spu-remove"] = (el, e, c) => {
     const pend = (X.get(V.ws).pending || []).some(p => p.id === c.v);
     if (!pend && V.confirm !== "rm:" + c.v) { V.confirm = "rm:" + c.v; redraw(); return; }
@@ -251,5 +262,10 @@
 .spu-note{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}.spu-note .i{flex:none;margin-top:2px}
 .spu-warn{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--warn);border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}.spu-warn .i{flex:none;margin-top:2px}
 .spu-mark{display:flex;gap:6px;align-items:flex-start;margin:4px 0;font-size:12.5px}.spu-mark .i{flex:none;margin-top:2px}`);
+  /* CU-06: these actions (role changes, removals, ownership, deleting a space's data …) run only from controls inside the
+     panel this module drew, never from a data-act / data-form copied into other markup */
+  Object.keys(ACT).filter(k => /^(form:)?(sp[ux]|rsp)-/.test(k)).forEach(k => {
+    const f = ACT[k]; ACT[k] = (el, ...a) => (V.root && V.root.isConnected && V.root.contains(el) ? f(el, ...a) : undefined);
+  });
   X.registerUI({ open, joinFlow, view: V });
 })();

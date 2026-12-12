@@ -131,8 +131,13 @@ const Sanitizer = (function () {
   // zero-click remote loads the app's own markup never uses: removed wherever they appear (quietMedia does the same in rendered Markdown)
   const QUIET = ["srcset", "background", "ping", "lowsrc", "dynsrc"];
   const SEL = EVENTS.map(e => `[${e}]`).concat(["[*|href]", "[src]", "[action]", "[formaction]", "[data]", "[poster]", "[srcdoc]", "iframe", "frame", "object", "embed", "base", "meta[http-equiv]", "link[rel~=import]", "input[type=image i]"], QUIET.map(a => `[${a}]`)).join(",");
+  /* The plug-in panel host (js/integrations/plugin-runner.js) is recognised by the element it made and registered here
+     (W.pluginHost), never by its id: markup elsewhere that copies the id gets no exemption (CU-02). */
+  const hosts = new WeakSet();
   /** @param {Element} el */
-  const inPlugin = el => !!(el.closest && el.closest("#oxPluginHost"));
+  W.pluginHost = el => hosts.add(el);
+  /** @param {Element | null} el */
+  const inPlugin = el => { for (; el; el = el.parentElement) if (hosts.has(el)) return 1; };
   /* Embeds (js/notes/docs-embeds.js): an iframe the app made after a click, which a checker registered here vouches for (an https
      address of an allow-listed player, sandboxed without allow-same-origin). Every other iframe is still removed. */
   W.frameOk = W.frameOk || [];

@@ -249,7 +249,7 @@ const PLG = {
       if (fs.existsSync(vend)) ok(sri(fs.readFileSync(vend)) === v.integrity, `${file}: the pinned SHA-384 matches the vendored copy of that exact version`);
     }
     const csp = (html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/) || [])[1] || "";
-    ok(/script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')+ blob: https:\/\/cdn\.jsdelivr\.net https:\/\/cdnjs\.cloudflare\.com https:\/\/unpkg\.com/.test(csp) && !/unsafe-inline[^;]*;[^]*style-src/.test(csp) && /object-src 'self' blob: https:;/.test(csp) && /base-uri 'self'/.test(csp) && html.indexOf("Content-Security-Policy") < html.indexOf("<style>"), "CSP meta in the head: scripts only from the app, hashed inline scripts (test/csp-hashes.test.js) and the pinned CDNs, base-uri and object-src locked");
+    ok(/script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')+ blob: https:\/\/cdn\.jsdelivr\.net\/npm\/sortablejs@1\.15\.2\/Sortable\.min\.js /.test(csp) && !/script-src[^;]*https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|unpkg\.com)[ ;]/.test(csp) && !/unsafe-inline[^;]*;[^]*style-src/.test(csp) && /object-src 'self' blob: https:;/.test(csp) && /base-uri 'self'/.test(csp) && html.indexOf("Content-Security-Policy") < html.indexOf("<style>"), "CSP meta in the head: scripts only from the app, hashed inline scripts (test/csp-hashes.test.js) and the pinned CDNs, base-uri and object-src locked");
     // builds: vendored tags lose their SRI attributes (same bytes checked at build time); desktop relies on tauri.conf.json's CSP
     const frag = html;
     const pwa = B.buildHTML(frag, "pwa", {}).html, desk = B.buildHTML(frag, "desktop", {}).html;

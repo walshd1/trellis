@@ -27,14 +27,14 @@
   const CDN = {
     katex: "https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js",
     katexCss: "https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css",
-    mermaid: "https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"
+    mermaid: "https://cdn.jsdelivr.net/npm/mermaid@10.9.8/dist/mermaid.min.js" // the npm file itself (scripts/build-web.js VENDOR)
   };
   /* rtc (SUP-03 / SUP-06): SHA-384 of the exact pinned files (SRI); a file that doesn't match is refused by the browser and
      the feature falls back (built-in MathML, "diagram preview unavailable"). */
   const SRI = {
     katex: "sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8",
     katexCss: "sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV",
-    mermaid: "sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr"
+    mermaid: "sha384-N3QqR/7q+xm3BGX+CBbNI8AUmRRqcsDzToy+0z1NLDI0QmTKW8zvwLvqulJgk3dP"
   };
 
   /* registries (see the header) */
@@ -132,7 +132,8 @@
      3. MATH (KaTeX from cdnjs when it loads; otherwise a built-in TeX → MathML subset that Chrome/Firefox/Safari render)
      ====================================================================== */
   const loaders = {};
-  /** Load a script from the CDN once per key (vendored first where the build has it); resolves true or false, never rejects. */
+  /** Load a script from the CDN once per key (vendored first where the build has it); resolves true or false, never rejects.
+   *  A CDN load needs its SRI pin. */
   function loadScript(key, url) {
     if (loaders[key]) return loaders[key];
     loaders[key] = new Promise(res => {
@@ -263,60 +264,18 @@
      with a hard ceiling (MMD_HARD) that even "Render anyway" cannot pass. Diagrams render lazily, when they scroll into
      view, and one at a time with a pause between them, so a page full of them cannot lock the tab in one go. */
   const MMD_MAX = { chars: 4000, lines: 300, edges: 120, nodes: 150 }, MMD_HARD = { chars: 20000, edges: 250 };
-  const MMD_ARROW = /<?(?:-{2,}|={2,}|-\.+-|~{3,}|\.-+|->>|->)[>xo]?(?:\|[^|\n]*\|)?/;
-  /** Rough size of a Mermaid diagram (nodes, edges, lines), used to defer very large diagrams behind a button. */
-  function mermaidSize(code) {
-    const src = String(code || ""); let edges = 0, lines = 0; const nodes = new Set();
-    src.split(/\n|;/).forEach(raw => {
-      const ln = raw.replace(/%%.*$/, ""); if (!ln.trim()) return; lines++;
-      const bare = ln.replace(/"[^"\n]*"|\[[^\]\n]*\]|\([^)\n]*\)|\{[^}\n]*\}|\|[^|\n]*\|/g, " ").replace(/:.*$/, ""); // labels and message text are not nodes
-      const parts = bare.split(MMD_ARROW);
-      for (let i = 0; i + 1 < parts.length; i++) edges += ((parts[i].match(/&/g) || []).length + 1) * ((parts[i + 1].match(/&/g) || []).length + 1);
-      (bare.match(/[A-Za-z_][\w-]*/g) || []).forEach(w => nodes.add(w));
-    });
-    return { chars: src.length, lines, edges, nodes: nodes.size };
-  }
-  const mermaidTooBig = code => { const z = mermaidSize(code); return z.chars > MMD_MAX.chars || z.lines > MMD_MAX.lines || z.edges > MMD_MAX.edges || z.nodes > MMD_MAX.nodes; };
-  let mermaidN = 0, mermaidInit = false, mmdBusy = false, mmdIO = null;
-  const mmdQ = [];
-  /** Render the next queued Mermaid diagram (skipping stale jobs), one at a time. */
-  function mmdPump() {
-    if (mmdBusy) return;
-    let job; while ((job = mmdQ.shift()) && (job.el._afeJob !== job || !job.el.isConnected)) { /* stale: replaced or removed */ }
-    if (!job) return;
-    mmdBusy = true;
-    const done = () => { mmdBusy = false; setTimeout(mmdPump, 50); }; // a pause between diagrams lets input and painting through
-    try { Promise.resolve(job.run()).then(done, done); } catch (e) { done(); }
-  }
-  /** Queue a Mermaid render for when its element scrolls into view (IntersectionObserver; at once without it). */
-  function mmdWhenVisible(el, job) {
-    if (typeof IntersectionObserver !== "function") { job.queued = true; mmdQ.push(job); mmdPump(); return; }
-    if (!mmdIO) mmdIO = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; mmdIO.unobserve(en.target); const j = en.target._afeJob; if (j && !j.queued) { j.queued = true; mmdQ.push(j); mmdPump(); } }), { rootMargin: "300px" });
-    mmdIO.unobserve(el); mmdIO.observe(el);
-  }
-  /** Render a ```mermaid block into el: the Mermaid library from vendor/ (scripts/build-web.js vendors it, pinned) or else the CDN (SRI), drawn as sandboxed SVG, a size guard with a Show button, and the source as a fallback on error. */
+  /** Render a ```mermaid block into el: a blocked library is answered here; js/notes/mermaid-render.js (loaded on the first
+   *  diagram; it also holds the size estimate, AFE.mermaidSize / mermaidTooBig) answers an over-limit diagram and draws the
+   *  rest, when it scrolls into view, sanitising the SVG before inserting it. */
   function renderMermaid(el, code, force) {
     if (!el) return;
     code = String(code || "");
     const fail = () => { el.innerHTML = `<span class="muted">${E(IT("mermaidOff", "Diagram preview needs the Mermaid library, which could not be loaded here. The diagram source is kept."))}</span>`; el.dataset.state = "off"; };
-    const have = () => !!(window.mermaid && typeof window.mermaid.render === "function");
-    if (!have() && AFE.noCdn) { el._afeJob = null; fail(); return; }
-    if (!force && mermaidTooBig(code)) {
-      el._afeJob = null; el._afeSrc = code;
-      el.innerHTML = `<span class="muted">${E(IT("mermaidBig", "This diagram is too large to show automatically."))}</span> <button type="button" class="afe-big-go">${E(IT("renderAnyway", "Render anyway"))}</button>`;
-      el.dataset.state = "big"; return;
-    }
-    const job = { el, queued: false };
-    job.run = () => (have() ? Promise.resolve(true) : loadScript("mermaidLocal", "vendor/mermaid.min.js").then(ok => (ok && have()) || loadScript("mermaid", CDN.mermaid).then(ok2 => ok2 && have()))).then(ok => {
-      if (!ok) { fail(); return; }
-      if (!mermaidInit) { mermaidInit = true; try { if (typeof window.mermaid.initialize === "function") window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", maxTextSize: MMD_HARD.chars, maxEdges: MMD_HARD.edges, theme: document.body.classList.contains("dark") || matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" }); } catch (e) {} }
-      if (el._afeJob !== job) return; // re-rendered meanwhile
-      const id = "afe-mmd-" + (++mermaidN);
-      return Promise.resolve(window.mermaid.render(id, code)).then(r => { if (el._afeJob !== job) return; el.innerHTML = r && r.svg ? r.svg : String(r || ""); el.dataset.state = "ok"; }, () => { if (el._afeJob !== job) return; const z = mermaidSize(code); el.innerHTML = `<span class="muted">${z.edges > MMD_HARD.edges || z.chars > MMD_HARD.chars ? E(IT("mermaidHuge", "This diagram is too large to draw.")) : E(IT("mermaidErr", "This diagram has a syntax error."))}</span>`; el.dataset.state = "err"; });
-    }).catch(fail);
-    el._afeJob = job;
-    if (!have() || el.dataset.state === "big") el.innerHTML = `<span class="muted">${E(IT("mermaidLoading", "Loading diagram preview…"))}</span>`;
-    if (force) { job.queued = true; mmdQ.push(job); mmdPump(); } else mmdWhenVisible(el, job);
+    const have = window.mermaid && typeof window.mermaid.render === "function";
+    if (!have && AFE.noCdn) { el._afeJob = null; fail(); return; }
+    if (!have || el.dataset.state === "big") el.innerHTML = `<span class="muted">${E(IT("mermaidLoading", "Loading diagram preview…"))}</span>`;
+    const tok = el._afeJob = {};
+    lzJS("notes/mermaid-render").then(() => { if (el._afeJob === tok) AFE.mermaidRun(el, code, force); }, fail);
   }
   /* "Render anyway" on an over-limit diagram or formula (read view, previews and the editor alike) */
   document.addEventListener("click", e => {
@@ -881,7 +840,7 @@
     $1, $all, AT_HOOKS, BLOCK_TAGS, CALLOUTS, COLORS, E, EXTRA_SLASH, IT, KEY_HOOKS, LINK_HOOKS, LIVE_HOOKS, MENU_HOOKS,
     PREVIEWS, STATES, ZW, addDays, atom, attData, blocksHTML, copyOut, dateLabel, embedHTML, emptyP, figHTML,
     galleryHTML, held, highlight, hostOf, htmlToMd, inl, liveKeep, mathHTML, mdToHtml, parse, parseWhen, renderHTML,
-    renderMermaid, runPreviews, sanitizeHTML, stats, textOf, todayStr, wantKatex,
+    renderMermaid, runPreviews, sanitizeHTML, stats, textOf, todayStr, wantKatex, loadScript,
     get pendingBlock() { return pendingBlock; }, set pendingBlock(v) { pendingBlock = v; }
   };
   /** @type {any} open namespace: other code adds members (window.AFE is any in app/types/globals.d.ts) */ const AFE = window.AFE = {
@@ -889,7 +848,7 @@
     roundTrip: md => { const d = document.createElement("div"); d.innerHTML = mdToHtml(md); return htmlToMd(d); },
     stats, parseWhen, highlight, texToMathML, sanitizeHTML, fallbackRender,
     /** Render-cost limits for untrusted diagrams and formulas (red-team WEB-R3-01/02). */
-    mermaidSize, mermaidTooBig, limits: { mermaid: MMD_MAX, mermaidHard: MMD_HARD, math: MATH_MAX, mathBudgetMs: MATH_BUDGET, katex: KATEX_OPTS },
+    limits: { mermaid: MMD_MAX, mermaidHard: MMD_HARD, math: MATH_MAX, mathBudgetMs: MATH_BUDGET, katex: KATEX_OPTS },
     /** Other modules may add slash-menu items: {id, label (string|fn), keywords, icon, run(st), when?()} — e.g. "Sub-page" from
         pages.js; an item whose when() returns false (or throws) is left out of the menu. */
     registerSlash: item => { if (item && item.id && typeof item.run === "function" && !EXTRA_SLASH.some(x => x.id === item.id)) EXTRA_SLASH.push(item); },

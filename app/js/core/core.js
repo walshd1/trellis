@@ -125,7 +125,7 @@ const calLong = (d, o) => fmtDateCal(d, o) || parseYmd(d).toLocaleDateString(und
 function fmtTime(t) { if (!t) return ""; const [h, m] = t.split(":").map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); }
 function fmtWhen(s) { if (!s) return ""; return fmtDate(s) + (hasTime(s) ? " " + fmtTime(s.slice(11, 16)) : ""); }
 /** A time estimate in minutes as 25m / 1h / 1h30m; above 4 hours "4h+" unless the estimate style is exact. */
-function fmtEst(m) { if (!m) return ""; if (m > 240 && S.settings.estimateStyle !== "exact") return "4h+"; return m >= 60 ? (m % 60 ? `${Math.floor(m / 60)}h${m % 60}m` : `${m / 60}h`) : `${m}m`; }
+function fmtEst(m) { if (!(m = +m)) return ""; if (m > 240 && S.settings.estimateStyle !== "exact") return "4h+"; return m >= 60 ? (m % 60 ? `${Math.floor(m / 60)}h${m % 60}m` : `${m / 60}h`) : `${m}m`; }
 function fmtSize(b) { if (b == null) return ""; return b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`; }
 /** "today", "yesterday" or "N days ago" for a time in ms. */
 function fmtAgo(ms) { const d = Math.floor((Date.now() - ms) / 864e5); return d <= 0 ? tx("ix.agoToday") : d === 1 ? tx("ix.agoYesterday") : tx("ix.agoDays", { count: d }); }

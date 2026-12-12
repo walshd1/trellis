@@ -96,7 +96,7 @@
     const chips = [];
     if (area) chips.push(`<button class="chip btnchip" data-act="edit-area" data-id="${esc(area.id)}" title="${esc(I7("editArea", "Edit area"))}"><span class="dot" style="background:${esc(area.color || "var(--muted)")};margin:0"></span>${esc(area.name)}</button>`);
     if (parent) chips.push(`<button class="chip btnchip" data-act="nav" data-route="project-${esc(parent.id)}">${ic("folder")}${esc(parent.name)}</button>`);
-    chips.push(`<span class="chip pj-st st-${st}">${esc(st[0].toUpperCase() + st.slice(1))}</span>`);
+    chips.push(`<span class="chip pj-st st-${esc(st)}">${esc(st[0].toUpperCase() + st.slice(1))}</span>`);
     chips.push(`<span class="chip">${esc(I7("openPct", "{open} open · {pct}% done", { open, pct }))}</span>`);
     projTags(p).forEach(l => chips.push(`<button class="chip btnchip pj-tagchip" data-act="pj-tag-filter" data-v="${esc(l)}" style="color:${esc(tagInk(l))}" title="${esc(PT("projects.showTagged", "Show projects tagged #{tag}", { tag: l }))}">#${esc(l)}</button>`));
     if (p.status === "active" && !Engine.projectHasNextAction(p, all())) chips.push(`<span class="chip warnchip" title="Add a next action so this project keeps moving">${ic("next")}No next action</span>`);
@@ -275,8 +275,8 @@
     if ((t.comments || []).length) meta.push(`<span title="Comments">${ic("note")}${t.comments.length}</span>`);
     if (t.assignee) meta.push(`<span>${ic("person")}${esc(t.assignee)}</span>`);
     if (R.kind === "filter" && p) meta.push(`<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}</span>`);
-    const ref = p && p.identifier && t.num ? `<span class="mono kb-ref">${esc(p.identifier)}-${t.num}</span>` : "";
-    return `<div class="kb-card ${done ? "is-done" : ""} ${t.color ? "has-color" : ""}" data-act="open" data-id="${t.id}" data-kb-card="${t.id}" ${R.ro || window.Sortable ? "" : `draggable="true"`} ${t.color ? `style="--tc:${esc(t.color)}"` : ""}>${cover ? `<img class="kb-cover" src="${esc(attSrc(cover))}" alt="">` : ""}<div class="kb-title">${ref}${done ? ic("check", "i kb-done") : ""}${esc(t.title) || "<em>Untitled</em>"}</div>${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>`;
+    const ref = p && p.identifier && t.num ? `<span class="mono kb-ref">${esc(p.identifier)}-${esc(t.num)}</span>` : "";
+    return `<div class="kb-card ${done ? "is-done" : ""} ${t.color ? "has-color" : ""}" data-act="open" data-id="${esc(t.id)}" data-kb-card="${esc(t.id)}" ${R.ro || window.Sortable ? "" : `draggable="true"`} ${t.color ? `style="--tc:${esc(safeColor(t.color))}"` : ""}>${cover ? `<img class="kb-cover" src="${esc(attSrc(cover))}" alt="">` : ""}<div class="kb-title">${ref}${done ? ic("check", "i kb-done") : ""}${esc(t.title) || "<em>Untitled</em>"}</div>${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>`;
   }
   /** The kanban view: bucket columns with counts and limits (full columns marked), cards, the column menus, add-card and add-column inputs, done / default bucket marks. */
   function kanbanHTML(R, v, tasks) {

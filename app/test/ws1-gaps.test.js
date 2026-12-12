@@ -18,7 +18,7 @@ const start = new Set(startupScripts());
 ok("WS1U-01 G1: rows rendered without the project chip still show IDENT-n (js/core/ui-base.js rowMeta)", () => {
   const s = read("js/core/ui-base.js");
   const fn = s.slice(s.indexOf("function rowMeta("), s.indexOf("/** List \"Details\" toggle"));
-  assert.match(fn, /else if \(p && p\.identifier && t\.num\) meta\.push\(`<span class="mono m-ident">\$\{esc\(p\.identifier\)\}-\$\{t\.num\}<\/span>`\)/);
+  assert.match(fn, /else if \(p && p\.identifier && t\.num\) meta\.push\(`<span class="mono m-ident">\$\{esc\(p\.identifier\)\}-\$\{esc\(t\.num\)\}<\/span>`\)/);
 });
 
 ok("WS1U-02 G2: the countdown reads dueCountdown, unset follows the Things look", () => {

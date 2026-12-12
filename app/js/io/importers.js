@@ -1065,6 +1065,12 @@ const Importers = (() => {
       }
     }
     const warnings = [];
+    // CU-01: a record whose id can't be one (js/core/ids.js isId: white space, control characters, quotes, backticks, < > &,
+    // over 200 characters, not text) is left out, as the store seam would refuse it
+    for (const k of ["tasks", "projects"]) if (data[k]) {
+      const keep = data[k].filter(x => typeof x.id === "string" && x.id.length <= 200 && !/[\s\u0000-\u001f\u007f-\u009f"'`<>&]/.test(x.id));
+      if (keep.length < data[k].length) { warnings.push(`${plural(data[k].length - keep.length, k === "tasks" ? "task" : "project")} with an unusable id left out.`); data[k] = keep; }
+    }
     const expected = opts.expectedVersion != null ? opts.expectedVersion : BACKUP_VERSION;
     if (data.version == null) warnings.push("The backup has no version number.");
     else if (data.version !== expected) warnings.push(`Backup version ${data.version} differs from the app's version ${expected}.`);
