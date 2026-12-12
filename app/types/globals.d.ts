@@ -221,6 +221,7 @@ interface SettingsSection {
  * other top-level names (each such file lists them in a JSDoc `@typedef {…} Globals` comment next to its footer). */
 declare var W7Lunar: typeof import("../js/calendar/lunar.js");
 declare var Engine: typeof import("../js/core/engine.js");
+declare var HtmlTag: typeof import("../js/core/html-tag.js");
 declare var TrellisIds: typeof import("../js/core/ids.js");
 declare var Filter: typeof import("../js/core/parse.js")["Filter"];
 declare var QuickAdd: typeof import("../js/core/parse.js")["QuickAdd"];

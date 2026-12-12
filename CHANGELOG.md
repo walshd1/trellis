@@ -51,6 +51,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and the helper adds one check: the token is only sent to the server's own address, so a path that would point the
   call at another host is refused before anything is sent. Start-up code is 124 token bytes smaller (the budget was lowered to match). Test:
   `app/test/server-json.test.js` SJ-01 to SJ-04.
+- App: an `html` tagged template (`js/core/html-tag.js`, loaded lazily) builds markup with every value escaped unless
+  it is marked as already safe. The Plane Home quick links widget, its edit-link dialog and the status updates widget
+  use it; their HTML is unchanged for the same input, hostile input included. Test: `app/test/html-tag.test.js` HT-01
+  to HT-06.
 
 ### Server reliability fixes
 - With a before-write hook set, a write no longer parses every stored task to find what changed: tasks the write did not

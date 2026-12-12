@@ -201,6 +201,11 @@
    "area": "core",
    "to": "js/core/core.js"
   },
+  "js/core/html-tag.js": {
+   "area": "core",
+   "to": "js/core/html-tag.js",
+   "note": "Lazy: the html tagged template (HtmlTag), the first file of each Lazy group whose files use it (\"planehome\")."
+  },
   "js/sync/crdt.js": {
    "area": "sync",
    "to": "js/sync/crdt.js"
