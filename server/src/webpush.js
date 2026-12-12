@@ -89,9 +89,11 @@ function decrypt(body, { uaPrivate, uaPublic, auth }) {
 
 /**
  * Send one push message. → {status, ok, gone} (gone: 404/410, the subscription is dead and should be removed).
- * opts: {vapid: {publicKey, privateKey, subject}, fetchImpl, ttl, urgency, topic, now}
+ * opts: {vapid: {publicKey, privateKey, subject}, fetchImpl (required: the caller's SSRF-safe fetcher, src/safe-fetch.js;
+ * there is no fall-back to the built-in fetch), ttl, urgency, topic, now}
  */
-async function sendPush(sub, payload, { vapid, fetchImpl = fetch, ttl = 3600, urgency = "high", topic = null, now = Date.now() } = {}) {
+async function sendPush(sub, payload, { vapid, fetchImpl, ttl = 3600, urgency = "high", topic = null, now = Date.now() } = {}) {
+  if (typeof fetchImpl !== "function") throw new TypeError("sendPush needs opts.fetchImpl (the server's safe fetcher)");
   const { headers, body } = preparePush(sub, payload, { vapid, ttl, urgency, topic, now });
   const r = await fetchImpl(sub.endpoint, { method: "POST", headers, body });
   try { await r.arrayBuffer(); } catch { /* ignore */ }

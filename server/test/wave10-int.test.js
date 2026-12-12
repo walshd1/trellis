@@ -71,6 +71,21 @@ describe("W10I-01 Web Push crypto (RFC 8291 / RFC 8292)", () => {
     assert.equal(WP.verifyVapidJwt(jwt, WP.generateVapidKeys().publicKey), null);
     assert.equal(WP.unb64u(k.publicKey).length, 65);
   });
+
+  test("sendPush needs a fetcher: no fall-back to the built-in fetch (the server passes its safe fetcher)", async () => {
+    const k = WP.generateVapidKeys(); const ua = require("node:crypto").createECDH("prime256v1"); ua.generateKeys();
+    const sub = { endpoint: "https://push.example.invalid/x", keys: { p256dh: WP.b64u(ua.getPublicKey()), auth: WP.b64u(Buffer.alloc(16, 1)) } };
+    const vapid = Object.assign({ subject: "mailto:ops@example.org" }, k);
+    const realFetch = globalThis.fetch; let builtIn = 0;
+    globalThis.fetch = async () => { builtIn++; return new Response(null, { status: 201 }); };
+    try {
+      await assert.rejects(WP.sendPush(sub, { title: "t" }, { vapid }), TypeError);
+      assert.equal(builtIn, 0, "the built-in fetch is never used");
+      const seen = [];
+      const r = await WP.sendPush(sub, { title: "t" }, { vapid, fetchImpl: async (url, init) => { seen.push(url); return new Response(null, { status: 410 }); } });
+      assert.deepEqual(seen, [sub.endpoint]); assert.equal(r.gone, true);
+    } finally { globalThis.fetch = realFetch; }
+  });
 });
 
 describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {

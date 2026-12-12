@@ -27,6 +27,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - The cluster node no longer reads the test-only variable `TRELLIS_CLUSTER_TEST_SLOW_FINAL_MS`; tests slow a move's
   final copy through an injected hook (`createApp` option `clusterHooks`) instead. The variable is removed from the
   environment reference.
+- `sendPush` (Web Push) requires the caller's fetcher and no longer falls back to the built-in `fetch`; the server
+  already passes its SSRF-safe fetcher.
 
 ### Added
 - Places on tags and a Nearby list while Trellis is open (OmniFocus 9, web part). Turn on Settings → Choose how Trellis
