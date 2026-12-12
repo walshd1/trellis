@@ -194,6 +194,7 @@ Put any reverse proxy in front of it (Caddy, nginx, Traefik, `tailscale serve`).
 | `TRELLIS_BUS_OUTBOX_MAX_ENTRIES` | 50000 | Messages the outbox (`DATA_DIR/_bus-outbox.log`) holds while the broker is away; when full, requests that queue a job get 503 and events are dropped. |
 | `TRELLIS_BUS_OUTBOX_MAX_BYTES` | 67108864 | Bytes the outbox holds while the broker is away (same behaviour when full). |
 | `TRELLIS_SYNC_SECRETS_JOURNAL_MIN` | 5000 | From this many secrets on, secret changes are appended to `_secrets.journal` instead of rewriting `_secrets.json`. |
+| `TRELLIS_SYNC_LIBRARY_CACHE_MB` | 256 | Memory (MB) for the libraries kept in memory after a write, so the next small write serialises and diffs only the records it changes (data.json is still written whole). A library is charged about twice its data.json size; the least recently used go first; `0` turns it off. |
 | `TRELLIS_SYNC_EVENTS_MAX` | 1000 | Open event streams (`GET /v1/events`, live updates) per server process; past it 503. A cluster node sized as in docs/CAPACITY.md takes 10000 or more (raise the open-file limit with it). |
 | `UV_THREADPOOL_SIZE` | 16 | Threads for file reads, fsync and crypto (Node default 4, too few for many libraries: docs/CAPACITY.md). |
 | `TRELLIS_PROXY_MAP` | (none) | The routing proxy's node map: a JSON file's path, or `control` (fetched from the control node). |
