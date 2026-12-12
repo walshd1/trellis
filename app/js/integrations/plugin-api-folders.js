@@ -54,7 +54,7 @@
       S.settings.areas = (S.settings.areas || []).slice(); saveSettings(); return folderOut(a);
     },
     "folders.move": ([projectId, folderId], r) => {
-      const p = S.projects[projectId]; if (!p || p.deletedAt) throw new Error("project not found");
+      const p = Object.prototype.hasOwnProperty.call(S.projects, projectId) && S.projects[projectId]; if (!p || p.deletedAt) throw new Error("project not found");
       if (folderId != null && !areasL().some(a => a.id === folderId)) throw new Error("folder not found");
       p.areaId = folderId || null; if (typeof saveProject === "function") saveProject(p); return { id: p.id, folderId: p.areaId };
     },

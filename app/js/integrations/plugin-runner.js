@@ -39,8 +39,20 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   // blocks and this one fixed loader (its sha256 is in that policy; test/csp-hashes.test.js) runs each, in order, as a blob:
   // script with the loader's nonce.
   const FRAME_LOADER = "(function(){var n=document.currentScript.nonce;[].forEach.call(document.querySelectorAll('script[data-plg]'),function(t){var s=document.createElement('script');s.src=URL.createObjectURL(new Blob([t.textContent],{type:'text/javascript'}));s.async=false;if(n)s.nonce=n;document.body.appendChild(s)})})()";
-  /** The sandboxed iframe document for a plug-in: CSP with a nonce (network only when allowed), the bridge script and its code. */
-  function srcdoc(code, perms) { const safe = String(code).replace(/<\/script/gi, "<\\/script"); const N = cspNonce(); const net = !Array.isArray(perms) || perms.includes("network"); return `<!doctype html><html><head><meta charset="utf-8">${net ? "" : NO_NET_CSP}<style>body{font:13px system-ui,sans-serif;margin:8px;color:#333;background:#fff}</style></head><body><script type="text/plain" data-plg>${BOOT}${PLUGIN_BOOT.join("\n").replace(/<\/script/gi, "<\\/script")}<\/script><script type="text/plain" data-plg>${safe}<\/script><script${N}>${FRAME_LOADER}<\/script></body></html>`; }
+  // Without "network" the plug-in's code runs in a dedicated worker the frame starts, not in the frame itself: a worker has no
+  // WebRTC (RTCPeerConnection would reach a STUN / TURN server the CSP doesn't govern), no DOM to make a fresh frame or
+  // document from, and can't navigate the frame to one. The frame keeps only this relay (calls up, answers and events down);
+  // the worker's prelude gives the bridge its window / parent / message-source shape.
+  const WORKER_HOST = "(function(){var t=document.querySelector('script[data-plw]');var w=new Worker(URL.createObjectURL(new Blob([t.textContent],{type:'text/javascript'})));t.remove();addEventListener('message',function(e){if(e.source===parent)w.postMessage(e.data)});w.onmessage=function(e){parent.postMessage(e.data,'*')}})();";
+  const WORKER_PRE = "var window=self,parent={postMessage:function(m){self.postMessage(m)}};(function(a){self.addEventListener=function(t,f,o){return a.call(self,t,t==='message'&&typeof f==='function'?function(e){f({data:e.data,source:parent})}:f,o)}})(self.addEventListener);\n";
+  /** The sandboxed iframe document for a plug-in: CSP with a nonce (network only when allowed), the bridge script and its
+   *  code (without the network permission: both in a worker, WORKER_HOST). */
+  function srcdoc(code, perms) {
+    const safe = String(code).replace(/<\/script/gi, "<\\/script"); const N = cspNonce(); const net = !Array.isArray(perms) || perms.includes("network");
+    const boot = `${BOOT}${PLUGIN_BOOT.join("\n").replace(/<\/script/gi, "<\\/script")}`;
+    const run = net ? `<script type="text/plain" data-plg>${boot}<\/script><script type="text/plain" data-plg>${safe}<\/script>` : `<script type="text/plain" data-plw>${WORKER_PRE}${boot}\n;${safe}<\/script><script type="text/plain" data-plg>${WORKER_HOST}<\/script>`;
+    return `<!doctype html><html><head><meta charset="utf-8">${net ? "" : NO_NET_CSP}<style>body{font:13px system-ui,sans-serif;margin:8px;color:#333;background:#fff}</style></head><body>${run}<script${N}>${FRAME_LOADER}<\/script></body></html>`;
+  }
   /** The hidden container for plug-in panels, made on first use. */
   function host() {
     let h = document.getElementById("oxPluginHost");
@@ -87,9 +99,9 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   };
   const API = {
     "tasks.list": ([q]) => { let list = all(); if (q) { const f = compileFilter(String(q)); list = list.filter(f.test); } return list.slice(0, 500).map(t => OrgX.pluginTask(t, S.projects)); },
-    "tasks.add": ([f], r) => { if (++r.adds > 100) throw new Error("too many new tasks from one plugin"); const { fields, errors } = OrgX.pluginFields(f); if (errors.length) throw new Error(errors.join("; ")); if (!fields.title) throw new Error("title is required"); if (fields.projectId && !S.projects[fields.projectId]) delete fields.projectId; const t = createTask(Object.assign({ status: "inbox" }, fields), { by: "plugin " + r.name }); return OrgX.pluginTask(t, S.projects); },
-    "tasks.update": ([id, f], r) => { const t = S.tasks[id]; if (!t || t.deletedAt) throw new Error("task not found"); const { fields, errors } = OrgX.pluginFields(f); if (errors.length) throw new Error(errors.join("; ")); if (fields.projectId && !S.projects[fields.projectId]) delete fields.projectId; updateTask(id, fields, { by: "plugin " + r.name }); return OrgX.pluginTask(S.tasks[id], S.projects); },
-    "tasks.complete": ([id]) => { const t = S.tasks[id]; if (!t || t.deletedAt) throw new Error("task not found"); completeTask(id); return OrgX.pluginTask(S.tasks[id], S.projects); },
+    "tasks.add": ([f], r) => { if (++r.adds > 100) throw new Error("too many new tasks from one plugin"); const { fields, errors } = OrgX.pluginFields(f); if (errors.length) throw new Error(errors.join("; ")); if (!fields.title) throw new Error("title is required"); if (fields.projectId && !own(S.projects, fields.projectId)) delete fields.projectId; const t = createTask(Object.assign({ status: "inbox" }, fields), { by: "plugin " + r.name }); return OrgX.pluginTask(t, S.projects); },
+    "tasks.update": ([id, f], r) => { const t = own(S.tasks, id) && S.tasks[id]; if (!t || t.deletedAt) throw new Error("task not found"); const { fields, errors } = OrgX.pluginFields(f); if (errors.length) throw new Error(errors.join("; ")); if (fields.projectId && !own(S.projects, fields.projectId)) delete fields.projectId; updateTask(id, fields, { by: "plugin " + r.name }); return OrgX.pluginTask(S.tasks[id], S.projects); },
+    "tasks.complete": ([id]) => { const t = own(S.tasks, id) && S.tasks[id]; if (!t || t.deletedAt) throw new Error("task not found"); completeTask(id); return OrgX.pluginTask(S.tasks[id], S.projects); },
     "projects.list": () => activeProjects().map(p => ({ id: p.id, name: p.name, status: p.status })),
     toast: ([m], r) => { toast(IT("plgToast", "{name}: {msg}", { name: r.name, msg: String(m).slice(0, 200) })); return true; },
     command: ([id, label], r) => { id = String(id).slice(0, 40); r.commands = r.commands.filter(c => c.id !== id).concat([{ id, label: String(label).slice(0, 60) }]).slice(0, 10); if (/^settings/.test(curRoute())) renderBody(); return true; },
@@ -100,6 +112,11 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   const REFUSED = { proto: "that name isn't allowed: __proto__, constructor and prototype keys are refused", depth: "the call is nested too deeply", nodes: "the call is too large", size: "the call is too large", other: "the call was refused: it isn't plain JSON-like data" };
   const CALL = { type: "object", extra: "drop", keys: { oxCall: { type: "text", max: 64, pattern: /^[A-Za-z][\w.:-]*$/ }, id: { type: "oneOf", of: [{ type: "integer", min: 0 }, { type: "text", max: 64 }] },
     args: { type: "array", max: 8, optional: true, items: { type: "any" } } } };
+  /* Record ids name an own property of S.tasks / S.projects …: a value that names a member every object inherits ("__proto__",
+     "constructor", "toString" …) or "prototype" is never an id. Refused wherever a call carries an id: a plain text argument, a
+     list of them, or a field named id / ids / …Id / …Ids at any depth (the keys themselves are checked by CALL above). */
+  const notId = v => typeof v === "string" && (v === "prototype" || v in Object.prototype);
+  const badId = (v, k, d = 0) => d > 16 ? true : Array.isArray(v) ? v.some(x => badId(x, k, d + 1)) : v && typeof v === "object" ? Object.keys(v).some(x => badId(v[x], x, d + 1)) : (k === null || /^ids?$|Ids?$/.test(k)) && notId(v);
   window.addEventListener("message", e => {
     if (!e.data || typeof e.data !== "object" || !e.data.oxCall) return; // not a plug-in call: another listener's message
     const id = Object.keys(running).find(k => running[k].frame.contentWindow === e.source); if (!id) return;
@@ -114,6 +131,7 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     if (!mayRun()) return reply({ error: "plugins are turned off" });
     const now = Date.now(); if (now - r.windowStart > 1000) { r.windowStart = now; r.calls = 0; } if (++r.calls > 60) return reply({ error: "too many calls" });
     const fn = own(API, d.oxCall) ? API[d.oxCall] : null; if (!fn) return reply({ error: "unknown call " + String(d.oxCall).slice(0, 40) });
+    if (d.oxCall !== "toast" && badId(Array.isArray(d.args) ? d.args : [], null)) return reply({ error: REFUSED.proto });
     if (r.perms) { const need = PLG_PERM(d.oxCall, d.args); if (need === false) return reply({ error: "package plug-ins can't use " + String(d.oxCall).slice(0, 40) }); const miss = [].concat(need || []).find(p => !r.perms.includes(p)); if (miss) return reply({ error: `this plug-in's manifest doesn't ask for the ${miss} permission` }); }
     const fail = err => reply({ error: String(err && err.message || err).slice(0, 300) });
     try { const args = Array.isArray(d.args) ? d.args.slice(0, 3) : []; Promise.resolve(fn(args, r)).then(v => reply({ result: JSON.parse(JSON.stringify(v ?? null)) }), fail); } catch (err) { fail(err); } // calls may answer later (dialogs)
@@ -147,7 +165,7 @@ trellis.command(id, label, fn) adds a button here · trellis.on("taskCompleted",
   /** The sync other files call (shared plug-ins changed, a package installed): nothing until ready(), so no plug-in starts with only part of its API. */
   const syncWhenReady = () => { if (isReady) syncPlugins(); };
   Hooks.on("settings:saved", syncWhenReady); // Features → Plug-ins turned off (or on again): stop or start the plug-ins now
-  window.OrgPlugins = { running, sync: syncWhenReady, API, PLG_PERM, state: pstate, save, sections, completed, ready }; // API: js/integrations/plugins-api.js adds projects, tags, perspectives and dialogs
+  window.OrgPlugins = { running, sync: syncWhenReady, API, PLG_PERM, state: pstate, save, sections, completed, ready, badId }; // API: js/integrations/plugins-api.js adds projects, tags, perspectives and dialogs
 
   scheduleRender();
 
