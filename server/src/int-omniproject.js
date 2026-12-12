@@ -30,10 +30,11 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
+const { createNsRunner } = require("./ns-runner");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const { safeJsonParse } = require("./security");
 const T = require("./trellis");
-const { reminderTimes: REMIND, openTask } = require("./integrations");
+const { reminderTimes: REMIND, openTask, originOf } = require("./integrations");
 const { HttpError } = T;
 let OMS = null;
 try { OMS = require("../vendor/omniproject-source.js"); } catch { OMS = null; }
@@ -96,7 +97,9 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
     const ic = await integrations.load(ns); const prev = sourceOf(ic) || {};
     const baseUrl = typeof body.baseUrl === "string" ? body.baseUrl.trim().replace(/\/+$/, "") : prev.baseUrl || "";
     if (!/^https?:\/\/[^\s/]+(\/\S*)?$/i.test(baseUrl) || baseUrl.length > 500) throw new HttpError(400, "baseUrl must be your OmniProject address (https://…)");
-    const token = typeof body.token === "string" && body.token.trim() ? body.token.trim() : prev.token || "";
+    // the stored token (and the ingest secret) go to the address they were given for: a new address needs them again
+    const moved = !!prev.baseUrl && originOf(prev.baseUrl) !== originOf(baseUrl);
+    const token = typeof body.token === "string" && body.token.trim() ? body.token.trim() : moved ? "" : prev.token || "";
     if (!token) throw new HttpError(400, "paste an OmniProject API token");
     if (token.length > 4096 || /\s/.test(token)) throw new HttpError(400, "that doesn't look like an API token");
     const user = typeof body.user === "string" ? body.user.trim().slice(0, 254) : prev.user || "";
@@ -107,6 +110,7 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
     const cat = await catalogueFor({ baseUrl, token }); // proves the address and token work before anything is saved
     const mine = { id: prev.id || undefined, type: TYPE, baseUrl, token, user, planId: projects, includeUnassigned, writeBack: "writeBack" in body ? !!body.writeBack : !!prev.writeBack, label: "OmniProject", projectName: typeof body.projectName === "string" && body.projectName.trim() ? body.projectName.trim().slice(0, 120) : prev.projectName || "OmniProject" };
     await integrations.update(ns, cc => integrations.applyPatch(cc, { sources: cc.sources.filter(s => s.type !== TYPE).map(s => ({ id: s.id, type: s.type })).concat([mine]) }));
+    if (moved) await update(ns, c => { c.notify.secret = ""; c.notify.on = false; });
     audit("integration.connect", { ns, target: "integration:" + TYPE, provider: TYPE, host: (() => { try { return new URL(baseUrl).host; } catch { return ""; } })(), replaced: !!prev.id || undefined });
     return Object.assign(await view(ns), { catalogue: cat });
   }
@@ -288,22 +292,21 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
   }
 
   /* ---------- scheduler ---------- */
-  let busy = false;
+  const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "omniproject" }); // each library on its own
   async function tick(now = clock()) {
-    if (busy) return { skipped: true };
-    busy = true; const out = { notified: 0, refreshed: 0 };
-    try {
-      for (const ns of (config.tokenHashes || config.tokens.map(sha256))) {
-        let c; try { c = await load(ns); } catch { continue; }
+    const out = { notified: 0, refreshed: 0 };
+    {
+      await runner.run(config.tokenHashes || config.tokens.map(sha256), async ns => {
+        let c; try { c = await load(ns); } catch { return; }
         try {
           if (c.notify.on && c.notify.secret) out.notified += await notifyReminders(ns, c, now);
           if (c.dirty && now.getTime() - (c.lastRefresh || 0) >= REFRESH_GAP_MS) { await refresh(ns, now); out.refreshed++; }
         } catch (e) {
-          if (e && e.status === 409) continue; // encrypted namespace: nothing to read
+          if (e && e.status === 409) return; // encrypted namespace: nothing to read
           if (logger) logger.warn("omniproject tick failed", { err: String(e && e.message || e).slice(0, 300) });
         }
-      }
-    } finally { busy = false; }
+      });
+    }
     return out;
   }
   let timer = null;

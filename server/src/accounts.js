@@ -213,9 +213,11 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   }
   const setLimitsProvider = fn => { limitsProvider = typeof fn === "function" ? fn : null; planCache.clear(); };
   // the per-library limits are enforced where the checks live: the storage budget, data.json's size, spaces and members
-  if (quota && quota.setBudgetFor) quota.setBudgetFor(async ns => { const l = await nsLimits(ns); return l ? l.storageQuotaBytes : null; });
+  /** A library's limits; a shared space's are those of the library that owns it (src/spaces.js ownerLibOf). */
+  const budgetOf = async ns => (await nsLimits(ns)) || (spaces && spaces.ownerLibOf ? await spaces.ownerLibOf(ns).then(o => (o ? nsLimits(o) : null), () => null) : null);
+  if (quota && quota.setBudgetFor) quota.setBudgetFor(async ns => { const l = await budgetOf(ns); return l ? l.storageQuotaBytes : null; });
   if (devices && devices.setMaxFor) devices.setMaxFor(async ns => { const l = await nsLimits(ns); return l ? l.maxDevices : null; }); // pairing and /v1/devices too
-  store.maxDataFor = async ns => { const l = await nsLimits(ns); return l ? l.maxDataBytes : null; };
+  store.maxDataFor = async ns => { const l = await budgetOf(ns); return l ? l.maxDataBytes : null; };
   if (spaces && spaces.setNsLimits) spaces.setNsLimits(nsLimits);
 
   /* ---------- transport, cookies, CSRF ---------- */

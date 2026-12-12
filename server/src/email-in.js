@@ -198,7 +198,9 @@ function mergeInert(raw, edited) {
 
 /** Task fields for an inbound email. */
 function emailToTask(mail) {
-  const clean = s => String(s || "").replace(/\r\n?/g, "\n");
+  // control characters other than tab and line breaks (the input gate's rule, src/inbound.js CTRL_TEXT) are dropped: mail
+  // text is taken as it comes, but nothing a JSON write would refuse reaches the library (CalDAV XML, exports)
+  const clean = s => String(s || "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
   let subject = clean(mail.subject).replace(/\s+/g, " ").trim();
   for (let i = 0; i < 3; i++) subject = subject.replace(/^(?:fwd?|fw|re|aw|wg|tr)\s*:\s*/i, "");
   const body = clean(mail.text).replace(/\n{3,}/g, "\n\n").trim();

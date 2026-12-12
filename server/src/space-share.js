@@ -72,10 +72,16 @@ const GUEST_ORDER = ["view", "comment", "intake"];
 const LEVEL_NAME = { [A.RANK.viewer]: "view", [A.RANK.commenter]: "comment", [A.RANK.editor]: "edit" };
 const PROJECT_ROLES = ["viewer", "commenter", "editor"];
 const NONE = "none"; // a project role: no access (the project and everything in it is hidden from the member)
-const MID_RE = /^m[0-9a-f]{16}$/, RID_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
+const MID_RE = /^m[0-9a-f]{16}$/, RID_RE0 = /^[A-Za-z0-9_.:-]{1,80}$/;
+const { UNSAFE_KEYS } = require("./security");
+/** A record id used as a key of the space.json maps: the id shape, never a prototype key ("__proto__", "constructor",
+    "prototype"). RID_RE keeps the RegExp face (.test) the routes use. */
+const RID_RE = { test: s => typeof s === "string" && RID_RE0.test(s) && !UNSAFE_KEYS.has(s) };
 const SHARED_MAX = 2000, PER_ITEM = 50, TITLE_MAX = 500, BODY_MAX = 900 * 1024;
 const { isObj } = require("./obj");
 const own = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
+/** The inner map o[k] (made when missing), read as an own property only; k is never a prototype key. */
+function slot(o, k) { if (UNSAFE_KEYS.has(k)) throw new HttpError(400, "bad id"); if (!own(o, k) || !isObj(o[k])) o[k] = {}; return o[k]; }
 
 /**
  * A member's grants in sp: {projects: {projectId: rank (-1: hidden)}, pages: {pageId: rank}, hidden: [projectId], any (a
@@ -260,7 +266,7 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
       if (b.level === null) { if (own(sp.shares, b.page)) { delete sp.shares[b.page][b.member]; if (!Object.keys(sp.shares[b.page]).length) delete sp.shares[b.page]; } }
       else {
         if (!own(sp.shares, b.page) && Object.keys(sp.shares).length >= SHARED_MAX) throw new HttpError(409, `the space has the most shared pages it keeps (${SHARED_MAX})`, { code: "shares_max" });
-        const m = sp.shares[b.page] = isObj(sp.shares[b.page]) ? sp.shares[b.page] : {};
+        const m = slot(sp.shares, b.page);
         if (!own(m, b.member) && Object.keys(m).length >= PER_ITEM) throw new HttpError(409, `a page is shared with at most ${PER_ITEM} people`, { code: "shares_max" });
         m[b.member] = b.level;
       }
@@ -300,7 +306,7 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
       if (b.role === null) { if (own(sp.projectRoles, b.project)) { delete sp.projectRoles[b.project][b.member]; if (!Object.keys(sp.projectRoles[b.project]).length) delete sp.projectRoles[b.project]; } }
       else {
         if (!own(sp.projectRoles, b.project) && Object.keys(sp.projectRoles).length >= SHARED_MAX) throw new HttpError(409, `the space has the most projects with their own roles it keeps (${SHARED_MAX})`, { code: "roles_max" });
-        const m = sp.projectRoles[b.project] = isObj(sp.projectRoles[b.project]) ? sp.projectRoles[b.project] : {};
+        const m = slot(sp.projectRoles, b.project);
         if (!own(m, b.member) && Object.keys(m).length >= PER_ITEM) throw new HttpError(409, `a project has at most ${PER_ITEM} members with their own role`, { code: "roles_max" });
         m[b.member] = b.role;
       }
@@ -384,7 +390,7 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
       if (b.level === null) { if (own(sp.projectShares, b.project)) { delete sp.projectShares[b.project][b.member]; if (!Object.keys(sp.projectShares[b.project]).length) delete sp.projectShares[b.project]; } }
       else {
         if (!own(sp.projectShares, b.project) && Object.keys(sp.projectShares).length >= SHARED_MAX) throw new HttpError(409, `the space has the most shared projects it keeps (${SHARED_MAX})`, { code: "shares_max" });
-        const m = sp.projectShares[b.project] = isObj(sp.projectShares[b.project]) ? sp.projectShares[b.project] : {};
+        const m = slot(sp.projectShares, b.project);
         if (!own(m, b.member) && Object.keys(m).length >= PER_ITEM) throw new HttpError(409, `a project is shared with at most ${PER_ITEM} guests`, { code: "shares_max" });
         m[b.member] = b.level;
       }
@@ -395,9 +401,18 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
   }
   /** Give the guest who just joined with an invite its project share (called by src/spaces.js join, under the space lock). */
   function applyInviteShare(sp, mid, share) {
-    if (!share || typeof share.project !== "string" || !own(GUEST_LEVELS, share.level) || sp.e2e) return false;
+    if (!share || !RID_RE.test(share.project) || !own(GUEST_LEVELS, share.level) || sp.e2e) return false;
     sp.projectShares = isObj(sp.projectShares) ? sp.projectShares : {};
-    const m = sp.projectShares[share.project] = isObj(sp.projectShares[share.project]) ? sp.projectShares[share.project] : {};
+    const m = slot(sp.projectShares, share.project);
+    if (Object.keys(m).length >= PER_ITEM) return false;
+    m[mid] = share.level; return true;
+  }
+  /** Give the member who just joined with an invite its page share (src/spaces.js join, under the space lock). */
+  function applyInvitePageShare(sp, mid, share) {
+    if (!share || !RID_RE.test(share.page) || !own(LEVELS, share.level) || sp.e2e) return false;
+    sp.shares = isObj(sp.shares) ? sp.shares : {};
+    if (!own(sp.shares, share.page) && Object.keys(sp.shares).length >= SHARED_MAX) return false;
+    const m = slot(sp.shares, share.page);
     if (Object.keys(m).length >= PER_ITEM) return false;
     m[mid] = share.level; return true;
   }
@@ -432,7 +447,7 @@ function createSpaceShare({ service, update, lookup, record, stampField, forbidd
     if (sub[0] === "project-roles" && sub.length === 1) { if (read) return answer({ projectRoles: sp.e2e ? {} : sp.projectRoles || {}, restricted: sp.e2e ? {} : sp.restricted || {} }); if (M === "POST") return setProjectRole(req, res, auth, readJson, send); }
     return null;
   }
-  return { route, grantsOf, effRank, checkComment, dropMember, viewOf, hiddenKeys, recHidden, filterSnapshot, applyInviteShare, NONE, GUEST_LEVELS };
+  return { route, grantsOf, effRank, checkComment, dropMember, viewOf, hiddenKeys, recHidden, filterSnapshot, applyInviteShare, applyInvitePageShare, pageOf, projectOf: projectOfSnap, NONE, GUEST_LEVELS };
 }
 
-module.exports = { createSpaceShare, grantsOf, effRank, projectOf, viewOf, hiddenKeys, recHidden, filterSnapshot, LEVELS, GUEST_LEVELS, GUEST_ORDER, PROJECT_ROLES, NONE };
+module.exports = { createSpaceShare, grantsOf, effRank, projectOf, viewOf, hiddenKeys, recHidden, filterSnapshot, LEVELS, GUEST_LEVELS, GUEST_ORDER, PROJECT_ROLES, NONE, RID_RE };

@@ -58,7 +58,7 @@ const POLICY = [
   // ---- attachments and blobs (the space's own storage budget) ----
   ["POST DELETE", "attachments/orphans", "admin"], // deletes files nobody references
   ["GET HEAD", "attachments/**", "viewer"],
-  ["PUT DELETE", "attachments/**", "editor"],
+  ["PUT DELETE", "attachments/**", scoped("editor")], // with project roles or page shares: editor on every record naming the file (src/app.js attachmentWritable)
   // ---- the space itself (src/spaces.js) ----
   ["GET HEAD", "spaces/:id", "pending"],
   ["PATCH", "spaces/:id", "admin"],

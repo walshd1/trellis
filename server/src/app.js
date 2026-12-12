@@ -79,6 +79,10 @@ const CLAUDE_ORIGINS = [/^https:\/\/claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*cla
 /** Routes the per-IP API limit applies to; everything else is the web app's static files (exempt: several devices installing
     the PWA behind one NAT must not hit 429), counted only when no file answered. */
 const API_PATH = /^\/(v1|api|dav|mcp|broker|calendar|push|hooks|admin|\.well-known)(\/|$)/;
+/** Routes outside API_PATH that act for a library (published pages and forms, Slack and OmniProject capture, workspace
+    OAuth pages): a standby or fenced server answers them 503 like the API; so is any request that is not a GET/HEAD/OPTIONS. */
+const CLIENT_PATH = /^\/(p|slack|omni|oauth)(\/|$)/;
+const SAFE_METHOD = new Set(["GET", "HEAD", "OPTIONS"]);
 /** If-None-Match (round 10, N7): null when absent, ["*"], or the listed tags without W/; a malformed header is a 400. */
 function parseIfNoneMatch(h) {
   if (h === undefined || h === null || h === "") return null;
@@ -909,8 +913,27 @@ function createApp(config, opts = {}) {
     const names = [rel, path.basename(rel)];
     const hit = text => names.some(n => text.includes(n));
     if (!hit(JSON.stringify(hidden))) return;
-    let chat = ""; try { chat = await fsp.readFile(path.join(store.nsDir(ns), "chat.json"), "utf8"); } catch (e) { chat = ""; }
+    // the chat names only its own uploads (chat/<name>): a message mentioning another file's name does not make it readable
+    let chat = ""; if (rel.startsWith("chat/")) try { chat = await fsp.readFile(path.join(store.nsDir(ns), "chat.json"), "utf8"); } catch (e) { chat = ""; }
     if (!hit(JSON.stringify(v.filter(snapshot)) + chat)) throw new HttpError(404, "attachment not found");
+  }
+  /** Project roles and page shares (src/space-share.js): replacing or deleting a file needs the editor role on every record
+      that names it (as changing the record itself does, src/space-content.js scope rules); a file no record names needs
+      the space's editor role or an editor grant. Nothing to check for a member without grants at editor and up. */
+  async function attachmentWritable(ns, rel) {
+    const c = requestContext.getStore(); const cc = c && c.content; if (!cc || !cc.scoped || cc.trusted) return;
+    const { snapshot } = await store.read(ns); if (!snapshot || isEncrypted(snapshot)) return;
+    const names = [rel, path.basename(rel)]; let named = false;
+    for (const coll of ["tasks", "projects", "pages"]) {
+      const m = snapshot[coll]; if (!m || typeof m !== "object") continue;
+      for (const id of Object.keys(m)) {
+        const r = m[id]; if (!r || typeof r !== "object") continue;
+        const t = JSON.stringify(r); if (!names.some(n => t.includes(n))) continue;
+        named = true;
+        if (!cc.canEdit(coll, id, r)) throw new HttpError(403, "changing this attachment needs the editor role on the item it belongs to", { code: "scope_forbidden" });
+      }
+    }
+    if (!named && !cc.canEditSome()) throw new HttpError(403, "adding attachments needs the editor role", { code: "scope_forbidden" });
   }
   async function attachments(req, res, ns, segs, p) {
     const M = req.method;
@@ -938,7 +961,7 @@ function createApp(config, opts = {}) {
       return send(res, 200, M === "DELETE" ? { deleted, skippedRecent } : { orphans, skippedRecent, dryRun: true });
     }
     const { full, rel } = attachmentPath(ns, segs);
-    try { await attachmentSeen(ns, rel); } catch (e) { if (M === "PUT") req.resume(); throw e; } // read, replace or delete: not a file only hidden records name
+    try { await attachmentSeen(ns, rel); if (M === "PUT" || M === "DELETE") await attachmentWritable(ns, rel); } catch (e) { if (M === "PUT") req.resume(); throw e; } // read, replace or delete: not a file only hidden records name; replace or delete: editor on its records
     if (M === "GET" || M === "HEAD") {
       // one open file gives the size, the ETag, the signed hash and the body: a DELETE or replace meanwhile changes none of them
       const f = await openFile(full);
@@ -1076,7 +1099,7 @@ function createApp(config, opts = {}) {
       return send(res, 200, out);
     }
     if (await ha.replicaRoute(req, res, url, send)) return; // /v1/replica/* (the primary's replica API; own limits and token)
-    if (ha.gate(req, res, p, send, api || p.startsWith("/p/"))) return; // a standby or fenced server: 503 for client routes
+    if (ha.gate(req, res, p, send, api || CLIENT_PATH.test(p) || !SAFE_METHOD.has(req.method))) return; // a standby or fenced server: 503 for client routes (API, published pages, capture hooks, OAuth pages) and for every write
     // TRELLIS_SYNC_SIGNAL_ONLY: nothing but the signalling relay (and the web app's files, if any)
     if (config.signalOnly && p.replace(/\/+$/, "") !== "/v1/signal" && (api || p.startsWith("/p/"))) { if (requests.exceeded(ip)) return tooMany(res); throw new HttpError(404, "not found"); }
     // a shared-space member's live messages (POST /v1/live) have their own per-member rate (src/live.js), counted after the

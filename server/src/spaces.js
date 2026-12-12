@@ -38,7 +38,7 @@ const { createContentCheck } = require("./space-content"); // step S4: what an e
 const E2E_PLAIN = new Set(["tasks", "projects", "areas", "sections", "search", "pages"]);
 const { createSpaceE2E } = require("./space-e2e"); // step S8: end-to-end encrypted spaces (signed roster, key wraps, sealed comments)
 const { createSpaceCollab } = require("./space-collab"); // round "collab": the space's chat, members' notices (mentions), push to members
-const { createSpaceShare } = require("./space-share"); // round 10: pages shared with chosen members and guests, project roles
+const { createSpaceShare, RID_RE } = require("./space-share"); // round 10: pages shared with chosen members and guests, project roles
 const { createSpaceConvert } = require("./space-convert"); // WS4 G9/G10: turning on end-to-end encryption, device keys, re-joining
 let PeerProto = null; try { PeerProto = require("../vendor/peer-proto.js"); } catch { PeerProto = null; } // (R17-01: a HAVE's signature; node scripts/vendor.js ../app)
 
@@ -166,7 +166,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     for (const k of ["signPub", "dhPub"]) if (body[k] !== undefined && body[k] !== null) { if (typeof body[k] !== "string" || !PUB_RE.test(body[k])) throw new HttpError(400, `${k} must be a base64 public key`); out[k] = body[k]; }
     return out;
   }
-  function checkNodeId(node) { if (typeof node !== "string" || !NODE_RE.test(node)) throw new HttpError(400, "send `node`: this device's HLC node id for the space (1-16 lower-case letters and digits)"); return node; }
+  function checkNodeId(node) { if (typeof node !== "string" || !NODE_RE.test(node) || node === "constructor") throw new HttpError(400, "send `node`: this device's HLC node id for the space (1-16 lower-case letters and digits)"); return node; }
   /**
    * Add a member to the space with id spaceId: {name, role, node, signPub?, dhPub?, addedBy, status: "active" | "pending",
    * inviteId?}. Inside the space lock: the node must be new to the space, the space must have room. Returns
@@ -353,17 +353,50 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       record(sp, ns, "create", { by: memberId, e2e: sp.e2e });
       try { await lock(ns, () => persist(ns, sp)); }
       catch (e) { await store.revokeSecret(ns, "member", tokenId).catch(() => {}); throw e; }
-      idx.spaces[id] = { creator: auth.ns, createdAt: t };
+      idx.spaces[id] = { creator: auth.ns, createdAt: t, member: memberId };
       await atomicWrite(indexFile(), JSON.stringify(idx));
       return send(res, 201, { spaceId: id, memberId, token, role: "owner", name, e2e: sp.e2e });
     });
   }
 
+  /* ---------- where a library stands in a space it created ---------- */
+  /** Whether member-token entry e of space id was made by library lib (tags lib / viaDevice / viaRecovery, src/app.js). */
+  const tiedTo = (e, id, lib) => !!e && e.kind === "member" && e.spaceId === id && e.ns === spaceNs(id) && (e.lib === lib || (typeof e.viaDevice === "string" && e.viaDevice.startsWith(lib + ":")) || e.viaRecovery === lib);
+  const untied = e => !e.lib && !e.viaDevice && !e.viaRecovery;
+  const activeIn = (sp, mid) => typeof mid === "string" && own(sp.members, mid) && !!sp.members[mid] && !sp.members[mid].removedAt && !sp.members[mid].revokedAt;
+  const libOf = e => (e.lib || (typeof e.viaDevice === "string" ? e.viaDevice.split(":")[0] : "") || e.viaRecovery || null);
+  /** The library that owns space sp now: the one its owner's member token is tied to; with no tie at all (self-hosted,
+      spaces from before the ties) the creator while the owner is still the member that created it. → ns | null */
+  async function ownerLib(sp, entry, secrets) {
+    if (!sp || !activeIn(sp, sp.ownerId)) return null;
+    const toks = Object.values(secrets || await store.loadSecrets()).filter(e => e && e.kind === "member" && e.spaceId === sp.id && e.ns === spaceNs(sp.id) && e.memberId === sp.ownerId);
+    const tied = toks.find(e => !untied(e)); if (tied) return libOf(tied);
+    return entry && typeof entry.creator === "string" && (!entry.member || entry.member === sp.ownerId) ? entry.creator : null;
+  }
+  /** "owner" | "member" | "gone": where library lib stands in space sp (index entry `entry`). */
+  async function standing(sp, entry, lib, secrets) {
+    if ((await ownerLib(sp, entry, secrets)) === lib) return "owner";
+    const all = Object.values(secrets);
+    if (all.some(e => tiedTo(e, sp.id, lib) && activeIn(sp, e.memberId))) return "member";
+    // the member that created the space, its tokens tied to no library: still the creator's while it is active
+    const first = entry && entry.creator === lib && typeof entry.member === "string" ? entry.member : null;
+    const firstToks = first ? all.filter(e => e && e.kind === "member" && e.spaceId === sp.id && e.ns === spaceNs(sp.id) && e.memberId === first) : [];
+    return first && activeIn(sp, first) && firstToks.length && firstToks.every(untied) ? "member" : "gone";
+  }
+  /** The library whose plan limits space namespace ns (the owner's, src/accounts.js), or null for any other namespace. */
+  async function ownerLibOf(ns) {
+    const sp = await load(ns); if (!sp || !ID_RE.test(sp.id) || spaceNs(sp.id) !== ns) return null;
+    const idx = await readIndex();
+    return ownerLib(sp, own(idx.spaces, sp.id) ? idx.spaces[sp.id] : null, null);
+  }
+
+  /** GET /v1/spaces: the spaces this library created and still owns or is an active member of. */
   async function list(res, auth, send) {
-    const idx = await readIndex(); const out = [];
+    const idx = await readIndex(); const out = []; let secrets = null;
     for (const [id, s] of Object.entries(idx.spaces)) {
       if (!s || s.creator !== auth.ns || !ID_RE.test(id)) continue;
       const sp = await load(spaceNs(id)); if (!sp) continue;
+      if ((await standing(sp, s, auth.ns, secrets || (secrets = await store.loadSecrets()))) === "gone") continue;
       out.push({ id, name: sp.name, createdAt: sp.createdAt, e2e: !!sp.e2e, members: Object.values(sp.members).filter(m => !m.removedAt).length });
     }
     return send(res, 200, { spaces: out });
@@ -442,11 +475,12 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     // G11: or one project ({project, level: view | comment | intake}); a project share goes to guests only
     const projShare = shareOf && typeof shareOf === "object" && shareOf.project !== undefined;
     if (projShare) {
-      if (typeof shareOf.project !== "string" || !/^[A-Za-z0-9_.:-]{1,80}$/.test(shareOf.project) || shareOf.page !== undefined || !["view", "comment", "intake"].includes(shareOf.level)) throw new HttpError(400, "`share` is {project, level: view | comment | intake}");
+      if (!RID_RE.test(shareOf.project) || shareOf.page !== undefined || !["view", "comment", "intake"].includes(shareOf.level)) throw new HttpError(400, "`share` is {project, level: view | comment | intake}");
       if (role !== "guest") throw new HttpError(400, "a project share goes with a guest invite (members get project roles)", { code: "not_a_guest" });
-    } else if (shareOf !== null && (!shareOf || typeof shareOf !== "object" || typeof shareOf.page !== "string" || !/^[A-Za-z0-9_.:-]{1,80}$/.test(shareOf.page) || !["view", "comment", "edit"].includes(shareOf.level))) throw new HttpError(400, "`share` is {page, level: view | comment | edit}");
+    } else if (shareOf !== null && (!shareOf || typeof shareOf !== "object" || !RID_RE.test(shareOf.page) || !["view", "comment", "edit"].includes(shareOf.level))) throw new HttpError(400, "`share` is {page, level: view | comment | edit}");
     if (shareOf && (await load(auth.ns) || {}).e2e) throw new HttpError(409, "an end-to-end encrypted space has no server-side page shares", { code: "encrypted", encrypted: true });
-    if (projShare) { const snap = service ? (await service.getPlain(auth.ns)).snapshot || {} : {}; const pr = snap.projects && own(snap.projects, shareOf.project) ? snap.projects[shareOf.project] : null; if (!pr || typeof pr !== "object" || pr.deletedAt) throw new HttpError(404, "project not found"); }
+    // the shared project or page must exist in the space (as POST …/shares and …/project-shares check)
+    if (shareOf) { const snap = service ? (await service.getPlain(auth.ns)).snapshot || {} : {}; if (projShare ? !SH.projectOf(snap, shareOf.project) : !SH.pageOf(snap, shareOf.page)) throw new HttpError(404, projShare ? "project not found" : "page not found"); }
     const secret = crypto.randomBytes(16).toString("base64url"), id = "i" + crypto.randomBytes(6).toString("hex"), t = now();
     const inv = Object.assign({ id, role, mode, expiresAt: t + ttl * 1000, maxUses, uses: 0, createdBy: auth.memberId, createdAt: t }, body.keyWrap ? { keyWrap: body.keyWrap } : {}, shareOf ? { share: projShare ? { project: shareOf.project, level: shareOf.level } : { page: shareOf.page, level: shareOf.level } } : {});
     await update(auth.ns, async sp => {
@@ -509,7 +543,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       }));
       // round 10: the invite's page share goes to the new member (an admin's or the owner's invite, made under its rules)
       if (used && used.share && used.share.project && !sp.e2e) await update(ns, async s2 => { if (!s2.e2e && lookup(s2, r.memberId) && SH.applyInviteShare(s2, r.memberId, used.share)) record(s2, ns, "project.share", { by: used.createdBy, member: r.memberId, project: used.share.project, level: used.share.level, invite: used.id }); }); // G11
-      else if (used && used.share && !sp.e2e) await update(ns, async s2 => { if (s2.e2e || !lookup(s2, r.memberId)) return; s2.shares = s2.shares && typeof s2.shares === "object" ? s2.shares : {}; const m = s2.shares[used.share.page] = s2.shares[used.share.page] || {}; if (Object.keys(m).length < 50) m[r.memberId] = used.share.level; record(s2, ns, "page.share", { by: used.createdBy, member: r.memberId, page: used.share.page, level: used.share.level, invite: used.id }); });
+      else if (used && used.share && !sp.e2e) await update(ns, async s2 => { if (!s2.e2e && lookup(s2, r.memberId) && SH.applyInvitePageShare(s2, r.memberId, used.share)) record(s2, ns, "page.share", { by: used.createdBy, member: r.memberId, page: used.share.page, level: used.share.level, invite: used.id }); });
       if (live) live.memberEvent(sid ? spaceNs(sid) : null, r.memberId, r.status === "active" ? "join" : "request"); // members read the roster again at once (names of new members)
       return send(res, 201, Object.assign({ spaceId: sid, name: sp.name, memberId: r.memberId, token: r.token, role: r.role, status: r.status }, r.status === "active" && used && used.keyWrap ? { keyWrap: used.keyWrap } : {}));
     } catch (e) { if (e.joinFail) return fail(e.status, e.message, e.extra && e.extra.code); throw e; }
@@ -546,7 +580,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       record(sp, auth.ns, "member.role", { by: auth.memberId, member: mid, from, role: body.role });
       return { memberId: mid, role: body.role, status: "active", event: "role" };
     });
-    if (live) live.memberEvent(auth.ns, mid, out.event); // members read the roster again (step S6)
+    if (live) await live.memberEvent(auth.ns, mid, out.event); // members read the roster again (step S6); a changed role ends the member's streams
     delete out.event;
     return send(res, 200, out);
   }
@@ -669,7 +703,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       record(sp, auth.ns, "transfer", { by: auth.memberId, member: to, from });
       return { ownerId: to, myRole: "admin" };
     });
-    if (live) live.memberEvent(auth.ns, to, "transfer");
+    if (live) await live.memberEvent(auth.ns, to, "transfer");
     return send(res, 200, out);
   }
 
@@ -839,9 +873,15 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (m && !m.removedAt && h.rv > (Number(m.rv) || 0) && PeerProto && typeof m.signPub === "string" && await PeerProto.verifyHave(h, m.signPub, crypto.webcrypto))
       await update(auth.ns, async s2 => { const x = s2.members[auth.memberId]; if (x && !x.removedAt && h.rv > (Number(x.rv) || 0)) x.rv = h.rv; return { ok: true }; });
   }
+  /** The library (server token namespace) that created space ns, or null: the live channel's per-tenant stream share. */
+  async function creatorOf(ns) {
+    const sp = await load(ns); if (!sp || !ID_RE.test(sp.id)) return null;
+    const idx = await readIndex(); const e = own(idx.spaces, sp.id) ? idx.spaces[sp.id] : null;
+    return e && typeof e.creator === "string" ? e.creator : null;
+  }
   /** Drop a space's cached metadata (its folder was removed by an account's deletion, src/account-gdpr.js). */
   const forget = ns => { cache.delete(ns); wsOf.delete(ns); refIds.delete(ns); };
-  return { enabled: true, forget, blindTo, hiddenOf, setLive, setPush, setNsLimits, limitsOf, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, removeLibraryMembers, lookup };
+  return { enabled: true, forget, creatorOf, ownerLibOf, blindTo, hiddenOf, setLive, setPush, setNsLimits, limitsOf, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, removeLibraryMembers, lookup };
 }
 
 module.exports = { createSpaces, spaceNs, ID_RE, MID_RE, NODE_RE };

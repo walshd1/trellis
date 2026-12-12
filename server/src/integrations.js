@@ -9,10 +9,13 @@
  */
 const fsp = require("node:fs/promises");
 const path = require("node:path");
+const net = require("node:net");
 const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { sendMail } = require("./smtp");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { createNsRunner } = require("./ns-runner");
+const UNREACHABLE = "the source could not be reached (a host on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
 const { inertImages, mergeInert } = require("./email-in");
 const T = require("./trellis");
 const { HttpError } = T;
@@ -31,6 +34,8 @@ try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/bw-sources.j
 try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/omniproject-source.js").installSources(GX)); } catch { /* not vendored */ }
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** The scheme, host and port a URL names ("" for none or a malformed one): a stored secret goes to one destination only. */
+const originOf = u => { try { return u ? new URL(String(u).trim()).origin.toLowerCase() : ""; } catch { return "?"; } };
 const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:".]+(?:\.[^\s@<>(),;:".]+)+$/; // domain labels split on dots: no overlapping runs to backtrack over
 const SOURCE_TYPES = ["github", "gitlab", "mstodo", "outlookMail", "planner"].concat(W10I_SOURCES);
 const { pad, ymd: localDay, stamp: localIso } = T.Engine; // local wall-clock "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
@@ -115,14 +120,20 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   // and re-checks each redirect hop. TRELLIS_SYNC_SOURCE_ALLOW_HOSTS lists trackers an operator allows on a private
   // network. fetchImpl is a test seam only (the app passes none).
   const safe = createSafeFetch({ allowHosts: config.sourceAllowHosts || [], allowEnv: "TRELLIS_SYNC_SOURCE_ALLOW_HOSTS", redirect: "follow", timeoutMs: 30000, maxBytes: 20 * 1024 * 1024, agent: "TrellisSync-sources", lookup: lookup || undefined });
-  fetchImpl = fetchImpl || safe.fetch;
+  // a host that resolves into a private range and one that does not resolve fail alike (UNREACHABLE)
+  fetchImpl = fetchImpl || ((u, init) => safe.fetch(u, init).catch(e => { throw isBlocked(e) || (e instanceof TypeError && /host name could not be found/.test(e.message)) ? Object.assign(new TypeError(UNREACHABLE), { code: "unreachable" }) : e; }));
   let tokenProvider = null; // wave Q: (ns, sourceType) → a Microsoft 365 access token from src/int-ws.js, for sources with auth "workspace"
   /** Check the base URLs of sources about to be saved (also checked again on every request). → throws HttpError(400). */
+  /** A base URL that names a host by a public-looking DNS name (not an address, not localhost / a single label). */
+  const byName = u => { const h = String(u.hostname || "").replace(/^\[|\]$/g, "").toLowerCase(); return !net.isIP(h) && h.includes(".") && !/(^|\.)localhost\.?$/.test(h); };
+  /** Base URLs that are addresses on a private network (or localhost) are refused here; names are checked on each call,
+   *  and a call to a name that resolves into a private range fails like one that does not resolve (fetchImpl). */
   async function checkSources(list) {
     for (const s of Array.isArray(list) ? list : []) {
       const raw = s && s.baseUrl ? String(s.baseUrl).trim() : "";
       if (!raw) continue;
       let u; try { u = safe.checkSyntax(raw, { what: "baseUrl" }); } catch (e) { throw new HttpError(400, e.message); }
+      if (byName(u)) continue; // a host name: not looked up here (the answer would tell what it resolves to); every call checks it
       try { await safe.vet(u, { what: "baseUrl" }); }
       catch (e) { if (isBlocked(e)) throw new HttpError(400, "the source's baseUrl is on a private network (allow it with TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)"); }
     }
@@ -178,15 +189,19 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
       for (const s of body.sources) {
         if (!s || !SOURCE_TYPES.includes(s.type)) throw new HttpError(400, `source type must be one of ${SOURCE_TYPES.join(", ")}`);
         const prev = c.sources.find(x => x.id && x.id === s.id) || {};
-        const base = s.baseUrl ? String(s.baseUrl).trim() : (prev.baseUrl || "");
+        const auth = "auth" in s ? (s.auth === "workspace" ? "workspace" : "") : prev.auth || "";
+        // a workspace source uses the server's Microsoft 365 connection: its requests go to the provider's own API host only
+        const base = auth === "workspace" ? "" : s.baseUrl ? String(s.baseUrl).trim() : (prev.baseUrl || "");
         if (base && !/^https?:\/\/[^\s]+$/i.test(base)) throw new HttpError(400, "baseUrl must be an http(s) URL");
+        // a stored token (write-only) is kept only while the source keeps its destination: another host or type needs it again
+        const keep = !!prev.id && prev.type === s.type && originOf(prev.baseUrl) === originOf(base);
         next.push({ id: prev.id || (typeof s.id === "string" && /^[\w-]{1,40}$/.test(s.id) ? s.id : crypto.randomUUID()), type: s.type, label: s.label ? String(s.label).slice(0, 80) : prev.label || null, baseUrl: base,
           projectName: s.projectName ? String(s.projectName).slice(0, 120) : prev.projectName || "", user: typeof s.user === "string" ? s.user.trim().slice(0, 254) : prev.user || "", writeBack: "writeBack" in s ? !!s.writeBack : !!prev.writeBack,
           planId: typeof s.planId === "string" ? s.planId.slice(0, 200) : prev.planId || "", bucketId: typeof s.bucketId === "string" ? s.bucketId.slice(0, 200) : prev.bucketId || "", includeUnassigned: "includeUnassigned" in s ? !!s.includeUnassigned : !!prev.includeUnassigned,
           titleTpl: typeof s.titleTpl === "string" ? s.titleTpl.trim().slice(0, 300) : prev.titleTpl || "", projectTpl: typeof s.projectTpl === "string" ? s.projectTpl.trim().slice(0, 200) : prev.projectTpl || "",
           labelMap: Array.isArray(s.labelMap) ? labelMapOf(s.labelMap) : prev.labelMap || [],
-          token: typeof s.token === "string" && s.token ? s.token.trim().slice(0, 4096) : prev.token || "", refreshToken: typeof s.refreshToken === "string" && s.refreshToken ? s.refreshToken.slice(0, 8192) : prev.refreshToken || "",
-          auth: "auth" in s ? (s.auth === "workspace" ? "workspace" : "") : prev.auth || "", // wave Q: "workspace" = use the server's Microsoft 365 connection
+          token: typeof s.token === "string" && s.token ? s.token.trim().slice(0, 4096) : keep ? prev.token || "" : "", refreshToken: typeof s.refreshToken === "string" && s.refreshToken ? s.refreshToken.slice(0, 8192) : keep ? prev.refreshToken || "" : "",
+          auth, // wave Q: "workspace" = use the server's Microsoft 365 connection
           clientId: s.clientId ? String(s.clientId).slice(0, 200) : prev.clientId || "", tenant: s.tenant ? String(s.tenant).slice(0, 200) : prev.tenant || "", expiresAt: prev.expiresAt || null,
           lastSync: prev.lastSync || null, lastError: null });
       }
@@ -201,8 +216,9 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
      TRELLIS_BUS=memory (the default) app.js's handler sends it right here and a failure comes back to the caller as before
      (the reminder is not marked sent and is tried on the next tick); with a broker it is queued and the bus retries it.
      The test mail (direct) always goes out from here, so its error reaches the person who asked for it. */
+  const mailReady = () => { if (!mailOn()) throw new HttpError(501, "e-mail isn't configured on this server: set TRELLIS_SYNC_SMTP_HOST (see README)"); };
   async function mail(to, subject, text, kind = "", { direct = false } = {}) {
-    if (!mailOn()) throw new HttpError(501, "e-mail isn't configured on this server: set TRELLIS_SYNC_SMTP_HOST (see README)");
+    mailReady();
     if (bus && !direct) return bus.job("trellis.job.email", { to: String(to), subject: String(subject), text: String(text), kind: String(kind || "").slice(0, 64) });
     if (notify && notify.emailOn()) return notify.sendEmail(to, subject, text, kind);
     return sendMail(Object.assign({}, smtp, { to, subject, text }));
@@ -216,6 +232,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     const n = d.overdue.length + d.today.length;
     let sent = false;
     if (n || force) {
+      if (force) { mailReady(); await onDemand(ns, c.email.to); }
       const subject = n ? `Trellis: ${d.overdue.length ? `${d.overdue.length} overdue` : ""}${d.overdue.length && d.today.length ? ", " : ""}${d.today.length ? `${d.today.length} due today` : ""}` : "Trellis: nothing overdue";
       await mail(c.email.to, subject, n ? digestText(d, snapshot, config.publicUrl) : "Nothing is overdue or due today.", "digest");
       sent = true;
@@ -268,7 +285,8 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
       try {
         const wsTok = src.auth === "workspace" && tokenProvider ? await tokenProvider(ns, src.type) : null; // wave Q: the server's Microsoft 365 connection (src/int-ws.js); not stored here
         if (!wsTok && !src.token && !src.refreshToken) throw { code: "needs_reauth", message: "no token saved for this source" };
-        const p = Object.assign({}, src, wsTok ? { token: wsTok, refreshToken: "" } : {});
+        // the workspace token goes to Microsoft Graph (TRELLIS_SYNC_MS_GRAPH_URL) only, never to a base URL a source names
+        const p = Object.assign({}, src, wsTok ? { token: wsTok, refreshToken: "", baseUrl: "", graphBase: config.msGraphUrl || "https://graph.microsoft.com/v1.0" } : {});
         const o = { fetch: fetchImpl, onTokens: tok => { src.token = tok.accessToken; src.refreshToken = tok.refreshToken || src.refreshToken; src.expiresAt = tok.expiresAt || null; } };
         // remote notes are stored inert for every source, two-way ones too (Microsoft To Do), and only from here (planSource's
         // create fields and update patches take notes from these items as they are): planSource compares and writes back
@@ -375,7 +393,17 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     return { ok: true, id: src.id, day: body.day, seconds: Math.round(seconds) };
   }
 
-  async function testMail(ns) { const c = await load(ns); if (!c.email.to) throw new HttpError(400, "set email.to first"); await mail(c.email.to, "Trellis test e-mail", "E-mail from your Trellis sync server works.", "", { direct: true }); return { ok: true, to: c.email.to }; }
+  /** Mail sent on request (the test message, a digest now) goes to email.to only, at most DEMAND_HOUR an hour and
+   *  DEMAND_DAY a day per library, to at most DEMAND_TO addresses a day; the scheduled reminders and digests are not counted. */
+  const DEMAND_HOUR = 3, DEMAND_DAY = 10, DEMAND_TO = 3;
+  const onDemand = (ns, to) => update(ns, cc => {
+    const at = clock().getTime(), tag = sha256(String(to).toLowerCase()).slice(0, 12);
+    const log = (Array.isArray(cc.email.demand) ? cc.email.demand : []).filter(x => Array.isArray(x) && at - x[0] < 86400000);
+    const tos = new Set(log.map(x => x[1]));
+    if (log.filter(x => at - x[0] < 3600000).length >= DEMAND_HOUR || log.length >= DEMAND_DAY || (!tos.has(tag) && tos.size >= DEMAND_TO)) throw new HttpError(429, "too many e-mails sent on request; try again later", { code: "mail_rate" });
+    log.push([at, tag]); cc.email.demand = log;
+  });
+  async function testMail(ns) { const c = await load(ns); if (!c.email.to) throw new HttpError(400, "set email.to first"); mailReady(); await onDemand(ns, c.email.to); await mail(c.email.to, "Trellis test e-mail", "E-mail from your Trellis sync server works.", "", { direct: true }); return { ok: true, to: c.email.to }; }
 
   /* ---------- REST: /v1/integrations ---------- */
   async function route(req, res, { seg, M, ns, readJson, send }) {
@@ -392,33 +420,31 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   }
 
   /* ---------- scheduler ---------- */
-  let running = false;
+  // each library on its own (src/ns-runner.js): a slow source or mail server of one library holds back no other library
+  const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "integrations" });
   /** One scheduler pass over every configured namespace (the server calls this every minute; tests call it directly). */
   async function tick(now = clock()) {
-    if (running) return { skipped: true };
-    running = true; const out = { reminders: 0, digests: 0, sources: 0 };
-    try {
-      for (const ns of (config.tokenHashes || config.tokens.map(sha256))) { // wave 11: hashed tokens too
-        if (config.nsActive && !config.nsActive(ns)) continue; // a cluster node: only the libraries it serves now (not moving, not moved away)
-        let c; try { c = await load(ns); } catch { continue; }
+    const out = { reminders: 0, digests: 0, sources: 0 };
+    const list = (config.tokenHashes || config.tokens.map(sha256)).filter(ns => !config.nsActive || config.nsActive(ns)); // wave 11: hashed tokens too; a cluster node: only the libraries it serves now
+    await runner.run(list, async ns => {
+        let c; try { c = await load(ns); } catch { return; }
         try {
           if (mailOn() && c.email.to && c.email.reminders) out.reminders += await sendReminders(ns, c, now);
           if (mailOn() && c.email.to && c.email.follow && now.getTime() - (c.email.lastFollow || 0) >= 15 * 60000) out.follow = (out.follow || 0) + await sendFollow(ns, c, now);
           if (mailOn() && c.email.to && c.email.digest && c.email.lastDigest !== localDay(now) && `${pad(now.getHours())}:${pad(now.getMinutes())}` >= c.email.digestTime) { const r = await sendDigest(ns); if (r.sent) out.digests++; }
           if (c.sourcesAuto && c.sources.length && GX && (!c.lastSourceSync || now.getTime() - c.lastSourceSync >= c.sourcesAuto * 60000)) { await syncSources(ns); out.sources++; }
         } catch (e) {
-          if (e && e.status === 409) continue; // encrypted namespace: nothing to read
+          if (e && e.status === 409) return; // encrypted namespace: nothing to read
           if (logger) logger.warn("integrations tick failed", { err: String(e && e.message || e).slice(0, 300) });
         }
-      }
-    } finally { running = false; }
+    });
     return out;
   }
   let timer = null;
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, mail, view, digestOf, reminderTimes };
+  return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, idle: runner.idle, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, mail, view, digestOf, reminderTimes };
 }
 
-module.exports = { createIntegrations, digestOf, reminderTimes, openTask, SOURCE_TYPES };
+module.exports = { createIntegrations, digestOf, reminderTimes, openTask, originOf, SOURCE_TYPES };

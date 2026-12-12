@@ -24,7 +24,7 @@ const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
 const { HttpError } = require("./http-util");
 const { safeJsonParse } = require("./security");
-const { digestOf, reminderTimes, openTask } = require("./integrations");
+const { digestOf, reminderTimes, openTask, originOf } = require("./integrations");
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const TALK_TOKEN_RE = /^[a-z0-9]{4,64}$/i;
@@ -90,7 +90,7 @@ function createChatNotify({ store, service, config, clock = () => new Date(), fe
       if (b === null || (b && b.homeserver === "")) { if (c.matrix) audit("integration.disconnect", { provider: "matrix" }); c.matrix = null; }
       else if (typeof b === "object") {
         const m = Object.assign({ digestTime: "08:00" }, c.matrix);
-        if ("homeserver" in b) m.homeserver = httpsUrl(b.homeserver, "matrix.homeserver");
+        if ("homeserver" in b) { const hs = httpsUrl(b.homeserver, "matrix.homeserver"); if (originOf(hs) !== originOf(m.homeserver)) m.accessToken = ""; m.homeserver = hs; } // the stored token goes to its own homeserver only
         if ("room" in b) { const r = String(b.room || "").trim(); if (!ROOM_RE.test(r)) throw new HttpError(400, "matrix.room is a room id (!abc:example.org) or alias (#room:example.org)"); if (r !== m.room) m.roomId = r[0] === "!" ? r : null; m.room = r; }
         if (typeof b.accessToken === "string" && b.accessToken) { if (b.accessToken.length > 2048 || /\s/.test(b.accessToken)) throw new HttpError(400, "matrix.accessToken is not a valid token"); m.accessToken = b.accessToken; }
         flag(b, "reminders", m); flag(b, "digest", m);

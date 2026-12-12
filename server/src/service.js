@@ -3,7 +3,7 @@ const { inertImages } = require("./email-in");
 const { AsyncLocalStorage } = require("node:async_hooks");
 const { stripProtoKeys, requestContext } = require("./security");
 /** Operations shared by the REST API, the MCP endpoint and the broker binding. */
-const { mergeSnapshots, validateSnapshot, mergeWork, tooDeep, MAX_DEPTH, SKEW_MS } = require("./merge");
+const { mergeSnapshots, mergeInto, mergeCost, validateSnapshot, mergeWork, tooDeep, MAX_DEPTH, SKEW_MS } = require("./merge");
 const { createDelta } = require("./delta");
 const T = require("./trellis");
 const { HttpError } = T;
@@ -132,11 +132,13 @@ function createService(store, config, clock = () => new Date()) {
       // red team R5-02: one upload may not need more per-item merge work than the budget (the merge runs on the event loop)
       const maxWork = config.maxMergeItems;
       if (maxWork) {
-        const work = mergeWork(cur.snapshot, incoming);
-        if (work > maxWork) throw new HttpError(413, `this upload needs too much merge work: ${work} checklist items and text lines in changed records (the server merges at most ${maxWork} per upload; sync fewer changes at once, or raise TRELLIS_SYNC_MAX_MERGE_ITEMS)`, { mergeItems: work, maxMergeItems: maxWork });
+        // SRV-DATA-01: the records the merge goes over count too (src/merge.js mergeCost), not only the per-item merges
+        const work = mergeCost(cur.snapshot, incoming);
+        if (work > maxWork) throw new HttpError(413, `this upload needs too much merge work: ${work} records, checklist items and text lines (the server merges at most ${maxWork} per upload; sync fewer changes at once, or raise TRELLIS_SYNC_MAX_MERGE_ITEMS)`, { mergeItems: work, maxMergeItems: maxWork });
       }
       // a shared space's member: merged against the server's reference copies, then checked again on the result (S4)
-      const { snapshot, stats, upToDate } = mergeSnapshots(cc ? cc.reference(cur.snapshot) : cur.snapshot, incoming, { now });
+      // an upload naming few of a large library's records merges those only (src/merge.js mergeInto)
+      const { snapshot, stats, upToDate } = mergeInto(cc ? cc.reference(cur.snapshot) : cur.snapshot, incoming, { now });
       if (cc) cc.verify(snapshot);
       // the before-write hook sees the tasks this upload adds or changes (the merged copy against the stored one; R11-04)
       if (hook) await checkWrite(ns, cur.snapshot.tasks, snapshot, clock());

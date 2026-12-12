@@ -37,11 +37,13 @@ const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { readBody, send, HttpError } = require("./http-util");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { createNsRunner } = require("./ns-runner");
 const WP = require("./webpush");
 const T = require("./trellis");
 const { digestOf, reminderTimes, openTask } = require("./integrations");
 const { cleanPrefs, pushReminderTimes } = require("./push-reminders");
 const { inertImages } = require("./email-in");
+const { CTRL_TEXT } = require("./inbound");
 
 const { pad, ymd: localDay, stamp: localIso } = T.Engine; // local wall-clock "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -590,7 +592,8 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     return crypto.timingSafeEqual(want, Buffer.from(sig));
   }
   /** Slack's link markup (<https://x|label>, <mailto:…>, <#C1|general>, <@U1>) as plain text. */
-  const slackPlain = s => String(s || "").replace(/<((?:https?|mailto):[^>|]+)\|([^>]+)>/g, "$2 ($1)").replace(/<((?:https?|mailto):[^>|]+)>/g, "$1").replace(/<#[A-Z0-9]+\|([^>]+)>/g, "#$1").replace(/<[@!]([^>|]+)(?:\|([^>]+))?>/g, (m, a, b) => "@" + (b || a)).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  // [^<>…]: a markup run never holds "<", so each attempt stops at the next one (linear on a run of "<https:")
+  const slackPlain = s => String(s || "").replace(/<((?:https?|mailto):[^<>|]+)\|([^<>]+)>/g, "$2 ($1)").replace(/<((?:https?|mailto):[^<>|]+)>/g, "$1").replace(/<#[A-Z0-9]+\|([^<>]+)>/g, "#$1").replace(/<[@!]([^<>|]+)(?:\|([^<>]+))?>/g, (m, a, b) => "@" + (b || a)).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
   /** One verified Slack request: a slash command ("/trellis Buy milk tomorrow", quick-add rules) or a message action (the
    *  message becomes an Inbox task, its first line the title; a retry of the same message adds nothing). → Slack's JSON answer */
   async function slackIn(ns, form) {
@@ -624,6 +627,8 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     return { title: text };
   }
   async function hookIn(ns, body) {
+    // the input gate's control-character rule (src/inbound.js CTRL_TEXT), which a raw body skips: tab and line breaks only
+    for (const v of Object.values(body && typeof body === "object" ? body : {})) for (const x of Array.isArray(v) ? v : [v]) if (typeof x === "string" && CTRL_TEXT.test(x)) throw new HttpError(400, "the request holds control characters", { code: "input_invalid", reason: "control_char" });
     const title = pick(body, ["title", "text", "name", "summary", "content", "value1"]);
     if (!title) throw new HttpError(400, "send the task in `title` (or text / name / summary / content / value1)");
     const notes = pick(body, ["notes", "description", "body", "value2"]);
@@ -755,15 +760,14 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   }
 
   /* ---------- scheduler ---------- */
-  let running = false;
+  const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "w10i" });
   async function tick(now = clock()) {
-    if (running) return { skipped: true };
-    running = true; const out = { pushed: 0, delivered: 0, slack: 0 };
+    const out = { pushed: 0, delivered: 0, slack: 0 };
     let queued = 0;
-    try {
-      for (const ns of (config.tokenHashes || config.tokens.map(sha256))) { // wave 11: hashed tokens too
-        if (config.nsActive && !config.nsActive(ns)) continue; // a cluster node: only the libraries it serves now (not moving, not moved away)
-        let c; try { c = await load(ns); } catch { continue; }
+    {
+      const list = (config.tokenHashes || config.tokens.map(sha256)).filter(ns => !config.nsActive || config.nsActive(ns)); // wave 11: hashed tokens too; a cluster node: only the libraries it serves now
+      await runner.run(list, async ns => { // each library on its own (src/ns-runner.js): a slow receiver holds back no other library
+        let c; try { c = await load(ns); } catch { return; }
         try { queued += c.hooks.queue.length; } catch { /* */ }
         try {
           out.pushed += await pushReminders(ns, c, now);
@@ -771,12 +775,12 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
           if (c.slack.url && c.slack.digest && c.slack.lastDigest !== localDay(now) && `${pad(now.getHours())}:${pad(now.getMinutes())}` >= c.slack.time) { await slackDigest(ns, now); out.slack++; }
           if (c.slack.url && c.slack.reminders) out.slackReminders = (out.slackReminders || 0) + await slackReminders(ns, c, now);
         } catch (e) {
-          if (e && e.status === 409) continue;
+          if (e && e.status === 409) return;
           if (logger) logger.warn("w10i tick failed", { err: String(e && e.message || e).slice(0, 300) });
         }
-      }
+      });
       hookStats.queued = queued;
-    } finally { running = false; }
+    }
     return out;
   }
   let timer = null;

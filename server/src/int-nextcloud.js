@@ -42,6 +42,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
 const { createSafeFetch } = require("./safe-fetch");
+const { createNsRunner } = require("./ns-runner");
 const { HttpError } = require("./http-util");
 const { safeJsonParse } = require("./security");
 const { createDavClient } = require("./int-dav");
@@ -308,12 +309,12 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
   }
 
   /* ---------- scheduler ---------- */
-  let running = false;
+  const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "nextcloud" }); // each library on its own
   async function tick(now = clock()) {
-    if (!enabled || running) return { skipped: true };
-    running = true; const out = { synced: 0, backups: 0, chat: 0 };
-    try {
-      for (const ns of (config.tokenHashes || [])) {
+    if (!enabled) return { skipped: true };
+    const out = { synced: 0, backups: 0, chat: 0 };
+    {
+      await runner.run(config.tokenHashes || [], async ns => {
         try {
           const c = await load(ns);
           for (const a of c.accounts) {
@@ -324,11 +325,11 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
           }
           const r = await chat.tickNs(ns, now); out.chat += r.reminders + r.digests;
         } catch (e) {
-          if (e && e.status === 409) continue; // an encrypted library: nothing to read
+          if (e && e.status === 409) return; // an encrypted library: nothing to read
           if (logger) logger.warn("nextcloud tick failed", { err: String((e && e.message) || e).slice(0, 300) });
         }
-      }
-    } finally { running = false; }
+      });
+    }
     return out;
   }
   let timer = null;

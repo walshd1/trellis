@@ -509,6 +509,40 @@ function mergeWork(stored, incoming) {
   return n;
 }
 
+/* An upload that names few of the stored records (SRV-DATA-01). A merge of whole snapshots clones and compares every stored
+   record, so its cost follows the stored library, not the upload: a few records sent against a large library would cost
+   as much as a whole library. mergeInto merges such an upload against the stored records it names (by id, also through
+   its tombstones) and the stored tombstones and settings, then puts the merged records back into a shallow copy of the
+   stored snapshot. The records it does not name are left as they are, exactly as the whole merge leaves them (a record
+   only one side holds is kept as it is, and the stored copy was merged and clamped when it was written).
+   mergeCost(stored, incoming): the work estimate of a merge of incoming into stored: mergeWork (per-item merges of the
+   records both hold) plus one unit for each stored record the merge goes over (all of them unless mergeInto merges the
+   named ones only). */
+const COLLS3 = ["tasks", "projects", "pages"];
+const recCount = s => COLLS3.reduce((n, c) => n + (isObj(s) && isObj(s[c]) ? Object.keys(s[c]).length : 0), 0);
+/** Merge only the named records when the upload names at most an eighth of a stored library of more than 2,000 records. */
+const partialWorth = (stored, incoming) => { const n = recCount(stored); return n > 2000 && recCount(incoming) + (isObj(incoming) && isObj(incoming.tombstones) ? Object.keys(incoming.tombstones).length : 0) <= n / 8; };
+function mergeCost(stored, incoming) {
+  return mergeWork(stored, incoming) + (partialWorth(stored, incoming) ? recCount(incoming) : recCount(stored));
+}
+function mergeInto(stored, incoming, opts = {}) {
+  if (!isObj(stored) || !isObj(incoming) || !partialWorth(stored, incoming)) return mergeSnapshots(stored, incoming, opts);
+  const own = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
+  const ids = new Set(isObj(incoming.tombstones) ? Object.keys(incoming.tombstones) : []);
+  for (const c of COLLS3) if (isObj(incoming[c])) for (const id of Object.keys(incoming[c])) ids.add(id);
+  const base = Object.assign({}, stored);
+  for (const c of COLLS3) { const S = isObj(stored[c]) ? stored[c] : {}; const o = {}; for (const id of ids) if (own(S, id)) o[id] = S[id]; base[c] = o; }
+  const r = mergeSnapshots(base, incoming, opts);
+  const out = Object.assign({}, r.snapshot); // the top-level fields as the whole merge makes them
+  for (const c of COLLS3) {
+    const S = isObj(stored[c]) ? stored[c] : {}, M = isObj(r.snapshot[c]) ? r.snapshot[c] : {};
+    const o = Object.assign({}, S);
+    for (const id of ids) { if (own(M, id)) o[id] = M[id]; else delete o[id]; }
+    out[c] = o;
+  }
+  return Object.assign({}, r, { snapshot: out, upToDate: false, partial: true });
+}
+
 /** Shape validation for an uploaded snapshot. Returns an error string or null. */
 function validateSnapshot(s, { maxItems = 50000 } = {}) {
   if (!isObj(s)) return "snapshot must be a JSON object";
@@ -545,4 +579,4 @@ function validateSnapshot(s, { maxItems = 50000 } = {}) {
   return null;
 }
 
-module.exports = { FORMAT, VERSION, TOMBSTONE_TTL_MS, SKEW_MS, MAX_DEPTH, tooDeep, emptySnapshot, mergeSnapshots, mergeSnapshotsFallback, validateSnapshot, mergeWork, stable, engine: AppSync ? "trellis-app" : "fallback" };
+module.exports = { FORMAT, VERSION, TOMBSTONE_TTL_MS, SKEW_MS, MAX_DEPTH, tooDeep, emptySnapshot, mergeSnapshots, mergeSnapshotsFallback, validateSnapshot, mergeWork, mergeCost, mergeInto, stable, engine: AppSync ? "trellis-app" : "fallback" };
