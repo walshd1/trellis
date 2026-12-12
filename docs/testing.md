@@ -33,6 +33,7 @@ The exit status is 1 when any tier that ran failed. A skipped tier never fails t
 | `smoke` (slow) | Playwright smoke suites of the app, in parallel shards | `npm ci`, `npx playwright install chromium`, a checkout outside hidden folders | `node scripts/run-tests.js --smoke --shard=K/N` |
 | `server` | the sync server suite without the HA chaos tests | Node 22 | `cd server && node --test test/*.test.js` (minus `n-ha*`) |
 | `build` | build script tests (bundles, version, SBOM, notices) | `npm ci` | `node scripts/build-web.test.js` |
+| `tools` | the tests of the tooling scripts: every `scripts/*.test.js` not in another tier (bundle, coverage, mutation, property harness, retry, version, visual, and the CI policy test that checks the workflows themselves); all run even when one fails | `npm ci` | `node scripts/test-all.js --only=tools` |
 | `fuzz` | the fuzzers' regression corpus and a fixed-seed run per target | Node 22 | `node scripts/fuzz/run.js --ci` |
 | `regex-lint` | ESLint with `eslint-plugin-regexp` over app and server code (where the branch has it) | `npm ci` | `npm run lint:regex` |
 | `typecheck` | TypeScript over every app script: per-file ratchet, strict tier at zero (see [Type check](#type-check)) | `npm ci` | `npm run typecheck`, `node scripts/typecheck.test.js` |
@@ -58,6 +59,7 @@ smoke run).
 | smoke in Firefox and WebKit | `cross-browser` job: the 131 suites in `CROSS_BROWSER`, allowed to fail for now (see below) | optional: `TRELLIS_BROWSER=firefox` |
 | server | `server` job (all of `server/test`, `n-ha*` included) | yes (fast) |
 | build | `build` job (plus the PWA build and platform smoke) | yes |
+| tools | `build` job, step "Tooling tests" | yes (fast) |
 | fuzz | through `app/test/fuzz.test.js` in the unit run (fixed seed, a few seconds per target); nightly, `.github/workflows/fuzz.yml` runs every target for a time budget with a fresh seed and uploads failing inputs | `node scripts/fuzz/run.js --long` now and then |
 | regex-lint | where the branch's CI has it | yes |
 | deploy | `deploy` job | yes |
@@ -70,6 +72,22 @@ smoke run).
 | performance | nightly and on demand, `.github/workflows/perf.yml`, informative (see [Performance in CI](#performance-in-ci)) | `node scripts/perf.js --quick` after performance work |
 | coverage | `coverage` job: `node scripts/coverage.js --check`, the ratchet (see "Coverage" below) | `node scripts/coverage.js --files` |
 | mutation | nightly, `.github/workflows/mutation.yml`, not gating (see "Mutation testing" below) | `node scripts/mutate.js --preset=<module>` after changing one |
+
+### Skipped checks
+
+A unit suite that cannot run a check where it is (no vendored libraries, no browser engine, no Docker) prints
+`SKIP <id>: <reason>` through `app/test/skip-lib.js`, and `scripts/run-tests.js` lists every skip after its summary, so a
+run that skipped something says so. With `TRELLIS_NO_SKIP=1` a skip is a failure instead; CI sets it in the `app-unit`
+and `server` jobs (and fills `app/vendor` first), so nothing is skipped there silently. Server tests that can skip
+(R14S-02) fail under `TRELLIS_NO_SKIP=1` too.
+
+`app/test/shell.smoke.js` and `app/test/final.smoke.js` assert what they print (a quick add, a recurrence's next date,
+the views' counts) and end with "N checks passed"; a wrong value fails them.
+
+`scripts/ci-policy.test.js` (tools tier) checks the workflows themselves: every action pinned by commit SHA,
+`persist-credentials: false` on checkouts, the release and publish jobs behind the `release` environment with
+attestations that fail closed, cosign 3.1.6 or later, Dependabot's cooldown, `TRELLIS_NO_SKIP` in CI, service images
+pinned by digest, every tooling test in a tier, and no tracked symlink or ignored file.
 
 ### The bundled build
 
@@ -478,7 +496,9 @@ The checker is exhaustive, so it has no seed. The bound is set per configuration
 | `ci` (default) | every push | about 50,000 states in all, about 20 s |
 | `large` | `SMC_BOUND=large`; nightly in `.github/workflows/fuzz.yml` | about 1,060,000 states in all (SMC-01 279k, SMC-02 106k, SMC-03 133k, SMC-04 545k), about 10 min on a loaded 4-core machine |
 
-`SMC_MAX_STATES` caps each configuration (default 400,000; a configuration that reaches it fails as incomplete),
+`SMC_MAX_STATES` caps each configuration (default 400,000; a configuration that reaches it fails as incomplete; the
+nightly run sets 800,000, because SMC-04 needs 545,451 states at the large bound, measured with
+`SMC_BOUND=large SMC_ONLY=SMC-04 SMC_MAX_STATES=800000 node app/test/sync-model.test.js`, about 6 minutes),
 `SMC_ONLY=<regex>` picks configurations and `SMC_CFG='{"edits":3,"sends":3}'` overrides the bound of the selected ones.
 The large bound found a real bug that the CI bound is too small to reach (sync-props SPR-R5).
 
@@ -490,7 +510,7 @@ behaviour and the model's bounds keep one delete in SMC-02, where the case would
 ### Nightly
 
 The Fuzz workflow (`.github/workflows/fuzz.yml`) runs `sync-props.test.js` with `PROP_SCALE=20` and the night's seed,
-then `sync-model.test.js` with `SMC_BOUND=large`. A failure there prints the same reproduce line; replay it locally with
+then `sync-model.test.js` with `SMC_BOUND=large` and `SMC_MAX_STATES=800000`. A failure there prints the same reproduce line; replay it locally with
 that seed.
 
 ## Mutation testing
@@ -511,9 +531,16 @@ node scripts/mutate.js --preset=hlc                       # one module and its t
 node scripts/mutate.js --preset=all --jobs=3 --json=dist/mutation/report.json
 node scripts/mutate.js --preset=sync-merge --seed=1 --max=200   # a fixed random sample of 200 mutants
 node scripts/mutate.js --preset=seq-text --lines=200-240  # only mutants on these lines
+node scripts/mutate.js --file=server/src/ha.js --region=ha-lease --test="..."  # only the marked region (see below)
 node scripts/mutate.js --preset=hlc --list                # print the mutants without running anything
 node scripts/mutate.js --file=app/lib/bytes.js --test="node app/test/bytes.test.js"
 ```
+
+**Marked regions.** A preset that covers only part of a file (`ha-lease`: the lease and fencing code of
+`server/src/ha.js`) selects it by comment markers in the source, `// mutate:begin ha-lease` and `// mutate:end
+ha-lease`, never by line numbers: line numbers drift when code above them moves, and the preset then mutates other code
+without anyone noticing. A preset with a missing or unbalanced marker fails (`scripts/mutate.test.js` MUT-06), and
+MUT-06 refuses a preset that still uses `lines`.
 
 **Operators.** Each mutant changes one token or statement:
 
@@ -554,7 +581,7 @@ sync-merge has 1,212 mutants and a slow test command, so its numbers come from t
 | seq-text (`app/lib/seq-text.js`) | `seq-text.test.js` | 75.7% (380 of 502) | 92.2% (463 of 502) |
 | sync-delta (`app/lib/sync-delta.js`) | `sync-delta.test.js` | 68.5% (315 of 460) | 95.7% (440 of 460) |
 | witness (`server/src/witness.js`) | `n-ha-witness.test.js` | 61.6% (114 of 185) | 98.9% (183 of 185) |
-| ha-lease (`server/src/ha.js`, lease and fencing lines) | `n-ha-witness`, `n-ha-fence`, `n-ha` | 68.9% (131 of 190) | 88.9% (169 of 190) |
+| ha-lease (`server/src/ha.js`, the regions marked `mutate:begin ha-lease`; 194 mutants since the markers replaced the line ranges, whose 190 the numbers here were measured on) | `n-ha-witness`, `n-ha-fence`, `n-ha` | 68.9% (131 of 190) | 88.9% (169 of 190) |
 | sync-merge (`app/lib/sync-merge.js`), sample of 200 | `sync-merge.test.js`, `crdt-converge 2 250 2`, and the fast suites in the preset | 45.5% (91 of 200); 29.0% with only `sync-merge.test.js` and `crdt-converge` | 73.0% (146 of 200) |
 
 **Equivalent and accepted survivors.** These mutants survive and are not bugs in the tests:

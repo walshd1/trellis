@@ -66,9 +66,9 @@ variable "operator_cidrs" {
 }
 
 variable "cluster_version" {
-  description = "CCE Kubernetes version, e.g. v1.31."
+  description = "CCE Kubernetes version, e.g. v1.33 (the chart needs 1.33+; pick the newest CCE offers)."
   type        = string
-  default     = "v1.31"
+  default     = "v1.33"
 }
 
 variable "node_flavor" {

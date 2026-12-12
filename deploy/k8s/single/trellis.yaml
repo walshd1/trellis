@@ -293,9 +293,9 @@ spec:
             storage: 10Gi
 ---
 # Source: trellis/templates/ingress.yaml
-# Example Ingress (ingress-nginx annotations in values.yaml): TLS only, long read timeouts and no buffering for the
-# live-update streams (/v1/events), a body size for attachments. The controller is the one trusted proxy hop
-# (config.TRELLIS_SYNC_TRUST_PROXY=1, proxy.trustedHops=1).
+# Example Ingress for any controller: TLS only. The controller must also allow long read timeouts and no buffering for
+# the live-update streams (/v1/events) and a body size for attachments (its own annotations: see ingress in
+# values.yaml). The controller is the one trusted proxy hop (config.TRELLIS_SYNC_TRUST_PROXY=1, proxy.trustedHops=1).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -307,14 +307,7 @@ metadata:
     app.kubernetes.io/version: "2.0.0-beta.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: trellis
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: 60m
-    nginx.ingress.kubernetes.io/proxy-buffering: "off"
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
 spec:
-  ingressClassName: nginx
   tls:
     - hosts: ["sync.example.com"]
       secretName: trellis-tls

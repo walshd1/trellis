@@ -20,6 +20,8 @@
 //   any run (how often, which runs) and the exit code is 1 when one did. --stress[=W]: W busy processes (default: one per
 //   CPU) spin while the suites run, so a fixed sleep that is just long enough on an idle machine shows up; combine with
 //   --repeat, e.g. --smoke --match='^wave9-' --repeat=5 --stress=2.
+//   Skips: a suite that skips a check prints "SKIP <id>: <reason>" (app/test/skip-lib.js); the run lists them after the
+//   summary. TRELLIS_NO_SKIP=1 (set in CI) makes such a skip fail its suite.
 //   --sleeps: prints how many fixed sleeps each selected smoke suite holds (test/wait-lib.js sleepCount) and the total, and
 //   runs nothing.
 const { readdirSync, readFileSync, appendFileSync, existsSync } = require("node:fs");
@@ -81,12 +83,16 @@ async function vendorFirst() {
   try { await require("./build-web.js").ensureVendor(() => {}); } catch (e) { console.log("note: app/vendor could not be filled: " + e.message); }
 }
 
+// The checks the suites skipped (app/test/skip-lib.js prints "SKIP <id>: <reason>"), listed after the summary so a skip
+// is never silent; TRELLIS_NO_SKIP=1 (CI) turns each into a failure of its suite instead.
+const skips = [];
 /** Run one suite, print its PASS / FAIL line (and, on failure, where it failed) → whether it passed. attempt 2 is the
  * one more run after a failure: its pass prints FLAKY. */
 function runSuite(f, attempt = 1, label = "") {
   const t0 = Date.now();
   const r = spawnSync(process.execPath, [join(dir, f)], { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", timeout: 600000 });
   const out = (r.stdout + r.stderr).trim().split("\n").filter(l => !l.startsWith("[agent-proxy]"));
+  for (const l of out) if (/^\s*SKIP \S/.test(l) && !skips.includes(`${f}: ${l.trim()}`)) skips.push(`${f}: ${l.trim()}`);
   const ok = r.status === 0, secs = repeat ? ` (${Math.round((Date.now() - t0) / 1000)} s)` : "";
   console.log(`${ok ? (attempt > 1 && !label ? "FLAKY" : "PASS") : "FAIL"}  ${f}  ${label || (attempt > 1 ? "(run again) " : "")}${out[out.length - 1] || ""}${secs}`);
   if (!ok) { // every FAIL line (a failure early in a long suite falls outside the tail), then the last 25 lines
@@ -112,6 +118,7 @@ function runSuite(f, attempt = 1, label = "") {
   stop();
   const { text, md } = report(res);
   console.log(text);
+  if (skips.length) console.log(`${skips.length} skipped check(s) (app/test/skip-lib.js; TRELLIS_NO_SKIP=1 makes them fail):\n` + skips.map(l => "  " + l).join("\n"));
   if (md && process.env.GITHUB_STEP_SUMMARY) try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, md); } catch (e) { /* the log has it */ }
   process.exit(res.failed.length ? 1 : 0);
 })();

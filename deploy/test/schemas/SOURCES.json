@@ -1,81 +1,81 @@
 {
- "kubernetes": "v1.31.4",
+ "kubernetes": "v1.33.4",
  "files": {
   "apps/v1/Deployment": {
    "file": "apps-v1-deployment.json",
-   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.31.4-standalone-strict/deployment-apps-v1.json",
-   "upstreamSha256": "3e3008f66a5f68cee3984485ac1892dbedc7f072b3a87064116bab294874e99e",
-   "sha256": "8680f16556c6830415b0b847ad01ff0da9e349f5bc4b5a4cca8ef7104498942d"
+   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.4-standalone-strict/deployment-apps-v1.json",
+   "upstreamSha256": "8a4163cd36194edf94abdedff96b5bd8f612f76818a2a3767b35d1c72b8a7868",
+   "sha256": "2d24506b9756f02ef4e1a214298490c27c15aed0ffab38d88111790e2c504d70"
   },
   "apps/v1/StatefulSet": {
    "file": "apps-v1-statefulset.json",
-   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.31.4-standalone-strict/statefulset-apps-v1.json",
-   "upstreamSha256": "8f4a138cfead2499492eb8f08569ade2e004f52c0538555d305bacc52f1f7ba2",
-   "sha256": "49fe530515b1a0bab6e0a5650a01c6b4d493eea1e5946c92b10a47e1ffbb689d"
+   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.4-standalone-strict/statefulset-apps-v1.json",
+   "upstreamSha256": "929e56842b3bcc743c8180e2cfd2b11060fb3fde338c70b225d3b5cd5d76625f",
+   "sha256": "6bec9f8f155cfde844ecc77cd8ee1cf4e7686e02cabf071129124b2402666199"
   },
   "v1/Service": {
    "file": "v1-service.json",
-   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.31.4-standalone-strict/service-v1.json",
-   "upstreamSha256": "f489d6102675238b913898caf6fef6f472403950fc9e5895ef718f3c4f1c4351",
+   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.4-standalone-strict/service-v1.json",
+   "upstreamSha256": "8bf019854daed511e7c174896a898173fa65d88ec5937c687a37303d4cc9351b",
    "sha256": "a030412bf282fa5f833b36378a2207c90a18e57b5236467d4c793bfb658f51d6"
   },
   "v1/ConfigMap": {
    "file": "v1-configmap.json",
-   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.31.4-standalone-strict/configmap-v1.json",
+   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.4-standalone-strict/configmap-v1.json",
    "upstreamSha256": "e0eaddebd677c08aa092b2da2264d86ac4fc34eed112b9fac2945b3f00c1e9b1",
    "sha256": "db0ec0e3e4a5a82c11aedbed8c87ccde85cf1f43e3827e189e3840b4a7564d87"
   },
   "v1/Secret": {
    "file": "v1-secret.json",
-   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.31.4-standalone-strict/secret-v1.json",
+   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.4-standalone-strict/secret-v1.json",
    "upstreamSha256": "de761ccb06bd1d2c641fb57397f61b68e7ff53a384f0817ce40e5ded8cee86f3",
    "sha256": "ca03f629f6869f28ef069cc76bb61ef1428c1fa5ade6ebee30dcce93272f56f9"
   },
   "v1/PersistentVolumeClaim": {
    "file": "v1-persistentvolumeclaim.json",
-   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.31.4-standalone-strict/persistentvolumeclaim-v1.json",
-   "upstreamSha256": "bd5571f900e084f063a246573e43d8bbd5b380cd445be8712353ebb8320c55bc",
+   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.4-standalone-strict/persistentvolumeclaim-v1.json",
+   "upstreamSha256": "80c8a28ccf546b79da8efe17f91c4a70ab047b4ccbc68c3b8543aa92d30cc5af",
    "sha256": "765c65bd23c5e8f5c221eaf10004fce6d886b051872822b253290b073f13881f"
   },
   "v1/ServiceAccount": {
    "file": "v1-serviceaccount.json",
-   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.31.4-standalone-strict/serviceaccount-v1.json",
-   "upstreamSha256": "8e473d4194e7697ebb93c0b317b512daab7af2f471c1a198217276337c12cae6",
+   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.4-standalone-strict/serviceaccount-v1.json",
+   "upstreamSha256": "8193d6c3561475c6d3d5c44e1faedb1df53905373d904bc17015694326d659cf",
    "sha256": "55a63ab4cd9481ab0e8f02c35afb52abda0e3d932b9cebe49b0311fcec6f740e"
   },
   "rbac.authorization.k8s.io/v1/Role": {
    "file": "rbac-authorization-k8s-io-v1-role.json",
-   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.31.4-standalone-strict/role-rbac-v1.json",
+   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.4-standalone-strict/role-rbac-v1.json",
    "upstreamSha256": "dfe8fb03b1642f985b57b12edd1727b6867c13ed4b6761ef81bdd51b1d236711",
    "sha256": "e57885b07be17f6283b9334879437ce53d742336346371ac135643e388c422a1"
   },
   "rbac.authorization.k8s.io/v1/RoleBinding": {
    "file": "rbac-authorization-k8s-io-v1-rolebinding.json",
-   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.31.4-standalone-strict/rolebinding-rbac-v1.json",
+   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.4-standalone-strict/rolebinding-rbac-v1.json",
    "upstreamSha256": "87ab620d0adddcd2803b92357fce2854af752326df8c5408a7588aae98b3031d",
    "sha256": "1b6167b5f4f8f5beba91a861964e69499a046c362ee02df71e8ead1e75a8f6e1"
   },
   "policy/v1/PodDisruptionBudget": {
    "file": "policy-v1-poddisruptionbudget.json",
-   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.31.4-standalone-strict/poddisruptionbudget-policy-v1.json",
-   "upstreamSha256": "9f72ca6ac7baa59ce19de22e9817b0ec91ae3f061343acd212c70c511a40e10b",
+   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.4-standalone-strict/poddisruptionbudget-policy-v1.json",
+   "upstreamSha256": "da73f50ad0264d73f668eecaa9959da65afe2846602a7a5c8fd51f7799d6a258",
    "sha256": "5493a47a0a2a085223bd407a7bdcc54e74206ba92a878a3120e471d1b76a1b48"
   },
   "autoscaling/v2/HorizontalPodAutoscaler": {
    "file": "autoscaling-v2-horizontalpodautoscaler.json",
-   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.31.4-standalone-strict/horizontalpodautoscaler-autoscaling-v2.json",
-   "upstreamSha256": "75e74b614d909e1d0140f6a286d6d58876c9591917ebd3f8456f7c7646cb921f",
-   "sha256": "b6bf9b0e16a4757334d1a8b3d0b0500a5f24e804f6da65b712ae3b995a62d551"
+   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.4-standalone-strict/horizontalpodautoscaler-autoscaling-v2.json",
+   "upstreamSha256": "613e60f54bc1d70776eb3e75fbdbc2f1250b5c1a92c88f54846c5fabd02f6f3e",
+   "sha256": "6f0ae47bd027097e0148077f151efe0746af4b0e5eb74beb7911aa376016e1fc"
   },
   "networking.k8s.io/v1/NetworkPolicy": {
    "file": "networking-k8s-io-v1-networkpolicy.json",
-   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.31.4-standalone-strict/networkpolicy-networking-v1.json",
+   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.4-standalone-strict/networkpolicy-networking-v1.json",
    "upstreamSha256": "68f66caa6cb28841e7ab6b2b1cf5ac56085d50730a3813e538dd9204529b5b04",
    "sha256": "4e1906d2723d4b1b421976735aef557208b5ecc2ac138f9dbea11f7e0aa517c9"
   },
   "networking.k8s.io/v1/Ingress": {
    "file": "networking-k8s-io-v1-ingress.json",
-   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.31.4-standalone-strict/ingress-networking-v1.json",
+   "url": "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.33.4-standalone-strict/ingress-networking-v1.json",
    "upstreamSha256": "4e0f63ad84c2bf22565e489d1f4b885ddaa9f6bf7cff1ddd562553760afe4d79",
    "sha256": "1e89676f153a4aa36a632a4faad7c6e1d6711b7646008aeae157195fa1649d22"
   },
@@ -90,6 +90,12 @@
    "url": "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/monitoring.coreos.com/prometheusrule_v1.json",
    "upstreamSha256": "a022de2e009b7693b5fc999a4e2f9a81ac948112149f7267e9316ebcb335cdcb",
    "sha256": "b729548adff7d1f747f9bbad27d2d7fac3a822ca6d2d44cd333f9e377bb0cead"
+  },
+  "gateway.networking.k8s.io/v1/HTTPRoute": {
+   "file": "gateway-networking-k8s-io-v1-httproute.json",
+   "url": "https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/gateway.networking.k8s.io/httproute_v1.json",
+   "upstreamSha256": "4a159fa12dae2b2d5fb461449d53689525ea045c65357320d14b31f26721fc65",
+   "sha256": "277b8e30851e83a6cc295c47d7f4c07d80fcd490191a47085dac3a5ed34e2c3d"
   }
  }
 }

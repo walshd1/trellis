@@ -760,6 +760,45 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   before); `_secrets.json` changes go to an append-only journal once a server holds 5000 secrets or more
   (`TRELLIS_SYNC_SECRETS_JOURNAL_MIN`); a data directory from an earlier version reads unchanged.
 
+### CI, tooling and deployment fixes
+- The tests of the tooling scripts (bundle, coverage, mutation, property harness, retry, version, visual, CI policy)
+  run as a `tools` tier of `scripts/test-all.js` and in CI's `build` job; before, nothing ran them.
+- New `scripts/ci-policy.test.js` checks the workflows: actions pinned by commit SHA, `persist-credentials: false`,
+  release and publish jobs behind the `release` environment, attestations that fail closed, cosign 3.1.6 or later,
+  Dependabot's cooldown, service images pinned by digest, every tooling test in a tier, no tracked symlink or ignored
+  file.
+- Skipped unit checks are visible: they print `SKIP <id>: <reason>` and the test runner lists them after its summary.
+  `TRELLIS_NO_SKIP=1` turns a skip into a failure; CI sets it in the `app-unit` and `server` jobs and fills
+  `app/vendor` first. `shell.smoke.js` and `final.smoke.js` now assert their results instead of only printing them.
+- The `ha-lease` mutation preset selects its code by `mutate:begin` / `mutate:end` markers in `server/src/ha.js`
+  instead of line numbers that drifted; `scripts/mutate.js --region` and a test refuse a missing or broken marker.
+  The nightly model check runs with `SMC_MAX_STATES=800000` so its largest bound completes.
+- `mobile/scripts/setup-native.js` stops with an error when one of its patches to the generated Android or iOS project
+  no longer matches, instead of silently leaving the file unchanged.
+- Releases: the build-provenance attestation step fails the release when it fails (it was allowed to fail). Signing
+  and publishing jobs (desktop, Android, iOS, checksums, the container publish) run in the `release` GitHub
+  environment, so they can require approval and keep the signing secrets out of other jobs (docs/RELEASING.md). The
+  container signature uses cosign v3.1.6.
+- `scripts/version.js --check` also checks the Helm chart's `appVersion`; the start-up weight budget in
+  `app/test/perf-budget.json` is tied to `startup-baseline.json` by a test and its stale numbers are corrected.
+- `server/Caddyfile` sets `flush_interval -1` like the other proxy configurations, so live updates are not buffered; a
+  test keeps the four Caddy configurations' shared directives the same.
+- `server/node_modules` (a symlink) and four generated Tauri schema files are no longer tracked.
+- Desktop: a settings file that cannot be saved now reports the error to the caller (regenerating the local API token
+  keeps the old token if the new one cannot be saved). A missing settings file still means defaults; a damaged one is
+  kept aside as `<name>.damaged-<time>.json` and reported instead of being silently replaced by defaults.
+- Desktop calendar on macOS: the Trellis event marker must be followed by a boundary, as on Linux, so a similar marker
+  in someone else's event is not taken for ours. The Rust and JavaScript tests share one set of test cases
+  (`app/test/fixtures/native-contract/calendar-marker.json`).
+- CI's RabbitMQ and Kafka service images are pinned by digest.
+- Dependabot waits 7 days before proposing a new release (cooldown) and also updates the Terraform providers.
+- Helm chart: the example Ingress no longer assumes ingress-nginx, which is no longer maintained upstream. It has no
+  class (the cluster default) and no annotations unless set, and `values.yaml` lists what any controller must provide.
+  An optional Gateway API HTTPRoute (`gateway.enabled`, `parentRefs`, `hostnames`, `timeouts`) attaches to an existing
+  Gateway. The chart needs Kubernetes 1.33 or later (1.35+ recommended); the rendered manifests, schema tests and
+  Terraform version checks follow. The Terraform module's default ingress class is the Traefik controller it can
+  install.
+
 ## [2.0.0-beta.1] - unreleased
 
 First public beta of Trellis 2. It merges the long-running `feat/sync-and-native` branch (966 commits since the 2.0 web app on

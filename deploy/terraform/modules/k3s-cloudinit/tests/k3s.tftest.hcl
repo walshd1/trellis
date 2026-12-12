@@ -45,3 +45,12 @@ run "refuses_an_unpinned_version" {
   }
   expect_failures = [var.k3s_version]
 }
+
+run "refuses_a_kubernetes_older_than_the_chart_supports" {
+  command = plan
+  variables {
+    role        = "server"
+    k3s_version = "v1.31.4+k3s1"
+  }
+  expect_failures = [var.k3s_version]
+}

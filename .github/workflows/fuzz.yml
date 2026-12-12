@@ -68,6 +68,9 @@ jobs:
           PROP_SEED: ${{ steps.seed.outputs.seed }}
           PROP_SCALE: "20"
           SMC_BOUND: large
+          # SMC-04 explores 545,451 states at the large bound, above the default cap of 400,000 (a configuration that
+          # reaches the cap fails as incomplete): 800,000 leaves room for the model to grow. docs/testing.md.
+          SMC_MAX_STATES: "800000"
         run: |
           node app/test/sync-props.test.js
           node app/test/sync-model.test.js

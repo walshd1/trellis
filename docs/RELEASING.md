@@ -9,7 +9,9 @@ One version number covers every deliverable: the web app and PWA, the desktop an
    increasing build numbers, so other pre-release shapes are refused).
 2. **Set it everywhere:** `node scripts/version.js set 2.0.0-beta.2`. This updates every `package.json` and lockfile,
    `server/package.json` (reported at `GET /health` and by `trellis version`), `desktop/src-tauri/tauri.conf.json` (plus the
-   numeric MSI version `bundle.windows.wix.version`), `Cargo.toml` / `Cargo.lock` and `app/js/core/version.js`. The Android
+   numeric MSI version `bundle.windows.wix.version`), `Cargo.toml` / `Cargo.lock`, the Helm chart's `appVersion`
+   (`deploy/helm/trellis/Chart.yaml`, the default image tag) and `app/js/core/version.js`; then re-render the example
+   manifests with `node scripts/k8s-render.js` (they carry the image tag). The Android
    `versionName` / `versionCode` and iOS `MARKETING_VERSION` / build number are written by `mobile/scripts/setup-native.js`
    when the native projects are generated. `node scripts/version.js --check` (CI runs it) fails if anything disagrees.
 
@@ -38,7 +40,8 @@ One version number covers every deliverable: the web app and PWA, the desktop an
 ## Signing secrets
 
 Every signing step runs only when its secrets exist; without them the workflow still produces unsigned builds (a debug
-APK on Android, an unsigned archive on iOS). Add them under Settings → Secrets and variables → Actions.
+APK on Android, an unsigned archive on iOS). Add them as secrets of the `release` environment (Settings → Environments →
+release → Environment secrets), so that only the jobs that run in it, after approval, can read them.
 
 | Secret | Platform | Used for |
 | --- | --- | --- |
@@ -82,8 +85,25 @@ workflow's `checksums` job attests every file of the release; the Container imag
 image and its SBOM file. The image SBOM may arrive after `SHA256SUMS` was written, so check it with its attestation
 rather than the checksum list. Only the jobs that sign hold `id-token: write` and `attestations: write`.
 
-Attestations need a public repository (or GitHub Enterprise Cloud); the release workflow continues without them
-otherwise. More on the image (cosign signature, SBOM attestation): [OPERATIONS.md "Verify the image"](OPERATIONS.md#verify-the-image).
+A failed build-provenance attestation fails the release: the `checksums` job stops before it attaches `SHA256SUMS` and
+the SBOMs, so a release without provenance cannot look like one with it. (Attestations need a public repository or
+GitHub Enterprise Cloud; this repository is public.) More on the image (cosign signature, SBOM attestation): [OPERATIONS.md "Verify the image"](OPERATIONS.md#verify-the-image).
+
+## The release environment
+
+The jobs that sign or publish run in a GitHub Environment named `release`: the Release workflow's `desktop`, `android`,
+`ios` and `checksums` jobs, and the Container image workflow's `publish` job (push, cosign signature, attestations). The
+maintainer creates it once, by hand (a workflow cannot):
+
+1. Settings → Environments → New environment → `release`.
+2. **Required reviewers:** the maintainer (and "Prevent self-review" off when there is only one). Each release run then
+   waits until someone approves it, so no token or automation alone can sign or publish.
+3. **Deployment branches and tags:** "Selected branches and tags", add the tag rule `v*`.
+4. Move the signing secrets (table above) from the repository secrets to the environment's secrets.
+
+Until the environment exists, GitHub creates it on the first run without protection rules, so releases keep working but
+without the approval step. cosign is installed at a fixed version (`cosign-release: v3.1.6` in container.yml, the first
+release with the December 2026 verification fixes); raise it, never lower it.
 
 ## Supply chain
 
@@ -115,7 +135,8 @@ otherwise. More on the image (cosign signature, SBOM attestation): [OPERATIONS.m
   dependencies) and `cargo audit` on the desktop lockfile. Locally: `npm audit`, and `cargo install cargo-audit --locked`
   then `cargo audit --file desktop/src-tauri/Cargo.lock` (it needs network access to the RustSec advisory database).
 - **Dependabot** ([.github/dependabot.yml](../.github/dependabot.yml)) opens weekly grouped updates for npm, Cargo, GitHub
-  Actions and the server's Docker base image. Actions are pinned by commit SHA with the release in a comment.
+  Actions, the server's Docker base image and the Terraform modules, each with a 7-day cooldown (a version is proposed
+  once it is a week old; security updates are not delayed). Actions are pinned by commit SHA with the release in a comment.
 - **Vendored libraries:** when `sortablejs`, `marked` or `dompurify` change, update the pin and SHA-384 in
   `scripts/build-web.js` `VENDOR`, the CDN `<script>` and preload tags in `app/index.html`, and THIRD_PARTY_NOTICES.md;
   `node scripts/build-web.test.js` checks that the notices name every vendored version.

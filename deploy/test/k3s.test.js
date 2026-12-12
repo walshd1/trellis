@@ -26,6 +26,8 @@ const { dockerUp, docker, mirrored, ensureImage } = require("./docker-util");
 
 const ROOT = path.join(__dirname, "..", "..");
 const IMAGE = process.env.TRELLIS_TEST_IMAGE || "trellis-sync-server:local";
+// The manifests are applied with kubectl (the chart's kubeVersion is not checked here). k3s stays on v1.31 until
+// k3s-containerd.toml.tmpl is regenerated for the containerd 2 config of k3s v1.33 and later.
 const K3S = process.env.K3S_IMAGE || mirrored("rancher/k3s:v1.31.4-k3s1");
 const NAME = `trellis-oops-k3s-${process.pid}`;
 const skip = !process.env.OOPS_K3S ? "set OOPS_K3S=1 to run (starts a privileged k3s container)" : !dockerUp() ? "Docker unavailable" : docker(["image", "inspect", IMAGE], { check: false }).status !== 0 ? `image ${IMAGE} not built` : false;

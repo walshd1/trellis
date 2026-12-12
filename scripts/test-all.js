@@ -56,10 +56,15 @@ const chromium = once("chromium", () => {
 const nodeModules = once("nm", () => fs.existsSync(path.join(ROOT, "node_modules")));
 const serverTests = (filter) => fs.readdirSync(path.join(SERVER, "test")).filter(f => f.endsWith(".test.js") && filter(f)).sort().map(f => path.join("test", f));
 const isHa = f => /^n-ha/.test(f);
+// The tooling tests: every scripts/*.test.js (found by name, so a new file is picked up without a list) except the two
+// that have a tier of their own (build, typecheck). scripts/ci-policy.test.js checks that each one is run by a tier.
+const OWN_TIER = new Set(["build-web.test.js", "typecheck.test.js"]);
+const toolTests = () => fs.readdirSync(path.join(ROOT, "scripts")).filter(f => f.endsWith(".test.js") && !OWN_TIER.has(f)).sort().map(f => path.join("scripts", f));
 
 // ---------------------------------------------------------------- tiers
 // need(): "" when the tier can run here, else the reason it is skipped. steps(): the commands, run in order (an array of
-// { cmd, argv, cwd, env }); a tier with several parallel steps sets parallel: true.
+// { cmd, argv, cwd, env }); a tier with several parallel steps sets parallel: true, one whose steps are independent and
+// should all run even after a failure sets keepGoing: true.
 const TIERS = [
   {
     name: "unit", what: "app unit tests (scripts/run-tests.js --unit)",
@@ -83,6 +88,12 @@ const TIERS = [
     steps: () => [{ argv: [NODE, "scripts/build-web.test.js"] }],
   },
   {
+    name: "tools", what: () => `tooling tests: ${toolTests().join(", ")}`,
+    need: () => nodeModules() ? "" : "node_modules missing: npm ci",
+    keepGoing: true, // independent files: run them all and report every failure
+    steps: () => toolTests().map(f => ({ argv: [NODE, f] })),
+  },
+  {
     name: "fuzz", what: "fuzzers in CI mode (scripts/fuzz/run.js --ci)",
     need: () => exists("scripts/fuzz/run.js") ? "" : "scripts/fuzz/run.js not on this branch",
     steps: () => [{ argv: [NODE, "scripts/fuzz/run.js", "--ci"] }],
@@ -93,7 +104,7 @@ const TIERS = [
     steps: () => [{ argv: [NODE, path.join(ROOT, "node_modules", "eslint", "bin", "eslint.js"), ...npmScriptArgs("lint:regex", "eslint")] }],
   },
   {
-    name: "typecheck", what: "TypeScript over every app script: per-file ratchet and strict tier (npm run typecheck), and its tests",
+    name: "typecheck", what: "TypeScript over every app script: per-file ratchet and strict tier (npm run typecheck), and its tests (scripts/typecheck.test.js)",
     need: () => !(pkg.scripts || {}).typecheck ? "no typecheck script" : !resolvable("typescript/package.json") ? "typescript missing: npm ci" : "",
     steps: () => [{ argv: [NODE, ...npmScriptArgs("typecheck", "node")] }, { argv: [NODE, path.join(ROOT, "scripts", "typecheck.test.js")] }],
   },
@@ -120,7 +131,7 @@ const TIERS = [
     steps: () => [{ argv: ["bash", "scripts/tf-check.sh", ...(process.env.TF_CHECK_DIRS || "").split(/\s+/).filter(Boolean)], env: { TERRAFORM: terraformBin() } }],
   },
   {
-    name: "loadtest", slow: true, what: "load-test tool smoke: histograms, scheduler and a short distributed run (scripts/loadtest)",
+    name: "loadtest", slow: true, what: "load-test tool smoke: histograms, scheduler and a short distributed run (scripts/loadtest/loadtest.test.js)",
     need: () => exists("scripts/loadtest/loadtest.test.js") ? "" : "scripts/loadtest not on this branch",
     steps: () => [{ argv: [NODE, "--test", "scripts/loadtest/loadtest.test.js"] }],
   },
@@ -146,6 +157,7 @@ function argsOf(cmd, script, bin) {
 }
 
 const names = TIERS.map(t => t.name);
+const whatOf = t => (typeof t.what === "function" ? t.what() : t.what);
 for (const n of [...ONLY, ...SKIP]) if (!names.includes(n)) { console.error(`test-all: unknown tier ${n} (tiers: ${names.join(", ")})`); process.exit(2); }
 
 /** Why a tier is skipped by the options ("" when selected). */
@@ -159,7 +171,7 @@ function deselected(t) {
 if (args.list) {
   for (const t of TIERS) {
     const why = deselected(t) || t.need();
-    console.log(`${t.name.padEnd(11)} ${why ? "skip: " + why : "runs"}${t.slow ? "  (slow)" : ""}\n            ${t.what}`);
+    console.log(`${t.name.padEnd(11)} ${why ? "skip: " + why : "runs"}${t.slow ? "  (slow)" : ""}\n            ${whatOf(t)}`);
   }
   process.exit(0);
 }
@@ -205,10 +217,10 @@ async function main() {
     if (why) { results.push({ tier: t.name, status: "SKIP", seconds: 0, reason: why }); continue; }
     const log = path.join(LOGS, `${t.name}.log`);
     const steps = t.steps();
-    console.log(`== ${t.name}: ${t.what}`);
+    console.log(`== ${t.name}: ${whatOf(t)}`);
     const start = Date.now();
     const runs = t.parallel ? await Promise.all(steps.map(s => runStep(s, path.join(LOGS, `${t.name}-${(s.label || "").replace(/\W+/g, "-")}.log`))))
-      : await steps.reduce(async (prev, s) => { const acc = await prev; if (acc.some(r => r.code !== 0)) return acc; return [...acc, await runStep(s, log)]; }, Promise.resolve([]));
+      : await steps.reduce(async (prev, s) => { const acc = await prev; if (!t.keepGoing && acc.some(r => r.code !== 0)) return acc; return [...acc, await runStep(s, log)]; }, Promise.resolve([]));
     const ok = runs.every(r => r.code === 0);
     const seconds = Math.round((Date.now() - start) / 100) / 10;
     const tails = runs.map(r => r.tail).join("\n");

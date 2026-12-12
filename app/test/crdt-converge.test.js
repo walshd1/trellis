@@ -17,6 +17,7 @@
    from seeds that failed at larger seed counts (run with e.g. 2000 seeds to look for more).
    Run: node app/test/crdt-converge.test.js [seeds=40] [steps=250] */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const assert = require("node:assert");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -723,6 +724,6 @@ if (MAIN) (async () => {
       total.edits += agg.edits; total.syncs += agg.syncs; console.log(`    ${agg.edits} edits, ${agg.syncs} syncs; ${JSON.stringify(modes)}`);
       assert.ok((modes["space:delta"] || 0) > (agg.syncs / 4), "the space engines mostly sync by delta");
     });
-  } else console.log("  (no server/ checkout or not vendored: delta scenarios skipped)");
+  } else skip("crdt-converge.test.js delta scenarios", "no server/ checkout or not vendored");
   console.log(`crdt-converge.test.js: ${n} checks passed (${total.edits} edits, ${total.syncs} syncs, ${total.checked} field values checked against their newest write; server merge: ${SRV ? "server/src/merge.js" : "lib only"})`);
 })().catch(e => { console.error(e); process.exit(1); });

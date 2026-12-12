@@ -6,8 +6,11 @@
  * cap_drop ALL, no-new-privileges, pids and memory limits, init, user 1000, health check, stop grace longer than the
  * drain, rotated logs), every third-party image is pinned by digest, no secret is written into a Compose file, the
  * observability ports bind to loopback, .dockerignore keeps secrets and the deploy folder out of the build context.
+ * The four reverse-proxy configurations (OOPS-L05: server/Caddyfile, Caddyfile.ha, Caddyfile.cluster and the Terraform
+ * module's Caddyfile.tftpl) carry the same common directives: compression, the body limit, the dropped client request id
+ * and trace context, flush_interval -1 for the live-update stream, HSTS and no Server header.
  * Run: node --test deploy/test/docker-static.test.js
- * Test ids: OOPS-L01..L04.
+ * Test ids: OOPS-L01..L05.
  */
 "use strict";
 const test = require("node:test");
@@ -115,4 +118,20 @@ test("OOPS-L04 build context and repository keep secrets out", () => {
   const gi = fs.readFileSync(path.join(SERVER, ".gitignore"), "utf8");
   assert.match(gi, /^secrets\/?$/m, "server/.gitignore: secrets/");
   for (const f of ["Caddyfile", "Caddyfile.ha", "Caddyfile.cluster"]) assert.match(fs.readFileSync(path.join(SERVER, f), "utf8"), /\{\$TRELLIS_SYNC_DOMAIN\}/, `${f}: domain from the environment`);
+});
+
+// The directives every proxy configuration shares, in order; anything else (the upstreams, health checks, TLS) may differ.
+const PROXY_COMMON = /^(encode|max_size|request_header|flush_interval|Strict-Transport-Security|-Server)\b/;
+const PROXIES = ["server/Caddyfile", "server/Caddyfile.ha", "server/Caddyfile.cluster", "deploy/terraform/modules/trellis-vm-cloudinit/templates/Caddyfile.tftpl"];
+test("OOPS-L05 the four proxy configurations share the same common directives (flush_interval -1 included)", () => {
+  const common = f => fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").map(l => l.trim()).filter(l => PROXY_COMMON.test(l));
+  const want = common(PROXIES[0]);
+  for (const l of ["encode gzip", "max_size 60MB", "request_header -X-Request-Id", "request_header -Traceparent", "request_header -Tracestate", "flush_interval -1", 'Strict-Transport-Security "max-age=31536000"', "-Server"])
+    assert.ok(want.includes(l), `${PROXIES[0]}: ${l}`);
+  for (const f of PROXIES.slice(1)) assert.deepEqual(common(f), want, `${f}: the common directives differ from ${PROXIES[0]} (change all four together)`);
+  for (const f of PROXIES) {
+    const txt = fs.readFileSync(path.join(ROOT, f), "utf8");
+    const rp = txt.slice(txt.indexOf("reverse_proxy"), txt.indexOf("\theader {"));
+    assert.match(rp, /^\s*flush_interval -1\s*$/m, `${f}: flush_interval -1 inside the reverse_proxy block (the live-update stream)`);
+  }
 });

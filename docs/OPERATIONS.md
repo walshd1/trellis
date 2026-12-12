@@ -91,7 +91,8 @@ Then set `TRELLIS_IMAGE=$IMAGE@$DIGEST` in `.env` (Compose) or `image.digest` (H
 ### Kubernetes (Helm chart)
 
 `deploy/helm/trellis` installs one of three modes; `deploy/k8s/<mode>/trellis.yaml` are the same manifests rendered for
-`kubectl apply` without Helm. `deploy/README.md` has the details.
+`kubectl apply` without Helm. `deploy/README.md` has the details. The chart needs Kubernetes 1.33 or later (the oldest
+release still maintained upstream); 1.35 or later is recommended.
 
 | Mode | What runs | Clients reach |
 | --- | --- | --- |
@@ -107,8 +108,26 @@ kubectl -n trellis create secret generic trellis-secrets \
   --from-literal=replica-token="$(openssl rand -hex 32)"      # ha (and cluster standbys); cluster also needs node-token
                                                               # and server-key (below)
 helm install trellis deploy/helm/trellis -n trellis --set mode=ha --set existingSecret=trellis-secrets \
-  --set ingress.enabled=true --set ingress.host=sync.example.com
+  --set ingress.enabled=true --set ingress.host=sync.example.com --set ingress.className=traefik
 ```
+
+The chart assumes no ingress controller: the example Ingress has no class unless you set `ingress.className` (empty uses
+the cluster's default IngressClass) and no annotations. Whatever sits in front must terminate TLS, keep the live-update
+stream (`/v1/events`, server-sent events) open for about an hour without buffering it, and accept request bodies of
+60 MB or more (attachments). Set that with your controller's own annotations (`ingress.annotations`); `values.yaml` lists
+what Traefik and others need. ingress-nginx is no longer maintained upstream; its annotations are kept in `values.yaml`
+as a commented example only. The controller-neutral alternative is the Gateway API: turn the Ingress off and attach an
+HTTPRoute to a Gateway you already run (Envoy Gateway, Istio, Cilium, Traefik, NGINX Gateway Fabric, a cloud gateway):
+
+```bash
+helm install trellis deploy/helm/trellis -n trellis --set mode=ha --set existingSecret=trellis-secrets \
+  --set ingress.enabled=false --set gateway.enabled=true \
+  --set 'gateway.parentRefs[0].name=public' --set 'gateway.parentRefs[0].namespace=gateway' \
+  --set 'gateway.hostnames[0]=sync.example.com' --set gateway.timeouts.request=0s
+```
+
+The Gateway terminates TLS for the hostname; `gateway.timeouts.request=0s` turns the route's request timeout off where
+the implementation supports HTTPRoute timeouts (otherwise set the equivalent on the Gateway or its policy objects).
 
 What the chart enforces: `existingSecret` (or `secrets.create` with values you pass on the command line) — it refuses to
 render without one, refuses `image.tag=latest` and refuses secret-looking keys in `config`; secrets are mounted as files
@@ -907,8 +926,8 @@ proxy set, proved with the node token). If the proxy in front sets its own reque
 whatever the client sent), `TRELLIS_SYNC_UPSTREAM_IDS=1` (with `TRELLIS_SYNC_TRUST_PROXY`) logs that id as a separate
 `upstream_rid` field, only when it is 16 to 64 characters of `[A-Za-z0-9_-]` (a hex id, a UUID), and continues its
 `traceparent`; a cluster's routing proxy does the same with `TRELLIS_PROXY_UPSTREAM_IDS=1` (and
-`TRELLIS_PROXY_TRUSTED_HOPS`). Leave both off when the proxy passes a client's headers on: ingress-nginx does unless the
-Helm chart's commented-out `configuration-snippet` is enabled (controllers that allow snippet annotations). The shipped
+`TRELLIS_PROXY_TRUSTED_HOPS`). Leave both off when the proxy passes a client's headers on, as most ingress controllers and
+gateways do unless configured to overwrite them. The shipped
 Caddyfiles and the examples above remove a client's `X-Request-Id`, `traceparent` and `tracestate` anyway.
 
 `TRELLIS_OTLP_TRACES_URL` sends request spans over OTLP/HTTP (JSON) to an OpenTelemetry collector, sampled at

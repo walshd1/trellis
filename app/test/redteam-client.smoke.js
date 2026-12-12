@@ -12,6 +12,7 @@
                              history, view cells) and the PNG export; images elsewhere load without a referrer
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/redteam-client.smoke.js   (ONLY=RTC-02 runs one) */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const { browserType: chromium, appDir, until, poll } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
@@ -284,6 +285,7 @@ const PLG = {
       ok(tag && /crossorigin="anonymous"/.test(tag[0]) && tag[0].includes(`integrity="${v.integrity}"`), `${file}: integrity + crossorigin on the CDN tag, the same SHA-384 the build pins`);
       const vend = path.join(ROOT, "vendor", file);
       if (fs.existsSync(vend)) ok(sri(fs.readFileSync(vend)) === v.integrity, `${file}: the pinned SHA-384 matches the vendored copy of that exact version`);
+      else skip(`RTC-03 vendored ${file}`, `app/vendor/${file} missing (node scripts/build-web.js web fills app/vendor)`);
     }
     const csp = (html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/) || [])[1] || "";
     ok(/script-src 'self'( 'sha256-[A-Za-z0-9+/=]+')+ blob: https:\/\/cdn\.jsdelivr\.net\/npm\/sortablejs@1\.15\.2\/Sortable\.min\.js /.test(csp) && !/script-src[^;]*https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|unpkg\.com)[ ;]/.test(csp) && !/unsafe-inline[^;]*;[^]*style-src/.test(csp) && /object-src 'self' blob: https:;/.test(csp) && /base-uri 'self'/.test(csp) && html.indexOf("Content-Security-Policy") < html.indexOf("<style>"), "CSP meta in the head: scripts only from the app, hashed inline scripts (test/csp-hashes.test.js) and the pinned CDNs, base-uri and object-src locked");

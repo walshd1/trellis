@@ -19,6 +19,7 @@
            sealed snapshot exchange, never the plain one (env.snapshot); an engine without a sealed exchange stops
    Run: node app/test/sync-delta-enc.test.js */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -302,7 +303,7 @@ ok("DE-10 keyring rules: a batch under a salt this device has no key for asks fo
 });
 
 (async () => {
-  if (!has) { console.log("sync-delta-enc.test.js: no server/ checkout: skipped"); return; }
+  if (!has) { return skip("sync-delta-enc.test.js", "no server/ checkout"); }
   KEY = await TS.deriveKey("correct horse battery staple", SALT, TS.ENC_ITER);
   for (const [name, fn] of tests) { const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
   console.log(`sync-delta-enc.test.js: ${n} checks passed`);

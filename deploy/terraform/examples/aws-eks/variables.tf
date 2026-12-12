@@ -18,12 +18,12 @@ variable "name" {
 }
 
 variable "kubernetes_version" {
-  description = "EKS Kubernetes version (the chart needs 1.30+)."
+  description = "EKS Kubernetes version (the chart needs 1.33+; 1.35+ is recommended)."
   type        = string
   default     = "1.33"
   validation {
-    condition     = can(regex("^1\\.(3[0-9])$", var.kubernetes_version))
-    error_message = "kubernetes_version must be 1.30 or newer."
+    condition     = can(regex("^1\\.(3[3-9])$", var.kubernetes_version))
+    error_message = "kubernetes_version must be 1.33 or newer."
   }
 }
 

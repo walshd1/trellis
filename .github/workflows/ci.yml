@@ -43,6 +43,8 @@ jobs:
           git diff --exit-code -- vendor || (echo "server/vendor is out of date: run 'node scripts/vendor.js ../app' in server/" && exit 1)
       - name: Server tests (incl. security-*.test.js and ssrf.test.js)
         working-directory: server
+        env:
+          TRELLIS_NO_SKIP: "1" # the app/ checkout is here: a test that would skip without it fails instead
         run: node --test test/*.test.js
 
   bus-integration:
@@ -56,7 +58,8 @@ jobs:
     continue-on-error: true
     services:
       rabbitmq:
-        image: rabbitmq:3.13-management
+        # pinned by digest like the project's own images (the tag names the version; update both together)
+        image: rabbitmq:3.13-management@sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
         ports:
           - 5672:5672
         options: >-
@@ -65,7 +68,7 @@ jobs:
           --health-timeout 10s
           --health-retries 12
       kafka:
-        image: apache/kafka:3.9.1
+        image: apache/kafka:3.9.1@sha256:4ceccc577f03f51f6af8dbfda55194d0d892f4fa7913ffbded567ce3895622ed
         ports:
           - 9092:9092
         env:
@@ -100,7 +103,7 @@ jobs:
         run: node --test test/bus-amqp.integration.test.js test/bus-kafka.integration.test.js
 
   deploy:
-    # Helm chart and rendered manifests (Kubernetes v1.31.4 schemas + policy), Compose / Dockerfile hardening, alert rules,
+    # Helm chart and rendered manifests (Kubernetes v1.33.4 schemas + policy), Compose / Dockerfile hardening, alert rules,
     # runbooks and dashboards; promtool, amtool and caddy validate from their pinned images. The image itself is built,
     # run and scanned by .github/workflows/container.yml. deploy/test/README.md.
     name: Deploy configuration (Helm, Compose, alerts)
@@ -153,7 +156,14 @@ jobs:
           node scripts/esm-lib.test.js
       - name: Property-testing harness and model checker self-tests (scripts/prop.test.js)
         run: node scripts/prop.test.js
+      # The unit tests check the vendored libraries' SHA-384 (W12C-N01): fill app/vendor as the build does.
+      - name: Fill app/vendor (pinned libraries, SHA-384 checked)
+        run: node -e 'require("./scripts/build-web.js").ensureVendor(() => {}).catch(e => { console.error(e); process.exit(1); })'
+      # TRELLIS_NO_SKIP=1: this job has every prerequisite (server/ checkout, app/vendor, git), so a check that skips
+      # (app/test/skip-lib.js) fails its suite instead of passing without running.
       - name: Unit tests (app/test/*.test.js, including the architecture ratchet arch.test.js)
+        env:
+          TRELLIS_NO_SKIP: "1"
         run: node scripts/run-tests.js --unit
 
   coverage:
@@ -202,6 +212,10 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build script tests
         run: node scripts/build-web.test.js
+      # Every other scripts/*.test.js (bundler and its start-up ratchet BND-06, coverage merge, mutation tester, retry rule,
+      # visual diff, CI policy, ...): the "tools" tier of scripts/test-all.js, which finds the files by name.
+      - name: Tooling tests (scripts/test-all.js --only=tools)
+        run: node scripts/test-all.js --only=tools --verbose
       - name: Locale fallback scripts are current
         run: node scripts/i18n-embed.js --check
       - name: Build the PWA

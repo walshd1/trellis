@@ -145,10 +145,18 @@ module "trellis" {
   node_token      = var.node_token
   secret_revision = var.secret_revision
 
-  # the add-on's managed NGINX terminates TLS with the Key Vault certificate (the chart's nginx annotations apply)
+  # the add-on's managed NGINX terminates TLS with the Key Vault certificate; the chart sets no controller annotations,
+  # so its long-stream and body-size settings are given here
   ingress = {
-    class_name  = "webapprouting.kubernetes.azure.com"
-    annotations = { "kubernetes.azure.com/tls-cert-keyvault-uri" = var.tls_certificate_keyvault_uri }
+    class_name = "webapprouting.kubernetes.azure.com"
+    annotations = {
+      "kubernetes.azure.com/tls-cert-keyvault-uri"     = var.tls_certificate_keyvault_uri
+      "nginx.ingress.kubernetes.io/proxy-body-size"    = "60m"
+      "nginx.ingress.kubernetes.io/proxy-read-timeout" = "3600"
+      "nginx.ingress.kubernetes.io/proxy-send-timeout" = "3600"
+      "nginx.ingress.kubernetes.io/proxy-buffering"    = "off"
+      "nginx.ingress.kubernetes.io/ssl-redirect"       = "true"
+    }
   }
 
   backup = {

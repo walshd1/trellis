@@ -51,7 +51,19 @@ const OAUTH_SCHEMES = [JSON.parse(fs.readFileSync(path.join(MOBILE, "capacitor.c
 const run = (cmd, a, opts = {}) => { console.log(`$ ${cmd} ${a.join(" ")}`); const r = spawnSync(cmd, a, Object.assign({ cwd: MOBILE, stdio: "inherit", shell: process.platform === "win32" }, opts)); if (r.status !== 0) throw new Error(`${cmd} ${a.join(" ")} failed (${r.status})`); };
 const read = f => fs.readFileSync(f, "utf8");
 const write = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
-const once = (s, marker, insert) => s.includes(marker) ? s : insert(s);
+/** s with re replaced by rep; throws when re matches nothing, so a patch whose anchor is gone from a newer generated
+ *  template stops the script instead of being skipped silently (what: the patch, for the message). */
+function sub(s, re, rep, what) {
+  if (s.search(re) < 0) throw new Error(`setup-native: patch "${what}" did not apply: ${re} not found in the generated file (did the Capacitor template change? update mobile/scripts/setup-native.js)`);
+  return s.replace(re, rep);
+}
+/** Apply insert once: skipped when marker is already there (idempotent), and an error when the insert did not add it. */
+function once(s, marker, insert) {
+  if (s.includes(marker)) return s;
+  const out = insert(s);
+  if (!out.includes(marker)) throw new Error(`setup-native: patch "${marker}" did not apply (did the Capacitor template change? update mobile/scripts/setup-native.js)`);
+  return out;
+}
 
 function ensureWeb() {
   if (!fs.existsSync(path.join(ROOT, "dist", "web-mobile", "index.html"))) run(process.execPath, [path.join(ROOT, "scripts", "build-web.js"), "mobile"], { cwd: ROOT });
@@ -101,33 +113,30 @@ ${["cloud-backup", "device-transfer"].map(k => `    <${k}>\n${BACKUP_DOMAINS.map
 /** The generated AndroidManifest.xml text with backups off on <application>: allowBackup false, fullBackupContent false
  *  (Android 6-11) and dataExtractionRules @xml/trellis_data_extraction (ANDROID_DATA_RULES, Android 12+). Idempotent. */
 function androidNoBackup(m) {
-  return m.replace(/<application\b[^>]*>/, tag => {
+  return sub(m, /<application\b[^>]*>/, tag => {
     let t = tag.replace(/\s+android:(allowBackup|fullBackupContent|dataExtractionRules)="[^"]*"/g, "");
     return t.replace(/^<application\b/, `<application\n        android:allowBackup="false"\n        android:fullBackupContent="false"\n        android:dataExtractionRules="@xml/trellis_data_extraction"`);
-  });
+  }, "no backups (<application>)");
 }
 /* App version (scripts/version.js: the root package.json is the single source of truth). */
 const V = require(path.join(ROOT, "scripts", "version.js"));
 /** Set versionName / versionCode in the generated android/app/build.gradle text to version v (default: the root version). */
 function gradleWithVersion(gradle, v = V.rootVersion()) {
   const { versionName, versionCode } = V.androidVersion(v);
-  return gradle.replace(/(\n\s*versionCode\s+)\d+/, `$1${versionCode}`).replace(/(\n\s*versionName\s+)"[^"]*"/, `$1"${versionName}"`);
+  return sub(sub(gradle, /(\n\s*versionCode\s+)\d+/, `$1${versionCode}`, "versionCode"), /(\n\s*versionName\s+)"[^"]*"/, `$1"${versionName}"`, "versionName");
 }
 /** Set MARKETING_VERSION (numeric) and CURRENT_PROJECT_VERSION (build number) in the generated App.xcodeproj/project.pbxproj text. */
 function pbxprojWithVersion(pbx, v = V.rootVersion()) {
   const { marketingVersion, buildNumber } = V.appleVersion(v);
-  return pbx.replace(/(MARKETING_VERSION = )[^;]+;/g, `$1${marketingVersion};`).replace(/(CURRENT_PROJECT_VERSION = )[^;]+;/g, `$1${buildNumber};`);
+  return sub(sub(pbx, /(MARKETING_VERSION = )[^;]+;/g, `$1${marketingVersion};`, "MARKETING_VERSION"), /(CURRENT_PROJECT_VERSION = )[^;]+;/g, `$1${buildNumber};`, "CURRENT_PROJECT_VERSION");
 }
-if (require.main !== module) { module.exports = { androidCaptureXml, androidNoBackup, ANDROID_DATA_RULES, gradleWithVersion, pbxprojWithVersion }; return; }
-
-function patchAndroid() {
-  const A = path.join(MOBILE, "android", "app", "src", "main");
-  const manifestFile = path.join(A, "AndroidManifest.xml");
-  let m = read(manifestFile);
-  m = once(m, "android.permission.POST_NOTIFICATIONS", s => s.replace(/(<manifest[^>]*>)/, `$1\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />`));
-  m = once(m, "android.permission.RECORD_AUDIO", s => s.replace(/(<manifest[^>]*>)/, `$1\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />`)); // voice capture and the on-device recogniser (TrellisSpeechPlugin)
-  m = once(m, "android.permission.WRITE_CALENDAR", s => s.replace(/(<manifest[^>]*>)/, `$1\n    <uses-permission android:name="android.permission.READ_CALENDAR" />\n    <uses-permission android:name="android.permission.WRITE_CALENDAR" />`));
-  m = once(m, "<!-- trellis:intents -->", s => s.replace(/(<activity[\s\S]*?android:name="\.MainActivity"[\s\S]*?>)/, `$1
+/** The generated AndroidManifest.xml text with every Trellis patch: permissions, deep links, OAuth schemes, Share to
+ *  Trellis, the Quick Settings tile, launcher shortcuts and no backups. Idempotent; throws when an anchor is missing. */
+function patchAndroidManifest(m, appId, oauthSchemes = OAUTH_SCHEMES) {
+  m = once(m, "android.permission.POST_NOTIFICATIONS", s => sub(s, /(<manifest[^>]*>)/, `$1\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />`, "notification permissions"));
+  m = once(m, "android.permission.RECORD_AUDIO", s => sub(s, /(<manifest[^>]*>)/, `$1\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />`, "RECORD_AUDIO")); // voice capture and the on-device recogniser (TrellisSpeechPlugin)
+  m = once(m, "android.permission.WRITE_CALENDAR", s => sub(s, /(<manifest[^>]*>)/, `$1\n    <uses-permission android:name="android.permission.READ_CALENDAR" />\n    <uses-permission android:name="android.permission.WRITE_CALENDAR" />`, "calendar permissions"));
+  m = once(m, "<!-- trellis:intents -->", s => sub(s, /(<activity[\s\S]*?android:name="\.MainActivity"[\s\S]*?>)/, `$1
             <!-- trellis:intents -->
             <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
@@ -139,17 +148,42 @@ function patchAndroid() {
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-${OAUTH_SCHEMES.map(s => `                <data android:scheme="${s}" />`).join("\n")}
+${oauthSchemes.map(s => `                <data android:scheme="${s}" />`).join("\n")}
             </intent-filter>
             <intent-filter android:label="Add to Trellis">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
-            </intent-filter>`));
-  const cap = androidCaptureXml(readAppId()); // Quick Settings tile and launcher shortcuts
-  m = once(m, "<!-- trellis:shortcuts -->", s => s.replace(/(<!-- trellis:intents -->)/, `${cap.meta.trim()}\n            $1`));
-  m = once(m, "<!-- trellis:tile -->", s => s.replace(/(\s*<\/application>)/, `\n${cap.service}$1`));
-  m = androidNoBackup(m);
+            </intent-filter>`, "MainActivity intent filters"));
+  const cap = androidCaptureXml(appId); // Quick Settings tile and launcher shortcuts
+  m = once(m, "<!-- trellis:shortcuts -->", s => sub(s, /(<!-- trellis:intents -->)/, `${cap.meta.trim()}\n            $1`, "launcher shortcuts"));
+  m = once(m, "<!-- trellis:tile -->", s => sub(s, /(\s*<\/application>)/, `\n${cap.service}$1`, "Quick Settings tile"));
+  return androidNoBackup(m);
+}
+/** The generated android/app/build.gradle text with optional release signing from environment variables (CI secrets)
+ *  and the root version. Idempotent; throws when an anchor is missing. */
+function patchGradle(g, v = V.rootVersion()) {
+  g = once(g, "trellis:signing", s => sub(sub(s, /android\s*\{/, `android {
+    // trellis:signing — used when ANDROID_KEYSTORE_PATH is set (see .github/workflows/release.yml)
+    signingConfigs {
+        release {
+            if (System.getenv("ANDROID_KEYSTORE_PATH")) {
+                storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }`, "release signing config"), /(buildTypes\s*\{\s*release\s*\{)/, `$1\n            if (System.getenv("ANDROID_KEYSTORE_PATH")) { signingConfig signingConfigs.release }`, "release signing in buildTypes"));
+  return gradleWithVersion(g, v);
+}
+if (require.main !== module) { module.exports = { androidCaptureXml, androidNoBackup, ANDROID_DATA_RULES, gradleWithVersion, pbxprojWithVersion, patchAndroidManifest, patchGradle, sub, once }; return; }
+
+function patchAndroid() {
+  const A = path.join(MOBILE, "android", "app", "src", "main");
+  const manifestFile = path.join(A, "AndroidManifest.xml");
+  const m = patchAndroidManifest(read(manifestFile), readAppId());
+  const cap = androidCaptureXml(readAppId());
   write(manifestFile, m);
   write(path.join(A, "res", "xml", "trellis_data_extraction.xml"), ANDROID_DATA_RULES);
   write(path.join(A, "res", "xml", "trellis_shortcuts.xml"), cap.shortcuts);
@@ -226,22 +260,9 @@ public class MainActivity extends BridgeActivity {
     write(path.join(R, f, "splash.png"), B.renderMark(Math.round(sz / 8), { canvas: B.TOKENS.bg, tile: null, lattice: 0 }));
   }
 
-  // Optional release signing from environment variables (CI secrets).
+  // Optional release signing from environment variables (CI secrets), and the version.
   const gradleFile = path.join(MOBILE, "android", "app", "build.gradle");
-  let g = read(gradleFile);
-  g = once(g, "trellis:signing", s => s.replace(/android\s*\{/, `android {
-    // trellis:signing — used when ANDROID_KEYSTORE_PATH is set (see .github/workflows/release.yml)
-    signingConfigs {
-        release {
-            if (System.getenv("ANDROID_KEYSTORE_PATH")) {
-                storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
-                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
-            }
-        }
-    }`).replace(/(buildTypes\s*\{\s*release\s*\{)/, `$1\n            if (System.getenv("ANDROID_KEYSTORE_PATH")) { signingConfig signingConfigs.release }`));
-  write(gradleFile, gradleWithVersion(g));
+  write(gradleFile, patchGradle(read(gradleFile)));
   console.log("patched android/");
 }
 
@@ -253,14 +274,14 @@ function patchIOS() {
   const schemes = ["trellis", ...OAUTH_SCHEMES].concat(process.env.TRELLIS_GOOGLE_IOS_SCHEME ? [process.env.TRELLIS_GOOGLE_IOS_SCHEME] : []);
   const block = `\t<key>CFBundleURLTypes</key>\n\t<array>\n\t\t<dict>\n\t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>app.trellis.tasks</string>\n\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n${schemes.map(s => `\t\t\t\t<string>${s}</string>`).join("\n")}\n\t\t\t</array>\n\t\t</dict>\n\t</array>\n`;
   p = p.replace(/\t?<key>CFBundleURLTypes<\/key>\s*<array>[\s\S]*?<\/array>\s*(?=\t?<key>|<\/dict>\s*<\/plist>)/, "");
-  p = p.replace(/<dict>\n/, `<dict>\n${block}`);
-  if (!p.includes("ITSAppUsesNonExemptEncryption")) p = p.replace(/<dict>\n/, "<dict>\n\t<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>\n");
+  p = sub(p, /<dict>\n/, `<dict>\n${block}`, "CFBundleURLTypes");
+  if (!p.includes("ITSAppUsesNonExemptEncryption")) p = sub(p, /<dict>\n/, "<dict>\n\t<key>ITSAppUsesNonExemptEncryption</key>\n\t<false/>\n", "ITSAppUsesNonExemptEncryption");
   write(plistFile, p);
   // Round 10 (201, 27, 246): calendar usage text, App Group entitlement, plugins and extension sources
   p = read(plistFile);
   for (const [k, v] of [["NSCalendarsUsageDescription", "Trellis adds your dated tasks to the calendar you choose, and removes the events it made."], ["NSCalendarsFullAccessUsageDescription", "Trellis adds your dated tasks to the calendar you choose, and removes the events it made."], ["NSCalendarsWriteOnlyAccessUsageDescription", "Trellis adds your dated tasks to the calendar you choose."],
     ["NSSpeechRecognitionUsageDescription", "Trellis turns your voice recordings into text on this iPhone or iPad; the audio is not sent anywhere."], ["NSMicrophoneUsageDescription", "Trellis records your voice when you capture tasks by speaking."]])
-    if (!p.includes(k)) p = p.replace(/<dict>\n/, `<dict>\n\t<key>${k}</key>\n\t<string>${v}</string>\n`);
+    if (!p.includes(k)) p = sub(p, /<dict>\n/, `<dict>\n\t<key>${k}</key>\n\t<string>${v}</string>\n`, k);
   write(plistFile, p);
   const ent = path.join(appDir, "App.entitlements");
   if (!fs.existsSync(ent) || !read(ent).includes("group.app.trellis.tasks")) write(ent, `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n\t<key>com.apple.security.application-groups</key>\n\t<array>\n\t\t<string>group.app.trellis.tasks</string>\n\t</array>\n</dict>\n</plist>\n`);
@@ -269,7 +290,7 @@ function patchIOS() {
   for (const [from, to] of [["ShareExtension/ShareViewController.swift", "ShareExtension/ShareViewController.swift"], ["ShareExtension/Info.plist", "ShareExtension/Info.plist"], ["Shared/TrellisQueue.swift", "ShareExtension/TrellisQueue.swift"], ["Intents/TrellisIntents.swift", "TrellisIntents/TrellisIntents.swift"]])
     write(path.join(MOBILE, "ios", "App", to), read(path.join(NATIVE, "ios", from)));
   const sb = path.join(appDir, "Base.lproj", "Main.storyboard");
-  if (fs.existsSync(sb)) write(sb, read(sb).replace(/customClass="CAPBridgeViewController" customModule="Capacitor"/, 'customClass="TrellisBridgeViewController" customModule="App" customModuleProvider="target"'));
+  if (fs.existsSync(sb)) write(sb, once(read(sb), 'customClass="TrellisBridgeViewController"', s => sub(s, /customClass="CAPBridgeViewController" customModule="Capacitor"/, 'customClass="TrellisBridgeViewController" customModule="App" customModuleProvider="target"', "Main.storyboard bridge view controller")));
   console.log("iOS: add the copied Swift files and the Share Extension / App Intents targets in Xcode (see the header of scripts/setup-native.js)");
   const icon = path.join(appDir, "Assets.xcassets", "AppIcon.appiconset");
   if (fs.existsSync(icon)) for (const f of fs.readdirSync(icon)) if (f.endsWith(".png")) fs.copyFileSync(path.join(RES, "icon-only.png"), path.join(icon, f));

@@ -1,6 +1,7 @@
 /* app/lib/sync-merge.js: the pure snapshot merge shared by the app (js/sync/sync.js) and the server (server/vendor/sync-merge.js).
    Run: node app/test/sync-merge.test.js */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -36,7 +37,7 @@ ok("SM-03 index.html loads lib/crdt-fields.js then lib/sync-merge.js before js/s
 
 ok("SM-04 the server's vendored copy is the lib (run `cd server && node scripts/vendor.js ../app` after editing it)", () => {
   const vend = path.join(__dirname, "..", "..", "server", "vendor", "sync-merge.js");
-  if (!fs.existsSync(vend)) { console.log("    (no server/ checkout: skipped)"); return; }
+  if (!fs.existsSync(vend)) { return skip("sync-merge.test.js", "no server/ checkout"); }
   const body = fs.readFileSync(vend, "utf8").replace(/^\/\*[^\n]*\*\/\n/, "");
   assert.strictEqual(body, fs.readFileSync(LIB, "utf8"));
   assert.ok(!fs.existsSync(path.join(path.dirname(vend), "sync.js")), "server/vendor/sync.js is gone (the server needs only the merge)");
