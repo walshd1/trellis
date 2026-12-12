@@ -577,7 +577,7 @@
     t.value = d.text; if (d.focus) { t.focus({ preventScroll: true }); try { t.setSelectionRange(d.a, d.b); } catch (e) { /* no caret */ } }
   };
   /** Put the files kept for wsId back into the composer after a redraw: the picked input itself goes back in place of the
-   * new empty one (every engine keeps a detached input's files; WebKit does not let a page set them on another input),
+   * new empty one (a detached input keeps its files, so this does not depend on the browser letting a page set an input's files),
    * else the files are set on the new input where the engine allows it. */
   const keepPicks = wsId => {
     const i = /** @type {HTMLInputElement|null} */ (document.querySelector(PICK)); const kept = picks.get(wsId);

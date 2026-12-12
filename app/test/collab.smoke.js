@@ -377,14 +377,18 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     for (const D of [A, B]) await collab(D);
     const sid = ws.slice(2);
     await A.ev(ws => { OrgWs.switchTo(ws); go("space-chat"); }, ws); await A.p.waitForSelector('form[data-form="spc-send"] input[type=file]', { state: "attached", timeout: 20000 });
-    await A.p.setInputFiles('form[data-form="spc-send"] input[type=file]', { name: "secret-plan.txt", mimeType: "text/plain", buffer: Buffer.from("TOP SECRET CONTENT 42") });
+    // the pick must have taken before the redraw is tested (CI WebKit: an input set as the chat finished drawing came back
+    // empty right after the pick, before any redraw of ours); pick again once if it did not
+    const pick = () => A.p.setInputFiles('form[data-form="spc-send"] input[type=file]', { name: "secret-plan.txt", mimeType: "text/plain", buffer: Buffer.from("TOP SECRET CONTENT 42") });
+    const picked = () => until(A.p, () => { const i = document.querySelector('form[data-form="spc-send"] input[type=file]'); return !!i && i.files.length === 1; }, null, 5000);
+    await pick(); if (!(await picked())) { await pick(); await picked(); }
     // a redraw of the chat after the file is picked (its messages loading, a new message: CI WebKit, where the load ended
     // just then) replaces the form; the picked file must survive it, or the message goes without it
     await A.ev(() => { const i = document.querySelector('form[data-form="spc-send"] input[type=file]'); window.__pk = i; window.__steps = ["picked " + (i ? i.files.length : -1)]; });
     await A.p.fill("#spc-text", "The plan is attached");
     await A.ev(() => { const i = document.querySelector('form[data-form="spc-send"] input[type=file]'); window.__steps.push("typed " + (i ? i.files.length : -1) + (i === window.__pk ? " same" : " new") + " old " + (window.__pk ? window.__pk.files.length + (window.__pk.isConnected ? " in" : " out") : "-")); });
-    // as in WebKit, the page may not set the files of another input: the composer must keep the picked input itself
-    await A.ev(() => { const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "files"); window.__filesDesc = d; Object.defineProperty(HTMLInputElement.prototype, "files", { configurable: true, get: d.get, set() { /* ignored, as WebKit does */ } }); });
+    // with the files setter turned off (a browser may refuse it), the composer must keep the picked input itself
+    await A.ev(() => { const d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "files"); window.__filesDesc = d; Object.defineProperty(HTMLInputElement.prototype, "files", { configurable: true, get: d.get, set() { /* ignored */ } }); });
     await A.ev(() => { const i = document.querySelector('form[data-form="spc-send"] input[type=file]'); window.__pre = i ? i.files.length : -1; renderBody(); window.__same = document.querySelector('form[data-form="spc-send"] input[type=file]') === i; });
     await A.ev(() => Object.defineProperty(HTMLInputElement.prototype, "files", window.__filesDesc));
     const kept = await until(A.p, () => { const i = document.querySelector('form[data-form="spc-send"] input[type=file]'); return !!i && i.files.length === 1 && i.files[0].name === "secret-plan.txt"; });
