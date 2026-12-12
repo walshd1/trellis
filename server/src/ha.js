@@ -328,10 +328,14 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
       res.writeHead(200, Object.assign({ "Content-Type": "application/x-ndjson; charset=utf-8" }, hdr));
       res.write(JSON.stringify({ epoch: epochState.epoch, instance, seq: feed.seq() }) + "\n");
       let count = 0;
-      for await (const f of feed.manifest(scopeNs || "")) {
-        if (res.destroyed) return true;
-        count++;
-        if (!res.write(JSON.stringify(f) + "\n")) await new Promise(r => { res.once("drain", r); res.once("close", r); });
+      try {
+        for await (const f of feed.manifest(scopeNs || "")) {
+          if (res.destroyed) return true;
+          count++;
+          if (!res.write(JSON.stringify(f) + "\n")) await new Promise(r => { res.once("drain", r); res.once("close", r); });
+        }
+      } catch (e) { // a file that could not be read: no end line, so the standby sees a cut-short manifest and tries again
+        log("warn", "replica manifest cut short", { code: String(e.code || "error") }); res.destroy(); return true;
       }
       res.end(JSON.stringify({ end: true, count }) + "\n");
       return true;

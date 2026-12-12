@@ -154,7 +154,7 @@ describe("replication to a standby, promotion", () => {
   });
   const same = rel => { try { return sha(path.join(p.dataDir, rel)) === sha(path.join(s.dataDir, rel)); } catch (e) { return false; } };
   test("initial copy: data, attachments, secrets, audit log; never the lock or temporary files", async () => {
-    await waitUntil(() => same(NS + "/data.json") && same(NS + "/attachments/gone/b.txt") && same("_audit.log") && fs.existsSync(path.join(s.dataDir, "_replica.json")), 30000, () => "initial copy; still different or missing: " + [NS + "/data.json", NS + "/attachments/gone/b.txt", "_audit.log"].filter(r => !same(r)).concat(fs.existsSync(path.join(s.dataDir, "_replica.json")) ? [] : ["_replica.json"]).join(", ") + "; standby log: " + s.logs().slice(-600)); // generous: the full suite runs many servers at once; the position is written after the files land
+    await waitUntil(() => same(NS + "/data.json") && same(NS + "/attachments/gone/b.txt") && same("_audit.log") && fs.existsSync(path.join(s.dataDir, "_replica.json")), 30000, () => "initial copy; still different or missing: " + [NS + "/data.json", NS + "/attachments/gone/b.txt", "_audit.log"].filter(r => !same(r)).concat(fs.existsSync(path.join(s.dataDir, "_replica.json")) ? [] : ["_replica.json"]).join(", ") + "; _audit.log bytes primary/standby: " + [p, s].map(n => { try { return fs.statSync(path.join(n.dataDir, "_audit.log")).size; } catch (e) { return "none"; } }).join("/") + "; standby log: " + s.logs().slice(-600)); // generous: the full suite runs many servers at once; the position is written after the files land
     assert.ok(same("_secrets.json") || !fs.existsSync(path.join(p.dataDir, "_secrets.json")));
     assert.ok(!fs.existsSync(path.join(s.dataDir, "x.tmp")));
     assert.notEqual(fs.readFileSync(path.join(s.dataDir, "_server.lock"), "utf8"), fs.readFileSync(path.join(p.dataDir, "_server.lock"), "utf8"), "each keeps its own lock");
@@ -299,5 +299,29 @@ describe("the standby's parsers and puller against a fake primary", () => {
       assert.deepEqual(feed.since(5, "inst").changes, [{ seq: 6, path: "f4.json", deleted: true }]);
       fs.writeFileSync(path.join(dir, "g.json"), "new"); assert.equal(await feed.scan(), 1, "the scan reports an unreported file");
     } finally { feed.close(); }
+  });
+  test("feed: a file that is there but cannot be read now (EMFILE) is never reported or listed as deleted", async () => {
+    const dir = tmpDir("feed-emfile");
+    const fsp = require("node:fs/promises"), realRead = fsp.readFile, realStat = fsp.stat;
+    const target = path.join(dir, "keep.json"); let fail = 0;
+    const emfile = () => Object.assign(new Error("too many open files"), { code: "EMFILE" });
+    fsp.readFile = function (p, ...a) { if (p === target && fail > 0) { fail--; return Promise.reject(emfile()); } return realRead.call(this, p, ...a); };
+    const feed = HAF.createFeed(dir, { scanMs: 0, instance: "inst" });
+    try {
+      fs.writeFileSync(target, "kept"); fail = 2; HAF.noteWrite(target);
+      await waitUntil(() => feed.seq() === 1, 10000, "the entry is read again after the error");
+      const [e] = feed.since(0, "inst").changes;
+      assert.equal(e.deleted, undefined, "not a delete: " + JSON.stringify(e)); assert.equal(e.size, 4); assert.match(e.sha256, /^[a-f0-9]{64}$/);
+      // the manifest ends early (the standby tries again) instead of leaving the file out, which a standby takes as a delete
+      fail = 1e9; fs.writeFileSync(target, "changed");
+      await assert.rejects(async () => { for await (const x of feed.manifest()) void x; }, /too many open files/);
+      fail = 0;
+      fsp.stat = function (p, ...a) { return p === target ? Promise.reject(emfile()) : realStat.call(this, p, ...a); };
+      await assert.rejects(() => HAF.listFiles(dir), /too many open files/, "the scan's walk fails rather than miss the file");
+      fsp.stat = realStat;
+      fs.rmSync(target); HAF.noteWrite(target); // written then gone: that is a delete
+      await waitUntil(() => feed.seq() === 2);
+      assert.equal(feed.since(1, "inst").changes[0].deleted, true);
+    } finally { fsp.readFile = realRead; fsp.stat = realStat; feed.close(); }
   });
 });

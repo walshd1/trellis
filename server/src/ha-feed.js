@@ -13,6 +13,10 @@
  * writers that do not report (the host's command line, a writer added later) the feed also scans the data directory every
  * scanMs and reports files whose size, mtime or inode changed, and files that went away.
  *
+ * Only "no such file" (ENOENT / ENOTDIR, isGone) makes an entry a delete: a file that is there but cannot be read now
+ * (EMFILE, EIO …) is read again with a growing pause (the entries after it wait, so the standby lags but never removes a
+ * file the primary has), and the manifest and the scan's walk fail rather than leave such a file out.
+ *
  * What is never replicated (isExcluded): the process lock _server.lock, the standby's own state _replica.json, each node's
  * own _epoch.json, a standby's local admin sessions _admin-local.json, temporary files (*.tmp), folders moved aside by
  * restore or standby seeding (_before-*), and downloaded speech models (models/, like the backup tool).
@@ -23,7 +27,7 @@
  *
  * API: noteWrite(abs), noteDelete(abs), createFeed(dataDir, {epoch, instance, max, scanMs, logger}) → feed {seq(),
  * since(seq, instance) → {resync} | {changes}, wait(seq, ms), manifest() (async iterator of {path, sha256, size}), close(),
- * stats()}, listFiles(dataDir) (the same walk), safeRel, resolveInside, isExcluded, hashFile. Tests: test/n-ha.test.js.
+ * stats()}, listFiles(dataDir) (the same walk), safeRel, resolveInside, isExcluded, hashFile, isGone. Tests: test/n-ha.test.js.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -67,6 +71,8 @@ function resolveInside(dataDir, rel, missingOk = false) {
   return full;
 }
 /** sha256 hex and size of a file (read whole: files here are bounded by the server's own limits). */
+/** Whether a filesystem error means the file is not there (any other error, EMFILE or EIO, is not a delete). */
+const isGone = e => !!e && (e.code === "ENOENT" || e.code === "ENOTDIR");
 async function hashFile(abs) {
   const buf = await fsp.readFile(abs);
   return { sha256: crypto.createHash("sha256").update(buf).digest("hex"), size: buf.length };
@@ -83,7 +89,7 @@ async function listFiles(dataDir, prefix = "") {
       const r = rel ? rel + "/" + e.name : e.name;
       if (!safeRel(r)) continue;
       if (e.isDirectory()) await walk(r);
-      else if (e.isFile()) { const abs = path.join(dataDir, ...r.split("/")); try { out.push({ rel: r, abs, st: await fsp.stat(abs) }); } catch (x) { /* gone meanwhile */ } }
+      else if (e.isFile()) { const abs = path.join(dataDir, ...r.split("/")); try { out.push({ rel: r, abs, st: await fsp.stat(abs) }); } catch (x) { if (!isGone(x)) throw x; /* gone meanwhile */ } }
     }
   }
   if (prefix) {
@@ -124,13 +130,22 @@ function createFeed(dataDir, opts = {}) {
   async function fill(e) {
     if (!e.deleted) {
       const abs = path.join(dataDir, ...e.path.split("/"));
-      try {
-        const st = await fsp.lstat(abs);
-        if (st.isDirectory()) { e.dir = true; e.deleted = false; e.ready = true; wake(); return; }
-        if (!st.isFile()) throw Object.assign(new Error("not a file"), { code: "ENOENT" });
-        const h = await hashFile(abs); e.sha256 = h.sha256; e.size = h.size;
-        known.set(e.path, { size: st.size, mtimeMs: st.mtimeMs, ino: st.ino, sha256: h.sha256 });
-      } catch (x) { e.deleted = true; known.delete(e.path); }
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const st = await fsp.lstat(abs);
+          if (st.isDirectory()) { e.dir = true; e.deleted = false; e.ready = true; wake(); return; }
+          if (!st.isFile()) throw Object.assign(new Error("not a file"), { code: "ENOENT" });
+          const h = await hashFile(abs); e.sha256 = h.sha256; e.size = h.size;
+          known.set(e.path, { size: st.size, mtimeMs: st.mtimeMs, ino: st.ino, sha256: h.sha256 });
+          break;
+        } catch (x) {
+          if (isGone(x) || closed) { e.deleted = true; known.delete(e.path); break; }
+          // a file that is there but cannot be read now (EMFILE, EIO …) is not a delete: the entry waits (the feed holds
+          // back what follows it, the standby lags) and is read again, so a standby never removes a file the primary has
+          if (attempt === 2 && opts.logger) opts.logger.warn("replica feed: a file could not be read; trying again", { path: e.path, code: String(x.code || "error") });
+          await new Promise(r => { const t = setTimeout(r, Math.min(5000, 100 * 2 ** attempt)); if (t.unref) t.unref(); });
+        }
+      }
     } else { for (const k of [...known.keys()]) if (k === e.path || k.startsWith(e.path + "/")) known.delete(k); }
     e.ready = true; wake();
   }
@@ -182,7 +197,9 @@ function createFeed(dataDir, opts = {}) {
       for (const f of await listFiles(dataDir, prefix)) {
         const k = known.get(f.rel);
         if (k && k.sha256 && k.size === f.st.size && k.mtimeMs === f.st.mtimeMs && k.ino === f.st.ino) { yield { path: f.rel, sha256: k.sha256, size: k.size }; continue; }
-        let h; try { h = await hashFile(f.abs); } catch (e) { continue; } // gone meanwhile: the feed reports it
+        // gone meanwhile: the feed reports it; any other read error ends the manifest (cut short: the standby tries again)
+        // rather than leave the file out, which the standby would take as a delete
+        let h; try { h = await hashFile(f.abs); } catch (e) { if (isGone(e)) continue; throw e; }
         known.set(f.rel, { size: f.st.size, mtimeMs: f.st.mtimeMs, ino: f.st.ino, sha256: h.sha256 });
         yield { path: f.rel, sha256: h.sha256, size: h.size };
       }
@@ -213,4 +230,4 @@ function createFeed(dataDir, opts = {}) {
   return feed;
 }
 
-module.exports = { noteWrite, noteDelete, createFeed, listFiles, safeRel, resolveInside, isExcluded, hashFile };
+module.exports = { noteWrite, noteDelete, createFeed, listFiles, safeRel, resolveInside, isExcluded, hashFile, isGone };

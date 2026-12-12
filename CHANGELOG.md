@@ -57,6 +57,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   to HT-06.
 
 ### Server reliability fixes
+- Warm standby: a file on the primary that exists but cannot be read for a moment (too many open files, an I/O error)
+  is no longer reported to the standby as deleted. Before, the change feed, the manifest and the safety-net scan took
+  any read error for a delete, and the standby removed its copy until the file changed again. Now only "no such file"
+  is a delete: the feed reads the file again (the standby lags meanwhile), and the manifest and the scan stop and try
+  again later. Test: n-ha.test.js "a file that is there but cannot be read now (EMFILE)".
 - With a before-write hook set, a write no longer parses every stored task to find what changed: tasks the write did not
   touch are skipped, and the others are compared with their stored JSON (`src/lib-cache.js` `storedJson`). On Node 24
   the whole-library parse held the write lock for seconds on a library of about 1,500 tasks. Test: TW3H-06.
