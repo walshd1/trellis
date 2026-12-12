@@ -58,6 +58,7 @@ function createSealer(dataDir) {
   const keyFile = () => path.join(dataDir, KEY_FILE);
   function secretKey() {
     if (key) return key;
+    if (!dataDir) throw new Error("no data directory to keep the sealing key in");
     try { key = fs.readFileSync(keyFile()); if (key.length !== 32) throw new Error("bad key"); }
     catch (e) {
       if (e.code !== "ENOENT") throw e;
@@ -82,6 +83,7 @@ function createSealer(dataDir) {
 const sealers = new Map();
 /** One sealer per data directory, shared by every module of a process (the key is read once). */
 function sealerFor(dataDir) {
+  if (!dataDir) return createSealer(null); // no data directory (a unit test's stub store): fails only when a value is sealed or opened
   const k = path.resolve(dataDir);
   if (!sealers.has(k)) sealers.set(k, createSealer(k));
   return sealers.get(k);
