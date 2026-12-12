@@ -2553,7 +2553,7 @@ Relevance ranking of search results (research suggestion 21
 
 - 57 lines, lazy, loaded by `js/notes/search.js`
 - Defines: `TrellisSearchRank`
-- Tests: search-rank.test.js
+- Tests: extension-order.smoke.js, search-rank.test.js
 
 <a id="area-whiteboard"></a>
 ## whiteboard: Edgeless whiteboards
