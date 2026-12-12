@@ -20,6 +20,10 @@ const newId = () => Date.now().toString(36) + crypto.randomBytes(4).toString("he
 
 class HttpError extends Error {
   constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; }
+  /** An error answer with a machine-readable code: the body sendError writes is {error: message, code, ...extra}. The same
+   *  as new HttpError(status, message, {code, ...extra}); modules that had a private copy of this use it. Tests:
+   *  test/http-error-coded.test.js. */
+  static coded(status, code, message, extra) { return new HttpError(status, message, Object.assign({ code }, extra || {})); }
 }
 
 function blankTask(now) {

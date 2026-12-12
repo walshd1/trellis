@@ -32,7 +32,7 @@ const TTL_MS = 120000, MAX_WAIT_S = 25, MAX_ROOMS = 100, PER_ROOM = 64, ROOMS_PE
 const MIN_BYTES = 13 + 16 + 512, MAX_BYTES = 16384, MAX_BODY = 23000;
 const ROOM_RE = /^[A-Za-z0-9_-]{43}$/, B64U_RE = /^[A-Za-z0-9_-]+$/;
 
-const refuse = (status, code, message) => new HttpError(status, message, { code });
+const refuse = HttpError.coded; // (status, code, message)
 
 function createSignal({ config, clock = () => new Date(), checkMessage = null }) {
   const now = () => clock().getTime();

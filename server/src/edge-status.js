@@ -40,7 +40,7 @@
  * API: createStatus({config, dataDir, clock, audit, logger, probes}) with probes: {api() → Promise<bool>, jobs() →
  * {name: {fails, lastOkAt, lastRunAt}}, nodes() → Promise<[{id, ready}]>} → {route(req, res, url, send) → handled?,
  * adminRoute(req, res, part, M, {readJson, send, authorize}) → handled?, sample() → Promise, view(), start(), stop()};
- * pure helpers createSamples, uptimeOf, render, atom. Tests: server/test/p-status.test.js, p-status-uptime.test.js.
+ * pure helpers createSamples, uptimeOf, render, atom. Tests: server/test/p-status.test.js, p-status-uptime.test.js, http-error-coded.test.js (HEC-02: each admin refusal).
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -142,14 +142,14 @@ function cleanComponents(v, impact, known) {
   const def = IMPACT[impact] || "degraded"; const out = {};
   if (Array.isArray(v)) { for (const id of v.slice(0, 50)) if (typeof id === "string" && known(id)) out[id] = def; }
   else if (v && typeof v === "object") { for (const [id, st] of Object.entries(v).slice(0, 50)) if (known(id) && ["degraded", "partial_outage", "major_outage"].includes(st)) out[id] = st; }
-  else if (v !== undefined && v !== null) throw new HttpError(400, "components is a list of component ids or {id: degraded | partial_outage | major_outage}", { code: "bad_components" });
+  else if (v !== undefined && v !== null) throw HttpError.coded(400, "bad_components", "components is a list of component ids or {id: degraded | partial_outage | major_outage}");
   return out;
 }
 /** An optional ISO time from a request → ms, or null; 400 when malformed. */
 function timeOf(v, name) {
   if (v === undefined || v === null || v === "") return null;
   const t = Date.parse(String(v).slice(0, 40));
-  if (!Number.isFinite(t) || t < Date.UTC(2000, 0, 1) || t > Date.UTC(2200, 0, 1)) throw new HttpError(400, `${name} is not a date and time`, { code: "bad_time" });
+  if (!Number.isFinite(t) || t < Date.UTC(2000, 0, 1) || t > Date.UTC(2200, 0, 1)) throw HttpError.coded(400, "bad_time", `${name} is not a date and time`);
   return t;
 }
 /** Whether entry e is open (an unresolved incident, or maintenance not completed). */
@@ -332,16 +332,16 @@ function createStatus({ config, dataDir, clock = () => new Date(), audit = () =>
     if (M === "POST" && part.length === 1) {
       const b = await rj(req, 64 * 1024); if (!b || typeof b !== "object" || Array.isArray(b)) throw new HttpError(400, "send a JSON object");
       const kind = b.kind === "maintenance" ? "maintenance" : b.kind === undefined || b.kind === "incident" ? "incident" : null;
-      if (!kind) throw new HttpError(400, "kind is incident or maintenance", { code: "bad_kind" });
-      const title = clean(b.title, TITLE_MAX); if (!title) throw new HttpError(400, "a title is needed", { code: "bad_title" });
+      if (!kind) throw HttpError.coded(400, "bad_kind", "kind is incident or maintenance");
+      const title = clean(b.title, TITLE_MAX); if (!title) throw HttpError.coded(400, "bad_title", "a title is needed");
       const impact = kind === "incident" ? (b.impact === undefined ? "minor" : b.impact) : undefined;
-      if (kind === "incident" && !IMPACT[impact]) throw new HttpError(400, "impact is minor, major or critical", { code: "bad_impact" });
+      if (kind === "incident" && !IMPACT[impact]) throw HttpError.coded(400, "bad_impact", "impact is minor, major or critical");
       const statuses = kind === "incident" ? INC_STATUS : MNT_STATUS;
       const status = b.status === undefined ? statuses[0] : b.status;
-      if (!statuses.includes(status)) throw new HttpError(400, `status is one of ${statuses.join(", ")}`, { code: "bad_status" });
+      if (!statuses.includes(status)) throw HttpError.coded(400, "bad_status", `status is one of ${statuses.join(", ")}`);
       const startsAt = timeOf(b.startsAt, "startsAt"), endsAt = timeOf(b.endsAt, "endsAt");
-      if (startsAt && endsAt && endsAt <= startsAt) throw new HttpError(400, "endsAt must be after startsAt", { code: "bad_time" });
-      if (kind === "maintenance" && status === "scheduled" && !startsAt) throw new HttpError(400, "scheduled maintenance needs startsAt", { code: "bad_time" });
+      if (startsAt && endsAt && endsAt <= startsAt) throw HttpError.coded(400, "bad_time", "endsAt must be after startsAt");
+      if (kind === "maintenance" && status === "scheduled" && !startsAt) throw HttpError.coded(400, "bad_time", "scheduled maintenance needs startsAt");
       const e = { id: crypto.randomUUID(), kind, title, impact, status, components: cleanComponents(b.components, impact, known), startsAt, endsAt, createdAt: t, updatedAt: t, resolvedAt: null, by: me.id, updates: [{ at: t, status, message: clean(b.message, MSG_MAX) || title }] };
       if (!isOpen(e)) e.resolvedAt = t;
       db.entries.push(e);
@@ -352,12 +352,12 @@ function createStatus({ config, dataDir, clock = () => new Date(), audit = () =>
     }
     if (part.length === 2 && M === "PATCH") {
       const e = find(part[1]); const b = await rj(req, 64 * 1024); if (!b || typeof b !== "object" || Array.isArray(b)) throw new HttpError(400, "send a JSON object");
-      if (b.title !== undefined) { const ti = clean(b.title, TITLE_MAX); if (!ti) throw new HttpError(400, "a title is needed", { code: "bad_title" }); e.title = ti; }
-      if (b.impact !== undefined) { if (e.kind !== "incident" || !IMPACT[b.impact]) throw new HttpError(400, "impact is minor, major or critical (incidents only)", { code: "bad_impact" }); e.impact = b.impact; }
+      if (b.title !== undefined) { const ti = clean(b.title, TITLE_MAX); if (!ti) throw HttpError.coded(400, "bad_title", "a title is needed"); e.title = ti; }
+      if (b.impact !== undefined) { if (e.kind !== "incident" || !IMPACT[b.impact]) throw HttpError.coded(400, "bad_impact", "impact is minor, major or critical (incidents only)"); e.impact = b.impact; }
       if (b.components !== undefined) e.components = cleanComponents(b.components, e.impact, known);
       if (b.startsAt !== undefined) e.startsAt = timeOf(b.startsAt, "startsAt");
       if (b.endsAt !== undefined) e.endsAt = timeOf(b.endsAt, "endsAt");
-      if (e.startsAt && e.endsAt && e.endsAt <= e.startsAt) throw new HttpError(400, "endsAt must be after startsAt", { code: "bad_time" });
+      if (e.startsAt && e.endsAt && e.endsAt <= e.startsAt) throw HttpError.coded(400, "bad_time", "endsAt must be after startsAt");
       e.updatedAt = t; persist();
       audit("status.incident-edit", { target: "incident:" + e.id, fields: Object.keys(b).filter(k => ["title", "impact", "components", "startsAt", "endsAt"].includes(k)) });
       send(res, 200, adminView(e), { "Cache-Control": "no-store" }); return true;
@@ -366,9 +366,9 @@ function createStatus({ config, dataDir, clock = () => new Date(), audit = () =>
       const e = find(part[1]); const b = await rj(req, 64 * 1024); if (!b || typeof b !== "object" || Array.isArray(b)) throw new HttpError(400, "send a JSON object");
       const statuses = e.kind === "incident" ? INC_STATUS : MNT_STATUS;
       const status = b.status === undefined ? e.status : b.status;
-      if (!statuses.includes(status)) throw new HttpError(400, `status is one of ${statuses.join(", ")}`, { code: "bad_status" });
-      const message = clean(b.message, MSG_MAX); if (!message) throw new HttpError(400, "a message is needed", { code: "bad_message" });
-      if (e.updates.length >= MAX_UPDATES) throw new HttpError(409, `an incident keeps at most ${MAX_UPDATES} updates`, { code: "too_many_updates" });
+      if (!statuses.includes(status)) throw HttpError.coded(400, "bad_status", `status is one of ${statuses.join(", ")}`);
+      const message = clean(b.message, MSG_MAX); if (!message) throw HttpError.coded(400, "bad_message", "a message is needed");
+      if (e.updates.length >= MAX_UPDATES) throw HttpError.coded(409, "too_many_updates", `an incident keeps at most ${MAX_UPDATES} updates`);
       e.updates.push({ at: t, status, message }); e.status = status; e.updatedAt = t; e.resolvedAt = isOpen(e) ? null : t;
       persist();
       audit("status.incident-update", { target: "incident:" + e.id, status });
