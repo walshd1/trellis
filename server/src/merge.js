@@ -396,6 +396,9 @@ function mergeSnapshots(a, b, opts = {}) {
     tasksAdded: 0, tasksUpdated: 0, tasksDeleted: 0, projectsAdded: 0, projectsUpdated: 0, projectsDeleted: 0, pagesAdded: 0, pagesUpdated: 0, pagesDeleted: 0,
     conflicts: 0, conflictIds: [], futureTimestampClamps: info.ids.size, maxClockSkewMs: info.maxSkew,
   };
+  // parent cycles the app merge broke and records it moved to the trash for a device away past the tombstone TTL
+  // (app/CONTRACT.md "Parent cycles" and "Devices away longer than the tombstone TTL")
+  for (const k of ["cycleIds", "staleIds"]) stats[k] = (r.stats && Array.isArray(r.stats[k]) ? r.stats[k] : []).slice(0, 50);
   for (const col of ["tasks", "projects", "pages"]) {
     const A = isObj(a[col]) ? a[col] : {}, B = isObj(b[col]) ? b[col] : {};
     for (const id of Object.keys(A)) if (B[id] && !sameStable(A[id], B[id])) { stats.conflicts++; if (stats.conflictIds.length < 50) stats.conflictIds.push(id); }
@@ -525,6 +528,21 @@ const partialWorth = (stored, incoming) => { const n = recCount(stored); return 
 function mergeCost(stored, incoming) {
   return mergeWork(stored, incoming) + (partialWorth(stored, incoming) ? recCount(incoming) : recCount(stored));
 }
+/** Whether an upload comes from a device whose last sync (syncedAt) is more than the tombstone TTL behind the stored copy. */
+const staleUpload = (stored, incoming) => !!AppSync && typeof incoming.syncedAt === "number" && incoming.syncedAt < num(stored.savedAt) - AppSync.TTL;
+/** Whether walking up the live parents from a named record (merged copy first, then the stored one) meets a record twice. */
+function cycleNear(stored, merged, ids) {
+  for (const c of COLLS3) {
+    const S = isObj(stored[c]) ? stored[c] : {}, M = isObj(merged[c]) ? merged[c] : {};
+    const get = id => { const x = Object.prototype.hasOwnProperty.call(M, id) ? M[id] : ids.has(id) || !Object.prototype.hasOwnProperty.call(S, id) ? undefined : S[id]; return isObj(x) && !x.deletedAt ? x : null; };
+    const up = x => { if (c !== "tasks") return typeof x.parentId === "string" && get(x.parentId) ? x.parentId : null; const it = Array.isArray(x.relations) ? x.relations.find(v => isObj(v) && v.kind === "parenttask" && typeof v.taskId === "string" && get(v.taskId)) : null; return it ? it.taskId : null; };
+    for (const id of ids) {
+      const seen = new Set(); let x = get(id), k = id;
+      while (x) { if (seen.has(k)) return true; seen.add(k); k = up(x); x = k == null ? null : get(k); }
+    }
+  }
+  return false;
+}
 function mergeInto(stored, incoming, opts = {}) {
   if (!isObj(stored) || !isObj(incoming) || !partialWorth(stored, incoming)) return mergeSnapshots(stored, incoming, opts);
   const own = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
@@ -533,6 +551,10 @@ function mergeInto(stored, incoming, opts = {}) {
   const base = Object.assign({}, stored);
   for (const c of COLLS3) { const S = isObj(stored[c]) ? stored[c] : {}; const o = {}; for (const id of ids) if (own(S, id)) o[id] = S[id]; base[c] = o; }
   const r = mergeSnapshots(base, incoming, opts);
+  // the whole merge also repairs parent cycles and trashes what a long-stale device brings back (app/CONTRACT.md "Parent
+  // cycles", "Devices away longer than the tombstone TTL"); both can involve records the upload does not name, so such
+  // uploads take the whole merge and the result stays the same as the whole merge's
+  if (staleUpload(stored, incoming) || cycleNear(stored, r.snapshot, ids)) return mergeSnapshots(stored, incoming, opts);
   const out = Object.assign({}, r.snapshot); // the top-level fields as the whole merge makes them
   for (const c of COLLS3) {
     const S = isObj(stored[c]) ? stored[c] : {}, M = isObj(r.snapshot[c]) ? r.snapshot[c] : {};

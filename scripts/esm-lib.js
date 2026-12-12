@@ -64,6 +64,7 @@ const LIBS = {
   "peer-proto": { global: "TrellisPeerProto" },
   "qr": { global: "TrellisQR" },
   "roster": { global: "TrellisRoster" },
+  "search-rank": { global: "TrellisSearchRank", kind: "global" },
   "seq-text": { global: "TrellisSeqText" },
   "sync-delta": { global: "TrellisSyncDelta" },
   "sync-merge": { global: "TrellisSyncMerge", extra: "const SafeJSON = TrellisSyncMerge.safeJSON;" },

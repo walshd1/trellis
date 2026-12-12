@@ -1328,6 +1328,51 @@ stamp. Compatibility: the merge is unchanged and both stamps are plain times, so
 direction and converge; between new clients the later edit wins a conflict on one key, while an old client's stamp is
 still its sync time. Different keys never conflict. Tests: test/settings-meta.test.js, test/settings-meta.smoke.js.
 
+#### Parent cycles
+
+Two devices can move records concurrently: one puts A under B, the other puts B under A. Each change wins its own field (a
+project's or page's `parentId`, a task's `"parenttask"` relation, merged per item), so the merged library would hold a
+cycle with no root and none of its members would show at the top of any list. The last step of every snapshot merge
+(lib/sync-merge.js `mergeSnapshotsImpl`, the same code on the server) repairs this:
+
+- Each collection is walked over its live records in sorted id order, following the live parent (a task's first
+  `"parenttask"` relation to a live task, as `Engine.parentOf` reads it). The walk does not depend on argument order.
+- Each cycle is broken at the member whose parent change is newest. That is the highest clock of the parent field (the
+  relation item's clock for a task; time, counter and node id), or the record's operation time when it has no current
+  clocks, with the highest record id breaking ties.
+- That member loses its parent; a task also leaves the parent's subtask list. The change is a normal write: the clock is
+  1 ms past the edge's clock with the edge's node, and `updatedAt` is 1 ms past the record's operation time. Every input
+  is merged data, so every device and the server cut the same edge with the same stamps. Merging a repaired copy with an
+  unrepaired one keeps the repair, and a genuine later move (a higher clock) still wins.
+- The repaired ids are in the merge stats (`cycleIds`; the server's `stats.cycleIds`, at most 50).
+- Delta sync merges one record at a time and does not repair. A cycle it brings in is repaired at the next snapshot
+  merge that holds all its members. `Engine.subtreeIds` and `Engine.ancestorsOf` stop at a record they have already
+  seen, so a cycle never hangs a view in the meantime.
+
+Tests: test/sync-props.test.js SPR-17 (property: after any merge no live record is unreachable and no parent cycle
+remains) and SPR-R6 (the fixed case and the Engine walks).
+
+#### Devices away longer than the tombstone TTL
+
+Tombstones (`snapshot.tombstones`) are kept for 90 days (lib/sync-merge.js `TTL`). A device that has not synced for longer
+still holds records that were purged elsewhere meanwhile, and their tombstones are gone, so a plain merge would bring them
+back as live records. The snapshot merge applies this rule:
+
+- A side's horizon is the last successful sync of the device it comes from: `opts.since` for the local side, otherwise
+  the snapshot's `syncedAt`, which `buildSnapshotFrom` writes from device meta `sync.lastSyncAt` (0 for a device that never
+  synced). A snapshot without `syncedAt` (a sync file, the server's copy, an older app, an API upload) has no horizon and
+  is never stale: a copy nobody wrote to for a long time missed nothing.
+- A side is stale when its horizon is more than the TTL older than the other side's `savedAt`, the other side's own
+  horizon is not older (no horizon counts as newest), and the other side holds records.
+- A record that only the stale side has, that is live, has no tombstone left, and has not changed since the stale side's
+  horizon, is quarantined. It comes out in the Trash (`deletedAt` = `updatedAt` = now), whole and restorable there, rather
+  than live again. Its id is in the merge stats (`staleIds`; the server's `stats.staleIds`, at most 50).
+- A record the stale device changed while away stays live. Records the other side also holds merge as before.
+
+Delta sync is not affected: its batches carry no horizon. The server's partial merge of a small upload
+(server/src/merge.js `mergeInto`) hands an upload from a stale device, and one that closes a parent cycle, to the whole
+merge, so its result stays the same. Tests: test/sync-merge.test.js SM-19, server/test/sec-server-fixes.test.js SRV-DATA-02.
+
 #### Per-field clocks
 
 *From the old contract, "Workspaces and organisation extras (org-extra.js)":*
@@ -3056,6 +3101,7 @@ Long-form text: the block editor (`AFE`), document pages and the page tree (`AFP
 - `js/notes/citations-core.js` (start-up; `W11Bib`): Citations, pure: BibTeX and CSL JSON import, [@key] clusters, author-date and APA formatting (W11Bib; Node tests). Tests: globals.smoke.js*, wave11-search.smoke.js, wave11-search.test.js, wave12-notes.smoke.js, wave12-notes.test.js.
 - `js/notes/search.js` (start-up; `W11S`): App-wide search (W11S. ACT: `w11s-run`, `w11s-style`. Registers: `ROUTES ×2`, `AFTER`, `SETTINGS_SECTIONS`, `SIDE_AFTER`, `PALETTE_PROVIDERS`, `SEARCH_DIALECTS`, `BODY`, `Layers: body:search, zk:search, body:zk, zk:importFiles, act:zk-import, act:zk-import-files, body:afp-page`. Settings written: `w11sBib`, `w11sSaved`, `w11sStyle`. Stored: `layout oxSearchAllWs`. Strings: `om.*`. Routes: `w11s-bib`. Tests: d-notes.smoke.js*, extension-order.smoke.js*, features.smoke.js, globals.smoke.js*, wave11-search.smoke.js, wave12-notes.smoke.js.
 - `js/notes/search-dialogs.js` (lazy, loaded by `js/notes/search.js`): App-wide search dialogs (W11S. ACT: `w11s-save`, `form:w11s-save`, `w11s-pin`, `w11s-del`, `w11s-manage`, `w11s-syntax`.
+- `lib/search-rank.js` (lazy, loaded by `js/notes/search.js` on the first search; `TrellisSearchRank`): Relevance ranking of search results, pure (BM25F; "Search and citations", "Ranking"). Tests: search-rank.test.js.
 - `js/notes/citations.js` (lazy, Lazy group "cite" of `js/notes/search.js`: idle, at boot once the bibliography has references, on first use; no switch): Citations in notes: literature notes, [@key] chips and references, @ autocomplete, the bibliography page (W11S; prefix w11s). The bibliography model and import, the slip-box import layers, the route, Settings → Citations and the stubs at its old places stay at start-up in js/notes/search.js. ACT: `w11s-refs-insert`, `w11s-refs-copy`, `w11s-refs-export`, `w11s-cite-pop`, `w11s-lit`, `w11s-bibfile`, `w11s-bibpaste`, `w11s-bibdel`. Registers: `BODY`, `ZK.noteMdExt`. Settings written: `w11sBib`. Strings: `w12n.*`, `xo.*`. Tests: wave11-search.smoke.js, wave12-notes.smoke.js, d-notes.smoke.js.
 - `lib/docmodel.js` (lazy, Lazy group "office" of `js/notes/docs-io.js`; `TrellisDocModel`): Trellis document model for office exports (CONTRACT.md "Office exports") Tests: globals.smoke.js, odf-sanitiser.test.js, odf.test.js, office-export.smoke.js, ooxml.test.js.
 - `lib/odf.js` (lazy, Lazy group "office"; `TrellisOdf`): Trellis OpenDocument writers (CONTRACT.md "Office exports") Tests: globals.smoke.js, odf-sanitiser.test.js, odf.test.js, office-export.smoke.js, ooxml.test.js.
@@ -3318,6 +3364,12 @@ page.w11sKey: citekey   // a literature *page* made from an entry while Zettelka
   `modified:`, a `created:`/`updated:` range with `..`); then task-only terms (status:, @ctx, project:, %person, +x, !n, cf. …) are
   delegated term by term to js/core/parse.js. Queries with `&&`, `||` or `cf.` search tasks only (Vikunja / properties); `& | !` (trellis
   operators) go to js/core/parse.js for tasks and to a plain word search for notes. Saved filters (`settings.filters`) keep the task syntax.
+- **Ranking**: `W11S` `searchDocs` orders the notes and pages that match by relevance, with lib/search-rank.js
+  (`TrellisSearchRank.rank`, pure BM25F: K1 1.2, B 0.75; a word in the title weighs 3, in the text 1; idf over the
+  matches). The query still decides what matches: filters (`#tag`, `type:`, `in:`, dates, `id:`, /regex/, NOT) stay hard
+  filters, and only the query's words and phrases score. Equal scores keep the previous order (title matches first, then
+  newest), as does a query with no words. The module loads on the first search, and that search re-renders once it has
+  loaded. Tests: test/search-rank.test.js SR-01…06.
 - **Saved searches**: route `w11s-s-<id>` (editable query, notes + tasks results), sidebar group `data-nav-group="w11s"` (pinned ones),
   palette Navigate entries (a `PALETTE_PROVIDERS` entry at order 3, after every other entry), slip-box chips; `W11S.searches.{list, add, patch, del}`.
 - **Citations** (pure `W11Bib`): `parseBibtex` / `bibToCsl` (BibTeX, biblatex, Better BibTeX), `parseCslJson`, `parseAny`,
@@ -4437,7 +4489,7 @@ Every model call and speech feature: the AI writer and provider order (`AFA`), t
 **At a glance** (`node scripts/contract-check.js --glance ai` prints this list from the sources; each file's globals, override sites and tests by global are in the code map):
 
 - `js/ai/speech-and-suggestions.js` (lazy, Lazy group "ai" of `js/settings/ai-switch.js`): Dictation and AI suggestions in quick add (globals DICT, DICTATION_TARGETS, pxDict*, pxSuggest*, pxCopilotInput. ACT: `px-dict`, `px-dict-smart`, `px-sugg`. Settings written: `dictSmart (not in SYNC_KEYS)`.
-- `js/ai/dictation.js` (lazy, Lazy group "ai" of `js/settings/ai-switch.js`): Voice dictation through the Web Speech API outside claude.ai. Registers: `AFTER`. Tests: wave5-ui.smoke.js.
+- `js/ai/dictation.js` (lazy, Lazy group "ai" of `js/settings/ai-switch.js`): Voice dictation outside claude.ai, in one of three modes (in-app speech model, on-device recognition by the browser, the browser's speech service; "Dictation modes" below). Registers: `AFTER`. Stored: `layout dictServiceE2e`. Tests: dictation.test.js, wave5-ui.smoke.js.
 - `js/ai/ai-writer.js` (lazy, Lazy group "ai" of `js/settings/ai-switch.js`; adds the AI part of `AFA`; its registrations are `AiSwitch` slots, the theme files and mentions moved to js/settings/theme-files.js and js/notes/mentions-page.js): AppFlowy parity, package D. ACT: `afa-settings`, `afa-tone`, `afa-lang`, `afa-run`, `form:afa-ask`, `afa-retry`, `afa-discard`, `afa-copy`, `afa-insert`, `afa-replace`, `afa-items-apply`, `afa-img-insert`, `afa-open`, `afa-page-open`, `w9a-tr-lang`, `form:afa-chat`, `afa-chat-clear`, `afa-chat-all`, `afa-chat-src`, `afa-ov`, `afa-ov-x`, `afa-dict`, `afa-stt`, `afa-meet`, `afa-cfg`, `w9a-extra`, `w9a-models`, `afa-key`, `afa-key-clear`, `afa-test`, `afa-cc`, `afa-cc-reset`, `afa-font`, `afa-font-name`, `afa-scale`, `afa-theme-export`, `afa-theme-import`, `afa-theme-clear`, `afa-men`, `afa-mention`. Registers: `ROUTES ×2`, `AFTER`, `NAV_EXTRA ×2`, `DRAWER_SECTIONS`, `SETTINGS_SECTIONS ×3`, `DRAWER_AFTER`, `DICTATION_TARGETS`, `BODY ×2`, `Layers: body:search`, `Layer points: body:afa-chat, afa:status, afa:askJSON`. Stored: `IndexedDB trellis-afa`, `layout accent`, `layout afaChatSrc`, `layout afaFont`, `layout afaFontName`, `layout afaScale`, `layout afaTheme`, `layout listTint`, `trellis-afa-ai-key-v1`, `trellis-afa-ai-v1`. Strings: `afa.*`, `aib.*`, `settings.*`, `w13a.*`, `w9a.*`. Routes: `string`, `ai-chat`, `mentions`. Tests: ai-build.smoke.js*, appflowy-ai.smoke.js, appflowy-db.smoke.js, docs-ai.smoke.js, extension-order.smoke.js*, globals.smoke.js*, redteam-client.smoke.js*, w13-tasks.smoke.js*, wave10-ai.smoke.js, wave11-sec.smoke.js*, wave9-ai.smoke.js.
 - `js/ai/copilot.js` (lazy, Lazy group "ai" of `js/settings/ai-switch.js`): Copilot in the task editor (W9A. ACT: `w9a-cop-go`, `w9a-cop`. Registers: `DRAWER_AFTER`. Tests: wave10-data.smoke.js, wave9-ai.smoke.js.
 - `js/ai/ramble.js` (lazy, Lazy group "ai" of `js/settings/ai-switch.js`): Ramble (W9A; prefix w9a, strings w9a.rb*): speak several tasks at once outside claude.ai; the recording is transcribed by the AI provider's speech model and split by the … ACT: `w9a-ramble`, `w9a-rb-start`, `w9a-rb-stop`, `w9a-rb-cancel`, `w9a-rb-reset`, `w9a-rb-extract`, `w9a-rb-add`. Registers: `AFTER`, `Layer points: act:w9a-rb-add`. Tests: wave10-data.smoke.js, wave9-ai.smoke.js.
@@ -4450,6 +4502,28 @@ Every model call and speech feature: the AI writer and provider order (`AFA`), t
 - `js/ai/ai-build.js` (lazy, loaded by `js/ai/chat.js`; `AIB`): AI builder: chat "Make changes", starter space, the review list and undo; loaded on first use by js/ai/chat.js (prefix aib; CONTRACT.md "AI builder"; FULL-PLANE 128, … ACT: `aib-pick`, `aib-apply`, `aib-undo`, `aib-drop`, `form:aib-st`. Registers: `AFTER`. Stored: `layout afaChatSrc`. Strings: `afa.*`, `afd.*`, `aib.*`, `bulk.*`, `common.*`, `dx.*`, `edg.*`, `filters.*`, `ix.*`, `mg.*`, `nav.*`, `om.*`, `plx.*`, `projects.*`, `sort.*`, `toast.*`, `vx.*`. Tests: ai-build.smoke.js*.
 - `js/ai/ai-canvas.js` (lazy, loaded by `js/ai/chat.js`): AI on the whiteboard and on pictures. ACT: `form:aib-wb`, `aib-real-dl`, `aib-real-note`, `aib-tu-ai`, `aib-tu-ok`. Strings: `afa.*`, `aib.*`, `common.*`, `dx.*`, `edg.*`, `ix.*`, `ux.*`, `vx.*`.
 - `js/ai/ai-context.js` (lazy, loaded by `js/ai/chat.js`): More context for the chat beside a page. ACT: `aib-att`, `aib-ws-ok`. Strings: `aib.*`, `capture.*`, `common.*`, `plx.*`, `ux.*`.
+
+#### Dictation modes
+
+js/ai/dictation.js picks one of three modes for each dictation. The microphone button's title names the mode, and the
+button carries it as `data-mode`.
+
+- `app`, the in-app speech model: the microphone is recorded and transcribed on this device by the offline model or
+  engine of Settings → AI → Voice capture (`W13C.stt`). No audio leaves the device.
+- `device`, on-device recognition by the browser: `SpeechRecognition` with `processLocally = true`. It is used once
+  `SpeechRecognition.available({langs: [language], processLocally: true})` answers `"available"`. When it answers
+  `"downloadable"`, pressing the microphone calls `SpeechRecognition.install()` with the same options, for the next
+  dictation. `available()` is asked only when the microphone is pressed, never at set-up (some Chromium builds without
+  the on-device service crash the page when asked): the first press waits for the answer, later presses use the cached
+  answer and refresh it. Until the first press the button names no mode.
+- `service`, the browser vendor's speech service: the Web Speech API without `processLocally`. The audio goes to it.
+
+The choice is made at every start. The in-app model comes first when Voice capture is set to "On this device" and a
+model or engine is ready. Next comes on-device recognition when it is available. In an end-to-end encrypted space the
+in-app model comes next, and the vendor service is refused unless this device allowed it for encrypted spaces (device
+setting `dictServiceE2e`, offered by the notice that explains the refusal). Elsewhere the vendor service is used.
+Browsers without `processLocally`, `available` or `install` keep the previous behaviour, except in encrypted spaces.
+Tests: test/dictation.test.js DI-01…06 (stubbed recognisers), test/wave5-ui.smoke.js W5U-14.
 
 #### AI writer, providers and AI properties
 

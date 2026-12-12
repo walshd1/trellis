@@ -2072,6 +2072,9 @@
   "lib/roster.js": {
    "area": "spaces"
   },
+  "lib/search-rank.js": {
+   "area": "notes"
+  },
   "lib/seq-text.js": {
    "area": "spaces"
   },

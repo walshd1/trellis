@@ -87,6 +87,10 @@ function skippedKeys(groups) {
 }
 const DATE_KEYS = /** @type {Record<string, boolean>} */ ({ log: true, metrics: true });
 const TTL = 90 * 864e5;
+/** The record collections. */
+const COLLS = ["tasks", "projects", "pages"];
+/** @param {any} o @param {any} k */
+const hop = (o, k) => Object.hasOwn(o, k);
 /** @param {any} o */
 const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
 /** @param {any} o */
@@ -112,22 +116,22 @@ const clampTime = (v, now) => (num(v) > now + SKEW_MS ? now : v);
 /** Tombstone times as epoch ms: ISO strings (accepted by the server) are parsed, unreadable values dropped, so a purge is never lost to a NaN compare. @param {Record<string, any>} m */
 function tombMs(m) {
   let copy = null;
-  for (const k of Object.keys(m)) { const v = m[k]; if (typeof v === "number" && isFinite(v)) continue; const t = typeof v === "string" ? Date.parse(v) : NaN; copy = copy || Object.assign({}, m); if (isFinite(t)) copy[k] = t; else delete copy[k]; }
+  for (const k of Object.keys(m)) { const v = m[k]; if (typeof v === "number" && isFinite(v)) continue; const t = typeof v === "string" ? Date.parse(v) : NaN; copy = copy || { ...m }; if (isFinite(t)) copy[k] = t; else delete copy[k]; }
   return copy || m;
 }
 /** {key: ms} with values more than SKEW_MS ahead clamped to now (a copy when anything changed, else the same object). @param {any} m @param {number} now @param {boolean} [signed] */
 function clampMap(m, now, signed) {
   if (!m || typeof m !== "object") return m; let copy = null;
-  for (const k of Object.keys(m)) { const v = m[k]; if (typeof v === "number" && Math.abs(v) > now + SKEW_MS) { copy = copy || Object.assign({}, m); copy[k] = signed && v < 0 ? -now : now; } }
+  for (const k of Object.keys(m)) { const v = m[k]; if (typeof v === "number" && Math.abs(v) > now + SKEW_MS) { copy = copy || { ...m }; copy[k] = signed && v < 0 ? -now : now; } }
   return copy || m;
 }
 const REC_TIMES = ["updatedAt", "deletedAt", "createdAt", "tsdAt"];
 /** @param {any} r @param {number} now @param {string} coll @param {any} gc */
 function clampRecord(r, now, coll, gc) {
   if (!r || typeof r !== "object") return r; let o = null;
-  for (const k of REC_TIMES) if (timeOf(r[k]) > now + SKEW_MS) { o = o || Object.assign({}, r); o[k] = now; }
-  if (r.blk && typeof r.blk === "object") { const b = clampMap(r.blk, now, true); if (b !== r.blk) { o = o || Object.assign({}, r); o.blk = b; } }
-  if (r._clk !== undefined) { const c = cleanClk(r._clk, now, coll, o || r, gc); if (c !== r._clk) { o = o || Object.assign({}, r); if (c === undefined) delete o._clk; else o._clk = c; } }
+  for (const k of REC_TIMES) if (timeOf(r[k]) > now + SKEW_MS) { o = o || { ...r }; o[k] = now; }
+  if (r.blk && typeof r.blk === "object") { const b = clampMap(r.blk, now, true); if (b !== r.blk) { o = o || { ...r }; o.blk = b; } }
+  if (r._clk !== undefined) { const c = cleanClk(r._clk, now, coll, o || r, gc); if (c !== r._clk) { o = o || { ...r }; if (c === undefined) delete o._clk; else o._clk = c; } }
   return o || r;
 }
 
@@ -153,9 +157,10 @@ const MAX_CLK_KEYS = CF.MAX_CLK_KEYS, MAX_CLK_KEY_LEN = 64;
 const validClock = h => typeof h === "string" && h.length <= 29 && CLK_RE.test(h);
 /** An HLC more than SKEW_MS ahead of now as now (counter 0, same node; lib/hlc.js clamp). @param {string} h @param {number} now */
 function clampClock(h, now) {
-  if (!validClock(h) || parseInt(h.slice(0, 9), 36) <= now + SKEW_MS) return h;
-  const t = Math.max(0, Math.floor(now)).toString(36); return (t.length >= 9 ? t.slice(-9) : "0".repeat(9 - t.length) + t) + "0000" + h.slice(13);
+  return !validClock(h) || parseInt(h.slice(0, 9), 36) <= now + SKEW_MS ? h : msHlc(now) + h.slice(13);
 }
+/** The first 13 characters of an HLC at time t (ms), counter 0; the node follows. @param {number} t */
+const msHlc = t => { const s = Math.max(0, Math.floor(t)).toString(36); return (s.length >= 9 ? s.slice(-9) : "0".repeat(9 - s.length) + s) + "0000"; };
 /** Sanitised _clk (see above): the same object when nothing changed, a cleaned copy, or undefined (drop it). With coll and
     rec (the record it belongs to, its times already clamped; clampFuture), entries that contradict the value go too
     (CF.reconcile: a tombstone for an item the value holds, R5-01), but only while the clocks are current ("@" = the
@@ -176,7 +181,7 @@ function cleanClk(c, now, coll, rec, gc) {
       else if (p) nv = CF.cleanEntry(p, v, (/** @type {string} */ h) => clampClock(h, now));
       else nv = UNSAFE_KEY(k) || k.length > MAX_CLK_KEY_LEN || !validClock(v) ? undefined : clampClock(v, now);
     }
-    if (nv !== v) { o = o || Object.assign({}, c); if (nv === undefined) delete o[k]; else o[k] = nv; }
+    if (nv !== v) { o = o || { ...c }; if (nv === undefined) delete o[k]; else o[k] = nv; }
   }
   const t = CF.capTombs(o || c, coll);
   // R5-01: no tombstone for an item the record's value holds (current clocks only, see above)
@@ -199,13 +204,13 @@ function gcTomb(k, v, gc) {
     @param {any} c @param {any} gc @param {string} [tag] */
 function gcClk(c, gc, tag) {
   if (!c || typeof c !== "object" || !gc || !(gc.below instanceof Map) || !gc.below.size) return c; let o = null;
-  for (const k of Object.keys(c)) if (gcTomb(k, c[k], gc) && !(gc.only && !gc.only.has(tag + "\0" + k + "\0" + c[k]))) { o = o || Object.assign({}, c); delete o[k]; }
+  for (const k of Object.keys(c)) if (gcTomb(k, c[k], gc) && !(gc.only && !gc.only.has(tag + "\0" + k + "\0" + c[k]))) { o = o || { ...c }; delete o[k]; }
   return o || c;
 }
 /** The item and block tombstones a snapshot's records hold, as gc.only keys. @param {any} s */
 function tombsOf(s) {
   const out = new Set();
-  for (const col of ["tasks", "projects", "pages"]) {
+  for (const col of COLLS) {
     const c = s && s[col]; if (!c || typeof c !== "object") continue;
     for (const id of Object.keys(c)) { const k = c[id] && c[id]._clk; if (!k || typeof k !== "object") continue; for (const f of Object.keys(k)) { const v = k[f]; if (typeof v === "string" && v[0] === "~" && /[.#]/.test(f)) out.add(col + "\0" + c[id].id + "\0" + f + "\0" + v); } }
   }
@@ -245,8 +250,8 @@ function pickRecord(x, y, coll) {
   if (!cx || !cy || J(x) === J(y)) return base;
   const ox = opTime(x), oy = opTime(y);
   /** @param {any} r @param {string} k */
-  const val = (r, k) => (Object.prototype.hasOwnProperty.call(r, k) ? J(r[k]) : ABSENT);
-  const out = Object.assign({}, base); // values shared with the inputs (mergeSnapshots and planApply copy the result)
+  const val = (r, k) => (hop(r, k) ? J(r[k]) : ABSENT);
+  const out = { ...base }; // values shared with the inputs (mergeSnapshots and planApply copy the result)
   const blockMerged = coll === "pages" && base !== x && base !== y;
   // CRDT step 2: nested arrays merge per item (CF.mergeField); fam = the result's family entries ("steps.<id>", …)
   const gx = CF.groups(cx), gy = CF.groups(cy);
@@ -268,7 +273,7 @@ function pickRecord(x, y, coll) {
     // a family field merged as one value: its entries follow the value (equal values: the copy they describe)
     if (kind) Object.assign(fam, familyOf(k, src || familySide(k, x, y, cx, cy, gx, gy, side, coll), x, cx, cy, gx, gy, coll));
     if (!src) return; // the same value (base has it)
-    if (!Object.prototype.hasOwnProperty.call(src, k)) delete out[k]; else out[k] = src[k];
+    if (!hop(src, k)) delete out[k]; else out[k] = src[k];
   });
   if (coll === "pages" && (x.blk || y.blk)) out.blk = mergeBlk(x.blk, y.blk);
   CF.fit(clk, coll);
@@ -297,7 +302,7 @@ function sameSig(o, oc, r, rc) {
   const ka = fk(o); if (ka.length !== fk(r).length) return false;
   for (const k of ka) {
     const a = o[k], b = r[k]; if (a === b) continue;
-    if (b === undefined || (typeof a === "string" && typeof b === "string") || !Object.prototype.hasOwnProperty.call(r, k) || J(a) !== J(b)) return false;
+    if (b === undefined || (typeof a === "string" && typeof b === "string") || !hop(r, k) || J(a) !== J(b)) return false;
   }
   /** @param {any} c */
   const ck = c => Object.keys(c).filter(k => k !== "@" && typeof c[k] === "string" && (CF.parseKey(k) || validClock(c[k])));
@@ -323,27 +328,27 @@ function clampSetting(v, now) {
   /** @param {any} x */
   const item = x => (x && typeof x === "object" && !Array.isArray(x) && num(x.updatedAt) > now + SKEW_MS ? Object.assign({}, x, { updatedAt: now }) : x);
   if (Array.isArray(v)) { let ch = false; const o = v.map(x => { const y = item(x); if (y !== x) ch = true; return y; }); return ch ? o : v; }
-  if (v && typeof v === "object") { let o = null; for (const k of Object.keys(v)) { const y = item(v[k]); if (y !== v[k]) { o = o || Object.assign({}, v); o[k] = y; } } return o || v; }
+  if (v && typeof v === "object") { let o = null; for (const k of Object.keys(v)) { const y = item(v[k]); if (y !== v[k]) { o = o || { ...v }; o[k] = y; } } return o || v; }
   return v;
 }
 /** Copy of a snapshot with every time more than SKEW_MS in the future clamped to now (copy-on-write; input untouched). @param {any} snap @param {number} now @param {any} gc */
 function clampFuture(snap, now, gc) {
   if (!snap || typeof snap !== "object") return snap;
-  const out = Object.assign({}, snap);
-  for (const col of ["tasks", "projects", "pages"]) {
+  const out = { ...snap };
+  for (const col of COLLS) {
     const c = snap[col]; if (!c || typeof c !== "object") continue; let copy = null;
-    for (const id of Object.keys(c)) { const r = clampRecord(c[id], now, col, gc); if (r !== c[id]) { copy = copy || Object.assign({}, c); copy[id] = r; } }
+    for (const id of Object.keys(c)) { const r = clampRecord(c[id], now, col, gc); if (r !== c[id]) { copy = copy || { ...c }; copy[id] = r; } }
     if (copy) out[col] = copy;
   }
   if (num(snap.savedAt) > now + SKEW_MS) out.savedAt = now;
   if (snap.tombstones && typeof snap.tombstones === "object") out.tombstones = clampMap(tombMs(snap.tombstones), now);
   if (snap.settingsMeta && typeof snap.settingsMeta === "object") out.settingsMeta = clampMap(snap.settingsMeta, now);
   if (snap.settingsTombstones && typeof snap.settingsTombstones === "object") {
-    let copy = null; for (const k of Object.keys(snap.settingsTombstones)) { const m = clampMap(snap.settingsTombstones[k], now); if (m !== snap.settingsTombstones[k]) { copy = copy || Object.assign({}, snap.settingsTombstones); copy[k] = m; } }
+    let copy = null; for (const k of Object.keys(snap.settingsTombstones)) { const m = clampMap(snap.settingsTombstones[k], now); if (m !== snap.settingsTombstones[k]) { copy = copy || { ...snap.settingsTombstones }; copy[k] = m; } }
     if (copy) out.settingsTombstones = copy;
   }
   if (snap.settings && typeof snap.settings === "object") {
-    let copy = null; for (const k of Object.keys(snap.settings)) { if (DATE_KEYS[k]) continue; const v = clampSetting(snap.settings[k], now); if (v !== snap.settings[k]) { copy = copy || Object.assign({}, snap.settings); copy[k] = v; } }
+    let copy = null; for (const k of Object.keys(snap.settings)) { if (DATE_KEYS[k]) continue; const v = clampSetting(snap.settings[k], now); if (v !== snap.settings[k]) { copy = copy || { ...snap.settings }; copy[k] = v; } }
     if (copy) out.settings = copy;
   }
   return out;
@@ -387,9 +392,9 @@ function mergeMax(x, y, preferY) {
  *  meta.settingsEdits. @param {any} state @param {any} meta @param {number} now */
 function buildSnapshotFrom(state, meta = {}, now = Date.now()) {
   ["tasks", "projects", "pages", "settings"].forEach(k => pruneDeep(state[k], MAX_DEPTH - 2)); // R4-01: the live state, from any path
-  const st = state.settings || {}; const track = Object.assign({}, meta.settingsTrack || {}); const stombs = clone(meta.settingsTombstones || {}) || {};
+  const st = state.settings || {}; const track = { ...meta.settingsTrack || {} }; const stombs = clone(meta.settingsTombstones || {}) || {};
   const settings = /** @type {Record<string, any>} */ ({}), settingsMeta = /** @type {Record<string, number>} */ ({}); const skip = skippedKeys(meta.syncGroups);
-  const edits = meta.settingsEdits && typeof meta.settingsEdits === "object" ? meta.settingsEdits : {}; const leftEdits = Object.assign({}, edits);
+  const edits = meta.settingsEdits && typeof meta.settingsEdits === "object" ? meta.settingsEdits : {}; const leftEdits = { ...edits };
   SYNC_KEYS.forEach(k => {
     if (st[k] === undefined || skip.includes(k)) return;
     settings[k] = clone(st[k]);
@@ -407,7 +412,7 @@ function buildSnapshotFrom(state, meta = {}, now = Date.now()) {
   });
   const tombstones = /** @type {Record<string, any>} */ ({}); Object.entries(meta.tombstones || {}).forEach(([id, ts]) => { ts = clampTime(ts, now); if (now - ts <= TTL) tombstones[id] = ts; }); // far-future tombstones heal (clampFuture)
   pruneSettingsTombs(stombs, now);
-  const snapshot = { format: FORMAT, version: VERSION, deviceId: meta.deviceId || "unknown", deviceName: meta.deviceName || "", savedAt: now,
+  const snapshot = { format: FORMAT, version: VERSION, deviceId: meta.deviceId || "unknown", deviceName: meta.deviceName || "", savedAt: now, syncedAt: num((meta.sync || {}).lastSyncAt),
     tasks: clone(state.tasks || {}), projects: clone(state.projects || {}), pages: clone(state.pages || {}), tombstones, settings, settingsMeta, settingsTombstones: stombs };
   return { snapshot, meta: Object.assign({}, meta, { settingsTrack: track, settingsTombstones: stombs, tombstones, settingsEdits: leftEdits }) };
 }
@@ -415,7 +420,7 @@ function buildSnapshotFrom(state, meta = {}, now = Date.now()) {
 function pruneSettingsTombs(stombs, now) { Object.keys(stombs).forEach(k => { Object.keys(stombs[k] || {}).forEach(id => { if (now - stombs[k][id] > TTL) delete stombs[k][id]; }); if (!Object.keys(stombs[k] || {}).length) delete stombs[k]; }); }
 /** After applying a merged snapshot locally, remember its settings so the next build doesn't mistake them for local edits. @param {any} meta @param {any} merged */
 function trackAfterApply(meta, merged) {
-  const track = Object.assign({}, meta.settingsTrack || {}); const skip = skippedKeys(meta.syncGroups);
+  const track = { ...meta.settingsTrack || {} }; const skip = skippedKeys(meta.syncGroups);
   SYNC_KEYS.forEach(k => { if (merged.settings && merged.settings[k] !== undefined && !skip.includes(k)) track[k] = { hash: J(merged.settings[k]), stamp: (merged.settingsMeta || {})[k] || 1, ids: [...itemsOf(k, merged.settings[k]).keys()] }; });
   return Object.assign({}, meta, { settingsTrack: track, settingsTombstones: clone(merged.settingsTombstones || {}), tombstones: clone(merged.tombstones || {}) });
 }
@@ -445,7 +450,7 @@ const opTime = r => Math.max(num(r.updatedAt), num(r.deletedAt), num(r.createdAt
 const DELETE_WINDOW = 30 * 1000;
 const TRASH_FIELDS = ["updatedAt", "deletedAt", "focused", "activity", "trashedWith", "firedKeys", "calEvents", "rev"];
 /** @param {any} r */
-const bodyOf = r => { const o = Object.assign({}, r); TRASH_FIELDS.forEach(k => { delete o[k]; }); return J(o); };
+const bodyOf = r => { const o = { ...r }; TRASH_FIELDS.forEach(k => { delete o[k]; }); return J(o); };
 /* bodyOf without the clocks' "@" (the record's updatedAt again): what a deleted copy with stale clocks is compared with.
    A per-field merge whose result equals neither input moves updatedAt and "@" 1 ms on (mergeRecords), so two devices
    that merged the same writes in different orders can hold the version a delete was trashed from relabelled, newer than
@@ -478,7 +483,7 @@ const TSD_FIELDS = ["tsd", "timeSpent", "tsdAt"];
 /** @param {any} w @param {any} src */
 function withTime(w, src) {
   if (!w || !src || w === src || w.deletedAt || src.deletedAt || num(src.tsdAt) <= num(w.tsdAt)) return w;
-  const o = Object.assign({}, w); TSD_FIELDS.forEach(k => { if (src[k] === undefined) delete o[k]; else o[k] = clone(src[k]); });
+  const o = { ...w }; TSD_FIELDS.forEach(k => { if (src[k] === undefined) delete o[k]; else o[k] = clone(src[k]); });
   return o;
 }
 /* A delete-window decision can go against time: a concurrent edit beats a later delete, a delete beats a later unchanged
@@ -490,7 +495,7 @@ function withTime(w, src) {
    prefer the result too: it wins the window against the loser as before and is newer than every other version. */
 /** Copy of r whose operation time is t (updatedAt = t; current clocks keep "@" = updatedAt, stale ones stay stale). @param {any} r @param {number} t */
 function newest(r, t) {
-  const o = Object.assign({}, r); const c = clkOf(r);
+  const o = { ...r }; const c = clkOf(r);
   if (!c && r._clk && typeof r._clk === "object" && r._clk["@"] === t) t++; // stale clocks never turn current by chance
   o.updatedAt = t; if (c) o._clk = Object.assign({}, c, { "@": t });
   return o;
@@ -578,7 +583,7 @@ function pageUnits(body, noIds) {
 const joinUnits = us => us.map((/** @type {{sep?: string, md: string}} */ u, /** @type {number} */ i) => (i ? (u.sep && u.sep.length ? u.sep : "\n\n") : u.sep || "") + u.md).join("");
 /** blk after a local save: units added (+now) or removed (-now) since the previous body; stamps older than the TTL drop. @param {any} oldBody @param {any} newBody @param {any} blk @param {number} now */
 function stampPageBlocks(oldBody, newBody, blk, now = Date.now()) {
-  const out = Object.assign({}, blk || {});
+  const out = { ...blk || {} };
   if (String(oldBody || "") !== String(newBody || "")) {
     const o = new Map(pageUnits(oldBody).map(u => [u.id, u.md])); const n = pageUnits(newBody); const nIds = new Set(n.map(u => u.id));
     n.forEach(u => { if (!o.has(u.id) || o.get(u.id) !== u.md) out[u.id] = now; });
@@ -592,7 +597,7 @@ function stampPageBlocks(oldBody, newBody, blk, now = Date.now()) {
     the page back whole). @param {Record<string, number>} m */
 const sortedBlk = m => { const o = /** @type {Record<string, number>} */ ({}); Object.keys(m).sort().forEach(k => { if (k !== "__proto__") o[k] = m[k]; }); return o; };
 /** @param {any} a @param {any} b */
-function mergeBlk(a, b) { const o = Object.assign({}, a || {}); Object.entries(b || {}).forEach(([k, v]) => { if (typeof v === "number" && (!(k in o) || Math.abs(v) > Math.abs(o[k]))) o[k] = v; }); return sortedBlk(o); }
+function mergeBlk(a, b) { const o = { ...a || {} }; Object.entries(b || {}).forEach(([k, v]) => { if (typeof v === "number" && (!(k in o) || Math.abs(v) > Math.abs(o[k]))) o[k] = v; }); return sortedBlk(o); }
 /** Two live copies of one page → the block-merged page, or null when only the newest whole page will do. @param {any} x @param {any} y */
 function mergePageBodies(x, y) {
   if (!x.blk && !y.blk) return null; // never edited block-aware on either side
@@ -614,7 +619,7 @@ function mergePageBodies(x, y) {
     if (mw.has(u.id)) return;
     if (st(sw, u.id) < 0 && -st(sw, u.id) >= st(so, u.id)) return; // removed here after the other side added it
     let at = 0; for (let k = i - 1; k >= 0; k--) { const j = res.findIndex(r => r.id === uo[k].id); if (j >= 0) { at = j + 1; break; } }
-    const ins = Object.assign({}, u); if (at === 0 && res.length && !res[0].sep) res[0] = Object.assign({}, res[0], { sep: "\n\n" });
+    const ins = { ...u }; if (at === 0 && res.length && !res[0].sep) res[0] = Object.assign({}, res[0], { sep: "\n\n" });
     res.splice(at, 0, ins);
   });
   /* the merged body starts with its first unit, never with that unit's old separator: a unit that was not first on its side
@@ -660,7 +665,7 @@ function pruneDeep(root, max = MAX_DEPTH, check = false) {
 function dropBadRecords(/** @type {any} */ s) {
   const ok = (/** @type {any} */ v) => !!isMapKey("", v);
   if (!ok(s)) return;
-  for (const col of ["tasks", "projects", "pages"]) {
+  for (const col of COLLS) {
     const c = s[col]; if (c == null) continue;
     if (!ok(c)) { s[col] = {}; continue; }
     for (const k of Object.keys(c)) if (!ok(c[k])) delete c[k];
@@ -736,7 +741,7 @@ function sjCheck(v, shape, path = "") {
     const out = {};
     for (const k of Object.keys(x)) {
       if (UNSAFE_KEY(k)) continue;
-      const ks = s.keys && Object.prototype.hasOwnProperty.call(s.keys, k) ? s.keys[k] : s.values || (s.extra === "keep" || !s.keys ? { type: "any" } : null);
+      const ks = s.keys && hop(s.keys, k) ? s.keys[k] : s.values || (s.extra === "keep" || !s.keys ? { type: "any" } : null);
       if (!ks) { bad(p ? p + "." + k : k, "unknown", "Unknown key."); continue; }
       const y = walk(x[k], ks, p ? p + "." + k : k, depth + 1);
       if (y !== undefined) out[k] = y;
@@ -748,7 +753,20 @@ function sjCheck(v, shape, path = "") {
 // list / text: one field of untrusted JSON read as an array ([] for anything else) or as text (numbers and booleans as text,
 // anything else ""): the importers' readers (fuzzing: a string or object where a list belongs crashed them)
 const safeJSON = Object.freeze({ parse: sjParse, check: sjCheck, list: (/** @type {any} */ v) => (Array.isArray(v) ? v : []),
-  text: (/** @type {any} */ v) => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : ""), or: (/** @type {any} */ text, /** @type {any} */ fallback, /** @type {any} */ opts) => { const r = sjParse(text, opts); return r.ok ? r.value : fallback; }, LIMITS: Object.freeze(Object.assign({}, SJ_DEF)) });
+  text: (/** @type {any} */ v) => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : ""), or: (/** @type {any} */ text, /** @type {any} */ fallback, /** @type {any} */ opts) => { const r = sjParse(text, opts); return r.ok ? r.value : fallback; }, LIMITS: Object.freeze({ ...SJ_DEF }) });
+/* ---------- parent cycles (app/CONTRACT.md "Parent cycles") ----------
+   Two devices that move concurrently, one A under B and the other B under A, both win their own field (a project's or
+   page's parentId, a task's "parenttask" relation, merged per item), and the merged library holds a cycle with no root:
+   none of its members shows at the top of any list. After every merge (the last step of mergeSnapshotsImpl), the repair finds each cycle among the live records
+   of a collection (ids in sorted order, so the walk does not depend on argument order) and breaks it at the member whose
+   parent change is newest: the highest field clock (time, counter, node id; a record without current clocks counts at its
+   operation time), then the highest record id. That member loses that parent (a task also leaves the parent's subtask
+   list) as a new write: clock H = 1 ms past the edge's clock with the edge's node, updatedAt 1 ms past the record's
+   operation time, "@" = updatedAt when the clocks are current. Every input is merged data, so every device and the
+   server cut the same edge with the same stamps; merging the repaired copy with an unrepaired one keeps the repair
+   (H beats the edge's clock; a removed relation item stays removed), and a genuine later move (a higher clock) still wins.
+   The repaired ids are in the merge stats (cycleIds). Records only (mergeSnapshotsImpl's last step): a delta exchange,
+   which merges one record at a time, repairs a cycle at the next snapshot merge that holds all its members. */
 /** Merge snapshot b into a. opts {now, since, gc?}: since = last successful sync on this device (counts true conflicts);
     gc = step P5's watermark (gcClk: tombstones below it go from both sides first). Stats are relative to a. @param {any} a @param {any} b @param {any} opts */
 function mergeSnapshots(a, b, opts = {}) {
@@ -764,21 +782,31 @@ function mergeSnapshotsImpl(a, b, opts) {
   // no time more than SKEW_MS ahead wins (see clampFuture); opts.gc: step P5 (gcClk), b's own tombstones kept (R16-06)
   const gb = opts.gc && opts.gc.below instanceof Map && opts.gc.below.size ? { below: opts.gc.below, only: tombsOf(a) } : opts.gc;
   a = clampFuture(a, now, opts.gc); b = clampFuture(b, now, gb);
-  a = Object.assign({ tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, a || {});
-  b = Object.assign({ tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} }, b || {});
+  const blank = () => ({ tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} });
+  a = Object.assign(blank(), a || {}); b = Object.assign(blank(), b || {});
   const out = /** @type {Record<string, any>} */ ({ format: FORMAT, version: VERSION, deviceId: a.deviceId || b.deviceId, deviceName: a.deviceName || "", savedAt: Math.max(num(a.savedAt), num(b.savedAt)),
     tasks: {}, projects: {}, pages: {}, tombstones: {}, settings: {}, settingsMeta: {}, settingsTombstones: {} });
-  const stats = { added: 0, updated: 0, removed: 0, conflicts: 0, conflictIds: /** @type {string[]} */ ([]) };
+  const stats = { added: 0, updated: 0, removed: 0, conflicts: 0, conflictIds: /** @type {string[]} */ ([]), cycleIds: /** @type {string[]} */ ([]), staleIds: /** @type {string[]} */ ([]) };
   // own(): a record id such as "toString" must not read Object.prototype's (fuzzing: a function picked as the record)
-  const own = (/** @type {any} */ o, /** @type {string} */ k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
+  const own = (/** @type {any} */ o, /** @type {string} */ k) => (hop(o, k) ? o[k] : undefined);
   [a.tombstones, b.tombstones].forEach(tb => Object.entries(tb || {}).forEach(([id, ts]) => { if (now - ts <= TTL) out.tombstones[id] = Math.max(own(out.tombstones, id) || 0, ts); }));
-  ["tasks", "projects", "pages"].forEach(col => {
+  /* Stale sides (app/CONTRACT.md "Devices away longer than the tombstone TTL"): a side's horizon is the last successful sync of
+     the device it comes from (opts.since for a, else its syncedAt, which buildSnapshotFrom writes). A side without one (a
+     sync file, the server's copy, an older app or an API upload) has no horizon and is never stale: an old copy nobody
+     wrote to missed nothing. When a horizon is more than TTL older than the other side's savedAt, the other side's own
+     horizon is not older (none counts as newest) and the other side holds records, a live record only the stale side has,
+     unchanged since its horizon and with no tombstone left, was removed on the other side so long ago that the tombstone
+     expired: it comes out in the trash (deletedAt = updatedAt = now; restorable there) instead of live again (staleIds). */
+  const hz = /** @param {any} s @param {any} [t] */ (s, t) => (t != null ? num(t) : "syncedAt" in s ? num(s.syncedAt) : 1 / 0), ha = hz(a, since), hb = hz(b);
+  const old = (/** @type {number} */ h, /** @type {number} */ g, /** @type {any} */ o) => h < num(o.savedAt) - TTL && g >= h && COLLS.some(c => Object.keys(o[c] || {}).length) && h, oa = old(ha, hb, b), ob = old(hb, ha, a);
+  COLLS.forEach(col => {
     const A = a[col] || {}, B = b[col] || {};
     new Set([...Object.keys(A), ...Object.keys(B)]).forEach(id => {
       const x = own(A, id), y = own(B, id); const pw = pickRecord(x, y, col);
       // tracked time merges on its own stamp (withTime); a per-field merge took it from the whole-record winner
-      const w = col !== "tasks" || !x || !y ? pw : pw === x ? withTime(x, y) : pw === y ? withTime(y, x) : withTime(withTime(pw, x), y);
-      const tomb = own(out.tombstones, id);
+      let w = col !== "tasks" || !x || !y ? pw : pw === x ? withTime(x, y) : pw === y ? withTime(y, x) : withTime(withTime(pw, x), y);
+      const tomb = own(out.tombstones, id), h = x ? !y && oa : ob;
+      if (h && !tomb && !w.deletedAt && opTime(w) <= h) { w = Object.assign({}, w, { deletedAt: now, updatedAt: now }); stats.staleIds.push(id); }
       const keep = !tomb || (w.deletedAt ? opTime(w) > tomb : liveSurvives(w, tomb, null));
       if (x && y && since != null && (pw === x || pw === y) && num(x.updatedAt) > since && num(y.updatedAt) > since && J(x) !== J(y)) { stats.conflicts++; stats.conflictIds.push(id); }
       if (keep) {
@@ -817,6 +845,24 @@ function mergeSnapshotsImpl(a, b, opts) {
     const kept = new Set(res.map(r => r[0])); const tk = /** @type {Record<string, number>} */ ({});
     Object.entries(tombs).forEach(([id, ts]) => { if (!kept.has(id) && now - ts <= TTL) tk[id] = ts; });
     if (Object.keys(tk).length) out.settingsTombstones[k] = tk;
+  });
+  // parent cycles (see above): per collection, find a cycle walking parents from each id in sorted order, cut it, repeat.
+  // up(m): the parent a list shows (js/core/engine.js parentOf: a task's first live "parenttask" relation) → [m, parent, item]
+  COLLS.forEach(col => {
+    const C = out[col], T = col === "tasks", ok = (/** @type {any} */ p) => (p = own(C, p)) && !p.deletedAt;
+    const up = (/** @type {string} */ m) => { const r = C[m], it = T && (r.relations || []).find?.((/** @type {any} */ x) => x && x.kind === "parenttask" && ok(x.taskId)), p = T ? it && it.taskId : r.parentId; return !r.deletedAt && ok(p) && [m, p, it]; };
+    for (let cyc; ; stats.cycleIds.push(cyc[1][0])) {
+      const seen = new Map(); cyc = null;
+      for (const s of Object.keys(C).sort()) { const path = []; let x = s, e; while (!seen.has(x) && (e = up(x))) { seen.set(x, s); path.push(e); x = e[1]; } if (seen.get(x) === s) { cyc = path.slice(path.findIndex(q => q[0] === x)); break; } }
+      if (!cyc) break;
+      // the edge to cut: the highest clock, then id (a field without a current clock: the record's operation time)
+      cyc = cyc.map(q => { const c = clkOf(C[q[0]]); return [((c && c[q[2] ? "relations." + CF.keyOf("set", q[2]) : "parentId"]) || "").split("+")[0] || msHlc(opTime(C[q[0]])) + "0", q]; }).sort((u, v) => (u[0] + "\0" + u[1][0] > v[0] + "\0" + v[1][0] ? -1 : 1))[0];
+      const [m, p] = cyc[1], H = msHlc(parseInt(cyc[0].slice(0, 9), 36) + 1) + cyc[0].slice(13);
+      const fix = (/** @type {string} */ id, /** @type {string} */ kind, /** @type {string} */ o) => { const r = C[id], c = clkOf(r), n = { ...r }, z = c && { ...c }, rs = r.relations || [];
+        if (!T) { n.parentId = null; if (z) z.parentId = H; } else if ((n.relations = rs.filter((/** @type {any} */ x) => !(x && x.kind === kind && x.taskId === o))).length === rs.length) return; else if (z) CF.stamp(col, "relations", rs, n, z, H, { now: 0, newId: String }); // now 0: no tombstone ages out here
+        n.updatedAt = opTime(r) + 1; if (z) { z["@"] = n.updatedAt; n._clk = z; } C[id] = n; };
+      fix(m, "parenttask", p); if (T) fix(p, "subtask", m);
+    }
   });
   return { snapshot: out, stats };
 }

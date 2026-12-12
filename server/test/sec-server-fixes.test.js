@@ -222,6 +222,19 @@ describe("snapshot merge cost", () => {
     assert.ok(M.mergeCost(stored, lib(20000)) >= 20000);
     assert.ok(M.mergeCost(lib(3000), lib(2000)) >= 3000);
   });
+  test("SRV-DATA-02: an upload that closes a parent cycle, or comes from a device away past the tombstone TTL, takes the whole merge", () => {
+    const now = Date.now(), D = 864e5, cp = v => JSON.parse(JSON.stringify(v));
+    const st = lib(3000); st.savedAt = now - 1000;
+    st.tasks.t1.relations = [{ kind: "parenttask", taskId: "t2" }]; st.tasks.t2.relations = [{ kind: "subtask", taskId: "t1" }];
+    const up = { format: "trellis-sync", version: 1, savedAt: now, tasks: { t2: Object.assign({}, st.tasks.t2, { relations: [{ kind: "subtask", taskId: "t1" }, { kind: "parenttask", taskId: "t1" }], updatedAt: now - 10 }) }, tombstones: {} };
+    const p = M.mergeInto(cp(st), cp(up), { now }), f = M.mergeSnapshots(cp(st), cp(up), { now });
+    assert.notEqual(p.partial, true); assert.equal(J(p.snapshot), J(f.snapshot)); assert.deepEqual(p.stats.cycleIds, ["t2"]);
+    const stale = { format: "trellis-sync", version: 1, savedAt: now, syncedAt: now - 100 * D, tasks: { old: { id: "old", title: "o", updatedAt: now - 120 * D, createdAt: 1 } }, tombstones: {} };
+    const q = M.mergeInto(cp(st), cp(stale), { now });
+    assert.notEqual(q.partial, true); assert.ok(q.snapshot.tasks.old.deletedAt > 0, "in the trash"); assert.deepEqual(q.stats.staleIds, ["old"]);
+    const plain = { format: "trellis-sync", version: 1, savedAt: now, tasks: { t5: Object.assign({}, st.tasks.t5, { title: "c", updatedAt: now - 5 }) }, tombstones: {} };
+    assert.equal(M.mergeInto(cp(st), cp(plain), { now }).partial, true, "other small uploads still merge only what they name");
+  });
 });
 
 describe("inbound parsing", () => {

@@ -329,8 +329,47 @@ ok("SM-18 settings bookkeeping: tombstones of re-added items, settings tombstone
   // conflicts: both sides changed a record since the last sync, with different content
   const sn = tasks => ({ format: "trellis-sync", version: 1, tasks, projects: {}, pages: {}, settings: {}, tombstones: {} });
   const m = SM.mergeSnapshots(sn({ a: { id: "a", updatedAt: 50, title: "x" }, b: { id: "b", updatedAt: 50 }, c: { id: "c", updatedAt: 5, t: 1 }, e: { id: "e", updatedAt: 60, t: 1 } }), sn({ a: { id: "a", updatedAt: 60, title: "y" }, b: { id: "b", updatedAt: 50 }, c: { id: "c", updatedAt: 60, t: 2 }, e: { id: "e", updatedAt: 10, t: 2 } }), { now: NOW, since: 10 });
-  assert.deepStrictEqual(m.stats, { added: 0, updated: 2, removed: 0, conflicts: 1, conflictIds: ["a"] }, "b: the same; c and e: one side only changed since 10");
+  assert.deepStrictEqual(m.stats, { added: 0, updated: 2, removed: 0, conflicts: 1, conflictIds: ["a"], cycleIds: [], staleIds: [] }, "b: the same; c and e: one side only changed since 10");
   assert.strictEqual(SM.mergeSnapshots(sn({ a: { id: "a", updatedAt: 50, title: "x" } }), sn({ a: { id: "a", updatedAt: 60, title: "y" } }), { now: NOW }).stats.conflicts, 0, "no since: no conflicts counted");
+});
+
+ok("SM-19 a device or snapshot away longer than the tombstone TTL does not bring back records removed elsewhere: they come out in the trash (app/CONTRACT.md)", () => {
+  const D = 864e5, T = Date.UTC(2026, 11, 1), TTL = SM.TTL;
+  const snap = (o, recs) => Object.assign({ format: "trellis-sync", version: 1, tasks: {}, projects: {}, pages: {}, settings: {}, tombstones: {} }, o, recs);
+  const rec = (id, at, more) => Object.assign({ id, createdAt: at, updatedAt: at, title: id }, more);
+  // a device last synced 100 days ago; the server copy is a day old (another device synced since and purged "gone" 95 days ago)
+  const local = snap({ savedAt: T, syncedAt: T - 100 * D }, { tasks: { gone: rec("gone", T - 120 * D), edited: rec("edited", T - 2 * D), done: rec("done", T - 130 * D, { deletedAt: T - 130 * D }), both: rec("both", T - 200 * D) }, projects: { oldp: rec("oldp", T - 150 * D) } });
+  const server = snap({ savedAt: T - D }, { tasks: { both: rec("both", T - 200 * D), fresh: rec("fresh", T - 3 * D) } });
+  for (const [x, y, name] of [[local, server, "device side"], [server, local, "server side"]]) {
+    const m = SM.mergeSnapshots(JSON.parse(JSON.stringify(x)), JSON.parse(JSON.stringify(y)), { now: T });
+    const s = m.snapshot;
+    assert.strictEqual(s.tasks.gone.deletedAt, T, name + ": an unchanged record only the stale side holds is in the trash"); assert.strictEqual(s.tasks.gone.updatedAt, T); assert.strictEqual(s.tasks.gone.title, "gone", "kept whole (restorable)");
+    assert.strictEqual(s.projects.oldp.deletedAt, T, name + ": projects too");
+    assert.ok(!s.tasks.edited.deletedAt, name + ": a record edited after the device's last sync stays (a deliberate change)");
+    assert.strictEqual(s.tasks.done.deletedAt, T - 130 * D, name + ": an already trashed record is left as it is");
+    assert.ok(!s.tasks.both.deletedAt && !s.tasks.fresh.deletedAt, name + ": records the other side holds are merged as usual");
+    assert.deepStrictEqual(m.stats.staleIds.slice().sort(), ["gone", "oldp"]);
+    assert.strictEqual(JSON.stringify(SM.mergeSnapshots(JSON.parse(JSON.stringify(s)), JSON.parse(JSON.stringify(x)), { now: T + 1000 }).snapshot.tasks), JSON.stringify(s.tasks), name + ": the stale copy merged again changes nothing");
+  }
+  // opts.since (the device's last sync) counts like syncedAt: a sync file merge without syncedAt in the local copy
+  const noSa = snap({ savedAt: T }, { tasks: { gone: rec("gone", T - 120 * D) } });
+  assert.strictEqual(SM.mergeSnapshots(JSON.parse(JSON.stringify(noSa)), JSON.parse(JSON.stringify(server)), { now: T, since: T - 100 * D }).snapshot.tasks.gone.deletedAt, T);
+  // a tombstone still there: removed, as before (not trashed)
+  const tomb = snap({ savedAt: T - D, tombstones: { gone: T - 60 * D } }, { tasks: { fresh: rec("fresh", T - 3 * D) } });
+  const mt = SM.mergeSnapshots(JSON.parse(JSON.stringify(local)), tomb, { now: T });
+  assert.ok(!mt.snapshot.tasks.gone, "the purge with a live tombstone still removes it"); assert.ok(!mt.stats.staleIds.includes("gone"));
+  const live = (a, b, why, o) => { const m = SM.mergeSnapshots(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), Object.assign({ now: T }, o)); assert.deepStrictEqual(m.stats.staleIds, [], why); assert.ok(Object.values(m.snapshot.tasks).every(r => !r.deletedAt || r.id === "done"), why); };
+  live(local, snap({ savedAt: T - D }, {}), "the other side holds no records (a new or reset server): nothing is trashed");
+  live(snap({ savedAt: T, syncedAt: T - 10 * D }, { tasks: { gone: rec("gone", T - 120 * D) } }), server, "synced within the TTL: the tombstone would still be there, nothing is trashed");
+  live(snap({ savedAt: T, syncedAt: 0 }, { tasks: { mine: rec("mine", T - 120 * D) } }), snap({ savedAt: T - 100 * D }, { tasks: { theirs: rec("theirs", T - 101 * D) } }), "a device that never synced (syncedAt 0) neither loses its records nor trashes the server's");
+  // every device away: the first back (last sync 100 days ago) never saw what another device uploaded 99 days ago
+  live(snap({ savedAt: T, syncedAt: T - 100 * D }, { tasks: { mine: rec("mine", T - 101 * D) } }), snap({ savedAt: T - 99 * D }, { tasks: { theirs: rec("theirs", T - 99.5 * D) } }), "records the device never saw are new to it, not removed");
+  // a copy without a horizon (a sync file, the server's copy, an API upload: no syncedAt) is never stale, however old its savedAt
+  live(snap({ savedAt: T - D, syncedAt: T - D }, { tasks: { fresh: rec("fresh", T - 3 * D) } }), snap({ savedAt: T - 100 * D }, { tasks: { gone: rec("gone", T - 120 * D) } }), "an old sync file keeps its records");
+  live(snap({ savedAt: T - 100 * D }, { tasks: { gone: rec("gone", T - 120 * D) } }), snap({ savedAt: T }, { tasks: { fresh: rec("fresh", T - 3 * D) } }), "a server copy nobody wrote to for 100 days keeps its records against an upload without syncedAt");
+  // buildSnapshotFrom writes the device's last sync (device meta sync.lastSyncAt) as syncedAt, 0 before the first one
+  assert.strictEqual(SM.buildSnapshotFrom({ tasks: {} }, { sync: { lastSyncAt: 12345 } }, T).snapshot.syncedAt, 12345);
+  assert.strictEqual(SM.buildSnapshotFrom({ tasks: {} }, {}, T).snapshot.syncedAt, 0);
 });
 
 console.log(`sync-merge.test.js: ${n} checks passed`);
