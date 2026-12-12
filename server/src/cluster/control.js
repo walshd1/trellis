@@ -69,7 +69,7 @@ const net = require("./net");
 const { createHealth } = require("./health");
 const { createFileLock, createLeaseLock } = require("./lock");
 const { safeJsonParse, createLimiter, ipKey } = require("../security");
-const { writeDurable } = require("../durable-file");
+const { writeDurable, readState, writeState } = require("../durable-file");
 const { wireCtx } = require("../edge-abuse");
 const { optionalLog } = require("../log");
 
@@ -161,8 +161,10 @@ function createControl({ cfg, logger = null, app = null, bus = null }) {
   const st = { leader: false, renewFailures: 0, lastRenew: 0, stopping: false, adminSessions: 0, adminAt: 0 };
   const movesF = path.join(cfg.dataDir, "moves.json");
   let moves = { v: 1, queue: [], done: [] };
-  const loadMoves = () => { try { const j = safeJsonParse(fs.readFileSync(movesF, "utf8")); if (j && Array.isArray(j.queue)) moves = { v: 1, queue: j.queue, done: Array.isArray(j.done) ? j.done : [] }; } catch (e) { /* none yet */ } };
-  const saveMoves = () => writeDurable(movesF, JSON.stringify(moves));
+  // none yet when missing; a damaged file stops the control node (src/durable-file.js) instead of reading as "no moves",
+  // which would leave a move the map still lists without an end
+  const loadMoves = () => { const j = readState(movesF, { missing: null, parse: safeJsonParse, valid: x => !!x && typeof x === "object" && Array.isArray(x.queue) }); if (j) moves = { v: 1, queue: j.queue, done: Array.isArray(j.done) ? j.done : [] }; };
+  const saveMoves = () => writeState(movesF, JSON.stringify(moves));
   loadMoves();
   let lastRebalance = 0;
 

@@ -71,7 +71,7 @@ const crypto = require("node:crypto");
 const { createFeed } = require("./ha-feed");
 const { safeJsonParse, safeEqual, createLimiter, overTls } = require("./security");
 const { createLeaseClient, PROMOTE_REFUSED } = require("./witness");
-const { writeDurable } = require("./durable-file");
+const { readState, writeState } = require("./durable-file");
 const { HttpError } = require("./trellis");
 
 const EPOCH_FILE = "_epoch.json", REPLICA_FILE = "_replica.json", LOCAL_ADMIN = "_admin-local.json", LOCK_FILE = "_server.lock";
@@ -81,17 +81,16 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 // the witness lease's holder id: one per process, so the app restarted in place after a promotion keeps the lease
 const PROCESS_HOLDER = crypto.randomBytes(12).toString("base64url");
 
-/** DATA_DIR/_epoch.json → {epoch (integer ≥ 0), role?, fenced?, …}; a missing or unreadable file is {epoch: 0}. */
+/** DATA_DIR/_epoch.json → {epoch (integer ≥ 0), role?, fenced?, …}; a missing file is {epoch: 0}. A file that exists but
+ * cannot be read or parsed throws (src/durable-file.js): reading it as epoch 0, not fenced, would let a fenced node serve. */
 function readEpochFile(dataDir) {
-  let j = null; try { j = safeJsonParse(fs.readFileSync(path.join(dataDir, EPOCH_FILE), "utf8")); } catch (e) { j = null; }
-  if (!j || typeof j !== "object" || Array.isArray(j)) j = {};
+  const j = readState(path.join(dataDir, EPOCH_FILE), { missing: () => ({}), parse: safeJsonParse, valid: x => !!x && typeof x === "object" && !Array.isArray(x) });
   const epoch = Number.isSafeInteger(j.epoch) && j.epoch >= 0 ? j.epoch : 0;
   return Object.assign({}, j, { epoch, role: j.role === "primary" || j.role === "standby" ? j.role : undefined });
 }
 /** Write DATA_DIR/_epoch.json durably (src/durable-file.js: a temporary file, fsynced, renamed over it, the folder fsynced). */
 function writeEpochFile(dataDir, j) {
-  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  writeDurable(path.join(dataDir, EPOCH_FILE), JSON.stringify(j));
+  writeState(path.join(dataDir, EPOCH_FILE), JSON.stringify(j));
 }
 /** The standby's replication state DATA_DIR/_replica.json, or null. */
 function readReplicaFile(dataDir) {

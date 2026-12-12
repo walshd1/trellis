@@ -356,6 +356,34 @@ revocation, ids and labels only) and the Web Push keys.
 - Encrypt the disk or volume at rest if the host is shared or in the cloud: libraries are only end-to-end encrypted when
   the user turns on encryption in the app, and `integrations.json` holds third-party tokens.
 
+### Damaged state files
+
+The small state files at the top of the data directory, and a few per library, are read strictly: a missing file means
+"not created yet", but a file that exists and cannot be read or parsed stops the server (or the request) with an error
+instead of being treated as empty. This covers `_admin.json` (administrator accounts), `_saas.key` (the hosted-accounts
+key), `_epoch.json` (the HA epoch and fence), `_setup.json` (rotated setup keys and retired configured tokens),
+`_transport.json`, `_untied-tokens.json`, each library's `billing.json` and the control node's `moves.json`. Reading
+any of them as empty would reopen the first-administrator setup, replace the accounts key (signing everyone out), unfence
+a fenced node, let retired tokens sign in again, or drop billing state and queued moves. These files are written
+atomically and durably (temporary file, fsync, rename, folder fsync), so damage normally means a disk, permission or
+manual-editing fault.
+
+The error names the file and the kind of fault (`state_damaged`, for example `read failed: EACCES` or `not readable as
+stored`), never its content. A copy of the damaged file is kept beside it as `<name>.damaged-<time>`; the file itself
+stays in place, so a restart refuses again instead of starting with empty state. To recover:
+
+1. Stop the server (or the control node). Check the disk (`df`, `dmesg`) and the file's owner and mode (`0600`, owned by
+   the service user, uid 1000 in Docker): a permission fault is fixed by `chown`/`chmod` alone, and the server starts.
+2. Otherwise restore that one file from the latest backup (see [Backups](#backups)) into the data directory, with mode
+   `0600`. On an HA standby, the primary's copy is the source; on a cluster, a control replica's `moves.json` is.
+3. Start the server and check `GET /health` and the log. Keep the `.damaged-*` copy until you are sure, then delete it:
+   it may hold secrets (password hashes, keys).
+4. Only if no backup exists: for `_untied-tokens.json` and `_transport.json`, removing the file lets the server decide
+   again (untied tokens count as made after the new date; the transport policy is decided from the data present). For
+   `_saas.key` and `_admin.json`, removing the file signs every hosted account out, or reopens the first-administrator
+   setup to the holder of a library setup key; do it only on a trusted network and enrol an administrator at once
+   (`trellis-sync-server admin create <name>`). Never remove `_epoch.json` on a node that may have been fenced.
+
 ## Backups
 
 The data directory is the whole state, and writes are atomic, so a file-level copy taken while the server runs is

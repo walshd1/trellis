@@ -6,6 +6,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ## [Unreleased]
 
+### Server reliability fixes
+- State files that exist but cannot be read or parsed now stop the server with an error naming the file
+  (`state_damaged`), instead of being read as empty: `_admin.json`, `_saas.key`, `_epoch.json`, `_setup.json`,
+  `_transport.json`, `_untied-tokens.json`, `billing.json` and the control node's `moves.json`. Only a missing file gives
+  the default. A copy of the damaged file is kept as `<name>.damaged-<time>`; recovery steps are in docs/OPERATIONS.md
+  "Damaged state files". An unreadable `_saas.key` is never replaced by a new key. These files are now all written
+  atomically and durably (temporary file, fsync, rename, folder fsync) through one writer (`src/durable-file.js`).
+
 ### Added
 - Places on tags and a Nearby list while Trellis is open (OmniFocus 9, web part). Turn on Settings → Choose how Trellis
   works → Features → Nearby (off by default). Then a tag's Details has a Place… button: type or paste coordinates

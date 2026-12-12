@@ -43,6 +43,7 @@ const crypto = require("node:crypto");
 const { sha256, atomicWrite } = require("./store");
 const { HttpError } = require("./trellis");
 const { createLimiter, ipKey, safeJsonParse, coarseIp } = require("./security"); // coarseIp: IPv4 /24, IPv6 /48
+const { readState } = require("./durable-file");
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a device's public id: 16 bytes, base64url
 const CRED_RE = /^tdv_[A-Za-z0-9_-]{43}$/; // a device credential: 32 bytes, base64url
@@ -114,8 +115,8 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
 
   /* ---------- the setup key and the retired configured tokens (DATA_DIR/_setup.json: {ns: {retiredAt}}) ---------- */
   const setupFile = path.join(config.dataDir, "_setup.json");
-  let setup = {};
-  try { setup = safeJsonParse(fs.readFileSync(setupFile, "utf8")) || {}; } catch (e) { setup = {}; }
+  // fails closed (src/durable-file.js): reading a damaged file as "none retired" would let retired tokens sign in again
+  const setup = readState(setupFile, { missing: () => ({}), parse: safeJsonParse, valid: j => !!j && typeof j === "object" && !Array.isArray(j) });
   /** Whether ns's configured token was retired by a setup-key rotation (it then signs in no more). */
   const retired = ns => !!(setup[ns] && setup[ns].retiredAt);
 
