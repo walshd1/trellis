@@ -396,6 +396,9 @@ function mergeSnapshots(a, b, opts = {}) {
     tasksAdded: 0, tasksUpdated: 0, tasksDeleted: 0, projectsAdded: 0, projectsUpdated: 0, projectsDeleted: 0, pagesAdded: 0, pagesUpdated: 0, pagesDeleted: 0,
     conflicts: 0, conflictIds: [], futureTimestampClamps: info.ids.size, maxClockSkewMs: info.maxSkew,
   };
+  // parent cycles the app merge broke and records it moved to the trash for a device away past the tombstone TTL
+  // (app/CONTRACT.md "Parent cycles" and "Devices away longer than the tombstone TTL")
+  for (const k of ["cycleIds", "staleIds"]) stats[k] = (r.stats && Array.isArray(r.stats[k]) ? r.stats[k] : []).slice(0, 50);
   for (const col of ["tasks", "projects", "pages"]) {
     const A = isObj(a[col]) ? a[col] : {}, B = isObj(b[col]) ? b[col] : {};
     for (const id of Object.keys(A)) if (B[id] && !sameStable(A[id], B[id])) { stats.conflicts++; if (stats.conflictIds.length < 50) stats.conflictIds.push(id); }

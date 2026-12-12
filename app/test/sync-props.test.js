@@ -568,4 +568,81 @@ prop("SPR-16 clamping: no time or clock in a merge result is more than SKEW_MS p
   Object.values(m.tombstones).forEach(v => assert.ok(v <= lim, "tombstone clamped"));
 }, 160);
 
+/* ---------- parent cycles (lib/sync-merge.js: the repair after every merge, app/CONTRACT.md "Parent cycles") ---------- */
+const Engine = require("../js/core/engine.js");
+/** The parent a list shows: a task's first "parenttask" relation to a live task (js/core/engine.js parentOf), a project's or page's parentId (live parents only). */
+function parentIn(C, coll, r) {
+  if (!r || r.deletedAt) return null;
+  const ok = p => typeof p === "string" && Object.prototype.hasOwnProperty.call(C, p) && !C[p].deletedAt;
+  if (coll !== "tasks") return ok(r.parentId) ? r.parentId : null;
+  const it = (r.relations || []).find(x => x && x.kind === "parenttask" && ok(x.taskId)); return it ? it.taskId : null;
+}
+/** No record becomes unreachable: from every live record the parents lead to a root (no parent cycle). */
+function noCycles(s, why) {
+  COLLS.forEach(coll => { const C = s[coll] || {}; Object.keys(C).forEach(id => { const seen = []; for (let x = id; x; x = parentIn(C, coll, C[x])) { assert.ok(!seen.includes(x), `${why}: ${coll}/${id} reaches a root (cycle ${seen.join(" -> ")} -> ${x})`); seen.push(x); } }); });
+}
+/** Move record id under parent (null: to the top) on replica r as the app does: a task changes its own "parenttask" relation and
+    the subtask relations of its old and new parents (js/tasks/outline.js makeSubtask, which refuses a move under its own
+    subtree); a project or page its parentId. */
+function move(r, coll, id, parent, now) {
+  const C = r.snap[coll]; if (!C[id] || C[id].deletedAt || (parent && (!C[parent] || C[parent].deletedAt))) return;
+  for (let x = parent; x; x = parentIn(C, coll, C[x])) if (x === id) return; // refused locally
+  if (coll !== "tasks") { R.edit(r, coll, id, "parentId", parent, now); return; }
+  const rel = (x, kind, other, add) => { const rs = (C[x].relations || []).filter(q => !(q.kind === kind && q.taskId === other)); if (add) rs.push({ kind, taskId: other }); R.edit(r, coll, x, "relations", rs, now); };
+  const old = parentIn(C, coll, C[id]);
+  if (old) { rel(id, "parenttask", old, false); rel(old, "subtask", id, false); }
+  if (parent) { rel(id, "parenttask", parent, true); rel(parent, "subtask", id, true); }
+}
+const TREE_IDS = ["a", "b", "c", "d"];
+function treeWorld(w) {
+  const reps = []; for (let i = 0; i < w.n; i++) reps.push(R.replica("r" + i, w.nodes[i], w.skews[i]));
+  const S = { reps, T: R.T0, snaps: [] };
+  COLLS.forEach(c => TREE_IDS.forEach(id => R.create(reps[0], c, id, c === "tasks" ? { title: id, relations: [] } : { [c === "pages" ? "title" : "name"]: id }, S.T)));
+  reps.slice(1).forEach(r => R.receive(r, reps[0].snap, S.T)); S.T += 1000;
+  for (const op of w.ops) {
+    if (op.t === "tick") { S.T += op.d; continue; }
+    const r = reps[op.r % w.n], now = S.T + r.skew, coll = COLLS[op.c % 3], id = TREE_IDS[op.k % 4];
+    if (op.t === "sync") R.receive(r, reps[op.from % w.n].snap, now);
+    else if (op.t === "move") move(r, coll, id, op.p < 4 ? TREE_IDS[op.p] : null, now);
+    else if (op.t === "trash") R.trash(r, coll, id, now); else R.restore(r, coll, id, now);
+    S.snaps.push(clone(r.snap));
+  }
+  return S;
+}
+const treeGen = G.record({ n: G.int(2, 3), skews: G.array(skew, { min: 3, max: 3 }), nodes: G.shuffle(NODES), ix: G.array(G.nat(1e6), { min: 2, max: 2 }),
+  ops: G.array(G.frequency([[10, G.record({ t: G.constant("move"), r: G.nat(2), c: G.nat(2), k: G.nat(3), p: G.nat(4) })], [5, G.record({ t: G.constant("sync"), r: G.nat(2), from: G.nat(2) })],
+    [1, G.record({ t: G.elements(["trash", "restore"]), r: G.nat(2), c: G.nat(2), k: G.nat(3) })], [4, G.record({ t: G.constant("tick"), d: dt })]]), { min: 1, max: 40, avg: 20 }) });
+
+prop("SPR-17 parent cycles: after any merge no record is unreachable (every live task, project and page reaches a root); the repair keeps the merge commutative and idempotent, and replicas converge", treeGen, w => {
+  const S = treeWorld(w); const pool = S.snaps.concat(S.reps.map(r => r.snap)); const now = S.T + 60000;
+  const a = pool[w.ix[0] % pool.length], b = pool[w.ix[1] % pool.length];
+  const ab = merge(a, b, now); noCycles(ab, "merge(a, b)");
+  assert.strictEqual(recs(ab), recs(merge(b, a, now)), "commutative: " + firstDiff(ab, merge(b, a, now)));
+  assert.strictEqual(recs(merge(ab, ab, now)), recs(ab), "idempotent"); assert.strictEqual(recs(merge(ab, a, now)), recs(ab), "absorbs a"); assert.strictEqual(recs(merge(ab, b, now)), recs(ab), "absorbs b");
+  settle(S.reps, S); S.reps.forEach(r => noCycles(r.snap, r.name + " after anti-entropy"));
+}, 300);
+
+ok("SPR-R6 regression (research suggestion 1): A under B on one device and B under A on another converge to one tree, cut at the newer move, on both devices and in both merge orders", () => {
+  const r0 = R.replica("r0", "n0"), r1 = R.replica("r1", "n1"); let T = R.T0;
+  for (const c of COLLS) for (const id of ["A", "B"]) R.create(r0, c, id, c === "tasks" ? { title: id, relations: [] } : { name: id }, T);
+  R.receive(r1, r0.snap, T); T += 1000;
+  COLLS.forEach(c => move(r0, c, "A", "B", T)); COLLS.forEach(c => move(r1, c, "B", "A", T + 5)); // the later move: B under A
+  const m = SM.mergeSnapshots(clone(r0.snap), clone(r1.snap), { now: T + 10 }), m2 = SM.mergeSnapshots(clone(r1.snap), clone(r0.snap), { now: T + 10 });
+  assert.strictEqual(recs(m.snapshot), recs(m2.snapshot), "the same result in both orders");
+  assert.deepStrictEqual(m.stats.cycleIds, ["B", "B", "B"], "the newer move (B under A) is cut in each collection and reported");
+  noCycles(m.snapshot, "merged");
+  for (const c of COLLS) { const C = m.snapshot[c]; assert.strictEqual(parentIn(C, c, C.A), "B", c + ": A stays under B"); assert.strictEqual(parentIn(C, c, C.B), null, c + ": B is a root again"); }
+  const t = m.snapshot.tasks; assert.deepStrictEqual(t.A.relations, [{ kind: "parenttask", taskId: "B" }]); assert.deepStrictEqual(t.B.relations, [{ kind: "subtask", taskId: "A" }], "B lists A as its subtask, and no parent");
+  assert.deepStrictEqual(Engine.subtreeIds("B", t), ["B", "A"]);
+  R.receive(r0, r1.snap, T + 10); R.receive(r1, r0.snap, T + 10); R.receive(r0, r1.snap, T + 10);
+  assert.strictEqual(recs(r0.snap), recs(r1.snap), "both devices hold the same tree"); assert.strictEqual(recs(r0.snap), recs(m.snapshot));
+  // a merge with an unrepaired copy keeps the repair; a later genuine move still wins
+  assert.strictEqual(recs(merge(m.snapshot, r1.snap, T + 20)), recs(m.snapshot));
+  move(r1, "projects", "A", null, T + 30); move(r1, "projects", "B", "A", T + 31); R.receive(r0, r1.snap, T + 40);
+  assert.strictEqual(parentIn(r0.snap.projects, "projects", r0.snap.projects.B), "A", "a later move of B under A (after A left B) is kept");
+  // the subtask walks of the app are cycle-safe on data that still holds a cycle (an older client's merge)
+  const cyc = { A: { id: "A", relations: [{ kind: "subtask", taskId: "B" }, { kind: "parenttask", taskId: "B" }] }, B: { id: "B", relations: [{ kind: "subtask", taskId: "A" }, { kind: "parenttask", taskId: "A" }] } };
+  assert.deepStrictEqual(Engine.subtreeIds("A", cyc), ["A", "B"]); assert.deepStrictEqual(Engine.ancestorsOf(cyc.A, cyc).map(x => x.id), ["B"]);
+});
+
 console.log(`ok - ${n} property tests (${Date.now() - t0all} ms)`);
