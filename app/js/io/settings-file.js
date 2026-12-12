@@ -14,7 +14,8 @@
  * is read with its unknown keys ignored; each known key checked (out of range or not allowed: skipped and listed), unknown
  * keys listed; a preview lists what changes (Settings label where one exists, current → new) and nothing is written until
  * Apply. Apply writes S.settings through saveSettings() (sync and the "settings:saved" hook run) and device prefs through
- * lpSet, then offers one Undo (toast and Ctrl+Z) that puts every changed key back. Missing keys keep their current values. */
+ * lpSet, then offers one Undo (toast and Ctrl+Z) that puts every changed key back. Missing keys keep their current values.
+ * Tests: test/settings-schemas.test.js (KEYS / DEVICE agree with js/settings/presets.js on the keys both name). */
 "use strict";
 (() => {
   const SJ = SafeJSON;

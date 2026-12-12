@@ -25,7 +25,7 @@
  *      by:"connector" and ext {system:"connector", provider, connection}; they land in the connection's first project.
  * Every call and every change to a connection is audited (connect.call, connect.connection.*), without bodies or secrets.
  *
- * createConnect(deps) → {route(req, res, url, ctx), manage(req, res, ctx), registry, openapi()}. Tests: test/connect.test.js.
+ * createConnect(deps) → {route(req, res, url, ctx), manage(req, res, ctx), registry, openapi()}. Tests: test/connect.test.js, test/http-error-coded.test.js.
  */
 const crypto = require("node:crypto");
 const path = require("node:path");
@@ -44,7 +44,7 @@ const IDEM_RE = /^[\x21-\x7e]{1,255}$/, IDEM_TTL_MS = 24 * 3600 * 1000, IDEM_MAX
 const NONCE_RE = /^[A-Za-z0-9_-]{16,128}$/, SIG_RE = /^sha256=([a-f0-9]{64})$/, TS_RE = /^\d{1,12}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const iso = ms => (Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null);
-const fail = (status, code, msg, extra) => new HttpError(status, msg, Object.assign({ code }, extra || {}));
+const fail = HttpError.coded; // (status, code, message, extra)
 const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
 /** The fields of a task a connector gets back (no internal fields). */

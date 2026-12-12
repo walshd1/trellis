@@ -11,7 +11,8 @@
  * Never: library data, secrets, accounts or sync settings (none of those keys can be named; see resolve()). The Inbox mode is
  * a workspace record, so a preset only says which way its tool works and links to the control.
  * ACT: pst-preview, pst-apply, form:pst-save, pst-ren, form:pst-ren, pst-del, pst-export, pst-import. Tests: test/presets.smoke.js,
- * test/bench-features.smoke.js, test/fixes-data.smoke.js, test/wave12-ui.smoke.js. */
+ * test/bench-features.smoke.js, test/fixes-data.smoke.js, test/wave12-ui.smoke.js, test/settings-schemas.test.js (SHAPES agrees
+ * with js/io/settings-file.js KEYS). */
 "use strict";
 const Presets = (() => {
   const T = (k, fb, v) => LX("pst." + k, fb, v);

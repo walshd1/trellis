@@ -33,6 +33,25 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `no-undef`. The findings were fixed: three unused variables or functions removed and five regular expressions
   written with `{n}` instead of runs of spaces (same matches). Test: LNT-01.
 
+### Clean code: shared helpers
+- Server: every refusal of the passkey checks (`src/webauthn.js`) now has its own test, with the exact error code and
+  message, so later changes to those checks cannot change a refusal unnoticed. No code changed. Test:
+  `server/test/webauthn-refusals.test.js` WAR-01 to WAR-15.
+- Server: `HttpError.coded(status, code, message, extra)` builds an error answer with a machine-readable code
+  (`{error, code, ...}`), the same as the long form. The connector API and the signalling relay used it through private
+  copies, which are gone; the status page's admin routes use it. Every answer is unchanged: same status, message and
+  body. Test: `server/test/http-error-coded.test.js` HEC-01 to HEC-03.
+- App: a test checks that the two settings checkers, the presets table and the settings file's table, give the same
+  shape to every key both name. It found three differences, listed in the test and left as they are for now: presets
+  do not offer the "condensed" density, presets accept only day / week / month as the review unit where the settings
+  file accepts any short word, and hidden sidebar entries are capped at 60 in a preset and 200 in a settings file.
+  Test: `app/test/settings-schemas.test.js` SSC-01 to SSC-03.
+- App: one call to your own Trellis Sync server with its token, `W6D.serverJSON` (`js/calendar/ics-fetch.js`), replaces
+  the copies the Web Push settings and the worklog upload each had. The requests, answers and refusals are the same,
+  and the helper adds one check: the token is only sent to the server's own address, so a path that would point the
+  call at another host is refused before anything is sent. Start-up code is 124 token bytes smaller (the budget was lowered to match). Test:
+  `app/test/server-json.test.js` SJ-01 to SJ-04.
+
 ### Server reliability fixes
 - With a before-write hook set, a write no longer parses every stored task to find what changed: tasks the write did not
   touch are skipped, and the others are compared with their stored JSON (`src/lib-cache.js` `storedJson`). On Node 24

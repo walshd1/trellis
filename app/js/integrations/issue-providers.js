@@ -1,5 +1,5 @@
 /* Issue providers: Jira / OpenProject worklogs through the sync server, ClickUp / Trello / Deck and Bugwarrior trackers loaded on
- * first use (prefix w12u). Loads at start-up (index.html). Registers: AFTER. Tests: test/wave12-ui.smoke.js. */
+ * first use (prefix w12u). Loads at start-up (index.html). Registers: AFTER. Tests: test/wave12-ui.smoke.js, test/server-json.test.js (worklogViaServer). */
 "use strict";
 (() => {
   if (!globalThis.document) return;
@@ -19,15 +19,8 @@
     try { return window.W6D && W6D.syncServer ? await W6D.syncServer() : null; } catch (e) { return null; }
   }
   /** Call the sync server's REST API (method, path, JSON body); no server throws needs_server, an error answer throws its message. → Promise of the JSON */
-  async function api(method, path, body) {
-    const s = await syncServer(); if (!s) throw { code: "needs_server" };
-    const f = UI10().fetch || fetch.bind(window);
-    let r; try { r = await f(s.base + path, { method, headers: Object.assign({ Authorization: "Bearer " + s.token, Accept: "application/json" }, body !== undefined ? { "Content-Type": "application/json" } : {}), body: body !== undefined ? JSON.stringify(body) : undefined }); }
-    catch (e) { throw { code: "server_unavailable", message: IT("srvDown", "Your Trellis Sync server couldn't be reached.") }; }
-    let j = null; try { j = TrellisInbound.json("server.api", await r.text(), { type: "any" }, { maxBytes: 16777216, maxDepth: 64 }) ?? null; } catch (e) { j = null; } // inbound boundary (lib/inbound.js)
-    if (!r.ok) throw { status: r.status, message: r.status === 404 && !(j && j.error) ? IT("srvOld", "Your Trellis Sync server can't upload worklogs yet; update it.") : (j && j.error) || "HTTP " + r.status };
-    return j;
-  }
+  const api = (method, path, body) => W6D.serverJSON({ server: syncServer, fetch: () => UI10().fetch || fetch.bind(window), none: "needs_server",
+    down: IT("srvDown", "Your Trellis Sync server couldn't be reached."), old: IT("srvOld", "Your Trellis Sync server can't upload worklogs yet; update it.") }, method, path, body); // js/calendar/ics-fetch.js
   /** The source on the server (sent once with its token, like js/integrations/tracker-sources.js serverRunner), then the worklog through it. */
   async function worklogViaServer(src, ref, day, seconds, comment) {
     const s = await syncServer();
