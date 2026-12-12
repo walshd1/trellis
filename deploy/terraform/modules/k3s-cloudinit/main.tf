@@ -21,8 +21,8 @@ variable "k3s_version" {
   description = "Exact k3s release, e.g. v1.33.4+k3s1."
   type        = string
   validation {
-    condition     = can(regex("^v1\\.(3[0-9])\\.[0-9]+\\+k3s[0-9]+$", var.k3s_version))
-    error_message = "k3s_version must be an exact release (v1.30 or newer), e.g. v1.33.4+k3s1."
+    condition     = can(regex("^v1\\.(3[3-9])\\.[0-9]+\\+k3s[0-9]+$", var.k3s_version))
+    error_message = "k3s_version must be an exact release (v1.33 or newer: the Trellis chart needs it), e.g. v1.33.4+k3s1."
   }
 }
 

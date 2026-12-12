@@ -44,7 +44,7 @@ variable "image_digest" {
 }
 
 variable "kubernetes_version" {
-  description = "AKS Kubernetes version (1.30+); null takes the region's default."
+  description = "AKS Kubernetes version (1.33+, 1.35+ recommended); null takes the region's default."
   type        = string
   default     = null
 }

@@ -112,7 +112,7 @@ run "refuses_an_open_api_endpoint" {
 run "refuses_old_kubernetes" {
   command = plan
   variables {
-    kubernetes_version = "1.29"
+    kubernetes_version = "1.32"
   }
   expect_failures = [var.kubernetes_version]
 }

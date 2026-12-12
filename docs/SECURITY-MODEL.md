@@ -1455,7 +1455,7 @@ informational issues. All are fixed with regression tests, except the residuals 
   - On-demand digest mail is rate-limited.
   - Webhooks refuse control characters, and e-mail in strips them.
 - **HA and deploy.** A standby refuses every write by default. The shipped Caddyfiles drop a client's `X-Request-Id`,
-  `traceparent` and `tracestate`. The Helm chart documents an optional ingress-nginx snippet that does the same.
+  `traceparent` and `tracestate`. Behind any other proxy or ingress the server still never adopts a client's request id.
 - **App: records and rendering.**
   - Record ids are checked wherever records enter: the Store seam, delta sync, backup import and the server. An id with
     quotes, angle brackets, `&`, a backtick, whitespace or control characters, or over 200 characters, is refused, and

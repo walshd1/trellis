@@ -53,7 +53,7 @@ config:
   TRELLIS_SYNC_PUBLIC_URL: "https://sync.example.com"
   # the ingress controller (or the proxies) is the only peer: trust one X-Forwarded-For hop. Request ids are always the
   # server's own; add TRELLIS_SYNC_UPSTREAM_IDS: "1" only if the controller overwrites X-Request-ID and traceparent
-  # (the configuration-snippet under ingress.annotations) and you want its id logged as upstream_rid
+  # and you want its id logged as upstream_rid
   TRELLIS_SYNC_TRUST_PROXY: "1"
   TRELLIS_SYNC_LOG_LEVEL: info
 
@@ -155,26 +155,44 @@ service:
   port: 8787
 
 ingress:
-  # -- an example Ingress for ingress-nginx: TLS, long timeouts for live-update streams, a body size for attachments
+  # -- an example Ingress for any controller (networking.k8s.io/v1). Whatever the controller, it must: terminate TLS;
+  # allow a read/send timeout of about an hour and turn off response buffering for the live-update stream (/v1/events,
+  # server-sent events); accept request bodies of at least 60 MB (attachments). Set those with the controller's own
+  # annotations below; the Gateway API (gateway.enabled) is the controller-neutral alternative.
+  #   Traefik: streams responses and has no body limit by default; long uploads need the entry point's
+  #     respondingTimeouts.readTimeout raised (it is set where Traefik is installed, not here).
+  #   HAProxy, Contour, Envoy Gateway, cloud load balancers: see their documentation for the server/idle timeout and
+  #     the request body limit; the Terraform examples (deploy/terraform/examples) show ALB, GCE and Azure.
+  #   ingress-nginx (no longer maintained upstream; move to another controller or the Gateway API):
+  #     nginx.ingress.kubernetes.io/proxy-body-size: 60m
+  #     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  #     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+  #     nginx.ingress.kubernetes.io/proxy-buffering: "off"
+  #     nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  # Request ids are always the server's own; a controller that sets its own X-Request-ID can have it logged next to the
+  # server's with config.TRELLIS_SYNC_UPSTREAM_IDS: "1".
   enabled: false
-  className: nginx
+  # -- "" uses the cluster's default IngressClass
+  className: ""
   host: sync.example.com
   # -- Secret with the TLS certificate (e.g. made by cert-manager: add its annotation below)
   tlsSecretName: trellis-tls
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: 60m
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
-    nginx.ingress.kubernetes.io/proxy-buffering: "off"
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
-    # ingress-nginx passes on a client's own X-Request-ID and trace headers. The server never adopts them (its
-    # request ids are its own), so this is optional: with it, the controller's own id can be logged next to the
-    # server's (config.TRELLIS_SYNC_UPSTREAM_IDS: "1"). If your controller allows snippet annotations
-    # (allow-snippet-annotations; off by default from v1.9, and then this annotation is refused), uncomment:
-    # nginx.ingress.kubernetes.io/configuration-snippet: |
-    #   proxy_set_header X-Request-ID $request_id;
-    #   proxy_set_header traceparent "";
-    #   proxy_set_header tracestate "";
+  annotations: {}
+
+gateway:
+  # -- a Gateway API HTTPRoute (gateway.networking.k8s.io/v1) instead of, or next to, the Ingress. It attaches to a
+  # Gateway someone else runs (Envoy Gateway, Istio, Cilium, Traefik, NGINX Gateway Fabric, a cloud gateway...), which
+  # terminates TLS for the hostnames. The same needs as for the Ingress apply: no response buffering and a long
+  # timeout for /v1/events, a body limit of at least 60 MB; set the request timeout below where the implementation
+  # supports HTTPRoute timeouts.
+  enabled: false
+  # -- the Gateway(s) to attach to (required when enabled), e.g. [{ name: public, namespace: gateway, sectionName: https }]
+  parentRefs: []
+  # -- "" (empty list) = ingress.host
+  hostnames: []
+  annotations: {}
+  # -- rules[].timeouts of the route; "0s" turns a timeout off (needed for the live-update stream), e.g. { request: "0s" }
+  timeouts: {}
 
 metrics:
   # -- the separate metrics listener on 9464 (bearer token: the Secret's metrics-token)

@@ -146,10 +146,10 @@ variable "cluster_standbys" {
 }
 
 variable "ingress" {
-  description = "Ingress of the chart (TLS always). class_name: the ingress class (nginx, alb, gce, azure-application-gateway, traefik); annotations are added to the chart's ingress-nginx defaults."
+  description = "Ingress of the chart (TLS always). class_name: the ingress class (traefik, the controller ingress_controller installs; alb, gce, webapprouting.kubernetes.azure.com, ...); annotations: the controller's own settings for a long read timeout and no buffering on /v1/events and a body limit of 60 MB or more (the chart sets none)."
   type = object({
     enabled         = optional(bool, true)
-    class_name      = optional(string, "nginx")
+    class_name      = optional(string, "traefik")
     tls_secret_name = optional(string, "trellis-tls")
     annotations     = optional(map(string), {})
   })

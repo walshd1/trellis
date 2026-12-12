@@ -103,7 +103,7 @@ jobs:
         run: node --test test/bus-amqp.integration.test.js test/bus-kafka.integration.test.js
 
   deploy:
-    # Helm chart and rendered manifests (Kubernetes v1.31.4 schemas + policy), Compose / Dockerfile hardening, alert rules,
+    # Helm chart and rendered manifests (Kubernetes v1.33.4 schemas + policy), Compose / Dockerfile hardening, alert rules,
     # runbooks and dashboards; promtool, amtool and caddy validate from their pinned images. The image itself is built,
     # run and scanned by .github/workflows/container.yml. deploy/test/README.md.
     name: Deploy configuration (Helm, Compose, alerts)
