@@ -41,7 +41,7 @@ describe("readiness and a data directory from the base commit", () => {
     assert.equal(d.headers.get("x-trellis-epoch"), "0");
     const att = await api(s.base, "GET", "/v1/attachments/base/hello.txt"); assert.equal(att.text, "hello from base");
     assert.ok(!fs.existsSync(path.join(dir, "_epoch.json")), "no epoch file is written for a plain primary");
-    assert.deepEqual(fs.readdirSync(dir).filter(n => n !== "_server.lock" && n !== "_server-key.json" && !before.includes(n)), [], "no new files");
+    assert.deepEqual(fs.readdirSync(dir).filter(n => n !== "_server.lock" && n !== "_server-key.json" && n !== "_untied-tokens.json" && !before.includes(n)), [], "no new files"); // _untied-tokens.json: when this version first ran (src/untied-tokens.js)
     assert.equal((await rep(s.base, "changes?since=0")).status, 404, "the replica API is off without a token");
     // the answer names no path or secret
     assert.ok(!/\/tmp|trellis-ha|token/i.test(r.text));

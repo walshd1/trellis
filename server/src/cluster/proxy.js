@@ -45,7 +45,8 @@
  * polls). Hop-by-hop headers (Connection and what it names, Keep-Alive, TE, Trailer, Transfer-Encoding, Upgrade,
  * Proxy-*) are dropped both ways, as are client-sent X-Trellis-Node-Token / -Client-IP / -Admin-*. Set: X-Forwarded-For
  * (appended), -Proto, -Host, X-Trellis-Client-IP (the client: the socket address, or with TRELLIS_PROXY_TRUSTED_HOPS=N the
- * Nth entry from the right of X-Forwarded-For), X-Request-Id (kept when a trusted hop sent a valid one, else new; echoed),
+ * Nth entry from the right of X-Forwarded-For), X-Request-Id (always the proxy's own; echoed; a client's is never kept),
+ * X-Trellis-Upstream-Id and traceparent / tracestate (only with TRELLIS_PROXY_UPSTREAM_IDS=1: the proxy in front sets them),
  * X-Trellis-Node-Token. Limits: TRELLIS_PROXY_MAX_BODY (default 64 MB; 413), header and request time-outs, upstream
  * connect / answer time-out TRELLIS_PROXY_UPSTREAM_TIMEOUT_MS (default 60 s; event streams are exempt once open).
  * A node's 421 (the library moved, or a stale map) with X-Trellis-Replayable: 1 is replayed once on the node the refreshed
@@ -76,12 +77,14 @@ const { cleanUrl } = require("./map");
 const net = require("./net");
 const { createLimiter, forwardedIp, ipKey, safeJsonParse } = require("../security");
 const AU = require("../account-util"); // hosted accounts: the e-mail lookup key the nodes index (src/accounts.js)
+const { UPSTREAM_RE } = require("../obs"); // the strict shape of an upstream proxy's request id
 const { optionalLog } = require("../log");
 
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");
 const NS_RE = /^[a-f0-9]{64}$/;
 const HOP = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te", "trailer", "trailers", "transfer-encoding", "upgrade"]);
-const CLIENT_DROP = ["x-trellis-node-token", "x-trellis-client-ip", "x-trellis-admin-actor", "x-trellis-admin-name", "x-trellis-min-epoch"];
+const CLIENT_DROP = ["x-trellis-node-token", "x-trellis-client-ip", "x-trellis-admin-actor", "x-trellis-admin-name", "x-trellis-min-epoch", "x-trellis-upstream-id"];
+const TRACE = ["traceparent", "tracestate"]; // passed to the node only under TRELLIS_PROXY_UPSTREAM_IDS (the proxy in front sets them)
 const SECRET_PATH = [
   /^\/v1\/email-in\/([A-Za-z0-9_-]{16,200})\/?$/, /^\/hooks\/in\/([A-Za-z0-9_-]{16,200})\/?$/, /^\/slack\/in\/([A-Za-z0-9_-]{16,200})\/?$/,
   /^\/calendar\/([A-Za-z0-9_-]{16,200})\.ics$/, /^\/mcp\/([A-Za-z0-9_-]{16,200})\/?$/, /^\/broker\/([A-Za-z0-9_-]{16,200})\/?$/,
@@ -103,6 +106,9 @@ function proxyConfig(env = process.env) {
     port: n(env.PORT, 8787), host: env.TRELLIS_PROXY_HOST || "0.0.0.0",
     mapSource, controlUrls, nodeToken: token, withControl,
     trustedHops: n(env.TRELLIS_PROXY_TRUSTED_HOPS, 0),
+    // "1" (with trusted hops): the proxy in front sets X-Request-Id and the trace context itself; its id goes to the node as
+    // X-Trellis-Upstream-Id (logged as upstream_rid) and its traceparent / tracestate pass on. Off: both are dropped.
+    upstreamIds: env.TRELLIS_PROXY_UPSTREAM_IDS === "1" && n(env.TRELLIS_PROXY_TRUSTED_HOPS, 0) > 0,
     maxBody: n(env.TRELLIS_PROXY_MAX_BODY, 64 * 1024 * 1024),
     upstreamTimeoutMs: n(env.TRELLIS_PROXY_UPSTREAM_TIMEOUT_MS, 60000, 1000),
     graceMs: n(env.TRELLIS_SHUTDOWN_GRACE_MS, 20000),
@@ -317,7 +323,7 @@ function createProxy({ cfg, logger = null, bus = null }) {
   function upstreamHeaders(req, ctx) {
     const out = {};
     const conn = String(req.headers.connection || "").toLowerCase().split(",").map(s => s.trim()).filter(Boolean);
-    for (const [k, v] of Object.entries(req.headers)) { if (HOP.has(k) || conn.includes(k) || CLIENT_DROP.includes(k) || k === "x-forwarded-for" || k === "x-forwarded-proto" || k === "x-forwarded-host" || k === "x-request-id" || k === "x-real-ip" || k === "forwarded") continue; out[k] = v; }
+    for (const [k, v] of Object.entries(req.headers)) { if (HOP.has(k) || conn.includes(k) || CLIENT_DROP.includes(k) || k === "x-forwarded-for" || k === "x-forwarded-proto" || k === "x-forwarded-host" || k === "x-request-id" || k === "x-real-ip" || k === "forwarded" || (!cfg.upstreamIds && TRACE.includes(k))) continue; out[k] = v; }
     const peer = req.socket.remoteAddress || "";
     const prior = cfg.trustedHops ? String(req.headers["x-forwarded-for"] || "").split(",").map(s => s.trim()).filter(Boolean) : [];
     out["x-forwarded-for"] = prior.concat(peer).join(", ");
@@ -325,6 +331,7 @@ function createProxy({ cfg, logger = null, bus = null }) {
     out["x-forwarded-host"] = cfg.trustedHops && req.headers["x-forwarded-host"] ? String(req.headers["x-forwarded-host"]).split(",")[0].trim() : String(req.headers.host || "");
     out["x-trellis-client-ip"] = ctx.ip;
     out["x-request-id"] = ctx.rid;
+    if (ctx.urid) out["x-trellis-upstream-id"] = ctx.urid;
     out[net.NODE_HEADER] = cfg.nodeToken;
     return out;
   }
@@ -406,8 +413,9 @@ function createProxy({ cfg, logger = null, bus = null }) {
     const url = new URL("http://proxy" + (rawUrl.startsWith("/") ? rawUrl : "/" + rawUrl));
     const p = url.pathname;
     const ip = clientIpOf(req);
+    // the proxy's own id always; the id of the proxy in front only as the separate upstream id, under the operator's opt-in
     const ridIn = String(req.headers["x-request-id"] || "");
-    const ctx = { ip, ipk: ipKey(ip), rid: cfg.trustedHops && /^[A-Za-z0-9._:-]{8,128}$/.test(ridIn) ? ridIn : crypto.randomBytes(12).toString("base64url"), ns: null, authRoute: false, secretRoute: false };
+    const ctx = { ip, ipk: ipKey(ip), rid: crypto.randomBytes(12).toString("base64url"), urid: cfg.upstreamIds && UPSTREAM_RE.test(ridIn) ? ridIn : null, ns: null, authRoute: false, secretRoute: false };
     if (p === "/health") return send(res, 200, { ok: true, component: "proxy", mapVersion: mapc.map.version, indexEntries: index.size(), lookupMisses: counters.misses });
     if (p === "/ready") {
       const nodesReady = mapc.map.nodes().filter(n => health.ready(n.id)).length;

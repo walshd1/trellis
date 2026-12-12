@@ -598,7 +598,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
       const actor = String(h["x-trellis-admin-actor"] || "");
       if (actor && /^[A-Za-z0-9_-]{1,64}$/.test(actor) && ADMIN_FWD.test(url.split("?")[0])) req.trellisAdmin = { id: actor, name: String(h["x-trellis-admin-name"] || "").replace(/[^\w .@+-]/g, "").slice(0, 64) || actor };
     }
-    if (!trusted) { delete h["x-trellis-client-ip"]; delete h["x-trellis-admin-actor"]; delete h["x-trellis-admin-name"]; }
+    if (!trusted) { delete h["x-trellis-client-ip"]; delete h["x-trellis-admin-actor"]; delete h["x-trellis-admin-name"]; delete h["x-trellis-upstream-id"]; }
     if (internalPath) {
       if (!trusted) { send(res, 404, { error: "not found" }); return true; }
       const u = new URL("http://local" + url);

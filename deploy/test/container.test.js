@@ -119,7 +119,7 @@ describe("single mode (docker-compose.yml)", { skip }, () => {
     assert.equal(put.status, 200, put.text);
     const get = await req(base, "GET", "/v1/data", { token: ENV.TRELLIS_TEST_TOKEN, headers: { "X-Request-Id": "test-request-0001" } });
     assert.equal(get.json.tasks.c1.title, "written in a container");
-    assert.equal(get.headers.get("x-request-id"), "test-request-0001", "the trusted proxy's request id is kept");
+    assert.notEqual(get.headers.get("x-request-id"), "test-request-0001", "SRV-CLUSTER-02: the request id is the server's own");
     assert.match((await req(base, "GET", "/health")).headers.get("x-request-id"), /^[A-Za-z0-9._:-]{8,128}$/);
     assert.equal((await req(metrics, "GET", "/metrics")).status, 401);
     assert.equal((await req(metrics, "GET", "/metrics", { token: "wrong-token-0123456789" })).status, 401);

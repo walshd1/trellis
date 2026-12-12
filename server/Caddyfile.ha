@@ -7,7 +7,7 @@
 		max_size 60MB
 	}
 	# the request id and trace context come from this proxy and the server, never from the client
-	# (the server trusts them with TRELLIS_SYNC_TRUST_PROXY)
+	# (the server keeps its own request id either way; see TRELLIS_SYNC_UPSTREAM_IDS)
 	request_header -X-Request-Id
 	request_header -Traceparent
 	request_header -Tracestate

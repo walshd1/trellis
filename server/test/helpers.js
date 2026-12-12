@@ -75,4 +75,6 @@ async function startSpaces(env = {}, opts = {}) {
   return h;
 }
 
-module.exports = { startApp, startSpaces, snap, task, deviceKeys, TOKEN_A, TOKEN_B };
+/** Mark the library's e-mail address (email.to) as confirmed, as the confirmation link would (src/integrations.js). */
+const ownMail = (h, token = TOKEN_A) => h.app.integrations.update(require("node:crypto").createHash("sha256").update(token).digest("hex"), c => { c.email.verifiedTo = String(c.email.to).trim().toLowerCase(); });
+module.exports = { startApp, startSpaces, snap, task, deviceKeys, ownMail, TOKEN_A, TOKEN_B };

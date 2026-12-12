@@ -336,7 +336,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   /** Answer with a new session: a cookie, or for a listed app origin the token in the body ("session"; no cookie). */
   function sendSession(req, res, send, status, out, s) {
     const bearer = !!appOrigin(req);
-    return send(res, status, Object.assign({ csrf: csrfOf(s.token), expiresAt: iso(s.entry.exp) }, bearer ? { session: s.token } : {}, out),
+    return send(res, status, Object.assign({ csrf: csrfOf(s.token), expiresAt: iso(s.entry.exp), sessionId: U.sessionId(s.token) }, bearer ? { session: s.token } : {}, out),
       Object.assign({ "Cache-Control": "no-store" }, bearer ? {} : { "Set-Cookie": cookie(req, s.token, (s.entry.exp - now()) / 1000) }));
   }
   /** Confirm a sensitive change with the passphrase (b.passphrase) → throws 401 / 429. */
@@ -702,7 +702,13 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
    * origin its bearer: presented(); in a cluster checked by the session's own node) → {ns, accountId} | null, never throws.
    * src/app.js asks it on POST /v1/join, so a member token made there is tied to the account's library (tag lib).
    */
+  /** The public id of the session the request's cookie (or app bearer) holds → string | null (src/transport-sec.js). */
+  const sessionIdOf = req => { const t = presented(req); return t ? U.sessionId(t) : null; };
   async function sessionOfRequest(req) {
+    // a request naming its session (X-Trellis-Session) uses the cookie only when it is that session: an answer is then
+    // signed for it, and a swapped cookie is not used at all
+    const named = req.headers["x-trellis-session"];
+    if (named && named !== sessionIdOf(req)) return null;
     try { await ready; const s = (await current(req)) || await remoteSession(req); return s && !s.account.deletion ? { ns: s.ns, accountId: s.account.id } : null; } catch (e) { return null; }
   }
   /** stepUp() for a session held by another node: that node checks the passphrase under its own limit (saas-stepup). */
@@ -814,7 +820,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     }
     if (!sess) throw new HttpError(401, "sign in first", { code: "signed_out" });
     const body = async (limit = 8192) => { checkWrite(req, sess); return readJson(req, limit); };
-    if (part[0] === "me" && part.length === 1 && M === "GET") return send(res, 200, Object.assign({ csrf: sess.csrf }, await view(sess))), true;
+    if (part[0] === "me" && part.length === 1 && M === "GET") { const t = presented(req); return send(res, 200, Object.assign({ csrf: sess.csrf }, t ? { sessionId: U.sessionId(t) } : {}, await view(sess))), true; }
     if (part[0] === "passphrase" && part.length === 1 && M === "POST") {
       const b = await body(); await stepUp(sess, { passphrase: b.current });
       const bad = U.passphraseProblem(b.passphrase); if (bad) throw new HttpError(400, bad, { code: "weak_passphrase" });
@@ -922,7 +928,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
 
   return { enabled: true, ready, route, health, limitsFor, setLimitsProvider, seats: org => orgs.seats(org), onEvent: fn => { listeners.add(fn); return () => listeners.delete(fn); },
     onBeforeDelete: fn => { beforeDelete.add(fn); return () => beforeDelete.delete(fn); }, extend: (name, x) => { if (/^[a-z][a-z0-9-]{0,30}$/.test(name) && !["orgs", "me", "info", "devices"].includes(name)) ext[name] = x; },
-    setPlan, nsLimits, sendMail, brand, attachPeer, appOrigin, mailBaseFor, sessionOfRequest,
+    setPlan, nsLimits, sendMail, brand, attachPeer, appOrigin, mailBaseFor, sessionOfRequest, sessionIdOf,
     sweep, start, stop, findByEmail, loadAccount, scheduleDelete, cancelDelete, purge, list, nsOfAccount, orgs, outbox, current,
     exportTo: async (ns, out) => G.exportZip({ store, config, ns, account: await loadAccount(ns), devices, orgs, out }) };
 }

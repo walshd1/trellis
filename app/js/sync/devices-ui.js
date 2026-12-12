@@ -164,7 +164,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
       default: return v.name;
     }
   }
-  const D = { list: null, removedList: [], settings: { wipe: true }, you: null, act: [], err: "", at: 0, busy: false };
+  const D = { list: null, removedList: [], untied: [], settings: { wipe: true }, you: null, act: [], err: "", at: 0, busy: false };
   /** Show activity entries (list), skipping what this device did itself and the quiet migration of other devices; live:
    * they came from the event stream. Every entry is kept for the Recent activity list. */
   function notices(list, live) {
@@ -196,7 +196,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     D.busy = true;
     const [l, a] = await Promise.all([api("/v1/devices"), api("/v1/devices/activity")]);
     D.busy = false; D.at = Date.now();
-    if (l.status === 200 && l.json) { D.list = l.json.devices || []; D.removedList = l.json.removed || []; D.settings = l.json.settings || { wipe: true }; D.you = l.json.you; D.err = ""; }
+    if (l.status === 200 && l.json) { D.list = l.json.devices || []; D.removedList = l.json.removed || []; D.untied = Array.isArray(l.json.untied) ? l.json.untied : []; D.settings = l.json.settings || { wipe: true }; D.you = l.json.you; D.err = ""; }
     else { const rm = TrellisDevices.removal({ status: l.status, body: l.json }); if (rm) { removed(rm); return; } D.err = l.status ? T("loadErr", "Couldn't load the devices ({status}).", { status: l.status }) : T("offline", "The sync server can't be reached."); }
     if (a.status === 200 && a.json && Array.isArray(a.json.activity)) { const seen = new Set(D.act.map(x => x.id)); a.json.activity.forEach(e => { if (!seen.has(e.id)) D.act.push(e); }); D.act.sort((x, y) => String(y.at).localeCompare(String(x.at))); D.act = D.act.slice(0, 50); }
     redraw();
@@ -223,11 +223,26 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     const acts = D.act.slice(0, 10).map(e => `<li data-kind="${esc(e.kind)}"><span class="muted dv-small">${esc(day(e.at))}</span> ${esc(sentence(e))}</li>`).join("");
     return `<p class="muted dv-small">${esc(T("intro", "Each device signs in with its own key. Remove a lost device here: it stops syncing at once."))}</p>
       <div class="dv-list">${D.list ? rows || `<p class="muted">${esc(T("none", "No devices."))}</p>` : `<p class="muted">${esc(T("loading", "Loading…"))}</p>`}</div>${D.err ? `<p class="fl-err dv-small" role="alert">${esc(D.err)}</p>` : ""}
+      ${untiedHTML()}
       <label class="switch"><input type="checkbox" data-act-change="dv-wipe" ${D.settings.wipe !== false ? "checked" : ""}><span>${esc(T("wipeSw", "Erase removed devices"))}<div class="sub">${esc(T("wipeSub", "A removed device erases its Trellis data, keys and caches the next time it connects. Turn off to let it keep its data and only stop syncing."))}</div></span></label>
       <div class="fl-inline"><button type="button" class="btn sm primary" data-act="dv-add">${esc(T("add", "Add a device…"))}</button><button type="button" class="btn sm" data-act="dv-refresh">${esc(T("refresh", "Refresh"))}</button></div>
       ${acts ? `<div class="lbl">${esc(T("recent", "Recent activity"))}</div><ul class="dv-act">${acts}</ul>` : ""}
       <p class="muted dv-small">${esc(T("setupNote", "The server's own token is now only a setup key. Once your devices are added, make a new one with “trellis setup-key rotate” so an old copy of it stops working."))}</p>${adminHTML()}`;
   }
+  /** Tokens tied to no device (server/src/untied-tokens.js): API and capture tokens, secret addresses and space
+   * memberships made with the setup key or before devices had keys. Removing a device leaves them working, so each has
+   * Revoke; a legacy one past the server's lifetime (TRELLIS_SYNC_LEGACY_TOKEN_DAYS) stops on its date unless kept. */
+  function untiedHTML() {
+    const u = D.untied || []; if (!u.length) return "";
+    const rows = u.map(t => `<div class="dv-row" data-dv-untied-id="${esc(t.id)}"><div class="dv-main"><b>${esc(t.label || t.kind)}</b><span class="muted dv-small">${esc([T("tokKind", "kind: {kind}", { kind: t.kind }), t.createdAt ? T("added", "added {when}", { when: day(t.createdAt) }) : "", t.legacy ? T("tokLegacy", "made before devices had keys") : "", t.endsAt ? T("tokEnds", "stops working {when}", { when: day(t.endsAt) }) : ""].filter(Boolean).join(" · "))}</span></div>
+        ${t.endsAt ? `<button type="button" class="btn sm" data-act="dv-untied-keep" data-v="${esc(t.id)}">${esc(T("tokKeep", "Keep"))}</button>` : ""}<button type="button" class="btn sm" data-act="dv-untied-x" data-v="${esc(t.id)}">${esc(T("tokRevoke", "Revoke"))}</button></div>`).join("");
+    return `<div class="lbl">${esc(T("tokTitle", "Not tied to a device"))}</div><p class="muted dv-small">${esc(T("tokNote", "These tokens and addresses were made with the setup key or before devices had keys of their own. Removing a device does not revoke them: revoke the ones you no longer use."))}</p>
+      <div class="dv-list">${rows}</div><div class="fl-inline"><button type="button" class="btn sm" data-act="dv-untied-all">${esc(T("tokRevokeAll", "Revoke all of them"))}</button></div>`;
+  }
+  const untiedCall = async (path, method) => { const r = await api("/v1/devices/untied" + path, { method }); if (r.status !== 200) toast(T("saveErr", "Not saved ({status}).", { status: r.status || "offline" })); loadList(true); return r; };
+  ACT["dv-untied-x"] = el => untiedCall("/" + encodeURIComponent(el.dataset.v), "DELETE");
+  ACT["dv-untied-keep"] = el => untiedCall("/" + encodeURIComponent(el.dataset.v) + "/keep", "POST");
+  ACT["dv-untied-all"] = () => { if (confirm(T("tokRevokeAllQ", "Revoke every token not tied to a device? Integrations that use them stop working."))) untiedCall("", "DELETE"); };
   /** The link to the server's own administration page (server/src/admin.js, /admin; package l-auth): sign-in with two-step
    * verification for the server's operator, apart from this library's devices. Only for an http(s) server address. */
   function adminHTML() {
@@ -243,11 +258,12 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
   ACT["dv-remove"] = el => {
     const id = el.dataset.v, name = el.dataset.n || T("aDevice", "A device"); const self = id === cfg().deviceId;
     const body = self ? T("signOutConfirm", "This device stops syncing with the library. Its data stays here.") : T("removeConfirm", "{name} stops syncing at once and can't sign in again unless a device approves it or you use your recovery words.", { name }) + " " + (D.settings.wipe !== false ? T("removeWipe", "It will erase its Trellis data (tasks, notes, keys) the next time it connects.") : T("removeKeep", "It keeps the data it already has."));
-    openModal(`<div class="dv-dlg" data-dv-confirm="${esc(id)}"><h2>${esc(self ? T("signOutTitle", "Sign out this device?") : T("removeTitle", "Remove {name}?", { name }))}</h2><p>${esc(body)}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn danger" data-act="dv-remove-go" data-v="${esc(id)}">${esc(self ? T("signOut", "Sign out") : T("remove", "Remove"))}</button></div></div>`);
+    openModal(`<div class="dv-dlg" data-dv-confirm="${esc(id)}"><h2>${esc(self ? T("signOutTitle", "Sign out this device?") : T("removeTitle", "Remove {name}?", { name }))}</h2><p>${esc(body)}</p>${!self && (D.untied || []).length ? `<label class="switch"><input type="checkbox" data-dv-untied-also><span>${esc(T("tokAlso", "Also revoke the {n} tokens not tied to any device", { n: D.untied.length }))}<div class="sub">${esc(T("tokAlsoSub", "A lost device may have copies of them. Integrations that use them stop working."))}</div></span></label>` : ""}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn danger" data-act="dv-remove-go" data-v="${esc(id)}">${esc(self ? T("signOut", "Sign out") : T("remove", "Remove"))}</button></div></div>`);
   };
   ACT["dv-remove-go"] = async el => {
     const id = el.dataset.v; const self = id === cfg().deviceId;
-    const r = await api("/v1/devices/" + encodeURIComponent(id), { method: "DELETE" });
+    const also = !self && !!document.querySelector("[data-dv-untied-also]:checked");
+    const r = await api("/v1/devices/" + encodeURIComponent(id) + (also ? "?untied=1" : ""), { method: "DELETE" });
     closeModal();
     if (r.status !== 200) { toast(T("removeErr", "Not removed ({status}).", { status: r.status || "offline" })); return; }
     if (self) { save({ token: null, deviceId: null, devGuid: null, devCred: null, removed: { at: Date.now(), reason: "signed-out", prev: devName() } }); toast(T("signedOut", "This device signed out and no longer syncs.")); redraw(); return; }

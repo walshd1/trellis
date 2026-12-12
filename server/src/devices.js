@@ -94,7 +94,7 @@ const commitOf = (pubN, pubA, nonceN) => crypto.createHash("sha256").update(`tre
  * The device registry. opts: {store, config, clock, audit, w10d (event streams), w10i (Web Push), logger, nsSet, authFails}. Returns {auth(entry, ip),
  * route(req, res, ctx), publicRoute(req, res, p, ctx), retired(ns), wipe(ns)}.
  */
-function createDevices({ store, config, clock = () => new Date(), audit = () => {}, w10d = null, w10i = null, logger = null, nsSet, authFails = null, adminEnrolled = () => false }) {
+function createDevices({ store, config, clock = () => new Date(), audit = () => {}, w10d = null, w10i = null, logger = null, nsSet, authFails = null, adminEnrolled = () => false, untied = null }) { // untied: src/untied-tokens.js
   const now = () => clock().getTime();
   const ttl = config.pairTtlMs || 10 * 60 * 1000;
   const maxDevices = config.maxDevices || 100;
@@ -471,7 +471,8 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
         need(auth, "admin", "device", "recovery");
         const { live, dead } = await entries(ns);
         dead.sort((a, b) => String(b.removedAt || "").localeCompare(String(a.removedAt || "")));
-        return send(res, 200, { devices: live.map(e => view(e, auth.deviceId)).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))), removed: dead.slice(0, 20).map(e => ({ id: e.id, name: e.label || "", removedAt: e.removedAt || null, reason: e.reason || "removed" })), settings: settings(ns), you: auth.deviceId || null, via: role(auth) }, { "Cache-Control": "no-store" });
+        return send(res, 200, { devices: live.map(e => view(e, auth.deviceId)).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))), removed: dead.slice(0, 20).map(e => ({ id: e.id, name: e.label || "", removedAt: e.removedAt || null, reason: e.reason || "removed" })), settings: settings(ns), you: auth.deviceId || null, via: role(auth),
+          untied: untied ? await untied.list(ns) : [], legacyDays: untied ? untied.days : 0 }, { "Cache-Control": "no-store" }); // untied: tokens no device removal revokes
       }
       if (M === "POST") {
         // a device registers itself directly with the setup key (first device, migration of a device that held the library
@@ -498,6 +499,15 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
       await editFile(ns, j => { j.wipe = b.wipe; });
       audit("device.settings", { ns, wipe: b.wipe });
       return send(res, 200, { wipe: b.wipe });
+    }
+    if (seg[1] === "untied" && untied) {
+      // tokens not tied to any device (src/untied-tokens.js): DELETE all, DELETE one, POST …/:tid/keep (past a legacy lifetime)
+      need(auth, "admin", "device", "recovery");
+      const tid = seg[2] || null;
+      if (tid !== null && !/^[A-Za-z0-9_-]{1,80}$/.test(tid)) throw new HttpError(404, "not found");
+      if (seg.length === 4 && seg[3] === "keep" && M === "POST") { if (!(await untied.keep(ns, tid))) throw new HttpError(404, "no such token"); return send(res, 200, { ok: true, kept: tid }); }
+      if (seg.length <= 3 && M === "DELETE") { const n = await untied.revoke(ns, tid, who(auth)); if (tid && !n) throw new HttpError(404, "no such token"); return send(res, 200, { ok: true, revoked: n }); }
+      throw new HttpError(seg.length <= 4 ? 405 : 404, seg.length <= 4 ? "method not allowed" : "not found");
     }
     const id = seg[1];
     if (!ID_RE.test(String(id || ""))) throw new HttpError(404, "not found");
@@ -557,7 +567,9 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
       // "Erase removed devices" setting, kept with the tombstone, so the setting at removal time is what the device obeys
       const n = await remove(ns, id, { wipe: !self && settings(ns).wipe, reason: self ? "signed-out" : "removed", by: who(auth), byName: await actorName(ns, auth) });
       if (n < 0) throw new HttpError(404, "no such device");
-      return send(res, 200, { ok: true, revoked: n, wipe: !self && settings(ns).wipe });
+      // ?untied=1: also revoke the tokens not tied to any device (a lost device may have copied them)
+      const also = untied && /^(?:1|true|yes)$/.test(String(ctx.q && ctx.q.untied || "")) ? await untied.revoke(ns, null, who(auth)) : 0;
+      return send(res, 200, { ok: true, revoked: n + also, untiedRevoked: also, wipe: !self && settings(ns).wipe });
     }
     throw new HttpError(405, "method not allowed");
   }

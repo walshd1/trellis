@@ -50,6 +50,7 @@ const GROUPS = {
   omniproject: { files: ["lib/omniproject-source.js", "js/integrations/omniproject.js"], always: true }, // no switch: Settings → OmniProject (js/integrations/automation.js)
   workspace: { files: ["js/integrations/workspace.js"], always: true }, // no switch: Microsoft 365 / Google Workspace through the server (js/integrations/automation.js)
   nextcloud: { files: ["js/integrations/nextcloud.js"], always: true }, // no switch: Nextcloud / CalDAV accounts, Talk and Matrix notices (js/integrations/automation.js)
+  "w5d-mail": { files: ["js/tasks/email-reminders-ui.js"], always: true }, // no switch: Settings → E-mail notifications (js/tasks/email-reminders.js; loaded on first use)
   acct: { files: ["js/sync/account.js"], always: true }, // no switch: hosted accounts (loaded when idle); does nothing unless the page's own server runs them (js/sync/devices.js)
   devices: { files: ["lib/device-auth.js", "js/sync/devices-ui.js"] }, // core, no switch: the Devices section, pairing, removal notices (js/sync/devices.js)
   a11y: { files: ["js/core/a11y.js"], always: true }, // no switch: dialog names and focus, row focus, the sync live region (js/core/ui-layout.js; loaded when idle)
@@ -195,8 +196,9 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     // The page and tracker groups that left start-up (startup-split.test.js; pjpages and drawer: startup-lazy.smoke.js): no switch; loaded on first use or when idle.
     const PAGES = ["sppages", "ttpages", "spvpages", "pnpages", "vwpages", "trackers", "agendas", "pjpages", "drawer"];
     ok(await ev(ids => ids.every(id => Lazy.on(id) && !Lazy.list().find(g => g.id === id).key), PAGES), "page and tracker groups: always on (no key; loaded on first use)");
-    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["places", "zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "settingspage", "calendar", "cite", "slack", "omniproject", "workspace", "nextcloud", "gtasks", "devices", "acct", "a11y", "passcheck", "trust", "zkview", "gantt", "planeimport", "planepages"]).concat(PAGES)), "every group's when is covered above");
+    ok(await ev(ids => Lazy.list().every(g => ids.includes(g.id)), KEYED.map(k => k[0]).concat(["places", "zettelkasten", "docsorg", "filterbuilder", "database", "editor", "clarify", "review", "sweep", "flowsdata", "settingspage", "calendar", "cite", "slack", "omniproject", "workspace", "nextcloud", "gtasks", "devices", "acct", "w5d-mail", "a11y", "passcheck", "trust", "zkview", "gantt", "planeimport", "planepages"]).concat(PAGES)), "every group's when is covered above");
     ok(await ev(() => Lazy.on("nextcloud") && !Lazy.list().find(g => g.id === "nextcloud").key), "nextcloud: always on (no key; the Settings section, loaded on first use)");
+    ok(await ev(() => Lazy.on("w5d-mail") && !Lazy.list().find(g => g.id === "w5d-mail").key), "w5d-mail: always on (no key; the e-mail notifications section, loaded on first use)");
     ok(await ev(() => Lazy.on("trust") && !Lazy.list().find(g => g.id === "trust").key), "trust: always on (no key; signed-answer checks and the server pin, loaded with the first Trellis Sync request)");
     ok(await ev(() => Lazy.on("passcheck") && !Lazy.list().find(g => g.id === "passcheck").key), "passcheck: always on (no key; the passphrase rules and meter, loaded on the first keystroke)");
     ok(await ev(() => Lazy.on("a11y") && !Lazy.list().find(g => g.id === "a11y").key), "a11y: always on (no key; dialog focus, row focus and the live region, loaded when idle)");

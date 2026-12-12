@@ -117,9 +117,10 @@ function stopJobs(a) { nm.stopJobs(); try { a.integrations.stop(); a.w10i.stop()
 /** Build the app, start its HA part (a primary checks its peer first) and listen; jobs only on a primary. */
 async function boot() {
   const httpObs = nm.httpObserver(undefined, tracer);
-  // in a cluster, a request id is kept from the proxy only when it also carries the node token (src/cluster/net.js)
+  // in a cluster, the routing proxy's own request id is kept when the request carries the node token (src/cluster/net.js);
+  // never because of TRELLIS_SYNC_TRUST_PROXY (a proxy in front may pass a client's X-Request-Id on: src/obs.js)
   const NET = config.cluster ? require("./cluster/net") : null;
-  const trustRequestId = NET ? req => !!config.trustProxy || (NET.plainHttpOk(req, config) && NET.nodeTokenOk(req.headers[NET.NODE_HEADER], config.cluster.nodeToken)) : undefined;
+  const trustRequestId = NET ? req => NET.plainHttpOk(req, config) && NET.nodeTokenOk(req.headers[NET.NODE_HEADER], config.cluster.nodeToken) : undefined;
   app = createApp(config, { logger, httpObs, trustRequestId });
   const a = app;
   nm.bindApp(a, httpObs);

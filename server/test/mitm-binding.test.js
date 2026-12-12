@@ -34,7 +34,10 @@ const os = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
 const crypto = require("node:crypto");
-const { startApp, TOKEN_A } = require("./helpers");
+const H = require("./helpers");
+const { TOKEN_A } = H;
+// these tests cover v1 answers too: v1 on (a new data directory has it off by default; test/sec-residuals.test.js SRV-AUTH-01)
+const startApp = (env = {}, o) => H.startApp(Object.assign({ TRELLIS_SYNC_SIG_V1: "on" }, env), o);
 const { runCli, tmpConfig } = require("./cli-helpers");
 const TS = require("../vendor/transport-sig.js");
 const SK = require("../src/server-key");

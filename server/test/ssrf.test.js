@@ -108,19 +108,26 @@ describe("SSRF-01..09 outgoing requests to user-supplied URLs (real server proce
     for (const ip of ["64:ff9b::5db8:d822", "2001:4860:4860::8888", "2620:fe::fe", "1.1.1.1"]) assert.equal(ipBlocked(ip), false, ip);
   });
 
-  test("SSRF-02 outgoing webhooks: a public name with a private A/AAAA record is refused when saved (every range, IPv6, IPv4-mapped)", async () => {
+  test("SSRF-02 / SRV-OUTBOUND-04 outgoing webhooks: a private address literal is refused when saved; a name is not looked up then, and a delivery to a name with a private A/AAAA record (every range, IPv6, IPv4-mapped) contacts nothing and fails like an unknown name", async () => {
     const c0 = conns;
-    for (const name of Object.keys(PRIVATE_NAMES)) {
-      const r = await api("PATCH", "/v1/hooks", { outgoing: [{ url: `http://${name}:${P}/hook` }] });
-      assert.equal(r.status, 400, `${name} → ${r.status} ${r.text}`);
-      assert.match(r.json.error, /private network/);
-    }
-    for (const lit of [`http://[::ffff:7f00:1]:${P}/hook`, `http://[::ffff:127.0.0.1]:${P}/hook`, `http://[::1]:${P}/hook`, `http://0x7f.1:${P}/hook`, `http://2130706433:${P}/hook`, "http://[fe80::1]/hook", "http://[fd00::1]/hook"]) {
+    for (const lit of [`http://[::ffff:7f00:1]:${P}/hook`, `http://[::ffff:127.0.0.1]:${P}/hook`, `http://[::1]:${P}/hook`, `http://0x7f.1:${P}/hook`, `http://2130706433:${P}/hook`, "http://[fe80::1]/hook", "http://[fd00::1]/hook", `http://localhost:${P}/hook`, `http://intranet:${P}/hook`]) {
       const r = await api("PATCH", "/v1/hooks", { outgoing: [{ url: lit }] });
       assert.equal(r.status, 400, `${lit} → ${r.status} ${r.text}`);
+      assert.match(r.json.error, /private network/);
+    }
+    const unknown = await api("PATCH", "/v1/hooks", { outgoing: [{ url: `http://no-such-name.public-example.com:${P}/hook` }] });
+    assert.equal(unknown.status, 200, unknown.text);
+    const t0 = await api("POST", "/v1/hooks/test", { id: unknown.json.outgoing[0].id });
+    assert.equal(t0.json.ok, false);
+    for (const name of Object.keys(PRIVATE_NAMES)) {
+      const r = await api("PATCH", "/v1/hooks", { outgoing: [{ url: `http://${name}:${P}/hook` }] });
+      assert.equal(r.status, 200, `${name} → ${r.status} ${r.text}: saving looks nothing up`);
+      const t = await api("POST", "/v1/hooks/test", { id: r.json.outgoing[0].id });
+      assert.equal(t.json.ok, false, name); assert.equal(t.json.status, 0, name);
+      assert.equal(t.json.error, t0.json.error, `${name}: the same error as a name that does not resolve`);
     }
     assert.equal(conns, c0, "nothing was contacted");
-    assert.deepEqual((await api("GET", "/v1/hooks")).json.outgoing, []);
+    await api("PATCH", "/v1/hooks", { outgoing: [] });
   });
 
   test("SSRF-03 webhooks: DNS that changes after saving is re-checked on every delivery; Send test gives a generic error", async () => {
@@ -182,37 +189,38 @@ describe("SSRF-01..09 outgoing requests to user-supplied URLs (real server proce
     await api("DELETE", "/v1/push/subscriptions", { endpoint: `http://redir.public-example.com:${P}/redir-private/push` });
   });
 
-  test("SSRF-06 Slack digest: private names refused on save; DNS changed after saving → Post now reaches nothing, generic error", async () => {
-    for (const name of ["internal.public-example.com", "metadata.public-example.com", "v6mapped.public-example.com", "v6loop.public-example.com", "mixed.public-example.com"]) {
+  test("SSRF-06 Slack digest: a name is not looked up on save; a private name or DNS changed after saving → Post now reaches nothing, generic error", async () => {
+    for (const name of ["internal.public-example.com", "metadata.public-example.com", "v6mapped.public-example.com", "v6loop.public-example.com", "mixed.public-example.com", "flip.public-example.com"]) {
       const r = await api("PATCH", "/v1/hooks", { slack: { url: `https://${name}:${P}/services/T0/B0/x` } });
-      assert.equal(r.status, 400, `${name} → ${r.status} ${r.text}`);
+      assert.equal(r.status, 200, `${name} → ${r.status} ${r.text}`);
+      if (name === "flip.public-example.com") setDns({ "flip.public-example.com": "127.0.0.1" });
+      try {
+        const c0 = conns;
+        const s = await api("POST", "/v1/hooks/slack/test");
+        assert.equal(s.status, 200); assert.equal(s.json.ok, false); assert.equal(s.json.status, 0);
+        assert.ok(s.json.error && !/HTTP|\d{3}|127\.0|private/.test(s.json.error), s.text);
+        assert.equal(conns, c0, "no TCP connection reached the internal listener");
+      } finally { setDns(); }
     }
-    const r = await api("PATCH", "/v1/hooks", { slack: { url: `https://flip.public-example.com:${P}/services/T0/B0/x` } });
-    assert.equal(r.status, 200, r.text);
-    setDns({ "flip.public-example.com": "127.0.0.1" });
-    try {
-      const c0 = conns;
-      const s = await api("POST", "/v1/hooks/slack/test");
-      assert.equal(s.status, 200); assert.equal(s.json.ok, false); assert.equal(s.json.status, 0);
-      assert.ok(s.json.error && !/HTTP|\d{3}|127\.0/.test(s.json.error), s.text);
-      assert.equal(conns, c0, "no TCP connection reached the internal listener");
-    } finally { setDns(); await api("PATCH", "/v1/hooks", { slack: { url: "", digest: false } }); }
+    const lit = await api("PATCH", "/v1/hooks", { slack: { url: `https://127.0.0.1:${P}/services/T0/B0/x` } });
+    assert.equal(lit.status, 400, "an address literal on a private network is refused when saved");
+    await api("PATCH", "/v1/hooks", { slack: { url: "", digest: false } });
   });
 
-  test("SSRF-07 Web Push: private endpoints refused on subscribe; DNS changed after subscribing → nothing is pushed there", async () => {
-    for (const name of ["internal.public-example.com", "metadata.public-example.com", "lan.public-example.com", "v6mappedhex.public-example.com", "v6ula.public-example.com"]) {
+  test("SSRF-07 Web Push: a private endpoint literal is refused on subscribe; a private name or DNS changed after subscribing → nothing is pushed there", async () => {
+    const lit = await api("POST", "/v1/push/subscriptions", { subscription: { endpoint: `https://[fd00::1]:${P}/push/abc`, keys } });
+    assert.equal(lit.status, 400, lit.text);
+    for (const name of ["internal.public-example.com", "flip.public-example.com"]) {
       const r = await api("POST", "/v1/push/subscriptions", { subscription: { endpoint: `https://${name}:${P}/push/abc`, keys } });
-      assert.equal(r.status, 400, `${name} → ${r.status} ${r.text}`);
+      assert.equal(r.status, 201, r.text);
+      setDns({ "flip.public-example.com": "127.0.0.1" });
+      try {
+        const c0 = conns;
+        const pt = await api("POST", "/v1/push/test");
+        assert.equal(pt.status, 200); assert.equal(pt.json.sent, 0); assert.equal(pt.json.failed, 1);
+        assert.equal(conns, c0, "no TCP connection reached the internal listener");
+      } finally { setDns(); await api("DELETE", "/v1/push/subscriptions", { endpoint: `https://${name}:${P}/push/abc` }); }
     }
-    const r = await api("POST", "/v1/push/subscriptions", { subscription: { endpoint: `https://flip.public-example.com:${P}/push/abc`, keys } });
-    assert.equal(r.status, 201, r.text);
-    setDns({ "flip.public-example.com": "127.0.0.1" });
-    try {
-      const c0 = conns;
-      const pt = await api("POST", "/v1/push/test");
-      assert.equal(pt.status, 200); assert.equal(pt.json.sent, 0); assert.equal(pt.json.failed, 1);
-      assert.equal(conns, c0, "no TCP connection reached the internal listener");
-    } finally { setDns(); await api("DELETE", "/v1/push/subscriptions", { endpoint: `https://flip.public-example.com:${P}/push/abc` }); }
   });
 
   test("SSRF-08 task sources: private addresses refused on save (every runner); names checked on every sync; redirects re-checked hop by hop", async () => {

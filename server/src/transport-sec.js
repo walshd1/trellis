@@ -13,7 +13,14 @@
  *    then every frame (a "sig:" line over the frame, the stream's nonce and a frame counter: a dropped, reordered, replayed
  *    or altered frame fails on the client). A request with X-Trellis-Sig-Version: 2 gets a v2 signature, which also covers
  *    SHA-256 of the request's bearer token (an answer for another credential does not verify) and X-Trellis-Epoch (a
- *    cluster node drops the epoch: the routing proxy does not pass it on).
+ *    cluster node drops the epoch: the routing proxy does not pass it on). A request without a bearer token that names its
+ *    cookie session (X-Trellis-Session: the session's public id, src/account-util.js sessionId) gets "s:<that id>" in the
+ *    credential field when its cookie is that session, else "s:-" (and src/accounts.js sessionOfRequest then ignores the
+ *    cookie), so an answer made for one cookie session does not verify for another.
+ *    v1 policy (TRELLIS_SYNC_SIG_V1, sigV1 below): "on" signs v1 for a request that does not ask for v2; "off" leaves
+ *    such answers unsigned (the app and the CLI always ask for v2; a client that checks signatures refuses an unsigned
+ *    answer, others are unaffected). Unset: decided once per data directory (DATA_DIR/_transport.json): "off" for a new
+ *    one, "on" for one that already held a server key, secrets or libraries.
  *  - checkProof(req, auth, token): the device proof (X-Trellis-Proof, ES256 with the device's registered key over method,
  *    target, body hash, time, nonce and SHA-256 of the bearer token). Policy TRELLIS_SYNC_REQUIRE_PROOF: "enrolled" (the
  *    default) requires it for every credential that has a registered key; "all" also refuses full-library credentials
@@ -26,10 +33,11 @@
  *  - plainPublic(req, ip): an authenticated request over plain http from a public address (no TLS, no trusted proxy
  *    saying https) → true, answered 426 unless TRELLIS_SYNC_ALLOW_HTTP=1. Loopback and private addresses (RFC 1918,
  *    CGNAT / Tailscale, link-local, IPv6 ULA) keep working, as in the app's own rule (js/sync/server-on-web.js).
- * API: createTransportSec({config, logger, clock, serverKey}) → {wantsSig, signAnswers, checkProof, plainPublic,
- *   startupWarning, fileHash, nonces}; isPrivateAddr(ip).
+ * API: createTransportSec({config, logger, clock, serverKey, sigV1}) → {wantsSig, signAnswers, checkProof, plainPublic,
+ *   startupWarning, fileHash, nonces, sigV1, setSessionIdOf(fn)}; resolveSigV1(config, canWrite); isPrivateAddr(ip).
  */
 const fs = require("node:fs");
+const path = require("node:path");
 const crypto = require("node:crypto");
 const TS = require("../vendor/transport-sig.js");
 const { HttpError } = require("./http-util");
@@ -53,8 +61,23 @@ function isPrivateAddr(ip) {
   return s === "localhost";
 }
 
-function createTransportSec({ config, logger = null, clock = () => new Date(), serverKey }) {
+/** The v1 policy for this data directory: config.sigV1 ("on" / "off"), else DATA_DIR/_transport.json, else decided now:
+ *  "on" for a directory that already holds data (nothing is written: it stays so), "off" for a new one (written there
+ *  when canWrite(), so it stays off once data arrives) → true when v1 is signed. */
+function resolveSigV1(config, canWrite = () => true) {
+  if (config.sigV1 === "on" || config.sigV1 === "off") return config.sigV1 === "on";
+  const dir = config.dataDir; if (!dir) return true;
+  const file = path.join(dir, "_transport.json");
+  try { const j = JSON.parse(fs.readFileSync(file, "utf8")); if (j && typeof j.sigV1 === "boolean") return j.sigV1; } catch (e) { /* none yet */ }
+  let had = false;
+  try { had = ["_server-key.json", "_secrets.json", "_secrets.journal"].some(f => fs.existsSync(path.join(dir, f))) || fs.readdirSync(dir).some(n => /^[a-f0-9]{64}$/.test(n)); } catch (e) { had = false; }
+  if (!had && canWrite()) { try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(file, JSON.stringify({ sigV1: had, decidedAt: new Date().toISOString() }), { mode: 0o600 }); } catch (e) { /* read-only: decided again next start */ } }
+  return had;
+}
+
+function createTransportSec({ config, logger = null, clock = () => new Date(), serverKey, sigV1 = true }) {
   const policy = config.requireProof || "enrolled";
+  let sessionIdOf = () => null; // req → the public id of the cookie session it carries (src/accounts.js sessionIdOf)
   const windowS = config.proofWindowS > 0 ? config.proofWindowS : 120;
   const nowS = () => Math.floor(clock().getTime() / 1000);
 
@@ -79,18 +102,21 @@ function createTransportSec({ config, logger = null, clock = () => new Date(), s
     const nonce = nonceOf(req);
     const v2 = req.headers["x-trellis-sig-version"] === "2";
     const bearer = /^Bearer\s+(\S+)\s*$/i.exec(String(req.headers.authorization || ""));
+    const named = !bearer && v2 ? String(req.headers["x-trellis-session"] || "") : "";
+    let cred = bearer ? sha(Buffer.from(bearer[1], "utf8")) : null;
+    if (named && /^[A-Za-z0-9_-]{22}$/.test(named)) { let mine = null; try { mine = sessionIdOf(req); } catch (e) { mine = null; } cred = "s:" + (mine && mine === named ? named : "-"); }
     const ow = res.writeHead, owrite = res.write, oend = res.end;
     let head = null, mode = null, sseBuf = "", seq = 0, key = null; const chunks = []; let size = 0;
     const hdr = name => { const v = head ? headerOf(head[head.length - 1], name) : undefined; return v !== undefined ? v : res.getHeader(name); };
     const status = () => (head && typeof head[0] === "number" ? head[0] : res.statusCode);
     function flushHead(m, bodyHash) {
-      key = serverKey.get();
+      key = v2 || sigV1 ? serverKey.get() : null; // TRELLIS_SYNC_SIG_V1=off: v1 is not signed
       if (key) {
         const t = nowS(); const etag = hdr("etag");
         const hh = head && head[head.length - 1];
         if (v2 && config.cluster) { res.removeHeader("X-Trellis-Epoch"); if (hh && typeof hh === "object" && !Array.isArray(hh)) for (const k of Object.keys(hh)) if (k.toLowerCase() === "x-trellis-epoch") delete hh[k]; }
         const epoch = v2 && !config.cluster ? hdr("x-trellis-epoch") : null;
-        const text = TS.respText({ v: v2 ? 2 : 1, kid: key.kid, status: status(), method: req.method, target: String(req.url), nonce, t, mode: m, bodyHash, etag: etag == null ? "" : String(etag), cred: bearer ? sha(Buffer.from(bearer[1], "utf8")) : null, epoch: epoch == null ? null : String(epoch) });
+        const text = TS.respText({ v: v2 ? 2 : 1, kid: key.kid, status: status(), method: req.method, target: String(req.url), nonce, t, mode: m, bodyHash, etag: etag == null ? "" : String(etag), cred, epoch: epoch == null ? null : String(epoch) });
         res.setHeader("X-Trellis-Sig", TS.fmtSig({ v: v2 ? 2 : 1, kid: key.kid, t, nonce, mode: m, sig: crypto.sign("sha256", Buffer.from(text), { key: key.key, dsaEncoding: "ieee-p1363" }).toString("base64url") }));
       }
       if (head) ow.apply(res, head);
@@ -240,7 +266,7 @@ function createTransportSec({ config, logger = null, clock = () => new Date(), s
       ? "TRELLIS_SYNC_ALLOW_HTTP=1: authenticated requests over plain http from public addresses are accepted; tokens and data cross the network unencrypted (signed answers still show tampering). Use it only in a lab"
       : "this server listens on plain http on a non-loopback address without a trusted TLS proxy: authenticated requests from public addresses are refused (426); private and loopback addresses work. Put a TLS proxy in front (TRELLIS_SYNC_TRUST_PROXY) or set TRELLIS_SYNC_PUBLIC_URL=https://…";
   }
-  return { wantsSig, signAnswers, checkProof, verifyProof, plainPublic, startupWarning, fileHash, nonces, policy, windowS };
+  return { wantsSig, signAnswers, checkProof, verifyProof, plainPublic, startupWarning, fileHash, nonces, policy, windowS, sigV1, setSessionIdOf: fn => { sessionIdOf = typeof fn === "function" ? fn : () => null; } };
 }
 
-module.exports = { createTransportSec, isPrivateAddr };
+module.exports = { createTransportSec, resolveSigV1, isPrivateAddr };

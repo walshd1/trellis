@@ -225,11 +225,19 @@ async function startServer() {
     await A.p.click(`.dv-row[data-dv-id="${cB.deviceId}"] [data-act="dv-rename"]`); await A.p.fill('form[data-form="dv-rename"] input[name="name"]', "Phone B (work)"); await A.p.click('form[data-form="dv-rename"] button');
     await A.p.waitForFunction(id => /Phone B \(work\)/.test((document.querySelector(`.dv-row[data-dv-id="${id}"]`) || {}).textContent || ""), cB.deviceId, { timeout: 15000 });
     ok(true, "Rename");
+    // SRV-AUTH-03: a token made with the setup key is tied to no device: listed with Revoke, and the removal offers to revoke it
+    const untied = await (await fetch(h.api + "/v1/api-tokens", { method: "POST", headers: { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ label: "Untied script", scopes: ["read"] }) })).json();
+    await A.ev(() => { DevicesUI._D.at = 0; }); await A.p.click('[data-act="dv-refresh"]');
+    await A.p.waitForSelector(`[data-dv-untied-id="${untied.id}"]`, { timeout: 15000 });
+    ok(/Untied script/.test(await A.p.textContent(`[data-dv-untied-id="${untied.id}"]`)) && !!(await A.p.$(`[data-dv-untied-id="${untied.id}"] [data-act="dv-untied-x"]`)), "Not tied to a device: the token, with Revoke");
     await A.p.click(`.dv-row[data-dv-id="${cB.deviceId}"] [data-act="dv-remove"]`); await A.p.waitForSelector("#modalWrap [data-dv-confirm]");
+    ok(!!(await A.p.$("#modalWrap input[data-dv-untied-also]")), "the removal offers to revoke the tokens tied to no device");
+    await A.p.check("#modalWrap input[data-dv-untied-also]");
     const conf = await A.p.textContent("#modalWrap [data-dv-confirm]");
     ok(/Remove Phone B \(work\)\?/.test(conf) && /erase its Trellis data \(tasks, notes, keys\) the next time it connects/.test(conf), "the confirmation says the device erases its data when it next connects: " + conf);
     await A.p.click('#modalWrap [data-act="dv-remove-go"]');
     await A.p.waitForFunction(id => !document.querySelector(`.dv-row[data-dv-id="${id}"]`), cB.deviceId, { timeout: 15000 });
+    ok((await get("/v1/data", untied.token)).status === 401, "and, ticked, revokes them with the device");
     const rm = await get("/v1/data", cB.token);
     const rmBody = await rm.json();
     ok(rm.status === 401 && rmBody.code === "device_removed" && rmBody.device === cB.deviceId && rmBody.wipe === true, "B's credential now answers 401 device_removed with wipe");

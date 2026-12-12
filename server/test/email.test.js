@@ -88,6 +88,20 @@ describe("e-mail reminders and digest on the server", () => {
     assert.equal((await h.api("PATCH", "/v1/integrations", { body: { email: { digestTime: "25:00" } } })).status, 400);
     const p = await h.api("PATCH", "/v1/integrations", { body: { email: { to: "me@example.com", reminders: true, digest: true, digestTime: "08:00" } } });
     assert.equal(p.status, 200); assert.equal(p.json.email.digest, true);
+    // SRV-OUTBOUND-05: nothing but the confirmation goes to an address until its owner confirms it
+    assert.equal(p.json.email.verified, false);
+    const n0 = smtp.messages.length;
+    const no = await h.api("POST", "/v1/integrations/email/test");
+    assert.equal(no.status, 403); assert.equal(no.json.code, "mail_unverified");
+    assert.equal((await h.api("POST", "/v1/integrations/email/digest")).status, 403);
+    assert.equal(smtp.messages.length, n0, "nothing sent");
+    assert.equal((await h.api("POST", "/v1/integrations/email/verify")).status, 200);
+    const cm = smtp.messages.at(-1); assert.equal(subjectOf(cm.raw), "Confirm your e-mail address for Trellis"); assert.deepEqual(cm.to, ["me@example.com"]);
+    const code = /^tmv_[A-Za-z0-9_-]{43}$/m.exec(bodyOf(cm.raw))[0];
+    assert.equal((await h.api("GET", "/v1/integrations")).json.email.verifyPending, true);
+    const ok = await h.api("POST", "/v1/integrations/email/confirm", { body: { token: code } });
+    assert.equal(ok.status, 200, ok.text); assert.equal(ok.json.verified, true);
+    assert.equal((await h.api("GET", "/v1/integrations")).json.email.verified, true);
     const t = await h.api("POST", "/v1/integrations/email/test");
     assert.equal(t.status, 200);
     assert.equal(subjectOf(smtp.messages.at(-1).raw), "Trellis test e-mail");

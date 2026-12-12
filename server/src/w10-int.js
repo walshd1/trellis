@@ -117,12 +117,13 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   }
 
   /* ---------- outbound address checks ---------- */
-  /** Validate a webhook / Slack / push address when it is saved → normalized URL. Checked again on every delivery,
-   *  since DNS can change. A host name that doesn't resolve right now is accepted (deliveries re-check it). */
+  /** Validate a webhook / Slack / push / before-write hook address when it is saved → normalized URL (src/safe-fetch.js
+   *  checkSaved: the syntax, and a private address literal or local name refused, nothing looked up). A host name is
+   *  resolved, checked and pinned on every delivery, and one that resolves into a private range fails like one that does
+   *  not resolve (UNREACHABLE). */
   async function checkTarget(raw, { httpsOnly = false, what = "webhook" } = {}) {
-    let u; try { u = safe.checkSyntax(raw, { httpsOnly, what: `${what} address` }); } catch (e) { throw new HttpError(400, e.message); }
-    try { await safe.vet(u, { what: `${what} address` }); }
-    catch (e) { if (isBlocked(e)) throw new HttpError(400, `the ${what} address is on a private network (allow it with TRELLIS_SYNC_HOOK_ALLOW_HOSTS)`); }
+    let u; try { u = safe.checkSaved(raw, { httpsOnly, what: `${what} address` }); }
+    catch (e) { throw new HttpError(400, isBlocked(e) ? `the ${what} address is on a private network (allow it with TRELLIS_SYNC_HOOK_ALLOW_HOSTS)` : e.message); }
     return u.href;
   }
 

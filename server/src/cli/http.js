@@ -86,7 +86,8 @@ function createClient({ url, token, insecureHttp = false, fetchImpl = globalThis
   /** The server's key document, checked against its own signature → {kid, publicKey, rotation} or null (no document). */
   async function keyDoc() {
     const nonce = TS.nonce(); const target = "/.well-known/trellis-server-key";
-    let res; try { res = await fetchImpl(base + target, { headers: { Accept: "application/json", "X-Trellis-Challenge": nonce }, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) }); } catch (e) { throw reach(e); }
+    // v2 asked for always: a server with TRELLIS_SYNC_SIG_V1=off signs nothing else; an older one answers v1, still checked
+    let res; try { res = await fetchImpl(base + target, { headers: { Accept: "application/json", "X-Trellis-Challenge": nonce, "X-Trellis-Sig-Version": "2" }, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) }); } catch (e) { throw reach(e); }
     if (!res.ok) {
       try { await res.body?.cancel(); } catch { /* ignore */ }
       if ([404, 405, 410].includes(res.status) || (res.status >= 300 && res.status < 400)) return null; // no such route (an older server, used unpinned); a redirect: the request itself refuses it below
@@ -130,8 +131,7 @@ function createClient({ url, token, insecureHttp = false, fetchImpl = globalThis
   async function request(method, p, { body, ifMatch, max = MAX_JSON, raw = false } = {}) {
     await ensurePin();
     const nonce = TS.nonce();
-    const headers = { Authorization: `Bearer ${token}`, Accept: "application/json", "X-Trellis-Device": "trellis-cli", "X-Trellis-Challenge": nonce };
-    if (pin && pin.b) headers["X-Trellis-Sig-Version"] = "2";
+    const headers = { Authorization: `Bearer ${token}`, Accept: "application/json", "X-Trellis-Device": "trellis-cli", "X-Trellis-Challenge": nonce, "X-Trellis-Sig-Version": "2" }; // a pin with b takes v2 only (answerOk)
     if (body !== undefined) headers["Content-Type"] = "application/json";
     if (ifMatch) headers["If-Match"] = ifMatch;
     let res;

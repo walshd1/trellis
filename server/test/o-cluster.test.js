@@ -30,6 +30,9 @@ test("o-cluster: routing, index, moves, pause and streams through the proxy", { 
     const d = await api(P, "GET", "/v1/data", { token: L2 });
     assert.ok(d.json.tasks.b1);
     assert.ok(d.headers.get("x-request-id"), "a request id is echoed");
+    // SRV-CLUSTER-02: a client's X-Request-Id is never the proxy's (or the node's) request id
+    const own = await api(P, "GET", "/v1/data", { token: L2, headers: { "X-Request-Id": "client-chosen-id-0001", traceparent: "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" } });
+    assert.equal(own.status, 200); assert.notEqual(own.headers.get("x-request-id"), "client-chosen-id-0001");
     assert.equal(d.headers.get("x-trellis-epoch"), null, "the node's epoch header is not passed back");
     await waitUntil(async () => (await c.ctl("GET", "/cluster/status")).json.nodes.find(n => n.id === "n2").libraries >= 1, 10000, "node 2's library is placed");
   });

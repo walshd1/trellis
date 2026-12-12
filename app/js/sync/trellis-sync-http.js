@@ -148,8 +148,9 @@ const TrellisSyncHttp = (() => {
   const epochOf = v => { const n = Number(v); return Number.isInteger(n) && n >= 0 && n < 1e15 ? n : null; }; // (X-Trellis-Min-Epoch takes 15 digits)
   /** A fetch that sends the highest epoch seen (when above 0) and refuses an answer from a lower one (a 409 stale_epoch
    * answer instead), learning a higher one. st: {get() → state, set(patch)}. In the page the epoch comes only from an answer
-   * whose signature covers it (server-trust.js drops it otherwise); one remembered before that (no ev) gives way once (the
-   * request asked again when the server refused that epoch). */
+   * whose signature covers it (server-trust.js drops it otherwise); one remembered before that (no ev: state from before
+   * signed epochs) gives way once (the request asked again when the server refused that epoch). The first signed epoch
+   * closes that window, whatever its value (ev), so a lower epoch is never taken after it. */
   function epochFetch(f, st) {
     const run = async (u, init) => {
       const ev = st.get().ev, seen = st.get().epoch || 0;
@@ -157,6 +158,7 @@ const TrellisSyncHttp = (() => {
       const res = await f(u, i);
       const e = epochOf(res.headers.get("x-trellis-epoch"));
       if (e !== null && (e > seen || (e < seen && !ev))) { st.set({ epoch: e, ev: 1 }); if (e < seen && res.status === 409) return run(u, init); }
+      else if (e === seen && !ev) st.set({ ev: 1 });
       else if (e !== null && e < seen) return new Response(JSON.stringify({ error: "This server is older than one this device has already used, so Trellis won't sync with it.", code: "stale_epoch", epoch: e, seen }), { status: 409, headers: { "Content-Type": "application/json" } });
       return res;
     };

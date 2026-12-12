@@ -1626,7 +1626,12 @@
   "js/tasks/email-reminders.js": {
    "area": "tasks",
    "to": "js/tasks/email-reminders.js",
-   "note": "From js/wave5-data.js (step 3), at its slot in section order. Its SETTINGS_SECTIONS entry keeps its order."
+   "note": "From js/wave5-data.js (step 3), at its slot in section order. Its SETTINGS_SECTIONS entry (a Lazy.settings stub) keeps its order; the section itself is js/tasks/email-reminders-ui.js."
+  },
+  "js/tasks/email-reminders-ui.js": {
+   "area": "tasks",
+   "to": "js/tasks/email-reminders-ui.js",
+   "note": "Security residuals wave: the e-mail settings section and the address confirmation; the Lazy group \"w5d-mail\" registered by js/tasks/email-reminders.js."
   },
   "js/projects/single-action-lists.js": {
    "area": "projects",

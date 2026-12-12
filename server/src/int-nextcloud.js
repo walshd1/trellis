@@ -41,7 +41,8 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
-const { createSafeFetch } = require("./safe-fetch");
+const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const UNREACHABLE = "the Nextcloud server could not be reached (a server on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
 const { createNsRunner } = require("./ns-runner");
 const { HttpError } = require("./http-util");
 const { safeJsonParse } = require("./security");
@@ -80,7 +81,9 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
 
   /** A server address the person typed → its normalised base (origin + path, no trailing slash). */
   function serverBase(raw) {
-    let u; try { u = sf.checkSyntax(String(raw || "").trim().replace(/^(?!https?:\/\/)/i, "https://"), { what: "server address" }); } catch (e) { throw new HttpError(400, e.message); }
+    // the syntax, and a private address literal or local name refused; a name is looked up (and pinned) on each call only
+    let u; try { u = sf.checkSaved(String(raw || "").trim().replace(/^(?!https?:\/\/)/i, "https://"), { what: "server address" }); }
+    catch (e) { throw new HttpError(400, isBlocked(e) ? "the server address is on a private network (allow it with TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)" : e.message); }
     if (u.search || u.hash) throw new HttpError(400, "the server address can't have a query or fragment");
     let p = u.pathname.replace(/\/+$/, ""); if (p.endsWith("/index.php")) p = p.slice(0, -10);
     return u.origin + p;
@@ -92,7 +95,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
   async function loginStart(ns, body) {
     const server = serverBase(body && body.server);
     let r; try { r = await doFetch(`${server}/index.php/login/v2`, { method: "POST", headers: { Accept: "application/json", "User-Agent": "Trellis" } }); }
-    catch (e) { throw new HttpError(e && e.status === 403 ? 400 : 502, e && e.status === 403 ? "the server address is on a private network (allow it with TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)" : "the Nextcloud server did not answer"); }
+    catch (e) { throw new HttpError(502, UNREACHABLE); } // a name that resolves into a private range fails like one that does not answer
     const j = await r.json().catch(() => null);
     if (r.status !== 200 || !j || !j.poll || typeof j.poll.token !== "string" || typeof j.poll.endpoint !== "string" || typeof j.login !== "string") throw new HttpError(502, "that address does not look like a Nextcloud server (no Login Flow v2)");
     if (!sameOrigin(j.poll.endpoint, server) || !sameOrigin(j.login, server)) throw new HttpError(502, "the Nextcloud server named another site for the sign-in");
