@@ -52,7 +52,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   - `scripts/coverage.js` can hold a floor per file: a `files` block in `scripts/coverage-baseline.json` is checked
     like a folder, and `--write-baseline` re-measures the files it lists. Test: COV-08.
   - A `spaces-e2e` mutation preset covers the roster checks, key wraps, sync codec and sealed snapshot exchange of
-    `app/js/spaces/spaces-e2e.js`, between `mutate:begin` / `mutate:end` markers.
+    `app/js/spaces/spaces-e2e.js`, between `mutate:begin` / `mutate:end` markers. Its floor is 45 % (measured
+    47.3 %: 268 of 566 mutants killed); the survivors are spread across the region, most in the roster upkeep
+    (`maintain`, invites) and the garbage-collection cut-off, the next place for tests.
+  - The coverage baseline now holds per-file floors for `spaces-e2e.js`, `peer-sync.js`, `sync-delta.js` and
+    `sources.js` at their measured line, branch and function shares.
   - Mutation presets `enc-sync` and `trusted-fetch` (`scripts/mutate.js`) cover the same code; their surviving mutants
     showed where these tests were needed. Each has a floor (`min`: 72 % and 67 %, just under the measured 74.8 % and
     69.5 %); a full run below it fails (MUT-08).

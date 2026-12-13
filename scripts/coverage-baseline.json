@@ -17,5 +17,27 @@
       "branches": 76.93,
       "functions": 88.7
     }
+  },
+  "files": {
+    "app/js/integrations/sources.js": {
+      "lines": 95.92,
+      "branches": 75.58,
+      "functions": 89.78
+    },
+    "app/js/spaces/peer-sync.js": {
+      "lines": 98.23,
+      "branches": 74.39,
+      "functions": 92.26
+    },
+    "app/js/spaces/spaces-e2e.js": {
+      "lines": 85.89,
+      "branches": 74.36,
+      "functions": 79.91
+    },
+    "app/js/sync/sync-delta.js": {
+      "lines": 98.16,
+      "branches": 83.3,
+      "functions": 95.73
+    }
   }
 }

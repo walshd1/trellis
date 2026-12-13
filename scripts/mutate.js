@@ -58,7 +58,7 @@ const PRESETS = {
   // the server trust layer's key document, signature checks and trustedFetch, against the real sync server in process
   "trusted-fetch": { file: "app/js/sync/server-trust.js", region: "trusted-fetch", min: 67, test: "node app/test/server-trust.test.js" },
   // the roster checks, key wraps, the sync codec and the sealed snapshot exchange of an end-to-end encrypted space
-  "spaces-e2e": { file: "app/js/spaces/spaces-e2e.js", region: "spaces-e2e", test: "node app/test/spaces-e2e-refusals.test.js && node app/test/spaces-e2e.test.js" },
+  "spaces-e2e": { file: "app/js/spaces/spaces-e2e.js", region: "spaces-e2e", min: 45, test: "node app/test/spaces-e2e-refusals.test.js && node app/test/spaces-e2e.test.js" },
 };
 
 /* ---------- tokens ---------- */
