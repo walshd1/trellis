@@ -14,7 +14,7 @@
  *   "<id>|<advertised url>" so a follower knows where the leader is. Test seams: TRELLIS_K8S_API, TRELLIS_K8S_TOKEN_FILE,
  *   TRELLIS_K8S_CA_FILE, TRELLIS_K8S_NAMESPACE_FILE.
  *
- * API: createFileLock({file, id, url, ttlMs}) / createLeaseLock({name, id, url, ttlMs, env}) → {acquire() → Promise<bool>,
+ * API: createFileLock({file, id, url, ttlMs, now}) (now: the clock of the lock's expiry, Date.now by default) / createLeaseLock({name, id, url, ttlMs, env}) → {acquire() → Promise<bool>,
  * renew() → Promise<bool>, release() → Promise, holder() → Promise<{id, url, expiresAt} | null>, kind}. Tests:
  * test/o-cluster-control.test.js.
  */
@@ -26,7 +26,7 @@ const crypto = require("node:crypto");
 const { safeJsonParse } = require("../security");
 
 /** A file lock (see the header). */
-function createFileLock({ file, id, url = null, ttlMs = 15000 }) {
+function createFileLock({ file, id, url = null, ttlMs = 15000, now = Date.now }) {
   const mutex = file + ".mutex";
   /** Run fn inside the mkdir mutex (a stale mutex, older than 10 s, is removed). */
   async function withMutex(fn) {
@@ -51,7 +51,7 @@ function createFileLock({ file, id, url = null, ttlMs = 15000 }) {
   /** Take or renew: free, expired or ours → true. */
   async function take(onlyOurs) {
     return withMutex(() => {
-      const cur = read(); const t = Date.now();
+      const cur = read(); const t = now();
       if (cur && cur.id !== id && cur.expiresAt > t) return false;
       if (onlyOurs && (!cur || cur.id !== id)) return false;
       write({ id, url, expiresAt: t + ttlMs, at: new Date(t).toISOString() });
@@ -64,7 +64,7 @@ function createFileLock({ file, id, url = null, ttlMs = 15000 }) {
     acquire: () => take(false),
     renew: () => take(true),
     async release() { await withMutex(() => { const cur = read(); if (cur && cur.id === id) fs.rmSync(file, { force: true }); return true; }); },
-    async holder() { const c = read(); return c && c.expiresAt > Date.now() ? { id: c.id, url: c.url || null, expiresAt: c.expiresAt } : null; },
+    async holder() { const c = read(); return c && c.expiresAt > now() ? { id: c.id, url: c.url || null, expiresAt: c.expiresAt } : null; },
   };
 }
 

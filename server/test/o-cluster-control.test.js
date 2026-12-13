@@ -22,8 +22,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 test("O-CT-01 file lock: one holder, renew, release, take-over after expiry", async () => {
   const f = path.join(tmpDir("lock"), "_control.lock");
-  const a = createFileLock({ file: f, id: "a", url: "http://a", ttlMs: 300 });
-  const b = createFileLock({ file: f, id: "b", url: "http://b", ttlMs: 300 });
+  let t = 1e12; const now = () => t; // a fake clock: a slow machine (V8 coverage in CI) cannot expire the lock early
+  const a = createFileLock({ file: f, id: "a", url: "http://a", ttlMs: 300, now });
+  const b = createFileLock({ file: f, id: "b", url: "http://b", ttlMs: 300, now });
   assert.equal(await a.acquire(), true);
   assert.equal(await b.acquire(), false);
   assert.equal(await a.renew(), true);
@@ -31,7 +32,9 @@ test("O-CT-01 file lock: one holder, renew, release, take-over after expiry", as
   await a.release();
   assert.equal(await b.acquire(), true);
   assert.equal(await a.renew(), false, "renew only while holding");
-  await sleep(400);
+  t += 299;
+  assert.equal(await a.acquire(), false, "not yet expired");
+  t += 2;
   assert.equal(await a.acquire(), true, "an expired lock is taken over");
   assert.equal(await b.renew(), false);
 });
