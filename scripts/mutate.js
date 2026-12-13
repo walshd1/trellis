@@ -16,6 +16,8 @@
  *                  `region`: the selection follows the code when lines above it move)
  *   --timeout=MS   per mutant run (default: 3x the unmutated run, at least 5 s)    --jobs=N  parallel workers (default 1)
  *   --json=PATH    write the report as JSON                 --min-score=P  exit 1 when the score is below P percent
+ *   A preset's `min` is its floor: a full run of it (no --max, --lines or --region) below that score exits 1. Raise a
+ *   floor when tests improve the score; never lower one to let a change pass (belowFloor; MUT-08).
  *   --root=DIR     take the source and tests from DIR (e.g. an older commit unpacked) instead of this checkout
  *
  * Mutations (each a single token-level change; strings, comments and regular expressions are never touched):
@@ -27,7 +29,7 @@
  * file goes into its server/vendor copy too (server/scripts/vendor.js: the file after a header line), as re-vendoring would.
  *
  * API: tokenize(src) → [{t, v, s, e}]; generate(src) → [{id, op, line, col, s, e, from, to}] in file order; apply(src, m);
- * select(mutants, {lines, seed, max}); parseLines("a-b,c"); regionLines(src, name); PRESETS. */
+ * select(mutants, {lines, seed, max}); parseLines("a-b,c"); regionLines(src, name); belowFloor(reports, opts); PRESETS. */
 "use strict";
 const fs = require("node:fs");
 const os = require("node:os");
@@ -52,9 +54,9 @@ const PRESETS = {
   // min-epoch check, fencing, the peer check and the lease timers; marked in ha.js by "mutate:begin ha-lease" comments
   "ha-lease": { file: "server/src/ha.js", region: "ha-lease", test: "cd server && node --test test/n-ha-witness.test.js test/n-ha-fence.test.js test/n-ha.test.js" },
   // the encrypted delta run (encSync and the claim bookkeeping), against its refusal tests and the end-to-end cases
-  "enc-sync": { file: "app/js/sync/sync-delta.js", region: "enc-sync", test: "node app/test/sync-delta-refusals.test.js && node app/test/sync-delta-enc.test.js" },
+  "enc-sync": { file: "app/js/sync/sync-delta.js", region: "enc-sync", min: 72, test: "node app/test/sync-delta-refusals.test.js && node app/test/sync-delta-enc.test.js" },
   // the server trust layer's key document, signature checks and trustedFetch, against the real sync server in process
-  "trusted-fetch": { file: "app/js/sync/server-trust.js", region: "trusted-fetch", test: "node app/test/server-trust.test.js" },
+  "trusted-fetch": { file: "app/js/sync/server-trust.js", region: "trusted-fetch", min: 67, test: "node app/test/server-trust.test.js" },
 };
 
 /* ---------- tokens ---------- */
@@ -325,7 +327,14 @@ function show(m) {
   return `${JSON.stringify(cut(m.from))} -> ${JSON.stringify(cut(m.to))}`;
 }
 
-module.exports = { tokenize, generate, apply, compiles, parseLines, regionLines, select, rng, show, copiesOf, mutateFile, PRESETS };
+/** The reports of presets whose full run scored below the preset's min (none for a sampled or narrowed run: --max,
+ *  --lines, --region). → [{preset, score, min}] */
+function belowFloor(reports, { max = 0, lines = null, region = null } = {}) {
+  if (max || lines || region) return [];
+  return reports.filter(r => r.preset && PRESETS[r.preset] && typeof PRESETS[r.preset].min === "number" && r.score < PRESETS[r.preset].min).map(r => ({ preset: r.preset, score: r.score, min: PRESETS[r.preset].min }));
+}
+
+module.exports = { belowFloor, tokenize, generate, apply, compiles, parseLines, regionLines, select, rng, show, copiesOf, mutateFile, PRESETS };
 
 if (require.main === module) {
   const argv = process.argv.slice(2); const opt = k => { const a = argv.find(x => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : null; };
@@ -357,5 +366,8 @@ if (require.main === module) {
     if (json) { fs.mkdirSync(path.dirname(path.resolve(json)), { recursive: true }); fs.writeFileSync(json, JSON.stringify({ generated: new Date().toISOString(), reports }, null, 1) + "\n"); console.log(`wrote ${json}`); }
     const min = opt("min-score");
     if (min !== null && reports.some(r => r.score < Number(min))) process.exit(1);
+    const low = belowFloor(reports, { max: Number(opt("max")) || 0, lines: opt("lines"), region: opt("region") });
+    for (const l of low) console.log(`${l.preset}: score ${l.score}% is below its floor of ${l.min}% (PRESETS min): a test was weakened or code was added without tests`);
+    if (low.length) process.exit(1);
   })().catch(e => { console.error(e && e.message ? e.message : e); process.exitCode = 1; });
 }

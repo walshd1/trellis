@@ -50,7 +50,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   - STR-13: a v1 signature from a server pinned as signing v2 is a hard stop (a downgrade), and the device proof covers
     every body type (string, typed array, ArrayBuffer, DataView, Blob) and a `Request` input.
   - Mutation presets `enc-sync` and `trusted-fetch` (`scripts/mutate.js`) cover the same code; their surviving mutants
-    showed where these tests were needed.
+    showed where these tests were needed. Each has a floor (`min`: 72 % and 67 %, just under the measured 74.8 % and
+    69.5 %); a full run below it fails (MUT-08).
   - No app code changed.
 - The apps' self-hosted sync provider (`js/platform/platform.js`) no longer holds a second, plain client for
   `/v1/data`. That client had none of the snapshot limits, signed-answer checks or encryption hand-off of the real one

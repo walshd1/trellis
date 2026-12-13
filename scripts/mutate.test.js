@@ -86,6 +86,14 @@ t("MUT-06 presets name existing files and marked regions (no bare line numbers);
   assert.deepEqual(M.copiesOf(root, "app/lib/hlc.js", fs.readFileSync(path.join(root, "app/lib/hlc.js"), "utf8")), [], "hlc.js is not vendored");
 });
 
+t("MUT-08 a preset's floor (min): a full run below it is reported; a sampled or narrowed run never is; the A7 presets have one", () => {
+  const r = [{ preset: "enc-sync", score: M.PRESETS["enc-sync"].min - 0.1 }, { preset: "hlc", score: 1 }, { preset: "trusted-fetch", score: 100 }];
+  assert.deepEqual(M.belowFloor(r).map(x => x.preset), ["enc-sync"], "only a preset with a floor, below it");
+  assert.deepEqual(M.belowFloor(r, { max: 50 }), []); assert.deepEqual(M.belowFloor(r, { lines: "1-9" }), []); assert.deepEqual(M.belowFloor(r, { region: "x" }), []);
+  for (const [k, p] of Object.entries(M.PRESETS)) if (p.min !== undefined) assert.ok(typeof p.min === "number" && p.min > 0 && p.min <= 100, k);
+  for (const k of ["enc-sync", "trusted-fetch"]) assert.equal(typeof M.PRESETS[k].min, "number", k + " has a floor");
+});
+
 (async () => {
   // MUT-07 end to end on a module of its own (a temporary root): killed, survived and timed-out mutants, the score, and
   // the module itself left as it was
