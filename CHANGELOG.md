@@ -124,6 +124,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Server tests: SA-06 checks the shared-space role gate's coverage from the inbound gate's own table instead of the
+  source: every family of an authenticated `/v1` entry has a POLICY entry, and every POLICY family is a `/v1` family
+  of the gate (the public ones included). With the handler registry's start-up check (every authenticated entry has a
+  handler, RH-04), the routes are now covered without reading the source; SA-01 and IG-01 stay as a second view.
 - Server: every authenticated `/v1` route now goes through the handler registry. The last families move out of `v1`
   with their code unchanged: areas and sections (with the record routes), capture (`src/handlers/capture.js`, with
   the reading of its form and the stored recording), the web tools (`src/handlers/tools.js`: link previews, Unsplash,

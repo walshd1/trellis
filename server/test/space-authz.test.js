@@ -16,13 +16,17 @@
           before the gate (in route(), ahead of the bearer check) that would honour a member token.
    SA-04  outside /v1 (CalDAV, MCP, calendar, broker, push actions, incoming webhooks, the web app and any later public page):
           a member token as a bearer changes no answer (the same status as without a token).
-   SA-05  the gate runs before the API-token scope check and does not change server, API or capture tokens. */
+   SA-05  the gate runs before the API-token scope check and does not change server, API or capture tokens.
+   SA-06  the same coverage from the inbound gate's own table (no reading of the source): every family of an
+          authenticated /v1 entry has a POLICY entry, and every POLICY family is a family of a /v1 entry. */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
 const A = require("../src/space-authz");
+const I = require("../src/inbound");
+const { buildRoutes, MESSAGES } = require("../src/inbound-routes");
 const { startSpaces, TOKEN_A } = require("./helpers");
 
 const SRC = path.join(__dirname, "..", "src");
@@ -140,6 +144,20 @@ describe("shared-space role gate: route coverage", () => {
     const stale = [...declared].filter(f => !Object.hasOwn(found, f));
     assert.deepEqual(stale, [], "POLICY entries whose route family no longer exists in src/");
     for (const f of ["tasks", "data", "delta", "events", "attachments", "calendar-feed", "email-in", "spaces"]) assert.ok(Object.hasOwn(found, f), "discovery finds " + f);
+  });
+
+  test("SA-06 every authenticated /v1 family of the inbound gate is in POLICY, and every POLICY family is a /v1 family of the gate", () => {
+    const all = I.createGate({ routes: buildRoutes({ maxJsonBody: 1024 }), messages: MESSAGES, config: { maxJsonBody: 1024 } }).table.filter(e => e.parts[0] === "v1" && e.parts[1]);
+    const table = all.filter(e => e.authed);
+    const declared = new Set(A.families());
+    // a family is the entry's first segment after /v1, or each POLICY family a parameter there accepts (/v1/:secretUrl);
+    // POLICY also names the public /v1 families (join, health, connect, …) that a member token must not change
+    const inGate = fam => all.some(e => e.parts[1] === fam || (e.parts[1][0] === ":" && e.params && e.params[e.parts[1].slice(1)] && e.params[e.parts[1].slice(1)].test(fam)));
+    const literal = new Set(table.filter(e => e.parts[1][0] !== ":").map(e => e.parts[1]));
+    assert.deepEqual([...literal].filter(f => !declared.has(f)), [], "gate families with no POLICY entry (src/space-authz.js)");
+    assert.deepEqual([...declared].filter(f => !inGate(f)), [], "POLICY families no /v1 gate entry serves");
+    for (const e of table.filter(e => e.parts[1][0] === ":")) assert.ok([...declared].some(f => e.params[e.parts[1].slice(1)].test(f)), "a POLICY family for " + e.id);
+    assert.ok(literal.size > 30, String(literal.size));
   });
 
   test("SA-02 every family × path × method × role: the gate matches the expectation table, over HTTP too", async () => {
