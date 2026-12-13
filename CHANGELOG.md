@@ -122,6 +122,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: `src/app.js` is down to 115 lines and now only assembles the server. Two parts moved out unchanged:
+  `/v1` into `src/v1.js` (`createV1`), with its checks first in their order (signalling relay, capture-only, role gate,
+  scope, inbound gate), and route's stages into `src/request-stages.js` (`createStages`). Both get one `ctx` built in
+  `createApp` (the parts from `src/compose.js`, sign-in, the handler families, CORS). Draining and the cluster node,
+  built after the stages, are read through `ctx.late` when a request runs. The dead `now` helper in `v1` is gone.
+  Both files are listed with the sign-in code in `AGENTS.md`, in the security tables of `docs/SECURITY-MODEL.md`, and
+  owned in CODEOWNERS (RM-02). IG-02 reads the literal paths in `src/request-stages.js` and fails if it finds none.
+  Clean code audit SRV-02 step 5. Tests: RP-03 (the stage order), RO-01 to RO-07, and the HTTP suite.
 - Server: three handler families moved unchanged out of `src/app.js` into `src/handlers/`: `attachments.js`
   (`/v1/attachments`: the path rule, the view and editor rules of restricted projects, uploads under the storage
   budget, orphans), `records.js` (tasks, Taskwarrior contexts and import, projects, people, search, document pages)

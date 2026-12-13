@@ -1,6 +1,6 @@
 "use strict";
 /**
- * The order of refusals on /v1 (src/app.js route and v1; clean code audit SRV-01 / SRV-02, written before the request
+ * The order of refusals on /v1 (src/request-stages.js and src/v1.js, once src/app.js route and v1; clean code audit SRV-01 / SRV-02, written before the request
  * pipeline is split into stages). Each request fails two checks at once; the answer must be the earlier check's:
  * failed-sign-in throttle → authentication (401) → epoch (409) → per-token limit (429) → capture-only (403) → API token
  * scope (403) → the inbound gate (404 / 400) → the handler. docs/SECURITY-MODEL.md "Inbound gate".

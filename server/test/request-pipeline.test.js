@@ -1,7 +1,7 @@
 "use strict";
 /**
- * The request pipeline (src/request-pipeline.js) and the order of the app's stages (src/app.js route; clean code audit
- * SRV-02 step 3). A change of the order is a change of which check answers first: it must be made here on purpose, next
+ * The request pipeline (src/request-pipeline.js) and the order of the app's stages (src/request-stages.js; clean code
+ * audit SRV-02 steps 3 and 5). A change of the order is a change of which check answers first: it must be made here on purpose, next
  * to test/refusal-order.test.js. Ids: RP-01 to RP-03.
  */
 const test = require("node:test");

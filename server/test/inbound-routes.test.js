@@ -6,7 +6,7 @@
           Object.hasOwn(TABLE, seg[0]) keys, "/v1/x" strings and \/v1\/x regular expressions) has an entry in the route
           register, and every /v1 entry's family still exists in the source.
    IG-02  every literal path segment a route handler compares against (seg[i] / sub[i] in the /v1 modules, part[i] in the
-          administration and account modules, p === "/…" and startsWith("/…") in src/app.js) appears in an entry of its
+          administration and account modules, p === "/…" and startsWith("/…") in src/app.js and src/request-stages.js) appears in an entry of its
           surface: a handler branch with no declared route would be unreachable, and the builder notices here.
    IG-03  every entry declares what it takes: a write method has a body declaration (NONE, json, raw, message, alt), a
           query of "*" and every raw body carry a reason (spec.why), every passthrough schema names its reason.
@@ -84,16 +84,17 @@ describe("inbound gate: route coverage", () => {
     const v1 = tokens("/v1/"), adm = tokens("/admin/"), acc = tokens("/account/api");
     const missing = [];
     const scan = (file, re, set, label) => { for (const m of read(file).matchAll(re)) if (!set.has(m[1])) missing.push(`${label} "${m[1]}" (${file})`); };
-    const V1_FILES = ["app.js", "handlers/attachments.js", "handlers/records.js", "handlers/secrets.js", "devices.js", "spaces.js", "space-e2e.js", "space-collab.js", "space-share.js", "integrations.js", "w10-int.js", "w10-data.js", "int-nextcloud.js", "int-chat-notify.js", "int-ws.js", "int-omniproject.js", "imap-watch.js", "int-gov-notify.js", "webdav-proxy.js", "oauth-google.js", "publish.js", "models.js", "areas-sections.js", "int-suites.js", "signal.js", "live.js"];
+    const V1_FILES = ["app.js", "v1.js", "handlers/attachments.js", "handlers/records.js", "handlers/secrets.js", "devices.js", "spaces.js", "space-e2e.js", "space-collab.js", "space-share.js", "integrations.js", "w10-int.js", "w10-data.js", "int-nextcloud.js", "int-chat-notify.js", "int-ws.js", "int-omniproject.js", "imap-watch.js", "int-gov-notify.js", "webdav-proxy.js", "oauth-google.js", "publish.js", "models.js", "areas-sections.js", "int-suites.js", "signal.js", "live.js"];
     for (const f of V1_FILES) scan(f, /\b(?:seg|sub)\[\d\]\s*[!=]==?\s*["']([a-z0-9][a-z0-9_.-]*)["']/g, v1, "/v1 segment");
     for (const f of ["admin.js", "edge.js", "edge-status.js", "edge-reports.js", "billing.js"]) scan(f, /\bpart\[\d\]\s*[!=]==?\s*["']([a-z0-9][a-z0-9_.-]*)["']/g, new Set([...adm, ...acc]), "/admin/api segment");
     for (const f of ["accounts.js", "account-orgs.js"]) scan(f, /\b(?:part|sub)\[\d\]\s*[!=]==?\s*["']([a-z0-9][a-z0-9_.-]*)["']/g, acc, "/account/api segment");
     // literal paths compared in the request entry and the public routes
     const all = new Set(TABLE.map(e => e.pattern));
-    for (const f of ["app.js", "admin.js", "int-ws.js", "edge.js", "int-gov-oidc.js"]) for (const m of read(f).matchAll(/\bp === "(\/[^"]*)"/g)) {
+    assert.ok((read("request-stages.js").match(/\bp === "\//g) || []).length > 10 && (read("request-stages.js").match(/\bp\.startsWith\("\//g) || []).length > 3, "the request stages compare literal paths (src/request-stages.js)");
+    for (const f of ["app.js", "request-stages.js", "admin.js", "int-ws.js", "edge.js", "int-gov-oidc.js"]) for (const m of read(f).matchAll(/\bp === "(\/[^"]*)"/g)) {
       const segs = m[1].split("/").slice(1); if (!TABLE.some(e => I.matchRoute([e], "GET", segs) || I.matchRoute([e], "POST", segs))) missing.push(`path "${m[1]}" (${f})`);
     }
-    for (const m of read("app.js").matchAll(/\bp\.startsWith\("(\/[a-z_./-]+)"\)/g)) { const pre = m[1].replace(/\/$/, ""); if (![...all].some(p => p.startsWith(pre))) missing.push(`prefix "${m[1]}" (app.js)`); }
+    for (const f of ["app.js", "request-stages.js"]) for (const m of read(f).matchAll(/\bp\.startsWith\("(\/[a-z_./-]+)"\)/g)) { const pre = m[1].replace(/\/$/, ""); if (![...all].some(p => p.startsWith(pre))) missing.push(`prefix "${m[1]}" (${f})`); }
     assert.deepEqual(missing, [], "handler branches with no declared route (src/inbound-routes.js)");
   });
 

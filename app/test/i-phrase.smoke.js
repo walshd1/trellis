@@ -1,6 +1,6 @@
 /* Phrase sign-in follow-up (package i-phrase): off by default, revocable, follows a changed recovery phrase
  * (js/security/recovery-phrase.js, js/sync/sync-settings.js pxRpHTML, js/sync/sync.js SyncEnc.rotate/matches; server
- * /v1/recovery in server/src/app.js; docs/SECURITY-MODEL.md "Recovery phrase as the account").
+ * /v1/recovery in server/src/handlers/secrets.js; docs/SECURITY-MODEL.md "Recovery phrase as the account").
  * Needs the sync server serving the page, so run it from a folder outside .claude/ (the server refuses dot-folder paths).
  *   IPH-01 turning encryption on with a generated phrase: the "let these words sign in" switch starts unchecked and nothing
  *          is registered on the server; Settings → Sync shows phrase sign-in Off with "Turn on phrase sign-in…"
