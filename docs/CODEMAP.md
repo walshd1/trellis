@@ -122,7 +122,7 @@ Trellis store: the write funnel for synced data and the canonical record state. 
 
 - 512 lines, start-up #13
 - Defines (main: `Store`): `Store`, `TSTORE`
-- Tests: arch.test.js*, choices.smoke.js*, client-trust.smoke.js*, collab.smoke.js*, contract.test.js*, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, d-collab.smoke.js*, delta-sync.smoke.js*, edgeless-merge.test.js, edgeless-split.test.js*, edit-merge.test.js, extension-order.smoke.js*, files.smoke.js*, g-platform.smoke.js*, globals.smoke.js*, guarded-checks.test.js*, inbox-mode.smoke.js*, k-upgrade.smoke.js*, l-atrest.smoke.js*, live-edit.smoke.js*, live.smoke.js*, objects.smoke.js*, oplog.test.js, org-extra.smoke.js*, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, plane-a.smoke.js*, plane-b.smoke.js*, r10-collab.smoke.js*, r10-presets.smoke.js*, r11.smoke.js*, r12.smoke.js*, r13.smoke.js*, r13.test.js*, r14.test.js*, r15.test.js*, r16.test.js*, r17.test.js*, r2-plane.smoke.js*, redteam-depth.smoke.js*, resurrect-sync.smoke.js*, save-errors.smoke.js*, save-errors.test.js*, settings-file.smoke.js*, settings-meta.smoke.js*, space-view-state.smoke.js*, spaces-e2e.smoke.js*, spaces-e2e.test.js*, spaces-r3.smoke.js*, spaces.smoke.js*, store.test.js, sync-channels.test.js*, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta.test.js, sync-freshness.test.js, tab-writer.test.js*, taskwarrior-b.smoke.js*, taskwarrior-big.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r3.smoke.js*, taskwarrior-r4.smoke.js*, uda.test.js, ui-calendar.smoke.js, ui-flows.smoke.js, w13-native.test.js*, wave12-core.smoke.js*, wave9-pages.smoke.js, workspaces-scope.smoke.js*, ws4-spaces.smoke.js*, zk-more.smoke.js*
+- Tests: arch.test.js*, choices.smoke.js*, client-trust.smoke.js*, collab.smoke.js*, contract.test.js*, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, d-collab.smoke.js*, delta-sync.smoke.js*, edgeless-merge.test.js, edgeless-split.test.js*, edit-merge.test.js, extension-order.smoke.js*, files.smoke.js*, g-platform.smoke.js*, globals.smoke.js*, guarded-checks.test.js*, inbox-mode.smoke.js*, k-upgrade.smoke.js*, l-atrest.smoke.js*, live-edit.smoke.js*, live.smoke.js*, objects.smoke.js*, oplog.test.js, org-extra.smoke.js*, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, plane-a.smoke.js*, plane-b.smoke.js*, r10-collab.smoke.js*, r10-presets.smoke.js*, r11.smoke.js*, r12.smoke.js*, r13.smoke.js*, r13.test.js*, r14.test.js*, r15.test.js*, r16.test.js*, r17.test.js*, r2-plane.smoke.js*, redteam-depth.smoke.js*, resurrect-sync.smoke.js*, save-errors.smoke.js*, save-errors.test.js*, settings-file.smoke.js*, settings-meta.smoke.js*, space-view-state.smoke.js*, spaces-e2e.smoke.js*, spaces-e2e.test.js*, spaces-r3.smoke.js*, spaces.smoke.js*, store.test.js, sync-channels.test.js*, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta-refusals.test.js, sync-delta.test.js, sync-freshness.test.js, tab-writer.test.js*, taskwarrior-b.smoke.js*, taskwarrior-big.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r3.smoke.js*, taskwarrior-r4.smoke.js*, uda.test.js, ui-calendar.smoke.js, ui-flows.smoke.js, w13-native.test.js*, wave12-core.smoke.js*, wave9-pages.smoke.js, workspaces-scope.smoke.js*, ws4-spaces.smoke.js*, zk-more.smoke.js*
 
 <a id="f-js-core-core-js"></a>
 ### js/core/core.js
@@ -351,7 +351,7 @@ Trellis hybrid logical clock (docs/REFACTOR-PLAN.md section 5, "Where the CRDT s
 
 - 106 lines, start-up #19
 - Defines: `TrellisHLC`
-- Tests: contract.test.js, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, envelope4.test.js, hlc.test.js, oplog.test.js, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, peer-proto.test.js, r14.test.js, r15.test.js, r16.test.js, roster.test.js, sync-channels.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta.test.js, sync-freshness.test.js, sync-props.test.js
+- Tests: contract.test.js, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, envelope4.test.js, hlc.test.js, oplog.test.js, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, peer-proto.test.js, r14.test.js, r15.test.js, r16.test.js, roster.test.js, sync-channels.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta-refusals.test.js, sync-delta.test.js, sync-freshness.test.js, sync-props.test.js
 
 <a id="f-js-sync-crdt-js"></a>
 ### js/sync/crdt.js
@@ -360,7 +360,7 @@ Trellis per-field clocks and op log (CRDT step 1)
 
 - 311 lines, start-up #20
 - Defines (main: `TrellisCrdt`): `TrellisCrdt`
-- Tests: crdt-converge.test.js, crdt-fields.test.js, crdt-sync.smoke.js*, crdt.test.js, delta-sync.smoke.js*, edgeless-merge.test.js, edit-merge.test.js, globals.smoke.js*, oplog.test.js, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, p2p.smoke.js*, space-view-state.smoke.js*, spaces.smoke.js*, sync-channels.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta.test.js, sync-freshness.smoke.js*, sync-freshness.test.js, sync-model.test.js, sync-props.test.js, uda.test.js
+- Tests: crdt-converge.test.js, crdt-fields.test.js, crdt-sync.smoke.js*, crdt.test.js, delta-sync.smoke.js*, edgeless-merge.test.js, edit-merge.test.js, globals.smoke.js*, oplog.test.js, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, p2p.smoke.js*, space-view-state.smoke.js*, spaces.smoke.js*, sync-channels.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta-refusals.test.js, sync-delta.test.js, sync-freshness.smoke.js*, sync-freshness.test.js, sync-model.test.js, sync-props.test.js, uda.test.js
 
 <a id="f-js-sync-edit-merge-js"></a>
 ### js/sync/edit-merge.js
@@ -378,7 +378,7 @@ Trellis delta sync, the device side (CONTRACT.md "Delta sync"
 
 - 555 lines, start-up #22
 - Defines (main: `TrellisDeltaSync`): `TrellisDeltaSync`
-- Tests: crdt-converge.test.js, delta-sync.smoke.js, link-providers.test.js, perf-app.js, perf-w11p.smoke.js, spaces-e2e.test.js, sw-cache.smoke.js, sync-channels.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, sync-freshness.test.js, wave10-data.smoke.js
+- Tests: crdt-converge.test.js, delta-sync.smoke.js, link-providers.test.js, perf-app.js, perf-w11p.smoke.js, spaces-e2e.test.js, sw-cache.smoke.js, sync-channels.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta-refusals.test.js, sync-freshness.test.js, wave10-data.smoke.js
 
 <a id="f-js-sync-trellis-sync-http-js"></a>
 ### js/sync/trellis-sync-http.js

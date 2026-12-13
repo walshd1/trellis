@@ -32,6 +32,19 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   Empty `catch` blocks and `{ x, ...rest }` omissions are allowed; files that hand functions to the browser skip
   `no-undef`. The findings were fixed: three unused variables or functions removed and five regular expressions
   written with `{n}` instead of runs of spaces (same matches). Test: LNT-01.
+- Refusal tests for two security state machines, one check per way they refuse:
+  - `app/test/sync-delta-refusals.test.js` covers the encrypted delta sync (`js/sync/sync-delta.js`). It drives the
+    real engine against a scripted relay and codec, so the branches only the shared-space codec reaches are tested too.
+    Covered: relay full, sequence conflict, refused, no delta route, other errors, relay fallback, a bad answer, a
+    refused batch, withheld, rollback, a malformed or truncated op log, and the three ways a claim is dropped. Each
+    check also confirms that nothing refused was applied, committed or saved as authenticated. Tests: DR-01..14.
+  - STR-12 in `app/test/server-trust.test.js` covers the trust paths no other test reached:
+    - a key document that is not its own key, or not signed for this request;
+    - a blocked server, which makes no network request;
+    - a stream signature on an answer that is not a stream;
+    - an answer under another key id, with no key document or with one that does not vouch for it;
+    - a server with no key document, asked again after ten minutes.
+  - No app code changed.
 
 ### Clean code: shared helpers
 - Server: every refusal of the passkey checks (`src/webauthn.js`) now has its own test, with the exact error code and

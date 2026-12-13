@@ -181,6 +181,55 @@ const tamper = fn => async (u, i) => { const r = await fetch(u, i); const hd = n
         assert.strictEqual(r2.status, 200, "once it answers, it is pinned (no 10-minute unpinned spell) and the proof works");
       } finally { await h3.close(); }
     });
+    await ok("STR-12 the refusals the cases above leave out: a key document that is not its own key or not signed for this request, no network once blocked, a stream signature on another answer, another key with no key document, an older server asked again after ten minutes", async () => {
+      const WK = "/.well-known/trellis-server-key";
+      const docRes = await fetch(base + WK, { headers: { "X-Trellis-Challenge": TS.nonce(), "X-Trellis-Sig-Version": "2" } });
+      const doc = { body: await docRes.arrayBuffer(), status: docRes.status, headers: new Headers(docRes.headers) };
+      const docJ = JSON.parse(new TextDecoder().decode(doc.body));
+      // a key document whose key id is not its key's: refused before its signature is looked at, nothing pinned
+      const a1 = "http://127.0.0.1:11";
+      const mism = async () => new Response(JSON.stringify(Object.assign({}, docJ, { kid: "A".repeat(22) })), { status: 200, headers: { "content-type": "application/json" } });
+      await untrusted(TT.fetch(a1, a1 + "/v1/tasks", auth(TOKEN_A), mism), "bad_doc");
+      assert.strictEqual(TT.pin(a1), null, "nothing pinned");
+      // blocked: every later request stops before the network, with the first refusal's reason
+      let calls = 0; const counted = async (u, i) => { calls++; return fetch(u, i); };
+      await untrusted(TT.fetch(a1, a1 + "/v1/tasks", auth(TOKEN_A), counted), "bad_doc");
+      assert.strictEqual(calls, 0, "no request reached the network"); TT.alerts.delete(a1);
+      // the real server's key document, signed for another request's challenge (a replayed copy): refused, nothing pinned
+      const a2 = "http://127.0.0.1:12";
+      await untrusted(TT.fetch(a2, a2 + "/v1/tasks", auth(TOKEN_A), async () => new Response(doc.body.slice(0), { status: doc.status, headers: doc.headers })), "bad_doc");
+      assert.strictEqual(TT.pin(a2), null); TT.alerts.delete(a2);
+      // a stream signature (mode s) on an answer that is not an event stream: a hard stop
+      const ac = new AbortController();
+      const notStream = async (u, i) => { const r0 = await fetch(u, i); const hd = new Headers(r0.headers); hd.set("content-type", "application/json"); return new Response(r0.body, { status: r0.status, headers: hd }); };
+      await untrusted(TT.fetch(base, base + "/v1/events", { headers: { Authorization: "Bearer " + TOKEN_A }, signal: ac.signal }, notStream), "bad_sig");
+      ac.abort(); TT.alerts.delete(base);
+      // an answer signed under another key id: with no key document to vouch for it, unsigned; with the pinned key's own
+      // document (which names no such key), key_changed; the pin never moves
+      const before = TT.pin(base);
+      const otherKid = (await TS.kidOf(crypto.randomBytes(32))).replace(/^./, c => (c === "B" ? "C" : "B"));
+      const reKid = docAnswer => async (u, i) => {
+        if (u.endsWith(WK)) return docAnswer(u, i);
+        const r0 = await fetch(u, i); const s = TS.parseSig(r0.headers.get("x-trellis-sig")); const hd = new Headers(r0.headers);
+        hd.set("x-trellis-sig", TS.fmtSig(Object.assign({}, s, { kid: otherKid }))); return new Response(await r0.arrayBuffer(), { status: r0.status, headers: hd });
+      };
+      await untrusted(TT.fetch(base, base + "/v1/tasks", auth(TOKEN_A), reKid(async () => new Response("nf", { status: 404 }))), "unsigned"); TT.alerts.delete(base);
+      await untrusted(TT.fetch(base, base + "/v1/tasks", auth(TOKEN_A), reKid((u, i) => fetch(u, i))), "key_changed");
+      assert.strictEqual(TT.alert(base).seen.kid, before.kid, "the warning shows the key the document named"); TT.alerts.delete(base);
+      assert.deepStrictEqual(TT.pin(base), before, "the pin is unchanged");
+      // an older server (no key document) is used unpinned and not asked again for ten minutes; then it is asked again
+      const a3 = "http://127.0.0.1:13"; let asks = 0;
+      const older = async u => { if (u.endsWith(WK)) { asks++; return new Response("nf", { status: 404 }); } return new Response('{"tasks":[]}', { status: 200 }); };
+      try {
+        assert.strictEqual((await TT.fetch(a3, a3 + "/v1/tasks", auth(TOKEN_A), older)).status, 200);
+        assert.strictEqual((await TT.fetch(a3, a3 + "/v1/tasks", auth(TOKEN_A), older)).status, 200);
+        assert.strictEqual(asks, 1, "remembered as an older server");
+        TT.test.now = () => Date.now() + 11 * 60000;
+        await TT.fetch(a3, a3 + "/v1/tasks", auth(TOKEN_A), older);
+        assert.strictEqual(asks, 2, "asked again after ten minutes (it may have been upgraded)");
+      } finally { TT.test.now = null; }
+      assert.strictEqual((await TT.fetch(base, base + "/v1/tasks", auth(TOKEN_A), raw)).status, 200, "the real server still works");
+    });
     await ok("SRV-AUTH-01 / CC-01: an answer is bound to the credential that asked (another library's signed answer is a hard stop, never downgraded); the epoch is used only when signed, and a forged one remembered earlier recovers", async () => {
       const d4 = require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "tt-epoch-"));
       require("../../server/src/ha.js").writeEpochFile(d4, { epoch: 4 }); // a server promoted four times
