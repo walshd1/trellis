@@ -73,6 +73,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   status, the code and the message, and that `data.json`, `delta.json` and `haves.json` are unchanged afterwards. Answers
   with a 5xx status keep their code and say only "internal error", and the tests pin that. Tests: DRF-01..03
   (`test/delta-refusals.test.js`).
+- Server: the administrator sign-in and console refusals that no test named by code now each have a case. The cases
+  cover a wrong setup key, a second bootstrap, a wrong or unknown name and password (the same answer), the lock-out
+  per name, no session, a code step out of turn, a taken name, removing yourself, a policy with no setting, and a
+  passkey sign-in with none registered. Each case checks that the accounts and settings in `_admin.json` are unchanged.
+  Tests: ARF-01..02 (`test/admin-refusals.test.js`).
 - Tests: SSRF-03 no longer fails when another test file running in parallel reuses its unanswered port. The port stays
   held by a listener that drops every connection.
 
