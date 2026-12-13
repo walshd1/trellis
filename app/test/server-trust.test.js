@@ -230,6 +230,28 @@ const tamper = fn => async (u, i) => { const r = await fetch(u, i); const hd = n
       } finally { TT.test.now = null; }
       assert.strictEqual((await TT.fetch(base, base + "/v1/tasks", auth(TOKEN_A), raw)).status, 200, "the real server still works");
     });
+    await ok("STR-13 a v1 signature on a server pinned as signing v2 is a hard stop (a downgrade); every body type and a Request input are covered by the device proof", async () => {
+      const h5 = await startApp({ TRELLIS_SYNC_SIG_V1: "on", TRELLIS_SYNC_AUTH_FAILURE_MAX: "0", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" });
+      try {
+        assert.strictEqual((await TT.fetch(h5.base, h5.base + "/v1/tasks", auth(TOKEN_A), raw)).status, 200);
+        assert.strictEqual(TT.pin(h5.base).b, 1, "pinned as a server that signs v2");
+        // an interceptor drops the request's v2 offer: the server (v1 still on) signs v1 over the same challenge
+        const down = async (u, i) => { const hd = Object.assign({}, i.headers); for (const k of Object.keys(hd)) if (/^x-trellis-sig-version$/i.test(k)) delete hd[k]; return fetch(u, Object.assign({}, i, { headers: hd })); };
+        let v = null; await fetch(h5.base + "/v1/tasks", { headers: { Authorization: "Bearer " + TOKEN_A, "X-Trellis-Challenge": TS.nonce() } }).then(r => { v = TS.parseSig(r.headers.get("x-trellis-sig")); });
+        assert.strictEqual(v && v.v, 1, "the server does sign v1 when not asked for v2");
+        await untrusted(TT.fetch(h5.base, h5.base + "/v1/tasks", auth(TOKEN_A), down), "bad_sig"); TT.alerts.delete(h5.base);
+      } finally { await h5.close(); }
+      // the proof covers the exact bytes sent, whatever form the body takes (base: the device bound in STR-04)
+      const dev = TT.test.dev; const H = { Authorization: "Bearer " + dev.credential, "Content-Type": "application/json" };
+      const json = t => JSON.stringify({ title: t }), te = new TextEncoder();
+      for (const [kind, body] of [["string", json("s")], ["Uint8Array", te.encode(json("u8"))], ["ArrayBuffer", te.encode(json("ab")).buffer], ["DataView", new DataView(te.encode(json("dv")).buffer)], ["Blob", new Blob([json("blob")], { type: "application/json" })]]) {
+        const r = await TT.fetch(base, base + "/v1/tasks", { method: "POST", headers: H, body }, raw);
+        assert.strictEqual(r.status, 201, kind + " body");
+      }
+      const rq = new Request(base + "/v1/tasks", { method: "POST", headers: H, body: json("request") });
+      assert.strictEqual((await TT.fetch(base, rq, undefined, raw)).status, 201, "a Request input: its method, headers and body");
+      assert.strictEqual((await TT.fetch(base, new Request(base + "/v1/devices", { headers: { Authorization: "Bearer " + dev.credential } }), undefined, raw)).status, 200, "a GET Request input");
+    });
     await ok("SRV-AUTH-01 / CC-01: an answer is bound to the credential that asked (another library's signed answer is a hard stop, never downgraded); the epoch is used only when signed, and a forged one remembered earlier recovers", async () => {
       const d4 = require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "tt-epoch-"));
       require("../../server/src/ha.js").writeEpochFile(d4, { epoch: 4 }); // a server promoted four times

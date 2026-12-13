@@ -37,13 +37,20 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     real engine against a scripted relay and codec, so the branches only the shared-space codec reaches are tested too.
     Covered: relay full, sequence conflict, refused, no delta route, other errors, relay fallback, a bad answer, a
     refused batch, withheld, rollback, a malformed or truncated op log, and the three ways a claim is dropped. Each
-    check also confirms that nothing refused was applied, committed or saved as authenticated. Tests: DR-01..14.
+    check also confirms that nothing refused was applied, committed or saved as authenticated. DR-15..21 characterise
+    the sending side: sealing and acknowledging a batch, resending an unacknowledged one as the same envelope, the
+    500-record split, settings sent once until they change, deletes, read-only codecs, heartbeats and held batches.
+    Tests: DR-01..21.
   - STR-12 in `app/test/server-trust.test.js` covers the trust paths no other test reached:
     - a key document that is not its own key, or not signed for this request;
     - a blocked server, which makes no network request;
     - a stream signature on an answer that is not a stream;
     - an answer under another key id, with no key document or with one that does not vouch for it;
     - a server with no key document, asked again after ten minutes.
+  - STR-13: a v1 signature from a server pinned as signing v2 is a hard stop (a downgrade), and the device proof covers
+    every body type (string, typed array, ArrayBuffer, DataView, Blob) and a `Request` input.
+  - Mutation presets `enc-sync` and `trusted-fetch` (`scripts/mutate.js`) cover the same code; their surviving mutants
+    showed where these tests were needed.
   - No app code changed.
 - The apps' self-hosted sync provider (`js/platform/platform.js`) no longer holds a second, plain client for
   `/v1/data`. That client had none of the snapshot limits, signed-answer checks or encryption hand-off of the real one

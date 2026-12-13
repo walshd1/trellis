@@ -19,6 +19,18 @@
      DR-13 claim_have: a chain-point claim past what the relay holds for the node (or a relay naming no HAVE): dropped
      DR-14 claim_uncorroborated: a claim past every position authenticated batches name for the node: dropped, and the
            withheld check then runs against what this device authenticated
+   The sending side, characterised (each also a check the mutation preset enc-sync showed unpinned):
+     DR-15 an edit is sealed into one batch with this device's vector; once the relay names its seq the op log is
+           acknowledged, the batch accepted and nothing is sent again
+     DR-16 a batch the relay does not acknowledge goes again as the same envelope (same iv) and nothing is acknowledged;
+           the run stops after MAX_ROUNDS asks
+     DR-17 more than 500 changed records: 500 in the first batch, the rest in the next round of the same run
+     DR-18 settings: a changed synced key goes in the batch once; acknowledged, it is not sent again until it changes
+     DR-19 a deleted record goes as rec null with its tombstone time
+     DR-20 a read-only codec (a viewer of a shared space) seals nothing and only pulls; an idle device seals an empty
+           heartbeat batch on the first round only when the codec says one is due
+     DR-21 a batch the codec holds (defer: its chain goes on past this answer) is offered again after the rest of the
+           answer and applied then; one still held at the end is not applied and the next ask starts past it
    Run: node app/test/sync-delta-refusals.test.js (also by scripts/run-tests.js --unit) */
 "use strict";
 const assert = require("node:assert");
@@ -34,20 +46,20 @@ const X = "nodeX0000000", Y = "nodeY0000000"; // two other devices
  * A device with a scripted relay and codec. answers: functions (body, D) → an answer {ok, ...} or a thrown error, one per
  * request, in order. codec: overrides of the fake codec. state: the engine's stored encrypted state to start from.
  */
-function device({ answers = [], codec = {}, state = {}, oplog = null } = {}) {
+function device({ answers = [], answer = null, codec = {}, state = {}, oplog = null } = {}) {
   delete require.cache[require.resolve("../js/core/store.js")]; const Store = require("../js/core/store.js");
   const S = { settings: {} }; Store.bind(() => S); Store.expose(S); COLLS.forEach(c => Store.commitAtLoad(c));
   // meta.get hands back a copy of deltaSync, as a stored setting reads back: only what the engine saves is kept
   const m = { deviceId: "me", hlcNode: H.newNode(() => Math.random()) };
   const meta = { get: (k, d) => (k in m ? (k === "deltaSync" ? JSON.parse(JSON.stringify(m[k])) : m[k]) : d), set: (k, v) => { m[k] = v; }, all: () => Object.assign({}, m) };
   const ops = new Map(); const crdt = C.create({ store: Store, meta, backend: () => ({ putOps: es => es.forEach(e => ops.set(e.id, e)), delOps: ids => ids.forEach(id => ops.delete(id)), readOps: async () => [...ops.values()] }) }); crdt.install();
-  const D = { Store, m, meta, crdt, requests: [], snaps: [], committed: [], opened: [], dropped: [], accepted: [] };
-  let bseq = 0, sealed = 0;
+  const D = { Store, S, m, meta, crdt, requests: [], snaps: [], committed: [], opened: [], dropped: [], accepted: [] };
+  let bseq = 0, sealed = 0, unacked = null; D.sealed = [];
   D.codec = Object.assign({
     on: true, readOnly: false,
-    pendingBatch: () => null,
-    sealBatch: async (text, mt) => { sealed++; return { v: 3, node: mt.node, seq: bseq + 1, iv: "iv-own-" + sealed, text }; },
-    batchAccepted: b => { bseq = Math.max(bseq, b.seq); D.accepted.push(b.seq); },
+    pendingBatch: () => unacked, // a sealed batch the relay has not acknowledged goes again as it is
+    sealBatch: async (text, mt) => { sealed++; unacked = { v: 3, node: mt.node, seq: bseq + 1, iv: "iv-own-" + sealed, text, meta: mt }; D.sealed.push(unacked); return unacked; },
+    batchAccepted: b => { bseq = Math.max(bseq, b.seq); D.accepted.push(b.seq); if (unacked && unacked.iv === b.iv) unacked = null; },
     state: () => ({ bseq }),
     openBatch: async (envB, auth, upTo, o) => { D.opened.push({ node: envB.node, seq: envB.seq, auth, upTo, chain: o && o.chain }); if (envB.refuse) throw { code: envB.refuse }; return { text: envB.text, meta: { vector: envB.vector || {} } }; },
     commitBatch: envB => D.committed.push(envB.node + ":" + envB.seq),
@@ -57,12 +69,14 @@ function device({ answers = [], codec = {}, state = {}, oplog = null } = {}) {
   const st0 = Object.assign({ epoch: "e1", vector: {}, claim: {}, set: {}, full: [], opAck: 0, snapEtag: null }, state);
   m.deltaSync = { [KEY + "|enc"]: st0 };
   D.engine = DS.create({ store: Store, oplog: oplog ? oplog(crdt.oplog) : crdt.oplog, meta, node: crdt.node, key: KEY, codec: D.codec, applyRemote: o => Store.applyRemote(o),
-    request: async body => { D.requests.push(JSON.parse(JSON.stringify(body))); const f = answers.shift(); if (!f) throw new Error("no answer scripted for request " + D.requests.length); return { json: await f(body, D), bytes: 1, sent: 1 }; },
+    request: async body => { D.requests.push(JSON.parse(JSON.stringify(body))); const f = answer || answers.shift(); if (!f) throw new Error("no answer scripted for request " + D.requests.length); return { json: await f(body, D), bytes: 1, sent: 1 }; },
     encSnapshot: async o => { D.snaps.push(o); return { vector: {}, etag: "snap-etag", wrote: !!o.force }; },
     snapshot: async () => { throw new Error("the plain snapshot exchange must never run with encryption on"); },
     settings: () => S.settings, skip: () => [], enabled: () => true });
   D.st = () => m.deltaSync[KEY + "|enc"];
   D.titles = () => Object.values(Store.all("tasks") || {}).map(t => t.title).sort();
+  D.recsOf = i => JSON.parse(D.requests[i].batch.text).recs;
+  D.settingsOf = i => JSON.parse(D.requests[i].batch.text).settings;
   return D;
 }
 /** A batch of another device carrying one task. */
@@ -70,6 +84,8 @@ const batch = (node, seq, title, extra = {}) => Object.assign({ v: 3, node, seq,
 const httpErr = (status, code) => () => { throw { status, body: code ? { code } : {} }; };
 const rejects = async (p, code, msg) => { let e = null; try { await p; } catch (x) { e = x; } assert.ok(e && e.code === code, `${msg}: expected code ${code}, got ${e ? e.code || e.message : "no error"}`); return e; };
 const answerOk = (o = {}) => () => Object.assign({ ok: true, vector: {}, batches: [], more: false }, o);
+/** A relay that stores every batch it is sent: its vector names this device's latest seq. */
+const storing = (extra = () => ({})) => { let top = 0; return (body, D) => { if (body.batch) top = Math.max(top, body.batch.seq); return Object.assign({ ok: true, vector: top ? { [body.node]: top } : {}, batches: [], more: false }, extra(body, D)); }; };
 
 const tests = [];
 const ok = (name, fn) => tests.push([name, fn]);
@@ -190,6 +206,90 @@ ok("DR-14 claim_uncorroborated: a claim past every position authenticated batche
   const r = D.requests; assert.strictEqual(r.length, 2); assert.strictEqual(r[0].vector[X], 9, "the first round fetched from the claim");
   assert.strictEqual(r[1].vector[X], undefined, "the second from what this device authenticated");
   assert.deepStrictEqual(D.st().claim, {}, "the dropped claim is saved as dropped");
+});
+
+ok("DR-15 an edit is sealed into one batch; acknowledged, the op log is acknowledged and nothing is sent again", async () => {
+  const D = device({ answer: storing() });
+  D.Store.put("tasks", { id: "a1", title: "alpha" });
+  await D.engine.sync();
+  assert.strictEqual(D.requests.length, 1, "one ask"); assert.ok(D.requests[0].batch, "with a batch");
+  assert.deepStrictEqual(D.recsOf(0).map(r => r.id), ["a1"]); assert.strictEqual(D.recsOf(0)[0].rec.title, "alpha");
+  assert.deepStrictEqual(D.sealed[0].meta.vector, {}, "sealed over this device's authenticated vector");
+  assert.deepStrictEqual(D.accepted, [1]); assert.ok(D.st().opAck >= 1, "the op log is acknowledged"); assert.strictEqual(D.st().pend, null);
+  await D.engine.sync();
+  assert.strictEqual(D.requests.length, 2); assert.strictEqual(D.requests[1].batch, undefined, "nothing new to send");
+});
+
+ok("DR-16 a batch the relay does not acknowledge goes again as the same envelope; nothing is acknowledged; at most MAX_ROUNDS asks", async () => {
+  const D = device({ answer: answerOk() });
+  D.Store.put("tasks", { id: "a1", title: "alpha" });
+  await D.engine.sync();
+  assert.strictEqual(D.requests.length, 8, "MAX_ROUNDS asks, then the run ends");
+  assert.strictEqual(D.sealed.length, 1, "sealed once"); assert.ok(D.requests.every(r => r.batch && r.batch.iv === D.sealed[0].iv), "the same envelope each time");
+  assert.strictEqual(D.st().opAck, 0); assert.deepStrictEqual(D.accepted, []); assert.strictEqual(D.st().pend.iv, D.sealed[0].iv);
+  const E = device({ answers: [answerOk(), answerOk({ vector: {} })].concat(Array(8).fill(null)).map((f, i) => f || ((b) => ({ ok: true, vector: { [b.node]: 1 }, batches: [] }))) });
+  E.Store.put("tasks", { id: "b1", title: "beta" });
+  await E.engine.sync();
+  assert.deepStrictEqual(E.accepted, [1], "acknowledged on the third ask"); assert.strictEqual(E.requests[2].batch.iv, E.sealed[0].iv); assert.ok(E.st().opAck >= 1); assert.strictEqual(E.st().pend, null);
+});
+
+ok("DR-17 more than 500 changed records: 500 in the first batch, the rest in the next round", async () => {
+  const D = device({ answer: storing() });
+  for (let i = 0; i < 503; i++) D.Store.put("tasks", { id: "t" + String(i).padStart(4, "0"), title: "t" + i });
+  await D.engine.sync();
+  const sizes = D.requests.filter(r => r.batch).map((r, i) => JSON.parse(r.batch.text).recs.length);
+  assert.deepStrictEqual(sizes, [500, 3]); assert.deepStrictEqual(D.accepted, [1, 2]);
+  assert.deepStrictEqual(D.st().full, [], "nothing left over"); assert.strictEqual(D.st().pend, null);
+});
+
+ok("DR-18 a changed synced settings key goes once; acknowledged, not again until it changes", async () => {
+  const D = device({ answer: storing() });
+  D.S.settings.tagColors = { work: "#336699" }; D.Store.put("settings", D.S.settings);
+  await D.engine.sync();
+  assert.deepStrictEqual(Object.keys(D.settingsOf(0)), ["tagColors"]);
+  assert.ok(D.st().set.tagColors, "the acknowledged signature is kept");
+  await D.engine.sync();
+  assert.strictEqual(D.requests[1].batch, undefined, "unchanged: not sent again");
+  D.S.settings.tagColors = { work: "#993366" }; D.Store.put("settings", D.S.settings);
+  await D.engine.sync();
+  assert.deepStrictEqual(Object.keys(D.settingsOf(2)), ["tagColors"], "changed: sent again");
+});
+
+ok("DR-19 a deleted record goes as rec null with its tombstone time", async () => {
+  const D = device({ answer: storing() });
+  D.Store.put("tasks", { id: "gone1", title: "x" }); await D.engine.sync();
+  D.Store.delete("tasks", { id: "gone1", deletedAt: 12345 }); D.m.tombstones = Object.assign({}, D.m.tombstones, { gone1: 12345 });
+  await D.engine.sync();
+  const r = D.recsOf(1).find(x => x.id === "gone1");
+  assert.ok(r, "the delete is sent"); assert.strictEqual(r.rec, null); assert.strictEqual(r.tomb, 12345);
+});
+
+ok("DR-20 a read-only codec seals nothing and only pulls; an idle device seals an empty heartbeat on the first round when one is due", async () => {
+  const D = device({ codec: { readOnly: true }, answer: answerOk({ batches: [batch(X, 1, "from X")] }) });
+  D.Store.put("tasks", { id: "mine", title: "mine" });
+  await D.engine.sync();
+  assert.ok(D.requests.every(r => !r.batch), "nothing sent"); assert.strictEqual(D.sealed.length, 0);
+  assert.ok(D.titles().includes("from X"), "it still pulls");
+  let due = 0; const E = device({ codec: { beatDue: () => { due++; return true; } }, answer: storing() });
+  await E.engine.sync();
+  assert.strictEqual(E.sealed.length, 1, "one heartbeat"); assert.deepStrictEqual(JSON.parse(E.sealed[0].text), { recs: [], settings: {} });
+  const F = device({ codec: { beatDue: () => false }, answer: storing() });
+  await F.engine.sync();
+  assert.strictEqual(F.sealed.length, 0, "no heartbeat when none is due");
+});
+
+ok("DR-21 a held batch (defer) is offered again after the rest of the answer and applied then; one still held is not applied and the next ask starts past it", async () => {
+  let offers = 0;
+  const D = device({ codec: { openBatch: async (envB, auth, upTo, o) => { D.opened.push({ node: envB.node, seq: envB.seq }); if (envB.node === X && offers++ === 0) return { defer: true }; return { text: envB.text, meta: { vector: {} } }; } },
+    answers: [answerOk({ batches: [batch(X, 1, "held X"), batch(Y, 1, "from Y")] })] });
+  await D.engine.sync();
+  assert.deepStrictEqual(D.opened.map(o => o.node + o.seq), [X + "1", Y + "1", X + "1"], "offered again after the rest");
+  assert.ok(D.titles().includes("held X") && D.titles().includes("from Y")); assert.deepStrictEqual(D.committed, [Y + ":1", X + ":1"]);
+  const E = device({ codec: { openBatch: async envB => (envB.node === X ? { defer: true } : { text: envB.text, meta: { vector: {} } }) },
+    answers: [answerOk({ batches: [batch(X, 1, "held X")], more: true }), answerOk()] });
+  await E.engine.sync();
+  assert.ok(!E.titles().includes("held X"), "never applied while held"); assert.strictEqual(E.st().vector[X], undefined, "nor authenticated");
+  assert.strictEqual(E.requests[1].vector[X], 1, "the next ask starts past the held batch");
 });
 
 (async () => {
