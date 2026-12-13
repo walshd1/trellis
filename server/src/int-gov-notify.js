@@ -167,8 +167,7 @@ function createGovNotify({ store, service, config, clock = () => new Date(), log
   }
   /** Run the SMS pass with the integrations scheduler (one job; the e-mail pass uses this module as its mailer). */
   function attach(integrations) {
-    const t0 = integrations.tick;
-    integrations.tick = async now => { const out = await t0(now); if (out && !out.skipped) out.sms = await tick(now || clock()).catch(() => 0); return out; };
+    integrations.onTick(async (out, now) => { out.sms = await tick(now || clock()).catch(() => 0); });
     return integrations;
   }
   return { enabled, emailOn, smsOn, sendEmail, sendSms, route, tick, attach, load, update };

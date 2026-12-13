@@ -483,6 +483,9 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   /* ---------- scheduler ---------- */
   // each library on its own (src/ns-runner.js): a slow source or mail server of one library holds back no other library
   const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "integrations" });
+  /* passes that run after each scheduler pass, in order of registration: fn(out, now) may add its own count to out
+     (src/int-gov-notify.js: the text-message pass) */
+  const tickHooks = [];
   /** One scheduler pass over every configured namespace (the server calls this every minute; tests call it directly). */
   async function tick(now = clock()) {
     const out = { reminders: 0, digests: 0, sources: 0 };
@@ -504,13 +507,14 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
           if (logger) logger.warn("integrations tick failed", { err: String(e && e.message || e).slice(0, 300) });
         }
     });
+    for (const f of tickHooks) await f(out, now);
     return out;
   }
   let timer = null;
   function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
   function stop() { if (timer) clearInterval(timer); timer = null; }
 
-  return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, idle: runner.idle, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, sendVerify, confirmMail, owned, mail, view, viewOf, digestOf, reminderTimes };
+  return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, onTick: fn => { tickHooks.push(fn); }, idle: runner.idle, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, sendVerify, confirmMail, owned, mail, view, viewOf, digestOf, reminderTimes };
 }
 
 module.exports = { createIntegrations, digestOf, reminderTimes, openTask, originOf, SOURCE_TYPES };

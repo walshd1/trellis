@@ -120,13 +120,13 @@ test("BW-03 audit wrapper: audit, connect and revoke events; a failing bus never
   const broken = { emit: () => { throw new Error("broken"); }, brokered: false };
   const a2 = createWiring({ bus: broken, config: {} }).audit(base);
   assert.equal(a2("secret.revoke", { ns: NS_A }).event, "secret.revoke");
-  // library-changed: a delta that changed nothing emits nothing; a failing emit does not fail the write
-  const emitted = [];
-  const svc = createWiring({ bus: { emit: (t, p) => { emitted.push(p); } }, config: {} }).libraryChanged({ delta: async () => ({ changed: false }), mutate: async () => "r" });
-  await svc.delta(NS_A, {}); assert.equal(emitted.length, 0);
-  assert.equal(await svc.mutate(NS_A, () => {}), "r"); assert.equal(emitted.length, 1); assert.equal(emitted[0].kind, "mutate");
-  const svc2 = createWiring({ bus: broken, config: {} }).libraryChanged({ mutate: async () => "ok" });
-  assert.equal(await svc2.mutate(NS_A, () => {}), "ok");
+  // library-changed: the service's after-write hook emits ids only (the delta skip and the never-fail rule: write-hooks WH-03)
+  const emitted = [], hooks = [];
+  const svc = { onWrite: fn => { hooks.push(fn); } };
+  assert.equal(createWiring({ bus: { emit: (t, p) => { emitted.push([t, p]); } }, config: {} }).libraryChanged(svc), svc);
+  assert.equal(hooks.length, 1);
+  hooks[0]("mutate", NS_A, null, "r"); hooks[0]("putData", NS_A, "phone-1", {}); hooks[0]("mutate", "not-a-namespace", null, "r");
+  assert.deepEqual(emitted.map(([t, p]) => [t, p.kind, p.ns, p.by]), [["trellis.event.library-changed", "mutate", NS_A, undefined], ["trellis.event.library-changed", "putData", NS_A, "phone-1"]]);
   await bus.stop();
 });
 

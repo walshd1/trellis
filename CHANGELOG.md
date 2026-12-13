@@ -122,6 +122,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: the service declares `onWrite(fn)`: after each write path (`WRITE_PATHS`: putData, mutate, capture,
+  emailIn, formIn, delta) it works out the writing device once, skips a delta that changed nothing, and runs the hooks,
+  none of which can fail the write. The bus event library-changed (`src/bus/wire.js`) and the event-stream nudge
+  (`src/w10-data.js`) register there instead of each wrapping six service methods with their own copy of the device
+  check. The scheduler declares `onTick(fn)` for the GOV.UK Notify text-message pass in place of wrapping
+  `integrations.tick`. The reassignment ratchet is now at 0. Tests: `server/test/write-hooks.test.js` WH-01 to WH-03,
+  `bus-wiring.test.js` BW-03, `qd-notify.test.js`, `arch-reassign.test.js` ARR-01.
 - Server: three more Store extension points replace the last wrappers of Store methods: `secretFilter` (a legacy
   token past its lifetime is unknown to every lookup, `src/untied-tokens.js`), `onSecretsChanged` (the libraries of
   accounts follow each change to the secrets map, `src/accounts.js`) and `onUpdated` (outgoing webhooks after each

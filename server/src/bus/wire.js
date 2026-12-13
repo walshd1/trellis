@@ -20,29 +20,16 @@
 const crypto = require("node:crypto");
 
 const NS_RE = /^[a-f0-9]{64}$/;
-const DEV_RE = /^[A-Za-z0-9._:-]{1,80}$/;
-const KINDS = ["putData", "mutate", "capture", "emailIn", "formIn", "delta"]; // every write path of src/service.js (test/write-hooks.test.js)
 const REVOKE = { "secret.revoke": "secret", "device.remove": "device", "admin.session-revoke": "admin-session" };
 
 function createWiring({ bus, config = {}, logger = null }) {
   const node = config.cluster && config.cluster.nodeId ? config.cluster.nodeId : undefined;
   let seq = 0;
-  const cleanDev = v => (typeof v === "string" && DEV_RE.test(v) ? v : null);
 
   function libraryChanged(service) {
-    for (const kind of KINDS) {
-      const f = service[kind]; if (typeof f !== "function") continue;
-      service[kind] = async function (ns, ...args) {
-        const r = await f.call(this, ns, ...args);
-        try {
-          if (typeof ns === "string" && NS_RE.test(ns) && !(kind === "delta" && !(r && r.changed))) {
-            const by = kind === "putData" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].deviceId)) : kind === "delta" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].device)) : null;
-            bus.emit("trellis.event.library-changed", Object.assign({ ns, seq: ++seq, kind, at: Date.now() }, by ? { by } : {}, node ? { node } : {}), { key: ns });
-          }
-        } catch (e) { /* never fail the write */ }
-        return r;
-      };
-    }
+    service.onWrite((kind, ns, by) => {
+      if (typeof ns === "string" && NS_RE.test(ns)) bus.emit("trellis.event.library-changed", Object.assign({ ns, seq: ++seq, kind, at: Date.now() }, by ? { by } : {}, node ? { node } : {}), { key: ns });
+    });
     return service;
   }
 

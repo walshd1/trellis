@@ -28,7 +28,30 @@ function validateEnvelope(s, maxLen = 64 * 1024 * 1024, e2e = false) {
 }
 const encryptedError = () => new HttpError(409, "this sync space is end-to-end encrypted; the server can't read tasks. Use a Trellis app with the passphrase.", { encrypted: true });
 
+/** The write paths of the service: each runs the after-write hooks (onWrite). test/write-hooks.test.js keeps the list whole. */
+const WRITE_PATHS = ["putData", "mutate", "capture", "emailIn", "formIn", "delta"];
+const DEV_RE = /^[A-Za-z0-9._:-]{1,80}$/;
+const cleanDev = v => (typeof v === "string" && DEV_RE.test(v) ? v : null);
+/** The device a write names: the snapshot PUT's device (or its deviceId), the delta push's node; null for the others. */
+function writerOf(kind, args) {
+  if (kind === "putData") return cleanDev((args[1] && args[1].device) || (args[0] && args[0].deviceId));
+  if (kind === "delta") return cleanDev((args[1] && args[1].device) || (args[0] && args[0].device));
+  return null;
+}
+
 function createService(store, config, clock = () => new Date()) {
+  /* after-write hooks, run in order of registration once a write path resolves: fn(kind, ns, by, result), by = the device
+     the write names or null. A delta call that changed nothing runs none. A hook never fails the write (src/bus/wire.js:
+     library-changed events; src/w10-data.js: event-stream nudges). */
+  const writeHooks = [];
+  const hooked = (kind, f) => async function (ns, ...args) {
+    const r = await f.call(this, ns, ...args);
+    if (writeHooks.length && !(kind === "delta" && !(r && r.changed))) {
+      let by = null; try { by = writerOf(kind, args); } catch (e) { /* a strange argument names no device */ }
+      for (const h of writeHooks) { try { h(kind, ns, by, r); } catch (e) { /* never fail the write */ } }
+    }
+    return r;
+  };
   /* Shared spaces (src/spaces.js): nsWorkspace(ns) → the workspace id every record of a space's namespace carries ("sp" +
      spaceId, the same on every member's device), or null. Every merge and server-side write into such a namespace gives each
      record that workspace, so records created over REST and records a member pushed with another workspace are the space's
@@ -339,7 +362,11 @@ function createService(store, config, clock = () => new Date()) {
     return delta.handle(ns, body, Object.assign({}, opts, { view: v ? { hidden: v.hidden, recHidden: v.recHidden, epoch: e => viewEpoch(e, v) } : null, check: opts.hook ? (stored, merged, now) => checkWrite(ns, stored.tasks, merged, now) : null }));
   }
 
-  return { stats: () => ({ clockSkewWarnings }), getData, getPlain, putData, mutate, withHookBudget, capture, emailIn, formIn, search, delta: deltaSync, deltaLog: delta, setNsWorkspace: fn => { nsWorkspace = fn || null; }, setBeforeWrite: h => { beforeWrite = h || null; } };
+  const W = { putData, mutate, capture, emailIn, formIn, delta: deltaSync };
+  for (const k of WRITE_PATHS) W[k] = hooked(k, W[k]);
+  return { stats: () => ({ clockSkewWarnings }), getData, getPlain, putData: W.putData, mutate: W.mutate, withHookBudget, capture: W.capture, emailIn: W.emailIn, formIn: W.formIn, search, delta: W.delta, deltaLog: delta,
+    /** Register fn(kind, ns, by, result), run after each write path (see writeHooks). */
+    onWrite: fn => { writeHooks.push(fn); }, setNsWorkspace: fn => { nsWorkspace = fn || null; }, setBeforeWrite: h => { beforeWrite = h || null; } };
 }
 
-module.exports = { createService, isEncrypted, ENC_FORMAT };
+module.exports = { WRITE_PATHS, createService, isEncrypted, ENC_FORMAT };

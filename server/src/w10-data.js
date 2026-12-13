@@ -98,20 +98,11 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     const member = p.members.size === 1 ? [...p.members][0] || null : null;
     for (const w of watchers) { try { if (w.has(ns)) w.changed(ns, { by, member, at, enc: h === null }); } catch (e) { /* a listener never fails the nudge */ } }
   }
-  /* every write path of the service nudges the subscribed devices (the snapshot PUT names its device) */
-  for (const name of ["putData", "mutate", "capture", "emailIn", "formIn", "delta"]) { // test/write-hooks.test.js: every write path
-    const f = service[name]; if (typeof f !== "function") continue;
-    service[name] = async function (ns, ...args) {
-      const r = await f.call(this, ns, ...args);
-      try {
-        if (name === "delta" && !(r && r.changed)) return r; // a delta pull (or a resend) changed nothing: no nudge, no hash read
-        const by = name === "putData" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].deviceId)) : name === "delta" ? cleanDev((args[1] && args[1].device) || (args[0] && args[0].device)) : null;
-        // with no stream open nobody hears of the write: keep it for the hello of the next stream (the reconnect catch-up)
-        if (watched(ns)) dataTouched(ns, by); else { hashes.delete(ns); lastWrite.set(ns, { by: by || null, at: now() }); }
-      } catch (e) { /* never fail the write */ }
-      return r;
-    };
-  }
+  /* every write path of the service nudges the subscribed devices (service onWrite; the snapshot PUT names its device) */
+  service.onWrite((kind, ns, by) => {
+    // with no stream open nobody hears of the write: keep it for the hello of the next stream (the reconnect catch-up)
+    if (watched(ns)) dataTouched(ns, by); else { hashes.delete(ns); lastWrite.set(ns, { by: by || null, at: now() }); }
+  });
 
   /** Start the shared keep-alive timer: every PING_MS, a comment line on every open stream (stopped when none is open). */
   function startPinger() {
