@@ -178,19 +178,15 @@ function coarseIp(ip) {
   if (s.includes(":")) return s.split(":").slice(0, 3).join(":") + "::/48";
   return null;
 }
-/** Wrap store.createSecret / revokeSecret so every token and secret address change is audited, whoever makes it. */
+/** Audit every token and secret address change, whoever makes it (store extension points onSecretCreated and
+ * onSecretRevoked). */
 function auditSecrets(store, audit) {
-  const create = store.createSecret.bind(store), revoke = store.revokeSecret.bind(store);
-  store.createSecret = async function (ns, kind, opts = {}) {
-    const r = await create(ns, kind, opts);
+  store.onSecretCreated((ns, kind, opts, r) => {
     audit("secret.create", { ns, kind, target: kind + ":" + r.entry.id, id: r.entry.id, label: r.entry.label || null, scopes: r.entry.scopes, projects: r.entry.projects && r.entry.projects.length ? r.entry.projects.length : undefined, expiresAt: r.entry.expiresAt || undefined, replaced: opts.replace ? true : undefined });
-    return r;
-  };
-  store.revokeSecret = async function (ns, kind, id = null) {
-    const n = await revoke(ns, kind, id);
+  });
+  store.onSecretRevoked((ns, kind, id, n) => {
     if (n) audit("secret.revoke", { ns, kind, id: id || "all", count: n, target: kind + ":" + (id || "all") });
-    return n;
-  };
+  });
   return store;
 }
 

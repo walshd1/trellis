@@ -122,6 +122,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: the Store declares its secret extension points (`secretOptions`, `onSecretCreated`, `onSecretRevoked`),
+  run in order of registration. The recovery, device and library tags, the audit line and the cluster cache
+  invalidation register there instead of each reassigning `store.createSecret` or `store.revokeSecret`; the app
+  registers them in the same order as before (tag, create, audit, bus event), so what a call does can be read in
+  `store.js` and `createApp`. The Store constructor now also declares the `deltaHook` and `onSecrets` slots. A new
+  ratchet, `server/test/arch-reassign.test.js`, counts functions assigned to another module's `store`, `service` or
+  `integrations` methods (declared Store slots excepted): 6 left, and the count may only fall. Tests:
+  `server/test/store-secret-hooks.test.js` SHK-01 to SHK-04, `arch-reassign.test.js` ARR-01, ARR-02.
 - Server: shutdown is one list. Each background part (event streams, live streams, signalling, IMAP, cluster, edge,
   accounts, billing, the app's own bus) registers its stop once, and one `server.close` wrapper runs them in reverse
   order of registration before the server stops listening. This replaces nine nested rebindings of `server.close`

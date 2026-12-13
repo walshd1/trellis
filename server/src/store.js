@@ -68,6 +68,17 @@ class Store {
     this.e2eNs = null;
     /** @type {null | ((ns: string) => Promise<number | null>)} hosted mode: a library's own data.json budget (maxDataOf) */
     this.maxDataFor = null;
+    /* delta sync (src/service.js sets it when TRELLIS_SYNC_DELTA is on): {onWrite, writeOnly} feeds the change log of every
+       data.json write (src/delta.js) */
+    this.deltaHook = null;
+    /* a node in a cluster (src/cluster/node.js): onSecrets(changes) hears every change to the secrets map; it never fails
+       a write */
+    this.onSecrets = null;
+    /* named extension points for secrets (clean code audit SRV-03), run in order of registration: secretOptions(ns, kind,
+       opts) → opts before a secret is made (app.js: the recovery, device and library tags); onSecretCreated(ns, kind, opts,
+       {secret, entry}) and onSecretRevoked(ns, kind, id, count) after (security.js: the audit line; bus/wire.js: the
+       cluster cache invalidation). A hook that throws fails the call. Register with the methods of the same names. */
+    this.secretHooks = { options: [], created: [], revoked: [] };
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   }
 
@@ -278,7 +289,19 @@ class Store {
    * caller made (the recovery-phrase sign-in token, wave G) instead of a random one; refused (409)
    * when another entry already has it.
    */
-  createSecret(ns, kind, { label = null, replace = false, prefix = "ts_", max = 0, extra = null, bytes = 24, secret: given = null } = {}) {
+  createSecret(ns, kind, opts = {}) {
+    const H = this.secretHooks;
+    for (const f of H.options) opts = f(ns, kind, opts);
+    const made = this._createSecret(ns, kind, opts); // called at once: a writer that passed the guard queues on the lock now
+    return H.created.length ? made.then(async r => { for (const f of H.created) await f(ns, kind, opts, r); return r; }) : made;
+  }
+  /** Register fn(ns, kind, opts) → opts, run before each createSecret. */
+  secretOptions(fn) { this.secretHooks.options.push(fn); }
+  /** Register fn(ns, kind, opts, {secret, entry}), awaited after each createSecret. */
+  onSecretCreated(fn) { this.secretHooks.created.push(fn); }
+  /** Register fn(ns, kind, id, count), awaited after each revokeSecret (count may be 0). */
+  onSecretRevoked(fn) { this.secretHooks.revoked.push(fn); }
+  _createSecret(ns, kind, { label = null, replace = false, prefix = "ts_", max = 0, extra = null, bytes = 24, secret: given = null } = {}) {
     return this._guarded(ns, "write", () => this.withLock("secrets", async () => {
       const all = await this.loadSecrets();
       const mine = this.secretsOf(ns, kind);
@@ -366,6 +389,10 @@ class Store {
   }
   /** Revoke by id, or every secret of the kind when id is null. Returns the number removed. */
   revokeSecret(ns, kind, id = null) {
+    const H = this.secretHooks, done = this._revokeSecret(ns, kind, id);
+    return H.revoked.length ? done.then(async n => { for (const f of H.revoked) await f(ns, kind, id, n); return n; }) : done;
+  }
+  _revokeSecret(ns, kind, id) {
     return this._guarded(ns, "write", () => this.withLock("secrets", async () => {
       await this.loadSecrets();
       const changes = this.secretsOf(ns, kind).filter(([, e]) => id === null || e.id === id).map(([h]) => [h, null]);

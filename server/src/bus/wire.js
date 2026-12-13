@@ -80,12 +80,9 @@ function createWiring({ bus, config = {}, logger = null }) {
 
   function secretsCreated(store) {
     if (!bus.brokered || !config.cluster) return store;
-    const c0 = store.createSecret.bind(store);
-    store.createSecret = async function (ns, kind, opts = {}) {
-      const r = await c0(ns, kind, opts);
+    store.onSecretCreated((ns, kind, opts, r) => {
       try { if (r && typeof r.secret === "string") bus.emit("trellis.cluster.cache-invalidate", { scope: "lookup", h: crypto.createHash("sha256").update(r.secret).digest("hex") }); } catch (e) { /* never fail */ }
-      return r;
-    };
+    });
     return store;
   }
 

@@ -123,7 +123,7 @@ const staleIfMatch = (ifMatch, cur) => !!ifMatch && ifMatch !== "*" && ifMatch.r
 /** Capability flags GET /v1/health lists for an authenticated caller (round 10, N7). */
 const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, areaFindOrCreate: true, imapCapture: true, comments: true, recovery: true, devices: true }; // devices: /v1/devices (per-device credentials, j-devices) // recovery: PUT /v1/recovery (phrase sign-in, wave G)
 
-/** Wrap store.createSecret so a secret created by a request that signed in with the recovery phrase's token (API and
+/** Tag secrets (store extension point secretOptions) so a secret created by a request that signed in with the recovery phrase's token (API and
  * capture tokens, secret addresses, webhooks, shared-space member tokens …) carries viaRecovery = that library's ns, and
  * DELETE /v1/recovery (or replacing the sign-in) revokes it too (store.revokeViaRecovery): a device that signed in with
  * the words keeps nothing once the phrase sign-in is off. Likewise a secret created with a device credential carries
@@ -133,15 +133,14 @@ const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: 
  * library's ns, so a hosted organisation can take the person out of its spaces when they leave it (spaces
  * removeLibraryMembers). The request is read from requestContext (set in route). */
 function tagRecoverySecrets(store) {
-  const c0 = store.createSecret.bind(store);
-  store.createSecret = function (ns, kind, opts = {}) {
+  store.secretOptions((ns, kind, opts = {}) => {
     const c = requestContext.getStore(); const via = c && c.viaRecovery; const dev = c && c.viaDevice;
     const tag = {};
     if (via && kind !== "recovery" && kind !== "device") tag.viaRecovery = via;
     if (dev && kind !== "device") tag.viaDevice = dev;
     if (kind === "member" && c && c.lib) tag.lib = c.lib; // the library a member token was made for (hosted organisations)
-    return c0(ns, kind, Object.keys(tag).length ? Object.assign({}, opts, { extra: Object.assign({}, opts.extra || {}, tag) }) : opts);
-  };
+    return Object.keys(tag).length ? Object.assign({}, opts, { extra: Object.assign({}, opts.extra || {}, tag) }) : opts;
+  });
   return store;
 }
 
@@ -178,8 +177,9 @@ function createApp(config, opts = {}) {
   // a standby logs its events but writes no audit line of its own; each chained line is also a trellis.event.audit event,
   // connect events a trellis.event.connect, and revocations a trellis.cluster.revoke broadcast (src/bus/wire.js)
   const audit = busWiring.audit(ha.wrapAudit(createAudit(config, logger)));
-  auditSecrets(store, audit); // every token / secret address created or revoked lands in DATA_DIR/_audit.log
+  // secret hooks, in this order: tag the options, create, audit the entry, then the bus event (Store secretHooks)
   tagRecoverySecrets(store); // secrets made through a phrase sign-in go when it is turned off or replaced
+  auditSecrets(store, audit); // every token / secret address created or revoked lands in DATA_DIR/_audit.log
   busWiring.secretsCreated(store); // a cluster with a broker: proxies forget a cached "unknown" for a new secret's hash
   const service = busWiring.libraryChanged(createService(store, config, clock)); // every write: trellis.event.library-changed (ids only)
   const quota = createQuota({ store, config });
