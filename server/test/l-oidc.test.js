@@ -136,7 +136,7 @@ test("LO-03 every bad token, state or subject is refused", async () => {
       expired: [{ claims: { exp: now - 120 } }, "expired"],
       "issued in the future": [{ claims: { iat: now + 3600 } }, "bad_iat"],
       "wrong iss": [{ claims: { iss: "https://evil.example" } }, "bad_iss"],
-      "alg none": [{ alg: "none" }, "bad_alg"],
+      "alg none": [{ alg: "none" }, "bad_token"], // an empty signature part: refused as not a compact JWS (test/oidc-tokens.test.js OT-03)
       "alg HS256": [{ alg: "HS256" }, "bad_alg"],
       "unknown kid": [{ kid: "nope" }, "unknown_key"],
       "not a JWS": [{ raw: "abc.def" }, "bad_token"],

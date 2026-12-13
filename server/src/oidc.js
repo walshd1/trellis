@@ -106,21 +106,21 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     disc = d; discAt = clock().getTime(); jwks = null;
     return d;
   }
-  /** The signing key for header {alg, kid}: from the cached JWKS, fetched again once when the kid is unknown. */
+  /** The signing key for header {alg, kid}: from the cached JWKS, fetched again once unless exactly one key fits. */
   async function keyFor(h) {
     const want = ALGS[h.alg];
     const pick = set => (Array.isArray(set && set.keys) ? set.keys : []).filter(k => k && k.kty === want.kty && (!want.crv || k.crv === want.crv) && (!k.use || k.use === "sig") && (!k.alg || k.alg === h.alg) && (h.kid ? k.kid === h.kid : true));
     let found = jwks ? pick(jwks) : [];
-    if (!found.length) { jwks = await getJson((await discovery()).jwks_uri); found = pick(jwks); }
+    if (found.length !== 1) { jwks = await getJson((await discovery()).jwks_uri); found = pick(jwks); }
     if (found.length !== 1) throw new OidcError("unknown_key", "no unique signing key for the ID token");
     try { return crypto.createPublicKey({ key: found[0], format: "jwk" }); } catch (e) { throw new OidcError("unknown_key", "the provider's signing key could not be read"); }
   }
   /** Verify a compact JWS ID token and its claims → the claims. */
   async function verifyIdToken(token, nonce) {
     const parts = String(token || "").split(".");
-    if (parts.length !== 3) throw new OidcError("bad_token", "the ID token is not a JWS");
+    if (parts.length !== 3 || parts.some(x => !x || !/^[A-Za-z0-9_-]+$/.test(x))) throw new OidcError("bad_token", "the ID token is not a compact JWS");
     let h, c; try { h = safeJsonParse(Buffer.from(parts[0], "base64url").toString("utf8")); c = safeJsonParse(Buffer.from(parts[1], "base64url").toString("utf8")); } catch (e) { throw new OidcError("bad_token", "the ID token cannot be read"); }
-    if (!h || !c || typeof c !== "object" || !Object.hasOwn(ALGS, h.alg)) throw new OidcError("bad_alg", "the ID token must be signed with RS256 or ES256");
+    if (!h || !c || typeof c !== "object" || Array.isArray(c) || !Object.hasOwn(ALGS, h.alg)) throw new OidcError("bad_alg", "the ID token must be signed with RS256 or ES256");
     const key = await keyFor(h);
     const ok = crypto.verify("sha256", Buffer.from(parts[0] + "." + parts[1]), h.alg === "ES256" ? { key, dsaEncoding: "ieee-p1363" } : key, Buffer.from(parts[2], "base64url"));
     if (!ok) throw new OidcError("bad_signature", "the ID token's signature does not verify");

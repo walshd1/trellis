@@ -124,6 +124,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Server: the two administrator sign-in clients (`src/oidc.js` and the government one, `src/int-gov-oidc.js`) now refuse
+  the same ID tokens with the same codes. `src/oidc.js` takes the stricter rules: a token with an empty or
+  non-base64url part is refused as `bad_token` before any key lookup (an unsigned `alg: none` token now reads
+  `bad_token` instead of `bad_alg`), a claims part that is a JSON array as `bad_alg`, and the provider's keys are
+  fetched again once unless exactly one key fits the token (before, only when none fitted). Each of these tokens was
+  refused before as well, at a later check. Clean code audit EXT-05, steps 1 and 2. Tests: OT-01 to OT-04, one table
+  of bad tokens and key answers run against both clients (OT-03 and OT-04 fail on the old `src/oidc.js`); LO-03 updated.
 - Docs: the server README has a new section, "Adding an integration", with the contract the integration modules
   share: the required `route`, and the optional state file (`createNsState`), background passes (`createNsJob`, started
   on the primary only), outgoing request profiles (`src/fetch-profiles.js`) and public routes, each with the place it
