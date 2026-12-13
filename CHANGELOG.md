@@ -122,6 +122,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Tests: O-CT-01 (the cluster's file lock) runs on a fake clock. `createFileLock` takes `now` (default `Date.now`) for
+  the lock's expiry; with a 300 ms lifetime, a slow run under V8 coverage could let the lock expire between two calls.
+- Server: sign-in moved unchanged into the new `src/auth.js` (`createAuth`): bearer and HTTP Basic credentials, the
+  device proof rule, API token scopes, the audit actor and the path secrets of calendar feeds, MCP and the broker. The
+  routes, and the order in which they call these checks, stay in `src/app.js`. The new file is listed with the
+  sign-in code in `AGENTS.md` and `docs/SECURITY-MODEL.md` and owned in CODEOWNERS (checked by RM-02). Clean code
+  audit SRV-02 step 2. Tests: `server/test/auth.test.js` AUT-01 to AUT-06, and the HTTP suite.
 - Server: the parts of the server are built in the new `src/compose.js` (`buildContext(config, opts, late)`), moved
   unchanged out of `createApp` in the same order: store, bus, service, audit, integrations, spaces, devices,
   administration, the inbound gate, the edge, accounts and billing. What they reach that the app builds afterwards

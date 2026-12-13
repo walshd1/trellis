@@ -108,8 +108,8 @@ test("SEC-I04 timing-safe comparison everywhere a presented secret meets a store
   const src = f => fs.readFileSync(path.join(__dirname, "..", "src", f), "utf8");
   // configured tokens: their sha256 looked up in the namespace set (package o-scale), like the store's secrets below;
   // timing can only tell about the hash, never the token itself
-  assert.match(src("app.js"), /const presented = sha256\(m\[1\]\);\s*\n\s*if \(nsSet\.has\(presented\)/, "bearer tokens: looked up by their sha256");
-  assert.match(src("app.js"), /const h = sha256\(tok\); if \(nsSet\.has\(h\)/, "CalDAV basic auth: looked up by their sha256");
+  assert.match(src("auth.js"), /const presented = sha256\(m\[1\]\);\s*\n\s*if \(nsSet\.has\(presented\)/, "bearer tokens: looked up by their sha256");
+  assert.match(src("auth.js"), /const h = sha256\(tok\); if \(nsSet\.has\(h\)/, "CalDAV basic auth: looked up by their sha256");
   assert.match(src("broker.js"), /timingSafeEqual\(expected, got\)/, "broker signatures");
   assert.match(src("w10-int.js"), /timingSafeEqual\(want, got\)/, "push action URLs");
   assert.match(src("store.js"), /all\[sha256\(plain\)\]/, "path secrets and API tokens: looked up by their sha256 (no comparison of the secret itself)");

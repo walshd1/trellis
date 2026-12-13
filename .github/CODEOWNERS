@@ -34,6 +34,7 @@
 
 # Authentication and authorisation
 /server/src/security.js                   @walshd1
+/server/src/auth.js                       @walshd1
 /server/src/devices.js                    @walshd1
 /server/src/accounts.js                   @walshd1
 /server/src/admin.js                      @walshd1

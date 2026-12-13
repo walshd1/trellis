@@ -1,5 +1,5 @@
 "use strict";
-/* Per-device credentials, remote removal, pairing and the setup key (package j-devices; src/devices.js, src/app.js
+/* Per-device credentials, remote removal, pairing and the setup key (package j-devices; src/devices.js, src/auth.js
    authenticate; docs/SECURITY-MODEL.md "5d. Devices").
 
    DV-01  bootstrap: the library token registers a device; its credential then syncs (snapshot, delta, events, CalDAV with
