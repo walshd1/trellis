@@ -37,16 +37,13 @@
  * Every request goes through src/safe-fetch.js (public https only, unless the host is in TRELLIS_SYNC_SOURCE_ALLOW_HOSTS or
  * TRELLIS_SYNC_WEBDAV_ALLOW_HOSTS; pinned connections; time and size limits). Connect / disconnect go to the audit log.
  */
-const fsp = require("node:fs/promises");
-const path = require("node:path");
 const crypto = require("node:crypto");
-const { atomicWrite } = require("./store");
-const { sealerFor, openFields, sealedText, SEALED_FILES } = require("./sealed-secrets");
+const { sealerFor, SEALED_FILES } = require("./sealed-secrets");
+const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const UNREACHABLE = "the Nextcloud server could not be reached (a server on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
 const { createNsRunner } = require("./ns-runner");
 const { HttpError } = require("./http-util");
-const { safeJsonParse } = require("./security");
 const { createDavClient } = require("./int-dav");
 const { syncTaskList, syncEvents } = require("./int-dav-sync");
 const { createChatNotify } = require("./int-chat-notify");
@@ -69,9 +66,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
   const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["dav-accounts.json"]; // app passwords sealed at rest (src/sealed-secrets.js)
   const flows = new Map(); // flowId → {ns, server, endpoint, token, at}
 
-  const file = ns => path.join(store.nsDir(ns), "dav-accounts.json");
-  async function load(ns) { try { return openFields(Object.assign(DEFAULT(), safeJsonParse(await fsp.readFile(file(ns), "utf8"), { maxDepth: 10 })), ns, SEALED.paths, sealer, "dav-accounts.json"); } catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); } }
-  const update = (ns, fn) => store.withLock("dav:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), sealedText(c, ns, SEALED.paths, sealer)); return r === undefined ? c : r; });
+  const { load, update } = createNsState({ store, name: "dav-accounts.json", lock: "dav", defaults: DEFAULT, sealed: SEALED.paths, sealer, maxDepth: 10 });
   const acctView = a => ({ id: a.id, kind: a.kind, label: a.label || null, server: a.server, user: a.user, hasSecret: !!a.secret, connectedAt: a.connectedAt || null,
     calendars: (a.calendars || []).map(c => ({ url: c.url, name: c.name, comps: c.comps, color: c.color || null, mode: c.mode || "off", projectId: c.projectId || null })),
     events: Object.assign({ projects: [], inbox: false, importNew: false, importProjectId: null }, a.events), auto: a.auto || 0, files: a.kind === "nextcloud",

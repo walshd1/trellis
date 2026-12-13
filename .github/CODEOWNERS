@@ -55,6 +55,7 @@
 /server/src/inbound-routes.js             @walshd1
 
 # File writes and state on disk
+/server/src/ns-state.js                   @walshd1
 /server/src/store.js                      @walshd1
 /server/src/durable-file.js               @walshd1
 /server/src/backup.js                     @walshd1

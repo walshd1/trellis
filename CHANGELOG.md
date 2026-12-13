@@ -124,6 +124,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Server: the integrations' per-library state files are read and written by one helper, `src/ns-state.js`
+  (`createNsState`), in place of six copies in the chat notices, GOV.UK Notify, Nextcloud, OmniProject, workspace and
+  push/hooks modules. Each keeps its file name, lock, defaults and sealed fields. The helper takes the library's lock,
+  reads the file with the safe JSON parser (prototype keys dropped, depth limit kept), opens sealed fields and refuses
+  a damaged or unreadable file instead of starting again from the defaults; the write is atomic. Two modules were
+  looser before: the workspace module treated any read error without a code as a missing file, and the push/hooks
+  module parsed with plain `JSON.parse`; both now stop on a damaged file like the others. Clean code audit EXT-04,
+  first step. Tests: NSS-01 to NSS-05 and the integration suites.
 - Server tests: SA-06 checks the shared-space role gate's coverage from the inbound gate's own table instead of the
   source: every family of an authenticated `/v1` entry has a POLICY entry, and every POLICY family is a `/v1` family
   of the gate (the public ones included). With the handler registry's start-up check (every authenticated entry has a

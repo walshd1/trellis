@@ -40,10 +40,8 @@
  * Public: GET /oauth/ws/begin?s=…, GET /oauth/ws/callback, POST /hooks/ws/graph/<secret>, POST /hooks/ws/google/<secret>.
  * Tests: test/qb-workspace.test.js (fakes in test/fakes/qb-*.js), test/qb-oidc.test.js (sign-in).
  */
-const fsp = require("node:fs/promises");
-const path = require("node:path");
 const crypto = require("node:crypto");
-const { atomicWrite, sha256 } = require("./store");
+const { sha256 } = require("./store");
 const { readBody, send, HttpError } = require("./http-util");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const { createNsRunner } = require("./ns-runner");
@@ -51,7 +49,8 @@ const { safeJsonParse, safeEqual } = require("./security");
 const { digestOf, reminderTimes, openTask } = require("./integrations");
 const { createM365 } = require("./int-m365");
 const { createGws } = require("./int-gws");
-const { sealerFor, openFields, sealedText, SEALED_FILES } = require("./sealed-secrets");
+const { sealerFor, SEALED_FILES } = require("./sealed-secrets");
+const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
 
 const STATE_TTL_MS = 10 * 60 * 1000, MAX_PENDING = 500;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -111,14 +110,9 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
   const featureList = p => Object.keys(p === "microsoft" ? MS_FEATURES : gFeatures());
 
   /* ---------- per-account state ---------- */
-  const file = ns => path.join(store.nsDir(ns), "workspace.json");
   const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["workspace.json"]; // tokens sealed at rest (src/sealed-secrets.js)
-  async function load(ns) {
-    let c; try { c = openFields(Object.assign(DEFAULT(), safeJsonParse(await fsp.readFile(file(ns), "utf8"))), ns, SEALED.paths, sealer, "workspace.json"); } catch (e) { if (e.code && e.code !== "ENOENT") throw e; c = DEFAULT(); }
-    c.notify = { teams: Object.assign(chatDefault(), c.notify && c.notify.teams), gchat: Object.assign(chatDefault(), c.notify && c.notify.gchat) };
-    return c;
-  }
-  const update = (ns, fn) => store.withLock("ws:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), sealedText(c, ns, SEALED.paths, sealer)); return r === undefined ? c : r; });
+  const shape = c => { c.notify = { teams: Object.assign(chatDefault(), c.notify && c.notify.teams), gchat: Object.assign(chatDefault(), c.notify && c.notify.gchat) }; return c; };
+  const { load, update } = createNsState({ store, name: "workspace.json", lock: "ws", defaults: DEFAULT, shape, sealed: SEALED.paths, sealer });
 
   /** The public view: who is connected, which features, sync state; never a token, a secret or a webhook address. */
   function view(c) {

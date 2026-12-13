@@ -31,12 +31,12 @@
  */
 const fs = require("node:fs");
 const { safeJsonParse, requestContext } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON); the request context (the subscribing device)
-const fsp = require("node:fs/promises");
 const path = require("node:path");
 const LC = require("./lib-cache"); // the store's working copies (SRV-DATA-01)
 const crypto = require("node:crypto");
-const { atomicWrite, sha256 } = require("./store");
-const { sealerFor, openFields, sealedText, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
+const { sha256 } = require("./store");
+const { sealerFor, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
+const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
 const { readBody, send, HttpError } = require("./http-util");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const { createNsRunner } = require("./ns-runner");
@@ -76,13 +76,9 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
    *  that doesn't resolve, a refused connection and a timeout all look the same, so nothing about internal services leaks. */
   const UNREACHABLE = "the address could not be reached";
   const failure = e => { if (logger && isBlocked(e)) logger.warn("outgoing request refused", { reason: "private address" }); return { ok: false, status: 0, error: UNREACHABLE }; };
-  const file = ns => path.join(store.nsDir(ns), "w10i.json");
   const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["w10i.json"]; // signing secrets sealed at rest (src/sealed-secrets.js)
-  async function load(ns) {
-    try { const c = Object.assign(DEFAULT(), JSON.parse(await fsp.readFile(file(ns), "utf8"))); c.push = Object.assign(DEFAULT().push, c.push); c.hooks = Object.assign(DEFAULT().hooks, c.hooks); c.slack = Object.assign(DEFAULT().slack, c.slack); return openFields(c, ns, SEALED.paths, sealer, "w10i.json"); }
-    catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); }
-  }
-  const update = (ns, fn) => store.withLock("w10i:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), sealedText(c, ns, SEALED.paths, sealer)); return r === undefined ? c : r; });
+  const shape = c => { c.push = Object.assign(DEFAULT().push, c.push); c.hooks = Object.assign(DEFAULT().hooks, c.hooks); c.slack = Object.assign(DEFAULT().slack, c.slack); return c; };
+  const { load, update } = createNsState({ store, name: "w10i.json", lock: "w10i", defaults: DEFAULT, shape, sealed: SEALED.paths, sealer });
 
   /* ---------- keys ---------- */
   let vapid = null, actKey = null;

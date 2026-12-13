@@ -66,7 +66,7 @@ if `/tmp` is small.
 | MCP connector (scopes per tool, audit) | `server/src/mcp.js`; the local helper `server/src/mcp-stdio.js` |
 | Outgoing requests (SSRF) | `server/src/safe-fetch.js` |
 | Credentials at rest | `server/src/sealed-secrets.js` (integration credentials), `server/src/store.js` (hashed secrets) |
-| State files and audit log | `server/src/store.js`, `server/src/durable-file.js`, `server/src/audit-log.js`, `server/src/backup.js` |
+| State files and audit log | `server/src/store.js`, `server/src/durable-file.js`, `server/src/ns-state.js` (integration state files), `server/src/audit-log.js`, `server/src/backup.js` |
 | Merge and sync | `app/src/lib/sync-merge.js`, `app/src/lib/sync-delta.js`, `app/src/lib/crdt-fields.js`, `server/src/merge.js`, `server/src/delta.js`, `server/src/handlers/sync.js` (the /v1 sync routes) |
 | App cryptography | `app/src/lib/atrest.js`, `app/src/lib/applock.js`, `app/src/lib/kdf.js`, `app/src/lib/device-auth.js`, `app/src/lib/roster.js`, `app/js/security/`, `app/js/sync/e2e-setup.js` |
 | Rendering untrusted text | `app/js/security/sanitizer.js` and the DOMPurify pin in `scripts/build-web.js` |

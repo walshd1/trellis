@@ -18,13 +18,10 @@
  * POST /v1/chat-notify/digest {channel}. The scheduler (tick) posts reminders that came due (the same moments as e-mail
  * reminders, src/integrations.js reminderTimes) and the digest once a day after its time.
  */
-const fsp = require("node:fs/promises");
-const path = require("node:path");
 const crypto = require("node:crypto");
-const { atomicWrite } = require("./store");
-const { sealerFor, openFields, sealedText, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
+const { sealerFor, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
+const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
 const { HttpError } = require("./http-util");
-const { safeJsonParse } = require("./security");
 const { digestOf, reminderTimes, openTask, originOf } = require("./integrations");
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -53,10 +50,8 @@ function digestLines(snapshot, now) {
 }
 
 function createChatNotify({ store, service, config, clock = () => new Date(), fetchImpl, logger = null, audit = () => {} }) {
-  const file = ns => path.join(store.nsDir(ns), "chat-notify.json");
   const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["chat-notify.json"]; // secrets sealed at rest (src/sealed-secrets.js)
-  async function load(ns) { try { return openFields(Object.assign(DEFAULT(), safeJsonParse(await fsp.readFile(file(ns), "utf8"), { maxDepth: 8 })), ns, SEALED.paths, sealer, "chat-notify.json"); } catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); } }
-  const update = (ns, fn) => store.withLock("chat:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), sealedText(c, ns, SEALED.paths, sealer)); return r === undefined ? c : r; });
+  const { load, update } = createNsState({ store, name: "chat-notify.json", lock: "chat", defaults: DEFAULT, sealed: SEALED.paths, sealer, maxDepth: 8 });
   function view(c) {
     const t = c.talk, m = c.matrix;
     return {

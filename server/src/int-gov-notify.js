@@ -19,9 +19,8 @@
  * Tests: test/qd-notify.test.js (a local fake of the Notify API).
  */
 const crypto = require("node:crypto");
-const fsp = require("node:fs/promises");
-const path = require("node:path");
-const { atomicWrite, sha256 } = require("./store");
+const { sha256 } = require("./store");
+const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const { safeJsonParse } = require("./security");
 const { HttpError } = require("./trellis");
@@ -97,12 +96,7 @@ function createGovNotify({ store, service, config, clock = () => new Date(), log
   }
 
   /* ---------- per-library SMS settings ---------- */
-  const file = ns => path.join(store.nsDir(ns), "govnotify.json");
-  async function load(ns) {
-    try { return Object.assign(DEFAULT(), safeJsonParse(await fsp.readFile(file(ns), "utf8"))); }
-    catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); }
-  }
-  const update = (ns, fn) => store.withLock("govnotify:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), JSON.stringify(c)); return r === undefined ? c : r; });
+  const { load, update } = createNsState({ store, name: "govnotify.json", lock: "govnotify", defaults: DEFAULT });
   const view = c => ({ configured: enabled, email: emailOn(), sms: smsOn(), phone: c.phone || "", reminders: !!c.reminders, digest: !!c.digest, digestTime: c.digestTime, lastDigest: c.lastDigest || null, lastError: c.lastError || null });
   function applyPatch(c, b) {
     if (!b || typeof b !== "object" || Array.isArray(b)) throw new HttpError(400, "send a JSON object");
