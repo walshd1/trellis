@@ -45,6 +45,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     - an answer under another key id, with no key document or with one that does not vouch for it;
     - a server with no key document, asked again after ten minutes.
   - No app code changed.
+- The apps' self-hosted sync provider (`js/platform/platform.js`) no longer holds a second, plain client for
+  `/v1/data`. That client had none of the snapshot limits, signed-answer checks or encryption hand-off of the real one
+  (`js/sync/trellis-sync-http.js`). It could not run in a shipped build, because that library is a start-up script of
+  every build. The provider now refuses with `tool_error` if the library is missing. Tests: PSH-01, PSH-02.
 
 ### Clean code: shared helpers
 - Server: every refusal of the passkey checks (`src/webauthn.js`) now has its own test, with the exact error code and

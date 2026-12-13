@@ -13,7 +13,7 @@
    selfhosted-test, test-notify, ics-refresh …), pf-set, pf-secret, pf-provider, pf-webdav, pf-autostart, pf-shortcut,
    form:pf-ics. Registers: Lazy.group pwaplus, Store.on change (reschedule reminders, sync after edits).
    Node: requiring it gives TrellisPlatform. Tests: test/platform.smoke.js, test/redteam-client.smoke.js,
-   test/d-integrations.test.js, test/link-preview-net.test.js, test/wave10-ai.smoke.js, test/sync-writer-tab.test.js. */
+   test/d-integrations.test.js, test/link-preview-net.test.js, test/wave10-ai.smoke.js, test/sync-writer-tab.test.js, test/platform-selfhosted.test.js. */
 "use strict";
 const TrellisPlatform = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
@@ -771,9 +771,9 @@ const TrellisPlatform = (() => {
     if (NSH && NSH.createFailoverProvider && !W.createSelfHostedProvider) return NSH.createFailoverProvider({ mainUrl: baseUrl, backupUrl, token, fetch: env().app ? nativeFetch : undefined, state: haState(baseUrl), onSwitch: () => refreshSettingsUI() });
     const factory = typeof W.createSelfHostedProvider === "function" ? W.createSelfHostedProvider : (NSH && NSH.createSelfHostedProvider) || null;
     if (factory) return factory({ baseUrl, token, fetch: env().app ? nativeFetch : undefined });
-    const H = { Authorization: `Bearer ${token || ""}`, "Content-Type": "application/json" };
-    const call = async (method, body) => { const r = await http(`${baseUrl}/v1/data`, { method, headers: H, body: body ? JSON.stringify(body) : null }); if (r.status === 401 || r.status === 403) throw { code: "needs_reauth", message: "The sync server rejected the token." }; if (r.status === 404) return null; if (r.status < 200 || r.status >= 300) throw { code: "server_unavailable", message: `Sync server error (HTTP ${r.status}).` }; return r.text ? gj(r.text, { maxDepth: 1024 }) : null; };
-    return { pull: async () => ({ snapshot: await call("GET"), etag: null }), push: s => call("PUT", s), health: async () => ({ ok: true }) };
+    // no client without js/sync/trellis-sync-http.js (a start-up script of every build): it holds the snapshot limits, the
+    // signed-answer checks (TrellisTrust) and the encryption codec hand-off, so there is no plain fallback
+    throw { code: "tool_error", message: "The sync client is missing from this build." };
   }
   /** The failover state for the main address base (cfg.sync.selfhosted.ha; a new main address starts over): {get, set}. */
   function haState(base) {
