@@ -122,6 +122,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: devices and setup keys, the connect endpoint's connections, the speech models, the workspace integrations and
+  their Google sign-in are served through the `/v1` handler registry from the new `src/handlers/services.js`, with
+  their code unchanged; workspace and oauth still need a full sync token. 90 gate entries now go through the
+  registry. Clean code audit SRV-01, fifth step. Tests: RH-04, RH-08 (passes on the old code as well), and the
+  devices, connect, models and workspace suites.
 - Server: snapshot and delta sync, the shared spaces' live channel and the shared spaces' routes are served through the
   `/v1` handler registry from the new `src/handlers/sync.js`, with their code unchanged; the live channel and the spaces
   still answer 404 when they are off. The registry's `under(prefix)` lists the entries of a path tree, so the spaces'

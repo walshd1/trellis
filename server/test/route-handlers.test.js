@@ -3,9 +3,9 @@
  * The /v1 handler registry (src/route-handlers.js; clean code audit SRV-01) and the gate's path parameters
  * (src/inbound.js head keeps them as req.inbound.params). A handler is registered under the id of the gate entry it serves;
  * only an authenticated /v1 entry can have one, and only one; v1 looks it up after every check, so 401, 403 and the gate's
- * refusals still answer first. The routes moved so far answer as before, HEAD included: contexts, people and search here, events, presence and attachments (RH-06, with the blob PUT order), sync, live and spaces (RH-07),
+ * refusals still answer first. The routes moved so far answer as before, HEAD included: contexts, people and search here, events, presence and attachments (RH-06, with the blob PUT order), sync, live and spaces (RH-07), devices, connectors, models, workspace and oauth (RH-08),
  * records and secrets in rest.test.js, recovery-signin.test.js, mcp-keys.test.js and the rest of the suite.
- * Ids: RH-01 to RH-07.
+ * Ids: RH-01 to RH-08.
  */
 const test = require("node:test");
 const assert = require("node:assert");
@@ -64,10 +64,10 @@ test("RH-04 the app serves the moved families through the registry, and no entry
       "DELETE /v1/tasks/:id/comments/:cid", "POST /v1/import", "GET /v1/projects/:id", "GET /v1/pages/:id", "GET POST /v1/api-tokens", "GET PUT DELETE /v1/recovery",
       "GET POST /v1/capture-tokens", "GET POST DELETE /v1/:secretUrl", "DELETE /v1/mcp-keys/:id", "GET /v1/events", "GET POST /v1/presence",
       "PUT /v1/attachments/blobs/:hash", "POST DELETE /v1/attachments/orphans", "GET PUT DELETE /v1/attachments/**", "GET PUT /v1/data", "POST /v1/delta", "GET /v1/live", "POST /v1/live", "GET POST /v1/spaces",
-      "GET /v1/spaces/:id/audit"]) assert.ok(ids.includes(id), id);
-    assert.strictEqual(ids.length, 64, ids.join("\n"));
-    for (const id of h.app.routes.under("/v1/spaces")) assert.ok(ids.includes(id), id);
-    // not yet through the registry: devices, capture, publishing, integrations, …
+      "GET /v1/spaces/:id/audit", "GET POST /v1/devices", "GET POST /v1/setup-key", "GET /v1/models/:file", "GET PATCH /v1/workspace", "GET /v1/oauth/google"]) assert.ok(ids.includes(id), id);
+    assert.strictEqual(ids.length, 90, ids.join("\n"));
+    for (const tree of ["/v1/spaces", "/v1/devices", "/v1/connectors", "/v1/workspace", "/v1/oauth"]) for (const id of h.app.routes.under(tree)) assert.ok(ids.includes(id), id);
+    // not yet through the registry: capture, publishing, integrations, …
     for (const id of h.app.routes.unserved()) assert.ok(!/^\S+(?: \S+)* \/v1\/(tasks|projects|pages|import|contexts|people|search|api-tokens|capture-tokens|recovery|mcp-keys|events|presence|attachments)(\/|$)/.test(id), id);
   } finally { await h.close(); }
 });
@@ -149,4 +149,21 @@ test("RH-07 snapshot and delta sync, the live channel and the spaces answer as b
     const own = await s.api("GET", "/v1/spaces/" + sp.spaceId + "/audit", { token: sp.token });
     assert.strictEqual(own.status, 200, JSON.stringify(own.json)); assert.ok(Array.isArray(own.json.audit));
   } finally { await s.close(); }
+});
+
+test("RH-08 devices, setup keys, connector connections, models, workspace and oauth answer as before through the registry", async () => {
+  const h = await startApp({ TRELLIS_SYNC_API_TOKENS: "1" });
+  try {
+    assert.strictEqual((await h.api("GET", "/v1/devices", { token: null })).status, 401, "401 before any handler");
+    for (const [M, p] of [["GET", "/v1/devices"], ["HEAD", "/v1/devices"], ["GET", "/v1/devices/activity"], ["GET", "/v1/devices/settings"], ["GET", "/v1/setup-key"],
+      ["GET", "/v1/connectors"], ["GET", "/v1/connectors/connections"], ["GET", "/v1/workspace"], ["GET", "/v1/oauth/google"], ["DELETE", "/v1/devices/untied"]]) {
+      const r = await h.api(M, p); assert.strictEqual(r.status, 200, M + " " + p + " " + r.text);
+    }
+    assert.strictEqual((await h.api("GET", "/v1/models/x.bin")).status, 404, "no models folder: the module's own 404");
+    const notify = await h.api("POST", "/v1/workspace/notify/test", { body: {} });
+    assert.strictEqual(notify.status, 400, "the workspace module's own refusal: " + notify.text);
+    // an API token: devices are refused by the scope check before the registry; workspace and oauth need a full token
+    const api = (await h.api("POST", "/v1/api-tokens", { body: { label: "rw", scopes: ["read", "write"] } })).json;
+    for (const p of ["/v1/devices", "/v1/workspace", "/v1/oauth/google"]) assert.strictEqual((await h.api("GET", p, { token: api.token })).status, 403, p);
+  } finally { await h.close(); }
 });

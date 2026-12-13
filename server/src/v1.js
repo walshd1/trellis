@@ -6,7 +6,8 @@
  * shared spaces, the API token scope, then the inbound gate's second stage (src/inbound.js prepare: the route, its query
  * and body). Then the handler registry (src/route-handlers.js, by the gate's entry: the record routes and the library's
  * secrets of src/handlers/, attachments, snapshot and delta sync, the live channel, the shared spaces, the push channel
- * and presence), then the routes not moved to it yet: devices, capture, publishing, the integrations and the rest. ctx
+ * and presence, devices, connector connections, models, workspace and oauth), then the routes not moved to it yet:
+ * capture, publishing, the integrations and the rest. ctx
  * carries the server's parts (src/compose.js), sign-in (src/auth.js) and the handler families.
  *
  * Loaded by: src/app.js. Tests: server/test/refusal-order.test.js (the order of the checks), rest.test.js,
@@ -32,7 +33,7 @@ function captureAudioExt(filename, contentType) {
 }
 
 function createV1(ctx) {
-  const { routes, config, store, quota, signal, gate, spaces, checkScope, connect, models, devices, clientIp, tsec, bearerOf, ws, publicBase, oauthGoogle, service, webdav, nextcloud, previewRate, tokenKey, linkPreview, unsplash, converter, convertRate, abuseGate, refRecord, publish, prsync, govNotify, imap, audit, omni, integrations, w10i, icsFetcher } = ctx;
+  const { routes, config, store, quota, signal, gate, spaces, checkScope, publicBase, service, webdav, nextcloud, previewRate, tokenKey, linkPreview, unsplash, converter, convertRate, abuseGate, refRecord, publish, prsync, govNotify, imap, audit, omni, integrations, w10i, icsFetcher } = ctx;
   /** A capture request's body → {fields, audio}: the form or JSON fields (plain text is {text}) and, from a multipart
    *  form, the recording to attach ({data, ext, name, type}) or null. */
   async function readCapture(req) {
@@ -91,11 +92,6 @@ function createV1(ctx) {
     // the inbound gate's second stage for /v1 (src/inbound.js prepare): after authentication, the role gate and the scope
     // check, before any handler: a route no entry describes is refused (404 / 405), a JSON body is read and checked here
     await gate.prepare(req);
-    if (seg[0] === "connectors") return connect.manage(req, res, { seg, M, ns, auth, readJson }); // connections of the connect endpoint (library token only)
-    if (seg[0] === "models") return models.route(req, res, { seg, M }); // speech models (src/models.js): members are refused by the gate, capture tokens above
-    if (seg[0] === "devices" || seg[0] === "setup-key") return devices.route(req, res, { seg, M, ns, auth, q, readJson, send, ip: clientIp(req), proveKey: (spki, keyId) => tsec.verifyProof(req, spki, keyId, bearerOf(req)) }); // src/devices.js (API tokens: refused by checkScope)
-    if (seg[0] === "workspace") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return ws.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); } // src/int-ws.js
-    if (seg[0] === "oauth") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return oauthGoogle.route(req, res, { seg, M }); } // src/oauth-google.js
     const lim = auth.kind === "api" && auth.projects.length ? new Set(auth.projects) : null; // project-limited API token
     // the handler registry (src/route-handlers.js; SRV-01): the gate's entry for this request, after every check above
     { const h = routes.get(req.inbound && req.inbound.entry); if (h) return h(req, res, { url, seg, M, ns, q, auth, lim, params: req.inbound.params }); }
