@@ -7,6 +7,10 @@ const assert = require("node:assert");
 const crypto = require("node:crypto");
 const TS = require("../lib/transport-sig.js");
 const TT = require("../js/sync/server-trust.js");
+// esc exactly as js/core/core.js defines it (the page's one escaper), for the screen part
+const escLine = require("node:fs").readFileSync(require("node:path").join(__dirname, "../js/core/core.js"), "utf8").split("\n").find(l => l.startsWith("const esc = "));
+globalThis.esc = require("node:vm").runInNewContext("(" + escLine.replace(/^const esc = /, "").replace(/;\s*$/, "") + ")");
+require("../js/sync/server-trust-ui.js");
 const { startApp, TOKEN_A, TOKEN_B } = require("../../server/test/helpers.js");
 const SK = require("../../server/src/server-key.js");
 let n = 0;

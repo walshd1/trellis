@@ -1,6 +1,6 @@
 {
   "note": "Per-file tsc error counts for app/tsconfig.check.json + app/tsconfig.worker.json (scripts/typecheck.js). A file may not go above its count, and a file not listed must have none. Lower it after a fix: node scripts/typecheck.js --update. Raising a count needs --allow-increase and a reason in the pull request.",
-  "total": 862,
+  "total": 861,
   "files": {
     "app/js/ai/ai-build.js": 2,
     "app/js/ai/ai-canvas.js": 2,
@@ -146,7 +146,6 @@
     "app/js/sync/freshness.js": 1,
     "app/js/sync/live-push.js": 1,
     "app/js/sync/live-upload.js": 6,
-    "app/js/sync/server-trust.js": 1,
     "app/js/sync/sync-settings.js": 2,
     "app/js/sync/sync.js": 21,
     "app/js/sync/trellis-sync-http.js": 14,

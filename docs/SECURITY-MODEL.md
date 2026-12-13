@@ -1214,7 +1214,7 @@ device actually uses TLS. A corporate TLS-inspection box, a rogue or compromised
 portal or a plain-http path to a self-hosted server put an attacker in the middle without the device noticing. This section
 makes such an attacker unable to change what a device reads, or to use the device credentials it sees, without relying on
 the certificate. Code: `app/lib/transport-sig.js` (formats; vendored to the server), `server/src/server-key.js`,
-`server/src/transport-sec.js`, `app/js/sync/server-trust.js` (Lazy group `trust`), `server/src/cli/http.js`. Tests:
+`server/src/transport-sec.js`, `app/js/sync/server-trust.js` (Lazy group `trust`, with its screen `app/js/sync/server-trust-ui.js`), `server/src/cli/http.js`. Tests:
 `server/test/mitm-binding.test.js` (MB-xx), `app/test/server-trust.test.js` (STR-xx), `app/test/transport-sig.test.js`
 (TSG-xx), `app/test/server-trust.smoke.js` (STS-xx).
 

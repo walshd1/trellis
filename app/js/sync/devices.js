@@ -12,7 +12,7 @@
  *    5xx, a wrong address, an expired or unknown token, or a removal naming another id never stop or erase anything;
  *  - after an erase the page reloads with "#trellis-removed=…" in its address, and the notice shows from what removed()
  *    kept in this tab's history entry (history.state, read here before the router moves on; never from the address).
- * Server identity (docs/SECURITY-MODEL.md 5h): the Lazy group "trust" (lib/transport-sig.js, js/sync/server-trust.js) that
+ * Server identity (docs/SECURITY-MODEL.md 5h): the Lazy group "trust" (lib/transport-sig.js, js/sync/server-trust.js, js/sync/server-trust-ui.js) that
  * js/sync/trellis-sync-http.js sends every request to a known server through, and Settings → Sync → Server identity
  * (fingerprint, how it was trusted, whether this device's credential is bound to its key). fpLine(url) is the fingerprint
  * line other sync settings show (read straight from the pins, no load).
@@ -73,17 +73,17 @@ const TrellisDevices = (() => {
   Hooks.on("syncEnc:switched", sw => { const c = cfg(); if (active() && !(c.rekey && !c.rekeyKeep)) M().set("w5dServer", Object.assign({}, c, { rekey: String((sw && sw.salt) || 1), rekeyKeep: true })); });
 
   Lazy.group("devices", { files: ["lib/device-auth.js", "js/sync/devices-ui.js"], area: "sync", kb: 38 });
-  Lazy.group("trust", { files: ["lib/transport-sig.js", "js/sync/server-trust.js"], area: "sync", kb: 30 });
+  Lazy.group("trust", { files: ["lib/transport-sig.js", "js/sync/server-trust.js", "js/sync/server-trust-ui.js"], area: "sync", kb: 30 });
   /** The pinned fingerprint line for a server address ("" when none is set): from the pins, without loading anything. */
   function fpLine(url) {
     const b = String(url || "").trim().replace(/\/+$/, ""); if (!b) return "";
     let p = null; try { p = (SafeJSON.or(localStorage.getItem("trellis-server-pins") || "{}", {}, { maxDepth: 4 }) || {})[b] || null; } catch (e) { p = null; }
     return p && p.fp ? `<p class="muted dv-small" data-tt-pinned="${esc(p.fp)}">${esc(LX("trust.fpLine", "Server fingerprint: {fp}", { fp: p.fp }))}</p>` : "";
   }
-  /** Settings → Sync → Server identity (js/sync/server-trust.js once loaded). */
+  /** Settings → Sync → Server identity (js/sync/server-trust-ui.js once loaded). */
   function trustHTML() {
     if (!cfg().url) return `<p class="muted dv-small">${esc(LX("trust.none", "Connect a Trellis Sync server to see its identity here."))}</p>`;
-    if (globalThis.TrellisTrust) return TrellisTrust.settingsHTML();
+    const tui = /** @type {any} */ (globalThis).TrellisTrustUI; if (tui) return tui.settingsHTML();
     Lazy.load("trust").then(() => { if (window.refreshSettings) refreshSettings(); }, () => {});
     return fpLine(cfg().url) || `<p class="muted">${esc(T("loading", "Loading…"))}</p>`;
   }

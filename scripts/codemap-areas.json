@@ -1618,6 +1618,11 @@
    "to": "js/sync/server-trust.js",
    "note": "5h: server identity pinning, signed-answer checks and device proofs (the trust Lazy group, loaded by js/sync/devices.js)."
   },
+  "js/sync/server-trust-ui.js": {
+   "area": "sync",
+   "to": "js/sync/server-trust-ui.js",
+   "note": "5h: the screen of the trust Lazy group: the hard-stop warning, the fingerprint line and Settings → Sync → Server identity (after js/sync/server-trust.js)."
+  },
   "js/sync/devices-ui.js": {
    "area": "sync",
    "to": "js/sync/devices-ui.js",

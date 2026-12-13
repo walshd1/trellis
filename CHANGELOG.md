@@ -113,6 +113,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   held by a listener that drops every connection.
 
 ### Clean code: shared helpers
+- App: the server identity code is now two files in the same Lazy group "trust". `js/sync/server-trust.js` keeps the
+  pins, the signed-answer checks and the device proofs; the warning dialog, the fingerprint line and Settings → Sync →
+  Server identity moved to the new `js/sync/server-trust-ui.js`, so a review of the trust checks no longer reads screen
+  code and the Node test of the protocol loads none. The two hard-stop messages are written once (`msg(code)`), and the
+  screen uses the page's one escaper instead of a copy. No check moved and every answer, message and screen is the
+  same. Tests: `app/test/server-trust.test.js` STR-01 to STR-13 and SRV-AUTH-01, `server-trust.smoke.js` STS-01 to STS-06,
+  `features.smoke.js`.
 - Server: every refusal of the passkey checks (`src/webauthn.js`) now has its own test, with the exact error code and
   message, so later changes to those checks cannot change a refusal unnoticed. No code changed. Test:
   `server/test/webauthn-refusals.test.js` WAR-01 to WAR-15.
