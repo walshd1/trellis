@@ -64,6 +64,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   (`scripts/retry-lib.js` `loadKnown`, `checkKnown`; docs/testing.md "Known-flaky suites"). The list starts empty.
   Tests: RTY-08, RTY-09.
 
+- Server: every way a library move ends (`src/cluster/control.js`) has its own test, against two fake nodes that can
+  fail at any step: a destination that is not ready, a shared key file that differs, a shared space whose creating
+  library is on the source, a copy that fails or never catches up, a refused final check, and a failed activation
+  after the map flipped. Each check also asserts where the map points afterwards and which node calls were made (abort
+  on both nodes before the flip, never after it). Tests: CMV-01..08 (`test/o-cluster-move-refusals.test.js`).
+
 ### Clean code: shared helpers
 - Server: every refusal of the passkey checks (`src/webauthn.js`) now has its own test, with the exact error code and
   message, so later changes to those checks cannot change a refusal unnoticed. No code changed. Test:
