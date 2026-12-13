@@ -69,6 +69,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   library is on the source, a copy that fails or never catches up, a refused final check, and a failed activation
   after the map flipped. Each check also asserts where the map points afterwards and which node calls were made (abort
   on both nodes before the flip, never after it). Tests: CMV-01..08 (`test/o-cluster-move-refusals.test.js`).
+- Server: every refusal of `POST /v1/delta` (`src/delta.js`), plain and encrypted, has its own case that checks the
+  status, the code and the message, and that `data.json`, `delta.json` and `haves.json` are unchanged afterwards. Answers
+  with a 5xx status keep their code and say only "internal error", and the tests pin that. Tests: DRF-01..03
+  (`test/delta-refusals.test.js`).
+- Tests: SSRF-03 no longer fails when another test file running in parallel reuses its unanswered port. The port stays
+  held by a listener that drops every connection.
 
 ### Clean code: shared helpers
 - Server: every refusal of the passkey checks (`src/webauthn.js`) now has its own test, with the exact error code and
