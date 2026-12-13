@@ -52,7 +52,13 @@ const ok0 = id => (c, m) => { n++; if (!c) throw new Error("check failed: " + m)
     ok(await A.p.locator('#pxEnc [data-e2e-mark="plain"]').count() === 1 && /trellis-remote\.test/.test(await A.p.locator('#pxEnc [data-e2e-mark="plain"]').innerText()), "Settings → Sync: the marker names who can read the data");
     ok(await A.p.locator('#sync .e2e-mark[data-e2e-mark="plain"]').count() === 1, "the shell's sync label carries the marker");
     await A.p.click('[data-act="px-sync-now"]');
-    await A.p.waitForSelector(dlg('[data-e2e="setup"]'), { timeout: 30000 });
+    // when the dialog does not come (seen now and then on WebKit in CI), say what the page saw instead of a bare timeout
+    await A.p.waitForSelector(dlg('[data-e2e="setup"]'), { timeout: 30000 }).catch(async e => {
+      const seen = await A.ev(() => ({ busy: PX.syncBusy, msg: PX.syncMsg, kind: PX.syncKind, lastError: (TrellisStorage.meta.get("sync", {}) || {}).lastError || null,
+        setupLoaded: typeof E2ESetup !== "undefined", modal: (document.querySelector("#modalWrap:not([hidden])") || {}).innerText || null,
+        toast: (document.querySelector(".toast, #toast") || {}).textContent || null, button: (document.querySelector('[data-act="px-sync-now"]') || {}).outerHTML || null })).catch(x => ({ evalFailed: String(x) }));
+      throw new Error(e.message.split("\n")[0] + " — the page saw: " + JSON.stringify(seen) + (errs.length ? " — page errors: " + errs.slice(-3).join(" | ") : ""));
+    });
     const a11y = await A.ev(() => { const m = document.querySelector("#modalWrap .modal"); const lab = document.getElementById(m.getAttribute("aria-labelledby") || ""); return { role: m.getAttribute("role"), modal: m.getAttribute("aria-modal"), name: lab ? lab.textContent : "", focus: document.activeElement && document.activeElement.name, live: !!m.querySelector("[data-e2e-msg][aria-live]") }; });
     ok(a11y.role === "dialog" && a11y.modal === "true" && /end-to-end encryption/.test(a11y.name) && a11y.focus === "pass" && a11y.live, "a dialog named by its heading, focus in the passphrase field, a live message line: " + JSON.stringify(a11y));
     ok(!/Remote secret task/.test(await server(TOK.a)), "nothing was sent to the server");

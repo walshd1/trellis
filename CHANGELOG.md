@@ -114,6 +114,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Tooling: `scripts/coverage.js` runs the server suite with a 5-minute limit per test and a 20-minute limit for the
   suite, so a hung test fails by name and the run prints its last lines before the CI job's 30-minute limit stops it.
   Before, both limits were 30 minutes and a hang ended the job with no report. Test: COV-09.
+- Tests: three smoke checks that failed now and then on WebKit in CI. DCOL-02 (`d-collab.smoke.js`) first fires the
+  follow-up sync a space can schedule 1.5 s after the first tick, then counts what the 30 s tick does, so it measures
+  only the tick. W5U-13 (`wave5-ui.smoke.js`) waits for the row and the + button to be visible before a drag and for
+  the drop's form to appear, instead of fixed 100 and 200 ms waits. E2S-01 (`e2e-default.smoke.js`) names what the
+  page saw (the sync message and error, whether the dialog's code loaded, the open modal) when the encryption dialog
+  does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
 - App: the server identity code is now two files in the same Lazy group "trust". `js/sync/server-trust.js` keeps the

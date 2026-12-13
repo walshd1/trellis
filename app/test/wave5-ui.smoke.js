@@ -246,16 +246,23 @@ const T = async (id, fn, o = {}) => {
     await go("project-" + r0.k);
     ok(await p.locator(".magic-plus:visible").count() === 1, "floating + on a project list");
     const drag = async (id, dy, dx) => { await p.locator(`#viewBody .row[data-id="${id}"]`).evaluate(el => el.scrollIntoView({ block: "center" })); await wait(100); // a taller header (more toolbar rows) can push the row below the fold
-      const b = await p.locator(".magic-plus").boundingBox(); const row = await p.locator(`#viewBody .row[data-id="${id}"]`).boundingBox();
+      // condition waits, not fixed ones: on a slow runner (WebKit in CI) the row or the button can still be drawing, and
+      // the drop's form can take longer than 200 ms to appear
+      const plus = p.locator(".magic-plus"), target = p.locator(`#viewBody .row[data-id="${id}"]`);
+      await plus.waitFor({ state: "visible", timeout: 5000 }); await target.waitFor({ state: "visible", timeout: 5000 });
+      const b = await plus.boundingBox(); const row = await target.boundingBox();
       await p.mouse.move(b.x + 24, b.y + 24); await p.mouse.down(); await p.mouse.move(b.x + 10, b.y + 10, { steps: 3 });
-      await p.mouse.move(dx != null ? row.x + dx : row.x + row.width / 2, row.y + row.height / 2 + dy, { steps: 8 }); await wait(100);
-      const line = await ev(() => !!document.querySelector(".w5u-mp-line")); await p.mouse.up(); await wait(200); return line; };
+      await p.mouse.move(dx != null ? row.x + dx : row.x + row.width / 2, row.y + row.height / 2 + dy, { steps: 8 });
+      const line = await p.waitForFunction(() => !!document.querySelector(".w5u-mp-line"), null, { timeout: 3000 }).then(() => true, () => false);
+      await p.mouse.up(); await wait(200); return line; };
+    /** Whether selector shows up within 5 s (the form a drop opens). */
+    const appears = sel => p.waitForSelector(sel, { timeout: 5000 }).then(() => true, () => false);
     ok(await drag(r0.ids[2], -8), "an insertion line follows the drag");
-    ok(await p.locator('#viewBody form.fx-ins input').count() === 1, "dropping above Three opens an inline to-do there");
+    ok(await appears("#viewBody form.fx-ins input"), "dropping above Three opens an inline to-do there");
     await p.keyboard.type("Two and a half"); await p.keyboard.press("Enter"); await wait(300);
     ok((await rows()).join() === "One,Two,Two and a half,Three,Four", "inserted at the drop point: " + (await rows()).join());
     await drag(r0.ids[2], 8, 10); // left edge, below Three: a heading
-    ok(await p.locator('#viewBody form.w5u-hd-ins input').count() === 1, "left edge: heading form");
+    ok(await appears("#viewBody form.w5u-hd-ins input"), "left edge: heading form");
     await p.keyboard.type("Later"); await p.keyboard.press("Enter"); await wait(300);
     const hd = await ev(r => { const pj = S.projects[r.k]; const s = pj.sections.find(x => x.title === "Later"); return { order: pj.sections.map(x => x.title), four: S.tasks[r.ids[3]].sectionId === (s && s.id), three: S.tasks[r.ids[2]].sectionId }; }, r0);
     ok(hd.order.join() === "First,Later" && hd.four && hd.three === "sh1", "heading added after First; Four moved under it: " + JSON.stringify(hd));

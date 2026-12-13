@@ -179,8 +179,11 @@ const T = async (id, fn) => {
       p.on("request", on); p.on("requestfinished", off); p.on("requestfailed", off);
       ok(await tick() > 0, "with timers on, the 30 s tick syncs the space (the check can see a tick)");
       await p.evaluate(() => { TrellisSpaces.test.noTimers = true; });
-      // a sync the first tick started can still be running (slow CI): let it finish before the second tick counts requests
-      for (let i = 0, quiet = 0; i < 100 && quiet < 3; i++) { await p.waitForTimeout(100); quiet = busy ? 0 : quiet + 1; }
+      // a sync the first tick started can still be running (slow CI), and one that applied records scheduled a follow-up
+      // sync 1.5 s out before noTimers was set (spaces.js schedule; it schedules nothing once noTimers is on): fire that
+      // timer (2 s, well before the next 30 s tick) and let every request finish before the second tick counts requests
+      const quietDown = async () => { for (let i = 0, quiet = 0; i < 100 && quiet < 3; i++) { await p.waitForTimeout(100); quiet = busy ? 0 : quiet + 1; } };
+      await quietDown(); await ctx.clock.fastForward(2000); await quietDown();
       ok(await tick() === 0, "after noTimers is set, the tick no longer syncs");
     } finally { await ctx.close().catch(() => {}); }
   });
