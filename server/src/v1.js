@@ -31,7 +31,7 @@ function captureAudioExt(filename, contentType) {
 }
 
 function createV1(ctx) {
-  const { config, store, quota, signal, gate, spaces, checkScope, connect, models, devices, clientIp, tsec, bearerOf, ws, publicBase, oauthGoogle, w10d, service, live, records, RECORDS_PASS, webdav, nextcloud, secrets, SECRETS_PASS, previewRate, tokenKey, linkPreview, unsplash, converter, convertRate, abuseGate, refRecord, publish, attachments, prsync, govNotify, imap, audit, omni, integrations, w10i, icsFetcher } = ctx;
+  const { routes, config, store, quota, signal, gate, spaces, checkScope, connect, models, devices, clientIp, tsec, bearerOf, ws, publicBase, oauthGoogle, w10d, service, live, records, RECORDS_PASS, webdav, nextcloud, secrets, SECRETS_PASS, previewRate, tokenKey, linkPreview, unsplash, converter, convertRate, abuseGate, refRecord, publish, attachments, prsync, govNotify, imap, audit, omni, integrations, w10i, icsFetcher } = ctx;
   /** A capture request's body → {fields, audio}: the form or JSON fields (plain text is {text}) and, from a multipart
    *  form, the recording to attach ({data, ext, name, type}) or null. */
   async function readCapture(req) {
@@ -96,6 +96,8 @@ function createV1(ctx) {
     if (seg[0] === "workspace") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return ws.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); } // src/int-ws.js
     if (seg[0] === "oauth") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return oauthGoogle.route(req, res, { seg, M }); } // src/oauth-google.js
     const lim = auth.kind === "api" && auth.projects.length ? new Set(auth.projects) : null; // project-limited API token
+    // the handler registry (src/route-handlers.js; SRV-01): the gate's entry for this request, after every check above
+    { const h = routes.get(req.inbound && req.inbound.entry); if (h) return h(req, res, { url, seg, M, ns, q, auth, lim, params: req.inbound.params }); }
 
     // ---- snapshot sync ----
     if (w10d.handles(seg, M)) return w10d.route(req, res, { seg, M, ns, q, readJson, send, via: auth.via === "device" ? "device:" + auth.deviceId : auth.via || null }); // wave 10: /v1/events, /v1/presence, blob PUT (src/w10-data.js)

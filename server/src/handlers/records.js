@@ -31,7 +31,7 @@ const recordTag = r => etagOf(JSON.stringify(r));
 /** Whether an If-Match header (absent and "*" match anything; a weak tag counts as its strong form) names another version of cur. */
 const staleIfMatch = (ifMatch, cur) => !!ifMatch && ifMatch !== "*" && ifMatch.replace(/^W\//, "") !== recordTag(cur);
 
-/** deps: {config, service} → {route(req, res, {url, seg, M, ns, q, auth, lim}) → PASS | the answer}. */
+/** deps: {config, service} → {route(req, res, {url, seg, M, ns, q, auth, lim}) → PASS | the answer, handlers: {gate entry id: fn}}. */
 function createRecords({ config, service }) {
   async function route(req, res, { url, seg, M, ns, q, auth, lim }) {
     const limTask = t => { if (lim && !(t && lim.has(t.projectId))) throw new HttpError(404, "task not found"); return t; };
@@ -141,16 +141,6 @@ function createRecords({ config, service }) {
       throw new HttpError(404, "not found");
     }
 
-    // ---- Taskwarrior contexts (settings.twContexts; the command-line client's `context`, the app's contexts) ----
-    if (seg[0] === "contexts" && seg.length <= 2) {
-      if (seg.length === 1 && (M === "GET" || M === "HEAD")) {
-        const { snapshot } = await service.getPlain(ns);
-        return send(res, 200, { contexts: T.listContexts(snapshot) });
-      }
-      if (seg.length === 1 && M === "POST") { const body = await readJson(req, config.maxJsonBody); const c = await service.mutate(ns, (s, n) => T.defineContext(s, body, n)); return send(res, 201, c); }
-      if (seg.length === 2 && M === "DELETE") { const c = await service.mutate(ns, (s, n) => T.removeContext(s, decodeSeg(seg[1]), n)); return send(res, 200, { ok: true, context: c }); }
-      throw new HttpError(405, "method not allowed");
-    }
     // ---- import (Taskwarrior JSON through the app's import plan; src/tw-import.js) ----
     if (seg[0] === "import" && seg.length === 1) {
       if (M !== "POST") throw new HttpError(405, "method not allowed");
@@ -198,29 +188,6 @@ function createRecords({ config, service }) {
       throw new HttpError(404, "not found");
     }
 
-    // ---- people (round 10, N7): settings.people, read-only; not open to project-limited tokens (LIMITED_OK) ----
-    if (seg[0] === "people" && seg.length === 1) {
-      if (M !== "GET" && M !== "HEAD") throw new HttpError(405, "people are read-only over REST");
-      const { snapshot } = await service.getPlain(ns);
-      const people = T.listPeople(snapshot, { deleted: truthy(q.deleted) });
-      return send(res, 200, { people, total: people.length });
-    }
-
-    if (seg[0] === "search" && seg.length === 1 && M === "GET") {
-      const clamp = (v, d) => Math.min(1000, Math.max(1, parseInt(v, 10) || d));
-      const base = clamp(q.limit, 50), off = Math.max(0, parseInt(q.offset, 10) || 0);
-      if (lim) { // project-limited token: search only inside its projects
-        const { snapshot } = await service.getPlain(ns); const query = q.query || q.q || "";
-        const tasks = T.listTasks(snapshot, { query, all: true }).filter(t => lim.has(t.projectId)); const projects = T.listProjects(snapshot, { query }).filter(p => lim.has(p.id));
-        const tl = clamp(q.taskLimit, base), to = Math.max(0, parseInt(q.taskOffset, 10) || off), pl = clamp(q.projectLimit, base), po = Math.max(0, parseInt(q.projectOffset, 10) || off);
-        return send(res, 200, { query, tasks: tasks.slice(to, to + tl), projects: projects.slice(po, po + pl), taskTotal: tasks.length, projectTotal: projects.length, taskLimit: tl, taskOffset: to, projectLimit: pl, projectOffset: po });
-      }
-      return send(res, 200, await service.search(ns, {
-        query: q.query || q.q || "", taskLimit: clamp(q.taskLimit, base), taskOffset: Math.max(0, parseInt(q.taskOffset, 10) || off),
-        projectLimit: clamp(q.projectLimit, base), projectOffset: Math.max(0, parseInt(q.projectOffset, 10) || off),
-      }));
-    }
-
     // ---- document pages (wave 9; read-only REST view of snapshot.pages, src/pages.js) ----
     if (seg[0] === "pages") {
       if (M !== "GET" && M !== "HEAD") throw new HttpError(405, "pages are read-only over REST; edit them in the app");
@@ -236,7 +203,49 @@ function createRecords({ config, service }) {
 
     return PASS;
   }
-  return { route };
+
+  /* Routes served through the handler registry (src/route-handlers.js; clean code audit SRV-01), keyed by the id of the
+     inbound gate's entry: v1 calls them after every check, with c = {url, seg, M, ns, q, auth, lim, params}. */
+  // ---- Taskwarrior contexts (settings.twContexts; the command-line client's `context`, the app's contexts) ----
+  async function contexts(req, res, { seg, M, ns }) {
+    if (seg.length === 1 && (M === "GET" || M === "HEAD")) {
+      const { snapshot } = await service.getPlain(ns);
+      return send(res, 200, { contexts: T.listContexts(snapshot) });
+    }
+    if (seg.length === 1 && M === "POST") { const body = await readJson(req, config.maxJsonBody); const c = await service.mutate(ns, (s, n) => T.defineContext(s, body, n)); return send(res, 201, c); }
+    if (seg.length === 2 && M === "DELETE") { const c = await service.mutate(ns, (s, n) => T.removeContext(s, decodeSeg(seg[1]), n)); return send(res, 200, { ok: true, context: c }); }
+    throw new HttpError(405, "method not allowed");
+  }
+  // ---- people (round 10, N7): settings.people, read-only; not open to project-limited tokens (LIMITED_OK) ----
+  async function listPeople(req, res, { M, ns, q }) {
+    if (M !== "GET" && M !== "HEAD") throw new HttpError(405, "people are read-only over REST");
+    const { snapshot } = await service.getPlain(ns);
+    const people = T.listPeople(snapshot, { deleted: truthy(q.deleted) });
+    return send(res, 200, { people, total: people.length });
+  }
+  // ---- search: the gate's GET entry also takes HEAD; that was never a search (v1's 404), and stays so ----
+  async function search(req, res, { M, ns, q, lim }) {
+    if (M !== "GET") throw new HttpError(404, "not found");
+    const clamp = (v, d) => Math.min(1000, Math.max(1, parseInt(v, 10) || d));
+    const base = clamp(q.limit, 50), off = Math.max(0, parseInt(q.offset, 10) || 0);
+    if (lim) { // project-limited token: search only inside its projects
+      const { snapshot } = await service.getPlain(ns); const query = q.query || q.q || "";
+      const tasks = T.listTasks(snapshot, { query, all: true }).filter(t => lim.has(t.projectId)); const projects = T.listProjects(snapshot, { query }).filter(p => lim.has(p.id));
+      const tl = clamp(q.taskLimit, base), to = Math.max(0, parseInt(q.taskOffset, 10) || off), pl = clamp(q.projectLimit, base), po = Math.max(0, parseInt(q.projectOffset, 10) || off);
+      return send(res, 200, { query, tasks: tasks.slice(to, to + tl), projects: projects.slice(po, po + pl), taskTotal: tasks.length, projectTotal: projects.length, taskLimit: tl, taskOffset: to, projectLimit: pl, projectOffset: po });
+    }
+    return send(res, 200, await service.search(ns, {
+      query: q.query || q.q || "", taskLimit: clamp(q.taskLimit, base), taskOffset: Math.max(0, parseInt(q.taskOffset, 10) || off),
+      projectLimit: clamp(q.projectLimit, base), projectOffset: Math.max(0, parseInt(q.projectOffset, 10) || off),
+    }));
+  }
+  const handlers = {
+    "GET POST /v1/contexts": contexts,
+    "DELETE /v1/contexts/:name": contexts,
+    "GET /v1/people": listPeople,
+    "GET /v1/search": search,
+  };
+  return { route, handlers };
 }
 
 module.exports = { createRecords, PASS, parseIfNoneMatch, recordTag, staleIfMatch };

@@ -10,6 +10,7 @@ const { createAttachments } = require("./handlers/attachments"); // /v1/attachme
 const { createRecords, PASS: RECORDS_PASS } = require("./handlers/records"); // tasks, projects, pages, … (SRV-02 step 4)
 const { createSecrets, PASS: SECRETS_PASS } = require("./handlers/secrets"); // API tokens, phrase sign-in, secret URLs (SRV-02 step 4)
 const { createV1 } = require("./v1"); // /v1: its checks, then the routes (SRV-02 step 5)
+const { createHandlerRegistry } = require("./route-handlers"); // /v1 handlers keyed by the gate entry they serve (SRV-01)
 const { createStages } = require("./request-stages"); // route's stages, in the order of the checks (SRV-02 step 5)
 
 const VERSION = require("../package.json").version;
@@ -45,6 +46,11 @@ function createApp(config, opts = {}) {
     records: createRecords({ config, service }), RECORDS_PASS,
     secrets: createSecrets({ config, store, devices, w10d, nsSet, clock, publicBase, API_SCOPES }), SECRETS_PASS,
   };
+  // the /v1 handler registry (src/route-handlers.js; SRV-01): each handler under the id of the gate entry it serves; a
+  // handler for an id that is not an authenticated /v1 entry, or a second one for an id, stops the server here at start
+  const routes = createHandlerRegistry(gate.table);
+  for (const [id, fn] of Object.entries(families.records.handlers)) routes.add(id, fn);
+  families.routes = routes;
   // what /v1 (src/v1.js) and the request stages (src/request-stages.js) reach: the parts, sign-in, the families, CORS
   const ctx = Object.assign({ config, late, originAllowed, corsHeaders }, parts, auth, families);
   ctx.v1 = createV1(ctx).v1;
@@ -107,7 +113,7 @@ function createApp(config, opts = {}) {
   if (!opts.bus) onClose(() => { bus.stop().catch(() => {}); }); // the bus drains (its outbox keeps the rest)
   const closeServer = server.close.bind(server);
   server.close = function (cb) { for (const fn of closers.slice().reverse()) fn(); return closeServer(cb); };
-  return { stages: pipeline.names, server, serverKey, tsec, store, service, broker, bus, busReady, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
+  return { stages: pipeline.names, routes, server, serverKey, tsec, store, service, broker, bus, busReady, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }

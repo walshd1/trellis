@@ -122,6 +122,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: `/v1` handlers can be registered under the id of the inbound gate entry they serve (the new
+  `src/route-handlers.js`, `createHandlerRegistry`). Only an authenticated `/v1` entry can have a handler, only one, and
+  the server refuses to start otherwise. `v1` looks the request's entry up after every check that comes before a
+  handler, so 401, 403 and the gate's refusals still answer first. The gate now keeps the path parameters of its match
+  (`req.inbound.params`, frozen) instead of dropping them. The first routes moved: Taskwarrior contexts, people and
+  search. They answer as before: RH-05 passes on the code from before the move too. HEAD on `/v1/search` stays a 404,
+  as it always was. Clean code audit SRV-01, first step. Tests: `server/test/route-handlers.test.js` RH-01 to RH-05,
+  HND-01 to HND-03, IG-01, SA-01, RO-01 to RO-07.
 - Server: `src/app.js` is down to 115 lines and now only assembles the server. Two parts moved out unchanged:
   `/v1` into `src/v1.js` (`createV1`), with its checks first in their order (signalling relay, capture-only, role gate,
   scope, inbound gate), and route's stages into `src/request-stages.js` (`createStages`). Both get one `ctx` built in

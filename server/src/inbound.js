@@ -14,7 +14,7 @@
  *                    (a path only the static catch-all knows: 404). Then the route's query allow-list (unknown keys
  *                    400, each value typed) and its body declaration (a body where none is declared: 400; a
  *                    Content-Type the route does not take: 415; a declared Content-Length over the route's cap: 413).
- *                    The match is kept as req.inbound. For an authenticated /v1 entry (spec.authed) and an unknown
+ *                    The match is kept as req.inbound ({entry, params, body}). For an authenticated /v1 entry (spec.authed) and an unknown
  *                    /v1 path, the refusal is kept as req.inbound.deferred and thrown by prepare() (or readBody), so
  *                    401 / the role gate's 403 still answer first, as before the gate.
  *   body(req)        the JSON body of the matched route: read once (src/http-util.js readBody consults req.inbound),
@@ -350,7 +350,8 @@ function createGate({ routes, messages = {}, config = {}, logger = null }) {
         throw unknown;
       }
       entry = hit.entry;
-      try { return headEntry(req, entry, query); }
+      // the path parameters the match found stay with the entry (SRV-01): a handler of the registry reads them, never re-splits
+      try { const r = headEntry(req, entry, query); req.inbound.params = Object.freeze(Object.assign({}, hit.params)); return r; }
       catch (e) {
         // an authenticated /v1 route: the refusal waits for authentication, the role gate and the scope check (prepare)
         if (entry.authed && e instanceof InputError) { log(entry, e, req); req.inbound = { entry: null, body: null, deferred: toHttp(e, entry) }; return null; }

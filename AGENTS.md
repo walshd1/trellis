@@ -61,7 +61,7 @@ if `/tmp` is small.
 | Area | Files |
 |---|---|
 | Sign-in, tokens, scopes, throttling | `server/src/security.js`, `server/src/devices.js`, `server/src/transport-sec.js`, `server/src/accounts.js`, `server/src/admin.js`, `server/src/oidc.js`, `server/src/webauthn.js`, `server/src/auth.js` (`authenticate`, `checkScope`), `server/src/request-stages.js` and `server/src/v1.js` (the order of the checks in `route` and `v1`), `server/src/request-pipeline.js`, `server/src/handlers/secrets.js` (API tokens, phrase sign-in, secret URLs) |
-| Request gate (every route declared) | `server/src/inbound.js`, `server/src/inbound-routes.js` |
+| Request gate (every route declared) | `server/src/inbound.js`, `server/src/inbound-routes.js`, `server/src/route-handlers.js` (the handler of each gate entry) |
 | Shared spaces and roles | `server/src/space-authz.js`, `server/src/space-e2e.js`, `server/src/spaces.js` |
 | MCP connector (scopes per tool, audit) | `server/src/mcp.js`; the local helper `server/src/mcp-stdio.js` |
 | Outgoing requests (SSRF) | `server/src/safe-fetch.js` |
