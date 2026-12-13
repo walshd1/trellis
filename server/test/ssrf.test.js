@@ -11,6 +11,7 @@
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
+const net = require("node:net");
 const { freePort } = require("./n-ha-helpers");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -45,7 +46,7 @@ const PRIVATE_NAMES = {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 describe("SSRF-01..09 outgoing requests to user-supplied URLs (real server process, DNS shim)", () => {
-  let child, base, dnsFile, dataDir, P, internal, closedPort, logs = "";
+  let child, base, dnsFile, dataDir, P, internal, closedPort, closedHold, logs = "";
   const hits = []; let conns = 0;
   const setDns = extra => fs.writeFileSync(dnsFile, JSON.stringify(Object.assign({}, PRIVATE_NAMES, { "redir.public-example.com": "127.0.0.1", "flip.public-example.com": PUBLIC_IP }, extra)));
   const api = async (method, p, body) => {
@@ -72,7 +73,10 @@ describe("SSRF-01..09 outgoing requests to user-supplied URLs (real server proce
     });
     internal.on("connection", () => { conns++; });
     await new Promise(r => internal.listen(0, "127.0.0.1", r)); P = internal.address().port;
-    closedPort = await freePort();
+    // an address that answers nothing: the port stays held by a listener that drops every connection, so a test file
+    // running in parallel can't bind it (a port freed by closing its listener can be reused before SSRF-03 runs)
+    closedHold = net.createServer(sock => sock.destroy());
+    await new Promise(r => closedHold.listen(0, "127.0.0.1", r)); closedPort = closedHold.address().port;
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-ssrf-"));
     dnsFile = path.join(dataDir, "dns.json"); setDns();
     const port = await freePort(); base = `http://127.0.0.1:${port}`;
@@ -91,6 +95,7 @@ describe("SSRF-01..09 outgoing requests to user-supplied URLs (real server proce
   after(async () => {
     if (child) { child.kill("SIGTERM"); await new Promise(r => child.once("exit", r)); }
     await new Promise(r => internal.close(r));
+    await new Promise(r => closedHold.close(r));
     fs.rmSync(dataDir, { recursive: true, force: true });
   });
 
