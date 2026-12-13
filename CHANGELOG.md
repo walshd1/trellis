@@ -78,6 +78,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   per name, no session, a code step out of turn, a taken name, removing yourself, a policy with no setting, and a
   passkey sign-in with none registered. Each case checks that the accounts and settings in `_admin.json` are unchanged.
   Tests: ARF-01..02 (`test/admin-refusals.test.js`).
+- Server: device pairing refusals each have a case. Every step out of turn is tried at every state of a request and
+  answers `pair_state` naming that state. Malformed steps and an unknown code are refused (`pair_code`). Only the
+  device itself may bind or replace its credential (`devices_forbidden`). Each case checks that the request did not
+  move and that no device was added. Tests: PRF-01..03 (`test/pairing-refusals.test.js`).
 - Tests: SSRF-03 no longer fails when another test file running in parallel reuses its unanswered port. The port stays
   held by a listener that drops every connection.
 
