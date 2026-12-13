@@ -1,4 +1,4 @@
-// Unit tests of scripts/retry-lib.js (the retry rule of scripts/run-tests.js). Run: node scripts/retry-lib.test.js
+// Unit tests of scripts/retry-lib.js (the retry rule of scripts/run-tests.js and the known-flaky list). Run: node scripts/retry-lib.test.js
 const assert = require("node:assert/strict");
 const R = require("./retry-lib.js");
 let n = 0; const t = (name, fn) => { fn(); n++; };
@@ -60,6 +60,43 @@ t("RTY-07 run-tests.js documents and wires --repeat, --stress and --sleeps", () 
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "run-tests.js"), "utf8");
   for (const opt of ["--repeat=N", "--stress[=W]", "--sleeps"]) assert.ok(src.includes(opt), opt + " in the usage lines");
   assert.match(src, /runRepeated\(files/); assert.match(src, /startStress\(stressN\)/); assert.match(src, /sleepCount/);
+});
+
+t("RTY-08 the known-flaky list: each flaky suite is named as on it or not; more flaky suites than the cap fail the run; checkKnown finds expired, far, unknown, unexplained and doubled entries", () => {
+  const list = R.loadKnown("k.json", () => JSON.stringify({ cap: 1, entries: [{ suite: "a.smoke.js", until: "2026-12-20", why: "a timing race" }] }));
+  const one = R.report({ failed: [], flaky: ["a.smoke.js"] }, list);
+  assert.equal(one.overCap, false); assert.match(one.text, /a\.smoke\.js \(known flaky until 2026-12-20\)/); assert.match(one.text, /All suites passed/);
+  const two = R.report({ failed: [], flaky: ["a.smoke.js", "b.smoke.js"] }, list);
+  assert.equal(two.overCap, true); assert.match(two.text, /b\.smoke\.js \(not on the known-flaky list\)/); assert.match(two.text, /cap of 1/);
+  assert.doesNotMatch(two.text, /All suites passed/); assert.match(two.md, /not on the known-flaky list/);
+  assert.equal(R.report({ failed: [], flaky: ["a", "b", "c", "d"] }).overCap, false, "without a list there is no cap");
+  const missing = R.loadKnown("none.json", () => { throw Object.assign(new Error("gone"), { code: "ENOENT" }); });
+  assert.equal(missing.cap, 3); assert.deepEqual(missing.entries, []);
+  assert.throws(() => R.loadKnown("bad.json", () => "{"), "a list that does not parse is an error, never an empty list");
+  const L = { entries: [
+    { suite: "ok.smoke.js", until: "2027-01-10", why: "fine" },
+    { suite: "old.smoke.js", until: "2026-12-12", why: "w" },
+    { suite: "far.smoke.js", until: "2027-04-01", why: "w" },
+    { suite: "gone.smoke.js", until: "2027-01-01", why: "w" },
+    { suite: "nowhy.smoke.js", until: "2027-01-01", why: " " },
+    { suite: "nodate.smoke.js", why: "w" },
+    { suite: "ok.smoke.js", until: "2027-01-10", why: "fine" },
+    { suite: "../x.js", until: "2027-01-01", why: "w" },
+  ] };
+  const p = R.checkKnown(L, "2026-12-13", f => f !== "gone.smoke.js").join("\n");
+  for (const re of [/old\.smoke\.js expired on 2026-12-12/, /far\.smoke\.js expires on 2027-04-01, more than 90 days/, /gone\.smoke\.js is listed but no such suite/, /nowhy\.smoke\.js has no reason/, /nodate\.smoke\.js has no expiry/, /ok\.smoke\.js is listed twice/, /without a suite file name/]) assert.match(p, re);
+  assert.doesNotMatch(p, /ok\.smoke\.js (expired|expires|has)/, "a good entry has no problem");
+  assert.deepEqual(R.checkKnown({ entries: [{ suite: "x.smoke.js", until: "2026-12-13", why: "w" }] }, "2026-12-13"), [], "the last day still counts");
+});
+
+t("RTY-09 the checked-in known-flaky list (app/test/known-flaky.json) is valid today: no entry expired, none more than 90 days ahead, each suite exists and has a reason", () => {
+  const fs = require("node:fs"), path = require("node:path"), dir = path.join(__dirname, "..", "app", "test");
+  const list = R.loadKnown(path.join(dir, "known-flaky.json"));
+  assert.ok(fs.existsSync(path.join(dir, "known-flaky.json")), "the list is checked in");
+  assert.ok(list.cap <= 5, "the cap stays small");
+  assert.deepEqual(R.checkKnown(list, new Date().toISOString().slice(0, 10), f => fs.existsSync(path.join(dir, f))), []);
+  const rt = fs.readFileSync(path.join(__dirname, "run-tests.js"), "utf8");
+  assert.match(rt, /loadKnown\(join\(dir, "known-flaky\.json"\)\)/); assert.match(rt, /res\.failed\.length \|\| overCap/);
 });
 
 console.log(`retry-lib.test.js: ${n} checks passed`);

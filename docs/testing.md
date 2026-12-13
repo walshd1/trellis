@@ -226,6 +226,13 @@ the CPU: the condition a short sleep fails under. Keep W below the number of cor
 measures the machine rather than the suite. Both use `scripts/retry-lib.js` (`runRepeated`, `repeatReport`,
 `startStress`; tests: `scripts/retry-lib.test.js` RTY-04…07).
 
+**Known-flaky suites.** `app/test/known-flaky.json` lists the smoke suites known to fail now and then. Each entry has the
+suite's file name, a reason (`why`: what fails and the fix planned) and an expiry date (`until`, at most 90 days ahead).
+A flaky result in a run names the suite as on the list (with its date) or not on it. A run with more flaky suites than
+the list's `cap` (3) fails, so intermittent failures cannot pile up behind the retry. An entry past its date fails
+`scripts/retry-lib.test.js` RTY-09: fix the suite and remove the entry, or renew it with a new reason. The list is empty
+when no suite is known to be flaky (`scripts/retry-lib.js` `loadKnown`, `checkKnown`; tests: RTY-08, RTY-09).
+
 **Waiting.** A smoke check waits for the condition it checks, not for a fixed time. `app/test/wait-lib.js` has the
 condition waits, also exported by `browser-lib.js` (`const { browserType, until, poll } = require("./browser-lib.js")`;
 tests: `app/test/wait-lib.test.js` WTL-xx):

@@ -50,6 +50,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   (`js/sync/trellis-sync-http.js`). It could not run in a shipped build, because that library is a start-up script of
   every build. The provider now refuses with `tool_error` if the library is missing. Tests: PSH-01, PSH-02.
 
+- Known-flaky smoke suites are listed in `app/test/known-flaky.json`, each with a reason and an expiry date at most 90
+  days ahead. A flaky result names the suite as on the list (with its date) or not on it. A run with more flaky suites
+  than the list's cap (3) fails, and an expired entry fails the tooling tests until it is fixed or renewed
+  (`scripts/retry-lib.js` `loadKnown`, `checkKnown`; docs/testing.md "Known-flaky suites"). The list starts empty.
+  Tests: RTY-08, RTY-09.
+
 ### Clean code: shared helpers
 - Server: every refusal of the passkey checks (`src/webauthn.js`) now has its own test, with the exact error code and
   message, so later changes to those checks cannot change a refusal unnoticed. No code changed. Test:

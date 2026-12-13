@@ -4,7 +4,9 @@
 // Usage: node scripts/run-tests.js [--unit|--smoke] [--shard=K/N] [--match=<regex>] [--cross-browser | --cross-browser-all]
 //          [--no-retry] [--bundled] [--repeat=N] [--stress[=W]] [--sleeps]
 //   A smoke suite that fails is run once more (scripts/retry-lib.js): failing twice fails the run; failing then passing
-//   is reported as FLAKY in the log and the CI job summary, and the run passes. Unit suites are never run again.
+//   is reported as FLAKY in the log and the CI job summary, and the run passes, unless more suites were flaky than the
+//   cap of app/test/known-flaky.json (each flaky suite is named as on that list, with its expiry, or not on it). Unit
+//   suites are never run again.
 //   --no-retry: a first failure is final (to reproduce an intermittent failure).
 //   --shard=K/N (CI): every Nth suite starting at K (1-based), so the slow smoke suites spread over parallel jobs
 //   --match: only suites whose file name matches the regular expression, e.g. --match='^(wave9-pages|perf-w11p)\.'
@@ -30,7 +32,7 @@ const { spawnSync } = require("node:child_process");
 
 const dir = join(__dirname, "..", "app", "test");
 const BL = require(join(dir, "browser-lib.js"));
-const { runAll, report, runRepeated, repeatReport, startStress } = require("./retry-lib.js");
+const { runAll, report, runRepeated, repeatReport, startStress, loadKnown } = require("./retry-lib.js");
 const argv = process.argv.slice(2);
 /** The value of --name=value, "" when the option is absent. */
 const option = name => (argv.find(a => a.startsWith(`--${name}=`)) || "").slice(name.length + 3);
@@ -116,9 +118,9 @@ function runSuite(f, attempt = 1, label = "") {
   }
   const res = runAll(files, runSuite, f => isSmoke(f) && !argv.includes("--no-retry"));
   stop();
-  const { text, md } = report(res);
+  const { text, md, overCap } = report(res, loadKnown(join(dir, "known-flaky.json")));
   console.log(text);
   if (skips.length) console.log(`${skips.length} skipped check(s) (app/test/skip-lib.js; TRELLIS_NO_SKIP=1 makes them fail):\n` + skips.map(l => "  " + l).join("\n"));
   if (md && process.env.GITHUB_STEP_SUMMARY) try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, md); } catch (e) { /* the log has it */ }
-  process.exit(res.failed.length ? 1 : 0);
+  process.exit(res.failed.length || overCap ? 1 : 0);
 })();
