@@ -124,6 +124,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Docs: the server README has a new section, "Adding an integration", with the contract the integration modules
+  share: the required `route`, and the optional state file (`createNsState`), background passes (`createNsJob`, started
+  on the primary only), outgoing request profiles (`src/fetch-profiles.js`) and public routes, each with the place it
+  is wired. Clean code audit EXT-04, fourth step.
 - Server: every outgoing request profile (allow-list, redirect rule, time limit, size limit, User-Agent) is defined once
   in `src/fetch-profiles.js` and built through `safeFetch`; the 17 `createSafeFetch(...)` calls in 13 modules become named
   constructors (`hookFetch`, `sourceFetch`, `nextcloudFetch`, ...) with the same values. The webhook profile, written

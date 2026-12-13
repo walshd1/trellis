@@ -1026,6 +1026,23 @@ await p.push(merged, { ifMatch: etag });   // on 412: pull again and repeat
 
 In each app, open Settings → Sync → Self-hosted and enter the server URL and token. For the PWA or native webviews, add their origin to `TRELLIS_SYNC_CORS_ORIGINS`.
 
+## Adding an integration
+
+An integration (a module that talks to an outside service for a library: `src/integrations.js`, `int-*.js`,
+`w10-int.js`, `imap-watch.js`) is a factory, `createX({store, service, config, clock, logger, audit, ...})`, wired in
+`src/compose.js`. It returns an object with these parts; only `route` is required.
+
+| Part | What it is | Shared helper |
+|---|---|---|
+| `route(req, res, ctx)` | The authenticated `/v1/x` routes. Declare each in `src/inbound-routes.js` and register a tree in `src/handlers/integrations.js` (see "Adding a route" above); `ctx` gives `seg`, `M`, `ns`, `readJson` and `send`. The module answers its own 404. | `src/route-handlers.js` |
+| `load(ns)`, `update(ns, fn)` | The library's state file. A missing file gives the defaults; a damaged one is refused. List credentials (tokens, passwords, webhook secrets) as sealed fields. | `src/ns-state.js` `createNsState` |
+| `tick(now)`, `start(ms)`, `stop()` | Optional background work, a pass over the libraries this node serves, each on its own. `src/server.js` runs it on the primary only: add it to `startJobs` (`nm.startJob` counts runs for `/metrics`) and to `stopJobs`. | `src/ns-jobs.js` `createNsJob` |
+| outgoing requests | Every request to an outside address goes through `safeFetch` with a named profile (allow-list, redirect rule, time and size limits). Add a profile; never call `createSafeFetch` in the module (`test/fetch-profiles.test.js` FP-01). | `src/fetch-profiles.js` |
+| `publicRoute(req, res, p, ctx)` | Optional unauthenticated paths: incoming webhooks, OAuth return pages. Add its prefix to the public stage of `src/request-stages.js`, declare the paths in the gate, check the signature in constant time and use the `throttled` and `authFailed` callbacks it passes. | `src/request-stages.js` |
+
+Test it against local fakes of the outside service (as `test/qa-nextcloud.test.js` and `test/qc-omniproject.test.js`
+do); a test never calls a real provider.
+
 ## Connecting a new provider
 
 `POST /v1/connect/:provider/:operation` lets an outside service create and update records. Each provider is a
