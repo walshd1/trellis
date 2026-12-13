@@ -119,7 +119,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   only the tick. W5U-13 (`wave5-ui.smoke.js`) waits for the row and the + button to be visible before a drag and for
   the drop's form to appear, instead of fixed 100 and 200 ms waits. E2S-01 (`e2e-default.smoke.js`) names what the
   page saw (the sync message and error, whether the dialog's code loaded, the open modal) when the encryption dialog
-  does not come. One fixed sleep fewer; its baseline is lowered.
+  does not come. One fixed sleep fewer; its baseline is lowered. W5B-S05 (`wave5-big.smoke.js`) reads the plug-in
+  form's header with textContent, since innerText leaves out text WebKit has not rendered yet while the modal opens,
+  and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
 - Server: every authenticated `/v1` route now goes through the handler registry. The last families move out of `v1`

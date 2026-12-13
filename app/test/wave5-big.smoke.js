@@ -201,7 +201,8 @@ const T = async (id, fn, o = {}) => {
     await p.click('form[data-form="ox-plg-add"] button.primary'); await wait(800);
     await p.click('[data-act="ox-plg-run"]');
     await p.waitForSelector("#modalWrap .w5b-plg-dlg form", { timeout: 5000 });
-    ok(/From the plug-in “Errand helper”/.test(await p.locator("#modalWrap").innerText()), "the form names the plug-in that asks");
+    // textContent: innerText leaves out text the browser has not rendered yet, as while the modal opens (WebKit)
+    ok(/From the plug-in “Errand helper”/.test(await p.locator("#modalWrap .w5b-plg-from").textContent()), "the form names the plug-in that asks");
     await p.fill("#modalWrap input[name=title]", "Post the parcel"); await p.check("#modalWrap input[name=urgent]"); await p.selectOption("#modalWrap select[name=when]", "later");
     await p.click("#modalWrap button.primary");
     await p.waitForSelector('#modalWrap [data-act="w5b-plg-dlg"][data-v="ok"]', { timeout: 5000 });
@@ -315,8 +316,9 @@ const T = async (id, fn, o = {}) => {
     const pid = await ev(() => { const pr = createProject({ name: "Release" }); pr.bookmarks = [{ id: "b1", title: "Spec", url: "https://example.com/spec" }, { id: "b2", title: "Plan.pdf", kind: "file", target: "/Users/me/Plan.pdf" }, { id: "b3", title: "Build", kind: "command", target: "npm run build" }]; saveProject(pr); return pr.id; });
     await go("project-" + pid);
     ok(await p.locator("#viewBody .ox-bmbar .w5b-bm.w5b-bm-off").count() === 2, "file and command bookmarks show disabled in the web build");
-    await p.click('#viewBody .w5b-bm[data-v="b3"]', { force: true }); await wait(150);
-    ok(/open only in the Trellis desktop app/.test(await ev(() => document.body.innerText)), "clicking one explains why");
+    await p.click('#viewBody .w5b-bm[data-v="b3"]', { force: true });
+    // the notice is a toast: wait for it rather than a fixed time (the click can take longer than 150 ms on WebKit)
+    ok(await p.waitForFunction(() => [...document.querySelectorAll("#toasts .toast")].some(n => /open only in the Trellis desktop app/.test(n.textContent)), null, { timeout: 5000 }).then(() => true, () => false), "clicking one explains why");
     await p.click('[data-act="ox-bookmarks"]'); await wait(200);
     ok(await p.locator("#viewBody .w5b-bmform select[disabled]").count() === 1, "the add-file-or-command form is disabled here, with the reason");
     // desktop app (Tauri bridge stub): confirmation per bookmark, then the native command
