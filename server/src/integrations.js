@@ -13,7 +13,8 @@ const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { sealerFor, openFields, sealedText, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { sendMail } = require("./smtp");
-const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { isBlocked } = require("./safe-fetch");
+const { sourceFetch } = require("./fetch-profiles");
 const { createNsJob } = require("./ns-jobs");
 const { safeJsonParse } = require("./security");
 const UNREACHABLE = "the source could not be reached (a host on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
@@ -121,7 +122,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   // fetcher (src/safe-fetch.js): every request resolves and checks the host, pins the connection to the checked address
   // and re-checks each redirect hop. TRELLIS_SYNC_SOURCE_ALLOW_HOSTS lists trackers an operator allows on a private
   // network. fetchImpl is a test seam only (the app passes none).
-  const safe = createSafeFetch({ allowHosts: config.sourceAllowHosts || [], allowEnv: "TRELLIS_SYNC_SOURCE_ALLOW_HOSTS", redirect: "follow", timeoutMs: 30000, maxBytes: 20 * 1024 * 1024, agent: "TrellisSync-sources", lookup: lookup || undefined });
+  const safe = sourceFetch(config, lookup);
   // a host that resolves into a private range and one that does not resolve fail alike (UNREACHABLE)
   fetchImpl = fetchImpl || ((u, init) => safe.fetch(u, init).catch(e => { throw isBlocked(e) || (e instanceof TypeError && /host name could not be found/.test(e.message)) ? Object.assign(new TypeError(UNREACHABLE), { code: "unreachable" }) : e; }));
   let tokenProvider = null; // wave Q: (ns, sourceType) → a Microsoft 365 access token from src/int-ws.js, for sources with auth "workspace"

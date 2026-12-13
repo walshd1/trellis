@@ -31,7 +31,8 @@ const { sha256 } = require("./store");
 const { sealerFor, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
 const { createNsJob } = require("./ns-jobs");
-const { createSafeFetch, isUnreachable } = require("./safe-fetch");
+const { isUnreachable } = require("./safe-fetch");
+const { hookFetch, omniprojectFetch } = require("./fetch-profiles");
 const { safeJsonParse } = require("./security");
 const T = require("./trellis");
 const { reminderTimes: REMIND, openTask, originOf } = require("./integrations");
@@ -60,8 +61,8 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
   // The hub's address is the user's: every request goes through the SSRF-safe fetcher (TRELLIS_SYNC_SOURCE_ALLOW_HOSTS for a
   // hub on a private network, like the other task sources); no redirects are followed with the token. Slack goes through the
   // webhook fetcher's rules (TRELLIS_SYNC_HOOK_ALLOW_HOSTS), like src/w10-int.js.
-  const omniFetch = fetchImpl || createSafeFetch({ allowHosts: config.sourceAllowHosts || [], allowEnv: "TRELLIS_SYNC_SOURCE_ALLOW_HOSTS", redirect: "manual", timeoutMs: 15000, maxBytes: 4 * 1024 * 1024, agent: "TrellisSync-omniproject", lookup: lookup || undefined }).fetch;
-  const slackFetch = fetchImpl || createSafeFetch({ allowHosts: config.hookAllowHosts || [], allowEnv: "TRELLIS_SYNC_HOOK_ALLOW_HOSTS", redirect: "manual", timeoutMs: 10000, maxBytes: 256 * 1024, agent: "TrellisSync-Webhooks/1", lookup: lookup || undefined }).fetch;
+  const omniFetch = fetchImpl || omniprojectFetch(config, lookup).fetch;
+  const slackFetch = fetchImpl || hookFetch(config, lookup).fetch;
   const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["omniproject.json"]; // secrets sealed at rest (src/sealed-secrets.js)
   const shape = c => { c.notify = Object.assign(DEFAULT().notify, c.notify); c.webhook = Object.assign(DEFAULT().webhook, c.webhook); return c; };
   const { load, update } = createNsState({ store, name: "omniproject.json", lock: "omni", defaults: DEFAULT, shape, sealed: SEALED.paths, sealer });

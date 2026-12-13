@@ -38,7 +38,8 @@ const { sha256 } = require("./store");
 const { sealerFor, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
 const { readBody, send, HttpError } = require("./http-util");
-const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { isBlocked } = require("./safe-fetch");
+const { hookBeforeFetch, hookFetch } = require("./fetch-profiles");
 const { createNsJob } = require("./ns-jobs");
 const WP = require("./webpush");
 const T = require("./trellis");
@@ -68,8 +69,8 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   // resolved and checked on every delivery, the connection is pinned to the checked address, and redirects are never
   // followed. TRELLIS_SYNC_HOOK_ALLOW_HOSTS lists receivers an operator allows on a private network (or over plain http).
   // fetchImpl is a test seam only (the app passes none).
-  const safe = createSafeFetch({ allowHosts: config.hookAllowHosts || [], allowEnv: "TRELLIS_SYNC_HOOK_ALLOW_HOSTS", redirect: "manual", timeoutMs: 10000, maxBytes: 256 * 1024, agent: "TrellisSync-Webhooks/1", lookup: lookup || undefined });
-  const safeBefore = createSafeFetch({ allowHosts: config.hookAllowHosts || [], allowEnv: "TRELLIS_SYNC_HOOK_ALLOW_HOSTS", redirect: "manual", timeoutMs: BEFORE_DEADLINE_MS, maxBytes: 64 * 1024, agent: "TrellisSync-Webhooks/1", lookup: lookup || undefined });
+  const safe = hookFetch(config, lookup);
+  const safeBefore = hookBeforeFetch(config, lookup, BEFORE_DEADLINE_MS);
   const beforeFetch = fetchImpl || safeBefore.fetch;
   fetchImpl = fetchImpl || safe.fetch;
   /** The one error a caller sees for a delivery that didn't get an HTTP answer: a refused (private) address, a host name

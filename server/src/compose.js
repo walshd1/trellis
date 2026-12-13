@@ -22,7 +22,7 @@ const { createCalDav } = require("./caldav");
 const { createIntegrations } = require("./integrations");
 const { createWebApp } = require("./webapp");
 const { createIcsFetcher } = require("./fetch-ics");
-const { createSafeFetch } = require("./safe-fetch");
+const { unsplashFetch } = require("./fetch-profiles");
 const { createWebdavProxy } = require("./webdav-proxy");
 const { createNextcloud } = require("./int-nextcloud");
 const { createLinkPreview } = require("./link-preview");
@@ -135,7 +135,7 @@ function buildContext(config, opts = {}, late = {}) {
   const mcp = createMcpHandler(service, { integrations, audit }); // every tools/call is audited (src/mcp.js auditCall)
   const imap = createImapWatch({ store, service, config, clock, logger, env: opts.imapEnv || process.env, lookup: opts.icsLookup || null, ca: opts.imapCa || null }); // TLS only, SSRF-checked host
   const linkPreview = createLinkPreview(config, icsFetcher); // wave 9: link cards (same SSRF-safe fetch as calendar feeds)
-  const unsplash = createUnsplash(config, { fetchImpl: opts.fetch || createSafeFetch({ redirect: "follow", timeoutMs: 10000, maxBytes: 5 * 1024 * 1024, agent: "TrellisSync-unsplash", lookup: opts.icsLookup || undefined }).fetch }); // wave 9: operator-key proxy
+  const unsplash = createUnsplash(config, { fetchImpl: opts.fetch || unsplashFetch(opts.icsLookup).fetch }); // wave 9: operator-key proxy
   const converter = opts.converter || createConverter(config, { logger, spawn: opts.spawn });
   const caldav = createCalDav(service, config, clock);
   const webapp = createWebApp(config.webDir || null);

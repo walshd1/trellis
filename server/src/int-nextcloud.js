@@ -40,7 +40,8 @@
 const crypto = require("node:crypto");
 const { sealerFor, SEALED_FILES } = require("./sealed-secrets");
 const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
-const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { isBlocked } = require("./safe-fetch");
+const { nextcloudFetch } = require("./fetch-profiles");
 const UNREACHABLE = "the Nextcloud server could not be reached (a server on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
 const { createNsJob } = require("./ns-jobs");
 const { HttpError } = require("./http-util");
@@ -60,7 +61,7 @@ const failMsg = e => `${(e && e.code) || "error"}: ${String((e && e.message) || 
 
 function createNextcloud({ store, service, config, clock = () => new Date(), logger = null, audit = () => {}, integrations = null, fetchImpl = null, lookup = null }) {
   const enabled = config.nextcloud !== false;
-  const sf = createSafeFetch({ allowHosts: [...(config.sourceAllowHosts || []), ...(config.webdavAllowHosts || [])], allowEnv: "TRELLIS_SYNC_SOURCE_ALLOW_HOSTS", httpsOnly: true, redirect: "follow", timeoutMs: 30000, maxBytes: 20 * 1024 * 1024, agent: "Trellis", lookup: lookup || undefined });
+  const sf = nextcloudFetch(config, lookup);
   const doFetch = fetchImpl || sf.fetch;
   const chat = createChatNotify({ store, service, config, clock, fetchImpl: doFetch, logger, audit });
   const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["dav-accounts.json"]; // app passwords sealed at rest (src/sealed-secrets.js)

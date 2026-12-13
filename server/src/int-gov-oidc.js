@@ -25,7 +25,7 @@
 const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security");
 const { OidcError, okUrl } = require("./oidc");
-const { createSafeFetch } = require("./safe-fetch");
+const { govOidcFetch } = require("./fetch-profiles");
 const { readBody } = require("./http-util");
 
 const STATE_TTL_MS = 10 * 60 * 1000, DISCOVERY_TTL_MS = 3600 * 1000, SKEW_S = 60, MAX_PENDING = 1000, LOGOUT_MAX_AGE_S = 600;
@@ -118,7 +118,7 @@ function createGovOidc({ config, clock = () => new Date(), fetchImpl = null }) {
   const useUserinfo = config.oidcUserinfo == null ? !!preset.userinfo : !!config.oidcUserinfo;
   const scopes = config.oidcScopesSet ? config.oidcScopes : preset.scopes || config.oidcScopes || "openid email profile";
   const enabled = !!(issuer && clientId);
-  const safe = createSafeFetch({ allowHosts: config.oidcAllowHosts || [], allowEnv: "TRELLIS_SYNC_OIDC_ALLOW_HOSTS", redirect: "manual", timeoutMs: 10000, maxBytes: 1024 * 1024, agent: "TrellisSync-OIDC" });
+  const safe = govOidcFetch(config);
   const doFetch = fetchImpl || safe.fetch;
   const pending = new Map();
   const seenJti = new Map(); // logout token jti → expiry (ms)

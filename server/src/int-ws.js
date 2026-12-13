@@ -43,7 +43,8 @@
 const crypto = require("node:crypto");
 const { sha256 } = require("./store");
 const { readBody, send, HttpError } = require("./http-util");
-const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { isBlocked } = require("./safe-fetch");
+const { workspaceChatFetch, workspaceProviderFetch } = require("./fetch-profiles");
 const { createNsJob } = require("./ns-jobs");
 const { safeJsonParse, safeEqual } = require("./security");
 const { digestOf, reminderTimes, openTask } = require("./integrations");
@@ -103,8 +104,8 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
   const hostOf = u => { try { return new URL(u).hostname; } catch { return ""; } };
   // provider requests: only the configured endpoints' hosts are allowed through (they may be loopback fakes in tests)
   const provHosts = [...new Set([EP.microsoft.auth, EP.microsoft.token, EP.microsoft.api, EP.google.token, EP.google.api].map(hostOf).filter(Boolean))];
-  const provFetch = createSafeFetch({ allowHosts: provHosts, redirect: "error", timeoutMs: 20000, maxBytes: 5 * 1024 * 1024, agent: "TrellisSync-workspace/1" }).fetch;
-  const chatFetch = createSafeFetch({ allowHosts: config.hookAllowHosts || [], redirect: "manual", timeoutMs: 10000, maxBytes: 64 * 1024, agent: "TrellisSync-workspace/1" }).fetch;
+  const provFetch = workspaceProviderFetch(provHosts).fetch;
+  const chatFetch = workspaceChatFetch(config).fetch;
   const scopesFor = (p, features) => p === "microsoft" ? MS_BASE.concat(...features.map(f => MS_FEATURES[f])) : G_BASE.concat(...features.map(f => gFeatures()[f]));
   const gFeatures = () => ({ drive: [G("drive.file")], gmail: [config.googleGmailScope], calendar: [G("calendar.events.readonly")] });
   const featureList = p => Object.keys(p === "microsoft" ? MS_FEATURES : gFeatures());

@@ -54,6 +54,10 @@
 /server/src/inbound.js                    @walshd1
 /server/src/inbound-routes.js             @walshd1
 
+# Outgoing requests (SSRF checks, allow-lists and limits)
+/server/src/safe-fetch.js                 @walshd1
+/server/src/fetch-profiles.js             @walshd1
+
 # File writes and state on disk
 /server/src/ns-state.js                   @walshd1
 /server/src/store.js                      @walshd1

@@ -31,7 +31,8 @@ const dns = require("node:dns");
 const { sealerFor } = require("./sealed-secrets");
 const { atomicWrite, sha256 } = require("./store");
 const { nsLibraries } = require("./ns-jobs");
-const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { isBlocked } = require("./safe-fetch");
+const { imapFetch } = require("./fetch-profiles");
 const { parseRaw, decodeWords, inertImages } = require("./email-in");
 const T = require("./trellis");
 const { HttpError } = T;
@@ -207,7 +208,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
   const extraPorts = String(env.TRELLIS_IMAP_ALLOW_PORTS || "").split(",").map(s => Number(s.trim())).filter(n => Number.isInteger(n) && n > 0 && n < 65536);
   const caFile = String(env.TRELLIS_IMAP_CA_FILE || "").trim(); // an operator's own CA for a private mail server (added to the system roots)
   const trust = ca || (caFile ? fs.readFileSync(caFile) : null);
-  const safe = createSafeFetch({ lookup: lookup || undefined });
+  const safe = imapFetch(lookup);
   const resolve = lookup || (h => dns.promises.lookup(h, { all: true, verbatim: true }));
   const file = ns => path.join(store.nsDir(ns), "imap.json");
 

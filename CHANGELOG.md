@@ -124,6 +124,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Server: every outgoing request profile (allow-list, redirect rule, time limit, size limit, User-Agent) is defined once
+  in `src/fetch-profiles.js` and built through `safeFetch`; the 17 `createSafeFetch(...)` calls in 13 modules become named
+  constructors (`hookFetch`, `sourceFetch`, `nextcloudFetch`, ...) with the same values. The webhook profile, written
+  out twice before, is one entry; the workspace chat profile keeps its own smaller limit. FP-01 is a ratchet: no
+  module in `src/` may call `createSafeFetch(` except `safe-fetch.js` and `fetch-profiles.js`. `safe-fetch.js` and
+  `fetch-profiles.js` are now listed in CODEOWNERS. Clean code audit EXT-04, third step. Tests: FP-01 to FP-03 and the
+  full server suite.
 - Server: the five integration schedulers (e-mail and task sources, push and webhooks, workspace, Nextcloud,
   OmniProject) run through one helper, `src/ns-jobs.js` (`createNsJob`), which owns the list of libraries, the
   per-library runner, the timer and the log line for a failed pass. Every scheduler now skips the libraries that moved

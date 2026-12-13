@@ -22,7 +22,8 @@ const dns = require("node:dns");
 const net = require("node:net");
 const { HttpError } = require("./http-util");
 // Address checks, DNS vetting and connection pinning are shared with every other outgoing request (src/safe-fetch.js).
-const { createSafeFetch, ipBlocked, pinnedLookup, isBlocked } = require("./safe-fetch");
+const { ipBlocked, pinnedLookup, isBlocked } = require("./safe-fetch");
+const { icsFetch } = require("./fetch-profiles");
 
 /** Validate a feed URL → URL object, or throw HttpError(400). */
 function checkUrl(raw, what = "calendar") {
@@ -42,7 +43,7 @@ function createIcsFetcher(config = {}, deps = {}) {
   const lookup = deps.lookup || ((host) => dns.promises.lookup(host, { all: true, verbatim: true }));
   const timeoutMs = config.icsFetchTimeoutMs || 10000;
   const maxBytes = config.icsFetchMaxBytes || 5 * 1024 * 1024;
-  const safe = createSafeFetch({ lookup, allowHosts: config.icsFetchAllowHosts || [] });
+  const safe = icsFetch(config, lookup);
   async function resolve(u, what = "calendar") {
     try { return await safe.vet(u, { what }); }
     catch (e) {

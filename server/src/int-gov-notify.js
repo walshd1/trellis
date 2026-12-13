@@ -21,7 +21,8 @@
 const crypto = require("node:crypto");
 const { sha256 } = require("./store");
 const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
-const { createSafeFetch, isBlocked } = require("./safe-fetch");
+const { isBlocked } = require("./safe-fetch");
+const { notifyFetch } = require("./fetch-profiles");
 const { safeJsonParse } = require("./security");
 const { HttpError } = require("./trellis");
 
@@ -59,7 +60,7 @@ function createGovNotify({ store, service, config, clock = () => new Date(), log
     if (v && !TEMPLATE_RE.test(v)) throw new Error(`TRELLIS_SYNC_NOTIFY_${n}_TEMPLATE_ID must be a template id (a UUID from Notify's Templates page)`);
   const enabled = !!key;
   const baseUrl = String(config.notifyBaseUrl || "https://api.notifications.service.gov.uk").replace(/\/+$/, "");
-  const safe = createSafeFetch({ allowHosts: config.notifyAllowHosts || [], allowEnv: "TRELLIS_SYNC_NOTIFY_ALLOW_HOSTS", redirect: "error", timeoutMs: 15000, maxBytes: 64 * 1024, agent: "TrellisSync-Notify", lookup: lookup || undefined });
+  const safe = notifyFetch(config, lookup);
   const doFetch = fetchImpl || safe.fetch;
   const emailOn = () => enabled && !!config.notifyEmailTemplate;
   const smsOn = () => enabled && !!config.notifySmsTemplate;
