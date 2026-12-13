@@ -126,6 +126,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   vouched-for key, for this nonce, a stream signature only on a stream). The order of the checks is the same. Tests:
   `server-trust.test.js` (a test per refusal reason), `server-trust.smoke.js`, `n-ha-failover.test.js`,
   `wave11-sec.test.js`, and the `trusted-fetch` mutation preset above its floor.
+- App: `js/sync/sync-delta.js` has a local `n0(x)` for the 30 copies of `Number(x) || 0` (a count, sequence or time, 0
+  when missing). It is not the merge library's `num`, which also refuses numeric strings, so every value reads as
+  before. Start-up code fell by 216 B and the start-up baseline was lowered with it. Tests: `sync-delta-refusals`,
+  `sync-delta-enc`, `sync-delta-client`, `sync-delta`, `crdt-converge`, `r13`, `r14`, the sync property tests and the
+  `enc-sync` mutation preset.
 - Server: every refusal of the passkey checks (`src/webauthn.js`) now has its own test, with the exact error code and
   message, so later changes to those checks cannot change a refusal unnoticed. No code changed. Test:
   `server/test/webauthn-refusals.test.js` WAR-01 to WAR-15.
