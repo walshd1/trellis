@@ -122,6 +122,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: the push channel and presence (`src/w10-data.js`) and attachments (`src/handlers/attachments.js`) are served
+  through the `/v1` handler registry, with their code unchanged. A PUT to `/v1/attachments/blobs/<name>` still reaches
+  the blob upload first whatever the name, so a name that is not a SHA-256 is refused with the blob upload's 400 and no
+  ordinary file is written there. 34 gate entries now go through the registry. Clean code audit SRV-01, third step.
+  Tests: RH-04, RH-06 (passes on the old code as well), and the HTTP and wave 10 suites.
 - Server: the record routes (tasks, Taskwarrior import, projects, document pages) and the library's secrets (API tokens,
   phrase sign-in, capture tokens, the secret URLs, MCP secrets) are served through the `/v1` handler registry: each
   family names the gate entries it serves, and its code is unchanged. A request one of their handlers does not serve

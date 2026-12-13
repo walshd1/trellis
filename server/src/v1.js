@@ -31,7 +31,7 @@ function captureAudioExt(filename, contentType) {
 }
 
 function createV1(ctx) {
-  const { routes, config, store, quota, signal, gate, spaces, checkScope, connect, models, devices, clientIp, tsec, bearerOf, ws, publicBase, oauthGoogle, w10d, service, live, webdav, nextcloud, previewRate, tokenKey, linkPreview, unsplash, converter, convertRate, abuseGate, refRecord, publish, attachments, prsync, govNotify, imap, audit, omni, integrations, w10i, icsFetcher } = ctx;
+  const { routes, config, store, quota, signal, gate, spaces, checkScope, connect, models, devices, clientIp, tsec, bearerOf, ws, publicBase, oauthGoogle, service, live, webdav, nextcloud, previewRate, tokenKey, linkPreview, unsplash, converter, convertRate, abuseGate, refRecord, publish, prsync, govNotify, imap, audit, omni, integrations, w10i, icsFetcher } = ctx;
   /** A capture request's body → {fields, audio}: the form or JSON fields (plain text is {text}) and, from a multipart
    *  form, the recording to attach ({data, ext, name, type}) or null. */
   async function readCapture(req) {
@@ -100,7 +100,6 @@ function createV1(ctx) {
     { const h = routes.get(req.inbound && req.inbound.entry); if (h) return h(req, res, { url, seg, M, ns, q, auth, lim, params: req.inbound.params }); }
 
     // ---- snapshot sync ----
-    if (w10d.handles(seg, M)) return w10d.route(req, res, { seg, M, ns, q, readJson, send, via: auth.via === "device" ? "device:" + auth.deviceId : auth.via || null }); // wave 10: /v1/events, /v1/presence, blob PUT (src/w10-data.js)
     if (seg[0] === "data" && seg.length === 1) {
       if (M === "PUT" && auth.kind === "api" && !auth.scopes.includes("read")) throw new HttpError(403, "syncing the whole library needs the read and write permissions");
       if (M === "GET" || M === "HEAD") {
@@ -211,9 +210,6 @@ function createV1(ctx) {
       } : null;
       return publish.route(req, res, { seg, M, ns, readJson, send, base: publicBase(req), encrypted: !!own && isEncrypted(own), personal, spaceRecord });
     }
-
-    // ---- attachments ----
-    if (seg[0] === "attachments") return attachments(req, res, ns, seg.slice(1), p);
 
     // ---- integrations: e-mail reminders / digest, server-side task sources ----
     if (seg[0] === "integrations" && seg[1] === "prs" && seg.length === 2) return prsync.route(req, res, { M, readJson, send, maxBody: config.maxJsonBody }); // work items: pull requests (src/prsync.js)

@@ -42,14 +42,14 @@ function createApp(config, opts = {}) {
   const { noteCredential, authenticateProven, API_SCOPES } = auth;
   // the /v1 handler families (src/handlers/; SRV-02 step 4)
   const families = {
-    attachments: createAttachments({ config, store, service, quota, corsHeaders }).attachments,
+    attachments: createAttachments({ config, store, service, quota, corsHeaders, w10d }),
     records: createRecords({ config, service }),
     secrets: createSecrets({ config, store, devices, w10d, nsSet, clock, publicBase, API_SCOPES }),
   };
   // the /v1 handler registry (src/route-handlers.js; SRV-01): each handler under the id of the gate entry it serves; a
   // handler for an id that is not an authenticated /v1 entry, or a second one for an id, stops the server here at start
   const routes = createHandlerRegistry(gate.table);
-  for (const family of [families.records, families.secrets]) for (const [id, fn] of Object.entries(family.handlers)) routes.add(id, fn);
+  for (const family of [w10d, families.attachments, families.records, families.secrets]) for (const [id, fn] of Object.entries(family.handlers)) routes.add(id, fn);
   families.routes = routes;
   // what /v1 (src/v1.js) and the request stages (src/request-stages.js) reach: the parts, sign-in, the families, CORS
   const ctx = Object.assign({ config, late, originAllowed, corsHeaders }, parts, auth, families);

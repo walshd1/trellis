@@ -6,7 +6,7 @@
  * rule of restricted projects (404), the editor rule for replace and delete (403), then the size limit and the storage
  * budget (413). Writes run under the namespace lock and, on a cluster node, the move guard.
  *
- * Loaded by: src/app.js (v1, seg[0] === "attachments"). Tests: server/test/attachments*.test.js, space-share*.test.js,
+ * Loaded by: src/app.js (the /v1 handler registry, src/route-handlers.js). Tests: server/test/attachments*.test.js, space-share*.test.js,
  * quota*.test.js and the HTTP suite.
  */
 const fs = require("node:fs");
@@ -46,7 +46,7 @@ function showsAttachment(r, ids) {
 }
 
 /** deps: {config, store, service, quota, corsHeaders(req)} → {attachments(req, res, ns, segs, p)}. */
-function createAttachments({ config, store, service, quota, corsHeaders }) {
+function createAttachments({ config, store, service, quota, corsHeaders, w10d }) {
   const SEG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
   function attachmentPath(ns, segs) {
     if (!segs.length || segs.length > 8) throw new HttpError(400, "invalid attachment path");
@@ -209,7 +209,16 @@ function createAttachments({ config, store, service, quota, corsHeaders }) {
    *  ENOTDIR) → 409; any other error as it is. @param {any} e */
   function pathClash(e) { return e && ["ENOTDIR", "EISDIR", "EEXIST", "EPERM"].includes(e.code) ? new HttpError(409, "that attachment path clashes with another attachment") : e; }
 
-  return { attachments };
+  /** The /v1 handler registry's entries (src/route-handlers.js; SRV-01). A PUT to attachments/blobs/<anything> goes to
+   *  the blob store (src/w10-data.js) first, as it always has: a name that is not a SHA-256 falls under the general
+   *  attachment entry and is refused there. */
+  function serve(req, res, { url, seg, M, ns, q, auth }) {
+    if (w10d.handles(seg, M)) return w10d.handlers["PUT /v1/attachments/blobs/:hash"](req, res, { seg, M, ns, q, auth });
+    return attachments(req, res, ns, seg.slice(1), url.pathname.replace(/\/+$/, "") || "/");
+  }
+  const handlers = { "POST DELETE /v1/attachments/orphans": serve, "GET PUT DELETE /v1/attachments/**": serve };
+
+  return { attachments, handlers };
 }
 
 module.exports = { createAttachments, ORPHAN_GRACE_MS, MIME, entryIsFile, attachmentHeld, showsAttachment };

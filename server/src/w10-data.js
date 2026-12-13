@@ -28,7 +28,7 @@ const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { HttpError } = require("./http-util");
+const { HttpError, readJson, send } = require("./http-util");
 const { requestGuard, requestContext } = require("./security");
 
 const ENC_FORMAT = "trellis-sync-enc";
@@ -198,6 +198,10 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     throw new HttpError(404, "not found");
   }
   const handles = (seg, M) => seg[0] === "events" || seg[0] === "presence" || (seg[0] === "attachments" && seg[1] === "blobs" && seg.length === 3 && M === "PUT");
+  /** The /v1 handler registry's entries (src/route-handlers.js; SRV-01): route under the gate ids it serves. A stream
+   *  opened with a device sign-in remembers the device ("device:<id>"), so removing the device ends it (endVia). */
+  const serve = (req, res, { seg, M, ns, q, auth }) => route(req, res, { seg, M, ns, q, readJson, send, via: auth.via === "device" ? "device:" + auth.deviceId : auth.via || null });
+  const handlers = { "GET /v1/events": serve, "GET POST /v1/presence": serve, "PUT /v1/attachments/blobs/:hash": serve };
 
   /** End ns's open event streams that were opened with a sign-in of kind via ("recovery": the phrase sign-in was turned
    * off or replaced, so a device signed in with the old words stops hearing about changes at once). */
@@ -215,7 +219,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   /** Another channel that wants the same "changed" nudges (after the same content-hash check): src/live.js. */
   const watch = w => { if (w && typeof w.has === "function" && typeof w.changed === "function") watchers.push(w); };
 
-  return { route, handles, closeAll, endVia, endNs, notify, stats, dataTouched, contentHash, watch };
+  return { route, handles, handlers, closeAll, endVia, endNs, notify, stats, dataTouched, contentHash, watch };
 }
 
 module.exports = { createW10Data, contentHash };
