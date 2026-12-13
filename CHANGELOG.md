@@ -82,6 +82,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   answers `pair_state` naming that state. Malformed steps and an unknown code are refused (`pair_code`). Only the
   device itself may bind or replace its credential (`devices_forbidden`). Each case checks that the request did not
   move and that no device was added. Tests: PRF-01..03 (`test/pairing-refusals.test.js`).
+- App: every refusal of the end-to-end encrypted spaces handle (`js/spaces/spaces-e2e.js`) that no test asserted now has
+  a check. Each check confirms the exact code and that nothing was applied, stored, committed or advanced (records,
+  keys held, the roster and what the device has seen of it, the channel position, the snapshot counters). The codes:
+  `bad_member`, `file_tampered`, `old_epoch`, `stale_roster`, `roster_diverged`, `roster_checkpoint`, `read_only`,
+  `plaintext_rejected`, `not_owner`, `no_genesis`, `box_kind`, `box_to`, `bad_role`, `bad_file`, `bad_have`,
+  `epoch_unknown` and `cutoff_chain`. `no_roster` cannot be reached: both of its callers load the roster first. Tests:
+  SER-01..17 (`app/test/spaces-e2e-refusals.test.js`).
 - Tests: SSRF-03 no longer fails when another test file running in parallel reuses its unanswered port. The port stays
   held by a listener that drops every connection.
 
