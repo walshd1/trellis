@@ -92,6 +92,8 @@ const TrellisTrust = (() => {
     showAlert(norm(base));
     return Object.assign(new Error(code === "key_changed" ? T("errKey", "The sync server's identity key changed. Trellis stopped syncing until you check it.") : T("errSig", "An answer from the sync server wasn't signed by its key. Trellis didn't use it: someone may be intercepting the connection.")), { status: 0, code: "server_untrusted", reason: code });
   };
+  // (scripts/mutate.js preset trusted-fetch: the refusal tests pin every check between these markers)
+  // mutate:begin trusted-fetch
   /* ---------- the key document ---------- */
   const NO_DOC = new Set([404, 405, 410]); // the answers of a server that has no key document route
   /** GET base/.well-known/trellis-server-key, checked against its own signature → {kid, publicKey, rotation} | null (none);
@@ -234,6 +236,7 @@ const TrellisTrust = (() => {
     if (r.ok && /^tdv_/.test(tok) && !/\/proof-key$/.test(u.pathname)) enrollSoon(base, tok, raw);
     return new Response(r.status === 204 || r.status === 304 || method === "HEAD" ? null : body, { status: r.status, statusText: r.statusText, headers: epochOf(r, s) });
   }
+  // mutate:end trusted-fetch
   const rechecked = new Set();
   /** The answer's headers, X-Trellis-Epoch only when a v2 signature covered it (js/sync/trellis-sync-http.js ratchets on it). */
   function epochOf(r, s) { const hd = new Headers(r.headers); if (!s || s.v !== 2) hd.delete("x-trellis-epoch"); return hd; }

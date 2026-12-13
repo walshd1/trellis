@@ -51,6 +51,10 @@ const PRESETS = {
   // the lease and fencing parts: the promotion lease, effective role, promotion epochs, the write gate and the
   // min-epoch check, fencing, the peer check and the lease timers; marked in ha.js by "mutate:begin ha-lease" comments
   "ha-lease": { file: "server/src/ha.js", region: "ha-lease", test: "cd server && node --test test/n-ha-witness.test.js test/n-ha-fence.test.js test/n-ha.test.js" },
+  // the encrypted delta run (encSync and the claim bookkeeping), against its refusal tests and the end-to-end cases
+  "enc-sync": { file: "app/js/sync/sync-delta.js", region: "enc-sync", test: "node app/test/sync-delta-refusals.test.js && node app/test/sync-delta-enc.test.js" },
+  // the server trust layer's key document, signature checks and trustedFetch, against the real sync server in process
+  "trusted-fetch": { file: "app/js/sync/server-trust.js", region: "trusted-fetch", test: "node app/test/server-trust.test.js" },
 };
 
 /* ---------- tokens ---------- */

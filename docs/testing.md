@@ -547,7 +547,8 @@ node scripts/mutate.js --file=app/lib/bytes.js --test="node app/test/bytes.test.
 ```
 
 **Marked regions.** A preset that covers only part of a file (`ha-lease`: the lease and fencing code of
-`server/src/ha.js`) selects it by comment markers in the source, `// mutate:begin ha-lease` and `// mutate:end
+`server/src/ha.js`; `enc-sync`: the encrypted delta run of `app/js/sync/sync-delta.js`; `trusted-fetch`: the key
+document, signature checks and `trustedFetch` of `app/js/sync/server-trust.js`) selects it by comment markers in the source, `// mutate:begin ha-lease` and `// mutate:end
 ha-lease`, never by line numbers: line numbers drift when code above them moves, and the preset then mutates other code
 without anyone noticing. A preset with a missing or unbalanced marker fails (`scripts/mutate.test.js` MUT-06), and
 MUT-06 refuses a preset that still uses `lines`.

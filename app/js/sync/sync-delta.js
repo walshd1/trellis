@@ -288,6 +288,8 @@ const TrellisDeltaSync = (() => {
       if (ops.length) env.applyRemote(ops);
       return { later, applied };
     }
+    // (scripts/mutate.js preset enc-sync: the refusal tests pin every check between these markers)
+    // mutate:begin enc-sync
     /** Give up a claim on node n (it was authenticated, or found false: why). */
     /** @param {any} st @param {string} n @param {any} [out] @param {string} [why] */
     function dropClaim(st, n, out, why) {
@@ -423,6 +425,7 @@ const TrellisDeltaSync = (() => {
       }
       return out;
     }
+    // mutate:end enc-sync
     /** Encryption on but no delta exchange here (clocks off, an older server, a 404): the sealed snapshot exchange, never
         env.snapshot (a space's is plain): an engine without env.encSnapshot fails here. */
     /** @param {string} why */
