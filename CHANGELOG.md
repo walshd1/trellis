@@ -124,6 +124,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Server: the two administrator sign-in clients share one core, `src/oidc-core.js`: the error type, the address rule
+  (https, or http on loopback), the pending sign-ins (state, nonce, PKCE, browser binding), discovery, the key cache
+  and the token check (form, algorithm, key, signature, then the client's own issuer rule, audience and time). Each
+  client keeps its own claim rules (tenant and hosted domain in `src/oidc.js`; assurance level, `private_key_jwt` and
+  back-channel logout in `src/int-gov-oidc.js`) and its own HTTP call; the order of the checks is unchanged.
+  Clean code audit EXT-05, step 3. Tests: OT-01 to OT-04 and the OIDC and WebAuthn suites.
 - Server: the two administrator sign-in clients (`src/oidc.js` and the government one, `src/int-gov-oidc.js`) now refuse
   the same ID tokens with the same codes. `src/oidc.js` takes the stricter rules: a token with an empty or
   non-base64url part is refused as `bad_token` before any key lookup (an unsigned `alg: none` token now reads

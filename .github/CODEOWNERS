@@ -46,6 +46,7 @@
 /server/src/accounts.js                   @walshd1
 /server/src/admin.js                      @walshd1
 /server/src/oidc.js                       @walshd1
+/server/src/oidc-core.js                  @walshd1
 /server/src/int-gov-oidc.js               @walshd1
 /server/src/webauthn.js                   @walshd1
 /server/src/space-authz.js                @walshd1

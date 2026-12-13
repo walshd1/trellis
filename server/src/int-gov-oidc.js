@@ -16,7 +16,8 @@
  *     iat, the back-channel event, no nonce, sub or sid, jti used once) ends the administrator sessions it names.
  * Same safety as src/oidc.js: state (one use, 10 minutes, bound to the browser by a cookie), nonce, PKCE S256, RS256 / ES256
  * only, the issuer must match discovery, https endpoints (http only on loopback), 60 s clock skew. Every request goes
- * through the SSRF-safe fetcher (src/safe-fetch.js); TRELLIS_SYNC_OIDC_ALLOW_HOSTS lets a broker on a private network
+ * through the SSRF-safe fetcher (src/safe-fetch.js, profile govOidc in src/fetch-profiles.js); the token checks and the
+ * pending sign-ins are src/oidc-core.js, shared with src/oidc.js; TRELLIS_SYNC_OIDC_ALLOW_HOSTS lets a broker on a private network
  * (Keycloak in front of BundID, SPID, CIE …) be reached. SAML is never parsed here: put a broker in front.
  *
  * createGovOidc({config, clock, fetchImpl}) → {enabled, issuer, preset, start, callback, verifyIdToken, backchannel,
@@ -24,12 +25,11 @@
  */
 const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security");
-const { OidcError, okUrl } = require("./oidc");
+const { OidcError, okUrl, b64u, rand, sha, createPending, createProvider, checkNonceAndSub } = require("./oidc-core");
 const { govOidcFetch } = require("./fetch-profiles");
 const { readBody } = require("./http-util");
 
-const STATE_TTL_MS = 10 * 60 * 1000, DISCOVERY_TTL_MS = 3600 * 1000, SKEW_S = 60, MAX_PENDING = 1000, LOGOUT_MAX_AGE_S = 600;
-const KEY_TYPES = { RS256: "RSA", ES256: "EC" };
+const LOGOUT_MAX_AGE_S = 600;
 const LEVELS = ["low", "substantial", "high"];
 const BCL_EVENT = "http://schemas.openid.net/event/backchannel-logout";
 /** Known acr / vot values → eIDAS level (public documentation of each scheme; approximate where a scheme has no eIDAS
@@ -57,10 +57,6 @@ const PRESETS = {
   "spid-cie-broker": { clientAuth: "client_secret_post", scopes: "openid email profile", userinfo: true, acr: { low: "https://www.spid.gov.it/SpidL1", substantial: "https://www.spid.gov.it/SpidL2", high: "https://www.spid.gov.it/SpidL3" } },
 };
 
-const b64u = buf => Buffer.from(buf).toString("base64url");
-const rand = () => b64u(crypto.randomBytes(32));
-const sha = s => crypto.createHash("sha256").update(String(s)).digest();
-const sameSecret = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
 /** "value=level, value2=level2" → {value: level}; unknown levels are refused at start-up. */
 function parseLoaMap(list) {
   const out = {};
@@ -120,9 +116,8 @@ function createGovOidc({ config, clock = () => new Date(), fetchImpl = null }) {
   const enabled = !!(issuer && clientId);
   const safe = govOidcFetch(config);
   const doFetch = fetchImpl || safe.fetch;
-  const pending = new Map();
+  const pending = createPending(clock); // src/oidc-core.js
   const seenJti = new Map(); // logout token jti → expiry (ms)
-  let disc = null, discAt = 0, jwksDoc = null;
 
   async function getDoc(url, init = {}) {
     if (!okUrl(url)) throw new OidcError("provider_url", "the identity provider's address must be https");
@@ -137,55 +132,18 @@ function createGovOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     if (!r.ok || !j || typeof j !== "object") throw new OidcError("provider_answer", `the identity provider answered ${r.status}`);
     return j;
   }
-  async function discovery() {
-    if (disc && clock().getTime() - discAt < DISCOVERY_TTL_MS) return disc;
-    const d = await getDoc(issuer + "/.well-known/openid-configuration");
-    if (String(d.issuer || "").replace(/\/+$/, "") !== issuer) throw new OidcError("issuer_mismatch", "the discovery document names another issuer");
-    for (const k of ["authorization_endpoint", "token_endpoint", "jwks_uri"]) if (!okUrl(d[k])) throw new OidcError("provider_url", `the discovery document's ${k} is missing or not https`);
+  /** Discovery, the provider's keys and the JWS check (src/oidc-core.js); the userinfo endpoint, when named, is https too. */
+  const provider = createProvider({ issuer, clock, getDoc, extraCheck: d => {
     if (d.userinfo_endpoint && !okUrl(d.userinfo_endpoint)) throw new OidcError("provider_url", "the discovery document's userinfo_endpoint is not https");
-    disc = d; discAt = clock().getTime(); jwksDoc = null;
-    return d;
-  }
-  /** The provider key for a JWS header (refetching the JWKS once for an unknown kid). */
-  async function providerKey(h) {
-    const kty = KEY_TYPES[h.alg];
-    const fits = k => k && k.kty === kty && (kty !== "EC" || k.crv === "P-256") && (!k.use || k.use === "sig") && (!k.alg || k.alg === h.alg) && (!h.kid || k.kid === h.kid);
-    const from = doc => (doc && Array.isArray(doc.keys) ? doc.keys.filter(fits) : []);
-    let keys = from(jwksDoc);
-    if (keys.length !== 1) { jwksDoc = await getDoc((await discovery()).jwks_uri); keys = from(jwksDoc); }
-    if (keys.length !== 1) throw new OidcError("unknown_key", "no unique signing key for the token");
-    try { return crypto.createPublicKey({ key: keys[0], format: "jwk" }); } catch (e) { throw new OidcError("unknown_key", "the provider's signing key could not be read"); }
-  }
+  } });
+  const discovery = provider.discovery;
+  const checkIssuer = c => { if (String(c.iss || "").replace(/\/+$/, "") !== issuer) throw new OidcError("bad_iss", "the token is from another issuer"); };
   /** Verify a JWS from the provider → claims (signature, iss, aud / azp, exp, iat, nbf). opts: {requireExp}. */
-  async function verifyJws(token, { requireExp = true } = {}) {
-    const parts = String(token || "").split(".");
-    if (parts.length !== 3 || parts.some(x => !x || !/^[A-Za-z0-9_-]+$/.test(x))) throw new OidcError("bad_token", "the token is not a compact JWS");
-    let h = null, c = null;
-    try { h = safeJsonParse(Buffer.from(parts[0], "base64url").toString("utf8")); c = safeJsonParse(Buffer.from(parts[1], "base64url").toString("utf8")); } catch (e) { h = null; }
-    if (!h || !c || typeof c !== "object" || Array.isArray(c) || !Object.hasOwn(KEY_TYPES, h.alg)) throw new OidcError("bad_alg", "the token must be signed with RS256 or ES256");
-    const key = await providerKey(h);
-    const ok = crypto.verify("sha256", Buffer.from(parts[0] + "." + parts[1]), h.alg === "ES256" ? { key, dsaEncoding: "ieee-p1363" } : key, Buffer.from(parts[2], "base64url"));
-    if (!ok) throw new OidcError("bad_signature", "the token's signature does not verify");
-    const now = Math.floor(clock().getTime() / 1000);
-    if (String(c.iss || "").replace(/\/+$/, "") !== issuer) throw new OidcError("bad_iss", "the token is from another issuer");
-    const aud = Array.isArray(c.aud) ? c.aud : [c.aud];
-    if (!aud.includes(clientId)) throw new OidcError("bad_aud", "the token is for another client");
-    if (aud.length > 1 && c.azp !== clientId) throw new OidcError("bad_aud", "the token's authorized party is another client");
-    if (requireExp && (!Number.isFinite(c.exp) || c.exp + SKEW_S <= now)) throw new OidcError("expired", "the token has expired");
-    if (Number.isFinite(c.iat) && c.iat - SKEW_S > now) throw new OidcError("bad_iat", "the token is issued in the future");
-    if (Number.isFinite(c.nbf) && c.nbf - SKEW_S > now) throw new OidcError("bad_iat", "the token is not valid yet");
-    return c;
-  }
-  async function verifyIdToken(token, nonce) {
-    const c = await verifyJws(token);
-    if (typeof c.nonce !== "string" || !sameSecret(c.nonce, nonce)) throw new OidcError("bad_nonce", "the ID token's nonce does not match this sign-in");
-    if (typeof c.sub !== "string" || !c.sub) throw new OidcError("bad_token", "the ID token has no subject");
-    return c;
-  }
+  const verifyJws = (token, { requireExp = true } = {}) => provider.verifyJws(token, { clientId, checkIssuer, requireExp });
+  const verifyIdToken = async (token, nonce) => checkNonceAndSub(await verifyJws(token), nonce);
   function sweep() {
     const t = clock().getTime();
-    for (const [k, v] of pending) if (t - v.at > STATE_TTL_MS) pending.delete(k);
-    while (pending.size >= MAX_PENDING) pending.delete(pending.keys().next().value);
+    pending.sweep();
     for (const [k, exp] of seenJti) if (exp < t) seenJti.delete(k);
   }
   /** acr_values to ask for: the operator's list (TRELLIS_SYNC_OIDC_REQUIRE_ACR), else the preset's value for the minimum. */
@@ -196,10 +154,9 @@ function createGovOidc({ config, clock = () => new Date(), fetchImpl = null }) {
   async function start({ redirectUri }) {
     if (!enabled) throw new OidcError("disabled", "single sign-on is not configured");
     const d = await discovery(); sweep();
-    const state = rand(), nonce = rand(), verifier = rand(), bind = rand();
-    pending.set(state, { nonce, verifier, bindHash: sha(bind).toString("hex"), at: clock().getTime(), redirectUri });
+    const { state, nonce, bind, challenge } = pending.begin(redirectUri);
     const u = new URL(d.authorization_endpoint);
-    const q = { response_type: "code", client_id: clientId, redirect_uri: redirectUri, scope: scopes, state, nonce, code_challenge: b64u(sha(verifier)), code_challenge_method: "S256" };
+    const q = { response_type: "code", client_id: clientId, redirect_uri: redirectUri, scope: scopes, state, nonce, code_challenge: challenge, code_challenge_method: "S256" };
     if (vtr) q.vtr = JSON.stringify(vtr);
     const acr = acrValues(); if (acr) q.acr_values = acr;
     if (config.oidcUiLocales) q.ui_locales = config.oidcUiLocales;
@@ -225,11 +182,7 @@ function createGovOidc({ config, clock = () => new Date(), fetchImpl = null }) {
   }
   async function callback({ state, code, bind }) {
     if (!enabled) throw new OidcError("disabled", "single sign-on is not configured");
-    const p = typeof state === "string" ? pending.get(state) : null;
-    if (!p) throw new OidcError("bad_state", "this sign-in is unknown or was already used; start again");
-    pending.delete(state);
-    if (clock().getTime() - p.at > STATE_TTL_MS) throw new OidcError("bad_state", "this sign-in took too long; start again");
-    if (!crypto.timingSafeEqual(Buffer.from(sha(String(bind || "")).toString("hex")), Buffer.from(p.bindHash))) throw new OidcError("bad_state", "this sign-in was started in another browser");
+    const p = pending.take(state, bind);
     if (typeof code !== "string" || !code || code.length > 2048) throw new OidcError("bad_code", "the provider sent no code");
     const d = await discovery();
     const auth = clientAuthFor(d.token_endpoint);
@@ -288,7 +241,7 @@ function createGovOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     audit("admin.signout", { result: "ok", via: "oidc-backchannel", count: n });
     send(res, 200, "", { "Cache-Control": "no-store" }); return true;
   }
-  return { enabled, issuer, preset: config.oidcPreset || null, minLoa, start, callback, verifyIdToken, backchannel, jwks, extraRoute, _pending: pending };
+  return { enabled, issuer, preset: config.oidcPreset || null, minLoa, start, callback, verifyIdToken, backchannel, jwks, extraRoute, _pending: pending.map };
 }
 
 /** Whether the gov client should replace src/oidc.js for this config. */

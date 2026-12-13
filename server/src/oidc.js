@@ -2,7 +2,8 @@
 /**
  * Optional single sign-on (OpenID Connect) for the server administrator (package l-auth; server/README.md "Server
  * administration"; docs/SECURITY-MODEL.md §4). For people who run an identity provider (Authelia, Keycloak, Authentik,
- * Google …). Node built-ins only: global fetch, node:crypto JWK import and signature checks.
+ * Google …). Node built-ins only: global fetch, node:crypto JWK import and signature checks. The token form, key lookup,
+ * signature, audience and time checks and the pending sign-ins are shared with src/int-gov-oidc.js (src/oidc-core.js).
  *
  * Authorization Code flow with PKCE (S256), state and nonce: start() fetches the provider's discovery document
  * (<issuer>/.well-known/openid-configuration, its `issuer` must equal the configured one; cached an hour), keeps
@@ -37,31 +38,21 @@
  * bind, redirectUri}) → {iss, sub, email, amr, acr}; errors are OidcError {code}}; amrCheck(who, config, phishingResistant)
  * → null or a reason. Tests: test/l-oidc.test.js (a fake provider), test/m-webauthn.test.js (amr / acr).
  */
-const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security");
+const { OidcError, okUrl, createPending, createProvider, checkNonceAndSub } = require("./oidc-core");
 
-const STATE_TTL_MS = 10 * 60 * 1000, DISCOVERY_TTL_MS = 60 * 60 * 1000, SKEW_S = 60, MAX_PENDING = 1000;
-const ALGS = { RS256: { kty: "RSA" }, ES256: { kty: "EC", crv: "P-256" } };
 const TENANT_SLOT = "{tenantid}"; // Entra's multi-tenant issuer template (wave Q)
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PR_AMR = ["hwk", "swk", "phr", "phrh"]; // phishing-resistant method references (RFC 8176 hwk / swk; phr / phrh as IdPs emit them)
 
-class OidcError extends Error { constructor(code, msg) { super(msg || code); this.code = code; } }
-const b64u = buf => Buffer.from(buf).toString("base64url");
-const rand = () => b64u(crypto.randomBytes(32));
-/** A provider address this server may talk to: https, or http on a loopback host. */
-function okUrl(u) {
-  let x; try { x = new URL(u); } catch (e) { return false; }
-  return x.protocol === "https:" || (x.protocol === "http:" && /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(x.hostname));
-}
 
 /** The OIDC client. opts: {config, clock: () → Date, fetchImpl (default global fetch)}. */
 function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
   const issuer = String(config.oidcIssuer || "").replace(/\/+$/, "");
   const enabled = !!(issuer && config.oidcClientId);
   const doFetch = fetchImpl || ((...a) => fetch(...a));
-  const pending = new Map(); // state → {nonce, verifier, bindHash, at, redirectUri}
-  let disc = null, discAt = 0, jwks = null, tmpl = null; // tmpl: the multi-tenant issuer template, when the provider has one
+  const pending = createPending(clock); // state → {nonce, verifier, bindHash, at, redirectUri} (src/oidc-core.js)
+  let tmpl = null; // the multi-tenant issuer template, when the provider has one
   const tenants = (config.oidcTenants || []).map(t => String(t).trim().toLowerCase()).filter(Boolean);
   const hd = String(config.oidcHostedDomain || "").trim().toLowerCase();
   /** The template is the configured issuer with exactly its tenant segment (organizations, common …) swapped for {tenantid}. */
@@ -94,62 +85,23 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     if (!r.ok || !j || typeof j !== "object") throw new OidcError("provider_answer", `the identity provider answered ${r.status}`);
     return j;
   }
-  /** The discovery document (cached DISCOVERY_TTL_MS). */
-  async function discovery() {
-    if (disc && clock().getTime() - discAt < DISCOVERY_TTL_MS) return disc;
-    const d = await getJson(issuer + "/.well-known/openid-configuration");
-    const di = String(d.issuer || "").replace(/\/+$/, "");
-    const t = di.includes(TENANT_SLOT) && templateFits(di) ? di : null; // Entra multi-tenant: …/{tenantid}/v2.0
-    if (di !== issuer && !t) throw new OidcError("issuer_mismatch", "the discovery document names another issuer");
-    tmpl = t;
-    for (const k of ["authorization_endpoint", "token_endpoint", "jwks_uri"]) if (!okUrl(d[k])) throw new OidcError("provider_url", `the discovery document's ${k} is missing or not https`);
-    disc = d; discAt = clock().getTime(); jwks = null;
-    return d;
-  }
-  /** The signing key for header {alg, kid}: from the cached JWKS, fetched again once unless exactly one key fits. */
-  async function keyFor(h) {
-    const want = ALGS[h.alg];
-    const pick = set => (Array.isArray(set && set.keys) ? set.keys : []).filter(k => k && k.kty === want.kty && (!want.crv || k.crv === want.crv) && (!k.use || k.use === "sig") && (!k.alg || k.alg === h.alg) && (h.kid ? k.kid === h.kid : true));
-    let found = jwks ? pick(jwks) : [];
-    if (found.length !== 1) { jwks = await getJson((await discovery()).jwks_uri); found = pick(jwks); }
-    if (found.length !== 1) throw new OidcError("unknown_key", "no unique signing key for the ID token");
-    try { return crypto.createPublicKey({ key: found[0], format: "jwk" }); } catch (e) { throw new OidcError("unknown_key", "the provider's signing key could not be read"); }
-  }
-  /** Verify a compact JWS ID token and its claims → the claims. */
-  async function verifyIdToken(token, nonce) {
-    const parts = String(token || "").split(".");
-    if (parts.length !== 3 || parts.some(x => !x || !/^[A-Za-z0-9_-]+$/.test(x))) throw new OidcError("bad_token", "the ID token is not a compact JWS");
-    let h, c; try { h = safeJsonParse(Buffer.from(parts[0], "base64url").toString("utf8")); c = safeJsonParse(Buffer.from(parts[1], "base64url").toString("utf8")); } catch (e) { throw new OidcError("bad_token", "the ID token cannot be read"); }
-    if (!h || !c || typeof c !== "object" || Array.isArray(c) || !Object.hasOwn(ALGS, h.alg)) throw new OidcError("bad_alg", "the ID token must be signed with RS256 or ES256");
-    const key = await keyFor(h);
-    const ok = crypto.verify("sha256", Buffer.from(parts[0] + "." + parts[1]), h.alg === "ES256" ? { key, dsaEncoding: "ieee-p1363" } : key, Buffer.from(parts[2], "base64url"));
-    if (!ok) throw new OidcError("bad_signature", "the ID token's signature does not verify");
-    const now = Math.floor(clock().getTime() / 1000);
-    issuerOk(c);
-    const aud = Array.isArray(c.aud) ? c.aud : [c.aud];
-    if (!aud.includes(config.oidcClientId)) throw new OidcError("bad_aud", "the ID token is for another client");
-    if (aud.length > 1 && c.azp !== config.oidcClientId) throw new OidcError("bad_aud", "the ID token's authorized party is another client");
-    if (!Number.isFinite(c.exp) || c.exp + SKEW_S <= now) throw new OidcError("expired", "the ID token has expired");
-    if (Number.isFinite(c.iat) && c.iat - SKEW_S > now) throw new OidcError("bad_iat", "the ID token is issued in the future");
-    if (Number.isFinite(c.nbf) && c.nbf - SKEW_S > now) throw new OidcError("bad_iat", "the ID token is not valid yet");
-    if (typeof c.nonce !== "string" || !crypto.timingSafeEqual(crypto.createHash("sha256").update(c.nonce).digest(), crypto.createHash("sha256").update(nonce).digest())) throw new OidcError("bad_nonce", "the ID token's nonce does not match this sign-in");
-    if (typeof c.sub !== "string" || !c.sub) throw new OidcError("bad_token", "the ID token has no subject");
-    return c;
-  }
-  /** Drop expired sign-ins (and the oldest past MAX_PENDING). */
-  function sweep() {
-    const t = clock().getTime();
-    for (const [k, v] of pending) if (t - v.at > STATE_TTL_MS) pending.delete(k);
-    while (pending.size >= MAX_PENDING) pending.delete(pending.keys().next().value);
-  }
+  /** The discovery document (src/oidc-core.js; cached an hour): the configured issuer, or an Entra multi-tenant template
+      (…/{tenantid}/v2.0) that fits it. */
+  const provider = createProvider({ issuer, clock, getDoc: url => getJson(url), acceptIssuer: di => {
+    const t = di.includes(TENANT_SLOT) && templateFits(di) ? di : null;
+    if (di !== issuer && !t) return false;
+    tmpl = t; return true;
+  } });
+  const discovery = provider.discovery;
+  /** Verify a compact JWS ID token and its claims → the claims (form, alg, key, signature, then issuerOk, aud, time, nonce). */
+  const verifyIdToken = async (token, nonce) => checkNonceAndSub(await provider.verifyJws(token, { clientId: config.oidcClientId, checkIssuer: issuerOk, what: "ID token" }), nonce);
   /** Begin a sign-in → {url (the provider's authorization URL), state, bind (the browser-binding cookie value)}. */
   async function start({ redirectUri }) {
     if (!enabled) throw new OidcError("disabled", "single sign-on is not configured");
-    const d = await discovery(); sweep();
-    const state = rand(), nonce = rand(), verifier = rand(), bind = rand();
-    pending.set(state, { nonce, verifier, bindHash: crypto.createHash("sha256").update(bind).digest("hex"), at: clock().getTime(), redirectUri });
+    const d = await discovery();
+    const { state, nonce, bind, challenge } = pending.begin(redirectUri);
     const u = new URL(d.authorization_endpoint);
-    const q = { response_type: "code", client_id: config.oidcClientId, redirect_uri: redirectUri, scope: config.oidcScopes || "openid email profile", state, nonce, code_challenge: b64u(crypto.createHash("sha256").update(verifier).digest()), code_challenge_method: "S256" };
+    const q = { response_type: "code", client_id: config.oidcClientId, redirect_uri: redirectUri, scope: config.oidcScopes || "openid email profile", state, nonce, code_challenge: challenge, code_challenge_method: "S256" };
     if ((config.oidcRequireAcr || []).length) q.acr_values = config.oidcRequireAcr.join(" ");
     if (hd) q.hd = hd; // a hint for Google's account chooser; the ID token's hd claim is what is checked
     if (config.oidcClaims) q.claims = JSON.stringify(config.oidcClaims); // OpenID Connect Core 5.5 (TRELLIS_SYNC_OIDC_CLAIMS / a preset, src/int-suites.js)
@@ -159,12 +111,7 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
   /** Finish a sign-in (the provider redirected back with ?code&state) → {iss, sub, email, emailVerified, name}. */
   async function callback({ state, code, bind }) {
     if (!enabled) throw new OidcError("disabled", "single sign-on is not configured");
-    const p = typeof state === "string" ? pending.get(state) : null;
-    if (!p) throw new OidcError("bad_state", "this sign-in is unknown or was already used; start again");
-    pending.delete(state);
-    if (clock().getTime() - p.at > STATE_TTL_MS) throw new OidcError("bad_state", "this sign-in took too long; start again");
-    const bh = crypto.createHash("sha256").update(String(bind || "")).digest("hex");
-    if (!crypto.timingSafeEqual(Buffer.from(bh), Buffer.from(p.bindHash))) throw new OidcError("bad_state", "this sign-in was started in another browser");
+    const p = pending.take(state, bind);
     if (typeof code !== "string" || !code || code.length > 2048) throw new OidcError("bad_code", "the provider sent no code");
     const d = await discovery();
     const form = new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: p.redirectUri, client_id: config.oidcClientId, code_verifier: p.verifier });
@@ -180,7 +127,7 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     const acr = typeof c.acr === "string" ? c.acr.slice(0, 200) : null;
     return { iss: String(c.iss || issuer).replace(/\/+$/, ""), tid: typeof c.tid === "string" ? c.tid.toLowerCase() : null, hd: typeof c.hd === "string" ? c.hd.toLowerCase() : null, sub: c.sub, email, emailVerified: c.email_verified === true, name: typeof c.name === "string" ? c.name.slice(0, 80) : null, amr, acr };
   }
-  return { enabled, issuer, start, callback, verifyIdToken, _pending: pending };
+  return { enabled, issuer, start, callback, verifyIdToken, _pending: pending.map };
 }
 
 /**
