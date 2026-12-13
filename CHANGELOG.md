@@ -111,6 +111,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   An apply would need a teardown, and the KMS key's `prevent_destroy` refuses it. The guard stays as it is.
 - Tests: SSRF-03 no longer fails when another test file running in parallel reuses its unanswered port. The port stays
   held by a listener that drops every connection.
+- Tooling: `scripts/coverage.js` runs the server suite with a 5-minute limit per test and a 20-minute limit for the
+  suite, so a hung test fails by name and the run prints its last lines before the CI job's 30-minute limit stops it.
+  Before, both limits were 30 minutes and a hang ended the job with no report. Test: COV-09.
 
 ### Clean code: shared helpers
 - App: the server identity code is now two files in the same Lazy group "trust". `js/sync/server-trust.js` keeps the

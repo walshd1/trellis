@@ -129,4 +129,14 @@ t("COV-07 a failed suite's report names the failed tests, wherever they are in t
   assert.equal(C.failedTests(Array.from({ length: 30 }, (_, i) => `not ok ${i + 1} - t`).join("\n"), 0, 10).split("\n").length, 10);
 });
 
+t("COV-09 a hung server test is named before the CI job's limit stops the coverage run", () => {
+  const ci = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", ".github", "workflows", "ci.yml"), "utf8");
+  const m = /name: Coverage \(ratchet\)[\s\S]*?timeout-minutes: (\d+)/.exec(ci);
+  assert.ok(m, "ci.yml has the Coverage (ratchet) job with a timeout");
+  const jobMs = Number(m[1]) * 60000;
+  assert.ok(C.TEST_TIMEOUT_MS < C.SERVER_SUITE_MS, "one test's limit is below the suite's");
+  // the suite stops with time left for the unit tests' report and the summary
+  assert.ok(C.SERVER_SUITE_MS <= jobMs - 5 * 60000, `the server suite stops (${C.SERVER_SUITE_MS} ms) at least 5 minutes before the job's limit (${jobMs} ms)`);
+});
+
 console.log(`coverage.test.js: ${n} checks passed`);

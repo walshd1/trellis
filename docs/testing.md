@@ -415,7 +415,8 @@ machines whose refusal tests pin every check: `app/js/spaces/spaces-e2e.js`, `ap
 `--write-baseline` writes the current numbers, and re-measures the files already listed. Use it when coverage rose, and commit the file with the tests
 that raised it; it is never a way to accept a drop. The script refuses `--write-baseline` with `--only` or when a suite
 failed. The CI job **Coverage (ratchet)** in `.github/workflows/ci.yml` runs `node scripts/coverage.js --check --files`
-in parallel with the other jobs (about 4 minutes on 4 cores) and uploads `dist/coverage/summary.json` as the
+in parallel with the other jobs (about 4 minutes on 4 cores; a server test may take 5 minutes and the server suite
+20, so a hung test is named before the job's 30-minute limit, COV-09) and uploads `dist/coverage/summary.json` as the
 `coverage-summary` artifact.
 
 Current numbers (December 2026, the baseline):

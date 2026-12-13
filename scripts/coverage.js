@@ -41,6 +41,10 @@ const ROOT = path.join(__dirname, "..");
 const BASELINE = path.join(__dirname, "coverage-baseline.json");
 const FOLDERS = ["app/lib", "app/js", "server/src"];
 const TOLERANCE = 0.5; // percentage points a folder's line or branch share may fall before --check fails
+// A hung server test must be named before the CI job's own limit (timeout-minutes: 30 for "Coverage (ratchet)") kills
+// the run: each test may take TEST_TIMEOUT_MS (node --test --test-timeout fails it by name), the whole suite
+// SERVER_SUITE_MS, after which it is stopped and its last lines are printed (COV-09)
+const TEST_TIMEOUT_MS = 300000, SERVER_SUITE_MS = 1200000;
 const CLOSERS = new Set([")", "]", "}", ";", ","]);
 const RE_WORDS = new Set(["return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else", "yield", "await"]);
 
@@ -284,7 +288,7 @@ async function runSuites({ dir, only, jobs = os.availableParallelism ? os.availa
   if (!only || only === "server") {
     const files = fs.readdirSync(path.join(ROOT, "server", "test")).filter(f => f.endsWith(".test.js")).sort().map(f => "test/" + f);
     log(`coverage: server suite (${files.length} files) ...`);
-    const r = await run(process.execPath, ["--test", ...files], path.join(ROOT, "server"), path.join(dir, "server"), 1800000);
+    const r = await run(process.execPath, ["--test", "--test-timeout=" + TEST_TIMEOUT_MS, ...files], path.join(ROOT, "server"), path.join(dir, "server"), SERVER_SUITE_MS);
     secs.server = Math.round(r.ms / 1000);
     if (r.code !== 0) { failed.push("server suite"); if (r.fails) log("failed tests:\n" + r.fails); log(r.out.split("\n").slice(-30).join("\n")); }
     log(`coverage: server suite ${r.code === 0 ? "passed" : "FAILED"} in ${secs.server} s`);
@@ -342,7 +346,7 @@ function table(summary, files, withFiles, withLines) {
   return out.join("\n");
 }
 
-module.exports = { codeMask, paint, createAcc, addScript, fileStats, lineRanges, listSources, vendorMap, analyse, summarise, compare, filePct, runSuites, failedTests, readRaw, BASELINE, FOLDERS, TOLERANCE };
+module.exports = { codeMask, paint, createAcc, addScript, fileStats, lineRanges, listSources, vendorMap, analyse, summarise, compare, filePct, runSuites, failedTests, readRaw, BASELINE, FOLDERS, TOLERANCE, TEST_TIMEOUT_MS, SERVER_SUITE_MS };
 
 if (require.main === module) {
   (async () => {
