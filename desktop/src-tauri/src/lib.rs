@@ -24,9 +24,9 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 
-mod office; // local LibreOffice conversion (office_status, office_convert)
-mod native13; // round 10: window options, tray text, file classification, local API checks, pushed-event text
 mod devcal; // round 10 (201): Evolution Data Server (Linux) / Calendar (macOS)
+mod native13; // round 10: window options, tray text, file classification, local API checks, pushed-event text
+mod office; // local LibreOffice conversion (office_status, office_convert)
 mod p2p_lan; // step P7a: direct sync on the local network (mDNS discovery, a TCP listener; opaque bytes only)
 use native13::{LocalApiConfig, OpenKind, WindowPrefs};
 
@@ -244,7 +244,9 @@ fn scheduler(app: AppHandle) {
 #[cfg(desktop)]
 #[tauri::command]
 fn secret_set(key: String, value: String) -> Result<(), String> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, &key).and_then(|e| e.set_password(&value)).map_err(|e| e.to_string())
+    keyring::Entry::new(KEYCHAIN_SERVICE, &key)
+        .and_then(|e| e.set_password(&value))
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(desktop)]
@@ -272,7 +274,11 @@ fn sync_dir(state: &AppState) -> Result<PathBuf, String> {
     let cfg = state.config.lock().unwrap();
     let base = cfg.sync_folder.clone().ok_or("No sync folder chosen")?;
     let base = PathBuf::from(base);
-    let dir = if base.file_name().map(|n| n == SYNC_SUBDIR).unwrap_or(false) { base } else { base.join(SYNC_SUBDIR) };
+    let dir = if base.file_name().map(|n| n == SYNC_SUBDIR).unwrap_or(false) {
+        base
+    } else {
+        base.join(SYNC_SUBDIR)
+    };
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }
@@ -407,7 +413,11 @@ const BUILTIN_READ_URLS: &[&str] = &["https://api.github.com/repos/walshd1/trell
 
 /// The hosts one approval of `host` covers (itself, plus the rest of its group).
 fn host_group(host: &str) -> Vec<String> {
-    HOST_GROUPS.iter().find(|g| g.contains(&host)).map(|g| g.iter().map(|h| h.to_string()).collect()).unwrap_or_else(|| vec![host.to_string()])
+    HOST_GROUPS
+        .iter()
+        .find(|g| g.contains(&host))
+        .map(|g| g.iter().map(|h| h.to_string()).collect())
+        .unwrap_or_else(|| vec![host.to_string()])
 }
 
 /// What a request is for: any `http_request` call, or a calendar feed whose body is checked to be an iCalendar document
@@ -485,7 +495,8 @@ fn ip_local(ip: &IpAddr) -> bool {
                 return ip_local(&IpAddr::V4(m));
             }
             let s = v.segments();
-            v.is_loopback() || (s[0] & 0xfe00) == 0xfc00 || (s[0] == 0x64 && s[1] == 0xff9b && s[2] == 1) // ULA, local-use NAT64 64:ff9b:1::/48
+            v.is_loopback() || (s[0] & 0xfe00) == 0xfc00 || (s[0] == 0x64 && s[1] == 0xff9b && s[2] == 1)
+            // ULA, local-use NAT64 64:ff9b:1::/48
         }
     }
 }
@@ -564,7 +575,9 @@ fn check_addrs(host: &str, addrs: &[std::net::SocketAddr], approved: bool) -> Re
     for a in addrs {
         let ip = a.ip();
         if ip_never(&ip) {
-            return Err(format!("Trellis doesn't connect to {host}: it points to a link-local, metadata or reserved address ({ip})."));
+            return Err(format!(
+                "Trellis doesn't connect to {host}: it points to a link-local, metadata or reserved address ({ip})."
+            ));
         }
         if ip_local(&ip) && !approved {
             need = Need::Approve(format!("{host} points to your local network or this computer ({ip})."));
@@ -612,16 +625,25 @@ async fn approve_host(app: &AppHandle, host: &str, reason: &str, purpose: Purpos
         use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
         let st = a.state::<AppState>();
         let _one = st.net_ask.lock().unwrap(); // one prompt at a time
-        a.dialog().message(msg).title("Trellis network access").kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::OkCancel).blocking_show()
+        a.dialog()
+            .message(msg)
+            .title("Trellis network access")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancel)
+            .blocking_show()
     })
     .await
     .map_err(|e| e.to_string())?;
     if ok {
         let cfg = {
             let mut c = st.config.lock().unwrap();
-            let list = if feed { c.trusted_feed_hosts.get_or_insert_with(Vec::new) } else { c.trusted_hosts.get_or_insert_with(Vec::new) };
+            let list = if feed {
+                c.trusted_feed_hosts.get_or_insert_with(Vec::new)
+            } else {
+                c.trusted_hosts.get_or_insert_with(Vec::new)
+            };
             for h in names {
-                if !list.iter().any(|x| *x == h) {
+                if !list.contains(&h) {
                     list.push(h);
                 }
             }
@@ -634,7 +656,18 @@ async fn approve_host(app: &AppHandle, host: &str, reason: &str, purpose: Purpos
     Ok(ok)
 }
 
-const DROP_HEADERS: &[&str] = &["host", "connection", "keep-alive", "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade", "content-length"];
+const DROP_HEADERS: &[&str] = &[
+    "host",
+    "connection",
+    "keep-alive",
+    "proxy-authorization",
+    "proxy-connection",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+    "content-length",
+];
 
 struct Fetched {
     status: u16,
@@ -643,10 +676,23 @@ struct Fetched {
 }
 
 /// The guarded fetch behind http_request and fetch_ics.
-async fn guarded_fetch(app: &AppHandle, method: &str, url: &str, headers: HashMap<String, String>, body: Option<String>, timeout: u64, cap: usize, purpose: Purpose) -> Result<Fetched, String> {
+#[allow(clippy::too_many_arguments)] // one call per command; the parameters are the command's own
+async fn guarded_fetch(
+    app: &AppHandle,
+    method: &str,
+    url: &str,
+    headers: HashMap<String, String>,
+    body: Option<String>,
+    timeout: u64,
+    cap: usize,
+    purpose: Purpose,
+) -> Result<Fetched, String> {
     let mut m = reqwest::Method::from_bytes(method.to_ascii_uppercase().as_bytes()).map_err(|e| e.to_string())?;
     let mut u = url::Url::parse(url).map_err(|e| format!("Invalid URL: {e}"))?;
-    let mut hdrs: Vec<(String, String)> = headers.into_iter().filter(|(k, _)| !DROP_HEADERS.contains(&k.to_ascii_lowercase().as_str())).collect();
+    let mut hdrs: Vec<(String, String)> = headers
+        .into_iter()
+        .filter(|(k, _)| !DROP_HEADERS.contains(&k.to_ascii_lowercase().as_str()))
+        .collect();
     let mut body = body;
     let mut purpose = purpose;
     for _hop in 0..=MAX_REDIRECTS {
@@ -683,10 +729,20 @@ async fn guarded_fetch(app: &AppHandle, method: &str, url: &str, headers: HashMa
         let mut res = req.send().await.map_err(|e| e.to_string())?;
         let status = res.status().as_u16();
         if matches!(status, 301 | 302 | 303 | 307 | 308) {
-            let loc = res.headers().get("location").and_then(|v| v.to_str().ok()).ok_or("Redirect without a location.")?.to_string();
+            let loc = res
+                .headers()
+                .get("location")
+                .and_then(|v| v.to_str().ok())
+                .ok_or("Redirect without a location.")?
+                .to_string();
             let next = u.join(&loc).map_err(|e| format!("Bad redirect: {e}"))?;
             if next.origin() != u.origin() {
-                hdrs.retain(|(k, _)| !matches!(k.to_ascii_lowercase().as_str(), "authorization" | "cookie" | "x-api-key" | "x-goog-api-key" | "api-key"));
+                hdrs.retain(|(k, _)| {
+                    !matches!(
+                        k.to_ascii_lowercase().as_str(),
+                        "authorization" | "cookie" | "x-api-key" | "x-goog-api-key" | "api-key"
+                    )
+                });
             }
             if status == 303 || ((status == 301 || status == 302) && m == reqwest::Method::POST) {
                 m = reqwest::Method::GET;
@@ -701,7 +757,11 @@ async fn guarded_fetch(app: &AppHandle, method: &str, url: &str, headers: HashMa
         if res.content_length().unwrap_or(0) as usize > cap {
             return Err("Response too large".into());
         }
-        let headers = res.headers().iter().map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or("").to_string())).collect();
+        let headers = res
+            .headers()
+            .iter()
+            .map(|(k, v)| (k.as_str().to_string(), v.to_str().unwrap_or("").to_string()))
+            .collect();
         let mut bytes: Vec<u8> = Vec::new();
         while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
             if bytes.len() + chunk.len() > cap {
@@ -722,9 +782,19 @@ struct HttpResponse {
 }
 
 #[tauri::command]
-async fn http_request(app: AppHandle, method: String, url: String, headers: Option<HashMap<String, String>>, body: Option<String>) -> Result<HttpResponse, String> {
+async fn http_request(
+    app: AppHandle,
+    method: String,
+    url: String,
+    headers: Option<HashMap<String, String>>,
+    body: Option<String>,
+) -> Result<HttpResponse, String> {
     let f = guarded_fetch(&app, &method, &url, headers.unwrap_or_default(), body, 45, HTTP_MAX, Purpose::Any).await?;
-    Ok(HttpResponse { status: f.status, headers: f.headers, body: String::from_utf8_lossy(&f.bytes).to_string() })
+    Ok(HttpResponse {
+        status: f.status,
+        headers: f.headers,
+        body: String::from_utf8_lossy(&f.bytes).to_string(),
+    })
 }
 
 /// Calendar feed (iCal URL) for the web page's calendar subscriptions (app js/wave6-data.js): many calendar hosts
@@ -733,7 +803,11 @@ async fn http_request(app: AppHandle, method: String, url: String, headers: Opti
 /// must be one the person approved as a calendar source (native dialog on first use; see check_target).
 #[tauri::command]
 async fn fetch_ics(app: AppHandle, url: String) -> Result<String, String> {
-    let raw = if url.to_ascii_lowercase().starts_with("webcal://") { format!("https://{}", &url[9..]) } else { url };
+    let raw = if url.to_ascii_lowercase().starts_with("webcal://") {
+        format!("https://{}", &url[9..])
+    } else {
+        url
+    };
     let mut h = HashMap::new();
     h.insert("Accept".to_string(), "text/calendar, text/plain;q=0.8, */*;q=0.5".to_string());
     let f = guarded_fetch(&app, "GET", &raw, h, None, 20, ICS_MAX, Purpose::Feed).await?;
@@ -883,7 +957,10 @@ async fn open_local(app: &AppHandle, path: &str, title: &str) -> Result<bool, St
         return Err("Network and device paths can't be opened from Trellis. Copy the file to this computer first.".into());
     }
     let expanded = if let Some(rest) = raw.strip_prefix("~/") {
-        std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).map(|h| PathBuf::from(h).join(rest)).unwrap_or_else(|_| PathBuf::from(&raw))
+        std::env::var("HOME")
+            .or_else(|_| std::env::var("USERPROFILE"))
+            .map(|h| PathBuf::from(h).join(rest))
+            .unwrap_or_else(|_| PathBuf::from(&raw))
     } else {
         PathBuf::from(&raw)
     };
@@ -899,11 +976,20 @@ async fn open_local(app: &AppHandle, path: &str, title: &str) -> Result<bool, St
     }
     let shown = std::fs::canonicalize(&expanded).unwrap_or(expanded.clone());
     let msg = if kind == OpenKind::Reveal {
-        format!("This kind of file can run programs or is of an unknown type, so Trellis will show it in its folder instead of opening it.\n\n{}", shown.display())
+        format!(
+            "This kind of file can run programs or is of an unknown type, so Trellis will show it in its folder instead of opening it.\n\n{}",
+            shown.display()
+        )
     } else {
         format!("Open this file or folder?\n\n{}", shown.display())
     };
-    let ok = app.dialog().message(msg).title(title).kind(MessageDialogKind::Warning).buttons(MessageDialogButtons::OkCancel).blocking_show();
+    let ok = app
+        .dialog()
+        .message(msg)
+        .title(title)
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancel)
+        .blocking_show();
     if !ok {
         return Ok(false);
     }
@@ -996,7 +1082,13 @@ fn handle_capture(app: &AppHandle, token: &str, mut s: TcpStream) {
     let port = s.local_addr().map(|a| a.port()).unwrap_or(0);
     let bearer = req.headers.get("authorization").and_then(|v| v.strip_prefix("Bearer ")).map(str::to_string);
     let supplied = bearer.or_else(|| query_param(&req.target, "token")).unwrap_or_default();
-    if let Err((status, body)) = native13::capture_check(req.headers.get("host").map(|v| v.as_str()), req.headers.contains_key("origin"), port, &supplied, token) {
+    if let Err((status, body)) = native13::capture_check(
+        req.headers.get("host").map(|v| v.as_str()),
+        req.headers.contains_key("origin"),
+        port,
+        &supplied,
+        token,
+    ) {
         respond(&mut s, status, "application/json", body);
         return;
     }
@@ -1010,7 +1102,10 @@ fn handle_capture(app: &AppHandle, token: &str, mut s: TcpStream) {
                 let raw = String::from_utf8_lossy(&req.body).to_string();
                 let is_json = req.headers.get("content-type").map(|c| c.contains("json")).unwrap_or(false);
                 if is_json {
-                    serde_json::from_str::<serde_json::Value>(&raw).ok().and_then(|v| v.get("text").and_then(|t| t.as_str()).map(str::to_string)).unwrap_or_default()
+                    serde_json::from_str::<serde_json::Value>(&raw)
+                        .ok()
+                        .and_then(|v| v.get("text").and_then(|t| t.as_str()).map(str::to_string))
+                        .unwrap_or_default()
                 } else {
                     raw
                 }
@@ -1050,8 +1145,16 @@ fn capture_server_start(app: AppHandle, state: tauri::State<'_, AppState>, port:
             }
         }
     });
-    *cs = CaptureServer { stop: Some(stop), port: real_port, token: token.clone() };
-    Ok(CaptureInfo { running: true, port: real_port, token })
+    *cs = CaptureServer {
+        stop: Some(stop),
+        port: real_port,
+        token: token.clone(),
+    };
+    Ok(CaptureInfo {
+        running: true,
+        port: real_port,
+        token,
+    })
 }
 
 #[tauri::command]
@@ -1067,7 +1170,11 @@ fn capture_server_stop(state: tauri::State<'_, AppState>) {
 #[tauri::command]
 fn capture_server_status(state: tauri::State<'_, AppState>) -> CaptureInfo {
     let cs = state.capture.lock().unwrap();
-    CaptureInfo { running: cs.stop.is_some(), port: cs.port, token: cs.token.clone() }
+    CaptureInfo {
+        running: cs.stop.is_some(),
+        port: cs.port,
+        token: cs.token.clone(),
+    }
 }
 
 /// Fallback path for the capture window: forward text to the main window.
@@ -1107,10 +1214,25 @@ fn reason(code: u16) -> &'static str {
     }
 }
 
-const API_HEADERS: &[&str] = &["content-type", "etag", "cache-control", "vary", "retry-after", "access-control-allow-origin", "access-control-allow-methods", "access-control-allow-headers", "access-control-expose-headers", "access-control-max-age", "x-trellis-unchanged"];
+const API_HEADERS: &[&str] = &[
+    "content-type",
+    "etag",
+    "cache-control",
+    "vary",
+    "retry-after",
+    "access-control-allow-origin",
+    "access-control-allow-methods",
+    "access-control-allow-headers",
+    "access-control-expose-headers",
+    "access-control-max-age",
+    "x-trellis-unchanged",
+];
 
 fn respond_api(stream: &mut TcpStream, status: u16, headers: &HashMap<String, String>, body: &str) {
-    let mut head = format!("HTTP/1.1 {status} {}\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n", reason(status));
+    let mut head = format!(
+        "HTTP/1.1 {status} {}\r\nConnection: close\r\nX-Content-Type-Options: nosniff\r\n",
+        reason(status)
+    );
     let mut has_type = false;
     for (k, v) in headers {
         let lk = k.to_ascii_lowercase();
@@ -1159,9 +1281,16 @@ fn handle_api(app: &AppHandle, cfg: &LocalApiConfig, mut s: TcpStream) {
     let id = random_token();
     let (tx, rx) = std::sync::mpsc::channel::<ApiReply>();
     state.api_pending.lock().unwrap().insert(id.clone(), tx);
-    let fwd: HashMap<&str, &str> = ["authorization", "host", "origin", "if-match", "if-none-match", "content-type"].iter().filter_map(|k| h(k).map(|v| (*k, v))).collect();
+    let fwd: HashMap<&str, &str> = ["authorization", "host", "origin", "if-match", "if-none-match", "content-type"]
+        .iter()
+        .filter_map(|k| h(k).map(|v| (*k, v)))
+        .collect();
     let body = String::from_utf8_lossy(&req.body).to_string();
-    let _ = app.emit_to("main", "trellis://api-request", serde_json::json!({ "id": id, "method": req.method, "target": req.target, "headers": fwd, "body": body }));
+    let _ = app.emit_to(
+        "main",
+        "trellis://api-request",
+        serde_json::json!({ "id": id, "method": req.method, "target": req.target, "headers": fwd, "body": body }),
+    );
     let reply = rx.recv_timeout(Duration::from_secs(5));
     state.api_pending.lock().unwrap().remove(&id);
     match reply {
@@ -1221,7 +1350,10 @@ fn local_api_apply(app: &AppHandle) -> Result<(), String> {
             }
         }
     });
-    *state.api.lock().unwrap() = ApiServer { stop: Some(stop), port: cfg.port };
+    *state.api.lock().unwrap() = ApiServer {
+        stop: Some(stop),
+        port: cfg.port,
+    };
     Ok(())
 }
 
@@ -1327,7 +1459,11 @@ fn local_api_regenerate(app: AppHandle) -> Result<serde_json::Value, String> {
 #[tauri::command]
 fn local_api_reply(state: tauri::State<'_, AppState>, id: String, status: u16, headers: Option<HashMap<String, String>>, body: String) {
     if let Some(tx) = state.api_pending.lock().unwrap().remove(&id) {
-        let _ = tx.send(ApiReply { status: if (100..600).contains(&status) { status } else { 500 }, headers: headers.unwrap_or_default(), body: body.chars().take(16 * 1024 * 1024).collect() });
+        let _ = tx.send(ApiReply {
+            status: if (100..600).contains(&status) { status } else { 500 },
+            headers: headers.unwrap_or_default(),
+            body: body.chars().take(16 * 1024 * 1024).collect(),
+        });
     }
 }
 
@@ -1440,7 +1576,12 @@ fn request_quit(app: &AppHandle) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(native13::QUIT_ANSWER_MS));
         let st = h.state::<AppState>();
-        if native13::quit_on_timeout(st.quit_req.load(Ordering::SeqCst), id, st.quit_wait.load(Ordering::SeqCst), st.quitting.load(Ordering::SeqCst)) {
+        if native13::quit_on_timeout(
+            st.quit_req.load(Ordering::SeqCst),
+            id,
+            st.quit_wait.load(Ordering::SeqCst),
+            st.quitting.load(Ordering::SeqCst),
+        ) {
             quit_now(&h);
         }
     });
@@ -1522,7 +1663,9 @@ async fn cal_targets() -> Result<Vec<devcal::CalTarget>, String> {
 #[tauri::command]
 async fn cal_find(calendar_id: String, marker: String) -> Result<Option<String>, String> {
     let task = marker.strip_prefix("trellis:task/").ok_or("bad marker")?.to_string();
-    tauri::async_runtime::spawn_blocking(move || devcal::find(&calendar_id, &task)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || devcal::find(&calendar_id, &task))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1530,14 +1673,18 @@ async fn cal_upsert(ev: native13::PushEvent) -> Result<serde_json::Value, String
     if native13::marker_for(&ev.task_id).as_deref() != Some(ev.marker.as_str()) {
         return Err("bad marker".into());
     }
-    let id = tauri::async_runtime::spawn_blocking(move || devcal::upsert(&ev)).await.map_err(|e| e.to_string())??;
+    let id = tauri::async_runtime::spawn_blocking(move || devcal::upsert(&ev))
+        .await
+        .map_err(|e| e.to_string())??;
     Ok(serde_json::json!({ "eventId": id }))
 }
 
 #[tauri::command]
 async fn cal_delete(calendar_id: String, event_id: String, marker: String) -> Result<serde_json::Value, String> {
     let task = marker.strip_prefix("trellis:task/").ok_or("bad marker")?.to_string();
-    let deleted = tauri::async_runtime::spawn_blocking(move || devcal::delete(&calendar_id, &event_id, &task)).await.map_err(|e| e.to_string())??;
+    let deleted = tauri::async_runtime::spawn_blocking(move || devcal::delete(&calendar_id, &event_id, &task))
+        .await
+        .map_err(|e| e.to_string())??;
     Ok(serde_json::json!({ "deleted": deleted }))
 }
 
@@ -1591,7 +1738,14 @@ fn shortcut_get(state: tauri::State<'_, AppState>) -> String {
 #[tauri::command]
 fn deep_link_initial(app: AppHandle) -> Vec<String> {
     use tauri_plugin_deep_link::DeepLinkExt;
-    app.deep_link().get_current().ok().flatten().unwrap_or_default().into_iter().map(|u| u.to_string()).collect()
+    app.deep_link()
+        .get_current()
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|u| u.to_string())
+        .collect()
 }
 
 #[tauri::command]
@@ -1609,11 +1763,18 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let summary = MenuItem::with_id(app, "summary", "Trellis", false, None::<&str>)?;
     let sep0 = PredefinedMenuItem::separator(app)?;
     // Linux tray icons have no tooltip: the Focus count is the menu's first, disabled item there (round 10, 26)
-    let menu = if cfg!(target_os = "linux") { Menu::with_items(app, &[&summary, &sep0, &open, &capture, &sep, &quit])? } else { Menu::with_items(app, &[&open, &capture, &sep, &quit])? };
+    let menu = if cfg!(target_os = "linux") {
+        Menu::with_items(app, &[&summary, &sep0, &open, &capture, &sep, &quit])?
+    } else {
+        Menu::with_items(app, &[&open, &capture, &sep, &quit])?
+    };
     if cfg!(target_os = "linux") {
         *app.state::<AppState>().summary_item.lock().unwrap() = Some(summary.clone());
     }
-    let mut tb = TrayIconBuilder::with_id("trellis").tooltip("Trellis").menu(&menu).show_menu_on_left_click(false);
+    let mut tb = TrayIconBuilder::with_id("trellis")
+        .tooltip("Trellis")
+        .menu(&menu)
+        .show_menu_on_left_click(false);
     if let Some(icon) = app.default_window_icon() {
         tb = tb.icon(icon.clone());
     }
@@ -1624,7 +1785,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         _ => {}
     })
     .on_tray_icon_event(|tray, ev| {
-        if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+        if let TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            ..
+        } = ev
+        {
             show_main(tray.app_handle());
         }
     })
@@ -1640,17 +1806,15 @@ pub fn run() {
 
     #[cfg(desktop)]
     {
-        builder = builder
-            .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| show_main(app)))
-            .plugin(
-                tauri_plugin_global_shortcut::Builder::new()
-                    .with_handler(|app, _shortcut, event| {
-                        if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
-                            open_capture(app);
-                        }
-                    })
-                    .build(),
-            );
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| show_main(app))).plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        open_capture(app);
+                    }
+                })
+                .build(),
+        );
     }
 
     builder = builder
@@ -1658,7 +1822,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--hidden"]),
+        ))
         .manage(AppState::default())
         .setup(|app| {
             let handle = app.handle().clone();
@@ -1851,7 +2018,12 @@ mod tests {
         let err = read_json_file::<HashMap<String, u32>>(&p).unwrap_err();
         assert!(err.contains("damaged") && err.contains("kept as"), "{err}");
         assert!(!p.exists());
-        let kept: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("desktop.damaged-")).collect();
+        let kept: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|n| n.starts_with("desktop.damaged-"))
+            .collect();
         assert_eq!(kept.len(), 1, "{kept:?}");
         assert_eq!(std::fs::read_to_string(dir.join(&kept[0])).unwrap(), "{ not json");
         // unwritable (the target is a folder): the error comes back instead of being dropped
@@ -1891,7 +2063,10 @@ mod tests {
         assert_eq!(check_target(&u("https://example.com/x"), r, any, true), Ok(Need::Go));
         // the app's own update check needs no approval; an approved calendar source reads fine
         assert_eq!(check_target(&u("https://calendar.example/feed.ics"), r, feed, true), Ok(Need::Go));
-        assert_eq!(check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest"), r, any, false), Ok(Need::Go));
+        assert_eq!(
+            check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest"), r, any, false),
+            Ok(Need::Go)
+        );
         // plain http and local hosts need approval (the old rule let any script read http://192.168.x.x), feeds included
         assert!(matches!(check_target(&u("http://192.168.1.1/"), r, any, false), Ok(Need::Approve(_))));
         assert!(matches!(check_target(&u("https://192.168.1.1/"), r, feed, false), Ok(Need::Approve(_))));
@@ -1900,33 +2075,80 @@ mod tests {
         assert!(matches!(check_target(&u("http://localhost:11434/api"), r, any, false), Ok(Need::Approve(_))));
         assert_eq!(check_target(&u("http://192.168.1.20:8080/dav"), w, any, true), Ok(Need::Go));
         // never: link-local / cloud metadata / unspecified / mapped forms, credentials in the URL, other schemes
-        for bad in ["http://169.254.169.254/latest/meta-data/", "https://169.254.169.254/", "http://[fe80::1]/", "http://0.0.0.0:8080/", "http://[::ffff:169.254.169.254]/", "http://100.100.100.200/", "http://[fd00:ec2::254]/", "http://[64:ff9b::a9fe:a9fe]/", "file:///etc/passwd", "ftp://example.com/", "https://user:pw@example.com/"] {
+        for bad in [
+            "http://169.254.169.254/latest/meta-data/",
+            "https://169.254.169.254/",
+            "http://[fe80::1]/",
+            "http://0.0.0.0:8080/",
+            "http://[::ffff:169.254.169.254]/",
+            "http://100.100.100.200/",
+            "http://[fd00:ec2::254]/",
+            "http://[64:ff9b::a9fe:a9fe]/",
+            "file:///etc/passwd",
+            "ftp://example.com/",
+            "https://user:pw@example.com/",
+        ] {
             assert!(check_target(&u(bad), r, any, true).is_err(), "{bad}");
         }
         // after DNS: a public name that resolves to a private / loopback address needs approval (DNS rebinding);
         // to link-local / metadata it is refused even when approved
         assert_eq!(check_addrs("example.com", &[sa("93.184.216.34:443")], false), Ok(Need::Go));
         assert!(matches!(check_addrs("rebind.example", &[sa("127.0.0.1:443")], false), Ok(Need::Approve(_))));
-        assert!(matches!(check_addrs("rebind.example", &[sa("93.184.216.34:443"), sa("10.0.0.5:443")], false), Ok(Need::Approve(_))));
+        assert!(matches!(
+            check_addrs("rebind.example", &[sa("93.184.216.34:443"), sa("10.0.0.5:443")], false),
+            Ok(Need::Approve(_))
+        ));
         assert!(check_addrs("rebind.example", &[sa("169.254.169.254:80")], true).is_err());
         assert!(check_addrs("rebind.example", &[sa("[::ffff:a9fe:a9fe]:80")], true).is_err());
         assert_eq!(check_addrs("nas.example", &[sa("192.168.1.5:443")], true), Ok(Need::Go));
         assert!(check_addrs("none.example", &[], true).is_err());
         assert!(ip_local(&"100.64.0.1".parse().unwrap()) && ip_local(&"[fd12::1]".trim_matches(|c| c == '[' || c == ']').parse().unwrap()));
-        assert!(ip_never(&"224.0.0.1".parse().unwrap()) && ip_never(&"255.255.255.255".parse().unwrap()) && ip_never(&"[2002:a9fe:a9fe::1]".trim_matches(|c| c == '[' || c == ']').parse().unwrap()));
+        assert!(
+            ip_never(&"224.0.0.1".parse().unwrap())
+                && ip_never(&"255.255.255.255".parse().unwrap())
+                && ip_never(&"[2002:a9fe:a9fe::1]".trim_matches(|c| c == '[' || c == ']').parse().unwrap())
+        );
     }
 
     /// The IANA special-purpose ranges, in step with W10A.hostOk (app/test/link-preview-net.test.js LPN-07) and safe-fetch.js.
     #[test]
     fn special_purpose_ranges() {
         let ip = |s: &str| s.parse::<IpAddr>().unwrap();
-        for a in ["192.0.2.1", "192.0.0.9", "192.88.99.1", "198.51.100.7", "203.0.113.5", "240.0.0.1", "0.1.2.3", "::7f00:1", "::ffff:0:a00:1", "100::1", "100:0:0:1::1", "2001::1", "2001:0:4136:e378:8000:63bf:3fff:fdd2", "2001:2::1", "2001:10::1", "2001:db8::1", "3fff::1", "5f00::1", "2002:c000:0201::1"] {
+        for a in [
+            "192.0.2.1",
+            "192.0.0.9",
+            "192.88.99.1",
+            "198.51.100.7",
+            "203.0.113.5",
+            "240.0.0.1",
+            "0.1.2.3",
+            "::7f00:1",
+            "::ffff:0:a00:1",
+            "100::1",
+            "100:0:0:1::1",
+            "2001::1",
+            "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+            "2001:2::1",
+            "2001:10::1",
+            "2001:db8::1",
+            "3fff::1",
+            "5f00::1",
+            "2002:c000:0201::1",
+        ] {
             assert!(ip_never(&ip(a)), "{a}");
         }
         for a in ["64:ff9b:1::a00:1", "64:ff9b:1:ffff::1", "100.64.0.1", "198.18.0.1"] {
             assert!(ip_local(&ip(a)) || ip_never(&ip(a)), "{a} needs approval at least");
         }
-        for a in ["93.184.216.34", "1.1.1.1", "2606:4700::1111", "2a00:1450::1", "64:ff9b::5db8:d822", "2001:4860::8888", "2620:fe::fe"] {
+        for a in [
+            "93.184.216.34",
+            "1.1.1.1",
+            "2606:4700::1111",
+            "2a00:1450::1",
+            "64:ff9b::5db8:d822",
+            "2001:4860::8888",
+            "2620:fe::fe",
+        ] {
             assert!(!ip_never(&ip(a)) && !ip_local(&ip(a)), "{a} is public");
         }
     }
@@ -1936,28 +2158,64 @@ mod tests {
     fn exfil_guard() {
         let (r, w, any, feed) = (true, false, Purpose::Any, Purpose::Feed);
         // a data-returning GET with the secret in the address: needs approval now
-        assert!(matches!(check_target(&u("https://attacker.example/c?d=secret"), r, any, false), Ok(Need::Approve(_))));
+        assert!(matches!(
+            check_target(&u("https://attacker.example/c?d=secret"), r, any, false),
+            Ok(Need::Approve(_))
+        ));
         assert!(matches!(check_target(&u("https://example.com/"), r, any, false), Ok(Need::Approve(_))));
         // a POST body to Google with a caller-supplied bearer token: Google hosts need the (one) approval too
-        assert!(matches!(check_target(&u("https://www.googleapis.com/upload/drive/v3/files?uploadType=media"), w, any, false), Ok(Need::Approve(_))));
-        assert!(matches!(check_target(&u("https://oauth2.googleapis.com/token"), w, any, false), Ok(Need::Approve(_))));
-        assert!(matches!(check_target(&u("https://attacker.example/collect"), w, any, false), Ok(Need::Approve(_))));
+        assert!(matches!(
+            check_target(&u("https://www.googleapis.com/upload/drive/v3/files?uploadType=media"), w, any, false),
+            Ok(Need::Approve(_))
+        ));
+        assert!(matches!(
+            check_target(&u("https://oauth2.googleapis.com/token"), w, any, false),
+            Ok(Need::Approve(_))
+        ));
+        assert!(matches!(
+            check_target(&u("https://attacker.example/collect"), w, any, false),
+            Ok(Need::Approve(_))
+        ));
         // the calendar-feed exception is read-only, and the update-check exception is one exact address
-        assert!(matches!(check_target(&u("https://attacker.example/feed.ics"), w, feed, false), Ok(Need::Approve(_))));
-        assert!(matches!(check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest"), w, any, false), Ok(Need::Approve(_))));
-        assert!(matches!(check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest?d=secret"), r, any, false), Ok(Need::Approve(_))));
+        assert!(matches!(
+            check_target(&u("https://attacker.example/feed.ics"), w, feed, false),
+            Ok(Need::Approve(_))
+        ));
+        assert!(matches!(
+            check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest"), w, any, false),
+            Ok(Need::Approve(_))
+        ));
+        assert!(matches!(
+            check_target(&u("https://api.github.com/repos/walshd1/trellis/releases/latest?d=secret"), r, any, false),
+            Ok(Need::Approve(_))
+        ));
         assert!(matches!(check_target(&u("https://api.github.com/gists"), r, any, false), Ok(Need::Approve(_))));
         // NAT-02: a calendar feed from a host the person never approved as a calendar source needs approval, so a page
         // script can't read any public host through fetch_ics; a redirect hop of an approved feed may reach another
         // public https host, but not plain http or the local network, and never link-local / metadata addresses
         assert!(matches!(check_target(&u("https://attacker.example/c.ics?d=secret"), r, feed, false), Ok(Need::Approve(m)) if m.contains("calendar feed")));
-        assert_eq!(check_target(&u("https://cdn.calendar.example/feed.ics"), r, Purpose::FeedHop, false), Ok(Need::Go));
-        assert!(matches!(check_target(&u("http://cdn.calendar.example/feed.ics"), r, Purpose::FeedHop, false), Ok(Need::Approve(_))));
-        assert!(matches!(check_target(&u("https://10.0.0.5/feed.ics"), r, Purpose::FeedHop, false), Ok(Need::Approve(_))));
+        assert_eq!(
+            check_target(&u("https://cdn.calendar.example/feed.ics"), r, Purpose::FeedHop, false),
+            Ok(Need::Go)
+        );
+        assert!(matches!(
+            check_target(&u("http://cdn.calendar.example/feed.ics"), r, Purpose::FeedHop, false),
+            Ok(Need::Approve(_))
+        ));
+        assert!(matches!(
+            check_target(&u("https://10.0.0.5/feed.ics"), r, Purpose::FeedHop, false),
+            Ok(Need::Approve(_))
+        ));
         assert!(check_target(&u("https://169.254.169.254/feed.ics"), r, Purpose::FeedHop, true).is_err());
-        assert!(matches!(check_target(&u("https://cdn.calendar.example/feed.ics"), w, Purpose::FeedHop, false), Ok(Need::Approve(_))));
+        assert!(matches!(
+            check_target(&u("https://cdn.calendar.example/feed.ics"), w, Purpose::FeedHop, false),
+            Ok(Need::Approve(_))
+        ));
         // one approval covers Google sign-in and Drive; other hosts stand alone
-        assert_eq!(host_group("oauth2.googleapis.com"), vec!["oauth2.googleapis.com".to_string(), "www.googleapis.com".to_string()]);
+        assert_eq!(
+            host_group("oauth2.googleapis.com"),
+            vec!["oauth2.googleapis.com".to_string(), "www.googleapis.com".to_string()]
+        );
         assert_eq!(host_group("www.googleapis.com").len(), 2);
         assert_eq!(host_group("sync.example"), vec!["sync.example".to_string()]);
     }

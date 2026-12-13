@@ -27,7 +27,10 @@ pub fn supported() -> bool {
 }
 
 fn utc_stamp() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0) as i64;
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     // civil-from-days (Howard Hinnant)
     let z = days + 719_468;
@@ -94,9 +97,19 @@ mod imp {
         }
         out
     }
-    fn sources(c: &Connection) -> Result<Vec<(String, HashMap<String, HashMap<String, String>>)>, String> {
+    /// Each source's object path and its key file groups (group → key → value).
+    type Sources = Vec<(String, HashMap<String, HashMap<String, String>>)>;
+    fn sources(c: &Connection) -> Result<Sources, String> {
         let reg = newest(c, "org.gnome.evolution.dataserver.Sources")?;
-        let r = c.call_method(Some(reg.as_str()), SOURCES_PATH, Some("org.freedesktop.DBus.ObjectManager"), "GetManagedObjects", &()).map_err(|e| e.to_string())?;
+        let r = c
+            .call_method(
+                Some(reg.as_str()),
+                SOURCES_PATH,
+                Some("org.freedesktop.DBus.ObjectManager"),
+                "GetManagedObjects",
+                &(),
+            )
+            .map_err(|e| e.to_string())?;
         let objs: HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>> = r.body().deserialize().map_err(|e| e.to_string())?;
         let mut out = Vec::new();
         for (_, ifaces) in objs {
@@ -112,7 +125,10 @@ mod imp {
     pub fn targets() -> Result<Vec<CalTarget>, String> {
         let c = bus()?;
         let all = sources(&c)?;
-        let names: HashMap<String, String> = all.iter().map(|(u, k)| (u.clone(), k.get("Data Source").and_then(|d| d.get("DisplayName")).cloned().unwrap_or_default())).collect();
+        let names: HashMap<String, String> = all
+            .iter()
+            .map(|(u, k)| (u.clone(), k.get("Data Source").and_then(|d| d.get("DisplayName")).cloned().unwrap_or_default()))
+            .collect();
         let mut out = Vec::new();
         for (uid, k) in &all {
             let Some(cal) = k.get("Calendar") else { continue };
@@ -123,7 +139,12 @@ mod imp {
             let backend = cal.get("BackendName").cloned().unwrap_or_default();
             let writable = !READ_ONLY_BACKENDS.contains(&backend.as_str());
             let account = ds.get("Parent").and_then(|p| names.get(p)).cloned().unwrap_or_default();
-            out.push(CalTarget { id: uid.clone(), title: ds.get("DisplayName").cloned().unwrap_or_else(|| uid.clone()), account, writable });
+            out.push(CalTarget {
+                id: uid.clone(),
+                title: ds.get("DisplayName").cloned().unwrap_or_else(|| uid.clone()),
+                account,
+                writable,
+            });
         }
         out.retain(|t| t.writable); // read-only and subscribed calendars are not offered
         Ok(out)
@@ -131,13 +152,17 @@ mod imp {
     /// Open the calendar (bus name, object path) for a source uid.
     fn open(c: &Connection, source: &str) -> Result<(String, String), String> {
         let factory = newest(c, "org.gnome.evolution.dataserver.Calendar")?;
-        let r = c.call_method(Some(factory.as_str()), FACTORY_PATH, Some(FACTORY_IFACE), "OpenCalendar", &(source,)).map_err(|e| format!("Couldn't open the calendar: {e}"))?;
+        let r = c
+            .call_method(Some(factory.as_str()), FACTORY_PATH, Some(FACTORY_IFACE), "OpenCalendar", &(source,))
+            .map_err(|e| format!("Couldn't open the calendar: {e}"))?;
         let (path, name): (String, String) = r.body().deserialize().map_err(|e| e.to_string())?;
         let _ = c.call_method(Some(name.as_str()), path.as_str(), Some(CAL_IFACE), "Open", &());
         Ok((name, path))
     }
     fn get_object(c: &Connection, cal: &(String, String), uid: &str) -> Option<String> {
-        c.call_method(Some(cal.0.as_str()), cal.1.as_str(), Some(CAL_IFACE), "GetObject", &(uid, "")).ok().and_then(|r| r.body().deserialize::<String>().ok())
+        c.call_method(Some(cal.0.as_str()), cal.1.as_str(), Some(CAL_IFACE), "GetObject", &(uid, ""))
+            .ok()
+            .and_then(|r| r.body().deserialize::<String>().ok())
     }
     pub fn find(calendar: &str, task_id: &str) -> Result<Option<String>, String> {
         let c = bus()?;
@@ -155,15 +180,29 @@ mod imp {
                 if !has_marker(&existing, &ev.task_id) {
                     return Err("An event with this id exists but wasn't made by Trellis; it was left alone.".into());
                 }
-                let r = c.call_method(Some(cal.0.as_str()), cal.1.as_str(), Some(CAL_IFACE), "ModifyObjects", &(vec![ics.clone()], "all", 0u32));
+                let r = c.call_method(
+                    Some(cal.0.as_str()),
+                    cal.1.as_str(),
+                    Some(CAL_IFACE),
+                    "ModifyObjects",
+                    &(vec![ics.clone()], "all", 0u32),
+                );
                 if r.is_err() {
-                    c.call_method(Some(cal.0.as_str()), cal.1.as_str(), Some(CAL_IFACE), "ModifyObjects", &(vec![ics], "all")).map_err(|e| e.to_string())?;
+                    c.call_method(Some(cal.0.as_str()), cal.1.as_str(), Some(CAL_IFACE), "ModifyObjects", &(vec![ics], "all"))
+                        .map_err(|e| e.to_string())?;
                 }
             }
             None => {
-                let r = c.call_method(Some(cal.0.as_str()), cal.1.as_str(), Some(CAL_IFACE), "CreateObjects", &(vec![ics.clone()], 0u32));
+                let r = c.call_method(
+                    Some(cal.0.as_str()),
+                    cal.1.as_str(),
+                    Some(CAL_IFACE),
+                    "CreateObjects",
+                    &(vec![ics.clone()], 0u32),
+                );
                 if r.is_err() {
-                    c.call_method(Some(cal.0.as_str()), cal.1.as_str(), Some(CAL_IFACE), "CreateObjects", &(vec![ics],)).map_err(|e| e.to_string())?;
+                    c.call_method(Some(cal.0.as_str()), cal.1.as_str(), Some(CAL_IFACE), "CreateObjects", &(vec![ics],))
+                        .map_err(|e| e.to_string())?;
                 }
             }
         }
@@ -177,9 +216,16 @@ mod imp {
             return Ok(false); // not ours: never deleted
         }
         let ids = vec![(event_id.to_string(), String::new())];
-        let r = c.call_method(Some(cal.0.as_str()), cal.1.as_str(), Some(CAL_IFACE), "RemoveObjects", &(ids.clone(), "all", 0u32));
+        let r = c.call_method(
+            Some(cal.0.as_str()),
+            cal.1.as_str(),
+            Some(CAL_IFACE),
+            "RemoveObjects",
+            &(ids.clone(), "all", 0u32),
+        );
         if r.is_err() {
-            c.call_method(Some(cal.0.as_str()), cal.1.as_str(), Some(CAL_IFACE), "RemoveObjects", &(ids, "all")).map_err(|e| e.to_string())?;
+            c.call_method(Some(cal.0.as_str()), cal.1.as_str(), Some(CAL_IFACE), "RemoveObjects", &(ids, "all"))
+                .map_err(|e| e.to_string())?;
         }
         Ok(true)
     }
@@ -235,31 +281,54 @@ JSON.stringify(out === undefined ? null : out);"#;
             .map_err(|e| e.to_string())?;
         if !o.status.success() {
             let err = String::from_utf8_lossy(&o.stderr).to_string();
-            return Err(if err.contains("-1743") { "Trellis isn't allowed to use Calendar: turn it on in System Settings → Privacy & Security → Automation.".into() } else { err.trim().chars().take(300).collect() });
+            return Err(if err.contains("-1743") {
+                "Trellis isn't allowed to use Calendar: turn it on in System Settings → Privacy & Security → Automation.".into()
+            } else {
+                err.trim().chars().take(300).collect()
+            });
         }
         serde_json::from_slice(String::from_utf8_lossy(&o.stdout).trim().as_bytes()).map_err(|e| e.to_string())
     }
     pub fn targets() -> Result<Vec<CalTarget>, String> {
         let v = run(serde_json::json!({ "op": "targets" }))?;
-        let mut out: Vec<CalTarget> = v.as_array().cloned().unwrap_or_default().iter().filter_map(|x| {
-            Some(CalTarget { id: x.get("id")?.as_str()?.to_string(), title: x.get("title")?.as_str()?.to_string(), account: String::new(), writable: x.get("writable").and_then(|w| w.as_bool()).unwrap_or(false) })
-        }).collect();
+        let mut out: Vec<CalTarget> = v
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|x| {
+                Some(CalTarget {
+                    id: x.get("id")?.as_str()?.to_string(),
+                    title: x.get("title")?.as_str()?.to_string(),
+                    account: String::new(),
+                    writable: x.get("writable").and_then(|w| w.as_bool()).unwrap_or(false),
+                })
+            })
+            .collect();
         out.retain(|t| t.writable);
         Ok(out)
     }
     pub fn find(calendar: &str, task_id: &str) -> Result<Option<String>, String> {
         let m = marker_for(task_id).ok_or("bad task id")?;
-        Ok(run(serde_json::json!({ "op": "find", "calendarId": calendar, "marker": m }))?.as_str().map(str::to_string))
+        Ok(run(serde_json::json!({ "op": "find", "calendarId": calendar, "marker": m }))?
+            .as_str()
+            .map(str::to_string))
     }
     pub fn upsert(ev: &PushEvent) -> Result<String, String> {
         let m = marker_for(&ev.task_id).ok_or("bad task id")?;
         let _ = utc_stamp;
-        let v = run(serde_json::json!({ "op": "upsert", "calendarId": ev.calendar_id, "eventId": ev.event_id, "title": ev.title, "notes": ev.notes, "location": ev.location, "allDay": ev.all_day, "start": ev.start, "end": ev.end, "marker": m }))?;
+        let v = run(
+            serde_json::json!({ "op": "upsert", "calendarId": ev.calendar_id, "eventId": ev.event_id, "title": ev.title, "notes": ev.notes, "location": ev.location, "allDay": ev.all_day, "start": ev.start, "end": ev.end, "marker": m }),
+        )?;
         v.as_str().map(str::to_string).ok_or_else(|| "Calendar didn't return the event".into())
     }
     pub fn delete(calendar: &str, event_id: &str, task_id: &str) -> Result<bool, String> {
         let m = marker_for(task_id).ok_or("bad task id")?;
-        Ok(run(serde_json::json!({ "op": "delete", "calendarId": calendar, "eventId": event_id, "marker": m }))?.as_bool().unwrap_or(false))
+        Ok(
+            run(serde_json::json!({ "op": "delete", "calendarId": calendar, "eventId": event_id, "marker": m }))?
+                .as_bool()
+                .unwrap_or(false),
+        )
     }
     pub fn access() -> Result<bool, String> {
         targets().map(|_| true)

@@ -149,9 +149,69 @@ pub struct IfaceV4 {
 }
 
 /// Name prefixes of VPN, tunnel and overlay interfaces (Linux, macOS, BSD).
-const VIRT_PREFIX: &[&str] = &["tailscale", "wg", "utun", "tun", "tap", "zt", "ppp", "ipsec", "gre", "gif", "stf", "sit", "vti", "ip6tnl", "ipip", "nordlynx", "proton", "mullvad", "veth", "docker", "virbr", "vmnet", "vboxnet", "llw", "awdl", "bridge"];
+const VIRT_PREFIX: &[&str] = &[
+    "tailscale",
+    "wg",
+    "utun",
+    "tun",
+    "tap",
+    "zt",
+    "ppp",
+    "ipsec",
+    "gre",
+    "gif",
+    "stf",
+    "sit",
+    "vti",
+    "ip6tnl",
+    "ipip",
+    "nordlynx",
+    "proton",
+    "mullvad",
+    "veth",
+    "docker",
+    "virbr",
+    "vmnet",
+    "vboxnet",
+    "llw",
+    "awdl",
+    "bridge",
+];
 /// Words in an interface name (Windows friendly names included) that mark a VPN or virtual adapter.
-const VIRT_WORD: &[&str] = &["tailscale", "wireguard", "wintun", "openvpn", "tap-windows", "tap-win", "zerotier", "vpn", "tunnel", "virtual", "vethernet", "hyper-v", "vmware", "virtualbox", "vbox", "docker", "wsl", "hamachi", "nordlynx", "mullvad", "proton", "warp", "cloudflare", "forticlient", "fortinet", "cisco anyconnect", "globalprotect", "pangp", "juniper", "pulse secure", "npcap", "loopback"];
+const VIRT_WORD: &[&str] = &[
+    "tailscale",
+    "wireguard",
+    "wintun",
+    "openvpn",
+    "tap-windows",
+    "tap-win",
+    "zerotier",
+    "vpn",
+    "tunnel",
+    "virtual",
+    "vethernet",
+    "hyper-v",
+    "vmware",
+    "virtualbox",
+    "vbox",
+    "docker",
+    "wsl",
+    "hamachi",
+    "nordlynx",
+    "mullvad",
+    "proton",
+    "warp",
+    "cloudflare",
+    "forticlient",
+    "fortinet",
+    "cisco anyconnect",
+    "globalprotect",
+    "pangp",
+    "juniper",
+    "pulse secure",
+    "npcap",
+    "loopback",
+];
 
 /// A VPN, tunnel, overlay or virtual adapter: never a shared office segment, so it opens nothing through the own-subnet
 /// rule (review: if-addrs flags point-to-point on Windows only for interface types 23 and 131, so WireGuard / wintun (53)
@@ -215,7 +275,12 @@ fn system_ifaces() -> Vec<IfaceV4> {
         .map(|list| {
             list.into_iter()
                 .filter_map(|i| match &i.addr {
-                    if_addrs::IfAddr::V4(a) => Some(IfaceV4 { name: i.name.clone(), ip: a.ip, netmask: a.netmask, p2p: i.is_p2p() }),
+                    if_addrs::IfAddr::V4(a) => Some(IfaceV4 {
+                        name: i.name.clone(),
+                        ip: a.ip,
+                        netmask: a.netmask,
+                        p2p: i.is_p2p(),
+                    }),
                     _ => None,
                 })
                 .collect()
@@ -238,7 +303,7 @@ struct Subnets {
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 pub fn b64_encode(data: &[u8]) -> String {
-    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for c in data.chunks(3) {
         let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
         out.push(B64[(n >> 18) as usize & 63] as char);
@@ -382,8 +447,18 @@ impl Lan {
     }
     /// As `new`, reading the interface list from `source` (tests inject one).
     pub fn with_ifaces(limits: Limits, allow_loopback: bool, source: IfaceSource) -> Lan {
-        let subnets = Arc::new(Mutex::new(Subnets { source, list: vec![], at: None }));
-        Lan { st: Arc::new(Mutex::new(State::default())), notify: Arc::new(Mutex::new(None)), limits, allow_loopback, subnets }
+        let subnets = Arc::new(Mutex::new(Subnets {
+            source,
+            list: vec![],
+            at: None,
+        }));
+        Lan {
+            st: Arc::new(Mutex::new(State::default())),
+            notify: Arc::new(Mutex::new(None)),
+            limits,
+            allow_loopback,
+            subnets,
+        }
     }
     /// Read the interfaces again now.
     fn refresh_subnets(&self) {
@@ -501,12 +576,20 @@ impl Lan {
     }
     /// P2P-10: closed connections with nothing left to read leave the table, and only live ones count against the caps.
     fn prune(s: &mut State) {
-        let dead: Vec<String> = s.conns.iter().filter(|(_, c)| { let b = c.buf.lock().unwrap(); b.closed && b.inq.is_empty() }).map(|(k, _)| k.clone()).collect();
+        let dead: Vec<String> = s
+            .conns
+            .iter()
+            .filter(|(_, c)| {
+                let b = c.buf.lock().unwrap();
+                b.closed && b.inq.is_empty()
+            })
+            .map(|(k, _)| k.clone())
+            .collect();
         for k in &dead {
             s.conns.remove(k);
         }
         let conns = &s.conns;
-        s.incoming.retain(|k| conns.get(k).map_or(false, |c| !c.is_closed()));
+        s.incoming.retain(|k| conns.get(k).is_some_and(|c| !c.is_closed()));
     }
 
     /// An inbound connection, unless a cap says no (then it is closed at once).
@@ -519,7 +602,7 @@ impl Lan {
         let id = {
             let mut s = self.st.lock().unwrap();
             let now = Instant::now();
-            while s.accepts.front().map_or(false, |t| now.duration_since(*t) > Duration::from_secs(60)) {
+            while s.accepts.front().is_some_and(|t| now.duration_since(*t) > Duration::from_secs(60)) {
                 s.accepts.pop_front();
             }
             Self::prune(&mut s);
@@ -562,7 +645,12 @@ impl Lan {
             inbound,
             ip,
             stream,
-            buf: Mutex::new(ConnBuf { inq: VecDeque::new(), outq: VecDeque::new(), closed: false, got_any: false }),
+            buf: Mutex::new(ConnBuf {
+                inq: VecDeque::new(),
+                outq: VecDeque::new(),
+                closed: false,
+                got_any: false,
+            }),
             cv: Condvar::new(),
         });
         let (c1, me1) = (c.clone(), self.clone());
@@ -682,7 +770,17 @@ impl Lan {
                 let h = new_id();
                 let mut cands = new;
                 cands.truncate(4);
-                s.peers.insert(h.clone(), Peer { fullname: fullname.into(), inst, tag: tag.into(), ptag: ptag.into(), cands, seen: Instant::now() });
+                s.peers.insert(
+                    h.clone(),
+                    Peer {
+                        fullname: fullname.into(),
+                        inst,
+                        tag: tag.into(),
+                        ptag: ptag.into(),
+                        cands,
+                        seen: Instant::now(),
+                    },
+                );
                 h
             }
         };
@@ -701,7 +799,16 @@ impl Lan {
         if !s.on {
             return vec![];
         }
-        let mut v: Vec<PeerOut> = s.peers.iter().map(|(h, p)| PeerOut { handle: h.clone(), inst: p.inst.clone(), tag: p.tag.clone(), ptag: p.ptag.clone() }).collect();
+        let mut v: Vec<PeerOut> = s
+            .peers
+            .iter()
+            .map(|(h, p)| PeerOut {
+                handle: h.clone(),
+                inst: p.inst.clone(),
+                tag: p.tag.clone(),
+                ptag: p.ptag.clone(),
+            })
+            .collect();
         v.sort_by(|a, b| a.inst.cmp(&b.inst));
         v
     }
@@ -919,7 +1026,9 @@ impl Mdns {
         if !ptag.is_empty() {
             props.push(("p", ptag));
         }
-        let info = mdns_sd::ServiceInfo::new(SERVICE, &name, &host, "", port, &props[..]).map_err(|e| e.to_string())?.enable_addr_auto();
+        let info = mdns_sd::ServiceInfo::new(SERVICE, &name, &host, "", port, &props[..])
+            .map_err(|e| e.to_string())?
+            .enable_addr_auto();
         let fullname = info.get_fullname().to_string();
         daemon.register(info).map_err(|e| e.to_string())?;
         Ok(fullname)
@@ -954,7 +1063,10 @@ impl Service {
 
 fn service() -> &'static Service {
     static S: OnceLock<Service> = OnceLock::new();
-    S.get_or_init(|| Service { lan: Lan::new(Limits::default(), false), mdns: Mutex::new(None) })
+    S.get_or_init(|| Service {
+        lan: Lan::new(Limits::default(), false),
+        mdns: Mutex::new(None),
+    })
 }
 
 /// P2P-09: every page load of the main window starts from nothing (lib.rs on_page_load), so a reload, a workspace
@@ -1024,7 +1136,10 @@ pub fn p2p_lan_stop() {
 #[tauri::command]
 pub fn p2p_discover() -> Discovered {
     let sv = service();
-    Discovered { peers: sv.lan.discover(), mdns: sv.lan.mdns_ok() }
+    Discovered {
+        peers: sv.lan.discover(),
+        mdns: sv.lan.mdns_ok(),
+    }
 }
 
 #[tauri::command(async)]
@@ -1106,7 +1221,16 @@ mod tests {
     fn lan_addresses_only() {
         let ok = |s: &str| lan_addr_ok(&s.parse().unwrap(), false);
         assert!(ok("192.168.1.20") && ok("10.0.0.5") && ok("172.16.3.4") && ok("169.254.10.1") && ok("fd12:3456::1"));
-        assert!(!ok("127.0.0.1") && !ok("8.8.8.8") && !ok("0.0.0.0") && !ok("224.0.0.251") && !ok("255.255.255.255") && !ok("::1") && !ok("fe80::1") && !ok("2001:db8::1"));
+        assert!(
+            !ok("127.0.0.1")
+                && !ok("8.8.8.8")
+                && !ok("0.0.0.0")
+                && !ok("224.0.0.251")
+                && !ok("255.255.255.255")
+                && !ok("::1")
+                && !ok("fe80::1")
+                && !ok("2001:db8::1")
+        );
         assert!(lan_addr_ok(&IpAddr::V6(Ipv6Addr::LOCALHOST), true));
     }
 
@@ -1131,11 +1255,21 @@ mod tests {
         assert!(!l.is_on());
         let port = l.start("abc234", "00112233aabb", "").unwrap();
         assert!(port >= 1024);
-        assert_eq!(l.start("abc235", "00112233aabc", "").unwrap(), port, "a second start keeps the listener, changes the names");
+        assert_eq!(
+            l.start("abc235", "00112233aabc", "").unwrap(),
+            port,
+            "a second start keeps the listener, changes the names"
+        );
         assert!(TcpStream::connect(("127.0.0.1", port)).is_ok(), "listening while on");
         l.stop();
         assert!(!l.is_on() && l.port().is_none());
-        assert!(wait(|| TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(200)).is_err(), 2000), "the port closes once off");
+        assert!(
+            wait(
+                || TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(200)).is_err(),
+                2000
+            ),
+            "the port closes once off"
+        );
         assert!(l.accept().is_empty() && l.discover().is_empty());
     }
 
@@ -1155,12 +1289,32 @@ mod tests {
         assert!(a.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, 80).is_none(), "privileged port");
         let strict = Lan::new(Limits::default(), false);
         strict.start("cccccc", "00112233aabb", "").unwrap();
-        assert!(strict.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, pb).is_none(), "loopback is no LAN address");
-        assert!(strict.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &["8.8.8.8".parse().unwrap()], pb).is_none(), "nor a public one");
+        assert!(
+            strict.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, pb).is_none(),
+            "loopback is no LAN address"
+        );
+        assert!(
+            strict
+                .add_discovered(&full("bbbbbb"), "44556677ccdd", "", &["8.8.8.8".parse().unwrap()], pb)
+                .is_none(),
+            "nor a public one"
+        );
         strict.stop();
         let h = a.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, pb).unwrap();
-        assert_eq!(a.add_discovered(&full("bbbbbb"), "44556677ccee", "", &LO, pb).unwrap(), h, "the same service keeps its handle");
-        assert_eq!(a.discover(), vec![PeerOut { handle: h.clone(), inst: "bbbbbb".into(), tag: "44556677ccee".into(), ptag: "".into() }]);
+        assert_eq!(
+            a.add_discovered(&full("bbbbbb"), "44556677ccee", "", &LO, pb).unwrap(),
+            h,
+            "the same service keeps its handle"
+        );
+        assert_eq!(
+            a.discover(),
+            vec![PeerOut {
+                handle: h.clone(),
+                inst: "bbbbbb".into(),
+                tag: "44556677ccee".into(),
+                ptag: "".into()
+            }]
+        );
         let ca = a.connect(&h).unwrap();
         assert!(wait(|| !b.accept().is_empty() || b.conn_count() > 0, 2000));
         a.close(&ca);
@@ -1180,7 +1334,13 @@ mod tests {
         let h = a.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, pb).unwrap();
         let ca = a.connect(&h).unwrap();
         let mut inc = vec![];
-        assert!(wait(|| { inc.extend(b.accept()); !inc.is_empty() }, 2000));
+        assert!(wait(
+            || {
+                inc.extend(b.accept());
+                !inc.is_empty()
+            },
+            2000
+        ));
         let cb = inc[0].clone();
         let msg: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
         for part in msg.chunks(100_000) {
@@ -1190,7 +1350,10 @@ mod tests {
         b.send(&cb, &b64_encode(b"\x00\x00\x00\x05\x01{bad")).unwrap(); // malformed for the protocol: still just bytes here
         assert_eq!(read_n(&a, &ca, 9, 2000), b"\x00\x00\x00\x05\x01{bad");
         b.close(&cb);
-        assert!(wait(|| a.recv(&ca).map(|(_, closed)| closed).unwrap_or(true), 2000), "the other end sees the close");
+        assert!(
+            wait(|| a.recv(&ca).map(|(_, closed)| closed).unwrap_or(true), 2000),
+            "the other end sees the close"
+        );
         assert_eq!(a.recv(&ca).unwrap_err(), "unknown connection", "a closed connection is forgotten once read");
         a.stop();
         b.stop();
@@ -1198,7 +1361,11 @@ mod tests {
 
     #[test]
     fn send_caps_and_backpressure() {
-        let lim = Limits { out_cap: 300_000, in_cap: 64 * 1024, ..Limits::default() };
+        let lim = Limits {
+            out_cap: 300_000,
+            in_cap: 64 * 1024,
+            ..Limits::default()
+        };
         let (a, b) = (Lan::new(lim.clone(), true), Lan::new(lim, true));
         a.start("aaaaaa", "00112233aabb", "").unwrap();
         let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
@@ -1229,14 +1396,25 @@ mod tests {
 
     #[test]
     fn inbound_caps_and_silent_connections() {
-        let lim = Limits { max_inbound: 3, per_ip_inbound: 2, first_byte: Duration::from_millis(300), ..Limits::default() };
+        let lim = Limits {
+            max_inbound: 3,
+            per_ip_inbound: 2,
+            first_byte: Duration::from_millis(300),
+            ..Limits::default()
+        };
         let b = Lan::new(lim, true);
         let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
         let s1 = TcpStream::connect(("127.0.0.1", pb)).unwrap();
         let s2 = TcpStream::connect(("127.0.0.1", pb)).unwrap();
         let mut s3 = TcpStream::connect(("127.0.0.1", pb)).unwrap();
         let mut got = vec![];
-        assert!(wait(|| { got.extend(b.accept()); got.len() >= 2 }, 2000));
+        assert!(wait(
+            || {
+                got.extend(b.accept());
+                got.len() >= 2
+            },
+            2000
+        ));
         std::thread::sleep(Duration::from_millis(100));
         got.extend(b.accept());
         assert_eq!(got.len(), 2, "at most 2 at once from one address");
@@ -1244,7 +1422,10 @@ mod tests {
         let mut x = [0u8; 1];
         assert!(matches!(s3.read(&mut x), Ok(0) | Err(_)), "the third is closed at once");
         // connections that never send a byte are closed after first_byte
-        assert!(wait(|| got.iter().all(|id| b.recv(id).map(|(_, c)| c).unwrap_or(true)), 3000), "silent inbound connections close");
+        assert!(
+            wait(|| got.iter().all(|id| b.recv(id).map(|(_, c)| c).unwrap_or(true)), 3000),
+            "silent inbound connections close"
+        );
         drop((s1, s2));
         b.stop();
     }
@@ -1266,7 +1447,13 @@ mod tests {
     #[test]
     fn a_full_discovery_table_makes_room() {
         // P2P-05: 64 fake services cannot keep a later one out for good
-        let a = Lan::new(Limits { max_discovered: 4, ..Limits::default() }, true);
+        let a = Lan::new(
+            Limits {
+                max_discovered: 4,
+                ..Limits::default()
+            },
+            true,
+        );
         a.start("aaaaaa", "00112233aabb", "").unwrap();
         let names = ["bbbbbb", "cccccc", "dddddd", "eeeeee"];
         for n in names {
@@ -1276,7 +1463,10 @@ mod tests {
         let h = a.add_discovered(&full("ffffff"), "44556677ccdd", "", &LO, 4000).expect("room was made");
         let list = a.discover();
         assert_eq!(list.len(), 4);
-        assert!(list.iter().any(|p| p.handle == h) && !list.iter().any(|p| p.inst == "bbbbbb"), "the oldest went");
+        assert!(
+            list.iter().any(|p| p.handle == h) && !list.iter().any(|p| p.inst == "bbbbbb"),
+            "the oldest went"
+        );
         a.stop();
     }
 
@@ -1297,7 +1487,18 @@ mod tests {
     }
     fn rr(n: &[u8], ty: u16, data: &[u8]) -> Vec<u8> {
         let mut v = n.to_vec();
-        v.extend_from_slice(&[(ty >> 8) as u8, ty as u8, 0x80, 0x01, 0, 0, 0x11, 0x94, (data.len() >> 8) as u8, data.len() as u8]);
+        v.extend_from_slice(&[
+            (ty >> 8) as u8,
+            ty as u8,
+            0x80,
+            0x01,
+            0,
+            0,
+            0x11,
+            0x94,
+            (data.len() >> 8) as u8,
+            data.len() as u8,
+        ]);
         v.extend_from_slice(data);
         v
     }
@@ -1343,13 +1544,28 @@ mod tests {
     #[test]
     fn closed_connections_free_their_slots() {
         // P2P-10: dropped inbound connections no longer hold the listener's slots
-        let lim = Limits { max_inbound: 3, per_ip_inbound: 3, max_conns: 4, ..Limits::default() };
+        let lim = Limits {
+            max_inbound: 3,
+            per_ip_inbound: 3,
+            max_conns: 4,
+            ..Limits::default()
+        };
         let b = Lan::new(lim, true);
         let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
         for round in 0..3 {
             let socks: Vec<TcpStream> = (0..3).map(|_| TcpStream::connect(("127.0.0.1", pb)).unwrap()).collect();
             let mut got = 0;
-            assert!(wait(|| { got += b.accept().len(); got >= 3 }, 2000), "round {}: all three admitted", round);
+            assert!(
+                wait(
+                    || {
+                        got += b.accept().len();
+                        got >= 3
+                    },
+                    2000
+                ),
+                "round {}: all three admitted",
+                round
+            );
             drop(socks); // the peers go away; nobody here reads those connections
             std::thread::sleep(Duration::from_millis(400));
         }
@@ -1362,7 +1578,10 @@ mod tests {
         let (a, b) = (lan(), lan());
         a.start("aaaaaa", "00112233aabb", "").unwrap();
         let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
-        let dead = { let l = TcpListener::bind(("127.0.0.1", 0)).unwrap(); l.local_addr().unwrap().port() }; // closed again
+        let dead = {
+            let l = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            l.local_addr().unwrap().port()
+        }; // closed again
         let h = a.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, pb).unwrap();
         assert_eq!(a.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, dead).unwrap(), h);
         let c = a.connect(&h).expect("still reaches the first-seen address");
@@ -1379,12 +1598,21 @@ mod tests {
     #[test]
     fn a_page_load_reset_closes_everything() {
         // P2P-09: what lib.rs on_page_load runs for the main window
-        let sv = Service { lan: lan(), mdns: Mutex::new(None) };
+        let sv = Service {
+            lan: lan(),
+            mdns: Mutex::new(None),
+        };
         let port = sv.lan.start("aaaaaa", "00112233aabb", "").unwrap();
         sv.lan.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, port + 1).unwrap();
         sv.reset();
         assert!(!sv.lan.is_on() && sv.lan.discover().is_empty());
-        assert!(wait(|| TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(200)).is_err(), 2000), "the port is closed");
+        assert!(
+            wait(
+                || TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(200)).is_err(),
+                2000
+            ),
+            "the port is closed"
+        );
     }
 
     #[test]
@@ -1395,21 +1623,35 @@ mod tests {
         let h = a.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &LO, pb).unwrap();
         let ca = a.connect(&h).unwrap();
         let mut inc = vec![];
-        assert!(wait(|| { inc.extend(b.accept()); !inc.is_empty() }, 2000));
+        assert!(wait(
+            || {
+                inc.extend(b.accept());
+                !inc.is_empty()
+            },
+            2000
+        ));
         b.stop();
         assert!(b.recv(&inc[0]).is_err(), "b forgot its connections");
         assert!(wait(|| a.recv(&ca).map(|(_, c)| c).unwrap_or(true), 2000), "a sees b's side close");
         assert!(a.add_discovered(&full("cccccc"), "44556677ccdd", "", &LO, pb).is_some());
         a.stop();
         assert!(a.discover().is_empty());
-        assert!(a.add_discovered(&full("cccccc"), "44556677ccdd", "", &LO, pb).is_none(), "nothing is discovered while off");
+        assert!(
+            a.add_discovered(&full("cccccc"), "44556677ccdd", "", &LO, pb).is_none(),
+            "nothing is discovered while off"
+        );
     }
 
     fn iface(ip: &str, mask: &str, p2p: bool) -> IfaceV4 {
         named("eth0", ip, mask, p2p)
     }
     fn named(name: &str, ip: &str, mask: &str, p2p: bool) -> IfaceV4 {
-        IfaceV4 { name: name.into(), ip: ip.parse().unwrap(), netmask: mask.parse().unwrap(), p2p }
+        IfaceV4 {
+            name: name.into(),
+            ip: ip.parse().unwrap(),
+            netmask: mask.parse().unwrap(),
+            p2p,
+        }
     }
     fn ip(s: &str) -> IpAddr {
         s.parse().unwrap()
@@ -1418,7 +1660,14 @@ mod tests {
     fn lan_on(list: Vec<IfaceV4>, ttl: Duration) -> (Lan, Arc<Mutex<Vec<IfaceV4>>>) {
         let cell = Arc::new(Mutex::new(list));
         let c2 = cell.clone();
-        let l = Lan::with_ifaces(Limits { ifaces_ttl: ttl, ..Limits::default() }, false, Arc::new(move || c2.lock().unwrap().clone()));
+        let l = Lan::with_ifaces(
+            Limits {
+                ifaces_ttl: ttl,
+                ..Limits::default()
+            },
+            false,
+            Arc::new(move || c2.lock().unwrap().clone()),
+        );
         (l, cell)
     }
 
@@ -1428,16 +1677,25 @@ mod tests {
         let (l, _) = lan_on(vec![iface("203.0.113.10", "255.255.255.0", false)], Duration::from_secs(30));
         assert!(l.addr_ok(&ip("203.0.113.77")), "a neighbour on this computer's own segment");
         assert!(l.addr_ok(&ip("192.168.1.5")), "private addresses stay accepted");
-        assert!(!l.addr_ok(&ip("203.0.113.0")) && !l.addr_ok(&ip("203.0.113.255")), "not the network or broadcast address");
+        assert!(
+            !l.addr_ok(&ip("203.0.113.0")) && !l.addr_ok(&ip("203.0.113.255")),
+            "not the network or broadcast address"
+        );
         assert!(!l.addr_ok(&ip("203.0.114.7")) && !l.addr_ok(&ip("8.8.8.8")), "outside the segment: refused");
         assert!(!l.addr_ok(&ip("0.0.0.0")) && !l.addr_ok(&ip("255.255.255.255")) && !l.addr_ok(&ip("224.0.0.251")) && !l.addr_ok(&ip("127.0.0.1")));
         assert!(!l.addr_ok(&ip("2001:db8::1")), "IPv4 only");
         // the same rule for discovered addresses: only the in-segment one is kept, and dialling re-checks it
         l.start("aaaaaa", "00112233aabb", "").unwrap();
-        assert!(l.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &[ip("198.51.100.4")], 4000).is_none(), "a public address elsewhere");
+        assert!(
+            l.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &[ip("198.51.100.4")], 4000).is_none(),
+            "a public address elsewhere"
+        );
         let h = l.add_discovered(&full("cccccc"), "44556677ccdd", "", &[ip("198.51.100.4"), ip("203.0.113.20")], 4000);
         assert!(h.is_some(), "the in-segment address makes it usable");
-        assert!(l.add_discovered(&full("dddddd"), "44556677ccdd", "", &[ip("203.0.113.20")], 80).is_none(), "port >= 1024 still");
+        assert!(
+            l.add_discovered(&full("dddddd"), "44556677ccdd", "", &[ip("203.0.113.20")], 80).is_none(),
+            "port >= 1024 still"
+        );
         l.stop();
     }
 
@@ -1455,10 +1713,23 @@ mod tests {
         ];
         assert!(own_subnets(&list).is_empty(), "{:?}", own_subnets(&list));
         let (l, _) = lan_on(list, Duration::from_secs(30));
-        for a in ["203.0.113.11", "198.51.100.0", "100.64.5.7", "8.8.8.8", "1.2.3.4", "9.9.9.10", "11.1.2.1", "127.0.0.2"] {
+        for a in [
+            "203.0.113.11",
+            "198.51.100.0",
+            "100.64.5.7",
+            "8.8.8.8",
+            "1.2.3.4",
+            "9.9.9.10",
+            "11.1.2.1",
+            "127.0.0.2",
+        ] {
             assert!(!l.addr_ok(&ip(a)), "{} must stay refused", a);
         }
-        assert_eq!(own_subnets(&[iface("10.1.2.3", "255.0.0.0", false)]), vec![(0x0a00_0000, 0xff00_0000)], "/8 is the widest taken");
+        assert_eq!(
+            own_subnets(&[iface("10.1.2.3", "255.0.0.0", false)]),
+            vec![(0x0a00_0000, 0xff00_0000)],
+            "/8 is the widest taken"
+        );
     }
 
     #[test]
@@ -1488,7 +1759,10 @@ mod tests {
     #[test]
     fn inbound_sources_use_the_same_rule() {
         // loopback is not counted (app setting) and no interface list opens it: a connection from 127.0.0.1 is closed
-        let (b, _) = lan_on(vec![iface("127.0.0.1", "255.0.0.0", false), iface("203.0.113.10", "255.255.255.0", false)], Duration::ZERO);
+        let (b, _) = lan_on(
+            vec![iface("127.0.0.1", "255.0.0.0", false), iface("203.0.113.10", "255.255.255.0", false)],
+            Duration::ZERO,
+        );
         let pb = b.start("bbbbbb", "44556677ccdd", "").unwrap();
         let mut s = TcpStream::connect(("127.0.0.1", pb)).unwrap();
         s.set_read_timeout(Some(Duration::from_millis(1500))).unwrap();
@@ -1529,10 +1803,23 @@ mod tests {
             assert!(!l.addr_ok(&ip(a)), "{} must stay refused", a);
         }
         // a real segment next to them still works, a CGNAT address never passes through a wide subnet, private stays
-        let (l2, _) = lan_on(vec![named("Ethernet", "203.0.113.10", "255.255.255.0", false), named("en0", "100.1.2.3", "255.0.0.0", false), named("Tailscale", "100.70.0.1", "255.192.0.0", false)], Duration::from_secs(30));
+        let (l2, _) = lan_on(
+            vec![
+                named("Ethernet", "203.0.113.10", "255.255.255.0", false),
+                named("en0", "100.1.2.3", "255.0.0.0", false),
+                named("Tailscale", "100.70.0.1", "255.192.0.0", false),
+            ],
+            Duration::from_secs(30),
+        );
         assert!(l2.addr_ok(&ip("203.0.113.20")) && l2.addr_ok(&ip("100.1.9.9")));
-        assert!(!l2.addr_ok(&ip("100.70.0.2")) && !l2.addr_ok(&ip("100.127.255.1")), "CGNAT never opens through the subnet rule");
-        assert!(l2.addr_ok(&ip("10.1.2.3")) && l2.addr_ok(&ip("192.168.0.4")), "the private-range rule is unchanged");
+        assert!(
+            !l2.addr_ok(&ip("100.70.0.2")) && !l2.addr_ok(&ip("100.127.255.1")),
+            "CGNAT never opens through the subnet rule"
+        );
+        assert!(
+            l2.addr_ok(&ip("10.1.2.3")) && l2.addr_ok(&ip("192.168.0.4")),
+            "the private-range rule is unchanged"
+        );
         // names that only look similar are ordinary segments
         for n in ["eth0", "enp3s0", "en0", "wlan0", "wlp2s0", "Ethernet", "Wi-Fi", "WLAN"] {
             assert!(!is_virtual(&named(n, "203.0.113.10", "255.255.255.0", false)), "{} is a real segment", n);
