@@ -122,6 +122,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: `route` in `src/app.js` runs its checks as a list of named stages through the new
+  `src/request-pipeline.js` (`createPipeline`): each stage answers the request or passes it on, and the first answer
+  ends it. The 31 stages keep the old order and code (request signing, admin, accounts, health, the HA gate, per-IP
+  limits, the edge, then the routes, `/v1` and the web app). The order is pinned by name in
+  `server/test/request-pipeline.test.js` RP-03, next to RO-01 to RO-07; RP-01 and RP-02 cover the runner. Clean code
+  audit SRV-02 step 3.
 - Tests: `server/test/refusal-order.test.js` RO-01 to RO-07 pins the order of refusals on `/v1`: each request fails
   two checks and must get the earlier one's answer (throttle, 401, stale epoch, per-token limit, capture-only, API
   token scope, the inbound gate, then the handler). Written before the request pipeline is split into stages (clean
