@@ -30,6 +30,7 @@ const tls = require("node:tls");
 const dns = require("node:dns");
 const { sealerFor } = require("./sealed-secrets");
 const { atomicWrite, sha256 } = require("./store");
+const { nsLibraries } = require("./ns-jobs");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const { parseRaw, decodeWords, inertImages } = require("./email-in");
 const T = require("./trellis");
@@ -462,10 +463,9 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
     if (loops.get(ns) === l) loops.delete(ns);
   }
   async function tick(o = {}) {
-    const list = nsList || config.tokenHashes || (config.tokens || []).map(sha256);
+    const list = nsList ? nsList.filter(ns => !config.nsActive || config.nsActive(ns)) : nsLibraries(config); // a cluster node: only the libraries it serves now
     for (const ns of list) {
       if (loops.has(ns)) continue;
-      if (config.nsActive && !config.nsActive(ns)) continue; // a cluster node: only the libraries it serves now
       const c = await load(ns).catch(() => null);
       if (!c || !c.enabled || !c.secret) continue;
       const l = { stop: false, conn: null, wake: null }; loops.set(ns, l);

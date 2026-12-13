@@ -44,7 +44,7 @@ const crypto = require("node:crypto");
 const { sha256 } = require("./store");
 const { readBody, send, HttpError } = require("./http-util");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
-const { createNsRunner } = require("./ns-runner");
+const { createNsJob } = require("./ns-jobs");
 const { safeJsonParse, safeEqual } = require("./security");
 const { digestOf, reminderTimes, openTask } = require("./integrations");
 const { createM365 } = require("./int-m365");
@@ -451,36 +451,31 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
   }
 
   /* ---------- the scheduler ---------- */
-  let timer = null;
-  const nsList = () => config.tokenHashes || config.tokens.map(sha256);
-  const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "workspace" }); // each library on its own
-  async function tick(now = clock()) {
+  const job = createNsJob({ name: "workspace", config, logger, clock, pass: async (each, now) => {
     const out = { calendar: 0, subs: 0, gmail: 0, channels: 0, digests: 0, reminders: 0 };
-    {
-      await runner.run(nsList(), async ns => {
-        let c; try { c = await load(ns); } catch { return; }
-        const at = now.getTime(), hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
-        const step = async (name, fn) => { try { out[name] += (await fn()) ? 1 : 0; } catch (e) { if (logger) logger.warn("workspace job failed", { job: name, err: String(e && e.message || e).slice(0, 200) }); } };
-        const ms = c.microsoft, g = c.google;
-        if (ms && !ms.needsReauth) {
-          if (ms.calendar.on && at - Date.parse(ms.calendar.lastSync || 0) >= 5 * 60000) await step("calendar", () => m365.calendarSync(ns));
-          if ((ms.features || []).includes("todo") && config.publicUrl && m365.needsRenewal(ms, at)) await step("subs", () => m365.ensureSubs(ns));
-        }
-        if (g && !g.needsReauth) {
-          if (g.gmail.on && at - Date.parse(g.gmail.lastPoll || 0) >= 5 * 60000) await step("gmail", () => gws.gmailPoll(ns));
-          if (config.publicUrl && gws.needsRenewal(g, at)) await step("channels", () => gws.ensureChannels(ns));
-        }
-        for (const k of ["teams", "gchat"]) {
-          const n = c.notify[k]; if (!n.url) continue;
-          if (n.digest && n.lastDigest !== localDay(now) && hm >= n.time) await step("digests", () => chatDigest(ns, k, now));
-          if (n.reminders) await step("reminders", () => chatReminders(ns, k, now));
-        }
-      });
-    }
+    await each(async ns => {
+      let c; try { c = await load(ns); } catch { return; }
+      const at = now.getTime(), hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      const step = async (name, fn) => { try { out[name] += (await fn()) ? 1 : 0; } catch (e) { if (logger) logger.warn("workspace job failed", { job: name, err: String(e && e.message || e).slice(0, 200) }); } };
+      const ms = c.microsoft, g = c.google;
+      if (ms && !ms.needsReauth) {
+        if (ms.calendar.on && at - Date.parse(ms.calendar.lastSync || 0) >= 5 * 60000) await step("calendar", () => m365.calendarSync(ns));
+        if ((ms.features || []).includes("todo") && config.publicUrl && m365.needsRenewal(ms, at)) await step("subs", () => m365.ensureSubs(ns));
+      }
+      if (g && !g.needsReauth) {
+        if (g.gmail.on && at - Date.parse(g.gmail.lastPoll || 0) >= 5 * 60000) await step("gmail", () => gws.gmailPoll(ns));
+        if (config.publicUrl && gws.needsRenewal(g, at)) await step("channels", () => gws.ensureChannels(ns));
+      }
+      for (const k of ["teams", "gchat"]) {
+        const n = c.notify[k]; if (!n.url) continue;
+        if (n.digest && n.lastDigest !== localDay(now) && hm >= n.time) await step("digests", () => chatDigest(ns, k, now));
+        if (n.reminders) await step("reminders", () => chatReminders(ns, k, now));
+      }
+    });
     return out;
-  }
-  function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
-  function stop() { if (timer) clearInterval(timer); timer = null; for (const t of pullTimers.values()) clearTimeout(t); pullTimers.clear(); }
+  } });
+  const { tick, start } = job;
+  function stop() { job.stop(); for (const t of pullTimers.values()) clearTimeout(t); pullTimers.clear(); }
 
   return { route, publicRoute, tick, start, stop, load, view, tokenFor, accessToken, call, chatPost, checkChatUrl: (k, u) => checkChatUrl(k, u, config.hookAllowHosts || []), m365, gws, _pending: pending };
 }

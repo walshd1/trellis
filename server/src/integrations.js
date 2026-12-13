@@ -14,7 +14,7 @@ const { atomicWrite, sha256 } = require("./store");
 const { sealerFor, openFields, sealedText, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { sendMail } = require("./smtp");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
-const { createNsRunner } = require("./ns-runner");
+const { createNsJob } = require("./ns-jobs");
 const { safeJsonParse } = require("./security");
 const UNREACHABLE = "the source could not be reached (a host on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
 const { inertImages, mergeInert } = require("./email-in");
@@ -481,16 +481,14 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   }
 
   /* ---------- scheduler ---------- */
-  // each library on its own (src/ns-runner.js): a slow source or mail server of one library holds back no other library
-  const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "integrations" });
+  // each library on its own (src/ns-jobs.js, src/ns-runner.js): a slow source or mail server of one library holds back no other library
   /* passes that run after each scheduler pass, in order of registration: fn(out, now) may add its own count to out
      (src/int-gov-notify.js: the text-message pass) */
   const tickHooks = [];
   /** One scheduler pass over every configured namespace (the server calls this every minute; tests call it directly). */
-  async function tick(now = clock()) {
+  const job = createNsJob({ name: "integrations", config, logger, clock, pass: async (each, now) => {
     const out = { reminders: 0, digests: 0, sources: 0 };
-    const list = (config.tokenHashes || config.tokens.map(sha256)).filter(ns => !config.nsActive || config.nsActive(ns)); // wave 11: hashed tokens too; a cluster node: only the libraries it serves now
-    await runner.run(list, async ns => {
+    await each(async ns => {
         let c; try { c = await load(ns); } catch { return; }
         try {
           if (mailOn() && c.email.to && (c.email.reminders || c.email.digest || c.email.follow) && !await owned(ns, c)) {
@@ -509,12 +507,10 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     });
     for (const f of tickHooks) await f(out, now);
     return out;
-  }
-  let timer = null;
-  function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
-  function stop() { if (timer) clearInterval(timer); timer = null; }
+  } });
+  const { tick, start, stop } = job;
 
-  return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, onTick: fn => { tickHooks.push(fn); }, idle: runner.idle, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, sendVerify, confirmMail, owned, mail, view, viewOf, digestOf, reminderTimes };
+  return { setTokenProvider: fn => { tokenProvider = fn; }, route, tick, onTick: fn => { tickHooks.push(fn); }, idle: job.idle, start, stop, load, update, applyPatch, sendFollow, followChanges, checkSources, syncSources, worklog, sendDigest, testMail, sendVerify, confirmMail, owned, mail, view, viewOf, digestOf, reminderTimes };
 }
 
 module.exports = { createIntegrations, digestOf, reminderTimes, openTask, originOf, SOURCE_TYPES };

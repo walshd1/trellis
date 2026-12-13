@@ -30,7 +30,7 @@ const crypto = require("node:crypto");
 const { sha256 } = require("./store");
 const { sealerFor, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
-const { createNsRunner } = require("./ns-runner");
+const { createNsJob } = require("./ns-jobs");
 const { createSafeFetch, isUnreachable } = require("./safe-fetch");
 const { safeJsonParse } = require("./security");
 const T = require("./trellis");
@@ -291,26 +291,21 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
   }
 
   /* ---------- scheduler ---------- */
-  const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "omniproject" }); // each library on its own
-  async function tick(now = clock()) {
+  const job = createNsJob({ name: "omniproject", config, logger, clock, pass: async (each, now) => {
     const out = { notified: 0, refreshed: 0 };
-    {
-      await runner.run(config.tokenHashes || config.tokens.map(sha256), async ns => {
-        let c; try { c = await load(ns); } catch { return; }
-        try {
-          if (c.notify.on && c.notify.secret) out.notified += await notifyReminders(ns, c, now);
-          if (c.dirty && now.getTime() - (c.lastRefresh || 0) >= REFRESH_GAP_MS) { await refresh(ns, now); out.refreshed++; }
-        } catch (e) {
-          if (e && e.status === 409) return; // encrypted namespace: nothing to read
-          if (logger) logger.warn("omniproject tick failed", { err: String(e && e.message || e).slice(0, 300) });
-        }
-      });
-    }
+    await each(async ns => {
+      let c; try { c = await load(ns); } catch { return; }
+      try {
+        if (c.notify.on && c.notify.secret) out.notified += await notifyReminders(ns, c, now);
+        if (c.dirty && now.getTime() - (c.lastRefresh || 0) >= REFRESH_GAP_MS) { await refresh(ns, now); out.refreshed++; }
+      } catch (e) {
+        if (e && e.status === 409) return; // encrypted namespace: nothing to read
+        if (logger) logger.warn("omniproject tick failed", { err: String(e && e.message || e).slice(0, 300) });
+      }
+    });
     return out;
-  }
-  let timer = null;
-  function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
-  function stop() { if (timer) clearInterval(timer); timer = null; }
+  } });
+  const { tick, start, stop } = job;
   const idle = async () => { await Promise.all([...running.values()]); };
 
   return { route, publicRoute, tick, start, stop, load, view, connect, disconnect, catalogue, notifyTest, applyPatch, idle, verifySignature };

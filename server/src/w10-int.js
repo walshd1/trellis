@@ -39,7 +39,7 @@ const { sealerFor, SEALED_FILES } = require("./sealed-secrets"); // credentials 
 const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
 const { readBody, send, HttpError } = require("./http-util");
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
-const { createNsRunner } = require("./ns-runner");
+const { createNsJob } = require("./ns-jobs");
 const WP = require("./webpush");
 const T = require("./trellis");
 const { digestOf, reminderTimes, openTask } = require("./integrations");
@@ -762,32 +762,26 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   }
 
   /* ---------- scheduler ---------- */
-  const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "w10i" });
-  async function tick(now = clock()) {
+  const job = createNsJob({ name: "w10i", config, logger, clock, pass: async (each, now) => {
     const out = { pushed: 0, delivered: 0, slack: 0 };
     let queued = 0;
-    {
-      const list = (config.tokenHashes || config.tokens.map(sha256)).filter(ns => !config.nsActive || config.nsActive(ns)); // wave 11: hashed tokens too; a cluster node: only the libraries it serves now
-      await runner.run(list, async ns => { // each library on its own (src/ns-runner.js): a slow receiver holds back no other library
-        let c; try { c = await load(ns); } catch { return; }
-        try { queued += c.hooks.queue.length; } catch { /* */ }
-        try {
-          out.pushed += await pushReminders(ns, c, now);
-          if (c.hooks.queue.length) out.delivered += await flush(ns, now);
-          if (c.slack.url && c.slack.digest && c.slack.lastDigest !== localDay(now) && `${pad(now.getHours())}:${pad(now.getMinutes())}` >= c.slack.time) { await slackDigest(ns, now); out.slack++; }
-          if (c.slack.url && c.slack.reminders) out.slackReminders = (out.slackReminders || 0) + await slackReminders(ns, c, now);
-        } catch (e) {
-          if (e && e.status === 409) return;
-          if (logger) logger.warn("w10i tick failed", { err: String(e && e.message || e).slice(0, 300) });
-        }
-      });
-      hookStats.queued = queued;
-    }
+    await each(async ns => { // each library on its own (src/ns-runner.js): a slow receiver holds back no other library
+      let c; try { c = await load(ns); } catch { return; }
+      try { queued += c.hooks.queue.length; } catch { /* */ }
+      try {
+        out.pushed += await pushReminders(ns, c, now);
+        if (c.hooks.queue.length) out.delivered += await flush(ns, now);
+        if (c.slack.url && c.slack.digest && c.slack.lastDigest !== localDay(now) && `${pad(now.getHours())}:${pad(now.getMinutes())}` >= c.slack.time) { await slackDigest(ns, now); out.slack++; }
+        if (c.slack.url && c.slack.reminders) out.slackReminders = (out.slackReminders || 0) + await slackReminders(ns, c, now);
+      } catch (e) {
+        if (e && e.status === 409) return;
+        if (logger) logger.warn("w10i tick failed", { err: String(e && e.message || e).slice(0, 300) });
+      }
+    });
+    hookStats.queued = queued;
     return out;
-  }
-  let timer = null;
-  function start(intervalMs = 60000) { if (!timer) { timer = setInterval(() => { tick().catch(() => {}); }, intervalMs); timer.unref(); } }
-  function stop() { if (timer) clearInterval(timer); timer = null; }
+  } });
+  const { tick, start, stop } = job;
 
   /** Delivery counters and queue depth for /metrics (trellis_webhook_*). */
   const stats = () => Object.assign({}, hookStats);

@@ -42,7 +42,7 @@ const { sealerFor, SEALED_FILES } = require("./sealed-secrets");
 const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
 const { createSafeFetch, isBlocked } = require("./safe-fetch");
 const UNREACHABLE = "the Nextcloud server could not be reached (a server on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
-const { createNsRunner } = require("./ns-runner");
+const { createNsJob } = require("./ns-jobs");
 const { HttpError } = require("./http-util");
 const { createDavClient } = require("./int-dav");
 const { syncTaskList, syncEvents } = require("./int-dav-sync");
@@ -309,32 +309,27 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
   }
 
   /* ---------- scheduler ---------- */
-  const runner = createNsRunner({ concurrency: config.schedulerConcurrency || 8, budgetMs: config.schedulerBudgetMs || 120000, logger, name: "nextcloud" }); // each library on its own
-  async function tick(now = clock()) {
+  const job = createNsJob({ name: "nextcloud", config, logger, clock, enabled: () => enabled, pass: async (each, now) => {
     if (!enabled) return { skipped: true };
     const out = { synced: 0, backups: 0, chat: 0 };
-    {
-      await runner.run(config.tokenHashes || [], async ns => {
-        try {
-          const c = await load(ns);
-          for (const a of c.accounts) {
-            if (a.auto && (!a.lastSync || now.getTime() - a.lastSync >= a.auto * 60000)) { await syncAccount(ns, a); out.synced++; }
-            if (a.kind === "nextcloud" && a.backup && a.backup.on && now.getHours() >= 3 && (!a.backup.last || localDay(new Date(a.backup.last)) !== localDay(now)) && !(a.backup.lastError && a.backup.tried === localDay(now))) {
-              try { await backupNow(ns, a, now); out.backups++; } catch (e) { await update(ns, cc => { const x = cc.accounts.find(y => y.id === a.id); if (x) x.backup = Object.assign({}, x.backup, { tried: localDay(now) }); }); }
-            }
+    await each(async ns => {
+      try {
+        const c = await load(ns);
+        for (const a of c.accounts) {
+          if (a.auto && (!a.lastSync || now.getTime() - a.lastSync >= a.auto * 60000)) { await syncAccount(ns, a); out.synced++; }
+          if (a.kind === "nextcloud" && a.backup && a.backup.on && now.getHours() >= 3 && (!a.backup.last || localDay(new Date(a.backup.last)) !== localDay(now)) && !(a.backup.lastError && a.backup.tried === localDay(now))) {
+            try { await backupNow(ns, a, now); out.backups++; } catch (e) { await update(ns, cc => { const x = cc.accounts.find(y => y.id === a.id); if (x) x.backup = Object.assign({}, x.backup, { tried: localDay(now) }); }); }
           }
-          const r = await chat.tickNs(ns, now); out.chat += r.reminders + r.digests;
-        } catch (e) {
-          if (e && e.status === 409) return; // an encrypted library: nothing to read
-          if (logger) logger.warn("nextcloud tick failed", { err: String((e && e.message) || e).slice(0, 300) });
         }
-      });
-    }
+        const r = await chat.tickNs(ns, now); out.chat += r.reminders + r.digests;
+      } catch (e) {
+        if (e && e.status === 409) return; // an encrypted library: nothing to read
+        if (logger) logger.warn("nextcloud tick failed", { err: String((e && e.message) || e).slice(0, 300) });
+      }
+    });
     return out;
-  }
-  let timer = null;
-  function start(ms = 60000) { if (!timer && enabled) { timer = setInterval(() => { tick().catch(() => {}); }, ms); timer.unref(); } }
-  function stop() { if (timer) clearInterval(timer); timer = null; }
+  } });
+  const { tick, start, stop } = job;
   return { route, tick, start, stop, load, update, syncNow, backupNow, chat, _flows: flows };
 }
 

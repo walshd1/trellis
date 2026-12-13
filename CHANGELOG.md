@@ -124,6 +124,15 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Server: the five integration schedulers (e-mail and task sources, push and webhooks, workspace, Nextcloud,
+  OmniProject) run through one helper, `src/ns-jobs.js` (`createNsJob`), which owns the list of libraries, the
+  per-library runner, the timer and the log line for a failed pass. Every scheduler now skips the libraries that moved
+  to another cluster node before it starts (three of them reached that only through an error from the library's
+  directory guard, which stays as a second layer; Nextcloud logged a warning per moved library on every pass), and the
+  Nextcloud scheduler also covers libraries configured by plain token. A scheduler pass that fails is logged instead of
+  dropped. The settings `schedulerConcurrency` and `schedulerBudgetMs`, read in five places and set nowhere, are
+  replaced by named constants with the same values (8 libraries at once, 2 minutes each). The IMAP watcher uses the
+  same library list. Clean code audit EXT-04, second step. Tests: NSJ-01 to NSJ-04 and the integration suites.
 - Server: the integrations' per-library state files are read and written by one helper, `src/ns-state.js`
   (`createNsState`), in place of six copies in the chat notices, GOV.UK Notify, Nextcloud, OmniProject, workspace and
   push/hooks modules. Each keeps its file name, lock, defaults and sealed fields. The helper takes the library's lock,
