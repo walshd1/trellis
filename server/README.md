@@ -949,10 +949,15 @@ device's own sync server, makes invite links (`https://<app>/#join=<host>/<space
 joined space is a workspace of its own that syncs by delta with the member token, next to the personal library and never
 mixed with it. For a browser app on another origin, add that origin to `TRELLIS_SYNC_CORS_ORIGINS`.
 
-**Adding a route.** Every `/v1` route family must have a `POLICY` entry: a role, or `{deny: "reason"}` (an exemption,
-with its reason). test/space-authz.test.js finds route families in every src/*.js file (`seg[0] === "x"`, `"/v1/x"`,
-`\/v1\/x`, `Object.hasOwn(TABLE, seg[0])`) and fails for one without an entry; it also checks every family × path × method
-× role against its own expectation table, so granting members a new capability needs that table changed as well.
+**Adding a route.** A `/v1` route takes three steps. Declare it in `src/inbound-routes.js` (its methods, path, query
+and body). Register its handler under that entry's id in a family of `src/handlers/`, wired in `src/app.js`, either
+by id or for a whole path tree (`trees`, which answers its own 404); the server will not start with an authenticated
+entry that has no handler (`src/route-handlers.js` `assertServed`), and a handler for an id the gate does not declare
+stops it too. Give its family a `POLICY` entry in `src/space-authz.js`: a role, or `{deny: "reason"}` (an exemption,
+with its reason). test/space-authz.test.js fails for a family without one, found both in the gate's table (SA-06) and
+in every src/*.js file (`seg[0] === "x"`, `"/v1/x"`, `\/v1\/x`, `Object.hasOwn(TABLE, seg[0])`, SA-01); it also checks
+every family × path × method × role against its own expectation table, so granting members a new capability needs that
+table changed as well.
 
 ### Collaboration in shared spaces
 
