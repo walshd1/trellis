@@ -8,13 +8,14 @@
  * v1's remaining routes and their 404; a handler can only be registered for an authenticated /v1 entry, once, so a
  * handler without a route can never run. The table stays a pure allow-list that carries no code.
  *
- * Families move here one at a time (SRV-01 step 8); unserved() lists the authenticated entries not served yet. A family
+ * Every family is here (SRV-01); unserved() lists the authenticated entries without a handler, and src/app.js stops at
+ * start (assertServed) if any is left but the signalling relay, which v1 answers before the role gate. A family
  * gives handlers by gate id, or trees: one handler for every entry under a path (under(prefix)), which ends in its own 404.
  *
  * Loaded by: src/app.js. Tests: server/test/route-handlers.test.js, inbound-routes.test.js, refusal-order.test.js.
  */
 
-/** table: the gate's compiled entries (createGate(...).table) → {add(id, fn), under(prefix), get(entry), ids(), unserved()}. */
+/** table: the gate's compiled entries (createGate(...).table) → {add(id, fn), under(prefix), get(entry), assertServed(except), ids(), unserved()}. */
 function createHandlerRegistry(table) {
   const authed = new Map();
   for (const e of table) {
@@ -35,7 +36,12 @@ function createHandlerRegistry(table) {
   const under = prefix => [...authed.values()].filter(e => e.pattern === prefix || e.pattern.startsWith(prefix + "/")).map(e => e.id);
   /** The handler of the gate's entry for this request, or null (also for an entry of another table with the same id). */
   const get = entry => (entry && authed.get(entry.id) === entry && map.get(entry.id)) || null;
-  return { add, under, get, ids: () => [...map.keys()], unserved: () => [...authed.keys()].filter(id => !map.has(id)) };
+  /** Throw unless every authenticated entry has a handler, but those in except (ids that v1 answers itself). */
+  function assertServed(except = []) {
+    const left = [...authed.keys()].filter(id => !map.has(id) && !except.includes(id));
+    if (left.length) throw new Error("route-handlers: no handler for the gate entries " + left.join(", "));
+  }
+  return { add, under, get, assertServed, ids: () => [...map.keys()], unserved: () => [...authed.keys()].filter(id => !map.has(id)) };
 }
 
 module.exports = { createHandlerRegistry };

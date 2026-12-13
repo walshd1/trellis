@@ -122,6 +122,16 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: every authenticated `/v1` route now goes through the handler registry. The last families move out of `v1`
+  with their code unchanged: areas and sections (with the record routes), capture (`src/handlers/capture.js`, with
+  the reading of its form and the stored recording), the web tools (`src/handlers/tools.js`: link previews, Unsplash,
+  document conversion, publishing, calendar feeds) and the integrations (`src/handlers/integrations.js`: the WebDAV
+  relay, Nextcloud, chat notices and the suites, the integrations, push and hooks). `src/v1.js` keeps only its checks,
+  in the same order, and the lookup. The server now refuses to start if an authenticated gate entry has no handler,
+  apart from the signalling relay that `v1` answers before the role gate (`assertServed`). Clean code audit SRV-01,
+  sixth step. Tests: RH-01 (`assertServed`), RH-04 (every entry but the relay is served), RH-09 (passes on the old
+  code as well; a probe of 66 requests with a library token and an API token answered the same before and after),
+  HND-01 to HND-03, and the full server suite.
 - Server: devices and setup keys, the connect endpoint's connections, the speech models, the workspace integrations and
   their Google sign-in are served through the `/v1` handler registry from the new `src/handlers/services.js`, with
   their code unchanged; workspace and oauth still need a full sync token. 90 gate entries now go through the

@@ -9,6 +9,9 @@ const { buildContext } = require("./compose"); // every part of the server, buil
 const { createAttachments } = require("./handlers/attachments"); // /v1/attachments (SRV-02 step 4)
 const { createSync } = require("./handlers/sync"); // /v1/data, /delta, /live, /spaces (SRV-01)
 const { createServices } = require("./handlers/services"); // /v1/devices, /connectors, /models, /workspace, /oauth (SRV-01)
+const { createCapture } = require("./handlers/capture"); // POST /v1/capture (SRV-01)
+const { createIntegrations } = require("./handlers/integrations"); // /v1/webdav, /nextcloud, /integrations, /push, /hooks (SRV-01)
+const { createTools } = require("./handlers/tools"); // /v1/link-preview, /unsplash, /convert, /publish, /fetch-ics (SRV-01)
 const { createRecords } = require("./handlers/records"); // tasks, projects, pages, … (SRV-02 step 4)
 const { createSecrets } = require("./handlers/secrets"); // API tokens, phrase sign-in, secret URLs (SRV-02 step 4)
 const { createV1 } = require("./v1"); // /v1: its checks, then the routes (SRV-02 step 5)
@@ -48,15 +51,21 @@ function createApp(config, opts = {}) {
     records: createRecords({ config, service }),
     sync: createSync({ config, service, spaces, live }),
     services: createServices({ connect: parts.connect, models: parts.models, devices, ws, oauthGoogle: parts.oauthGoogle, clientIp, tsec, bearerOf: auth.bearerOf, publicBase }),
+    capture: createCapture({ config, store, service, quota }),
+    integrations: createIntegrations({ config, webdav: parts.webdav, nextcloud, prsync: parts.prsync, govNotify: parts.govNotify, imap, omni, integrations, w10i, audit, publicBase }),
+    tools: createTools({ config, store, spaces, previewRate: parts.previewRate, tokenKey: parts.tokenKey, linkPreview: parts.linkPreview, unsplash: parts.unsplash, converter, convertRate: parts.convertRate, abuseGate: parts.abuseGate, refRecord: parts.refRecord, publish, icsFetcher: parts.icsFetcher, publicBase }),
     secrets: createSecrets({ config, store, devices, w10d, nsSet, clock, publicBase, API_SCOPES }),
   };
   // the /v1 handler registry (src/route-handlers.js; SRV-01): each handler under the id of the gate entry it serves; a
   // handler for an id that is not an authenticated /v1 entry, or a second one for an id, stops the server here at start
   const routes = createHandlerRegistry(gate.table);
-  for (const family of [w10d, families.attachments, families.records, families.secrets, families.sync, families.services]) {
+  for (const family of [w10d, families.attachments, families.records, families.secrets, families.sync, families.services, families.capture, families.integrations, families.tools]) {
     for (const [id, fn] of Object.entries(family.handlers)) routes.add(id, fn);
     for (const [prefix, fn] of Object.entries(family.trees || {})) for (const id of routes.under(prefix)) routes.add(id, fn);
   }
+  // every authenticated /v1 entry has its handler, but the signalling relay, which v1 answers before the role gate and
+  // the scope check (src/v1.js): a new entry without one stops the server here, instead of answering 404 at run time
+  routes.assertServed(["GET /v1/signal", "POST /v1/signal"]);
   families.routes = routes;
   // what /v1 (src/v1.js) and the request stages (src/request-stages.js) reach: the parts, sign-in, the families, CORS
   const ctx = Object.assign({ config, late, originAllowed, corsHeaders }, parts, auth, families);

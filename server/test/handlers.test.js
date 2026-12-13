@@ -21,7 +21,7 @@ const ctx = (seg, M = "GET") => ({ url: new URL("http://x/v1/" + seg.join("/")),
 const records = () => createRecords({ config: untouchable("config"), service: untouchable("service") });
 const secrets = (over = {}) => createSecrets(Object.assign({ config: untouchable("config"), store: untouchable("store"), devices: untouchable("devices"), w10d: untouchable("w10d"), nsSet: untouchable("nsSet"), clock: () => { throw new Error("clock touched"); }, publicBase: () => { throw new Error("publicBase touched"); }, API_SCOPES: [] }, over));
 
-const RECORDS = ["tasks", "import", "projects", "pages"];
+const RECORDS = ["tasks", "import", "projects", "pages", "areas", "sections"];
 const REGISTRY = ["contexts", "people", "search"];
 const SECRETS = ["api-tokens", "recovery", "capture-tokens", "calendar-feed", "mcp-url", "broker-url", "email-in", "mcp-keys"];
 
@@ -50,8 +50,8 @@ test("HND-02 a request a family's handler does not serve gets v1's 404, without 
 });
 
 test("HND-03 a request of the family reaches its code (it touches its dependencies)", async () => {
-  const h = records().handlers["GET /v1/tasks"];
-  for (const x of RECORDS) await assert.rejects(h({ headers: {} }, {}, ctx([x])), /touched|method/, x);
+  const fam = records().handlers;
+  for (const x of RECORDS) { const id = Object.keys(fam).find(k => k.endsWith(" /v1/" + x)); await assert.rejects(fam[id]({ headers: {} }, {}, ctx([x])), /touched|method/, x); }
   const s = secrets({ clock: () => new Date(), publicBase: () => "http://x" }).handlers["GET POST /v1/api-tokens"];
   for (const x of SECRETS) await assert.rejects(s({ headers: {} }, {}, ctx([x])), /touched/, x);
   assert.strictEqual(typeof createAttachments({ config: {}, store: {}, service: {}, quota: {}, corsHeaders: () => ({}) }).attachments, "function");

@@ -3,9 +3,9 @@
  * The /v1 handler registry (src/route-handlers.js; clean code audit SRV-01) and the gate's path parameters
  * (src/inbound.js head keeps them as req.inbound.params). A handler is registered under the id of the gate entry it serves;
  * only an authenticated /v1 entry can have one, and only one; v1 looks it up after every check, so 401, 403 and the gate's
- * refusals still answer first. The routes moved so far answer as before, HEAD included: contexts, people and search here, events, presence and attachments (RH-06, with the blob PUT order), sync, live and spaces (RH-07), devices, connectors, models, workspace and oauth (RH-08),
+ * refusals still answer first. The routes moved so far answer as before, HEAD included: contexts, people and search here, events, presence and attachments (RH-06, with the blob PUT order), sync, live and spaces (RH-07), devices, connectors, models, workspace and oauth (RH-08), areas, capture, the web tools and the integrations (RH-09),
  * records and secrets in rest.test.js, recovery-signin.test.js, mcp-keys.test.js and the rest of the suite.
- * Ids: RH-01 to RH-08.
+ * Ids: RH-01 to RH-09.
  */
 const test = require("node:test");
 const assert = require("node:assert");
@@ -32,6 +32,15 @@ test("RH-01 a handler needs an authenticated /v1 entry, one handler per entry, a
   assert.ok(sp.every(id => / \/v1\/spaces(\/|$)/.test(id)));
   assert.deepStrictEqual(r.under("/v1/space"), []);
   assert.deepStrictEqual(r.under("/health"), [], "public entries are not listed");
+  // assertServed: the start-up check of src/app.js names every authenticated entry left without a handler
+  assert.throws(() => r.assertServed(), /no handler for the gate entries .*GET \/v1\/tasks/);
+  const all = createHandlerRegistry(table());
+  for (const id of all.unserved()) all.add(id, fn);
+  all.assertServed();
+  const one = createHandlerRegistry(table());
+  for (const id of one.unserved()) if (id !== "GET /v1/people") one.add(id, fn);
+  assert.throws(() => one.assertServed(), /entries GET \/v1\/people$/);
+  one.assertServed(["GET /v1/people"]);
 });
 
 test("RH-02 lookup is by the gate's own entry object: no entry, an unserved entry or a look-alike of another table get null", () => {
@@ -55,20 +64,19 @@ test("RH-03 the gate keeps the path parameters of the match, frozen", () => {
   assert.ok(Object.isFrozen(req.inbound.params));
 });
 
-test("RH-04 the app serves the moved families through the registry, and no entry of theirs is left out", async () => {
+test("RH-04 the app serves every authenticated /v1 entry through the registry, but the signalling relay", async () => {
   const h = await startApp({});
   try {
     const ids = h.app.routes.ids();
     assert.strictEqual(new Set(ids).size, ids.length);
-    for (const id of ["DELETE /v1/contexts/:name", "GET /v1/people", "GET /v1/search", "GET POST /v1/contexts", "GET /v1/tasks", "POST /v1/tasks/:id/:act",
-      "DELETE /v1/tasks/:id/comments/:cid", "POST /v1/import", "GET /v1/projects/:id", "GET /v1/pages/:id", "GET POST /v1/api-tokens", "GET PUT DELETE /v1/recovery",
-      "GET POST /v1/capture-tokens", "GET POST DELETE /v1/:secretUrl", "DELETE /v1/mcp-keys/:id", "GET /v1/events", "GET POST /v1/presence",
-      "PUT /v1/attachments/blobs/:hash", "POST DELETE /v1/attachments/orphans", "GET PUT DELETE /v1/attachments/**", "GET PUT /v1/data", "POST /v1/delta", "GET /v1/live", "POST /v1/live", "GET POST /v1/spaces",
-      "GET /v1/spaces/:id/audit", "GET POST /v1/devices", "GET POST /v1/setup-key", "GET /v1/models/:file", "GET PATCH /v1/workspace", "GET /v1/oauth/google"]) assert.ok(ids.includes(id), id);
-    assert.strictEqual(ids.length, 90, ids.join("\n"));
-    for (const tree of ["/v1/spaces", "/v1/devices", "/v1/connectors", "/v1/workspace", "/v1/oauth"]) for (const id of h.app.routes.under(tree)) assert.ok(ids.includes(id), id);
-    // not yet through the registry: capture, publishing, integrations, …
-    for (const id of h.app.routes.unserved()) assert.ok(!/^\S+(?: \S+)* \/v1\/(tasks|projects|pages|import|contexts|people|search|api-tokens|capture-tokens|recovery|mcp-keys|events|presence|attachments)(\/|$)/.test(id), id);
+    for (const id of ["DELETE /v1/contexts/:name", "GET /v1/people", "GET /v1/search", "GET /v1/tasks", "POST /v1/import", "GET /v1/pages/:id", "GET POST /v1/api-tokens",
+      "GET POST DELETE /v1/:secretUrl", "GET /v1/events", "PUT /v1/attachments/blobs/:hash", "GET PUT DELETE /v1/attachments/**", "GET PUT /v1/data", "POST /v1/delta",
+      "GET /v1/live", "GET POST /v1/spaces", "GET POST /v1/devices", "GET /v1/models/:file", "GET /v1/oauth/google", "POST /v1/capture", "GET POST /v1/areas",
+      "GET PUT /v1/webdav", "POST /v1/integrations/prs", "POST /v1/plugins/fetch", "GET /v1/link-preview", "GET POST /v1/convert", "POST /v1/publish/:id/rotate",
+      "GET /v1/fetch-ics", "GET /v1/suites"]) assert.ok(ids.includes(id), id);
+    assert.ok(ids.length > 140, String(ids.length));
+    // v1 answers the relay itself, before the role gate and the scope check (src/v1.js)
+    assert.deepStrictEqual(h.app.routes.unserved(), ["GET /v1/signal", "POST /v1/signal"]);
   } finally { await h.close(); }
 });
 
@@ -165,5 +173,28 @@ test("RH-08 devices, setup keys, connector connections, models, workspace and oa
     // an API token: devices are refused by the scope check before the registry; workspace and oauth need a full token
     const api = (await h.api("POST", "/v1/api-tokens", { body: { label: "rw", scopes: ["read", "write"] } })).json;
     for (const p of ["/v1/devices", "/v1/workspace", "/v1/oauth/google"]) assert.strictEqual((await h.api("GET", p, { token: api.token })).status, 403, p);
+  } finally { await h.close(); }
+});
+
+test("RH-09 areas and sections, capture, the web tools and the integrations answer as before through the registry", async () => {
+  const h = await startApp({ TRELLIS_SYNC_API_TOKENS: "1" });
+  try {
+    const api = (await h.api("POST", "/v1/api-tokens", { body: { label: "rw", scopes: ["read", "write"] } })).json.token;
+    const expect = [["GET", "/v1/areas", 200], ["POST", "/v1/areas", 201, { name: "Home" }], ["PATCH", "/v1/areas/nope", 404, { name: "x" }], ["DELETE", "/v1/sections/nope", 404],
+      ["GET", "/v1/link-preview", 400], ["GET", "/v1/link-preview?url=http://127.0.0.1/x", 403], ["GET", "/v1/unsplash", 200], ["GET", "/v1/unsplash/search?query=x", 404],
+      ["GET", "/v1/convert", 200], ["HEAD", "/v1/convert", 200], ["POST", "/v1/convert", 404], ["GET", "/v1/publish", 200], ["GET", "/v1/publish/abc", 404],
+      ["GET", "/v1/fetch-ics", 400], ["GET", "/v1/integrations", 200], ["POST", "/v1/integrations/prs", 400, { items: [] }], ["GET", "/v1/integrations/imap", 200],
+      ["GET", "/v1/integrations/omniproject", 200], ["GET", "/v1/push", 200], ["GET", "/v1/hooks", 200], ["POST", "/v1/plugins/fetch", 400, {}], ["GET", "/v1/webdav", 200],
+      ["GET", "/v1/nextcloud", 200], ["GET", "/v1/chat-notify", 200], ["GET", "/v1/suites", 200]];
+    for (const [M, p, status, body] of expect) { const r = await h.api(M, p, body ? { body } : {}); assert.strictEqual(r.status, status, M + " " + p + " " + r.text); }
+    assert.strictEqual((await h.api("GET", "/v1/webdav", { token: api })).status, 403, "the WebDAV relay is for library tokens");
+    // capture: a new task, then the replay of the same captureId (the stored task for a caller that may read it)
+    const captureId = "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b";
+    const first = await h.api("POST", "/v1/capture", { body: { text: "buy milk", captureId } });
+    assert.strictEqual(first.status, 201, first.text);
+    const again = await h.api("POST", "/v1/capture", { body: { text: "buy milk", captureId } });
+    assert.strictEqual(again.status, 200); assert.strictEqual(again.json.replayed, true); assert.strictEqual(again.json.id, first.json.id); assert.strictEqual(again.json.title, first.json.title);
+    const plain = await h.api("POST", "/v1/capture", { raw: "call Sam", headers: { "Content-Type": "text/plain" } });
+    assert.strictEqual(plain.status, 201, plain.text);
   } finally { await h.close(); }
 });

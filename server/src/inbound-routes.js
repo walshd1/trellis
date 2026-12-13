@@ -240,7 +240,7 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET", V + "/pages/:id", { params: { id: /^[^/]{1,200}$/ }, q: { deleted: BOOLISH } });
   // capture (JSON, a multipart form with a recording, or plain text)
   const CAPTURE = S.obj({ text: S.str({ max: 100000 }), transcription: S.str({ max: 100000 }), title: S.str({ max: 2000 }), captureId: S.maybe(S.oneOf(S.str({ max: 200 }), S.int())), recordedAt: S.any("a date, checked by src/service.js capture"), source: S.str({ max: 200 }), url: S.str({ max: 4096 }), audio: S.any("a multipart part name") }, { maxKeys: 64, extra: "drop" }); // watches, Shortcuts and automations add their own fields: dropped, never passed on
-  add("POST", V + "/capture", { body: alt({ json: J(CAPTURE), multipart: raw({ ct: ["multipart/form-data"], max: "maxAttachment" }), text: raw({ ct: ["text/plain"], max: "maxJsonBody" }), other: raw({ ct: ["none"], max: "maxJsonBody" }) }), schema: CAPTURE, why: "multipart fields are checked against the same schema (src/app.js readCapture)" });
+  add("POST", V + "/capture", { body: alt({ json: J(CAPTURE), multipart: raw({ ct: ["multipart/form-data"], max: "maxAttachment" }), text: raw({ ct: ["text/plain"], max: "maxJsonBody" }), other: raw({ ct: ["none"], max: "maxJsonBody" }) }), schema: CAPTURE, why: "multipart fields are checked against the same schema (src/handlers/capture.js readCapture)" });
   // tokens and secret addresses
   add("GET POST", V + "/api-tokens", { body: J(S.obj({ label: LABEL, scopes: S.arr(S.str({ max: 40 }), { max: 20 }), projects: S.arr(S.str({ max: 80 }), { max: 100 }), expiresAt: S.maybe(S.str({ max: 64 })), expiresInDays: S.maybe(S.num({ min: -1e9, max: 1e9 })) })) });
   add("DELETE", V + "/api-tokens/:id", { body: EMPTY });
@@ -278,7 +278,7 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET POST", V + "/publish/:id/talk", { body: J(S.obj({ op: S.enumOf("hide", "show", "delete"), ids: S.arr(S.str({ max: 200 }), { max: 1000 }) }), 64 * 1024) });
   // attachments
   add("POST DELETE", V + "/attachments/orphans", { body: EMPTY });
-  add("GET PUT DELETE", V + "/attachments/**", { rest: /^[^\u0000-\u001f\u007f/\\]{1,200}$/, body: raw({ ct: ["*"], max: "maxAttachment" }), why: "attachment files (src/app.js attachmentPath allows [A-Za-z0-9._-] names, at most 8 deep)" });
+  add("GET PUT DELETE", V + "/attachments/**", { rest: /^[^\u0000-\u001f\u007f/\\]{1,200}$/, body: raw({ ct: ["*"], max: "maxAttachment" }), why: "attachment files (src/handlers/attachments.js attachmentPath allows [A-Za-z0-9._-] names, at most 8 deep)" });
   // integrations (each area's settings are rebuilt field by field by its module: declared passthrough)
   const INT = why => P(why, "maxJsonBody");
   add("GET PATCH PUT", V + "/integrations", { body: INT("integration settings: src/integrations.js applyPatch keeps known fields only") });

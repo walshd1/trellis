@@ -1,7 +1,7 @@
 "use strict";
 /**
  * The record routes of /v1 (clean code audit SRV-02 step 4, moved unchanged out of v1 in src/app.js): tasks, Taskwarrior
- * contexts and import, projects, people, search and document pages. They run after v1's checks (capture-only, the role
+ * contexts and import, projects and their areas and sections, people, search and document pages. They run after v1's checks (capture-only, the role
  * gate, the API token scope, the inbound gate), so a request reaches them already authorised. A project-limited API
  * token (lim) sees and changes only its projects' tasks; reads carry ETags and writes take If-Match (412 when stale).
  * handlers maps each gate entry the file serves to its handler; v1 reaches them through the handler registry
@@ -13,6 +13,7 @@
 const T = require("../trellis");
 const Pages = require("../pages");
 const { importTaskwarrior } = require("../tw-import");
+const { handleAreasSections } = require("../areas-sections");
 const { etagOf } = require("../store");
 const { readJson, send, pageWindow, truthy, HttpError } = require("../http-util");
 
@@ -240,7 +241,14 @@ function createRecords({ config, service }) {
       projectLimit: clamp(q.projectLimit, base), projectOffset: Math.max(0, parseInt(q.projectOffset, 10) || off),
     }));
   }
+  /** Areas and sections of projects (src/areas-sections.js); a request it does not serve gets v1's 404. */
+  async function areasSections(req, res, { seg, M, ns, q }) {
+    if (await handleAreasSections({ M, seg, q, ns, req, res, service, readJson, send, config, truthy })) return;
+    throw new HttpError(404, "not found");
+  }
   const handlers = {
+    "GET POST /v1/areas": areasSections, "GET PATCH DELETE /v1/areas/:id": areasSections,
+    "GET POST /v1/sections": areasSections, "GET PATCH DELETE /v1/sections/:id": areasSections,
     "GET /v1/tasks": records, "POST /v1/tasks": records, "GET /v1/tasks/:id": records, "PATCH /v1/tasks/:id": records,
     "DELETE /v1/tasks/:id": records, "POST /v1/tasks/:id/:act": records, "POST /v1/tasks/:id/reopen": records,
     "POST /v1/tasks/:id/comments": records, "DELETE /v1/tasks/:id/comments/:cid": records,
