@@ -89,6 +89,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `plaintext_rejected`, `not_owner`, `no_genesis`, `box_kind`, `box_to`, `bad_role`, `bad_file`, `bad_have`,
   `epoch_unknown` and `cutoff_chain`. `no_roster` cannot be reached: both of its callers load the roster first. Tests:
   SER-01..17 (`app/test/spaces-e2e-refusals.test.js`).
+- Desktop: the Rust code is formatted with `cargo fmt` (`desktop/src-tauri/rustfmt.toml` sets lines to 160 characters,
+  the width the rest of the repository uses) and is clean under `cargo clippy -D warnings`. The fixes only change form:
+  char arrays for splitting, `contains`, `is_some_and`, `div_ceil`, two type aliases, and an iterator in the two
+  constant-time comparisons that still visits every byte.
+- CI: the desktop job checks `cargo fmt` and runs `cargo clippy -D warnings`. A new native compile job builds the
+  desktop shell on macOS and Windows, the Android app (Gradle debug build) and the iOS app (unsigned `xcodebuild`). It
+  runs on pushes and by hand, not for pull request events, so the macOS builds run only once per push. A new Terraform
+  job runs `scripts/tf-check.sh` (fmt, init with no backend, validate, mock-provider tests) on every module and example.
 - Tests: SSRF-03 no longer fails when another test file running in parallel reuses its unanswered port. The port stays
   held by a listener that drops every connection.
 
