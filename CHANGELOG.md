@@ -122,6 +122,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: three more Store extension points replace the last wrappers of Store methods: `secretFilter` (a legacy
+  token past its lifetime is unknown to every lookup, `src/untied-tokens.js`), `onSecretsChanged` (the libraries of
+  accounts follow each change to the secrets map, `src/accounts.js`) and `onUpdated` (outgoing webhooks after each
+  library write, `src/w10-int.js`). Same order and same answers as before; the reassignment ratchet falls from 6 to 3.
+  Tests: `server/test/store-secret-hooks.test.js` SHK-05 to SHK-07, with the untied-token, accounts and webhook suites.
 - Server: the Store declares its secret extension points (`secretOptions`, `onSecretCreated`, `onSecretRevoked`),
   run in order of registration. The recovery, device and library tags, the audit line and the cluster cache
   invalidation register there instead of each reassigning `store.createSecret` or `store.revokeSecret`; the app

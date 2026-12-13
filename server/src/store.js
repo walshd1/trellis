@@ -77,8 +77,14 @@ class Store {
     /* named extension points for secrets (clean code audit SRV-03), run in order of registration: secretOptions(ns, kind,
        opts) → opts before a secret is made (app.js: the recovery, device and library tags); onSecretCreated(ns, kind, opts,
        {secret, entry}) and onSecretRevoked(ns, kind, id, count) after (security.js: the audit line; bus/wire.js: the
-       cluster cache invalidation). A hook that throws fails the call. Register with the methods of the same names. */
-    this.secretHooks = { options: [], created: [], revoked: [] };
+       cluster cache invalidation). secretFilter(entry) → entry or null narrows each lookupSecret hit (src/untied-tokens.js:
+       a legacy token past its lifetime is unknown); onSecretsChanged(changes, olds) runs after each persistSecrets, olds
+       being the entries the changes replaced (src/accounts.js: the libraries of accounts). A hook that throws fails the
+       call. Register with the methods of the same names. */
+    this.secretHooks = { options: [], created: [], revoked: [], filters: [], changed: [] };
+    /* onUpdated(ns, result) runs, in order of registration, after each update() that resolves (src/w10-int.js: the
+       outgoing webhooks of every write path); a hook that throws fails the call */
+    this.updateHooks = [];
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   }
 
@@ -152,6 +158,12 @@ class Store {
       budget can still shrink) is refused with 507 and nothing is written. This covers every writer: snapshot uploads,
       encrypted envelopes, REST, capture, e-mail in, webhooks, CalDAV, MCP. */
   update(ns, mutate) {
+    const done = this._update(ns, mutate), H = this.updateHooks;
+    return H.length ? done.then(async r => { for (const f of H) await f(ns, r); return r; }) : done;
+  }
+  /** Register fn(ns, result), awaited after each update() that resolves. */
+  onUpdated(fn) { this.updateHooks.push(fn); }
+  _update(ns, mutate) {
     // a move's write pause or a namespace moved away (cluster mode) is checked before the lock (see _guarded)
     return this._guarded(ns, "write", () => this.withLock("ns:" + ns, async () => {
       await requestGuard(ns); // a shared-space member's request re-checks its membership under the lock (src/spaces.js)
@@ -249,7 +261,8 @@ class Store {
       caller holds the "secrets" lock. onSecrets (a node in a cluster, src/cluster/node.js) hears every change. */
   async persistSecrets(changes) {
     if (!changes.length) return;
-    const all = this.secrets;
+    const all = this.secrets, H = this.secretHooks.changed;
+    const olds = H.length ? changes.map(([h]) => all[h] || null) : null;
     for (const [h, e] of changes) {
       const old = all[h];
       if (old && this.byNs.has(old.ns)) { const s = this.byNs.get(old.ns); s.delete(h); if (!s.size) this.byNs.delete(old.ns); }
@@ -268,7 +281,12 @@ class Store {
     } else await atomicWrite(this.secretsFile(), JSON.stringify(all));
     markWrote();
     if (this.onSecrets) { try { this.onSecrets(changes); } catch (e) { /* a listener never fails a write */ } }
+    for (const f of H) await f(changes, olds);
   }
+  /** Register fn(changes, olds), awaited after each persistSecrets that wrote something. */
+  onSecretsChanged(fn) { this.secretHooks.changed.push(fn); }
+  /** Register fn(entry) → entry or null, applied to each lookupSecret hit in order (null: unknown). */
+  secretFilter(fn) { this.secretHooks.filters.push(fn); }
   /** Fold the journal into _secrets.json (written whole, atomically) and remove it. A crash in between replays the journal
       over a map that already holds its changes: the same result. */
   async compactSecrets() {
@@ -280,8 +298,10 @@ class Store {
   async lookupSecret(plain) {
     if (typeof plain !== "string" || plain.length < 16 || plain.length > 256) return null;
     const all = await this.loadSecrets();
-    const e = all[sha256(plain)];
-    return e ? Object.assign({}, e) : null;
+    const hit = all[sha256(plain)];
+    let e = hit ? Object.assign({}, hit) : null;
+    for (const f of this.secretHooks.filters) { if (!e) break; e = await f(e); }
+    return e || null;
   }
   /**
    * Create a secret of `kind` for `ns`. With `replace`, earlier secrets of that kind are

@@ -2,8 +2,9 @@
 /**
  * The Store's named extension points for secrets (src/store.js secretOptions, onSecretCreated, onSecretRevoked): hooks
  * run in order of registration around createSecret and revokeSecret, and the app registers today's chain in today's
- * order: tag the options (recovery, device, library), create, audit the entry. Replaces three reassignments of
- * store.createSecret (clean code audit SRV-03 steps 1 and 2). Ids: SHK-01 to SHK-04.
+ * order: tag the options (recovery, device, library), create, audit the entry. secretFilter narrows lookups,
+ * onSecretsChanged hears each persisted change with the entries it replaced, onUpdated runs after each library write.
+ * Replaces six reassignments of store methods (clean code audit SRV-03 steps 1, 2 and 4). Ids: SHK-01 to SHK-07.
  */
 const test = require("node:test");
 const assert = require("node:assert");
@@ -65,4 +66,35 @@ test("SHK-04 the app's chain: a secret made through a phrase sign-in is tagged, 
     assert.ok(made.some(l => l.id === entry.id && l.label === "via words"), "the create was audited with the entry's id");
     assert.ok(gone.some(l => l.id === entry.id && l.count === 1), "the revoke was audited");
   } finally { await h.close(); }
+});
+
+test("SHK-05 secretFilter: filters run in order on a hit, null makes the secret unknown, a miss skips them", async () => {
+  const s = tmpStore(), seen = [];
+  const { secret } = await s.createSecret(NS, "api", { label: "keep" });
+  assert.strictEqual((await s.lookupSecret(secret)).label, "keep");
+  s.secretFilter(e => { seen.push("f1"); return Object.assign(e, { label: "seen" }); });
+  s.secretFilter(async e => { seen.push("f2:" + e.label); return e.kind === "api" ? null : e; });
+  assert.strictEqual(await s.lookupSecret(secret), null, "a filter answering null hides the secret");
+  assert.strictEqual(await s.lookupSecret("ts_" + "x".repeat(40)), null);
+  assert.deepStrictEqual(seen, ["f1", "f2:seen"], "a miss runs no filter");
+  assert.strictEqual(s.secrets[require("node:crypto").createHash("sha256").update(secret).digest("hex")].label, "keep", "filters see a copy");
+});
+
+test("SHK-06 onSecretsChanged: each persisted change with the entry it replaced, after the write", async () => {
+  const s = tmpStore(), seen = [];
+  s.onSecretsChanged((changes, olds) => { seen.push(changes.map(([, e], i) => [e ? e.label : null, olds[i] ? olds[i].label : null])); });
+  const { entry } = await s.createSecret(NS, "api", { label: "one" });
+  await s.updateSecret(NS, "api", entry.id, { label: "two" });
+  await s.revokeSecret(NS, "api");
+  await s.revokeSecret(NS, "api"); // nothing to remove: no call
+  assert.deepStrictEqual(seen, [[["one", null]], [["two", "one"]], [[null, "two"]]]);
+});
+
+test("SHK-07 onUpdated: runs after each library write with its result; a refused write runs nothing", async () => {
+  const s = tmpStore(), seen = [];
+  s.onUpdated((ns, r) => { seen.push([ns === NS, r.write !== false, !!r.etag]); });
+  await s.update(NS, () => ({ snapshot: { format: "trellis-sync", data: {} } }));
+  await s.update(NS, () => ({ write: false, result: 1 }));
+  await assert.rejects(s.update(NS, () => { throw new Error("no"); }), /no/);
+  assert.deepStrictEqual(seen, [[true, true, true], [true, false, true]]);
 });

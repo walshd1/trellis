@@ -72,10 +72,9 @@ function createUntiedTokens({ store, config, clock = () => new Date(), audit = (
     audit("token.keep-legacy", { ns, id });
     return true;
   }
-  /** Wrap store.lookupSecret so a legacy token past its lifetime is unknown (as if revoked). */
+  /** A legacy token past its lifetime is unknown to every lookup, as if revoked (store extension point secretFilter). */
   function guard() {
-    const look = store.lookupSecret.bind(store);
-    store.lookupSecret = async plain => { const e = await look(plain); return e && expired(e) ? null : e; };
+    store.secretFilter(e => (expired(e) ? null : e));
   }
   return { mark, list, revoke, keep, guard, expired, legacy, endOf, since: () => since, days };
 }

@@ -362,18 +362,15 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     if (any) await flush(ns);
   }
   // Every write path (REST, MCP, CalDAV, snapshot sync, capture, e-mail-in, broker) goes through store.update.
-  const origUpdate = store.update.bind(store);
+  // (store extension point onUpdated: queued per namespace, never awaited by the write)
   const pending = new Map();
-  store.update = function (ns, fn) {
-    return origUpdate(ns, fn).then(r => {
-      if (r && r.write !== false && r.snapshot && typeof ns === "string") {
-        const prev = pending.get(ns) || Promise.resolve();
-        const p = prev.then(() => onWrite(ns, r.snapshot)).catch(e => { if (logger) logger.warn("webhook queue failed", { err: String(e && e.message || e).slice(0, 200) }); });
-        pending.set(ns, p); p.then(() => { if (pending.get(ns) === p) pending.delete(ns); });
-      }
-      return r;
-    });
-  };
+  store.onUpdated((ns, r) => {
+    if (r && r.write !== false && r.snapshot && typeof ns === "string") {
+      const prev = pending.get(ns) || Promise.resolve();
+      const p = prev.then(() => onWrite(ns, r.snapshot)).catch(e => { if (logger) logger.warn("webhook queue failed", { err: String(e && e.message || e).slice(0, 200) }); });
+      pending.set(ns, p); p.then(() => { if (pending.get(ns) === p) pending.delete(ns); });
+    }
+  });
   const idle = async () => { while (pending.size) await Promise.all([...pending.values()]); };
 
   function hooksView(c, incoming, extra = {}) {

@@ -139,16 +139,13 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   /* ---------- nsSet: the libraries of accounts (see the header) ---------- */
   const joinLib = ns => { nsSet.add(ns); if (Array.isArray(config.tokenHashes) && !config.tokenHashes.includes(ns)) config.tokenHashes.push(ns); };
   const leaveLib = ns => { nsSet.delete(ns); if (Array.isArray(config.tokenHashes)) { const i = config.tokenHashes.indexOf(ns); if (i >= 0) config.tokenHashes.splice(i, 1); } };
-  const persist0 = store.persistSecrets.bind(store);
-  store.persistSecrets = async function (changes) {
-    const olds = changes.map(([h]) => (this.secrets ? this.secrets[h] : null));
-    await persist0(changes);
+  store.onSecretsChanged((changes, olds) => {
     changes.forEach(([, e], i) => {
       const o = olds[i];
       if (o && o.kind === "saas-library" && !(e && e.kind === "saas-library" && e.ns === o.ns)) leaveLib(o.ns);
       if (e && e.kind === "saas-library") { if (e.pendingDelete) leaveLib(e.ns); else joinLib(e.ns); }
     });
-  };
+  });
   const ready = store.loadSecrets().then(all => { for (const e of Object.values(all)) if (e && e.kind === "saas-library" && NS_RE.test(String(e.ns)) && !e.pendingDelete) joinLib(e.ns); });
   ready.catch(e => log("error", "accounts: secret index not loaded", { err: String(e && e.message) }));
 

@@ -14,7 +14,7 @@ const path = require("node:path");
 const SRC = path.join(__dirname, "..", "src");
 const OWNERS = new Set(["store.js", "service.js", "integrations.js"]);
 /** Wrappers left (each a function assigned to another module's method): lower this when one goes; never raise it. */
-const BASELINE = 6;
+const BASELINE = 3;
 const ASSIGN = /\b(store|service|integrations)(?:\.([A-Za-z_$][\w$]*)|\[[A-Za-z_$][\w$]*\])\s*=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|[A-Za-z_$][\w$]*\s*=>)/g;
 
 function files(dir) {
