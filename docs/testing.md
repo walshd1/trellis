@@ -408,7 +408,9 @@ again without coverage. If it passes then, the summary lists it as a note, not a
 
 **The ratchet.** `scripts/coverage-baseline.json` holds the line, branch and function share of each folder. `--check`
 fails when a folder's line or branch share is more than 0.5 points below its baseline. Functions are reported but not
-checked. `--write-baseline` writes the current numbers. Use it when coverage rose, and commit the file with the tests
+checked. An optional `files` block in the baseline (path to `lines`, `branches`, `functions`) adds the same floor
+for single files, so a drop in one of them cannot hide inside its folder's share (COV-08).
+`--write-baseline` writes the current numbers, and re-measures the files already listed. Use it when coverage rose, and commit the file with the tests
 that raised it; it is never a way to accept a drop. The script refuses `--write-baseline` with `--only` or when a suite
 failed. The CI job **Coverage (ratchet)** in `.github/workflows/ci.yml` runs `node scripts/coverage.js --check --files`
 in parallel with the other jobs (about 4 minutes on 4 cores) and uploads `dist/coverage/summary.json` as the

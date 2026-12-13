@@ -6,7 +6,7 @@
  *
  *   node scripts/coverage.js                     run both suites, print the per-folder table, write the JSON summary
  *   node scripts/coverage.js --files             ... and the per-file table (with the uncovered line ranges: --lines)
- *   node scripts/coverage.js --check             ... and fail if a folder's line or branch share fell by more than
+ *   node scripts/coverage.js --check             ... and fail if a folder's (or a file's named in the baseline's "files") line or branch share fell by more than
  *                                                TOLERANCE points below scripts/coverage-baseline.json (the ratchet)
  *   node scripts/coverage.js --write-baseline    ... and write the baseline (after coverage rose; never to hide a fall)
  *   --only=server|unit  one suite      --from=DIR  reuse raw V8 coverage in DIR (no run)    --keep=DIR  keep the raw files
@@ -231,18 +231,24 @@ function summarise(files, folders = FOLDERS) {
   return { folders: out, total };
 }
 
-/** What fell more than tol points below the baseline (fell) and what rose above it (rose), per folder, lines and branches. */
-function compare(summary, base, tol = TOLERANCE) {
+/** What fell more than tol points below the baseline (fell) and what rose above it (rose), lines and branches: per folder
+ * (base.folders), and per file for the files base.files names (the floors of single files, such as the security state
+ * machines of the clean code audit's A7; files: the per-file stats of analyse). */
+function compare(summary, base, tol = TOLERANCE, files = {}) {
   const fell = [], rose = [];
-  for (const [k, b] of Object.entries(base.folders || {})) {
-    const a = summary.folders[k]; if (!a) { fell.push(`${k}: no longer measured`); continue; }
+  const check = (k, a, b) => {
+    if (!a) { fell.push(`${k}: no longer measured`); return; }
     for (const [what, key] of [["lines", "pctLines"], ["branches", "pctBranches"]]) {
       if (a[key] < b[what] - tol) fell.push(`${k}: ${what} ${a[key]}% < ${b[what]}% (more than ${tol} points below the baseline)`);
       else if (a[key] > b[what]) rose.push(`${k}: ${what} ${b[what]}% -> ${a[key]}%`);
     }
-  }
+  };
+  for (const [k, b] of Object.entries(base.folders || {})) check(k, summary.folders[k], b);
+  for (const [k, b] of Object.entries(base.files || {})) check(k, files[k] && filePct(files[k]), b);
   return { fell, rose };
 }
+/** One file's stats → {pctLines, pctBranches, pctFunctions}. */
+const filePct = s => ({ pctLines: pct(s.linesHit, s.lines), pctBranches: pct(s.branchesHit, s.branches), pctFunctions: pct(s.functionsHit, s.functions) });
 
 /* ---------- running the suites ---------- */
 
@@ -336,7 +342,7 @@ function table(summary, files, withFiles, withLines) {
   return out.join("\n");
 }
 
-module.exports = { codeMask, paint, createAcc, addScript, fileStats, lineRanges, listSources, vendorMap, analyse, summarise, compare, runSuites, failedTests, readRaw, BASELINE, FOLDERS, TOLERANCE };
+module.exports = { codeMask, paint, createAcc, addScript, fileStats, lineRanges, listSources, vendorMap, analyse, summarise, compare, filePct, runSuites, failedTests, readRaw, BASELINE, FOLDERS, TOLERANCE };
 
 if (require.main === module) {
   (async () => {
@@ -362,14 +368,17 @@ if (require.main === module) {
     if (argv.includes("--write-baseline")) {
       if (only || failed.length) { console.log("--write-baseline needs both suites, passing (drop --only; fix the failures)"); process.exit(1); }
       const folders = {}; for (const [k, a] of Object.entries(summary.folders)) folders[k] = { lines: a.pctLines, branches: a.pctBranches, functions: a.pctFunctions };
-      fs.writeFileSync(BASELINE, JSON.stringify({ note: `Coverage ratchet (scripts/coverage.js --check): per folder, the line and branch shares may not fall more than the tolerance below these. Raise with \`node scripts/coverage.js --write-baseline\` after coverage rose.`, tolerance: TOLERANCE, folders }, null, 2) + "\n");
+      // the files with their own floor stay listed, at what they measure now
+      let named = {}; try { named = JSON.parse(fs.readFileSync(BASELINE, "utf8")).files || {}; } catch { named = {}; }
+      const fileFloors = {}; for (const k of Object.keys(named)) if (files[k]) { const a = filePct(files[k]); fileFloors[k] = { lines: a.pctLines, branches: a.pctBranches, functions: a.pctFunctions }; }
+      fs.writeFileSync(BASELINE, JSON.stringify({ note: `Coverage ratchet (scripts/coverage.js --check): per folder, the line and branch shares may not fall more than the tolerance below these. Raise with \`node scripts/coverage.js --write-baseline\` after coverage rose.`, tolerance: TOLERANCE, folders, ...(Object.keys(fileFloors).length ? { files: fileFloors } : {}) }, null, 2) + "\n");
       console.log(`wrote ${path.relative(process.cwd(), BASELINE)}`);
     }
     if (argv.includes("--check")) {
       const base = JSON.parse(fs.readFileSync(BASELINE, "utf8"));
-      const { fell, rose } = compare(summary, base, base.tolerance ?? TOLERANCE);
+      const { fell, rose } = compare(summary, base, base.tolerance ?? TOLERANCE, files);
       if (rose.length) console.log("\ncoverage rose; raise the baseline with `node scripts/coverage.js --write-baseline`:\n  " + rose.join("\n  "));
-      if (fell.length) { console.log("\ncoverage fell below the baseline (add tests for the new or changed code):\n  " + fell.join("\n  ")); bad = true; } else console.log("\ncoverage check: no folder fell below the baseline");
+      if (fell.length) { console.log("\ncoverage fell below the baseline (add tests for the new or changed code):\n  " + fell.join("\n  ")); bad = true; } else console.log("\ncoverage check: no folder or named file fell below the baseline");
     }
     process.exit(bad ? 1 : 0);
   })().catch(e => { console.error(e); process.exit(1); });

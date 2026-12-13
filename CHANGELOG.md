@@ -49,6 +49,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     - a server with no key document, asked again after ten minutes.
   - STR-13: a v1 signature from a server pinned as signing v2 is a hard stop (a downgrade), and the device proof covers
     every body type (string, typed array, ArrayBuffer, DataView, Blob) and a `Request` input.
+  - `scripts/coverage.js` can hold a floor per file: a `files` block in `scripts/coverage-baseline.json` is checked
+    like a folder, and `--write-baseline` re-measures the files it lists. Test: COV-08.
+  - A `spaces-e2e` mutation preset covers the roster checks, key wraps, sync codec and sealed snapshot exchange of
+    `app/js/spaces/spaces-e2e.js`, between `mutate:begin` / `mutate:end` markers.
   - Mutation presets `enc-sync` and `trusted-fetch` (`scripts/mutate.js`) cover the same code; their surviving mutants
     showed where these tests were needed. Each has a floor (`min`: 72 % and 67 %, just under the measured 74.8 % and
     69.5 %); a full run below it fails (MUT-08).

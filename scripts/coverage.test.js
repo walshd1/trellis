@@ -109,6 +109,17 @@ t("COV-06 the ratchet: a fall within the tolerance passes, a bigger one fails, a
   assert.equal(C.lineRanges([1, 2, 3, 5, 7, 8]), "1-3,5,7-8");
 });
 
+t("COV-08 per-file floors: a file named in the baseline fails on its own fall, even when its folder holds", () => {
+  const sum = { folders: { app: { pctLines: 90, pctBranches: 90 } } };
+  const files = { "app/x.js": { lines: 100, linesHit: 60, branches: 10, branchesHit: 9, functions: 4, functionsHit: 4 }, "app/y.js": { lines: 10, linesHit: 10, branches: 0, branchesHit: 0, functions: 1, functionsHit: 1 } };
+  const base = { folders: { app: { lines: 90, branches: 90 } }, files: { "app/x.js": { lines: 70, branches: 85 }, "app/y.js": { lines: 99, branches: 100 }, "app/gone.js": { lines: 1, branches: 1 } } };
+  const { fell, rose } = C.compare(sum, base, 0.5, files);
+  assert.deepEqual(fell.map(s => s.split(":")[0] + ":" + s.split(" ")[1]), ["app/x.js:lines", "app/gone.js:no"]);
+  assert.deepEqual(rose, ["app/x.js: branches 85% -> 90%", "app/y.js: lines 99% -> 100%"]);
+  assert.deepEqual(C.filePct(files["app/y.js"]), { pctLines: 100, pctBranches: 100, pctFunctions: 100 }, "no branches counts as 100%");
+  assert.deepEqual(C.compare(sum, { folders: base.folders }, 0.5).fell, [], "no files listed: the folders alone");
+});
+
 t("COV-07 a failed suite's report names the failed tests, wherever they are in the output", () => {
   const filler = Array.from({ length: 500 }, (_, i) => `ok ${i + 3} - fine ${i}`).join("\n");
   const tap = `ok 1 - first\n    not ok 2 - the changes feed answers\n      ---\n      error: 'expected 2, got 1'\n      ...\n${filler}\n# fail 1`;

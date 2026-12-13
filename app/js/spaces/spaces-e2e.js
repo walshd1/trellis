@@ -273,6 +273,8 @@ const TrellisSpacesE2E = (() => {
     const maxEpoch = () => Math.max(0, ...raws.keys());
 
     /* ---------- roster and keys ---------- */
+    // (scripts/mutate.js preset spaces-e2e: the refusal tests pin every check between these markers)
+    // mutate:begin spaces-e2e
     /** Red team R16-01: what this device has seen of the roster (meta "rosterSeen": the root, its n, the owner, the ops
         applied as 16-hex prefixes) refuses a served roster that goes back to an earlier root or leaves out an op it applied, and a
         checkpoint whose past this device does not hold unless it is signed by the owner this device knew, or its owner chain
@@ -686,6 +688,7 @@ const TrellisSpacesE2E = (() => {
       return c;
     }
 
+    // mutate:end spaces-e2e
     /* ---------- signed comment items (red team R13-04, R14-05) ----------
        A comment item in a record of an e2e space carries sig: ECDSA by item.kid over UTF-8 canon(["trellis-cmt-item-v1", ch,
        coll, record id, the item without sig, resolved and resolvedAt]) (resolving is advisory: anyone who may write it may
