@@ -1,5 +1,8 @@
 # terraform test with mock providers: no project and no cluster are contacted.
 mock_provider "google" {
+  # the mocked values are given at plan time, so the runs plan only: an apply would need a teardown, and the KMS key's
+  # prevent_destroy (main.tf) refuses it
+  override_during = plan
   mock_data "google_project" {
     defaults = { number = "123456789012" }
   }
@@ -30,10 +33,12 @@ variables {
   library_tokens          = ["fake-library-token-000000000"]
   metrics_token           = "fake-metrics-token-0000"
   replica_token           = "fake-replica-token-0000000000000000000"
+  # ephemeral variables left at their defaults are given here, or terraform test refuses the apply runs
+  node_token = ""
 }
 
 run "private_regional_cluster_with_cmek" {
-  command = apply
+  command = plan
 
   assert {
     condition     = one(google_container_cluster.this.private_cluster_config).enable_private_nodes

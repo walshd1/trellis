@@ -34,6 +34,8 @@ variables {
   domain         = "sync.example.com"
   image          = "ghcr.io/walshd1/trellis-sync-server@sha256:2222222222222222222222222222222222222222222222222222222222222222"
   library_tokens = ["fake-library-token-000000000"]
+  # ephemeral variables left at their defaults are given here, or terraform test refuses the apply runs
+  replica_token = ""
 }
 
 run "single_is_private_encrypted_and_has_no_ssh" {

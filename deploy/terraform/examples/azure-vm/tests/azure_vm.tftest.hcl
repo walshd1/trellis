@@ -70,6 +70,8 @@ variables {
   # a syntactically valid RSA public key with a random modulus: no private key exists for it
   admin_ssh_public_key = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQChpdiGv0sVZa1ebL9LQR0k/suFzmWaV1mhqUyKYHwhF5C5ksfsjy3wHF/LzWFRAdIjaOITYa84e1kjyRWZMmNTQdwVf4/NXodp7T8uYL/69j6CN3upL3f3HbnJ7yo4Rez0ENImp/zbVOcZNm8xs5Ei54rlgiXc02KZf/rIvDZlAJbNpEBhpgKbraoxOjNTF+5L5qSlfqUFzTe2zqKsQ0e0GiTvGMHMcbUoEpnqfxed4a3uUYlJiNo4btxs/xms2Qkbu364nxh60FvGukszEP/lKIOmNEi8jUcH18xxbE//aSE9+4D+cKLCMWV5sysvPDIbJ9wDOW/5DHsFLWvdKYqB test-only-no-private-key"
   library_tokens       = ["fake-library-token-000000000"]
+  # ephemeral variables left at their defaults are given here, or terraform test refuses the apply runs
+  replica_token = ""
 }
 
 run "single_vm_without_public_ssh" {

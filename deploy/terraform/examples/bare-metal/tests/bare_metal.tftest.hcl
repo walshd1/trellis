@@ -8,6 +8,12 @@ variables {
   domain = "sync.example.com"
   image  = "ghcr.io/walshd1/trellis-sync-server@sha256:7777777777777777777777777777777777777777777777777777777777777777"
   backup = { bucket = "trellis-backups", endpoint = "https://minio.example.internal:9000", provider = "Minio", encrypt = true }
+  # ephemeral variables left at their defaults are given here, or terraform test refuses the apply runs
+  chart_library_tokens     = []
+  chart_metrics_token      = ""
+  chart_replica_token      = ""
+  chart_node_token         = ""
+  chart_backup_credentials = {}
 }
 
 run "single_server_files" {

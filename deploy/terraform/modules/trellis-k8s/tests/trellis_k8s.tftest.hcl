@@ -7,6 +7,10 @@ variables {
   image_digest   = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
   library_tokens = ["fake-library-token-000000000"]
   metrics_token  = "fake-metrics-token-0000"
+  # ephemeral variables left at their defaults are given here, or terraform test refuses the apply runs
+  replica_token      = ""
+  node_token         = ""
+  backup_credentials = {}
 }
 
 run "single_mode" {

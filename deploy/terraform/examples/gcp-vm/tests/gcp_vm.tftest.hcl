@@ -1,5 +1,8 @@
 # terraform test with a mock Google provider.
 mock_provider "google" {
+  # the mocked values are given at plan time, so the runs plan only: an apply would need a teardown, and the KMS key's
+  # prevent_destroy (main.tf) refuses it
+  override_during = plan
   mock_data "google_project" {
     defaults = { number = "123456789012" }
   }
@@ -19,10 +22,12 @@ variables {
   domain         = "sync.example.com"
   image          = "ghcr.io/walshd1/trellis-sync-server@sha256:5555555555555555555555555555555555555555555555555555555555555555"
   library_tokens = ["fake-library-token-000000000"]
+  # ephemeral variables left at their defaults are given here, or terraform test refuses the apply runs
+  replica_token = ""
 }
 
 run "single_vm" {
-  command = apply
+  command = plan
 
   assert {
     condition     = one(google_compute_instance.trellis["single"].shielded_instance_config).enable_secure_boot
@@ -59,7 +64,7 @@ run "single_vm" {
 }
 
 run "ha_pair" {
-  command = apply
+  command = plan
   variables {
     layout        = "ha"
     replica_token = "fake-replica-token-0000000000000000000"

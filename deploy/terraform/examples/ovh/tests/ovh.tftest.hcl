@@ -30,6 +30,8 @@ variables {
   library_tokens    = ["fake-library-token-000000000"]
   metrics_token     = "fake-metrics-token-0000"
   replica_token     = "fake-replica-token-0000000000000000000"
+  # ephemeral variables left at their defaults are given here, or terraform test refuses the apply runs
+  node_token = ""
 }
 
 run "private_cluster_with_locked_backups" {

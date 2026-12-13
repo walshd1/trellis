@@ -97,6 +97,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   desktop shell on macOS and Windows, the Android app (Gradle debug build) and the iOS app (unsigned `xcodebuild`). It
   runs on pushes and by hand, not for pull request events, so the macOS builds run only once per push. A new Terraform
   job runs `scripts/tf-check.sh` (fmt, init with no backend, validate, mock-provider tests) on every module and example.
+- Terraform tests: nine test files failed their first CI run. Terraform refuses an apply run in which an ephemeral
+  variable is left at its default, so each file now gives those variables their defaults explicitly. The Google
+  examples (`gcp-vm`, `gcp-gke`) now plan only, with the mocked values given at plan time (`override_during = plan`).
+  An apply would need a teardown, and the KMS key's `prevent_destroy` refuses it. The guard stays as it is.
 - Tests: SSRF-03 no longer fails when another test file running in parallel reuses its unanswered port. The port stays
   held by a listener that drops every connection.
 
