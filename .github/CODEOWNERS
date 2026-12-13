@@ -36,6 +36,7 @@
 /server/src/security.js                   @walshd1
 /server/src/auth.js                       @walshd1
 /server/src/handlers/secrets.js           @walshd1
+/server/src/handlers/sync.js              @walshd1
 /server/src/request-pipeline.js           @walshd1
 /server/src/request-stages.js             @walshd1
 /server/src/v1.js                         @walshd1

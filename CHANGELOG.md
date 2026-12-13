@@ -122,6 +122,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: snapshot and delta sync, the shared spaces' live channel and the shared spaces' routes are served through the
+  `/v1` handler registry from the new `src/handlers/sync.js`, with their code unchanged; the live channel and the spaces
+  still answer 404 when they are off. The registry's `under(prefix)` lists the entries of a path tree, so the spaces'
+  one handler is registered for each of their entries. 64 gate entries now go through the registry. Clean code audit
+  SRV-01, fourth step. Tests: RH-01 (`under`), RH-04, RH-07 (passes on the old code as well), and the sync, delta,
+  live and spaces suites.
 - Server: the push channel and presence (`src/w10-data.js`) and attachments (`src/handlers/attachments.js`) are served
   through the `/v1` handler registry, with their code unchanged. A PUT to `/v1/attachments/blobs/<name>` still reaches
   the blob upload first whatever the name, so a name that is not a SHA-256 is refused with the blob upload's 400 and no

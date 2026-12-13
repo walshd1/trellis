@@ -3,16 +3,16 @@
  * The /v1 handler registry (src/route-handlers.js; clean code audit SRV-01) and the gate's path parameters
  * (src/inbound.js head keeps them as req.inbound.params). A handler is registered under the id of the gate entry it serves;
  * only an authenticated /v1 entry can have one, and only one; v1 looks it up after every check, so 401, 403 and the gate's
- * refusals still answer first. The routes moved so far answer as before, HEAD included: contexts, people and search here, and events, presence and attachments (RH-06, with the blob PUT order),
+ * refusals still answer first. The routes moved so far answer as before, HEAD included: contexts, people and search here, events, presence and attachments (RH-06, with the blob PUT order), sync, live and spaces (RH-07),
  * records and secrets in rest.test.js, recovery-signin.test.js, mcp-keys.test.js and the rest of the suite.
- * Ids: RH-01 to RH-06.
+ * Ids: RH-01 to RH-07.
  */
 const test = require("node:test");
 const assert = require("node:assert");
 const I = require("../src/inbound");
 const { createHandlerRegistry } = require("../src/route-handlers");
 const { buildRoutes, MESSAGES } = require("../src/inbound-routes");
-const { startApp, TOKEN_A } = require("./helpers");
+const { startApp, startSpaces, TOKEN_A } = require("./helpers");
 
 const table = () => I.createGate({ routes: buildRoutes({ maxJsonBody: 1024 }), messages: MESSAGES, config: { maxJsonBody: 1024 } }).table;
 
@@ -26,6 +26,12 @@ test("RH-01 a handler needs an authenticated /v1 entry, one handler per entry, a
   assert.throws(() => r.add("GET /v1/search", "not a function"), /not a function/);
   assert.deepStrictEqual(r.ids(), ["GET /v1/people"]);
   assert.ok(r.unserved().includes("GET /v1/tasks") && !r.unserved().includes("GET /v1/people"));
+  // under(prefix): the authenticated entries at the prefix and below it, not a longer name that only starts with it
+  const sp = r.under("/v1/spaces");
+  assert.ok(sp.includes("GET POST /v1/spaces") && sp.includes("GET /v1/spaces/:id/audit") && sp.length > 20, sp.join("\n"));
+  assert.ok(sp.every(id => / \/v1\/spaces(\/|$)/.test(id)));
+  assert.deepStrictEqual(r.under("/v1/space"), []);
+  assert.deepStrictEqual(r.under("/health"), [], "public entries are not listed");
 });
 
 test("RH-02 lookup is by the gate's own entry object: no entry, an unserved entry or a look-alike of another table get null", () => {
@@ -57,9 +63,11 @@ test("RH-04 the app serves the moved families through the registry, and no entry
     for (const id of ["DELETE /v1/contexts/:name", "GET /v1/people", "GET /v1/search", "GET POST /v1/contexts", "GET /v1/tasks", "POST /v1/tasks/:id/:act",
       "DELETE /v1/tasks/:id/comments/:cid", "POST /v1/import", "GET /v1/projects/:id", "GET /v1/pages/:id", "GET POST /v1/api-tokens", "GET PUT DELETE /v1/recovery",
       "GET POST /v1/capture-tokens", "GET POST DELETE /v1/:secretUrl", "DELETE /v1/mcp-keys/:id", "GET /v1/events", "GET POST /v1/presence",
-      "PUT /v1/attachments/blobs/:hash", "POST DELETE /v1/attachments/orphans", "GET PUT DELETE /v1/attachments/**"]) assert.ok(ids.includes(id), id);
-    assert.strictEqual(ids.length, 34, ids.join("\n"));
-    // not yet through the registry: sync, spaces, integrations, …
+      "PUT /v1/attachments/blobs/:hash", "POST DELETE /v1/attachments/orphans", "GET PUT DELETE /v1/attachments/**", "GET PUT /v1/data", "POST /v1/delta", "GET /v1/live", "POST /v1/live", "GET POST /v1/spaces",
+      "GET /v1/spaces/:id/audit"]) assert.ok(ids.includes(id), id);
+    assert.strictEqual(ids.length, 64, ids.join("\n"));
+    for (const id of h.app.routes.under("/v1/spaces")) assert.ok(ids.includes(id), id);
+    // not yet through the registry: devices, capture, publishing, integrations, …
     for (const id of h.app.routes.unserved()) assert.ok(!/^\S+(?: \S+)* \/v1\/(tasks|projects|pages|import|contexts|people|search|api-tokens|capture-tokens|recovery|mcp-keys|events|presence|attachments)(\/|$)/.test(id), id);
   } finally { await h.close(); }
 });
@@ -113,4 +121,32 @@ test("RH-06 events, presence and attachments answer as before through the regist
     assert.strictEqual((await h.api("DELETE", "/v1/attachments/a/note.txt")).status, 200);
     assert.strictEqual((await h.api("GET", "/v1/attachments/a/note.txt")).status, 404);
   } finally { await h.close(); }
+});
+
+test("RH-07 snapshot and delta sync, the live channel and the spaces answer as before through the registry", async () => {
+  const h = await startApp({ TRELLIS_SYNC_API_TOKENS: "1" });
+  try {
+    assert.strictEqual((await h.api("GET", "/v1/data", { token: null })).status, 401, "401 before any handler");
+    const put = await h.api("PUT", "/v1/data", { body: { tasks: {}, projects: {} } });
+    assert.strictEqual(put.status, 200, JSON.stringify(put.json));
+    const get = await fetch(h.base + "/v1/data", { headers: { Authorization: "Bearer " + TOKEN_A } });
+    assert.strictEqual(get.status, 200); const etag = get.headers.get("etag"); assert.ok(etag);
+    assert.strictEqual((await fetch(h.base + "/v1/data", { headers: { Authorization: "Bearer " + TOKEN_A, "If-None-Match": etag } })).status, 304);
+    assert.strictEqual((await h.api("HEAD", "/v1/data")).status, 200);
+    assert.strictEqual((await h.api("GET", "/v1/delta")).status, 405, "the gate's 405");
+    const d = await h.api("POST", "/v1/delta", { body: { v: 1, node: "n1", have: {}, entries: [] } });
+    assert.ok(d.status === 200 || d.status === 400, d.status + " " + JSON.stringify(d.json));
+    // spaces and the live channel are off here: 404, as v1 answered
+    assert.strictEqual((await h.api("GET", "/v1/spaces")).status, 404);
+    assert.strictEqual((await h.api("GET", "/v1/live")).status, 404);
+  } finally { await h.close(); }
+  const s = await startSpaces();
+  try {
+    assert.deepStrictEqual((await s.api("GET", "/v1/spaces")).json.spaces, []);
+    const sp = await s.mkSpace("Team");
+    const lib = await s.api("GET", "/v1/spaces/" + sp.spaceId + "/audit");
+    assert.strictEqual(lib.status, 403, "a library token is told to use the member token"); assert.strictEqual(lib.json.code, "member_token_needed");
+    const own = await s.api("GET", "/v1/spaces/" + sp.spaceId + "/audit", { token: sp.token });
+    assert.strictEqual(own.status, 200, JSON.stringify(own.json)); assert.ok(Array.isArray(own.json.audit));
+  } finally { await s.close(); }
 });

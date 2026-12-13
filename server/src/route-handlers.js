@@ -8,12 +8,13 @@
  * v1's remaining routes and their 404; a handler can only be registered for an authenticated /v1 entry, once, so a
  * handler without a route can never run. The table stays a pure allow-list that carries no code.
  *
- * Families move here one at a time (SRV-01 step 8); unserved() lists the authenticated entries not served yet.
+ * Families move here one at a time (SRV-01 step 8); unserved() lists the authenticated entries not served yet. A family
+ * gives handlers by gate id, or trees: one handler for every entry under a path (under(prefix)), which ends in its own 404.
  *
  * Loaded by: src/app.js. Tests: server/test/route-handlers.test.js, inbound-routes.test.js, refusal-order.test.js.
  */
 
-/** table: the gate's compiled entries (createGate(...).table) → {add(id, fn), get(entry), ids(), unserved()}. */
+/** table: the gate's compiled entries (createGate(...).table) → {add(id, fn), under(prefix), get(entry), ids(), unserved()}. */
 function createHandlerRegistry(table) {
   const authed = new Map();
   for (const e of table) {
@@ -29,9 +30,12 @@ function createHandlerRegistry(table) {
     if (typeof fn !== "function") throw new Error("route-handlers: the handler of " + id + " is not a function");
     map.set(id, fn);
   }
+  /** The ids of the authenticated entries whose pattern is prefix or lies under it ("/v1/spaces": /v1/spaces and
+   *  /v1/spaces/…), for a family that answers a whole tree with one handler and its own 404. */
+  const under = prefix => [...authed.values()].filter(e => e.pattern === prefix || e.pattern.startsWith(prefix + "/")).map(e => e.id);
   /** The handler of the gate's entry for this request, or null (also for an entry of another table with the same id). */
   const get = entry => (entry && authed.get(entry.id) === entry && map.get(entry.id)) || null;
-  return { add, get, ids: () => [...map.keys()], unserved: () => [...authed.keys()].filter(id => !map.has(id)) };
+  return { add, under, get, ids: () => [...map.keys()], unserved: () => [...authed.keys()].filter(id => !map.has(id)) };
 }
 
 module.exports = { createHandlerRegistry };

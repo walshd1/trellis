@@ -4,9 +4,10 @@
  * url, auth) runs after the request stage "v1" (src/request-stages.js) has signed the caller in. Its checks come first and
  * keep their order: the signalling relay (full tokens only), capture-only tokens (POST /v1/capture only), the role gate of
  * shared spaces, the API token scope, then the inbound gate's second stage (src/inbound.js prepare: the route, its query
- * and body). Then the handler registry (src/route-handlers.js: the record routes of src/handlers/records.js and the
- * library's secrets of src/handlers/secrets.js, by the gate's entry), then the routes not moved to it yet: snapshot and
- * delta sync, live channels, spaces, capture, attachments (src/handlers/attachments.js), publishing and the integrations. ctx carries the server's parts (src/compose.js), sign-in (src/auth.js) and the handler families.
+ * and body). Then the handler registry (src/route-handlers.js, by the gate's entry: the record routes and the library's
+ * secrets of src/handlers/, attachments, snapshot and delta sync, the live channel, the shared spaces, the push channel
+ * and presence), then the routes not moved to it yet: devices, capture, publishing, the integrations and the rest. ctx
+ * carries the server's parts (src/compose.js), sign-in (src/auth.js) and the handler families.
  *
  * Loaded by: src/app.js. Tests: server/test/refusal-order.test.js (the order of the checks), rest.test.js,
  * inbound-routes.test.js, space-authz.test.js and the HTTP suite.
@@ -31,7 +32,7 @@ function captureAudioExt(filename, contentType) {
 }
 
 function createV1(ctx) {
-  const { routes, config, store, quota, signal, gate, spaces, checkScope, connect, models, devices, clientIp, tsec, bearerOf, ws, publicBase, oauthGoogle, service, live, webdav, nextcloud, previewRate, tokenKey, linkPreview, unsplash, converter, convertRate, abuseGate, refRecord, publish, prsync, govNotify, imap, audit, omni, integrations, w10i, icsFetcher } = ctx;
+  const { routes, config, store, quota, signal, gate, spaces, checkScope, connect, models, devices, clientIp, tsec, bearerOf, ws, publicBase, oauthGoogle, service, webdav, nextcloud, previewRate, tokenKey, linkPreview, unsplash, converter, convertRate, abuseGate, refRecord, publish, prsync, govNotify, imap, audit, omni, integrations, w10i, icsFetcher } = ctx;
   /** A capture request's body → {fields, audio}: the form or JSON fields (plain text is {text}) and, from a multipart
    *  form, the recording to attach ({data, ext, name, type}) or null. */
   async function readCapture(req) {
@@ -98,44 +99,6 @@ function createV1(ctx) {
     const lim = auth.kind === "api" && auth.projects.length ? new Set(auth.projects) : null; // project-limited API token
     // the handler registry (src/route-handlers.js; SRV-01): the gate's entry for this request, after every check above
     { const h = routes.get(req.inbound && req.inbound.entry); if (h) return h(req, res, { url, seg, M, ns, q, auth, lim, params: req.inbound.params }); }
-
-    // ---- snapshot sync ----
-    if (seg[0] === "data" && seg.length === 1) {
-      if (M === "PUT" && auth.kind === "api" && !auth.scopes.includes("read")) throw new HttpError(403, "syncing the whole library needs the read and write permissions");
-      if (M === "GET" || M === "HEAD") {
-        const { snapshot, etag } = await service.getData(ns);
-        const inm = req.headers["if-none-match"];
-        if (inm && inm.split(",").map(s => s.trim().replace(/^W\//, "")).includes(etag)) return send(res, 304, null, { ETag: etag });
-        return send(res, 200, snapshot, { ETag: etag, "Cache-Control": "no-store" });
-      }
-      if (M === "PUT") {
-        if (auth.kind === "member" && typeof q.delta === "string") spaces.checkNode(auth, q.delta.split(":")[0]); // claims for own nodes only
-        const body = await readJson(req, config.maxBody);
-        if (auth.kind === "member") await spaces.checkSync(auth, "data", body); // step S8: an e2e space takes its members' own signed v4 snapshots only
-        const r = await service.putData(ns, body, { hook: auth.kind === "api", ifMatch: req.headers["if-match"] || null, device: req.headers["x-trellis-device"] || null, deltaAck: typeof q.delta === "string" ? q.delta : null, deltaVector: typeof q.vector === "string" ? q.vector : null, deltaKey: typeof q.dk === "string" ? q.dk : null });
-        const { etag, ...out } = r;
-        return send(res, 200, out, { ETag: etag });
-      }
-      throw new HttpError(405, "method not allowed");
-    }
-
-    // ---- delta sync (src/delta.js; README "Delta sync"): the entries since a version vector, both ways ----
-    if (seg[0] === "delta" && seg.length === 1) {
-      if (M !== "POST") throw new HttpError(405, "method not allowed");
-      const body = await readJson(req, config.deltaMaxBody || 8 * 1024 * 1024);
-      const canWrite = auth.kind === "full" || (auth.kind === "api" && auth.scopes.includes("write")) || (auth.kind === "member" && spaces.canWrite(auth));
-      if (auth.kind === "member") spaces.checkNode(auth, body && body.node); // a member speaks for its own nodes only
-      if (auth.kind === "member") await spaces.checkSync(auth, "delta", body); // step S8: sealed v4 batches signed by the member's own kid in an e2e space
-      return send(res, 200, await service.delta(ns, body, { canWrite, haves: auth.kind === "member", hook: auth.kind === "api", device: req.headers["x-trellis-device"] || null }), { "Cache-Control": "no-store" }); // R11-04: an API token's push runs the before-write hook
-    }
-
-    // ---- shared spaces' live channel (src/live.js; viewers and up by the gate; off: 404) ----
-    if (seg[0] === "live" && seg.length === 1) {
-      if (!live) throw new HttpError(404, "not found");
-      return live.route(req, res, { M, auth, q, send });
-    }
-    // ---- shared spaces (src/spaces.js; off: 404 below) ----
-    if (seg[0] === "spaces" && spaces) return spaces.route(req, res, { seg, M, auth, readJson, send, q });
 
     // ---- WebDAV for the plain web page (src/webdav-proxy.js): the user's own WebDAV folder, through this server ----
     if (seg[0] === "webdav") {
