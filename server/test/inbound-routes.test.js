@@ -26,6 +26,8 @@ const SRC = path.join(__dirname, "..", "src");
 const strip = src => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[\s;{}(),])\/\/.*$/gm, "$1");
 const read = f => strip(fs.readFileSync(path.join(SRC, f), "utf8"));
 const NOT_ROUTES = new Set(["inbound-routes.js", "inbound.js", "space-authz.js"]);
+/** The server's source files that can hold routes: src/*.js and the /v1 handler families in src/handlers/ (SRV-02 step 4). */
+const srcFiles = () => fs.readdirSync(SRC).filter(x => x.endsWith(".js")).concat(fs.readdirSync(path.join(SRC, "handlers")).filter(x => x.endsWith(".js")).map(x => "handlers/" + x));
 const API_ROUTES = [{ method: "GET", path: "/", op: "index" }, { method: "GET", path: "/tasks/{id}", op: "getTask" }, { method: "POST", path: "/tasks", op: "createTask" }];
 const ROUTES = buildRoutes({ statusPath: "/status", maxJsonBody: 2 * 1024 * 1024 }, { apiRoutes: API_ROUTES });
 const TABLE = I.compile(ROUTES);
@@ -44,7 +46,7 @@ const tokens = prefix => {
 function discoverFamilies() {
   const out = {};
   const add = (fam, f) => { (out[fam] = out[fam] || new Set()).add(f); };
-  for (const f of fs.readdirSync(SRC).filter(x => x.endsWith(".js") && !NOT_ROUTES.has(x))) {
+  for (const f of srcFiles().filter(x => !NOT_ROUTES.has(x))) {
     const src = read(f);
     for (const m of src.matchAll(/\bseg\[0\]\s*[!=]==?\s*["'`]([a-z0-9][a-z0-9_-]*)["'`]/g)) add(m[1], f);
     for (const m of src.matchAll(/["'`]([a-z0-9][a-z0-9_-]*)["'`]\s*[!=]==?\s*seg\[0\]/g)) add(m[1], f);
@@ -82,7 +84,7 @@ describe("inbound gate: route coverage", () => {
     const v1 = tokens("/v1/"), adm = tokens("/admin/"), acc = tokens("/account/api");
     const missing = [];
     const scan = (file, re, set, label) => { for (const m of read(file).matchAll(re)) if (!set.has(m[1])) missing.push(`${label} "${m[1]}" (${file})`); };
-    const V1_FILES = ["app.js", "devices.js", "spaces.js", "space-e2e.js", "space-collab.js", "space-share.js", "integrations.js", "w10-int.js", "w10-data.js", "int-nextcloud.js", "int-chat-notify.js", "int-ws.js", "int-omniproject.js", "imap-watch.js", "int-gov-notify.js", "webdav-proxy.js", "oauth-google.js", "publish.js", "models.js", "areas-sections.js", "int-suites.js", "signal.js", "live.js"];
+    const V1_FILES = ["app.js", "handlers/attachments.js", "handlers/records.js", "handlers/secrets.js", "devices.js", "spaces.js", "space-e2e.js", "space-collab.js", "space-share.js", "integrations.js", "w10-int.js", "w10-data.js", "int-nextcloud.js", "int-chat-notify.js", "int-ws.js", "int-omniproject.js", "imap-watch.js", "int-gov-notify.js", "webdav-proxy.js", "oauth-google.js", "publish.js", "models.js", "areas-sections.js", "int-suites.js", "signal.js", "live.js"];
     for (const f of V1_FILES) scan(f, /\b(?:seg|sub)\[\d\]\s*[!=]==?\s*["']([a-z0-9][a-z0-9_.-]*)["']/g, v1, "/v1 segment");
     for (const f of ["admin.js", "edge.js", "edge-status.js", "edge-reports.js", "billing.js"]) scan(f, /\bpart\[\d\]\s*[!=]==?\s*["']([a-z0-9][a-z0-9_.-]*)["']/g, new Set([...adm, ...acc]), "/admin/api segment");
     for (const f of ["accounts.js", "account-orgs.js"]) scan(f, /\b(?:part|sub)\[\d\]\s*[!=]==?\s*["']([a-z0-9][a-z0-9_.-]*)["']/g, acc, "/account/api segment");

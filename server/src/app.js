@@ -1,34 +1,30 @@
 "use strict";
 const http = require("node:http");
-const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { sha256, etagOf, markWrote } = require("./store");
+const { sha256 } = require("./store");
 const HAF = require("./ha-feed"); // replication change feed (package n-ha)
 const { isEncrypted } = require("./service");
 const { securityTxt } = require("./security-txt"); // /.well-known/security.txt
-const { grantOf: mcpGrantOf, SCOPES: MCP_SCOPES } = require("./mcp");
+const { grantOf: mcpGrantOf } = require("./mcp");
 const { buildIcs } = require("./ics");
 const { handleAreasSections } = require("./areas-sections");
 const { readInbound, emailToTask } = require("./email-in");
 const { redactPath } = require("./log");
-const { importTaskwarrior } = require("./tw-import"); // POST /v1/import: Taskwarrior JSON through the app's import plan
-const Pages = require("./pages");
-const T = require("./trellis");
-const { readBody, readJson, send, sendError, sendFile, openFile, parseMultipart, parseQuery, pageWindow, truthy, HttpError } = require("./http-util");
+const { readBody, readJson, send, sendError, parseMultipart, parseQuery, truthy, HttpError } = require("./http-util");
 /** A path segment, percent-decoded; malformed encoding is a 400, not a URIError (500). */
-const decodeSeg = x => { try { return decodeURIComponent(x); } catch { throw new HttpError(400, "invalid percent-encoding in the path"); } };
 // wave 11 security pass (docs/SECURITY-MODEL.md): headers, limiter, prototype-safe JSON, audit trail
-const { applyBaseHeaders, requestContext, requestGuard, safeJsonParse, ipKey, safeEqual } = require("./security");
+const { applyBaseHeaders, requestContext, safeJsonParse, ipKey, safeEqual } = require("./security");
 const Inbound = require("./inbound"); // the inbound gate: every request is checked against src/inbound-routes.js before any handler runs
-const { SCOPES: PUBLIC_API_SCOPES } = require("./int-api"); // named in the API token refusal
 const { createAuth } = require("./auth"); // sign-in, scopes and the audit actor (SRV-02 step 2)
 const { createPipeline } = require("./request-pipeline"); // route: named stages in a fixed order (SRV-02 step 3)
 const { buildContext } = require("./compose"); // every part of the server, built in a fixed order (SRV-02 step 1)
+const { createAttachments } = require("./handlers/attachments"); // /v1/attachments (SRV-02 step 4)
+const { createRecords, PASS: RECORDS_PASS } = require("./handlers/records"); // tasks, projects, pages, … (SRV-02 step 4)
+const { createSecrets, PASS: SECRETS_PASS } = require("./handlers/secrets"); // API tokens, phrase sign-in, secret URLs (SRV-02 step 4)
 
 const VERSION = require("../package.json").version;
-const ORPHAN_GRACE_MS = 5 * 60 * 1000;
 /* Capture webhook audio (Mindwtr): accepted recording types, by extension. */
 const AUDIO_TYPES = { ".m4a": "audio/mp4", ".mp4": "audio/mp4", ".aac": "audio/aac", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".webm": "audio/webm" };
 const AUDIO_BY_MIME = { "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/m4a": ".m4a", "video/mp4": ".mp4", "audio/aac": ".aac", "audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav", "audio/ogg": ".ogg", "audio/webm": ".webm", "video/webm": ".webm" };
@@ -37,8 +33,6 @@ function captureAudioExt(filename, contentType) {
   if (AUDIO_TYPES[ext]) return ext;
   return AUDIO_BY_MIME[String(contentType || "").toLowerCase().split(";")[0].trim()] || null;
 }
-const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf",
-  ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".json": "application/json", ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4", ".webm": "video/webm", ".aac": "audio/aac", ".ogg": "audio/ogg" };
 const CLAUDE_ORIGINS = [/^https:\/\/claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*claude\.com$/];
 
 /* createLimiter: src/security.js (fixed window per key). */
@@ -49,41 +43,6 @@ const API_PATH = /^\/(v1|api|dav|mcp|broker|calendar|push|hooks|admin|\.well-kno
     OAuth pages): a standby or fenced server answers them 503 like the API; so is any request that is not a GET/HEAD/OPTIONS. */
 const CLIENT_PATH = /^\/(p|slack|omni|oauth)(\/|$)/;
 const SAFE_METHOD = new Set(["GET", "HEAD", "OPTIONS"]);
-/** If-None-Match (round 10, N7): null when absent, ["*"], or the listed tags without W/; a malformed header is a 400. */
-function parseIfNoneMatch(h) {
-  if (h === undefined || h === null || h === "") return null;
-  const v = String(h).trim();
-  if (v === "*") return ["*"];
-  const parts = v.split(",").map(x => x.trim());
-  if (!parts.length || parts.some(x => !/^(?:W\/)?"[\x21\x23-\x7e]*"$/.test(x))) throw new HttpError(400, "malformed If-None-Match header");
-  return parts.map(x => x.replace(/^W\//, ""));
-}
-/** A record's strong ETag: the hash of its JSON. */
-const recordTag = r => etagOf(JSON.stringify(r));
-/** The attachment store path rel (under /v1/attachments/) as an attachment entry of the app names it: path, blob
-    (blobs/<sha256>), id (capture/<file>) or url (…/v1/attachments/<rel>). */
-function entryIsFile(a, rel) {
-  if (!a || typeof a !== "object") return false;
-  const p = x => typeof x === "string" && x.split(/[?#]/)[0].replace(/^(?:[a-z][a-z0-9+.-]*:\/\/[^/]*)?\/?(?:v1\/)?(?:attachments\/)?/i, "") === rel;
-  return p(a.path) || (typeof a.blob === "string" && "blobs/" + a.blob === rel) || a.id === rel || (typeof a.url === "string" && /\/v1\/attachments\//.test(a.url) && p(a.url.slice(a.url.indexOf("/v1/attachments/"))));
-}
-/** The attachment ids under which record r holds the file at rel (its attachments list, a page's synced history), or null. */
-function attachmentHeld(r, rel) {
-  const ids = [];
-  if (Array.isArray(r.attachments)) for (const a of r.attachments) if (entryIsFile(a, rel)) ids.push(typeof a.id === "string" ? a.id : "");
-  if (Array.isArray(r.hist)) for (const h of r.hist) if (h && typeof h === "object" && typeof h.blob === "string" && "blobs/" + h.blob === rel) ids.push("");
-  return ids.length ? ids.filter(Boolean) : null;
-}
-/** Does record r show one of the attachments ids inline (app/src/lib/fileobj.js uses: attachment:<id>, att:<id>,
-    data-att="<id>" in its text or properties, a whiteboard element's att)? */
-function showsAttachment(r, ids) {
-  if (Array.isArray(r.edgeless) && r.edgeless.some(el => el && typeof el === "object" && ids.has(el.att))) return true;
-  const text = JSON.stringify(r); const re = /(?:attachment:|att:|data-att=\\?")([A-Za-z0-9_-]{1,80})/g; let m;
-  while ((m = re.exec(text))) if (ids.has(m[1])) return true;
-  return false;
-}
-/** Whether an If-Match header (absent and "*" match anything; a weak tag counts as its strong form) names another version of cur. */
-const staleIfMatch = (ifMatch, cur) => !!ifMatch && ifMatch !== "*" && ifMatch.replace(/^W\//, "") !== recordTag(cur);
 /** Capability flags GET /v1/health lists for an authenticated caller (round 10, N7). */
 const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, areaFindOrCreate: true, imapCapture: true, comments: true, recovery: true, devices: true }; // devices: /v1/devices (per-device credentials, j-devices) // recovery: PUT /v1/recovery (phrase sign-in, wave G)
 
@@ -113,6 +72,9 @@ function createApp(config, opts = {}) {
   const { basicToken, basicSecret, bearerOf, noteCredential, authenticateProven, authenticate, API_SCOPES, checkScope, actorOf, secretNs, pathSecretNs } = createAuth({ store, nsSet, devices, tsec, clock, publicApi, spaces, authFails });
   /** An MCP request after its secret was accepted (either form): the Origin, the method, the body, then src/mcp.js with
    *  the secret's grant (its scopes and project limit). The order of these checks is the one the path form always had. */
+  const { attachments } = createAttachments({ config, store, service, quota, corsHeaders });
+  const records = createRecords({ config, service });
+  const secrets = createSecrets({ config, store, devices, w10d, nsSet, clock, publicBase, API_SCOPES });
   async function mcpRoute(req, res, ns, grant) {
     const origin = req.headers.origin;
     if (origin && !originAllowed(origin) && !CLAUDE_ORIGINS.some(re => re.test(origin))) throw new HttpError(403, "origin not allowed");
@@ -159,7 +121,7 @@ function createApp(config, opts = {}) {
   }
   /** Store a capture's recording under the namespace's attachments/capture → the attachment its task references. */
   async function storeCaptureAudio(ns, audio) {
-    // Store the recording first (orphan cleanup skips files younger than ORPHAN_GRACE_MS), then reference it.
+    // Store the recording first (orphan cleanup skips files younger than ORPHAN_GRACE_MS, src/handlers/attachments.js), then reference it.
     const file = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}${audio.ext}`;
     const dir = path.join(path.resolve(store.attachmentsDir(ns)), "capture");
     const held = await quota.reserve(ns, audio.data.length); // 507 past the namespace's storage budget
@@ -191,8 +153,6 @@ function createApp(config, opts = {}) {
     if (seg[0] === "workspace") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return ws.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); } // src/int-ws.js
     if (seg[0] === "oauth") { if (auth.kind !== "full") throw new HttpError(403, "a full sync token is needed"); return oauthGoogle.route(req, res, { seg, M }); } // src/oauth-google.js
     const lim = auth.kind === "api" && auth.projects.length ? new Set(auth.projects) : null; // project-limited API token
-    const limTask = t => { if (lim && !(t && lim.has(t.projectId))) throw new HttpError(404, "task not found"); return t; };
-    const limProject = id => { if (lim && !lim.has(id)) throw new HttpError(404, "project not found"); };
 
     // ---- snapshot sync ----
     if (w10d.handles(seg, M)) return w10d.route(req, res, { seg, M, ns, q, readJson, send, via: auth.via === "device" ? "device:" + auth.deviceId : auth.via || null }); // wave 10: /v1/events, /v1/presence, blob PUT (src/w10-data.js)
@@ -233,129 +193,8 @@ function createApp(config, opts = {}) {
     // ---- shared spaces (src/spaces.js; off: 404 below) ----
     if (seg[0] === "spaces" && spaces) return spaces.route(req, res, { seg, M, auth, readJson, send, q });
 
-    // ---- tasks ----
-    if (seg[0] === "tasks") {
-      const { limit, offset } = pageWindow(q);
-      if (seg.length === 1 && M === "GET") {
-        if (q.status && !T.STATUSES.includes(q.status)) throw new HttpError(400, "unknown status");
-        const { snapshot } = await service.getPlain(ns);
-        let list = T.listTasks(snapshot, { query: q.query || "", status: q.status || null, all: truthy(q.all), deleted: truthy(q.deleted), projectId: q.projectId === undefined ? undefined : q.projectId || null, workspace: q.workspace });
-        if (lim) list = list.filter(t => lim.has(t.projectId));
-        if (q.isFocusedToday !== undefined) list = list.filter(t => !!t.focused === truthy(q.isFocusedToday));
-        // round 10 (N7): per-task versions (the single read's ETag) and a strong ETag for this exact answer; If-None-Match → 304
-        const tasks = list.slice(offset, offset + limit);
-        const body = { tasks, total: list.length, limit, offset, versions: Object.fromEntries(tasks.map(t => [t.id, T.taskVersion(t)])) };
-        const tag = etagOf(url.search + "\n" + JSON.stringify(body)); // per query: a tag from one filter never validates another
-        const inm = parseIfNoneMatch(req.headers["if-none-match"]);
-        const cache = { ETag: tag, "Cache-Control": "private, no-cache" };
-        if (inm && (inm.includes("*") || inm.includes(tag))) return send(res, 304, null, cache);
-        return send(res, 200, body, cache);
-      }
-      if (seg.length === 1 && M === "POST") {
-        const body = await readJson(req, config.maxJsonBody);
-        let props = body.props && typeof body.props === "object" && !Array.isArray(body.props) ? body.props : {};
-        // Mindwtr's Jira recipe (power-users/jira-capture.md) sends the issue link as props.description: read it as the notes
-        if (typeof props.description === "string" && props.notes === undefined) props = Object.assign({}, props, { notes: props.description.slice(0, 20000) });
-        if (typeof body.input !== "string" && (typeof body.title !== "string" || !body.title.trim())) throw new HttpError(400, "send `title` or quick-add `input`");
-        if (typeof body.input === "string" && body.input.length > 2000) throw new HttpError(400, "input is too long");
-        const r = await service.mutate(ns, (s, n) => {
-          let fields, explicitStatus, parsed;
-          if (typeof body.input === "string") ({ fields, explicitStatus, parsed } = T.fieldsFromQuickAdd(s, body.input, n));
-          else fields = { title: body.title.trim() };
-          const extra = T.cleanTaskFields(props, { allowTitle: false });
-          if ("status" in extra) explicitStatus = true;
-          if (lim) { const pid = extra.projectId !== undefined ? extra.projectId : fields.projectId; if (!pid) extra.projectId = auth.projects[0]; else if (!lim.has(pid)) throw new HttpError(403, "this API token can't add tasks to that project"); }
-          const task = T.createTask(s, Object.assign(fields, extra), n, { explicitStatus: !!explicitStatus });
-          return { task, parsed };
-        });
-        const warnings = r.parsed && r.parsed.warnings && r.parsed.warnings.length ? { "X-Trellis-Parse-Warnings": encodeURIComponent(r.parsed.warnings.join("; ")).slice(0, 1000) } : {};
-        return send(res, 201, r.task, Object.assign({ ETag: recordTag(r.task) }, warnings));
-      }
-      const id = seg[1];
-      if (seg.length === 2 && (M === "GET" || M === "HEAD")) {
-        const { snapshot } = await service.getPlain(ns);
-        const t = limTask(T.getTask(snapshot, id, { includeDeleted: truthy(q.deleted) }));
-        return send(res, 200, t, { ETag: recordTag(t) });
-      }
-      if (seg.length === 2 && M === "PATCH") {
-        const body = await readJson(req, config.maxJsonBody);
-        const ifMatch = req.headers["if-match"];
-        const r = await service.mutate(ns, (s, n) => {
-          const cur = limTask(T.getTask(s, id));
-          if (lim && body && body.projectId !== undefined && !lim.has(body.projectId)) throw new HttpError(403, "this API token can't move tasks to that project");
-          if (staleIfMatch(ifMatch, cur)) throw new HttpError(412, "task changed since it was read (If-Match mismatch)");
-          return T.patchTask(s, id, body, n);
-        });
-        return send(res, 200, r.task, Object.assign({ ETag: recordTag(r.task) }, r.next ? { "X-Trellis-Next-Task-Id": r.next.id } : {}));
-      }
-      if (seg.length === 2 && M === "DELETE" && truthy(q.purge)) { // Taskwarrior purge: a task already in Trash, for good
-        const r = await service.mutate(ns, (s, n) => { if (lim) limTask(s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null); return T.purgeTask(s, id, n); });
-        return send(res, 200, Object.assign({ ok: true }, r));
-      }
-      if (seg.length === 2 && M === "DELETE") {
-        const t = await service.mutate(ns, (s, n) => { if (lim) limTask(T.getTask(s, id)); return T.deleteTask(s, id, n); });
-        return send(res, 200, { ok: true, task: t });
-      }
-      // complete / archive take If-Match (round 10, N7): a stale version is refused with 412 before anything changes
-      if (seg.length === 3 && M === "POST" && seg[2] === "complete") {
-        const ifMatch = req.headers["if-match"];
-        const r = await service.mutate(ns, (s, n) => { T.checkVersion(limTask(T.getTask(s, id)), ifMatch); return T.completeTask(s, id, n); });
-        return send(res, 200, r, { ETag: T.taskVersion(r.task) });
-      }
-      if (seg.length === 3 && M === "POST" && seg[2] === "archive") {
-        const ifMatch = req.headers["if-match"];
-        const t = await service.mutate(ns, (s, n) => { T.checkVersion(limTask(T.getTask(s, id)), ifMatch); return T.archiveTask(s, id, n); });
-        return send(res, 200, t, { ETag: T.taskVersion(t) });
-      }
-      // comments (Taskwarrior annotations: the command-line client's annotate and its undo); If-Match like complete
-      if (seg.length === 3 && M === "POST" && seg[2] === "comments") {
-        const body = await readJson(req, config.maxJsonBody);
-        const ifMatch = req.headers["if-match"];
-        const r = await service.mutate(ns, (s, n) => { T.checkVersion(limTask(T.getTask(s, id)), ifMatch); const out = T.addComment(s, id, body && body.text, n, body && body.restore != null ? body.restore : null); return out.already ? { __noWrite: true, value: out } : out; });
-        return send(res, r.already ? 200 : 201, r, { ETag: T.taskVersion(r.task) });
-      }
-      if (seg.length === 4 && M === "DELETE" && seg[2] === "comments") {
-        const ifMatch = req.headers["if-match"];
-        const t = await service.mutate(ns, (s, n) => { T.checkVersion(limTask(T.getTask(s, id)), ifMatch); return T.removeComment(s, id, seg[3], n); });
-        return send(res, 200, t, { ETag: T.taskVersion(t) });
-      }
-      // reopen a done / archived / cancelled task, restore one from Trash (round 10, N7); project-limited tokens: own projects only
-      if (seg.length === 3 && M === "POST" && (seg[2] === "reopen" || seg[2] === "restore")) {
-        const body = seg[2] === "reopen" ? await readJson(req, config.maxJsonBody) : null; // empty body: {}
-        if (body !== null && (typeof body !== "object" || Array.isArray(body))) throw new HttpError(400, "send a JSON object");
-        const ifMatch = req.headers["if-match"];
-        const r = await service.mutate(ns, (s, n) => {
-          const cur = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null;
-          if (!cur) throw new HttpError(404, "task not found");
-          if (lim && !lim.has(cur.projectId)) throw new HttpError(403, "this API token can't change tasks outside its projects");
-          T.checkVersion(cur, ifMatch);
-          const out = seg[2] === "reopen" ? T.reopenTask(s, id, body && body.status, n) : T.restoreTask(s, id, n);
-          return out.already ? { __noWrite: true, value: out } : out;
-        });
-        return send(res, 200, r.task, Object.assign({ ETag: T.taskVersion(r.task) }, r.already ? { "X-Trellis-Unchanged": "1" } : {}));
-      }
-      throw new HttpError(404, "not found");
-    }
-
-    // ---- Taskwarrior contexts (settings.twContexts; the command-line client's `context`, the app's contexts) ----
-    if (seg[0] === "contexts" && seg.length <= 2) {
-      if (seg.length === 1 && (M === "GET" || M === "HEAD")) {
-        const { snapshot } = await service.getPlain(ns);
-        return send(res, 200, { contexts: T.listContexts(snapshot) });
-      }
-      if (seg.length === 1 && M === "POST") { const body = await readJson(req, config.maxJsonBody); const c = await service.mutate(ns, (s, n) => T.defineContext(s, body, n)); return send(res, 201, c); }
-      if (seg.length === 2 && M === "DELETE") { const c = await service.mutate(ns, (s, n) => T.removeContext(s, decodeSeg(seg[1]), n)); return send(res, 200, { ok: true, context: c }); }
-      throw new HttpError(405, "method not allowed");
-    }
-    // ---- import (Taskwarrior JSON through the app's import plan; src/tw-import.js) ----
-    if (seg[0] === "import" && seg.length === 1) {
-      if (M !== "POST") throw new HttpError(405, "method not allowed");
-      if (lim) throw new HttpError(403, "this API token is limited to some projects and can't import");
-      const body = await readJson(req, config.maxBody);
-      if (!body || body.format !== "taskwarrior" || typeof body.text !== "string") throw new HttpError(400, "send {format: \"taskwarrior\", text: \"<task export JSON>\"}");
-      const r = await service.mutate(ns, (s, n) => importTaskwarrior(s, body.text, n));
-      return send(res, 200, r);
-    }
+    // ---- tasks, Taskwarrior contexts and import, projects, people, search, document pages (src/handlers/records.js) ----
+    { const r = await records.route(req, res, { url, seg, M, ns, q, auth, lim }); if (r !== RECORDS_PASS) return r; }
     // ---- WebDAV for the plain web page (src/webdav-proxy.js): the user's own WebDAV folder, through this server ----
     if (seg[0] === "webdav") {
       if (auth.kind !== "full") throw new HttpError(403, "the WebDAV relay is for the server's own tokens");
@@ -366,67 +205,6 @@ function createApp(config, opts = {}) {
 
     // ---- projects ----
     if ((seg[0] === "areas" || seg[0] === "sections") && await handleAreasSections({ M, seg, q, ns, req, res, service, readJson, send, config, truthy })) return;
-    if (seg[0] === "projects") {
-      const { limit, offset } = pageWindow(q);
-      if (seg.length === 1 && M === "GET") {
-        const { snapshot } = await service.getPlain(ns);
-        let list = T.listProjects(snapshot, { deleted: truthy(q.deleted), query: q.query || "", workspace: q.workspace });
-        if (lim) list = list.filter(p => lim.has(p.id));
-        return send(res, 200, { projects: list.slice(offset, offset + limit), total: list.length, limit, offset });
-      }
-      if (seg.length === 1 && M === "POST") {
-        if (lim) throw new HttpError(403, "this API token is limited to some projects and can't create projects");
-        const body = await readJson(req, config.maxJsonBody);
-        const p = await service.mutate(ns, (s, n) => T.createProject(s, body, n));
-        return send(res, 201, p, { ETag: recordTag(p) });
-      }
-      const id = seg[1];
-      if (seg.length >= 2) limProject(id);
-      if (seg.length === 2 && (M === "GET" || M === "HEAD")) {
-        const { snapshot } = await service.getPlain(ns);
-        const pr = T.getProject(snapshot, id, { includeDeleted: truthy(q.deleted) });
-        return send(res, 200, pr, { ETag: recordTag(pr) });
-      }
-      if (seg.length === 2 && M === "PATCH") {
-        const body = await readJson(req, config.maxJsonBody);
-        const ifMatch = req.headers["if-match"];
-        const pr = await service.mutate(ns, (s, n) => {
-          const cur = T.getProject(s, id);
-          if (staleIfMatch(ifMatch, cur)) throw new HttpError(412, "project changed since it was read (If-Match mismatch)");
-          return T.patchProject(s, id, body, n);
-        });
-        return send(res, 200, pr, { ETag: recordTag(pr) });
-      }
-      if (seg.length === 2 && M === "DELETE") {
-        const pr = await service.mutate(ns, (s, n) => T.deleteProject(s, id, n));
-        return send(res, 200, { ok: true, project: pr });
-      }
-      throw new HttpError(404, "not found");
-    }
-
-    // ---- people (round 10, N7): settings.people, read-only; not open to project-limited tokens (LIMITED_OK) ----
-    if (seg[0] === "people" && seg.length === 1) {
-      if (M !== "GET" && M !== "HEAD") throw new HttpError(405, "people are read-only over REST");
-      const { snapshot } = await service.getPlain(ns);
-      const people = T.listPeople(snapshot, { deleted: truthy(q.deleted) });
-      return send(res, 200, { people, total: people.length });
-    }
-
-    if (seg[0] === "search" && seg.length === 1 && M === "GET") {
-      const clamp = (v, d) => Math.min(1000, Math.max(1, parseInt(v, 10) || d));
-      const base = clamp(q.limit, 50), off = Math.max(0, parseInt(q.offset, 10) || 0);
-      if (lim) { // project-limited token: search only inside its projects
-        const { snapshot } = await service.getPlain(ns); const query = q.query || q.q || "";
-        const tasks = T.listTasks(snapshot, { query, all: true }).filter(t => lim.has(t.projectId)); const projects = T.listProjects(snapshot, { query }).filter(p => lim.has(p.id));
-        const tl = clamp(q.taskLimit, base), to = Math.max(0, parseInt(q.taskOffset, 10) || off), pl = clamp(q.projectLimit, base), po = Math.max(0, parseInt(q.projectOffset, 10) || off);
-        return send(res, 200, { query, tasks: tasks.slice(to, to + tl), projects: projects.slice(po, po + pl), taskTotal: tasks.length, projectTotal: projects.length, taskLimit: tl, taskOffset: to, projectLimit: pl, projectOffset: po });
-      }
-      return send(res, 200, await service.search(ns, {
-        query: q.query || q.q || "", taskLimit: clamp(q.taskLimit, base), taskOffset: Math.max(0, parseInt(q.taskOffset, 10) || off),
-        projectLimit: clamp(q.projectLimit, base), projectOffset: Math.max(0, parseInt(q.projectOffset, 10) || off),
-      }));
-    }
-
     // ---- capture ----
     if (seg[0] === "capture" && seg.length === 1 && M === "POST") {
       const { fields, audio } = await readCapture(req);
@@ -444,75 +222,8 @@ function createApp(config, opts = {}) {
       return send(res, 201, r.task);
     }
 
-    // ---- document pages (wave 9; read-only REST view of snapshot.pages, src/pages.js) ----
-    if (seg[0] === "pages") {
-      if (M !== "GET" && M !== "HEAD") throw new HttpError(405, "pages are read-only over REST; edit them in the app");
-      const { snapshot } = await service.getPlain(ns);
-      if (seg.length === 1) {
-        const { limit, offset } = pageWindow(q);
-        const list = Pages.listPages(snapshot, { workspace: q.workspace, query: q.query || "", deleted: truthy(q.deleted), body: truthy(q.body) });
-        return send(res, 200, { pages: list.slice(offset, offset + limit), total: list.length, limit, offset });
-      }
-      if (seg.length === 2) { const pg = Pages.getPage(snapshot, decodeSeg(seg[1]), { includeDeleted: truthy(q.deleted) }); return send(res, 200, pg, { ETag: recordTag(pg) }); }
-      throw new HttpError(404, "not found");
-    }
-
-    // ---- in-app API tokens (wave 9): named, scoped (read / write / capture), optional project limits and expiry ----
-    if (seg[0] === "api-tokens") {
-      if (seg.length === 1 && M === "POST") {
-        const body = await readJson(req, config.maxJsonBody);
-        const label = typeof body.label === "string" ? body.label.trim().slice(0, 100) : "";
-        if (!label) throw new HttpError(400, "send a `label` (a name for the token)");
-        const scopes = [...new Set(Array.isArray(body.scopes) ? body.scopes : [])];
-        if (!scopes.length || scopes.some(s => !API_SCOPES.includes(s))) throw new HttpError(400, "`scopes` must list one or more of read, write, capture (or the /api/v1 scopes: " + PUBLIC_API_SCOPES.join(", ") + ")");
-        const projects = [...new Set(Array.isArray(body.projects) ? body.projects : [])];
-        if (projects.some(x => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(x)) || projects.length > 100) throw new HttpError(400, "`projects` must be a list of project ids");
-        let expiresAt = null;
-        if (body.expiresAt != null && body.expiresAt !== "") { const t = Date.parse(body.expiresAt); if (!Number.isFinite(t)) throw new HttpError(400, "`expiresAt` must be a date"); expiresAt = new Date(t).toISOString(); }
-        else if (body.expiresInDays != null) { const d = Number(body.expiresInDays); if (!(d > 0 && d <= 3650)) throw new HttpError(400, "`expiresInDays` must be 1-3650"); expiresAt = new Date(clock().getTime() + d * 864e5).toISOString(); }
-        if (expiresAt && Date.parse(expiresAt) <= clock().getTime()) throw new HttpError(400, "the expiry date is in the past");
-        const { secret, entry } = await store.createSecret(ns, "api", { label, prefix: "tapi_", max: 50, extra: { scopes, projects, expiresAt } });
-        return send(res, 201, { id: entry.id, token: secret, label: entry.label, scopes, projects, expiresAt, createdAt: entry.createdAt });
-      }
-      if (seg.length === 1 && M === "GET") {
-        const api = await store.listSecrets(ns, "api"); const cap = await store.listSecrets(ns, "capture");
-        return send(res, 200, { tokens: api.map(t => Object.assign({ kind: "api" }, t)).concat(cap.map(t => Object.assign({ kind: "capture", scopes: ["capture"], projects: [], expiresAt: null }, t))) });
-      }
-      if (seg.length === 2 && M === "DELETE") {
-        const n = (await store.revokeSecret(ns, "api", seg[1])) + (await store.revokeSecret(ns, "capture", seg[1]));
-        if (!n) throw new HttpError(404, "token not found");
-        return send(res, 200, { ok: true });
-      }
-      throw new HttpError(404, "not found");
-    }
-
-    // ---- recovery-phrase sign-in (wave G, FULL-ANYTYPE 103; docs/SECURITY-MODEL.md "Recovery phrase as the account"): the
-    //      device registers the token its 12 words derive (HKDF, never the words or the sync key); a new device that types
-    //      the words derives it again and signs in with it. One per library; the library's own token (or that sign-in) only.
-    //      Revoke semantics: DELETE (the library's token, or a device signed in with the words revoking itself) removes the
-    //      sign-in, every secret created through it (tagRecoverySecrets) and its open event streams at once; a device
-    //      signed in with the words may NOT register or replace a sign-in token (403): only the library's own token can,
-    //      so a revoked device can't re-register itself. Replacing the token (a changed phrase) drops the same things.
-    if (seg[0] === "recovery" && seg.length === 1) {
-      if (auth.kind !== "full") throw new HttpError(403, "only the library's own token manages phrase sign-in");
-      /** Drop what the old sign-in left: secrets made through it and event streams it opened. Returns how many secrets. */
-      const dropOld = async () => { w10d.endVia(ns, "recovery"); return store.revokeViaRecovery(ns); };
-      // devices: the devices the words added (src/devices.js addedByWords), which turning phrase sign-in off removes too
-      if (M === "GET") { const l = await store.listSecrets(ns, "recovery"); return send(res, 200, { set: l.length > 0, createdAt: l.length ? l[0].createdAt : null, via: auth.via || "token", devices: await devices.addedByWords(ns, auth) }, { "Cache-Control": "no-store" }); }
-      if (M === "PUT") {
-        if (auth.via === "recovery") throw new HttpError(403, "a device signed in with the recovery phrase can't register a sign-in token; use the library's own token", { code: "recovery_self" });
-        const body = await readJson(req, 4096); const tok = body && body.token;
-        if (typeof tok !== "string" || !/^trp_[A-Za-z0-9_-]{43}$/.test(tok)) throw new HttpError(400, "`token` must be the sign-in token a recovery phrase derives (trp_ + 43 characters)");
-        if (nsSet.has(sha256(tok))) throw new HttpError(409, "that token is in use");
-        const mine = (await store.lookupSecret(tok)); if (mine && mine.ns === ns && mine.kind === "recovery") return send(res, 200, { ok: true, createdAt: mine.createdAt }); // already registered
-        const had = (await store.listSecrets(ns, "recovery")).length;
-        const { entry } = await store.createSecret(ns, "recovery", { replace: true, secret: tok, label: "Recovery phrase sign-in" });
-        const dropped = had ? await dropOld() : 0;
-        return send(res, 201, { ok: true, createdAt: entry.createdAt, replaced: had > 0, dropped });
-      }
-      if (M === "DELETE") { const removed = await store.revokeSecret(ns, "recovery"); const dropped = await dropOld(); const gone = await devices.removeAddedByWords(ns, auth); return send(res, 200, { ok: true, removed, dropped, devices: gone }); }
-      throw new HttpError(405, "method not allowed");
-    }
+    // ---- the library's secrets: API tokens, phrase sign-in, capture tokens, secret URLs, MCP secrets (src/handlers/secrets.js) ----
+    { const r = await secrets.route(req, res, { seg, M, ns, auth }); if (r !== SECRETS_PASS) return r; }
 
     // ---- link previews for the app's link cards (wave 9; SSRF-safe like fetch-ics) ----
     if (seg[0] === "link-preview" && seg.length === 1) {
@@ -544,77 +255,6 @@ function createApp(config, opts = {}) {
         if (e instanceof HttpError && [502, 503, 504].includes(e.status)) return send(res, e.status, { error: e.message }, e.retryAfter ? { "Retry-After": String(e.retryAfter) } : {});
         throw e;
       }
-    }
-
-    // ---- capture-only tokens ----
-    if (seg[0] === "capture-tokens") {
-      if (seg.length === 1 && M === "POST") {
-        const body = await readJson(req, config.maxJsonBody);
-        const { secret, entry } = await store.createSecret(ns, "capture", { label: body.label, prefix: "tcap_", max: 20 });
-        return send(res, 201, { id: entry.id, token: secret, label: entry.label, createdAt: entry.createdAt });
-      }
-      if (seg.length === 1 && M === "GET") return send(res, 200, { tokens: await store.listSecrets(ns, "capture") });
-      if (seg.length === 2 && M === "DELETE") {
-        const n = await store.revokeSecret(ns, "capture", seg[1]);
-        if (!n) throw new HttpError(404, "capture token not found");
-        return send(res, 200, { ok: true });
-      }
-      throw new HttpError(404, "not found");
-    }
-
-    // ---- secret URLs: calendar feed, MCP connector, OmniProject broker ----
-    const SECRET_URLS = {
-      "calendar-feed": { kind: "calendar", prefix: "tcal_", url: (b, s) => `${b}/calendar/${s}.ics` },
-      "mcp-url": { kind: "mcp", prefix: "tmcp_", url: (b, s) => `${b}/mcp/${s}` },
-      "broker-url": { kind: "broker", prefix: "tbrk_", url: (b, s) => `${b}/broker/${s}` },
-      "email-in": { kind: "email", prefix: "tmail_", url: (b, s) => `${b}/v1/email-in/${s}` },
-    };
-    if (Object.hasOwn(SECRET_URLS, seg[0]) && seg.length === 1) {
-      const d = SECRET_URLS[seg[0]];
-      if (M === "GET") { const l = await store.listSecrets(ns, d.kind); return send(res, 200, { [d.kind]: l.length ? { createdAt: l[0].createdAt, id: l[0].id } : null }); }
-      if (M === "POST") {
-        const { secret, entry } = await store.createSecret(ns, d.kind, { replace: true, prefix: d.prefix });
-        const full = d.url(publicBase(req), secret);
-        return send(res, 201, { [d.kind]: { url: full, path: new URL(full).pathname, createdAt: entry.createdAt } });
-      }
-      if (M === "DELETE") { const n = await store.revokeSecret(ns, d.kind); return send(res, 200, { ok: true, revoked: n }); }
-      throw new HttpError(405, "method not allowed");
-    }
-
-    // ---- named MCP secrets (src/mcp.js; server/README.md "MCP connector"): sent as "Authorization: Bearer" to the fixed /mcp. Each has a
-    //      name, scopes (read, capture, write; read only unless asked), an optional project limit and expiry, and only
-    //      with pathForm: true also works in the older /mcp/<secret> address. Full tokens only (checkScope refuses API
-    //      tokens, the role gate refuses members); creating and revoking one is audited (auditSecrets). ----
-    if (seg[0] === "mcp-keys") {
-      if (seg.length === 1 && M === "POST") {
-        const body = await readJson(req, config.maxJsonBody);
-        const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : typeof body.label === "string" ? body.label.trim().slice(0, 100) : "";
-        if (!name) throw new HttpError(400, "send a `name` for the MCP secret");
-        const scopes = body.scopes === undefined ? ["read"] : [...new Set(Array.isArray(body.scopes) ? body.scopes : [])];
-        if (!scopes.length || scopes.some(x => !MCP_SCOPES.includes(x))) throw new HttpError(400, "`scopes` must list one or more of " + MCP_SCOPES.join(", "));
-        const projects = [...new Set(Array.isArray(body.projects) ? body.projects : [])];
-        if (projects.some(x => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(x)) || projects.length > 100) throw new HttpError(400, "`projects` must be a list of project ids");
-        let expiresAt = null;
-        if (body.expiresAt != null && body.expiresAt !== "") { const t = Date.parse(body.expiresAt); if (!Number.isFinite(t)) throw new HttpError(400, "`expiresAt` must be a date"); expiresAt = new Date(t).toISOString(); }
-        else if (body.expiresInDays != null) { const d = Number(body.expiresInDays); if (!(d > 0 && d <= 3650)) throw new HttpError(400, "`expiresInDays` must be 1-3650"); expiresAt = new Date(clock().getTime() + d * 864e5).toISOString(); }
-        if (expiresAt && Date.parse(expiresAt) <= clock().getTime()) throw new HttpError(400, "the expiry date is in the past");
-        const pathForm = body.pathForm === true;
-        const { secret, entry } = await store.createSecret(ns, "mcpkey", { label: name, prefix: "tmcp_", max: 20, extra: { scopes, projects, expiresAt, pathForm } });
-        const base = publicBase(req);
-        return send(res, 201, Object.assign({ id: entry.id, name: entry.label, token: secret, scopes, projects, expiresAt, pathForm, createdAt: entry.createdAt, url: base + "/mcp" }, pathForm ? { pathUrl: `${base}/mcp/${secret}` } : {}), { "Cache-Control": "no-store" });
-      }
-      if (seg.length === 1 && M === "GET") {
-        await store.loadSecrets();
-        const keys = store.secretsOf(ns, "mcpkey").map(([, e]) => ({ id: e.id, name: e.label, scopes: e.scopes || ["read"], projects: e.projects || [], expiresAt: e.expiresAt || null, pathForm: e.pathForm === true, createdAt: e.createdAt })).sort((x, y) => String(x.createdAt).localeCompare(String(y.createdAt)));
-        const legacy = await store.listSecrets(ns, "mcp");
-        return send(res, 200, { keys, connectorUrl: legacy.length ? { id: legacy[0].id, createdAt: legacy[0].createdAt, scopes: MCP_SCOPES } : null });
-      }
-      if (seg.length === 2 && M === "DELETE") {
-        const n = await store.revokeSecret(ns, "mcpkey", seg[1]);
-        if (!n) throw new HttpError(404, "MCP secret not found");
-        return send(res, 200, { ok: true });
-      }
-      throw new HttpError(404, "not found");
     }
 
     // ---- publish to the web (src/publish.js): the device uploads a plain copy of one item ----
@@ -655,168 +295,6 @@ function createApp(config, opts = {}) {
     throw new HttpError(404, "not found");
   }
 
-  /* ---------------- attachments ---------------- */
-  const SEG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
-  function attachmentPath(ns, segs) {
-    if (!segs.length || segs.length > 8) throw new HttpError(400, "invalid attachment path");
-    const clean = segs.map(s => { let d; try { d = decodeURIComponent(s); } catch { throw new HttpError(400, "invalid attachment path"); } return d; });
-    if (clean.some(s => !SEG_RE.test(s) || s === "." || s === ".." || s.includes(".."))) throw new HttpError(400, "invalid attachment path");
-    const root = path.resolve(store.attachmentsDir(ns));
-    const full = path.resolve(root, ...clean);
-    if (!full.startsWith(root + path.sep)) throw new HttpError(400, "invalid attachment path");
-    return { root, full, rel: clean.join("/") };
-  }
-  async function walk(dir, base = dir) {
-    let out = [];
-    let entries = [];
-    try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch (e) { if (e.code === "ENOENT") return out; throw e; }
-    for (const e of entries) {
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) out = out.concat(await walk(full, base));
-      else if (e.isFile() && !e.name.endsWith(".tmp")) out.push({ full, rel: path.relative(base, full).split(path.sep).join("/") });
-    }
-    return out;
-  }
-  /** Restricted projects (src/space-share.js viewOf): a member with a view reads, replaces or deletes a file that a record
-      hidden from it holds or names only through a record it may see that holds the file (the attachment entry: path, blob,
-      id or url, or a page's synced history), or one that shows it inline by its attachment id (att:<id>, attachment:<id>,
-      data-att, a whiteboard element); a chat file (chat/<name>) also through the space's chat messages that carry it. A
-      visible record that only mentions the file's name or path is not enough (404 as for a missing file). A file no hidden
-      record holds or names (one only visible records use, an upload not yet referenced) stays readable. */
-  async function attachmentSeen(ns, rel) {
-    const c = requestContext.getStore(); const v = c && c.view; if (!v) return;
-    const { snapshot } = await store.read(ns); if (isEncrypted(snapshot)) return;
-    const hid = v.hidden(snapshot); if (!hid.size) return;
-    const names = [rel, path.basename(rel)];
-    const recs = []; // ["coll/id", record, attachment ids of this file it holds | null]
-    for (const coll of ["tasks", "projects", "pages"]) {
-      const m = snapshot[coll]; if (!m || typeof m !== "object") continue;
-      for (const id of Object.keys(m)) { const r = m[id]; if (r && typeof r === "object") recs.push([coll + "/" + id, r, attachmentHeld(r, rel)]); }
-    }
-    if (!recs.some(([k, r, held]) => hid.has(k) && (held || names.some(n => JSON.stringify(r).includes(n))))) return;
-    if (recs.some(([k, , held]) => held && !hid.has(k))) return; // a record it may see holds the file
-    const ids = new Set(); for (const [, , held] of recs) if (held) held.forEach(x => ids.add(x));
-    if (ids.size && recs.some(([k, r]) => !hid.has(k) && showsAttachment(r, ids))) return; // shown inline by its attachment id
-    if (rel.startsWith("chat/")) { // the chat's own uploads: a message that carries the file (not one that mentions its name)
-      let chat = null; try { chat = safeJsonParse(await fsp.readFile(path.join(store.nsDir(ns), "chat.json"), "utf8")); } catch (e) { chat = null; }
-      const ops = chat && Array.isArray(chat.ops) ? chat.ops : [];
-      if (ops.some(o => o && Array.isArray(o.files) && o.files.some(f => f === rel || (f && typeof f === "object" && f.p === rel)))) return;
-    }
-    throw new HttpError(404, "attachment not found");
-  }
-  /** Project roles and page shares (src/space-share.js): replacing or deleting a file needs the editor role on every record
-      that names it (as changing the record itself does, src/space-content.js scope rules); a file no record names needs
-      the space's editor role or an editor grant. Nothing to check for a member without grants at editor and up. */
-  async function attachmentWritable(ns, rel) {
-    const c = requestContext.getStore(); const cc = c && c.content; if (!cc || !cc.scoped || cc.trusted) return;
-    const { snapshot } = await store.read(ns); if (!snapshot || isEncrypted(snapshot)) return;
-    const names = [rel, path.basename(rel)]; let named = false;
-    for (const coll of ["tasks", "projects", "pages"]) {
-      const m = snapshot[coll]; if (!m || typeof m !== "object") continue;
-      for (const id of Object.keys(m)) {
-        const r = m[id]; if (!r || typeof r !== "object") continue;
-        const t = JSON.stringify(r); if (!names.some(n => t.includes(n))) continue;
-        named = true;
-        if (!cc.canEdit(coll, id, r)) throw new HttpError(403, "changing this attachment needs the editor role on the item it belongs to", { code: "scope_forbidden" });
-      }
-    }
-    if (!named && !cc.canEditSome()) throw new HttpError(403, "adding attachments needs the editor role", { code: "scope_forbidden" });
-  }
-  async function attachments(req, res, ns, segs, p) {
-    const M = req.method;
-    if (segs.length === 1 && segs[0] === "orphans" && (M === "POST" || M === "DELETE")) {
-      const { snapshot } = await service.getPlain(ns);
-      let chat = ""; try { chat = await fsp.readFile(path.join(store.nsDir(ns), "chat.json"), "utf8"); } catch (e) { chat = ""; } // round 10: a shared space's chat attachments are referenced from its chat
-      const ref = JSON.stringify(snapshot) + chat;
-      const files = await walk(path.resolve(store.attachmentsDir(ns)));
-      const orphans = [], deleted = []; let skippedRecent = 0;
-      const t0 = Date.now();
-      for (const f of files) {
-        if (ref.includes(f.rel) || ref.includes(path.basename(f.rel)) || ref.includes(path.basename(f.rel, path.extname(f.rel)))) continue;
-        const st = await fsp.stat(f.full);
-        if (t0 - st.mtimeMs < ORPHAN_GRACE_MS) { skippedRecent++; continue; }
-        orphans.push(f.rel);
-        if (M === "DELETE") {
-          // each unlink passes the move guard under the namespace lock (cluster mode), as the single DELETE below: a long
-          // clean-up must not change a library a move has paused (its final copy taken) or that moved away meanwhile
-          let gone = 0; // measured under the lock (see DELETE below)
-          const unlink = async () => { try { gone = (await fsp.stat(f.full)).size; await fsp.unlink(f.full); } catch (e) { if (e.code !== "ENOENT") throw e; gone = 0; return; } HAF.noteDelete(f.full); };
-          if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock("ns:" + ns, unlink)); else await store.withLock("ns:" + ns, unlink);
-          markWrote(); deleted.push(f.rel); await quota.freed(ns, gone);
-        }
-      }
-      return send(res, 200, M === "DELETE" ? { deleted, skippedRecent } : { orphans, skippedRecent, dryRun: true });
-    }
-    const { full, rel } = attachmentPath(ns, segs);
-    try { await attachmentSeen(ns, rel); if (M === "PUT" || M === "DELETE") await attachmentWritable(ns, rel); } catch (e) { if (M === "PUT") req.resume(); throw e; } // read, replace or delete: not a file only hidden records name; replace or delete: editor on its records
-    if (M === "GET" || M === "HEAD") {
-      // one open file gives the size, the ETag, the signed hash and the body: a DELETE or replace meanwhile changes none of them
-      const f = await openFile(full);
-      if (!f) throw new HttpError(404, "attachment not found");
-      const { fh, st } = f;
-      try {
-        const headers = { "Content-Type": MIME[path.extname(full).toLowerCase()] || "application/octet-stream", "Content-Length": String(st.size), ETag: `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`, "X-Content-Type-Options": "nosniff", "Content-Disposition": "attachment", "Cache-Control": "private, no-store" };
-        if (M === "GET" && res.trellisFileHash) res.trellisBodyHash = await res.trellisFileHash(full, st, fh); // the signed answer's body hash (5h)
-        res.writeHead(200, Object.assign(corsHeaders(req), headers));
-      } catch (e) { await fh.close().catch(() => {}); throw e; }
-      if (M === "HEAD") { await fh.close().catch(() => {}); return res.end(); }
-      return sendFile(res, fh, st.size);
-    }
-    if (M === "PUT") {
-      const declared = Number(req.headers["content-length"]);
-      if (Number.isFinite(declared) && declared > config.maxAttachment) { req.resume(); throw new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment }); }
-      // storage budget (SRV-01): reserve the declared size (or the per-file limit when none is declared) before streaming
-      let held; try { held = await quota.reserve(ns, Number.isFinite(declared) && declared >= 0 ? declared : config.maxAttachment); } catch (e) { req.resume(); throw e; }
-      let oldSize = 0; // the size of the file this upload replaces: read under the namespace lock just before the rename below
-      try {
-        await fsp.mkdir(path.dirname(full), { recursive: true });
-        const tmp = `${full}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-        await new Promise((resolve, reject) => {
-          const out = fs.createWriteStream(tmp, { mode: 0o600 });
-          let size = 0, failed = false;
-          const fail = e => { if (failed) return; failed = true; req.unpipe(out); out.destroy(); req.resume(); fsp.unlink(tmp).catch(() => {}); reject(e); };
-          req.on("data", c => { size += c.length; if (size > config.maxAttachment) fail(new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment })); else if (size > held.bytes) fail(new HttpError(413, "the upload is larger than its Content-Length")); });
-          req.on("error", fail); out.on("error", fail);
-          out.on("finish", () => { if (!failed) resolve(size); });
-          req.pipe(out);
-        });
-        // the request's guard (a member removed meanwhile; WS4 G9: a space turned end-to-end encrypted meanwhile) and the rename
-        // run under the namespace lock, so a conversion's wipe (which holds it) comes wholly before or after them
-        // the replaced size is read here, under the lock, so concurrent replacements of one file each subtract only the file
-        // they really replaced (a size read before the body streamed was subtracted once per upload: the budget drifted down)
-        const put = async () => { await requestGuard(ns); if (store.writeGuard) store.writeGuard(ns); oldSize = 0; try { const o = await fsp.stat(full); if (o.isFile()) oldSize = o.size; } catch (e) { /* new file */ } await fsp.rename(tmp, full); HAF.noteWrite(full); markWrote(); }; // the lease, at commit time
-        // a cluster node: the rename passes the move guard and is ordered with a freeze of this namespace (src/store.js _guarded)
-        if (store.clusterGuard) { try { await store._guarded(ns, "write", () => store.withLock("ns:" + ns, put)); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
-        else { try { await store.withLock("ns:" + ns, put); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
-      } catch (e) {
-        await held.release(); req.resume();
-        await requestGuard(ns); // the folder went with a conversion's wipe mid-upload: answer that (409), not a path error
-        throw pathClash(e);
-      }
-      const st = await fsp.stat(full);
-      await held.commit(st.size, oldSize);
-      return send(res, 201, { ok: true, path: rel, size: st.size });
-    }
-    if (M === "DELETE") {
-      let gone = 0;
-      const unlink = async () => {
-        try { gone = (await fsp.stat(full)).size; } catch (e) { /* missing: 404 below */ }
-        try { await fsp.unlink(full); } catch (e) { if (e.code === "ENOENT" || e.code === "ENOTDIR") throw new HttpError(404, "attachment not found"); throw pathClash(e); }
-        HAF.noteDelete(full);
-      };
-      // a cluster node: the unlink passes the move guard under the namespace lock, so a freeze waits for it (src/store.js
-      // _guarded; a guard passed before the pause with the unlink after the final copy would lose the delete)
-      // under the namespace lock as an upload's rename is, so the size freed is the size of the file this unlink removed
-      if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock("ns:" + ns, unlink)); else await store.withLock("ns:" + ns, unlink);
-      await quota.freed(ns, gone);
-      return send(res, 200, { ok: true });
-    }
-    throw new HttpError(405, "method not allowed");
-  }
-
-  /** An attachment path that runs through a file or names a folder (fuzzing: "a1.txt/x" after "a1.txt" was a 500,
-   *  ENOTDIR) → 409; any other error as it is. @param {any} e */
-  function pathClash(e) { return e && ["ENOTDIR", "EISDIR", "EEXIST", "EPERM"].includes(e.code) ? new HttpError(409, "that attachment path clashes with another attachment") : e; }
 
   /* ---------------- request entry ---------------- */
   /* The request pipeline (src/request-pipeline.js; clean code audit SRV-02 step 3): route runs these stages in this order

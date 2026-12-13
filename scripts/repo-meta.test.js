@@ -52,7 +52,7 @@ test("RM-02 CODEOWNERS lists existing paths and owns the sensitive ones", () => 
     assert.ok(fs.existsSync(path.join(ROOT, p)), p + " exists");
     assert.deepEqual(owners, ["@walshd1"]);
   }
-  for (const p of ["/.github/workflows/", "/server/src/merge.js", "/app/src/lib/sync-merge.js", "/server/src/security.js", "/server/src/auth.js", "/server/src/store.js", "/server/src/durable-file.js", "/server/src/sealed-secrets.js", "/app/src/lib/atrest.js"]) assert.ok(owned.has(p), p + " is owned");
+  for (const p of ["/.github/workflows/", "/server/src/merge.js", "/app/src/lib/sync-merge.js", "/server/src/security.js", "/server/src/auth.js", "/server/src/handlers/secrets.js", "/server/src/request-pipeline.js", "/server/src/store.js", "/server/src/durable-file.js", "/server/src/sealed-secrets.js", "/app/src/lib/atrest.js"]) assert.ok(owned.has(p), p + " is owned");
 });
 
 test("RM-03 .editorconfig and .nvmrc; .nvmrc names the engines floor", () => {

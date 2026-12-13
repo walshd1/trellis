@@ -27,7 +27,8 @@ const { startSpaces, TOKEN_A } = require("./helpers");
 
 const SRC = path.join(__dirname, "..", "src");
 const strip = src => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[\s;{}(),])\/\/.*$/gm, "$1");
-function sources() { return fs.readdirSync(SRC).filter(f => f.endsWith(".js") && f !== "space-authz.js").map(f => ({ f, src: strip(fs.readFileSync(path.join(SRC, f), "utf8")) })); }
+/** src/*.js and the /v1 handler families in src/handlers/ (SRV-02 step 4). */
+function sources() { return fs.readdirSync(SRC).filter(f => f.endsWith(".js") && f !== "space-authz.js").concat(fs.readdirSync(path.join(SRC, "handlers")).filter(f => f.endsWith(".js")).map(f => "handlers/" + f)).map(f => ({ f, src: strip(fs.readFileSync(path.join(SRC, f), "utf8")) })); }
 /** The /v1 route families in the source, as {family: [file, …]}. */
 function discoverFamilies() {
   const out = {};

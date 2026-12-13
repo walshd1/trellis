@@ -122,6 +122,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: three handler families moved unchanged out of `src/app.js` into `src/handlers/`: `attachments.js`
+  (`/v1/attachments`: the path rule, the view and editor rules of restricted projects, uploads under the storage
+  budget, orphans), `records.js` (tasks, Taskwarrior contexts and import, projects, people, search, document pages)
+  and `secrets.js` (API tokens, recovery-phrase sign-in, capture tokens, the secret URLs, named MCP secrets). `v1` keeps
+  every check before them in its order and hands each family the request; a family answers only its own routes and
+  passes the rest back. `src/app.js` falls from 1,177 to 655 lines. `secrets.js` and `request-pipeline.js` are listed
+  with the sign-in code in `AGENTS.md` and owned in CODEOWNERS (RM-02); `inbound-routes.test.js` IG-02 reads the new
+  files. Clean code audit SRV-02 step 4. Tests: `server/test/handlers.test.js` HND-01 to HND-03, and the HTTP suite.
 - Server: `route` in `src/app.js` runs its checks as a list of named stages through the new
   `src/request-pipeline.js` (`createPipeline`): each stage answers the request or passes it on, and the first answer
   ends it. The 31 stages keep the old order and code (request signing, admin, accounts, health, the HA gate, per-IP
