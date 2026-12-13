@@ -122,6 +122,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Tests: `server/test/refusal-order.test.js` RO-01 to RO-07 pins the order of refusals on `/v1`: each request fails
+  two checks and must get the earlier one's answer (throttle, 401, stale epoch, per-token limit, capture-only, API
+  token scope, the inbound gate, then the handler). Written before the request pipeline is split into stages (clean
+  code audit SRV-02 step 3); moving the gate ahead of the capture-only and scope checks fails RO-05 and RO-06.
 - Tests: O-CT-01 (the cluster's file lock) runs on a fake clock. `createFileLock` takes `now` (default `Date.now`) for
   the lock's expiry; with a 300 ms lifetime, a slow run under V8 coverage could let the lock expire between two calls.
 - Server: sign-in moved unchanged into the new `src/auth.js` (`createAuth`): bearer and HTTP Basic credentials, the
