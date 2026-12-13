@@ -122,6 +122,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: the parts of the server are built in the new `src/compose.js` (`buildContext(config, opts, late)`), moved
+  unchanged out of `createApp` in the same order: store, bus, service, audit, integrations, spaces, devices,
+  administration, the inbound gate, the edge, accounts and billing. What they reach that the app builds afterwards
+  (draining, the cluster node, the sign-in functions) goes through `late` callbacks, read only when called.
+  `src/app.js` falls from 1,393 to 1,191 lines and drops the imports it no longer uses. Clean code audit SRV-02
+  step 1. Tests: `server/test/compose.test.js` CMP-01, CMP-02, and the whole HTTP suite through `createApp`.
 - Server: the service declares `onWrite(fn)`: after each write path (`WRITE_PATHS`: putData, mutate, capture,
   emailIn, formIn, delta) it works out the writing device once, skips a delta that changed nothing, and runs the hooks,
   none of which can fail the write. The bus event library-changed (`src/bus/wire.js`) and the event-stream nudge
