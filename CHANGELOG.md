@@ -122,6 +122,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: shutdown is one list. Each background part (event streams, live streams, signalling, IMAP, cluster, edge,
+  accounts, billing, the app's own bus) registers its stop once, and one `server.close` wrapper runs them in reverse
+  order of registration before the server stops listening. This replaces nine nested rebindings of `server.close`
+  and the separate `attach` hook in `src/w10-data.js`. A bus passed in by the caller is still left running. Tests:
+  `server/test/app-close.test.js` ACL-01, ACL-02.
 - App: the server identity code is now two files in the same Lazy group "trust". `js/sync/server-trust.js` keeps the
   pins, the signed-answer checks and the device proofs; the warning dialog, the fingerprint line and Settings → Sync →
   Server identity moved to the new `js/sync/server-trust-ui.js`, so a review of the trust checks no longer reads screen

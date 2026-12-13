@@ -1372,15 +1372,21 @@ function createApp(config, opts = {}) {
     });
   });
   server.requestTimeout = 120000;
-  w10d.attach(server); // open event streams end on close
-  if (live) { const c1 = server.close.bind(server); server.close = function (cb) { live.closeAll(); return c1(cb); }; } // and live streams
-  if (signal) { const c2 = server.close.bind(server); server.close = function (cb) { signal.close(); return c2(cb); }; } // and waiting signalling reads
-  { const c3 = server.close.bind(server); server.close = function (cb) { imap.stop(); return c3(cb); }; } // IMAP watchers end with the server
-  if (cluster) { const c4 = server.close.bind(server); server.close = function (cb) { cluster.stop(); return c4(cb); }; }
-  if (edge.enabled) { const c5 = server.close.bind(server); server.close = function (cb) { edge.stop(); return c5(cb); }; } // package p-edge: samples and bans saved
-  if (accounts) { const c5 = server.close.bind(server); server.close = function (cb) { accounts.stop(); return c5(cb); }; }
-  if (billing) { const c6 = server.close.bind(server); server.close = function (cb) { billing.stop(); return c6(cb); }; }
-  if (!opts.bus) { const c7 = server.close.bind(server); server.close = function (cb) { bus.stop().catch(() => {}); return c7(cb); }; } // the bus drains (its outbox keeps the rest)
+  // Shutdown work: one list, run by server.close before the server stops listening, last registered first (the order
+  // the nested close wrappers ran in before). Open streams would keep server.close() waiting forever, so they end here.
+  const closers = [];
+  const onClose = fn => { closers.push(fn); };
+  onClose(() => w10d.closeAll()); // open event streams
+  if (live) onClose(() => live.closeAll()); // and live streams
+  if (signal) onClose(() => signal.close()); // and waiting signalling reads
+  onClose(() => imap.stop()); // IMAP watchers end with the server
+  if (cluster) onClose(() => cluster.stop());
+  if (edge.enabled) onClose(() => edge.stop()); // package p-edge: samples and bans saved
+  if (accounts) onClose(() => accounts.stop());
+  if (billing) onClose(() => billing.stop());
+  if (!opts.bus) onClose(() => { bus.stop().catch(() => {}); }); // the bus drains (its outbox keeps the rest)
+  const closeServer = server.close.bind(server);
+  server.close = function (cb) { for (const fn of closers.slice().reverse()) fn(); return closeServer(cb); };
   return { server, serverKey, tsec, store, service, broker, bus, busReady, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };

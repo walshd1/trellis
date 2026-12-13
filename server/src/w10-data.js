@@ -208,12 +208,6 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   }
   const handles = (seg, M) => seg[0] === "events" || seg[0] === "presence" || (seg[0] === "attachments" && seg[1] === "blobs" && seg.length === 3 && M === "PUT");
 
-  /** Open streams would keep server.close() waiting forever: end them first. */
-  function attach(server) {
-    const c0 = server.close.bind(server);
-    server.close = function (cb) { closeAll(); return c0(cb); };
-    return server;
-  }
   /** End ns's open event streams that were opened with a sign-in of kind via ("recovery": the phrase sign-in was turned
    * off or replaced, so a device signed in with the old words stops hearing about changes at once). */
   function endVia(ns, via) { const set = subs.get(ns); if (set) for (const s of [...set]) if (s.via === via) { try { s.res.end(); } catch (e) { /* closed */ } } }
@@ -230,7 +224,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   /** Another channel that wants the same "changed" nudges (after the same content-hash check): src/live.js. */
   const watch = w => { if (w && typeof w.has === "function" && typeof w.changed === "function") watchers.push(w); };
 
-  return { route, handles, attach, closeAll, endVia, endNs, notify, stats, dataTouched, contentHash, watch };
+  return { route, handles, closeAll, endVia, endNs, notify, stats, dataTouched, contentHash, watch };
 }
 
 module.exports = { createW10Data, contentHash };
