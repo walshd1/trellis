@@ -4,9 +4,9 @@
  * url, auth) runs after the request stage "v1" (src/request-stages.js) has signed the caller in. Its checks come first and
  * keep their order: the signalling relay (full tokens only), capture-only tokens (POST /v1/capture only), the role gate of
  * shared spaces, the API token scope, then the inbound gate's second stage (src/inbound.js prepare: the route, its query
- * and body). Then the routes: snapshot and delta sync, live channels, spaces, the record routes (src/handlers/records.js),
- * capture, the library's secrets (src/handlers/secrets.js), attachments (src/handlers/attachments.js), publishing and the
- * integrations. ctx carries the server's parts (src/compose.js), sign-in (src/auth.js) and the handler families.
+ * and body). Then the handler registry (src/route-handlers.js: the record routes of src/handlers/records.js and the
+ * library's secrets of src/handlers/secrets.js, by the gate's entry), then the routes not moved to it yet: snapshot and
+ * delta sync, live channels, spaces, capture, attachments (src/handlers/attachments.js), publishing and the integrations. ctx carries the server's parts (src/compose.js), sign-in (src/auth.js) and the handler families.
  *
  * Loaded by: src/app.js. Tests: server/test/refusal-order.test.js (the order of the checks), rest.test.js,
  * inbound-routes.test.js, space-authz.test.js and the HTTP suite.
@@ -31,7 +31,7 @@ function captureAudioExt(filename, contentType) {
 }
 
 function createV1(ctx) {
-  const { routes, config, store, quota, signal, gate, spaces, checkScope, connect, models, devices, clientIp, tsec, bearerOf, ws, publicBase, oauthGoogle, w10d, service, live, records, RECORDS_PASS, webdav, nextcloud, secrets, SECRETS_PASS, previewRate, tokenKey, linkPreview, unsplash, converter, convertRate, abuseGate, refRecord, publish, attachments, prsync, govNotify, imap, audit, omni, integrations, w10i, icsFetcher } = ctx;
+  const { routes, config, store, quota, signal, gate, spaces, checkScope, connect, models, devices, clientIp, tsec, bearerOf, ws, publicBase, oauthGoogle, w10d, service, live, webdav, nextcloud, previewRate, tokenKey, linkPreview, unsplash, converter, convertRate, abuseGate, refRecord, publish, attachments, prsync, govNotify, imap, audit, omni, integrations, w10i, icsFetcher } = ctx;
   /** A capture request's body → {fields, audio}: the form or JSON fields (plain text is {text}) and, from a multipart
    *  form, the recording to attach ({data, ext, name, type}) or null. */
   async function readCapture(req) {
@@ -138,8 +138,6 @@ function createV1(ctx) {
     // ---- shared spaces (src/spaces.js; off: 404 below) ----
     if (seg[0] === "spaces" && spaces) return spaces.route(req, res, { seg, M, auth, readJson, send, q });
 
-    // ---- tasks, Taskwarrior contexts and import, projects, people, search, document pages (src/handlers/records.js) ----
-    { const r = await records.route(req, res, { url, seg, M, ns, q, auth, lim }); if (r !== RECORDS_PASS) return r; }
     // ---- WebDAV for the plain web page (src/webdav-proxy.js): the user's own WebDAV folder, through this server ----
     if (seg[0] === "webdav") {
       if (auth.kind !== "full") throw new HttpError(403, "the WebDAV relay is for the server's own tokens");
@@ -167,8 +165,6 @@ function createV1(ctx) {
       return send(res, 201, r.task);
     }
 
-    // ---- the library's secrets: API tokens, phrase sign-in, capture tokens, secret URLs, MCP secrets (src/handlers/secrets.js) ----
-    { const r = await secrets.route(req, res, { seg, M, ns, auth }); if (r !== SECRETS_PASS) return r; }
 
     // ---- link previews for the app's link cards (wave 9; SSRF-safe like fetch-ics) ----
     if (seg[0] === "link-preview" && seg.length === 1) {

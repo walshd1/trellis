@@ -3,7 +3,8 @@
  * The /v1 handler registry (src/route-handlers.js; clean code audit SRV-01) and the gate's path parameters
  * (src/inbound.js head keeps them as req.inbound.params). A handler is registered under the id of the gate entry it serves;
  * only an authenticated /v1 entry can have one, and only one; v1 looks it up after every check, so 401, 403 and the gate's
- * refusals still answer first. The routes moved so far (contexts, people, search) answer as before, HEAD included.
+ * refusals still answer first. The routes moved so far answer as before, HEAD included: contexts, people and search here,
+ * records and secrets in rest.test.js, recovery-signin.test.js, mcp-keys.test.js and the rest of the suite.
  * Ids: RH-01 to RH-05.
  */
 const test = require("node:test");
@@ -48,10 +49,17 @@ test("RH-03 the gate keeps the path parameters of the match, frozen", () => {
   assert.ok(Object.isFrozen(req.inbound.params));
 });
 
-test("RH-04 the app serves exactly the moved routes through the registry", async () => {
+test("RH-04 the app serves the moved families through the registry, and no entry of theirs is left out", async () => {
   const h = await startApp({});
   try {
-    assert.deepStrictEqual(h.app.routes.ids().sort(), ["DELETE /v1/contexts/:name", "GET /v1/people", "GET /v1/search", "GET POST /v1/contexts"]);
+    const ids = h.app.routes.ids();
+    assert.strictEqual(new Set(ids).size, ids.length);
+    for (const id of ["DELETE /v1/contexts/:name", "GET /v1/people", "GET /v1/search", "GET POST /v1/contexts", "GET /v1/tasks", "POST /v1/tasks/:id/:act",
+      "DELETE /v1/tasks/:id/comments/:cid", "POST /v1/import", "GET /v1/projects/:id", "GET /v1/pages/:id", "GET POST /v1/api-tokens", "GET PUT DELETE /v1/recovery",
+      "GET POST /v1/capture-tokens", "GET POST DELETE /v1/:secretUrl", "DELETE /v1/mcp-keys/:id"]) assert.ok(ids.includes(id), id);
+    assert.strictEqual(ids.length, 29, ids.join("\n"));
+    // not yet through the registry: attachments (ordered after w10-data's blob uploads), sync, spaces, integrations, …
+    for (const id of h.app.routes.unserved()) assert.ok(!/^\S+(?: \S+)* \/v1\/(tasks|projects|pages|import|contexts|people|search|api-tokens|capture-tokens|recovery|mcp-keys)(\/|$)/.test(id), id);
   } finally { await h.close(); }
 });
 

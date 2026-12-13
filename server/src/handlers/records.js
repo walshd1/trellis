@@ -4,8 +4,10 @@
  * contexts and import, projects, people, search and document pages. They run after v1's checks (capture-only, the role
  * gate, the API token scope, the inbound gate), so a request reaches them already authorised. A project-limited API
  * token (lim) sees and changes only its projects' tasks; reads carry ETags and writes take If-Match (412 when stale).
+ * handlers maps each gate entry the file serves to its handler; v1 reaches them through the handler registry
+ * (src/route-handlers.js; clean code audit SRV-01).
  *
- * Loaded by: src/app.js (v1). Tests: server/test/rest.test.js, rest-*.test.js, tw-*.test.js, api-tokens*.test.js, the
+ * Loaded by: src/app.js (the handler registry). Tests: server/test/rest.test.js, rest-*.test.js, tw-*.test.js, api-tokens*.test.js, the
  * HTTP suite; test/inbound-routes.test.js reads the segments this file compares.
  */
 const T = require("../trellis");
@@ -14,8 +16,6 @@ const { importTaskwarrior } = require("../tw-import");
 const { etagOf } = require("../store");
 const { readJson, send, pageWindow, truthy, HttpError } = require("../http-util");
 
-/** What route returns for a request that is not one of its routes: v1 carries on with the next one. */
-const PASS = Symbol("records: not mine");
 const decodeSeg = x => { try { return decodeURIComponent(x); } catch { throw new HttpError(400, "invalid percent-encoding in the path"); } };
 /** If-None-Match (round 10, N7): null when absent, ["*"], or the listed tags without W/; a malformed header is a 400. */
 function parseIfNoneMatch(h) {
@@ -31,9 +31,10 @@ const recordTag = r => etagOf(JSON.stringify(r));
 /** Whether an If-Match header (absent and "*" match anything; a weak tag counts as its strong form) names another version of cur. */
 const staleIfMatch = (ifMatch, cur) => !!ifMatch && ifMatch !== "*" && ifMatch.replace(/^W\//, "") !== recordTag(cur);
 
-/** deps: {config, service} → {route(req, res, {url, seg, M, ns, q, auth, lim}) → PASS | the answer, handlers: {gate entry id: fn}}. */
+/** deps: {config, service} → {handlers: {gate entry id: fn(req, res, {url, seg, M, ns, q, auth, lim, params})}}. */
 function createRecords({ config, service }) {
-  async function route(req, res, { url, seg, M, ns, q, auth, lim }) {
+  /** Tasks, Taskwarrior import, projects and document pages: one handler for each of their gate entries (below). */
+  async function records(req, res, { url, seg, M, ns, q, auth, lim }) {
     const limTask = t => { if (lim && !(t && lim.has(t.projectId))) throw new HttpError(404, "task not found"); return t; };
     const limProject = id => { if (lim && !lim.has(id)) throw new HttpError(404, "project not found"); };
 
@@ -201,7 +202,7 @@ function createRecords({ config, service }) {
       throw new HttpError(404, "not found");
     }
 
-    return PASS;
+    throw new HttpError(404, "not found"); // what v1 answered when no route took the request
   }
 
   /* Routes served through the handler registry (src/route-handlers.js; clean code audit SRV-01), keyed by the id of the
@@ -240,12 +241,19 @@ function createRecords({ config, service }) {
     }));
   }
   const handlers = {
+    "GET /v1/tasks": records, "POST /v1/tasks": records, "GET /v1/tasks/:id": records, "PATCH /v1/tasks/:id": records,
+    "DELETE /v1/tasks/:id": records, "POST /v1/tasks/:id/:act": records, "POST /v1/tasks/:id/reopen": records,
+    "POST /v1/tasks/:id/comments": records, "DELETE /v1/tasks/:id/comments/:cid": records,
+    "POST /v1/import": records,
+    "GET /v1/projects": records, "POST /v1/projects": records, "GET /v1/projects/:id": records, "PATCH /v1/projects/:id": records,
+    "DELETE /v1/projects/:id": records,
+    "GET /v1/pages": records, "GET /v1/pages/:id": records,
     "GET POST /v1/contexts": contexts,
     "DELETE /v1/contexts/:name": contexts,
     "GET /v1/people": listPeople,
     "GET /v1/search": search,
   };
-  return { route, handlers };
+  return { handlers };
 }
 
-module.exports = { createRecords, PASS, parseIfNoneMatch, recordTag, staleIfMatch };
+module.exports = { createRecords, parseIfNoneMatch, recordTag, staleIfMatch };

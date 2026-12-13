@@ -122,6 +122,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   does not come. One fixed sleep fewer; its baseline is lowered.
 
 ### Clean code: shared helpers
+- Server: the record routes (tasks, Taskwarrior import, projects, document pages) and the library's secrets (API tokens,
+  phrase sign-in, capture tokens, the secret URLs, MCP secrets) are served through the `/v1` handler registry: each
+  family names the gate entries it serves, and its code is unchanged. A request one of their handlers does not serve
+  gets the same 404 that `v1` gave before. `v1` loses its two family calls and the PASS markers. 29 gate entries now go
+  through the registry. Attachments waits: a PUT to `/v1/attachments/blobs/…` reaches the blob upload of
+  `src/w10-data.js` first, so attachments moves together with it. Clean code audit SRV-01, second step. Tests: HND-01
+  to HND-03 (every named entry is an authenticated gate entry, none named twice), RH-04, and the HTTP suite.
 - Server: `/v1` handlers can be registered under the id of the inbound gate entry they serve (the new
   `src/route-handlers.js`, `createHandlerRegistry`). Only an authenticated `/v1` entry can have a handler, only one, and
   the server refuses to start otherwise. `v1` looks the request's entry up after every check that comes before a

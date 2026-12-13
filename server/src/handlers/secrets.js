@@ -6,8 +6,10 @@
  * and named MCP secrets (/v1/mcp-keys). They run after v1's checks: the role gate refuses members and checkScope refuses
  * API tokens on these routes (src/auth.js), so only the library's own credentials reach them. Secrets are stored hashed
  * (src/store.js createSecret); creating and revoking one is audited through the store's secret hooks (src/security.js).
+ * handlers maps each gate entry the file serves to its handler; v1 reaches them through the handler registry
+ * (src/route-handlers.js; clean code audit SRV-01).
  *
- * Loaded by: src/app.js (v1). Tests: server/test/api-tokens*.test.js, recovery-signin.test.js, mcp-keys.test.js,
+ * Loaded by: src/app.js (the handler registry). Tests: server/test/api-tokens*.test.js, recovery-signin.test.js, mcp-keys.test.js,
  * capture*.test.js, refusal-order.test.js and the HTTP suite.
  */
 const { sha256 } = require("../store");
@@ -15,12 +17,10 @@ const { SCOPES: PUBLIC_API_SCOPES } = require("../int-api"); // named in the API
 const { SCOPES: MCP_SCOPES } = require("../mcp");
 const { readJson, send, HttpError } = require("../http-util");
 
-/** What route returns for a request that is not one of its routes: v1 carries on with the next one. */
-const PASS = Symbol("secrets: not mine");
 
-/** deps: {config, store, devices, w10d, nsSet, clock, publicBase(req), API_SCOPES} → {route(req, res, {seg, M, ns, auth})}. */
+/** deps: {config, store, devices, w10d, nsSet, clock, publicBase(req), API_SCOPES} → {handlers: {gate entry id: fn(req, res, {seg, M, ns, auth, …})}}. */
 function createSecrets({ config, store, devices, w10d, nsSet, clock, publicBase, API_SCOPES }) {
-  async function route(req, res, { seg, M, ns, auth }) {
+  async function secrets(req, res, { seg, M, ns, auth }) {
     // ---- in-app API tokens (wave 9): named, scoped (read / write / capture), optional project limits and expiry ----
     if (seg[0] === "api-tokens") {
       if (seg.length === 1 && M === "POST") {
@@ -148,9 +148,17 @@ function createSecrets({ config, store, devices, w10d, nsSet, clock, publicBase,
       }
       throw new HttpError(404, "not found");
     }
-    return PASS;
+    throw new HttpError(404, "not found"); // what v1 answered when no route took the request
   }
-  return { route };
+  /* One handler for each of the family's gate entries (src/route-handlers.js; clean code audit SRV-01). */
+  const handlers = {
+    "GET POST /v1/api-tokens": secrets, "DELETE /v1/api-tokens/:id": secrets,
+    "GET PUT DELETE /v1/recovery": secrets,
+    "GET POST /v1/capture-tokens": secrets, "DELETE /v1/capture-tokens/:id": secrets,
+    "GET POST DELETE /v1/:secretUrl": secrets,
+    "GET POST /v1/mcp-keys": secrets, "DELETE /v1/mcp-keys/:id": secrets,
+  };
+  return { handlers };
 }
 
-module.exports = { createSecrets, PASS };
+module.exports = { createSecrets };
