@@ -120,6 +120,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   screen uses the page's one escaper instead of a copy. No check moved and every answer, message and screen is the
   same. Tests: `app/test/server-trust.test.js` STR-01 to STR-13 and SRV-AUTH-01, `server-trust.smoke.js` STS-01 to STS-06,
   `features.smoke.js`.
+- App: inside `trustedFetch` (`js/sync/server-trust.js`) four phases are now named local functions, called at the place
+  where their code was: `recheckV2` (the once-a-session v2 offer of an older pin), `remember` (the credentials that
+  asked), `signProof` (the device proof) and `verifyHead` (the checks before a body is read: signed, by the pinned or a
+  vouched-for key, for this nonce, a stream signature only on a stream). The order of the checks is the same. Tests:
+  `server-trust.test.js` (a test per refusal reason), `server-trust.smoke.js`, `n-ha-failover.test.js`,
+  `wave11-sec.test.js`, and the `trusted-fetch` mutation preset above its floor.
 - Server: every refusal of the passkey checks (`src/webauthn.js`) now has its own test, with the exact error code and
   message, so later changes to those checks cannot change a refusal unnoticed. No code changed. Test:
   `server/test/webauthn-refusals.test.js` WAR-01 to WAR-15.

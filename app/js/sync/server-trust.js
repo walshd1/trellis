@@ -180,39 +180,28 @@ const TrellisTrust = (() => {
   }
   const offsets = new Map(); // base → server time minus this device's (seconds), learnt from signed answers
   const nowS = base => Math.floor(now() / 1000) + (offsets.get(norm(base)) || 0);
-  /** fetch(input, init) to the server at base through the pin and the proof (see the header) → a Response whose body was
-   *  checked; throws server_untrusted on a hard stop. raw: the fetch underneath (the page's own, or the native one). */
-  async function trustedFetch(base, input, init, raw, again) {
-    base = norm(base); raw = raw || G.fetch.bind(G);
-    if (alerts.has(base)) { const a = alerts.get(base); throw Object.assign(new Error(T("blocked", "Syncing with this server is stopped until you check its identity (Settings → Sync).")), { status: 0, code: "server_untrusted", reason: a.code }); }
-    let url = typeof input === "string" ? input : input && input.url ? input.url : String(input);
-    let i = Object.assign({}, init || {});
-    if (typeof input === "object" && input && input.url && !init) i = { method: input.method, headers: input.headers, body: /^(GET|HEAD)$/.test(input.method) ? undefined : await input.arrayBuffer(), signal: input.signal };
-    let p = await ensurePin(base, raw);
-    if (!p) return noEpoch(await raw(url, i)); // an older server: unpinned (Settings → Sync says so)
-    // a pin made before its server signed v2: its key document (signed, so the offer cannot be stripped) is read once a session
+  /** A pin made before its server signed v2: its key document (signed, so the offer cannot be stripped) is read once a
+   *  session, and a v2 offer from the same key marks the pin (b: v2 only from then on). → the pin to use. */
+  async function recheckV2(base, p, raw) {
     if (!p.b && !rechecked.has(base)) { rechecked.add(base); try { const d = await keyDoc(base, raw); if (d && d.kid === p.kid && d.sig === 2) { const all = readRec(PINS); all[base] = Object.assign({}, all[base], { b: 1 }); writeRec(PINS, all); p = pin(base); } } catch (e) { /* asked again next session */ } }
-    const method = String(i.method || "GET").toUpperCase();
-    const u = new URL(url, G.location ? G.location.href : undefined); const target = u.pathname.slice(new URL(base).pathname.replace(/\/+$/, "").length) + u.search;
-    const h = new Headers(i.headers || {});
-    const { bytes, type } = await bodyOf(i.body);
-    if (i.body != null) { i.body = bytes; if (type && !h.has("content-type")) h.set("content-type", type); }
-    const nonce = TS.nonce(); h.set("X-Trellis-Challenge", nonce); h.set("X-Trellis-Sig-Version", "2"); // a pin with b takes v2 only (answerOk)
-    const tok = (/^Bearer\s+(\S+)\s*$/i.exec(h.get("authorization") || "") || [])[1] || "";
-    const sid = tok ? "" : sidOf(base); if (sid) h.set("X-Trellis-Session", sid); // answers name the cookie session (v2)
-    const cred = tok ? await TS.hashB64u(tok) : sid ? "s:" + sid : null;
-    if (cred) { const k = used.get(base) || new Set(); k.delete(cred); k.add(cred); if (k.size > 8) k.delete(k.values().next().value); used.set(base, k); }
-    if (/^tdv_/.test(tok) && G.crypto && G.crypto.subtle) {
-      try {
-        const k = await proofKey(base); const t = nowS(base); const bodyHash = await TS.hashB64u(bytes);
-        const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.priv, TE.encode(TS.proofText({ method, target, bodyHash, t, nonce, tokenHash: await TS.hashB64u(tok) }))));
-        h.set("X-Trellis-Proof", TS.fmtProof({ keyId: k.keyId, t, nonce, bodyHash, sig: TS.b64u(sig) })); test.proofs++;
-      } catch (e) { /* no key here: the server decides (a bound credential is refused without its proof) */ }
-    }
-    i.headers = Object.fromEntries(h.entries()); // a plain object: fetch wrappers underneath copy headers with Object.assign (live-push.js), which skips a Headers instance
-    const r = await raw(url, i);
-    const s = TS.parseSig(r.headers.get("x-trellis-sig"));
-    if (!s && OUTAGE.has(r.status)) return outage(r); // a cluster proxy's own busy / moving / no-node answer: an outage, never data
+    return p;
+  }
+  /** Remember the credential (its hash, or "s:" + the session id) that asked base: the last 8, newest last (a replayed
+   *  answer signed for one of them is stale, not forged). */
+  function remember(base, cred) { const k = used.get(base) || new Set(); k.delete(cred); k.add(cred); if (k.size > 8) k.delete(k.values().next().value); used.set(base, k); }
+  /** X-Trellis-Proof on headers h: this device's key for base signs the method, target, body hash, time, nonce and the
+   *  credential's hash. Without a key nothing is added: the server decides (a bound credential is refused without it). */
+  async function signProof(base, h, { method, target, bytes, nonce, tok }) {
+    try {
+      const k = await proofKey(base); const t = nowS(base); const bodyHash = await TS.hashB64u(bytes);
+      const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.priv, TE.encode(TS.proofText({ method, target, bodyHash, t, nonce, tokenHash: await TS.hashB64u(tok) }))));
+      h.set("X-Trellis-Proof", TS.fmtProof({ keyId: k.keyId, t, nonce, bodyHash, sig: TS.b64u(sig) })); test.proofs++;
+    } catch (e) { /* no key here: the server decides (a bound credential is refused without its proof) */ }
+  }
+  /** The checks before an answer's body is read: signed (s, its parsed X-Trellis-Sig), by the pinned key or a key it
+   *  vouched for, for this request's nonce, and a stream signature only on an event stream it covers. → the key that signed;
+   *  throws a hard stop, or stale_answer for a replayed copy of an earlier answer. */
+  async function verifyHead(base, r, s, { method, target, nonce, cred }, raw) {
     let key = pin(base);
     try { // a refused answer's body is cancelled: left unread it keeps the request open (a connection, a service worker waiting to take over)
       if (!s) throw untrusted(base, "unsigned");
@@ -227,6 +216,35 @@ const TrellisTrust = (() => {
       }
       if (s.mode === "s" && (!/^text\/event-stream/i.test(r.headers.get("content-type") || "") || !(await answerOk(r, null, key, { method, target, nonce, cred }, "s")))) throw untrusted(base, "bad_sig");
     } catch (e) { try { if (r.body && !r.bodyUsed) r.body.cancel().catch(() => {}); } catch (x) { /* gone */ } throw e; }
+    return key;
+  }
+  /** fetch(input, init) to the server at base through the pin and the proof (see the header) → a Response whose body was
+   *  checked; throws server_untrusted on a hard stop. raw: the fetch underneath (the page's own, or the native one). */
+  async function trustedFetch(base, input, init, raw, again) {
+    base = norm(base); raw = raw || G.fetch.bind(G);
+    if (alerts.has(base)) { const a = alerts.get(base); throw Object.assign(new Error(T("blocked", "Syncing with this server is stopped until you check its identity (Settings → Sync).")), { status: 0, code: "server_untrusted", reason: a.code }); }
+    let url = typeof input === "string" ? input : input && input.url ? input.url : String(input);
+    let i = Object.assign({}, init || {});
+    if (typeof input === "object" && input && input.url && !init) i = { method: input.method, headers: input.headers, body: /^(GET|HEAD)$/.test(input.method) ? undefined : await input.arrayBuffer(), signal: input.signal };
+    let p = await ensurePin(base, raw);
+    if (!p) return noEpoch(await raw(url, i)); // an older server: unpinned (Settings → Sync says so)
+    p = await recheckV2(base, p, raw);
+    const method = String(i.method || "GET").toUpperCase();
+    const u = new URL(url, G.location ? G.location.href : undefined); const target = u.pathname.slice(new URL(base).pathname.replace(/\/+$/, "").length) + u.search;
+    const h = new Headers(i.headers || {});
+    const { bytes, type } = await bodyOf(i.body);
+    if (i.body != null) { i.body = bytes; if (type && !h.has("content-type")) h.set("content-type", type); }
+    const nonce = TS.nonce(); h.set("X-Trellis-Challenge", nonce); h.set("X-Trellis-Sig-Version", "2"); // a pin with b takes v2 only (answerOk)
+    const tok = (/^Bearer\s+(\S+)\s*$/i.exec(h.get("authorization") || "") || [])[1] || "";
+    const sid = tok ? "" : sidOf(base); if (sid) h.set("X-Trellis-Session", sid); // answers name the cookie session (v2)
+    const cred = tok ? await TS.hashB64u(tok) : sid ? "s:" + sid : null;
+    if (cred) remember(base, cred);
+    if (/^tdv_/.test(tok) && G.crypto && G.crypto.subtle) await signProof(base, h, { method, target, bytes, nonce, tok });
+    i.headers = Object.fromEntries(h.entries()); // a plain object: fetch wrappers underneath copy headers with Object.assign (live-push.js), which skips a Headers instance
+    const r = await raw(url, i);
+    const s = TS.parseSig(r.headers.get("x-trellis-sig"));
+    if (!s && OUTAGE.has(r.status)) return outage(r); // a cluster proxy's own busy / moving / no-node answer: an outage, never data
+    const key = await verifyHead(base, r, s, { method, target, nonce, cred }, raw);
     if (s.mode === "s") {
       offsets.set(base, s.t - Math.floor(now() / 1000)); test.verified++;
       return new Response(frames(base, r.body, key, nonce, s.kid), { status: r.status, statusText: r.statusText, headers: epochOf(r, s) });
