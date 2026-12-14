@@ -18,7 +18,8 @@
  * S.ready), o.server (true, an env object, or a function of {port, base, dataDir} that gives one: a real sync server
  * from test/sync-server-lib.js that also serves the app; the page opens there), o.http (the app folder served over HTTP
  * on 127.0.0.1 by test/browser-lib.js serveApp, and the page opens there: for code that fetches files next to the
- * page), o.noPage (fn gets no page: server-only cases).
+ * page), o.ignore (a RegExp: page errors the case causes on purpose, which do not count), o.downloads (the context
+ * accepts downloads), o.noPage (fn gets no page: server-only cases).
  * fn gets {p, ok, ev, wait, go, open, h, ctx}. open(oo) opens one more page in its own context (a second device: oo is
  * laid over the case's options, its page errors are counted and its context closes with the case). go(route) opens a
  * route and waits until the app has drawn it (wait-lib.js settle). wait(ms) is a fixed sleep that
@@ -55,9 +56,9 @@ function suite(name, so = {}) {
     let h = null, web = null, websrv = null; const ctxs = [], pages = [];
     /** A context and page with the case's options (oo laid over o), the app open and ready → p (p.ctx its context). */
     async function page(oo) {
-      const ctx = await browser.newContext({ viewport: { width: oo.width || 1280, height: oo.height || 860 }, locale: oo.locale || "en-US", colorScheme: oo.dark ? "dark" : "light" });
+      const ctx = await browser.newContext(Object.assign({ viewport: { width: oo.width || 1280, height: oo.height || 860 }, locale: oo.locale || "en-US", colorScheme: oo.dark ? "dark" : "light" }, oo.downloads ? { acceptDownloads: true } : {}));
       ctxs.push(ctx);
-      const p = await ctx.newPage(); p.ctx = ctx; p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); pages.push(p);
+      const p = await ctx.newPage(); p.ctx = ctx; p.errs = []; p.on("pageerror", e => { if (!(oo.ignore && oo.ignore.test(e.message))) p.errs.push(e.message); }); pages.push(p);
       if (oo.before) await oo.before(p, ctx);
       const allow = url => (h && url.startsWith(h.base)) || (web && url.startsWith(web + "/")) || (oo.allow ? oo.allow(url) : false);
       p.blocked = []; // the addresses this page tried that were aborted

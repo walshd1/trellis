@@ -116,11 +116,21 @@ async function quiet(fn) {
     await assert.rejects(fetch(base + "/index.html"), "the server stops with the case");
   });
 
+  await t("SML-10 o.ignore leaves out the page errors a case causes on purpose, and only those; o.downloads reaches the context", async () => {
+    const log = {};
+    const { r, out } = await quiet(() => { const S = suite("ign", { launch: async () => fakeBrowser(log), only: "" }); return S.run(() => S.T("I-1", ({ p }) => {
+      p.emit("pageerror", { message: "KDG boom on purpose" }); p.emit("pageerror", { message: "a real fault" });
+    }, { ignore: /KDG boom/, downloads: true })); });
+    assert.equal(r, false); assert.equal(log.ctxOpts.acceptDownloads, true);
+    assert.ok(out.some(l => /no page errors: a real fault$/.test(l)), "the real fault fails the case, the expected one is left out: " + out.join(" / "));
+  });
+
   await t("SML-07 ratchet: smoke suites with their own inline per-case runner may only fall (TST-02; migrate to test/smoke-lib.js)", async () => {
     // 122 suites had one when the shared runner came (2026-12-14); e-sec, net-sec and ai-gate were the pilot, and
     // save-errors, ws2-gaps, link-providers, d-plugins, audit8-app, ws1-gaps and the three sync suites (delta-sync,
-    // inbox-sync, edgeless-sync), r15, r16 and r10 followed. Lower INLINE_MAX when the count falls; never raise it.
-    const INLINE_MAX = 107;
+    // inbox-sync, edgeless-sync), r15, r16, r10 and k-diag followed. Lower INLINE_MAX when the count falls; never raise
+    // it.
+    const INLINE_MAX = 106;
     const fs = require("node:fs"), path = require("node:path");
     const re = /(^|\n)[ \t]*(?:const|let) T = async\b|\basync function T\(/;
     assert.ok(re.test("const T = async (id, fn) => {}") && re.test("  async function T(id) {}") && !re.test("const { T, run } = suite(\"x\");"), "the check sees an inline runner, not the shared one");

@@ -10,54 +10,49 @@
  *   KDG-04 the error ring keeps only the last 20 errors, redacted, in memory (nothing in localStorage)
  * Run: node app/test/k-diag.smoke.js (ONLY=KDG-02 runs one). Network is blocked. */
 "use strict";
-const { browserType, grantClipboard } = require("./browser-lib.js");
-const path = require("path");
+const { grantClipboard } = require("./browser-lib.js");
 const fs = require("fs");
 const { skipE2E } = require("./e2e-lib.js");
-const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
-let n = 0; const fails = []; let browser;
+const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
+const S_ = suite("k-diag smoke");
 
 /* the personal and secret strings of the seeded library: none may reach the report */
 const SECRETS = ["Renew Priya's passport", "Ask Dr Okafor about the scan results", "PIN 4417 for the garage", "Quarterly board pack for Lumen Ltd", "Wedding of Ingrid and Tomasz",
   "Hollowmere Lane", "priya.raman@example.org", "tomasz.k@mailbox.example", "sk-ant-api03-ZXCVBNMASDFGHJKLQWERTY123456", "tapi_SyncTokenAbcdefghijklmnop", "ghp_GithubTokenAbcdefghijkl0123",
   "sync.hollowmere-family.net", "https://sync.hollowmere-family.net:8443", "correct horse battery staple", "Okafor", "Ingrid", "Lumen", "Ravenscourt", "Zephyrine", "xylo-fam"];
 
-const T = async (id, fn) => {
-  if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US", acceptDownloads: true }); await grantClipboard(ctx); // clipboard permissions in Chromium, a navigator.clipboard stand-in elsewhere (browser-lib.js)
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  try {
-    const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => { if (!/KDG boom/.test(e.message)) p.errs.push(e.message); });
-    p.net = []; await p.route(/^https?:\/\//, r => { const q = r.request(); p.net.push({ url: q.url(), body: q.postData() || "" }); r.abort(); });
-    await p.goto(APP + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
-    const ev = (f, a) => p.evaluate(f, a);
-    await ev(s => { // the seeded library
-      const [title1, note1, pin, board, wedding, lane, mail1, mail2, ak, tok, gh, host, url, pass, okafor, ingrid, lumen, raven, zeph, ctx] = s;
-      const area = { id: "kdg-area", name: raven }; S.settings.areas = (S.settings.areas || []).concat([area]);
-      const pr = createProject({ name: board, areaId: area.id, notes: "Lives at 4 " + lane });
-      createTask({ title: title1, notes: note1 + "\n" + pin + "\nmail " + mail1, status: "next", projectId: pr.id, tags: [zeph.toLowerCase()], contexts: [ctx], steps: [{ id: "s1", text: wedding, done: false }] });
-      createTask({ title: "Call " + okafor + " and " + ingrid, status: "waiting", notes: "Lumen contract with " + mail2 });
-      ensureTag(zeph.toLowerCase()); ensureContext(ctx);
-      S.settings.people = (S.settings.people || []).concat([{ id: "kdg-p", name: ingrid + " Larsen", email: mail2 }]);
-      S.settings.aiApiKey = ak; S.settings.webhookSecret = gh; S.settings.customCss = "/* " + lumen + " */"; S.settings.signature = "Sent by " + ingrid;
-      saveSettings();
-      pxMeta().set("sync", { provider: "selfhosted-web", auto: true, url: url + "/?token=" + tok, lastSyncAt: Date.now() - 60000, lastError: { code: "auth", status: 401, message: "401 from " + url + " with " + tok } });
-      pxMeta().set("w5dServer", { url, token: tok });
-      // no automatic "sync when the page opens" (js/sync/auto-sync.js, 1.2 s after boot): that sync fails against the blocked
-      // network and replaces the seeded lastError with its own, at a moment that depends on how busy the machine is
-      pxMeta().set("gxAutoSync", { onOpen: false });
-      pxMeta().set("syncHistory", [{ at: Date.now() - 120000, ok: true, added: 2, updated: 1, removed: 0 }, { at: Date.now() - 60000, ok: false, code: "auth" }]);
-      if (window.W11X && W11X.addSecret) { W11X.addSecret(tok); W11X.addSecret(pass); }
-      // errors that carry a task title, an address and a token
-      setTimeout(() => { throw new Error("KDG boom while saving " + title1 + " to " + url + "?token=" + tok); }, 0);
-      Promise.reject(new Error("KDG boom rejected for " + mail1 + " " + pass));
-    }, SECRETS);
-    await p.waitForTimeout(300);
-    await fn({ p, ev, ok, ctx });
-    if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | "));
-  } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
-  finally { await ctx.close(); }
-};
+/* A case with the seeded library below. Downloads are accepted and the clipboard granted (Chromium's permissions, a
+ * navigator.clipboard stand-in elsewhere: browser-lib.js); every blocked request is kept in p.net with its body; the
+ * "KDG boom" errors the seeding throws on purpose do not count as page errors. */
+const T = (id, fn) => S_.T(id, async ({ p, ev, ok, ctx }) => {
+  await ev(s => { // the seeded library
+    const [title1, note1, pin, board, wedding, lane, mail1, mail2, ak, tok, gh, host, url, pass, okafor, ingrid, lumen, raven, zeph, ctx] = s;
+    const area = { id: "kdg-area", name: raven }; S.settings.areas = (S.settings.areas || []).concat([area]);
+    const pr = createProject({ name: board, areaId: area.id, notes: "Lives at 4 " + lane });
+    createTask({ title: title1, notes: note1 + "\n" + pin + "\nmail " + mail1, status: "next", projectId: pr.id, tags: [zeph.toLowerCase()], contexts: [ctx], steps: [{ id: "s1", text: wedding, done: false }] });
+    createTask({ title: "Call " + okafor + " and " + ingrid, status: "waiting", notes: "Lumen contract with " + mail2 });
+    ensureTag(zeph.toLowerCase()); ensureContext(ctx);
+    S.settings.people = (S.settings.people || []).concat([{ id: "kdg-p", name: ingrid + " Larsen", email: mail2 }]);
+    S.settings.aiApiKey = ak; S.settings.webhookSecret = gh; S.settings.customCss = "/* " + lumen + " */"; S.settings.signature = "Sent by " + ingrid;
+    saveSettings();
+    pxMeta().set("sync", { provider: "selfhosted-web", auto: true, url: url + "/?token=" + tok, lastSyncAt: Date.now() - 60000, lastError: { code: "auth", status: 401, message: "401 from " + url + " with " + tok } });
+    pxMeta().set("w5dServer", { url, token: tok });
+    // no automatic "sync when the page opens" (js/sync/auto-sync.js, 1.2 s after boot): that sync fails against the blocked
+    // network and replaces the seeded lastError with its own, at a moment that depends on how busy the machine is
+    pxMeta().set("gxAutoSync", { onOpen: false });
+    pxMeta().set("syncHistory", [{ at: Date.now() - 120000, ok: true, added: 2, updated: 1, removed: 0 }, { at: Date.now() - 60000, ok: false, code: "auth" }]);
+    if (window.W11X && W11X.addSecret) { W11X.addSecret(tok); W11X.addSecret(pass); }
+    // errors that carry a task title, an address and a token
+    setTimeout(() => { throw new Error("KDG boom while saving " + title1 + " to " + url + "?token=" + tok); }, 0);
+    Promise.reject(new Error("KDG boom rejected for " + mail1 + " " + pass));
+  }, SECRETS);
+  await p.waitForTimeout(300);
+  await fn({ p, ev, ok, ctx });
+}, {
+  downloads: true, ignore: /KDG boom/,
+  before: async (p, ctx) => { await grantClipboard(ctx); p.net = []; },
+  route: (r, p) => { const q = r.request(); p.net.push({ url: q.url(), body: q.postData() || "" }); return r.abort(); },
+});
 /** Open Settings → About and press the given diagnostic button; returns the reviewed report text. */
 async function openReport(p, ev, v) {
   await ev(() => go("settings/about")); await p.waitForTimeout(300);
@@ -66,9 +61,7 @@ async function openReport(p, ev, v) {
   return p.inputValue("#modalWrap .dgr-text");
 }
 
-(async () => {
-  browser = await browserType.launch();
-
+S_.run(async () => {
   await T("KDG-01", async ({ p, ev, ok }) => {
     ok(await p.evaluate(() => typeof Diagnostics === "undefined"), "the report code is not loaded at start-up");
     const txt = await openReport(p, ev);
@@ -120,8 +113,4 @@ async function openReport(p, ev, v) {
     ok(errs.every(e => !e.msg.includes("ghp_GithubTokenAbcdefghijkl0123")), "each kept error is redacted");
     ok(await ev(() => { for (let i = 0; i < localStorage.length; i++) { const v = localStorage.getItem(localStorage.key(i)) || ""; if (v.includes("KDG boom number")) return false; } return true; }), "the ring is not written to localStorage");
   });
-
-  await browser.close();
-  console.log(`\n${n} checks, ${fails.length} failed`);
-  if (fails.length) { fails.forEach(f => console.log("FAIL " + f)); process.exit(1); }
-})();
+});
