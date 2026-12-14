@@ -4,32 +4,15 @@
  *   WS2-S02 G6: Settings → Integrations → Task sources: an issue source's "Title, project and labels" fields, the preview
  *           (unknown placeholders and unreadable label map lines flagged), saving, and a sync (fake Gitea through GXUI.fetch)
  *           that makes the task with the templated title, the project from its template, mapped tags, priority and property.
- * Run: NODE_PATH=/opt/node22/lib/node_modules node test/ws2-gaps.smoke.js */
+ * Run: node app/test/ws2-gaps.smoke.js   (ONLY=WS2-S01 to run one case) */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js");
+const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
 const { until, value, lazyIdle } = require("./wait-lib.js");
-const path = require("path");
-const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
-let n = 0; const fails = []; let browser;
-const T = async (id, fn) => {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
-  const p = await ctx.newPage(); const errs = [];
-  p.on("pageerror", e => errs.push(e.message));
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  try {
-    await p.route(/^https?:\/\//, r => r.abort());
-    await p.goto(APP + "#inbox");
-    await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
-    await p.addStyleTag({ content: "#alerts{display:none!important}" });
-    await fn({ p, ok, ev: (f, a) => p.evaluate(f, a) });
-    if (errs.length) throw new Error("page errors: " + errs.join(" | "));
-  } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
-  finally { await ctx.close(); }
-};
+const S_ = suite("ws2-gaps smoke");
+/* Cases run at 1280 × 900 with the alert area hidden, so a toast never covers what a case clicks. */
+const T = (id, fn) => S_.T(id, async c => { await c.p.addStyleTag({ content: "#alerts{display:none!important}" }); await fn(c); }, { height: 900 });
 
-(async () => {
-  browser = await chromium.launch();
-
+S_.run(async () => {
   await T("WS2-S01", async ({ p, ok, ev }) => {
     const ids = await ev(() => {
       const a = createTask({ title: "Water the plants", status: "next" }); const b = createTask({ title: "Imported chore", status: "next" });
@@ -87,8 +70,4 @@ const T = async (id, fn) => {
     ok(JSON.stringify(t.tags) === JSON.stringify(["defect", "keep"]) && t.priority === 3, "labels mapped to a tag and a priority; others stay");
     ok(await ev(id => (S.tasks[id].cf || {}).fArea, t.id) === "oUi", "a label mapped to the project's property");
   });
-
-  await browser.close();
-  console.log(fails.length ? `\n${fails.length} failed:\n${fails.join("\n")}` : `\n${n} checks passed`);
-  process.exit(fails.length ? 1 : 0);
-})();
+});

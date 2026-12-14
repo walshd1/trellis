@@ -6,28 +6,18 @@
  *   SE-04 switching into an isolated workspace (js/projects/workspace-isolation.js): no reload after a failed save
  *   SE-05 automatic backups (js/io/backups.js): failures are reported quietly and Settings says so after the second one
  *   SE-06 a failed backup run that several triggers wait for at once is counted and reported once
- * Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/save-errors.smoke.js */
+ * Run: node app/test/save-errors.smoke.js   (ONLY=SE-03 or ONLY='SE-0*' to run some cases) */
 "use strict";
-const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
-const path = require("path");
-const APP = "file://" + path.resolve(__dirname, "../index.html");
-let n = 0; const fails = [];
-const T = async (id, fn, o = {}) => {
-  const b = await browserType.launch();
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } }); const p = await ctx.newPage(); const errs = [];
-  p.on("pageerror", e => errs.push(e.message));
-  await p.route(/^https?:\/\//, r => r.abort());
-  await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
-  await p.evaluate(() => { window.__se = []; Hooks.on("save:failed", c => { window.__se.push(c.where + (c.quiet ? ":quiet" : "")); }); });
-  const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  try { await fn({ p, ev, wait, ok }); if (errs.length) throw new Error("page errors: " + errs.join(" | ")); }
-  catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
-  finally { await b.close(); }
-};
+const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
+const S_ = suite("save-errors smoke");
+/* Every case records the "save:failed" events it sees in window.__se before it starts. */
+const T = (id, fn) => S_.T(id, async c => {
+  await c.ev(() => { window.__se = []; Hooks.on("save:failed", e => { window.__se.push(e.where + (e.quiet ? ":quiet" : "")); }); });
+  await fn(c);
+});
 const bar = ev => ev(() => { const el = document.getElementById("w10u-savebar"); return el && !el.hidden ? el.textContent : null; });
 
-(async () => {
+S_.run(async () => {
   await T("SE-01", async ({ ev, ok, wait }) => {
     await ev(() => reportSaveError(new Error("x"), "test", 1)); await wait();
     ok(!(await bar(ev)) && (await ev(() => window.__se.join())) === "test:quiet", "a quiet report: the event, no banner");
@@ -79,7 +69,4 @@ const bar = ev => ev(() => { const el = document.getElementById("w10u-savebar");
     const r = await ev(() => [window.__se.length, IOXUI.bkFails, window.__runs]);
     ok(r[2] >= 1 && r[0] === r[2] && r[1] === r[2], "each failed run is reported and counted once, however many triggers wait for it (reports, count, runs): " + r);
   });
-
-  console.log(`\n${n} checks, ${fails.length} failed`);
-  if (fails.length) { console.log(fails.join("\n")); process.exit(1); }
-})();
+});

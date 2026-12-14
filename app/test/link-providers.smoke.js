@@ -4,29 +4,19 @@
           export, the backup data or the settings file
    LPS-02 Ask each time in the real dialog (Don't add / Add), the Settings list (lazy: mode, counts, Revoke, Revoke all)
           and the manual pair that shows the token once
-   Run: NODE_PATH=… node test/link-providers.smoke.js */
+   Run: node app/test/link-providers.smoke.js   (ONLY=LPS-01 to run one case) */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
-const path = require("path");
-const APP = "file://" + path.resolve(__dirname, "../index.html");
-let n = 0; const fails = [];
-const T = async (id, fn) => {
-  const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
-  const p = await ctx.newPage(); const errs = [];
-  p.on("pageerror", e => errs.push(e.message));
-  await p.route(/^https?:\/\//, r => r.abort());
-  await p.goto(APP + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
-  await p.addStyleTag({ content: "#alerts{display:none!important}" });
-  await p.evaluate(() => { window.__toasts = []; const t0 = window.toast; window.toast = function (m) { window.__toasts.push(String(m)); return t0.apply(this, arguments); }; });
-  const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  try { await fn({ p, ev, wait, ok }); if (errs.length) throw new Error("page errors: " + errs.join(" | ")); }
-  catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
-  finally { await b.close(); }
-};
+const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
+const S_ = suite("link-providers smoke");
+/* Cases run at 1280 × 900 with the alert area hidden; window.__toasts records every toast's text. */
+const T = (id, fn) => S_.T(id, async c => {
+  await c.p.addStyleTag({ content: "#alerts{display:none!important}" });
+  await c.ev(() => { window.__toasts = []; const t0 = window.toast; window.toast = function (m) { window.__toasts.push(String(m)); return t0.apply(this, arguments); }; });
+  await fn(c);
+}, { height: 900 });
 const count = ev => ev(() => Object.keys(S.tasks).length);
 
-(async () => {
+S_.run(async () => {
   await T("LPS-01", async ({ p, ev, wait, ok }) => {
     const n0 = await count(ev);
     await ev(() => trellisOpenLink("trellis://add?text=Sneaky")); await wait(300);
@@ -100,7 +90,4 @@ const count = ev => ev(() => Object.keys(S.tasks).length);
     await p.click('[data-lp-list] [data-act="lp-revoke-all"]'); await wait(300);
     ok(await ev(() => !document.querySelector("[data-lp-list] tr[data-lp-id]") && TrellisStorage.meta.get("linkProviders").list.length === 0), "Revoke all");
   });
-
-  console.log(`link-providers.smoke.js: ${n} checks, ${fails.length} failed`);
-  if (fails.length) { console.log(fails.join("\n")); process.exit(1); }
-})();
+});
