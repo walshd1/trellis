@@ -15,8 +15,7 @@
   "use strict";
   if (typeof window === "undefined" || typeof document === "undefined") return;
   const IT = LXP("afe.");
-  /** HTML-escape text (core.js esc where loaded, else a local escape for the editor running alone). */
-  const E = s => (typeof esc === "function" ? esc(s) : String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
+  const E = esc; // core.js (a start-up script, like LXP and $ above)
   const $1 = $; // core.js
   const $all = $$;
   const ZW = /\u200b/g;

@@ -202,6 +202,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   strings (`LXP` helper, key and English text). Clean code audit FEA-14 (part). Tests: I18L-06 (a key built from a
   prefix has an entry for every value), I18L-07 (`toast()` calls with an English literal may only fall, 98 today), MG-06
   in `mindwtr-gaps.smoke.js` (the toast names the status from the catalogue; failed before).
+- App: the page editor (`js/notes/editor-core.js`) uses the app's `esc` instead of its own copy behind a `typeof esc`
+  guard. Both escape the same five characters, and the file already calls other start-up helpers unguarded. The
+  typecheck baseline (860) and the architecture count of `typeof` guards (1,433) were lowered. Clean code audit FEA-13
+  (the example it names). Tests: `arch.test.js`, the typecheck, `appflowy-editor.smoke.js`, `docs-editor.smoke.js`.
 - App: `setSetting(key, value)` in `js/core/core.js` sets one top-level setting and saves it. It replaces 151 pairs of
   `S.settings.key = value; saveSettings()` in 82 files. Three pairs after a brace-less `if` or `else` keep their form,
   because there the save runs whatever the condition. No behaviour change; start-up code is about 1.1 KB smaller and its
