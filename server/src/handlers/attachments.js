@@ -210,7 +210,7 @@ function createAttachments({ config, store, service, quota, corsHeaders, w10d })
   function pathClash(e) { return e && ["ENOTDIR", "EISDIR", "EEXIST", "EPERM"].includes(e.code) ? new HttpError(409, "that attachment path clashes with another attachment") : e; }
 
   /** The /v1 handler registry's entries (src/route-handlers.js; SRV-01). A PUT to attachments/blobs/<anything> goes to
-   *  the blob store (src/w10-data.js) first, as it always has: a name that is not a SHA-256 falls under the general
+   *  the blob store (src/blob-store.js, through src/event-stream.js) first, as it always has: a name that is not a SHA-256 falls under the general
    *  attachment entry and is refused there. */
   function serve(req, res, { url, seg, M, ns, q, auth }) {
     if (w10d.handles(seg, M)) return w10d.handlers["PUT /v1/attachments/blobs/:hash"](req, res, { seg, M, ns, q, auth });

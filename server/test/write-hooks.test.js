@@ -1,6 +1,6 @@
 "use strict";
 /* Every write path of the service (src/service.js) reaches both after-write hooks: the event-stream nudge
-   (src/w10-data.js, open streams and their watchers) and the bus event trellis.event.library-changed (src/bus/wire.js).
+   (src/event-stream.js, open streams and their watchers) and the bus event trellis.event.library-changed (src/bus/wire.js).
 
    WH-01  each exported function of the service is classified as a write path or not, so a new one cannot be missed
    WH-02  putData, mutate, capture, emailIn, formIn (a public form answer) and delta each nudge a watcher of the library

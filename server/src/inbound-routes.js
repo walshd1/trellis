@@ -205,9 +205,9 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET", V + "/signal", { q: { rooms: S.str({ max: 400 }), after: INT_Q, wait: INT_Q }, code: "signal_bad" });
   add("POST", V + "/signal", { body: message("signal"), code: "signal_bad" });
   add("GET", V + "/events", { q: { device: S.str({ max: 200 }) } });
-  // src/w10-data.js presencePost: {device?, deviceName, on, taskId, since}
+  // src/event-stream.js presencePost: {device?, deviceName, on, taskId, since}
   add("GET POST", V + "/presence", { body: J(S.obj({ device: S.str({ max: 200 }), deviceName: S.maybe(S.str({ max: 200 })), on: S.bool(), taskId: S.maybe(S.str({ max: 200 })), since: S.maybe(S.oneOf(S.num(), S.str({ max: 40 }))) })) });
-  add("PUT", V + "/attachments/blobs/:hash", { params: { hash: /^[0-9a-f]{64}$/ }, body: raw({ ct: ["*"], max: "maxAttachment" }), why: "a content-addressed file (src/w10-data.js checks the hash)" });
+  add("PUT", V + "/attachments/blobs/:hash", { params: { hash: /^[0-9a-f]{64}$/ }, body: raw({ ct: ["*"], max: "maxAttachment" }), why: "a content-addressed file (src/blob-store.js checks the hash)" });
   // tasks
   const TASKS_Q = Object.assign({ query: TEXT_Q, status: S.str({ max: 40 }), all: BOOLISH, deleted: BOOLISH, projectId: S.str({ max: 80 }), isFocusedToday: BOOLISH }, PAGE_Q, WS_Q);
   add("GET", V + "/tasks", { q: TASKS_Q });

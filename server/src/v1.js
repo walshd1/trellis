@@ -5,7 +5,7 @@
  * keep their order: the signalling relay (full tokens only), capture-only tokens (POST /v1/capture only), the role gate of
  * shared spaces, the API token scope, then the inbound gate's second stage (src/inbound.js prepare: the route, its query
  * and body). Then the handler registry (src/route-handlers.js): the handler the families of src/handlers/ (and
- * src/w10-data.js) registered for the gate's entry of the request. ctx carries the server's parts (src/compose.js),
+ * src/event-stream.js) registered for the gate's entry of the request. ctx carries the server's parts (src/compose.js),
  * sign-in (src/auth.js) and the handler registry.
  *
  * Loaded by: src/app.js. Tests: server/test/refusal-order.test.js (the order of the checks), rest.test.js,

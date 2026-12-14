@@ -1964,7 +1964,7 @@ back with it. Annotations go through `POST/DELETE /v1/tasks/:id/comments` (comme
 
 #### Live push (server events) and the merge base
 
-*From the old contract, "Wave 10 data (wave10-data.js, prefix w10d; server/src/w10-data.js)":*
+*From the old contract, "Wave 10 data (wave10-data.js, prefix w10d; server/src/event-stream.js)":*
 
 - Sync (js/sync/sync.js): `planApply(state, merged, {base})` — `base` = the snapshot the sync uploaded; records created or edited and
   settings changed while the sync was in flight are kept / merged again instead of deleted or put back (`applySnapshot(merged, base)`).
@@ -2359,7 +2359,7 @@ settings.defaultStartTime / defaultPlannedTime: "HH:MM" | null   // with default
 
 #### Date-only reminders
 
-*From the old contract, "Wave 10 data (wave10-data.js, prefix w10d; server/src/w10-data.js)":*
+*From the old contract, "Wave 10 data (wave10-data.js, prefix w10d; server/src/event-stream.js)":*
 
 ```
 settings.w10dDateRem: {time: "HH:MM", start: bool, due: bool} | null   // date-only start / due dates remind at `time` on their
@@ -2368,7 +2368,7 @@ settings.w10dDateRem: {time: "HH:MM", start: bool, due: bool} | null   // date-o
 
 #### Large attachments
 
-*From the old contract, "Wave 10 data (wave10-data.js, prefix w10d; server/src/w10-data.js)":*
+*From the old contract, "Wave 10 data (wave10-data.js, prefix w10d; server/src/event-stream.js)":*
 
 ```
 attachment.blob: sha256 hex        // a large (local:"idb") file is also in the sync server's blob store
@@ -6409,7 +6409,7 @@ described after the server's.
   `TRELLIS_SYNC_LIVE=0` (then `/v1/live` is `404`). `GET /v1/live?tab=<[a-z0-9]{1,16}>` (member token, viewer+): a Server-Sent
   Events stream of the member's own space: `hello {me, tab, e2e, peers: [presence], cursors: [cursor], at}` (the others'
   last presence and cursor per tab, kept 30 s), `changed {by: memberId | null, at}` (the space's stored data changed: the
-  same content-hash check as `/v1/events` (src/w10-data.js `watch`), `by` = the member whose request wrote it; or an
+  same content-hash check as `/v1/events` (src/event-stream.js `watch`), `by` = the member whose request wrote it; or an
   editor's `changed` message, one per space per 250 ms), `presence {member, name, tab, view, rec: {coll, id} | null, on,
   at}`, `cursor {member, name, tab, rec, field: "notes" | "body" | "title", seg, a, h, at}` (block editor; a position is
   `{b: block id, n: occurrence, i: block ordinal, o: text offset, pre?: ≤ 16 characters before it}`, null = left the

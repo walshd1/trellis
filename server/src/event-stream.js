@@ -1,6 +1,7 @@
 "use strict";
 /**
- * Wave 10 data features of the sync server (prefix w10d; app side: app/js/sync/live-push.js, app/js/tasks/attachments-server.js). Node built-ins only.
+ * Event streams of the sync server (prefix w10d; app side: app/js/sync/live-push.js). Node built-ins only. Was
+ * src/w10-data.js (clean code audit EXT-03 step 3: the blob store moved to src/blob-store.js; createW10Data stays as an alias).
  *
  *  1. Push channel (FULL-SUPERPROD SP-X05): GET /v1/events is a Server-Sent Events stream per namespace.
  *       event: hello     {device, presence:[…], at, last}          once, on connect; last = {by, at} of the latest "changed"
@@ -18,25 +19,18 @@
  *     from closing the stream. At most 32 streams per namespace and 1000 in all (503 beyond).
  *     POST /v1/presence {on, taskId, since, deviceName} publishes this device's tracking state (kept in memory 18 h);
  *     GET /v1/presence lists it. Server-config tokens only (API tokens are refused by the scope check).
- *  2. Blob store for large attachments (FULL-TICKTICK 37 / FULL-OMNIFOCUS 36): PUT /v1/attachments/blobs/<sha256 hex>
- *     stores a file under its own SHA-256. The body must hash to the name (422 otherwise); a blob that already exists is
- *     not uploaded again ({dedup:true}, the body is discarded). Limits: the attachment limit per file
- *     (TRELLIS_SYNC_MAX_ATTACHMENT_BYTES, 413) and a per-namespace total for blobs (TRELLIS_SYNC_BLOB_QUOTA_BYTES,
- *     default 2 GB, 507). GET / HEAD / DELETE and the orphan cleanup are the ordinary attachment routes.
+ *  2. PUT /v1/attachments/blobs/<sha256 hex> is served here and handled by src/blob-store.js.
+ * Tests: server/test/wave10-data.test.js, w10-hello.test.js, write-hooks.test.js, o-monitoring.test.js.
  */
-const fs = require("node:fs");
-const fsp = require("node:fs/promises");
-const path = require("node:path");
 const crypto = require("node:crypto");
 const { HttpError, readJson, send } = require("./http-util");
-const { requestGuard, requestContext } = require("./security");
+const { requestContext } = require("./security");
+const { createBlobStore } = require("./blob-store");
 
 const ENC_FORMAT = "trellis-sync-enc";
-const HASH_RE = /^[0-9a-f]{64}$/;
 const DEV_RE = /^[A-Za-z0-9._:-]{1,80}$/;
 const PRESENCE_TTL_MS = 18 * 3600e3;
 const MAX_PER_NS = 32, MAX_TOTAL = 1000, PING_MS = 25000; // MAX_TOTAL: the default of TRELLIS_SYNC_EVENTS_MAX
-const GB = 1024 * 1024 * 1024;
 
 function contentHash(snap) {
   if (!snap || typeof snap !== "object") return "none";
@@ -46,8 +40,8 @@ function contentHash(snap) {
 }
 const cleanDev = v => (typeof v === "string" && DEV_RE.test(v) ? v : null);
 
-function createW10Data({ service, store, config, clock = () => new Date(), logger = null, env = process.env, quota = null }) {
-  const blobQuota = () => { const v = Number(config.blobQuotaBytes != null ? config.blobQuotaBytes : env.TRELLIS_SYNC_BLOB_QUOTA_BYTES); return Number.isFinite(v) && v > 0 ? v : 2 * GB; };
+function createEventStream({ service, store, config, clock = () => new Date(), logger = null, env = process.env, quota = null }) {
+  const blobs = createBlobStore({ store, config, env, quota }); // src/blob-store.js
   const subs = new Map(); // ns -> Set<{res, device, via}>
   // open event streams per process (TRELLIS_SYNC_EVENTS_MAX; docs/CAPACITY.md sizes a cluster node for 10 000 or more)
   const maxTotal = (() => { const v = Number(config.eventsMax != null ? config.eventsMax : env.TRELLIS_SYNC_EVENTS_MAX); return Number.isInteger(v) && v > 0 ? v : MAX_TOTAL; })();
@@ -137,52 +131,6 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
     return send(res, 200, { ok: true, delivered: n });
   }
 
-  /* ---------- blob store ---------- */
-  async function dirSize(dir) {
-    let sum = 0; let list = [];
-    try { list = await fsp.readdir(dir, { withFileTypes: true }); } catch (e) { if (e.code === "ENOENT") return 0; throw e; }
-    for (const d of list) if (d.isFile() && !d.name.endsWith(".tmp")) { try { sum += (await fsp.stat(path.join(dir, d.name))).size; } catch (e) { /* gone */ } }
-    return sum;
-  }
-  async function blobPut(req, res, ns, hash, send) {
-    if (!HASH_RE.test(hash)) { req.resume(); throw new HttpError(400, "a blob is named by the SHA-256 of its content (64 lowercase hex characters)"); }
-    const dir = path.join(path.resolve(store.attachmentsDir(ns)), "blobs");
-    const full = path.join(dir, hash);
-    try { const st = await fsp.stat(full); if (st.isFile()) { req.resume(); return send(res, 200, { ok: true, dedup: true, path: "blobs/" + hash, size: st.size }); } } catch (e) { /* new */ }
-    const declared = Number(req.headers["content-length"]);
-    if (Number.isFinite(declared) && declared > config.maxAttachment) { req.resume(); throw new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment }); }
-    // one storage budget for all of attachments/ (src/quota.js, wave 11 SRV-01): the bytes are reserved under the
-    // namespace's quota lock before streaming, so concurrent uploads can't pass it; without a quota object (older callers)
-    // the blob-only limit below still applies
-    let held = null, room;
-    if (quota) { try { held = await quota.reserve(ns, Number.isFinite(declared) && declared >= 0 ? declared : config.maxAttachment); } catch (e) { req.resume(); throw e; } room = held.bytes; }
-    else { const used = await dirSize(dir); room = blobQuota() - used; if (Number.isFinite(declared) && declared > room) { req.resume(); throw new HttpError(507, "the server's space for large attachments is full", { quotaBytes: blobQuota(), usedBytes: used }); } }
-    try {
-    await fsp.mkdir(dir, { recursive: true });
-    const tmp = `${full}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-    const sha = crypto.createHash("sha256");
-    const size = await new Promise((resolve, reject) => {
-      const out = fs.createWriteStream(tmp, { mode: 0o600 });
-      let n = 0, failed = false;
-      const fail = e => { if (failed) return; failed = true; req.unpipe(out); out.destroy(); req.resume(); fsp.unlink(tmp).catch(() => {}); reject(e); };
-      req.on("data", c => { n += c.length; sha.update(c); if (n > config.maxAttachment) fail(new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment })); else if (n > room) fail(held ? new HttpError(413, "the upload is larger than its Content-Length") : new HttpError(507, "the server's space for large attachments is full", { quotaBytes: blobQuota() })); });
-      req.on("error", fail); out.on("error", fail);
-      out.on("finish", () => { if (!failed) resolve(n); });
-      req.pipe(out);
-    });
-    const got = sha.digest("hex");
-    if (got !== hash) { await fsp.unlink(tmp).catch(() => {}); throw new HttpError(422, "the content does not match its SHA-256 name", { sha256: got }); }
-    try { await requestGuard(ns); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } // shared spaces: a member removed meanwhile
-    // a parallel upload of the same blob: the replaced size and the rename under the namespace lock, so each upload counts
-    // exactly what it replaced (src/app.js attachment PUT does the same)
-    let replaced = 0;
-    await store.withLock("ns:" + ns, async () => { replaced = 0; try { replaced = (await fsp.stat(full)).size; } catch (e) { /* new */ } await fsp.rename(tmp, full); });
-    require("./ha-feed").noteWrite(full); // replication (package n-ha)
-    if (held) await held.commit(size, replaced);
-    return send(res, 201, { ok: true, dedup: false, path: "blobs/" + hash, size });
-    } catch (e) { if (held) await held.release(); throw e; }
-  }
-
   /** v1 routes: events, presence, PUT attachments/blobs/<hash>. */
   async function route(req, res, { seg, M, ns, q, readJson, send, via = null }) {
     if (seg[0] === "events" && seg.length === 1) {
@@ -194,7 +142,7 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
       if (M === "POST") return presencePost(req, res, ns, readJson, send);
       throw new HttpError(405, "method not allowed");
     }
-    if (seg[0] === "attachments" && seg[1] === "blobs" && seg.length === 3 && M === "PUT") return blobPut(req, res, ns, seg[2], send);
+    if (seg[0] === "attachments" && seg[1] === "blobs" && seg.length === 3 && M === "PUT") return blobs.put(req, res, ns, seg[2], send);
     throw new HttpError(404, "not found");
   }
   const handles = (seg, M) => seg[0] === "events" || seg[0] === "presence" || (seg[0] === "attachments" && seg[1] === "blobs" && seg.length === 3 && M === "PUT");
@@ -222,4 +170,4 @@ function createW10Data({ service, store, config, clock = () => new Date(), logge
   return { route, handles, handlers, closeAll, endVia, endNs, notify, stats, dataTouched, contentHash, watch };
 }
 
-module.exports = { createW10Data, contentHash };
+module.exports = { createEventStream, createW10Data: createEventStream /* the old name (src/w10-data.js) */, contentHash };

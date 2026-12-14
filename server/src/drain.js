@@ -5,7 +5,7 @@
  *
  * On the first signal: draining starts (readiness answers 503 "draining", so load balancers and Kubernetes take the
  * process out of rotation; every answer carries `Connection: close`), onDrain() runs (stop background jobs, HA timers),
- * the listener closes (no new connections; live-update streams end with a retry hint, see w10-data.js closeAll), idle
+ * the listener closes (no new connections; live-update streams end with a retry hint, see event-stream.js closeAll), idle
  * keep-alive connections are closed, and requests in flight (and the writes they make) get up to graceMs
  * (TRELLIS_SHUTDOWN_GRACE_MS, default 20000) to finish. Then onClosed() runs (release locks, flush traces) and the process
  * exits 0. Past the grace the remaining connections are cut, it is logged, and the exit is still 0 (the orchestrator asked

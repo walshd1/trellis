@@ -33,7 +33,7 @@ const { createW10Int } = require("./w10-int");
 const { createOmniProject } = require("./int-omniproject");
 const { createOAuthGoogle } = require("./oauth-google");
 const { createWorkspace } = require("./int-ws");
-const { createW10Data } = require("./w10-data");
+const { createEventStream } = require("./event-stream");
 const { createImapWatch } = require("./imap-watch");
 const { createQuota } = require("./quota");
 const { createModels } = require("./models");
@@ -122,7 +122,7 @@ function buildContext(config, opts = {}, late = {}) {
   const publish = createPublish({ store, service, config, clock, quota }); // visitor talk files count against the storage budget
   /** A published item's ref ("page:<id>", "board:<id>", "view:project:<id>", "form:<id>") → the record it copies. */
   const refRecord = ref => { const m = /^(?:(page|board):([A-Za-z0-9_-]{1,80})|view:project:([A-Za-z0-9_-]{1,80})|form:([A-Za-z0-9_-]{1,80}))$/.exec(String(ref || "")); return !m ? null : m[2] ? { coll: "pages", id: m[2] } : { coll: "projects", id: m[3] || m[4] }; };
-  const w10d = createW10Data({ service, store, config, clock, logger, quota }); // wraps the service's write paths to send "changed" nudges
+  const w10d = createEventStream({ service, store, config, clock, logger, quota }); // wraps the service's write paths to send "changed" nudges
   const models = createModels({ config, send }); // GET /v1/models/… from TRELLIS_SYNC_MODELS_DIR
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
   // Outgoing requests to user-supplied addresses use the SSRF-safe fetcher (src/safe-fetch.js); opts.fetch is a test seam.

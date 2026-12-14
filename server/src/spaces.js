@@ -239,7 +239,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     if (g.any || g.filtered) auth.editRec = async rec => { const spNow = cache.get(auth.ns) || sp; return SH.effRank(A.rankOf(role), SH.grantsOf(spNow, auth.memberId), rec.coll, rec.id, await recordOf(auth.ns, rec.coll, rec.id)) >= A.RANK.editor && (!g.filtered || sp.e2e || await liveVisible(auth.ns, SH.viewOf(spNow, auth.memberId), rec)); };
     const ctx = requestContext.getStore();
     if (ctx) {
-      ctx.member = auth.memberId; // the live channel's "changed" names who wrote (src/w10-data.js, src/live.js)
+      ctx.member = auth.memberId; // the live channel's "changed" names who wrote (src/event-stream.js, src/live.js)
       ctx.guard = ns => guard(auth, ns, !sp.e2e);
       // plain spaces: the server checks what a write contains (settings allow-list, createdBy, clock ownership); end-to-end
       // encrypted spaces are checked by the clients (step S8)

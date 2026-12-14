@@ -257,7 +257,7 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
     return `${config.publicUrl}/hooks/ws/${kind}/${hookSecret}`;
   }
 
-  /** Something changed at the provider: open apps hear it on the events stream (src/w10-data.js notify). */
+  /** Something changed at the provider: open apps hear it on the events stream (src/event-stream.js notify). */
   function changed(ns, data) { try { if (notify) notify(ns, "integration", Object.assign({ at: clock().getTime() }, data)); } catch { /* best effort */ } }
   const ctx = { call, load, update, service, config, clock, logger, hookUrl, changed, api: p => EP[p].api };
   const m365 = createM365(ctx);

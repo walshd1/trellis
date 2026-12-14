@@ -42,7 +42,7 @@ function writerOf(kind, args) {
 function createService(store, config, clock = () => new Date()) {
   /* after-write hooks, run in order of registration once a write path resolves: fn(kind, ns, by, result), by = the device
      the write names or null. A delta call that changed nothing runs none. A hook never fails the write (src/bus/wire.js:
-     library-changed events; src/w10-data.js: event-stream nudges). */
+     library-changed events; src/event-stream.js: event-stream nudges). */
   const writeHooks = [];
   const hooked = (kind, f) => async function (ns, ...args) {
     const r = await f.call(this, ns, ...args);

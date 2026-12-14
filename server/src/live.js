@@ -384,7 +384,7 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null, c
   }
   /** The roster changed (role, approval, transfer): members read it again. */
   const memberEvent = (ns, memberId, event) => { const n = fan(ns, "member", { member: memberId, event, at: now() }, null, false); return recheck(ns).then(() => n, e => { if (logger && logger.warn) logger.warn("live stream re-check failed", { err: String(e && e.message || e) }); return n; }); };
-  /** src/w10-data.js: the space's stored data changed (after its content-hash check). */
+  /** src/event-stream.js: the space's stored data changed (after its content-hash check). */
   const watcher = { has: ns => streams.has(ns), changed: (ns, d) => fan(ns, "changed", { by: d.member || null, at: d.at }, null, false) };
   /** Every stream ends (server.close would otherwise wait for them). */
   function closeAll() { for (const set of [...streams.values()]) for (const s of [...set]) end(s, null); }

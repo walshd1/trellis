@@ -1,5 +1,5 @@
 "use strict";
-/* The live push stream's hello names the library's latest write (src/w10-data.js), so a device that reconnects knows
+/* The live push stream's hello names the library's latest write (src/event-stream.js), so a device that reconnects knows
    whether it missed a change made while its stream was closed (app/js/sync/live-push.js; app test W10D-06).
    W10H-01  hello.last is null before any write, then {by, at} of a write made while no stream was open; while a stream is
             open, a write that changes nothing (no "changed" event) leaves it as it was. */
