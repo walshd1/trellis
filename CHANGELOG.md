@@ -144,6 +144,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Server: the command-line client (`src/cli.js`) keeps its per-task commands in one table, `RUN`, and the way `trellis
+  undo` reverts each of them in a second, `UNDO`, keyed by the same names, in place of two long `else if` chains. The
+  copy of the fields a change will overwrite is made by one helper. Output and behaviour are unchanged. Clean code
+  audit SRV-19. Tests: cli (new CLI-15: every per-task command has a step and every journalled op an undo step),
+  g-cli, r10-cli, ws2-cli, cli-tui, cli-encrypted (58, same as before).
 - Tests: removed dead code from the test folder. The calendar and review-flow smoke suites no longer carry builders
   for a stand-in page made from `app/trellis.html`, a file that no longer exists; both load `app/index.html` and still
   fail at once when it is missing. The importers suite drops a skip branch for a missing recurrence module that can no

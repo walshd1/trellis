@@ -292,3 +292,14 @@ describe("CLI-14 the comments route (POST/DELETE /v1/tasks/:id/comments)", () =>
     assert.equal((await h.api("GET", "/v1/health")).json.capabilities.comments, true);
   });
 });
+
+describe("CLI-15 the command tables (src/cli.js RUN and UNDO)", () => {
+  test("CLI-15 every per-task command has a step in the command table, and every op it journals has an undo step", () => {
+    const { RUN, UNDO, BULK_CMDS } = require("../src/cli");
+    for (const c of [...BULK_CMDS, "start", "stop", "track", "untrack", "edit"]) assert.equal(typeof RUN[c], "function", c);
+    const src = require("node:fs").readFileSync(require.resolve("../src/cli.js"), "utf8");
+    const ops = new Set([...src.matchAll(/\bop: "([a-z]+)"/g)].map(m => m[1]));
+    assert.ok(ops.size >= 9, [...ops].join(","));
+    for (const op of ops) assert.equal(typeof UNDO[op], "function", "no undo for " + op);
+  });
+});
