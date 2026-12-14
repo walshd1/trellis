@@ -1,0 +1,29 @@
+[
+ {
+  "check": "calendar items in each task's time zone; lunar labels",
+  "want": [
+   [
+    "Bad zone/block/2026-11-17/660/30///",
+    "Berlin same/block/2026-11-17/480/30///",
+    "Date only/due/2026-11-18//0///",
+    "Floating block/block/2026-11-17/600/60///",
+    "Late floating/block/2026-11-17/1410/90///",
+    "Late floating/block/2026-11-18/0/60/cont//",
+    "NY block/block/2026-11-17/960/60//America/New_York/",
+    "NY due/due/2026-11-18/900/0//America/New_York/",
+    "Tokyo late/block/2026-11-17/900/120//Asia/Tokyo/"
+   ],
+   6,
+   [
+    "2026-02-17 => {\"text\":\"Spring Festival\",\"label\":\"Lunar date: day 1 of month 1 (正月 初一) · Spring Festival (春节)\",\"festival\":\"springFestival\",\"term\":null}",
+    "2026-03-03 => {\"text\":\"Lantern Festival\",\"label\":\"Lunar date: day 15 of month 1 (正月 十五) · Lantern Festival (元宵节)\",\"festival\":\"lantern\",\"term\":null}",
+    "2026-04-05 => {\"text\":\"Qingming\",\"label\":\"Lunar date: day 18 of month 2 (二月 十八) · Solar term: Qingming (清明)\",\"festival\":null,\"term\":\"clearBright\"}",
+    "2026-11-17 => {\"text\":\"9\",\"label\":\"Lunar date: day 9 of month 10 (十月 初九)\",\"festival\":null,\"term\":null}",
+    "2026-12-09 => {\"text\":\"Month 11\",\"label\":\"Lunar date: day 1 of month 11 (冬月 初一)\",\"festival\":null,\"term\":null}",
+    "2025-07-25 => {\"text\":\"Leap month 6\",\"label\":\"Lunar date: day 1 of leap month 6 (闰六月 初一)\",\"festival\":null,\"term\":null}",
+    "2025-08-23 => {\"text\":\"End of Heat\",\"label\":\"Lunar date: day 1 of month 7 (七月 初一) · Solar term: End of Heat (处暑)\",\"festival\":null,\"term\":\"heatEnds\"}",
+    "1899-01-01 => null"
+   ]
+  ]
+ }
+]

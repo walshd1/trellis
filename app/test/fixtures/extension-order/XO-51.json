@@ -1,0 +1,16 @@
+[
+ {
+  "check": "windowed list, kbMove, sidebar",
+  "want": [
+   "windowed: light 150 full 150 stats {\"passes\":0,\"light\":300,\"hydrated\":0}",
+   "rowHTML outside a body: false string",
+   "open row kept full: true light 149 full 151 stats {\"passes\":0,\"light\":449,\"hydrated\":0}",
+   "withoutRender: guards 0",
+   "plain: guards 1",
+   "kbMove => undefined ; kb row light false title Row 150 light 149 full 151 stats {\"passes\":0,\"light\":749,\"hydrated\":1}",
+   "kbMove far => kb row light false title Row 201",
+   "side: light 0",
+   "hydrateAll 148 light 0 full 300 stats {\"passes\":0,\"light\":749,\"hydrated\":150}"
+  ]
+ }
+]

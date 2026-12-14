@@ -1,0 +1,69 @@
+[
+ {
+  "check": "quick add submit: extras, literals, add bar, search mode, empty",
+  "want": [
+   "submitted",
+   {
+    "tasks": [
+     "Call tomorrow|inbox|2026-11-20|||abs:2026-11-19T09:00|week/1|||"
+    ],
+    "qa": "",
+    "pv": "",
+    "w5u": "{}",
+    "spv": "{\"fields\":{},\"note\":false,\"search\":false,\"sel\":0,\"noteText\":\"\"}"
+   },
+   "{\"title\":\"Call\",\"due\":\"2026-11-18\",\"contexts\":[\"phone\"],\"chips\":[\"due:Tomorrow\",\"context:@phone\"],\"prev\":\"<span class=\\\"chip\\\">Tomorrow</span><span class=\\\"chip\\\">@phone</span>\"}",
+   "two",
+   {
+    "tasks": [
+     "Call tomorrow|inbox|2026-11-20|||abs:2026-11-19T09:00|week/1|||",
+     "Two|inbox|2026-11-21|||||||",
+     "lines|inbox|2026-11-21|||||||"
+    ],
+    "qa": "",
+    "pv": "",
+    "w5u": "{}",
+    "spv": "{\"fields\":{},\"note\":false,\"search\":false,\"sel\":0,\"noteText\":\"\"}"
+   },
+   "bar",
+   {
+    "tasks": [
+     "Call tomorrow|inbox|2026-11-20|||abs:2026-11-19T09:00|week/1|||",
+     "Two|inbox|2026-11-21|||||||",
+     "lines|inbox|2026-11-21|||||||",
+     "Grout|inbox|2026-11-17||bar||day/1||20|"
+    ],
+    "qa": "",
+    "pv": "",
+    "w5u": "{}",
+    "spv": "{\"fields\":{},\"note\":false,\"search\":false,\"sel\":0,\"noteText\":\"\"}"
+   },
+   "search:{\"title\":\"grout\",\"chips\":[],\"prev\":\"\"}",
+   {
+    "tasks": [
+     "Call tomorrow|inbox|2026-11-20|||abs:2026-11-19T09:00|week/1|||",
+     "Two|inbox|2026-11-21|||||||",
+     "lines|inbox|2026-11-21|||||||",
+     "Grout|next|2026-11-17|2026-11-17|bar||day/1||20|"
+    ],
+    "qa": "",
+    "pv": "",
+    "w5u": "{\"due\":\"2026-11-25\"}",
+    "spv": "{\"fields\":{},\"note\":false,\"search\":false,\"sel\":0,\"noteText\":\"\"}"
+   },
+   "empty",
+   {
+    "tasks": [
+     "Call tomorrow|inbox|2026-11-20|||abs:2026-11-19T09:00|week/1|||",
+     "Two|inbox|2026-11-21|||||||",
+     "lines|inbox|2026-11-21|||||||",
+     "Grout|next|2026-11-17|2026-11-17|bar||day/1||20|"
+    ],
+    "qa": "   ",
+    "pv": "",
+    "w5u": "{\"due\":\"2026-11-25\"}",
+    "spv": "{\"fields\":{},\"note\":false,\"search\":false,\"sel\":0}"
+   }
+  ]
+ }
+]

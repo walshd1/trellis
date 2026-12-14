@@ -1,0 +1,64 @@
+[
+ {
+  "check": "no task: the drawer closes, after-render decorations still run",
+  "want": [
+   "@aside#drawer.drawer hidden:>",
+   "@aside#drawer.drawer class:drawer>drawer",
+   "@aside#drawer.drawer class:drawer>drawer",
+   "div.d-body -div#w9aCop.w9a-cop(1)"
+  ]
+ },
+ {
+  "check": "closed state",
+  "want": [
+   null,
+   true,
+   false
+  ]
+ },
+ {
+  "check": "step menu: re-render",
+  "want": [
+   "aside#drawer.drawer +div.d-top,div.d-body,div.d-foot… -div.d-top,div.d-body,div.d-foot(5)",
+   "div.hstack +button.btn.sm.fd-rec",
+   "span.fd-rec-l + -(1)",
+   "select#d-proj.ctl +option=__fxnew",
+   "@div.file data-vx-done:>1",
+   "div.files +div.vx-prev",
+   "span.seg.sm +button.ux-rich-btn",
+   "div.dsecs -section.dsec(1)",
+   "div.dsecs +section.dsec",
+   "div.dsecs -section.dsec(1)",
+   "div.dsecs +section.dsec",
+   "div.dsecs -section.dsec.open(1)",
+   "div.dsecs +section.dsec.open",
+   "@aside#drawer.drawer class:drawer>drawer",
+   "@div.cmt data-w5b:>1",
+   "span.cmt-body +p -p(1)",
+   "div.cmt +div.w5b-reacts",
+   "@div.cmt data-w5b:>1",
+   "div.stack +div.w5b-cmt-tools",
+   "select.ctl.sm +option=lunarM",
+   "div.d-title +span.w5u-nocheck -button.check.p4(1)",
+   "div.hstack.pn-when-btns +input.ctl.sm.w5u-when-nl",
+   "@div.step data-w6u-sid:>s1",
+   "div.step +button.w6u-grip.grip.icon-btn.sm",
+   "@div.step.done data-w6u-sid:>s2",
+   "div.step.done +button.w6u-grip.grip.icon-btn.sm",
+   "div.step +button.icon-btn.sm.w7u-stepmore",
+   "div.step.done +button.icon-btn.sm.w7u-stepmore",
+   "div.step.done +div.w7u-stepmenu",
+   "span.hstack +button.btn.sm.afa-btn",
+   "div.d-body +div#w9aCop.w9a-cop",
+   "div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go"
+  ]
+ },
+ {
+  "check": "step menu reopened with the focus on the same item",
+  "want": [
+   "s2",
+   "below",
+   true
+  ]
+ }
+]

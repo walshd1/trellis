@@ -1,0 +1,48 @@
+[
+ {
+  "check": "calendar: hash, year mode, bodies",
+  "want": [
+   "month mode => undef ; ops  ; toasts  ; hash #calendar-month-2026-11-17 ; modal - | calendar-month-2026-11-17 month 2026-11-17 ",
+   "month next => undef ; ops  ; toasts  ; hash #calendar-month-2026-12-17 ; modal - | calendar-month-2026-12-17 month 2026-12-17 ",
+   "month prev => undef ; ops  ; toasts  ; hash #calendar-month-2026-10-17 ; modal - | calendar-month-2026-10-17 month 2026-10-17 ",
+   "body div.tcal div.callout #6e15e970",
+   "month today => undef ; ops  ; toasts  ; hash #calendar-month-2026-11-17 ; modal - | calendar-month-2026-11-17 month 2026-11-17 ",
+   "week mode => undef ; ops  ; toasts  ; hash #calendar-week-2026-11-17 ; modal - | calendar-week-2026-11-17 week 2026-11-17 ",
+   "week next => undef ; ops  ; toasts  ; hash #calendar-week-2026-11-24 ; modal - | calendar-week-2026-11-24 week 2026-11-24 ",
+   "week prev => undef ; ops  ; toasts  ; hash #calendar-week-2026-11-10 ; modal - | calendar-week-2026-11-10 week 2026-11-10 ",
+   "body div.tcal div.callout #dfe3321",
+   "week today => undef ; ops  ; toasts  ; hash #calendar-week-2026-11-17 ; modal - | calendar-week-2026-11-17 week 2026-11-17 ",
+   "day mode => undef ; ops  ; toasts  ; hash #calendar-day-2026-11-17 ; modal - | calendar-day-2026-11-17 day 2026-11-17 ",
+   "day next => undef ; ops  ; toasts  ; hash #calendar-day-2026-11-18 ; modal - | calendar-day-2026-11-18 day 2026-11-18 ",
+   "day prev => undef ; ops  ; toasts  ; hash #calendar-day-2026-11-16 ; modal - | calendar-day-2026-11-16 day 2026-11-16 ",
+   "body div.tcal div.callout #4ef0aab1",
+   "day today => undef ; ops  ; toasts  ; hash #calendar-day-2026-11-17 ; modal - | calendar-day-2026-11-17 day 2026-11-17 ",
+   "schedule mode => undef ; ops  ; toasts  ; hash #calendar-schedule-2026-11-17 ; modal - | calendar-schedule-2026-11-17 schedule 2026-11-17 ",
+   "schedule next => undef ; ops  ; toasts  ; hash #calendar-schedule-2026-11-24 ; modal - | calendar-schedule-2026-11-24 schedule 2026-11-24 ",
+   "schedule prev => undef ; ops  ; toasts  ; hash #calendar-schedule-2026-11-10 ; modal - | calendar-schedule-2026-11-10 schedule 2026-11-10 ",
+   "body div.tcal div.callout #174230d3",
+   "schedule today => undef ; ops  ; toasts  ; hash #calendar-schedule-2026-11-17 ; modal - | calendar-schedule-2026-11-17 schedule 2026-11-17 ",
+   "year mode => undef ; ops  ; toasts  ; hash #calendar-year-2026-11-17 ; modal - | calendar-year-2026-11-17 year 2026-11-17 ",
+   "year next => undef ; ops  ; toasts  ; hash #calendar-year-2027-11-17 ; modal - | calendar-year-2027-11-17 year 2027-11-17 ",
+   "year prev => undef ; ops  ; toasts  ; hash #calendar-year-2025-11-17 ; modal - | calendar-year-2025-11-17 year 2025-11-17 ",
+   "body div.tcal #62e3204f",
+   "year today => undef ; ops  ; toasts  ; hash #calendar-year-2026-11-17 ; modal - | calendar-year-2026-11-17 year 2026-11-17 ",
+   "day pick => undef ; ops  ; toasts  ; hash #calendar-year-2026-12-03 ; modal - | calendar-year-2026-12-03 year 2026-12-03 ",
+   "chip click => undef ; ops  ; toasts  ; hash #calendar-year-2026-12-03 ; modal - | calendar-year-2026-12-03 year 2026-12-03 ",
+   "year day => undef ; ops  ; toasts  ; hash #calendar-day-2026-10-05 ; modal - | calendar-day-2026-10-05 day 2026-10-05 ",
+   "outside the calendar => undef ; ops  ; toasts  ; hash #inbox ; modal - | inbox day 2026-10-06 ",
+   "tc-mode outside => undef ; ops  ; toasts  ; hash #inbox ; modal - | inbox week 2026-10-06 "
+  ]
+ },
+ {
+  "check": "a fresh calendar bookmark: kept until an action touches it",
+  "want": [
+   "untouched => undef ; ops  ; toasts  ; hash #calendar-month-2026-11-03 ; modal - | calendar-month-2026-11-03 month 2026-11-03 | then calendar-month-2026-11-03 month 2026-11-03 #calendar-month-2026-11-03",
+   "tc-mode => undef ; ops  ; toasts  ; hash #calendar-month-2026-11-03 ; modal - | calendar-month-2026-11-03 month 2026-11-03 | then calendar-month-2026-11-03 week 2026-11-20 #calendar-month-2026-11-03",
+   "tc-day => undef ; ops  ; toasts  ; hash #calendar-month-2026-11-03 ; modal - | calendar-month-2026-11-03 month 2026-11-03 | then calendar-month-2026-11-03 week 2026-11-20 #calendar-month-2026-11-03",
+   "tc-nav => undef ; ops  ; toasts  ; hash #calendar-month-2026-12-03 ; modal - | calendar-month-2026-12-03 month 2026-12-03 | then calendar-month-2026-12-03 week 2026-11-20 #calendar-month-2026-12-03",
+   "tt-yday => undef ; ops  ; toasts  ; hash #calendar-day-2026-11-03 ; modal - | calendar-day-2026-11-03 day 2026-11-03 | then calendar-day-2026-11-03 week 2026-11-20 #calendar-day-2026-11-03",
+   "nav => undef ; ops  ; toasts  ; hash #calendar-month-2026-11-03 ; modal - | calendar-month-2026-11-03 month 2026-11-03 | then calendar-month-2026-11-03 week 2026-11-20 #calendar-month-2026-11-03"
+  ]
+ }
+]

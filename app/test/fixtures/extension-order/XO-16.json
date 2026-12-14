@@ -1,0 +1,51 @@
+[
+ {
+  "check": "menu of a task in the list",
+  "want": "<hr>ol-indent=Make subtask of previousfx-add-above=Add task abovefx-add-below=Add task belowvx-pin=Pin to topvx-note=Convert to note<hr>w7d-plg data-v=\"xo|c1\"=Do itagd-pick=Add to agenda…"
+ },
+ {
+  "check": "menu of a repeating task",
+  "want": "<hr>ol-indent=Make subtask of previousol-skip=Skip this occurrenceol-pause data-v=\"1\"=Pause repeatol-detach=Detach this occurrencevx-pin=Pin to topvx-note=Convert to note<hr>w7d-plg data-v=\"xo|c1\"=Do itagd-pick=Add to agenda…"
+ },
+ {
+  "check": "menu of a task not on screen",
+  "want": "<hr>ol-indent=Make subtask of previousvx-pin=Pin to topvx-note=Convert to note<hr>w7d-plg data-v=\"xo|c1\"=Do itagd-pick=Add to agenda…"
+ },
+ {
+  "check": "menu of a deleted task",
+  "want": "<hr>w7d-plg data-v=\"xo|c1\"=Do it"
+ },
+ {
+  "check": "add below handled",
+  "want": true
+ },
+ {
+  "check": "inline add form placed",
+  "want": [
+   "below:Alpha"
+  ]
+ },
+ {
+  "check": "pin, note, plug-in, skip, unknown",
+  "want": [
+   true,
+   true,
+   true,
+   true,
+   false
+  ]
+ },
+ {
+  "check": "their effects",
+  "want": [
+   true,
+   true,
+   [
+    "command:c1"
+   ],
+   "xo|c1",
+   "2026-11-18",
+   2
+  ]
+ }
+]

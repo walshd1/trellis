@@ -1,0 +1,26 @@
+[
+ {
+  "check": "laterMap per pass, the slip-box index reused within a task and dropped by writes",
+  "want": [
+   "outside a pass false,false,false,false,false,object",
+   "in a pass true,true,false,false,false,object | after a write false",
+   "nothing => 1 ; same true ; builds +0",
+   "AFP.create => rec ; same true ; builds +0",
+   "AFP.update => rec ; same true ; builds +0",
+   "AFP.update missing => null ; same true ; builds +0",
+   "AFP.duplicate => rec ; same true ; builds +0",
+   "AFP.move => true ; same true ; builds +0",
+   "AFP.trash => 1 ; same true ; builds +0",
+   "AFP.restore => 1 ; same true ; builds +0",
+   "ZK.createNote => rec ; same false ; builds +1",
+   "ZK.setZk => rec ; same false ; builds +1",
+   "ZK.setType => undefined ; same false ; builds +1",
+   "ZK.linkMention => false ; same true ; builds +0",
+   "ZK.addToBox => rec ; same true ; builds +0",
+   "ZK.newRelated => rec ; same false ; builds +1",
+   "AFP.purge => 1 ; same true ; builds +0",
+   "same task true",
+   "next task true"
+  ]
+ }
+]

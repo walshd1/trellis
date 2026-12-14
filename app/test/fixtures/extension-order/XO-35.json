@@ -1,0 +1,19 @@
+[
+ {
+  "check": "Google Calendar events normalised, events copied to tasks",
+  "want": [
+   "[{\"id\":\"g4\",\"title\":\"Ev g4\",\"start\":\"2026-11-18T09:00\",\"end\":\"2026-11-18T10:00\",\"allDay\":false,\"url\":\"https://cal.test/g4\"},{\"id\":\"g8\",\"title\":\"Ev g8\",\"start\":\"2026-11-19\",\"end\":\"2026-11-20\",\"allDay\":true,\"url\":\"https://cal.test/g8\"}]",
+   "[]",
+   "[]",
+   "Dentist|next||2026-11-18T09:30|45|Main St|\"Calendar: Work cal\\n\\nBring card\"",
+   "Party|next|2026-11-20||||\"Calendar: Home\"",
+   "Named|next||2026-11-20T08:00|||\"Seen in Work cal\"",
+   "Bare|next||2026-11-21T08:00|||\"\"",
+   "Nested|next||2026-11-21T08:00|||\"Calendar: Cal\\n\\nhttps://x.test\""
+  ]
+ },
+ {
+  "check": "Make task from the calendar view",
+  "want": "Standup|2026-11-17T09:30|30|\"Calendar: Meetings\"|true"
+ }
+]

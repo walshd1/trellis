@@ -3013,7 +3013,7 @@ Trellis integrations: Jira (through the viewer's Atlassian connector in claude.a
 
 - 1236 lines, lazy, loaded by `js/integrations/connectors.js Lazy.group("connectors")`; Was js/integrations/connectors.js: the "connectors" Lazy group; connectors.js keeps its start-up stubs.
 - Defines (main: `Integrations`): `Integrations`
-- Tests: audit8-app.smoke.js*, bench-features.smoke.js*, choices.smoke.js*, d-plugins.smoke.js*, extension-order.smoke.js*, features.smoke.js, globals.smoke.js, integrations-extra.smoke.js*, integrations.smoke.js*, taskwarrior-b.smoke.js*, taskwarrior-r4.smoke.js*, w13-native.smoke.js*, wave10-int.smoke.js*, wave12-ui.smoke.js*, ws2-gaps.smoke.js*
+- Tests: audit8-app.smoke.js*, bench-features.smoke.js*, choices.smoke.js*, d-plugins.smoke.js*, features.smoke.js, globals.smoke.js, integrations-extra.smoke.js*, integrations.smoke.js*, taskwarrior-b.smoke.js*, taskwarrior-r4.smoke.js*, w13-native.smoke.js*, wave10-int.smoke.js*, wave12-ui.smoke.js*, ws2-gaps.smoke.js*
 
 <a id="f-js-integrations-nextcloud-js"></a>
 ### js/integrations/nextcloud.js

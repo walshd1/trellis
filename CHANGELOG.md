@@ -144,6 +144,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Tests: the pinned outputs of `extension-order.smoke.js` (119 pins in 70 checks) moved from very long inline
+  literals to one file per check, `app/test/fixtures/extension-order/<id>.json` (`[{check, want}]`, in call order). The
+  suite shrank from 345 KB to 200 KB and has no line over 2,000 characters. A mismatch now reports the first differing
+  character with a little context, a pin read out of step with its check fails by name, and `PRINT=1` rewrites the
+  files so a change shows line by line in `git diff`. The pinned content is unchanged: a one-off script proved each old
+  literal equal to its new entry, and `PRINT=1` writes the files back byte for byte. Clean code audit TST-18. Tests:
+  extension-order (121 checks, as before).
 - Tests: smoke suites save screenshots only through `saveShot` (`app/test/browser-lib.js`), and only when `SHOTS` is
   set (`SHOTS=1`: a temporary folder; `SHOTS=<dir>`: that folder). A normal run no longer writes PNG files into
   `app/test/`. The `--shots` flags of three suites are gone. docs/testing.md "Screenshots". Clean code audit TST-20

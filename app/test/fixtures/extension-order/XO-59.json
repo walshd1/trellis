@@ -1,0 +1,12 @@
+[
+ {
+  "check": "Add above / below: the new task next to its reference, in order",
+  "want": [
+   "next, above B => undefined ; ops tasks:N1,tasks:A,tasks:N1,tasks:B,tasks:C,tasks:A,tasks:N1,tasks:B,tasks:C ; A,N1,B,C",
+   "next, below A => undefined ; ops tasks:N2,tasks:N1,tasks:B,tasks:C,tasks:N2,tasks:N1,tasks:B,tasks:C ; A,N2,N1,B,C",
+   "project, below PA => undefined ; ops projects:P,tasks:PN,tasks:PA,tasks:PN,tasks:PB ; PA,PN,PB",
+   "empty text => undefined ; ops  ; A,N2,N1,B,C,PA,PB,PN",
+   "missing ref => undefined ; ops  ; A,N2,N1,B,C,PA,PB,PN"
+  ]
+ }
+]

@@ -667,6 +667,14 @@ is set: `SHOTS=1` writes to `trellis-shots` in the temporary folder, `SHOTS=<dir
 no file, and nothing lands in `app/test/` (BRL-14 checks it). A few suites keep their own variable for a folder
 (`LF_SHOTS`, `ZK_SHOTS`, `W11S_SHOTS`, `W12U_SHOTS`).
 
+## Pinned outputs
+
+`app/test/extension-order.smoke.js` compares what the user sees with outputs pinned in
+`app/test/fixtures/extension-order/<id>.json`: one file per check, `[{check, want}]` in the order the check calls
+`same()`. After an intended change, `PRINT=1 node app/test/extension-order.smoke.js` (with `ONLY=XO-nn` for one check)
+rewrites the files; review the change in `git diff` before committing it, since these pins hold the order in which
+extensions run.
+
 ## Typical runs
 
 ```sh

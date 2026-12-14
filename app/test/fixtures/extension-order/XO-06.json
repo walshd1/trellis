@@ -1,0 +1,57 @@
+[
+ {
+  "check": "palette entries from PAL_EXTRA",
+  "want": [
+   "Commands:Lock now",
+   "Help:Quick tour",
+   "Create:Starter space (AI)",
+   "Commands:Today's note",
+   "Commands:Daily notes: pick a day",
+   "Commands:New page from a template",
+   "Create:New object type",
+   "Create:New object…",
+   "Create:New Page",
+   "Create:New query (set)",
+   "Navigate:Library: all objects",
+   "Navigate:Library: types",
+   "Navigate:Library: properties",
+   "Navigate:Library: files",
+   "Navigate:Graph of all objects",
+   "Navigate:Today's date page",
+   "Create:New whiteboard",
+   "Navigate:Whiteboards",
+   "Commands:Undo history",
+   "Navigate:Filter contexts",
+   "Navigate:Theme",
+   "Navigate:Colour theme",
+   "Navigate:Font and theme file",
+   "Navigate:Export theme (JSON)",
+   "Navigate:Import theme…",
+   "Navigate:Customise theme",
+   "Commands:Say hello",
+   "Navigate:Weeds",
+   "Navigate:Bibliography"
+  ]
+ },
+ {
+  "check": "PAL_EXTRA in order (runs collapsed: how many settings-search entries there are depends on lazily loaded sections)",
+  "want": [
+   "Commands",
+   "Help",
+   "zk:Commands",
+   "Create",
+   "Commands",
+   "Create",
+   "Navigate",
+   "Contextual",
+   "Commands",
+   "Create",
+   "Navigate",
+   "Commands",
+   "Navigate",
+   "w10u:Navigate",
+   "w7d:Commands",
+   "w11s:Navigate"
+  ]
+ }
+]

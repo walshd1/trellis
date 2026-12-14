@@ -1,0 +1,18 @@
+[
+ {
+  "check": "index built off-screen; the view on screen untouched",
+  "want": [
+   true,
+   true,
+   true,
+   true,
+   "function",
+   "function",
+   0
+  ]
+ },
+ {
+  "check": "renderBody works again afterwards",
+  "want": true
+ }
+]
