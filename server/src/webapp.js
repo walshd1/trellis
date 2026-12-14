@@ -76,7 +76,6 @@ function createWebApp(dir) {
     if (!o) { res.destroy(); return true; }
     sendFile(res, o.fh, Math.min(st.size, o.st.size)); // never more bytes than the Content-Length sent
     return true;
-    return true;
   }
   return { serve, dir: root };
 }

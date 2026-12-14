@@ -189,6 +189,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   four cross-references that named a section by number (`attachments-large.js §6` and three more) now name the file.
   Comments only: every changed file's code with comments stripped is byte-identical. Clean code audit FEA-16. Test:
   CMT-04 in `app/test/comments.test.js` (no numbered banner; fails on the old `review/mind-sweep.js`).
+- App and server: no unreachable code or duplicate keys. A second `return true;` in `server/src/webapp.js`, an
+  unreachable `return null;` after a try and catch that both return in `app/js/projects/database.js`, and a key listed
+  twice in one object of `app/js/projects/project-pages.js` are gone, and a comment in `server/scripts/vendor.js` that
+  said the server did not use the vendored roster now names the two files that do. No behaviour change. Clean code audit
+  SRV-23 (part). Test: LNT-02 in `scripts/lint-tools.test.js` runs four ESLint rules that find mistakes (unreachable
+  code, duplicate keys, duplicate cases, self-assignment) over `app/js` and `server/src`; it failed on the three sites.
 - App: `setSetting(key, value)` in `js/core/core.js` sets one top-level setting and saves it. It replaces 151 pairs of
   `S.settings.key = value; saveSettings()` in 82 files. Three pairs after a brace-less `if` or `else` keep their form,
   because there the save runs whatever the condition. No behaviour change; start-up code is about 1.1 KB smaller and its

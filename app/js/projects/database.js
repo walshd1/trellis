@@ -612,7 +612,6 @@ const PROP_TYPES = {};
       if (Lazy.loaded("database")) return W._ui.view(R, v, tasks, pre);
       return pre + need("body") + `<p class="muted" role="status" data-afd-lz>${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
     } catch (e) { console.error(e); return `<div class="banner">${esc(IT("viewError", "This view couldn't be shown: {msg}", { msg: String(e.message || e) }))}</div>`; }
-    return null;
   };
   // js/projects/project-views.js draws project calendar views itself (before js/projects/project-pages.js); keep its bar and use the calendar above
   {
