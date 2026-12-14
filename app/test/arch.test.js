@@ -134,4 +134,16 @@ ok("ARCH-9 a statement that sets one top-level setting and saves calls setSettin
   assert.deepStrictEqual(found, [], "use setSetting(key, value) in: " + found.join(", "));
 });
 
+ok("ARCH-10 a strings helper for one prefix is LXP(\"prefix.\"), not a hand-written (k, fb, v) => LX(\"prefix.\" + k, fb, v)", () => {
+  // Clean code audit CORE-11 step 1: 26 hand-written copies became LXP. Helpers with their own fallback for Node (typeof LX
+  // guards) are not matched: they run where ui-base.js, and so LXP, is not loaded.
+  const JS = path.join(__dirname, "..", "js"), found = [];
+  const own = src => src.split("\n").filter(l => /=\s*\(?\s*(\w+)\s*(?:,\s*\w+\s*){0,2}\)?\s*=>\s*LX\("[\w.-]+\.?"\s*\+\s*\1\b/.test(l));
+  assert.strictEqual(own('const T = (k, fb, v) => LX("a." + k, fb, v);\nconst U = k => LX("b." + k);\nconst V = LXP("c.");\nconst W = (k, fb) => (typeof LX === "function" ? LX("d." + k, fb) : fb);\n').length, 2, "the check sees hand-written helpers, not LXP or a guarded fallback");
+  const allowed = new Set(["spaces/p2p.js", "platform/platform.js"]); // p2p.js falls back to the key, not to English; platform.js runs in the native shell's own lint context
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) { const k = path.relative(JS, p).split(path.sep).join("/"); if (!allowed.has(k) && own(fs.readFileSync(p, "utf8")).length) found.push(k); } } };
+  walk(JS);
+  assert.deepStrictEqual(found, [], "use LXP(\"prefix.\") in: " + found.join(", "));
+});
+
 console.log(`arch.test.js: ${n} checks passed (overrides ${r.totals.overrides}, wrapGlobal ${r.totals.wrapGlobal}, typeof guards ${r.totals.typeofGuards})`);

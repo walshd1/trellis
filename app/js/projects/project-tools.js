@@ -14,7 +14,7 @@
  * Tests: test/w13-org.smoke.js. */
 "use strict";
 W13B = (() => {
-  const T = (k, fb, v) => LX("w13b." + k, fb, v);
+  const T = LXP("w13b.");
   const H = s => esc(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 

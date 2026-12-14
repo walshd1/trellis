@@ -148,7 +148,7 @@
     const others = s.e2e ? (ed ? ed.members.filter(m => !m.self).map(m => ({ id: m.kid, name: m.name + " · " + fpText(m.kid).slice(0, 11) })) : []) : members.filter(m => m.id !== me);
     return others.length ? `<h3>${esc(SP("transferT", "Transfer ownership"))}</h3><form data-form="spu-transfer" class="hstack"><select class="ctl" name="to" aria-label="${esc(SP("newOwner", "New owner"))}">${others.map(m => `<option value="${esc(m.id)}" ${s.e2e && V.confirmTo === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select><button class="btn">${esc(V.confirm === "transfer" ? (s.e2e && V.confirmTo ? SP("sureTrFp", "Click again to make the key {fp} the owner", { fp: fpText(V.confirmTo) }) : SP("sure", "Click again to confirm")) : SP("transfer", "Transfer"))}</button></form><p class="muted">${esc(SP("transferNote", "You become an admin."))}</p>` : "";
   }
-  const CX = (k, fb, v) => LX("spx." + k, fb, v);
+  const CX = LXP("spx.");
   /** WS4 G9: the owner turns on end-to-end encryption: what stands in the way (guests, people waiting, published items) and
    * what the server deletes, then a confirm step. */
   function convertHTML(wsId) {

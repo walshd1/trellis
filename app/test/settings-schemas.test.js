@@ -18,7 +18,7 @@ const APP = path.join(__dirname, "..");
 const SafeJSON = require("../lib/sync-merge.js").safeJSON;
 const ctx = {
   console, structuredClone, SafeJSON, CHOICES: [], SF_DENY: /token|secret|password/i, ACT: {}, addStyle: () => {},
-  L: k => k, LX: (k, fb) => fb, I7s: s => s, S: { settings: {} },
+  L: k => k, LX: (k, fb) => fb, LXP: () => (k, fb) => fb, I7s: s => s, S: { settings: {} },
   SettingsFile: { extra: [], allow: () => true },
   LF: { MODES: { trellis: 1 }, NOTES: { "": 1 }, mode: () => "trellis", notesLook: () => "" }, KEY_PRESET_IDS: ["standard"],
 };

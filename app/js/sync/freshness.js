@@ -142,7 +142,7 @@ const SyncFresh = (() => {
   /* ---------- the app part (needs the page) ---------- */
   if (typeof TrellisStorage === "undefined") return { core };
   const M = () => TrellisStorage.meta;
-  const T_ = (k, fb, v) => LX("sfr." + k, fb, v);
+  const T_ = LXP("sfr.");
   let st = norm(M().get("syncFresh", null)); let dirty = false, saveT = 0;
   const save = () => { dirty = true; if (!saveT) saveT = setTimeout(() => { saveT = 0; if (dirty) { dirty = false; M().set("syncFresh", st); } }, 50); };
   const cfg = () => M().get("syncFreshCfg", {}) || {};

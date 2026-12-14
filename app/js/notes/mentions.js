@@ -61,7 +61,7 @@
       const sel = S.ui.afaMen || ""; const arch = archKeys(); const every = mentionsNow(); const unread = unreadKeys();
       const archived = every.filter(m => arch.has(mKey(m))); const all = every.filter(m => !arch.has(mKey(m)));
       const list = sel === "__arch" ? archived : all.filter(m => (sel === "__unread" ? unread.has(mKey(m)) : !sel || m.person === sel));
-      const A = (k, fb, v) => LX("w12u." + k, fb, v);
+      const A = LXP("w12u.");
       const ps = [...new Set(all.map(m => m.person))];
       const L = (k, fb, v) => (typeof LX === "function" ? LX("afa." + k, fb, v) : fb);
       return `<div class="filters"><button type="button" class="chip btnchip ${sel ? "" : "on"}" data-act="afa-men" data-v="">${esc(L("menAll", "Everyone"))}</button><button type="button" class="chip btnchip ${sel === "__unread" ? "on" : ""}" data-act="afa-men" data-v="__unread">${esc(IT("menUnreadF", "Unread ({n})", { n: unread.size }))}</button>${ps.map(p => `<button type="button" class="chip btnchip ${sel === p ? "on" : ""}" data-act="afa-men" data-v="${esc(p)}">@${esc(p)}</button>`).join("")}<button type="button" class="chip btnchip ${sel === "__arch" ? "on" : ""}" data-act="afa-men" data-v="__arch">${esc(A("menArchived", "Archived ({n})", { n: archived.length }))}</button>${unread.size ? `<button type="button" class="btn sm" data-act="w9a-men-all">${esc(IT("menMarkAll", "Mark all as read"))}</button>` : ""}${sel !== "__arch" && list.length ? `<button type="button" class="btn sm" data-act="w12u-men-archall">${esc(A("menArchAll", "Archive all"))}</button>` : ""}</div>

@@ -66,7 +66,7 @@ function api(over = {}, locked = () => false, step = 100) {
 
   await ok("W13N-02 N8 previews: image/svg+xml, HTML, XHTML and XML are offered as a download, never inline", () => {
     const src = fs.readFileSync(path.join(__dirname, "..", "js", "objects", "files.js"), "utf8");
-    const box = { FileObj: {}, Store: { on() {} }, S: { ui: {} }, LX: (k, f) => f, L: k => k, ACT: {}, AFTER: [], addStyle() {}, esc: s => String(s), ic: () => "", console, document: { addEventListener() {}, getElementById: () => null } };
+    const box = { FileObj: {}, Store: { on() {} }, S: { ui: {} }, LX: (k, f) => f, LXP: () => (k, f) => f, L: k => k, ACT: {}, AFTER: [], addStyle() {}, esc: s => String(s), ic: () => "", console, document: { addEventListener() {}, getElementById: () => null } };
     vm.runInNewContext(src + "\nthis.FilesUI = FilesUI;", box);
     const pk = (type, name, kind) => box.FilesUI.previewKind({ type, name, kind });
     assert.strictEqual(pk("image/svg+xml", "logo.svg", "image"), "other");

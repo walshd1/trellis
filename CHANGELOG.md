@@ -129,6 +129,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: a strings helper for one key prefix is `LXP("prefix.")` (`js/core/ui-base.js`). It replaces 26 hand-written
+  copies of `(k, fb, v) => LX("prefix." + k, fb, v)` in 24 files. Helpers that carry their own fallback for Node, and
+  the P2P helper that falls back to the key, keep their form. No behaviour change. The duplicate and start-up baselines
+  were lowered, and `perf-budget.json` now holds today's start-up measurement. Clean code audit CORE-11, step 1.
+  Test: ARCH-10.
 - App: `setSetting(key, value)` in `js/core/core.js` sets one top-level setting and saves it. It replaces 151 pairs of
   `S.settings.key = value; saveSettings()` in 82 files. Three pairs after a brace-less `if` or `else` keep their form,
   because there the save runs whatever the condition. No behaviour change; start-up code is about 1.1 KB smaller and its

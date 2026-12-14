@@ -15,7 +15,7 @@
  * with js/io/settings-file.js KEYS). */
 "use strict";
 const Presets = (() => {
-  const T = (k, fb, v) => LX("pst." + k, fb, v);
+  const T = LXP("pst.");
   const E = s => I7s(s);
   const J = v => JSON.stringify(v === undefined ? null : v);
   const clone = v => (v === undefined ? undefined : structuredClone(v));

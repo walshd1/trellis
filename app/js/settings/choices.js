@@ -13,7 +13,7 @@
  * test/r10-views.smoke.js. */
 "use strict";
 const Choices = (() => {
-  const T = (k, fb, v) => LX("cho." + k, fb, v);
+  const T = LXP("cho.");
   const E = s => I7s(s); // an English label another part of the app already shows (its translation is found by its text)
   const TOOLS = { mindwtr: "Mindwtr", todoist: "Todoist", things: "Things", mstodo: "Microsoft To Do", ticktick: "TickTick", superprod: "Super Productivity", vikunja: "Vikunja", omnifocus: "OmniFocus", taskwarrior: "Taskwarrior", plane: "Plane", obsidian: "Obsidian", affine: "AFFiNE", anytype: "Anytype", zettlr: "Zettlr" };
   const AREAS = [["features", () => LX("lzf.area", "Features")], ["capture", () => L("settings.cat.quickadd")], ["today", () => T("aToday", "Inbox and today")], ["tasks", () => T("aTasks", "Tasks and dates")], ["repeats", () => E("Repeats")],

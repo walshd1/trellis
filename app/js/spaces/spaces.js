@@ -51,7 +51,7 @@ const TrellisSpaces = (() => {
   const REC = { tasks: true, projects: true, pages: true };
   const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
   const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
-  const SP = (k, fb, v) => LX("sp." + k, fb, v);
+  const SP = LXP("sp.");
   const TS = () => TrellisStorage;
   const meta = () => (TS() ? TS().meta : null);
   const RANK = { pending: 0, viewer: 1, commenter: 2, editor: 3, admin: 4, owner: 5 };

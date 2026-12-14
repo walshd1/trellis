@@ -37,7 +37,7 @@
 (function () {
   if (typeof window !== "object" || typeof TrellisSpaces !== "object" || !TrellisSpaces.registerCollab) return;
   const X = TrellisSpaces, W = window;
-  const IT = (k, fb, v) => LX("spc." + k, fb, v);
+  const IT = LXP("spc.");
   const MID = /^m[0-9a-f]{16}$/, MSGID = /^[A-Za-z0-9_-]{6,40}$/;
   const EMOJI = ["👍", "❤️", "🎉", "😄", "👀", "✅"];
   const T = { test: { mentionMs: 2500, pollMs: 60000, linkMs: 60000 }, chat: new Map(), pending: new Map(), inboxQ: new Map(), sent: recentLog(), notices: [] };

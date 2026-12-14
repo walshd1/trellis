@@ -9,7 +9,7 @@
  * p2p-revoke, p2p-leave, form:p2p-create …. Tests: test/p2p.smoke.js, test/r15.smoke.js. */
 "use strict";
 const TrellisP2PUI = (() => {
-  const T = (k, fb, v) => LX("p2p." + k, fb, v);
+  const T = LXP("p2p.");
   const V = { app: null, view: "home", text: "", code: "", msg: "", err: "", confirm: null, busy: false, devs: [], admin: false, scan: null };
   const fp = kid => (String(kid || "").match(/.{1,5}/g) || []).join(" ");
   const errText = e => String((e && (e.message || e.code)) || e);

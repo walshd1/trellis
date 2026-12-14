@@ -11,7 +11,7 @@
  * Tests: test/l-crypto.smoke.js. */
 "use strict";
 const PassUI = (() => {
-  const T = (k, fb, v) => LX("pwq." + k, fb, v);
+  const T = LXP("pwq.");
   const P = () => TrellisPassStrength;
   const host = u => { try { return new URL(String(u)).hostname; } catch (e) { return ""; } };
   /** The names a new passphrase must not contain: workspaces, this device, sync hosts (and their first label), e-mails in settings. */

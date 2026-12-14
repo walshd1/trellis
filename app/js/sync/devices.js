@@ -24,7 +24,7 @@ const TrellisDevices = (() => {
   const M = () => TrellisStorage.meta;
   const cfg = () => M().get("w5dServer", {}) || {};
   const provider = () => (M().get("sync", {}) || {}).provider || "";
-  const T = (k, fb, v) => LX("dev." + k, fb, v);
+  const T = LXP("dev.");
   const test = { removals: 0 };
   /** Whether this device signs in with a credential of its own (device id + credential). */
   const active = () => { const c = cfg(); return !!(c.url && c.token && c.deviceId); };

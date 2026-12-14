@@ -17,7 +17,7 @@
   if (!globalThis.W10IUI || !W10IUI._h) return;
   const W = W10IUI;
   const { META, api, artifact, errMsg, msgHTML, refresh, say } = W._h;
-  const L = (k, en, v) => LX("qnc." + k, en, v);
+  const L = LXP("qnc.");
   const Q = W.qnc = W.qnc || { data: null, chat: null, suites: null, busy: false, flow: null, pick: null };
   const enc = encodeURIComponent;
   /** Remember on this device whether a Nextcloud account is connected (the task menu shows "Link a Nextcloud file" only then). */

@@ -46,7 +46,7 @@ const TrellisP2PApp = (() => {
   const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
   const own = (o, k) => plain(o) && Object.prototype.hasOwnProperty.call(o, k);
   const ERR = (code, message) => ({ code, message });
-  const T = (k, fb, v) => LX("p2p." + k, fb, v);
+  const T = LXP("p2p.");
   /* the errors several steps share */
   const noGroup = () => ERR("no_group", T("noGroup", "This device isn't in a direct-sync group yet."));
   const inGroup = () => ERR("in_group", T("inGroup", "This device is already in a direct-sync group."));

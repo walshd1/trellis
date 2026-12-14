@@ -20,7 +20,7 @@
 const TrellisPeople = (() => {
   const W = window; const X = TrellisSpaces;
   const MID = /^m[0-9a-f]{16}$/;
-  const L = (k, fb, v) => LX("ppl." + k, fb, v);
+  const L = LXP("ppl.");
   const T = { test: {} };
   const pid = mid => "hu-" + mid;
   /** The id of the built-in Human type (lib/objmodel.js "human"), or null before the object model is up. */

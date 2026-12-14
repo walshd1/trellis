@@ -21,7 +21,7 @@ function loadStub(server) {
   const ctx = {
     console, setTimeout, Date, Promise, URLSearchParams,
     TrellisStorage: { meta: { get: (k, d) => (k in meta ? meta[k] : d), set: (k, v) => { meta[k] = v; }, patch: () => {} } },
-    LX: (k, fb) => fb, esc: s => String(s), Layers: { add: () => () => {} }, Hooks: { on: () => {} },
+    LX: (k, fb) => fb, LXP: () => (k, fb) => fb, esc: s => String(s), Layers: { add: () => () => {} }, Hooks: { on: () => {} },
     Lazy: { group: () => {}, act: () => {}, load: () => Promise.resolve() }, SETTINGS_SECTIONS: [], SETTINGS_CATEGORY_OF: {},
     location: { hash: "" }, S: { ready: true }, SafeJSON: { or: (t, d) => { try { return JSON.parse(t); } catch (e) { return d; } } }
   };

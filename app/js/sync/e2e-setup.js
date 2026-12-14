@@ -11,7 +11,7 @@
  * Registers: E2ESetup (open, view); ACT e2e-view, e2e-skip-go; forms e2e-on, e2e-join. Tests: test/e2e-default.smoke.js. */
 "use strict";
 const E2ESetup = (() => {
-  const T = (k, fb, v) => LX("e2e." + k, fb, v);
+  const T = LXP("e2e.");
   const V = { mode: "setup", view: "new", msg: "", kind: "", busy: false, st: null };
   /** The message line (polite live region, so a screen reader hears refusals and progress). */
   const msgHTML = () => `<p class="px-msg ${V.kind}" role="status" aria-live="polite" data-e2e-msg>${esc(V.msg)}</p>`;

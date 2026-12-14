@@ -50,7 +50,7 @@ const TrellisLive = (() => {
   // the app's globals are lexical (const in classic scripts), not window properties: read them by name
   const W = window, SPX = typeof TrellisSpaces === "object" ? TrellisSpaces : null;
   if (!SPX || !SPX.registerLive || !W.document || !W.fetch) return null;
-  const L = (k, fb, v) => LX("live." + k, fb, v);
+  const L = LXP("live.");
   const edg = () => (typeof Edgeless === "object" && Edgeless ? Edgeless : null);
   const TAB = Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, "") || "t";
   const KEEP_MS = 30000, CURSOR_MS = 50, PRESENCE_MS = 20000, MAX_PER_HOST = 3;

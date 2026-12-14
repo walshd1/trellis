@@ -24,7 +24,7 @@
 "use strict";
 const TrellisShareUI = (() => {
   const X = TrellisSpaces;
-  const L = (k, fb, v) => LX("r10c." + k, fb, v);
+  const L = LXP("r10c.");
   const LEVELS = ["view", "comment", "edit"];
   const levelName = l => L("lv_" + l, l === "view" ? "Can view" : l === "comment" ? "Can comment" : "Can edit");
   const MID = /^m[0-9a-f]{16}$/, RID = /^[A-Za-z0-9_.:-]{1,80}$/;
@@ -115,7 +115,7 @@ const TrellisShareUI = (() => {
   };
 
   /* ---------- G11: a project shared with this guest ---------- */
-  const G = (k, fb, v) => LX("pgx." + k, fb, v);
+  const G = LXP("pgx.");
   const GLEVELS = ["view", "comment", "intake"];
   const glevel = l => (l === "intake" ? G("lvIntake", "Can add tasks") : levelName(l === "comment" ? "comment" : "view"));
   /** Open a project shared with this guest (modal): its tasks by section, comments and the intake form by level. */
