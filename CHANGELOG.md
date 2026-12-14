@@ -144,6 +144,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Server: `src/server.js` dispatches the sub-commands that start no sync node (backup, restore, verify, admin, audit,
+  key, account, promote, witness, proxy, control, cluster) through one table, and prints a failure and exits 1 through
+  one helper in place of ten copies. The node's start-up and shutdown order, the masking of tokens in the logs, the
+  one-process-per-data-directory lock and the process guard are unchanged. Clean code audit SRV-20, first part. Tests:
+  backup, l-audit, n-ha, n-ha-fence, n-ha-model, n-ha-witness, o-cluster-control, o-cluster-ops, o-cluster-unit,
+  o-drain, o-healthcheck, o-wire, process-guard, sealed-secrets, ssrf (148 pass).
 - Server: the command-line client (`src/cli.js`) keeps its per-task commands in one table, `RUN`, and the way `trellis
   undo` reverts each of them in a second, `UNDO`, keyed by the same names, in place of two long `else if` chains. The
   copy of the fields a change will overwrite is made by one helper. Output and behaviour are unchanged. Clean code

@@ -4,49 +4,49 @@
 // rename shares it, and the default of 4 let a few fsyncs stall every other request's file read (o-scale benchmarks:
 // pull p99 1.4 s at 250 req/s with 4 threads, 76 ms with 16). UV_THREADPOOL_SIZE set by the operator wins.
 if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = "16";
-// trellis-sync-server backup | restore | verify …: the data directory's backup tool (src/backup.js), no server started
-if (["backup", "restore", "verify"].includes(process.argv[2])) process.exit(require("./backup").main(process.argv.slice(2)));
-// trellis-sync-server admin … | audit verify: the host's admin accounts and the audit chain check (src/admin-cli.js), no server started
-if (["admin", "audit"].includes(process.argv[2])) {
-  require("./admin-cli").main(process.argv.slice(2)).then(code => process.exit(code), e => { console.error(`trellis-sync: ${e.message}`); process.exit(1); });
-  return;
-}
-// trellis-sync-server key show | rotate [--compromised]: the server's identity key (src/server-key.js; docs/SECURITY-MODEL.md 5h)
-if (process.argv[2] === "key") {
-  try { process.exit(require("./server-key").main(process.argv.slice(3))); } catch (e) { console.error(`trellis-sync: ${e.message}`); process.exit(1); }
-}
-// trellis-sync-server account export | delete <email>: hosted accounts on the host, no server started (src/account-cli.js)
-if (process.argv[2] === "account") {
-  require("./account-cli").main(process.argv.slice(3)).then(code => process.exit(code), e => { console.error(`trellis-sync: ${e.message}`); process.exit(1); });
-  return;
-}
-// trellis-sync-server promote [--data DIR]: make a standby (or a fenced server) the primary (src/ha.js; package n-ha)
-if (process.argv[2] === "promote") {
-  require("./ha").main(process.argv.slice(3)).then(code => process.exit(code), e => { console.error(`trellis-sync: ${e.message}`); process.exit(1); });
-  return;
-}
-// trellis-sync-server witness: the lease arbiter of a primary / standby pair (src/witness.js; package n-ha)
-if (process.argv[2] === "witness") {
-  let logger;
-  try { logger = require("./log").createLogger(process.env.TRELLIS_SYNC_LOG_LEVEL || "info", undefined, { secrets: [String(process.env.TRELLIS_SYNC_WITNESS_TOKEN || "")].filter(s => s.length >= 16) }); }
-  catch (e) { console.error(`trellis-sync: ${e.message}`); process.exit(1); }
-  require("./process-guard").installProcessGuard({ logger }); // uncaught exception: log, exit 1 (the supervisor restarts); stray rejection: log
-  require("./witness").runWitness(process.env, logger).catch(e => { console.error(`trellis-sync: ${e && e.message}`); process.exit(1); });
-  return;
-}
-// trellis-sync-server proxy | control | cluster …: the scale-out components (src/cluster/; package o-scale)
-if (["proxy", "control", "cluster"].includes(process.argv[2])) {
+/** Print a start-up or sub-command failure and exit 1. */
+const die = e => { console.error(`trellis-sync: ${e && e.message}`); process.exit(1); };
+/** Exit with the code a sub-command's promise gives, or 1 when it fails. */
+const exitWith = p => p.then(code => process.exit(code), die);
+/** Start the scale-out proxy or control process (src/cluster/; package o-scale), with its tokens masked in the log. */
+function runScale(cmd) {
   const C = require("./cluster/cli");
-  const cmd = process.argv[2];
-  if (cmd === "cluster") { C.main(process.argv.slice(3)).then(code => process.exit(code), e => { console.error(`trellis-sync: ${e.message}`); process.exit(1); }); return; }
   const env = Object.assign({}, process.env);
   if (cmd === "control" && env.PORT && !env.TRELLIS_CONTROL_PORT) env.TRELLIS_CONTROL_PORT = env.PORT;
-  const mtok = (() => { try { const m = require("./metrics").metricsConfig(env); return m && m.token || ""; } catch (e) { console.error(`trellis-sync: ${e.message}`); process.exit(1); } })();
+  let mtok = "";
+  try { const m = require("./metrics").metricsConfig(env); mtok = m && m.token || ""; } catch (e) { die(e); }
   const logger = require("./obs").wrapLogger(require("./log").createLogger(env.TRELLIS_SYNC_LOG_LEVEL || "info", undefined, { secrets: [env.TRELLIS_PROXY_NODE_TOKEN || "", mtok].filter(s => s.length >= 16) }));
   require("./process-guard").installProcessGuard({ logger }); // as for the node, below
-  (cmd === "proxy" ? C.runProxy(env, logger) : C.runControl(env, logger)).catch(e => { console.error(`trellis-sync: ${e && e.message}`); process.exit(1); });
-  return;
+  (cmd === "proxy" ? C.runProxy(env, logger) : C.runControl(env, logger)).catch(die);
 }
+/** The sub-commands that start no sync node, by the first argument (`trellis-sync-server <name> …`). */
+const SUBCOMMANDS = {
+  // backup | restore | verify: the data directory's backup tool (src/backup.js)
+  backup: () => process.exit(require("./backup").main(process.argv.slice(2))),
+  // admin … | audit verify: the host's admin accounts and the audit chain check (src/admin-cli.js)
+  admin: () => exitWith(require("./admin-cli").main(process.argv.slice(2))),
+  // key show | rotate [--compromised]: the server's identity key (src/server-key.js; docs/SECURITY-MODEL.md 5h)
+  key: () => { try { process.exit(require("./server-key").main(process.argv.slice(3))); } catch (e) { die(e); } },
+  // account export | delete <email>: hosted accounts on the host (src/account-cli.js)
+  account: () => exitWith(require("./account-cli").main(process.argv.slice(3))),
+  // promote [--data DIR]: make a standby (or a fenced server) the primary (src/ha.js; package n-ha)
+  promote: () => exitWith(require("./ha").main(process.argv.slice(3))),
+  // witness: the lease arbiter of a primary / standby pair (src/witness.js; package n-ha)
+  witness: () => {
+    let logger;
+    try { logger = require("./log").createLogger(process.env.TRELLIS_SYNC_LOG_LEVEL || "info", undefined, { secrets: [String(process.env.TRELLIS_SYNC_WITNESS_TOKEN || "")].filter(s => s.length >= 16) }); }
+    catch (e) { die(e); }
+    require("./process-guard").installProcessGuard({ logger }); // uncaught exception: log, exit 1 (the supervisor restarts); stray rejection: log
+    require("./witness").runWitness(process.env, logger).catch(die);
+  },
+  // proxy | control | cluster …: the scale-out components (src/cluster/; package o-scale)
+  proxy: () => runScale("proxy"),
+  control: () => runScale("control"),
+  cluster: () => exitWith(require("./cluster/cli").main(process.argv.slice(3))),
+};
+SUBCOMMANDS.restore = SUBCOMMANDS.verify = SUBCOMMANDS.backup;
+SUBCOMMANDS.audit = SUBCOMMANDS.admin;
+if (Object.hasOwn(SUBCOMMANDS, process.argv[2] || "")) { SUBCOMMANDS[process.argv[2]](); return; }
 if (process.argv[2] === "serve") process.argv.splice(2, 1); // `serve` = a node, the default
 const fs = require("node:fs");
 const path = require("node:path");
@@ -69,10 +69,10 @@ const { createNodeMetrics } = require("./node-metrics");
 const { createDrain } = require("./drain");
 
 let config;
-try { config = loadConfig(); } catch (e) { console.error(`trellis-sync: ${e.message}`); process.exit(1); }
+try { config = loadConfig(); } catch (e) { die(e); }
 // the metrics listener's settings, checked before anything starts (a non-loopback address without a token is refused)
 let metricsCfg;
-try { metricsCfg = METRICS.metricsConfig(); } catch (e) { console.error(`trellis-sync: ${e.message}`); process.exit(1); }
+try { metricsCfg = METRICS.metricsConfig(); } catch (e) { die(e); }
 // the configured tokens (library, replica, metrics) are masked wherever they would appear in a log line (src/log.js
 // scrub); the dev token is public. Every record carries the request id (src/obs.js); the metrics watch records for job
 // and sign-in failures
@@ -85,7 +85,7 @@ require("./process-guard").installProcessGuard({ logger });
 const nm = createNodeMetrics({ config, version: VERSION });
 nm.watchLogger(logger);
 let tracer, metricsServer = null;
-try { tracer = OBS.createTracer({ logger, component: "node", version: VERSION }); } catch (e) { console.error(`trellis-sync: ${e.message}`); process.exit(1); }
+try { tracer = OBS.createTracer({ logger, component: "node", version: VERSION }); } catch (e) { die(e); }
 if (config.allowInsecureDev && !process.env.TRELLIS_SYNC_TOKENS && !process.env.TRELLIS_SYNC_TOKENS_FILE) {
   logger.warn("INSECURE DEV MODE: no tokens configured; accepting the fixed dev token 'dev-insecure-token-change-me-0000'. Never expose this server.");
 }
@@ -151,7 +151,7 @@ async function restart(why) {
 }
 process.on("SIGUSR2", () => { if (app && app.ha.role() !== "primary") app.ha.promote("cli").catch(e => logger.error("promotion failed", { err: String(e && e.message) })); });
 boot().then(async () => { metricsServer = await METRICS.startMetricsServer({ registry: nm.registry, logger }); })
-  .catch(e => { console.error(`trellis-sync: ${e && e.message}`); process.exit(1); });
+  .catch(die);
 // SIGTERM / SIGINT: drain (src/drain.js): /ready 503, jobs stop, no new connections, streams end with a retry hint,
 // requests in flight get TRELLIS_SHUTDOWN_GRACE_MS (default 20 s), then the lock is released and the exit is 0
 let drain = null;
