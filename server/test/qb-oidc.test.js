@@ -31,7 +31,7 @@ async function signIn(oidc, fake, spec = {}) {
 const OID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 
 test("QBO-01 Entra multi-tenant: issuer template, tid, tenant list, oid", async () => {
-  const cfg = { oidcIssuer: graph.base + "/organizations/v2.0", oidcClientId: "ms-client", oidcClientSecret: "ms-secret", oidcAllowed: [OID] };
+  const cfg = { oidcAllowHosts: ["127.0.0.1"], oidcIssuer: graph.base + "/organizations/v2.0", oidcClientId: "ms-client", oidcClientSecret: "ms-secret", oidcAllowed: [OID] };
   let r = await signIn(createOidc({ config: cfg }), graph);
   assert.ok(r.ok, r.msg);
   assert.equal(r.ok.tid, graph.tid); assert.equal(r.ok.iss, `${graph.base}/${graph.tid}/v2.0`);
@@ -57,7 +57,7 @@ test("QBO-01 Entra multi-tenant: issuer template, tid, tenant list, oid", async 
 });
 
 test("QBO-02 Entra single-tenant: only that tenant's issuer", async () => {
-  const cfg = { oidcIssuer: `${graph.base}/${graph.tid}/v2.0`, oidcClientId: "ms-client", oidcClientSecret: "ms-secret", oidcAllowed: ["pairwise-sub-1"] };
+  const cfg = { oidcAllowHosts: ["127.0.0.1"], oidcIssuer: `${graph.base}/${graph.tid}/v2.0`, oidcClientId: "ms-client", oidcClientSecret: "ms-secret", oidcAllowed: ["pairwise-sub-1"] };
   let r = await signIn(createOidc({ config: cfg }), graph);
   assert.ok(r.ok, r.msg);
   r = await signIn(createOidc({ config: cfg }), graph, { tid: "99999999-8888-7777-6666-555555555555" });
@@ -67,15 +67,15 @@ test("QBO-02 Entra single-tenant: only that tenant's issuer", async () => {
 test("QBO-03 a discovery template that does not fit the configured issuer", async () => {
   const f = await serve((req, res, { json }) => json(200, { issuer: `${f.base}/{tenantid}/v2.0/extra`, authorization_endpoint: f.base + "/a", token_endpoint: f.base + "/t", jwks_uri: f.base + "/k" }));
   try {
-    const o = createOidc({ config: { oidcIssuer: f.base + "/organizations/v2.0", oidcClientId: "x" } });
+    const o = createOidc({ config: { oidcAllowHosts: ["127.0.0.1"], oidcIssuer: f.base + "/organizations/v2.0", oidcClientId: "x" } });
     await assert.rejects(o.start({ redirectUri: REDIRECT }), e => e.code === "issuer_mismatch");
-    const o2 = createOidc({ config: { oidcIssuer: f.base + "/organizations/v2.0/extra2", oidcClientId: "x" } });
+    const o2 = createOidc({ config: { oidcAllowHosts: ["127.0.0.1"], oidcIssuer: f.base + "/organizations/v2.0/extra2", oidcClientId: "x" } });
     await assert.rejects(o2.start({ redirectUri: REDIRECT }), e => e.code === "issuer_mismatch");
   } finally { await f.close(); }
 });
 
 test("QBO-04 Google Workspace: hd hint and hd claim", async () => {
-  const cfg = { oidcIssuer: google.base, oidcClientId: "g-client", oidcClientSecret: "g-secret", oidcAllowed: ["sam@example.edu"], oidcHostedDomain: "example.edu" };
+  const cfg = { oidcAllowHosts: ["127.0.0.1"], oidcIssuer: google.base, oidcClientId: "g-client", oidcClientSecret: "g-secret", oidcAllowed: ["sam@example.edu"], oidcHostedDomain: "example.edu" };
   let r = await signIn(createOidc({ config: cfg }), google);
   assert.ok(r.ok, r.msg);
   assert.equal(new URL(r.url).searchParams.get("hd"), "example.edu");

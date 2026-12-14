@@ -965,6 +965,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   is removed (2 seconds after the update and on every page load).
 
 ### Changed
+- Server: administrator single sign-on (`src/oidc.js`) now reaches the identity provider through the SSRF-safe fetcher,
+  as the government sign-in client already did. **An identity provider on a private network address (a Keycloak or
+  Authelia inside your network, or one on the same host) now needs its host in `TRELLIS_SYNC_OIDC_ALLOW_HOSTS`**;
+  without it sign-in fails with `provider_unreachable` and nothing is sent to that address. Providers on public
+  addresses need nothing. Redirects are still refused, and the time and size limits are unchanged (10 s, 1 MB).
+  Clean code audit EXT-05, step 4. Tests: LO-05 (fails on the old client), FP-02, the OIDC and WebAuthn suites.
 - Writes to a large library reuse an in-memory copy while `data.json` is unchanged on disk
   (`TRELLIS_SYNC_LIBRARY_CACHE_MB`, default 256, `0` off): a small write to a 45,000-task library takes about 200 ms
   instead of 970 ms.

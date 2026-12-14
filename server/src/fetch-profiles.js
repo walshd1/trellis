@@ -8,7 +8,7 @@
  * server/test/fetch-profiles.test.js fails if createSafeFetch( appears in src/ outside this file and safe-fetch.js.
  *
  * Loaded by: src/integrations.js, int-nextcloud.js, int-omniproject.js, int-ws.js, int-gov-notify.js, int-gov-oidc.js,
- * w10-int.js, imap-watch.js, prsync.js, oauth-google.js, fetch-ics.js, compose.js, webdav-proxy.js.
+ * oidc.js, w10-int.js, imap-watch.js, prsync.js, oauth-google.js, fetch-ics.js, compose.js, webdav-proxy.js.
  * Tests: server/test/fetch-profiles.test.js (FP-01 to FP-03) and the suites of those modules.
  */
 const { createSafeFetch } = require("./safe-fetch");
@@ -30,6 +30,8 @@ const PROFILES = {
   omniproject: (config, lookup) => ({ allowHosts: config.sourceAllowHosts || [], allowEnv: SOURCE_ENV, redirect: "manual", timeoutMs: 15000, maxBytes: 4 * MB, agent: "TrellisSync-omniproject", lookup: lookup || undefined }),
   /** GOV.UK Notify (src/int-gov-notify.js). */
   notify: (config, lookup) => ({ allowHosts: config.notifyAllowHosts || [], allowEnv: "TRELLIS_SYNC_NOTIFY_ALLOW_HOSTS", redirect: "error", timeoutMs: 15000, maxBytes: 64 * KB, agent: "TrellisSync-Notify", lookup: lookup || undefined }),
+  /** The administrator sign-in provider: discovery, keys and the token call; never follows a redirect (src/oidc.js). */
+  oidc: config => ({ allowHosts: config.oidcAllowHosts || [], allowEnv: "TRELLIS_SYNC_OIDC_ALLOW_HOSTS", redirect: "error", timeoutMs: 10000, maxBytes: 1 * MB, agent: "TrellisSync-OIDC" }),
   /** Government sign-in providers' discovery, keys and token calls (src/int-gov-oidc.js). */
   govOidc: config => ({ allowHosts: config.oidcAllowHosts || [], allowEnv: "TRELLIS_SYNC_OIDC_ALLOW_HOSTS", redirect: "manual", timeoutMs: 10000, maxBytes: 1 * MB, agent: "TrellisSync-OIDC" }),
   /** Google sign-in for the connect endpoint; only its own host may be private (src/oauth-google.js). */
@@ -55,7 +57,7 @@ const build = name => (...inputs) => createSafeFetch(PROFILES[name](...inputs));
 module.exports = {
   PROFILES,
   hookFetch: build("hook"), hookBeforeFetch: build("hookBefore"), sourceFetch: build("sources"), nextcloudFetch: build("nextcloud"),
-  omniprojectFetch: build("omniproject"), notifyFetch: build("notify"), govOidcFetch: build("govOidc"), googleOAuthFetch: build("googleOAuth"),
+  omniprojectFetch: build("omniproject"), notifyFetch: build("notify"), govOidcFetch: build("govOidc"), oidcFetch: build("oidc"), googleOAuthFetch: build("googleOAuth"),
   workspaceProviderFetch: build("workspaceProvider"), workspaceChatFetch: build("workspaceChat"), webdavFetch: build("webdav"),
   prsFetch: build("prs"), unsplashFetch: build("unsplash"), icsFetch: build("ics"), imapFetch: build("imap"),
 };

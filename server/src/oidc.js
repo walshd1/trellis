@@ -2,7 +2,8 @@
 /**
  * Optional single sign-on (OpenID Connect) for the server administrator (package l-auth; server/README.md "Server
  * administration"; docs/SECURITY-MODEL.md §4). For people who run an identity provider (Authelia, Keycloak, Authentik,
- * Google …). Node built-ins only: global fetch, node:crypto JWK import and signature checks. The token form, key lookup,
+ * Google …). Node built-ins only: the SSRF-safe fetcher (src/safe-fetch.js, profile oidc in src/fetch-profiles.js: a
+ * provider on a private network needs TRELLIS_SYNC_OIDC_ALLOW_HOSTS), node:crypto JWK import and signature checks. The token form, key lookup,
  * signature, audience and time checks and the pending sign-ins are shared with src/int-gov-oidc.js (src/oidc-core.js).
  *
  * Authorization Code flow with PKCE (S256), state and nonce: start() fetches the provider's discovery document
@@ -40,6 +41,7 @@
  */
 const { safeJsonParse } = require("./security");
 const { OidcError, okUrl, createPending, createProvider, checkNonceAndSub } = require("./oidc-core");
+const { oidcFetch } = require("./fetch-profiles");
 
 const TENANT_SLOT = "{tenantid}"; // Entra's multi-tenant issuer template (wave Q)
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -50,7 +52,7 @@ const PR_AMR = ["hwk", "swk", "phr", "phrh"]; // phishing-resistant method refer
 function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
   const issuer = String(config.oidcIssuer || "").replace(/\/+$/, "");
   const enabled = !!(issuer && config.oidcClientId);
-  const doFetch = fetchImpl || ((...a) => fetch(...a));
+  const doFetch = fetchImpl || oidcFetch(config).fetch; // SSRF-safe: a provider on a private network needs TRELLIS_SYNC_OIDC_ALLOW_HOSTS
   const pending = createPending(clock); // state → {nonce, verifier, bindHash, at, redirectUri} (src/oidc-core.js)
   let tmpl = null; // the multi-tenant issuer template, when the provider has one
   const tenants = (config.oidcTenants || []).map(t => String(t).trim().toLowerCase()).filter(Boolean);
@@ -78,7 +80,9 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
   /** GET a JSON document from the provider (https or loopback; 1 MB, 10 s). */
   async function getJson(url, init = {}) {
     if (!okUrl(url)) throw new OidcError("provider_url", "the identity provider's address must be https");
-    const r = await doFetch(url, Object.assign({ redirect: "error", signal: AbortSignal.timeout(10000) }, init));
+    let r;
+    try { r = await doFetch(url, Object.assign({ redirect: "error", signal: AbortSignal.timeout(10000) }, init)); }
+    catch (e) { throw new OidcError("provider_unreachable", "the identity provider could not be reached"); } // refused, unknown or silent alike
     const text = await r.text();
     if (text.length > 1024 * 1024) throw new OidcError("provider_answer", "the identity provider's answer is too large");
     let j; try { j = safeJsonParse(text); } catch (e) { j = null; }

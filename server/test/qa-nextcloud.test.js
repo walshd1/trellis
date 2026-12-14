@@ -345,7 +345,7 @@ describe("wave Q: security, presets, suites", () => {
     const srv = http.createServer((req, res) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ issuer: ISS, authorization_endpoint: ISS + "/authorize", token_endpoint: ISS + "/token", jwks_uri: ISS + "/jwks" })); });
     await new Promise(r => srv.listen(0, "127.0.0.1", r)); const ISS = `http://127.0.0.1:${srv.address().port}/api/v2`;
     try {
-      const o = createOidc({ config: Object.assign({}, pc, { oidcIssuer: ISS, oidcClientId: "trellis" }) });
+      const o = createOidc({ config: Object.assign({}, pc, { oidcIssuer: ISS, oidcClientId: "trellis", oidcAllowHosts: ["127.0.0.1"] }) });
       const st = await o.start({ redirectUri: "https://trellis.example/admin/oidc/callback" });
       const u = new URL(st.url);
       assert.equal(u.searchParams.get("acr_values"), "eidas1"); assert.deepEqual(JSON.parse(u.searchParams.get("claims")), { id_token: { amr: { essential: true } } });

@@ -275,7 +275,7 @@ row below says "`1` turns it on" or "`off` turns it off", any word of the same g
 | `TRELLIS_SYNC_OIDC_LOA_MAP` | none | Extra `acr value=level` pairs, comma-separated (for a broker's own values). |
 | `TRELLIS_SYNC_OIDC_USERINFO` | on with a preset | `1` reads the provider's userinfo endpoint after sign-in (e-mail address, name); `0` does not. |
 | `TRELLIS_SYNC_OIDC_UI_LOCALES` | none | Sent to the provider as `ui_locales` (e.g. `cy` for Welsh). |
-| `TRELLIS_SYNC_OIDC_ALLOW_HOSTS` | none | Identity provider or broker hosts the server may reach although they are on a private network (a Keycloak inside your network). |
+| `TRELLIS_SYNC_OIDC_ALLOW_HOSTS` | none | Identity provider or broker hosts the server may reach although they are on a private network (a Keycloak inside your network). Both sign-in clients refuse a provider on a private address without it, a loopback one included. |
 | `TRELLIS_SYNC_NOTIFY_API_KEY_FILE` | none | File holding a GOV.UK Notify API key; reminders, digests and text messages then go through Notify. See [docs/integrations/government-uk.md](../docs/integrations/government-uk.md). |
 | `TRELLIS_SYNC_NOTIFY_API_KEY` | none | The GOV.UK Notify API key itself, when a file is not practical. |
 | `TRELLIS_SYNC_NOTIFY_EMAIL_TEMPLATE_ID` | none | Notify e-mail template (placeholders `((subject))` and `((body))`); set, e-mail goes through Notify instead of SMTP. |

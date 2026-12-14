@@ -9,6 +9,8 @@
    LO-03  refused: bad signature, wrong aud, expired, wrong nonce, wrong iss, alg none / HS256, unknown kid, state mismatch
           (unknown, reused, another browser), subject not allowed, unverified e-mail; each audited as a failure
    LO-04  discovery: another issuer in the document, plain http to a non-loopback provider, SSO off → 404
+   LO-05  the provider is reached through the SSRF-safe fetcher: one on a private address (here loopback) is refused
+          without TRELLIS_SYNC_OIDC_ALLOW_HOSTS, and nothing is asked of it
    Run: cd server && node --test test/l-oidc.test.js */
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -62,7 +64,7 @@ before(async () => {
 });
 after(() => new Promise(r => server.close(r)));
 
-const ENV = () => ({ TRELLIS_SYNC_OIDC_ISSUER: ISS, TRELLIS_SYNC_OIDC_CLIENT_ID: "trellis-admin", TRELLIS_SYNC_OIDC_ALLOWED: "user-1,boss@example.org", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAILURE_MAX: "0" });
+const ENV = () => ({ TRELLIS_SYNC_OIDC_ISSUER: ISS, TRELLIS_SYNC_OIDC_ALLOW_HOSTS: "127.0.0.1" /* the local fake provider */, TRELLIS_SYNC_OIDC_CLIENT_ID: "trellis-admin", TRELLIS_SYNC_OIDC_ALLOWED: "user-1,boss@example.org", TRELLIS_SYNC_TOKEN_RATE_MAX: "0", TRELLIS_SYNC_AUTH_FAILURE_MAX: "0" });
 /** GET a path without following redirects → {status, headers, text}. */
 async function get(h, p, cookie) {
   const r = await fetch(h.base + p, { redirect: "manual", headers: cookie ? { Cookie: cookie } : {} });
@@ -170,4 +172,15 @@ test("LO-04 discovery checks and SSO off", async () => {
   const h2 = await startApp({ TRELLIS_SYNC_TOKEN_RATE_MAX: "0" });
   try { assert.equal((await get(h2, "/admin/oidc/start")).status, 404); assert.equal((await h2.api("GET", "/admin/api/state", { token: null })).json.oidc, false); }
   finally { await h2.close(); }
+});
+
+test("LO-05 a provider on a private address needs TRELLIS_SYNC_OIDC_ALLOW_HOSTS", async () => {
+  const seen = [];
+  const o = createOidc({ config: { oidcIssuer: ISS, oidcClientId: "trellis-admin" } });
+  const count = req => seen.push(req.url); server.on("request", count);
+  try { await assert.rejects(o.start({ redirectUri: "https://x/cb" }), e => e.code === "provider_unreachable"); }
+  finally { server.off("request", count); }
+  assert.deepEqual(seen, [], "no request reached the provider");
+  const allowed = createOidc({ config: { oidcIssuer: ISS, oidcClientId: "trellis-admin", oidcAllowHosts: ["127.0.0.1"] } });
+  assert.match((await allowed.start({ redirectUri: "https://x/cb" })).url, /\/authorize\?/);
 });

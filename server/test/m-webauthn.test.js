@@ -437,7 +437,7 @@ async function sso(h, claims) {
   const sc = cb.headers.getSetCookie().find(c => c.startsWith("trellis-admin="));
   return { status: cb.status, text: await cb.text(), cookie: sc ? sc.split(";")[0] : null, q };
 }
-const OIDC = { TRELLIS_SYNC_OIDC_CLIENT_ID: "trellis-admin", TRELLIS_SYNC_OIDC_ALLOWED: "user-1" };
+const OIDC = { TRELLIS_SYNC_OIDC_CLIENT_ID: "trellis-admin", TRELLIS_SYNC_OIDC_ALLOWED: "user-1", TRELLIS_SYNC_OIDC_ALLOW_HOSTS: "127.0.0.1" };
 
 test("MW-10 OIDC: amr and acr are checked", async () => {
   // the pure check

@@ -31,7 +31,7 @@ const lookup = () => {};
 const built = {
   hook: P.PROFILES.hook(config, lookup), hookBefore: P.PROFILES.hookBefore(config, lookup, 3000), sources: P.PROFILES.sources(config, lookup),
   nextcloud: P.PROFILES.nextcloud(config, lookup), omniproject: P.PROFILES.omniproject(config, lookup), notify: P.PROFILES.notify(config, lookup),
-  govOidc: P.PROFILES.govOidc(config), googleOAuth: P.PROFILES.googleOAuth("oauth2.googleapis.com"), workspaceProvider: P.PROFILES.workspaceProvider(["graph.lan"]),
+  govOidc: P.PROFILES.govOidc(config), oidc: P.PROFILES.oidc(config), googleOAuth: P.PROFILES.googleOAuth("oauth2.googleapis.com"), workspaceProvider: P.PROFILES.workspaceProvider(["graph.lan"]),
   workspaceChat: P.PROFILES.workspaceChat(config), webdav: P.PROFILES.webdav(config, ["dav.lan"], lookup), prs: P.PROFILES.prs(["git.lan"], lookup),
   unsplash: P.PROFILES.unsplash(lookup), ics: P.PROFILES.ics(config, lookup), imap: P.PROFILES.imap(lookup),
 };
@@ -46,10 +46,10 @@ test("FP-02 every profile names its allow-list and its limits", () => {
   }
   assert.deepEqual(built.hook.allowHosts, ["hook.lan"]); assert.deepEqual(built.sources.allowHosts, ["src.lan"]);
   assert.deepEqual(built.nextcloud.allowHosts, ["src.lan", "dav.lan"]); assert.deepEqual(built.notify.allowHosts, ["notify.lan"]);
-  assert.deepEqual(built.govOidc.allowHosts, ["idp.lan"]); assert.deepEqual(built.ics.allowHosts, ["ics.lan"]);
+  assert.deepEqual(built.govOidc.allowHosts, ["idp.lan"]); assert.deepEqual(built.oidc.allowHosts, ["idp.lan"]); assert.equal(built.oidc.redirect, "error"); assert.deepEqual(built.ics.allowHosts, ["ics.lan"]);
   assert.deepEqual(built.googleOAuth.allowHosts, ["oauth2.googleapis.com"]); assert.deepEqual(P.PROFILES.googleOAuth("").allowHosts, []);
   assert.deepEqual(P.PROFILES.hook({}, null).allowHosts, []);
-  const ctor = { hook: "hookFetch", hookBefore: "hookBeforeFetch", sources: "sourceFetch", nextcloud: "nextcloudFetch", omniproject: "omniprojectFetch", notify: "notifyFetch", govOidc: "govOidcFetch", googleOAuth: "googleOAuthFetch", workspaceProvider: "workspaceProviderFetch", workspaceChat: "workspaceChatFetch", webdav: "webdavFetch", prs: "prsFetch", unsplash: "unsplashFetch", ics: "icsFetch", imap: "imapFetch" };
+  const ctor = { hook: "hookFetch", hookBefore: "hookBeforeFetch", sources: "sourceFetch", nextcloud: "nextcloudFetch", omniproject: "omniprojectFetch", notify: "notifyFetch", govOidc: "govOidcFetch", oidc: "oidcFetch", googleOAuth: "googleOAuthFetch", workspaceProvider: "workspaceProviderFetch", workspaceChat: "workspaceChatFetch", webdav: "webdavFetch", prs: "prsFetch", unsplash: "unsplashFetch", ics: "icsFetch", imap: "imapFetch" };
   for (const name of Object.keys(P.PROFILES)) assert.equal(typeof P[ctor[name]], "function", name);
   assert.equal(typeof P.hookFetch(config, lookup).fetch, "function");
 });
