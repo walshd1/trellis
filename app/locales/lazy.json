@@ -933,6 +933,6 @@
     "lock.pkErr",
     "lock.pkDone",
     "lock.pkRemoved",
-    "lock.noPin"
+    "lock.noPin", "mg.pmSt.*"
   ]
 }
