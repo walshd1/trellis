@@ -7,15 +7,16 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Clean code: tooling
-- Tests: `app/test/smoke-lib.js` is the shared per-case runner for the smoke suites. It gives each case a fresh
-  context and page, aborts every outside request (and keeps the addresses in `p.blocked`), fails a case on a page error,
-  and has one selection rule (`ONLY=ID1,ID2` or `ONLY=PREFIX*`, also as the first argument). `e-sec`, `net-sec` and
-  `ai-gate` were the first to use it, then `save-errors` (13 to 19 checks), `ws2-gaps` (15 to 17) and `link-providers`
-  (24 to 26). `e-sec` keeps its 9 checks; `net-sec` (14 to 18) and `ai-gate` (7 to 10) now count the "no page
-  errors" check of each case, which they used to make by throwing. SML-07 holds the number of suites with their own
-  runner (116, from 122), which may only fall. Clean code audit TST-02, steps 1, 3, 4 and part of 5. Tests:
-  `app/test/smoke-lib.test.js` (SML-01 to SML-07, against a stand-in browser), `browser-lib.test.js` (BRL-03 accepts the
-  runner).
+- Tests: `app/test/smoke-lib.js` is the shared per-case runner for the smoke suites. It gives each case a fresh context
+  and page, aborts every outside request (and keeps the addresses in `p.blocked`), fails a case on a page error, and has
+  one selection rule (`ONLY=ID1,ID2` or `ONLY=PREFIX*`, also as the first argument). `e-sec`, `net-sec` and `ai-gate`
+  were the first to use it, then `save-errors` (13 to 19 checks), `ws2-gaps` (15 to 17), `link-providers` (24 to 26),
+  `d-plugins` (31) and `audit8-app` (24 to 28; its first argument is now an id or prefix, not a regular expression). A
+  case option `before(p)` runs before the page loads, for listeners that must see every request. `e-sec` keeps its 9
+  checks; `net-sec` (14 to 18) and `ai-gate` (7 to 10) now count the "no page errors" check of each case, which they
+  used to make by throwing. SML-07 holds the number of suites with their own runner (114, from 122), which may only
+  fall. Clean code audit TST-02, steps 1, 3, 4 and part of 5. Tests: `app/test/smoke-lib.test.js` (SML-01 to SML-07,
+  against a stand-in browser), `browser-lib.test.js` (BRL-03 accepts the runner).
 - Tests: a golden test for the quick-add parser, `app/test/parse-golden.test.js`. It runs every quick-add text of the
   parser and Taskwarrior tests (280 texts) through all six token styles with a fixed clock in UTC, and compares the
   whole result with `app/test/parse-golden.json`. It pins today's behaviour before `js/core/parse.js` is split, so a

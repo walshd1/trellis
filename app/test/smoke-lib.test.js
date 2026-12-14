@@ -76,9 +76,11 @@ async function quiet(fn) {
     assert.ok(out.some(l => /errs: 1 failed/.test(l)), "the summary counts it");
   });
 
-  await t("SML-05 options: init script, clock, viewport and colour scheme reach the page; checks are counted", async () => {
+  await t("SML-05 options: before(), init script, clock, viewport and colour scheme reach the page; checks are counted", async () => {
     const log = {}; const S = suite("x", { launch: async () => fakeBrowser(log), only: "" }); const f = a => a;
-    const { out } = await quiet(() => S.run(() => S.T("O-1", ({ ok }) => { ok(1, "a"); ok(1, "b"); }, { init: [f, 7], time: "2026-11-18T10:00:00", width: 390, dark: true, hash: "#today" })));
+    const order = []; const before = async p => { order.push(p.routeRe ? "after route" : "before route"); log.url && order.push("after goto"); };
+    const { out } = await quiet(() => S.run(() => S.T("O-1", ({ ok }) => { ok(1, "a"); ok(1, "b"); }, { init: [f, 7], time: "2026-11-18T10:00:00", width: 390, dark: true, hash: "#today", before })));
+    assert.deepEqual(order, ["before route"], "o.before runs before the network rule and the first load");
     assert.deepEqual(log.init, [f, 7]); assert.equal(+log.clock, +new Date("2026-11-18T10:00:00"));
     assert.equal(log.ctxOpts.viewport.width, 390); assert.equal(log.ctxOpts.colorScheme, "dark"); assert.match(log.url, /#today$/);
     assert.equal(S.count(), 3, "two checks and the page-error check"); assert.ok(out.some(l => /x: 3 checks passed/.test(l)));
@@ -91,8 +93,9 @@ async function quiet(fn) {
 
   await t("SML-07 ratchet: smoke suites with their own inline per-case runner may only fall (TST-02; migrate to test/smoke-lib.js)", async () => {
     // 122 suites had one when the shared runner came (2026-12-14); e-sec, net-sec and ai-gate were the pilot, and
-    // save-errors, ws2-gaps and link-providers followed. Lower INLINE_MAX when the count falls; never raise it.
-    const INLINE_MAX = 116;
+    // save-errors, ws2-gaps, link-providers, d-plugins and audit8-app followed. Lower INLINE_MAX when the count falls;
+    // never raise it.
+    const INLINE_MAX = 114;
     const fs = require("node:fs"), path = require("node:path");
     const re = /(^|\n)[ \t]*(?:const|let) T = async\b|\basync function T\(/;
     assert.ok(re.test("const T = async (id, fn) => {}") && re.test("  async function T(id) {}") && !re.test("const { T, run } = suite(\"x\");"), "the check sees an inline runner, not the shared one");

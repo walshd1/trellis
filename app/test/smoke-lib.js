@@ -13,7 +13,8 @@
  *  - the app opens at file://…/index.html#inbox (o.hash) and the case waits for S.ready;
  *  - no clock is installed (o.time installs Playwright's clock at that time);
  *  - viewport 1280 × 860, locale en-US, light colour scheme (o.width, o.height, o.locale, o.dark).
- * Other case options: o.init ([fn, arg] or fn: an init script before the page loads), o.lazy (Lazy groups loaded after
+ * Other case options: o.init ([fn, arg] or fn: an init script before the page loads), o.before(p, ctx) (runs
+ * before the page's network rule and first load: listeners that must see every request), o.lazy (Lazy groups loaded after
  * S.ready), o.server (true or an env object: a real sync server from test/sync-server-lib.js that also serves the app;
  * the page opens there), o.noPage (fn gets no page: server-only cases).
  * fn gets {p, ok, ev, wait, go, h, ctx}: go(route) opens a route and waits until the app has drawn it (wait-lib.js
@@ -54,6 +55,7 @@ function suite(name, so = {}) {
       let p = null;
       if (!o.noPage) {
         p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
+        if (o.before) await o.before(p, ctx);
         const allow = url => (h && url.startsWith(h.base)) || (o.allow ? o.allow(url) : false);
         p.blocked = []; // the addresses this page tried that were aborted
         await p.route(/^https?:\/\//, r => { const u = r.request().url(); if (allow(u)) return r.continue(); if (o.route) return o.route(r, p); p.blocked.push(u); return r.abort(); });
