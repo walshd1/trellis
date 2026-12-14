@@ -7,6 +7,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Clean code: tooling
+- Tests: a golden test for the quick-add parser, `app/test/parse-golden.test.js`. It runs every quick-add text of the
+  parser and Taskwarrior tests (280 texts) through all six token styles with a fixed clock in UTC, and compares the
+  whole result with `app/test/parse-golden.json`. It pins today's behaviour before `js/core/parse.js` is split, so a
+  change made for one style that moves another style's result fails. After an intended change, `--write` rebuilds the
+  file and its diff shows every changed result. Clean code audit CORE-04, step 1.
 - The start-up code weight (`app/test/startup.test.js`, `scripts/startup-metrics.js`) is now counted in token bytes:
   the length of each start-up script's code tokens, without white space or comments, plus index.html in full. Readable
   layout (indentation, line breaks, spaces) no longer counts against the budget. This is a new measure, not a raised
