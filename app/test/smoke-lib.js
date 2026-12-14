@@ -13,12 +13,15 @@
  *  - the app opens at file://…/index.html#inbox (o.hash) and the case waits for S.ready;
  *  - no clock is installed (o.time installs Playwright's clock at that time);
  *  - viewport 1280 × 860, locale en-US, light colour scheme (o.width, o.height, o.locale, o.dark).
- * Other case options: o.init ([fn, arg] or fn: an init script before the page loads), o.before(p, ctx) (runs
- * before the page's network rule and first load: listeners that must see every request), o.lazy (Lazy groups loaded after
- * S.ready), o.server (true or an env object: a real sync server from test/sync-server-lib.js that also serves the app;
- * the page opens there), o.noPage (fn gets no page: server-only cases).
- * fn gets {p, ok, ev, wait, go, h, ctx}: go(route) opens a route and waits until the app has drawn it (wait-lib.js
- * settle), and wait(ms) is a fixed sleep that sleep-ratchet.test.js counts at each call.
+ * Other case options: o.init ([fn, arg] or fn: an init script before the page loads), o.before(p, ctx) (runs before
+ * the page's network rule and first load: listeners that must see every request), o.lazy (Lazy groups loaded after
+ * S.ready), o.server (true, an env object, or a function of {port, base, dataDir} that gives one: a real sync server
+ * from test/sync-server-lib.js that also serves the app; the page opens there), o.noPage (fn gets no page: server-only
+ * cases).
+ * fn gets {p, ok, ev, wait, go, open, h, ctx}. open(oo) opens one more page in its own context (a second device: oo is
+ * laid over the case's options, its page errors are counted and its context closes with the case). go(route) opens a
+ * route and waits until the app has drawn it (wait-lib.js settle). wait(ms) is a fixed sleep that
+ * sleep-ratchet.test.js counts at each call.
  *
  * Case selection, one rule for every suite: ONLY=ID1,ID2 runs exactly those ids, ONLY=PREFIX* every id that starts with
  * PREFIX; the same value is accepted as the first command-line argument.
@@ -44,34 +47,44 @@ function suite(name, so = {}) {
   const pick = selector(so.only != null ? so.only : process.env.ONLY || (process.argv[2] && !process.argv[2].startsWith("-") ? process.argv[2] : ""));
   const launch = so.launch || (() => require("./browser-lib.js").browserType.launch());
 
-  /** One case: a fresh context and page with the defaults above; fn({p, ok, ev, wait, go, h, ctx}). */
+  /** One case: a fresh context and page with the defaults above; fn({p, ok, ev, wait, go, open, h, ctx}). */
   async function T(id, fn, o = {}) {
     if (!pick(id)) return;
     const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-    let ctx = null, h = null;
+    let h = null; const ctxs = [], pages = [];
+    /** A context and page with the case's options (oo laid over o), the app open and ready → p (p.ctx its context). */
+    async function page(oo) {
+      const ctx = await browser.newContext({ viewport: { width: oo.width || 1280, height: oo.height || 860 }, locale: oo.locale || "en-US", colorScheme: oo.dark ? "dark" : "light" });
+      ctxs.push(ctx);
+      const p = await ctx.newPage(); p.ctx = ctx; p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); pages.push(p);
+      if (oo.before) await oo.before(p, ctx);
+      const allow = url => (h && url.startsWith(h.base)) || (oo.allow ? oo.allow(url) : false);
+      p.blocked = []; // the addresses this page tried that were aborted
+      await p.route(/^https?:\/\//, r => { const u = r.request().url(); if (allow(u)) return r.continue(); if (oo.route) return oo.route(r, p); p.blocked.push(u); return r.abort(); });
+      if (oo.init) { const [f, a] = Array.isArray(oo.init) ? oo.init : [oo.init]; await p.addInitScript(f, a === undefined ? null : a); }
+      if (oo.time) await p.clock.install({ time: new Date(oo.time) });
+      await p.goto((h ? h.base + "/index.html" : APP) + (oo.hash || "#inbox"));
+      await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
+      if (oo.lazy && oo.lazy.length) await p.evaluate(ids => Promise.all(ids.map(g => Lazy.load(g))), oo.lazy);
+      return p;
+    }
     try {
-      if (o.server) h = await require("./sync-server-lib.js").startSyncServer({ tmpPrefix: "smoke-", env: Object.assign({ TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0" }, o.server === true ? {} : o.server) });
-      ctx = await browser.newContext({ viewport: { width: o.width || 1280, height: o.height || 860 }, locale: o.locale || "en-US", colorScheme: o.dark ? "dark" : "light" });
-      let p = null;
-      if (!o.noPage) {
-        p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-        if (o.before) await o.before(p, ctx);
-        const allow = url => (h && url.startsWith(h.base)) || (o.allow ? o.allow(url) : false);
-        p.blocked = []; // the addresses this page tried that were aborted
-        await p.route(/^https?:\/\//, r => { const u = r.request().url(); if (allow(u)) return r.continue(); if (o.route) return o.route(r, p); p.blocked.push(u); return r.abort(); });
-        if (o.init) { const [f, a] = Array.isArray(o.init) ? o.init : [o.init]; await p.addInitScript(f, a === undefined ? null : a); }
-        if (o.time) await p.clock.install({ time: new Date(o.time) });
-        await p.goto((h ? h.base + "/index.html" : APP) + (o.hash || "#inbox"));
-        await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
-        if (o.lazy && o.lazy.length) await p.evaluate(ids => Promise.all(ids.map(g => Lazy.load(g))), o.lazy);
+      if (o.server) {
+        const base = { TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0" };
+        const env = typeof o.server === "function" ? at => Object.assign({}, base, o.server(at)) : Object.assign(base, o.server === true ? {} : o.server);
+        h = await require("./sync-server-lib.js").startSyncServer({ tmpPrefix: "smoke-", env });
       }
+      let p = null, ctx = null;
+      if (o.noPage) { ctx = await browser.newContext({ viewport: { width: o.width || 1280, height: o.height || 860 }, locale: o.locale || "en-US" }); ctxs.push(ctx); }
+      else { p = await page(o); ctx = p.ctx; }
       const ev = (f, a) => p.evaluate(f, a);
       const wait = (ms = 150) => (p ? p.waitForTimeout(ms) : new Promise(r => setTimeout(r, ms)));
       const go = r => ev(x => go(x), r).then(() => settle(p));
-      await fn({ p, ok, ev, wait, go, h, ctx });
-      if (p) ok(p.errs.length === 0, "no page errors" + (p.errs.length ? ": " + p.errs.join("; ") : ""));
+      const open = (oo = {}) => page(Object.assign({}, o, oo));
+      await fn({ p, ok, ev, wait, go, open, h, ctx });
+      if (pages.length) { const errs = [].concat(...pages.map(q => q.errs)); ok(errs.length === 0, "no page errors" + (errs.length ? ": " + errs.join("; ") : "")); }
     } catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }
-    finally { if (ctx) await ctx.close().catch(() => {}); if (h) await h.close(); }
+    finally { for (const c of ctxs) await c.close().catch(() => {}); if (h) await h.close(); }
   }
 
   /** Launch the browser, run body (the cases in order), close it, print the result and set the exit code. */

@@ -3,44 +3,28 @@
           moves survive on both devices and on the server; one context's later move of a shared element wins.
    EDG-S2 the server refuses malicious boards (unknown element types, script-like keys, non-finite numbers, element and
           stroke-point floods) with 400, and a forged board that reaches a device anyway draws only its valid elements.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/edgeless-sync.smoke.js */
+   Run: node app/test/edgeless-sync.smoke.js   (ONLY=EDG-S1 to run one case) */
 "use strict";
-const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
-const { startSyncServer } = require("./sync-server-lib.js");
-const { openServedApp } = require("./device-lib.js");
-const path = require("path");
-const APP_DIR = path.resolve(__dirname, "..");
+const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
 const TOKEN = "edgeless-sync-token-0123456789abcdef";
-let n = 0; const fails = []; let browser;
-async function startServer() {
-  return startSyncServer({ tmpPrefix: "edg-sync-", env: { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0" } });
-}
-async function device(h, name) {
-  const { ctx, p } = await openServedApp(browser, h.base, { height: 860, hash: "inbox" });
+const S_ = suite("edgeless-sync smoke");
+/** A device: one more page (c.open) on the case's server, with the whiteboard loaded and sync set up as name. */
+async function device(c, name) {
+  const p = await c.open();
   await p.evaluate(() => Lazy.load("whiteboard")); // the canvas is a Lazy group
   await p.addStyleTag({ content: "#alerts{display:none!important}.local-banner{display:none!important}" });
-  await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); }, [h.base, TOKEN, name]);
+  await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); }, [c.h.base, TOKEN, name]);
   const ev = (f, a) => p.evaluate(f, a);
   const scr = (x, y) => ev(([x, y]) => { const s = Edgeless.state; const r = s.svg.getBoundingClientRect(); return { x: r.left + x * s.view.s + s.view.tx, y: r.top + y * s.view.s + s.view.ty }; }, [x, y]);
   const drag = async (a, b) => { await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(b.x, b.y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(150); };
-  return { p, ctx, name, ev, scr, drag };
+  return { p, ctx: p.ctx, name, ev, scr, drag };
 }
 async function settle(D) { for (let i = 0; i < 600; i++) { if (!(await D.ev(() => !!_syncInFlight))) return; await D.p.waitForTimeout(10); } throw new Error(D.name + ": sync did not finish"); }
 const sync = async D => { await D.ev(() => { W9P.flush(); return syncNow("selfhosted-web"); }); await settle(D); await D.p.waitForTimeout(200); };
-const T = async (id, fn) => {
-  if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const h = await startServer(); const devs = [];
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  try {
-    await fn({ h, ok, dev: async name => { const D = await device(h, name); devs.push(D); return D; } });
-    const errs = [].concat(...devs.map(D => D.p.errs)); if (errs.length) throw new Error("page errors: " + errs.join(" | "));
-  } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + (e.stack || e.message)); }
-  finally { for (const D of devs) await D.ctx.close().catch(() => {}); h.close(); }
-};
+/* A case gets the server (h) and dev(name), which opens a device on it. */
+const T = (id, fn) => S_.T(id, c => fn({ h: c.h, ok: c.ok, dev: name => device(c, name) }), { server: { TRELLIS_SYNC_TOKENS: TOKEN }, noPage: true });
 
-(async () => {
-  browser = await browserType.launch();
-
+S_.run(async () => {
   await T("EDG-S1", async ({ h, ok, dev }) => {
     const A = await dev("A"), B = await dev("B");
     const pid = await A.ev(() => { const p = AFP.create({ title: "Shared board" }); go("page-" + p.id); return p.id; });
@@ -109,8 +93,4 @@ const T = async (id, fn) => {
     ok(r.stored === 2512, "the invalid elements stay stored untouched (never drawn, never dropped by this device)");
     ok(await D.ev(() => Edgeless._.lastDrawMs < 1500), "drawing the forged board stays fast (" + Math.round(await D.ev(() => Edgeless._.lastDrawMs)) + " ms)");
   });
-
-  await browser.close();
-  console.log(fails.length ? `\n${fails.length} failed:\n  ${fails.join("\n  ")}` : `\nedgeless-sync.smoke.js: ${n} checks passed`);
-  process.exit(fails.length ? 1 : 0);
-})();
+});

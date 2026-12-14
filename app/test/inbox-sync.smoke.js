@@ -5,26 +5,18 @@
            nothing lost or duplicated.
    IBXS-03 server captures (POST /v1/capture, e-mail in, REST POST /v1/tasks) land in the Inbox project; a switch back on
            one device while the other captured offline into the project: both converge on the Inbox status.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/inbox-sync.smoke.js */
+   Run: node app/test/inbox-sync.smoke.js   (ONLY=IBXS-02 to run one case) */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
-const { startSyncServer } = require("./sync-server-lib.js");
-const { openServedApp } = require("./device-lib.js");
-const path = require("path");
-const APP_DIR = path.resolve(__dirname, "..");
+const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
 const TOKEN = "inbox-sync-token-0123456789abcdef";
-let n = 0; const fails = []; let browser;
-
-async function startServer() {
-  const h = await startSyncServer({ tmpPrefix: "inbox-sync-", env: ({ port }) => ({ TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_PUBLIC_URL: `http://127.0.0.1:${port}` }) });
-  const { base } = h;
-  const api = (method, p, body, type = "application/json") => fetch(base + p, { method, headers: { Authorization: "Bearer " + TOKEN, "Content-Type": type }, body: body == null ? undefined : type === "application/json" ? JSON.stringify(body) : body }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
-  return Object.assign(h, { api });
-}
-async function device(h, name) {
-  const { ctx, p } = await openServedApp(browser, h.base, { height: 860, hash: "inbox" });
-  await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); }, [h.base, TOKEN, name]);
-  return { p, ctx, name, ev: (f, a) => p.evaluate(f, a) };
+const S_ = suite("inbox-sync smoke");
+/** The server's REST API with the suite's token → {status, json}. */
+const api = (h, method, p, body, type = "application/json") => fetch(h.base + p, { method, headers: { Authorization: "Bearer " + TOKEN, "Content-Type": type }, body: body == null ? undefined : type === "application/json" ? JSON.stringify(body) : body }).then(async r => ({ status: r.status, json: await r.json().catch(() => null) }));
+/** A device: one more page (c.open) on the case's server, set up to sync as name. */
+async function device(c, name) {
+  const p = await c.open();
+  await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); }, [c.h.base, TOKEN, name]);
+  return { p, ctx: p.ctx, name, ev: (f, a) => p.evaluate(f, a) };
 }
 async function settle(D) { for (let i = 0; i < 600; i++) { if (!(await D.ev(() => !!_syncInFlight))) return; await D.p.waitForTimeout(10); } throw new Error(D.name + ": sync did not finish"); }
 const sync = async D => { await D.ev(() => syncNow("selfhosted-web")); await settle(D); await D.p.waitForTimeout(1100); }; // + the reconcile delay
@@ -36,20 +28,12 @@ const state = D => D.ev(() => ({
 const switchTo = (D, to) => D.ev(to => TrellisInbox.run(to), to);
 const visitSettings = D => D.ev(() => { go("settings/general"); return lzJS("projects/inbox-project"); }); // Settings → General loads the module (also for a switch made offline)
 
-const T = async (id, fn) => {
-  if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const h = await startServer(); const devs = [];
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  try {
-    await fn({ h, ok, dev: async name => { const D = await device(h, name); devs.push(D); return D; } });
-    const errs = [].concat(...devs.map(D => D.p.errs)); if (errs.length) throw new Error("page errors: " + errs.join(" | "));
-  } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
-  finally { for (const D of devs) await D.ctx.close().catch(() => {}); h.close(); }
-};
+/* A case gets the server (h, with h.api(method, path, body, type)) and dev(name), which opens a device on it. */
+const T = (id, fn) => S_.T(id, c => fn({ h: Object.assign(c.h, { api: (...a) => api(c.h, ...a) }), ok: c.ok, dev: name => device(c, name) }), {
+  server: ({ port }) => ({ TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PUBLIC_URL: `http://127.0.0.1:${port}` }), noPage: true,
+});
 
-(async () => {
-  browser = await chromium.launch();
-
+S_.run(async () => {
   await T("IBXS-01", async ({ ok, dev }) => {
     const A = await dev("A"), B = await dev("B"); await visitSettings(A);
     await A.ev(() => { createTask({ title: "Call Sam", status: "inbox" }); createTask({ title: "Buy milk", status: "inbox" }); });
@@ -105,8 +89,4 @@ const T = async (id, fn) => {
     const t2 = await h.api("GET", "/v1/tasks/" + (c2.json.id || (c2.json.task || {}).id));
     ok(t2.json && t2.json.status === "inbox" && !t2.json.projectId, "server capture in status mode: no project");
   });
-
-  await browser.close();
-  console.log(`${n} checks, ${fails.length} failed`);
-  process.exit(fails.length ? 1 : 0);
-})().catch(async e => { console.error(e); try { await browser.close(); } catch (x) { /* closed */ } process.exit(1); });
+});

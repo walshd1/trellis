@@ -273,9 +273,11 @@ server and device helpers launch no browser: the suite's own `require("./browser
 `smoke-lib.js` is the shared per-case runner: `const { T, run } = suite("name")`, then `run(async () => { await T(id, fn,
 options) })`. Each case gets a fresh context and page, every http(s) request is aborted (the addresses are kept in
 `p.blocked`; `allow`, `route` and `server` are the named ways out), a page error fails the case, and `ONLY=ID1,ID2` or
-`ONLY=PREFIX*` (also as the first argument) selects cases. It launches through `browser-lib.js`, so `TRELLIS_BROWSER`
-still picks the engine. A new suite uses it instead of its own `T`; `app/test/smoke-lib.test.js` (SML-07) holds the
-number of suites with their own runner, which may only fall.
+`ONLY=PREFIX*` (also as the first argument) selects cases. A case that needs a second device calls `open()` for one
+more page in its own context (with `server`, both talk to the same sync server); its errors count and it closes with
+the case. It launches through `browser-lib.js`, so `TRELLIS_BROWSER` still picks the engine. A new suite uses it instead
+of its own `T`; `app/test/smoke-lib.test.js` (SML-07) holds the number of suites with their own runner, which may only
+fall.
 
 The `cross-browser` CI job (matrix: firefox, webkit) runs that command on a GitHub runner. It is marked
 `continue-on-error: true`: the subset has passed in Chromium but has not yet been seen running in Firefox and WebKit, so

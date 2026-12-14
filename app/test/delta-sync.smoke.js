@@ -7,29 +7,21 @@
           converges, and its next sync is a delta again
    DSS-03 with sync encryption on (the same passphrase on both): edits travel as sealed batches through the relay; the server
           holds nothing readable
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/delta-sync.smoke.js */
+   Run: node app/test/delta-sync.smoke.js   (ONLY=DSS-02 to run one case) */
 "use strict";
-const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
-const { startSyncServer } = require("./sync-server-lib.js");
+const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
 const path = require("path");
 const fs = require("fs");
-const APP_DIR = path.resolve(__dirname, "..");
 const TOKEN = "delta-smoke-token-0123456789abcdef";
-let n = 0; const fails = []; let browser;
+const S_ = suite("delta-sync smoke");
 
-async function startServer(extra = {}) {
-  return startSyncServer({ tmpPrefix: "delta-smoke-", env: Object.assign({ TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0" }, extra) });
-}
-/** A device: its own browser context; every sync request it makes is recorded with its size. */
-async function device(h, name) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
-  const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-  const wire = []; p.on("requestfinished", async rq => { const u = rq.url(); if (!/\/v1\/(delta|data)/.test(u)) return; let rb = 0; try { const res = await rq.response(); rb = res ? (await res.body()).length : 0; } catch (e) { rb = 0; } wire.push({ method: rq.method(), path: new URL(u).pathname, sent: (rq.postData() || "").length, received: rb }); });
-  await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
-  await p.goto(h.base + "/index.html#next");
-  await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
-  await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); }, [h.base, TOKEN, name]);
-  return { p, ctx, name, wire, ev: (f, a) => p.evaluate(f, a) };
+/** A device: one more page (c.open) on the case's server at #next that records its /v1/delta and /v1/data traffic
+ *  (D.wire) from the first request, set up to sync as name. */
+async function device(c, name) {
+  const wire = [];
+  const p = await c.open({ hash: "#next", before: q => q.on("requestfinished", async rq => { const u = rq.url(); if (!/\/v1\/(delta|data)/.test(u)) return; let rb = 0; try { const res = await rq.response(); rb = res ? (await res.body()).length : 0; } catch (e) { rb = 0; } wire.push({ method: rq.method(), path: new URL(u).pathname, sent: (rq.postData() || "").length, received: rb }); }) });
+  await p.evaluate(([u, t, nm]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); }, [c.h.base, TOKEN, name]);
+  return { p, ctx: p.ctx, name, wire, ev: (f, a) => p.evaluate(f, a) };
 }
 async function settle(D) { for (let i = 0; i < 600; i++) { if (!(await D.ev(() => !!_syncInFlight))) return; await D.p.waitForTimeout(10); } throw new Error(D.name + ": sync did not finish"); }
 const sync = async (D, pp) => { D.wire.length = 0; const r = await D.ev(pp => (pp ? SyncEnc.withPassphrase(pp, () => syncNow("selfhosted-web")) : syncNow("selfhosted-web")).then(x => ({ stats: x.stats, delta: x.delta || null }), e => ({ err: String((e && (e.message || e.code)) || e) })), pp || null); await settle(D); await D.p.waitForTimeout(150); if (r.err) throw new Error(D.name + ": sync failed: " + r.err); return r; };
@@ -37,20 +29,10 @@ const records = D => D.ev(() => { const o = {}; ["tasks", "projects", "pages"].f
 const stable = v => (Array.isArray(v) ? "[" + v.map(stable).join(",") + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => JSON.stringify(k) + ":" + stable(v[k])).join(",") + "}" : JSON.stringify(v === undefined ? null : v));
 const serverRecords = async h => { const g = await (await fetch(h.base + "/v1/data", { headers: { Authorization: "Bearer " + TOKEN } })).json(); const o = {}; ["tasks", "projects", "pages"].forEach(c => { o[c] = g[c] || {}; }); return o; };
 
-const T = async (id, fn, opts = {}) => {
-  if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const h = await startServer(opts.env || {}); const devs = [];
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  try {
-    await fn({ h, ok, dev: async name => { const D = await device(h, name); devs.push(D); return D; } });
-    const errs = [].concat(...devs.map(D => D.p.errs)); if (errs.length) throw new Error("page errors: " + errs.join(" | "));
-  } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
-  finally { for (const D of devs) await D.ctx.close().catch(() => {}); h.close(); }
-};
+/* A case gets the server (h; opts.env adds to its settings) and dev(name), which opens a device on it. */
+const T = (id, fn, opts = {}) => S_.T(id, c => fn({ h: c.h, ok: c.ok, dev: name => device(c, name) }), { server: Object.assign({ TRELLIS_SYNC_TOKENS: TOKEN }, opts.env), noPage: true });
 
-(async () => {
-  browser = await browserType.launch();
-  await T("DSS-01", async ({ h, ok, dev }) => {
+S_.run(async () => {  await T("DSS-01", async ({ h, ok, dev }) => {
     const A = await dev("A"), B = await dev("B");
     await A.ev(() => { for (let i = 0; i < 300; i++) { const t = createTask({ title: "Delta task " + i, status: "next", notes: "Some notes for task " + i + ". ".repeat(20) }); saveTask(t); } });
     let r = await sync(A); ok(r.delta && r.delta.mode === "snapshot" && r.delta.fallback === "epoch", "the first sync is a snapshot exchange (no log epoch yet): " + JSON.stringify(r.delta && { mode: r.delta.mode, fallback: r.delta.fallback }));
@@ -106,7 +88,4 @@ const T = async (id, fn, opts = {}) => {
     ok(["data.json", "delta.json"].every(f => !/Secret task/.test(fs.readFileSync(path.join(h.dataDir, ns, f), "utf8"))), "the server holds nothing readable");
     const ra = await records(A), rb = await records(B); ok(stable(ra) === stable(rb), "both devices hold the same records");
   });
-  await browser.close();
-  console.log(`${n} checks, ${fails.length} failed`);
-  process.exit(fails.length ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(1); });
+});

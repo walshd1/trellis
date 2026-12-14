@@ -91,11 +91,23 @@ async function quiet(fn) {
     assert.equal(r, false);
   });
 
+  await t("SML-08 open() gives a second device: its own context and page, its page errors fail the case, both contexts close", async () => {
+    const log = {};
+    const { r, out } = await quiet(() => { const S = suite("dev", { launch: async () => fakeBrowser(log), only: "" }); return S.run(() => S.T("D-1", async ({ p, open, ok }) => {
+      const q = await open({ hash: "#today" });
+      ok(q !== p && q.ctx !== p.ctx && log.contexts === 2, "a second context and page");
+      ok(/#today$/.test(log.url), "the second page opens with its own options");
+      q.emit("pageerror", { message: "second boom" });
+    })); });
+    assert.equal(r, false); assert.equal(log.closed, 2, "both contexts close");
+    assert.ok(out.some(l => /FAIL - D-1: check failed: no page errors: second boom/.test(l)), "the second page's error fails the case");
+  });
+
   await t("SML-07 ratchet: smoke suites with their own inline per-case runner may only fall (TST-02; migrate to test/smoke-lib.js)", async () => {
     // 122 suites had one when the shared runner came (2026-12-14); e-sec, net-sec and ai-gate were the pilot, and
-    // save-errors, ws2-gaps, link-providers, d-plugins, audit8-app and ws1-gaps followed. Lower INLINE_MAX when the
-    // count falls; never raise it.
-    const INLINE_MAX = 113;
+    // save-errors, ws2-gaps, link-providers, d-plugins, audit8-app, ws1-gaps and the three sync suites (delta-sync,
+    // inbox-sync, edgeless-sync) followed. Lower INLINE_MAX when the count falls; never raise it.
+    const INLINE_MAX = 110;
     const fs = require("node:fs"), path = require("node:path");
     const re = /(^|\n)[ \t]*(?:const|let) T = async\b|\basync function T\(/;
     assert.ok(re.test("const T = async (id, fn) => {}") && re.test("  async function T(id) {}") && !re.test("const { T, run } = suite(\"x\");"), "the check sees an inline runner, not the shared one");
