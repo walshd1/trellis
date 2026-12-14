@@ -12,7 +12,7 @@ const { loadConfig } = require("../src/config");
 const { buildContext } = require("../src/compose");
 const { createLogger } = require("../src/log");
 
-const PARTS = ["logger", "clock", "store", "bus", "service", "audit", "quota", "eventStream", "integrations", "imap", "w10i", "nsSet", "devices", "admin", "gate", "edge", "publicBase", "clientIp", "tokenKey"];
+const PARTS = ["logger", "clock", "store", "bus", "service", "audit", "quota", "eventStream", "integrations", "imap", "pushHooks", "nsSet", "devices", "admin", "gate", "edge", "publicBase", "clientIp", "tokenKey"];
 function build(env = {}, late) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-cmp-"));
   const config = loadConfig(Object.assign({ TRELLIS_SYNC_TOKENS: "a".repeat(40), TRELLIS_SYNC_DATA_DIR: dataDir }, env));

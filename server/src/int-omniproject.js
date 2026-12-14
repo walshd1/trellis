@@ -57,7 +57,7 @@ function verifySignature(secret, header, raw) {
   return crypto.timingSafeEqual(want, Buffer.from(sig));
 }
 
-function createOmniProject({ store, service, config, clock = () => new Date(), logger = null, integrations, w10i = null, audit = () => {}, fetchImpl = null, lookup = null, reminderTimes = null }) {
+function createOmniProject({ store, service, config, clock = () => new Date(), logger = null, integrations, pushHooks = null, audit = () => {}, fetchImpl = null, lookup = null, reminderTimes = null }) {
   // The hub's address is the user's: every request goes through the SSRF-safe fetcher (TRELLIS_SYNC_SOURCE_ALLOW_HOSTS for a
   // hub on a private network, like the other task sources); no redirects are followed with the token. Slack goes through the
   // webhook fetcher's rules (TRELLIS_SYNC_HOOK_ALLOW_HOSTS), like src/w10-int.js.
@@ -159,8 +159,8 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
   }
   /** The account's own Slack webhook (src/w10-int.js), when it should stand in: none if absent or if it already posts reminders. */
   async function slackUrl(ns, forReminders) {
-    if (!w10i) return "";
-    try { const h = await w10i.load(ns); return h.slack && h.slack.url && !(forReminders && h.slack.reminders) ? h.slack.url : ""; } catch { return ""; }
+    if (!pushHooks) return "";
+    try { const h = await pushHooks.load(ns); return h.slack && h.slack.url && !(forReminders && h.slack.reminders) ? h.slack.url : ""; } catch { return ""; }
   }
   async function slackPost(url, text) {
     try { const r = await slackFetch(url, { method: "POST", redirect: "manual", httpsOnly: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(10000) }); await r.text(); return r.status >= 200 && r.status < 300; }

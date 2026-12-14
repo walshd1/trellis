@@ -92,10 +92,10 @@ const clean = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u00
 const commitOf = (pubN, pubA, nonceN) => crypto.createHash("sha256").update(`trellis-pair-commit-v1|${pubN}|${pubA}|${nonceN}`).digest("base64url");
 
 /**
- * The device registry. opts: {store, config, clock, audit, eventStream (event streams), w10i (Web Push), logger, nsSet, authFails}. Returns {auth(entry, ip),
+ * The device registry. opts: {store, config, clock, audit, eventStream (event streams), pushHooks (Web Push), logger, nsSet, authFails}. Returns {auth(entry, ip),
  * route(req, res, ctx), publicRoute(req, res, p, ctx), retired(ns), wipe(ns)}.
  */
-function createDevices({ store, config, clock = () => new Date(), audit = () => {}, eventStream = null, w10i = null, logger = null, nsSet, authFails = null, adminEnrolled = () => false, untied = null }) { // untied: src/untied-tokens.js
+function createDevices({ store, config, clock = () => new Date(), audit = () => {}, eventStream = null, pushHooks = null, logger = null, nsSet, authFails = null, adminEnrolled = () => false, untied = null }) { // untied: src/untied-tokens.js
   const now = () => clock().getTime();
   const ttl = config.pairTtlMs || 10 * 60 * 1000;
   const maxDevices = config.maxDevices || 100;
@@ -151,8 +151,8 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     await editFile(ns, j => { j.activity.push(e); if (j.activity.length > ACT_MAX) j.activity = j.activity.slice(-ACT_MAX); });
     const gone = e.kind === "removed" || e.kind === "signed-out" ? e.device : null;
     if (eventStream && eventStream.notify) eventStream.notify(ns, "devices", e, gone ? "device:" + gone : null);
-    if (w10i && w10i.pushNotice && ["removed", "added", "readded"].includes(e.kind) && e.how !== "token")
-      w10i.pushNotice(ns, { text: e.text }, { except: gone }).catch(err => logger && logger.warn("device notice push failed", { err: String(err) }));
+    if (pushHooks && pushHooks.pushNotice && ["removed", "added", "readded"].includes(e.kind) && e.how !== "token")
+      pushHooks.pushNotice(ns, { text: e.text }, { except: gone }).catch(err => logger && logger.warn("device notice push failed", { err: String(err) }));
     return e;
   }
   /** The display name of whoever made an authenticated request: its device name, or the kind of key it used. */

@@ -61,7 +61,7 @@ test("BW-01 memory mode: library-changed on writes; webhooks and pushes go throu
     assert.equal(p.status, 200);
     const secret = Object.values(p.json.secrets)[0];
     await h.api("POST", "/v1/tasks", { body: { title: "Hooked" } });
-    await h.app.w10i.idle();
+    await h.app.pushHooks.idle();
     assert.ok(await until(() => rx.got.length === 1));
     const c = rx.got[0];
     assert.equal(c.headers["x-trellis-signature"], "sha256=" + crypto.createHmac("sha256", secret).update(`${c.headers["x-trellis-timestamp"]}.${c.body}`).digest("hex"));
@@ -141,7 +141,7 @@ test("BW-04 broker mode: a webhook job crosses the broker sealed and is delivere
     const p = await h.api("PATCH", "/v1/hooks", { body: { outgoing: [{ url: `${rx.base}/broker-hook`, events: ["task.created"] }] } });
     const secret = Object.values(p.json.secrets)[0];
     await h.api("POST", "/v1/tasks", { body: { title: "Via the broker" } });
-    await h.app.w10i.idle();
+    await h.app.pushHooks.idle();
     assert.ok(await until(() => rx.got.length === 1, 5000), "delivered through the broker");
     assert.equal(rx.got[0].headers["x-trellis-signature"], "sha256=" + crypto.createHmac("sha256", secret).update(`${rx.got[0].headers["x-trellis-timestamp"]}.${rx.got[0].body}`).digest("hex"));
     const wire = hub.records("trellis.job.webhook");

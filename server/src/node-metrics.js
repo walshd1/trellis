@@ -207,7 +207,7 @@ function createNodeMetrics(o) {
     // Prometheus' rate() / increase() treat as a counter reset
     try { const st = app.service && app.service.stats ? app.service.stats() : null; if (st) skewWarn.set({}, st.clockSkewWarnings); } catch (e) { /* */ }
     try {
-      const h = app.w10i && app.w10i.stats ? app.w10i.stats() : null;
+      const h = app.pushHooks && app.pushHooks.stats ? app.pushHooks.stats() : null;
       if (h) { for (const k of HOOK_OUTCOMES) hookOut.set({ outcome: k }, h[k] || 0); if (h.queued !== null && h.queued !== undefined) hookQueue.set({}, h.queued); }
     } catch (e) { /* */ }
     try { const q = app.quota && app.quota.stats ? app.quota.stats() : null; if (q) { quotaMax.set({}, q.maxUsedRatio); quotaNear.set({}, q.nearLimit); } } catch (e) { /* */ }

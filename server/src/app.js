@@ -27,7 +27,7 @@ function createApp(config, opts = {}) {
   // every part of the server, built in a fixed order (src/compose.js); late: what they reach that is built below
   const late = { isDraining: () => draining, cluster: () => cluster, authenticateProven: req => authenticateProven(req), noteCredential: a => noteCredential(a) };
   const parts = buildContext(config, opts, late);
-  const { logger, clock, store, bus, busReady, ha, httpObs, trustRid, serverKey, tsec, audit, service, quota, publish, eventStream, integrations, mcp, imap, converter, caldav, webapp, broker, nextcloud, w10i, omni, ws, nsSet, spaces, live, signal, authFails, admin, devices, requests, perToken, clientIp, publicBase, oidc, publicApi, gate, edge, accounts, billing } = parts;
+  const { logger, clock, store, bus, busReady, ha, httpObs, trustRid, serverKey, tsec, audit, service, quota, publish, eventStream, integrations, mcp, imap, converter, caldav, webapp, broker, nextcloud, pushHooks, omni, ws, nsSet, spaces, live, signal, authFails, admin, devices, requests, perToken, clientIp, publicBase, oidc, publicApi, gate, edge, accounts, billing } = parts;
   const originAllowed = o => !!o && (config.corsOrigins.includes("*") || config.corsOrigins.includes(o));
 
   function corsHeaders(req) {
@@ -52,7 +52,7 @@ function createApp(config, opts = {}) {
     sync: createSync({ config, service, spaces, live }),
     services: createServices({ connect: parts.connect, models: parts.models, devices, ws, oauthGoogle: parts.oauthGoogle, clientIp, tsec, bearerOf: auth.bearerOf, publicBase }),
     capture: createCapture({ config, store, service, quota }),
-    integrations: createIntegrations({ config, webdav: parts.webdav, nextcloud, prsync: parts.prsync, govNotify: parts.govNotify, imap, omni, integrations, w10i, audit, publicBase }),
+    integrations: createIntegrations({ config, webdav: parts.webdav, nextcloud, prsync: parts.prsync, govNotify: parts.govNotify, imap, omni, integrations, pushHooks, audit, publicBase }),
     tools: createTools({ config, store, spaces, previewRate: parts.previewRate, tokenKey: parts.tokenKey, linkPreview: parts.linkPreview, unsplash: parts.unsplash, converter, convertRate: parts.convertRate, abuseGate: parts.abuseGate, refRecord: parts.refRecord, publish, icsFetcher: parts.icsFetcher, publicBase }),
     secrets: createSecrets({ config, store, devices, eventStream, nsSet, clock, publicBase, API_SCOPES }),
   };
@@ -129,7 +129,7 @@ function createApp(config, opts = {}) {
   if (!opts.bus) onClose(() => { bus.stop().catch(() => {}); }); // the bus drains (its outbox keeps the rest)
   const closeServer = server.close.bind(server);
   server.close = function (cb) { for (const fn of closers.slice().reverse()) fn(); return closeServer(cb); };
-  return { stages: pipeline.names, routes, server, serverKey, tsec, store, service, broker, bus, busReady, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, eventStream, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
+  return { stages: pipeline.names, routes, server, serverKey, tsec, store, service, broker, bus, busReady, mcp, caldav, integrations, omni, ws, nextcloud, webapp, pushHooks, eventStream, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }

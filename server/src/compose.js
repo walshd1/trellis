@@ -143,8 +143,8 @@ function buildContext(config, opts = {}, late = {}) {
   const webdav = createWebdavProxy({ store, config, fetchImpl: opts.webdavFetch || null, lookup: opts.icsLookup || null });
   const nextcloud = createNextcloud({ store, service, config, clock, logger, audit, integrations, fetchImpl: opts.nextcloudFetch || null, lookup: opts.icsLookup || null }); // src/int-nextcloud.js
   const prsync = createPrSync({ fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, allowHosts: config.sourceAllowHosts });
-  const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, bus }); // webhooks and Web Push as bus jobs
-  const omni = createOmniProject({ store, service, config, clock, logger, integrations, w10i, audit, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
+  const pushHooks = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, bus }); // webhooks and Web Push as bus jobs
+  const omni = createOmniProject({ store, service, config, clock, logger, integrations, pushHooks, audit, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const oauthGoogle = createOAuthGoogle({ config });
   const ws = createWorkspace({ store, service, config, clock, logger, audit, integrations, notify: (n, ev, data) => eventStream.notify(n, ev, data) }); // src/int-ws.js
   integrations.setTokenProvider(ws.tokenFor); // Microsoft task sources may use the workspace connection's token
@@ -155,7 +155,7 @@ function buildContext(config, opts = {}, late = {}) {
   const checkMessage = (channel, value) => gate.checkMessage(channel, value); // bound late: the gate is built below
   const live = spaces && config.live ? createLive({ spaces, config, clock, logger, checkMessage }) : null;
   if (live) { spaces.setLive(live); eventStream.watch(live.watcher); }
-  if (spaces) spaces.setPush(w10i); // pushes to members (mentions; src/space-collab.js)
+  if (spaces) spaces.setPush(pushHooks); // pushes to members (mentions; src/space-collab.js)
   const signal = config.signal ? createSignal({ config, clock, checkMessage }) : null;
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
   let admin = null; // set below (it needs devices; devices asks it whether an administrator is enrolled)
@@ -163,7 +163,7 @@ function buildContext(config, opts = {}, late = {}) {
   // legacy one stops after TRELLIS_SYNC_LEGACY_TOKEN_DAYS when that is set (src/untied-tokens.js)
   const untied = createUntiedTokens({ store, config, clock, audit, canWrite: () => !config.cluster && ha.role() !== "standby" });
   untied.mark(); untied.guard();
-  const devices = createDevices({ store, config, clock, audit, eventStream, w10i, logger, nsSet, authFails, adminEnrolled: () => !!admin && admin.enrolled(), untied }); // src/devices.js
+  const devices = createDevices({ store, config, clock, audit, eventStream, pushHooks, logger, nsSet, authFails, adminEnrolled: () => !!admin && admin.enrolled(), untied }); // src/devices.js
   const requests = createLimiter(config.rateWindowMs, config.rateMax);
   const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax);
   const convertRate = createLimiter(config.convertRateWindowMs || 60000, config.convertRateMax == null ? 10 : config.convertRateMax); // per token, POST /v1/convert
@@ -203,7 +203,7 @@ function buildContext(config, opts = {}, late = {}) {
   };
   // server administration (src/admin.js): admin accounts with TOTP, sessions, the audit log viewer; single sign-on when configured
   const oidc = (GQ.wantsGovOidc(config) ? GQ.createGovOidc : createOidc)({ config, clock, fetchImpl: opts.oidcFetch || null });
-  const publicApi = GQ.createPublicApi({ store, service, config, clock, audit, authenticate: req => late.authenticateProven(req).then(a => { late.noteCredential(a); return a; }), perToken, w10i }); // /api/v1 (TRELLIS_SYNC_PUBLIC_API=1); a credential bound to a device key needs its proof there too (5h)
+  const publicApi = GQ.createPublicApi({ store, service, config, clock, audit, authenticate: req => late.authenticateProven(req).then(a => { late.noteCredential(a); return a; }), perToken, pushHooks }); // /api/v1 (TRELLIS_SYNC_PUBLIC_API=1); a credential bound to a device key needs its proof there too (5h)
   const connect = createConnect({ store, service, config, clock, audit, providers: opts.connectProviders || [] }); // /v1/connect, /v1/connectors (off per library until its owner turns it on)
   // the inbound gate (src/inbound.js, docs/SECURITY-MODEL.md "Inbound gate"): one route register for every surface
   const gate = Inbound.createGate({ routes: buildRoutes(config, { apiRoutes: publicApi.ROUTES }), messages: MESSAGES, config, logger });
@@ -223,7 +223,7 @@ function buildContext(config, opts = {}, late = {}) {
     const v = await edge.abuse.decide(kind, { ip: (c && c.ip) || "unknown", ns, noPow: true }); // cluster-wide when a control node decides
     if (v.action !== "allow") throw refusalError(v);
   }
-  w10i.setAbuseGate(ns => abuseGate("webhook", ns)); // new outgoing and incoming webhooks (/v1/hooks, /api/v1/webhooks)
+  pushHooks.setAbuseGate(ns => abuseGate("webhook", ns)); // new outgoing and incoming webhooks (/v1/hooks, /api/v1/webhooks)
   // hosted accounts (src/accounts.js; TRELLIS_SYNC_SAAS=1): sign-up, sessions, organisations, export and deletion; null when off
   // account mail is a trellis.job.email job too (kind "account-…"); the handler above sends it (or hands it to opts.accountMail)
   const accountMail = (to, subject, text, kind) => bus.job("trellis.job.email", { to: String(to), subject: String(subject), text: String(text), kind: String(kind || "").slice(0, 64) });
@@ -233,7 +233,7 @@ function buildContext(config, opts = {}, late = {}) {
   // package p-billing (src/billing.js; TRELLIS_SYNC_BILLING=stripe): plans, Stripe Checkout / portal / webhooks; null when off
   const billing = accounts && config.billing ? require("./billing").createBilling({ config, accounts, store, audit, logger, clock, admin, publicBase, retryDelayMs: opts.billingRetryMs }) : null;
   if (billing) { billing.start(); if (!config.billing.liveMode) logger.warn("billing runs with a Stripe test key: no real payments (docs/saas.md \"Billing\")"); }
-  return { logger, clock, store, bus, busReady, busWiring, ha, httpObs, trustRid, sigV1, serverKey, tsec, audit, service, quota, publish, refRecord, eventStream, models, icsFetcher, govNotify, integrations, sendEmailNow, mcp, imap, linkPreview, unsplash, converter, caldav, webapp, broker, webdav, nextcloud, prsync, w10i, omni, oauthGoogle, ws, nsList, nsSet, spaces, checkMessage, live, signal, authFails, admin, untied, devices, requests, perToken, convertRate, PREVIEW_MAX, previewRate, tokenKey, tooMany, clientIp, selfHost, publicBase, oidc, publicApi, connect, gate, edge, abuseGate, accountMail, accounts, billing };
+  return { logger, clock, store, bus, busReady, busWiring, ha, httpObs, trustRid, sigV1, serverKey, tsec, audit, service, quota, publish, refRecord, eventStream, models, icsFetcher, govNotify, integrations, sendEmailNow, mcp, imap, linkPreview, unsplash, converter, caldav, webapp, broker, webdav, nextcloud, prsync, pushHooks, omni, oauthGoogle, ws, nsList, nsSet, spaces, checkMessage, live, signal, authFails, admin, untied, devices, requests, perToken, convertRate, PREVIEW_MAX, previewRate, tokenKey, tooMany, clientIp, selfHost, publicBase, oidc, publicApi, connect, gate, edge, abuseGate, accountMail, accounts, billing };
 }
 
 module.exports = { buildContext, tagRecoverySecrets };

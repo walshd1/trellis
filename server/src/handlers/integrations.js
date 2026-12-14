@@ -13,8 +13,8 @@
  */
 const { readJson, send, HttpError } = require("../http-util");
 
-/** deps: {config, webdav, nextcloud, prsync, govNotify, imap, omni, integrations, w10i, audit, publicBase} → {handlers, trees}. */
-function createIntegrations({ config, webdav, nextcloud, prsync, govNotify, imap, omni, integrations, w10i, audit, publicBase }) {
+/** deps: {config, webdav, nextcloud, prsync, govNotify, imap, omni, integrations, pushHooks, audit, publicBase} → {handlers, trees}. */
+function createIntegrations({ config, webdav, nextcloud, prsync, govNotify, imap, omni, integrations, pushHooks, audit, publicBase }) {
   /** The WebDAV relay: the user's own WebDAV folder, through this server. */
   function webdavRelay(req, res, { seg, M, ns, auth }) {
     if (auth.kind !== "full") throw new HttpError(403, "the WebDAV relay is for the server's own tokens");
@@ -33,7 +33,7 @@ function createIntegrations({ config, webdav, nextcloud, prsync, govNotify, imap
     return integrations.route(req, res, { seg, M, ns, readJson, send });
   }
   /** Push, hooks and the plug-in fetch (wave 10). */
-  const pushAndHooks = (req, res, { seg, M, ns }) => w10i.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); // wave 10 (src/w10-int.js)
+  const pushAndHooks = (req, res, { seg, M, ns }) => pushHooks.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); // wave 10 (src/w10-int.js)
   return { handlers: {}, trees: { "/v1/webdav": webdavRelay, "/v1/nextcloud": suites, "/v1/chat-notify": suites, "/v1/suites": suites, "/v1/integrations": integrationRoutes, "/v1/push": pushAndHooks, "/v1/hooks": pushAndHooks, "/v1/plugins/fetch": pushAndHooks } };
 }
 

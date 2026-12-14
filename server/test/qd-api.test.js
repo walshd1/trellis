@@ -264,7 +264,7 @@ describe("qd public API /api/v1", () => {
       assert.ok(!(await lib.api("GET", "/api/v1/webhooks", { token: tok })).text.includes(secret));
       got = [];
       await lib.api("POST", "/api/v1/tasks", { token: tok, body: { title: "Hooked" } });
-      await lib.app.w10i.idle();
+      await lib.app.pushHooks.idle();
       assert.equal(got.length, 1);
       const d = got[0];
       assert.equal(d.headers["x-trellis-event"], "task.created");
@@ -295,16 +295,16 @@ describe("qd public API /api/v1", () => {
       recvStatus = 500;
       await lib.api("POST", "/api/v1/tasks", { body: { title: "F1" } });
       await lib.api("POST", "/api/v1/tasks", { body: { title: "F2" } });
-      await lib.app.w10i.idle();
+      await lib.app.pushHooks.idle();
       // run the retry schedule forward until every retry gave up
       let t = Date.now();
-      for (let i = 0; i < 8; i++) { t += 13 * 3600 * 1000; await lib.app.w10i.flush(crypto.createHash("sha256").update(TOKEN_A).digest("hex"), new Date(t)); }
+      for (let i = 0; i < 8; i++) { t += 13 * 3600 * 1000; await lib.app.pushHooks.flush(crypto.createHash("sha256").update(TOKEN_A).digest("hex"), new Date(t)); }
       const g = (await lib.api("GET", `/api/v1/webhooks/${c.json.id}`)).json;
       assert.equal(g.active, false); assert.equal(g.disabledReason, "repeated_failures"); assert.ok(g.disabledAt);
       // a disabled webhook gets nothing
       recvStatus = 200; got = [];
       await lib.api("POST", "/api/v1/tasks", { body: { title: "F3" } });
-      await lib.app.w10i.idle();
+      await lib.app.pushHooks.idle();
       assert.equal(got.length, 0);
       // other edits keep it off; active: true turns it on and clears the streak
       await lib.api("POST", "/api/v1/webhooks", { body: { url: recvBase + "/other", events: ["task.completed"] } });

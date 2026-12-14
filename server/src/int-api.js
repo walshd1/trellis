@@ -74,7 +74,7 @@ function page(list, q) {
   return { items, next: after.length > raw ? encCursor(items[items.length - 1]) : null };
 }
 
-function createPublicApi({ store, service, config, clock = () => new Date(), audit = () => {}, authenticate, perToken = null, w10i = null }) {
+function createPublicApi({ store, service, config, clock = () => new Date(), audit = () => {}, authenticate, perToken = null, pushHooks = null }) {
   const enabled = !!config.publicApi;
   const apiRate = createLimiter(config.rateWindowMs || 60000, config.apiRateMax == null ? 600 : config.apiRateMax);
   const touched = new Map(); // token id → last time lastUsedAt was written (at most once a minute per token)
@@ -308,24 +308,24 @@ function createPublicApi({ store, service, config, clock = () => new Date(), aud
   };
 
   // webhooks (src/w10-int.js outgoing webhooks, one subscription per id)
-  const hooksOn = who => { need(who, "webhooks:manage"); if (who.projects) throw new Problem(403, "forbidden", "a token limited to some projects cannot manage webhooks"); if (!w10i || !w10i.patchHooks) throw new Problem(501, "not_available", "webhooks are not available on this server"); };
-  const hookOut = h => ({ id: h.id, url: h.url, events: h.events || w10i.EVENTS, active: h.active !== false, label: h.label || null, lastDeliveryAt: iso(h.lastAt), lastStatus: h.lastStatus || null, lastError: h.lastError || null, consecutiveFailures: h.failStreak || 0, disabledAt: iso(h.disabledAt), disabledReason: h.disabledReason || null });
-  const hooksOf = async ns => (await w10i.load(ns)).hooks.out;
+  const hooksOn = who => { need(who, "webhooks:manage"); if (who.projects) throw new Problem(403, "forbidden", "a token limited to some projects cannot manage webhooks"); if (!pushHooks || !pushHooks.patchHooks) throw new Problem(501, "not_available", "webhooks are not available on this server"); };
+  const hookOut = h => ({ id: h.id, url: h.url, events: h.events || pushHooks.EVENTS, active: h.active !== false, label: h.label || null, lastDeliveryAt: iso(h.lastAt), lastStatus: h.lastStatus || null, lastError: h.lastError || null, consecutiveFailures: h.failStreak || 0, disabledAt: iso(h.disabledAt), disabledReason: h.disabledReason || null });
+  const hooksOf = async ns => (await pushHooks.load(ns)).hooks.out;
   const keep = list => list.map(h => ({ id: h.id }));
   const hookIn = (b, partial) => {
     const out = {};
     if ("url" in b) { if (typeof b.url !== "string" || !b.url) throw new Problem(422, "validation_failed", "url must be an https address", { field: "url" }); out.url = b.url; }
     else if (!partial) throw new Problem(422, "validation_failed", "url is required", { field: "url" });
-    if ("events" in b) { if (!Array.isArray(b.events) || !b.events.length || b.events.some(e => !w10i.EVENTS.includes(e))) throw new Problem(422, "validation_failed", "events must list some of " + w10i.EVENTS.join(", "), { field: "events" }); out.events = b.events; }
+    if ("events" in b) { if (!Array.isArray(b.events) || !b.events.length || b.events.some(e => !pushHooks.EVENTS.includes(e))) throw new Problem(422, "validation_failed", "events must list some of " + pushHooks.EVENTS.join(", "), { field: "events" }); out.events = b.events; }
     if ("label" in b) out.label = typeof b.label === "string" ? b.label.slice(0, 80) : null;
     if ("active" in b) out.active = b.active !== false;
     return out;
   };
   async function savingHooks(ns, outgoing) {
-    try { return await w10i.patchHooks(ns, { outgoing }); }
+    try { return await pushHooks.patchHooks(ns, { outgoing }); }
     catch (e) { if (e instanceof HttpError && e.status === 400) throw new Problem(422, /private network/.test(e.message) ? "unsafe_url" : "validation_failed", e.message, { field: "url" }); throw e; }
   }
-  H.listWebhooks = async ({ who }) => { hooksOn(who); return { status: 200, body: { events: w10i.EVENTS, data: (await hooksOf(who.ns)).map(hookOut), next_cursor: null } }; };
+  H.listWebhooks = async ({ who }) => { hooksOn(who); return { status: 200, body: { events: pushHooks.EVENTS, data: (await hooksOf(who.ns)).map(hookOut), next_cursor: null } }; };
   H.createWebhook = async ctx => {
     const { who } = ctx; hooksOn(who);
     const fields = hookIn(await body(ctx), false);
@@ -343,7 +343,7 @@ function createPublicApi({ store, service, config, clock = () => new Date(), aud
     await hookById(who, params.id);
     const prev = await hooksOf(who.ns);
     const r = await savingHooks(who.ns, prev.map(h => (h.id === params.id ? Object.assign({ id: h.id }, fields, b.rotate_secret ? { rotateSecret: true } : {}) : { id: h.id })));
-    if (fields.active && w10i.resetFailures) await w10i.resetFailures(who.ns, params.id);
+    if (fields.active && pushHooks.resetFailures) await pushHooks.resetFailures(who.ns, params.id);
     const h = (await hooksOf(who.ns)).find(x => x.id === params.id);
     return { status: 200, body: Object.assign(hookOut(h), r.secrets[params.id] ? { secret: r.secrets[params.id] } : {}) };
   };
@@ -354,10 +354,10 @@ function createPublicApi({ store, service, config, clock = () => new Date(), aud
   };
   H.listDeliveries = async ({ who, params }) => {
     hooksOn(who); await hookById(who, params.id);
-    const log = (await w10i.load(who.ns)).hooks.log.filter(x => x.hookId === params.id);
+    const log = (await pushHooks.load(who.ns)).hooks.log.filter(x => x.hookId === params.id);
     return { status: 200, body: { data: log.map(x => ({ id: x.id, event: x.event, at: iso(x.at), attempt: x.attempt, status: x.status || null, ok: !!x.ok, gaveUp: !!x.gaveUp })), next_cursor: null } };
   };
-  H.testWebhook = async ({ who, params }) => { hooksOn(who); await hookById(who, params.id); return { status: 200, body: await w10i.testHook(who.ns, params.id) }; };
+  H.testWebhook = async ({ who, params }) => { hooksOn(who); await hookById(who, params.id); return { status: 200, body: await pushHooks.testHook(who.ns, params.id) }; };
 
   /* ---------- the route table (documented one for one in src/int-api-openapi.js; test/qd-api-openapi.test.js) ---------- */
   const ROUTES = [

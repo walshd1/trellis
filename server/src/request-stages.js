@@ -33,7 +33,7 @@ const SAFE_METHOD = new Set(["GET", "HEAD", "OPTIONS"]);
 const CAPABILITIES = { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, areaFindOrCreate: true, imapCapture: true, comments: true, recovery: true, devices: true }; // devices: /v1/devices (per-device credentials, j-devices) // recovery: PUT /v1/recovery (phrase sign-in, wave G)
 
 function createStages(ctx) {
-  const { originAllowed, config, mcp, tsec, clientIp, requests, tooMany, edge, billing, admin, accounts, ha, publicApi, authFails, corsHeaders, late, clock, authenticate, nsSet, live, w10i, omni, secretNs, ws, publish, connect, pathSecretNs, service, spaces, authenticateProven, noteCredential, devices, bearerOf, actorOf, perToken, tokenKey, v1, serverKey, basicToken, basicSecret, caldav, store, broker, webapp } = ctx;
+  const { originAllowed, config, mcp, tsec, clientIp, requests, tooMany, edge, billing, admin, accounts, ha, publicApi, authFails, corsHeaders, late, clock, authenticate, nsSet, live, pushHooks, omni, secretNs, ws, publish, connect, pathSecretNs, service, spaces, authenticateProven, noteCredential, devices, bearerOf, actorOf, perToken, tokenKey, v1, serverKey, basicToken, basicSecret, caldav, store, broker, webapp } = ctx;
   /** An MCP request after its secret was accepted (either form): the Origin, the method, the body, then src/mcp.js with
    *  the secret's grant (its scopes and project limit). The order of these checks is the one the path form always had. */
   async function mcpRoute(req, res, ns, grant) {
@@ -171,7 +171,7 @@ function createStages(ctx) {
     }),
     stage("pushHooks", async rc => {
       const { req, res, p, throttled, authFailed } = rc;
-      if ((p.startsWith("/push/action/") || p.startsWith("/hooks/in/") || p.startsWith("/slack/in/")) && await w10i.publicRoute(req, res, p, { throttled, authFailed })) return true; // wave 10: push actions, incoming webhooks, Slack capture
+      if ((p.startsWith("/push/action/") || p.startsWith("/hooks/in/") || p.startsWith("/slack/in/")) && await pushHooks.publicRoute(req, res, p, { throttled, authFailed })) return true; // wave 10: push actions, incoming webhooks, Slack capture
     }),
     stage("omni", async rc => {
       const { req, res, p, throttled, authFailed } = rc;

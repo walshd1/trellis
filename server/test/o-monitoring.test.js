@@ -100,19 +100,19 @@ test("OOPS-W05 outgoing webhooks: retries, the dead letter after the last attemp
     assert.equal(val(p, "trellis_webhook_queue_depth"), undefined, "no depth before the first scheduler run");
     assert.equal((await h.api("PATCH", "/v1/hooks", { body: { outgoing: [{ url: `${rx.base}/hook`, events: ["task.created"] }] } })).status, 200);
     assert.equal((await h.api("POST", "/v1/tasks", { body: { input: "Webhook metrics" } })).status, 201);
-    await h.app.w10i.idle();
+    await h.app.pushHooks.idle();
     p = await scrape();
     assert.equal(val(p, "trellis_webhook_deliveries_total", { outcome: "retry" }), 1, "the first attempt failed and will be retried");
     // the scheduler sees one waiting delivery, then the retries at +1, +5, +30, +120 and +720 minutes: the sixth attempt
     // is the last, and the delivery is dropped (a dead letter)
     let t = now.getTime();
-    for (const min of [1, 5, 30, 120, 720]) { t += min * 60000 + 1000; await h.app.w10i.tick(new Date(t)); }
+    for (const min of [1, 5, 30, 120, 720]) { t += min * 60000 + 1000; await h.app.pushHooks.tick(new Date(t)); }
     p = await scrape();
     assert.equal(val(p, "trellis_webhook_queue_depth"), 1, "depth as the last run found it, before its delivery");
     assert.equal(val(p, "trellis_webhook_deliveries_total", { outcome: "retry" }), 5);
     assert.equal(val(p, "trellis_webhook_deliveries_total", { outcome: "gave_up" }), 1);
     assert.equal(rx.hits(), 6);
-    await h.app.w10i.tick(new Date(t + 60000));
+    await h.app.pushHooks.tick(new Date(t + 60000));
     assert.equal(val(await scrape(), "trellis_webhook_queue_depth"), 0);
     // more waiting deliveries than a library's queue holds (a write queues at most 200 events; six writes of 200 new
     // tasks while the receiver is down make 1200): the oldest beyond 1000 are dropped unsent
@@ -121,7 +121,7 @@ test("OOPS-W05 outgoing webhooks: retries, the dead letter after the last attemp
     for (let w = 0; w < 6; w++) {
       for (let i = 0; i < 200; i++) many[`m${w}_${i}`] = task(`m${w}_${i}`, `Task ${w} ${i}`, { createdAt: now.getTime(), updatedAt: now.getTime() });
       assert.equal((await h.api("PUT", "/v1/data", { body: snap("bulk", many) })).status, 200);
-      await h.app.w10i.idle();
+      await h.app.pushHooks.idle();
     }
     assert.equal(val(await scrape(), "trellis_webhook_deliveries_total", { outcome: "overflow" }), 200);
   } finally { nm.stop(); await h.close(); await rx.close(); }

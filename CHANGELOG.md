@@ -132,7 +132,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Server: `src/w10-data.js`, named after a development wave, is now `src/event-stream.js`: event streams, presence and
   stream control. The blob store for large attachments moved to its own file, `src/blob-store.js`. The routes, limits,
   checks and their order are unchanged. `createW10Data` stays as an alias for `createEventStream`. The server's
-  `w10d` part, and the parameters that carry it, are now called `eventStream` (step 4). Clean code audit EXT-03, steps 3 and 4 (first name). Tests: the server suite (wave10-data,
+  `w10d` part is now called `eventStream`, and its `w10i` part (Web Push, webhooks, Slack) `pushHooks`, with the
+  parameters that carry them (step 4). The on-disk names (`w10i.json`, `_w10i.key`, the lock key) and the log text
+  "w10i tick failed" stay as they are. Clean code audit EXT-03, steps 3 and 4. Tests: the server suite (wave10-data,
   w10-hello, write-hooks, o-monitoring, inbound-routes).
 - App: a strings helper for one key prefix is `LXP("prefix.")` (`js/core/ui-base.js`). It replaces 25 hand-written
   copies of `(k, fb, v) => LX("prefix." + k, fb, v)` in 23 files. Helpers that carry their own fallback for Node, and
