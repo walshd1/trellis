@@ -2631,7 +2631,7 @@ Edgeless whiteboards: elements (prefix edg) — edgeless-elements.js. Text, stic
 Whiteboard web embeds and AI on the canvas
 
 - 81 lines, lazy, loaded by `js/whiteboard/whiteboard.js Lazy.group("whiteboard")`; From js/edgeless-r2.js (step 3).
-- Tests: features.smoke.js
+- Tests: features.smoke.js, i18n-literals.test.js
 
 <a id="f-js-whiteboard-edgeless-export-js"></a>
 ### js/whiteboard/edgeless-export.js
@@ -3768,7 +3768,7 @@ Leftover strings in the UI language
 Trellis English catalogue, all of it
 
 - 8284 lines, lazy, loaded by `js/i18n/i18n.js`, `index.html (inline)`; The whole English catalogue, moved out of js/i18n/i18n.js (start-up weight, step 2): preloaded by index.html beside the start-up scripts and run before the first screen (I18n.whenFull, core.js); js/i18n/i18n.js keeps the first screens' strings, its en-core block written from this file by scripts/i18n-embed.js.
-- Tests: i18n-extra.build.test.js, startup-lazy.smoke.js, wave12-core.test.js, ws1-gaps.test.js
+- Tests: i18n-extra.build.test.js, i18n-literals.test.js, startup-lazy.smoke.js, wave12-core.test.js, ws1-gaps.test.js
 
 <a id="area-settings"></a>
 ## settings: Settings search, appearance and look-and-feel presets, list themes, density, keyboard presets and rebinding, quick tour

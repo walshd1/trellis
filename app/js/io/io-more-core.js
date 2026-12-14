@@ -328,7 +328,7 @@ const IOP = (() => {
     const c = IOPS.clip; if (!c) return;
     const md = c.html ? clipMd(c.html, c.url) : ""; W.clipNow = { title: c.title || httpUrl(c.url) || LX("sub.untitled", "Untitled"), url: httpUrl(c.url), md };
     const colls = DocsOrg.collections();
-    const preview = md ? RTC.hold({ importId: "clip" }, () => notesMarkdownHTML(md.slice(0, 20000))) : `<p class="muted">${esc(IT("clipNone", "Only the title and address arrived (the page didn't send its text)."))}</p>`;
+    const preview = md ? RTC.hold({ importId: "clip" }, () => notesMarkdownHTML(md.slice(0, 20000))) : `<p class="muted">${esc(IT("clipNone", "Only the title and address arrived."))}</p>`;
     openModal(`<h2>${esc(IT("clipB", "Clip to Trellis"))}</h2><form class="stack" data-form="iop-clip" autocomplete="off">
       <label class="lbl">${esc(LX("sort.title", "Title"))}<input class="ctl" name="title" value="${esc(W.clipNow.title)}" required></label>
       ${W.clipNow.url ? `<p class="muted iop-s">${esc(LX("om.bp.sp-source", "Source"))}: ${esc(W.clipNow.url)}</p>` : ""}${c.from ? `<p class="muted iop-s" data-iop-from>${esc(IT("clipFrom", "Sent by the page at {origin}", { origin: c.from === "null" ? "file://" : c.from }))}</p>` : ""}

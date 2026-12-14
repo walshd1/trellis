@@ -144,7 +144,7 @@
     const why = document.querySelector("#modalWrap .aib-tu-why"); const a = W.AFA; if (!TU.img) return;
     try { B.gate(); } catch (e) { if (why) why.textContent = B.errMsg(e); return; }
     const st0 = a.status(), c = a.cfg ? a.cfg() : {};
-    if (st0.kind === "app" || (st0.kind === "web" && c.provider === "gemini")) { if (why) why.textContent = LX("dx.ai.noVision", "This AI connection can't look at pictures."); return; }
+    if (st0.kind === "app" || (st0.kind === "web" && c.provider === "gemini")) { if (why) why.textContent = LX("dx.ai.noVision", "This AI connection can't look at pictures. Use Claude in claude.ai, or an Anthropic or OpenAI-compatible endpoint in Settings → AI."); return; }
     el.disabled = true; if (why) why.textContent = LX("afa.thinking", "Thinking…");
     const url = filtered(TU.img, DEF, 768).toDataURL("image/jpeg", 0.85), b64 = url.split(",")[1];
     const qs = `Suggest a photo touch-up for this picture. Reply with only JSON: {"brightness": 50 to 150, "contrast": 50 to 150, "saturation": 0 to 200, "warmth": -50 to 50, "sharpen": 0 to 100, "style": "none"|"bw"|"sepia"|"vintage"|"pixel"|"sketch"|"poster", "why": one short sentence in the language "${document.documentElement.lang || "en"}"}. 100 (or 0 for warmth and sharpen) leaves a setting unchanged; pick a style only when it clearly suits the picture.`;

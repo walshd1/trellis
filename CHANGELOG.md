@@ -150,6 +150,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   the P2P helper that falls back to the key, keep their form. No behaviour change. The duplicate and start-up baselines
   were lowered, and `perf-budget.json` now holds today's start-up measurement. Clean code audit CORE-11, step 1.
   Test: ARCH-10.
+- App: a test now holds the English a call carries beside its key to the catalogue's (`locales/en.json`), since the
+  screen shows one or the other depending on what is loaded. A plural form in the catalogue may be written in the code
+  as its variable or its "other" case. Eight call sites differed and now carry the catalogue's text. Keys the
+  catalogue lacks are listed in the test and may only be removed. Clean code audit CORE-11, step 2. Test:
+  `app/test/i18n-literals.test.js` (I18L-01 to I18L-04; I18L-02 fails on the eight sites without the change).
 - App: `setSetting(key, value)` in `js/core/core.js` sets one top-level setting and saves it. It replaces 151 pairs of
   `S.settings.key = value; saveSettings()` in 82 files. Three pairs after a brace-less `if` or `else` keep their form,
   because there the save runs whatever the condition. No behaviour change; start-up code is about 1.1 KB smaller and its
@@ -839,6 +844,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
 
 ### Fixed
+- App: on the whiteboard, an AI action with AI not set up showed "AI is not available: {why}", braces and all; the
+  toast now gives the reason. The Plane home widgets labelled tasks with no assignee "Leave empty: unassigned" and tasks
+  with no project "No project (Inbox)", texts meant for a form; they now read "No assignee" and "No project". Tests:
+  I18L-04 (a call whose text has a placeholder passes the values; fails without the fix), I18L-02.
 - App: "Generate" for a new sync passphrase could, rarely, fill in six words that the page then refused as containing
   a name, when a known name (a library, a device, an e-mail's user name) appeared only across two words ("alice" in
   "camera-license"). The generator now draws again until the page accepts the phrase; the name check is unchanged. The

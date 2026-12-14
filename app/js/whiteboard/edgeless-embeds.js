@@ -18,7 +18,7 @@
     const e = args[0]; if (!e.url) return inner(args);
     const pv = prov(e.url);
     if (!pv || !pv.src) return `<div class="edg-card"><div class="edg-card-h"><b>${E(e.url)}</b></div><a class="btn sm edg-card-o" href="${E(e.url)}" target="_blank" rel="noopener noreferrer">${E(IT("open", "Open"))}</a></div>`;
-    return `<div class="edg-card edg-web"><div class="edg-card-h">${ic("link", "i mini")}<b>${E(pv.name)}</b></div><div class="dxe-embed edg-webbox" data-dxe-src="${E(pv.src)}" data-dxe-name="${E(pv.name)}" data-dxe-url="${E(e.url)}"><div class="dxe-box" style="height:100%"><div class="dxe-ph"><button type="button" class="btn sm primary dxe-load">${E(LX("dx.em.load", "Load {name}", { name: pv.name }))}</button><span class="muted dxe-why">${E(LX("dx.em.why", "Nothing loads from {name} until you click.", { name: pv.name }))}</span></div></div></div></div>`;
+    return `<div class="edg-card edg-web"><div class="edg-card-h">${ic("link", "i mini")}<b>${E(pv.name)}</b></div><div class="dxe-embed edg-webbox" data-dxe-src="${E(pv.src)}" data-dxe-name="${E(pv.name)}" data-dxe-url="${E(e.url)}"><div class="dxe-box" style="height:100%"><div class="dxe-ph"><button type="button" class="btn sm primary dxe-load">${E(LX("dx.em.load", "Load {name}", { name: pv.name }))}</button><span class="muted dxe-why">${E(LX("dx.em.why", "Loads content from {name}, which then sees your address.", { name: pv.name }))}</span></div></div></div></div>`;
   });
   Layers.add("edg:embed.render", (args, inner) => { const [e, g, c] = args; if (!e.url) return inner(args); if (!c.resolved) return ""; return `<rect x="${R.f2(g.x)}" y="${R.f2(g.y)}" width="${R.f2(g.w)}" height="${R.f2(g.h)}" rx="10" fill="${R.colour("white", "fill", true)}" stroke="${R.colour("grey", "stroke", true)}" stroke-opacity=".5"/>` + R.textSvg(e.url, g, { fs: 14, align: "left" }, {}); });
   embType.label = e => (e && e.url ? IT("t.web", "Web embed") : IT("t.embed", "Linked page"));
@@ -49,7 +49,7 @@
   /** A box of w × h to the right of the selection, for an AI answer. */
   const besideSel = (w, h) => { const bs = sel().map(e => R.box(e.id)).filter(Boolean); const x = Math.max(...bs.map(b => b.x + b.w)) + 60; const y = Math.min(...bs.map(b => b.y)); return { x: Math.round(x), y: Math.round(y), w, h }; };
   /** Ask the AI (js/notes/docs-ai.js DocsAI.ask) or toast why not: AI not set up, or the error. @returns {Promise<string|null>} */
-  async function askOrNull(prompt) { if (!aiOk()) { toast(LX("dx.ai.off", "AI is not set up. Settings → AI.")); return null; } try { return await DocsAI.ask(prompt); } catch (e) { toast(IT("aiFail", "Couldn't get an AI answer: {msg}", { msg: e.message || e })); return null; } }
+  async function askOrNull(prompt) { if (!aiOk()) { toast(LX("dx.ai.off", "AI is not available: {why}", { why: (window.AFA && AFA.status && AFA.status().why) || "" })); return null; } try { return await DocsAI.ask(prompt); } catch (e) { toast(IT("aiFail", "Couldn't get an AI answer: {msg}", { msg: e.message || e })); return null; } }
   ACT["edg-ai-sum"] = async () => {
     R.closeMenus(); const text = sel().map(textOf).filter(Boolean).join("\n\n").slice(0, 6000); if (!text) return;
     const b = besideSel(300, 200); const out = await askOrNull(`Summarise these whiteboard notes in three short bullet points. Reply with only the bullets.\n\n${text}`); if (!out || !st()) return;
