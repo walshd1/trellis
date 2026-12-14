@@ -2,7 +2,7 @@
    on in parse.js, engine.js, storage.js, js/tasks/sp-vikunja-extras.js, mindwtr-gaps.js, ui-base.js, js/tasks/todoist-ticktick-extras.js). Test ids FD-xx.
    Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); FD-07's recordings need Chromium's fake microphone, so other
    engines check its buttons and the no-MediaRecorder message only (a "skip - FD-07: needs Chromium" line).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/fixes-data.smoke.js */
+   Run: node app/test/fixes-data.smoke.js */
 "use strict";
 const { browserType, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");

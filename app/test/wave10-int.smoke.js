@@ -1,7 +1,7 @@
 /* Wave 10 integrations UI (wave10-int.js (now js/integrations/automation.js, js/integrations/plugin-packages.js, js/integrations/tracker-sources.js, js/platform/web-push-settings.js, js/platform/web-push.js)): Settings → Reminders → Notifications with Trellis closed, the new issue
    providers in Settings → Integrations, Automation (webhooks / incoming / Slack) and plug-in install (ZIP, URL, catalogue).
    The sync server and the browser's push stack are replaced by in-page fakes. Test ids W10I-Sxx.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-int.smoke.js */
+   Run: node app/test/wave10-int.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

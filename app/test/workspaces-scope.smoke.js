@@ -2,7 +2,7 @@
    Backups, recovery snapshots and full exports hold every workspace and restore every workspace; reminders and
    notifications fire for every workspace and opening one switches; the lifecycle sweep and its hooks see every
    workspace; search / Ctrl+K are scoped with an "all workspaces" toggle; import dedupe looks at every workspace.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/workspaces-scope.smoke.js   (ONLY=WS-S01 runs a subset)
+   Run: node app/test/workspaces-scope.smoke.js   (ONLY=WS-S01 runs a subset)
    Network is blocked; the clock is pinned to 2026-11-16 10:00. */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)

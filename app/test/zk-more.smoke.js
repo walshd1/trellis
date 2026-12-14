@@ -1,6 +1,6 @@
 /* Slip-box extras (the ZKX part of js/notes/zettel-tools.js, js/notes/zettel-more-ui.js, js/notes/zettel-folder.js + surgical edits in
    js/notes/zettel.js), ids ZKX-xx, cited in docs/benchmarks/FULL-ZETTELKASTEN.md (rows 3, 45, 81, 82, 95, 101, 102, 111, 124,
-   126, 128, 129, 133). Run: NODE_PATH=/opt/node22/lib/node_modules node test/zk-more.smoke.js   (ONLY=ZKX-03 runs one) */
+   126, 128, 129, 133). Run: node app/test/zk-more.smoke.js   (ONLY=ZKX-03 runs one) */
 "use strict";
 const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

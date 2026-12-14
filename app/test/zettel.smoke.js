@@ -1,5 +1,5 @@
 /* Zettelkasten mode (js/notes/zettel.js) smoke tests, ids ZK-xx.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/zettel.smoke.js   (ZK_SHOTS=<dir> saves screenshots, ONLY=ZK-05 runs one) */
+   Run: node app/test/zettel.smoke.js   (ZK_SHOTS=<dir> saves screenshots, ONLY=ZK-05 runs one) */
 "use strict";
 const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

@@ -1,6 +1,6 @@
 /* Plane gap work, part B (docs/benchmarks/FULL-PLANE.md): work items, types and epics, analytics and home, importers, the
    Plane look. Ids PLB-xx. Real mouse and keyboard for the main action of each test.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/plane-b.smoke.js   (ONLY=PLB-61 runs one). */
+   Run: node app/test/plane-b.smoke.js   (ONLY=PLB-61 runs one). */
 "use strict";
 const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

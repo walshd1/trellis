@@ -21,7 +21,7 @@
             filter error.
    R12S-01  (R12-01, shared space) Alice's personal import, Escape and a switch to a shared space: nothing lands in the
             space and Bob (viewer) receives nothing.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/r12.smoke.js   (ONLY=R12F-01,… runs some) */
+   Run: node app/test/r12.smoke.js   (ONLY=R12F-01,… runs some) */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

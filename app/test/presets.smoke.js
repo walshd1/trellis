@@ -1,5 +1,5 @@
 /* Settings → Choose how Trellis works → Presets (js/settings/presets.js), ids PRE-xx.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/presets.smoke.js   (ONLY=PRE-03 runs one)
+   Run: node app/test/presets.smoke.js   (ONLY=PRE-03 runs one)
    PRE-01 every built-in value passes its key's shape; PRE-02 the page; PRE-03 preview; PRE-04..06 apply changes behaviour
    (Plane, Mindwtr, Taskwarrior); PRE-07 partial apply; PRE-08 undo and the reset preset; PRE-09 closest match; PRE-10..11
    your own presets and their sync key; PRE-12 the settings file; PRE-13..14 preset files incl. hostile ones; PRE-15 layout,

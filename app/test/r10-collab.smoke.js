@@ -28,7 +28,7 @@
            whole. The pure counterpart is test/seq-text.test.js SQ-R10a/b.
    Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); R10C-06 needs Chromium's virtual authenticator (CDP), so other
    engines print a "skip - R10C-06: needs Chromium" line for it.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-collab.smoke.js (ONLY=R10C-01,… runs some) */
+   Run: node app/test/r10-collab.smoke.js (ONLY=R10C-01,… runs some) */
 "use strict";
 const { browserType, isChromium, skipChromiumOnly } = require("./browser-lib.js");
 const { startSyncServer } = require("./sync-server-lib.js");

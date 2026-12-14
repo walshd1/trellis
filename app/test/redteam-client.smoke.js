@@ -10,7 +10,7 @@
      RTC-09                  a renamed, missing or foreign security file fails closed; code a security file calls can't add a stage
      RTC-10 CLIENT-NOTES-01  the space image hold covers every renderer built on AFE.renderHTML (transclusion, whiteboard notes,
                              history, view cells) and the PNG export; images elsewhere load without a referrer
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/redteam-client.smoke.js   (ONLY=RTC-02 runs one) */
+   Run: node app/test/redteam-client.smoke.js   (ONLY=RTC-02 runs one) */
 "use strict";
 const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const { browserType: chromium, appDir, until, poll } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)

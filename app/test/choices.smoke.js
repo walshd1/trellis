@@ -1,5 +1,5 @@
 /* Settings → Choose how Trellis works (js/settings/choices.js) and the choice keys it adds, ids CHO-xx.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/choices.smoke.js   (ONLY=CHO-03 runs one)
+   Run: node app/test/choices.smoke.js   (ONLY=CHO-03 runs one)
    CHO-01..07: the screen (renders, filter, change → saved → behaviour, reset, preset confirm step, 400 px, keyboard,
    search, German). CHO-K*: each new key switches its behaviour and its unset default is today's behaviour. CHO-S*: sync
    group, shapes, shared spaces. CHO-F*: the fixes made on the way. */

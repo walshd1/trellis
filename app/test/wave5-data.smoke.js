@@ -1,7 +1,7 @@
 /* Wave-5 data / sync / integration fixes (wave5-data.js (now js/calendar/bookmark-hash.js, js/projects/single-action-lists.js, js/sync/server-on-web.js, js/tasks/email-reminders.js, js/tasks/tracking-switch.js, js/views/karma-and-filter-colors.js) and targeted fixes in earlier modules). Test ids W5D-xx are
    cited in docs/benchmarks/FULL-*.md. Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W5D-01's recordings
    need Chromium's fake microphone, so other engines check its button only (a "skip - W5D-01: needs Chromium" line).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave5-data.smoke.js */
+   Run: node app/test/wave5-data.smoke.js */
 "use strict";
 const { browserType, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");

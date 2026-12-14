@@ -9,7 +9,7 @@
          sync: both ticks survive on both devices and on the server.
    CS-05 (CRDT step 2) two contexts edit different paragraphs of the same page offline, then sync: both edits survive; no
          block ids appear in the text or the Markdown export.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/crdt-sync.smoke.js */
+   Run: node app/test/crdt-sync.smoke.js */
 "use strict";
 const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

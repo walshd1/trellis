@@ -9,7 +9,7 @@
            the viewer role on the project (real select) brings it back on its device; "No access" on an open project hides
            that one from the editor.
    DCOL-02 the 30 s background sync stops once TrellisSpaces.test.noTimers is set, even after start-up.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/d-collab.smoke.js */
+   Run: node app/test/d-collab.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

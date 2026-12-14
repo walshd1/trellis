@@ -9,7 +9,7 @@
           ("silent"), naming B and the possibilities; B, whose writes A's sealed marks never acknowledge, warns too ("own")
    SFS-03 resuming: with the proxy gone, A's next sync takes B's heartbeat and the warning clears; withholding again raises a new
           incident, Dismiss hides it and it stays hidden after another sync
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/sync-freshness.smoke.js */
+   Run: node app/test/sync-freshness.smoke.js */
 "use strict";
 const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

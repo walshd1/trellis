@@ -1,7 +1,7 @@
 /* Bear / OneNote import, whole-space Markdown export, CSV as a collection, web clipper, shortcut map file and wallpaper
    (js/io/export-zip.js (start-up part), io-more-core.js, io-look.js), ids IOP-xx, cited in docs/benchmarks/FULL-AFFINE.md (146, 159) and
    FULL-ANYTYPE.md (110, 116, 119, 122, 124). Files go through the real file inputs in Settings and Pages → Import.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/io-more.smoke.js */
+   Run: node app/test/io-more.smoke.js */
 "use strict";
 const fs = require("fs");
 const os = require("os");

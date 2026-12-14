@@ -13,7 +13,7 @@
            trashed task; a task trashed in Trellis is not revived and is counted in the preview.
    R11F-05 (R11-05) purged records leave every undo journal at once; journals are per workspace; a restore clears them.
    R11F-06 (R11-06) prototype keys and impossible dates through the Import button; a throwing importer is a preview error.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/r11.smoke.js   (ONLY=R11F-01,… runs some) */
+   Run: node app/test/r11.smoke.js   (ONLY=R11F-01,… runs some) */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

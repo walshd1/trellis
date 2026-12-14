@@ -21,7 +21,7 @@
  *          sealed next; js/sync/sync.js Keyring unlock)
  *   KIN-08 a change made just before a sync starts is carried by that sync (one sync, then the other device has it)
  * Needs the sync server serving the page, so run it from a copy of app/ and server/ outside .claude/.
- * Run: NODE_PATH=/opt/node22/lib/node_modules node test/k-interrupt.smoke.js */
+ * Run: node app/test/k-interrupt.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

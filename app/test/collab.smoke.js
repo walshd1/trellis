@@ -24,7 +24,7 @@
    COLL-09 the library tie (linkLibrary) takes the server and credential from W6D.syncServer() (the apps keep none in
            w5dServer), runs on join / open / after a sync and never from the poll: a 401 is not retried with the same
            credential, a 5xx or network failure backs off, and a 200 ties the membership on the server.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/collab.smoke.js */
+   Run: node app/test/collab.smoke.js */
 "use strict";
 const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

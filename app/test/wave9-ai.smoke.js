@@ -2,7 +2,7 @@
    Test ids W9A-xx are cited in docs/benchmarks/FULL-*.md. Every model call is mocked (host `sample` capability or a routed fake endpoint).
    Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W9A-05's recording needs Chromium's fake microphone, so
    other engines check its Ramble button and dialog and skip the rest (a "skip - W9A-05: needs Chromium" line).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave9-ai.smoke.js [id-regex] */
+   Run: node app/test/wave9-ai.smoke.js [id-regex] */
 "use strict";
 const { browserType: chromium, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

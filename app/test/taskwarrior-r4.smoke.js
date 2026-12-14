@@ -6,7 +6,7 @@
            js/taskwarrior/shortcuts.js loads on first use.
    TW4S-03 row 203: issue providers load on first use (no startup script): Settings → Integrations lists them, adding one
            and syncing loads the module; a web page hands them to the sync server.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/taskwarrior-r4.smoke.js   (ONLY=TW4S-01 runs one). */
+   Run: node app/test/taskwarrior-r4.smoke.js   (ONLY=TW4S-01 runs one). */
 "use strict";
 const { browserType: chromium, onLoad } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

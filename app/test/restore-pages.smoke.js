@@ -1,6 +1,6 @@
 /* Regression: a "Replace" backup restore puts document pages back exactly (AppFlowy row 126, round-3 audit R7-P11/P12).
    Since wave 9 pages live in S.pages and backups carry them as settings.pages; the one-time migration used to keep
-   newer local copies and skip purged pages. Run: NODE_PATH=/opt/node22/lib/node_modules node test/restore-pages.smoke.js */
+   newer local copies and skip purged pages. Run: node app/test/restore-pages.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

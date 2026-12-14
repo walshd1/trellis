@@ -1,6 +1,6 @@
 /* Embeds, link cards and diagrams (js/notes/docs-embeds.js, js/notes/drawing-editor.js + the editor registries in js/notes/editor.js), ids DXE-xx, cited in
    docs/benchmarks/FULL-AFFINE.md (18, 19, 20) and FULL-ANYTYPE.md (49, 50). Real keyboard (slash menu) and mouse (drawing).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/docs-embeds.smoke.js */
+   Run: node app/test/docs-embeds.smoke.js */
 "use strict";
 const { harness, typeIn, body, newPage, ED } = require("./docs-lib");
 const H = harness("docs-embeds.smoke.js");

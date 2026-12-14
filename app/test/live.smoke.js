@@ -10,7 +10,7 @@
            avatar leaves the others' screens
    LIVE-03 whiteboard presence (S9-lite): the editor's pointer and selection on a board of the space show on the owner's board
    LIVE-04 a server without the live channel (TRELLIS_SYNC_LIVE=0): the streams stay off, the space syncs as before, no errors
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/live.smoke.js */
+   Run: node app/test/live.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

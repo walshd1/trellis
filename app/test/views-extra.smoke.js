@@ -1,5 +1,5 @@
 /* Planning views, boards and reports (views-extra.js (now js/calendar/subscriptions.js, js/projects/project-views.js, js/tasks/row-order.js, js/views/boards.js, js/views/filter-builder.js, js/views/focus-page.js, js/views/logbook-and-badge.js, js/views/planner.js, js/views/reports.js)). Test ids VX-xx are cited in docs/benchmarks/FULL-*.md.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/views-extra.smoke.js */
+   Run: node app/test/views-extra.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

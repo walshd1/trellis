@@ -10,7 +10,7 @@
           server.
    ELV-02 a hidden tab's pointer goes and the board heartbeat does not bring it back; a member whose tab goes away without
           a word (the browser closed): its pointer goes from the others' boards once it is stale (js/spaces/live-board.js STALE_MS).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/edgeless-live.smoke.js */
+   Run: node app/test/edgeless-live.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

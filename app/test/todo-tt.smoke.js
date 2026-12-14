@@ -1,6 +1,6 @@
 /* Todoist / Microsoft To Do / TickTick gap closers (js/tasks/todoist-ticktick-extras.js, js/core/parse.js todoistAtom + ticktick mode).
    Test ids TT-xx are cited in docs/benchmarks/FULL-TODOIST.md, FULL-MSTODO.md and FULL-TICKTICK.md.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/todo-tt.smoke.js */
+   Run: node app/test/todo-tt.smoke.js */
 "use strict";
 const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

@@ -29,7 +29,7 @@
  *          hidden while the data is sealed
  * Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); AR5-11 and AR5-12 need Chromium's virtual authenticator
  * (CDP), so other engines print a "skip - <id>: needs Chromium" line for them.
- * Run: NODE_PATH=/opt/node22/lib/node_modules node test/l-atrest.smoke.js   (ONLY=AR5-01 runs one) */
+ * Run: node app/test/l-atrest.smoke.js   (ONLY=AR5-01 runs one) */
 "use strict";
 const { browserType, isChromium, skipChromiumOnly, buildSkip } = require("./browser-lib.js");
 const path = require("path");

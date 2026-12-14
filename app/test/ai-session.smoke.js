@@ -4,7 +4,7 @@
    marker lines, apart from the request; the changes the answer leads to go only to the review list; a notice says so; AI
    changes to tasks note the provider, model and time in the task's activity; remote images in answers stay held.
    The host model is stubbed with window.claude.use('sample'); every prompt is recorded in window.__P.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/ai-session.smoke.js */
+   Run: node app/test/ai-session.smoke.js */
 "use strict";
 const { harness, newPage } = require("./docs-lib");
 const H = harness("ai-session.smoke.js", { lazy: ["docsai"] });

@@ -6,7 +6,7 @@
    R13S-03 (R13-08c) when sealing fails (and the hello says e2e:false), nothing is sent (never the message in the clear)
    R13S-04 (R13-09) the server swaps two members' keys in its member list: the owner's members screen shows the roster's
            keys and fingerprints; "Remove" on Bo's row removes Bo's key (and the confirm names its fingerprint)
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/r13.smoke.js */
+   Run: node app/test/r13.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path"), http = require("http");

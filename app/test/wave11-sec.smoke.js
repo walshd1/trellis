@@ -3,7 +3,7 @@
    deletes that never went to the Trash, the restore summary, and live presence under E2E encryption. Test ids W11X-Sxx.
    W11X-S15 (CEX-01) ids naming inherited members are refused at the plug-in bridge and the API looks up own records only;
    W11X-S16 (CEX-02) a no-network package plug-in runs in a worker: no WebRTC, no DOM, nothing reaches a TURN server.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave11-sec.smoke.js */
+   Run: node app/test/wave11-sec.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

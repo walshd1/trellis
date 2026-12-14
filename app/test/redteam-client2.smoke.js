@@ -9,7 +9,7 @@
      RTC2-04                      the app's own styled markup still renders (table alignment, image width, callouts,
                                   colours, task links, KaTeX-shaped declarations, media blocks wait for play)
      RTC2-05 SUP-R2-03            plug-in catalogue: a manifest.json install is pinned over manifest + code (fail closed)
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/redteam-client2.smoke.js   (ONLY=RTC2-02 runs one) */
+   Run: node app/test/redteam-client2.smoke.js   (ONLY=RTC2-02 runs one) */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

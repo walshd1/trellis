@@ -1,6 +1,6 @@
 /* Files as objects (js/objects/files.js, lib/fileobj.js, routes "files" / "file-<id>" in js/objects/objects.js), ids FO-xx; CONTRACT.md
    "Files as objects". Real mouse and keyboard; FO-05 runs two devices on the real sync server.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/files.smoke.js */
+   Run: node app/test/files.smoke.js */
 "use strict";
 const { harness, PNG } = require("./docs-lib");
 const H = harness("files.smoke.js");

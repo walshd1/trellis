@@ -1,5 +1,5 @@
 /* Taskwarrior round-3 fixes (docs/benchmarks/FULL-TASKWARRIOR.md "Round-3 fixes"): the browser parts. Ids TW3S-xx.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/taskwarrior-r3.smoke.js   (ONLY=TW3S-01 runs one). */
+   Run: node app/test/taskwarrior-r3.smoke.js   (ONLY=TW3S-01 runs one). */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

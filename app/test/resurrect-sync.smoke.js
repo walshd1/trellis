@@ -18,7 +18,7 @@
    Other record kinds: objects, whiteboards and synced comments are pages or fields of records, so they follow the same
    rule (RES-06 for pages); a removed comment, whiteboard element, checklist step or block is an item tombstone inside
    the record (lib/crdt-fields.js), which removes the version it saw and has no time window (RES-07).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/resurrect-sync.smoke.js */
+   Run: node app/test/resurrect-sync.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

@@ -1,5 +1,5 @@
 /* Import / export / backup extras in the real page (io-extra.js (now js/io/backups.js, js/io/export-formats.js, js/io/import-ui.js, js/io/importers-more.js)). Test ids IO-Sxx.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/io-extra.smoke.js
+   Run: node app/test/io-extra.smoke.js
    Fixtures: test/fixtures/io/ (made-up sample exports). Network is blocked; the clock is pinned. */
 "use strict";
 const { browserType: chromium, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)

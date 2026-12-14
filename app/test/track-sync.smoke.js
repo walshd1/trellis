@@ -6,7 +6,7 @@
    TS-02 two devices: 10 min on A, "Track here" on B, 5 more min on B: both end with 15 min (± 3 s), no double count.
    TS-03 a "Replace" backup restore beats a purge made on another device: the restored task and page are not deleted
          again by the purge tombstones at the next sync, on either device.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/track-sync.smoke.js */
+   Run: node app/test/track-sync.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

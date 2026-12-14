@@ -11,7 +11,7 @@
            without "Sync now", several quick edits make one upload, the other device gets it through the push channel,
            receiving never uploads again (no sync storm), and it can be switched off
    W11P-07 a no-op sync does not download the whole snapshot again (the server answers upToDate)
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/perf-w11p.smoke.js */
+   Run: node app/test/perf-w11p.smoke.js */
 "use strict";
 const { browserType: chromium, appDir } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

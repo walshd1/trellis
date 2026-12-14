@@ -1,6 +1,6 @@
 /* Pages / objects parity rows (FULL-PLANE 48, 91, 99; FULL-AFFINE 59, 170; FULL-ANYTYPE 73, 86, 98, 103, 131), ids PGS-xx.
    Real mouse and keyboard for the main action of each check. Server side of PGS-48: server/test/publish.test.js PUB-S08.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/pages-parity.smoke.js   (ONLY=PGS-91 runs one). */
+   Run: node app/test/pages-parity.smoke.js   (ONLY=PGS-91 runs one). */
 "use strict";
 const { harness, typeIn, body, newPage, noHScroll } = require("./docs-lib");
 const H = harness("pages-parity.smoke.js", { lazy: ["whiteboard"] }); // the whiteboard canvas is a Lazy group

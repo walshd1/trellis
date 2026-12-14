@@ -6,7 +6,7 @@
    W13B-03  132 area switcher (Switcher style)
    W13B-04  N4  "No estimate" filter value and the bulk time estimate
    W13B-05  N3  weekly review look-back details
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/w13-org.smoke.js   (ONLY=W13B-02 runs one). */
+   Run: node app/test/w13-org.smoke.js   (ONLY=W13B-02 runs one). */
 "use strict";
 const { browserType: chromium, onLoad, appPath, bundled } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

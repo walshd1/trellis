@@ -8,7 +8,7 @@
    IBX-05 convergence: tasks that arrive by sync (an older app, a server capture) land in the Inbox project; a switch back
           made elsewhere moves the Inbox project's tasks out; a retired Inbox project stays hidden.
    IBX-06 400 px wide in dark mode.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/inbox-mode.smoke.js   (ONLY=IBX-02 runs one) */
+   Run: node app/test/inbox-mode.smoke.js   (ONLY=IBX-02 runs one) */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

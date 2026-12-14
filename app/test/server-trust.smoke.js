@@ -9,7 +9,7 @@
    STS-05 a replaced key without a rotation statement: a warning with both fingerprints, "Trust the new key" only after the
           confirmation box; then the device syncs with the new key pinned
    STS-06 a signed rotation (`trellis-sync-server key rotate`) is followed without asking
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/server-trust.smoke.js */
+   Run: node app/test/server-trust.smoke.js */
 "use strict";
 const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

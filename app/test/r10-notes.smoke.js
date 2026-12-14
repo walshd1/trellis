@@ -7,7 +7,7 @@
    R10N-05 HTML preview of an html code block (sandboxed frame, no scripts, no network)
    R10N-06 whiteboard lasso selection; laser pointer while presenting
    The server tests (R10N-02) need a copy outside a hidden folder: the sync server does not serve the app from ".claude/…".
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-notes.smoke.js   (ONLY=R10N-01,… runs some) */
+   Run: node app/test/r10-notes.smoke.js   (ONLY=R10N-01,… runs some) */
 "use strict";
 const { harness, typeIn, body, newPage, ED } = require("./docs-lib");
 const { appUrl, appDir } = require("./browser-lib.js");

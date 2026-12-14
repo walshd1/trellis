@@ -11,7 +11,7 @@
           the drawer at once, without waiting for the next frame.
    GPL-04 OmniFocus #67, Todoist row 33: with "Remind at a timed planned date" on, a timed planned date reminds (off by default;
           on in the OmniFocus and Todoist tool presets).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/g-platform.smoke.js */
+   Run: node app/test/g-platform.smoke.js */
 "use strict";
 const { browserType, grantClipboard } = require("./browser-lib.js");
 const path = require("path");

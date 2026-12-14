@@ -1,5 +1,5 @@
 /* Wave-10 UI fixes (js/settings/settings-search.js, js/settings/date-display.js, js/core/save-safety.js, js/tasks/multi-select.js, js/tasks/inline-paste.js plus the table-toolbar fix in js/notes/editor.js). Test ids W10U-xx are cited in
-   docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-ui.smoke.js [id-regex] */
+   docs/benchmarks/FULL-*.md. Run: node app/test/wave10-ui.smoke.js [id-regex] */
 "use strict";
 const { browserType, grantClipboard, isChromium, firePaste } = require("./browser-lib.js");
 const path = require("path");

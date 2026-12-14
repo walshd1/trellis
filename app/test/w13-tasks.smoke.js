@@ -10,7 +10,7 @@
    W13A-06 N5: task menu Copy notes (only with notes, exact text) and Copy details (the drawer's text).
    W13A-07 guard 295 / A37: example data only, a 600 px tall window, the last Next Action's in-row editor starts at most
            12 px under its row (plain In-row mode and the Mindwtr look).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/w13-tasks.smoke.js   (ONLY=W13A-01 runs one). */
+   Run: node app/test/w13-tasks.smoke.js   (ONLY=W13A-01 runs one). */
 "use strict";
 const { browserType: chromium, onLoad, appPath, bundled } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

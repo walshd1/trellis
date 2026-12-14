@@ -9,7 +9,7 @@
           the tracked time per day follows; the Time dialog offers the same.
    GTS-07 Taskwarrior row 192: Settings → Task editor layout → "Side panel beside the list" docks the details beside the list
           in the Trellis look (the list shrinks, no scrim, rows stay clickable); off again restores the overlay.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/g-tasks.smoke.js   (ONLY=GTS-01 runs one). */
+   Run: node app/test/g-tasks.smoke.js   (ONLY=GTS-01 runs one). */
 "use strict";
 const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

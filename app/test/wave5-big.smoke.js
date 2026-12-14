@@ -1,5 +1,5 @@
 /* Wave 5 larger gap closers in the real page (wave5-big.js (now js/core/sandbox.js, js/integrations/issue-sources.js, js/integrations/obsidian-vault.js, js/integrations/plugins-api.js, js/io/sign-in-import.js, js/projects/bookmarks.js, js/projects/workspace-isolation.js, js/tasks/comments.js, js/tasks/rich-notes.js, js/tasks/time-zones.js)). Test ids W5B-Sxx.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave5-big.smoke.js   (ONLY=W5B-S01,W5B-S03 runs a subset)
+   Run: node app/test/wave5-big.smoke.js   (ONLY=W5B-S01,W5B-S03 runs a subset)
    Network is blocked except the fake services each test routes; the clock is pinned to 2026-11-16 10:00; locale en-US.
    Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W5B-S04's voice-note comment needs Chromium's fake
    microphone, so other engines stop that test before it (a "skip - W5B-S04: needs Chromium" line). */

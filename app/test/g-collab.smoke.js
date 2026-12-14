@@ -15,7 +15,7 @@
           stores the derived token, never the words (then, at its first sync, its own device credential instead: j-devices);
           A turns phrase sign-in off (after a confirmation) and the token stops working; B, which the words added, is removed
           with them (k-data), so its device credential stops working too.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/g-collab.smoke.js   (ONLY=GCO-03 runs one) */
+   Run: node app/test/g-collab.smoke.js   (ONLY=GCO-03 runs one) */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

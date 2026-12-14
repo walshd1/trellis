@@ -8,7 +8,7 @@
      RC2-S02 CRY-R2-04       large attachments are sealed with a key derived from the sync key and stored under the hash of
                              the ciphertext: the server never holds the file or its plaintext hash; the other device opens
                              it; a file uploaded before encryption (plain blob) still downloads; nothing uploads while locked
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/redteam-crypto2.smoke.js   (ONLY=RC2-S02 runs one) */
+   Run: node app/test/redteam-crypto2.smoke.js   (ONLY=RC2-S02 runs one) */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

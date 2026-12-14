@@ -30,7 +30,7 @@
           notice and the address is cleared; only this tab's own erase record (history.state from removed()) shows it.
    Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); JDS-04's passkey needs Chromium's virtual authenticator (CDP),
    so other engines approve that device with the PIN instead (a "skip - JDS-04: needs Chromium" line).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/j-devices.smoke.js */
+   Run: node app/test/j-devices.smoke.js */
 "use strict";
 const { browserType, isChromium, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");

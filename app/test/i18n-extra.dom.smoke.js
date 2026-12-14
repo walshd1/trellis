@@ -4,7 +4,7 @@
    Allowed: brand and product names, user data (task/project titles made by the test), codes (shortcuts, time zones,
    colours, query syntax, quick-add examples), native language names, words that really are the same in that language
    (a value of that language's own catalogue), and keys still listed in locales/pending.json (other agents' new blocks).
-   Test ids IX-D1.. are cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/i18n-extra.dom.smoke.js */
+   Test ids IX-D1.. are cited in docs/benchmarks/FULL-*.md. Run: node app/test/i18n-extra.dom.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

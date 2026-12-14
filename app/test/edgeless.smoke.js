@@ -1,7 +1,7 @@
 /* Edgeless whiteboards (js/edgeless*.js): real mouse, keyboard and touch. Test ids EDG-xx are cited in
    docs/benchmarks/FULL-AFFINE.md and app/CONTRACT.md "Edgeless whiteboards". Runs in any engine (TRELLIS_BROWSER,
    test/browser-lib.js); EDG-05's finger drag and pinch-zoom need CDP touch input, so only Chromium checks them.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/edgeless.smoke.js   (ONLY=EDG-01,EDG-02 runs some) */
+   Run: node app/test/edgeless.smoke.js   (ONLY=EDG-01,EDG-02 runs some) */
 "use strict";
 const { browserType, grantClipboard, isChromium, skipChromiumOnly } = require("./browser-lib.js");
 const path = require("path");

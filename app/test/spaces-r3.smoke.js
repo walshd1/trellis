@@ -16,7 +16,7 @@
           reads the roster again at once); the audit log names a removed member; without a sync server the disabled Create
           button looks disabled.
    R3S-06 (Anytype B9) the Create and Join screens of a plain space say that the server operator can read the space.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/spaces-r3.smoke.js   (ONLY=R3S-01,… runs some) */
+   Run: node app/test/spaces-r3.smoke.js   (ONLY=R3S-01,… runs some) */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

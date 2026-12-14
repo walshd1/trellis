@@ -1,6 +1,6 @@
 /* Internationalisation in the real page (js/i18n/languages.js): language picker, live switch, RTL, Intl dates and numbers,
    week start per locale, localized quick-add date words, time-zone setting, literal fallback.
-   Test ids IX-xx are cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/i18n-extra.smoke.js */
+   Test ids IX-xx are cited in docs/benchmarks/FULL-*.md. Run: node app/test/i18n-extra.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

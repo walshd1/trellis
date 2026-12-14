@@ -1,5 +1,5 @@
 /* Look-and-feel modes (js/settings/look-and-feel.js) smoke tests, ids LF-xx.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/lookfeel.smoke.js   (ONLY=LF-02 runs one; LF_SHOTS=<dir> saves screenshots) */
+   Run: node app/test/lookfeel.smoke.js   (ONLY=LF-02 runs one; LF_SHOTS=<dir> saves screenshots) */
 "use strict";
 const { browserType: chromium, until, value } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

@@ -13,7 +13,7 @@
  *          gets the same library with the passphrase
  *   KBK-04 a single-device library whose change after the backup went as a relay batch: the new epoch makes it run the
  *          snapshot exchange, which uploads the change again: nothing lost
- * Run: NODE_PATH=/opt/node22/lib/node_modules node test/k-backup.smoke.js */
+ * Run: node app/test/k-backup.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

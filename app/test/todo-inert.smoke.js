@@ -5,7 +5,7 @@
  *   TDI-02 the inert note of a To Do task requests nothing from the pixel's host when its task is opened (drawer), and keeps
  *          the text, addresses included
  *   TDI-03 the same inert text with no source link (a view that does not hold remote images) still loads nothing
- * Run: NODE_PATH=/opt/node22/lib/node_modules node test/todo-inert.smoke.js */
+ * Run: node app/test/todo-inert.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

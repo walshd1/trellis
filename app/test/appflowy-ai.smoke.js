@@ -1,6 +1,6 @@
 /* AppFlowy parity package D (js/ai/ai-writer.js) plus the export-download fix in js/review/flows.js. Test ids AFA-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Every model call is mocked (host `sample` capability or a routed fake endpoint).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-ai.smoke.js [id-regex] */
+   Run: node app/test/appflowy-ai.smoke.js [id-regex] */
 "use strict";
 const { browserType: chromium, until, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

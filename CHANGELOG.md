@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Docs: `docs/testing.md` has a "Writing a test" section (which harness, ids and headers, waits, no network, running
+  one suite or one case). 115 test file headers no longer name one machine's module path
+  (`NODE_PATH=/opt/node22/...`); they say `node app/test/<name>` or `node server/test/<name>`. Clean code audit TST-19
+  steps 2 and 3.
 - Tooling: `scripts/README.md` indexes every script at the top of `scripts/` (kind, what it does, how to run it, who
   calls it), and `scripts/index.test.js` (SIX-01, SIX-02) fails when a file has no row or a row names a missing file.
   The finished one-off `scripts/restructure-move.js` is deleted. The README's layout table now describes `scripts/`

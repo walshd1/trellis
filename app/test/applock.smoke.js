@@ -1,6 +1,6 @@
 /* App lock (js/security/applock.js, lib/applock.js, the start check in index.html), ids LK-xx; CONTRACT.md "App lock".
    Real keyboard and mouse, pinned clock (Playwright's fake clock for the idle lock and the back-off).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/applock.smoke.js */
+   Run: node app/test/applock.smoke.js */
 "use strict";
 const { harness } = require("./docs-lib");
 const H = harness("applock.smoke.js");

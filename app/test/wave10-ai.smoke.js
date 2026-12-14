@@ -3,7 +3,7 @@
    fake endpoint). The PDF font is served from the system's DejaVu Sans when present (CDN requests are otherwise blocked).
    Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W10A-02 (from its recording on) and W10A-03 record from
    Chromium's fake microphone, so other engines skip those checks (a "skip - <id>: needs Chromium" line).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-ai.smoke.js [id-regex] */
+   Run: node app/test/wave10-ai.smoke.js [id-regex] */
 "use strict";
 const { browserType, isChromium, launchOptions, grantClipboard, skipChromiumOnly, until, settle, saveShot } = require("./browser-lib.js");
 const path = require("path");

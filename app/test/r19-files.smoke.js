@@ -1,5 +1,5 @@
 /* Review round 19: files and attachments (ids R19F-xx); CONTRACT.md "Safe links", "Files as objects", "Large attachments".
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/r19-files.smoke.js */
+   Run: node app/test/r19-files.smoke.js */
 "use strict";
 const { harness } = require("./docs-lib");
 const H = harness("r19-files.smoke.js");

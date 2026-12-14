@@ -7,7 +7,7 @@
  *          succeeds or fails softly (the next one catches up), none loses an edit
  *   OCL-03 after the move the device syncs through the same address; node 2 holds every edit, node 1's old copy refuses
  *          to serve; no page errors
- * Run: NODE_PATH=/opt/node22/lib/node_modules node test/o-cluster.smoke.js */
+ * Run: node app/test/o-cluster.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

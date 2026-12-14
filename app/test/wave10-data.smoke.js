@@ -9,7 +9,7 @@
            start / stop arrive at once; no sync ping-pong; a change made while the stream was closed arrives with one catch-up sync on reconnect; polling fallback
            when the stream is unavailable (SP-X05)
    W10D-07 Ramble in Todoist style stores a spoken day as the task date (planned), Mindwtr style as due (Todoist 148)
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-data.smoke.js */
+   Run: node app/test/wave10-data.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

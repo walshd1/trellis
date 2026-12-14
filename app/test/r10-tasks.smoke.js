@@ -1,6 +1,6 @@
 /* Round-10 tasks package (r10-tasks): bugs and gaps in tasks, recurrence, search and quick add found by the round-10 audit
    (FULL-SUPERPROD / VIKUNJA / TASKWARRIOR / OMNIFOCUS / THINGS / MSTODO / TICKTICK / TODOIST / MINDWTR). Test ids R10T-xx.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-tasks.smoke.js */
+   Run: node app/test/r10-tasks.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

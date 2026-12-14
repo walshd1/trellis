@@ -660,6 +660,30 @@ sync-merge has 1,212 mutants and a slow test command, so its numbers come from t
   equivalent. The page merge in particular is tested end to end (`crdt-converge`, `edit-merge`) more than line by line,
   and is the next place to add tests.
 
+## Writing a test
+
+The pages above describe each harness in detail; this is the short path for a new test.
+
+- **Pick the harness by what you check.** Pure code (a parser, a merge rule, a `app/lib` module): a Node unit test,
+  `app/test/<name>.test.js`. Something a user sees or does in the page: a smoke suite, `app/test/<name>.smoke.js`, on
+  `smoke-lib.js` (`const { T, run } = suite("name")`) with the shared helpers in `app/test/*-lib.js`. The sync server:
+  `server/test/<name>.test.js` on `node:test`, starting the server with `server/test/helpers.js` (`startApp`). Tooling:
+  `scripts/<name>.test.js` on `node:test`.
+- **Name and number the checks.** Every check has an id that stays put, a short prefix of the suite plus a number
+  (`XO-01`, `SIX-02`). The file header lists each id with one line on what it proves; `docs/TESTMAP.md` is generated from
+  those headers (`node scripts/testmap.js`), and `docs/SECURITY-MODEL.md` and source comments cite the ids. Never reuse or
+  renumber an id.
+- **Header.** Say what is tested, which files it covers, its ids and how to run it: `Run: node app/test/<name>.smoke.js`
+  (from the repository root), plus `ONLY=<id>` when the suite supports it.
+- **Wait for conditions, never for time.** Use the waits of `app/test/wait-lib.js` (re-exported by `browser-lib.js`):
+  `until`, `value`, `poll`, `settle`, `lazyIdle`. A new fixed sleep raises the sleep count, which may only fall.
+- **No network, no real secrets.** Smoke cases block every outside host; fakes under `app/test/fixtures/` and
+  `server/test/fakes/` stand in for outside services. Test secrets are visibly fake.
+- **Run one suite:** `node app/test/<name>.smoke.js`, or `node scripts/run-tests.js --match='^<name>\.'`. **One case:**
+  `ONLY=<id> node app/test/<name>.smoke.js`. Server: `cd server && node --test test/<name>.test.js`
+  (`--test-name-pattern=<id>` for one case).
+- **A bug fix brings its regression test**, which fails without the fix.
+
 ## Screenshots
 
 A smoke suite saves a screenshot through `saveShot(page, name)` from `app/test/browser-lib.js`, and only when `SHOTS`

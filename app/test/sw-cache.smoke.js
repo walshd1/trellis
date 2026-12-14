@@ -18,7 +18,7 @@
            device" for Notifications with Trellis closed, and turning it on registers the device on the server
            (PushManager.subscribe stubbed: headless Chromium has no push service).
    TRELLIS_SW_TEST_OLD=1 runs the same checks against the pre-fix worker and push gating (shows the failures).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/sw-cache.smoke.js */
+   Run: node app/test/sw-cache.smoke.js */
 "use strict";
 const fs = require("node:fs");
 const os = require("node:os");

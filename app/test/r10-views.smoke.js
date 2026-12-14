@@ -5,7 +5,7 @@
    with an uncategorised repeat), js/review/review-wizard.js (All tasks pill), js/core/main.js (reference search, Vim help,
    bulk Move to… Undo), js/settings/choices.js + presets (Mindwtr defaults), js/settings/look-and-feel.js (Mindwtr look →
    In-row) and index.html (viewport meta on the plain page).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/r10-views.smoke.js   (ONLY=R10V-03 runs one). */
+   Run: node app/test/r10-views.smoke.js   (ONLY=R10V-03 runs one). */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

@@ -16,7 +16,7 @@
           comments, invites) are refused; "last edited by" maps a clock's node to a member.
    SPS-05 a commenter (S4): its screen says comments only; a comment saved the ordinary way goes through the comments
           endpoint (by = its member id) and reaches the owner (shown by name); its title edit is put back.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/spaces.smoke.js */
+   Run: node app/test/spaces.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

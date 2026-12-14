@@ -1,6 +1,6 @@
 /* Plane gap work, part A (docs/benchmarks/FULL-PLANE.md): bugs, state-aware layouts, filters, spreadsheet, cycle and module
    pages. Ids PLA-xx. Real mouse and keyboard for the main action of each test.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/plane-a.smoke.js   (ONLY=PLA-03 runs one). */
+   Run: node app/test/plane-a.smoke.js   (ONLY=PLA-03 runs one). */
 "use strict";
 const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

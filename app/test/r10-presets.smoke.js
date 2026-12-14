@@ -9,7 +9,7 @@
    R10P-12 Your work charts and a member's page (Plane 99); R10P-13 line and table dashboard widgets (Plane 91);
    R10P-14 CSV collection opens on its grid (Anytype bug 3); R10P-15 featured property edited in place (Anytype 131).
    Tray tooltip timer (SP-X03): test/w13-native.test.js W13N-03c. Visitor comment confirmation (Plane bug 3): server/test/publish.test.js.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-presets.smoke.js   (ONLY=R10P-04 runs one). */
+   Run: node app/test/r10-presets.smoke.js   (ONLY=R10P-04 runs one). */
 "use strict";
 const { harness } = require("./docs-lib");
 const H = harness("r10-presets.smoke.js");

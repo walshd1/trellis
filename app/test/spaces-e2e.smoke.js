@@ -21,7 +21,7 @@
    SPE-05 a viewer counts too: its device holds a copy, so the owner keeps a removed step's tombstone while the viewer was
           offline and has not stated that it applied the removal; the viewer takes the removal when it comes back; then both
           collect the tombstone.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/spaces-e2e.smoke.js */
+   Run: node app/test/spaces-e2e.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

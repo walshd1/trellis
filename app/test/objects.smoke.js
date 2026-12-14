@@ -1,6 +1,6 @@
 /* Object model (js/objects/objects.js, js/objects-*.js, lib/objmodel.js), ids OBJ-xx, cited in docs/benchmarks/FULL-ANYTYPE.md.
    Real mouse and keyboard; OBJ-10 runs two devices on the real sync server.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/objects.smoke.js */
+   Run: node app/test/objects.smoke.js */
 "use strict";
 const { harness, typeIn, newPage, noHScroll } = require("./docs-lib");
 const H = harness("objects.smoke.js");
