@@ -93,9 +93,9 @@ async function quiet(fn) {
 
   await t("SML-07 ratchet: smoke suites with their own inline per-case runner may only fall (TST-02; migrate to test/smoke-lib.js)", async () => {
     // 122 suites had one when the shared runner came (2026-12-14); e-sec, net-sec and ai-gate were the pilot, and
-    // save-errors, ws2-gaps, link-providers, d-plugins and audit8-app followed. Lower INLINE_MAX when the count falls;
-    // never raise it.
-    const INLINE_MAX = 114;
+    // save-errors, ws2-gaps, link-providers, d-plugins, audit8-app and ws1-gaps followed. Lower INLINE_MAX when the
+    // count falls; never raise it.
+    const INLINE_MAX = 113;
     const fs = require("node:fs"), path = require("node:path");
     const re = /(^|\n)[ \t]*(?:const|let) T = async\b|\basync function T\(/;
     assert.ok(re.test("const T = async (id, fn) => {}") && re.test("  async function T(id) {}") && !re.test("const { T, run } = suite(\"x\");"), "the check sees an inline runner, not the shared one");
