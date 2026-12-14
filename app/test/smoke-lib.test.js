@@ -103,11 +103,24 @@ async function quiet(fn) {
     assert.ok(out.some(l => /FAIL - D-1: check failed: no page errors: second boom/.test(l)), "the second page's error fails the case");
   });
 
+  await t("SML-09 o.http serves the app folder on 127.0.0.1, opens the page there and lets its requests through", async () => {
+    const log = {}; let base = null;
+    await quiet(() => { const S = suite("web", { launch: async () => fakeBrowser(log), only: "" }); return S.run(() => S.T("W-1", async () => {
+      base = log.url.replace(/\/index\.html#inbox$/, "");
+      const r = await fetch(base + "/index.html"); assert.equal(r.status, 200, "the folder is served");
+    }, { http: true })); });
+    assert.match(log.url, /^http:\/\/127\.0\.0\.1:\d+\/index\.html#inbox$/);
+    const p = log.pages[0]; const seen = [];
+    await p.routeH({ request: () => ({ url: () => base + "/js/x.js" }), abort: () => seen.push("abort"), continue: () => seen.push("go") });
+    assert.deepEqual(seen, ["go"]);
+    await assert.rejects(fetch(base + "/index.html"), "the server stops with the case");
+  });
+
   await t("SML-07 ratchet: smoke suites with their own inline per-case runner may only fall (TST-02; migrate to test/smoke-lib.js)", async () => {
     // 122 suites had one when the shared runner came (2026-12-14); e-sec, net-sec and ai-gate were the pilot, and
     // save-errors, ws2-gaps, link-providers, d-plugins, audit8-app, ws1-gaps and the three sync suites (delta-sync,
-    // inbox-sync, edgeless-sync) followed. Lower INLINE_MAX when the count falls; never raise it.
-    const INLINE_MAX = 110;
+    // inbox-sync, edgeless-sync), r15 and r16 followed. Lower INLINE_MAX when the count falls; never raise it.
+    const INLINE_MAX = 108;
     const fs = require("node:fs"), path = require("node:path");
     const re = /(^|\n)[ \t]*(?:const|let) T = async\b|\basync function T\(/;
     assert.ok(re.test("const T = async (id, fn) => {}") && re.test("  async function T(id) {}") && !re.test("const { T, run } = suite(\"x\");"), "the check sees an inline runner, not the shared one");

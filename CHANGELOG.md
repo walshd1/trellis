@@ -16,8 +16,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `before(p)` runs before the page loads, for listeners that must see every request, and `open()` gives a case a second
   device page on the same sync server. `e-sec` keeps its 9 checks; `net-sec` (14 to 18) and `ai-gate` (7 to 10) now
   count the "no page errors" check of each case, which they used to make by throwing. SML-07 holds the number of suites
-  with their own runner (110, from 122), which may only fall. Clean code audit TST-02, steps 1, 3, 4 and part of 5.
-  Tests: `app/test/smoke-lib.test.js` (SML-01 to SML-08, against a stand-in browser), `browser-lib.test.js` (BRL-03
+  with their own runner (108, from 122), which may only fall. Clean code audit TST-02, steps 1, 3, 4 and part of 5.
+  Tests: `app/test/smoke-lib.test.js` (SML-01 to SML-09, against a stand-in browser), `browser-lib.test.js` (BRL-03
   accepts the runner).
 - Tests: a golden test for the quick-add parser, `app/test/parse-golden.test.js`. It runs every quick-add text of the
   parser and Taskwarrior tests (280 texts) through all six token styles with a fixed clock in UTC, and compares the

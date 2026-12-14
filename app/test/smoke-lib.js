@@ -16,8 +16,9 @@
  * Other case options: o.init ([fn, arg] or fn: an init script before the page loads), o.before(p, ctx) (runs before
  * the page's network rule and first load: listeners that must see every request), o.lazy (Lazy groups loaded after
  * S.ready), o.server (true, an env object, or a function of {port, base, dataDir} that gives one: a real sync server
- * from test/sync-server-lib.js that also serves the app; the page opens there), o.noPage (fn gets no page: server-only
- * cases).
+ * from test/sync-server-lib.js that also serves the app; the page opens there), o.http (the app folder served over HTTP
+ * on 127.0.0.1 by test/browser-lib.js serveApp, and the page opens there: for code that fetches files next to the
+ * page), o.noPage (fn gets no page: server-only cases).
  * fn gets {p, ok, ev, wait, go, open, h, ctx}. open(oo) opens one more page in its own context (a second device: oo is
  * laid over the case's options, its page errors are counted and its context closes with the case). go(route) opens a
  * route and waits until the app has drawn it (wait-lib.js settle). wait(ms) is a fixed sleep that
@@ -51,19 +52,19 @@ function suite(name, so = {}) {
   async function T(id, fn, o = {}) {
     if (!pick(id)) return;
     const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-    let h = null; const ctxs = [], pages = [];
+    let h = null, web = null, websrv = null; const ctxs = [], pages = [];
     /** A context and page with the case's options (oo laid over o), the app open and ready → p (p.ctx its context). */
     async function page(oo) {
       const ctx = await browser.newContext({ viewport: { width: oo.width || 1280, height: oo.height || 860 }, locale: oo.locale || "en-US", colorScheme: oo.dark ? "dark" : "light" });
       ctxs.push(ctx);
       const p = await ctx.newPage(); p.ctx = ctx; p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); pages.push(p);
       if (oo.before) await oo.before(p, ctx);
-      const allow = url => (h && url.startsWith(h.base)) || (oo.allow ? oo.allow(url) : false);
+      const allow = url => (h && url.startsWith(h.base)) || (web && url.startsWith(web + "/")) || (oo.allow ? oo.allow(url) : false);
       p.blocked = []; // the addresses this page tried that were aborted
       await p.route(/^https?:\/\//, r => { const u = r.request().url(); if (allow(u)) return r.continue(); if (oo.route) return oo.route(r, p); p.blocked.push(u); return r.abort(); });
       if (oo.init) { const [f, a] = Array.isArray(oo.init) ? oo.init : [oo.init]; await p.addInitScript(f, a === undefined ? null : a); }
       if (oo.time) await p.clock.install({ time: new Date(oo.time) });
-      await p.goto((h ? h.base + "/index.html" : APP) + (oo.hash || "#inbox"));
+      await p.goto((h ? h.base + "/index.html" : web ? web + "/index.html" : APP) + (oo.hash || "#inbox"));
       await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
       if (oo.lazy && oo.lazy.length) await p.evaluate(ids => Promise.all(ids.map(g => Lazy.load(g))), oo.lazy);
       return p;
@@ -74,6 +75,7 @@ function suite(name, so = {}) {
         const env = typeof o.server === "function" ? at => Object.assign({}, base, o.server(at)) : Object.assign(base, o.server === true ? {} : o.server);
         h = await require("./sync-server-lib.js").startSyncServer({ tmpPrefix: "smoke-", env });
       }
+      if (o.http) { websrv = await require("./browser-lib.js").serveApp(APP_DIR); web = "http://127.0.0.1:" + websrv.address().port; }
       let p = null, ctx = null;
       if (o.noPage) { ctx = await browser.newContext({ viewport: { width: o.width || 1280, height: o.height || 860 }, locale: o.locale || "en-US" }); ctxs.push(ctx); }
       else { p = await page(o); ctx = p.ctx; }
@@ -84,7 +86,7 @@ function suite(name, so = {}) {
       await fn({ p, ok, ev, wait, go, open, h, ctx });
       if (pages.length) { const errs = [].concat(...pages.map(q => q.errs)); ok(errs.length === 0, "no page errors" + (errs.length ? ": " + errs.join("; ") : "")); }
     } catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }
-    finally { for (const c of ctxs) await c.close().catch(() => {}); if (h) await h.close(); }
+    finally { for (const c of ctxs) await c.close().catch(() => {}); if (h) await h.close(); if (websrv) websrv.close(); }
   }
 
   /** Launch the browser, run body (the cases in order), close it, print the result and set the exit code. */

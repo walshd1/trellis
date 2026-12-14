@@ -270,14 +270,15 @@ a browser context with one page on the served app and every other host blocked (
 condition waits and `docs-lib.js` the harness of the docs suites. A new suite uses these instead of its own copy. The
 server and device helpers launch no browser: the suite's own `require("./browser-lib.js")` still decides the engine.
 
-`smoke-lib.js` is the shared per-case runner: `const { T, run } = suite("name")`, then `run(async () => { await T(id, fn,
-options) })`. Each case gets a fresh context and page, every http(s) request is aborted (the addresses are kept in
+`smoke-lib.js` is the shared per-case runner: `const { T, run } = suite("name")`, then `run(async () => { await T(id,
+fn, options) })`. Each case gets a fresh context and page, every http(s) request is aborted (the addresses are kept in
 `p.blocked`; `allow`, `route` and `server` are the named ways out), a page error fails the case, and `ONLY=ID1,ID2` or
-`ONLY=PREFIX*` (also as the first argument) selects cases. A case that needs a second device calls `open()` for one
-more page in its own context (with `server`, both talk to the same sync server); its errors count and it closes with
-the case. It launches through `browser-lib.js`, so `TRELLIS_BROWSER` still picks the engine. A new suite uses it instead
-of its own `T`; `app/test/smoke-lib.test.js` (SML-07) holds the number of suites with their own runner, which may only
-fall.
+`ONLY=PREFIX*` (also as the first argument) selects cases. A case that needs a second device calls `open()` for one more
+page in its own context (with `server`, both talk to the same sync server); its errors count and it closes with the
+case. `http: true` serves the app folder over HTTP on 127.0.0.1 and opens the page there, for code that fetches files
+next to the page. It launches through `browser-lib.js`, so `TRELLIS_BROWSER` still picks the engine. A new suite uses it
+instead of its own `T`; `app/test/smoke-lib.test.js` (SML-07) holds the number of suites with their own runner, which
+may only fall.
 
 The `cross-browser` CI job (matrix: firefox, webkit) runs that command on a GitHub runner. It is marked
 `continue-on-error: true`: the subset has passed in Chromium but has not yet been seen running in Firefox and WebKit, so
