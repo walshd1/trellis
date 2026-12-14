@@ -135,7 +135,7 @@ ok("ARCH-9 a statement that sets one top-level setting and saves calls setSettin
 });
 
 ok("ARCH-10 a strings helper for one prefix is LXP(\"prefix.\"), not a hand-written (k, fb, v) => LX(\"prefix.\" + k, fb, v)", () => {
-  // Clean code audit CORE-11 step 1: 26 hand-written copies became LXP. Helpers with their own fallback for Node (typeof LX
+  // Clean code audit CORE-11 step 1: 25 hand-written copies became LXP. Helpers with their own fallback for Node (typeof LX
   // guards) are not matched: they run where ui-base.js, and so LXP, is not loaded.
   const JS = path.join(__dirname, "..", "js"), found = [];
   const own = src => src.split("\n").filter(l => /=\s*\(?\s*(\w+)\s*(?:,\s*\w+\s*){0,2}\)?\s*=>\s*LX\("[\w.-]+\.?"\s*\+\s*\1\b/.test(l));

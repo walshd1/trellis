@@ -33,7 +33,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
 (function () {
   const inApp = (() => { try { return !!(ACT && BODY && SETTINGS_SECTIONS && S); } catch (e) { return false; } })();
   if (!inApp) return;
-  const TT = (k, fb, v) => LX("twa." + k, fb, v);
+  const TT = LXP("twa.");
   const W = { sid: { route: null, byNum: {}, byId: {}, next: 1 }, expired: [], ahead: 0 }; Object.assign(window, { TWAUI: W }); // state + test hooks
   const live = t => !!t && !t.deletedAt;
   /** Whether this device may write the record: a space it only views (viewer, commenter, pending) is never touched by a
