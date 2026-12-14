@@ -305,7 +305,7 @@
   entryLayers(SETTINGS_SECTIONS.find(x => x.id === "tt-pomo"), "settings:tt-pomo.")("html");
   ACT["tt-pomo-set"] = el => {
     const k = el.dataset.k, t = el.dataset.type; const v = t === "bool" ? el.checked : t === "num" ? Math.max(+el.dataset.min, Math.min(+el.dataset.max, Math.round(+el.value || +el.dataset.min))) : el.value;
-    S.settings.pomo = Object.assign({}, S.settings.pomo || {}, { [k]: v }); saveSettings();
+    setSetting("pomo", Object.assign({}, S.settings.pomo || {}, { [k]: v }));
     if (k === "noise" && !v) noiseStop();
   };
   /* Estimated pomodoros: a task's estimate shown as pomodoros, with the sessions already focused on it. */

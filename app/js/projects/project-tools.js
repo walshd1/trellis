@@ -48,7 +48,7 @@ W13B = (() => {
     return `<label class="lbl">${H(T("setDel", "When a project is deleted"))}${sel("w13b-set-del", S.settings.projectDeleteTasks || "ask", [["ask", T("setAsk", "Ask what to do with its tasks")], ["keep", T("setKeep", "Keep its tasks, without a project")], ["trash", T("setTrash", "Move its tasks to Trash too")]])}</label>
       <label class="lbl">${H(T("aswStyle", "Area filter style (this device)"))}${sel("w13b-set-asw", areaSw() ? "switcher" : "buttons", [["buttons", T("aswButtons", "A button beside each area")], ["switcher", T("aswSwitcher", "One switcher at the bottom of the sidebar")]])}</label>`;
   }
-  ACT["w13b-set-del"] = el => { S.settings.projectDeleteTasks = el.value; saveSettings(); };
+  ACT["w13b-set-del"] = el => { setSetting("projectDeleteTasks", el.value); };
   ACT["w13b-set-asw"] = el => { lpSet("areaSwitcher", el.value); AS.open = false; render(); };
 
   /* ---------- 119: Columns layout ---------- */

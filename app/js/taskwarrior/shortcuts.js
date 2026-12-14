@@ -19,7 +19,7 @@
 globalThis.TW4U = (() => {
   const T = LXP("tw4.u.");
   const cfg = () => { const c = S.settings.userShortcuts; return { slots: Array.isArray(c && c.slots) ? c.slots : [], scripts: Array.isArray(c && c.scripts) ? c.scripts : [] }; };
-  const save = c => { S.settings.userShortcuts = { slots: c.slots, scripts: c.scripts }; saveSettings(); register(); };
+  const save = c => { setSetting("userShortcuts", { slots: c.slots, scripts: c.scripts }); register(); };
   const keyId = n => "usc." + n;
   const U = () => globalThis.UX || null;
   const W7 = () => globalThis.W7D || null;

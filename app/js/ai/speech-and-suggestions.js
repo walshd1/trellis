@@ -95,7 +95,7 @@ ACT["px-dict"] = (el, e, c) => {
     DICT.target = null; pxDictButtons();
   });
 };
-ACT["px-dict-smart"] = el => { S.settings.dictSmart = !!el.checked; saveSettings(); };
+ACT["px-dict-smart"] = el => { setSetting("dictSmart", !!el.checked); };
 
 /* ======================================================================
    5. AI COPILOT (suggest contexts / tags / estimate while typing)

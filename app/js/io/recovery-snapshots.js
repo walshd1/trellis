@@ -170,7 +170,7 @@
   };
   ACT["ret-confirm"] = el => {
     const v = Number(el.dataset.v); if (retentionEligible(v).length) recoverySnapshot("Before archive cleanup");
-    S.settings.archiveRetentionDays = v; saveSettings(); closeModal(); sweep(); dlog("info", "Archive retention set to " + v + " days");
+    setSetting("archiveRetentionDays", v); closeModal(); sweep(); dlog("info", "Archive retention set to " + v + " days");
     toast(MGX("retOn", "Archived tasks are deleted after {days} days", { days: v })); refreshSettingsPage();
   };
 

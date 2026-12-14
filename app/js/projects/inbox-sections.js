@@ -36,7 +36,7 @@
   const inboxSecs = () => (Array.isArray(S.settings.inboxSections) ? S.settings.inboxSections : []).filter(s => s && !s.deleted);
   const liveInboxSecs = () => inboxSecs().filter(s => !s.archived);
   const inSec = (t, s) => t.status === "inbox" && !t.projectId && t.sectionId === s.id;
-  const saveSecs = list => { S.settings.inboxSections = list; saveSettings(); };
+  const saveSecs = list => { setSetting("inboxSections", list); };
   if (BODY.inbox) Layers.add("body:inbox", (args, inner) => {
     const m = args[0]; const secs = liveInboxSecs(); const u = ui();
     const sectioned = all().filter(t => secs.some(s => inSec(t, s)));

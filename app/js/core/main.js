@@ -69,8 +69,8 @@ Object.assign(ACT, {
   "area-cycle": (el, e, c) => { e.stopPropagation(); const f = S.ui.areaFilter; f[c.v] = !f[c.v] ? "in" : f[c.v] === "in" ? "out" : undefined; if (!f[c.v]) delete f[c.v]; render(); },
   "myday-add": (el, e, c) => { e.stopPropagation(); updateTask(c.id, { myDay: today(), ...(c.task.status === "inbox" ? { status: "next" } : {}) }); },
   "del-sdsec": (el, e, c) => { S.settings.somedaySections = S.settings.somedaySections.filter(s => s.id !== c.v); all().filter(t => t.somedaySection === c.v).forEach(t => { t.somedaySection = null; saveTask(t); }); saveSettings(); },
-  "form:sdsec": f => { const name = f.name.value.trim(); if (!name) return; S.settings.somedaySections = (S.settings.somedaySections || []).concat([{ id: newId(), name }]); saveSettings(); f.reset(); },
-  "save-search": () => { const f = { id: newId(), name: S.search.slice(0, 40), query: S.search }; S.settings.filters = (S.settings.filters || []).concat([f]); saveSettings(); go("filter-" + f.id); },
+  "form:sdsec": f => { const name = f.name.value.trim(); if (!name) return; setSetting("somedaySections", (S.settings.somedaySections || []).concat([{ id: newId(), name }])); f.reset(); },
+  "save-search": () => { const f = { id: newId(), name: S.search.slice(0, 40), query: S.search }; setSetting("filters", (S.settings.filters || []).concat([f])); go("filter-" + f.id); },
   "close-modal": () => closeModal(),
   "close-drawer": () => closeDrawer(),
   help: () => helpModal(),
@@ -95,7 +95,7 @@ ACT["f-due"] = (el, e, c) => { const f = fscope(el); f.due = f.due === c.v ? "" 
 ACT["ref-archived"] = el => { S.ui.refArchived = !!el.checked; renderBody(); };
 ACT["ltb-sort"] = el => { lpSet("sort:" + el.dataset.v, el.value === "default" ? null : el.value); renderBody(); };
 ACT["ltb-group"] = el => { lpSet("group:" + el.dataset.v, el.value === "default" ? null : el.value); renderBody(); };
-ACT["ltb-density"] = el => { S.settings.density = el.value; saveSettings(); render(); };
+ACT["ltb-density"] = el => { setSetting("density", el.value); render(); };
 function togglePick(id) { if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); render(); }
 /** Extra bulk controls: fn() → HTML (js/plane/views.js: state, priority, assignees, cycle, module, estimate, archive). */
 const BULK_EXTRA = [() => w13h("estBulkHTML")]; // time estimate (js/projects/project-tools.js)

@@ -15,7 +15,7 @@
   const { IT, accountHTML, acct, apps, authFor, direct, errText, getMcp, liveProjects, msgHTML, net, refresh, say, sw, when } = W._h;
   /* ---------------- Two-way calendar sync (Todoist 96 / 97, TickTick 68) ---------------- */
   const calCfg = () => S.settings.gxCal || {};
-  const calCfgW = patch => { S.settings.gxCal = Object.assign({}, calCfg(), patch); saveSettings(); };
+  const calCfgW = patch => { setSetting("gxCal", Object.assign({}, calCfg(), patch)); };
   /** The calendar adapter of the chosen provider: Outlook through Microsoft Graph, Google Calendar signed in directly, else the claude.ai connector. */
   function calAdapter() {
     const c = calCfg();

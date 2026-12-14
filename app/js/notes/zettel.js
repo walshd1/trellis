@@ -189,7 +189,7 @@ const Zettel = (() => {
   const OW = () => (typeof OrgWs !== "undefined" && OrgWs && typeof OrgWs.active === "function" ? OrgWs : null);
   const activeWs = () => { const o = OW(); return o ? o.active() : DEF; };
   const cfg = () => Object.assign({ on: false, ws: {}, idStyle: "time", wordLimit: 500, sort: "", sortRev: false }, S.settings.zk || {});
-  function setCfg(patch) { S.settings.zk = Object.assign({}, S.settings.zk || {}, patch); saveSettings(); if (typeof renderSide === "function") renderSide(); }
+  function setCfg(patch) { setSetting("zk", Object.assign({}, S.settings.zk || {}, patch)); if (typeof renderSide === "function") renderSide(); }
   /** Is Zettelkasten mode on in the open workspace? A workspace's own choice wins over the global switch. */
   function on() { const c = cfg(); const w = c.ws && c.ws[activeWs()]; return typeof w === "boolean" ? w : !!c.on; }
   W.on = on; W.cfg = cfg; W.setCfg = setCfg;

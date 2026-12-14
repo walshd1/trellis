@@ -123,4 +123,15 @@ ok("ARCH-8 the header cache key headKey is written only in js/core/ui-base.js; o
   assert.deepStrictEqual(found, [], "call invalidateHeader() instead of writing headKey in: " + found.join(", "));
 });
 
+ok("ARCH-9 a statement that sets one top-level setting and saves calls setSetting(key, value), not the pair S.settings.key = value; saveSettings()", () => {
+  // Clean code audit CORE-08 step 1: 151 pairs became setSetting. A pair after a brace-less if or else is left alone (the
+  // save there runs whatever the condition, which setSetting would change), so the check looks at whole statements only.
+  const JS = path.join(__dirname, "..", "js"), found = [];
+  const pairs = src => src.split("\n").filter(l => /(^|[{;}])\s*S\.settings\.[\w$]+ = [^;]+; saveSettings\(\);/.test(l));
+  assert.strictEqual(pairs("  S.settings.a = 1; saveSettings();\nif (x) { S.settings.b = el.value; saveSettings(); }\nif (x) S.settings.c = 2; saveSettings();\nsetSetting(\"d\", 3);\n").length, 2, "the check sees statement pairs, not a pair after a brace-less if");
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) { const k = path.relative(JS, p).split(path.sep).join("/"); const c = pairs(fs.readFileSync(p, "utf8")).length; if (c) found.push(k + " (" + c + ")"); } } };
+  walk(JS);
+  assert.deepStrictEqual(found, [], "use setSetting(key, value) in: " + found.join(", "));
+});
+
 console.log(`arch.test.js: ${n} checks passed (overrides ${r.totals.overrides}, wrapGlobal ${r.totals.wrapGlobal}, typeof guards ${r.totals.typeofGuards})`);

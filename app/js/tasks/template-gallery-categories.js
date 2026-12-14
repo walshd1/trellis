@@ -104,7 +104,7 @@
   };
   ACT["w7u-gal-copy"] = (el, e, c) => {
     const t = galById(c.v); if (!t) return; const copy = JSON.parse(JSON.stringify(t)); delete copy.gallery; delete copy.cat; copy.id = newId(); copy.createdAt = copy.updatedAt = Date.now();
-    S.settings.templates = (S.settings.templates || []).concat([copy]); saveSettings();
+    setSetting("templates", (S.settings.templates || []).concat([copy]));
     if ($("#modalWrap:not([hidden]) .w10a-prev-modal")) closeModal();
     scheduleRender(); toast(LX("w7u.galCopied", "Saved “{name}” to your templates", { name: t.name }));
   };

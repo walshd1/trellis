@@ -26,7 +26,7 @@
   /** Take a CSL locale file: store it and compile the styles with it. @returns {boolean} whether the text was a locale file */
   function loadLocale(xml) {
     const l = W12Csl.readLocale(xml); if (!l) return false;
-    S.settings.w12nCslLocale = { lang: String(l.lang).slice(0, 20), xml: String(xml).slice(0, 400000) }; saveSettings(); registerAll();
+    setSetting("w12nCslLocale", { lang: String(l.lang).slice(0, 20), xml: String(xml).slice(0, 400000) }); registerAll();
     toast(IT("cslLocLoaded", "Citation terms now in {lang}.", { lang: l.lang || "?" })); renderBody(); return true;
   }
   W.loadLocale = loadLocale;
@@ -51,7 +51,7 @@
     const st = W12Csl.compile(xml, name, { locale: localeXml() }); const all = Object.assign({}, userStyles()); const keep = Object.keys(all).length >= 20 ? null : st.id;
     if (!keep && !all[st.id]) throw new Error("too many");
     all[st.id] = { title: st.title, xml: String(xml).slice(0, 400000), updatedAt: Date.now() }; S.settings.w12nCsl = all; register(st.id, xml, st.title);
-    S.settings.w11sStyle = st.id; saveSettings(); return st.id;
+    setSetting("w11sStyle", st.id); return st.id;
   }
   W.loadStyle = loadStyle;
   ACT["w12n-csl-file"] = async el => {

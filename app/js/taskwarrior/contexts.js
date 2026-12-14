@@ -42,7 +42,7 @@ const TWC = (() => {
     lpSet("twc:active", id && list().some(c => c.id === id) ? id : null); apply(); invalidateHeader(); scheduleRender();
     const c = active(); toast(c ? T("on", "Context: {name}", { name: c.name }) : T("off", "No context"));
   }
-  const write = l => { S.settings.twContexts = l; saveSettings(); };
+  const write = l => { setSetting("twContexts", l); };
   /** Add a context with a name and a filter (warned when its own new tasks would not match it). → the context */
   function define(name, filter) { const c = { id: "ctx" + newId(), name: String(name).trim().slice(0, 60), filter: String(filter || "").trim().slice(0, 500) }; write(list().concat([c])); warnIfHidden(c); return c; }
   function remove(id) { if (lpGet("twc:active", null) === id) lpSet("twc:active", null); write(list().filter(c => c.id !== id)); apply(); scheduleRender(); }

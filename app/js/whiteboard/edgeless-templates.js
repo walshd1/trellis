@@ -36,7 +36,7 @@
     R.pasteEls(els, { at: R.viewCentre() }); s.host.focus({ preventScroll: true });
     R.announce(IT("tplAdded", "Template inserted"));
   };
-  ACT["edg-tpl-del"] = (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = "1"; el.setAttribute("aria-label", IT("confirmDel", "Confirm delete")); el.classList.add("danger"); return; } S.settings.edgTemplates = userTpls().filter(t => t.id !== c.v); saveSettings(); openTemplates(); };
+  ACT["edg-tpl-del"] = (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = "1"; el.setAttribute("aria-label", IT("confirmDel", "Confirm delete")); el.classList.add("danger"); return; } setSetting("edgTemplates", userTpls().filter(t => t.id !== c.v)); openTemplates(); };
   /** Save the selection (with what it carries) as a template of the user's. */
   ACT["edg-tpl-save"] = () => {
     R.closeMenus(); const s = st(); if (!s || !s.sel.size) return;
@@ -51,7 +51,7 @@
     const els = M.remap(data, R.newId, { dx: -Math.round(b.x), dy: -Math.round(b.y) });
     if (M.validateBoard(els)) { toast(IT("tplBad", "This selection can't be saved as a template.")); return; }
     const list = userTpls().concat([{ id: R.newId(), name, els, updatedAt: Date.now() }]).slice(-MAX_TPL);
-    S.settings.edgTemplates = list; saveSettings(); toast(IT("tplSaved", "Saved the template “{name}”.", { name }));
+    setSetting("edgTemplates", list); toast(IT("tplSaved", "Saved the template “{name}”.", { name }));
     s.host.focus({ preventScroll: true });
   };
   R.hooks.topbar.push(() => (R.ro() ? "" : R.btn("edg-templates", "edgTpl", IT("templates", "Templates"), {})));

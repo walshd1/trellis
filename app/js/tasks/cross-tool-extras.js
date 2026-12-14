@@ -71,7 +71,7 @@ function calEventsDayHTML(d) {
 }
 Layers.add("body:today", (a, inner) => calEventsTodayHTML() + inner(a));
 Layers.add("body:upcoming", (a, inner) => { S.ui.upcomingRev = (S.ui.upcomingRev || 0) + 1; return (calEventsHaveSource() ? `<div class="filters ev-bar">${calToggleBtn()}</div>` : "") + inner(a); });
-ACT["ev-toggle"] = () => { S.settings.listEvents = !calEventsOnInLists(); saveSettings(); renderBody(); };
+ACT["ev-toggle"] = () => { setSetting("listEvents", !calEventsOnInLists()); renderBody(); };
 
 /* ======================================================================
    6b. Upcoming custom date range (Vikunja)
@@ -273,10 +273,10 @@ function progressExtrasHTML() {
     <div class="hstack pg-vac"><label class="lbl">${esc(BX("vacFrom", "Vacation from"))}<input type="date" class="ctl sm" data-act-change="pg-vac" data-v="from" value="${esc(vac.from || "")}"></label><label class="lbl">${esc(BX("to", "to"))}<input type="date" class="ctl sm" data-act-change="pg-vac" data-v="to" value="${esc(vac.to || "")}"></label></div>
     <p style="font-size:12px;color:var(--muted);margin:8px 0 0">${esc(BX("offNote", "Days off and vacation days pause the daily and weekly streaks: they neither break nor extend them."))}</p></div>`;
 }
-ACT["pg-weekly"] = el => { S.settings.weeklyGoal = Math.max(1, Math.min(500, +el.value || 25)); saveSettings(); };
-ACT["pg-off"] = el => { const d = +el.dataset.v; const s = new Set(S.settings.daysOff || []); if (el.checked) s.add(d); else s.delete(d); S.settings.daysOff = [...s].sort(); saveSettings(); };
-ACT["pg-vacmode"] = el => { S.settings.vacationMode = !!el.checked; saveSettings(); };
-ACT["pg-vac"] = el => { const v = Object.assign({}, (S.settings.vacations || [])[0] || {}); v[el.dataset.v] = el.value || null; S.settings.vacations = v.from || v.to ? [v] : []; saveSettings(); };
+ACT["pg-weekly"] = el => { setSetting("weeklyGoal", Math.max(1, Math.min(500, +el.value || 25))); };
+ACT["pg-off"] = el => { const d = +el.dataset.v; const s = new Set(S.settings.daysOff || []); if (el.checked) s.add(d); else s.delete(d); setSetting("daysOff", [...s].sort()); };
+ACT["pg-vacmode"] = el => { setSetting("vacationMode", !!el.checked); };
+ACT["pg-vac"] = el => { const v = Object.assign({}, (S.settings.vacations || [])[0] || {}); v[el.dataset.v] = el.value || null; setSetting("vacations", v.from || v.to ? [v] : []); };
 
 /* ======================================================================
    5. Per-project backlog (Super Productivity)

@@ -324,7 +324,7 @@
     const v = el.dataset.v; const p = Object.assign({ enabled: true, work: 25, brk: 5, custom: { work: 45, brk: 10 } }, S.settings.pomo || {});
     p.preset = v;
     if (v === "custom") { p.work = (p.custom || {}).work || 45; p.brk = (p.custom || {}).brk || 10; } else { const [w, r] = v.split("/").map(Number); p.work = w; p.brk = r; }
-    S.settings.pomo = p; saveSettings(); refreshPage();
+    setSetting("pomo", p); refreshPage();
   };
   DO["gcal-sync"] = (el) => { if (typeof gcalSyncAll === "function") gcalSyncAll(el); };
   Flows.redraws = redraws;

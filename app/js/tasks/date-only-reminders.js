@@ -64,7 +64,7 @@
   ACT["w10d-rem"] = el => {
     const c = Object.assign({ time: null, start: true, due: true }, S.settings.w10dDateRem || {}); const k = el.dataset.k;
     if (k === "time") c.time = TIME_RE.test(el.value) ? el.value : null; else if (k === "start" || k === "due") c[k] = !!el.checked;
-    S.settings.w10dDateRem = c.time || c.start === false || c.due === false ? c : null; saveSettings();
+    setSetting("w10dDateRem", c.time || c.start === false || c.due === false ? c : null);
     try { if (typeof checkReminders === "function") checkReminders(); } catch (e) { /* next tick */ }
     try { if (typeof TrellisPlatform !== "undefined" && TrellisPlatform.reschedule) TrellisPlatform.reschedule(); } catch (e) { /* not in the apps */ }
     refresh();

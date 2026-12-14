@@ -32,8 +32,8 @@ ACT["px-email-labels"] = async () => {
   } catch (e) { PX.emailMsg = pxErr(e, GMAIL, "Email capture"); PX.emailKind = "err"; }
   finally { PX.emailBusy = false; pxRefresh(); }
 };
-ACT["px-email-label"] = el => { const l = (PX.labels || []).find(x => x.labelId === el.value); S.settings.emailCapture = Object.assign(pxEmailCfg(), { labelId: l ? l.labelId : "", labelName: l ? l.name : "" }); saveSettings(); pxRefresh(); };
-ACT["px-email-remove"] = el => { S.settings.emailCapture = Object.assign(pxEmailCfg(), { removeLabel: !!el.checked }); saveSettings(); };
+ACT["px-email-label"] = el => { const l = (PX.labels || []).find(x => x.labelId === el.value); setSetting("emailCapture", Object.assign(pxEmailCfg(), { labelId: l ? l.labelId : "", labelName: l ? l.name : "" })); pxRefresh(); };
+ACT["px-email-remove"] = el => { setSetting("emailCapture", Object.assign(pxEmailCfg(), { removeLabel: !!el.checked })); };
 const pxGmailQueryLabel = n => String(n).trim().toLowerCase().replace(/[\s/&()]+/g, "-");
 /** Import the threads with the chosen Gmail label as Inbox tasks (threads already imported are skipped; the label is removed when asked). → {made} */
 async function pxImportEmails() {
@@ -115,7 +115,7 @@ function pxCalRange() {
   const lo = typeof calMonthStart === "function" ? (calMonthStart() < addDays(d, -7) ? calMonthStart() : addDays(d, -7)) : addDays(d, -7);
   return { lo, hi: addDays(lo, 70) };
 }
-ACT["px-gcal-toggle"] = () => { S.settings.gcalOverlay = !S.settings.gcalOverlay; saveSettings(); if (S.settings.gcalOverlay && !PX.gcal.fetchedAt) PX.gcal.msg = I7s("Click Refresh to load your Google Calendar events."); scheduleRender(); pxRefresh(); };
+ACT["px-gcal-toggle"] = () => { setSetting("gcalOverlay", !S.settings.gcalOverlay); if (S.settings.gcalOverlay && !PX.gcal.fetchedAt) PX.gcal.msg = I7s("Click Refresh to load your Google Calendar events."); scheduleRender(); pxRefresh(); };
 ACT["px-gcal-refresh"] = async () => {
   if (PX.gcal.busy) return;
   PX.gcal.busy = true; PX.gcal.msg = ""; scheduleRender(); pxRefresh();
@@ -128,7 +128,7 @@ ACT["px-gcal-refresh"] = async () => {
       all.push(...pxArr(p, "events", "items")); token = p && p.nextPageToken; pages++;
     } while (token && pages < 4);
     PX.gcal.events = pxNormEvents(all); PX.gcal.fetchedAt = Date.now(); PX.gcal.range = { lo, hi };
-    if (!S.settings.gcalOverlay) { S.settings.gcalOverlay = true; saveSettings(); }
+    if (!S.settings.gcalOverlay) { setSetting("gcalOverlay", true); }
     PX.gcal.msg = "";
   } catch (e) { PX.gcal.msg = pxErr(e, GCAL_SERVER, "The calendar overlay"); }
   finally { PX.gcal.busy = false; scheduleRender(); pxRefresh(); }
@@ -198,8 +198,8 @@ SETTINGS_SECTIONS.push(
   { id: "email", title: () => pxT("settings.email"), html: pxEmailHTML },
   { id: "gcal", title: () => pxT("settings.gcal"), html: pxGcalSettingsHTML },
 );
-ACT["px-ai-suggest"] = el => { S.settings.aiSuggest = !!el.checked; saveSettings(); };
-ACT["px-lang"] = el => { S.settings.language = el.value; saveSettings(); if (typeof I18n !== "undefined") I18n.setLanguage(el.value); invalidateHeader(); render(); pxRefresh(); };
+ACT["px-ai-suggest"] = el => { setSetting("aiSuggest", !!el.checked); };
+ACT["px-lang"] = el => { setSetting("language", el.value); if (typeof I18n !== "undefined") I18n.setLanguage(el.value); invalidateHeader(); render(); pxRefresh(); };
 
 /* language + quick-add mic after each render */
 AFTER.push(() => {

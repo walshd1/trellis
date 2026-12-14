@@ -270,7 +270,7 @@ ACT["tk-set"] = (el, e, c) => {
   const k = (el.value || "").trim().toLowerCase(); const m = Object.assign({}, tagKeys());
   if (!k) delete m[c.v]; else if (!/^[a-z0-9]$/.test(k)) { toast(PN("plan.tagKeyBad", "Use one letter or digit.")); el.value = m[c.v] || ""; return; }
   else { Object.keys(m).forEach(g => { if (m[g] === k) delete m[g]; }); m[c.v] = k; }
-  S.settings.tagKeys = m; saveSettings(); toast(k ? PN("plan.tagKeySet", "#{tag} now has the shortcut {key}", { tag: c.v, key: k }) : PN("plan.tagKeyCleared", "Shortcut removed"));
+  setSetting("tagKeys", m); toast(k ? PN("plan.tagKeySet", "#{tag} now has the shortcut {key}", { tag: c.v, key: k }) : PN("plan.tagKeyCleared", "Shortcut removed"));
 };
 ACT["pn-set"] = el => { S.settings[el.dataset.k] = !!el.checked; saveSettings(); };
 

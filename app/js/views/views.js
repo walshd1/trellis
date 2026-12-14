@@ -125,8 +125,8 @@ ACT["pomo-reset"] = () => { const wasRun = POMO.running && POMO.mode === "work";
 ACT["pomo-skip"] = () => pomoFinish(true);
 ACT["pomo-stop"] = () => pomoFinish(false);
 ACT["pomo-kind"] = (el, e, c) => { if (POMO.running) { toast("Stop the current session before switching modes."); return; } POMO.kind = c.v; POMO.mode = "work"; POMO.remaining = null; POMO.base = 0; POMO.cycle = 0; renderBody(); };
-ACT["pomo-preset"] = (el, e, c) => { const [w, b] = c.v.split("/").map(Number); S.settings.pomo = Object.assign({}, pomoCfg(), { work: w, brk: b }); saveSettings(); if (!POMO.running) POMO.remaining = null; renderBody(); };
-ACT["pomo-cd-min"] = el => { const v = Math.max(1, Math.min(600, Math.round(+el.value || 25))); S.settings.countdownLast = v; saveSettings(); if (!POMO.running) POMO.remaining = null; renderBody(); };
+ACT["pomo-preset"] = (el, e, c) => { const [w, b] = c.v.split("/").map(Number); setSetting("pomo", Object.assign({}, pomoCfg(), { work: w, brk: b })); if (!POMO.running) POMO.remaining = null; renderBody(); };
+ACT["pomo-cd-min"] = el => { const v = Math.max(1, Math.min(600, Math.round(+el.value || 25))); setSetting("countdownLast", v); if (!POMO.running) POMO.remaining = null; renderBody(); };
 ACT["pomo-link"] = (el, e, c) => { S.ui.focusTask = c.v || null; renderBody(); };
 ACT["pomo-done"] = () => { const t = S.tasks[S.ui.focusTask]; if (t) { if (POMO.running && POMO.mode === "work") pomoFinish(true); completeTask(t.id); updateTask(t.id, { focused: false }); S.ui.focusTask = null; } };
 /** The focus timer panel on Focus: the linked task, the time, start / pause, stop, skip, reset, done, the timer kind and presets, and a slim mode. */
@@ -240,7 +240,7 @@ ACT["ff-del"] = (el, e, c) => {
   e.stopPropagation(); const x = (S.settings.focusFilters || []).find(y => y.id === c.v); if (!x) return;
   if (!el.dataset.confirm) { el.dataset.confirm = 1; el.classList.add("confirm"); el.title = L("focus.savedConfirm"); el.setAttribute("aria-label", L("focus.savedConfirm")); setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.classList.remove("confirm"); } }, 3500); return; }
   S.settings.focusFilters = S.settings.focusFilters.filter(y => y.id !== x.id); if (S.ui.focusSaved === x.id) S.ui.focusSaved = null; saveSettings();
-  toast(L("focus.savedDeleted", { name: x.name }), () => { S.settings.focusFilters = (S.settings.focusFilters || []).concat([x]); saveSettings(); });
+  toast(L("focus.savedDeleted", { name: x.name }), () => { setSetting("focusFilters", (S.settings.focusFilters || []).concat([x])); });
 };
 ACT["mark-reviewed"] = (el, e, c) => { e.stopPropagation(); updateTask(c.id, { reviewAt: null }); };
 ACT["review-week"] = (el, e, c) => { e.stopPropagation(); updateTask(c.id, { reviewAt: addDays(today(), 7) }); };

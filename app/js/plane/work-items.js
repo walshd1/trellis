@@ -147,7 +147,7 @@ const PLW = (() => {
   /* ---------------------------------------------------------------- 4. drafts */
   const drafts = () => S.settings.drafts || [];
   /** Keep a work-item draft (text and project) on this device. → the draft or null for empty text */
-  function saveDraft(text, projectId) { text = String(text || "").trim(); if (!text) return null; const d = { id: newId(), text: text.slice(0, 2000), projectId: projectId || null, at: Date.now() }; S.settings.drafts = drafts().concat([d]); saveSettings(); return d; }
+  function saveDraft(text, projectId) { text = String(text || "").trim(); if (!text) return null; const d = { id: newId(), text: text.slice(0, 2000), projectId: projectId || null, at: Date.now() }; setSetting("drafts", drafts().concat([d])); return d; }
   H.saveDraft = saveDraft;
   NAV_EXTRA.push({ group: "more", route: "drafts", get label() { return T("drafts", "Drafts"); }, icon: "edit", count: () => drafts().length || "" });
   ROUTES.push(r => (r === "drafts" ? { kind: "plw-drafts", title: T("drafts", "Drafts"), sub: T("draftsSub", "Work items you started and saved for later. Publish one to create it."), noQuickAdd: true } : null));
@@ -161,9 +161,9 @@ const PLW = (() => {
   const draftOf = id => drafts().find(d => d.id === id);
   const formOf = el => el.closest("form");
   Object.assign(ACT, {
-    "form:plw-draft": f => { const d = draftOf(f.dataset.v); if (!d) return; const text = f.text.value.trim(); if (!text) return; const pid = f.projectId.value || null; const t = quickAdd(text, Object.assign({ status: pid ? "next" : "inbox" }, pid ? { projectId: pid } : {}), { silent: true }); S.settings.drafts = drafts().filter(x => x.id !== d.id); saveSettings(); toast(T("published", "Published “{name}”", { name: (t && t.title) || text })); render(); },
+    "form:plw-draft": f => { const d = draftOf(f.dataset.v); if (!d) return; const text = f.text.value.trim(); if (!text) return; const pid = f.projectId.value || null; const t = quickAdd(text, Object.assign({ status: pid ? "next" : "inbox" }, pid ? { projectId: pid } : {}), { silent: true }); setSetting("drafts", drafts().filter(x => x.id !== d.id)); toast(T("published", "Published “{name}”", { name: (t && t.title) || text })); render(); },
     "plw-draft-save": el => { const f = formOf(el); const d = f && draftOf(el.dataset.v); if (!d) return; d.text = f.text.value.trim() || d.text; d.projectId = f.projectId.value || null; d.at = Date.now(); saveSettings(); toast(T("draftSaved", "Draft saved")); renderBody(); },
-    "plw-draft-del": el => { const id = el.dataset.v; if (S.ui.plwDel !== id) { S.ui.plwDel = id; renderBody(); return; } S.ui.plwDel = null; S.settings.drafts = drafts().filter(x => x.id !== id); saveSettings(); render(); },
+    "plw-draft-del": el => { const id = el.dataset.v; if (S.ui.plwDel !== id) { S.ui.plwDel = id; renderBody(); return; } S.ui.plwDel = null; setSetting("drafts", drafts().filter(x => x.id !== id)); render(); },
     "plw-qa-draft": () => { const q = document.getElementById("qa"); if (!q || !q.value.trim()) { toast(T("draftEmpty", "Type something first.")); return; } const m = routeMeta(S.route) || {}; const d = saveDraft(q.value, (m.defaults || {}).projectId); q.value = ""; q.dispatchEvent(new Event("input", { bubbles: true })); if (d) toast(T("draftSavedQa", "Saved to Drafts"), null); render(); },
   });
   /** Save as draft beside quick add. */

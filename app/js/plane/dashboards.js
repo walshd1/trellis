@@ -22,7 +22,7 @@ const PlaneDash = (() => {
   const list = () => (Array.isArray(S.settings.dashboards) ? S.settings.dashboards : []).filter(d => d && d.id && !d.deleted);
   const byId = id => list().find(d => d.id === id);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, Math.round(+v || a)));
-  function save(d) { if (d) d.updatedAt = Date.now(); S.settings.dashboards = list().slice(); saveSettings(); renderBody(); }
+  function save(d) { if (d) d.updatedAt = Date.now(); setSetting("dashboards", list().slice()); renderBody(); }
 
   /* ---------- who "me" is: free-text names and member ids ---------- */
   function myKeys() {
@@ -83,9 +83,9 @@ const PlaneDash = (() => {
   /** Put focus back on the same button after the redraw. */
   const refocus = el => { const act = el.dataset.act, v = el.dataset.v; setTimeout(() => { const b = document.querySelector(`#viewBody [data-act="${CSS.escape(act)}"][data-v="${CSS.escape(v)}"]`) || document.querySelector(`#viewBody [data-pld-w="${CSS.escape(v)}"] .pld-rz`); if (b && !b.disabled) b.focus(); }, 0); };
   Object.assign(ACT, {
-    "form:pld-new": f => { const n = f.name.value.trim().slice(0, 80); if (!n) return; const d = { id: "pld" + newId(), name: n, updatedAt: Date.now(), widgets: [{ id: "pldw" + newId(), kind: "assigned", w: 2, h: 2 }, { id: "pldw" + newId(), kind: "work", w: 2, h: 1 }] }; S.settings.dashboards = list().concat([d]); saveSettings(); ui().edit = true; go("dash-" + d.id); },
+    "form:pld-new": f => { const n = f.name.value.trim().slice(0, 80); if (!n) return; const d = { id: "pld" + newId(), name: n, updatedAt: Date.now(), widgets: [{ id: "pldw" + newId(), kind: "assigned", w: 2, h: 2 }, { id: "pldw" + newId(), kind: "work", w: 2, h: 1 }] }; setSetting("dashboards", list().concat([d])); ui().edit = true; go("dash-" + d.id); },
     "form:pld-ren": f => { const d = byId(f.dataset.d); const n = f.name.value.trim().slice(0, 80); if (!d || !n) return; d.name = n; invalidateHeader(); save(d); render(); },
-    "pld-del": (el, e, c) => { const u = ui(); if (u.del !== c.v) { u.del = c.v; renderBody(); return; } u.del = null; S.settings.dashboards = list().filter(d => d.id !== c.v); saveSettings(); renderBody(); },
+    "pld-del": (el, e, c) => { const u = ui(); if (u.del !== c.v) { u.del = c.v; renderBody(); return; } u.del = null; setSetting("dashboards", list().filter(d => d.id !== c.v)); renderBody(); },
     "pld-edit": () => { ui().edit = !ui().edit; renderBody(); },
     "pld-add": el => { const d = byId(el.dataset.d); const k = el.value; if (!d || !k) return; const w = Object.assign({ id: "pldw" + newId(), kind: k, w: k === "dash" || k === "assigned" || k === "created" ? 2 : 1, h: k === "work" || k === "links" ? 1 : 2 }, k === "links" ? { links: [] } : k === "dash" ? { axis: "state", chart: "bar", src: "" } : {}); d.widgets = (d.widgets || []).concat([w]); save(d); },
     "pld-rm": el => { const d = byId(el.dataset.d); if (!d) return; d.widgets = (d.widgets || []).filter(w => w.id !== el.dataset.v); save(d); },

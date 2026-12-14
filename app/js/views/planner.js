@@ -164,7 +164,7 @@
     const panel = { id: newId(), title: name, includeTags: (f.tags || []).filter(x => x.mode === "in").map(x => x.v), tagMode: "all", excludeTags: (f.tags || []).filter(x => x.mode === "out").map(x => x.v), projectId: pid, done: "no",
       scheduled: f.due === "none" ? "no" : r === "today" || r === "upcoming" ? "yes" : "any", priority: (f.prio || []).length === 1 ? f.prio[0] : null, dueRange: f.due && f.due !== "none" ? f.due : r === "today" ? "today" : "" };
     const b = { id: newId(), title: VT("viewName", "{name} view", { name }), layout: "list", panels: [panel] };
-    S.settings.boards = (S.settings.boards || []).concat([b]); saveSettings(); S.ui.fpop = null; toast(VT("viewSaved", "Saved as a view in Boards")); go("board-" + b.id);
+    setSetting("boards", (S.settings.boards || []).concat([b])); S.ui.fpop = null; toast(VT("viewSaved", "Saved as a view in Boards")); go("board-" + b.id);
   };
   const layoutOf = route => lpGet("vxLayout:" + route, "list");
   ACT["vx-layout"] = (el, e, c) => { lpSet("vxLayout:" + curRoute(), c.v === "list" ? null : c.v); renderBody(); };

@@ -50,7 +50,7 @@ const Agendas = (() => {
     saveSettings(); if (!o.quiet) renderBody();
     return a;
   }
-  const saveTpls = l => { S.settings.agendaTemplates = l; saveSettings(); renderBody(); };
+  const saveTpls = l => { setSetting("agendaTemplates", l); renderBody(); };
   /* Keyboard users stay where they were across redraws. A redraw that follows later (the Store's own render after a save)
      would drop the focus again, so the wish is kept for a moment and put back after each body render while nothing else
      (a dialog, another field) has taken the focus. */
@@ -367,7 +367,7 @@ const Agendas = (() => {
   DO["agd-del"] = () => {
     const u = U(); const a = cur(); if (!a) return;
     if (u.confirm !== "del") { u.confirm = "del"; renderBody(); refocus('[data-do="agd-del"]'); return; }
-    u.confirm = null; S.settings.agendas = list().filter(x => x.id !== a.id); saveSettings(); toast(T("deleted", "Deleted the agenda for {name}.", { name: nameOf(a) })); go("agendas");
+    u.confirm = null; setSetting("agendas", list().filter(x => x.id !== a.id)); toast(T("deleted", "Deleted the agenda for {name}.", { name: nameOf(a) })); go("agendas");
   };
   DO["agd-share"] = () => { const a = cur(); if (a) DocsPublish.open("agenda:" + a.id); };
 

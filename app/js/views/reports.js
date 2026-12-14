@@ -120,7 +120,7 @@
     const btns = $all("#viewBody .row-btns").pop(); if (!btns || $1("#viewBody .vx-celebrate")) return;
     btns.insertAdjacentHTML("afterend", `<div class="hstack vx-celebrate"><label class="switch"><input type="checkbox" data-act-change="vx-celebrate-set" ${celebrateOn() ? "checked" : ""}><span>${esc(VT("celebrate", "Celebrate with confetti when I finish the day"))}</span></label><button class="btn sm" data-act="vx-share-summary" data-v="today">${ic("copy")}${esc(VT("shareToday", "Share today's summary"))}</button></div>`);
   };
-  ACT["vx-celebrate-set"] = el => { S.settings.vxCelebrate = !!el.checked; saveSettings(); };
+  ACT["vx-celebrate-set"] = el => { setSetting("vxCelebrate", !!el.checked); };
   /** Celebrate the end of the day: confetti on a canvas for a few seconds (a toast instead with reduced motion); counts VX.celebrations. */
   function confetti() {
     W.celebrations++;

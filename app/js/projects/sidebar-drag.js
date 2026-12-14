@@ -60,7 +60,7 @@
   function areaReorder(id, targetId, after) {
     const list = (S.settings.areas || []).slice(); const a = list.find(x => x && x.id === id); if (!a || id === targetId || !list.some(x => x && x.id === targetId)) return false;
     const rest = list.filter(x => x !== a); let i = rest.findIndex(x => x && x.id === targetId); if (after) i++;
-    rest.splice(i, 0, a); S.settings.areas = rest; saveSettings();
+    rest.splice(i, 0, a); setSetting("areas", rest);
     setTimeout(() => { renderSide(); scheduleRender(); }, 0);
     return true;
   }

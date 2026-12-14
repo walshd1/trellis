@@ -69,7 +69,7 @@
   });
   /* Dashboards and Your work (FULL-PLANE 91, 99): js/plane/dashboards.js; the routes and sidebar entries are js/plane/home-analytics.js stubs */
   BODY.pld = m => (globalThis.PlaneDash ? PlaneDash.body(m) : (lzJS("plane/dashboards").then(() => renderBody()), "<p class=muted>…</p>"));
-  ACT["plr-w-add"] = (el, e, c) => { const k = c.v; if (k === "updates" && homeW().some(w => w && w.kind === "updates")) { toast(T("haveW", "That widget is already on Home.")); return; } S.settings.homeWidgets = homeW().concat([Object.assign({ id: "plr-" + k + "-" + rid(), on: true, kind: k }, k === "links" ? { links: [] } : k === "dash" ? { axis: "state", chart: "bar", src: "" } : {})]); saveSettings(); renderBody(); };
+  ACT["plr-w-add"] = (el, e, c) => { const k = c.v; if (k === "updates" && homeW().some(w => w && w.kind === "updates")) { toast(T("haveW", "That widget is already on Home.")); return; } setSetting("homeWidgets", homeW().concat([Object.assign({ id: "plr-" + k + "-" + rid(), on: true, kind: k }, k === "links" ? { links: [] } : k === "dash" ? { axis: "state", chart: "bar", src: "" } : {})])); renderBody(); };
 
   addStyle(`
   .plr-uw{display:flex;gap:8px;align-items:center;text-align:left;width:100%}

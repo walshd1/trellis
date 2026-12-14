@@ -270,8 +270,8 @@
   ACT["form:cb-save"] = f => {
     const st = cbState(); const name = f.name.value.trim(); if (!name || !st.sel.length) return;
     const flt = { id: newId(), name, query: cbQuery(st), kind: "context", ctx: clone({ sel: st.sel, mode: st.mode, statuses: st.statuses, proj: st.proj }), updatedAt: Date.now() };
-    S.settings.filters = (S.settings.filters || []).concat([flt]); saveSettings(); st.naming = false;
-    toast(MGX("cbSaved", "Saved “{name}” in Filters", { name }), () => { S.settings.filters = (S.settings.filters || []).filter(x => x.id !== flt.id); saveSettings(); });
+    setSetting("filters", (S.settings.filters || []).concat([flt])); st.naming = false;
+    toast(MGX("cbSaved", "Saved “{name}” in Filters", { name }), () => { setSetting("filters", (S.settings.filters || []).filter(x => x.id !== flt.id)); });
     if (document.activeElement) document.activeElement.blur(); renderBody();
   };
 
@@ -406,7 +406,7 @@
   ACT["form:mg-bulknew"] = f => {
     const name = f.name.value.trim(); if (!name) return; const ids = [...S.sel].filter(id => S.tasks[id]);
     if (f.dataset.v === "project") { const p = createProject({ name }); ids.forEach(id => updateTask(id, { projectId: p.id })); }
-    else { const a = { id: newId(), name, color: "#6B7A72" }; S.settings.areas = (S.settings.areas || []).concat([a]); saveSettings(); ids.forEach(id => updateTask(id, { projectId: null, areaId: a.id })); }
+    else { const a = { id: newId(), name, color: "#6B7A72" }; setSetting("areas", (S.settings.areas || []).concat([a])); ids.forEach(id => updateTask(id, { projectId: null, areaId: a.id })); }
     closeModal(); toast(MGX("bulkMovedNew", "Created {name} and moved {count} there", { name, count: ids.length }));
   };
   /* Board: focused tasks show a small star (Mindwtr). */
@@ -449,10 +449,10 @@
     return long ? d.toLocaleDateString(undefined, { weekday: "short" }) + " " + core : core;
   };
   SETTINGS_SECTIONS.push({ id: "datefmt", title: () => MGX("dateFmtTitle", "Date format"), html: () => `<label class="lbl">${esc(MGX("dateFmt", "Date format"))}<select class="ctl" data-act-change="mg-datefmt">${DATE_FMTS.map(([v, l]) => `<option value="${v}" ${(S.settings.dateFormat || "") === v ? "selected" : ""}>${esc(v ? l : MGX("dateSystem", "System (your browser's format)"))}</option>`).join("")}</select></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("dateFmtSub", "Used for dates beyond the coming week; Today, Tomorrow and weekday names stay as they are. Hover a relative date to see the exact date."))}</p>` });
-  ACT["mg-datefmt"] = el => { S.settings.dateFormat = el.value || null; saveSettings(); invalidateHeader(); refreshSettings(); };
+  ACT["mg-datefmt"] = el => { setSetting("dateFormat", el.value || null); invalidateHeader(); refreshSettings(); };
   /* Default schedule time (Settings → Calendar): where Schedule looks for the first free slot on a day. */
   SETTINGS_SECTIONS.push({ id: "schedtime", title: () => MGX("schedTitle", "Scheduling"), html: () => `<label class="lbl">${esc(MGX("schedTime", "Default schedule time"))}<input class="ctl" type="time" value="${esc(S.settings.defaultScheduleTime || "")}" data-act-change="mg-schedtime" style="max-width:160px"></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("schedSub", "Scheduling a task on a day (Calendar → Plan) starts looking for free time here. Leave it empty for 9:00."))}</p>` });
-  ACT["mg-schedtime"] = el => { S.settings.defaultScheduleTime = el.value || null; saveSettings(); };
+  ACT["mg-schedtime"] = el => { setSetting("defaultScheduleTime", el.value || null); };
   /* Pane navigation: Arrow Right (or Vim l) from the sidebar into the list, Arrow Left (or Vim h) back. */
   window.addEventListener("keydown", e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;

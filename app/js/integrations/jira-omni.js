@@ -1099,7 +1099,7 @@ const Integrations = (() => {
     rec.tasks.forEach(id => { if (S.tasks[id]) purgeTask(id); });
     rec.updated.forEach(old => { if (S.tasks[old.id]) { Store.place("tasks", old); saveTask(old); } });
     rec.projects.forEach(id => { const p = S.projects[id]; if (p) { delete S.projects[id]; persistProject(p, true); } });
-    if (rec.areas.length) { S.settings.areas = LST(S.settings.areas).filter(a => !rec.areas.includes(a.id)); saveSettings(); }
+    if (rec.areas.length) { setSetting("areas", LST(S.settings.areas).filter(a => !rec.areas.includes(a.id))); }
     scheduleRender();
   }
   /** A picked file's text (UTF-8 or UTF-16 by BOM). → Promise<string> */
@@ -1143,7 +1143,7 @@ const Integrations = (() => {
     "jira-sync": () => syncNow(),
     "jira-disconnect": (el) => {
       if (el.dataset.confirm !== "1") { el.dataset.confirm = "1"; el.textContent = I7s("Confirm disconnect"); el.classList.add("danger"); return; }
-      const keep = cfg().server; S.settings.jira = Object.assign(DEF_CFG(), { server: keep }); saveSettings(); Object.assign(UI(), { sites: null, projects: null, result: null, msg: I7s("Disconnected. Linked tasks keep their Jira links."), kind: "info" }); scheduleRender();
+      const keep = cfg().server; setSetting("jira", Object.assign(DEF_CFG(), { server: keep })); Object.assign(UI(), { sites: null, projects: null, result: null, msg: I7s("Disconnected. Linked tasks keep their Jira links."), kind: "info" }); scheduleRender();
     },
     "jira-server": el => { cfgW().server = el.value.trim(); descs = {}; saveSettings(); },
     "jira-jql": el => { cfgW().jql = el.value.trim() === JQL_DEFAULT ? "" : el.value.trim(); saveSettings(); },
@@ -1164,8 +1164,8 @@ const Integrations = (() => {
     "jira-new-proj": el => { const sel = el.form && el.form.type; if (!sel || !S.ui.jiraTypes) return; const tl = S.ui.jiraTypes(el.value); sel.innerHTML = tl.map(x => `<option ${x === "Task" ? "selected" : ""}>${esc(x)}</option>`).join(""); },
     "form:jira-create": f => createIssue(f.dataset.id, f.project.value, f.type.value),
     integrations: () => openModal(`<h2>${esc(I7s("Import & export"))}</h2><p class="sub">${esc(I7s("Jira, OpenProject, OmniFocus and OmniPlan."))}</p>${settingsHTML()}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(I7s("Close"))}</button></div>`),
-    "op-base": el => { S.settings.openproject = { baseUrl: el.value.trim().replace(/\/+$/, "") }; saveSettings(); },
-    "op-base-preview": el => { S.settings.openproject = { baseUrl: el.value.trim().replace(/\/+$/, "") }; saveSettings(); const pd = S.ui.intPending; if (pd) { pd.plan = parseKind(pd.kind, pd.text, pd.name); previewModal(); } },
+    "op-base": el => { setSetting("openproject", { baseUrl: el.value.trim().replace(/\/+$/, "") }); },
+    "op-base-preview": el => { setSetting("openproject", { baseUrl: el.value.trim().replace(/\/+$/, "") }); const pd = S.ui.intPending; if (pd) { pd.plan = parseKind(pd.kind, pd.text, pd.name); previewModal(); } },
     "op-export": (el, e, c) => exportOP(c.v),
     "int-file": async el => {
       const file = el.files && el.files[0]; const kind = el.dataset.kind; if (!file) return;

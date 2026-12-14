@@ -142,7 +142,7 @@
   }
   ACT["form:fx-sd-new"] = f => {
     const name = f.name.value.trim(); if (!name) return;
-    const sec = { id: newId(), name }; S.settings.somedaySections = (S.settings.somedaySections || []).concat([sec]); saveSettings();
+    const sec = { id: newId(), name }; setSetting("somedaySections", (S.settings.somedaySections || []).concat([sec]));
     closeModal(); somedayMove(SD.ids, sec.id);
   };
   /** The "Move to section…" picker: each Someday section, Unsorted, and New section…. */

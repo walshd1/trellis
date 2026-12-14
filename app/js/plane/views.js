@@ -334,7 +334,7 @@ const PLV = (() => {
     "plv-fdate-c": el => setPf(el, pf => { const k = el.dataset.k; pf[k] = Object.assign({}, pf[k], { p: undefined, [el.dataset.e]: el.value || "" }); delete pf[k].p; }),
     "plv-fdate-off": el => setPf(el, pf => { delete pf[el.dataset.k]; }),
     "plv-fclear": el => setPf(el, pf => { Object.keys(pf).forEach(k => delete pf[k]); }),
-    "form:plv-me": f => { const n = f.me.value.trim(); if (!n) return; S.settings.myName = n.slice(0, 80); saveSettings(); renderBody(); },
+    "form:plv-me": f => { const n = f.me.value.trim(); if (!n) return; setSetting("myName", n.slice(0, 80)); renderBody(); },
     "plv-fsave": el => {
       const c = ctxEl(el); if (!c || !c.view) return; const v = c.view;
       const nv = PU().makeView(T("filteredView", "{name} (filtered)", { name: v.title || v.kind }), v.kind, v.filter);
@@ -350,7 +350,7 @@ const PLV = (() => {
       else if (c.kind === "cycle" || c.kind === "module") query = `${c.kind} = ${qv(c.o.name)} && ` + query;
       else if (c.kind === "filter" && c.o.query && Filter.dialect(c.o.query) === "vikunja") query = `(${c.o.query}) && ` + query;
       const f = { id: newId(), name: T("wsViewName", "{name} view", { name: c.o.name || "" }), description: "", query, includeNulls: false, favorite: false };
-      S.settings.filters = (S.settings.filters || []).concat([f]); saveSettings(); ui().pop = null; toast(T("wsSaved", "Saved as a workspace view")); go("filter-" + f.id);
+      setSetting("filters", (S.settings.filters || []).concat([f])); ui().pop = null; toast(T("wsSaved", "Saved as a workspace view")); go("filter-" + f.id);
     },
   });
 

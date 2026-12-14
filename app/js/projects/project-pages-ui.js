@@ -530,7 +530,7 @@
   // saved filter header
   const withF = fn => el => { const r = routeOwner(); if (!r || r.kind !== "filter") return; fn(r.o, el); };
   H["pj-f-fav"] = withF(f => { f.favorite = !f.favorite; saveSettings(); });
-  H["pj-f-home"] = withF(f => { S.settings.homeRoute = "filter-" + f.id; saveSettings(); toast(I7("t.isnowyourhomeview", "“{name}” is now your home view", { name: f.name })); });
+  H["pj-f-home"] = withF(f => { setSetting("homeRoute", "filter-" + f.id); toast(I7("t.isnowyourhomeview", "“{name}” is now your home view", { name: f.name })); });
   H["pj-f-del"] = withF(f => {
     const u = ui(); if (u.confirm !== "fdel") { u.confirm = "fdel"; scheduleRender(); return; }
     u.confirm = null; deleteFilter(f.id);
@@ -634,7 +634,7 @@
     const errEl = form.querySelector('[data-err="identifier"]');
     if (err) { if (errEl) errEl.textContent = err; form.identifier.focus(); return; }
     let areaId = form.areaId.value || null;
-    if (areaId === "__new") { const n = form.newArea.value.trim(); if (!n) { form.newArea.hidden = false; form.newArea.focus(); return; } const a = { id: newId(), name: n, color: null }; S.settings.areas = (S.settings.areas || []).concat(a); saveSettings(); areaId = a.id; }
+    if (areaId === "__new") { const n = form.newArea.value.trim(); if (!n) { form.newArea.hidden = false; form.newArea.focus(); return; } const a = { id: newId(), name: n, color: null }; setSetting("areas", (S.settings.areas || []).concat(a)); areaId = a.id; }
     let parentId = form.parentId.value || null;
     if (p && parentId && (parentId === p.id || projectDescendants(p.id).includes(parentId))) parentId = p.parentId || null;
     const colorEl = form.querySelector('[name="color"]:checked');

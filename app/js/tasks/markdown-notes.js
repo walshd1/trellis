@@ -102,14 +102,14 @@ const DENSITIES = ["comfortable", "compact", "spacious"];
 /** Switch the list density to the next one (compact, comfortable, roomy), save, redraw and toast (Ctrl/Cmd+Shift+C). */
 function cycleDensity() {
   const cur = S.settings.density || "comfortable"; const next = DENSITIES[(DENSITIES.indexOf(cur) + 1) % DENSITIES.length];
-  S.settings.density = next; saveSettings(); render();
+  setSetting("density", next); render();
   toast(pxT("density.toast", { name: pxT("density." + next) }));
   pxRefresh();
 }
 document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key || "").toLowerCase() === "c") { e.preventDefault(); cycleDensity(); }
 });
-ACT["px-density"] = el => { S.settings.density = el.value; saveSettings(); render(); pxRefresh(); };
+ACT["px-density"] = el => { setSetting("density", el.value); render(); pxRefresh(); };
 
 addStyle(`
 body.dens-compact .row{padding-top:5px;padding-bottom:5px;gap:8px}

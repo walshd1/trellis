@@ -18,7 +18,7 @@
   const IT = LXP("gt.");
   const BY = "Google Tasks";
   const cfg = () => S.settings.gxTasks || {};
-  const cfgW = patch => { S.settings.gxTasks = Object.assign({}, cfg(), patch); saveSettings(); };
+  const cfgW = patch => { setSetting("gxTasks", Object.assign({}, cfg(), patch)); };
   const adapter = () => GTasks.restAdapter({ fetch: W.gFetch(), auth: W.gAuth(), base: acct("gxGoogle").tasksBase || undefined });
   let quiet = false;
   /** Run fn with this module's own task:saved reaction off (writes made by the sync don't schedule another sync). */

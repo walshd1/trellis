@@ -115,7 +115,7 @@
     },
     "pl-ps-est-edit": el => { const p = psProject(el); const est = p.estimate; ui().estDraft[p.id] = est ? { type: est.type, values: est.values.join(", ") } : { type: "points", values: P.EST_TEMPLATES.points[0].values.join(", ") }; psRefresh(); renderBody(); },
     "pl-ps-est-cancel": el => { delete ui().estDraft[psProject(el).id]; psRefresh(); renderBody(); },
-    "pl-ps-lb-color": (el, e, c) => { S.settings.tagColors = Object.assign({}, S.settings.tagColors || {}, { [c.v]: el.value }); saveSettings(); psRefresh(); },
+    "pl-ps-lb-color": (el, e, c) => { setSetting("tagColors", Object.assign({}, S.settings.tagColors || {}, { [c.v]: el.value })); psRefresh(); },
     "pl-ps-lb-del": (el, e, c) => { const p = psProject(el); if (!p) return; p.labels = projectLabelList(p).filter(x => x !== c.v); psSave(p); },
     "pl-ps-lb-used": el => { const p = psProject(el); if (!p) return; p.labels = [...new Set(projectLabelList(p).concat(projectTasks(p.id).flatMap(t => t.tags || [])))]; psSave(p); },
     "form:pl-ps-lb-add": f => { const p = S.projects[f.pid.value]; const v = f.name.value.trim(); if (!p || !v) return; addProjectLabel(p, ensureTag(v.replace(/\s+/g, "-"))); psSave(p); },
@@ -263,7 +263,7 @@
       toast(`Moved ${I7p(ids.length, "task")} to “${to.name}”`, () => ids.forEach(id => updateTask(id, { cycleId: from.id })));
     },
     "pl-burn": (el, e, c) => { ui().burn = c.v; renderBody(); },
-    "pl-rollover": el => { S.settings.cycleAutoRollover = el.checked; saveSettings(); if (el.checked) sweepCycles(); },
+    "pl-rollover": el => { setSetting("cycleAutoRollover", el.checked); if (el.checked) sweepCycles(); },
   });
 
   const moduleTasks = m => all().filter(t => (t.modules || []).includes(m.id));
@@ -401,7 +401,7 @@
     "pl-st-body": (el, e, c) => { const s = stickyById(c.v); if (s) { s.body = el.value; saveSettings(); } },
     "pl-st-color": (el, e, c) => { const s = stickyById(c.v); if (s) { s.color = el.dataset.k; saveSettings(); } },
     "pl-st-move": (el, e, c) => { const list = sortedStickies(); list.forEach((s, i) => { s.order = i; }); const i = list.findIndex(s => s.id === c.v); const j = i + Number(el.dataset.k); if (j < 0 || j >= list.length) return; list[i].order = j; list[j].order = i; saveSettings(); },
-    "pl-st-del": (el, e, c) => { const s = stickyById(c.v); if (!s) return; S.settings.stickies = stickies().filter(x => x.id !== s.id); saveSettings(); if (!P.isEmptySticky(s)) toast("Sticky deleted", () => { S.settings.stickies = stickies().concat([s]); saveSettings(); }); },
+    "pl-st-del": (el, e, c) => { const s = stickyById(c.v); if (!s) return; setSetting("stickies", stickies().filter(x => x.id !== s.id)); if (!P.isEmptySticky(s)) toast("Sticky deleted", () => { setSetting("stickies", stickies().concat([s])); }); },
   });
 
   P._psRefresh = psRefresh;

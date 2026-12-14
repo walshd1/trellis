@@ -124,6 +124,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: `setSetting(key, value)` in `js/core/core.js` sets one top-level setting and saves it. It replaces 151 pairs of
+  `S.settings.key = value; saveSettings()` in 82 files. Three pairs after a brace-less `if` or `else` keep their form,
+  because there the save runs whatever the condition. No behaviour change; start-up code is about 1.1 KB smaller and its
+  limit was lowered to match. Clean code audit CORE-08, step 1. Test: ARCH-9 (no statement pair left).
 - App: the header is redrawn one way. Thirty-one files set the header cache key `headKey = null` themselves; they now
   call `invalidateHeader()` from `js/core/ui-base.js`, and the whiteboard inspector's private copy of that helper is
   gone. No behaviour change. Clean code audit CORE-03, step 3. Test: ARCH-8 (the key is written only in

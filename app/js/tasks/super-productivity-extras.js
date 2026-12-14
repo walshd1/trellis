@@ -71,7 +71,7 @@
         <label class="lbl sp-fl w5u-brk">${esc(IT("breakSoundL", "Break sound"))}<select class="ctl sm" data-act-change="w5u-brk-sound">${BREAK_SOUNDS().map(([v, l]) => `<option value="${v}" ${(st.breakSound || "chime") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
     return h.slice(0, j) + extra + h.slice(j);
   });
-  ACT["w5u-brk-sound"] = el => { S.settings.sp = Object.assign({}, S.settings.sp || {}, { breakSound: el.value }); saveSettings(); breakSound(el.value); };
+  ACT["w5u-brk-sound"] = el => { setSetting("sp", Object.assign({}, S.settings.sp || {}, { breakSound: el.value })); breakSound(el.value); };
 
   /* 6c. Rising pitch for completions in a row (SP-D13): each completion within two minutes of the last goes up a semitone. */
   const STREAK = { n: 0, at: 0 };

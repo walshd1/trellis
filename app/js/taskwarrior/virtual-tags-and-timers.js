@@ -42,7 +42,7 @@ globalThis.TW2 = (() => {
     const t = taskId ? S.tasks[taskId] : null; if (taskId && (!t || t.deletedAt)) return null;
     if (taskId && isActive(taskId)) return null;
     const x = { id: "tm" + newId(), taskId: taskId || null, since: Date.now(), note: String(o.note || "").slice(0, 200), tags: (o.tags || []).map(String).slice(0, 10) };
-    S.settings.twTimers = timers().concat([x]); saveSettings();
+    setSetting("twTimers", timers().concat([x]));
     if (!o.silent) toast(t ? T("startedAlong", "Also tracking “{title}”", { title: String(t.title || "").slice(0, 40) }) : T("startedFree", "Timer started"));
     scheduleRender(); return x;
   }
@@ -78,7 +78,7 @@ globalThis.TW2 = (() => {
     for (const op of cs.ops) {
       if (op.coll !== "tasks" || !claimed.has(op.id) || op.kind !== "put" || !op.rec || op.rec.deletedAt) continue;
       const ids = new Set(claimed.get(op.id)); claimed.delete(op.id); const tid = op.id;
-      setTimeout(() => { asTimer(() => { S.settings.twTimeLog = timeLog().filter(x => !(x.taskId === tid && ids.has(x.id))); saveSettings(); }); }, 0);
+      setTimeout(() => { asTimer(() => { setSetting("twTimeLog", timeLog().filter(x => !(x.taskId === tid && ids.has(x.id)))); }); }, 0);
     }
   }, Store.PRIO.OBSERVE);
   /* the main timer: an interval for each start / stop, and an extra timer on the same task gives way to it */
@@ -194,7 +194,7 @@ globalThis.TW2 = (() => {
     e.stopImmediatePropagation(); e.preventDefault(); const fn = ACT[el.dataset.act];
     confirmBulk(n, () => { if (fn) fn(el, e, { id: el.dataset.id, v: el.dataset.v, task: null }); });
   }, true);
-  ACT["tw2-set"] = el => { const v = Math.max(0, Math.min(1000, Math.floor(+el.value) || 0)); S.settings.twBulkConfirm = el.type === "checkbox" ? (el.checked ? 3 : null) : v || null; saveSettings(); refreshSettings(); };
+  ACT["tw2-set"] = el => { const v = Math.max(0, Math.min(1000, Math.floor(+el.value) || 0)); setSetting("twBulkConfirm", el.type === "checkbox" ? (el.checked ? 3 : null) : v || null); refreshSettings(); };
   SETTINGS_SECTIONS.push({ id: "tw2", title: () => T("setTitle", "Bulk changes"), html: () => {
     const n = bulkMax();
     return `<label class="switch"><input type="checkbox" data-act-change="tw2-set" ${n ? "checked" : ""}><span>${esc(T("bulkSet", "Ask before changing more than this many tasks at once"))}</span></label>

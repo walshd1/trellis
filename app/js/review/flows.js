@@ -302,7 +302,7 @@ const Flows = (() => {
     u.confirm = null;
     const p = (S.settings.people || []).find(x => x.id === id); if (!p) return;
     liveTasks().forEach(t => { if (sameName(t.assignee, p.name)) updateTask(t.id, { assignee: "" }); });
-    S.settings.people = S.settings.people.filter(x => x.id !== id); saveSettings();
+    setSetting("people", S.settings.people.filter(x => x.id !== id));
     toast(I7("t.RemovedTheirtasksarekept", "Removed {name}. Their tasks are kept.", { name: p.name }));
   };
 
@@ -361,7 +361,7 @@ const Flows = (() => {
     if (u.confirm !== "ctx-" + c) { u.confirm = "ctx-" + c; renderBody(); return; }
     u.confirm = null;
     liveTasks().forEach(t => { if ((t.contexts || []).some(x => under(x, c))) updateTask(t.id, { contexts: t.contexts.filter(x => !under(x, c)) }); });
-    S.settings.contexts = (S.settings.contexts || []).filter(x => !under(x, c)); saveSettings();
+    setSetting("contexts", (S.settings.contexts || []).filter(x => !under(x, c)));
     toast(I7("t.RemovedCtx", "Removed @{c}", { c: c }));
   };
   /** Add a tag (unless Taskwarrior's virtual tags refuse the name) and redraw. */
@@ -383,10 +383,10 @@ const Flows = (() => {
     if (u.confirm !== "tag-" + tg) { u.confirm = "tag-" + tg; renderBody(); return; }
     u.confirm = null;
     liveTasks().forEach(t => { if ((t.tags || []).includes(tg)) updateTask(t.id, { tags: t.tags.filter(x => x !== tg) }); });
-    const tc = Object.assign({}, S.settings.tagColors || {}); delete tc[tg]; S.settings.tagColors = tc; saveSettings();
+    const tc = Object.assign({}, S.settings.tagColors || {}); delete tc[tg]; setSetting("tagColors", tc);
     toast(I7("t.RemovedTag", "Removed #{tg}", { tg: tg }));
   };
-  DO["tag-color"] = (el) => { S.settings.tagColors = Object.assign({}, S.settings.tagColors || {}, { [el.dataset.v]: el.value }); saveSettings(); };
+  DO["tag-color"] = (el) => { setSetting("tagColors", Object.assign({}, S.settings.tagColors || {}, { [el.dataset.v]: el.value })); };
 
   /* ---------- 10. EXAMPLES ---------- */
   function loadExamples() {

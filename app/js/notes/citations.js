@@ -211,7 +211,7 @@
   ACT["w11s-bibpaste"] = () => { const t = $q("#w11s-bibtext"); if (!t || !t.value.trim()) return; const r = importText(t.value); importToast(r); if (r.found && typeof renderBody === "function") renderBody(); };
   ACT["w11s-bibdel"] = (el, e, c) => {
     if (el && el.dataset.armed !== "1") { el.dataset.armed = "1"; el.classList.add("danger"); const s = el.querySelector("span"); if (s) s.textContent = IT("delConfirm", "Confirm delete"); return; }
-    const cur = Object.assign({}, lib()); delete cur[c.v]; S.settings.w11sBib = cur; saveSettings(); if (typeof renderBody === "function") renderBody();
+    const cur = Object.assign({}, lib()); delete cur[c.v]; setSetting("w11sBib", cur); if (typeof renderBody === "function") renderBody();
   };
 
   addStyle(`

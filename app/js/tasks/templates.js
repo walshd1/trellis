@@ -114,7 +114,7 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
     const d = S.ui.tplDraft; if (!d) return closeModal();
     const t = Object.assign({ id: newId(), createdAt: Date.now(), updatedAt: Date.now() }, d, { name: f.name.value.trim() || d.name });
     tpls().push(t); S.ui.tplDraft = null; saveSettings(); closeModal();
-    toast(TL("saved", "Saved template “{name}”", { name: t.name }), () => { S.settings.templates = tpls().filter(x => x.id !== t.id); saveSettings(); });
+    toast(TL("saved", "Saved template “{name}”", { name: t.name }), () => { setSetting("templates", tpls().filter(x => x.id !== t.id)); });
   };
   DRAWER_SECTIONS.push(t => t && !t.deletedAt ? `<div class="tpl-drawer"><button type="button" class="btn sm" data-act="tpl-save-task" data-id="${esc(t.id)}">${ic("copy")}${esc(TL("saveBtn", "Save as template"))}</button></div>` : "");
 
@@ -206,7 +206,7 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
   ACT["tpl-del"] = (el, e, c) => {
     if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = TL("confirmDel", "Confirm delete"); setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.innerHTML = `${ic("trash")}${esc(TL("delete", "Delete"))}`; } }, 3500); return; }
     const t = tplById(c.v); if (!t) return; const at = tpls().indexOf(t);
-    S.settings.templates = tpls().filter(x => x.id !== c.v); saveSettings();
+    setSetting("templates", tpls().filter(x => x.id !== c.v));
     toast(TL("deleted", "Deleted template “{name}”", { name: t.name }), () => { tpls().splice(at, 0, t); saveSettings(); });
   };
 

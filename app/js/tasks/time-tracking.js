@@ -462,7 +462,7 @@ function spTickNow(force) {
   let dt = 0;
   if (tr) {
     const t = S.tasks[tr.taskId];
-    if (!t || t.deletedAt) { S.settings.tracking = null; saveSettings(); return; }
+    if (!t || t.deletedAt) { setSetting("tracking", null); return; }
     dt = Math.max(0, (now - (tr.last || now)) / 1000);
     if (dt > 0) { spAddSec(t, spDay(new Date(now)), dt); tr.last = now; t.tsdAt = now; }
     const wd = spWorkDay(); if (!wd.s) wd.s = now; wd.e = now;

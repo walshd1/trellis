@@ -77,7 +77,7 @@
     if (e.key === "Escape") { refresh(); return true; }
     const name = keyNameOf(e); const km = Object.assign({}, keyMap());
     if (name === defKey(id)) delete km[id]; else km[id] = name;
-    S.settings.keyMap = km; saveSettings();
+    setSetting("keyMap", km);
     const other = (conflicts()[id] || []).map(actLabel);
     toast(other.length ? UT("keySetConflict", "{key} now runs “{action}”. It is also the key for {others}; your choice wins.", { key: keyLabel(name), action: actLabel(id), others: other.join(", ") }) : UT("keySet", "{key} now runs “{action}”.", { key: keyLabel(name), action: actLabel(id) }));
     refresh(); setTimeout(() => { const b = $1(`#viewBody [data-act="ux-rebind"][data-v="${id}"]`); if (b) b.focus(); }, 30);
@@ -100,11 +100,11 @@
     return Object.keys(km).some(a => ACT_BY[a] && defKey(a) === name && km[a] !== name);
   };
   ACT["ux-rebind"] = (el, e, c) => { W.rec = c.v; refresh(); setTimeout(() => { const b = $1(`#viewBody [data-act="ux-rebind"][data-v="${c.v}"]`); if (b) b.focus(); }, 30); };
-  ACT["ux-keymap-clear"] = (el, e, c) => { const km = Object.assign({}, keyMap(), { [c.v]: "" }); if (!defKey(c.v)) delete km[c.v]; S.settings.keyMap = km; saveSettings(); refresh(); };
-  ACT["ux-keymap-reset"] = (el, e, c) => { const km = Object.assign({}, keyMap()); delete km[c.v]; S.settings.keyMap = km; saveSettings(); refresh(); };
+  ACT["ux-keymap-clear"] = (el, e, c) => { const km = Object.assign({}, keyMap(), { [c.v]: "" }); if (!defKey(c.v)) delete km[c.v]; setSetting("keyMap", km); refresh(); };
+  ACT["ux-keymap-reset"] = (el, e, c) => { const km = Object.assign({}, keyMap()); delete km[c.v]; setSetting("keyMap", km); refresh(); };
   ACT["ux-keymap-reset-all"] = el => {
     if (!el.dataset.confirm) { el.dataset.confirm = "1"; el.textContent = UT("resetAllConfirm", "Confirm: reset every key"); setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.textContent = UT("resetAll", "Reset all keys"); } }, 3000); return; }
-    S.settings.keyMap = {}; saveSettings(); refresh(); toast(UT("resetDone", "All keys are back to the {preset} preset.", { preset: (typeof KEY_PRESET_LABELS !== "undefined" && KEY_PRESET_LABELS[preset()]) || preset() }));
+    setSetting("keyMap", {}); refresh(); toast(UT("resetDone", "All keys are back to the {preset} preset.", { preset: (typeof KEY_PRESET_LABELS !== "undefined" && KEY_PRESET_LABELS[preset()]) || preset() }));
   };
   /** Settings → Keyboard → Customise shortcuts: one row per rebindable action with its effective key, Record / Clear /
    * Reset buttons and warnings for clashing or browser-reserved keys, plus Reset all. */

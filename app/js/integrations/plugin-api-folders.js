@@ -45,13 +45,13 @@
     "folders.add": ([f], r) => {
       const name = txt(f && f.name, 120).trim(); if (!name) throw new Error("name is required"); if (++r.adds > 100) throw new Error("too many new items from one plug-in");
       if (areasL().some(a => a.name.toLowerCase() === name.toLowerCase())) throw new Error("a folder with that name exists");
-      const a = { id: newId(), name, color: colorOk(f.color) ? f.color : null }; S.settings.areas = (S.settings.areas || []).concat(a); saveSettings(); return folderOut(a);
+      const a = { id: newId(), name, color: colorOk(f.color) ? f.color : null }; setSetting("areas", (S.settings.areas || []).concat(a)); return folderOut(a);
     },
     "folders.update": ([id, f]) => {
       const a = areasL().find(x => x.id === id); if (!a) throw new Error("folder not found"); f = f || {};
       if (f.name !== undefined) { const n = txt(f.name, 120).trim(); if (!n) throw new Error("name must be text"); a.name = n; }
       if (f.color !== undefined) { if (f.color !== null && !colorOk(f.color)) throw new Error("color must be #rrggbb"); a.color = f.color; }
-      S.settings.areas = (S.settings.areas || []).slice(); saveSettings(); return folderOut(a);
+      setSetting("areas", (S.settings.areas || []).slice()); return folderOut(a);
     },
     "folders.move": ([projectId, folderId], r) => {
       const p = Object.prototype.hasOwnProperty.call(S.projects, projectId) && S.projects[projectId]; if (!p || p.deletedAt) throw new Error("project not found");
@@ -65,7 +65,7 @@
       if (p === t) throw new Error("a tag can't be its own parent");
       const m = Object.assign({}, tagMetaOf()); for (let q = p, n = 0; q && n < 100; q = m[q] && m[q].parent, n++) if (q === t) throw new Error("that would put the tag inside itself");
       const cur = Object.assign({}, m[t] || {}, { updatedAt: Date.now() }); if (p) cur.parent = p; else delete cur.parent;
-      if (Object.keys(cur).length <= 1) delete m[t]; else m[t] = cur; S.settings.tagMeta = m; saveSettings(); return { name: t, parent: p };
+      if (Object.keys(cur).length <= 1) delete m[t]; else m[t] = cur; setSetting("tagMeta", m); return { name: t, parent: p };
     },
     "perspectives.rules": ([id]) => { const f = persp(id); return f.rules ? JSON.parse(JSON.stringify(f.rules)) : null; },
     "perspectives.update": ([id, ch]) => {
@@ -74,10 +74,10 @@
       if (ch.rules !== undefined) { const r = rulesToQuery(ch.rules); checkQuery(r.query); next.query = r.query; next.rules = { match: r.match, rules: ch.rules.rules.slice(0, 20).map(x => ({ field: x.field, value: txt(x.value, 120), op: x.op || undefined, not: !!x.not || undefined })) }; }
       else if (ch.query !== undefined) { const q = txt(ch.query, 1000); checkQuery(q); next.query = q; delete next.rules; }
       next.updatedAt = Date.now();
-      S.settings.filters = (S.settings.filters || []).map(x => (x.id === id ? next : x)); saveSettings();
+      setSetting("filters", (S.settings.filters || []).map(x => (x.id === id ? next : x)));
       return { id, name: next.name, query: next.query, rules: next.rules || null };
     },
-    "perspectives.remove": ([id]) => { persp(id); S.settings.filters = (S.settings.filters || []).filter(x => x.id !== id); saveSettings(); return true; },
+    "perspectives.remove": ([id]) => { persp(id); setSetting("filters", (S.settings.filters || []).filter(x => x.id !== id)); return true; },
   };
   W.API_6 = API_6;
   if (window.OrgPlugins && window.OrgPlugins.API) Object.assign(window.OrgPlugins.API, API_6);

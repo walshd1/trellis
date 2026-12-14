@@ -75,7 +75,7 @@ const PLH = (() => {
   Lazy.nav(PH, { group: "gtd", route: "home", get label() { return T("home", "Home"); }, icon: "home" });
   ROUTES.push(r => (r === "home" ? { kind: "plh-home", title: T("home", "Home"), sub: T("homeSub", "Your work at a glance. Hide or move widgets with Customize."), noQuickAdd: false, placeholder: T("addTask", "Add a work item"), actions: `<button class="btn ${ui().edit ? "on" : ""}" data-act="plh-edit" aria-pressed="${!!ui().edit}">${ic("edit")}${esc(T("customize", "Customize"))}</button>`, headKey: String(!!ui().edit) } : null));
   Lazy.body(PH, "plh-home");
-  const saveLayout = L0 => { const keep = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => w && !wdef(w)); S.settings.homeWidgets = L0.map(w => Object.assign({}, w, { on: !!w.on })).concat(keep); saveSettings(); }; // entries no resolver knows yet (another device's newer kind) are kept
+  const saveLayout = L0 => { const keep = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => w && !wdef(w)); setSetting("homeWidgets", L0.map(w => Object.assign({}, w, { on: !!w.on })).concat(keep)); }; // entries no resolver knows yet (another device's newer kind) are kept
   H.saveLayout = saveLayout;
   Lazy.act(PH, "plh-edit", "plh-show", "plh-move");
   /* js/plane/home-widgets.js (in the group): its routes, sidebar entries and actions */

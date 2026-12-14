@@ -21,7 +21,7 @@
      ====================================================================== */
   const STALE = 18 * 3600e3;
   const pres = () => (S.settings.trackPresence && typeof S.settings.trackPresence === "object" ? S.settings.trackPresence : {});
-  const setPres = (k, v) => { S.settings.trackPresence = Object.assign({}, pres(), { [k]: v }); saveSettings(); };
+  const setPres = (k, v) => { setSetting("trackPresence", Object.assign({}, pres(), { [k]: v })); };
   /** Other devices' live timers from the synced presence ({id, device, taskId, title, since}), stale ones left out. */
   function others() {
     const me = deviceId(); const now = Date.now(); const P = pres();

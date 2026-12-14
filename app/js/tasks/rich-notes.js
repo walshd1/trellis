@@ -141,7 +141,7 @@
       if (!enc) { toast(IT("bgBig", "This photo stays on this device: it can't be made small enough to sync.")); return false; }
       const list = bgList(); const total = list.reduce((n, p) => n + (p.size || 0), 0) + enc.size;
       if (list.length >= BG_COUNT || total > BG_TOTAL) { toast(IT("bgFull", "This photo stays on this device: synced photos are full (6 photos, 1.6 MB). Delete one in Settings → Appearance.")); return false; }
-      S.settings.bgPhotos = list.concat([{ id, name: m.name || "photo", type: "image/jpeg", size: enc.size, data: enc.data, addedAt: m.addedAt || Date.now(), updatedAt: Date.now() }]); saveSettings();
+      setSetting("bgPhotos", list.concat([{ id, name: m.name || "photo", type: "image/jpeg", size: enc.size, data: enc.data, addedAt: m.addedAt || Date.now(), updatedAt: Date.now() }]));
       W.bgShared = (W.bgShared || 0) + 1; return true;
     } catch (e) { return false; }
   }
@@ -159,7 +159,7 @@
   const bgNote = () => { const s = $1("#modalWrap .ux-theme-modal .sub"); if (s) s.textContent = bgSyncOn() ? IT("bgSub", "The choice syncs with your lists. Uploaded photos sync too, made smaller (up to 400 KB); a photo that can't be made that small stays on this device.") : IT("bgSubOff", "The choice syncs with your lists. Photos you upload stay on this device (photo sync is off in Settings → Appearance)."); };
   ["ux-theme", "ux-bg-set"].forEach(k => { if (ACT[k]) Layers.add("act:" + k, (args, inner) => { const r = inner(args); bgNote(); return r; }); });
   if (ACT["ux-bg-upload"]) Layers.add("act:ux-bg-upload", async (args, inner) => { const before = new Set(((window.UX || {}).imgMeta || []).map(m => m.id)); const r = await inner(args); const add = ((window.UX || {}).imgMeta || []).find(m => !before.has(m.id)); if (add && bgSyncOn()) { await bgShare(add.id); bgSig = null; } bgNote(); return r; });
-  if (ACT["ux-img-del"]) Layers.add("act:ux-img-del", (args, inner) => { const el = args[0]; const confirming = !!(el && el.dataset.confirm); const r = inner(args); if (confirming && bgList().some(p => p.id === el.dataset.v)) { S.settings.bgPhotos = bgList().filter(p => p.id !== el.dataset.v); saveSettings(); bgSig = null; } return r; });
+  if (ACT["ux-img-del"]) Layers.add("act:ux-img-del", (args, inner) => { const el = args[0]; const confirming = !!(el && el.dataset.confirm); const r = inner(args); if (confirming && bgList().some(p => p.id === el.dataset.v)) { setSetting("bgPhotos", bgList().filter(p => p.id !== el.dataset.v)); bgSig = null; } return r; });
   ACT["w5b-bg-sync"] = el => { if (typeof lpSet === "function") lpSet("w5bBgSync", !!el.checked); refresh(); };
   ACT["w5b-bg-share"] = async el => { if (await bgShare(el.dataset.v)) { bgSig = null; refresh(); } };
   SETTINGS_SECTIONS.push({ id: "w5b-bg", title: () => IT("bgTitle", "Background photo sync"), html: () => {

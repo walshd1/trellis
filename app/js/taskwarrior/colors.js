@@ -73,7 +73,7 @@ const TWK = (() => {
   AFTER.push(apply);
 
   /* ---------------------------------------------------------------- Settings → Appearance → Colour rules */
-  const write = (rs, m) => { S.settings.colorRules = { merge: m === undefined ? merge() : !!m, rules: rs }; saveSettings(); compiled.clear(); scheduleRender(); (window.refreshSettings || Object)(); };
+  const write = (rs, m) => { setSetting("colorRules", { merge: m === undefined ? merge() : !!m, rules: rs }); compiled.clear(); scheduleRender(); (window.refreshSettings || Object)(); };
   /** A colour rule's name in Settings: its state, or its kind and value. */
   const labelOf = r => (r.kind === "state" ? (STATES.find(s => s[0] === r.value) || [0, () => r.value])[1]() : `${(KINDS.find(k => k[0] === r.kind) || [0, () => r.kind])[1]()}: ${r.value}`);
   /** A colour rule's text or background colour input. */

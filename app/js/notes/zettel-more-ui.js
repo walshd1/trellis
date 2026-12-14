@@ -503,7 +503,7 @@
   ACT["zkx-fold"] = el => lzJS("notes/zettel-folder").then(() => (el.dataset.op === "off" ? ZKF.stop() : el.dataset.op === "re" ? ZKF.reconnect() : ZKF.pick({ shared: !!(document.getElementById("zkxFoldShared") || {}).checked }))).then(refresh, err => { if (err && err.name !== "AbortError") toast(IT("foldErr", "The folder couldn't be used: {msg}", { msg: String((err && err.message) || err).slice(0, 160) })); refresh(); });
 
   const cssCfg = () => Object.assign({ on: true, items: [] }, S.settings.customCss || {});
-  const saveCss = c => { S.settings.customCss = c; saveSettings(); X.applyCss(); };
+  const saveCss = c => { setSetting("customCss", c); X.applyCss(); };
   /** Settings → CSS snippets: your own CSS for notes or the whole app on this device, with its switches. */
   function cssHTML() {
     const c = cssCfg();

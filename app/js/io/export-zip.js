@@ -51,7 +51,7 @@
      ====================================================================== */
   const TRASH = [[30, () => IT("trash30", "30 days (Vikunja)")], [90, () => IT("trash90", "90 days (Mindwtr)")]];
   sec("w9d-trash", () => IT("trashTitle", "Empty the trash after"), () => { const d = S.settings.trashDays || 90; return `<span class="seg" role="group" aria-label="${esc(IT("trashTitle", "Empty the trash after"))}">${TRASH.map(([n, l]) => `<button type="button" class="${d === n ? "on" : ""}" aria-pressed="${d === n}" data-act="w9d-trash" data-v="${n}">${esc(l())}</button>`).join("")}</span>${TRASH.some(([n]) => n === d) ? "" : ` <span class="muted w9d-small">${esc(IT("trashOther", "Now: {count, plural, one {# day} other {# days}}", { count: d }))}</span>`}`; }, "data");
-  ACT["w9d-trash"] = el => { const n = +el.dataset.v; if (![30, 90].includes(n)) return; S.settings.trashDays = n; S.settings.trashDaysSet = true; saveSettings(); refresh(); };
+  ACT["w9d-trash"] = el => { const n = +el.dataset.v; if (![30, 90].includes(n)) return; S.settings.trashDays = n; setSetting("trashDaysSet", true); refresh(); };
 
   /* ======================================================================
      6. KEEP THE TIMER RUNNING WHEN THE TRACKED TASK IS DONE (SP-TT05). settings.keepTrackingOnDone (synced);
@@ -59,7 +59,7 @@
         are left alone while it is on.
      ====================================================================== */
   sec("w9d-track", () => IT("trackTitle", "When the tracked task is done"), () => swHTML("w9d-keep", !!S.settings.keepTrackingOnDone, IT("trackKeep", "Keep the timer running"), IT("trackKeepSub", "Like Super Productivity: time keeps counting on the done task until you stop or switch. Off: tracking stops (or moves to the next My Day task)."), ""), "time");
-  ACT["w9d-keep"] = el => { S.settings.keepTrackingOnDone = !!el.checked; saveSettings(); };
+  ACT["w9d-keep"] = el => { setSetting("keepTrackingOnDone", !!el.checked); };
 })();
 
 /* Bear / OneNote import, space Markdown export, CSV as a collection, web clipper, shortcut map file, wallpaper: start-up

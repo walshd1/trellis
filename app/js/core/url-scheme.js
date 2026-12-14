@@ -385,8 +385,8 @@
   } });
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") SETTINGS_CATEGORY_OF["fx-url"] = "integrations";
   // the token guards changes to existing items, so it comes only from crypto.getRandomValues (no weaker fallback: it throws instead)
-  ACT["fx-url-new"] = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); S.settings.urlToken = [...a].map(x => x.toString(16).padStart(2, "0")).join(""); saveSettings(); reSettings(); toast(FX("urlTokenMade", "New URL token created")); };
-  ACT["fx-url-off"] = () => { S.settings.urlToken = null; saveSettings(); reSettings(); toast(FX("urlTokenOff", "Links can no longer change items")); };
+  ACT["fx-url-new"] = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); setSetting("urlToken", [...a].map(x => x.toString(16).padStart(2, "0")).join("")); reSettings(); toast(FX("urlTokenMade", "New URL token created")); };
+  ACT["fx-url-off"] = () => { setSetting("urlToken", null); reSettings(); toast(FX("urlTokenOff", "Links can no longer change items")); };
   ACT["fx-url-copy"] = () => { const v = S.settings.urlToken || ""; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(v)).then(() => toast(FX("urlCopied", "Token copied")), () => toast(v)); };
   Object.assign(FixesUI, { whenPatch, parseLink, gate, cbScheme, ctEq, tokenOk, denyToken, refuse, refuseUnpaired, rateOk, runCreate, reSettings, LINK_LIMITS: LIM, LINK_VALUES: V, linkBad: BAD, lastLink: null });
 })();

@@ -384,7 +384,8 @@ change listeners run by priority, and one of them (core.js, priority PERSIST) wr
   (`updatedAt` unchanged: restores, compat callers); `{touch: false, place: true}` also places it (sync apply, migration:
   core.js `placeRecord(coll, rec)`). `Store.delete(coll, rec)` takes the record or an
   `{id, deletedAt}` stub; it drops the record from the state and the views (callers that still `delete S.tasks[id]` first do no harm), and the backend records a tombstone.
-  `saveTask` / `saveProject` / `saveSettings` call `Store.put(coll, rec)`; `persistTask(t, del?)` / `persistProject` /
+  `saveTask` / `saveProject` / `saveSettings` call `Store.put(coll, rec)`; `setSetting(key, value)` sets one top-level
+  setting and calls `saveSettings()` (use it for that pair; arch.test.js ARCH-9); `persistTask(t, del?)` / `persistProject` /
   `persistPage` / `persistSettings()` are compat shims for `Store.put(…, {touch: false})` / `Store.delete`. Do not wrap
   them: use `Store.intercept` / `Store.on`. `Store.place(coll, rec)` places a record without writing it: `saveTaskSoon`
   places the task at once and saves it 450 ms later (storage backends skip live snapshots of a task while its timer runs:

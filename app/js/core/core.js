@@ -441,6 +441,8 @@ function saveTaskBase(t) { clearTimeout(debTimers[t.id]); delete debTimers[t.id]
 function saveTaskSoon(t) { return RenderPass.write(() => { clearTimeout(debTimers[t.id]); Store.place("tasks", t); debTimers[t.id] = setTimeout(() => { delete debTimers[t.id]; if (Store.get("tasks", t.id) !== t) return; saveTask(t); }, 450); }); }
 function saveProject(p) { Store.put("projects", p); }
 function saveSettings() { Store.put("settings", S.settings); Hooks.emit("settings:saved"); }
+/** Set one top-level setting and save (the usual pair "S.settings[key] = value; saveSettings()"; ARCH-9). */
+function setSetting(key, value) { S.settings[key] = value; saveSettings(); }
 
 /** A new empty task record with every field at its default (schema 2, status inbox, new id, created now). */
 function blankTask() {

@@ -249,7 +249,7 @@
     if (!made) return;
     made.tasks.forEach(id => { if (S.tasks[id]) purgeTask(id); });
     made.projects.forEach(id => { const p = S.projects[id]; if (p) { delete S.projects[id]; persistProject(p, true); } });
-    if (made.areas.length) { S.settings.areas = (S.settings.areas || []).filter(a => !made.areas.includes(a.id) || Object.values(S.projects).some(p => p.areaId === a.id)); saveSettings(); }
+    if (made.areas.length) { setSetting("areas", (S.settings.areas || []).filter(a => !made.areas.includes(a.id) || Object.values(S.projects).some(p => p.areaId === a.id))); }
     scheduleRender();
   }
   /** Apply the reviewed import plan, then show what was made with Undo import (also in the toast). */

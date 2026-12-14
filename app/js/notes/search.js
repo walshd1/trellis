@@ -189,7 +189,7 @@ const W11S = (() => {
   /* ---------- saved searches ---------- */
   const saved = () => (Array.isArray(S.settings.w11sSaved) ? S.settings.w11sSaved : []);
   const savedById = id => saved().find(x => x.id === id) || null;
-  function putSaved(list) { S.settings.w11sSaved = list; saveSettings(); if (typeof renderSide === "function") renderSide(); }
+  function putSaved(list) { setSetting("w11sSaved", list); if (typeof renderSide === "function") renderSide(); }
   /** Add a saved search ({name, q, where: all | zk, pinned}) to settings.w11sSaved. @returns {object} the saved entry */
   function addSaved(f) { const x = { id: newId(), name: String(f.name || f.q).slice(0, 80), q: String(f.q || ""), where: f.where === "zk" ? "zk" : "all", pinned: !!f.pinned, updatedAt: Date.now() }; putSaved(saved().concat([x])); return x; }
   function patchSaved(id, patch) { putSaved(saved().map(x => (x.id === id ? Object.assign({}, x, patch, { updatedAt: Date.now() }) : x))); }
@@ -277,7 +277,7 @@ const W11S = (() => {
   function addItems(items) {
     const cur = Object.assign({}, lib()); let added = 0, updated = 0; const t = Date.now();
     items.forEach(it => { if (!it || !it.id) return; const k = String(it.id); const prev = cur[k]; const nx = Object.assign({}, it, { id: k, updatedAt: t }); if (prev) { const a = Object.assign({}, prev), b = Object.assign({}, nx); delete a.updatedAt; delete b.updatedAt; if (JSON.stringify(a) === JSON.stringify(b)) return; updated++; } else added++; cur[k] = nx; });
-    if (added || updated) { S.settings.w11sBib = cur; saveSettings(); }
+    if (added || updated) { setSetting("w11sBib", cur); }
     return { added, updated, total: Object.keys(cur).length };
   }
   /** Import BibTeX / CSL JSON text into the bibliography. @param {string} text @returns {{found: number, added: number, updated: number}} */
@@ -305,7 +305,7 @@ const W11S = (() => {
   if (BODY["afp-page"]) Layers.add("body:afp-page", (args, inner) => (W.refsLayer && has() ? W.refsLayer(args, inner) : inner(args)));
   AFTER.push(m => { if (W.citeAfter) W.citeAfter(m); });
   window.addEventListener("keydown", e => { if (W.acKey) W.acKey(e); }, true);
-  ACT["w11s-style"] = el => { S.settings.w11sStyle = el.value === "apa" || W11Bib.ext[el.value] ? el.value : "chicago"; saveSettings(); if (typeof renderBody === "function") renderBody(); };
+  ACT["w11s-style"] = el => { setSetting("w11sStyle", el.value === "apa" || W11Bib.ext[el.value] ? el.value : "chicago"); if (typeof renderBody === "function") renderBody(); };
   ROUTES.push(route => (route === "w11s-bib" ? { kind: "w11s-bib", title: IT("bibTitle", "Bibliography"), noQuickAdd: true } : null));
   Lazy.body("cite", "w11s-bib");
   if (typeof SETTINGS_SECTIONS !== "undefined") SETTINGS_SECTIONS.push({ id: "w11s", title: () => IT("setTitle", "Citations"), html: () => `<label>${esc(IT("style", "Citation style"))}<select class="ctl" data-act-change="w11s-style"><option value="chicago" ${style() === "chicago" ? "selected" : ""}>${esc(IT("chicago", "Chicago author-date"))}</option><option value="apa" ${style() === "apa" ? "selected" : ""}>${esc(IT("apa", "APA"))}</option></select></label><p class="muted">${esc(IT("count", "{count, plural, one {# reference} other {# references}}", { count: Object.keys(lib()).length }))}</p><div class="row-btns"><button type="button" class="btn sm" data-act="nav" data-route="w11s-bib">${ic("w11sbook")}${esc(IT("open", "Open bibliography"))}</button></div>` });

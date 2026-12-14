@@ -183,7 +183,7 @@ COMPLETE_HOOKS.push((t, next) => {
 function toggleTagHold(key) {
   const h = Object.assign({}, S.settings.tagHold || {}); const was = !!h[key];
   if (was) delete h[key]; else h[key] = true;
-  S.settings.tagHold = h; saveSettings();
+  setSetting("tagHold", h);
   const label = key[0] === "@" ? key : "#" + key;
   toast(was ? OL("hold.off", "{label} is active again", { label }) : OL("hold.on", "{label} is on hold. Its tasks leave Next, Focus and Today.", { label }), () => toggleTagHold(key));
 }
@@ -380,7 +380,7 @@ SETTINGS_SECTIONS.push({
 });
 ACT["ol-set"] = el => { S.settings[el.dataset.k] = !!el.checked; saveSettings(); };
 ACT["ol-hide-done"] = el => { lpSet("hideDoneSub", el.checked ? true : null); invalidateHeader(); scheduleRender(); };
-ACT["ol-set-every"] = el => { const e = Engine.reviewInterval({}, S.settings); if (el.dataset.k === "n") e.n = Math.max(1, Math.min(365, parseInt(el.value, 10) || 1)); else e.unit = el.value; S.settings.reviewEvery = e; saveSettings(); };
+ACT["ol-set-every"] = el => { const e = Engine.reviewInterval({}, S.settings); if (el.dataset.k === "n") e.n = Math.max(1, Math.min(365, parseInt(el.value, 10) || 1)); else e.unit = el.value; setSetting("reviewEvery", e); };
 
 addStyle(`
   .row[data-depth]{margin-left:calc(var(--depth) * 22px)}

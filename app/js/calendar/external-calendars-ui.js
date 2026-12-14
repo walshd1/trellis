@@ -15,7 +15,7 @@
   const { IT, areas, refresh } = W._h;
   const { feedsList, feedCfg, hidden, setHidden, upcomingEvents, evIdentity, fmtEvWhen } = W._h.xcal;
   const calendarsShown = () => W.calendarsShown();
-  const feedCfgW = (id, patch) => { const all = Object.assign({}, feedCfg()); all[id] = Object.assign({}, all[id] || {}, patch); S.settings.gxFeeds = all; saveSettings(); };
+  const feedCfgW = (id, patch) => { const all = Object.assign({}, feedCfg()); all[id] = Object.assign({}, all[id] || {}, patch); setSetting("gxFeeds", all); };
   /** Settings → calendar feeds: per feed its colour, auto-refresh, area and project link, and its categories to show or hide with their colours. */
   function feedsHTML() {
     const fl = feedsList(); if (!fl.length) return `<p class="muted gx-note">${esc(IT("feedsNone", "Subscribe to a calendar (iCal URL) or show Google Calendar first; then choose its colour, its categories and the areas it shows in here."))}</p>`;

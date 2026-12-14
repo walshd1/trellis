@@ -264,7 +264,7 @@
       const r = OM.live(el.dataset.v); if (!r || r.otype !== "set") return;
       const snap = JSON.parse(JSON.stringify(r)); const members = OM.setRows(r).map(rw => rw.id);
       const c = OM.newRec("collection", { title: r.title || "", icon: r.icon || "", members, views: JSON.parse(JSON.stringify(r.views || [])), viewId: r.viewId });
-      if (S.settings.homeRoute === "set-" + r.id) { S.settings.homeRoute = "page-" + c.id; saveSettings(); }
+      if (S.settings.homeRoute === "set-" + r.id) { setSetting("homeRoute", "page-" + c.id); }
       W9P.remove(r.id); go(OM.route({ id: c.id, coll: "pages", rec: c }));
       toast(IT("toCollDone", "Now a collection of {n} objects.", { n: members.length }), () => { W9P.remove(c.id); W9P.save(Object.assign(snap, { deletedAt: null, updatedAt: Date.now() })); go("set-" + snap.id); });
     },

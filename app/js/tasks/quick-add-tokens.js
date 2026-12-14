@@ -169,7 +169,7 @@
       <div class="ux-toks">${TOKEN_KINDS.map(([k, l]) => { const ex = QA_EX[k] && QA_EX[k][mode]; return `<label class="switch"><input type="checkbox" data-act-change="ux-qa-tok" data-v="${k}" ${q[k] === false ? "" : "checked"}><span>${esc(UT("tok." + k, l))}${ex ? ` <code>${esc(ex)}</code>` : ""}</span></label>`; }).join("")}</div>`;
   }
   ACT["ux-qa-hl"] = el => { S.settings.qaHighlight = el.checked ? undefined : false; if (el.checked) delete S.settings.qaHighlight; saveSettings(); hlAll(); };
-  ACT["ux-qa-tok"] = el => { const q = Object.assign({}, S.settings.qaTokens || {}); if (el.checked) delete q[el.dataset.v]; else q[el.dataset.v] = false; S.settings.qaTokens = q; saveSettings(); kindCache.clear(); hlAll(); };
+  ACT["ux-qa-tok"] = el => { const q = Object.assign({}, S.settings.qaTokens || {}); if (el.checked) delete q[el.dataset.v]; else q[el.dataset.v] = false; setSetting("qaTokens", q); kindCache.clear(); hlAll(); };
   SETTINGS_SECTIONS.push({ id: "ux-qa", title: () => UT("qaTitle", "Highlighting and short syntax"), html: qaSettingsHTML });
   Object.assign(W._h, { TOKEN_KINDS, hlAll, renderHL });
 

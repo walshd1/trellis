@@ -35,8 +35,8 @@
   W.sndStart = sndStart; W.sndStop = sndStop;
   const focusRunning = () => typeof POMO !== "undefined" && POMO.running && POMO.mode === "work";
   setInterval(() => { const c = sndCfg(); const want = c.kind !== "off" && (SND.manual || (c.auto && focusRunning())); if (want && SND.kind !== c.kind) sndStart(c.kind, c.vol); else if (!want && SND.kind) sndStop(); }, 1000);
-  ACT["vx-snd"] = el => { const c = sndCfg(); c[el.dataset.k] = el.type === "checkbox" ? el.checked : el.dataset.k === "vol" ? +el.value : el.value; S.settings.vxSound = c; saveSettings(); if (SND.kind) { if (c.kind === "off") { SND.manual = false; sndStop(); } else sndStart(c.kind, c.vol); } };
-  ACT["vx-snd-play"] = () => { const c = sndCfg(); if (SND.kind) { SND.manual = false; sndStop(); } else { if (c.kind === "off") { c.kind = "brown"; S.settings.vxSound = c; saveSettings(); } SND.manual = true; sndStart(c.kind, c.vol); } renderBody(); };
+  ACT["vx-snd"] = el => { const c = sndCfg(); c[el.dataset.k] = el.type === "checkbox" ? el.checked : el.dataset.k === "vol" ? +el.value : el.value; setSetting("vxSound", c); if (SND.kind) { if (c.kind === "off") { SND.manual = false; sndStop(); } else sndStart(c.kind, c.vol); } };
+  ACT["vx-snd-play"] = () => { const c = sndCfg(); if (SND.kind) { SND.manual = false; sndStop(); } else { if (c.kind === "off") { c.kind = "brown"; setSetting("vxSound", c); } SND.manual = true; sndStart(c.kind, c.vol); } renderBody(); };
   let notesTimer = null;
   document.addEventListener("input", e => { const el = e.target; if (!el || el.id !== "vxFocusNotes") return; clearTimeout(notesTimer); const id = el.dataset.id; notesTimer = setTimeout(() => { if (S.tasks[id]) updateTask(id, { notes: el.value }); }, 600); });
   ACT["vx-fnotes"] = el => { clearTimeout(notesTimer); if (S.tasks[el.dataset.id] && S.tasks[el.dataset.id].notes !== el.value) updateTask(el.dataset.id, { notes: el.value }); };

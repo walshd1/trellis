@@ -36,7 +36,7 @@
     const by = {}; list.forEach(t => { const r = plRef(t); const k = r ? [r.plan || "Planner", r.bucket].filter(Boolean).join(" · ") : IT("asgOther", "Other tasks"); (by[k] = by[k] || []).push(t); });
     return form + Object.keys(by).map(k => groupHTML(k, by[k], { key: "w9d-asg-" + k })).join("");
   };
-  ACT["form:w9d-me"] = form => { S.settings.myName = form.me.value.trim().slice(0, 80) || null; saveSettings(); renderBody(); };
+  ACT["form:w9d-me"] = form => { setSetting("myName", form.me.value.trim().slice(0, 80) || null); renderBody(); };
   const plSec = SETTINGS_SECTIONS.find(x => x && x.id === "w6d-planner");
   if (plSec) Layers.add("settings:w6d-planner.html", (args, inner) => {
       let html = inner(args);

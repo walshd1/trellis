@@ -472,7 +472,7 @@ const OM = (() => {
     "om-layout": (el, e, c) => { closeModal(); viaUI("layoutModal", c.v); },
     "om-related": (el, e, c) => { closeModal(); viaUI("relatedModal", c.v || (curObj() || {}).id); },
   });
-  function setHome(r) { if (!r) return; S.settings.homeRoute = r; saveSettings(); toast(IT("homeSet", "This is now your homepage.")); }
+  function setHome(r) { if (!r) return; setSetting("homeRoute", r); toast(IT("homeSet", "This is now your homepage.")); }
   ACT["om-desc"] = el => { const d = prop("sp-desc"); if (d) setVal(el.dataset.coll, el.dataset.id, d.id, el.value.trim().slice(0, 500)); };
   ACT["om-desc-tg"] = (el, e, c) => { closeModal(); const rw = row(c.v); if (!rw || rw.coll === "projects") return; patchRec(rw.coll, rw.id, { showDesc: !descOn(rw.rec, rw.coll) }); scheduleRender(); };
   AFP.moreItems.push((p, b) => b("om-desc-tg", "edit", descOn(p, "pages") ? IT("descHide", "Hide description") : IT("descShow", "Show description")));
@@ -488,7 +488,7 @@ const OM = (() => {
   });
   SETTINGS_SECTIONS.push({ id: "om-deftype", title: () => IT("defType", "Default object type"), html: () => `<p class="muted">${esc(IT("defTypeSub", "Ctrl+N and New object make an object of this type, from its default template."))}</p><select class="ctl" data-act-change="om-deftype" aria-label="${esc(IT("defType", "Default object type"))}">${types({ noPlane: true }).filter(t => t.id !== "project").map(t => `<option value="${esc(t.id)}" ${defType().id === t.id ? "selected" : ""}>${esc(t.icon + " " + t.name)}</option>`).join("")}</select>` });
   try { SETTINGS_CATEGORY_OF["om-deftype"] = "general"; } catch (e) { /* older settings layout */ }
-  ACT["om-deftype"] = (el, e, c) => { const t = type(el.value || (c && c.v)); if (!t) return; S.settings.omDefaultType = t.id; saveSettings(); if (!el.value) { toast(IT("defTypeSet", "New objects are now {type}.", { type: t.name })); renderBody(); } };
+  ACT["om-deftype"] = (el, e, c) => { const t = type(el.value || (c && c.v)); if (!t) return; setSetting("omDefaultType", t.id); if (!el.value) { toast(IT("defTypeSet", "New objects are now {type}.", { type: t.name })); renderBody(); } };
   AFP.moreItems.push((p, b) => `<button type="button" class="choice" data-act="om-type-pick" data-coll="pages" data-id="${esc(p.id)}">${ic("tag")}<span>${esc(IT("changeType", "Change type"))}…</span></button>` + b("om-tpl-use", "copy", IT("useTpl", "Use as template")) + `<button type="button" class="choice" data-act="om-home" data-route="page-${esc(p.id)}">${ic("home")}<span>${esc(IT("setHome", "Set as homepage"))}</span></button>` + `<button type="button" class="choice" data-act="om-widget-add" data-v="${esc(p.id)}">${ic("plus")}<span>${esc(IT("addWidget", "Add to sidebar as a widget"))}</span></button>` + b("om-layout", "afpwide", IT("layoutWidth", "Layout, width and alignment…")) + b("om-related", "link", IT("related", "Related objects")));
 
   /* ---------- palette, slash menu ---------- */
@@ -588,7 +588,7 @@ const OM = (() => {
   let mo = null;
   AFTER.push(() => { ensureSide(); const side = document.getElementById("side"); if (side && !mo) { mo = new MutationObserver(() => { if (!side.querySelector('[data-nav-group="om-side"]')) ensureSide(); }); mo.observe(side, { childList: true }); } });
   /** Save the sidebar widgets into the home widgets setting (merged into the Plane home order when that is in use). */
-  function saveW(list) { const rest = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => !w || !w.ref); S.settings.homeWidgets = PLH.layout ? orderMerge(list) : rest.concat(list); saveSettings(); ensureSide(); }
+  function saveW(list) { const rest = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => !w || !w.ref); setSetting("homeWidgets", PLH.layout ? orderMerge(list) : rest.concat(list)); ensureSide(); }
   /** Keep built-in Home widgets where they are; object widgets in the order given. */
   function orderMerge(list) { const all0 = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => w && (!w.ref || list.some(x => x.id === w.id))); let k = 0; const res = all0.map(w => (w.ref ? list[k++] : w)); list.slice(k).forEach(w => res.push(w)); return res; }
   /** Add a sidebar widget for a reference. @returns {object|null} the widget */

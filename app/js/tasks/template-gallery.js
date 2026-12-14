@@ -81,7 +81,7 @@
   };
   ACT["w7u-gal-copy"] = (el, e, c) => {
     const t = galById(c.v); if (!t) return; const copy = JSON.parse(JSON.stringify(t)); delete copy.gallery; copy.id = newId(); copy.createdAt = copy.updatedAt = Date.now();
-    S.settings.templates = (S.settings.templates || []).concat([copy]); saveSettings(); scheduleRender();
+    setSetting("templates", (S.settings.templates || []).concat([copy])); scheduleRender();
     toast(IT("galCopied", "Saved “{name}” to your templates", { name: t.name }));
   };
   // The Templates page section and the Template gallery buttons are js/tasks/templates.js's (the "gallery" Lazy group's stubs).

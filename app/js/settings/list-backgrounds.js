@@ -72,7 +72,7 @@
     const b = document.createElement("button"); b.dataset.route = route; b.dataset.v = "url:" + p.url; ACT["ux-bg-set"](b, new MouseEvent("click"), { v: b.dataset.v });
     const credit = { url: p.url, author: p.author, authorUrl: p.authorUrl, id: p.id };
     if (route.startsWith("project-")) { const pj = S.projects[route.slice(8)]; if (pj && pj.theme) { pj.theme = Object.assign({}, pj.theme, { credit }); saveProject(pj); } }
-    else { const lt = Object.assign({}, S.settings.listThemes || {}); if (lt[route]) { lt[route] = Object.assign({}, lt[route], { credit }); S.settings.listThemes = lt; saveSettings(); } }
+    else { const lt = Object.assign({}, S.settings.listThemes || {}); if (lt[route]) { lt[route] = Object.assign({}, lt[route], { credit }); setSetting("listThemes", lt); } }
     // Unsplash API guideline: tell Unsplash the photo was used (download endpoint)
     const key = UNS().key; if (p.dl && key && /^https:\/\/api\.unsplash\.com\//.test(p.dl)) Promise.resolve((W.test.fetch || fetch)(p.dl, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } })).catch(() => {});
     else if (p.dl && !key && window.W9P && W9P.unsplashPing) W9P.unsplashPing(p.dl); // wave 9: through the sync server

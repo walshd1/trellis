@@ -15,7 +15,7 @@
     if (dir) { const i = list.indexOf(id); const j = i + dir; if (j < 0 || j >= list.length) return; order = list.slice(); order[i] = list[j]; order[j] = id; }
     else { const j = beforeId ? order.indexOf(beforeId) : order.length; order.splice(j < 0 ? order.length : j, 0, id); }
     order.forEach((fid, i) => { const f = fs.find(x => x.id === fid); if (f) f.order = i; });
-    S.settings.filters = fs; saveSettings(); renderSide();
+    setSetting("filters", fs); renderSide();
   }
   ACT["ox-persp-move"] = (el, e, c) => moveFilter(c.v, null, +el.dataset.d);
   const AV = [["", () => IT("avAll", "Everything matching")], ["available", () => IT("avAvail", "Available")], ["remaining", () => IT("avRemaining", "Remaining")], ["first", () => IT("avFirst", "First available")]];

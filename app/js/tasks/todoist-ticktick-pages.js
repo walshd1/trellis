@@ -45,7 +45,7 @@
     const title = f.title.value.trim(), date = f.date.value; if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
     cds().push({ id: newId(), title: title.slice(0, 120), date, yearly: f.yearly.checked, createdAt: Date.now() }); saveSettings(); scheduleRender();
   };
-  ACT["tt-cd-del"] = (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.innerHTML = `<span style="font-size:12px;color:var(--p1)">${esc(TT("cdConfirm", "Delete?"))}</span>`; setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.innerHTML = ic("trash"); } }, 3000); return; } S.settings.countdowns = cds().filter(x => x.id !== c.v); saveSettings(); scheduleRender(); };
+  ACT["tt-cd-del"] = (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.innerHTML = `<span style="font-size:12px;color:var(--p1)">${esc(TT("cdConfirm", "Delete?"))}</span>`; setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.innerHTML = ic("trash"); } }, 3000); return; } setSetting("countdowns", cds().filter(x => x.id !== c.v)); scheduleRender(); };
   /** A habit's month calendar: days done / missed / not scheduled, month navigation and the month's stats (done, rate, streaks). */
   function habitCalHTML(c) {
     const T = hToday(); const month = S.ui.ttHMonth && S.ui.ttHMonth.id === c.id ? S.ui.ttHMonth.m : T.slice(0, 7);

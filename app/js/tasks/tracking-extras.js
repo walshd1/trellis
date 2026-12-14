@@ -44,7 +44,7 @@
       ${pics.length < 4 ? `<label class="btn sm">${esc(IT("brkAdd", "Add your own picture…"))}<input type="file" accept="image/*" data-act-change="w6u-brk-add" hidden></label>` : ""}</div></div>`;
     return h.slice(0, j) + extra + h.slice(j);
   });
-  const setSp = patch => { S.settings.sp = Object.assign({}, S.settings.sp || {}, patch); saveSettings(); scheduleRender(); };
+  const setSp = patch => { setSetting("sp", Object.assign({}, S.settings.sp || {}, patch)); scheduleRender(); };
   ACT["w6u-brk-img"] = el => setSp({ breakImgs: !!el.checked });
   ACT["w6u-brk-del"] = (el, e, c) => setSp({ breakPics: myPics().filter(p => p.id !== c.v) });
   /** Local picture → small JPEG data URL (≤ 480 px, kept in settings so other devices get it). */

@@ -43,7 +43,7 @@
     const m = Object.assign({}, tagMeta()); const cur = Object.assign({}, m[tag] || {}, patch, { updatedAt: Date.now() });
     Object.keys(cur).forEach(k => { if (cur[k] === "" || cur[k] === null || cur[k] === false) delete cur[k]; });
     if (Object.keys(cur).length <= 1) delete m[tag]; else m[tag] = cur;
-    S.settings.tagMeta = m; saveSettings();
+    setSetting("tagMeta", m);
   }
   const orderedTags = () => OrgX.tagTree(allTags(), tagMeta(), S.settings.tagOrder || []);
   /** Reorder tag: before beforeTag, or one step up / down among its siblings (dir ±1); writes the new order into the tag metadata. */
@@ -51,7 +51,7 @@
     const list = orderedTags().map(x => x.tag); let order = list.filter(x => x !== tag);
     if (dir) { const i = list.indexOf(tag); const sib = list.filter(x => (tm(x).parent || "") === (tm(tag).parent || "")); const si = sib.indexOf(tag); const other = sib[si + dir]; if (!other) return; order = list.slice(); const j = list.indexOf(other); order[i] = other; order[j] = tag; }
     else { const j = beforeTag ? order.indexOf(beforeTag) : order.length; order.splice(j < 0 ? order.length : j, 0, tag); }
-    S.settings.tagOrder = order; saveSettings();
+    setSetting("tagOrder", order);
   }
   /** Own tags plus the tags of the task's project and area (Things: a project's or area's tags match its to-dos). */
   function effectiveTags(t) {
@@ -189,7 +189,7 @@
     const day = F.day;
     return Object.assign({}, F, { day: d => { const x = day(d); if (d === F.T && S.settings.forecastTag) { const have = new Set([...x.due, ...x.planned, ...x.defer].map(t => t.id)); x.planned = x.planned.concat(forecastTagged(F.T).filter(t => !have.has(t.id))); } return x; } });
   });
-  ACT["ox-forecast-tag"] = el => { S.settings.forecastTag = el.value || ""; saveSettings(); };
+  ACT["ox-forecast-tag"] = el => { setSetting("forecastTag", el.value || ""); };
   SETTINGS_SECTIONS.push({ id: "ox-forecast", title: () => IT("forecastTag", "Forecast tag"), html: () => {
     const ft = S.settings.forecastTag || "";
     return `<div class="fl-grid"><label class="lbl">${esc(IT("forecastTag", "Forecast tag"))}<select class="ctl" data-act-change="ox-forecast-tag"><option value="">${esc(IT("none", "None"))}</option>${allTags().map(x => `<option value="${esc(x)}" ${ft === x ? "selected" : ""}>#${esc(x)}</option>`).join("")}</select></label></div><p class="muted ox-small">${esc(IT("forecastTagHelp", "Open tasks with this tag show in Forecast today (OmniFocus)."))}</p>`;

@@ -61,7 +61,7 @@
     } else {
       const lt = Object.assign({}, S.settings.listThemes || {});
       if (empty && route !== "myday") delete lt[route]; else lt[route] = empty ? { bg: "none" } : th;
-      S.settings.listThemes = lt; saveSettings();
+      setSetting("listThemes", lt);
     }
     applyTheme();
   }
