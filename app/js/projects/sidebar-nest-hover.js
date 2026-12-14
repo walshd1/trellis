@@ -8,7 +8,6 @@
   const IT = LXP("w7u.");
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = $$;
-  const say = msg => { const l = $1("#w6uLive") || $1("#w7uLive"); if (l) l.textContent = msg; };
 
   /* ======================================================================
      9. THINGS: NESTING NEEDS A SHORT HOVER (OR ALT); CONVERT-TO-PROJECT DEFAULT EXPLAINED

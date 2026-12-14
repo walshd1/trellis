@@ -57,8 +57,7 @@
       <rect class="edg-gridr" width="100%" height="100%" fill="url(#${u}-grid)"/><g class="edg-world"><g class="edg-layer"></g></g><g class="edg-ui"></g></svg>
       <div class="edg-html"></div><div class="edg-top"></div><div class="edg-insp" role="toolbar" hidden></div>
       <div class="edg-tools" role="toolbar" aria-label="${esc(IT("tools", "Whiteboard tools"))}"></div><div class="edg-sub" hidden></div>
-      <div class="edg-zoom" role="group" aria-label="${esc(IT("zoom", "Zoom"))}"></div><canvas class="edg-mini" width="160" height="110" aria-label="${esc(IT("minimap", "Minimap"))}" role="img"></canvas>
-      <div class="edg-live sr-edg" aria-live="polite"></div>`;
+      <div class="edg-zoom" role="group" aria-label="${esc(IT("zoom", "Zoom"))}"></div><canvas class="edg-mini" width="160" height="110" aria-label="${esc(IT("minimap", "Minimap"))}" role="img"></canvas>`;
     const s = {
       pid: p.id, host, u, svg: $q(".edg-svg", host), world: $q(".edg-world", host), layer: $q(".edg-layer", host), ui: $q(".edg-ui", host), html: $q(".edg-html", host),
       els: new Map(), base: new Map(), src: null, nodes: new Map(), hnodes: new Map(), orderSig: "", geo: new Map(),
@@ -196,7 +195,7 @@
      8. SELECTION, ADD, REMOVE
      ====================================================================== */
   function onSelect() { if (!st) return; hook("select"); R.renderInspector(); R.drawUI(); const els = selEls(); if (els.length === 1) announce(IT("selOne", "Selected {what}", { what: R.typeLabel(els[0]) + (els[0].text || els[0].title ? ": " + String(els[0].text || els[0].title).slice(0, 60) : "") })); else if (els.length) announce(IT("nSel", "{n, plural, one {# element} other {# elements}}", { n: els.length })); }
-  const announce = msg => { const l = st && $q(".edg-live", st.host); if (l) l.textContent = msg; };
+  const announce = msg => { if (st) srSay(msg); };
   R.announce = announce;
   /** Selection expanded to whole groups (an element of a group selects the group's elements). */
   function withGroups(ids) {
@@ -365,7 +364,6 @@ ${[":root[data-theme=dark] .edg:not(.edg-light)", ".edg.edg-dark"].join(",")}{--
 .edg-mi{text-align:left;padding:7px 10px;border-radius:6px;background:transparent;border:0;color:var(--fg);font:13px var(--f-body);cursor:pointer} .edg-mi:hover{background:var(--surface-2)} .edg-mi:disabled{opacity:.45}
 .edg-edit{position:absolute;z-index:6;resize:none;border:1.5px solid var(--accent);border-radius:4px;background:color-mix(in srgb,var(--surface) 92%,transparent);color:var(--fg);padding:4px 6px;line-height:1.3;outline:none;box-sizing:border-box;overflow:hidden}
 .edg-panning .edg-svg{cursor:grabbing!important}
-.sr-edg{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .edg-ro .edg-tools{opacity:.85}
 @media (max-width:640px){.edg-mini{display:none}.edg-title{width:110px}.edg-insp{top:96px}.edg-tools{bottom:8px}.edg-zoom{bottom:62px;right:6px}.edg-sub{bottom:58px}}
 `);

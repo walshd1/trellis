@@ -106,7 +106,7 @@ separate axe smoke was added.
 | Criterion | Level | Status | How it is met | Automated check |
 | --- | --- | --- | --- | --- |
 | 4.1.2 Name, Role, Value | A | Supported | Native controls where possible; custom ones have roles and states (switches are named checkboxes, tabs are `tab`s with `aria-selected`, twisties have `aria-expanded`, the calendar grid uses `gridcell` with `aria-selected` and `aria-current`); dialogs are named; task lists and rows carry list semantics in their markup. | axe `aria-*`, `button-name`, `aria-dialog-name` (KA11Y-01 … 04); KA11Y-08; A11YG-01, A11YG-02 |
-| 4.1.3 Status Messages | AA | Supported | Toasts are a polite live region; sync status changes are announced through `#a11yLive`; the whiteboard and the lock screen have their own polite status lines. | KA11Y-08, A11YG-03 |
+| 4.1.3 Status Messages | AA | Supported | Toasts are a polite live region; sync status changes are announced through `#a11yLive`; checklist moves and whiteboard actions are announced through the same region; the lock screen has its own polite status line. | KA11Y-08, A11YG-03 |
 
 ## Summary
 

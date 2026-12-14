@@ -119,7 +119,7 @@ const T = async (id, fn) => {
     await p.click(`#viewBody [data-act="edg-mode"][data-v="edgeless"]`); await p.waitForSelector("#viewBody .edg"); await wait(300);
     await ev(() => { const R = Edgeless._; R.add([{ id: "s1", type: "shape", kind: "rect", x: 100, y: 100, w: 120, h: 80 }, { id: "s2", type: "shape", kind: "ellipse", x: 400, y: 120, w: 60, h: 60 }], { select: false }); R.commit("add"); }); await wait(300);
     const el = id => ev(([pid, id]) => (AFP.get(pid).edgeless || []).find(e => e.id === id), [pid, id]);
-    const live = () => ev(() => document.querySelector("#viewBody .edg-live").textContent);
+    const live = () => ev(async () => { await Lazy.load("a11y"); return document.querySelector("#a11yLive").textContent; }); // the shared live region (js/core/a11y.js)
     const key = async k => { await p.keyboard.press(k); await wait(120); };
     await p.focus("#viewBody .edg"); await key("Tab");
     let sel = await ev(() => [...Edgeless.state.sel]);

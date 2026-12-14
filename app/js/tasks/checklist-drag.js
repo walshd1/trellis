@@ -51,7 +51,7 @@
     if (moveStep(S.openId, sid, i + (e.key === "ArrowUp" ? -1 : 1))) {
       refocusGrip(sid, grip);
       const t = S.tasks[S.openId]; const n = stepIdx(sid);
-      const live = $("#w6uLive"); if (live) live.textContent = IT("stepMoved", "Step moved to position {n} of {count}", { n: n + 1, count: t.steps.length });
+      srSay(IT("stepMoved", "Step moved to position {n} of {count}", { n: n + 1, count: t.steps.length }));
     }
   }, true);
   // Pointer drag: from the grip or anywhere on the step row (a vertical move onto another step reorders).
@@ -81,12 +81,7 @@
   document.addEventListener("pointerup", endStepDrag, true);
   document.addEventListener("pointercancel", () => { sd = null; clearStepOver(); }, true);
 
-  /* live region for keyboard moves */
-  const live = () => { if ($("#w6uLive") || !document.body) return; const d = document.createElement("div"); d.id = "w6uLive"; d.className = "w6u-sr"; d.setAttribute("aria-live", "polite"); document.body.appendChild(d); };
-  live();
-
   addStyle(`
-  .w6u-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   #drawer .steps > .step[data-w6u-sid]{position:relative}
   .w6u-grip{cursor:grab;color:var(--muted);flex:none;width:22px;padding:0;touch-action:none;opacity:.6}
   .w6u-grip:hover,.w6u-grip:focus-visible{opacity:1;color:var(--fg)}

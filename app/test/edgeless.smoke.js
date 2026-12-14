@@ -103,7 +103,7 @@ function helpers(p, ctx, ok) {
     await key("ArrowRight"); await key("Shift+ArrowDown"); const L2 = await els(id); ok(L2[3].x === L[3].x + 1 && L2[3].y === L[3].y + 10, "arrows nudge (Shift: 10)");
     // Tab cycles keyboard focus through elements, Escape clears
     await key("Escape"); await key("Tab"); ok((await st()).sel.length === 1, "Tab selects an element (keyboard focus)");
-    ok(/Selected/.test(await ev(() => document.querySelector(".edg-live").textContent)), "the selection is announced (aria-live)");
+    ok(/Selected/.test(await ev(async () => { await Lazy.load("a11y"); return document.querySelector("#a11yLive").textContent; })), "the selection is announced (aria-live)");
   });
 
   await T("EDG-03", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {

@@ -162,6 +162,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   catalogue lacks are listed in the test and may only be removed. I18L-05 holds the number of
   `I7s` calls (a key made from the English text) to 707, which may only fall. Clean code audit CORE-11, steps 2 and 3.
   Test: `app/test/i18n-literals.test.js` (I18L-01 to I18L-05; I18L-02 fails on the eight sites without the change).
+- App: screen-reader announcements go through one live region. The checklist, its keyboard moves and the whiteboard each
+  made their own visually hidden `aria-live` element (`#w6uLive`, `#w7uLive`, the board's `.edg-live`); they now call
+  `srSay(msg)` from `js/core/ui-base.js`, which loads the accessibility group and passes the text to `A11y.announce`
+  (`#a11yLive`, the region that already announces sync status). The three private regions and their styles are gone, and
+  so is an unused copy of the checklist's announcer in `js/projects/sidebar-nest-hover.js`. Start-up code is about 0.6
+  KB smaller and its limit was lowered to match. Clean code audit FEA-12. Tests: ARCH-11 (no other hidden live region;
+  fails on the old checklist-drag.js and edgeless.js), and W6U, A11YG-03 and the edgeless smoke read the shared region.
 - App: `setSetting(key, value)` in `js/core/core.js` sets one top-level setting and saves it. It replaces 151 pairs of
   `S.settings.key = value; saveSettings()` in 82 files. Three pairs after a brace-less `if` or `else` keep their form,
   because there the save runs whatever the condition. No behaviour change; start-up code is about 1.1 KB smaller and its

@@ -1731,7 +1731,7 @@
   "js/tasks/checklist-drag.js": {
    "area": "tasks",
    "to": "js/tasks/checklist-drag.js",
-   "note": "From js/wave6-ui.js (step 3). Creates window.W6U (the merged test hook) and the #w6uLive region. Stays at wave6-ui.js's slot (the plan's tasks/checklist.js loads at #60): its DRAWER_AFTER entry stays before wave7's."
+   "note": "From js/wave6-ui.js (step 3). Creates window.W6U (the merged test hook). Stays at wave6-ui.js's slot (the plan's tasks/checklist.js loads at #60): its DRAWER_AFTER entry stays before wave7's."
   },
   "js/projects/picker-groups.js": {
    "area": "projects",

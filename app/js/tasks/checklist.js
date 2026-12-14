@@ -18,7 +18,7 @@
     const f = () => { const el = $(grip ? `#drawer .w6u-grip[data-v="${CSS.escape(sid)}"]` : `#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); if (el && document.activeElement !== el) el.focus(); };
     f(); setTimeout(f, 0); setTimeout(f, 60);
   }
-  const say = msg => { const l = $("#w6uLive") || $("#w7uLive"); if (l) l.textContent = msg; };
+  const say = srSay;
   /** Run a step action on the open task (move up / down, indent, delete, convert to task…), keeping typed text and the focus. → whether it ran */
   function stepAction(sid, what, focusGrip) {
     const t = S.tasks[S.openId]; if (!t) return false; const st = t.steps || []; const i = st.findIndex(s => s.id === sid); if (i < 0) return false;
@@ -96,10 +96,6 @@
       if (s && !String((cur ? cur.value : s.text) || "").trim()) { updateTask(t.id, { steps: t.steps.filter(x => x.id !== sid) }); if (typeof renderDrawer === "function") renderDrawer(); }
     }, 0);
   });
-
-  /** Add the polite live region used to announce checklist moves (once). */
-  const live = () => { if ($("#w7uLive") || !document.body) return; const d = document.createElement("div"); d.id = "w7uLive"; d.className = "w6u-sr"; d.setAttribute("aria-live", "polite"); document.body.appendChild(d); };
-  live();
 
   addStyle(`
   #drawer .steps > .step{position:relative}

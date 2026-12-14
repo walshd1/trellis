@@ -146,4 +146,21 @@ ok("ARCH-10 a strings helper for one prefix is LXP(\"prefix.\"), not a hand-writ
   assert.deepStrictEqual(found, [], "use LXP(\"prefix.\") in: " + found.join(", "));
 });
 
+ok("ARCH-11 a hidden live region for screen readers is the shared one in js/core/a11y.js: other files call srSay(msg)", () => {
+  // Clean code audit FEA-12: checklist.js, checklist-drag.js and edgeless.js each made their own visually hidden
+  // aria-live element. A visible status line with aria-live (a toast, a counter) is fine; one whose class is hidden with
+  // clip:rect(0 0 0 0) in the same file is a second announcer.
+  const JS = path.join(__dirname, "..", "js"), found = [];
+  const hiddenLive = src => {
+    const hidden = [...src.matchAll(/\.([\w-]+)\s*\{[^}]*clip:\s*rect\(0 0 0 0\)/g)].map(m => m[1]);
+    return src.split("\n").filter(l => /aria-live/.test(l) && hidden.some(c => new RegExp("[\"' ]" + c + "[\"' ]").test(l))).length;
+  };
+  assert.strictEqual(hiddenLive('d.className = "w6u-sr"; d.setAttribute("aria-live", "polite");\n.w6u-sr{position:absolute;clip:rect(0 0 0 0)}\n'), 1, "a created hidden region");
+  assert.strictEqual(hiddenLive('<div class="edg-live sr-edg" aria-live="polite"></div>\n.sr-edg{position:absolute;width:1px;clip:rect(0 0 0 0)}\n'), 1, "a hidden region in markup");
+  assert.strictEqual(hiddenLive('<p class="muted st" aria-live="polite"></p>\n.dxh-sr{clip:rect(0 0 0 0)}\n'), 0, "a visible status line");
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) { const k = path.relative(JS, p).split(path.sep).join("/"); if (k !== "core/a11y.js" && hiddenLive(fs.readFileSync(p, "utf8"))) found.push(k); } } };
+  walk(JS);
+  assert.deepStrictEqual(found, [], "use srSay(msg) (js/core/ui-base.js) in: " + found.join(", "));
+});
+
 console.log(`arch.test.js: ${n} checks passed (overrides ${r.totals.overrides}, wrapGlobal ${r.totals.wrapGlobal}, typeof guards ${r.totals.typeofGuards})`);

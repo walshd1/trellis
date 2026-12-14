@@ -61,7 +61,7 @@ const T = async (id, fn, o = {}) => {
     ok(await order() === "Second/First/Third" && await ev(() => document.activeElement && document.activeElement.dataset.v === "s1"), "grip + ArrowDown moves the step and keeps focus " + await order() + " " + await ev(() => document.activeElement && document.activeElement.outerHTML.slice(0, 90)));
     await p.focus('#drawer input[data-f="stepText"][data-sid="s3"]'); await p.keyboard.press("Alt+ArrowUp"); await wait(200);
     ok(await order() === "Second/Third/First", "Alt+ArrowUp inside a step moves it up: " + await order());
-    ok(/position 2 of 3/.test(await ev(() => document.querySelector("#w6uLive").textContent)), "the move is announced");
+    ok(/position 2 of 3/.test(await ev(async () => { await Lazy.load("a11y"); return document.querySelector("#a11yLive").textContent; })), "the move is announced");
   });
 
   /* W6U-03 Mindwtr A20: project pickers list active projects first, then Someday / Waiting under their own heading */
