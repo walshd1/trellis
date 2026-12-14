@@ -47,12 +47,12 @@ const clients = () => {
 
 const now = () => Math.floor(Date.now() / 1000);
 const claims = (o = {}) => Object.assign({ iss: ISS, aud: CLIENT, sub: "user-1", nonce: NONCE, iat: now(), exp: now() + 300 }, o);
-/** A compact JWS: header fields and claims as given; alg RS256 / ES256 / none / HS256. */
-function sign(c, { alg = "RS256", kid = alg === "ES256" ? "ec1" : "rs1", key, header } = {}) {
+/** A compact JWS: header fields and claims as given; alg RS256 / ES256 / none / HS256; signer: another key pair. */
+function sign(c, { alg = "RS256", kid = alg === "ES256" ? "ec1" : "rs1", signer, header } = {}) {
   const h = b64u(Object.assign({ alg, typ: "JWT" }, kid ? { kid } : {}, header)), p = b64u(c), input = h + "." + p;
   if (alg === "none") return input + ".";
   if (alg === "HS256") return input + "." + crypto.createHmac("sha256", "secret").update(input).digest("base64url");
-  const k = key || (alg === "ES256" ? ec.privateKey : rsa.privateKey);
+  const k = (signer || (alg === "ES256" ? ec : rsa)).privateKey; // signer: a key pair from this file
   return input + "." + crypto.sign("sha256", Buffer.from(input), alg === "ES256" ? { key: k, dsaEncoding: "ieee-p1363" } : k).toString("base64url");
 }
 async function refusal(client, token, nonce = NONCE) {
@@ -93,7 +93,7 @@ const FORM_ROWS = [
   ["claims part that is a JSON array", () => sign([claims()]), "bad_alg"],
   ["alg none", () => sign(claims(), { alg: "none", kid: "rs1" }), "bad_token"],
   ["HS256", () => sign(claims(), { alg: "HS256" }), "bad_alg"],
-  ["signed by another key", () => sign(claims(), { key: rsa2.privateKey }), "bad_signature"],
+  ["signed by another key", () => sign(claims(), { signer: rsa2 }), "bad_signature"],
 ];
 test("OT-03 tokens of the wrong form are refused before any other check", async () => {
   for (const [name, client, idp] of clients()) {
@@ -107,7 +107,7 @@ test("OT-04 key lookup: unknown key id, rotation, and a key id left out", async 
     assert.equal(await refusal(client, sign(claims(), { kid: "nope" })), "unknown_key", name + ": unknown kid");
     const before = idp.jwksCalls;
     idp.keys = [...idp.keys, jwk(rsa2, "rs2", "RS256")]; // the provider rotates a key in
-    assert.equal(await refusal(client, sign(claims(), { kid: "rs2", key: rsa2.privateKey })), "accepted", name + ": rotated key");
+    assert.equal(await refusal(client, sign(claims(), { kid: "rs2", signer: rsa2 })), "accepted", name + ": rotated key");
     assert.equal(idp.jwksCalls, before + 1, name + ": one fresh JWKS for the new key");
     const n = idp.jwksCalls;
     assert.equal(await refusal(client, sign(claims(), { kid: null })), "unknown_key", name + ": two RSA keys fit a token with no kid");
