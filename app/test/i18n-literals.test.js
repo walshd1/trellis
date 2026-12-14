@@ -10,6 +10,7 @@
 "use strict";
 const fs = require("node:fs"), path = require("node:path"), assert = require("node:assert/strict");
 const { helpers, literalAfterComma } = require("../../scripts/i18n-sweep.js");
+const { strip } = require("../../scripts/strip-comments.js");
 const EN = require("../locales/en.json");
 const APP = path.join(__dirname, "..");
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".js") ? [path.join(d, e.name)] : []));
@@ -83,6 +84,17 @@ t("I18L-04 a call whose text has a {placeholder} passes the values (or is a list
   const bare = all.filter(c => !c.vars && /\{\w+[},]/.test(EN[c.key] || c.english) && !UNFILLED_OK.has(c.key));
   assert.deepEqual(bare.map(c => `${c.file}: ${c.key}: "${EN[c.key] || c.english}"`), []);
   assert.deepEqual([...UNFILLED_OK].filter(k => !all.some(c => c.key === k && !c.vars)), [], "no longer unfilled: remove from UNFILLED_OK");
+});
+
+t("I18L-05 ratchet: I7s calls (a key made from the English text) may only fall; new code uses LX or an LXP helper", () => {
+  // 707 calls in app/js when this check came (2026-12-14, clean code audit CORE-11 step 3). Lower I7S_MAX when the count
+  // falls; never raise it.
+  const I7S_MAX = 707;
+  const count = src => { const s = strip(src); return (s.match(/(?<![\w.$])I7s\(/g) || []).length - (s.match(/function I7s\(/g) || []).length; };
+  assert.equal(count('I7s("Done"); x.I7s("y"); // I7s("z")\nfunction I7s(s) {}'), 1, "the count sees a call, not a method, a comment or the definition");
+  const n7 = walk(path.join(APP, "js")).reduce((t, f) => t + count(fs.readFileSync(f, "utf8")), 0);
+  assert.ok(n7 <= I7S_MAX, `${n7} I7s calls in app/js (at most ${I7S_MAX}): use LX("area.key", "English") or LXP("area.") instead`);
+  if (n7 < I7S_MAX) console.log(`  note: ${n7} I7s calls, below the ceiling ${I7S_MAX}: lower I7S_MAX`);
 });
 
 console.log(`i18n-literals.test.js: ${n} checks passed (${all.length} calls)`);

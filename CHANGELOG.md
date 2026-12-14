@@ -159,8 +159,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: a test now holds the English a call carries beside its key to the catalogue's (`locales/en.json`), since the
   screen shows one or the other depending on what is loaded. A plural form in the catalogue may be written in the code
   as its variable or its "other" case. Eight call sites differed and now carry the catalogue's text. Keys the
-  catalogue lacks are listed in the test and may only be removed. Clean code audit CORE-11, step 2. Test:
-  `app/test/i18n-literals.test.js` (I18L-01 to I18L-04; I18L-02 fails on the eight sites without the change).
+  catalogue lacks are listed in the test and may only be removed. I18L-05 holds the number of
+  `I7s` calls (a key made from the English text) to 707, which may only fall. Clean code audit CORE-11, steps 2 and 3.
+  Test: `app/test/i18n-literals.test.js` (I18L-01 to I18L-05; I18L-02 fails on the eight sites without the change).
 - App: `setSetting(key, value)` in `js/core/core.js` sets one top-level setting and saves it. It replaces 151 pairs of
   `S.settings.key = value; saveSettings()` in 82 files. Three pairs after a brace-less `if` or `else` keep their form,
   because there the save runs whatever the condition. No behaviour change; start-up code is about 1.1 KB smaller and its
