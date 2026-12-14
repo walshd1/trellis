@@ -1,11 +1,10 @@
-/* Smoke test for js/calendar/calendar.js — run: node test/ui-calendar.smoke.js [--shots] */
-const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+/* Smoke test for js/calendar/calendar.js — run: node test/ui-calendar.smoke.js (SHOTS=1 saves screenshots to a temporary folder) */
+const { browserType, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert");
 
 const ROOT = path.resolve(__dirname, "..");
-const SHOTS = process.argv.includes("--shots");
 
 /** The app page this suite loads: app/index.html, which must exist and name only scripts that exist. */
 function appPage() {
@@ -81,7 +80,7 @@ const seed = () => {
   await page.locator(`.tc-cell[data-v="${T1}"] .tc-dn`).click();
   await settle(page);
   ok("day list shows selected day", await page.locator(".tc-daylist .row").count() >= 3);
-  if (SHOTS) await page.screenshot({ path: path.join(__dirname, "cal-month.png"), fullPage: true });
+  await saveShot(page, "cal-month.png", { fullPage: true });
 
   // Week
   await page.locator('[data-act="tc-mode"][data-v="week"]').click(); await settle(page);
@@ -155,7 +154,7 @@ const seed = () => {
   await settle(page);
   const rc = await page.evaluate(() => S.tasks[ids.extra].start);
   ok("plan item dropped on grid gets a start", !!rc && rc.startsWith(day1 + "T12:"), rc);
-  if (SHOTS) await page.screenshot({ path: path.join(__dirname, "cal-week.png"), fullPage: true });
+  await saveShot(page, "cal-week.png", { fullPage: true });
 
   // Day
   await page.locator('[data-act="tc-mode"][data-v="day"]').click(); await settle(page);
@@ -168,7 +167,7 @@ const seed = () => {
   ok("schedule includes ghosts", await page.locator(".tc-ag.ghost").count() > 0);
   ok("header refreshes with mode", await page.evaluate(() => routeMeta("calendar").headKey) === "schedule");
   ok("quick-add default tracks day", await page.evaluate(() => routeMeta("calendar").defaults.due === S.ui.calDay));
-  if (SHOTS) await page.screenshot({ path: path.join(__dirname, "cal-schedule.png"), fullPage: true });
+  await saveShot(page, "cal-schedule.png", { fullPage: true });
 
   // week start Sunday
   await page.evaluate(() => { S.settings.weekStart = 0; S.ui.calMode = "month"; scheduleRender(); }); await settle(page);
@@ -188,7 +187,7 @@ const seed = () => {
     const sw = await p2.evaluate(() => document.documentElement.scrollWidth);
     ok(`no horizontal page scroll at 400px (${mode})`, sw <= 400, String(sw));
     if (mode === "week") ok("3 days by default below 700px", await p2.locator(".tc-col").count() === 3);
-    if (SHOTS) await p2.screenshot({ path: path.join(__dirname, `cal-400-${mode}.png`), fullPage: true });
+    await saveShot(p2, `cal-400-${mode}.png`, { fullPage: true });
   }
   ok("dark theme active", await p2.evaluate(() => getComputedStyle(document.body).backgroundColor) !== "rgb(243, 245, 241)");
   await ctx2.close();

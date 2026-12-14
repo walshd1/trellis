@@ -1,4 +1,4 @@
-const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require('path');
 const assert = require('node:assert/strict');
 let checks = 0; const ok = (cond, msg) => { assert.ok(cond, msg); checks++; }; const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); checks++; };
@@ -34,10 +34,10 @@ let checks = 0; const ok = (cond, msg) => { assert.ok(cond, msg); checks++; }; c
   const remsBefore = await rems();
   await p.click('[data-act="rem-add"]'); await p.waitForTimeout(100);
   eq(await rems(), remsBefore + 1, 'the drawer adds a reminder');
-  await p.screenshot({ path: path.resolve(__dirname, 'shell-drawer.png') });
+  await saveShot(p, 'shell-drawer.png');
   await p.keyboard.press('Escape');
   await p.evaluate(() => { location.hash = 'focus'; }); await p.waitForTimeout(200);
-  await p.screenshot({ path: path.resolve(__dirname, 'shell-focus.png') });
+  await saveShot(p, 'shell-focus.png');
   const id = await p.evaluate(() => Object.values(S.tasks).find(t => t.recurrence).id);
   await p.evaluate(id => completeTask(id), id); await p.waitForTimeout(150);
   const after = await p.evaluate(() => Object.values(S.tasks).filter(t => t.title.startsWith('Call mom')).map(t => [t.status, t.due]));

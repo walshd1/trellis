@@ -1,11 +1,10 @@
 /* Smoke test for ui-extra.js (now js/settings/key-rebinding.js, js/settings/list-themes.js, js/tasks/editor-layout.js, js/tasks/quick-add-tokens.js, js/tasks/rich-text-editor.js): list themes and backgrounds, rich-text notes, task editor layout, quick-add
    highlighting and token switches, per-key rebinding and the Microsoft To Do key preset.
-   Run: node test/ui-extra.smoke.js [--shots]. Check ids (UX-xx) are cited in docs/benchmarks/FULL-*.md. */
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+   Run: node test/ui-extra.smoke.js (SHOTS=1 saves screenshots to a temporary folder). Check ids (UX-xx) are cited in docs/benchmarks/FULL-*.md. */
+const { browserType: chromium, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const assert = require("node:assert");
 const FILE = "file://" + path.resolve(__dirname, "../index.html");
-const SHOTS = process.argv.includes("--shots");
 let n = 0;
 const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? ": " + JSON.stringify(info) : "")); n++; };
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGP8z8DwnwEJMDGgAQYGBgB8BQMB3aqJkQAAAABJRU5ErkJggg==", "base64");
@@ -286,7 +285,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR
     }
     await ev(() => ACT["ux-theme"]({ dataset: { route: "myday" } })); await wait(200);
     ok(`UX-06 theme dialog fits 400px (${scheme})`, await ev(() => { const m = document.querySelector("#modalWrap .modal"); return m && m.getBoundingClientRect().right <= 401 && m.scrollWidth <= m.clientWidth + 1; }));
-    if (SHOTS) await page.screenshot({ path: path.join(__dirname, `ui-extra-theme-400-${scheme}.png`) });
+    await saveShot(page, `ui-extra-theme-400-${scheme}.png`);
     await ev(() => closeModal());
   }
   await ev(() => { go("inbox"); S.settings.quickAddMode = "todoist"; }); await wait(150); await page.fill("#qa", "Buy milk tomorrow p1 @shop"); await wait(150);

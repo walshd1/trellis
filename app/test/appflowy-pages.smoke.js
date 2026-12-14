@@ -1,7 +1,7 @@
 /* AppFlowy parity, package B: document pages and the page tree (js/notes/pages.js). Test ids AFP-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-pages.smoke.js */
 "use strict";
-const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -369,7 +369,7 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
       await go("page-" + id); await wait(300);
       const w = await ev(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, bsw: document.getElementById("scroll").scrollWidth, bcw: document.getElementById("scroll").clientWidth }));
       ok(w.sw <= w.cw + 1 && w.bsw <= w.bcw + 1, "no horizontal scroll at 400 px: " + JSON.stringify(w));
-      await p.screenshot({ path: path.join(__dirname, `appflowy-pages-400-${scheme}.png`) });
+      await saveShot(p, `appflowy-pages-400-${scheme}.png`);
     }, { width: 400, ctx: { colorScheme: scheme } });
   }
 

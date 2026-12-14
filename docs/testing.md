@@ -660,6 +660,13 @@ sync-merge has 1,212 mutants and a slow test command, so its numbers come from t
   equivalent. The page merge in particular is tested end to end (`crdt-converge`, `edit-merge`) more than line by line,
   and is the next place to add tests.
 
+## Screenshots
+
+A smoke suite saves a screenshot through `saveShot(page, name)` from `app/test/browser-lib.js`, and only when `SHOTS`
+is set: `SHOTS=1` writes to `trellis-shots` in the temporary folder, `SHOTS=<dir>` to that folder. A normal run writes
+no file, and nothing lands in `app/test/` (BRL-14 checks it). A few suites keep their own variable for a folder
+(`LF_SHOTS`, `ZK_SHOTS`, `W11S_SHOTS`, `W12U_SHOTS`).
+
 ## Typical runs
 
 ```sh

@@ -1,6 +1,6 @@
 /* Smoke test for js/tasks/interact.js, the grouped task editor (js/tasks/drawer.js) and the projects index (js/projects/project-pages.js).
    Run: node test/ui-interact.smoke.js */
-const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require('path');
 const assert = require('node:assert');
 
@@ -283,17 +283,17 @@ async function boot(b, opts = {}) {
   ok(await q.isVisible('#qaForm .qa-star'), 'star visible at 400px');
   await q.evaluate(() => go('projects')); await q.waitForTimeout(250);
   ok(await sw() <= 400, '400px projects page fits');
-  await q.screenshot({ path: path.resolve(__dirname, 'ui-interact-projects-400-dark.png') });
+  await saveShot(q, 'ui-interact-projects-400-dark.png');
   const id2 = await q.evaluate(() => Object.values(S.tasks).find(t => t.status === 'next').id);
   await q.evaluate(id => openDrawer(id), id2); await q.waitForTimeout(200);
   ok(await q.evaluate(() => { const d = document.getElementById('drawer'); return d.scrollWidth <= d.clientWidth + 1; }), '400px drawer groups fit');
-  await q.screenshot({ path: path.resolve(__dirname, 'ui-interact-drawer-400-dark.png') });
+  await saveShot(q, 'ui-interact-drawer-400-dark.png');
   await q.evaluate(() => { closeDrawer(); go('next'); }); await q.waitForTimeout(200);
   const rid = await q.$eval('#viewBody .row[data-id]', e => e.dataset.id);
   await q.evaluate(id => { const r = document.querySelector(`#viewBody .row[data-id="${id}"]`); const bb = r.getBoundingClientRect(); window.Interact.openMenu(id, bb.right - 10, bb.top + 10); }, rid);
   await q.waitForTimeout(150);
   ok(await q.evaluate(() => { const r = document.getElementById('ctxMenu').getBoundingClientRect(); return r.left >= 0 && r.right <= 400; }), 'context menu stays on screen at 400px');
-  await q.screenshot({ path: path.resolve(__dirname, 'ui-interact-menu-400-dark.png') });
+  await saveShot(q, 'ui-interact-menu-400-dark.png');
   ok(!m.errs.length, 'no page errors at 400px: ' + m.errs.join(' | '));
   await b.close();
   console.log(`ui-interact smoke: ${n} checks passed`);

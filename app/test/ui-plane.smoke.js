@@ -1,5 +1,5 @@
 /* Smoke test for js/plane/plane.js on the real app (local mode). Run: node test/ui-plane.smoke.js */
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const assert = require("node:assert");
 
@@ -256,13 +256,13 @@ const assert = require("node:assert");
   const overflow = {};
   for (const r of ["cycles", "cycle-c-next", "modules", "module-" + mod.id, "analytics", "stickies", "project-settings-p1", "inbox"]) { await nav(r); overflow[r] = await ev(() => document.documentElement.scrollWidth > window.innerWidth + 1 || document.getElementById("scroll").scrollWidth > document.getElementById("scroll").clientWidth + 1); }
   ok("400px: no horizontal scroll", Object.values(overflow).every(v => !v), overflow);
-  await nav("cycle-" + cur.id); await p.screenshot({ path: path.resolve(__dirname, "ui-plane-cycle-dark.png"), fullPage: false });
+  await nav("cycle-" + cur.id); await saveShot(p, "ui-plane-cycle-dark.png", { fullPage: false });
   await ev(() => openDrawer("alpha-task")); await wait(150);
   ok("400px: drawer fits", await ev(() => { const d = document.getElementById("drawer"); return d.scrollWidth <= d.clientWidth + 1; }));
-  await p.screenshot({ path: path.resolve(__dirname, "ui-plane-drawer-dark.png") });
+  await saveShot(p, "ui-plane-drawer-dark.png");
   await p.keyboard.press("Escape");
   await p.setViewportSize({ width: 1280, height: 900 }); await p.emulateMedia({ colorScheme: "light" });
-  await nav("analytics"); await p.screenshot({ path: path.resolve(__dirname, "ui-plane-analytics.png") });
+  await nav("analytics"); await saveShot(p, "ui-plane-analytics.png");
 
   ok("no page errors", errs.length === 0, errs);
   const failed = results.filter(r => !r[1]);

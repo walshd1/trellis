@@ -14,6 +14,8 @@
  * instead (the sync server's TRELLIS_SYNC_WEB_DIR=app serves the folder), so the suites run against the bundled build as
  * a deployment serves it (appDir, appUrl, mapAppUrl, servedRoute; scripts/run-tests.js --bundled; BUNDLE_SKIP lists the
  * suites that cannot, with the reason).
+ * Screenshots: saveShot(page, name) saves one only when SHOTS is set (SHOTS=1: <tmp>/trellis-shots; SHOTS=<dir>: there),
+ * never into app/test (BRL-14).
  * Waiting: the condition waits of test/wait-lib.js (until, value, poll, settle, lazyIdle) are re-exported here, so a suite
  * takes them with its browser: `const { browserType, until, poll } = require("./browser-lib.js")`. docs/testing.md "Waiting". */
 "use strict";
@@ -445,4 +447,16 @@ if (appDir()) {
 }
 
 const { until, value, poll, settle, lazyIdle } = require("./wait-lib.js");
-module.exports = { until, value, poll, settle, lazyIdle, vendorFile, name, browserType, isChromium, launchOptions, grantClipboard, clipboardStandIn, firePaste, skipChromiumOnly, select, ENGINES, CROSS_BROWSER, ALL_ROWS, onLoad, chromiumOnly, stripGuarded, crossEligible, BUNDLE_SKIP, BUILD_SKIP, buildSkip, appDir, appUrl, mapAppUrl, appPath, bundled, serveApp, servedFile, servedRoute, sourceUrl };
+/** Save a screenshot of page as <name> only when SHOTS is set: SHOTS=1 writes to <tmp>/trellis-shots, SHOTS=<dir> to that
+ * folder. A normal run writes nothing (nothing lands in app/test). Returns the file path, or null. */
+async function saveShot(page, name, opts = {}) {
+  const want = process.env.SHOTS;
+  if (!want) return null;
+  const dir = want === "1" ? require("node:path").join(require("node:os").tmpdir(), "trellis-shots") : want;
+  require("node:fs").mkdirSync(dir, { recursive: true });
+  const file = require("node:path").join(dir, require("node:path").basename(name));
+  await page.screenshot(Object.assign({}, opts, { path: file }));
+  return file;
+}
+
+module.exports = { saveShot, until, value, poll, settle, lazyIdle, vendorFile, name, browserType, isChromium, launchOptions, grantClipboard, clipboardStandIn, firePaste, skipChromiumOnly, select, ENGINES, CROSS_BROWSER, ALL_ROWS, onLoad, chromiumOnly, stripGuarded, crossEligible, BUNDLE_SKIP, BUILD_SKIP, buildSkip, appDir, appUrl, mapAppUrl, appPath, bundled, serveApp, servedFile, servedRoute, sourceUrl };

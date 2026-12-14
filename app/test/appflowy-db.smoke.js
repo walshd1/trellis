@@ -1,7 +1,7 @@
 /* AppFlowy package C: user-defined properties and database views (js/projects/database.js). Test ids AFD-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-db.smoke.js */
 "use strict";
-const { browserType: chromium, until, settle, poll } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until, settle, poll, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -384,7 +384,7 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     ok(await ev(() => document.documentElement.scrollWidth <= 402), "no horizontal page scroll at 400 px");
     await ev(() => ACT["afd-pm-open"]({ dataset: { v: S.route.slice(8) } })); await wait(250);
     ok(await ev(() => document.documentElement.scrollWidth <= 402 && !!document.querySelector("#modalWrap [data-afd-pm]")), "property dialog fits at 400 px");
-    await p.screenshot({ path: path.join(__dirname, "appflowy-db-400-dark.png") });
+    await saveShot(p, "appflowy-db-400-dark.png");
   }, { dark: true });
 
   await browser.close();

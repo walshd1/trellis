@@ -3,7 +3,7 @@
    Network is blocked; connectors are fakes injected as window.claude ("Google Calendar" from test/fixtures/gcal-harness.js, which
    follows the connector's published tool schemas; "Trellis Sync" mimics the sync server's MCP tools). The clock is pinned. */
 "use strict";
-const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const { skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const fs = require("fs");
@@ -69,7 +69,7 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     ok(opts.includes("dropbox") && opts.includes("onedrive"), "Dropbox and OneDrive providers listed and available on the plain web page: " + opts.join(","));
     ok(/Automatic sync on this page/.test(await p.locator("#viewBody").innerText()), "auto-sync section");
     ok(await ev(() => document.documentElement.scrollWidth <= innerWidth + 1), "no horizontal scroll at 400 px");
-    await p.screenshot({ path: path.resolve(__dirname, "integrations-extra-400-dark.png") });
+    await saveShot(p, "integrations-extra-400-dark.png");
   }, { width: 400, dark: true });
 
   /* GX-S02 Two-way Google Calendar sync through the connector (Todoist 96, TickTick 68): opt in a project, Sync now creates

@@ -2,7 +2,7 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/io-extra.smoke.js
    Fixtures: test/fixtures/io/ (made-up sample exports). Network is blocked; the clock is pinned. */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
@@ -54,7 +54,7 @@ const count = (ev, sys) => ev(s => Object.values(S.tasks).filter(t => !t.deleted
     ok(await ev(() => ["vikunja", "trello", "wekan", "planka", "msTodo", "ics", "remindersCSV", "taskpaper", "obsidian"].every(k => typeof Importers[k] === "function")), "parsers available on Importers");
     const wide = await ev(() => document.documentElement.scrollWidth <= innerWidth + 1);
     ok(wide, "no horizontal scroll at 400 px");
-    await p.screenshot({ path: path.resolve(__dirname, "io-extra-settings-400-dark.png") });
+    await saveShot(p, "io-extra-settings-400-dark.png");
   }, { width: 400, dark: true });
 
   /* IO-S02 Vikunja export ZIP: preview with counts + mapping, import, re-import dedupe (skip / update), undo (VK-S02) */

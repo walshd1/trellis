@@ -1,10 +1,9 @@
 /* Smoke test for js/tasks/time-tracking.js (+ focus timer in js/views/views.js, capacity flow in js/calendar/calendar.js).
-   Run: node test/ui-sp.smoke.js [--shots] */
-const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+   Run: node test/ui-sp.smoke.js (SHOTS=1 saves screenshots to a temporary folder) */
+const { browserType: chromium, until, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const assert = require("node:assert");
 const FILE = "file://" + path.resolve(__dirname, "../index.html");
-const SHOTS = process.argv.includes("--shots");
 let n = 0;
 const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? ": " + JSON.stringify(info) : "")); n++; };
 
@@ -232,7 +231,7 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
   ok("pin converts ghost into a timed start", await ev(id => hasTime(S.tasks[id].start), pinId));
   await page.locator(".tc-flowb .tc-bt").first().dispatchEvent("click"); await tick(200);
   ok("clicking a ghost opens the task", await ev(() => !!S.openId)); await ev(() => closeDrawer());
-  if (SHOTS) await page.screenshot({ path: path.join(__dirname, "ui-sp-calendar.png") });
+  await saveShot(page, "ui-sp-calendar.png");
 
   /* 8. Boards */
   await ev(() => go("boards")); await tick(200);
@@ -317,7 +316,7 @@ const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? 
     await p2.evaluate(r => go(r), r); await p2.waitForTimeout(150);
     const sw = await p2.evaluate(() => document.documentElement.scrollWidth);
     ok(`no horizontal scroll at 400px (${r})`, sw <= 400, sw);
-    if (SHOTS) await p2.screenshot({ path: path.join(__dirname, `ui-sp-400-${r}.png`), fullPage: true });
+    await saveShot(p2, `ui-sp-400-${r}.png`, { fullPage: true });
   }
   await ctx2.close();
   await browser.close();

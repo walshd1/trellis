@@ -2,7 +2,7 @@
    docs/benchmarks/FULL-APPFLOWY.md. Every model call is mocked (host `sample` capability or a routed fake endpoint).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/appflowy-ai.smoke.js [id-regex] */
 "use strict";
-const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
@@ -313,7 +313,7 @@ const T = async (id, fn, o = {}) => {
     ok(await until(p, () => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector("#modalWrap .modal").scrollWidth <= document.querySelector("#modalWrap .modal").clientWidth + 1), "writer fits at 400 px");
     await ev(() => { closeModal(); closeDrawer(); }); await go("ai-chat");
     ok(await ev(() => document.documentElement.scrollWidth <= innerWidth + 1), "AI chat fits at 400 px");
-    await p.screenshot({ path: path.join(__dirname, "appflowy-ai-400-dark.png") });
+    await saveShot(p, "appflowy-ai-400-dark.png");
   }, { init: HOST, width: 400, height: 860, dark: true });
 
   /* AFA-14 rows 134–136: the AI writer on document pages (js/notes/pages.js) */

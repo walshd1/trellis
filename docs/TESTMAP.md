@@ -306,7 +306,7 @@ App unit tests (`node scripts/run-tests.js --unit`) and smoke tests (`--smoke`):
 - `app/test/transport-sig.test.js`: lib/transport-sig.js: the canonical strings, header formats, fingerprints, ES256 verification (WebCrypto) and rotation statements shared by the app and the server (docs/SECURITY-MODEL.md "5h"; server/src/transport-sec.js signs with node:crypto, so these checks also pin the two implementations … Ids: TSG-01..06.
 - `app/test/twb.test.js`: lib/twb.js: Taskwarrior wave B pure helpers: context write defaults, history and burndown buckets, multi-key sort, report column formats, colour rule precedence and contrast. Ids: TWL-01..07.
 - `app/test/uda.test.js`: Plug-in attributes (lib/uda.js; Taskwarrior audit row 19, docs/benchmarks/FULL-TASKWARRIOR.md "Remaining partial rows"). Ids: UDA-01..03.
-- `app/test/ui-calendar.smoke.js`: Smoke test for js/calendar/calendar.js — run: node test/ui-calendar.smoke.js [--shots]
+- `app/test/ui-calendar.smoke.js`: Smoke test for js/calendar/calendar.js — run: node test/ui-calendar.smoke.js (SHOTS=1 saves screenshots to a temporary folder)
 - `app/test/ui-extra.smoke.js`: Smoke test for ui-extra.js (now js/settings/key-rebinding.js, js/settings/list-themes.js, js/tasks/editor-layout.js, js/tasks/quick-add-tokens.js, js/tasks/rich-text-editor.js): list themes and backgrounds, rich-text notes, task editor layout, quick-add highlighting and token switches, per-key … Ids: UX-01..06.
 - `app/test/ui-flows.smoke.js`: Playwright smoke test for js/review/flows.js.
 - `app/test/ui-interact.smoke.js`: Smoke test for js/tasks/interact.js, the grouped task editor (js/tasks/drawer.js) and the projects index (js/projects/project-pages.js).

@@ -1,5 +1,5 @@
 /* Smoke test for js/projects/project-pages.js — run: node test/ui-project.smoke.js */
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require('path');
 const assert = require('node:assert');
 
@@ -13,7 +13,7 @@ const assert = require('node:assert');
   await p.goto('file://' + path.resolve(__dirname, '../index.html'));
   await p.waitForTimeout(500);
   const wait = (ms = 120) => p.waitForTimeout(ms);
-  const shot = n => p.screenshot({ path: path.resolve(__dirname, `ui-project-${n}.png`) });
+  const shot = n => saveShot(p, `ui-project-${n}.png`);
   const ok = (c, msg) => { assert.ok(c, msg); console.log('ok -', msg); };
   const PUI = (fn, ...a) => p.evaluate(([fn, a]) => window.ProjectUI[fn](...a), [fn, a]);
 

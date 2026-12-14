@@ -1,5 +1,5 @@
 /* node test/parity.smoke.js — Mindwtr-parity features in the real page with stubbed claude.use (mcp, dictation, sample). */
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const { skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const fs = require("fs");
@@ -264,12 +264,12 @@ function stubs() {
   await p.setViewportSize({ width: 400, height: 860 }); await p.emulateMedia({ colorScheme: "dark" });
   await ev(() => { S.ui.calMode = "month"; scheduleRender(); }); await settle(300);
   ok(await ev(() => document.documentElement.scrollWidth <= 400), "calendar overlay fits 400px");
-  await p.screenshot({ path: path.resolve(__dirname, "parity-calendar-400-dark.png") });
+  await saveShot(p, "parity-calendar-400-dark.png");
   let fits = true;
   for (const c of ["sync", "appearance", "ai", "integrations", "calendar"]) { await ev(c => go("settings/" + c), c); await settle(150); fits = fits && await ev(() => document.documentElement.scrollWidth <= 400 && document.getElementById("viewBody").scrollWidth <= 400); }
   ok(fits, "settings sections fit 400px");
   await ev(() => go("settings/sync")); await settle(150);
-  await p.screenshot({ path: path.resolve(__dirname, "parity-settings-400-dark.png") });
+  await saveShot(p, "parity-settings-400-dark.png");
 
   ok(errs.length === 0, "no page errors " + JSON.stringify(errs));
 

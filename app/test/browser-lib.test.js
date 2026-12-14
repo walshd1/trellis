@@ -26,6 +26,8 @@
  *          check group of a suite whose check runner calls buildSkip.
  *   BRL-12 serveApp serves a build folder over HTTP (content types, index.html, test/ from app/test, 404 outside it) and
  *          servedRoute hands a request for it to a suite's route only when the matcher matches the file:// URL.
+ *   BRL-13 every context answers the pinned CDN files from a vendor folder (no network, same bytes, SRI still checked).
+ *   BRL-14 screenshots go through saveShot: nothing without SHOTS, the SHOTS folder with it, never app/test.
  * Run: node app/test/browser-lib.test.js */
 "use strict";
 const assert = require("node:assert");
@@ -45,7 +47,7 @@ ok("BRL-01 TRELLIS_BROWSER: default chromium, firefox and webkit accepted, anyth
   assert.strictEqual(BL.select({ TRELLIS_BROWSER: "webkit" }), "webkit");
   assert.throws(() => BL.select({ TRELLIS_BROWSER: "edge" }), /not one of chromium, firefox, webkit/);
   if (!process.env.TRELLIS_BROWSER) { assert.strictEqual(BL.name, "chromium"); assert.strictEqual(BL.browserType.name, "chromium"); }
-  assert.deepStrictEqual(Object.keys(BL).sort(), ["ALL_ROWS", "BUILD_SKIP", "BUNDLE_SKIP", "CROSS_BROWSER", "ENGINES", "appDir", "appPath", "appUrl", "browserType", "buildSkip", "bundled", "chromiumOnly", "clipboardStandIn", "crossEligible", "firePaste", "grantClipboard", "isChromium", "launchOptions", "lazyIdle", "mapAppUrl", "name", "onLoad", "poll", "select", "serveApp", "servedFile", "servedRoute", "settle", "skipChromiumOnly", "sourceUrl", "stripGuarded", "until", "value", "vendorFile"], "one launcher export (no `chromium` alias that may launch another engine)");
+  assert.deepStrictEqual(Object.keys(BL).sort(), ["ALL_ROWS", "BUILD_SKIP", "BUNDLE_SKIP", "CROSS_BROWSER", "ENGINES", "appDir", "appPath", "appUrl", "browserType", "buildSkip", "bundled", "chromiumOnly", "clipboardStandIn", "crossEligible", "firePaste", "grantClipboard", "isChromium", "launchOptions", "lazyIdle", "mapAppUrl", "name", "onLoad", "poll", "saveShot", "select", "serveApp", "servedFile", "servedRoute", "settle", "skipChromiumOnly", "sourceUrl", "stripGuarded", "until", "value", "vendorFile"], "one launcher export (no `chromium` alias that may launch another engine)");
   assert.strictEqual(BL.isChromium, BL.name === "chromium");
 });
 
@@ -296,6 +298,26 @@ ok("BRL-11 bundled builds: URL mapping, the skip list, the smoke-bundled CI job 
       assert.match(src, /c\.route\(CDN_RE, cdnRoute\)/, "launch() adds the route to every new context");
       n++; console.log("  ok - BRL-13 the pinned CDN files are answered from app/vendor (pkg@version/from of build-web.js VENDOR), nothing else");
     } finally { fs.rmSync(vd, { recursive: true, force: true }); }
+  }
+  // BRL-14 smoke suites save screenshots only through saveShot: never into app/test, and only when SHOTS is set
+  {
+    for (const f of fs.readdirSync(path.join(ROOT, "app/test")).filter(f => f.endsWith(".js"))) {
+      const src = fs.readFileSync(path.join(ROOT, "app/test", f), "utf8");
+      assert.ok(!/\.screenshot\(\{\s*path:\s*path\.(join|resolve)\(__dirname/.test(src), f + " writes a screenshot into app/test (use saveShot)");
+    }
+    const was = process.env.SHOTS; delete process.env.SHOTS;
+    let called = 0;
+    try { assert.strictEqual(await BL.saveShot({ screenshot: async () => { called++; } }, "x.png"), null); } finally { if (was !== undefined) process.env.SHOTS = was; }
+    assert.strictEqual(called, 0, "no SHOTS: no screenshot");
+    const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "brl14-"));
+    try {
+      process.env.SHOTS = dir;
+      let opts = null;
+      const file = await BL.saveShot({ screenshot: async o => { opts = o; } }, "../escape.png", { fullPage: true });
+      assert.strictEqual(file, path.join(dir, "escape.png"), "the name stays inside the folder");
+      assert.deepStrictEqual(opts, { fullPage: true, path: file });
+    } finally { if (was === undefined) delete process.env.SHOTS; else process.env.SHOTS = was; fs.rmSync(dir, { recursive: true, force: true }); }
+    n++; console.log("  ok - BRL-14 screenshots go through saveShot: nothing without SHOTS, a temporary folder with it, never app/test");
   }
   console.log(`browser-lib.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

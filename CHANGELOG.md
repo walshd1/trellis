@@ -144,6 +144,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Tests: smoke suites save screenshots only through `saveShot` (`app/test/browser-lib.js`), and only when `SHOTS` is
+  set (`SHOTS=1`: a temporary folder; `SHOTS=<dir>`: that folder). A normal run no longer writes PNG files into
+  `app/test/`. The `--shots` flags of three suites are gone. docs/testing.md "Screenshots". Clean code audit TST-20
+  step 1. Tests: browser-lib (new BRL-14), and the 17 suites that took screenshots.
+- Fix: the three project-status words added to the locales for the project menu's toast (`mg.pmSt.*`) are listed in
+  `app/locales/lazy.json`, as strings only lazily loaded code uses; the English catalogue check in `parity.smoke.js`
+  failed without it.
 - Tests: the local Web Push service the server tests use is one file, `server/test/fakes/push-service.js`, in place of
   two copies. The reminder end-to-end test now also gets its VAPID signature and content encoding checked. Clean code
   audit TST-17 step 2 (the push fake). Tests: wave10-int, push-reminders-e2e (14, as before).

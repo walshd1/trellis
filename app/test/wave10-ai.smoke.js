@@ -5,7 +5,7 @@
    Chromium's fake microphone, so other engines skip those checks (a "skip - <id>: needs Chromium" line).
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-ai.smoke.js [id-regex] */
 "use strict";
-const { browserType, isChromium, launchOptions, grantClipboard, skipChromiumOnly, until, settle } = require("./browser-lib.js");
+const { browserType, isChromium, launchOptions, grantClipboard, skipChromiumOnly, until, settle, saveShot } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -301,7 +301,7 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
     await ev(() => { localStorage.setItem("w10a-chats-v1", JSON.stringify({ v: 1, list: [{ id: "c1", title: "A fairly long chat title that should be cut off nicely", msgs: [{ role: "user", content: "Hi" }, { role: "assistant", content: "Hello" }], at: Date.now() }] })); });
     await go("ai-chat"); await wait(200);
     ok(await ev(() => document.documentElement.scrollWidth <= innerWidth + 1 && !!document.querySelector(".w10a-acts")), "chat with actions and saved chats fits 400px");
-    await p.screenshot({ path: path.join(__dirname, "wave10-ai-chat-400-dark.png") });
+    await saveShot(p, "wave10-ai-chat-400-dark.png");
     await go("templates"); await wait(200);
     ok(await ev(() => document.documentElement.scrollWidth <= innerWidth + 1), "gallery fits 400px");
     await ev(() => ACT["w10a-gal-prev"]({ dataset: { g: "gallery-wedding" } })); await wait(150);

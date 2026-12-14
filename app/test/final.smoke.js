@@ -1,4 +1,4 @@
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require('path');
 const assert = require('node:assert/strict');
 let checks = 0; const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); checks++; };
@@ -38,13 +38,13 @@ let checks = 0; const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); checks+
   const examples = await p.evaluate(() => Object.keys(S.tasks).length);
   eq(examples > 0, true, 'the examples button fills a fresh profile');
   await p.evaluate(() => { S.alerts = []; renderAlerts(); location.hash = 'focus'; }); await p.waitForTimeout(500);
-  await p.screenshot({ path: path.resolve(__dirname, 'final-focus.png') });
+  await saveShot(p, 'final-focus.png');
   const ph = await b.newPage({ viewport: { width: 400, height: 860 }, colorScheme: 'dark' });
   ph.on('pageerror', e => errs.push('phone: ' + e.message));
   await ph.goto(url + '#focus'); await ph.waitForTimeout(800);
   await ph.evaluate(() => { S.alerts = []; renderAlerts(); });
   const overflow = await ph.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-  await ph.screenshot({ path: path.resolve(__dirname, 'final-phone.png') });
+  await saveShot(ph, 'final-phone.png');
   console.log('phone horizontal overflow:', overflow);
   eq(overflow, false, 'no horizontal overflow on a 400 px phone in dark mode');
   console.log('ERRS', JSON.stringify(errs));

@@ -2,7 +2,7 @@
    Run: NODE_PATH=/opt/node22/lib/node_modules node test/org-extra.smoke.js   (ONLY=OX-S01,OX-S04 runs a subset)
    Network is blocked; the clock is pinned to 2026-11-16 10:00; the browser locale is en-US. */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
@@ -335,7 +335,7 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
     await ev(() => { OrgWs.add("Work"); const pr = createProject({ name: "Phone project" }); pr.bookmarks = [{ id: "b1", title: "A long bookmark title that should not overflow the screen", url: "https://example.com/" + "x".repeat(80) }]; saveProject(pr); });
     await go("settings/data"); await wait(200);
     ok(await ev(() => document.documentElement.scrollWidth <= innerWidth + 1), "Settings → Data: no horizontal scroll");
-    await p.screenshot({ path: path.resolve(__dirname, "org-extra-settings-400-dark.png") });
+    await saveShot(p, "org-extra-settings-400-dark.png");
     await go("project-" + await ev(() => Object.values(S.projects).find(x => x.name === "Phone project").id)); await wait(200);
     ok(await ev(() => document.documentElement.scrollWidth <= innerWidth + 1), "project page with bookmarks: no horizontal scroll");
   }, { width: 400, dark: true });
