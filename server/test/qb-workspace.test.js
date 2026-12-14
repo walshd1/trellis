@@ -207,11 +207,11 @@ test("QBW-05 Graph change notifications for To Do: handshake, clientState, renew
   const stray = await fetch(subs[0].notificationUrl + "?validationToken=abc", { method: "POST" });
   assert.equal(stray.status, 404);
   // a notification with the right clientState: 202, and the To Do source pulls with the workspace token
-  const spy = []; const orig = h.app.w10d.notify; h.app.w10d.notify = (n, ev, d) => { spy.push([ev, d]); return orig(n, ev, d); };
+  const spy = []; const orig = h.app.eventStream.notify; h.app.eventStream.notify = (n, ev, d) => { spy.push([ev, d]); return orig(n, ev, d); };
   assert.equal(await graph.notify(subs[0].id), 202);
   await until(async () => (await h.api("GET", "/v1/tasks?query=venue")).json.tasks.length === 1, 8000);
   assert.ok(spy.some(([ev, d]) => ev === "integration" && d.provider === "microsoft-todo"));
-  h.app.w10d.notify = orig;
+  h.app.eventStream.notify = orig;
   // a wrong clientState, an unknown subscription: refused
   assert.equal(await graph.notify(subs[0].id, { clientState: "forged" }), 403);
   assert.equal(await graph.notify(subs[0].id, { subscriptionId: "sub-unknown" }), 403);
@@ -346,14 +346,14 @@ test("QBW-10 Calendar and Drive push channels", async () => {
   const [drvId, drv] = chans.find(([, c]) => c.kind === "drive" && c.target === "1AbCdEfGhIjKlMnOp");
   assert.ok(chans.every(([, c]) => c.address.startsWith(h.base + "/hooks/ws/google/tws_") && c.token.length >= 43));
   assert.equal(await google.push(calId, "sync"), 200);
-  const spy = []; const orig = h.app.w10d.notify; h.app.w10d.notify = (n, ev, d) => { spy.push([ev, d]); return orig(n, ev, d); };
+  const spy = []; const orig = h.app.eventStream.notify; h.app.eventStream.notify = (n, ev, d) => { spy.push([ev, d]); return orig(n, ev, d); };
   assert.equal(await google.push(calId, "exists"), 200);
   assert.ok(spy.some(([ev, d]) => ev === "integration" && d.provider === "google-calendar"));
   // a replayed message number: acknowledged, nothing done
   const n = spy.length;
   assert.equal(await google.push(calId, "exists", { "X-Goog-Message-Number": "1" }), 200);
   assert.equal(spy.length, n);
-  h.app.w10d.notify = orig;
+  h.app.eventStream.notify = orig;
   // wrong token, wrong resource id, unknown channel: refused
   assert.equal(await google.push(calId, "exists", { "X-Goog-Channel-Token": "forged" }), 404);
   assert.equal(await google.push(calId, "exists", { "X-Goog-Resource-ID": "res-other" }), 404);

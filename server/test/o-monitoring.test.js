@@ -70,7 +70,7 @@ test("OOPS-W06 the events stream cap gauge reports the configured TRELLIS_SYNC_E
   const h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_EVENTS_MAX: "37" });
   const { nm, scrape } = bind(h);
   try {
-    assert.equal(h.app.w10d.stats().max, 37);
+    assert.equal(h.app.eventStream.stats().max, 37);
     assert.equal(val(await scrape(), "trellis_sse_connections_limit", { channel: "events" }), 37);
   } finally { nm.stop(); await h.close(); }
 });

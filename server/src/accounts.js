@@ -97,7 +97,7 @@ function saasKey(config) {
   return Buffer.from(k, "utf8");
 }
 
-function createAccounts({ store, config, clock = () => new Date(), audit = () => {}, logger = null, nsSet, devices, spaces = null, quota = null, service = null, w10d = null, live = null, ha = null, publicBase, clientIp, authFails = null, abuse = null, mail = null }) {
+function createAccounts({ store, config, clock = () => new Date(), audit = () => {}, logger = null, nsSet, devices, spaces = null, quota = null, service = null, eventStream = null, live = null, ha = null, publicBase, clientIp, authFails = null, abuse = null, mail = null }) {
   const now = () => clock().getTime();
   const iso = t => new Date(t == null ? now() : t).toISOString();
   const key = saasKey(config);
@@ -602,7 +602,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     const anchor = store.secretsOf(ns, "saas-library")[0];
     if (anchor) await store.updateSecret(ns, "saas-library", anchor[1].id, { pendingDelete: purgeAt });
     else leaveLib(ns);
-    if (w10d && w10d.endNs) w10d.endNs(ns);
+    if (eventStream && eventStream.endNs) eventStream.endNs(ns);
     for (const s of await store.listSecrets(ns, "account-session")) if (s.id !== keepSession) await store.revokeSecret(ns, "account-session", s.id);
     audit("account.delete-requested", { target: "account:" + a.id, purgeAt: iso(purgeAt), by });
     emit("account.delete-requested", { id: a.id, purgeAt: iso(purgeAt) });
@@ -622,7 +622,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     const a = await loadAccount(ns);
     if (a) await runBeforeDelete("account", { id: a.id, ns });
     if (a) for (const id of Object.keys(a.orgs)) await orgs.dropMember(id, a, { purge: true }).catch(e => log("warn", "org cleanup failed", { err: String(e.message) }));
-    const r = await G.purgeLibrary({ store, config, ns, spaces, quota, service, w10d, live, leave: leaveLib });
+    const r = await G.purgeLibrary({ store, config, ns, spaces, quota, service, eventStream, live, leave: leaveLib });
     audit("account.purge", { target: a ? "account:" + a.id : "library:" + ns.slice(0, 12), reason, secrets: r.secrets, spaces: r.spaces, actor: "server" });
     if (a) emit("account.deleted", { id: a.id });
     return r;

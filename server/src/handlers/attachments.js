@@ -46,7 +46,7 @@ function showsAttachment(r, ids) {
 }
 
 /** deps: {config, store, service, quota, corsHeaders(req)} → {attachments(req, res, ns, segs, p)}. */
-function createAttachments({ config, store, service, quota, corsHeaders, w10d }) {
+function createAttachments({ config, store, service, quota, corsHeaders, eventStream }) {
   const SEG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
   function attachmentPath(ns, segs) {
     if (!segs.length || segs.length > 8) throw new HttpError(400, "invalid attachment path");
@@ -213,7 +213,7 @@ function createAttachments({ config, store, service, quota, corsHeaders, w10d })
    *  the blob store (src/blob-store.js, through src/event-stream.js) first, as it always has: a name that is not a SHA-256 falls under the general
    *  attachment entry and is refused there. */
   function serve(req, res, { url, seg, M, ns, q, auth }) {
-    if (w10d.handles(seg, M)) return w10d.handlers["PUT /v1/attachments/blobs/:hash"](req, res, { seg, M, ns, q, auth });
+    if (eventStream.handles(seg, M)) return eventStream.handlers["PUT /v1/attachments/blobs/:hash"](req, res, { seg, M, ns, q, auth });
     return attachments(req, res, ns, seg.slice(1), url.pathname.replace(/\/+$/, "") || "/");
   }
   const handlers = { "POST DELETE /v1/attachments/orphans": serve, "GET PUT DELETE /v1/attachments/**": serve };

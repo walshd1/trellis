@@ -122,7 +122,7 @@ function buildContext(config, opts = {}, late = {}) {
   const publish = createPublish({ store, service, config, clock, quota }); // visitor talk files count against the storage budget
   /** A published item's ref ("page:<id>", "board:<id>", "view:project:<id>", "form:<id>") → the record it copies. */
   const refRecord = ref => { const m = /^(?:(page|board):([A-Za-z0-9_-]{1,80})|view:project:([A-Za-z0-9_-]{1,80})|form:([A-Za-z0-9_-]{1,80}))$/.exec(String(ref || "")); return !m ? null : m[2] ? { coll: "pages", id: m[2] } : { coll: "projects", id: m[3] || m[4] }; };
-  const w10d = createEventStream({ service, store, config, clock, logger, quota }); // wraps the service's write paths to send "changed" nudges
+  const eventStream = createEventStream({ service, store, config, clock, logger, quota }); // wraps the service's write paths to send "changed" nudges
   const models = createModels({ config, send }); // GET /v1/models/… from TRELLIS_SYNC_MODELS_DIR
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
   // Outgoing requests to user-supplied addresses use the SSRF-safe fetcher (src/safe-fetch.js); opts.fetch is a test seam.
@@ -146,7 +146,7 @@ function buildContext(config, opts = {}, late = {}) {
   const w10i = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, bus }); // webhooks and Web Push as bus jobs
   const omni = createOmniProject({ store, service, config, clock, logger, integrations, w10i, audit, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const oauthGoogle = createOAuthGoogle({ config });
-  const ws = createWorkspace({ store, service, config, clock, logger, audit, integrations, notify: (n, ev, data) => w10d.notify(n, ev, data) }); // src/int-ws.js
+  const ws = createWorkspace({ store, service, config, clock, logger, audit, integrations, notify: (n, ev, data) => eventStream.notify(n, ev, data) }); // src/int-ws.js
   integrations.setTokenProvider(ws.tokenFor); // Microsoft task sources may use the workspace connection's token
   const nsList = config.tokenHashes || config.tokens.map(sha256); // plain tokens hashed + TRELLIS_SYNC_TOKEN_HASHES
   const nsSet = new Set(nsList); // a cluster node adds the libraries moved onto it (src/cluster/node.js)
@@ -154,7 +154,7 @@ function buildContext(config, opts = {}, late = {}) {
   // the live channel of shared spaces (src/live.js): with spaces on unless TRELLIS_SYNC_LIVE=0; memory only, one process
   const checkMessage = (channel, value) => gate.checkMessage(channel, value); // bound late: the gate is built below
   const live = spaces && config.live ? createLive({ spaces, config, clock, logger, checkMessage }) : null;
-  if (live) { spaces.setLive(live); w10d.watch(live.watcher); }
+  if (live) { spaces.setLive(live); eventStream.watch(live.watcher); }
   if (spaces) spaces.setPush(w10i); // pushes to members (mentions; src/space-collab.js)
   const signal = config.signal ? createSignal({ config, clock, checkMessage }) : null;
   const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
@@ -163,7 +163,7 @@ function buildContext(config, opts = {}, late = {}) {
   // legacy one stops after TRELLIS_SYNC_LEGACY_TOKEN_DAYS when that is set (src/untied-tokens.js)
   const untied = createUntiedTokens({ store, config, clock, audit, canWrite: () => !config.cluster && ha.role() !== "standby" });
   untied.mark(); untied.guard();
-  const devices = createDevices({ store, config, clock, audit, w10d, w10i, logger, nsSet, authFails, adminEnrolled: () => !!admin && admin.enrolled(), untied }); // src/devices.js
+  const devices = createDevices({ store, config, clock, audit, eventStream, w10i, logger, nsSet, authFails, adminEnrolled: () => !!admin && admin.enrolled(), untied }); // src/devices.js
   const requests = createLimiter(config.rateWindowMs, config.rateMax);
   const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax);
   const convertRate = createLimiter(config.convertRateWindowMs || 60000, config.convertRateMax == null ? 10 : config.convertRateMax); // per token, POST /v1/convert
@@ -227,13 +227,13 @@ function buildContext(config, opts = {}, late = {}) {
   // hosted accounts (src/accounts.js; TRELLIS_SYNC_SAAS=1): sign-up, sessions, organisations, export and deletion; null when off
   // account mail is a trellis.job.email job too (kind "account-…"); the handler above sends it (or hands it to opts.accountMail)
   const accountMail = (to, subject, text, kind) => bus.job("trellis.job.email", { to: String(to), subject: String(subject), text: String(text), kind: String(kind || "").slice(0, 64) });
-  const accounts = config.saas ? require("./accounts").createAccounts({ store, config, clock, audit, logger, nsSet, devices, spaces, quota, service, w10d, live, ha, publicBase, clientIp, authFails, abuse: edge.abuse, mail: config.smtp || govNotify.enabled || opts.accountMail ? accountMail : null }) : null;
+  const accounts = config.saas ? require("./accounts").createAccounts({ store, config, clock, audit, logger, nsSet, devices, spaces, quota, service, eventStream, live, ha, publicBase, clientIp, authFails, abuse: edge.abuse, mail: config.smtp || govNotify.enabled || opts.accountMail ? accountMail : null }) : null;
   if (accounts) tsec.setSessionIdOf(accounts.sessionIdOf); // signed answers name the cookie session (X-Trellis-Session)
   if (accounts) { admin.setAccounts(accounts); if (!config.publicUrl) logger.warn("hosted accounts are on but TRELLIS_SYNC_PUBLIC_URL is unset: account e-mails can't carry links (docs/saas.md)"); }
   // package p-billing (src/billing.js; TRELLIS_SYNC_BILLING=stripe): plans, Stripe Checkout / portal / webhooks; null when off
   const billing = accounts && config.billing ? require("./billing").createBilling({ config, accounts, store, audit, logger, clock, admin, publicBase, retryDelayMs: opts.billingRetryMs }) : null;
   if (billing) { billing.start(); if (!config.billing.liveMode) logger.warn("billing runs with a Stripe test key: no real payments (docs/saas.md \"Billing\")"); }
-  return { logger, clock, store, bus, busReady, busWiring, ha, httpObs, trustRid, sigV1, serverKey, tsec, audit, service, quota, publish, refRecord, w10d, models, icsFetcher, govNotify, integrations, sendEmailNow, mcp, imap, linkPreview, unsplash, converter, caldav, webapp, broker, webdav, nextcloud, prsync, w10i, omni, oauthGoogle, ws, nsList, nsSet, spaces, checkMessage, live, signal, authFails, admin, untied, devices, requests, perToken, convertRate, PREVIEW_MAX, previewRate, tokenKey, tooMany, clientIp, selfHost, publicBase, oidc, publicApi, connect, gate, edge, abuseGate, accountMail, accounts, billing };
+  return { logger, clock, store, bus, busReady, busWiring, ha, httpObs, trustRid, sigV1, serverKey, tsec, audit, service, quota, publish, refRecord, eventStream, models, icsFetcher, govNotify, integrations, sendEmailNow, mcp, imap, linkPreview, unsplash, converter, caldav, webapp, broker, webdav, nextcloud, prsync, w10i, omni, oauthGoogle, ws, nsList, nsSet, spaces, checkMessage, live, signal, authFails, admin, untied, devices, requests, perToken, convertRate, PREVIEW_MAX, previewRate, tokenKey, tooMany, clientIp, selfHost, publicBase, oidc, publicApi, connect, gate, edge, abuseGate, accountMail, accounts, billing };
 }
 
 module.exports = { buildContext, tagRecoverySecrets };

@@ -941,7 +941,7 @@ other narrow tokens get `403 devices_forbidden`. A device may change only its ow
 
 **Removal.** `DELETE /v1/devices/:id` turns the entry into a tombstone (kind `device-removed`, same hash, kept 400 days, at
 most 500 per library): from then on the old credential gets `401 {code: "device_removed", device: <its public id>, wipe,
-reason}`, its event streams end at once (`w10d.endVia`), and every secret it created is revoked (API, capture and member
+reason}`, its event streams end at once (`eventStream.endVia`, src/event-stream.js), and every secret it created is revoked (API, capture and member
 tokens, secret calendar and e-mail addresses, a phrase sign-in it registered: tagged `viaDevice` at creation). A removed id
 or credential is never accepted again (`409 removed`); a removed device comes back only as a new device, through approval or
 the words. *Removal does not* take back data the device already holds (only the erase below can), revoke the sync key it

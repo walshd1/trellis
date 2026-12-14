@@ -50,7 +50,7 @@
  * Hosted accounts and abuse controls across nodes (src/cluster/peer.js): POST /_cluster/peer/<name> answers the handlers
  * other modules register on `peer` (sessions, organisations, passkey challenges held here).
  *
- * API: createClusterNode({config, store, logger, clock, nsSet, devices, w10d, live, ha, audit, spaces, bus, hooks}) → {preRoute(req,
+ * API: createClusterNode({config, store, logger, clock, nsSet, devices, eventStream, live, ha, audit, spaces, bus, hooks}) → {preRoute(req,
  * res) → handled?, gate(ns) → Promise, stats(), stop(), state(), index, peer}. stats(): {node_libraries,
  * node_index_publish_failures_total}. hooks.beforeFinalCopy({move}) → Promise: a test seam awaited at the start of a
  * move's final copy (createApp opts.clusterHooks; test/o-cluster-slow-final.js). Tests: test/o-cluster*.test.js.
@@ -81,7 +81,7 @@ function clusterError(status, code, message, headers = {}) {
   return Object.assign(new Error(message), { status, expose: true, extra: { code }, headers: Object.assign({ "Cache-Control": "no-store" }, headers) });
 }
 
-function createClusterNode({ config, store, logger = null, clock = () => new Date(), nsSet, devices = null, w10d = null, live = null, ha = null, audit = () => {}, spaces = null, bus = null, hooks = {} }) {
+function createClusterNode({ config, store, logger = null, clock = () => new Date(), nsSet, devices = null, eventStream = null, live = null, ha = null, audit = () => {}, spaces = null, bus = null, hooks = {} }) {
   const C = config.cluster; const me = C.nodeId; const token = C.nodeToken; const dir = config.dataDir;
   const log = optionalLog(logger);
   const now = () => clock().getTime();
@@ -344,7 +344,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
     const feed = ha && ha.feed;
     if (feed) { const t0 = Date.now(); const want = feed.noted(); while (feed.seq() < want && Date.now() - t0 < 2000) await new Promise(r => setTimeout(r, 10)); }
     let streams = 0;
-    for (const ns of group) { if (w10d && w10d.endNs) streams += w10d.endNs(ns); if (live && live.closeSpace) { try { streams += live.closeSpace(ns, "moved") || 0; } catch (e) { /* */ } } }
+    for (const ns of group) { if (eventStream && eventStream.endNs) streams += eventStream.endNs(ns); if (live && live.closeSpace) { try { streams += live.closeSpace(ns, "moved") || 0; } catch (e) { /* */ } } }
     const exports = await exportRoot(group);
     audit("cluster.move.freeze", { move: b.move, namespaces: group.length, streams });
     return { seq: feed ? feed.seq() : 0, instance: feed ? feed.instance : null, exports, digest: digestOf(exports) };

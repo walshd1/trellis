@@ -12,7 +12,7 @@
  *
  * Removal (DELETE /v1/devices/:id, or a key rotation that removes every other device) turns the entry into a tombstone of
  * kind "device-removed" under the same hash: the next request with the old credential gets 401 {code: "device_removed",
- * device: <its id>, wipe}, its event streams end at once (w10d.endVia "device:<id>") and every secret the device created
+ * device: <its id>, wipe}, its event streams end at once (eventStream.endVia "device:<id>") and every secret the device created
  * (API, capture and member tokens, secret addresses, the phrase sign-in: tagged viaDevice by app.js) is revoked. A removed
  * id or credential is never accepted again: re-adding a device always takes a fresh id and credential through an approved
  * pairing or the recovery words (the phrase sign-in token).
@@ -92,10 +92,10 @@ const clean = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u00
 const commitOf = (pubN, pubA, nonceN) => crypto.createHash("sha256").update(`trellis-pair-commit-v1|${pubN}|${pubA}|${nonceN}`).digest("base64url");
 
 /**
- * The device registry. opts: {store, config, clock, audit, w10d (event streams), w10i (Web Push), logger, nsSet, authFails}. Returns {auth(entry, ip),
+ * The device registry. opts: {store, config, clock, audit, eventStream (event streams), w10i (Web Push), logger, nsSet, authFails}. Returns {auth(entry, ip),
  * route(req, res, ctx), publicRoute(req, res, p, ctx), retired(ns), wipe(ns)}.
  */
-function createDevices({ store, config, clock = () => new Date(), audit = () => {}, w10d = null, w10i = null, logger = null, nsSet, authFails = null, adminEnrolled = () => false, untied = null }) { // untied: src/untied-tokens.js
+function createDevices({ store, config, clock = () => new Date(), audit = () => {}, eventStream = null, w10i = null, logger = null, nsSet, authFails = null, adminEnrolled = () => false, untied = null }) { // untied: src/untied-tokens.js
   const now = () => clock().getTime();
   const ttl = config.pairTtlMs || 10 * 60 * 1000;
   const maxDevices = config.maxDevices || 100;
@@ -150,7 +150,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     e.text = sentence(e);
     await editFile(ns, j => { j.activity.push(e); if (j.activity.length > ACT_MAX) j.activity = j.activity.slice(-ACT_MAX); });
     const gone = e.kind === "removed" || e.kind === "signed-out" ? e.device : null;
-    if (w10d && w10d.notify) w10d.notify(ns, "devices", e, gone ? "device:" + gone : null);
+    if (eventStream && eventStream.notify) eventStream.notify(ns, "devices", e, gone ? "device:" + gone : null);
     if (w10i && w10i.pushNotice && ["removed", "added", "readded"].includes(e.kind) && e.how !== "token")
       w10i.pushNotice(ns, { text: e.text }, { except: gone }).catch(err => logger && logger.warn("device notice push failed", { err: String(err) }));
     return e;
@@ -237,7 +237,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
   async function remove(ns, id, { wipe, reason, byName = null, by = null }) {
     const e = await store.retireSecret(ns, "device", id, "device-removed", { wipe: !!wipe, reason, removedAt: new Date(now()).toISOString() });
     if (!e) return -1;
-    if (w10d) w10d.endVia(ns, "device:" + id);
+    if (eventStream) eventStream.endVia(ns, "device:" + id);
     seen.delete(ns + ":" + id);
     const n = await store.revokeVia("viaDevice", ns + ":" + id);
     await store.pruneKind(ns, "device-removed", now() - TOMB_KEEP_MS, TOMB_MAX);

@@ -201,7 +201,7 @@ function createNodeMetrics(o) {
       auditAt.set({}, Math.round(auditCheckedAt / 1000));
     }
     if (!app) return;
-    try { const w = app.w10d && app.w10d.stats ? app.w10d.stats() : null; sse.set({ channel: "events" }, w ? w.streams : 0); if (w && w.max > 0) sseLimit.set({ channel: "events" }, w.max); } catch (e) { /* */ }
+    try { const w = app.eventStream && app.eventStream.stats ? app.eventStream.stats() : null; sse.set({ channel: "events" }, w ? w.streams : 0); if (w && w.max > 0) sseLimit.set({ channel: "events" }, w.max); } catch (e) { /* */ }
     try { const l = app.live && app.live.stats ? app.live.stats() : null; sse.set({ channel: "live" }, l ? l.streams : 0); if (l && l.max > 0) sseLimit.set({ channel: "live" }, l.max); } catch (e) { /* */ }
     // totals kept by the modules themselves: they live as long as the app, and a promotion builds a new app, which
     // Prometheus' rate() / increase() treat as a counter reset

@@ -20,7 +20,7 @@ test("ACL-01 server.close() stops each background part once, last registered fir
   const h = await startApp({ TRELLIS_SYNC_SPACES: "1" });
   const calls = [];
   const { app } = h;
-  spy(calls, app.w10d, "closeAll", "events");
+  spy(calls, app.eventStream, "closeAll", "events");
   if (app.live) spy(calls, app.live, "closeAll", "live");
   if (app.signal) spy(calls, app.signal, "close", "signal");
   spy(calls, app.imap, "stop", "imap");

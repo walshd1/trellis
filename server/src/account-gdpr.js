@@ -108,13 +108,13 @@ async function exportZip({ store, config, ns, account, devices = null, orgs = nu
 }
 
 /**
- * Delete library ns for good (see the header). ctx: {store, config, ns, spaces?, quota?, service?, w10d?, live?, leave?(ns)}.
+ * Delete library ns for good (see the header). ctx: {store, config, ns, spaces?, quota?, service?, eventStream?, live?, leave?(ns)}.
  * → {secrets, spaces, files}.
  */
-async function purgeLibrary({ store, config, ns, spaces = null, quota = null, service = null, w10d = null, live = null, leave = null }) {
+async function purgeLibrary({ store, config, ns, spaces = null, quota = null, service = null, eventStream = null, live = null, leave = null }) {
   if (!NS_RE.test(String(ns))) throw new Error("bad namespace");
   if (leave) leave(ns);
-  if (w10d && w10d.endNs) w10d.endNs(ns);
+  if (eventStream && eventStream.endNs) eventStream.endNs(ns);
   const dataDir = config.dataDir; let nSpaces = 0;
   // the shared spaces the library created and still owns: member tokens, folder, index entry. One it handed over (another
   // library's member owns it now) stays with its owner: the library's own memberships there go, nothing else

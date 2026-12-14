@@ -19,7 +19,7 @@ const { createAttachments } = require("../src/handlers/attachments");
 const untouchable = name => new Proxy({}, { get: (_, k) => { if (k === "then") return undefined; throw new Error(`${name}.${String(k)} touched`); } });
 const ctx = (seg, M = "GET") => ({ url: new URL("http://x/v1/" + seg.join("/")), seg, M, ns: "n", q: {}, auth: { kind: "full", projects: [] }, lim: null });
 const records = () => createRecords({ config: untouchable("config"), service: untouchable("service") });
-const secrets = (over = {}) => createSecrets(Object.assign({ config: untouchable("config"), store: untouchable("store"), devices: untouchable("devices"), w10d: untouchable("w10d"), nsSet: untouchable("nsSet"), clock: () => { throw new Error("clock touched"); }, publicBase: () => { throw new Error("publicBase touched"); }, API_SCOPES: [] }, over));
+const secrets = (over = {}) => createSecrets(Object.assign({ config: untouchable("config"), store: untouchable("store"), devices: untouchable("devices"), eventStream: untouchable("eventStream"), nsSet: untouchable("nsSet"), clock: () => { throw new Error("clock touched"); }, publicBase: () => { throw new Error("publicBase touched"); }, API_SCOPES: [] }, over));
 
 const RECORDS = ["tasks", "import", "projects", "pages", "areas", "sections"];
 const REGISTRY = ["contexts", "people", "search"];

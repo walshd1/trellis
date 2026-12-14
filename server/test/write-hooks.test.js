@@ -57,7 +57,7 @@ test("WH-02 each write path nudges the event streams and emits trellis.event.lib
   try {
     const events = [], nudges = [];
     await h.app.bus.subscribe("trellis.event.library-changed", { group: "wh", handler: m => { events.push(m.payload); } });
-    h.app.w10d.watch({ has: ns => ns === NS_A, changed: (ns, info) => nudges.push({ ns, info }) });
+    h.app.eventStream.watch({ has: ns => ns === NS_A, changed: (ns, info) => nudges.push({ ns, info }) });
     let n = 0;
     for (const [name, call] of Object.entries(WRITES)) {
       n++; const e0 = events.length, n0 = nudges.length;

@@ -27,7 +27,7 @@ function createApp(config, opts = {}) {
   // every part of the server, built in a fixed order (src/compose.js); late: what they reach that is built below
   const late = { isDraining: () => draining, cluster: () => cluster, authenticateProven: req => authenticateProven(req), noteCredential: a => noteCredential(a) };
   const parts = buildContext(config, opts, late);
-  const { logger, clock, store, bus, busReady, ha, httpObs, trustRid, serverKey, tsec, audit, service, quota, publish, w10d, integrations, mcp, imap, converter, caldav, webapp, broker, nextcloud, w10i, omni, ws, nsSet, spaces, live, signal, authFails, admin, devices, requests, perToken, clientIp, publicBase, oidc, publicApi, gate, edge, accounts, billing } = parts;
+  const { logger, clock, store, bus, busReady, ha, httpObs, trustRid, serverKey, tsec, audit, service, quota, publish, eventStream, integrations, mcp, imap, converter, caldav, webapp, broker, nextcloud, w10i, omni, ws, nsSet, spaces, live, signal, authFails, admin, devices, requests, perToken, clientIp, publicBase, oidc, publicApi, gate, edge, accounts, billing } = parts;
   const originAllowed = o => !!o && (config.corsOrigins.includes("*") || config.corsOrigins.includes(o));
 
   function corsHeaders(req) {
@@ -47,19 +47,19 @@ function createApp(config, opts = {}) {
   const { noteCredential, authenticateProven, API_SCOPES } = auth;
   // the /v1 handler families (src/handlers/; SRV-02 step 4)
   const families = {
-    attachments: createAttachments({ config, store, service, quota, corsHeaders, w10d }),
+    attachments: createAttachments({ config, store, service, quota, corsHeaders, eventStream }),
     records: createRecords({ config, service }),
     sync: createSync({ config, service, spaces, live }),
     services: createServices({ connect: parts.connect, models: parts.models, devices, ws, oauthGoogle: parts.oauthGoogle, clientIp, tsec, bearerOf: auth.bearerOf, publicBase }),
     capture: createCapture({ config, store, service, quota }),
     integrations: createIntegrations({ config, webdav: parts.webdav, nextcloud, prsync: parts.prsync, govNotify: parts.govNotify, imap, omni, integrations, w10i, audit, publicBase }),
     tools: createTools({ config, store, spaces, previewRate: parts.previewRate, tokenKey: parts.tokenKey, linkPreview: parts.linkPreview, unsplash: parts.unsplash, converter, convertRate: parts.convertRate, abuseGate: parts.abuseGate, refRecord: parts.refRecord, publish, icsFetcher: parts.icsFetcher, publicBase }),
-    secrets: createSecrets({ config, store, devices, w10d, nsSet, clock, publicBase, API_SCOPES }),
+    secrets: createSecrets({ config, store, devices, eventStream, nsSet, clock, publicBase, API_SCOPES }),
   };
   // the /v1 handler registry (src/route-handlers.js; SRV-01): each handler under the id of the gate entry it serves; a
   // handler for an id that is not an authenticated /v1 entry, or a second one for an id, stops the server here at start
   const routes = createHandlerRegistry(gate.table);
-  for (const family of [w10d, families.attachments, families.records, families.secrets, families.sync, families.services, families.capture, families.integrations, families.tools]) {
+  for (const family of [eventStream, families.attachments, families.records, families.secrets, families.sync, families.services, families.capture, families.integrations, families.tools]) {
     for (const [id, fn] of Object.entries(family.handlers)) routes.add(id, fn);
     for (const [prefix, fn] of Object.entries(family.trees || {})) for (const id of routes.under(prefix)) routes.add(id, fn);
   }
@@ -84,7 +84,7 @@ function createApp(config, opts = {}) {
 
   // a node in a cluster (package o-scale, src/cluster/node.js): the node token on proxied requests, the internal
   // /_cluster/ API, the move guard, the index feed the proxies follow; null outside a cluster
-  const cluster = config.cluster ? require("./cluster/node").createClusterNode({ config, store, logger, clock, nsSet, devices, w10d, live, ha, audit, spaces, admin, bus, hooks: opts.clusterHooks || {} }) : null;
+  const cluster = config.cluster ? require("./cluster/node").createClusterNode({ config, store, logger, clock, nsSet, devices, eventStream, live, ha, audit, spaces, admin, bus, hooks: opts.clusterHooks || {} }) : null;
   // hosted accounts and abuse controls across the cluster (src/cluster/peer.js): sessions, organisations, challenges, limits
   if (cluster) { if (accounts) accounts.attachPeer(cluster.peer); if (edge.abuse.enabled) edge.abuse.attachPeer(cluster.peer); }
   const server = http.createServer((req, res) => {
@@ -118,7 +118,7 @@ function createApp(config, opts = {}) {
   // the nested close wrappers ran in before). Open streams would keep server.close() waiting forever, so they end here.
   const closers = [];
   const onClose = fn => { closers.push(fn); };
-  onClose(() => w10d.closeAll()); // open event streams
+  onClose(() => eventStream.closeAll()); // open event streams
   if (live) onClose(() => live.closeAll()); // and live streams
   if (signal) onClose(() => signal.close()); // and waiting signalling reads
   onClose(() => imap.stop()); // IMAP watchers end with the server
@@ -129,7 +129,7 @@ function createApp(config, opts = {}) {
   if (!opts.bus) onClose(() => { bus.stop().catch(() => {}); }); // the bus drains (its outbox keeps the rest)
   const closeServer = server.close.bind(server);
   server.close = function (cb) { for (const fn of closers.slice().reverse()) fn(); return closeServer(cb); };
-  return { stages: pipeline.names, routes, server, serverKey, tsec, store, service, broker, bus, busReady, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, w10d, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
+  return { stages: pipeline.names, routes, server, serverKey, tsec, store, service, broker, bus, busReady, mcp, caldav, integrations, omni, ws, nextcloud, webapp, w10i, eventStream, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }

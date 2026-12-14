@@ -18,8 +18,8 @@ const { SCOPES: MCP_SCOPES } = require("../mcp");
 const { readJson, send, HttpError } = require("../http-util");
 
 
-/** deps: {config, store, devices, w10d, nsSet, clock, publicBase(req), API_SCOPES} → {handlers: {gate entry id: fn(req, res, {seg, M, ns, auth, …})}}. */
-function createSecrets({ config, store, devices, w10d, nsSet, clock, publicBase, API_SCOPES }) {
+/** deps: {config, store, devices, eventStream, nsSet, clock, publicBase(req), API_SCOPES} → {handlers: {gate entry id: fn(req, res, {seg, M, ns, auth, …})}}. */
+function createSecrets({ config, store, devices, eventStream, nsSet, clock, publicBase, API_SCOPES }) {
   async function secrets(req, res, { seg, M, ns, auth }) {
     // ---- in-app API tokens (wave 9): named, scoped (read / write / capture), optional project limits and expiry ----
     if (seg[0] === "api-tokens") {
@@ -60,7 +60,7 @@ function createSecrets({ config, store, devices, w10d, nsSet, clock, publicBase,
     if (seg[0] === "recovery" && seg.length === 1) {
       if (auth.kind !== "full") throw new HttpError(403, "only the library's own token manages phrase sign-in");
       /** Drop what the old sign-in left: secrets made through it and event streams it opened. Returns how many secrets. */
-      const dropOld = async () => { w10d.endVia(ns, "recovery"); return store.revokeViaRecovery(ns); };
+      const dropOld = async () => { eventStream.endVia(ns, "recovery"); return store.revokeViaRecovery(ns); };
       // devices: the devices the words added (src/devices.js addedByWords), which turning phrase sign-in off removes too
       if (M === "GET") { const l = await store.listSecrets(ns, "recovery"); return send(res, 200, { set: l.length > 0, createdAt: l.length ? l[0].createdAt : null, via: auth.via || "token", devices: await devices.addedByWords(ns, auth) }, { "Cache-Control": "no-store" }); }
       if (M === "PUT") {
