@@ -130,9 +130,9 @@
   ACT["zkx-pdel"] = el => setProp(el.dataset.v, el.dataset.k, undefined);
   /** The Add property dialog: pick a defined property or define a new one (name and type). */
   function defForm(pid) {
-    const ds = defs(); const ks = propKeys();
+    const ks = propKeys();
     openModal(`<h2>${esc(LX("om.addProp", "Add property"))}</h2><form data-form="zkx-padd" data-v="${esc(pid || "")}" class="stack" autocomplete="off"><label class="lbl">${esc(LX("mg.name", "Name"))}<input class="ctl" name="k" list="zkx-pks" required maxlength="40" pattern="[A-Za-z_][A-Za-z0-9_\\-]*" aria-describedby="zkx-perr"></label><datalist id="zkx-pks">${ks.map(k => `<option value="${esc(k)}">`).join("")}</datalist><label class="lbl">${esc(LX("zk.type", "Type"))}<select class="ctl" name="t">${PT.map(t => `<option value="${t}">${esc(ptLabel(t))}</option>`).join("")}</select></label><label class="lbl">${esc(IT("popts", "Choices (a, b, c)"))}<input class="ctl" name="o"></label><p id="zkx-perr" class="w12n-err" role="alert"></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(LX("capture.add", "Add"))}</button></div></form>`);
-    void ds; setTimeout(() => { const i = $q('#modalWrap input[name="k"]'); if (i) i.focus(); }, 30);
+    setTimeout(() => { const i = $q('#modalWrap input[name="k"]'); if (i) i.focus(); }, 30);
   }
   /** Define (or retype) a property for the whole box: {k, t, o}. */
   function define(k, t, o) {
@@ -434,7 +434,7 @@
     const op = el.dataset.op, i = +el.dataset.i; const t = $q("#modalWrap [data-zkx-ctitle]"); if (t) CMP.title = t.value.trim().slice(0, 300);
     if (op === "up" || op === "down") { const j = op === "up" ? i - 1 : i + 1; if (j < 0 || j >= CMP.ids.length) return; [CMP.ids[i], CMP.ids[j]] = [CMP.ids[j], CMP.ids[i]]; cmpDraw(); const b = $q(`#modalWrap [data-act="zkx-cmp"][data-op="${op}"][data-i="${j}"]`); if (b && !b.disabled) b.focus(); return; }
     if (op === "del") { CMP.ids.splice(i, 1); cmpDraw(); return; }
-    const title = CMP.title || IT("cmpDefault", "Manuscript"); const md = compileMd(CMP.ids, { title, heads: CMP.heads, showIds: CMP.showIds, links: CMP.links }); X.lastCompile = md;
+    const title = CMP.title || IT("cmpDefault", "Manuscript"); const md = compileMd(CMP.ids, { title, heads: CMP.heads, showIds: CMP.showIds, links: CMP.links }); 
     if (op === "page") { const body = md.replace(/^# [^\n]*\n+/, ""); const pg = AFP.create({ title, body, soon: true }); flush(); closeModal(); go("page-" + pg.id); toast(IT("cmpMade", "Created the manuscript “{title}”.", { title })); return; }
     if (op === "md") deliver(title + ".md", md, "text/markdown");
     else if (op === "docx") Lazy.use("office", () => deliver(title + ".docx", W12N.docxBytes(title, md.replace(/^# [^\n]*\n+/, ""), [], ""), DOCX));
@@ -474,7 +474,6 @@
     BOARD.sel = new Set(); BOARD.q = "";
     openModal(`<h2>${esc(IT("board", "Add slip-box notes"))}</h2><input class="ctl" type="search" id="zkx-bq" placeholder="${esc(LX("w12n.omniPh", "Search or create a note"))}" aria-label="${esc(IT("board", "Add slip-box notes"))}"><div class="stack zkx-blist" id="zkx-bres">${boardRows()}</div><label class="zk-gt"><input type="checkbox" id="zkx-bl" checked>${esc(IT("bLinks", "Draw links between the cards"))}</label><label class="zk-gt"><input type="checkbox" id="zkx-bk">${esc(IT("bLinked", "Also add the notes they link to"))}</label><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="zkx-board" data-op="add">${esc(LX("capture.add", "Add"))}</button></div>`);
     const q = $q("#zkx-bq"); q.focus(); q.addEventListener("input", () => { BOARD.q = q.value; $q("#zkx-bres").innerHTML = boardRows(); });
-    void e;
   };
   ACT["zkx-boardc"] = el => { if (el.checked) BOARD.sel.add(el.dataset.v); else BOARD.sel.delete(el.dataset.v); };
 

@@ -158,7 +158,6 @@
   /** A small TeX → MathML converter used until (or instead of) KaTeX: fractions, roots, scripts, Greek letters, operators and matrices. @param {string} tex @param {boolean} block display math */
   function texToMathML(tex, block) {
     let i = 0; const s = String(tex);
-    const peek = () => s[i];
     function group() { // returns mathml for one atom
       while (s[i] === " ") i++;
       const c = s[i];
@@ -196,7 +195,6 @@
       return base;
     }
     const out = []; let guard = 0; while (i < s.length && guard++ < 5000) { if (s[i] === "}") { i++; continue; } out.push(script()); }
-    void peek;
     return `<math${block ? ' display="block"' : ""}><mrow>${out.join("")}</mrow></math>`;
   }
   /* Formulas come from synced and imported notes, so their cost is bounded (red-team WEB-R3-02: KaTeX 0.16.9 renders a long

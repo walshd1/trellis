@@ -118,7 +118,7 @@ const W11N = (() => {
     const p = AFP.get(pid); const ttl = $q(`[data-afp-title="${CSS.escape(pid)}"]`);
     if (p && !String(p.title || "").trim() && ttl) { pendCaret = Object.assign({ pid }, caretPath(r) || {}); setTimeout(() => ttl.focus(), 90); }
     else { setTimeout(() => { hit.ed.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }, 90); }
-    W.lastCursor = { pid, ok: true }; return true;
+    return true;
   }
   // Enter in the title of a page that waits for its caret: jump to the {{cursor}} place (js/notes/pages.js focuses the body first)
   document.addEventListener("keydown", e => {

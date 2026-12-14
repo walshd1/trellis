@@ -41,10 +41,10 @@
   }
   /** Compare two property values for sorting (lists by length, numbers, dates, text with the locale). */
   function cmpVals(a, b, f) {
-    const d = PROP_TYPES[f]; if (Array.isArray(a) || Array.isArray(b)) return (a || []).length - (b || []).length;
+    if (Array.isArray(a) || Array.isArray(b)) return (a || []).length - (b || []).length;
     if (typeof a === "number" && typeof b === "number") return a - b;
     if (typeof a === "boolean" || typeof b === "boolean") return (a ? 1 : 0) - (b ? 1 : 0);
-    void d; return String(a).localeCompare(String(b), undefined, { numeric: true });
+    return String(a).localeCompare(String(b), undefined, { numeric: true });
   }
   /** Columns of a view: its own list, else name + type + the types' properties (up to 6) + last edited. */
   function cols(o, v) {
@@ -210,7 +210,7 @@
     "om-sort-del": withV((o, v, el) => { v.sorts = (v.sorts || []).filter((_, j) => j !== +el.dataset.i); }),
     "om-sort": withV((o, v, el) => { const i = +el.dataset.i; v.sorts = (v.sorts || []).map((s, j) => (j === i ? Object.assign({}, s, { [el.dataset.f === "dir" ? "dir" : "key"]: el.value }) : s)); }),
     "om-cal": (el, e, c) => { const o = O(el); if (!o) return; const cal = S.ui.omCal = S.ui.omCal || {}; const d = parseYmd((cal[o.key] || today().slice(0, 7)) + "-01"); d.setMonth(d.getMonth() + +c.v); cal[o.key] = ymd(d).slice(0, 7); refresh(o.key); },
-    "om-v-new": el => { const o = O(el); if (!o) return; const v = curView(o); const rw = OM.createObject(o.newType, { tplId: v.tplId || undefined }); if (o.add) o.add(rw.id); const g = v.kind === "kanban" ? null : null; void g; go(OM.route(rw)); },
+    "om-v-new": el => { const o = O(el); if (!o) return; const v = curView(o); const rw = OM.createObject(o.newType, { tplId: v.tplId || undefined }); if (o.add) o.add(rw.id); go(OM.route(rw)); },
     "om-v-graph": el => { S.ui.omG = Object.assign({}, S.ui.omG || {}, { only: el.dataset.o, center: null }); go("graph"); },
     "om-kmove": el => { const o = O(el); const rw = OM.row(el.dataset.r); if (!o || !rw) return; const v = curView(o); applyGroup(rw, v.group || "type", el.value); refresh(o.key); },
     "om-cell": (el, e) => { if (e && e.target && e.target.closest && e.target.closest("a,button,input,select")) return; cellEdit(el); },

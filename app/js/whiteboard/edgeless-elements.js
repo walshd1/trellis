@@ -165,7 +165,6 @@
     label: e => (e.tool === "highlighter" ? IT("t.highlight", "Highlighter stroke") : IT("t.stroke", "Pen stroke")),
     render(e, g, c) {
       const s = sty(e); const pts = e.pts || []; if (!pts.length) return "";
-      const k = (e.w0 || 1); void k;
       return `<g${R.rotAttr(g)}><path transform="translate(${f2(g.x)} ${f2(g.y)})" d="${G.smoothPath(pts)}" fill="none" stroke="${R.colour(s.stroke, "stroke", c.resolved)}" stroke-width="${f2(s.sw)}" stroke-linecap="round" stroke-linejoin="round"${s.op != null ? ` opacity="${s.op}"` : ""}/></g>`;
     },
     hit(e, g, x, y, tol) { const [lx, ly] = G.toLocal(g, x, y); return G.hitPolyline(e.pts || [], lx, ly, tol + sty(e).sw / 2); },

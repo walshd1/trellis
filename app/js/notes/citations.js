@@ -177,7 +177,7 @@
     const r = document.createRange(); r.setStart(cx.node, cx.start); r.setEnd(cx.node, cx.end); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
     cx.ed.focus(); let ok = false; try { ok = document.execCommand("insertText", false, text); } catch (e) { ok = false; }
     if (!ok) { r.deleteContents(); const tn = document.createTextNode(text); r.insertNode(tn); const nr = document.createRange(); nr.setStartAfter(tn); nr.collapse(true); sel.removeAllRanges(); sel.addRange(nr); cx.ed.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text })); }
-    W.lastPick = it.id; acClose();
+    acClose();
   }
   document.addEventListener("input", e => { const ed = e.target && e.target.closest && e.target.closest('[contenteditable="true"]'); if (!ed || !ed.closest(".afp-seg, .afe-wrap")) { if (AC.el) acClose(); return; } setTimeout(() => acUpdate(ed), 0); }, true);
   /** The @ autocomplete's keys (window keydown, capture, registered at start-up by js/notes/search.js). @param {KeyboardEvent} e */

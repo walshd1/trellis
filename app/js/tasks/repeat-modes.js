@@ -48,7 +48,6 @@
       const pid = Engine.parentOf ? Engine.parentOf(real, S.tasks) : null; if (pid && typeof relateTasks === "function") relateTasks(pid, nx.id, "subtask");
       made++;
     });
-    W.lastSpawn = made;
     return made;
   }
   W.spawnByDate = spawnByDate;

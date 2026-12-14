@@ -312,7 +312,7 @@
     const todo = p.attachments.filter(a => a && a.local === "idb" && a.device === me && !F.urls.has(a.id)); if (!todo.length) return;
     attBusy.add(p.id);
     Promise.all(todo.map(a => F.getFile(a.id).then(b => { if (b && !F.urls.has(a.id)) { F.urls.set(a.id, URL.createObjectURL(b)); return 1; } return 0; }, () => 0))).then(r => {
-      attBusy.delete(p.id); void r; fillAtts();
+      attBusy.delete(p.id); fillAtts();
     });
   }
   AFTER.push(m => {

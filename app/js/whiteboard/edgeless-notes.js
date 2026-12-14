@@ -50,7 +50,7 @@
       s.edit = { id: e.id, html: true, end: save => {
         hn.el.removeEventListener("keydown", onKey, true); hn.el.classList.remove("edg-note-ed");
         try { if (api) { if (docId) AFP.update(docId, { body: api.getValue() }); else e.md = String(api.getValue()).slice(0, M.MAX_MD); api.destroy(); } } catch (x) { console.error(x); }
-        hn.sig = null; void save; R.commit("note"); R.drawSoon();
+        hn.sig = null; R.commit("note"); R.drawSoon();
       } };
       setTimeout(() => { try { if (api && api.focus) api.focus(); else { const ce = box.querySelector("[contenteditable=true]"); if (ce) ce.focus(); } } catch (x) { /* */ } }, 0);
     },

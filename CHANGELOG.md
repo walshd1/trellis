@@ -169,6 +169,15 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   so is an unused copy of the checklist's announcer in `js/projects/sidebar-nest-hover.js`. Start-up code is about 0.6
   KB smaller and its limit was lowered to match. Clean code audit FEA-12. Tests: ARCH-11 (no other hidden live region;
   fails on the old checklist-drag.js and edgeless.js), and W6U, A11YG-03 and the edgeless smoke read the shared region.
+- App: dead code and write-only test probes are gone. `AFDB.moveCard` had no caller; the editor had a `dragstart`
+  listener and a read-only `click` listener that did nothing and a key branch that could never run; eleven `void name;`
+  statements kept unused variables alive, and the names they kept are deleted too. Seven members were written and never
+  read: `lastPick` (citations), `lastInlined` (docs import), `lastCursor` (templates), `lastCompile` (slip-box compile),
+  `lastSpawn` (repeats), the slip-box folder's file log and the e-mail reminder call log. The AI prompt recorders the
+  audit named were already capped at 20 entries (`recentLog`). No behaviour change; start-up code is 200 B smaller and
+  its limit was lowered to match. Clean code audit FEA-17. Test: ARCH-12 (no `void name;` statement; fails on the old
+  editor-core.js) and the suites of the files changed (zettel, objects, edgeless, wave5-data, wave11-notes, docs-io,
+  zk-more, d-notes, mindwtr-gaps, appflowy-db, features, appflowy-editor, docs-editor).
 - App: `setSetting(key, value)` in `js/core/core.js` sets one top-level setting and saves it. It replaces 151 pairs of
   `S.settings.key = value; saveSettings()` in 82 files. Three pairs after a brace-less `if` or `else` keep their form,
   because there the save runs whatever the condition. No behaviour change; start-up code is about 1.1 KB smaller and its

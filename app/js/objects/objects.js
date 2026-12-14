@@ -465,7 +465,7 @@ const OM = (() => {
     "om-feat-pick": el => viaUI("featModal", el.dataset.coll, el.dataset.id),
     "om-new-type": () => viaUI("newTypeModal"),
     "om-new-object": el => viaUI("newObjectModal", el && el.dataset ? el.dataset.v : null),
-    "om-graph-local": (el, e, c) => { const u = (S.ui.omG = Object.assign({}, S.ui.omG || {}, { center: c.v || el.dataset.v })); void u; go("graph"); },
+    "om-graph-local": (el, e, c) => { S.ui.omG = Object.assign({}, S.ui.omG || {}, { center: c.v || el.dataset.v }); go("graph"); },
     "om-tpl-use": (el, e, c) => { closeModal(); const coll = el.dataset.coll || "pages"; const p = useAsTemplate(coll, c.v); if (p) toast(IT("tplMade", "Saved as a template of {type}.", { type: (type(p.tplType) || {}).name || "" })); },
     "om-home": (el, e, c) => { closeModal(); setHome(el.dataset.route || ""); },
     "om-widget-add": el => viaUI("widgetModal", el && el.dataset ? el.dataset.v : null),

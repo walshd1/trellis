@@ -106,7 +106,6 @@
     on("change", e => { if (e.target && e.target.type === "checkbox") { e.target.toggleAttribute("checked", e.target.checked); commit(st, true); } });
     on("focusout", () => setTimeout(() => { if (!st.ed.contains(document.activeElement) && !st.wrap.contains(document.activeElement)) { hideFloat(st); flush(st); } }, 0));
     on("focusin", () => { if (st.codeTimer) clearTimeout(st.codeTimer); });
-    on("dragstart", e => { if (!e.target.closest || !e.target.closest(".afe-handle")) { /* native text drag stays */ } });
     const mm = e => onHover(st, e); st.wrap.addEventListener("mousemove", mm); st.offs.push(() => st.wrap.removeEventListener("mousemove", mm));
     const ml = () => { if (st.hb && !st.dragging) st.hb.hidden = true; }; st.wrap.addEventListener("mouseleave", ml); st.offs.push(() => st.wrap.removeEventListener("mouseleave", ml));
     const uiClick = e => onUiClick(st, e); st.wrap.addEventListener("click", uiClick); st.offs.push(() => st.wrap.removeEventListener("click", uiClick));
@@ -196,7 +195,6 @@
     if (mod(e) && !e.shiftKey && (k === "f" || k === "h")) { stop(); openFind(st, k === "h"); return; }
     if (mod(e) && !e.shiftKey && (k === "b" || k === "i")) { stop(); exec(st, k === "b" ? "bold" : "italic"); return; }
     if (e.altKey && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { stop(); moveBlock(st, curBlock(st), e.key === "ArrowUp" ? -1 : 1); return; }
-    if (mod(e) && e.altKey) { /* fallthrough */ }
     if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && /^[0-9]$/.test(e.key)) { stop(); const k = DIGIT_TURN[+e.key]; if (k === "callout") { const b = curBlock(st); if (b && b.classList && b.classList.contains("afe-callout")) return; turnInto(st, "callout"); } else turnInto(st, k); return; }
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (e.defaultPrevented) { e.stopPropagation(); return; } // table cells: js/notes/editor-tables.js (pages) and js/tasks/rich-notes.js (task notes) move between cells
@@ -1329,7 +1327,6 @@
     };
     setRO(!!opts.readOnly);
     st = create(ed, Object.assign({}, opts, { wrap, key: opts.key || ed, onChange: md => { opts.value = md; if (opts.onChange) opts.onChange(md); } }));
-    if (opts.readOnly) { ed.addEventListener("click", e => { const tw = e.target.closest("summary"); void tw; }); }
     const tracked = opts.readOnly ? null : trackEditor(st, opts.track, String(opts.value || ""), md => { opts.value = md; if (opts.onChange) opts.onChange(md); });
     const api = {
       el: ed,

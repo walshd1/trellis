@@ -85,7 +85,7 @@
     const g = G.cache; if (!cv || !g) return; const t0 = performance.now();
     const dpr = window.devicePixelRatio || 1; const w = cv.clientWidth || 300, h = cv.clientHeight || 300;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
-    const vk = G.key + "|" + w + "x" + h; if (!G.view || G.viewKey !== G.key) { G.view = fitView(g, w, h); G.viewKey = G.key; }
+    if (!G.view || G.viewKey !== G.key) { G.view = fitView(g, w, h); G.viewKey = G.key; }
     const v = G.view; const x = cv.getContext("2d"); if (!x) return;
     x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
     const u = gui(); const ns = Math.max(0.3, Math.min(3, +u.size || 1)), lw = Math.max(0.3, Math.min(4, +u.link || 1)); const rad = n => Math.min(10, 3 + Math.sqrt(n.deg) * 1.4) * ns;
@@ -124,7 +124,7 @@
       if (c.pri === 2) { x.fillStyle = cssVar("--surface", "#fff"); x.globalAlpha = 0.9; x.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); x.globalAlpha = 1; }
       x.fillStyle = fg; x.fillText(t, x0, y1); placed.push(Object.assign(box, { id: c.n.p.id, text: t, full }));
     });
-    W.perf.labels = placed; W.perf.draw = performance.now() - t0; void vk;
+    W.perf.labels = placed; W.perf.draw = performance.now() - t0;
   }
   /** The graph node under a canvas point, or -1. */
   function nodeAt(cv, px, py) {
@@ -487,7 +487,7 @@
     } catch (x) { console.error(x); toast(x && x.code === "zip_limit" && x.message ? x.message : IT("importErr", "Those files couldn't be imported.")); }
   };
   actLayers("zk-import", "zk-import-files");
-  ACT["zk-export"] = () => { const f = exportZip(); void f; };
+  ACT["zk-export"] = () => { exportZip(); };
   /* the rules only these views use (the rest stay in js/notes/zettel.js: rows, the drawer and other slip-box files use them) */
   addStyle(`
   .zk-id-big{font-size:13px;padding:2px 6px}

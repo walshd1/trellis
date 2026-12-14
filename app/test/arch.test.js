@@ -163,4 +163,15 @@ ok("ARCH-11 a hidden live region for screen readers is the shared one in js/core
   assert.deepStrictEqual(found, [], "use srSay(msg) (js/core/ui-base.js) in: " + found.join(", "));
 });
 
+ok("ARCH-12 no statement \"void name;\" keeps an unused name alive: delete the name instead", () => {
+  // Clean code audit FEA-17: eleven such statements kept unused variables, parameters and helpers from lint warnings.
+  const { strip } = require("../../scripts/strip-comments.js");
+  const JS = path.join(__dirname, "..", "js"), found = [];
+  const keepAlive = src => (strip(src).match(/(?:^|[;{}])\s*void [A-Za-z_$][\w$]*\s*;/gm) || []).length;
+  assert.strictEqual(keepAlive("const k = 1; void k;\n  void peek;\nreturn void 0;\nx = void f();\n"), 2, "the probe finds both keep-alives and nothing else");
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) { const k = path.relative(JS, p).split(path.sep).join("/"); if (keepAlive(fs.readFileSync(p, "utf8"))) found.push(k); } } };
+  walk(JS);
+  assert.deepStrictEqual(found, [], "\"void name;\" in: " + found.join(", "));
+});
+
 console.log(`arch.test.js: ${n} checks passed (overrides ${r.totals.overrides}, wrapGlobal ${r.totals.wrapGlobal}, typeof guards ${r.totals.typeofGuards})`);

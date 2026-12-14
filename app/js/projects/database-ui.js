@@ -7,7 +7,7 @@
  * the office export's sheets and the Filter.compile / Filter.search replacement, and stubs every ACT, AFTER, DRAWER_SECTIONS entry
  * and document listener this file fills in, at its old place: it loads this file as the Lazy group "database" (with
  * js/projects/database-calendar.js) on first use (a database view, the drawer of a project task, an action) or when idle.
- * Exposes on AFDB: openProperties, editorHTML, calcValue, lastRows, moveCard, calMove, resizeColumn, saved (exports, a test hook),
+ * Exposes on AFDB: openProperties, editorHTML, calcValue, lastRows, calMove, resizeColumn, saved (exports, a test hook),
  *   _ui {view, drawer, mountExt, afterGrid} and _ev (DOM handlers) for database.js's stubs. Uses AFDB._h (database.js helpers).
  * Registers: ACT afd-set, afd-multi, form:afd-addopt, afd-range, afd-cl-tog, afd-cl-del, form:afd-cl-add, afd-rel-del, afd-rel-add,
  *   afd-file-del, form:afd-file-add, afd-file-att, afd-modal-done, afd-pm-*, form:afd-pm-add, form:afd-opt-add, afd-opt-name,
@@ -426,7 +426,6 @@
     if (moved) renderBody();
   };
   EV.cardDragend = () => { if (cardDrag) { cardDrag = null; S.dragging = false; renderBody(); } };
-  W.moveCard = (vid, taskId, from, to, fromSub, toSub) => { const c = viewOf(document.querySelector(`[data-pv][data-vid="${CSS.escape(vid)}"]`)); if (!c) return false; const R = { kind: c.kind, o: c.o }; let ok = from !== to ? applyGroup(S.tasks[taskId], gkey(R, c.view), R, from, to) : false; if (toSub != null && fromSub !== toSub) ok = applyGroup(S.tasks[taskId], c.view.subGroupBy, R, fromSub, toSub) || ok; return !!ok; };
 
   /* ================================================================ Gallery, Feed, Form, Chart, Calendar */
   function galleryHTML(R, v, tasks) {

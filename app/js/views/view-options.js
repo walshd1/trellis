@@ -371,7 +371,6 @@
   startObs();
   ACT["form:mg-newproj"] = f => {
     const name = f.name.value.trim(); if (!name) return;
-    const ids = typeof Interact !== "undefined" && Interact.visibleIds ? null : null; // targets come from the open menu
     const m = $1("#ctxMenu"); const tid = (m && m.dataset.id) || S.ui.cmTarget || null;
     const targets = S.sel.size > 1 ? [...S.sel] : [tid || (typeof CM_LAST !== "undefined" ? CM_LAST : null)].filter(Boolean);
     if (targets.length > 1 && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(targets.length)) { if (globalThis.Interact && Interact.closeMenu) Interact.closeMenu(); TW2.confirmBulk(targets.length, () => ACT["form:mg-newproj"]({ name: { value: name } })); return; } // round 3 (bug 2)
@@ -379,7 +378,6 @@
     (targets.length ? targets : []).forEach(id => { if (S.tasks[id]) updateTask(id, { projectId: p.id }); });
     if (typeof Interact !== "undefined" && Interact.closeMenu) Interact.closeMenu();
     toast(targets.length ? MGX("movedNewProj", "Created {name} and moved {count} there", { name, count: targets.length }) : MGX("madeProj", "Created {name}", { name }));
-    void ids;
   };
   // Remember which task the menu belongs to (ui-interact keeps its targets private).
   if (typeof Interact !== "undefined" && Interact.openMenu) Layers.add("interact:openMenu", (args, inner) => { const id = args[0]; S.ui.cmTarget = id; const r = inner(args); startObs(); const m = $1("#ctxMenu"); if (m && m.querySelector('[data-cm="project"]') && !m.querySelector(".mg-newproj")) cmObs.takeRecords(), m.appendChild(document.createComment("")); return r; });

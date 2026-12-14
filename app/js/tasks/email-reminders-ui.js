@@ -29,7 +29,7 @@
   }
   /** op: "get" | "save" | "test" | "digest" | "verify" (send the confirmation e-mail) | "confirm" (its code, in arg). Returns {smtpConfigured, email, ...}. */
   async function mailCall(op, email) {
-    const r = await serverRoute(); W.calls.push({ op, via: r && r.kind });
+    const r = await serverRoute();
     if (!r) throw { code: "no_server" };
     if (r.kind === "http") {
       const req = (m, p, body) => r.client.request(m, p, body === undefined ? {} : { body }).then(x => x.json);
