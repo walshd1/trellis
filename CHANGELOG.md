@@ -144,6 +144,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Tests: removed dead code from the test folder. The calendar and review-flow smoke suites no longer carry builders
+  for a stand-in page made from `app/trellis.html`, a file that no longer exists; both load `app/index.html` and still
+  fail at once when it is missing. The importers suite drops a skip branch for a missing recurrence module that can no
+  longer happen (it now always checks the recurrence fields). Four server test files no longer export helpers that
+  nothing imports. Clean code audit TST-20 step 2 and TST-17 step 3. Tests: importers (31), ui-flows, ui-calendar (46),
+  and the server suites sec-residuals, n-ha-model, space-authz and wave10-int (46).
 - Server: the terminal task view (`trellis tui`, `src/cli/tui.js`) keeps its keys in one table. The help overlay and the
   footer hint are made from it, and the read-only refusal is checked once for every key that changes tasks (it now
   names the backend for each of them, not only for `a`). The help now lists `J` / `K`, which scroll the details pane.

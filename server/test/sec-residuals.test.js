@@ -336,5 +336,3 @@ describe("SRV-AUTH-01 signed answers: v1 off for a new data directory, cookie se
     } finally { srv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });
-
-module.exports = { shim, listener };

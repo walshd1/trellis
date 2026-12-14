@@ -7,44 +7,15 @@ const assert = require("node:assert");
 const ROOT = path.resolve(__dirname, "..");
 const SHOTS = process.argv.includes("--shots");
 
-function buildHarness() {
+/** The app page this suite loads: app/index.html, which must exist and name only scripts that exist. */
+function appPage() {
   const index = path.join(ROOT, "index.html");
-  if (fs.existsSync(index)) {
-    const srcs = [...fs.readFileSync(index, "utf8").matchAll(/<script src="(js\/[^"]+)"/g)].map(m => m[1]);
-    const gone = srcs.filter(s => !fs.existsSync(path.join(ROOT, s)));
-    if (gone.length) throw new Error("index.html names missing scripts: " + gone.join(", "));
-    if (srcs.length) return index; // full shell assembled
-  }
-  // Throwaway harness: v1 stylesheet + shell markup, the v2 modules, and stubs for other UI files.
-  let css = ":root{--bg:#F3F5F1;--surface:#fff;--surface-2:#E9EDE6;--line:#D7DDD3;--fg:#17201B;--muted:#5B6860;--accent:#2C6A55;--accent-ink:#fff;--accent-soft:#DCEBE3;--p1:#CF3E33;--p2:#DA7B12;--p3:#3570C6;--p4:#8B948F;--ok:#2E7D4F;--warn:#B4532A}";
-  const v1 = path.join(ROOT, "trellis.html");
-  if (fs.existsSync(v1)) { const s = fs.readFileSync(v1, "utf8"); const m = /<style>([\s\S]*?)<\/style>/.exec(s); if (m) css = m[1]; }
-  const mods = ["js/core/engine.js", "js/core/recur.js", "js/core/parse.js", "js/io/importers.js", "js/core/ids.js", "js/core/store.js", "js/core/core.js", "js/core/ui-base.js"];
-  for (const f of mods) if (!fs.existsSync(path.join(ROOT, f))) throw new Error("calendar harness: " + f + " is missing");
-  const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Calendar harness</title><style>${css}</style>
-<div class="app" id="app"><aside class="side" id="side"></aside><div class="main"><div class="scroll" id="scroll"><div class="view" id="view"><div id="viewHead"></div><div id="viewBody"></div></div></div></div></div>
-<aside class="drawer" id="drawer" hidden></aside><div class="modal-wrap" id="modalWrap" hidden></div><div class="toasts" id="toasts"></div><div class="alerts" id="alerts"></div>
-${mods.map(f => `<script src="../${f}"></script>`).join("\n")}
-<script>
-window.__opened = [];
-function openModal(h){ const w=$("#modalWrap"); w.innerHTML='<div class="modal">'+h+'</div>'; w.hidden=false; }
-function closeModal(){ $("#modalWrap").hidden=true; }
-function openDrawer(id){ S.openId=id; window.__opened.push(id); }
-function closeDrawer(){ S.openId=null; }
-function renderDrawer(){} function go(r){ S.route=r; scheduleRender(); }
-function remindersChanged(){} function activeReminderTimes(){ return []; } function renderAlerts(){} function renderBulkBar(){}
-function chime(){} function sysNotify(){} function nextActionPrompt(){} function projectViewHTML(){ return ""; } function calDeleteAll(){}
-ACT.open = (el, e, c) => openDrawer(c.id);
-ACT.toggle = (el, e, c) => { e.stopPropagation(); toggleDone(c.id); };
-const ctxOf = el => ({ id: el.dataset.id, v: el.dataset.v, task: S.tasks[el.dataset.id] });
-document.addEventListener("click", e => { const el = e.target.closest("[data-act]"); if (el && ACT[el.dataset.act]) ACT[el.dataset.act](el, e, ctxOf(el)); });
-document.addEventListener("change", e => { const el = e.target.closest("[data-act-change]"); if (el && ACT[el.dataset.actChange]) ACT[el.dataset.actChange](el, e, ctxOf(el)); });
-</script>
-<script src="../js/calendar/calendar.js"></script>
-<script>S.mode = "db-test"; S.ready = true; S.route = "calendar"; render();</script>`;
-  const out = path.join(__dirname, "ui-calendar.harness.html");
-  fs.writeFileSync(out, html);
-  return out;
+  if (!fs.existsSync(index)) throw new Error("ui-calendar: app/index.html is missing");
+  const srcs = [...fs.readFileSync(index, "utf8").matchAll(/<script src="(js\/[^"]+)"/g)].map(m => m[1]);
+  const gone = srcs.filter(s => !fs.existsSync(path.join(ROOT, s)));
+  if (gone.length) throw new Error("index.html names missing scripts: " + gone.join(", "));
+  if (!srcs.length) throw new Error("ui-calendar: app/index.html names no scripts");
+  return index;
 }
 
 const boot = async page => {
@@ -69,7 +40,7 @@ const seed = () => {
 };
 
 (async () => {
-  const file = buildHarness();
+  const file = appPage();
   const browser = await browserType.launch();
   const errors = [];
   const results = [];

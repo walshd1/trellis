@@ -270,5 +270,3 @@ describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {
     } finally { await new Promise(r => srv.close(r)); }
   });
 });
-
-module.exports = { fakePushService, TOKEN_A };

@@ -239,5 +239,3 @@ describe("shared-space role gate: route coverage", () => {
     assert.equal((await h.api("GET", "/v1/spaces", { token: TOKEN_A })).status, 200);
   });
 });
-
-module.exports = { discoverFamilies };

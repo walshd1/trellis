@@ -482,5 +482,3 @@ describe("the checker has teeth: broken variants of the rules are caught", () =>
     console.log(show("one-server-per-epoch", r.violations["one-server-per-epoch"]));
   });
 });
-
-module.exports = { createModel, explore, RULES };

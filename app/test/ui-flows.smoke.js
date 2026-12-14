@@ -1,6 +1,5 @@
 /* Playwright smoke test for js/review/flows.js. Run: node test/ui-flows.smoke.js
-   Loads index.html when it exists; otherwise builds a throwaway harness (test/flows-harness.html)
-   from the v1 stylesheet plus minimal stubs for functions owned by other UI files. */
+   Loads app/index.html and fails when it is missing. */
 const fs = require("fs");
 const path = require("path");
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
@@ -9,53 +8,6 @@ const ROOT = path.join(__dirname, "..");
 const JS = ["js/core/engine.js", "js/core/recur.js", "js/core/parse.js", "js/io/importers.js", "js/core/ids.js", "js/core/store.js", "js/core/core.js", "js/core/ui-base.js", "js/review/flows.js"];
 for (const f of JS) if (!fs.existsSync(path.join(ROOT, f))) throw new Error("ui-flows harness: " + f + " is missing");
 
-function buildHarness() {
-  const v1 = fs.readFileSync(path.join(ROOT, "trellis.html"), "utf8");
-  const css = v1.slice(v1.indexOf("<style>"), v1.indexOf("</style>") + 8);
-  const stubQA = fs.existsSync(path.join(ROOT, "js/core/parse.js")) ? "" : `<script>
-  // Minimal QuickAdd stand-in (parse.js not built yet): @context, #tag, +Project, /waiting
-  const QuickAdd = { help: () => [["@ctx", "context"], ["#tag", "tag"], ["+Project", "project"]],
-    parse(text, o) { let t = " " + text + " "; const r = { contexts: [], tags: [], reminders: [], links: [], chips: [], warnings: [] };
-      t = t.replace(/\\s@([\\w/-]+)/g, (m, c) => { r.contexts.push(c.toLowerCase()); r.chips.push({ label: "@" + c }); return " "; });
-      t = t.replace(/\\s#([\\w-]+)/g, (m, c) => { r.tags.push(c.toLowerCase()); r.chips.push({ label: "#" + c }); return " "; });
-      t = t.replace(/\\s\\+([\\w-]+)/g, (m, c) => { const p = (o.projects || []).find(x => x.name.toLowerCase().replace(/\\s+/g, "") === c.toLowerCase()); if (p) r.projectId = p.id; else r.newProjectName = c; r.chips.push({ label: "+" + c }); return " "; });
-      t = t.replace(/\\s\\/waiting\\b/g, () => { r.status = "waiting"; return " "; });
-      r.title = t.replace(/\\s+/g, " ").trim(); return r; },
-    parseBatch(text, o) { return text.split(/\\n/).filter(l => l.trim()).map(l => ({ parsed: this.parse(l.trim(), o), depth: (l.match(/^\\s*/)[0].length / 2) | 0 })); } };
-  </script>`;
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Flows harness</title>${css}</head><body>
-<div class="app" id="app"><aside class="side" id="side"></aside><div class="main"><header class="top"><label class="search"><input id="search" type="search"></label><span class="sync" id="sync"><span class="led"></span><span class="lbl"></span></span><button class="icon-btn" data-act="settings" aria-label="Settings">S</button></header>
-<div class="scroll" id="scroll"><div class="view" id="view"><div id="viewHead"></div><div id="viewBody"></div></div></div></div></div>
-<div class="scrim" id="scrim" hidden></div><aside class="drawer" id="drawer" hidden></aside><div class="modal-wrap" id="modalWrap" hidden></div><div class="toasts" id="toasts"></div><div class="alerts" id="alerts"></div>
-<script>
-  function openModal(html) { const mw = document.getElementById("modalWrap"); mw.innerHTML = '<div class="modal" role="dialog">' + html + '</div>'; mw.hidden = false; }
-  function closeModal() { const mw = document.getElementById("modalWrap"); mw.hidden = true; mw.innerHTML = ""; }
-  function openDrawer(id) { S.openId = id; window.__drawer = id; }
-  function closeDrawer() { S.openId = null; }
-  function renderDrawer() {}
-  function remindersChanged() {} function activeReminderTimes() { return []; } function renderAlerts() {} function renderBulkBar() {}
-  function chime() {} function sysNotify() {} function calDeleteAll() {} function projectViewHTML() { return ""; }
-  function go(route) { S.route = route; S.search = ""; document.getElementById("search").value = ""; render(); }
-</script>
-${stubQA}
-${JS.map(f => `<script src="../${f}"></script>`).join("\n")}
-<script>
-  ACT.toggle = (el, e) => { e.stopPropagation(); toggleDone(el.dataset.id); };
-  ACT.focus = (el, e) => { e.stopPropagation(); const t = S.tasks[el.dataset.id]; updateTask(t.id, { focused: !t.focused }); };
-  ACT.open = el => openDrawer(el.dataset.id);
-  ACT.twist = el => { const k = el.dataset.v; const cur = S.ui.expanded[k]; S.ui.expanded[k] = cur === undefined ? el.dataset.default === "closed" : !cur; renderBody(); };
-  document.addEventListener("click", e => { const el = e.target.closest("[data-act]"); if (!el) return; const a = el.dataset.act;
-    if (a === "close-modal") return closeModal(); if (a === "nav") { closeModal(); return go(el.dataset.route); }
-    const f = ACT[a]; if (f) f(el, e, { id: el.dataset.id, v: el.dataset.v, task: S.tasks[el.dataset.id] }); });
-  document.addEventListener("change", e => { const el = e.target.closest("[data-act-change]"); if (!el) return; const f = ACT[el.dataset.actChange]; if (f) f(el, e, { id: el.dataset.id, v: el.dataset.v }); });
-  document.addEventListener("submit", e => { const f = e.target.closest("form[data-form]"); if (!f) return; e.preventDefault(); const fn = ACT["form:" + f.dataset.form]; if (fn) fn(f, e); });
-  document.getElementById("modalWrap").addEventListener("click", e => { if (e.target.id === "modalWrap") closeModal(); });
-  S.route = "inbox"; initBackend();
-</script></body></html>`;
-  const out = path.join(__dirname, "flows-harness.html");
-  fs.writeFileSync(out, html);
-  return out;
-}
 
 const TODOIST = `TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE
 section,Produce,,,,,,,,
@@ -67,7 +19,8 @@ task,Buy milk,,2,1,,,every week,en,
 
 (async () => {
   const index = path.join(ROOT, "index.html");
-  const file = fs.existsSync(index) ? index : buildHarness();
+  if (!fs.existsSync(index)) throw new Error("ui-flows: app/index.html is missing");
+  const file = index;
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   const errors = []; global.__errs = errors;
