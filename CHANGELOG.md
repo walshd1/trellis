@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Docs: new `docs/README.md` lists every document under `docs/` with a status (Living, Plan, Record or Generated)
+  and what it is about; `scripts/docs-index.test.js` (DIX-01, DIX-02) keeps it complete. The README no longer calls
+  one library per node planned (it is built). Clean code audit TOOL-16 steps 1 and 6.
 - Docs: `docs/testing.md` has a "Writing a test" section (which harness, ids and headers, waits, no network, running
   one suite or one case). 115 test file headers no longer name one machine's module path
   (`NODE_PATH=/opt/node22/...`); they say `node app/test/<name>` or `node server/test/<name>`. Clean code audit TST-19

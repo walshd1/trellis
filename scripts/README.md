@@ -25,6 +25,7 @@ or a lint), **runner** (runs tests or benchmarks), **library** (used by other sc
 | `coverage-baseline.json` | data | Coverage floors per folder and named file | | `coverage.js` |
 | `coverage.js` | check | Code coverage with a ratchet | `node scripts/coverage.js [--check\|--write-baseline]` | CI |
 | `coverage.test.js` | test | Tests of the coverage tool | `node --test scripts/coverage.test.js` | CI |
+| `docs-index.test.js` | test | `docs/README.md` lists every file under `docs/` with a status (DIX-xx) | `node --test scripts/docs-index.test.js` | CI |
 | `dup-metrics.js` | check | Duplicate-function ratchet of `app/js` | through the test | `app/test/dups.test.js` |
 | `env-reference.js` | generate | The environment table in `docs/OPERATIONS.md` | `node scripts/env-reference.js [--check]` | `gen.js` |
 | `esm-lib.js` | generate | `app/lib/` from the ES modules in `app/src/lib/` | `node scripts/esm-lib.js [--check]` | `gen.js`, CI |
