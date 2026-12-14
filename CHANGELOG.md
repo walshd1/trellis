@@ -144,6 +144,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Server: the terminal task view (`trellis tui`, `src/cli/tui.js`) keeps its keys in one table. The help overlay and the
+  footer hint are made from it, and the read-only refusal is checked once for every key that changes tasks (it now
+  names the backend for each of them, not only for `a`). The help now lists `J` / `K`, which scroll the details pane.
+  The raw control characters are read from a lookup table. Clean code audit EXT-19. Tests: cli-tui (new CLI-T-05:
+  every key the list view handles is in the table and in the help), cli.
 - Server: `src/w10-data.js`, named after a development wave, is now `src/event-stream.js`: event streams, presence and
   stream control. The blob store for large attachments moved to its own file, `src/blob-store.js`. The routes, limits,
   checks and their order are unchanged. `createW10Data` stays as an alias for `createEventStream`. The server's

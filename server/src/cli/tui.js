@@ -4,8 +4,7 @@
  * dependencies). Alternate screen buffer, hidden cursor, raw-mode keyboard; redraws on resize; the terminal is restored on
  * quit, on Ctrl-C / SIGINT / SIGTERM / SIGHUP, on an uncaught error and at process exit.
  *
- * Keys: j/k or arrows move · g/G first/last · PgUp/PgDn · / filter · Enter details · a add · d done · x delete ·
- * e edit ($EDITOR) · m modify · A annotate · s start/stop · U undo · u refresh · r reports · ? help · q quit (Esc closes).
+ * Keys: the KEYS table below (it also makes the help overlay and the footer hint); Esc closes a pane or prompt.
  * Every change goes through the command-line client's own commands (src/cli.js runCommand), so it lands in the same
  * working set and undo journal. Task text is cleaned (src/cli/term.js clean) before it reaches the screen.
  *
@@ -14,12 +13,33 @@
 const term = require("./term");
 const M = require("./model");
 
-const HELP_LINES = [
-  "j / k, ↓ / ↑     move down / up", "g / G           first / last task", "PgDn / PgUp     page down / up", "Enter           show / hide the details pane",
-  "/               filter (the trellis filter language)", "r               switch report (next, list, all, …)", "a               add a task (quick add + modifications)",
-  "d               mark done", "x               delete (asks first)", "s               start / stop", "m               modify (project:… +tag due:…)",
-  "A               annotate", "e               edit in $EDITOR", "U               undo the last change", "u               refresh from the server", "?               this help", "q               quit",
+/** The list view's keys, in help order. One table feeds the help overlay (HELP_LINES), the footer hint (FOOT) and the
+ * dispatcher's read-only refusal (write: true), so a new key is added once. keys: the names keysOf yields; show: how help
+ * writes them (default the first key); foot: the footer's word for it. */
+const KEYS = [
+  { keys: ["j", "down", "k", "up"], show: "j / k, ↓ / ↑", help: "move down / up" },
+  { keys: ["g", "home", "G", "end"], show: "g / G", help: "first / last task" },
+  { keys: ["pgdn", "pgup"], show: "PgDn / PgUp", help: "page down / up" },
+  { keys: ["enter"], show: "Enter", help: "show / hide the details pane", foot: "details" },
+  { keys: ["J", "K"], show: "J / K", help: "scroll the details pane" },
+  { keys: ["/"], help: "filter (the trellis filter language)", foot: "filter" },
+  { keys: ["r"], help: "switch report (next, list, all, …)", foot: "reports" },
+  { keys: ["a"], help: "add a task (quick add + modifications)", foot: "add", write: true },
+  { keys: ["d"], help: "mark done", foot: "done", write: true },
+  { keys: ["x"], help: "delete (asks first)", write: true },
+  { keys: ["s"], help: "start / stop", foot: "start/stop", write: true },
+  { keys: ["m"], help: "modify (project:… +tag due:…)", foot: "modify", write: true },
+  { keys: ["A"], help: "annotate", write: true },
+  { keys: ["e"], help: "edit in $EDITOR", foot: "edit", write: true },
+  { keys: ["U"], help: "undo the last change", write: true },
+  { keys: ["u"], help: "refresh from the server" },
+  { keys: ["?"], help: "this help", foot: "help" },
+  { keys: ["q"], help: "quit", foot: "quit" },
 ];
+const keyOf = k => KEYS.find(e => e.keys.includes(k));
+const HELP_LINES = KEYS.map(e => (e.show || e.keys[0]).padEnd(16) + e.help);
+const FOOT = ["q", "?", "/", "enter", "a", "d", "m", "e", "s", "r"].map(k => `${keyOf(k).show || k} ${keyOf(k).foot}`).join("  ");
+const WRITE_KEYS = new Set(KEYS.filter(e => e.write).flatMap(e => e.keys));
 const PROMPTS = { filter: "Filter: ", add: "Add: ", modify: "Modify: ", annotate: "Annotate: ", confirm: "" };
 
 /* ---------- rendering (pure) ---------- */
@@ -67,7 +87,7 @@ function renderFrame(st, { cols = 80, rows = 24, paint = term.painter(false) } =
     const label = st.mode === "confirm" ? st.confirmText : PROMPTS[st.mode];
     const shown = label + term.clean(st.input);
     lines.push(term.width(shown) >= cols ? "…" + term.truncate(shown, cols - 1).slice(-(cols - 2)) : shown);
-  } else lines.push(paint("dim", term.truncate("q quit  ? help  / filter  Enter details  a add  d done  m modify  e edit  s start/stop  r reports", cols)));
+  } else lines.push(paint("dim", term.truncate(FOOT, cols)));
   // overlays
   if (st.mode === "help") overlay(lines, "Keys", HELP_LINES, cols, rows);
   if (st.mode === "reports") overlay(lines, "Reports", M.REPORT_NAMES.map((n, i) => `${i === st.reportSel ? "›" : " "} ${i + 1}  ${n.padEnd(10)} ${M.REPORTS[n].about}`), cols, rows);
@@ -85,9 +105,10 @@ function overlay(lines, title, body, cols, rows) {
 
 /* ---------- keys ---------- */
 /** Split raw input into key names: "up", "down", "pgup", "pgdn", "home", "end", "enter", "esc", "backspace", "ctrl-c" … or the character. */
+const SEQ = { "[A": "up", "[B": "down", "[C": "right", "[D": "left", OA: "up", OB: "down", OC: "right", OD: "left", "[5~": "pgup", "[6~": "pgdn", "[H": "home", "[F": "end", "[1~": "home", "[4~": "end", OH: "home", OF: "end", "[3~": "delete" };
+const CTRL = { "\r": "enter", "\n": "enter", "\x7f": "backspace", "\b": "backspace", "\x03": "ctrl-c", "\x04": "ctrl-d", "\x15": "ctrl-u", "\x06": "pgdn", "\x02": "pgup", "\x0c": "ctrl-l", "\t": "tab" };
 function keysOf(data) {
   const s = data.toString("utf8"); const out = [];
-  const SEQ = { "[A": "up", "[B": "down", "[C": "right", "[D": "left", OA: "up", OB: "down", OC: "right", OD: "left", "[5~": "pgup", "[6~": "pgdn", "[H": "home", "[F": "end", "[1~": "home", "[4~": "end", OH: "home", OF: "end", "[3~": "delete" };
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (c === "\x1b") {
@@ -95,15 +116,7 @@ function keysOf(data) {
       if (m) { out.push(SEQ[m[1]] || "unknown"); i += m[0].length - 1; } else out.push("esc");
       continue;
     }
-    if (c === "\r" || c === "\n") out.push("enter");
-    else if (c === "\x7f" || c === "\b") out.push("backspace");
-    else if (c === "\x03") out.push("ctrl-c");
-    else if (c === "\x04") out.push("ctrl-d");
-    else if (c === "\x15") out.push("ctrl-u");
-    else if (c === "\x06") out.push("pgdn");
-    else if (c === "\x02") out.push("pgup");
-    else if (c === "\x0c") out.push("ctrl-l");
-    else if (c === "\t") out.push("tab");
+    if (Object.hasOwn(CTRL, c)) out.push(CTRL[c]);
     else if (c >= " ") out.push(c);
   }
   return out;
@@ -195,6 +208,7 @@ function runTui({ backend, ctx, input, output, env = process.env, signals = true
       if (k.length === 1 && st.input.length < 2000) st.input += k;
       return draw();
     }
+    if (st.readOnly && WRITE_KEYS.has(k)) { say("read-only (" + backend.describe + ")", true); return draw(); }
     const page = Math.max(1, (output.rows || 24) - 6);
     switch (k) {
       case "q": case "ctrl-c": case "ctrl-d": return quit(0);
@@ -212,14 +226,14 @@ function runTui({ backend, ctx, input, output, env = process.env, signals = true
       case "r": st.mode = "reports"; st.reportSel = Math.max(0, M.REPORT_NAMES.indexOf(st.report)); break;
       case "/": st.mode = "filter"; st.input = st.filter; break;
       case "u": case "ctrl-l": say(""); return load(true);
-      case "a": if (st.readOnly) { say("read-only (" + backend.describe + ")", true); break; } st.mode = "add"; st.input = ""; break;
-      case "m": if (st.readOnly) { say("read-only", true); break; } if (st.rows[st.sel]) { st.mode = "modify"; st.input = ""; } break;
-      case "A": if (st.readOnly) { say("read-only", true); break; } if (st.rows[st.sel]) { st.mode = "annotate"; st.input = ""; } break;
-      case "d": if (st.readOnly) { say("read-only", true); break; } return act("done");
-      case "x": if (st.readOnly) { say("read-only", true); break; } if (st.rows[st.sel]) { st.mode = "confirm"; st.confirmText = `Delete '${term.truncate(term.clean(st.rows[st.sel].title || ""), 40)}'? (y/n) `; } break;
-      case "s": { if (st.readOnly) { say("read-only", true); break; } const t = st.rows[st.sel]; if (!t) break; return act(Object.hasOwn(cli.stateFor(ctx).active, t.id) ? "stop" : "start"); }
-      case "e": if (st.readOnly) { say("read-only", true); break; } return edit();
-      case "U": if (st.readOnly) { say("read-only", true); break; } return act("undo", [], { pick: false });
+      case "a": st.mode = "add"; st.input = ""; break;
+      case "m": if (st.rows[st.sel]) { st.mode = "modify"; st.input = ""; } break;
+      case "A": if (st.rows[st.sel]) { st.mode = "annotate"; st.input = ""; } break;
+      case "d": return act("done");
+      case "x": if (st.rows[st.sel]) { st.mode = "confirm"; st.confirmText = `Delete '${term.truncate(term.clean(st.rows[st.sel].title || ""), 40)}'? (y/n) `; } break;
+      case "s": { const t = st.rows[st.sel]; if (!t) break; return act(Object.hasOwn(cli.stateFor(ctx).active, t.id) ? "stop" : "start"); }
+      case "e": return edit();
+      case "U": return act("undo", [], { pick: false });
       default: break;
     }
     draw();
@@ -245,4 +259,4 @@ function runTui({ backend, ctx, input, output, env = process.env, signals = true
   });
 }
 
-module.exports = { runTui, renderFrame, keysOf, HELP_LINES };
+module.exports = { runTui, renderFrame, keysOf, HELP_LINES, KEYS };
