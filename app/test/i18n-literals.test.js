@@ -97,4 +97,30 @@ t("I18L-05 ratchet: I7s calls (a key made from the English text) may only fall; 
   if (n7 < I7S_MAX) console.log(`  note: ${n7} I7s calls, below the ceiling ${I7S_MAX}: lower I7S_MAX`);
 });
 
+t("I18L-06 a key built from a prefix and a value (MGX(\"pmSt.\" + v)) has a catalogue entry for every value it is built from", () => {
+  // The scanner sees only literal keys. The project status menu and its toast build mg.pmSt.<status>; those keys were
+  // missing, so both always showed English (clean code audit FEA-14), and the toast put untranslated words in a sentence.
+  const fs = require("node:fs"), path = require("node:path");
+  const DYN = [{ file: "projects/project-menu.js", prefix: "mg.pmSt.", call: 'MGX("pmSt." + ', values: ["active", "waiting", "someday"] }];
+  for (const d of DYN) {
+    const src = fs.readFileSync(path.join(__dirname, "..", "js", d.file), "utf8");
+    assert.ok(src.split(d.call).length - 1 >= 2, d.file + ": the menu and the toast both build " + d.prefix + "<value>");
+    for (const v of d.values) assert.ok(typeof EN[d.prefix + v] === "string", "locales/en.json lacks " + d.prefix + v);
+  }
+});
+
+t("I18L-07 ratchet: toast() calls with an English literal may only fall; new code passes IT(\"key\", \"English\")", () => {
+  // toast() translates a literal through the DOM pass, so one changed character loses the translation (clean code
+  // audit FEA-14). TOAST_LITERAL_MAX is today's count.
+  const fs = require("node:fs"), path = require("node:path");
+  const { strip } = require("../../scripts/strip-comments.js");
+  const TOAST_LITERAL_MAX = 98;
+  const count = src => (strip(src).match(/(?<![\w.$])toast\(\s*["'`][A-Za-z]/g) || []).length;
+  assert.strictEqual(count('toast("Saved"); toast(IT("k", "Saved")); W.toast("x"); // toast("comment")\n'), 1, "the probe counts a bare literal only");
+  let n = 0; const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) n += count(fs.readFileSync(p, "utf8")); } };
+  walk(path.join(__dirname, "..", "js"));
+  assert.ok(n <= TOAST_LITERAL_MAX, `${n} toast() calls with an English literal (at most ${TOAST_LITERAL_MAX})`);
+  if (n < TOAST_LITERAL_MAX) console.log(`  note: ${n} toast literals, below ${TOAST_LITERAL_MAX}: lower TOAST_LITERAL_MAX`);
+});
+
 console.log(`i18n-literals.test.js: ${n} checks passed (${all.length} calls)`);

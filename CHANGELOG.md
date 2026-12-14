@@ -195,6 +195,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   said the server did not use the vendored roster now names the two files that do. No behaviour change. Clean code audit
   SRV-23 (part). Test: LNT-02 in `scripts/lint-tools.test.js` runs four ESLint rules that find mistakes (unreachable
   code, duplicate keys, duplicate cases, self-assignment) over `app/js` and `server/src`; it failed on the three sites.
+- App: the project status menu (Active, On hold, Someday) and the toast after a change are translated. Both build the
+  key `mg.pmSt.<status>`, which no catalogue had, so the menu always showed English and the toast put hard-coded English
+  words into a translated sentence. The three keys are in every locale, taken from each locale's existing translation of
+  the same words (`ix.lit.active`, `review.onHold`, `review.someday`). `CONTRIBUTING.md` now names one form for new
+  strings (`LXP` helper, key and English text). Clean code audit FEA-14 (part). Tests: I18L-06 (a key built from a
+  prefix has an entry for every value), I18L-07 (`toast()` calls with an English literal may only fall, 98 today), MG-06
+  in `mindwtr-gaps.smoke.js` (the toast names the status from the catalogue; failed before).
 - App: `setSetting(key, value)` in `js/core/core.js` sets one top-level setting and saves it. It replaces 151 pairs of
   `S.settings.key = value; saveSettings()` in 82 files. Three pairs after a brace-less `if` or `else` keep their form,
   because there the save runs whatever the condition. No behaviour change; start-up code is about 1.1 KB smaller and its

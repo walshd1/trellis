@@ -51,7 +51,11 @@ and commit the `server/vendor` diff.
   (the architecture ratchet counts wrappers and only lets the number fall).
 - [docs/CODEMAP.md](docs/CODEMAP.md): every script, its feature folder and its tests.
 - [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md): the guarantees a change must keep.
-- New interface strings go through i18n (English in `app/js/i18n`, new keys listed in `app/locales/pending.json`).
+- New interface strings go through i18n in one form: a helper for the file's key prefix, `const IT = LXP("area.")`, then
+  `esc(IT("key", "English text"))`. The English must equal the key's text in `app/locales/en.json` (checked by
+  `app/test/i18n-literals.test.js`); add the key to every `app/locales/<code>.json`, or list it in
+  `app/locales/pending.json` until it is translated, and run `node scripts/i18n-embed.js`. Strings only lazy code uses go
+  to `app/locales/lazy.json`. Do not add `I7s("English")` calls or bare English in markup.
 - Every function of 160 bytes or more gets a doc comment; every new file gets a header saying what it is, what loads it and
   which tests cover it.
 

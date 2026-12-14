@@ -125,6 +125,7 @@ const drop = (ev, rowSel, sideSel) => ev(([r, s]) => { const src = document.quer
     ok(await p.locator("#pjMenu [data-pm]").count() > 8, "right-click opens the project menu");
     await p.keyboard.press("ArrowDown"); ok(await ev(() => !!document.activeElement.closest("#pjMenu")), "arrow keys move inside it");
     await p.click('#pjMenu [data-pm="st-waiting"]'); ok(await until(p, i => S.projects[i].status === "waiting", pid), "set On hold from the menu");
+    ok(await p.evaluate(() => /is now On hold/.test(document.getElementById("toasts").textContent)), "the toast names the status from the catalogue (mg.pmSt.waiting)");
     await p.click(`#side [data-proj-drag="${pid}"]`, { button: "right" }); await p.keyboard.press("Escape"); await wait(100); ok(await p.locator("#pjMenu").count() === 0, "Esc closes it");
     const src = await ev(() => { const p = createProject({ name: "Paint plan" }); createTask({ title: "Buy primer", projectId: p.id, status: "next" }); return p.id; });
     await go("project-" + src); await p.click('#viewHead [data-act="pj-pop"]'); await wait(100);

@@ -52,7 +52,7 @@
     else if (v === "add") { go("project-" + pid); setTimeout(() => { const q = $1("#qa"); if (q) q.focus(); }, 30); }
     else if (v === "focus") { p.focused = !p.focused; saveProject(p); }
     else if (v === "fav") { p.favorite = !p.favorite; saveProject(p); }
-    else if (v.startsWith("st-")) { const prev = p.status; p.status = v.slice(3); saveProject(p); toast(MGX("pmStatus", "{name} is now {status}", { name: p.name, status: { active: "active", waiting: "on hold", someday: "someday" }[p.status] }), () => { const q = S.projects[pid]; if (q) { q.status = prev; saveProject(q); } }); }
+    else if (v.startsWith("st-")) { const prev = p.status; p.status = v.slice(3); saveProject(p); toast(MGX("pmStatus", "{name} is now {status}", { name: p.name, status: MGX("pmSt." + p.status, { active: "Active", waiting: "On hold", someday: "Someday" }[p.status] || p.status) }), () => { const q = S.projects[pid]; if (q) { q.status = prev; saveProject(q); } }); }
     else if (v === "complete") { completeProject(pid); toast(MGX("pmCompleted", "Completed {name}", { name: p.name }), () => reactivateProject(pid)); }
     else if (v === "archive") { archiveProject(pid, true); toast(MGX("pmArchived", "Archived {name}", { name: p.name }), () => archiveProject(pid, false)); }
     else if (v === "dup") { const np = duplicateProject(pid); if (np) go("project-" + np.id); }
