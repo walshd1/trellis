@@ -519,9 +519,8 @@ const GX = (() => {
     const push = opts.writeBack ? opts.push || false : false;
     const sigNotes = opts.sigNotes != null ? !!opts.sigNotes : sigNotesOf(system); // notes in the signature (itemSig)
     const byKey = new Map(); (tasks || []).forEach(t => { if (t && t.ext && t.ext.system === system && t.ext.id != null && (!t.deletedAt || !byKey.has(String(t.ext.id)))) byKey.set(String(t.ext.id), t); });
-    const seen = new Set();
     for (const it of items || []) {
-      const t = byKey.get(String(it.key)); seen.add(String(it.key));
+      const t = byKey.get(String(it.key));
       const ext = { system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: itemSig(it, sigNotes), state: it.state, syncedAt: now, ref: it.ref || null, source: opts.sourceId || null };
       if (!t) { if (it.state === "open" || opts.includeClosed) ops.push({ type: "create", item: it, fields: Object.assign(sourceFields(it, system), it.state === "closed" ? { status: "done" } : {}), ext }); continue; }
       if (t.deletedAt) { // deleted in Trellis: never re-imported; a two-way source deletes it there too

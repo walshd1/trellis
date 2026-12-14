@@ -178,6 +178,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   its limit was lowered to match. Clean code audit FEA-17. Test: ARCH-12 (no `void name;` statement; fails on the old
   editor-core.js) and the suites of the files changed (zettel, objects, edgeless, wave5-data, wave11-notes, docs-io,
   zk-more, d-notes, mindwtr-gaps, appflowy-db, features, appflowy-editor, docs-editor).
+- App: every finding or test id that a comment cites can now be looked up. `docs/COMMENT-IDS.md` lists, one line each,
+  the ids that no other document explained (CU-02 to CU-06, R3-295, "security review v80") and the related supply-chain
+  ids; the reason beside each id in the code is unchanged. A file header that pointed at a test id that does not exist
+  now names the right test. Leftovers removed: a doc comment with no function under it (`ai/ai-writer.js`), an unused
+  set in `planSource` (`integrations/sources.js`) and the unused alias `PlaneR2`. Clean code audit FEB-20. Test: CMT-03
+  in `app/test/comments.test.js` (fails without the new index), and the plane, AI and sources suites.
 - App: `setSetting(key, value)` in `js/core/core.js` sets one top-level setting and saves it. It replaces 151 pairs of
   `S.settings.key = value; saveSettings()` in 82 files. Three pairs after a brace-less `if` or `else` keep their form,
   because there the save runs whatever the condition. No behaviour change; start-up code is about 1.1 KB smaller and its

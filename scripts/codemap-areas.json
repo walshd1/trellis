@@ -823,7 +823,7 @@
   "js/plane/required-and-updates.js": {
    "area": "plane",
    "to": "js/plane/required-and-updates.js",
-   "note": "From js/plane-r2.js (step 3). PlaneUpdates; PlaneR2 is its alias. Project pages stay here (the plan appended them to cycle-module-pages.js, which would move their ROUTES / BODY entries ahead of four plane files)."
+   "note": "From js/plane-r2.js (step 3). PlaneUpdates. Project pages stay here (the plan appended them to cycle-module-pages.js, which would move their ROUTES / BODY entries ahead of four plane files)."
   },
   "js/plane/home-ui.js": {
    "area": "plane",

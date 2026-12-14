@@ -10,7 +10,7 @@
  *    page titles with their first line, tags), at most 16,000 characters, shown with its size in a dialog first; an
  *    end-to-end encrypted space also needs a ticked "send it anyway". Other workspaces are never read.
  * Each becomes a context chip ({kind: "ext", label, text, max}); the text goes with every question in that page's chat.
- * Tests: test/ai-build.smoke.js (AIB-xx), test/r10-notes.smoke.js (R10N-07). */
+ * Tests: test/ai-build.smoke.js (AIB-xx). */
 "use strict";
 (() => {
   const W = window, B = W.AIB, L = LXP("aib.");

@@ -97,7 +97,6 @@
   const authHeaders = (c, key) => (c.provider === "openai" ? (key ? { Authorization: "Bearer " + key } : {}) : c.provider === "gemini" ? (key ? { "x-goog-api-key": key } : {}) : { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" });
   /** The "http" error of a non-OK answer r with JSON body j: the provider's own message, else the status. */
   const httpErr = (r, j) => err("http", (j && j.error && (j.error.message || j.error)) || IT("errHttp", 0, { status: r.status }));
-  /** POST JSON with the configured timeout; a non-OK answer throws an "http" error with the provider's message. → Promise of the JSON body */
   /** A provider answer through the inbound boundary (lib/inbound.js, shapes in lib/inbound-schemas.js): safe JSON that matches
    *  shape, keeping only the fields read here. An answer that is not JSON is {} when it is an error (the HTTP status speaks);
    *  an OK answer that does not match is refused. → the checked body */
