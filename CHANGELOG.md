@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Tooling: `scripts/README.md` indexes every script at the top of `scripts/` (kind, what it does, how to run it, who
+  calls it), and `scripts/index.test.js` (SIX-01, SIX-02) fails when a file has no row or a row names a missing file.
+  The finished one-off `scripts/restructure-move.js` is deleted. The README's layout table now describes `scripts/`
+  correctly and lists `deploy/` and `docs/`. Clean code audit TOOL-12 steps 1, 2 and 4.
 - Tests: the pinned outputs of `extension-order.smoke.js` (119 pins in 70 checks) moved from very long inline
   literals to one file per check, `app/test/fixtures/extension-order/<id>.json` (`[{check, want}]`, in call order). The
   suite shrank from 345 KB to 200 KB and has no line over 2,000 characters. A mismatch now reports the first differing

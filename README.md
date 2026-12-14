@@ -24,7 +24,9 @@ Trellis runs in four places from one codebase:
 | `server/` | Trellis Sync Server — optional self-hosted sync, capture API, calendar feed, MCP endpoint, OmniProject broker |
 | `desktop/` | Tauri desktop shell |
 | `mobile/` | Capacitor mobile shell |
-| `scripts/` | Build helpers (PWA bundle, version stamping) |
+| `scripts/` | Build, code generation, ratchets and test runners; see [`scripts/README.md`](scripts/README.md) |
+| `deploy/` | Container, Compose, Helm chart, rendered Kubernetes manifests, Terraform and monitoring |
+| `docs/` | Operations, security model, testing, releasing and the generated code and test maps |
 | `.github/workflows/` | CI, PWA deploy and release builds |
 
 ## Sync options
