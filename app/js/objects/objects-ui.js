@@ -266,7 +266,7 @@ const OMUI = (() => {
     const toType = coll === "type" || (f.querySelector("input[name=s]:checked") || {}).value === "t";
     if (toType) { const rw = coll === "type" ? null : OM.row(id) || { coll, rec: OM.live(id) }; const r = OM.typeRec(coll === "type" ? id : OM.typeIdOf(rw.rec, coll)); if (!r) return; r.featured = ids; OM.writeRec(r); if (rw && Array.isArray(rw.rec.featured)) OM.patchRec(coll, id, { featured: null }); }
     else OM.patchRec(coll, id, { featured: ids });
-    headKey = null; renderBody();
+    invalidateHeader(); renderBody();
   };
   ACT["form:om-w-add"] = f => { closeModal(); if (OM.addWidget(f.r.value, f.s.value)) toast(IT("widgetAdded", "Widget added.")); };
 
@@ -302,7 +302,7 @@ const OMUI = (() => {
     return head + props + tsec + `<section class="om-sec"><h3>${esc(t.plural || t.name)}</h3>${U.viewsHTML ? U.viewsHTML("type:" + id) : ""}</section>`;
   }
   Object.assign(ACT, {
-    "om-t-set": el => { const f = el.dataset.f; let v = el.value; if (f === "icon") v = [...v.trim()].slice(0, 2).join("") || "📄"; if (f === "title" && !v.trim()) { renderBody(); return; } OM.updateType(el.dataset.t, { [f]: f === "tplId" ? v || null : typeof v === "string" ? v.trim().slice(0, 80) : v }); headKey = null; renderBody(); },
+    "om-t-set": el => { const f = el.dataset.f; let v = el.value; if (f === "icon") v = [...v.trim()].slice(0, 2).join("") || "📄"; if (f === "title" && !v.trim()) { renderBody(); return; } OM.updateType(el.dataset.t, { [f]: f === "tplId" ? v || null : typeof v === "string" ? v.trim().slice(0, 80) : v }); invalidateHeader(); renderBody(); },
     "om-t-def": el => { OM.updateType(el.dataset.t, { tplId: el.dataset.v }); renderBody(); },
     "om-t-new": el => OM.createObject(el.dataset.t, { open: true }),
     "om-tp-add": el => { const t = OM.type(el.dataset.t); if (!t || !el.value) return; if (!OM.live(el.value)) OM.propRec(el.value); OM.updateType(t.id, { props: t.props.concat([el.value]) }); renderBody(); },

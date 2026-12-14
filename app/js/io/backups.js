@@ -123,7 +123,7 @@
     Store.replaceAll({ tasks, projects, settings });
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
     if (typeof migrateIfNeeded === "function") migrateIfNeeded();
-    persistSettings(); try { headKey = null; } catch (e) {} if (S.sel) S.sel.clear(); scheduleRender();
+    persistSettings(); try { invalidateHeader(); } catch (e) {} if (S.sel) S.sel.clear(); scheduleRender();
   }
   // a failed automatic backup is counted (W.bkFails, reset by the next backup) and reported quietly by runBackup; the
   // section says so after the second failure in a row

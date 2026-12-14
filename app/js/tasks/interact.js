@@ -721,6 +721,6 @@ const W13A = (() => {
   Object.assign(SETTINGS_CATEGORY_OF, { "w13a-undo": "keyboard", "w13a-f2": "keyboard", "w13a-cal": "general" });
   ACT["w13a.undo"] = el => lpSet("undoToasts", el.checked ? null : false);
   ACT["w13a.f2"] = el => lpSet("f2Mode", el.value);
-  ACT["w13a.cal"] = el => { S.settings.calendarSystem = el.value === "gregory" ? null : el.value; saveSettings(); headKey = null; scheduleRender(); };
+  ACT["w13a.cal"] = el => { S.settings.calendarSystem = el.value === "gregory" ? null : el.value; saveSettings(); invalidateHeader(); scheduleRender(); };
   return { load, f2Row, rename: id => (load().then(x => x.rename(id)), true), font: () => load().then(x => x.font()) };
 })();

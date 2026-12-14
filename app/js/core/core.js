@@ -391,7 +391,7 @@ async function initBackend() {
     try { if (window.claude && window.claude.use) [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]); } catch (e) {}
     try { uid = user ? await user.id() : null; } catch (e) {}
   }
-  if (window.claude && window.claude.use) Promise.all(["sample", "assets", "downloads"].map(n => Promise.resolve(window.claude.use(n)).catch(() => null))).then(([s, a, d]) => { CAP.sample = s; CAP.assets = a; CAP.downloads = d; headKey = null; scheduleRender(); if (S.openId) renderDrawer(); });
+  if (window.claude && window.claude.use) Promise.all(["sample", "assets", "downloads"].map(n => Promise.resolve(window.claude.use(n)).catch(() => null))).then(([s, a, d]) => { CAP.sample = s; CAP.assets = a; CAP.downloads = d; invalidateHeader(); scheduleRender(); if (S.openId) renderDrawer(); });
   store = TS ? TS.choose({ platform, db, uid, getState: Store.state, current: Store.state, keepLocal: id => !!debTimers[id], onWriteError: saveErr, onError: () => { if (!S.ready) { S.loadError = true; render(); } } }) : fallbackLocalStore();
   if (TS) TS.current = store;
   S.mode = store.kind === "db" ? "db" : store.kind === "indexeddb" ? "device" : "local";
@@ -414,7 +414,7 @@ async function initBackend() {
   if (typeof I18nX !== "undefined" && I18nX.preload) { try { await I18nX.preload(); } catch (e) { /* English */ } }
   // Start page (Settings → General, or a saved filter set as home): apply once saved settings are known, unless the
   // app was opened with a hash or the user has already navigated.
-  if (S._homePending != null) { const home = S.settings.homeRoute; if (home && S.route === S._homePending && home !== S.route) { S.route = home; headKey = null; } S._homePending = null; }
+  if (S._homePending != null) { const home = S.settings.homeRoute; if (home && S.route === S._homePending && home !== S.route) { S.route = home; invalidateHeader(); } S._homePending = null; }
   // The whole English catalogue (js/i18n/i18n-en.js, preloaded beside the start-up scripts; I18n.whenFull) runs before the
   // first screen, waiting briefly as for a language's catalogue above: a look, layout or feature can show strings beyond
   // the first screens' subset in js/i18n/i18n.js, and drawing without them would show them late.

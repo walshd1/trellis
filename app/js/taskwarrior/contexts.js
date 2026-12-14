@@ -39,7 +39,7 @@ const TWC = (() => {
   }
   /** Make context id the active one (null: none), apply it, redraw and toast which. */
   function activate(id) {
-    lpSet("twc:active", id && list().some(c => c.id === id) ? id : null); apply(); headKey = null; scheduleRender();
+    lpSet("twc:active", id && list().some(c => c.id === id) ? id : null); apply(); invalidateHeader(); scheduleRender();
     const c = active(); toast(c ? T("on", "Context: {name}", { name: c.name }) : T("off", "No context"));
   }
   const write = l => { S.settings.twContexts = l; saveSettings(); };

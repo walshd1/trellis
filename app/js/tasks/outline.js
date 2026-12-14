@@ -67,7 +67,7 @@ function subToolbarHTML(view) {
   return `<button type="button" class="btn sm ${on ? "on" : ""}" data-act="sub-hide-done" data-v="${esc(view)}" aria-pressed="${on}" title="${esc(OL("sub.hideDoneHint", "Hide completed subtasks under their parents (this device)"))}">${ic("list")}${esc(OL("sub.hideDone", "Hide done subtasks"))}</button>`;
 }
 ACT["sub-twist"] = (el, e, c) => { e.stopPropagation(); const m = Object.assign({}, subCollapsed()); if (m[c.id]) delete m[c.id]; else m[c.id] = true; lpSet("subCollapsed", m); scheduleRender(); };
-ACT["sub-hide-done"] = () => { lpSet("hideDoneSub", hideDoneSub() ? null : true); headKey = null; scheduleRender(); };
+ACT["sub-hide-done"] = () => { lpSet("hideDoneSub", hideDoneSub() ? null : true); invalidateHeader(); scheduleRender(); };
 
 /* ---------- indent / outdent (Tab / Shift+Tab, row menu) ---------- */
 const viewRows = () => $$("#viewBody .row[data-id]");
@@ -379,7 +379,7 @@ SETTINGS_SECTIONS.push({
       <label class="lbl">${esc(OL("settings.reviewEvery", "Default project review interval"))}<span class="hstack ol-every"><input class="ctl" type="number" min="1" max="365" value="${def.n}" data-act-change="ol-set-every" data-k="n" aria-label="${esc(OL("review.everyN.aria", "Review interval"))}" style="flex:0 0 72px;min-width:0"><select class="ctl" data-act-change="ol-set-every" data-k="unit" aria-label="${esc(OL("review.unit", "Unit"))}">${["day", "week", "month"].map(u => `<option value="${u}" ${def.unit === u ? "selected" : ""}>${esc(UNIT_L[u][1])}</option>`).join("")}</select></span></label>`; },
 });
 ACT["ol-set"] = el => { S.settings[el.dataset.k] = !!el.checked; saveSettings(); };
-ACT["ol-hide-done"] = el => { lpSet("hideDoneSub", el.checked ? true : null); headKey = null; scheduleRender(); };
+ACT["ol-hide-done"] = el => { lpSet("hideDoneSub", el.checked ? true : null); invalidateHeader(); scheduleRender(); };
 ACT["ol-set-every"] = el => { const e = Engine.reviewInterval({}, S.settings); if (el.dataset.k === "n") e.n = Math.max(1, Math.min(365, parseInt(el.value, 10) || 1)); else e.unit = el.value; S.settings.reviewEvery = e; saveSettings(); };
 
 addStyle(`

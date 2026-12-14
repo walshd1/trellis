@@ -32,7 +32,7 @@
     const p = S.projects[curRoute().slice(8)]; if (!p) return;
     let v = (p.views || []).find(x => x.kind === c.v);
     if (!v) { v = { id: newId(), kind: c.v, title: c.v === "calendar" ? VT("calendar", "Calendar") : VT("notes", "Notes") }; p.views = (p.views || []).concat([v]); }
-    p.viewId = v.id; saveProject(p); headKey = null; render();
+    p.viewId = v.id; saveProject(p); invalidateHeader(); render();
   };
   /** A note list project's cards: pinned first, then most recently changed, each with title and excerpt; an empty state when there are none. */
   function noteCardsHTML(p) {
@@ -72,7 +72,7 @@
     });
   }
   ACT["new-note-list"] = () => { const p = createProject({ name: VT("newNoteList", "Notes") }); p.noteList = true; saveProject(p); go("project-" + p.id); toast(VT("noteListMade", "Note list created. Rename it from the project menu.")); };
-  ACT["note-list-toggle"] = () => { const p = S.projects[curRoute().slice(8)]; if (!p) return; p.noteList = !p.noteList; saveProject(p); headKey = null; render(); };
+  ACT["note-list-toggle"] = () => { const p = S.projects[curRoute().slice(8)]; if (!p) return; p.noteList = !p.noteList; saveProject(p); invalidateHeader(); render(); };
   /** Turn task id into a note (reference, not focused), with Undo in the toast. */
   function toNote(id) { const t = S.tasks[id]; if (!t) return; const prev = { status: t.status, note: !!t.note }; updateTask(id, { note: true, status: "reference", focused: false }); toast(VT("convertedNote", "Converted to a note"), () => updateTask(id, prev)); }
   /** Turn note id back into a task (a reference becomes Next), with Undo in the toast. */

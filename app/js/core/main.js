@@ -26,7 +26,7 @@ function go(route) {
   if ((S.route === "trash") !== (route === "trash")) S.sel.clear(); // Trash selections never leak into live lists (and back)
   S.route = route; S.search = ""; $("#search").value = ""; S.kb = -1; S.ui.fpop = null; S.ui.ltbOpen = null;
   if (location.hash.slice(1) !== route) location.hash = route;
-  setNavOpen(false); headKey = null; render(); $("#scroll").scrollTop = 0;
+  setNavOpen(false); invalidateHeader(); render(); $("#scroll").scrollTop = 0;
   Hooks.emit("route:changed", c);
 }
 /** Sidebar as a slide-in drawer (tablet) or bottom sheet (phone, opened from the tab bar's More). */
@@ -37,7 +37,7 @@ function setNavOpen(on) {
   if (on) { const f = side.querySelector(".nav.on") || side.querySelector(".nav"); if (f) setTimeout(() => f.focus({ preventScroll: false }), 30); }
 }
 // the address's #route is outside input (a link, a typed address): TrellisInbound.route (lib/inbound.js) allows only route characters
-window.addEventListener("hashchange", () => { const r = TrellisInbound.route(location.hash.slice(1)); if (r && r !== S.route) { S.route = r; headKey = null; render(); } });
+window.addEventListener("hashchange", () => { const r = TrellisInbound.route(location.hash.slice(1)); if (r && r !== S.route) { S.route = r; invalidateHeader(); render(); } });
 
 /* ---------- built-in actions ---------- */
 Object.assign(ACT, {
@@ -208,7 +208,7 @@ document.addEventListener("input", e => {
     const v = t.value; const lines = v.split(/\r?\n/).filter(x => x.trim());
     $("#qaPreview").innerHTML = !v.trim() ? "" : lines.length > 1 ? `<span class="chip">${lines.length} tasks will be added${/^\s+/m.test(v) ? " (indented lines become subtasks)" : ""}</span>` : previewChips(parseQuick(v));
   }
-  if (t.id === "search") { S.search = t.value.trim(); headKey = null; renderBody(); }
+  if (t.id === "search") { S.search = t.value.trim(); invalidateHeader(); renderBody(); }
   if (t.id === "refSearch") { S.ui.refSearch = t.value; clearTimeout(refTimer); refTimer = setTimeout(() => { if (window.W9U && W9U.forceBody) W9U.forceBody(); else renderBody(); }, 150); } // narrows while typing, keeping the caret (js/core/render-fixes.js)
   if (t.id === "boardSearch") { filterState("board").q = t.value; renderBody(); }
 });

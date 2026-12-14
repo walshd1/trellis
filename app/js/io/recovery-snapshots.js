@@ -104,7 +104,7 @@
     Store.replaceAll({ tasks, projects, settings: keepOtherWorkspaces("settings", Object.assign(defaultSettings(), d.settings || {})) });
     if (d.pages && typeof d.pages === "object") { if (window.W9P && W9P.replacePages) W9P.replacePages(d.pages); else S.settings.pages = Object.assign({}, S.settings.pages || {}, d.pages); } // document pages (js/notes/pages-store.js)
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
-    persistSettings(); headKey = null; S.sel.clear(); scheduleRender();
+    persistSettings(); invalidateHeader(); S.sel.clear(); scheduleRender();
   }
   /** Roll back to snapshot id, taking a snapshot of the current state first. → false when it is gone */
   function recRestore(id) {

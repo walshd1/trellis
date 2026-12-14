@@ -57,7 +57,7 @@
     Store.replaceAll({ tasks, projects, settings });
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
     if (typeof migrateIfNeeded === "function") migrateIfNeeded();
-    persistSettings(); headKey = null; scheduleRender();
+    persistSettings(); invalidateHeader(); scheduleRender();
   }
   const byId = list => { const o = {}; (list || []).forEach(x => { o[x.id] = x; }); return o; };
   /* A restore must win over deletes made elsewhere: a task or page purged on another device after the backup leaves a

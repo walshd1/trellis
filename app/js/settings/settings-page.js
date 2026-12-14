@@ -315,7 +315,7 @@
     if (k === "pomo.custom.work" || k === "pomo.custom.brk") { const p = S.settings.pomo; if (p.preset === "custom") { p.work = p.custom.work; p.brk = p.custom.brk; } }
     saveSettings();
     if (/^(autoArchiveDays|trashDays|archiveRetentionDays)$/.test(k) && typeof sweep === "function") sweep();
-    headKey = null;
+    invalidateHeader();
     refreshPage();
   };
   DO["set-btn"] = (el) => { if (!KEYS.has(el.dataset.k)) return; setK(el.dataset.k, el.dataset.v); saveSettings(); refreshPage(); };

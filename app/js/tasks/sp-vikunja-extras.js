@@ -639,8 +639,8 @@
     if (!rest) {
       const ent = (label, group, run, hint) => items.push({ group, label, run, hint: hint || "" });
       if (kind === "project") activeProjects().filter(p => p.name.toLowerCase().includes(name)).slice(0, 6).forEach(p => ent(p.name, T("palProjects"), () => go("project-" + p.id), T("palHint")));
-      if (kind === "label") allTags().filter(x => x.includes(name)).slice(0, 6).forEach(x => ent("#" + x, T("palLabels"), () => { go("search"); S.search = "tag:" + x; const s = $("#search"); if (s) s.value = S.search; headKey = null; render(); }, T("palHint")));
-      if (kind === "context") allContexts().filter(x => x.includes(name)).slice(0, 6).forEach(x => ent("@" + x, T("palContexts"), () => { go("search"); S.search = "context:" + x; const s = $("#search"); if (s) s.value = S.search; headKey = null; render(); }, T("palHint")));
+      if (kind === "label") allTags().filter(x => x.includes(name)).slice(0, 6).forEach(x => ent("#" + x, T("palLabels"), () => { go("search"); S.search = "tag:" + x; const s = $("#search"); if (s) s.value = S.search; invalidateHeader(); render(); }, T("palHint")));
+      if (kind === "context") allContexts().filter(x => x.includes(name)).slice(0, 6).forEach(x => ent("@" + x, T("palContexts"), () => { go("search"); S.search = "context:" + x; const s = $("#search"); if (s) s.value = S.search; invalidateHeader(); render(); }, T("palHint")));
       if (kind === "person") (S.settings.people || []).filter(x => x.name.toLowerCase().includes(name)).slice(0, 6).forEach(x => ent(x.name, T("palPeople"), () => go("people"), T("palHint")));
     }
     // Tasks matching the scoped query (same dialect as the / search box).

@@ -139,7 +139,7 @@
       if (p.changes.some(c => c.key === "trashDays")) S.settings.trashDaysSet = true;
       saveSettings(); sweep();
       applyTheme(); applyAccent();
-      headKey = null; render();
+      invalidateHeader(); render();
     };
     p.changes.forEach(c => put(c.scope, c.key, c.to));
     after();

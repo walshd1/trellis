@@ -87,7 +87,7 @@ const AppLock = (() => {
     parked.forEach(([orig, ph]) => { if (ph.isConnected) ph.replaceWith(orig); }); parked = [];
     [...D.body.children].forEach(/** @param {any} x */ x => { x.inert = false; });
     H.removeAttribute("data-lk"); last = Date.now();
-    try { headKey = null; } catch (e) { /* */ }
+    try { invalidateHeader(); } catch (e) { /* */ }
     const r = release; release = null; if (r) r();
     try { render(); } catch (e) { console.error(e); }
   }

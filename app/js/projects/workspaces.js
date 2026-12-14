@@ -21,9 +21,9 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   const own = hasOwn; // core.js
   const ui = () => (S.ui.ox = S.ui.ox || {});
   const curRoute = () => String(S.route || "");
-  const rerender = () => { headKey = null; render(); };
+  const rerender = () => { invalidateHeader(); render(); };
   /** After a form in the list area: leave the field (renders wait while you type there) and redraw. */
-  const blurBody = () => { const ae = document.activeElement; const vb = $("#viewBody"); if (ae && ae.blur && vb && vb.contains(ae)) ae.blur(); headKey = null; render(); };
+  const blurBody = () => { const ae = document.activeElement; const vb = $("#viewBody"); if (ae && ae.blur && vb && vb.contains(ae)) ae.blur(); invalidateHeader(); render(); };
   const SECTION_CAT = { "ox-ws": "data", "ox-sync": "sync", "ox-hol": "calendar", "ox-forecast": "calendar", "ox-plugins": "integrations" };
   if (window.SETTINGS_CATEGORY_OF) Object.assign(window.SETTINGS_CATEGORY_OF, SECTION_CAT);
   /* 1. Workspaces (Mindwtr 241): separate sets of projects, areas and tasks
@@ -260,7 +260,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   ACT["ox-ws-searchall"] = el => {
     lpSet("oxSearchAllWs", el.checked ? true : null);
     const q = document.getElementById("pl-pal-q"); if (q && el.closest(".pl-pal")) { q.dispatchEvent(new Event("input", { bubbles: true })); q.focus(); return; }
-    headKey = null; renderBody();
+    invalidateHeader(); renderBody();
   };
   Layers.add("body:search", (a, inner) => {
     if (!multi()) return inner(a);

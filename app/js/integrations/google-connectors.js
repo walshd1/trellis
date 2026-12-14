@@ -199,7 +199,7 @@ SETTINGS_SECTIONS.push(
   { id: "gcal", title: () => pxT("settings.gcal"), html: pxGcalSettingsHTML },
 );
 ACT["px-ai-suggest"] = el => { S.settings.aiSuggest = !!el.checked; saveSettings(); };
-ACT["px-lang"] = el => { S.settings.language = el.value; saveSettings(); if (typeof I18n !== "undefined") I18n.setLanguage(el.value); headKey = null; render(); pxRefresh(); };
+ACT["px-lang"] = el => { S.settings.language = el.value; saveSettings(); if (typeof I18n !== "undefined") I18n.setLanguage(el.value); invalidateHeader(); render(); pxRefresh(); };
 
 /* language + quick-add mic after each render */
 AFTER.push(() => {

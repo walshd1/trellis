@@ -243,7 +243,7 @@
       const err = P.validateCycle(o, cycles());
       if (err) { const el = document.getElementById("pl-err"); if (el) el.textContent = err; return; }
       if (old) { Object.assign(old, o); if (P.cycleStatus(old, today()) !== "completed") old.snapshot = null; } else S.settings.cycles = cycles().concat([Object.assign(o, { archivedAt: null, snapshot: null, createdAt: Date.now() })]);
-      saveSettings(); closeModal(); headKey = null;
+      saveSettings(); closeModal(); invalidateHeader();
       if (!old) { toast(I7("t.Createdcycle", "Created cycle “{name}”", { name: o.name })); go("cycle-" + o.id); } else render();
     },
     "pl-cycle-archive": (el, e, c) => { const cy = cycleById(c.v); if (!cy || P.cycleStatus(cy, today()) !== "completed") { toast("Only completed cycles can be archived."); return; } if (!cy.snapshot) cy.snapshot = snapshotOf(cy); cy.archivedAt = Date.now(); saveSettings(); toast(I7("t.Archived", "Archived “{name}”", { name: cy.name })); },
@@ -323,10 +323,10 @@
       if (o.lead) ensurePerson(o.lead); o.members.forEach(n => ensurePerson(n));
       const err = P.validateModule(o); if (err) { document.getElementById("pl-err").textContent = err; return; }
       if (old) Object.assign(old, o); else S.settings.modules = modules().concat([Object.assign(o, { archivedAt: null, createdAt: Date.now() })]);
-      saveSettings(); closeModal(); headKey = null;
+      saveSettings(); closeModal(); invalidateHeader();
       if (!old) { toast(I7("t.Createdmodule", "Created module “{name}”", { name: o.name })); go("module-" + o.id); } else render();
     },
-    "pl-mod-status": (el, e, c) => { const m = moduleById(c.v); if (!m) return; m.status = el.value; if (m.archivedAt && !P.canArchiveModule(m)) m.archivedAt = null; saveSettings(); headKey = null; },
+    "pl-mod-status": (el, e, c) => { const m = moduleById(c.v); if (!m) return; m.status = el.value; if (m.archivedAt && !P.canArchiveModule(m)) m.archivedAt = null; saveSettings(); invalidateHeader(); },
     "pl-mod-archive": (el, e, c) => { const m = moduleById(c.v); if (!m || !P.canArchiveModule(m)) { toast("Only completed or cancelled modules can be archived."); return; } m.archivedAt = Date.now(); saveSettings(); toast(I7("t.Archived", "Archived “{name}”", { name: m.name })); },
     "pl-mod-unarchive": (el, e, c) => { const m = moduleById(c.v); if (m) { m.archivedAt = null; saveSettings(); } },
     "pl-mod-delete": (el, e, c) => {

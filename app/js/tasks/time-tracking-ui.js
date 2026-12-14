@@ -88,7 +88,7 @@ ACT["sp-fd-offer"] = (el, e, c) => {
   renderBody();
 };
 ACT["sp-fd-tab"] = (el, e, c) => { S.ui.fdTab = c.v; renderBody(); };
-ACT["sp-fd-week"] = () => { S.ui.fdWeek = !spIsFriday(); headKey = null; renderBody(); };
+ACT["sp-fd-week"] = () => { S.ui.fdWeek = !spIsFriday(); invalidateHeader(); renderBody(); };
 ACT["sp-fd-time"] = (el, e, c) => { const d = spDay(); const wd = spWorkDay(d); if (!el.value) { wd[c.v] = null; } else { const [h, m] = el.value.split(":").map(Number); const x = parseYmd(d); x.setHours(h, m, 0, 0); wd[c.v] = x.getTime(); } saveSettings(); };
 ACT["sp-fd-brk"] = (el, e, c) => {
   const wd = spWorkDay(); const v = Math.max(0, Math.round(+el.value || 0));

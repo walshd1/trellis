@@ -228,7 +228,7 @@
   ACT["afp-new"] = (el, e, c) => { if (e) e.stopPropagation(); newPage(c.v || null); };
   ACT["afp-sub"] = (el, e, c) => { const p = get(c.v); if (!p || p.locked) return; const k = create({ parentId: p.id }); appendToDoc(p.id, pageToken(k)); S.ui.expanded["pg-" + p.id] = true; go2("page-" + k.id); focusTitle(k.id); };
   ACT["afp-fav"] = (el, e, c) => { const p = get(c.v); if (p) { update(p.id, { favorite: !p.favorite }); } };
-  ACT["afp-full"] = (el, e, c) => { const p = get(c.v); if (p) { update(p.id, { full: !p.full }); headKey = null; render(); } };
+  ACT["afp-full"] = (el, e, c) => { const p = get(c.v); if (p) { update(p.id, { full: !p.full }); invalidateHeader(); render(); } };
   ACT["afp-lock"] = (el, e, c) => { const p = get(c.v); if (p) { update(p.id, { locked: !p.locked }); toast(p.locked ? IT("lockedT", "Page locked. Unlock it to edit.") : IT("unlockedT", "Page unlocked.")); } };
   ACT["afp-toc"] = (el, e, c) => { const p = get(c.v); if (!p || p.locked) return; if (/\[\[toc\]\]/.test(p.body || "")) { toast(IT("tocHas", "This page already has an outline.")); return; } update(p.id, { body: "[[toc]]\n\n" + (p.body || "") }); delete docSegs[p.id]; };
   ACT["afp-toc-go"] = (el, e, c) => {

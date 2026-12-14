@@ -72,14 +72,14 @@
   Object.assign(ACT, {
     "plt-init-new": () => initModal(null),
     "plt-init-edit": (el, e, c) => initModal(inits().find(x => x.id === c.v)),
-    "plt-init-status": el => { const ini = inits().find(x => x.id === el.dataset.v); if (ini) { ini.status = el.value; saveSettings(); headKey = null; render(); } },
+    "plt-init-status": el => { const ini = inits().find(x => x.id === el.dataset.v); if (ini) { ini.status = el.value; saveSettings(); invalidateHeader(); render(); } },
     "form:plt-init": f => {
       const id = f.dataset.v; const o = { name: f.name.value.trim(), description: f.description.value.trim(), status: f.status.value, lead: f.lead.value.trim() || null, start: f.start.value || null, target: f.target.value || null,
         projectIds: [...f.querySelectorAll('[name="pj"]:checked')].map(x => x.value), epicIds: [...f.querySelectorAll('[name="ep"]:checked')].map(x => x.value) };
       if (!o.name) return;
       const old = inits().find(x => x.id === id);
       if (old) Object.assign(old, o); else { o.id = newId(); o.createdAt = Date.now(); S.settings.initiatives = inits().concat([o]); }
-      saveSettings(); closeModal(); headKey = null; go("initiative-" + (old ? old.id : o.id));
+      saveSettings(); closeModal(); invalidateHeader(); go("initiative-" + (old ? old.id : o.id));
     },
   });
 })();

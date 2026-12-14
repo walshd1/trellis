@@ -113,4 +113,14 @@ ok("ARCH-7 the week start is read in one place: calWeekStart() (js/calendar/cale
   assert.deepStrictEqual(found, [], "use calWeekStart() instead of S.settings.weekStart in: " + found.join(", "));
 });
 
+ok("ARCH-8 the header cache key headKey is written only in js/core/ui-base.js; other files call invalidateHeader()", () => {
+  // Before, 31 files set headKey = null themselves (clean code audit CORE-03 step 3); the render loop's state stays in one file.
+  const JS = path.join(__dirname, "..", "js"), found = [];
+  const writes = src => src.split("\n").filter(l => /\bheadKey\s*=[^=>]/.test(l.replace(/\/\*.*?\*\/|\/\/.*$/g, "")));
+  assert.strictEqual(writes("headKey = null; render();\nreturn { headKey: k }; // headKey = null\nif (a.headKey === b) x();\n").length, 1, "the check sees a write, not a property, a comment or a comparison");
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) { const k = path.relative(JS, p).split(path.sep).join("/"); if (k !== "core/ui-base.js" && writes(fs.readFileSync(p, "utf8")).length) found.push(k); } } };
+  walk(JS);
+  assert.deepStrictEqual(found, [], "call invalidateHeader() instead of writing headKey in: " + found.join(", "));
+});
+
 console.log(`arch.test.js: ${n} checks passed (overrides ${r.totals.overrides}, wrapGlobal ${r.totals.wrapGlobal}, typeof guards ${r.totals.typeofGuards})`);

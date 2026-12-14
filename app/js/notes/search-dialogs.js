@@ -12,7 +12,7 @@
   }
   ACT["w11s-save"] = (el, e, c) => saveModal(c.v);
   ACT["form:w11s-save"] = f => { const fd = new FormData(f); const q = String(fd.get("q") || "").trim(); if (!q) return; const x = addSaved({ name: String(fd.get("name") || "").trim() || q, q, where: fd.get("where"), pinned: !!fd.get("pinned") }); closeModal(); toast(IT("savedOk", "Saved the search “{name}”.", { name: x.name })); };
-  ACT["w11s-pin"] = (el, e, c) => { const x = savedById(c.v); if (!x) return; patchSaved(x.id, { pinned: !x.pinned }); if (typeof headKey !== "undefined") headKey = null; if (typeof render === "function") render(); if ($q(".w11s-manage")) manageModal(); };
+  ACT["w11s-pin"] = (el, e, c) => { const x = savedById(c.v); if (!x) return; patchSaved(x.id, { pinned: !x.pinned }); if (typeof headKey !== "undefined") invalidateHeader(); if (typeof render === "function") render(); if ($q(".w11s-manage")) manageModal(); };
   ACT["w11s-del"] = (el, e, c) => {
     if (el && el.dataset && el.dataset.armed !== "1") { el.dataset.armed = "1"; el.classList.add("danger"); const t = el.querySelector("span"); if (t) t.textContent = IT("delConfirm", "Confirm delete"); return; }
     const onIt = S.route === "w11s-s-" + c.v; delSaved(c.v); if (onIt) go(ZKon() ? "zk" : "inbox"); else if ($q(".w11s-manage")) manageModal();

@@ -197,7 +197,7 @@
     if (f.scope === "projects") out = [];
     return out;
   };
-  const sfChanged = () => { headKey = null; renderBody(); };
+  const sfChanged = () => { invalidateHeader(); renderBody(); };
   ACT["sf-status"] = (el, e, c) => { const f = filterState("search"); f.status = (f.status || []).includes(c.v) ? f.status.filter(x => x !== c.v) : (f.status || []).concat([c.v]); sfChanged(); };
   ACT["sf-scope"] = (el, e, c) => { filterState("search").scope = c.v; sfChanged(); };
   ACT["sf-loc"] = el => { filterState("search").loc = el.value.trim(); sfChanged(); };
@@ -449,7 +449,7 @@
     return long ? d.toLocaleDateString(undefined, { weekday: "short" }) + " " + core : core;
   };
   SETTINGS_SECTIONS.push({ id: "datefmt", title: () => MGX("dateFmtTitle", "Date format"), html: () => `<label class="lbl">${esc(MGX("dateFmt", "Date format"))}<select class="ctl" data-act-change="mg-datefmt">${DATE_FMTS.map(([v, l]) => `<option value="${v}" ${(S.settings.dateFormat || "") === v ? "selected" : ""}>${esc(v ? l : MGX("dateSystem", "System (your browser's format)"))}</option>`).join("")}</select></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("dateFmtSub", "Used for dates beyond the coming week; Today, Tomorrow and weekday names stay as they are. Hover a relative date to see the exact date."))}</p>` });
-  ACT["mg-datefmt"] = el => { S.settings.dateFormat = el.value || null; saveSettings(); headKey = null; refreshSettings(); };
+  ACT["mg-datefmt"] = el => { S.settings.dateFormat = el.value || null; saveSettings(); invalidateHeader(); refreshSettings(); };
   /* Default schedule time (Settings → Calendar): where Schedule looks for the first free slot on a day. */
   SETTINGS_SECTIONS.push({ id: "schedtime", title: () => MGX("schedTitle", "Scheduling"), html: () => `<label class="lbl">${esc(MGX("schedTime", "Default schedule time"))}<input class="ctl" type="time" value="${esc(S.settings.defaultScheduleTime || "")}" data-act-change="mg-schedtime" style="max-width:160px"></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("schedSub", "Scheduling a task on a day (Calendar → Plan) starts looking for free time here. Leave it empty for 9:00."))}</p>` });
   ACT["mg-schedtime"] = el => { S.settings.defaultScheduleTime = el.value || null; saveSettings(); };
@@ -555,7 +555,7 @@
   SETTINGS_SECTIONS.push({ id: "tasknotes", title: () => MGX("tnTitle", "Export as TaskNotes"), html: () => `<p class="muted" style="margin:0;font-size:12px">${esc(MGX("tnSub", "A ZIP with one Markdown file per task (YAML frontmatter: status, priority, dates, contexts, tags, project), ready for the Obsidian TaskNotes plugin."))}</p><div><button type="button" class="btn" data-act="export-tasknotes">${ic("archive")}${esc(MGX("tnBtn", "Export as TaskNotes (ZIP)"))}</button></div>` });
 
   // This file loads after main.js, whose first render may already have run: render again with the hooks above in place.
-  headKey = null; scheduleRender();
+  invalidateHeader(); scheduleRender();
 
   addStyle(`
   .mg-evs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;font-size:13px}

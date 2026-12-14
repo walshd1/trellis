@@ -346,7 +346,7 @@ function availSwitchHTML(view) {
   const m = availMode(view);
   return `<span class="seg sm pn-avail" role="group" aria-label="${esc(PN("plan.availability", "Show"))}">${AVAIL.map(([v, l]) => `<button type="button" class="${m === v ? "on" : ""}" data-act="pn-avail" data-k="${esc(view)}" data-v="${v}" aria-pressed="${m === v}">${esc(PN("plan.avail." + v, l))}</button>`).join("")}</span>`;
 }
-ACT["pn-avail"] = (el, e, c) => { S.ui.avail = Object.assign({}, S.ui.avail || {}, { [el.dataset.k]: c.v }); headKey = null; renderBody(); };
+ACT["pn-avail"] = (el, e, c) => { S.ui.avail = Object.assign({}, S.ui.avail || {}, { [el.dataset.k]: c.v }); invalidateHeader(); renderBody(); };
 
 /* ---------- Focus (OmniFocus): scope every list to chosen projects and/or areas ---------- */
 const pfocus = () => { const f = lpGet("pfocus", null); return f && ((f.projects || []).length || (f.areas || []).length) ? { projects: f.projects || [], areas: f.areas || [] } : null; };
@@ -361,7 +361,7 @@ function focusScoped(list) {
   const f = pfocus(); if (!f) return list;
   return list.filter(t => { const p = S.projects[t.projectId]; return p ? projectInFocus(p, f) : !!(t.areaId && f.areas.includes(t.areaId)); });
 }
-function setFocus(f) { lpSet("pfocus", f && ((f.projects || []).length || (f.areas || []).length) ? f : null); headKey = null; render(); }
+function setFocus(f) { lpSet("pfocus", f && ((f.projects || []).length || (f.areas || []).length) ? f : null); invalidateHeader(); render(); }
 const focusNames = f => f.areas.map(id => (areaById(id) || {}).name).concat(f.projects.map(id => (S.projects[id] || {}).name)).filter(Boolean);
 /** The "Focus on projects" dialog: areas and active projects to tick; every list then shows only their tasks. */
 function openFocusPicker() {
@@ -391,7 +391,7 @@ const FC_DAYS = 14;
    use). BODY.forecast stays a lazyBody entry so its body:forecast layers keep their place. */
 Lazy.group("pnpages", { files: ["js/tasks/planning-pages.js"], eager: "idle", kb: 9, area: "tasks" });
 Lazy.body("pnpages", "outline");
-ACT["fc-day"] = (el, e, c) => { S.ui.fcDay = c.v; headKey = null; renderBody(); };
+ACT["fc-day"] = (el, e, c) => { S.ui.fcDay = c.v; invalidateHeader(); renderBody(); };
 BODY["forecast"] = lazyBody("pnpages", "forecast"); // drawn by js/tasks/planning-pages.js
 bodyLayers("forecast");
 

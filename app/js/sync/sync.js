@@ -811,7 +811,7 @@ function applySnapshotNow(snapshot, base) {
   const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null;
   if (TS) { const m = TrellisSync.trackAfterApply(TS.meta.all(), snapshot); ["settingsTrack", "settingsTombstones", "tombstones"].forEach(k => TS.meta.set(k, m[k])); }
   if (typeof migrateIfNeeded === "function") migrateIfNeeded();
-  if (typeof scheduleRender === "function") { headKey = null; scheduleRender(); }
+  if (typeof scheduleRender === "function") { invalidateHeader(); scheduleRender(); }
   return plan;
 }
 
@@ -1176,7 +1176,7 @@ async function _deltaSyncRun(p, id, cfg, client) {
     store: Store, oplog: TrellisCrdt.oplog, meta: TS.meta, node: TrellisCrdt.node, device: typeof W10D === "object" && W10D && W10D.wireDevice ? W10D.wireDevice() : TS.deviceId(), key: id + "|" + (client.base || ""), codec: codec && codec.on ? codec : null, // device: the push channel (js/sync/live-push.js) does not nudge the device that wrote
     request: body => client.delta(body),
     keep: personal || undefined,
-    applyRemote: ops => { Store.withOrigin("remote", () => Store.applyRemote(ops)); try { headKey = null; scheduleRender(); } catch (e) { /* no view (tests) */ } },
+    applyRemote: ops => { Store.withOrigin("remote", () => Store.applyRemote(ops)); try { invalidateHeader(); scheduleRender(); } catch (e) { /* no view (tests) */ } },
     snapshot: async seq => {
       const local = buildSnapshot();
       const r = await TrellisSync.runProvider(p, local, Object.assign({}, ctx, { deltaQuery: seq != null ? "delta=" + TrellisCrdt.node + ":" + seq + "&dk=" + TrellisDeltaSync.nodeKey(TS.meta, TrellisCrdt.node) : null }));

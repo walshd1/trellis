@@ -109,7 +109,7 @@
   }
   ACT["sp-bp-add"] = () => { const b = spReadBoardForm(); b.panels.push({ id: newId(), title: "Panel", includeTags: [], tagMode: "all", excludeTags: [], projectId: null, done: "any", scheduled: "any", priority: null }); openModal(spBoardForm(b)); };
   ACT["sp-bp-del"] = (el, e, c) => { const b = spReadBoardForm(); if (b.panels.length <= 1) { toast("A board needs at least one panel."); return; } b.panels.splice(+c.v, 1); openModal(spBoardForm(b)); };
-  ACT["sp-b-save"] = () => { const b = spReadBoardForm(); const bs = spBoards(); const i = bs.findIndex(x => x.id === b.id); if (i >= 0) bs[i] = b; else bs.push(b); b.panels.forEach(p => p.includeTags.forEach(ensureTag)); saveSettings(); closeModal(); headKey = null; go("board-" + b.id); };
+  ACT["sp-b-save"] = () => { const b = spReadBoardForm(); const bs = spBoards(); const i = bs.findIndex(x => x.id === b.id); if (i >= 0) bs[i] = b; else bs.push(b); b.panels.forEach(p => p.includeTags.forEach(ensureTag)); saveSettings(); closeModal(); invalidateHeader(); go("board-" + b.id); };
   ACT["sp-b-del"] = (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = "Confirm delete"; return; } S.settings.boards = spBoards().filter(x => x.id !== c.v); saveSettings(); closeModal(); go("boards"); };
   SP._h.spApplyPanel = spApplyPanel; // window.spApplyPanel in js/tasks/time-tracking.js
 })();

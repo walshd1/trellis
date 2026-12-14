@@ -124,6 +124,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the header is redrawn one way. Thirty-one files set the header cache key `headKey = null` themselves; they now
+  call `invalidateHeader()` from `js/core/ui-base.js`, and the whiteboard inspector's private copy of that helper is
+  gone. No behaviour change. Clean code audit CORE-03, step 3. Test: ARCH-8 (the key is written only in
+  `js/core/ui-base.js`).
 - Server: the two administrator sign-in clients share one core, `src/oidc-core.js`: the error type, the address rule
   (https, or http on loopback), the pending sign-ins (state, nonce, PKCE, browser binding), discovery, the key cache
   and the token check (form, algorithm, key, signature, then the client's own issuer rule, audience and time). Each

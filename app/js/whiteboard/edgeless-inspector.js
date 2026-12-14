@@ -133,10 +133,9 @@
       if (R.onFirstEdgeless && !(Array.isArray(p.edgeless) && p.edgeless.length)) patch.edgeless = R.onFirstEdgeless(p);
       AFP.update(pid, patch);
     } else { if (R.st && R.st.pid === pid) { R.endEdit(true); } AFP.update(pid, { mode: "doc" }); destroy(); }
-    headKeyReset(); go("page-" + pid);
+    invalidateHeader(); go("page-" + pid); // js/core/ui-base.js: re-render the header for the new mode
   }
   R.setMode = setMode;
-  const headKeyReset = () => { headKey = null; }; // js/core/ui-base.js: re-render the header for the new mode
   // live title edits
   document.addEventListener("input", ev => { const el = ev.target; if (!el || !el.dataset || !el.dataset.edgTitle) return; const p = AFP.get(el.dataset.edgTitle); if (p && !p.locked) { AFP.update(p.id, { title: el.value.slice(0, 300) }, true); const tt = $q("#topTitle"); if (tt) tt.textContent = AFP.titleOf(p); } });
   document.addEventListener("keydown", ev => { if (ev.target && ev.target.dataset && ev.target.dataset.edgTitle && ev.key === "Enter") { ev.preventDefault(); R.st && R.st.host.focus(); } });

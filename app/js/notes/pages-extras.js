@@ -86,7 +86,7 @@ const PagesX = (() => {
     if (!w) { if (id !== "default") return; w = { id, name: OrgWs.name(id), updatedAt: Date.now() }; list.unshift(w); } // the default workspace's entry, made on its first change
     const v = { icon: [...String(f.icon.value || "").trim()].slice(0, 2).join(""), desc: String(f.desc.value || "").trim().slice(0, 300), home: String(f.home.value || "") };
     Object.keys(v).forEach(k => { if (v[k]) w[k] = v[k]; else delete w[k]; }); w.updatedAt = Date.now();
-    S.settings.workspaces = list; saveSettings(); headKey = null; render();
+    S.settings.workspaces = list; saveSettings(); invalidateHeader(); render();
   };
 
   /* ---------- Page mode reading flow ---------- */
