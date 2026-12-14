@@ -140,7 +140,8 @@ function chromiumOnly(src) {
  * chromiumOnly finds: it can be run with TRELLIS_BROWSER=firefox or webkit. */
 function crossEligible(src, docsLibSrc = "") {
   const viaDocs = /require\(["']\.\/docs-lib(\.js)?["']\)/.test(src);
-  if (!viaDocs && !/require\(["']\.\/browser-lib\.js["']\)/.test(src)) return false;
+  const viaSmoke = /require\(["']\.\/smoke-lib(\.js)?["']\)/.test(src); // test/smoke-lib.js launches through this file
+  if (!viaDocs && !viaSmoke && !/require\(["']\.\/browser-lib\.js["']\)/.test(src)) return false;
   if (/require\(["']playwright["']\)/.test(src)) return false;
   return !chromiumOnly(src).length && !(viaDocs && chromiumOnly(docsLibSrc).length);
 }

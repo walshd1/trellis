@@ -8,33 +8,20 @@
  *   AIG-03 "Transcribe" on an attachment fetches only this page's own files (data:, blob: or the same origin)
  * Static rule: test/ai-gate.test.js. Run: NODE_PATH=$(npm root -g) node app/test/ai-gate.smoke.js */
 "use strict";
-const { browserType } = require("./browser-lib.js");
-const path = require("path");
-const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
+const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
+const S_ = suite("ai-gate smoke");
 const KEY = "sk-ant-" + "a".repeat(30); // a key shape the redaction knows
-let n = 0; const fails = []; let browser;
-
-const T = async (id, fn) => {
-  if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  const reqs = [];
-  try {
-    const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-    await p.route(/^https?:\/\//, r => {
-      const u = new URL(r.request().url()); if (u.hostname !== "fake-ai.test") { if (u.hostname === "elsewhere.test") reqs.push("other " + u.hostname); return r.abort(); }
-      reqs.push(u.pathname + " " + (r.request().postDataBuffer() || Buffer.alloc(0)).toString("latin1"));
-      if (/\/images\/generations$/.test(u.pathname)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: [{ b64_json: "AAAA" }] }) });
-      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ text: "heard" }) });
-    });
-    await p.goto(APP + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
-    await p.evaluate(() => Lazy.load("ai"));
-    const ev = (f, a) => p.evaluate(f, a);
-    await fn({ p, ev, ok, reqs });
-    if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | "));
-  } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + (process.env.DEBUG ? e.stack : e.message)); }
-  finally { await ctx.close(); }
+/** The local fake AI endpoint: https://fake-ai.test is answered here, every other host is aborted (a request to
+ *  elsewhere.test is noted); every request to the fake endpoint is kept in p.reqs as "<path> <body>". */
+const fakeAi = (r, p) => {
+  const reqs = p.reqs || (p.reqs = []);
+  const u = new URL(r.request().url()); if (u.hostname !== "fake-ai.test") { if (u.hostname === "elsewhere.test") reqs.push("other " + u.hostname); return r.abort(); }
+  reqs.push(u.pathname + " " + (r.request().postDataBuffer() || Buffer.alloc(0)).toString("latin1"));
+  if (/\/images\/generations$/.test(u.pathname)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ data: [{ b64_json: "AAAA" }] }) });
+  return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ text: "heard" }) });
 };
+/** One case with the AI group loaded and the fake endpoint; fn({p, ev, ok, reqs}). */
+const T = (id, fn) => S_.T(id, ({ p, ev, ok }) => fn({ p, ev, ok, reqs: p.reqs || (p.reqs = []) }), { height: 900, lazy: ["ai"], route: fakeAi });
 /** Run fn (a page function returning a promise) with the sandbox flag or the lock attribute on; → "off" or "sent". */
 const refused = `async (fn, how) => {
   if (how === "sandbox") Sandbox.active = true; else document.documentElement.setAttribute("data-lk", "");
@@ -42,8 +29,7 @@ const refused = `async (fn, how) => {
   finally { Sandbox.active = false; document.documentElement.removeAttribute("data-lk"); }
 }`;
 
-(async () => {
-  browser = await browserType.launch();
+S_.run(async () => {
 
   await T("AIG-01", async ({ ev, ok }) => {
     const r = await ev(([KEY, refused]) => {
@@ -91,7 +77,4 @@ const refused = `async (fn, how) => {
     ok(reqs.some(x => /audio\/transcriptions/.test(x)), "a data: attachment is transcribed");
   });
 
-  await browser.close();
-  console.log(`\n${n} checks, ${fails.length} failed`);
-  if (fails.length) { console.log(fails.join("\n")); process.exit(1); }
-})();
+});

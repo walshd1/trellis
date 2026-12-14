@@ -65,10 +65,13 @@ ok("BRL-03 the cross-browser suites take their browser from browser-lib.js and a
   assert.ok(BL.CROSS_BROWSER.length >= 8, "a meaningful subset");
   const docsLib = fs.readFileSync(path.join(__dirname, "docs-lib.js"), "utf8");
   assert.match(docsLib, /require\("\.\/browser-lib\.js"\)/, "docs-lib.js uses browser-lib.js");
+  const smokeLib = fs.readFileSync(path.join(__dirname, "smoke-lib.js"), "utf8");
+  assert.match(smokeLib, /require\("\.\/browser-lib\.js"\)/, "smoke-lib.js uses browser-lib.js");
+  assert.deepStrictEqual(BL.chromiumOnly(smokeLib), [], "smoke-lib.js: no Chromium-only API");
   for (const f of BL.CROSS_BROWSER) {
     const src = fs.readFileSync(path.join(__dirname, f), "utf8");
-    const viaDocs = /require\("\.\/docs-lib(\.js)?"\)/.test(src);
-    assert.ok(viaDocs || /require\("\.\/browser-lib\.js"\)/.test(src), f + " takes its browser from browser-lib.js");
+    const viaDocs = /require\("\.\/docs-lib(\.js)?"\)/.test(src), viaSmoke = /require\("\.\/smoke-lib(\.js)?"\)/.test(src);
+    assert.ok(viaDocs || viaSmoke || /require\("\.\/browser-lib\.js"\)/.test(src), f + " takes its browser from browser-lib.js");
     assert.ok(!/require\(["']playwright["']\)/.test(src), f + " does not launch Playwright's chromium directly");
     for (const body of viaDocs ? [src, docsLib] : [src]) assert.deepStrictEqual(BL.chromiumOnly(body), [], f + ": no Chromium-only API");
     assert.ok(BL.crossEligible(src, docsLib), f + " is cross-browser eligible");

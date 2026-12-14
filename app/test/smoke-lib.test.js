@@ -1,0 +1,105 @@
+// Unit tests of test/smoke-lib.js (the shared per-case runner of the smoke suites), against a stand-in browser: no
+// browser needed. Ids SML-xx. Run: node app/test/smoke-lib.test.js
+"use strict";
+const assert = require("node:assert/strict");
+const { suite, selector } = require("./smoke-lib.js");
+let n = 0;
+const t = async (name, fn) => { await fn(); n++; console.log("  ok - " + name); };
+
+/** A stand-in browser: contexts and pages that record what the runner asked of them. */
+function fakeBrowser(log) {
+  return {
+    async newContext(o) {
+      log.contexts = (log.contexts || 0) + 1; log.ctxOpts = o;
+      return {
+        async newPage() {
+          const on = {};
+          const page = {
+            on: (ev, cb) => { (on[ev] = on[ev] || []).push(cb); },
+            emit: (ev, x) => (on[ev] || []).forEach(cb => cb(x)),
+            async route(re, h) { page.routeRe = re; page.routeH = h; },
+            async addInitScript(f, a) { log.init = [f, a]; },
+            clock: { async install(o) { log.clock = o.time; } },
+            async goto(u) { log.url = u; },
+            async waitForFunction() { return true; },
+            async evaluate(f, a) { return typeof f === "function" ? f(a) : null; },
+            async waitForTimeout() {},
+          };
+          log.pages = (log.pages || []).concat(page);
+          return page;
+        },
+        async close() { log.closed = (log.closed || 0) + 1; },
+      };
+    },
+    async close() { log.browserClosed = true; },
+  };
+}
+/** Run a suite quietly (its console lines are not this test's output) and restore the exit code. */
+async function quiet(fn) {
+  const log = console.log, code = process.exitCode; const out = []; console.log = (...a) => out.push(a.join(" "));
+  try { return { r: await fn(), out }; } finally { console.log = log; process.exitCode = code; }
+}
+
+(async () => {
+  await t("SML-01 selection: no value runs all; ids are exact; X* is a prefix; a list mixes both", async () => {
+    assert.equal(selector("")("A-1"), true);
+    const s = selector("A-1,B*");
+    assert.deepEqual(["A-1", "A-10", "B-2", "BX", "C-1"].map(s), [true, false, true, true, false]);
+  });
+
+  await t("SML-02 ONLY picks the cases: an unselected case's body never runs and opens no context", async () => {
+    const log = {}; const ran = [];
+    const { r } = await quiet(() => { const S = suite("x", { launch: async () => fakeBrowser(log), only: "K-2" }); return S.run(async () => { await S.T("K-1", () => { ran.push(1); }); await S.T("K-2", () => { ran.push(2); }); }); });
+    assert.equal(r, true); assert.deepEqual(ran, [2]); assert.equal(log.contexts, 1); assert.equal(log.closed, 1);
+  });
+
+  await t("SML-03 every http(s) request is aborted by default; the case's allow() and the sync server's address go through", async () => {
+    const log = {}; const S = suite("x", { launch: async () => fakeBrowser(log), only: "" });
+    await quiet(() => S.run(() => S.T("N-1", () => {}, { allow: u => u.startsWith("https://ok.example/") })));
+    const p = log.pages[0]; const seen = [];
+    const req = url => ({ request: () => ({ url: () => url }), abort: () => seen.push("abort " + url), continue: () => seen.push("go " + url) });
+    assert.ok(p.routeRe.test("https://cdn.example/x.js") && p.routeRe.test("http://a.example/"), "the route covers http and https");
+    await p.routeH(req("https://cdn.example/x.js")); await p.routeH(req("https://ok.example/a"));
+    assert.deepEqual(seen, ["abort https://cdn.example/x.js", "go https://ok.example/a"]);
+    assert.deepEqual(p.blocked, ["https://cdn.example/x.js"], "the aborted address is kept on the page");
+    assert.match(log.url, /^file:\/\/.*index\.html#inbox$/, "the app opens from the file at #inbox");
+  });
+
+  await t("SML-04 a page error fails the case, the next case still runs, and run() reports the failure", async () => {
+    const log = {}; let second = false;
+    const { r, out } = await quiet(() => { const S = suite("errs", { launch: async () => fakeBrowser(log), only: "" }); return S.run(async () => {
+      await S.T("E-1", ({ p, ok }) => { ok(true, "fine so far"); p.emit("pageerror", { message: "boom" }); });
+      await S.T("E-2", ({ ok }) => { second = true; ok(true, "runs"); });
+    }); });
+    assert.equal(r, false); assert.equal(second, true);
+    assert.ok(out.some(l => /FAIL - E-1: check failed: no page errors: boom/.test(l)), "the failure names the page error");
+    assert.ok(out.some(l => /errs: 1 failed/.test(l)), "the summary counts it");
+  });
+
+  await t("SML-05 options: init script, clock, viewport and colour scheme reach the page; checks are counted", async () => {
+    const log = {}; const S = suite("x", { launch: async () => fakeBrowser(log), only: "" }); const f = a => a;
+    const { out } = await quiet(() => S.run(() => S.T("O-1", ({ ok }) => { ok(1, "a"); ok(1, "b"); }, { init: [f, 7], time: "2026-11-18T10:00:00", width: 390, dark: true, hash: "#today" })));
+    assert.deepEqual(log.init, [f, 7]); assert.equal(+log.clock, +new Date("2026-11-18T10:00:00"));
+    assert.equal(log.ctxOpts.viewport.width, 390); assert.equal(log.ctxOpts.colorScheme, "dark"); assert.match(log.url, /#today$/);
+    assert.equal(S.count(), 3, "two checks and the page-error check"); assert.ok(out.some(l => /x: 3 checks passed/.test(l)));
+  });
+
+  await t("SML-06 a browser that does not start fails the suite instead of passing it", async () => {
+    const { r } = await quiet(() => suite("x", { launch: async () => { throw new Error("no browser"); }, only: "" }).run(async () => {}));
+    assert.equal(r, false);
+  });
+
+  await t("SML-07 ratchet: smoke suites with their own inline per-case runner may only fall (TST-02; migrate to test/smoke-lib.js)", async () => {
+    // 122 suites had one when the shared runner came (2026-12-14); e-sec, net-sec and ai-gate were the pilot. Lower
+    // INLINE_MAX when the count falls; never raise it.
+    const INLINE_MAX = 119;
+    const fs = require("node:fs"), path = require("node:path");
+    const re = /(^|\n)[ \t]*(?:const|let) T = async\b|\basync function T\(/;
+    assert.ok(re.test("const T = async (id, fn) => {}") && re.test("  async function T(id) {}") && !re.test("const { T, run } = suite(\"x\");"), "the check sees an inline runner, not the shared one");
+    const own = fs.readdirSync(__dirname).filter(f => f.endsWith(".smoke.js") && re.test(fs.readFileSync(path.join(__dirname, f), "utf8")));
+    assert.ok(own.length <= INLINE_MAX, `${own.length} smoke suites define their own runner (at most ${INLINE_MAX}): use test/smoke-lib.js suite()`);
+    if (own.length < INLINE_MAX) console.log(`  note: inline runners fell to ${own.length}; lower INLINE_MAX in test/smoke-lib.test.js`);
+  });
+
+  console.log(`smoke-lib.test.js: ${n} checks passed`);
+})().catch(e => { console.error(e); process.exit(1); });
