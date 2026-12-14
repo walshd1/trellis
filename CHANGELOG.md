@@ -146,8 +146,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ### Clean code: shared helpers
 - Tests: two fuzz targets for the message bus protocol readers: `kafka-codec` (record batches, plain and gzip,
   mutated with the checksum fixed so mutations reach the record parser) and `amqp-codec` (the frame reader and the
-  method and header decoders, fed in random chunks, with a decode-encode round trip). Clean code audit EXT-17 step 3
-  (the IMAP and WebDAV readers are still to do).
+  method and header decoders, fed in random chunks, with a decode-encode round trip); then `dav-xml` (the WebDAV /
+  CalDAV XML scanner) and `imap-reader` (the IMAP response reader). Clean code audit EXT-17 step 3.
 - Tooling: CONTRIBUTING.md has a "Generated files" table (file, source, generator) and says `npm run gen:check`
   checks them all; the pull request template says the same. `.gitattributes` marks the generated files
   `linguist-generated` so review views fold them (test GEN-04). Clean code audit TOOL-06 steps 3 and 4.
