@@ -956,6 +956,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
 
 ### Fixed
+- Mail capture (IMAP): an empty literal (`{0}`) in a server response took no place in the list of literals, so every
+  later literal in that response was read under the wrong index. The watcher's own reading was not affected (it takes
+  the last non-empty literal), which it keeps. Test W13I-14; found by the new `imap-reader` fuzz target.
 - App: on the whiteboard, an AI action with AI not set up showed "AI is not available: {why}", braces and all; the
   toast now gives the reason. The Plane home widgets labelled tasks with no assignee "Leave empty: unassigned" and tasks
   with no project "No project (Inbox)", texts meant for a form; they now read "No assignee" and "No project". Tests:

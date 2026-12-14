@@ -12,7 +12,8 @@ const tls = require("node:tls");
 const { execFileSync } = require("node:child_process");
 const { startApp, TOKEN_A } = require("./helpers");
 const { sha256 } = require("../src/store");
-const { mailToTask, modeFor, MAX_MESSAGE } = require("../src/imap-watch");
+const { mailToTask, modeFor, MAX_MESSAGE, Conn } = require("../src/imap-watch");
+const { EventEmitter } = require("node:events");
 
 let haveOpenssl = true; try { execFileSync("openssl", ["version"], { stdio: "ignore" }); } catch { haveOpenssl = false; }
 
@@ -245,4 +246,15 @@ describe("W13I IMAP folder capture (fake server over TLS)", { skip: !haveOpenssl
     assert.equal(f.title, "Budget");
     assert.ok(f.notes.endsWith("…(truncated)")); assert.ok(f.notes.length <= 20000 + 12);
   });
+});
+
+test("W13I-14 an empty literal {0} keeps its place: the text's placeholder i is lits[i] (found by the imap-reader fuzz target)", () => {
+  const sock = new EventEmitter(); sock.setTimeout = () => {}; sock.destroy = () => {}; sock.write = () => true;
+  const conn = new Conn(sock), got = [];
+  conn.dispatch = r => got.push(r);
+  sock.emit("data", Buffer.from("* 1 FETCH (UID 7 BODY[1] {0}\r\n BODY[2] {3}\r\nabc)\r\n"));
+  assert.equal(conn.failed, null);
+  assert.equal(got.length, 1);
+  assert.equal(got[0].text, "* 1 FETCH (UID 7 BODY[1] \u00000\u0000 BODY[2] \u00001\u0000)");
+  assert.deepEqual(got[0].lits.map(b => b.toString()), ["", "abc"], "the empty literal is lits[0], the next one lits[1]");
 });

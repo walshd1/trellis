@@ -121,6 +121,7 @@ class Conn {
         if (this.cur.lits.length >= MAX_LITERALS) throw new ImapError("protocol", "the mail server sent too many parts in one response");
         this.hold(n); // counted before any of it arrives
         this.cur.text += line.slice(0, lm.index) + `\u0000${this.cur.lits.length}\u0000`; this.cur.need = n;
+        if (n === 0) this.cur.lits.push(Buffer.alloc(0)); // an empty literal still takes its index (the loop above reads n > 0 only)
         if (this.cur.text.length > MAX_LINE) throw new ImapError("protocol", "the mail server sent a response that is too long");
         continue;
       }
@@ -333,10 +334,10 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
       for (const uid of uids) {
         const size = sizes[uid] || 0; const big = size > MAX_MESSAGE;
         const r = await conn.ok(big ? `UID FETCH ${uid} (UID BODY.PEEK[HEADER.FIELDS (SUBJECT FROM MESSAGE-ID DATE)])` : `UID FETCH ${uid} (UID BODY.PEEK[])`, "protocol", "FETCH failed", { maxLiteral: big ? 64 * 1024 : MAX_MESSAGE + 1024 });
-        const hit = r.untagged.find(u => new RegExp(`\\bUID ${uid}\\b`).test(u.text) && u.lits.length);
+        const hit = r.untagged.find(u => new RegExp(`\\bUID ${uid}\\b`).test(u.text) && u.lits.some(l => l.length));
         lastUid = Math.max(lastUid, uid);
         if (!hit) { skipped++; continue; }
-        const raw = hit.lits[hit.lits.length - 1]; // the bytes: parts are decoded by their own charset (email-in.js)
+        const raw = hit.lits.filter(l => l.length).pop(); // the bytes (the last non-empty literal): parts are decoded by their own charset (email-in.js)
         const f = big ? headerOnlyTask(raw, size) : mailToTask(raw);
         const key = f.messageId ? idHash(f.messageId) : sha256(`${box.uidvalidity}:${uid}:${raw.toString("utf8").length}`).slice(0, 32);
         if (seen.has(key)) { skipped++; continue; }
