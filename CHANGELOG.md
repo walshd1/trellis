@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Tooling: CONTRIBUTING.md has a "Generated files" table (file, source, generator) and says `npm run gen:check`
+  checks them all; the pull request template says the same. `.gitattributes` marks the generated files
+  `linguist-generated` so review views fold them (test GEN-04). Clean code audit TOOL-06 steps 3 and 4.
 - Tooling: `docs/CODEMAP.md` no longer holds line counts, line numbers, start-up positions or the start-up weight, which
   made it change in almost half of all commits; `node scripts/codemap.js --stats` prints them. The finished
   restructure's "Planned" column, grab-bag split map and their code are gone, and so are the `to` and `split` entries of

@@ -34,15 +34,28 @@ refuse a checkout inside a hidden folder (a path containing `/.something/`); run
 Before you open a pull request, also run the generated-file and ratchet checks that CI runs:
 
 ```bash
-node scripts/codemap.js --check        # docs/CODEMAP.md is current (run without --check to regenerate)
-node scripts/i18n-embed.js --check     # locale fallback scripts are current
-node scripts/preload-sync.js --check
-node scripts/version.js --check        # every file carries the same version
+npm run gen:check                      # every generated file below is current, and one version everywhere
 node app/test/arch.test.js && node app/test/dups.test.js && node app/test/comments.test.js
 ```
 
-If you change a file under `app/lib/` that the server uses, refresh the server's copy: `cd server && node scripts/vendor.js ../app`
-and commit the `server/vendor` diff.
+### Generated files
+
+The app runs without a build step, so these files are generated and committed. Change the source, then run `npm run gen`
+(it runs every generator in dependency order, `scripts/gen.js`). On a merge conflict in one of them, take either side
+and run `npm run gen`. `.gitattributes` marks them `linguist-generated`, so review views fold them.
+
+| File | Source | Generator |
+|---|---|---|
+| `app/lib/*.js` | `app/src/lib/*.js` | `node scripts/esm-lib.js` |
+| `server/vendor/*` | `app/lib/` and some app scripts | `cd server && node scripts/vendor.js ../app` |
+| `app/locales/*.js`, the English block of `app/index.html` | `app/locales/*.json` | `node scripts/i18n-embed.js` |
+| The preload block of `app/index.html` | its `<script>` tags | `node scripts/preload-sync.js` |
+| `docs/CODEMAP.md` | the app scripts, `scripts/codemap-areas.json` | `node scripts/codemap.js` |
+| The environment table in `docs/OPERATIONS.md` | the server's settings | `node scripts/env-reference.js` |
+| `docs/TESTMAP.md` | every test file's header | `node scripts/testmap.js` |
+| `docs/api/openapi.json` | `server/src/int-api-openapi.js` | `node server/src/int-api-openapi.js --write` |
+| `deploy/k8s/*/trellis.yaml` | the Helm chart, `deploy/k8s/values-*.yaml` | `node scripts/k8s-render.js` (needs Helm or Docker; not in `npm run gen`) |
+| `deploy/test/schemas/*.json` | Kubernetes API schemas | `node scripts/k8s-schemas.js` |
 
 ## How the code is organised
 
@@ -82,7 +95,8 @@ another product has:
 - **Commit messages:** a short summary line in the imperative or as a noun phrase (`Fix reminder at planned time`,
   `build: one version for every deliverable`), an optional `area:` prefix (`build:`, `server:`, `docs:`, `ci:`, `deps:`),
   a blank line, then what changed and why, and the tests that cover it.
-- Don't commit generated or local files: `node_modules`, `dist/`, `app/vendor/`, screenshots, logs or `.env` files.
+- Don't commit build output or local files: `node_modules`, `dist/`, `app/vendor/`, screenshots, logs or `.env` files.
+  The generated files above are the exception: they are committed, refreshed with `npm run gen`.
 - Fill in the pull request template; CI must pass (see [.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
 ## Releases

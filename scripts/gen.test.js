@@ -32,3 +32,11 @@ test("GEN-03 gen:check passes on the committed tree and writes nothing", () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /every generated file is up to date/);
 });
+
+test("GEN-04 .gitattributes marks the generated files, and only those, as linguist-generated (TOOL-06)", () => {
+  const attr = files => spawnSync("git", ["check-attr", "linguist-generated", "--", ...files], { cwd: ROOT, encoding: "utf8" }).stdout.trim().split("\n").map(l => [l.split(": ")[0], l.endsWith(": set")]);
+  const gen = ["app/lib/odf.js", "app/locales/fr.js", "server/vendor/odf.js", "docs/CODEMAP.md", "docs/TESTMAP.md", "docs/api/openapi.json", "deploy/k8s/single/trellis.yaml", "deploy/test/schemas/v1-configmap.json"];
+  const src = ["app/src/lib/odf.js", "app/locales/fr.json", "docs/OPERATIONS.md", "deploy/k8s/values-single.yaml", "deploy/test/schemas/SOURCES.json", "server/src/server.js", "app/js/core/core.js"];
+  for (const [f, set] of attr(gen)) assert.ok(set, f + " is generated: mark it linguist-generated");
+  for (const [f, set] of attr(src)) assert.ok(!set, f + " is a source: it must not be marked generated");
+});

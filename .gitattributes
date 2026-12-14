@@ -7,3 +7,14 @@
 *.ics -text
 *.eml -text
 **/fixtures/** -text
+# Generated, committed files (npm run gen writes them; CONTRIBUTING.md "Generated files"). linguist-generated only folds
+# them in review views: the diff stays readable and the secret scan still reads them. scripts/gen.test.js GEN-04.
+app/lib/*.js linguist-generated
+app/locales/*.js linguist-generated
+server/vendor/** linguist-generated
+docs/CODEMAP.md linguist-generated
+docs/TESTMAP.md linguist-generated
+docs/api/openapi.json linguist-generated
+deploy/k8s/*/trellis.yaml linguist-generated
+deploy/test/schemas/*.json linguist-generated
+deploy/test/schemas/SOURCES.json -linguist-generated
