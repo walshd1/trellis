@@ -9,16 +9,19 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ### Clean code: tooling
 - Tests: `app/test/smoke-lib.js` is the shared per-case runner for the smoke suites. It gives each case a fresh context
   and page, aborts every outside request (and keeps the addresses in `p.blocked`), fails a case on a page error, and has
-  one selection rule (`ONLY=ID1,ID2` or `ONLY=PREFIX*`, also as the first argument). `e-sec`, `net-sec` and `ai-gate`
-  were the first to use it, then `save-errors` (13 to 19 checks), `ws2-gaps` (15 to 17), `link-providers` (24 to 26),
-  `d-plugins` (31), `ws1-gaps` (30 to 33), `delta-sync` (22 to 25), `inbox-sync` (15 to 18), `edgeless-sync` (21 to 23)
-  and `audit8-app` (24 to 28; its first argument is now an id or prefix, not a regular expression). A case option
-  `before(p)` runs before the page loads, for listeners that must see every request, and `open()` gives a case a second
-  device page on the same sync server. `e-sec` keeps its 9 checks; `net-sec` (14 to 18) and `ai-gate` (7 to 10) now
-  count the "no page errors" check of each case, which they used to make by throwing. SML-07 holds the number of suites
-  with their own runner (106, from 122), which may only fall. Clean code audit TST-02, steps 1, 3, 4 and part of 5.
-  Tests: `app/test/smoke-lib.test.js` (SML-01 to SML-10, against a stand-in browser), `browser-lib.test.js` (BRL-03
-  accepts the runner).
+  one selection rule (`ONLY=ID1,ID2` or `ONLY=PREFIX*`, also as the first argument). Case options: `before(p)` runs
+  before the page loads, for listeners that must see every request; `open()` gives a case a second device page, on the
+  same sync server with `server`; `http: true` serves the app folder over HTTP on 127.0.0.1 and opens the page there;
+  `ignore` names the page errors a case causes on purpose; `downloads` lets the context download. `e-sec`, `net-sec` and
+  `ai-gate` were the first to use it, then `save-errors`, `ws2-gaps`, `link-providers`, `d-plugins`, `ws1-gaps`,
+  `delta-sync`, `inbox-sync`, `edgeless-sync`, `r10`, `r15`, `r16`, `k-diag` and `audit8-app` (whose first argument is
+  now an id or prefix, not a regular expression). The suites keep their cases; most now count the "no page errors" check
+  of each case, which they used to make by throwing (`net-sec` 14 to 18 checks, `ai-gate` 7 to 10, `save-errors` 13 to
+  19, `ws2-gaps` 15 to 17, `link-providers` 24 to 26, `ws1-gaps` 30 to 33, `delta-sync` 22 to 25, `inbox-sync` 15 to 18,
+  `edgeless-sync` 21 to 23, `r10` 21 to 23, `r15` 13 to 16, `r16` 4 to 5, `k-diag` 35 to 39, `audit8-app` 24 to 28;
+  `e-sec` 9 and `d-plugins` 31 are unchanged). SML-07 holds the number of suites with their own runner (106, from 122),
+  which may only fall. Clean code audit TST-02, steps 1, 3, 4 and part of 5. Tests: `app/test/smoke-lib.test.js` (SML-01
+  to SML-10, against a stand-in browser), `browser-lib.test.js` (BRL-03 accepts the runner).
 - Tests: a golden test for the quick-add parser, `app/test/parse-golden.test.js`. It runs every quick-add text of the
   parser and Taskwarrior tests (280 texts) through all six token styles with a fixed clock in UTC, and compares the
   whole result with `app/test/parse-golden.json`. It pins today's behaviour before `js/core/parse.js` is split, so a
