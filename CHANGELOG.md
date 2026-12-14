@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Tests: the local Web Push service the server tests use is one file, `server/test/fakes/push-service.js`, in place of
+  two copies. The reminder end-to-end test now also gets its VAPID signature and content encoding checked. Clean code
+  audit TST-17 step 2 (the push fake). Tests: wave10-int, push-reminders-e2e (14, as before).
 - Server: `src/server.js` dispatches the sub-commands that start no sync node (backup, restore, verify, admin, audit,
   key, account, promote, witness, proxy, control, cluster) through one table, and prints a failure and exits 1 through
   one helper in place of ten copies. The node's start-up and shutdown order, the masking of tokens in the logs, the

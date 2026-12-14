@@ -4,27 +4,8 @@
    (server/src/push-reminders.js wired into server/src/w10-int.js pushReminders). */
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const http = require("node:http");
-const crypto = require("node:crypto");
 const { startApp } = require("./helpers");
-const WP = require("../src/webpush");
-
-function fakePushService() {
-  const got = [];
-  const ua = crypto.createECDH("prime256v1"); ua.generateKeys();
-  const auth = crypto.randomBytes(16);
-  const server = http.createServer((req, res) => {
-    const chunks = []; req.on("data", c => chunks.push(c)); req.on("end", () => {
-      let payload = null;
-      try { payload = JSON.parse(WP.decrypt(Buffer.concat(chunks), { uaPrivate: WP.b64u(ua.getPrivateKey()), auth: WP.b64u(auth) }).toString("utf8")); } catch (e) { payload = { error: e.message }; }
-      got.push({ path: req.url, payload }); res.writeHead(201); res.end();
-    });
-  });
-  return new Promise(r => server.listen(0, "127.0.0.1", () => {
-    const base = `http://127.0.0.1:${server.address().port}`;
-    r({ got, subscription: id => ({ endpoint: `${base}/push/${id}`, keys: { p256dh: WP.b64u(ua.getPublicKey()), auth: WP.b64u(auth) } }), close: () => new Promise(c => server.close(c)) });
-  }));
-}
+const { fakePushService } = require("./fakes/push-service");
 
 let h, push, now;
 before(async () => {
