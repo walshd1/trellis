@@ -35,7 +35,7 @@
   });
 
   /* ======================================================================
-     1. STATE, MOUNT
+     STATE, MOUNT
      ====================================================================== */
   /** The open board (one at a time). */
   let st = null;
@@ -115,7 +115,7 @@
   const saveViewSoon = (() => { let t = null; return () => { clearTimeout(t); t = setTimeout(saveView, 400); }; })();
 
   /* ======================================================================
-     2. VIEW
+     VIEW
      ====================================================================== */
   const vw = () => st.host.clientWidth || 800, vh = () => st.host.clientHeight || 600;
   /** Apply the current pan and zoom to the SVG world, the HTML layer and the grid pattern. */
@@ -145,7 +145,7 @@
   const toScreen = (x, y) => G.toScreen(st.view, x, y);
 
   /* ======================================================================
-     7. COMMIT, UNDO
+     COMMIT, UNDO
      ====================================================================== */
   /** Write the working copies to the page (one Store write) and record the diff as one undo step. */
   function commit(label, o = {}) {
@@ -192,7 +192,7 @@
   }
 
   /* ======================================================================
-     8. SELECTION, ADD, REMOVE
+     SELECTION, ADD, REMOVE
      ====================================================================== */
   function onSelect() { if (!st) return; hook("select"); R.renderInspector(); R.drawUI(); const els = selEls(); if (els.length === 1) announce(IT("selOne", "Selected {what}", { what: R.typeLabel(els[0]) + (els[0].text || els[0].title ? ": " + String(els[0].text || els[0].title).slice(0, 60) : "") })); else if (els.length) announce(IT("nSel", "{n, plural, one {# element} other {# elements}}", { n: els.length })); }
   const announce = msg => { if (st) srSay(msg); };
@@ -257,7 +257,7 @@
   const MARK = "trellis-edgeless";
 
   /* ======================================================================
-     13. ROUTES: page-<id> of a page in edgeless mode; page-<id>~<elementId> opens the board focused on an element
+     ROUTES: page-<id> of a page in edgeless mode; page-<id>~<elementId> opens the board focused on an element
      ====================================================================== */
   // the route, the Page / Edgeless switch and the mount on render are in js/whiteboard/whiteboard.js (start-up)
   BODY["edg-page"] = m => `<div class="edg-slot" data-edg-slot="${esc(m.pageId)}"></div>`;
@@ -271,7 +271,7 @@
   });
 
   /* ======================================================================
-     14. TOOLS: select and hand (the rest: edgeless-elements.js and later)
+     TOOLS: select and hand (the rest: edgeless-elements.js and later)
      ====================================================================== */
   R.tools.select = { key: "V", icon: "edgSelect", label: () => IT("tSelect", "Select"), readOnly: true };
   R.tools.hand = { key: "H", icon: "edgHand", label: () => IT("tHand", "Hand"), cursor: "grab", readOnly: true };
@@ -307,7 +307,7 @@
   actLayers("edg-sub");
 
   /* ======================================================================
-     15. STYLES (shared tokens only; light / dark; 400 px)
+     STYLES (shared tokens only; light / dark; 400 px)
      ====================================================================== */
   addStyle(`
 body.edg-on .view{padding:0;max-width:none} body.edg-on .scroll{overflow:hidden}
@@ -369,7 +369,7 @@ ${[":root[data-theme=dark] .edg:not(.edg-light)", ".edg.edg-dark"].join(",")}{--
 `);
 
   /* ======================================================================
-     16. LOOK: the board's own theme (page.edgelessTheme: auto / light / dark) and the look-and-feel modes
+     LOOK: the board's own theme (page.edgelessTheme: auto / light / dark) and the look-and-feel modes
      ====================================================================== */
   ICONS.edgTheme = '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/>';
   const THEMES = ["auto", "light", "dark"];
@@ -381,7 +381,7 @@ ${[":root[data-theme=dark] .edg:not(.edg-light)", ".edg.edg-dark"].join(",")}{--
 body.lf-todoist .edg-tools,body.lf-mstodo .edg-tools{border-radius:8px}body.lf-mindwtr .edg-b.on{background:var(--accent);color:var(--accent-ink)}`);
 
   /* ======================================================================
-     17. STANDALONE SVG (presentation, export): the same markup with colours resolved, no scripts, no outside links
+     STANDALONE SVG (presentation, export): the same markup with colours resolved, no scripts, no outside links
      ====================================================================== */
   /** Defence in depth for markup leaving the app: drops script / foreignObject / event attributes and any href that is
    * not a data: picture or a local fragment (the renderers already escape every text and URL). */

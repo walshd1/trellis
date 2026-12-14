@@ -32,7 +32,7 @@
   const lsGet = lsGetJSON; // core.js
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   /* ======================================================================
-     0. Shared: cards, day columns, planning a task on a day
+     Shared: cards, day columns, planning a task on a day
      ====================================================================== */
   function cardHTML(t, o = {}) {
     const tm = minOf(t.start) != null && dateOf(t.start) === o.day ? minOf(t.start) : minOf(t.due) != null && dateOf(t.due) === o.day ? minOf(t.due) : null;
@@ -122,7 +122,7 @@
   }
 
   /* ======================================================================
-     1. Filters popover in Today, Upcoming and project pages (Todoist 43); Save as view (SP-B05)
+     Filters popover in Today, Upcoming and project pages (Todoist 43); Save as view (SP-B05)
      ====================================================================== */
   const isVx = s => /^vx-/.test(String(s || ""));
   const vxScope = (route = curRoute()) => route === "today" ? "vx-today" : route === "upcoming" ? "vx-upcoming" : route.startsWith("project-") ? "vx-project" : null;
@@ -176,7 +176,7 @@
   }
 
   /* ======================================================================
-     2. Today and Upcoming: filters + board layout (Todoist 43, 128)
+     Today and Upcoming: filters + board layout (Todoist 43, 128)
      ====================================================================== */
   function todaySets(scope) {
     return withFilter(scope, () => {
@@ -218,7 +218,7 @@
   }
 
   /* ======================================================================
-     3. Planner (SP-P01, SP-P08, SP-P12)
+     Planner (SP-P01, SP-P08, SP-P12)
      ====================================================================== */
   ROUTES.push(route => route === "planner" ? { kind: "vx-planner", title: VT("planner", "Planner"), sub: VT("plannerSub", "The coming days side by side. Drag tasks between days or from Unplanned; capacity counts your work hours and calendar events."), wide: true,
     get defaults() { return { status: "next", planned: (S.ui.vxPl && S.ui.vxPl.from) || today() }; }, placeholder: VT("plannerPh", "Add a task planned for the first day shown") } : null);

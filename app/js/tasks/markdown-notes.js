@@ -5,7 +5,7 @@
  */
 "use strict";
 /* ======================================================================
-   2. MARKDOWN NOTES (marked + DOMPurify from cdnjs, built-in fallback)
+   MARKDOWN NOTES (marked + DOMPurify from cdnjs, built-in fallback)
    ====================================================================== */
 function mdInline(s) {
   let h = esc(s).replace(/\uE001/g, ""); // the link placeholder mark below (private use: callers keep \u0001 / \u0002 for their own) never comes from the text
@@ -96,7 +96,7 @@ function mdCore(src) {
 document.addEventListener("input", e => { if (e.target && e.target.id === "d-notes" && S.openId) (S.ui.notesMode = S.ui.notesMode || {})[S.openId] = "edit"; });
 
 /* ======================================================================
-   3. LIST DENSITY (Ctrl/Cmd+Shift+C cycles)
+   LIST DENSITY (Ctrl/Cmd+Shift+C cycles)
    ====================================================================== */
 const DENSITIES = ["comfortable", "compact", "spacious"];
 /** Switch the list density to the next one (compact, comfortable, roomy), save, redraw and toast (Ctrl/Cmd+Shift+C). */

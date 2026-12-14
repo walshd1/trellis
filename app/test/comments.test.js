@@ -47,4 +47,19 @@ ok("CMT-03 every finding or test id cited in a comment (CU-06, R3S-04 …) can b
   assert.deepStrictEqual(unlisted(js, corpus), [], "add these ids to docs/COMMENT-IDS.md with the rule they stand for");
 });
 
+ok("CMT-04 section banners carry a title, not a number from an old file (\"5. MIND SWEEP\" is \"MIND SWEEP\")", () => {
+  // Clean code audit FEA-16: 332 banners in 166 files kept their position in the grab-bag files they came from.
+  const path = require("node:path");
+  const NUM = /^\s*(?:\/\*+\s*[=\-#~*]*\s*|\/\/\s*[=\-#~*]*\s*|\*\s*)?\d+[a-z]?\.\s+\S/;
+  // a banner: the numbered line carries a rule of = or -, or stands between a line that is only a rule and one that ends one
+  const RULE = /^\s*(?:\/\*+|\/\/|\*)?\s*[=\-~#*]{4,}/, RULE_END = /[=\-~#*]{4,}\s*(?:\*\/)?\s*$/;
+  const RULE_ONLY = /^\s*(?:\/\*+|\/\/|\*)?\s*[=\-~#*]{4,}\s*$/;
+  const numbered = src => { const L = src.split("\n"); return L.filter((l, i) => NUM.test(l) && (RULE.test(l) || RULE_END.test(l) || RULE_ONLY.test(L[i - 1] || "") || RULE_END.test(L[i + 1] || ""))).length; };
+  assert.strictEqual(numbered("/* ---------- 5. MIND SWEEP ---------- */\n/* ====\n   10. THE EDITOR\n   ==== */\n// 1. a list item in a comment\n"), 2, "the probe finds both banner forms and no plain list");
+  const JS = path.join(__dirname, "..", "js"), found = [];
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js") && numbered(fs.readFileSync(p, "utf8"))) found.push(path.relative(JS, p)); } };
+  walk(JS);
+  assert.deepStrictEqual(found, [], "numbered section banners in: " + found.join(", "));
+});
+
 console.log(`comments.test.js: ${n} checks passed (${r.total.pct}% of functions >= 160 B documented, ${r.total.thin} files without a full header)`);

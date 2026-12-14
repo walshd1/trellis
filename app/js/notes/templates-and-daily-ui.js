@@ -65,7 +65,7 @@
   document.addEventListener("focusout", e => { const seg = e.target && e.target.closest && e.target.closest(".afp-seg"); if (!seg) return; setTimeout(() => { const doc = seg.closest(".afp-doc[data-afp-page]"); if (doc && seg.isConnected && !seg.contains(document.activeElement)) { const ed = $q(".afe-ed", seg) || seg; linkify(ed, { pid: doc.dataset.afpPage, chain: [doc.dataset.afpPage + "#^"], depth: 0, editor: true }); } }, 0); });
 
   /* ======================================================================
-     6. COMMANDS: new from template, insert template, palette, keys, sidebar, settings
+     COMMANDS: new from template, insert template, palette, keys, sidebar, settings
      ====================================================================== */
   function tplModal(o = {}) {
     const ts = templates(); const zk = zkOn(); const kind = o.kind === "note" && zk ? "note" : "page";

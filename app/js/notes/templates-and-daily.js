@@ -28,7 +28,7 @@ const W11N = (() => {
   if (typeof ICONS === "object") Object.assign(ICONS, { w11nday: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3v3H8z"/>' });
 
   /* ======================================================================
-     1. TEMPLATES
+     TEMPLATES
      ====================================================================== */
   const pagesNow = () => AFP.pages();
   /** The open workspace's container page for templates / daily notes (made on first use, collapsed in the tree). */
@@ -130,7 +130,7 @@ const W11N = (() => {
   });
 
   /* ======================================================================
-     2. DAILY NOTES
+     DAILY NOTES
      ====================================================================== */
   const dayFmt = () => { const b = findBox("dailyBox"); return (b && b.dailyBox && b.dailyBox.fmt) || "YYYY-MM-DD"; };
   const dailyOf = date => pagesNow().find(p => p.daily === date) || null;

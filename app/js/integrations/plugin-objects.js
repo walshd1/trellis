@@ -13,7 +13,7 @@
   const { live } = W._h; // js/tasks/default-times.js
 
   /* ======================================================================
-     1. PLUG-IN OBJECT MODEL (OmniFocus 60) AND LIMITS (OmniFocus gap 10)
+     PLUG-IN OBJECT MODEL (OmniFocus 60) AND LIMITS (OmniFocus gap 10)
         Read: every task from the plug-in API also carries flagged (= starred), focused, recurrence (+ repeat text),
         reminders, reviewAt, attachments (metadata only: id, name, type, size, kind), createdAt / updatedAt / completedAt.
         Write: tasks.add / tasks.update accept flagged | starred, focused, recurrence (rule object, RRULE text or null),

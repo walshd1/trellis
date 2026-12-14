@@ -11,7 +11,7 @@
   const { $1 } = W._h;
 
   /* ======================================================================
-     5. OMNIFOCUS: SINGLE-ACTION LISTS AND THE `paste` URL COMMAND
+     OMNIFOCUS: SINGLE-ACTION LISTS AND THE `paste` URL COMMAND
      ====================================================================== */
   Layers.add("engine:projectHasNextAction", (args, inner) => !!(args[0] && args[0].singleActions) || inner(args)); // never stalled (js/core/engine.js)
   NEXT_ACTION_SKIP.push(p => !!(p && p.singleActions));

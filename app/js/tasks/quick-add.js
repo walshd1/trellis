@@ -12,7 +12,7 @@
   const escRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
   /* ======================================================================
-     2. TODOIST QUICK ADD: #Inbox /Section, "* " uncompletable; add above / below in any list
+     TODOIST QUICK ADD: #Inbox /Section, "* " uncompletable; add above / below in any list
      ====================================================================== */
   const inboxSecs = () => (S.settings.inboxSections || []).filter(s => s && !s.archived);
   const INBOX_RE = /(^|\s)#inbox(?=\s|$)/i;

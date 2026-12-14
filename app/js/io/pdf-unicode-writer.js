@@ -9,7 +9,7 @@
   const T = W10A.test;
 
   /* ======================================================================
-     4. PDF EXPORT: EMBEDDED UNICODE FONT, IMAGES, TABLE GRID LINES
+     PDF EXPORT: EMBEDDED UNICODE FONT, IMAGES, TABLE GRID LINES
      ====================================================================== */
   const FONT_URL = { R: "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans.ttf", B: "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans-Bold.ttf" };
   /* rtc (SUP-06): SRI of the pinned font files; a font that doesn't match is refused and the export uses the print dialog */

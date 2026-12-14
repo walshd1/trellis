@@ -18,7 +18,7 @@
     saveDownload(filename, data, type).then(ok => toast(ok ? T("savedFile", "Saved {name}", { name: filename }) : T("notSaved", "The file wasn't saved.")));
   }
 
-  /* ---------------------------------------------------------------- 1. custom analytics with a segment */
+  /* ---------------------------------------------------------------- custom analytics with a segment */
   const lookups = () => ({ statusLabel: s => STATUS[s] || s, prioLabel: p => prioLabel(p), projectName: id => (S.projects[id] || {}).name || "?", areaOf: t => taskAreaId(t), areaName: id => (areaById(id) || {}).name || "?", cycleName: id => ((S.settings.cycles || []).find(c => c.id === id) || {}).name || "?", moduleName: id => ((S.settings.modules || []).find(m => m.id === id) || {}).name || "?", groupOf: planeGroupOf, weekStart: calWeekStart() });
   const AXES = () => P.X_AXES.concat([["assignee", T("assignees", "Assignees")]]);
   /** The keys a task falls under on an analytics axis (assignees for "assignee", else Plane.xKeys). → [[key, label]] */
@@ -77,7 +77,7 @@
     "plh-xlsx": () => deliver(`analytics-${stamp()}.xlsx`, Zip.write(xlsxFiles(tableRows(table()), T("analytics", "Analytics"))), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
   });
 
-  /* ---------------------------------------------------------------- 2. Home widgets */
+  /* ---------------------------------------------------------------- Home widgets */
   const mineCreated = t => { const c = lc(t.createdBy); return !!c && (c === "me" || c === lc(S.settings.myName)); };
   const WIDGETS = {
     assigned: { title: () => T("w.assigned", "Assigned to me"), html: () => listW(all().filter(t => isOpen(t) && (W9D.assignedToMe ? W9D.assignedToMe(t) : false)).sort(byDefault), T("w.assignedEmpty", "Nothing is assigned to you. Set your name in a Filters menu (My items) or Settings.")) },

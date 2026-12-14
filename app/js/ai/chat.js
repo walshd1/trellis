@@ -10,7 +10,7 @@
   const T = W10A.test; // test hooks
 
   /* ======================================================================
-     1. AI CHAT: ANSWER ACTIONS AND SAVED CHATS
+     AI CHAT: ANSWER ACTIONS AND SAVED CHATS
      ====================================================================== */
   const CHAT_KEY = "w10a-chats-v1";
   const CS = { cur: null, ren: null, del: null, booted: false };

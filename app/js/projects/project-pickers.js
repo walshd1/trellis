@@ -10,7 +10,7 @@ const FixesUI = {};
   const $1 = (s, r = document) => r.querySelector(s);
 
   /* ======================================================================
-     1. Drawer Project picker → New project…
+     Drawer Project picker → New project…
      ====================================================================== */
   DRAWER_AFTER.push(() => {
     const sel = $1("#drawer #d-proj");

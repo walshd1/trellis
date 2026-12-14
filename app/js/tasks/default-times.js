@@ -26,7 +26,7 @@
   const IT = LXP("w9d.");
 
   /* ======================================================================
-     2. DEFAULT TIMES FOR DUE, DEFER AND PLANNED DATES (OmniFocus 80)
+     DEFAULT TIMES FOR DUE, DEFER AND PLANNED DATES (OmniFocus 80)
         settings.defaultDueTime (existing, quick add), defaultStartTime, defaultPlannedTime ("HH:MM" or null). A date
         set without a time — in the drawer, a date picker, a quick date, a reschedule, quick add — gets the default time
         of its field. Clearing the time of a date (same day) keeps it date-only; automations, sync, imports and plug-ins

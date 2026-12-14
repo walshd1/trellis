@@ -6,7 +6,7 @@
   const FX = LXP("fx.");
 
   /* ======================================================================
-     4. Settings → Appearance: Sidebar lists (which smart lists sit in the open Smart lists group)
+     Settings → Appearance: Sidebar lists (which smart lists sit in the open Smart lists group)
      ====================================================================== */
   window.smartNavSettingsHTML = cat => {
     if (typeof SMART_NAV_ALL === "undefined") return "";

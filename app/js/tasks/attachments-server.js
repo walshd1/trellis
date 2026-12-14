@@ -11,8 +11,8 @@
   const { META, deviceId } = W._h;
 
   /* ======================================================================
-     2. LARGE ATTACHMENTS THROUGH THE SYNC SERVER (TickTick 37, OmniFocus 36). Files over 5 MB live in IndexedDB on the
-        device that added them (js/tasks/attachments-large.js §6). With a Trellis Sync server set up, that device also uploads them to
+     LARGE ATTACHMENTS THROUGH THE SYNC SERVER (TickTick 37, OmniFocus 36). Files over 5 MB live in IndexedDB on the
+        device that added them (js/tasks/attachments-large.js). With a Trellis Sync server set up, that device also uploads them to
         the server's blob store (PUT /v1/attachments/blobs/<sha256>: the server checks the hash, stores each content once
         and enforces its size limits) and records the hash on the attachment (a.blob), which syncs with the task. Other
         devices download the file the first time it is opened or shown (up to their own large-file limit) and keep it in

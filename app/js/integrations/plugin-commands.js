@@ -10,7 +10,7 @@
   const { refresh, say, msgHTML, cat } = W._h;
 
   /* ======================================================================
-     3. PLUG-IN COMMANDS EVERYWHERE (OmniFocus 60)
+     PLUG-IN COMMANDS EVERYWHERE (OmniFocus 60)
         trellis.command(id, label, fn, {context: "task"}) also puts the command in the task context menu (fn gets the
         task). Every running plug-in's commands — the device's own and allowed shared ones — are in the command palette
         ("Commands"), get a rebindable key action ("Plug-in: …" in Settings → Keyboard), and are listed with run buttons in
@@ -84,7 +84,7 @@ t.tasks.completed=function(q){return c("tasks.completed",[q||{}])};t.tasks.archi
   whenReady(() => { registerBoundKeys(); registerKeys(); });
 
   /* ======================================================================
-     4. PLUG-IN CATALOGUE (SP-D15): example plug-ins shipped with Trellis and reviewed in this repository. Installing one
+     PLUG-IN CATALOGUE (SP-D15): example plug-ins shipped with Trellis and reviewed in this repository. Installing one
         adds it to this device's plug-ins (same sandboxed iframe and checked API as pasted code) after you read the code.
      ====================================================================== */
   const CATALOG = [

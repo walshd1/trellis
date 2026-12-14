@@ -7,7 +7,7 @@
   const IT = LXP("w9u.");
 
   /* ======================================================================
-     12. THINGS KEYS: NEW HEADING AND MOVE WITHOUT BROWSER CLASHES (Things gaps 9 and 10)
+     THINGS KEYS: NEW HEADING AND MOVE WITHOUT BROWSER CLASHES (Things gaps 9 and 10)
      ====================================================================== */
   // Things uses Cmd+Shift+N (new heading) and Cmd+Shift+M (move). Browsers keep Ctrl/Cmd+Shift+N for a private window and
   // some keep Ctrl+Shift+M for the profile menu, so the page never sees them there. Key choices:

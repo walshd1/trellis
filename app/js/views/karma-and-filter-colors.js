@@ -12,7 +12,7 @@
   const { $1, $all, META } = W._h;
 
   /* ======================================================================
-     6. TODOIST: KARMA PENALTY FOR OVERDUE TASKS, FILTER COLOURS
+     TODOIST: KARMA PENALTY FOR OVERDUE TASKS, FILTER COLOURS
      ====================================================================== */
   // Todoist takes karma away for tasks that stay overdue (4 days or more). Each day the app sees such tasks it records
   // 2 points per task for that day (the day's highest count wins); the total is subtracted from the karma score.

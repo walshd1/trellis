@@ -9,7 +9,7 @@
   const $all = $$;
 
   /* ======================================================================
-     8. Heading actions: Archive heading, Convert to project (Things)
+     Heading actions: Archive heading, Convert to project (Things)
      ====================================================================== */
   AFTER.push(m => {
     const p = curProject(); if (!p || p.status === "archived") return;

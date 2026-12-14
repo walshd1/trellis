@@ -9,7 +9,7 @@
   const W = VX;
   const { $1, $all, VT, curRoute, lsGet, lsSet } = W._h;
   /* ======================================================================
-     13. Logbook timing (Things 61) and app icon badge (Things 11)
+     Logbook timing (Things 61) and app icon badge (Things 11)
      ====================================================================== */
   const LB_KEY = "trellis-vx-linger-v1";
   const lbMode = () => (["daily", "manual"].includes(S.settings.logbookMove) ? S.settings.logbookMove : "immediately");

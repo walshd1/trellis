@@ -10,7 +10,7 @@
   const W = W6U;
 
   /* ======================================================================
-     8. INSERT A HEADING FROM THE KEYBOARD (Things Cmd+Shift+N → Alt+Shift+N)
+     INSERT A HEADING FROM THE KEYBOARD (Things Cmd+Shift+N → Alt+Shift+N)
      ====================================================================== */
   const typing = isTypingEl;
   /** Insert a heading in the open project at the keyboard task's place (or at the end), from the keyboard; toasts outside a project. → whether it inserted */

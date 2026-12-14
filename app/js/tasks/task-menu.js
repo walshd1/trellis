@@ -10,7 +10,7 @@
   const T0 = () => today();
 
   /* ======================================================================
-     7. Task menu: Add task above / below (Todoist)
+     Task menu: Add task above / below (Todoist)
      ====================================================================== */
   TASK_MENU.push({
     html: (one, mb) => (one && !one.deletedAt && $(`#viewBody .row[data-id="${CSS.escape(one.id)}"]`) ? mb("fx-add-above", esc(FX("addAbove", "Add task above")), "plus") + mb("fx-add-below", esc(FX("addBelow", "Add task below")), "plus") : ""),
@@ -40,7 +40,7 @@
   };
 
   /* ======================================================================
-     9. Quick Move picker (Things Shift+Cmd+M): M, or Alt+Shift+M in the Things preset
+     Quick Move picker (Things Shift+Cmd+M): M, or Alt+Shift+M in the Things preset
      ====================================================================== */
   const QM = { ids: [], sel: 0, items: [] };
   /** The tasks Quick Move acts on: the selection, else the keyboard / open task. */
@@ -121,7 +121,7 @@
     (KP.P.things.help || []).forEach(h => { if (/Alt\+Shift\+M/i.test(h[0])) h[1] = FX("qmHelp", "Quick Move: type a list or project name (Things uses Shift+Cmd+M)"); });
   }
   /* ======================================================================
-     10. Someday sections (Mindwtr 54, round 10): "Move to section…" in the task menu, "New section…" from the bulk
+     Someday sections (Mindwtr 54, round 10): "Move to section…" in the task menu, "New section…" from the bulk
          Move to… picker (js/core/main.js), Undo on the "Moved" notice
      ====================================================================== */
   const SD = { ids: [] }; const RV = LXP("r10v.");

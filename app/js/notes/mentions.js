@@ -10,7 +10,7 @@
   const T = W9A.test;
 
   /* ======================================================================
-     4. MENTIONS: UNREAD STATE AND NOTIFICATIONS (per device)
+     MENTIONS: UNREAD STATE AND NOTIFICATIONS (per device)
      ====================================================================== */
   const MEN_KEY = "w9a-men-v1";
   const menLoad = () => { try { const v = SafeJSON.or(localStorage.getItem(MEN_KEY), null); return v && v.v === 1 ? v : null; } catch (e) { return null; } };

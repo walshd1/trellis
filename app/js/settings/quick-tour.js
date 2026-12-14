@@ -12,7 +12,7 @@
   const visible = el => { if (!el || !el.isConnected) return false; const r = el.getBoundingClientRect(); if (!r.width || !r.height) return false; if (r.right < 0 || r.bottom < 0 || r.left > innerWidth || r.top > innerHeight) return false; const cs = getComputedStyle(el); return cs.visibility !== "hidden" && cs.display !== "none"; };
 
   /* ======================================================================
-     5. QUICK TOUR (Super Productivity SP-X04)
+     QUICK TOUR (Super Productivity SP-X04)
      ====================================================================== */
   const TOUR_KEY = "trellis-w7u-tour-v1";
   const narrow = () => innerWidth < 760;
@@ -139,7 +139,7 @@
   const IT = LXP("w9u.");
 
   /* ======================================================================
-     8. QUICK TOUR: TIME TRACKING AND PLANNER STEPS (Super Productivity SP-X04)
+     QUICK TOUR: TIME TRACKING AND PLANNER STEPS (Super Productivity SP-X04)
      ====================================================================== */
   // the tour above; these two steps go in after "Task details".
   window.tourExtraSteps = (firstVisible, narrow) => [

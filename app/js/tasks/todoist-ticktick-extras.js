@@ -36,7 +36,7 @@
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "tt-pomo": "time", "tt-lists": "general" });
 
   /* ======================================================================
-     1. Todoist filters: section names and comma-separated lists
+     Todoist filters: section names and comma-separated lists
      ====================================================================== */
   const secMap = () => { const m = {}; Object.values(S.projects).forEach(p => (p.sections || []).forEach(x => { if (x && x.id) m[x.id] = x.title || x.name || ""; })); return m; };
   ["compile", "search"].forEach(k => Layers.add("filter:" + k, (a, inner) => inner([a[0], Object.assign({ sections: secMap() }, a[1] || {})])));
@@ -63,7 +63,7 @@
   });
 
   /* ======================================================================
-     2. Smart lists: Planned, All, Tomorrow
+     Smart lists: Planned, All, Tomorrow
      ====================================================================== */
   const openTasks = () => areaFiltered(all()).filter(t => isOpen(t) && t.status !== "reference");
   /** Open dated tasks in buckets for the Planned view: earlier, today, tomorrow, this week, later. */
@@ -101,7 +101,7 @@
   Lazy.body("ttpages", "tt-countdowns");
 
   /* ======================================================================
-     3. Calendar: Year view
+     Calendar: Year view
      ====================================================================== */
   if (typeof CAL_MODES !== "undefined" && !CAL_MODES.some(x => x[0] === "year")) CAL_MODES.push(["year", TT("calYear", "Year")]);
   ROUTES.push(route => {
@@ -146,7 +146,7 @@
   actLayers("tt-yday");
 
   /* ======================================================================
-     4. Sidebar drops on My Day / Important; promote a step to a task
+     Sidebar drops on My Day / Important; promote a step to a task
      ====================================================================== */
   if (typeof STATUS_DROP !== "undefined") { STATUS_DROP.myday = "myday"; STATUS_DROP.important = "important"; }
   DROP_TARGETS.push({ routes: ["myday", "important"], drop: (ts, route) => {
@@ -159,12 +159,12 @@
   } });
 
   /* ======================================================================
-     5a. TickTick quick-add hints (autocomplete for ~list and #tag)
+     TickTick quick-add hints (autocomplete for ~list and #tag)
      ====================================================================== */
   if (typeof Interact !== "undefined" && Interact.SPEC && !Interact.SPEC.ticktick) Interact.SPEC.ticktick = [{ sig: "~", kind: "project", fmt: "quote" }, { sig: "#", kind: "tag", fmt: "dash" }];
 
   /* ======================================================================
-     5b. Countdowns (TickTick): days until or since a date, optionally every year
+     Countdowns (TickTick): days until or since a date, optionally every year
      ====================================================================== */
   const cds = () => (S.settings.countdowns = S.settings.countdowns || []);
   /** {date: next occurrence (or the date), days: signed days from today} */
@@ -180,7 +180,7 @@
   ROUTES.push(route => route === "countdowns" ? { kind: "tt-countdowns", title: TT("cdTitle", "Countdowns"), sub: TT("cdSub", "Days until, or since, the dates that matter."), noQuickAdd: true } : null);
 
   /* ======================================================================
-     5c. Habits: sections, month calendar, stats, back-filling past days
+     Habits: sections, month calendar, stats, back-filling past days
      ====================================================================== */
   const HSECS = [["morning", () => TT("hMorning", "Morning")], ["afternoon", () => TT("hAfternoon", "Afternoon")], ["evening", () => TT("hEvening", "Evening")], ["", () => TT("hOther", "Any time")]];
   const hNeed = c => (c.type === "stopwatch" ? Math.max(1, c.streakMin || 1) * 60 : Math.max(1, c.streakMin || 1));
@@ -225,7 +225,7 @@
   const hById = id => (S.settings.counters || []).find(x => x.id === id);
 
   /* ======================================================================
-     5d. Focus statistics (TickTick): charts, per-task split, notes on focus records
+     Focus statistics (TickTick): charts, per-task split, notes on focus records
      ====================================================================== */
   function focusRecords() {
     const out = []; const m = S.settings.metrics || {};
@@ -266,7 +266,7 @@
   const recAt = v => { const [d, i] = v.split("|"); const m = (S.settings.metrics || {})[d]; return m && (m.focusSessions || [])[+i] ? { d, i: +i, r: m.focusSessions[+i] } : null; };
 
   /* ======================================================================
-     5e. Pomodoro: long break, interval, auto-start; ambient noise; estimated pomodoros
+     Pomodoro: long break, interval, auto-start; ambient noise; estimated pomodoros
      ====================================================================== */
   const pc = () => (typeof pomoCfg === "function" ? pomoCfg() : Object.assign({ work: 25, brk: 5, long: 15, cycles: 4 }, S.settings.pomo || {}));
   Hooks.on("pomo:finish", c => { const p = c.ttCfg = pc(); c.ttWasPomoWork = POMO.kind === "pomodoro" && POMO.mode === "work" && !POMO.over && !(p.overtime && !c.skipped); c.ttWasBreak = POMO.mode !== "work"; });
@@ -319,7 +319,7 @@
   ACT["tt-pomos"] = (el, e, c) => { const t = S.tasks[c.id]; if (!t) return; const n = Math.max(0, Math.min(99, Math.round(+el.value || 0))); const patch = { estimatePomos: n || null }; if (n && !t.estimate) patch.estimate = n * (pc().work || 25); updateTask(t.id, patch); };
 
   /* ======================================================================
-     6. Smaller rows
+     Smaller rows
      ====================================================================== */
   /* Reschedule every overdue task (Todoist: "Reschedule" on the Overdue group in Today). */
   AFTER.push(m => {

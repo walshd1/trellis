@@ -11,7 +11,7 @@
   const shortDay = d => parseYmd(d).toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
 
   /* ======================================================================
-     3. SUGGESTED DAYS BY LOAD (Todoist)
+     SUGGESTED DAYS BY LOAD (Todoist)
      ====================================================================== */
   const dayField = () => plainDateField(1);
   /** Open tasks per day for the next 7 days (skipId left out), for suggesting light days. */

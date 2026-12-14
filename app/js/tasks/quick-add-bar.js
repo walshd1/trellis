@@ -10,7 +10,7 @@
   const shortDay = d => parseYmd(d).toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
 
   /* ======================================================================
-     4. ADD-TASK BAR: DUE DATE, REMINDER, REPEAT (Microsoft To Do)
+     ADD-TASK BAR: DUE DATE, REMINDER, REPEAT (Microsoft To Do)
      ====================================================================== */
   const QA = () => (S.ui.w5uQa = S.ui.w5uQa || {});
   const nextMon = T => { let d = addDays(T, 1); while (parseYmd(d).getDay() !== 1) d = addDays(d, 1); return d; };

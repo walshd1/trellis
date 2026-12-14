@@ -12,7 +12,7 @@
   const W = W6U;
 
   /* ======================================================================
-     5. CALENDAR: HOLIDAYS AND LUNAR DATES (TickTick #116)
+     CALENDAR: HOLIDAYS AND LUNAR DATES (TickTick #116)
      ====================================================================== */
   const HN = { // names of OrgX.COUNTRIES rules, in rule order
     US: ["newYear", "mlk", "presidents", "memorial", "juneteenth", "independence", "labor", "columbus", "veterans", "thanksgiving", "christmas"],

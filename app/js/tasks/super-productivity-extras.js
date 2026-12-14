@@ -10,7 +10,7 @@
   const W = W5U;
 
   /* ======================================================================
-     6. SUPER PRODUCTIVITY
+     SUPER PRODUCTIVITY
      ====================================================================== */
   /* 6a. SP task keys become rebindable (js/settings/key-rebinding.js Customise shortcuts). */
   const spKey = k => () => { const f = typeof KP !== "undefined" && KP.P && KP.P.superprod && KP.P.superprod.keys[k]; return f ? f() : false; };

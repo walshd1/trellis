@@ -9,7 +9,7 @@ const W9A = (() => {
   const T = {}; // test hooks
 
   /* ======================================================================
-     1. I18N LEFTOVERS
+     I18N LEFTOVERS
      ====================================================================== */
   const intlLang = () => { const l = lang(); return l === "zh-Hant" ? "zh-TW" : l; };
   /** The weekday name for day d (0 = Sunday) in the UI language, in the given Intl style; English abbreviations when

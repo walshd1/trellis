@@ -24,7 +24,7 @@
   /** Emoji whose keywords start with or contain the query (12 at most for a query, the whole list without). */
   function emojiMatches(q) { q = String(q || "").toLowerCase(); return EMOJI.filter(x => !q || x.k.split(" ").some(w => w.startsWith(q)) || x.k.includes(q)).slice(0, q ? 12 : 400); }
   /* ======================================================================
-     10. THE EDITOR
+     THE EDITOR
      ====================================================================== */
   const HIST = new Map();   // history key → {undo, redo}; survives the drawer re-rendering the editor
   const isEd = n => n && n.nodeType === 1 && n.hasAttribute && n.hasAttribute("data-afe");
@@ -1311,7 +1311,7 @@
   }
 
   /* ======================================================================
-     11. HOSTS: AFE.mount AND THE TASK DRAWER
+     HOSTS: AFE.mount AND THE TASK DRAWER
      ====================================================================== */
   function mount(host, opts) {
     opts = Object.assign({ value: "" }, opts || {});

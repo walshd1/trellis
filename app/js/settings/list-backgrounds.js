@@ -12,7 +12,7 @@
   const { META, say, msgHTML, $q, directNet } = W._h;
 
   /* ======================================================================
-     5. UNSPLASH BACKGROUNDS (VK-P06): search with the user's own Unsplash access key (the API allows CORS), use the
+     UNSPLASH BACKGROUNDS (VK-P06): search with the user's own Unsplash access key (the API allows CORS), use the
         photo by its Unsplash URL (hotlinking, as Unsplash's API guidelines require), trigger the download endpoint,
         and credit the photographer under the list. The claude.ai page can't reach Unsplash: the search is offered in
         the apps and the installed web app.

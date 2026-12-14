@@ -11,7 +11,7 @@
   const W = UX;
   const { $1, EL, FIELDS, PRESETS, RT_BTNS, SECTIONS, TOKEN_KINDS, UT, applyTheme, hlAll, injectThemeControls, placeEditor, refresh, renderHL, typingEl } = W._h;
   /* ======================================================================
-     5. KEYBOARD: PER-KEY REBINDING AND A MICROSOFT TO DO PRESET
+     KEYBOARD: PER-KEY REBINDING AND A MICROSOFT TO DO PRESET
      ====================================================================== */
   const withTask = fn => () => { const t = curTask(); if (!t) return false; fn(t); };
   const focusQA = () => { const q = $1("#qa"); if (q) q.focus(); else if (typeof openCapture === "function") openCapture(); };
@@ -153,7 +153,7 @@
   W.dynKeys = () => [].concat(PRESETS.map(p => ["bg." + p[0], p[1]]), RT_BTNS.map(b => ["rt." + b[0], b[2]]), FIELDS.map(f => ["f." + f[0], f[1]]), SECTIONS.map(x => ["sec." + x[0], x[1]]), TOKEN_KINDS.map(x => ["tok." + x[0], x[1]]), ACTIONS.filter(a => typeof a[3] !== "function").map(a => ["k." + a[0], a[1]]));
 
   /* ======================================================================
-     6. HOOKS AND STYLES
+     HOOKS AND STYLES
      ====================================================================== */
   AFTER.push(() => {
     try { applyTheme(); injectThemeControls(); } catch (e) { console.error(e); }

@@ -10,7 +10,7 @@
   const $all = $$;
 
   /* ======================================================================
-     9. THINGS: NESTING NEEDS A SHORT HOVER (OR ALT); CONVERT-TO-PROJECT DEFAULT EXPLAINED
+     THINGS: NESTING NEEDS A SHORT HOVER (OR ALT); CONVERT-TO-PROJECT DEFAULT EXPLAINED
      ====================================================================== */
   const NEST_MS = 600;
   const sd = { id: null, el: null, since: 0, timer: null };

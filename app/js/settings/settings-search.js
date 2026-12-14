@@ -7,7 +7,7 @@
   const lang = () => String((typeof I18n !== "undefined" && I18n.lang) || "en");
 
   /* ======================================================================
-     1. SETTINGS SEARCH (Mindwtr A24)
+     SETTINGS SEARCH (Mindwtr A24)
      ====================================================================== */
   // The index is built by rendering every Settings category off-screen (BODY.settings with S.route switched for the
   // duration) and reading the label of each control, button and section title. It is rebuilt when the language changes

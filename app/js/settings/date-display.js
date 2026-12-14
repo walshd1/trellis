@@ -12,7 +12,7 @@
   const cat = settingsCategory; // js/core/core.js
 
   /* ======================================================================
-     2. TIME FORMAT 12 / 24 HOURS (Mindwtr A27)
+     TIME FORMAT 12 / 24 HOURS (Mindwtr A27)
      ====================================================================== */
   // js/i18n/languages.js already routes Date#toLocale*String through the chosen language. On top of that, when a time format is
   // chosen, any call that shows a time gets hourCycle h12 / h23 (unless the caller fixed one itself).
@@ -37,7 +37,7 @@
   W.hourCycle = hourCycle;
 
   /* ======================================================================
-     3. SHOW TASK AGE (Mindwtr A26)
+     SHOW TASK AGE (Mindwtr A26)
      ====================================================================== */
   function ageText(ms, now) {
     const d = Math.floor(((now || Date.now()) - ms) / 864e5); if (!(d >= 1)) return "";
@@ -67,7 +67,7 @@
   }
 
   /* ======================================================================
-     7. LUNAR DATES IN THE UI LANGUAGE (TickTick #116, gap 9)
+     LUNAR DATES IN THE UI LANGUAGE (TickTick #116, gap 9)
      ====================================================================== */
   // Outside a Chinese UI the calendar shows the lunar day as a number ("25"; the 1st as "Month 12"), and the tooltip spells
   // it out with the Chinese date in brackets. Festival and solar-term names were already translated (js/calendar/lunar-festivals.js).

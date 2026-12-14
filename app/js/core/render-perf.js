@@ -14,7 +14,7 @@ const W11P = (() => {
   let countsMemo = null;
 
   /* ======================================================================
-     1. RENDER PASSES: one scan of S.tasks per pass (core.js all()), sidebar counts once per pass
+     RENDER PASSES: one scan of S.tasks per pass (core.js all()), sidebar counts once per pass
      ====================================================================== */
   // RenderPass.pass (render, renderBody, renderSide, renderDrawer): enter, the function, then leave in a finally
   RenderPass.enter = () => { if (memo) { if (!memo.on) memo.list = null; memo.on++; } W.pass++; };
@@ -45,7 +45,7 @@ const W11P = (() => {
   }
 
   /* ======================================================================
-     2. WINDOWED LISTS, BOARDS AND TABLES
+     WINDOWED LISTS, BOARDS AND TABLES
      ====================================================================== */
   const LIMIT = { row: 150, card: 60, tr: 120, nav: 120 }; // full items per list / column / table / sidebar level before light ones
   const reg = new Map(); let regN = 0;                   // light item id → {render: () => html, kind}

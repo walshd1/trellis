@@ -10,7 +10,7 @@
   const { $1, $all } = W._h;
 
   /* ======================================================================
-     7a. OmniFocus dropped tags
+     OmniFocus dropped tags
      ====================================================================== */
   const droppedMap = () => S.settings.tagDropped || {};
   /** key: a tag name or "@context"; a dropped context also drops its sub-contexts. */

@@ -14,7 +14,7 @@
   const T = W10A.test;
 
   /* ======================================================================
-     2. VOICE CAPTURE: SPEECH MODEL, AUDIO LANGUAGE, GEMINI, KEEP THE RECORDING
+     VOICE CAPTURE: SPEECH MODEL, AUDIO LANGUAGE, GEMINI, KEEP THE RECORDING
      ====================================================================== */
   const VC_KEY = "w10a-voice-v1";
   const vc = () => Object.assign({ keep: false }, lsGet(VC_KEY, {}) || {});

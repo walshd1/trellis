@@ -9,7 +9,7 @@
   const W = VX;
   const { $1, $all, VT, applyVx, barHTML, cardHTML, curRoute, dayColHTML, icn } = W._h;
   /* ======================================================================
-     8. Project pages: bar (filters, calendar layout), calendar view (Todoist 54), note lists (TickTick 12/42)
+     Project pages: bar (filters, calendar layout), calendar view (Todoist 54), note lists (TickTick 12/42)
      ====================================================================== */
   const projView = p => (p.views || []).find(v => v.id === p.viewId) || (p.views || [])[0];
   /** A project's calendar layout: the month grid from the week start with the project's filtered tasks on their days, and month navigation. */

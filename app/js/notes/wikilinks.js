@@ -15,7 +15,7 @@
   const { $q, $qa, ZKo, zkOn, isNote, titleOf, flush, curPid, pidOf, pagesNow } = W._h;
 
   /* ======================================================================
-     3. LINK RESOLUTION, CHIPS, EMBEDS
+     LINK RESOLUTION, CHIPS, EMBEDS
      ====================================================================== */
   let PIX = null, PIXK = "";
   /** The title / alias / id index of the pages, rebuilt when the pages change. @returns {{byTitle: Map, byAlias: Map, byId: Map}} */
@@ -159,7 +159,7 @@
   W.jump = jump; W.createFromLink = createFromLink;
 
   /* ======================================================================
-     4. THE INLINE [[ PICKER
+     THE INLINE [[ PICKER
      ====================================================================== */
   let PK = null;
   const BLK = "p,li,h1,h2,h3,h4,h5,h6,td,th,summary,blockquote";

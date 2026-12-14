@@ -99,7 +99,7 @@
   if (!globalThis.W10IUI) return; // also skips Node (tests, the server vendor)
   const W = W10IUI;
   const { IT, META, PF, api, apps, artifact, cat, errMsg, msgHTML, refresh, say, server } = W._h;
-  /* ---------------- 4. Plug-in install: ZIP, URL, catalogue ---------------- */
+  /* ---------------- Plug-in install: ZIP, URL, catalogue ---------------- */
   const pstate = () => OrgPlugins.state(), psave = s => OrgPlugins.save(s); // js/integrations/plugin-runner.js
   const appVersion = () => (typeof TRELLIS_VERSION !== "undefined" ? TRELLIS_VERSION : "0.0.0");
   const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));

@@ -10,7 +10,7 @@
   const { sw } = W._h;
 
   /* ======================================================================
-     6. Confirm before deleting (Microsoft To Do toggle; off by default because deletes already offer Undo)
+     Confirm before deleting (Microsoft To Do toggle; off by default because deletes already offer Undo)
      ====================================================================== */
   SETTINGS_SECTIONS.push({ id: "fd-del", title: () => FD("delTitle", "Deleting"), html: () => sw("confirmDelete", S.settings.confirmDelete === true, FD("confirmDel", "Confirm before deleting"), FD("confirmDelSub", "Delete buttons ask for a second click, and delete keys for a second press, before a task moves to Trash.")) });
   const confirmOn = () => S.settings.confirmDelete === true;

@@ -72,7 +72,7 @@ const TrellisLive = (() => {
   const initials = name => { const w = clean(name, 40).split(/\s+/).map(x => (/[\p{L}\p{N}]/u.exec(x) || [""])[0]).filter(Boolean); return ((w[0] || "?") + (w.length > 1 ? w[w.length - 1] : "")).toUpperCase(); };
 
   /* ======================================================================
-     1. STREAMS (one per active space; at most MAX_PER_HOST per host, the open workspace first)
+     STREAMS (one per active space; at most MAX_PER_HOST per host, the open workspace first)
      ====================================================================== */
   function wanted() {
     const ws = openWs();
@@ -219,7 +219,7 @@ const TrellisLive = (() => {
   }
 
   /* ======================================================================
-     2. SENDING
+     SENDING
      ====================================================================== */
   const live = ws => { const sub = T.subs.get(ws); return !!sub && sub.state === "live"; };
   const holdUntil = new Map(), sealQ = new Map(), openQ = new Map();
@@ -361,7 +361,7 @@ const TrellisLive = (() => {
   }
 
   /* ======================================================================
-     3. ON SCREEN: who is here, their carets and selections
+     ON SCREEN: who is here, their carets and selections
      ====================================================================== */
   let layer = null, strip = null, drawQueued = false;
   /** The overlay layer for others' cursors (aria-hidden, appended to the body once). */
@@ -448,7 +448,7 @@ const TrellisLive = (() => {
   }
 
   /* ======================================================================
-     4. WIRING
+     WIRING
      ====================================================================== */
   const css = W.document.createElement("style"); css.id = "live-style";
   css.textContent = `.live-layer{position:fixed;inset:0;pointer-events:none;z-index:25;overflow:hidden}

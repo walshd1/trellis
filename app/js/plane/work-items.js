@@ -41,7 +41,7 @@ const PLW = (() => {
   V.setAssignees = (t, names) => updateTask(t.id, assigneeFields(names));
   const me = () => lc(S.settings.myName || "");
 
-  /* ---------------------------------------------------------------- 1. assignees: migration and reconciliation on save */
+  /* ---------------------------------------------------------------- assignees: migration and reconciliation on save */
   Store.intercept((op, origins) => {
     if (op.coll !== "tasks" || op.kind !== "put" || !op.rec || !op.touch || origins.some(o => o === "remote" || o === "load" || o === "migrate" || o === "restore")) return;
     const t = op.rec;
@@ -74,7 +74,7 @@ const PLW = (() => {
     "plw-sub": (el, e, c) => { const t = c.task; if (!t) return; updateTask(t.id, { subscribed: !t.subscribed }); toast(t.subscribed ? T("subOn", "You'll see changes to this item in Notifications.") : T("subOff", "Unsubscribed")); renderDrawer(); },
   });
 
-  /* ---------------------------------------------------------------- 3. notifications inbox */
+  /* ---------------------------------------------------------------- notifications inbox */
   const KEY = "trellis-plx-inbox-v1", CAP = 300;
   let box = null;
   const load = () => { if (box) return box; try { box = SafeJSON.or(localStorage.getItem(KEY), []); if (!Array.isArray(box)) box = []; } catch (e) { box = []; } return box; };
@@ -144,7 +144,7 @@ const PLW = (() => {
   });
   H.inbox = () => load(); H.unread = unread;
 
-  /* ---------------------------------------------------------------- 4. drafts */
+  /* ---------------------------------------------------------------- drafts */
   const drafts = () => S.settings.drafts || [];
   /** Keep a work-item draft (text and project) on this device. → the draft or null for empty text */
   function saveDraft(text, projectId) { text = String(text || "").trim(); if (!text) return null; const d = { id: newId(), text: text.slice(0, 2000), projectId: projectId || null, at: Date.now() }; setSetting("drafts", drafts().concat([d])); return d; }
@@ -172,7 +172,7 @@ const PLW = (() => {
     f.insertAdjacentHTML("beforeend", `<button type="button" class="icon-btn plw-qadraft" data-act="plw-qa-draft" title="${esc(T("saveDraft", "Save as draft"))}" aria-label="${esc(T("saveDraft", "Save as draft"))}">${ic("edit")}</button>`);
   });
 
-  /* ---------------------------------------------------------------- 5. Ctrl/Cmd+/ opens the shortcut sheet */
+  /* ---------------------------------------------------------------- Ctrl/Cmd+/ opens the shortcut sheet */
   document.addEventListener("keydown", e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.key !== "/" && e.code !== "Slash") || S.settings.keyPreset === "emacs") return;
     e.preventDefault(); e.stopPropagation(); helpModal();

@@ -184,6 +184,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   now names the right test. Leftovers removed: a doc comment with no function under it (`ai/ai-writer.js`), an unused
   set in `planSource` (`integrations/sources.js`) and the unused alias `PlaneR2`. Clean code audit FEB-20. Test: CMT-03
   in `app/test/comments.test.js` (fails without the new index), and the plane, AI and sources suites.
+- App: section banners in comments carry their title only. 332 banners in 166 files began with a number, their position
+  in the file they were split out of ("5. MIND SWEEP" in a file whose only section that is); the numbers are gone and
+  four cross-references that named a section by number (`attachments-large.js §6` and three more) now name the file.
+  Comments only: every changed file's code with comments stripped is byte-identical. Clean code audit FEA-16. Test:
+  CMT-04 in `app/test/comments.test.js` (no numbered banner; fails on the old `review/mind-sweep.js`).
 - App: `setSetting(key, value)` in `js/core/core.js` sets one top-level setting and saves it. It replaces 151 pairs of
   `S.settings.key = value; saveSettings()` in 82 files. Three pairs after a brace-less `if` or `else` keep their form,
   because there the save runs whatever the condition. No behaviour change; start-up code is about 1.1 KB smaller and its

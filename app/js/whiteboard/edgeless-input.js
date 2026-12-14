@@ -12,7 +12,7 @@
   const { $q, FONTS, G, HANDLE, IT, M, MARK, MAX_S, MIN_S, announce, applyView, box: bboxOf, closeMenus, commit, contentBox, copyData, draw, drawSoon, drawUI, duplicate, fitAll, fitSel, geo: geoOf, handlesFor, hook, miniGo, movable, onSelect, openMenu, pasteEls, remove, renderChrome, renderInspector, resolve, ro, saveView, select, setView, sizeHost, toScreen, toWorld, typeLabel, undoRedo, vh, viewCentre, vw, withGroups, zoomBy } = R;
 
   /* ======================================================================
-     9. TEXT EDITING (a textarea over the element; plain text only)
+     TEXT EDITING (a textarea over the element; plain text only)
      ====================================================================== */
   function startEdit(id, o = {}) {
     if (!R.st || ro()) return; const e = R.st.els.get(id); if (!e) return; const t = R.types[e.type]; if (!t || !t.edit || e.locked) return;
@@ -49,7 +49,7 @@
   R.startEdit = startEdit; R.endEdit = endEdit;
 
   /* ======================================================================
-     10. POINTER INPUT
+     POINTER INPUT
      ====================================================================== */
   const CHROME = ".edg-top,.edg-tools,.edg-sub,.edg-zoom,.edg-insp,.edg-mini,.edg-menu,.edg-edit,.edg-panel,.edg-h .edg-live-ed,.edg-h a,.edg-h button,.edg-h .rtc-img-ph";
   /** The topmost element at world point (x, y) within a tolerance (skipping o.skip), or null. */
@@ -263,7 +263,7 @@
   }
 
   /* ======================================================================
-     11. KEYBOARD (window, capture: only while the board has focus and nothing is being typed)
+     KEYBOARD (window, capture: only while the board has focus and nothing is being typed)
      ====================================================================== */
   const typing = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable);
   /** Switch to a tool (read-only boards only allow read-only tools), ending any edit. */

@@ -8,7 +8,7 @@
   const { META } = W._h;
 
   /* ======================================================================
-     5. HTTP SYNC BANNER (Mindwtr A19): dismissible per destination
+     HTTP SYNC BANNER (Mindwtr A19): dismissible per destination
      ====================================================================== */
   /** The address the chosen sync provider talks to, when it is plain http to a host other than this computer (the address
    * and the loopback test are js/sync/sync.js SyncE2E's, which also decides end-to-end encryption by default). */

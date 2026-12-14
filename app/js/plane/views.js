@@ -73,7 +73,7 @@ const PLV = (() => {
   Object.assign(AF.BI, BIX);
   H.BIX = BIX;
 
-  /* ---------------------------------------------------------------- 2. grouping registry */
+  /* ---------------------------------------------------------------- grouping registry */
   const G = AF.GROUPERS;
   const stateKey = s => s.group + ":" + lc(s.name);
   /** The project whose states a view groups by: the project itself, or the project a cycle or module is scoped to. */
@@ -211,7 +211,7 @@ const PLV = (() => {
   });
   document.addEventListener("click", e => { if (!ui().pop || (e.target.closest && e.target.closest(".plv-popwrap"))) return; ui().pop = null; scheduleRender(); }, true);
 
-  /* ---------------------------------------------------------------- 3. filters: query fields and the Filters menu of every view */
+  /* ---------------------------------------------------------------- filters: query fields and the Filters menu of every view */
   const myName = () => lc(String(S.settings.myName || "").trim());
   Filter.setContext(() => {
     const names = new Set(); Object.values(S.projects).forEach(p => (Array.isArray(p.states) ? p.states : []).forEach(s => names.add(s.name)));
@@ -354,7 +354,7 @@ const PLV = (() => {
     },
   });
 
-  /* ---------------------------------------------------------------- 4. spreadsheet: inline editors for the Plane columns, bulk edit */
+  /* ---------------------------------------------------------------- spreadsheet: inline editors for the Plane columns, bulk edit */
   const stateChoices = t => { const st = states(t.projectId); return st ? P.sortStates(st).map(s => [s.id, `${s.name} · ${T("sg." + s.group, P.groupInfo(s.group).label)}`]) : [["", T("noStatesShort", "No workflow states")]]; };
   /** The parent choices for an item: open items of its project outside its own subtree, "No parent" first. */
   const parentChoices = t => { const no = new Set(Engine.subtreeIds(t.id, S.tasks)); return [["", T("noParent", "No parent")]].concat(all().filter(x => x.projectId === t.projectId && !no.has(x.id) && !x.deletedAt && isOpen(x)).slice(0, 300).map(x => [x.id, x.title || T("untitled", "Untitled")])); };

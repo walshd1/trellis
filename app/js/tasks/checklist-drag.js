@@ -9,7 +9,7 @@
   /** @type {any} open namespace: other code adds members (window.W6U is any in app/types/globals.d.ts) */ const W = window.W6U = { test: {} };
 
   /* ======================================================================
-     2. REORDER CHECKLIST STEPS (Microsoft To Do #76)
+     REORDER CHECKLIST STEPS (Microsoft To Do #76)
      ====================================================================== */
   function moveStep(tid, sid, to) {
     const t = S.tasks[tid]; if (!t) return false; const st = (t.steps || []).slice(); const i = st.findIndex(s => s.id === sid); if (i < 0) return false;

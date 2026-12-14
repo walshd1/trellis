@@ -10,7 +10,7 @@
   const W = VX;
   const { $all, VT, icn } = W._h;
   /* ======================================================================
-     7. Focus page: editable notes, ambient sounds (SP-F10, SP-F07); tracking off (SP-TT14); Domina mode (SP-TT15)
+     Focus page: editable notes, ambient sounds (SP-F10, SP-F07); tracking off (SP-TT14); Domina mode (SP-TT15)
      ====================================================================== */
   const sndCfg = () => Object.assign({ kind: "off", vol: 40, auto: true }, S.settings.vxSound || {});
   const SND = { ctx: null, gain: null, src: null, timer: null, kind: null, manual: false };

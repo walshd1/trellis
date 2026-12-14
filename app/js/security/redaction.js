@@ -6,7 +6,7 @@ const Redaction = (function () {
   /** @type {any} open namespace: other code adds members (window.W11X is any in app/types/globals.d.ts) */ const W = window.W11X = window.W11X || {};
 
   /* ======================================================================
-     3. SECRET REDACTION
+     SECRET REDACTION
      ====================================================================== */
   const SECRETS = new Map(); // value → true (insertion order, capped); in memory only
   /** Remember a secret value to redact (trimmed; shorter than 8 characters or a bare Bearer / Basic is ignored); keeps

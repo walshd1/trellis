@@ -166,14 +166,14 @@ const Flows = (() => {
 .fl-ref textarea{width:100%;min-height:60px}
 `);
 
-  /* ---------- 1. CLARIFY / PROCESS INBOX: js/review/clarify.js, the "clarify" Lazy group ---------- */
+  /* ---------- CLARIFY / PROCESS INBOX: js/review/clarify.js, the "clarify" Lazy group ---------- */
   Lazy.group("clarify", { files: ["js/review/clarify.js"], eager: "idle", kb: 33, area: "review" });
   Lazy.act("clarify", "process");
   /** Start Clarify (process inbox; o.onDone runs at inbox zero): at once when js/review/clarify.js is loaded, else after its load. */
   const startClarify = o => (F.clarifyStart ? F.clarifyStart(o) : Lazy.use("clarify", () => F.clarifyStart(o)));
   const steps = () => Object.assign({ twoMin: true, projectEarly: true, contexts: true, schedule: true, reference: true }, S.settings.clarifySteps || {});
 
-  /* ---------- 2. NEXT ACTION PROMPT (after a project's / section's last next action) ---------- */
+  /* ---------- NEXT ACTION PROMPT (after a project's / section's last next action) ---------- */
   function nextActionPrompt(project, sectionId, now) {
     for (let i = NEXT_ACTION_SKIP.length - 1; i >= 0; i--) if (NEXT_ACTION_SKIP[i](project)) return;
     const p = project && (S.projects[project.id] || project); if (!p) return;
@@ -216,7 +216,7 @@ const Flows = (() => {
   Lazy.group("sweep", { files: ["js/review/mind-sweep.js"], eager: "idle", kb: 11, area: "review" });
   Lazy.act("sweep", "mindsweep", "braindump");
 
-  /* ---------- 7. SETTINGS ---------- */
+  /* ---------- SETTINGS ---------- */
   const getK = (k, def) => { const v = k.split(".").reduce((o, p) => (o == null ? undefined : o[p]), S.settings); return v === undefined ? def : v; };
   /** Set a dotted settings key ("a.b.c") in S.settings, copying each object on the way (not saved). */
   function setK(k, v) {
@@ -254,7 +254,7 @@ const Flows = (() => {
   Lazy.group("flowsdata", { files: ["js/review/flows-data.js"], eager: "idle", kb: 23, area: "review" });
 
 
-  /* ---------- 8. PEOPLE ---------- */
+  /* ---------- PEOPLE ---------- */
   ROUTES.push(route => route === "people" ? { kind: "people", title: "People", sub: "Reusable names for delegated and person-centred work.", noQuickAdd: true }
     : route === "contexts" ? { kind: "contexts", title: "Contexts & Tags", sub: "Rename, merge, colour or remove them everywhere at once.", noQuickAdd: true } : null);
   const sameName = (a, c) => String(a || "").toLowerCase() === String(c || "").toLowerCase();
@@ -306,7 +306,7 @@ const Flows = (() => {
     toast(I7("t.RemovedTheirtasksarekept", "Removed {name}. Their tasks are kept.", { name: p.name }));
   };
 
-  /* ---------- 8b. AGENDAS (Lazy group "agendas": js/review/agenda-core.js, js/review/agendas.js) ----------
+  /* ---------- AGENDAS (Lazy group "agendas": js/review/agenda-core.js, js/review/agendas.js) ----------
      A standing agenda per person and recurring meeting, one-off meeting agendas and their templates. Start-up keeps the routes
      (agendas, agenda-templates, agenda-<id>), the BODY stub, the sidebar entry and the data-do prefix agd- (LZ_DO above). */
   Lazy.group("agendas", { files: ["js/review/agenda-core.js", "js/review/agendas.js"], eager: "idle", kb: 58, area: "review" });
@@ -314,7 +314,7 @@ const Flows = (() => {
   ROUTES.push(r => (/^agenda(s|-[\w-]+)$/.test(r) ? { kind: "agenda", noQuickAdd: true, headKey: r, get title() { return Lazy.loaded("agendas") ? Agendas.title(r) : LX("agd.title", "Agendas"); } } : null));
   NAV_EXTRA.push({ group: "more", route: "agendas", get label() { return LX("agd.title", "Agendas"); }, icon: "people" }); // a getter: the label follows the UI language
 
-  /* ---------- 9. CONTEXTS & TAGS ---------- */
+  /* ---------- CONTEXTS & TAGS ---------- */
   const under = (c, root) => c === root || c.startsWith(root + "/");
   const remap = (c, from, to) => c === from ? to : c.startsWith(from + "/") ? to + c.slice(from.length) : c;
   /** The Contexts & Tags page: the context tree with counts (add, rename, remove) and the tags with colours (add, rename,
@@ -388,7 +388,7 @@ const Flows = (() => {
   };
   DO["tag-color"] = (el) => { setSetting("tagColors", Object.assign({}, S.settings.tagColors || {}, { [el.dataset.v]: el.value })); };
 
-  /* ---------- 10. EXAMPLES ---------- */
+  /* ---------- EXAMPLES ---------- */
   function loadExamples() {
     if (liveTasks().some(t => (t.tags || []).includes("example"))) { toast("Example tasks are already loaded. Remove them from Settings."); return; }
     const T = T0(), D = n => addDays(T, n);

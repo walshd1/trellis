@@ -29,7 +29,7 @@
   const refresh = () => { if (/^settings/.test(S.route)) renderBody(); };
 
   /* ======================================================================
-     0. WORDS WRITTEN PER DAY (row 82, Zettlr's writing statistics; this device: meta zkxWords = {"YYYY-MM-DD": words})
+     WORDS WRITTEN PER DAY (row 82, Zettlr's writing statistics; this device: meta zkxWords = {"YYYY-MM-DD": words})
      ====================================================================== */
   const wc = s => (String(s || "").match(/[\p{L}\p{N}]\S*/gu) || []).length;
   const dayKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -49,7 +49,7 @@
   window.addEventListener("pagehide", wflush);
 
   /* ======================================================================
-     0b. CSS SNIPPETS (row 124; settings.customCss = {on, items: [{id, name, css, on, scope: "notes" | "app"}]}, this device)
+     CSS SNIPPETS (row 124; settings.customCss = {on, items: [{id, name, css, on, scope: "notes" | "app"}]}, this device)
      ====================================================================== */
   /** User CSS without remote loads: comments, @import / @namespace, url() / src() other than data: raster images, image-set(),
    * image(), cross-fade(), element(), expression(), -moz-binding and behavior go; every escape is decoded first (u\72l( is url(,
@@ -81,7 +81,7 @@
   applyCss();
 
   /* ======================================================================
-     1. NOTE PROPERTIES (row 128): page.zk.props = {key: value}; types in settings.zk.props = [{k, t, o?}]
+     NOTE PROPERTIES (row 128): page.zk.props = {key: value}; types in settings.zk.props = [{k, t, o?}]
      ====================================================================== */
   const PT = ["text", "number", "date", "checkbox", "select", "list", "url"];
   const PTK = { text: "afd.t.text", number: "afd.t.number", date: "io.cDate", checkbox: "afd.t.checkbox", select: "zkx.pt.select", list: "om.v.list", url: "edg.webUrl" };
@@ -150,7 +150,7 @@
   ACT["zkx-pdef"] = el => { const k = el.dataset.k; if (el.value === "") ZK.setCfg({ props: defs().filter(d => d.k !== k) }); else define(k, el.value, (defs().find(d => d.k === k) || {}).o); renderBody(); };
 
   /* ======================================================================
-     2. TABLE AND CARD VIEWS (row 133, Obsidian Bases): settings.zk.base = {view, cols, sort: {k, d}, f: [{k, op, v}]}
+     TABLE AND CARD VIEWS (row 133, Obsidian Bases): settings.zk.base = {view, cols, sort: {k, d}, f: [{k, op, v}]}
      ====================================================================== */
   const BUILT = {
     id: [() => "ID", p => String(p.zk.id)], title: [() => LX("sort.title", "Title"), p => titleOf(p)], type: [() => IZ("type", "Type"), p => typeLabel(typeOf(p))],
@@ -222,7 +222,7 @@
   };
 
   /* ======================================================================
-     3. KEYWORD REGISTER (row 45, Luhmann): every keyword, its count, entry notes (settings.zk.reg = {keyword: [noteId]}) and notes
+     KEYWORD REGISTER (row 45, Luhmann): every keyword, its count, entry notes (settings.zk.reg = {keyword: [noteId]}) and notes
      ====================================================================== */
   function reg() {
     const counts = ZK.tagTree(); const q = String(S.ui.zkxRq || "").toLowerCase().replace(/^#/, ""); const I = ix(); const R = cfg().reg || {};
@@ -249,7 +249,7 @@
   };
 
   /* ======================================================================
-     4. WRITING STATISTICS (row 82, Zettlr): words / characters per note, words written per day (this device), goal and streak
+     WRITING STATISTICS (row 82, Zettlr): words / characters per note, words written per day (this device), goal and streak
      ====================================================================== */
   /** {today, goal, streak, days: [{d, n}] (last 30, oldest first)} from the words-written log. */
   function writing() {
@@ -276,7 +276,7 @@
   ACT["zkx-ssort"] = el => { S.ui.zkxSs = el.value; renderBody(); };
 
   /* ======================================================================
-     5. THE NOTE PAGE: tools in the head, properties, heading extraction (rows 81, 95, 101, 111, 128, 129)
+     THE NOTE PAGE: tools in the head, properties, heading extraction (rows 81, 95, 101, 111, 128, 129)
      ====================================================================== */
   function after(m) {
     if (m.kind === "edg-page") { const R = Edgeless._; if (R && R.st) R.drawSoon(); return; }
@@ -442,7 +442,7 @@
   };
 
   /* ======================================================================
-     6. SLIP-BOX NOTES ON A WHITEBOARD (row 126, Obsidian Canvas): embed cards with ID, type and excerpt; links as connectors
+     SLIP-BOX NOTES ON A WHITEBOARD (row 126, Obsidian Canvas): embed cards with ID, type and excerpt; links as connectors
      ====================================================================== */
   const TYPE_COL = { fleeting: "#DA7B12", literature: "#3570C6", permanent: "#2C8A66", structure: "#8E5BB5" };
   /** A whiteboard card of a note, with its type colour on top. */
@@ -478,7 +478,7 @@
   ACT["zkx-boardc"] = el => { if (el.checked) BOARD.sel.add(el.dataset.v); else BOARD.sel.delete(el.dataset.v); };
 
   /* ======================================================================
-     7. SETTINGS: custom ID pattern and regex (row 3), live folder (row 102); CSS snippets (row 124)
+     SETTINGS: custom ID pattern and regex (row 3), live folder (row 102); CSS snippets (row 124)
      ====================================================================== */
   const ID_RE = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,39}$/u;
   /** Settings → Slip box: id style (with the custom pattern), link style, word limit, folder sync and the other options. */

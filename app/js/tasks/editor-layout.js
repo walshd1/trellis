@@ -10,7 +10,7 @@
   const W = UX;
   const { $1, $all, EL, UT, decorateNotes, refresh } = W._h;
   /* ======================================================================
-     3. TASK EDITOR LAYOUT (Mindwtr: In-row / Pop-up, visible fields, order)
+     TASK EDITOR LAYOUT (Mindwtr: In-row / Pop-up, visible fields, order)
      ====================================================================== */
   /* [key, English label, section, selector inside the drawer, has a value?] */
   const FIELDS = [

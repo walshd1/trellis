@@ -9,7 +9,7 @@
   const IT = LXP("w6u.");
 
   /* ======================================================================
-     9a. DUE-SOON WINDOW FOR THE APP BADGE (OmniFocus)
+     DUE-SOON WINDOW FOR THE APP BADGE (OmniFocus)
      ====================================================================== */
   const badgeSoon = () => { const v = S.settings.badgeSoonDays; return v === undefined || v === null || v === "" ? null : Math.max(0, Math.min(14, +v || 0)); };
   window.badgeIsDueSoon = t => {

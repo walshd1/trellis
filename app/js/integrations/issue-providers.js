@@ -7,7 +7,7 @@
   const T = { lastWorklog: null };
 
   /* ======================================================================
-     3. JIRA WORKLOGS FROM A WEB PAGE THROUGH THE SYNC SERVER
+     JIRA WORKLOGS FROM A WEB PAGE THROUGH THE SYNC SERVER
      ====================================================================== */
   const UI10 = () => window.W10IUI || { test: {} };
   /** Whether this is the desktop or mobile app (Tauri / Capacitor), where trackers can be reached without the sync server. */
@@ -54,7 +54,7 @@
   routeWorklogs();
 
   /* ======================================================================
-     5b. ISSUE PROVIDERS: CLICKUP, TRELLO, NEXTCLOUD DECK (js/integrations/issue-sources-more.js)
+     ISSUE PROVIDERS: CLICKUP, TRELLO, NEXTCLOUD DECK (js/integrations/issue-sources-more.js)
      ====================================================================== */
   /* These providers and Bugwarrior's trackers (lib/bw-sources.js, Taskwarrior row 203) load on first use: until then each
      type is a stand-in in GX.SOURCES (GX: js/integrations/sources.js, a top-level const) with its label and fields, whose

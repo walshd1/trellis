@@ -20,7 +20,7 @@ const AppflowyPages = (() => {
   });
 
   /* ======================================================================
-     1. DATA
+     DATA
      ====================================================================== */
   const w9p = () => (window.W9P && typeof W9P.flush === "function" ? W9P : null);
   const map = () => { if (w9p()) W9P.migrateIfNeeded(); return Store.all("pages"); }; // wave 9: every workspace's pages (js/core/store.js canonical map; S.pages is the open workspace's view)
@@ -134,7 +134,7 @@ const AppflowyPages = (() => {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushPending(); }, true);
 
   /* ======================================================================
-     2. BODY TOKENS AND SEGMENTS
+     BODY TOKENS AND SEGMENTS
      ====================================================================== */
   const ID = "[A-Za-z0-9_-]+";
   const BLOCK_RE = new RegExp(`^\\s*\\[\\[(?:page:(${ID})(?:\\|([^\\]\\n]*))?|view:(project|filter):(${ID}):(${ID})|(toc))\\]\\]\\s*$`);
@@ -163,7 +163,7 @@ const AppflowyPages = (() => {
   const plain = md => String(md || "").replace(/<!--[\s\S]*?-->/g, "").replace(MENTION_RE, (m, id, l) => l || (get(id) ? titleOf(get(id)) : "")).replace(/\[\[(view:[^\]]+|toc)\]\]/g, "").replace(/[#>*_`~]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "");
 
   /* ======================================================================
-     3. DOCUMENTS: a page, or a task opened as a full page (same editor and blocks)
+     DOCUMENTS: a page, or a task opened as a full page (same editor and blocks)
      ====================================================================== */
   function docOf(key) {
     if (!key) return null;
@@ -195,7 +195,7 @@ const AppflowyPages = (() => {
   const hasAFE = () => typeof AFE === "object" && AFE && typeof AFE.mount === "function";
 
   /* ======================================================================
-     4. RENDERING
+     RENDERING
      ====================================================================== */
   const COLORS = ["#E8D5C4", "#F2C4C4", "#C9DFC4", "#C4D7EA", "#DCCDEB", "#F3E3A8", "#B9D8D2", "#3E4B45"];
   const GRADS = ["linear-gradient(120deg,#f6d365,#fda085)", "linear-gradient(120deg,#84fab0,#8fd3f4)", "linear-gradient(120deg,#a18cd1,#fbc2eb)", "linear-gradient(120deg,#30cfd0,#330867)", "linear-gradient(120deg,#43e97b,#38f9d7)", "linear-gradient(120deg,#fa709a,#fee140)"];
@@ -284,7 +284,7 @@ const AppflowyPages = (() => {
   });
 
   /* ======================================================================
-     5. PAGE ACTIONS
+     PAGE ACTIONS
      ====================================================================== */
   const go2 = route => { S.search = ""; go(route); };
   /* ---------- turn a block into a sub-page ---------- */
@@ -341,7 +341,7 @@ const AppflowyPages = (() => {
   wrapUns(); document.addEventListener("DOMContentLoaded", wrapUns);
 
   /* ======================================================================
-     6. SIDEBAR: Pages tree (drag to nest / reorder), favourites, Recent
+     SIDEBAR: Pages tree (drag to nest / reorder), favourites, Recent
      ====================================================================== */
   function treeHTML(id, depth, ix) {
     if (!ix) { // wave 11: one pass over the pages, not children() / descendants() per node (O(n²): 25 s with 5,000 notes)
@@ -428,7 +428,7 @@ const AppflowyPages = (() => {
   };
 
   /* ======================================================================
-     7. TASKS AS FULL PAGES, PAGE LINKS IN TASK NOTES
+     TASKS AS FULL PAGES, PAGE LINKS IN TASK NOTES
      ====================================================================== */
   if (typeof DRAWER_SECTIONS !== "undefined") DRAWER_SECTIONS.push(t => (t && !t.deletedAt ? `<div class="afp-dsec"><button type="button" class="btn sm" data-act="afp-task-page" data-id="${esc(t.id)}">${ic("afpage")}${esc(IT("asPage", "Open as full page"))}</button></div>` : ""));
   ACT["afp-task-page"] = (el, e, c) => { if (typeof closeDrawer === "function") closeDrawer(); go2("taskpage-" + c.id); };
@@ -455,7 +455,7 @@ const AppflowyPages = (() => {
   if (ACT["lp-pick"]) Layers.add("act:lp-pick", (args, inner) => { const el = args[0]; if (!el || el.dataset.k !== "page") return inner(args); const t = S.tasks[S.openId]; const p = get(el.dataset.v); if (!t || !p) { closeModal(); return; } const n = t.notes || ""; t.notes = n.replace(/\[\[$/, "") + (n.endsWith("[[") || !n ? "" : " ") + pageToken(p); saveTask(t); closeModal(); if (typeof renderDrawer === "function") renderDrawer(); });
 
   /* ======================================================================
-     8. SEARCH, COMMAND PALETTE, TRASH
+     SEARCH, COMMAND PALETTE, TRASH
      ====================================================================== */
   function pageHits(q, o = {}) {
     const ws = String(q || "").toLowerCase().split(/\s+/).filter(w => w && !/[:<>=]/.test(w)); if (!ws.length) return [];
@@ -500,7 +500,7 @@ const AppflowyPages = (() => {
   });
 
   /* ======================================================================
-     9. IMPORT (Markdown files, Notion export ZIP) AND EXPORT (Markdown, ZIP, print / PDF)
+     IMPORT (Markdown files, Notion export ZIP) AND EXPORT (Markdown, ZIP, print / PDF)
      ====================================================================== */
   const dirOf = p => p.split("/").slice(0, -1).join("/");
   /* ---------- export ---------- */
@@ -538,7 +538,7 @@ const AppflowyPages = (() => {
   }
 
   /* ======================================================================
-     10. STYLES
+     STYLES
      ====================================================================== */
   addStyle(`
   .afp-doc{max-width:780px;margin:0 auto;padding-bottom:40px;min-width:0}

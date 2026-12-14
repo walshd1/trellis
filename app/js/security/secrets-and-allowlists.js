@@ -30,7 +30,7 @@
   const IT = (k, fb, v) => (typeof LX === "function" ? LX("rtc." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
 
   /* ======================================================================
-     1. URL AND COLOUR ALLOW-LISTS (WEB-04)
+     URL AND COLOUR ALLOW-LISTS (WEB-04)
      ====================================================================== */
   const CTRL = /[\u0000-\u0020\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
   const LINK_SCHEMES = /^(https?|mailto|tel|obsidian|trellis)$/i;
@@ -112,7 +112,7 @@
   const shapeAll = (coll, map) => { let n = 0; if (isObj(map)) for (const id of Object.keys(map)) if (!TrellisIds.isId(id) || !shape(coll, map[id])) { delete map[id]; n++; } return n; };
 
   /* ======================================================================
-     2. SHA-256 (SUP-01 / WEB-01)
+     SHA-256 (SUP-01 / WEB-01)
      ====================================================================== */
   const subtle = () => (W.crypto && W.crypto.subtle) || null;
   /** SHA-256 of a string (UTF-8) or bytes → lowercase hex; "" when Web Crypto is missing (callers must fail closed). */
@@ -124,7 +124,7 @@
   }
 
   /* ======================================================================
-     3. AI OUTPUT: NO ZERO-CLICK REMOTE LOADS (SUP-02)
+     AI OUTPUT: NO ZERO-CLICK REMOTE LOADS (SUP-02)
      ====================================================================== */
   const hostOf = u => { try { const x = new URL(u, "https://invalid.invalid/"); return x.host === "invalid.invalid" ? "" : x.host; } catch (e) { return ""; } };
   const localImg = s => /^blob:/i.test(s) || /^data:image\/(png|jpe?g|gif|webp|bmp|avif);/i.test(s);
@@ -272,7 +272,7 @@
   if (typeof W.safeColor !== "function") W.safeColor = safeColor;
 
   /* ======================================================================
-     4. TRELLIS VAULT (WEB-03 / SUP-05)
+     TRELLIS VAULT (WEB-03 / SUP-05)
      ====================================================================== */
   const VKEY = "trellis-vault-v1"; // localStorage {v: 1, items: {name: {iv, data}}} (ciphertext only)
   const lsGet = k => { try { return W.localStorage.getItem(k); } catch (e) { return null; } };

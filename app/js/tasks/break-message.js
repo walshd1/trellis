@@ -9,7 +9,7 @@
   const W = W7U;
 
   /* ======================================================================
-     3. BREAK MESSAGE ${duration} (Super Productivity SP-I09)
+     BREAK MESSAGE ${duration} (Super Productivity SP-I09)
      ====================================================================== */
   const DUR = "${duration}";
   const workedText = () => { try { return typeof SPX !== "undefined" && typeof SP !== "undefined" ? SP.fmtHM(SPX.noBreak) : ""; } catch (e) { return ""; } };

@@ -6,7 +6,7 @@
 (function () {
   const MGX = LXP("mg.");
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { recovery: "data", debuglog: "about", datefmt: "general", schedtime: "calendar" });
-  /* ---------- 1. Debug log ---------- */
+  /* ---------- Debug log ---------- */
   const DLOG_KEY = "trellis-debug-log-v1", DLOG_MAX = 300;
   const dlogOn = () => !!lpGet("debugLog", false);
   function dlogRead() { try { return SafeJSON.or(localStorage.getItem(DLOG_KEY), []) || []; } catch (e) { return []; } }
@@ -48,7 +48,7 @@
   ACT["dlog-copy"] = () => { const t = dlogText(); if (typeof copyText === "function") copyText(t, MGX("debugCopied", "Debug log copied")); else Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(t)).then(() => toast(MGX("debugCopied", "Debug log copied"))); };
   ACT["dlog-clear"] = () => { try { localStorage.removeItem(DLOG_KEY); } catch (e) {} toast(MGX("debugCleared", "Debug log cleared")); if (!$("#modalWrap").hidden && $("#modalWrap .mg-log")) ACT["dlog-view"](); refreshSettingsPage(); };
 
-  /* ---------- 2. Recovery snapshots (Mindwtr: roll back an import or restore later) ---------- */
+  /* ---------- Recovery snapshots (Mindwtr: roll back an import or restore later) ---------- */
   const REC_KEY = "trellis-recovery-v1", REC_MAX = 5;
   let recMem = null;
   function recList() { if (recMem) return recMem.slice(); try { return SafeJSON.or(localStorage.getItem(REC_KEY), []) || []; } catch (e) { return []; } }
@@ -152,7 +152,7 @@
   // Snapshots before bulk deletes.
   ["bulk-trash", "trash-bulk-purge", "trash-empty"].forEach(name => { if (ACT[name]) Layers.add("act:" + name, (args, inner) => { const el = args[0]; if (name === "bulk-trash" ? S.sel.size > 1 : (el && el.dataset && el.dataset.confirm)) recoverySnapshot(name === "bulk-trash" ? "Before deleting " + S.sel.size + " tasks" : "Before permanent delete"); return inner(args); }); });
 
-  /* ---------- 3. Archive retention confirmation ---------- */
+  /* ---------- Archive retention confirmation ---------- */
   function retentionEligible(days) {
     const s = Object.assign({}, S.settings, { archiveRetentionDays: days, trashDays: 1e9, autoArchiveDays: null });
     return Engine.lifecycle(allWorkspacesData().tasks, {}, new Date(), s).purge.map(id => S.tasks[id]).filter(Boolean); // every workspace, like the sweep

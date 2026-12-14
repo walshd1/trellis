@@ -35,7 +35,7 @@
   const LABEL = { app: () => IT("dictModeApp", "in-app speech model, on this device"), device: () => IT("dictModeDevice", "on-device recognition by the browser"), service: () => IT("dictModeService", "the browser's speech service (audio is sent to it)") };
 
   /* ======================================================================
-     9. VOICE DICTATION (outside claude.ai)
+     VOICE DICTATION (outside claude.ai)
      ====================================================================== */
   function speechNs(SR) {
     const cb = { partial: [], final: [], state: [] }; let rec = null, mr = null, reason = "", mode = "";

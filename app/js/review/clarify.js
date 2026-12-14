@@ -14,7 +14,7 @@
   const words = s => (String(s || "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter(w => w.length > 2 && !STOP.has(w));
   const STOP = new Set("the and for with from that this into your you are was were about have has had our out not but all any can get got its it's then than them they their there what when where which who why how off per via let".split(" "));
 
-  /* ---------- 1. CLARIFY / PROCESS INBOX ---------- */
+  /* ---------- CLARIFY / PROCESS INBOX ---------- */
   let CL = null;
   /** Start Clarify (process inbox): the queue is Engine.clarifyQueue's inbox and incubated items; o.onDone runs at inbox zero. Opens the dialog at the first item, or at the inbox zero screen. */
   function startClarify(o = {}) {

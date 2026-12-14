@@ -10,7 +10,7 @@
   const W = W9U;
 
   /* ======================================================================
-     10. A VISIBLE "SELECT" BUTTON FOR MULTI-SELECT (Mindwtr A15)
+     A VISIBLE "SELECT" BUTTON FOR MULTI-SELECT (Mindwtr A15)
      ====================================================================== */
   // Lists with tasks get a Select button in their header. In select mode every row shows a checkbox, a click (or tap) on a row
   // selects it instead of opening it, and the bulk bar offers Select all and Done. Esc, Done, the bar's × or leaving the list

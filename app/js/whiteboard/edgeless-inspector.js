@@ -12,7 +12,7 @@
   const { $q, IT, M, MARK, colour, commit, copyData, destroy, drawMini, duplicate, fitAll, fitSel, hook, lsSet, page, pasteEls, remove, ro, selected: selEls, typeLabel, undoRedo, viewCentre, zoomBy } = R;
 
   /* ======================================================================
-     6. CHROME: top bar, toolbar, zoom bar, inspector
+     CHROME: top bar, toolbar, zoom bar, inspector
      ====================================================================== */
   const btn = (act, icon, label, o = {}) => `<button type="button" class="edg-b${o.on ? " on" : ""}${o.cls ? " " + o.cls : ""}" data-act="${act}"${o.v != null ? ` data-v="${esc(o.v)}"` : ""} aria-label="${esc(label)}" title="${esc(o.title || label)}"${o.pressed != null ? ` aria-pressed="${!!o.pressed}"` : ""}${o.disabled ? " disabled" : ""}${o.extra || ""}>${icon ? ic(icon) : ""}${o.text ? `<span>${esc(o.text)}</span>` : ""}</button>`;
   R.btn = btn;
@@ -78,7 +78,7 @@
 
 
   /* ======================================================================
-     12. MENUS, ACTIONS
+     MENUS, ACTIONS
      ====================================================================== */
   function closeMenus() { if (!R.st) return; R.st.host.querySelectorAll(".edg-menu").forEach(m => m.remove()); R.st.host.querySelectorAll(".edg-popv").forEach(m => { m.hidden = true; }); }
   R.closeMenus = closeMenus;

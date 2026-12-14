@@ -4,7 +4,7 @@
 (() => {
   const W = W11P;
   /* ======================================================================
-     4. UPLOAD AT ONCE WHILE THE LIVE CHANNEL IS CONNECTED (TickTick #123)
+     UPLOAD AT ONCE WHILE THE LIVE CHANNEL IS CONNECTED (TickTick #123)
      ====================================================================== */
   const U = W.upload = { state: "idle", edits: 0, runs: 0, skipped: 0, pending: false, delay: 1500, minGap: 1500, last: 0, lastWhy: "" };
   const meta = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : null);

@@ -9,7 +9,7 @@
   const W = W7U;
 
   /* ======================================================================
-     4. CHECKLIST ITEMS: MOVE TO TOP / BOTTOM, ADD ITEM BELOW (Mindwtr A23)
+     CHECKLIST ITEMS: MOVE TO TOP / BOTTOM, ADD ITEM BELOW (Mindwtr A23)
      ====================================================================== */
   const stepsOf = () => { const t = S.tasks[S.openId]; return t ? t.steps || [] : []; };
   const newStepIds = new Set(); W.newSteps = newStepIds; // js/tasks/checklist.js drops an empty one when the drawer closes (Esc)
@@ -110,7 +110,7 @@
   /** @type {any} open namespace: other code adds members (window.W9U is any in app/types/globals.d.ts) */ const W = window.W9U = { test: {} }; // the merged test hook: wave9-ui.js's other files add to it
 
   /* ======================================================================
-     9. CHECKLIST: Alt+Enter THEN Esc LEAVES NO EMPTY ITEM (Mindwtr A23)
+     CHECKLIST: Alt+Enter THEN Esc LEAVES NO EMPTY ITEM (Mindwtr A23)
      ====================================================================== */
   // An item added with Alt+Enter and left empty is removed when focus leaves it (above); Esc closes the whole drawer
   // first, so that check found no open task. Closing the drawer now drops such items too.

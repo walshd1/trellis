@@ -74,7 +74,7 @@
   const personValue = (v, wsId) => { const n = String(v || "").trim(); if (!n || !X.isSpaceWs(wsId)) return n; const hit = membersOf(wsId).filter(m => m.name.toLowerCase() === n.toLowerCase()); return hit.length === 1 ? hit[0].id : n; };
 
   /* ======================================================================
-     1. SHARE A PROJECT (copy into a space with new ids, personal originals to Trash)
+     SHARE A PROJECT (copy into a space with new ids, personal originals to Trash)
      ====================================================================== */
   const V = { pid: null, msg: "", busy: false };
   const targets = () => active().filter(s => X.canEdit(s.wsId));
@@ -178,7 +178,7 @@
   };
 
   /* ======================================================================
-     2. ASSIGNEES: members, kept by id
+     ASSIGNEES: members, kept by id
      ====================================================================== */
   const LOCAL_SKIP = /^(remote|load|migrate|restore|sandbox|import)$/;
   Store.intercept((op, origins) => {
@@ -229,7 +229,7 @@
   });
 
   /* ======================================================================
-     3. @MENTIONS → notices
+     @MENTIONS → notices
      ====================================================================== */
   /** Every "@Name" of a member in text → {memberId: count} (longest names first, so "Ann Lee" wins over "Ann"). */
   function mentionCounts(text, ms) {
@@ -354,7 +354,7 @@
   }
 
   /* ======================================================================
-     4. CHAT
+     CHAT
      ====================================================================== */
   const chatOf = wsId => { let c = T.chat.get(wsId); if (!c) { c = { since: 0, msgs: new Map(), order: [], loaded: false, busy: null, seen: {} }; T.chat.set(wsId, c); } return c; };
   /** One chat operation (plain from the server, or opened from a sealed box) folded into the space's chat. */

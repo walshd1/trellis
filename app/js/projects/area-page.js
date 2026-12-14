@@ -9,7 +9,7 @@
   const IT = LXP("w12u.");
 
   /* ======================================================================
-     2. APPFLOWY: AREA PAGE ("SPACE") WITH DUPLICATE, GRID WRAP TEXT
+     APPFLOWY: AREA PAGE ("SPACE") WITH DUPLICATE, GRID WRAP TEXT
      ====================================================================== */
   const areaOf = id => visibleAreas().find(a => a.id === id) || null;
   const pagesApi = () => window.AFP || null;

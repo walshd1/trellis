@@ -7,7 +7,7 @@
   const W = W6D;
 
   /* ======================================================================
-     4. OMNIFOCUS PLUG-IN API: folders, tag hierarchy, perspective rules
+     OMNIFOCUS PLUG-IN API: folders, tag hierarchy, perspective rules
      ====================================================================== */
   const txt = (v, n) => String(v == null ? "" : v).slice(0, n);
   const areasL = () => visibleAreas().filter(a => a && !a.deleted && !a.deletedAt);

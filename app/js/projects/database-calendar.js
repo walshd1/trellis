@@ -10,7 +10,7 @@
   const $all = $$;
 
   /* ======================================================================
-     5. DATABASE CALENDAR CHIPS: REAL MOUSE DRAG (AppFlowy row 80, bug 6)
+     DATABASE CALENDAR CHIPS: REAL MOUSE DRAG (AppFlowy row 80, bug 6)
      ====================================================================== */
   // A native HTML drag of a chip was cancelled right after dragstart under a real mouse in Chromium (the drag never left the
   // chip). Chips now move with pointer events — press, move 5 px, drop on a day — and the drop goes through

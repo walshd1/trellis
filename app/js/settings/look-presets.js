@@ -9,7 +9,7 @@ const LookPresets = (() => {
   const IT = LXP("w12u.");
 
   /* ======================================================================
-     1. THINGS LOOK: COMPACT IN-PLACE CARD
+     THINGS LOOK: COMPACT IN-PLACE CARD
      ====================================================================== */
   const thingsCard = () => S.settings.lookFeel === "things" && ((S.settings.editorLayout || {}).mode === "inrow");
   /** The Things look's compact editor card for a task: notes, checklist with add field, When and Deadline dates, tags

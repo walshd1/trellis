@@ -9,7 +9,7 @@
   const T = W9A.test;
 
   /* ======================================================================
-     2. COPILOT IN THE TASK EDITOR
+     COPILOT IN THE TASK EDITOR
      ====================================================================== */
   const COP = { id: null, sugg: null, busy: false, timer: null, seq: 0, err: "" };
   const copOn = () => !!(S.settings.aiSuggest && typeof CAP !== "undefined" && CAP.sample);

@@ -11,7 +11,7 @@
   const { $all, lsGet, lsSet, server, api, known } = W._h;
 
   /* ======================================================================
-     4. LINK PREVIEW CARDS through the sync server
+     LINK PREVIEW CARDS through the sync server
      ====================================================================== */
   const LP_KEY = "w9p-lp-v1", LP_TTL = 7 * 864e5;
   const lpMem = new Map(); const lpPending = new Map();

@@ -43,7 +43,7 @@ const pxMsg = (msg, kind) => msg ? `<p class="px-msg ${kind || ""}" role="status
 const pxWhen = ms => ms ? new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
 
 /* ======================================================================
-   1. SYNC (Settings → Sync)
+   SYNC (Settings → Sync)
    ====================================================================== */
 const pxSyncCfg = () => pxMeta().get("sync", {}) || {};
 /** Settings → Sync: provider select, this device's name, the provider's own settings, the encryption part, Sync now

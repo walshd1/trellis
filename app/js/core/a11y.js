@@ -30,7 +30,7 @@ const A11y = (function () {
     el.focus({ preventScroll: false }); return document.activeElement === el;
   }
 
-  /* ---------- 1. dialogs: name, focus in, Tab trap, focus back ---------- */
+  /* ---------- dialogs: name, focus in, Tab trap, focus back ---------- */
   let modalBack = null;
   // the first thing openModal does: remember the opener while no dialog is open (a refresh of an open one keeps it)
   Pipes.add("modal:html", h => { if (mw && mw.hidden) modalBack = anchor(document.activeElement); return h; });
@@ -67,7 +67,7 @@ const A11y = (function () {
     else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
   });
 
-  /* ---------- 2. the task drawer: focus in when the keyboard opened it, back to the row when it closes ---------- */
+  /* ---------- the task drawer: focus in when the keyboard opened it, back to the row when it closes ---------- */
   let lastKey = 0, drawerBack = null;
   document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " " || e.key === "o" || e.key === "e") && !isTypingEl(e.target)) lastKey = Date.now(); }, true);
   Hooks.on("drawer:open", id => {
@@ -80,7 +80,7 @@ const A11y = (function () {
     if (a && (!ae || ae === document.body || !ae.isConnected || ae.closest("#drawer"))) { if (a.el && a.el.classList && a.el.classList.contains("row")) rowFocus = true; setTimeout(() => { if (!restore(a) && rowFocus) focusKbRow(); }, 0); }
   });
 
-  /* ---------- 3. task rows: the keyboard row (j / k / arrows, js/core/main.js kbMove) takes the real focus, so screen
+  /* ---------- task rows: the keyboard row (j / k / arrows, js/core/main.js kbMove) takes the real focus, so screen
      readers read it and focus comes back to it after a render or a closed drawer ---------- */
   let rowFocus = false;
   /** Focus the keyboard row (.row.kb) without scrolling; true when it took the focus. */
@@ -99,7 +99,7 @@ const A11y = (function () {
   document.addEventListener("focusin", e => { if (!(e.target.classList && e.target.classList.contains("row"))) rowFocus = false; });
   Hooks.on("render:end", () => { if (rowFocus && (document.activeElement === document.body || !document.activeElement)) focusKbRow(); });
 
-  /* ---------- 4. tabs: arrow keys move between the tabs of a tablist ---------- */
+  /* ---------- tabs: arrow keys move between the tabs of a tablist ---------- */
   document.addEventListener("keydown", e => {
     const t = e.target; if (!t || !t.getAttribute || t.getAttribute("role") !== "tab" || e.ctrlKey || e.metaKey || e.altKey) return;
     const list = t.closest('[role="tablist"]'); if (!list) return;
@@ -110,7 +110,7 @@ const A11y = (function () {
     e.preventDefault(); e.stopPropagation(); tabs[j].focus();
   }, true);
 
-  /* ---------- 5. live region: sync status changes ---------- */
+  /* ---------- live region: sync status changes ---------- */
   const live = document.createElement("div");
   live.id = "a11yLive"; live.className = "a11y-sr"; live.setAttribute("role", "status"); live.setAttribute("aria-live", "polite"); live.setAttribute("aria-atomic", "true");
   /** Say msg to screen readers (polite), once per change; the region is visually hidden. */
@@ -126,7 +126,7 @@ const A11y = (function () {
   if (document.body) mount(); else document.addEventListener("DOMContentLoaded", mount);
 
   addStyle(".a11y-sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}");
-  /* ---------- 6. task lists: list semantics are in the markup; scripts that move rows between lists renumber them ---------- */
+  /* ---------- task lists: list semantics are in the markup; scripts that move rows between lists renumber them ---------- */
   /** Set attribute a of k to v only when it differs. */
   const at = (k, a, v) => k.getAttribute(a) !== (v += "") && k.setAttribute(a, v);
   /** After each body render, once the start-up AFTER entries that move task rows between lists have run

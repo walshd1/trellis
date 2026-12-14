@@ -14,7 +14,7 @@
   const cat = settingsCategory;
 
   /* ======================================================================
-     8. THINGS: MAGIC PLUS, TYPE A DAY INTO WHEN, CMD+E / SHIFT+CMD+M, CONVERT TO PROJECT
+     THINGS: MAGIC PLUS, TYPE A DAY INTO WHEN, CMD+E / SHIFT+CMD+M, CONVERT TO PROJECT
      ====================================================================== */
   /* 8a. Magic Plus: click = new to-do (quick add); drag it between rows to insert a to-do there, or to the left edge of a
      project list to insert a heading (the to-dos below it join the heading). */

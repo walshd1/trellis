@@ -9,7 +9,7 @@
   /** @type {any} open namespace: other code adds members (window.W7U is any in app/types/globals.d.ts) */ const W = window.W7U = { test: {} };
 
   /* ======================================================================
-     2. MARKDOWN IN TASK NAMES: CALENDAR, GANTT / TIMELINE, NOTIFICATIONS, WINDOW TITLE (Todoist #145)
+     MARKDOWN IN TASK NAMES: CALENDAR, GANTT / TIMELINE, NOTIFICATIONS, WINDOW TITLE (Todoist #145)
      ====================================================================== */
   const mdOn = () => S.settings.mdTitles !== false;
   const mdHTML = s => (window.W6U && typeof W6U.titleHTML === "function" ? W6U.titleHTML(s) : null);

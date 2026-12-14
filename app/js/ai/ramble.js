@@ -12,7 +12,7 @@
   const T = W9A.test;
 
   /* ======================================================================
-     3. RAMBLE: LIVE VOICE → TRANSCRIPT → SEVERAL TASKS (outside claude.ai)
+     RAMBLE: LIVE VOICE → TRANSCRIPT → SEVERAL TASKS (outside claude.ai)
      ====================================================================== */
   const RB = { state: "idle", rec: null, stream: null, chunks: [], started: 0, tick: null, transcript: "", items: null, error: "" };
   T.RB = RB;

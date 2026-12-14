@@ -8,7 +8,7 @@
   const IT = LXP("w10u.");
 
   /* ======================================================================
-     5. SELECT MODE: CHANGING LISTS CLEARS THE SELECTION (Mindwtr A15 note)
+     SELECT MODE: CHANGING LISTS CLEARS THE SELECTION (Mindwtr A15 note)
      ====================================================================== */
   let lastRoute = S.route;
   const dropSel = () => { if (S.sel && S.sel.size) { S.sel.clear(); if (typeof renderBulkBar === "function") try { renderBulkBar(); } catch (e) {} } };
@@ -17,7 +17,7 @@
   if (typeof AFTER !== "undefined") AFTER.push(() => { if (S.route !== lastRoute) { lastRoute = S.route; dropSel(); } }); // hash changes, back button
 
   /* ======================================================================
-     6. EXPORT SELECTED AS CSV SAVES A FILE (Mindwtr A30)
+     EXPORT SELECTED AS CSV SAVES A FILE (Mindwtr A30)
      ====================================================================== */
   Layers.add("act:bulk-export", (args, inner) => {
     const downloadsCap = typeof CAP !== "undefined" && CAP.downloads;

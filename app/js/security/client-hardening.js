@@ -24,7 +24,7 @@
   const W = window, TS = W.TrellisSafe;
   const RTC = W.RTC = W.RTC || { stats: { cleaned: 0, imgLoads: 0 } };
 
-  /* ---------- 1. click-to-load images in AI answers ---------- */
+  /* ---------- click-to-load images in AI answers ---------- */
   if (typeof ACT !== "undefined") ACT["rtc-img-load"] = el => {
     const src = el && el.dataset ? el.dataset.src || "" : "";
     if (!/^https?:\/\/[^\s"'<>]+$/i.test(src)) { el.remove(); return; }
@@ -63,7 +63,7 @@
     return n ? tpl.innerHTML : h;
   };
 
-  /* ---------- 2. note images without a referrer ---------- */
+  /* ---------- note images without a referrer ---------- */
   // a Pipes "md:out" SECURITY stage (js/tasks/markdown-notes.js), after js/security/sanitizer.js's scrub (it loads earlier): a throw
   // leaves the call; it can't be removed
   SEC.add("md:out", html => {
@@ -86,7 +86,7 @@
     return tpl.innerHTML;
   });
 
-  /* ---------- 3. clean records at the persistence seam ---------- */
+  /* ---------- clean records at the persistence seam ---------- */
   // a js/core/store.js interceptor: every put (saves, persist*, sync, restore) is cleaned before it is placed and stored; it
   // runs before the other interceptors, as the outermost persist* wrapper did
   if (typeof Store !== "undefined" && !RTC.seam) {
@@ -101,7 +101,7 @@
   // what is already in memory (loaded before this module, e.g. by a test's init script)
   try { if (typeof S !== "undefined" && S.ready) { ["tasks", "projects", "pages"].forEach(c => TS.shapeAll(c, S[c])); TS.cleanData(S.settings); } } catch (e) { /* */ }
 
-  /* ---------- 4. styles ---------- */
+  /* ---------- styles ---------- */
   try {
     const st = document.createElement("style"); st.id = "rtc-style";
     st.textContent = `.rtc-img-ph{display:inline-flex;max-width:100%;white-space:normal;text-align:left;margin:2px 0}.rtc-img{max-width:100%}

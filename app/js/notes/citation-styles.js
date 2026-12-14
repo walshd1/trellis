@@ -15,7 +15,7 @@
   const titleOf = p => AFP.titleOf(p);
 
   /* ======================================================================
-     8. CITATION STYLES (CSL) AND EXPORT WITH CITATIONS AS PDF / DOCX
+     CITATION STYLES (CSL) AND EXPORT WITH CITATIONS AS PDF / DOCX
      ====================================================================== */
   const B = () => (window.W11S && W11S.B) || null;
   const userStyles = () => (S.settings.w12nCsl && typeof S.settings.w12nCsl === "object" && !Array.isArray(S.settings.w12nCsl) ? S.settings.w12nCsl : {});

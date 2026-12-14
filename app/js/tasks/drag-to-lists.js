@@ -10,7 +10,7 @@
   const openTasks = ts => ts.filter(t => t && !t.deletedAt && !isDoneStatus(t));
 
   /* ======================================================================
-     2. Sidebar drops: Today / Tomorrow / Upcoming / Calendar
+     Sidebar drops: Today / Tomorrow / Upcoming / Calendar
      ====================================================================== */
   if (typeof STATUS_DROP !== "undefined") Object.assign(STATUS_DROP, { today: "today", tomorrow: "tomorrow", upcoming: "upcoming", calendar: "calendar" });
   /** Plan the open tasks ts on day (inbox and someday ones become Next), with a toast naming the list and Undo. → false when nothing changed */
@@ -69,7 +69,7 @@
   }, true);
 
   /* ======================================================================
-     6. Upcoming: drop an undated task on a day → planned for that day
+     Upcoming: drop an undated task on a day → planned for that day
      ====================================================================== */
   document.addEventListener("drop", e => {
     const g = e.target.closest && e.target.closest("#viewBody .group[data-tt-day]"); if (!g) return;

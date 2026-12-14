@@ -34,7 +34,7 @@
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "spv-add": "quickadd", "spv-rem": "reminders", "spv-bm": "integrations" });
 
   /* ======================================================================
-     1. Move tasks by hand (SP moveTaskUp/Down/ToTop/ToBottom)
+     Move tasks by hand (SP moveTaskUp/Down/ToTop/ToBottom)
      ====================================================================== */
   const rowsIn = list => [...list.children].filter(el => el.classList && el.classList.contains("row") && el.dataset.id);
   const depthOf = el => +(el.dataset.depth || 0);
@@ -120,7 +120,7 @@
   if (typeof KP !== "undefined" && KP.P && KP.P.superprod) KP.P.superprod.help.push(["Ctrl+Shift+↑ / ↓", T("keysUpDown")], ["Ctrl+Alt+↑ / ↓", T("keysTopBottom")]);
 
   /* ======================================================================
-     2. Add-bar extras (SP add task bar: Ctrl+1…9 → Alt+1…9 here; browsers keep Ctrl+digits)
+     Add-bar extras (SP add task bar: Ctrl+1…9 → Alt+1…9 here; browsers keep Ctrl+digits)
      ====================================================================== */
   const QX = () => (S.ui.spvQa = S.ui.spvQa || { fields: {}, note: false, search: false, sel: 0 });
   const addTop = () => !!S.settings.spvAddTop;
@@ -278,7 +278,7 @@
   if (ACT["form:kp-subtask"]) Layers.add("act:form:kp-subtask", (args, inner) => { const f = args[0]; const before = new Set(Object.keys(S.tasks)); inner(args); const est = defEst(true); if (est && S.settings.estimates !== false) Object.values(S.tasks).filter(z => !before.has(z.id) && !z.estimate).forEach(z => { z.estimate = est; saveTask(z); }); });
 
   /* ======================================================================
-     3. Re-read quick-add tokens when a title is edited (SP short syntax on edit)
+     Re-read quick-add tokens when a title is edited (SP short syntax on edit)
      ====================================================================== */
   function reparseTitle(t, text) {
     if (!t || S.settings.spvReparse === false || typeof QuickAdd === "undefined") return false;
@@ -306,7 +306,7 @@
   document.addEventListener("change", e => { if (e.target && e.target.id === "d-title" && S.openId) { if (reparseTitle(S.tasks[S.openId], e.target.value) && typeof renderDrawer === "function") renderDrawer(); } });
 
   /* ======================================================================
-     4. Repeats: missed copies, skip / separate a coming date, template, inherit subtasks, overview
+     Repeats: missed copies, skip / separate a coming date, template, inherit subtasks, overview
      ====================================================================== */
   const skipDates = t => (t && t.recurrence && t.recurrence.skipDates) || [];
   // Layers "recur:occurrences" (js/core/recur.js): skipped dates are left out
@@ -402,7 +402,7 @@
   ROUTES.push(route => (route === "recurring" ? { kind: "spv-recurring", title: T("recTitle"), sub: T("recSub"), noQuickAdd: true } : null));
 
   /* ======================================================================
-     5. Markdown checklist in notes.
+     Markdown checklist in notes.
      Adapted from Super Productivity (MIT, Copyright (c) Johannes Millan):
      src/app/features/markdown-checklist/checklist-operations.ts and get-checklist-progress.ts
      ====================================================================== */
@@ -430,7 +430,7 @@
   ACT["spv-ck-clear"] = (el, e, c) => c.task && ckSave(c.task, ckClear(c.task.notes));
 
   /* ======================================================================
-     6. Subtask estimate roll-up, global reminder switch, Worklog time per tag
+     Subtask estimate roll-up, global reminder switch, Worklog time per tag
      ====================================================================== */
   ROW_META.push(t => {
     if (S.settings.estimates === false) return "";
@@ -478,7 +478,7 @@
   }
 
   /* ======================================================================
-     7a. Vikunja bookmarklet: ?title=&url=&description= opens a prefilled add dialog
+     Vikunja bookmarklet: ?title=&url=&description= opens a prefilled add dialog
      ====================================================================== */
   function bookmarkParams() {
     let q; try { q = new URLSearchParams(location.search); } catch (e) { return null; }
@@ -506,7 +506,7 @@
   ACT["spv-bm-noop"] = () => toast(T("bmHelp"));
 
   /* ======================================================================
-     7b. Filter-query autocomplete (fields, operators, labels, projects, people)
+     Filter-query autocomplete (fields, operators, labels, projects, people)
      ====================================================================== */
   const VK_FIELDS = ["done", "priority", "percentDone", "dueDate", "plannedDate", "startDate", "endDate", "doneAt", "created", "updated", "reminders", "labels", "project", "assignees", "title", "description"];
   const OPS = ["=", "!=", ">", ">=", "<", "<=", "like", "in", "not in"];
@@ -562,7 +562,7 @@
   window.spvFilterSuggest = acSuggest;
 
   /* ======================================================================
-     7c. Filter-based Kanban buckets (call sites in js/projects/project-pages.js: kbFilterGroups, BUCKET_MENU, kanbanMove)
+     Filter-based Kanban buckets (call sites in js/projects/project-pages.js: kbFilterGroups, BUCKET_MENU, kanbanMove)
      ====================================================================== */
   window.kbFilterGroups = (R, v, tasks, compile) => {
     const g = {};
@@ -621,7 +621,7 @@
   }, true);
 
   /* ======================================================================
-     7d. Scoped search in the Ctrl+K palette (call site in js/plane/plane.js palFilter)
+     Scoped search in the Ctrl+K palette (call site in js/plane/plane.js palFilter)
      ====================================================================== */
   const SCOPES = {
     vikunja: { "+": "project", "*": "label", "@": "person", "!": "prio" },
@@ -651,7 +651,7 @@
   };
 
   /* ======================================================================
-     7e. Accessibility: main landmark and skip link
+     Accessibility: main landmark and skip link
      ====================================================================== */
   function a11y() {
     const sc = $("#scroll"); if (sc && !sc.getAttribute("role")) { sc.setAttribute("role", "main"); sc.setAttribute("aria-label", T("skip").replace(/^Skip to /, "") || "Content"); sc.id = sc.id || "scroll"; }
@@ -661,7 +661,7 @@
   if (document.body) a11y(); else document.addEventListener("DOMContentLoaded", a11y);
 
   /* ======================================================================
-     7f. Duplicate project with its sub-projects; Trash notice in the details panel
+     Duplicate project with its sub-projects; Trash notice in the details panel
      ====================================================================== */
   let dupQuiet = 0;
   Hooks.on("toast:show", () => (dupQuiet > 0 ? false : undefined), -1e9);
@@ -693,7 +693,7 @@
   ACT["spv-restore"] = (el, e, c) => { if (c.task) { restoreTask(c.id); if (S.openId) renderDrawer(); scheduleRender(); } };
 
   /* ======================================================================
-     7g. Overview extras (Vikunja home): greeting and recently viewed projects on the Upcoming page; notification history
+     Overview extras (Vikunja home): greeting and recently viewed projects on the Upcoming page; notification history
      ====================================================================== */
   const recent = () => { const r = lpGet("spvRecent", []); return Array.isArray(r) ? r : []; };
   AFTER.push(m => {
@@ -737,7 +737,7 @@
   });
 
   /* ======================================================================
-     8. Settings
+     Settings
      ====================================================================== */
   const sw = (k, on, label, sub, act) => `<label class="switch"><input type="checkbox" data-act-change="${act || "spv-set"}" data-k="${k}" ${on ? "checked" : ""}><span>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span></label>`;
   SETTINGS_SECTIONS.push({ id: "spv-add", title: () => T("setTitle"), html: () => `${sw("spvReparse", S.settings.spvReparse !== false, T("setReparse"), T("setReparseSub"))}${sw("spvAddTop", addTop(), T("setTop"))}

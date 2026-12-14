@@ -15,7 +15,7 @@ const W12C = (() => {
   const W = {};
 
   /* ======================================================================
-     1. LIVE UPLOAD SWITCH (Settings → Sync)
+     LIVE UPLOAD SWITCH (Settings → Sync)
      ====================================================================== */
   /** On unless the user turned it off on this device (js/sync/live-upload.js reads the same meta key). */
   W.liveUpload = () => TrellisStorage.meta.get("w11pLiveUpload", null) !== false;

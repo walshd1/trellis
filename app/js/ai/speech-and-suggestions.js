@@ -6,7 +6,7 @@
  * Tests: test/parity.smoke.js, test/wave5-ui.smoke.js, test/extension-order.smoke.js. */
 "use strict";
 /* ======================================================================
-   4. SPEECH CAPTURE (dictation capability)
+   SPEECH CAPTURE (dictation capability)
    ====================================================================== */
 const DICT = { ns: null, state: "idle", target: null, hidden: false, partial: "" };
 if (typeof window !== "undefined" && window.claude && typeof window.claude.use === "function") {
@@ -98,7 +98,7 @@ ACT["px-dict"] = (el, e, c) => {
 ACT["px-dict-smart"] = el => { setSetting("dictSmart", !!el.checked); };
 
 /* ======================================================================
-   5. AI COPILOT (suggest contexts / tags / estimate while typing)
+   AI COPILOT (suggest contexts / tags / estimate while typing)
    ====================================================================== */
 function pxTokenFor(kind, v) {
   const mode = S.settings.quickAddMode || "mindwtr"; const q = s => (/\s/.test(s) ? `"${s}"` : s);

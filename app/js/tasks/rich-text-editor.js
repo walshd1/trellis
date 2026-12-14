@@ -9,7 +9,7 @@
   const W = UX;
   const { $1, UT } = W._h;
   /* ======================================================================
-     2. RICH-TEXT NOTES EDITOR (round-trips to Markdown)
+     RICH-TEXT NOTES EDITOR (round-trips to Markdown)
      ====================================================================== */
   const inl1 = s => (typeof mdInline === "function" ? mdInline(s) : esc(s));
   /* Images (js/tasks/rich-notes.js): ![alt](attachment:<id>) shows the task's attached image; ![alt](https://…) a web image. */

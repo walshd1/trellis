@@ -24,7 +24,7 @@ Object.assign(ICONS, {
 });
 
 /* ======================================================================
-   1. Things "When": This Evening, quick When buttons, Anytime
+   Things "When": This Evening, quick When buttons, Anytime
    ====================================================================== */
 /** Open tasks in This Evening (t.evening ≤ today), without paused ones. */
 function eveningList() {
@@ -190,7 +190,7 @@ document.addEventListener("paste", e => {
 }, true);
 
 /* ======================================================================
-   2. Tags: shortcut keys, a type-to-jump tag picker, and a tag filter bar on every list (Things)
+   Tags: shortcut keys, a type-to-jump tag picker, and a tag filter bar on every list (Things)
    ====================================================================== */
 const tagKeys = () => S.settings.tagKeys || {};
 const tagForKey = k => { const m = tagKeys(); return Object.keys(m).find(g => m[g] === k) || null; };
@@ -275,7 +275,7 @@ ACT["tk-set"] = (el, e, c) => {
 ACT["pn-set"] = el => { S.settings[el.dataset.k] = !!el.checked; saveSettings(); };
 
 /* ======================================================================
-   3. Repeating projects (Things): a project with a repeat rule comes back as a fresh copy when it is completed
+   Repeating projects (Things): a project with a repeat rule comes back as a fresh copy when it is completed
    ====================================================================== */
 /** Create the next copy of a completed repeating project. `src` = the project's tasks as they were before completion. */
 function repeatProject(pid, src) {
@@ -337,7 +337,7 @@ function injectProjectRepeat() {
 })();
 
 /* ======================================================================
-   4. OmniFocus: availability switch, Focus on projects/areas, Forecast, Projects outline
+   OmniFocus: availability switch, Focus on projects/areas, Forecast, Projects outline
    ====================================================================== */
 const AVAIL = [["available", "Available"], ["remaining", "Remaining"], ["first", "First available"]];
 const availMode = view => ((S.ui.avail || {})[view] || "available");

@@ -7,7 +7,7 @@
  * Tests: test/parity.smoke.js, test/bench-features.smoke.js. */
 "use strict";
 /* ======================================================================
-   6. EMAIL CAPTURE (Gmail connector)
+   EMAIL CAPTURE (Gmail connector)
    ====================================================================== */
 const GMAIL = "Gmail";
 const pxEmailCfg = () => Object.assign({ labelId: "", labelName: "", removeLabel: false }, S.settings.emailCapture || {});
@@ -71,7 +71,7 @@ ACT["px-email-import"] = async () => {
 };
 
 /* ======================================================================
-   7. GOOGLE CALENDAR OVERLAY (read-only)
+   GOOGLE CALENDAR OVERLAY (read-only)
    ====================================================================== */
 const GCAL_SERVER = "Google Calendar";
 const PX_CALIC = '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>';
@@ -182,7 +182,7 @@ function pxGcalSettingsHTML() {
 }
 
 /* ======================================================================
-   8. SETTINGS SECTIONS
+   SETTINGS SECTIONS
    ====================================================================== */
 SETTINGS_SECTIONS.push(
   { id: "sync", title: () => pxT("settings.sync"), html: pxSyncHTML },

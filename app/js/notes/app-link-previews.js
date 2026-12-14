@@ -18,7 +18,7 @@
   const isHost = () => !!(W.claude && typeof W.claude.use === "function");
 
   /* ======================================================================
-     5. PDF EMBEDS BY WEB ADDRESS, LINK PREVIEWS IN THE APPS
+     PDF EMBEDS BY WEB ADDRESS, LINK PREVIEWS IN THE APPS
      ====================================================================== */
   let cspBlocked = false;
   /** Can a PDF from another site be shown in an <object> here? Not in claude.ai or the desktop app (their CSP), not after a

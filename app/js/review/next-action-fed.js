@@ -5,7 +5,7 @@
 (() => {
 
   /* ======================================================================
-     10. "WHAT'S THE NEXT ACTION?" ONLY IN CONTEXT
+     "WHAT'S THE NEXT ACTION?" ONLY IN CONTEXT
      ====================================================================== */
   if (typeof document === "undefined") return;
   let lastInput = 0;
@@ -24,7 +24,7 @@
   const { META, refresh, say, msgHTML, cat } = settingsKit(W, "w6d");
 
   /* ======================================================================
-     1. NO NEXT-ACTION PROMPT FOR PROJECTS FED BY AN INTEGRATION
+     NO NEXT-ACTION PROMPT FOR PROJECTS FED BY AN INTEGRATION
      ====================================================================== */
   const sources = () => { try { return (window.GXUI && GXUI.srcList ? GXUI.srcList() : META().get("gxSources", [])) || []; } catch (e) { return []; } };
   /** A task that a live integration keeps in step (not a one-time import). */

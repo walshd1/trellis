@@ -10,7 +10,7 @@
   const W = UX;
   const { $1, UT } = W._h;
   /* ======================================================================
-     4. QUICK ADD: INLINE TOKEN HIGHLIGHTING, CLICK TO KEEP LITERAL, PER-TOKEN SWITCHES
+     QUICK ADD: INLINE TOKEN HIGHLIGHTING, CLICK TO KEEP LITERAL, PER-TOKEN SWITCHES
      ====================================================================== */
   const QA_IDS = ["qa", "capText"];
   const LIT = new Map(); // input id → {val, lits: [{s, e, text}]}

@@ -13,7 +13,7 @@
   const { DO, aiErr, b, mShow, plural, startClarify } = F;
   DO["sweep-open"] = () => openSweep();
 
-  /* ---------- 5. MIND SWEEP ---------- */
+  /* ---------- MIND SWEEP ---------- */
   const SWEEP = [
     { area: "Work", prompts: [I7s("Commitments to your boss or team"), I7s("Projects started but not finished"), I7s("Emails, calls or messages to return"), I7s("Meetings to prepare for or follow up"), I7s("Reports, budgets or admin coming due")] },
     { area: "Home", prompts: [I7s("Repairs and maintenance"), I7s("Bills, banking and paperwork"), I7s("Shopping and supplies to restock"), I7s("Chores and cleaning"), I7s("Car, garden or appliances")] },
@@ -58,7 +58,7 @@
   };
   DO["sweep-process"] = () => { closeModal(); startClarify(); };
 
-  /* ---------- 6. PASTE LIST / BRAIN DUMP ---------- */
+  /* ---------- PASTE LIST / BRAIN DUMP ---------- */
   let BD = null;
   /** Mindwtr paste rule: any blank line → one task (lines joined); otherwise one task per non-blank line. */
   function pasteSplit(text) {

@@ -53,7 +53,7 @@
   }
 
   /* ======================================================================
-     1. URL SAFETY AND ATTACHMENTS
+     URL SAFETY AND ATTACHMENTS
      ====================================================================== */
   const attData = id => (window.W5BRich && W5BRich.attData ? W5BRich.attData(id) || "" : "");
   const safeImg = s => /^data:image\/(png|jpe?g|gif|webp|bmp|avif|svg\+xml);base64,[A-Za-z0-9+/=\s]+$/i.test(s) || /^blob:/i.test(s) || /^https?:\/\/[^\s"'<>]+$/i.test(s);
@@ -68,7 +68,7 @@
   const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } };
 
   /* ======================================================================
-     2. INLINE MARKDOWN → HTML  (mode "edit" = editor DOM, "view" = read-only/preview)
+     INLINE MARKDOWN → HTML  (mode "edit" = editor DOM, "view" = read-only/preview)
      ====================================================================== */
   const MATH_INL = /(^|[^\\$\w])\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/g;
   const DATE_RE = /@(date|remind)\((\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\)/g;
@@ -129,7 +129,7 @@
   const imgAlt = (cap, w, align) => [String(cap || "").replace(/[[\]|\n]/g, " ").trim()].concat(w ? [w] : [], align ? [align] : []).join("|");
 
   /* ======================================================================
-     3. MATH (KaTeX from cdnjs when it loads; otherwise a built-in TeX → MathML subset that Chrome/Firefox/Safari render)
+     MATH (KaTeX from cdnjs when it loads; otherwise a built-in TeX → MathML subset that Chrome/Firefox/Safari render)
      ====================================================================== */
   const loaders = {};
   /** Load a script from the CDN once per key (vendored first where the build has it); resolves true or false, never rejects.
@@ -219,7 +219,7 @@
   }
 
   /* ======================================================================
-     4. CODE HIGHLIGHTING (small built-in tokenizer) AND MERMAID
+     CODE HIGHLIGHTING (small built-in tokenizer) AND MERMAID
      ====================================================================== */
   const KW = {
     javascript: "await break case catch class const continue default delete do else export extends false finally for from function if import in instanceof let new null of return static super switch this throw true try typeof undefined var void while yield async",
@@ -285,7 +285,7 @@
   }, true);
 
   /* ======================================================================
-     5. BLOCK PARSER (Markdown → block list)
+     BLOCK PARSER (Markdown → block list)
      ====================================================================== */
   const LIST_RE = /^(\s*)([-*+]|\d{1,9}[.)])\s+(?:\[([ xX])\]\s+)?(\S.*|)$/;
   const SEP_RE = /^\s*(?:\|\s*)?:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*(?:\|\s*)?$/;
@@ -400,7 +400,7 @@
   }
 
   /* ======================================================================
-     6. BLOCKS → HTML (edit DOM or read-only view)
+     BLOCKS → HTML (edit DOM or read-only view)
      ====================================================================== */
   const dirAttr = (d, auto) => (d ? ` dir="${d}"` : auto ? ' dir="auto"' : "");
   const bidAttr = b => (b ? ` data-bid="${E(b)}"` : "");
@@ -495,7 +495,7 @@
   const renderHTML = md => hold(blocksHTML(parse(md), "view"));
 
   /* ======================================================================
-     7. EDITOR DOM → MARKDOWN
+     EDITOR DOM → MARKDOWN
      ====================================================================== */
   const colorOf = (el, pre) => { const m = new RegExp("\\b" + pre + "(" + COLORS.join("|") + ")\\b").exec(el.className || ""); return m ? m[1] : ""; };
   /** Inline DOM → Markdown (the inverse of inl): marks, links, mentions, date chips, math, colours and atoms; text is escaped where Markdown would read it. */
@@ -616,7 +616,7 @@
   const htmlToMd = root => blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+$/gm, "").trim();
 
   /* ======================================================================
-     8. MARKDOWN PREVIEW (an MD_LAYERS layer of notesMarkdownHTML) AND THE OFFLINE FALLBACK RENDERER
+     MARKDOWN PREVIEW (an MD_LAYERS layer of notesMarkdownHTML) AND THE OFFLINE FALLBACK RENDERER
      ====================================================================== */
   const EXT_BLOCK = b => (b.t === "table" && (b.meta || [b.head].concat(b.rows).some(r => r.some(c => /<br\s*\/?>/i.test(c))))) || b.t === "callout" || b.t === "toggle" || b.t === "math" || b.t === "cols" || b.t === "gallery" || b.t === "embed" || b.t === "img" || b.t === "ext" || (b.t === "code" && (b.lang === "mermaid" || !!PREVIEWS[b.lang]));
   /** Whether text uses an extension block or a fenced preview language (so the reading renderer must take the editor's path). */
@@ -690,7 +690,7 @@
   function fallbackRender(src) { return renderHTML(src); }
 
   /* ======================================================================
-     9. EMOJI, SLASH ITEMS, DATES
+     EMOJI, SLASH ITEMS, DATES
      ====================================================================== */
   function todayStr() { return typeof today === "function" ? today() : new Date().toISOString().slice(0, 10); }
   /** A YYYY-MM-DD date plus n days. */
@@ -766,7 +766,7 @@
     } catch (e) {}
   })();
   /* ======================================================================
-     12. WIRING
+     WIRING
      ====================================================================== */
   /* Table cells (from js/notes/editor-tables.js; AppFlowy row 16): column widths and simple blocks in cells. */
   // Storage (plain Markdown; also listed in js/notes/editor.js STORAGE FORMAT):

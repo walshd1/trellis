@@ -9,7 +9,7 @@
   if (!globalThis.W10IUI) return; // also skips Node (tests, the server vendor)
   const W = W10IUI;
   const { IT, api, artifact, cat, errMsg, msgHTML, refresh, say } = W._h;
-  /* ---------------- 3. Automation: webhooks, incoming URLs, Slack digest ---------------- */
+  /* ---------------- Automation: webhooks, incoming URLs, Slack digest ---------------- */
   const EV = () => ({ "task.created": IT("evCreated", "Task created"), "task.completed": IT("evCompleted", "Task completed"), "task.updated": IT("evUpdated", "Task changed"), "task.deleted": IT("evDeleted", "Task deleted") });
   /** Load the sync server's outgoing webhooks, incoming URLs and Slack digest settings for Settings → Automation. */
   async function hooksLoad() { W.busy.hooks = true; refresh(); try { W.hooks = await api("GET", "/v1/hooks"); slackFlag(); } catch (e) { W.hooks = null; say("hooks", errMsg(e), "err"); } finally { W.busy.hooks = false; refresh(); } }

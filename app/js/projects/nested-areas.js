@@ -12,7 +12,7 @@
   const { $q } = W._h;
 
   /* ======================================================================
-     8. NESTED PROJECT FOLDERS (SP-A14): area.parentId puts an area inside another area (any depth). The sidebar and
+     NESTED PROJECT FOLDERS (SP-A14): area.parentId puts an area inside another area (any depth). The sidebar and
         the Projects page list folders depth-first and indented; a folder with folders inside can be folded (per
         device, layout pref w9dFold). The Area filter on a folder includes the folders inside it. Set it in the area
         dialog ("Inside"). Deleting a folder moves the folders inside it up a level.

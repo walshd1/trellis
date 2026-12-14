@@ -9,7 +9,7 @@
   const W = VX;
   const { VT, spentMin } = W._h;
   /* ======================================================================
-     5. Boards: more panel rules, list layout, keyboard (SP-B04, SP-B05, SP-B06)
+     Boards: more panel rules, list layout, keyboard (SP-B04, SP-B05, SP-B06)
      ====================================================================== */
   const isSub = t => (t.relations || []).some(r => r.kind === "parenttask" && S.tasks[r.taskId] && !S.tasks[r.taskId].deletedAt);
   /** Whether task t passes a board panel's extra rules p (estimate and time spent ranges, and the other rule kinds of RULE_LABELS). */

@@ -14,7 +14,7 @@
   const W = W7U; // made at start-up by js/tasks/task-names-in-views.js
 
   /* ======================================================================
-     1. WEEK NUMBERS (TickTick) AND HOLIDAYS ON EMPTY SCHEDULE DAYS
+     WEEK NUMBERS (TickTick) AND HOLIDAYS ON EMPTY SCHEDULE DAYS
      ====================================================================== */
   const wkMode = () => { const v = S.settings.calWeekNumbers; return v === "off" || v === "locale" ? v : "iso"; };
   const pd = s => parseYmd(String(s)); // core.js

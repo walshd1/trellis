@@ -31,7 +31,7 @@
   const api = (method, path, body, s0) => W6D.serverJSON({ server, fetch: () => W.fetch || (typeof fetch === "function" ? fetch.bind(window) : null), none: "no_server", json: true,
     down: IT("srvDown", "Your Trellis Sync server couldn't be reached."), old: IT("srvOld", "Your Trellis Sync server doesn't support this yet; update it.") }, method, path, body, s0); // js/calendar/ics-fetch.js
 
-  /* ---------------- 1. Notifications with Trellis closed (Web Push) ---------------- */
+  /* ---------------- Notifications with Trellis closed (Web Push) ---------------- */
   /** What this browser offers for Web Push (supported, permission, subscribe), or the test stand-in W.env. */
   const env = () => W.env || {
     supported: () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && /^https?:$/.test(location.protocol),

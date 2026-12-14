@@ -9,7 +9,7 @@
   const W = VX;
   const { $1, $all, VT, curRoute, icn, toNote, toTask, trackingOn } = W._h;
   /* ======================================================================
-     9. Drag to reorder rows in every list (Todoist 125); pin to top (TickTick 39)
+     Drag to reorder rows in every list (Todoist 125); pin to top (TickTick 39)
      ====================================================================== */
   let dragRow = null;
   document.addEventListener("dragstart", e => {
@@ -75,7 +75,7 @@
   DRAWER_SECTIONS.push(t => t && !t.deletedAt ? `<div class="tpl-drawer vx-drawer"><button type="button" class="btn sm ${VS(t, "pinned") ? "on" : ""}" data-act="pin-task" data-id="${esc(t.id)}" aria-pressed="${!!VS(t, "pinned")}">${icn("pin", "star")}${esc(VS(t, "pinned") ? VT("unpin", "Unpin") : VT("pin", "Pin to top"))}</button><button type="button" class="btn sm" data-act="${t.note ? "note-to-task" : "task-to-note"}" data-id="${esc(t.id)}">${ic("note")}${esc(t.note ? VT("toTask", "Convert to task") : VT("toNote", "Convert to note"))}</button></div>` : "");
 
   /* ======================================================================
-     10. Kanban: drag bucket headers to reorder (VK-V22)
+     Kanban: drag bucket headers to reorder (VK-V22)
      ====================================================================== */
   let dragBucket = null;
   AFTER.push(() => { $all("#viewBody .pv-kanban .kb-col[data-bucket]:not(.kb-new) > .kb-h").forEach(h => { if (h.closest(".ro")) return; h.setAttribute("draggable", "true"); h.dataset.vxBucket = h.parentElement.dataset.bucket; h.title = VT("dragCol", "Drag to move this column"); }); });
@@ -95,7 +95,7 @@
   W.moveBucket = moveBucket;
 
   /* ======================================================================
-     11. Attachment previews: video, PDF, image zoom (VK-T14)
+     Attachment previews: video, PDF, image zoom (VK-T14)
      ====================================================================== */
   function drawerExtras() {
     const t = S.tasks[S.openId]; if (!t) return;

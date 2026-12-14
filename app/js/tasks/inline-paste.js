@@ -10,7 +10,7 @@
   const W = W10U;
 
   /* ======================================================================
-     8. PASTE SEVERAL LINES INTO AN INLINE NEW-TASK FIELD (TickTick gap 8, Things gap 9)
+     PASTE SEVERAL LINES INTO AN INLINE NEW-TASK FIELD (TickTick gap 8, Things gap 9)
      ====================================================================== */
   // form name → field name. Each line is submitted through the form's own handler, so it lands in the same section,
   // column, project or under the same parent as a typed task; an indented line becomes a subtask of the line above.

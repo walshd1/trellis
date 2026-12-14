@@ -12,7 +12,7 @@
   const { $q, deviceId, deviceName, syncKick } = W._h;
 
   /* ======================================================================
-     2. TRACKING PRESENCE ACROSS DEVICES (SP-X05)
+     TRACKING PRESENCE ACROSS DEVICES (SP-X05)
         settings.trackPresence (synced, map keyed by device id):
           "<deviceId>":       {device, taskId, title, since, on, updatedAt}   written only by that device
           "stop:<deviceId>":  {at, by, updatedAt}                             a stop request from another device

@@ -10,7 +10,7 @@
   const { server, hasServerCfg, srvReset } = W._h; // from js/tasks/attachments-server.js
 
   /* ======================================================================
-     3. LIVE PUSH FROM THE SYNC SERVER (Super Productivity SP-X05). With a Trellis Sync server set up, the page keeps one
+     LIVE PUSH FROM THE SYNC SERVER (Super Productivity SP-X05). With a Trellis Sync server set up, the page keeps one
         Server-Sent Events stream open (GET /v1/events, read with fetch so the token goes in a header). "changed" from
         another device runs a sync at once; "presence" (another device started or stopped tracking) also syncs at once,
         so "Tracking on <device>" shows without waiting for a poll. Starting or stopping the timer publishes presence
@@ -18,7 +18,7 @@
         sync, and the server sends nothing when an upload changed no data. Encrypted data can't be compared on the
         server: those nudges are skipped right after this device's own sync and at most every 30 s after a nudge brought
         nothing new. If the stream can't be opened (older server, no server, the claude.ai artifact, offline) the polling
-        of js/tasks/tracking-presence-sooner.js §10 carries on; the stream retries with back-off and when the page becomes visible.
+        of js/tasks/tracking-presence-sooner.js carries on; the stream retries with back-off and when the page becomes visible.
      ====================================================================== */
   const P = W.push;
   const syncProvider = () => { try { return (META().get("sync", {}) || {}).provider || ""; } catch (e) { return ""; } };

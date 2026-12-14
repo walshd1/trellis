@@ -9,7 +9,7 @@
   const W = W7U;
 
   /* ======================================================================
-     6. TEMPLATE GALLERY (Todoist #147)
+     TEMPLATE GALLERY (Todoist #147)
      ====================================================================== */
   const D0 = "2000-01-03"; // reference Monday for the relative dates of dated gallery templates
   const dAt = n => (typeof Template !== "undefined" ? Template.pure.addD(D0, n) : D0);

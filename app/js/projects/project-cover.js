@@ -11,7 +11,7 @@
   const $1 = (s, r = document) => r.querySelector(s);
 
   /* ======================================================================
-     7. PROJECT COVER BANNER (AppFlowy row 40: pages have one; projects now too)
+     PROJECT COVER BANNER (AppFlowy row 40: pages have one; projects now too)
      ====================================================================== */
   // project.cover = null | {kind: "color" | "gradient" | "img", v, y (0..100 vertical position)} — the same shape as a page cover
   // (js/notes/pages.js); synced with the project. Set from the project's ⋯ menu → Cover…, or the banner's own buttons.

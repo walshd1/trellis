@@ -9,7 +9,7 @@
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = $$;
   const MGX = LXP("mg.");
-  /* ---------- 4. Drag tasks onto sidebar status lists (js/tasks/interact.js sideTarget calls dropOnStatus) ---------- */
+  /* ---------- Drag tasks onto sidebar status lists (js/tasks/interact.js sideTarget calls dropOnStatus) ---------- */
   window.STATUS_DROP = { inbox: "inbox", next: "next", waiting: "waiting", someday: "someday", reference: "reference", history: "done" };
   window.dropOnStatus = (ts, route) => {
     for (let i = DROP_TARGETS.length - 1; i >= 0; i--) if (DROP_TARGETS[i].routes.includes(route)) return DROP_TARGETS[i].drop(ts, route);
@@ -23,7 +23,7 @@
     scheduleRender(); return true;
   };
 
-  /* ---------- 5. Project right-click menu (sidebar), Convert to section, section notes ---------- */
+  /* ---------- Project right-click menu (sidebar), Convert to section, section notes ---------- */
   function closeProjMenu() { const m = $1("#pjMenu"); if (m) m.remove(); }
   /** Open the project context menu at (x, y): open, edit, add task, status changes, favourite, duplicate, move to area, delete; keyboard navigable. */
   function openProjMenu(pid, x, y) {

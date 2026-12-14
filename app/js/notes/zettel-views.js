@@ -161,7 +161,7 @@
   window.addEventListener("resize", () => { const cv = $q("#zk-canvas"); if (cv) drawGraph(cv); });
 
   /* ======================================================================
-     4. RENDERING
+     RENDERING
      ====================================================================== */
   /** A list of notes (at most lim rows, then a count of the rest). */
   const listOf = (ps, lim = 200) => (ps.length ? `<div class="list zk-list">${ps.slice(0, lim).map(p => noteRow(p)).join("")}</div>${ps.length > lim ? `<p class="muted zk-small">${esc(IT("moreN", "{count, plural, one {# more note} other {# more notes}}. Search to narrow the list.", { count: ps.length - lim }))}</p>` : ""}` : `<p class="muted zk-small">${esc(IT("none", "No notes here."))}</p>`);
@@ -386,7 +386,7 @@
   }
 
   /* ======================================================================
-     5. ACTIONS
+     ACTIONS
      ====================================================================== */
   const toastT = (k, fb, v) => toast(IT(k, fb, v));
   /** Create a note and open it with its title focused. */

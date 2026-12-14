@@ -15,7 +15,7 @@
   ACT["fd-set-sel"] = el => { const k = el.dataset.k; S.settings[k] = el.dataset.num ? +el.value : el.value; saveSettings(); scheduleRender(); };
 
   /* ======================================================================
-     1. Flush pending writes before the page goes away
+     Flush pending writes before the page goes away
      ====================================================================== */
   function flushPending(reason) {
     W.flushes.push(reason || "manual");

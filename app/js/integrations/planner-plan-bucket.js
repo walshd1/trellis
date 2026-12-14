@@ -9,7 +9,7 @@
   const { refresh, say, msgHTML, cat, sources } = W._h;
 
   /* ======================================================================
-     3. MICROSOFT PLANNER: default plan + bucket (new tasks are created in Planner)
+     MICROSOFT PLANNER: default plan + bucket (new tasks are created in Planner)
      ====================================================================== */
   const plannerDef = () => (typeof GX !== "undefined" && GX.SOURCES && GX.SOURCES.planner) || null;
   /** Microsoft Graph options for Planner calls: the network function and the gxMs account's auth. */

@@ -12,7 +12,7 @@
   const cat = settingsCategory;
 
   /* ======================================================================
-     3. TEMPLATE GALLERY: 45 TEMPLATES IN 11 CATEGORIES, SEARCH, PREVIEW
+     TEMPLATE GALLERY: 45 TEMPLATES IN 11 CATEGORIES, SEARCH, PREVIEW
      ====================================================================== */
   const GAL_CATS = [["work", "Work"], ["personal", "Personal"], ["home", "Home"], ["travel", "Travel"], ["study", "Study"], ["health", "Health"], ["events", "Events"], ["money", "Money"], ["writing", "Writing and content"], ["gtd", "GTD reviews"], ["zettel", "Zettelkasten"]];
   const catLabel = k => { const c = GAL_CATS.find(x => x[0] === k); return c ? IT("cat." + k, c[1]) : k; };

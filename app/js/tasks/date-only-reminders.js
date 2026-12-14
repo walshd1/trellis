@@ -26,7 +26,7 @@
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, TIME_RE = /^\d{2}:\d{2}$/;
 
   /* ======================================================================
-     1. DATE-ONLY REMINDERS AT A CHOSEN TIME (Mindwtr A28). settings.w10dDateRem = {time: "HH:MM" | null, start, due}
+     DATE-ONLY REMINDERS AT A CHOSEN TIME (Mindwtr A28). settings.w10dDateRem = {time: "HH:MM" | null, start, due}
         (off by default; start / due both on once a time is set). A start or due date without a time reminds at that
         time on its day: tasks already date-only, imported or synced ones included, and the date stays date-only. Today
         and later only, so turning it on does not fire a week of old reminders. The task's reminder mode and the

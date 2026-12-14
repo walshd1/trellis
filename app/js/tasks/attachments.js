@@ -10,7 +10,7 @@
   const { $1, $all } = W._h;
 
   /* ======================================================================
-     4. Audio recording (MediaRecorder) kept as an attachment
+     Audio recording (MediaRecorder) kept as an attachment
      ====================================================================== */
   const REC = { rec: null, stream: null, chunks: [], target: null, started: 0, timer: null, max: null };
   const REC_MAX_MS = 10 * 60 * 1000;
@@ -94,7 +94,7 @@
   });
 
   /* ======================================================================
-     5. Drop files onto a task row or the task panel to attach them
+     Drop files onto a task row or the task panel to attach them
      ====================================================================== */
   const hasFiles = e => !!(e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files"));
   /** The task a file drop lands on: the drawer's task, or the row / card under the pointer; null elsewhere. */

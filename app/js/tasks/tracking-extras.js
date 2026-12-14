@@ -10,7 +10,7 @@
   const W = W6U;
 
   /* ======================================================================
-     10. BREAK REMINDER PICTURES (Super Productivity SP-I09)
+     BREAK REMINDER PICTURES (Super Productivity SP-I09)
      ====================================================================== */
   // Bundled illustrations, drawn here (no external images). Colours come from the theme tokens.
   const BREAK_ART = [

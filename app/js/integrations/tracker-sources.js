@@ -323,7 +323,7 @@
   if (!globalThis.W10IUI) return; // also skips Node (tests, the server vendor)
   const W = W10IUI;
   const { $1, IT, META, api, apps, artifact, refresh, server } = W._h;
-  /* ---------------- 2. Issue providers in Settings → Integrations → Issues ---------------- */
+  /* ---------------- Issue providers in Settings → Integrations → Issues ---------------- */
   if (typeof GX !== "undefined") {
     const added = W10I.installSources(GX, typeof W5B !== "undefined" ? W5B : null);
     // like js/core/sandbox.js: integrations that reach outside stay off in the sample-data sandbox
@@ -356,7 +356,7 @@
     });
   }
 
-  /* ---------------- 2b. Jira / OpenProject in the installed web app (audit round 8) ----------------
+  /* ---------------- Jira / OpenProject in the installed web app (audit round 8) ----------------
      Jira Cloud (API tokens) and OpenProject send no CORS headers for browser requests, so a plain web page can't call them.
      With a Trellis Sync server connected, the page hands these sources to the server's runner (PATCH /v1/integrations once
      with the token, then POST /v1/integrations/sources/sync) and a normal sync brings the tasks here. Without one it says
@@ -386,7 +386,7 @@
   if (window.GXUI) window.GXUI.serverRunner = serverRunner;
   W.serverRunner = serverRunner;
 
-  /* ---------------- 3. Title / project templates and label mapping per issue source (strings bwt.*) ----------------
+  /* ---------------- Title / project templates and label mapping per issue source (strings bwt.*) ----------------
      js/integrations/task-sources.js passes each sync's items through GXUI.tplItems, takes the project from item.tplProject
      and sets mapped properties with GXUI.tplProps. The fields are added to each issue source's row in Settings → Task sources. */
   const BT = LXP("bwt.");

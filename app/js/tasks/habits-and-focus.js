@@ -12,7 +12,7 @@
   const mode = () => S.settings.quickAddMode || "mindwtr";
 
   /* ======================================================================
-     7. TICKTICK: HABIT ARCHIVE, FOCUS RECORDS BY HAND, MONTHLY LUNAR REPEAT, AMBIENT SOUNDS
+     TICKTICK: HABIT ARCHIVE, FOCUS RECORDS BY HAND, MONTHLY LUNAR REPEAT, AMBIENT SOUNDS
      ====================================================================== */
   /* 7a. Archive a habit: hidden from Habits, Focus chips and reminders; history kept; unarchive any time. */
   const withLive = fn => { const all0 = S.settings.counters; if (!Array.isArray(all0) || !all0.some(c => c.archived)) return fn(); S.settings.counters = all0.filter(c => !c.archived); try { return fn(); } finally { const live = S.settings.counters; S.settings.counters = all0.map(c => (c.archived ? c : live.find(x => x.id === c.id) || c)).concat(live.filter(x => !all0.some(c => c.id === x.id))); } };

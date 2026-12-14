@@ -55,7 +55,7 @@ const TrellisLiveEdit = (() => {
   const T = { sessions: new Map(), byEl: new Map(), pre: new WeakMap(), asm: new Map(), applying: false, composing: null, siteSeq: 0, sent: 0, recv: 0, adopted: 0, yielded: 0, snapshots: 0, drops: {}, test: {} };
 
   /* ======================================================================
-     1. BLOCK TEXT (the block's own text nodes: no nested list items, no atoms, no zero-width spaces)
+     BLOCK TEXT (the block's own text nodes: no nested list items, no atoms, no zero-width spaces)
      ====================================================================== */
   function eligible(ed, el) {
     if (!el || el.nodeType !== 1 || !EL_RE.test(el.tagName) || !ed.contains(el) || el === ed) return false;
@@ -116,7 +116,7 @@ const TrellisLiveEdit = (() => {
   }
 
   /* ======================================================================
-     2. SESSIONS
+     SESSIONS
      ====================================================================== */
   const keyOf = (ws, rec, field, seg, block, base) => [ws, rec.coll, rec.id, field, seg, block, base].join("|");
   const sameBlock = (a, b) => a.ws === b.ws && a.rec.coll === b.rec.coll && a.rec.id === b.rec.id && a.field === b.field && a.seg === b.seg;
@@ -302,7 +302,7 @@ const TrellisLiveEdit = (() => {
   }
 
   /* ======================================================================
-     3. REMOTE OPS AND SYNC
+     REMOTE OPS AND SYNC
      ====================================================================== */
   const validHead = d => isObj(d) && LV.MID_RE.test(d.member || "") && isObj(d.rec) && /^(tasks|pages|projects)$/.test(d.rec.coll) && LV.RID_RE.test(d.rec.id || "") && (d.field === "body" || d.field === "notes") && Number.isInteger(d.seg) && d.seg >= 0 && d.seg < 1000 && typeof d.block === "string" && BLOCK_RE.test(d.block) && typeof d.base === "string" && BASE_RE.test(d.base);
   /** An op from another member. */
@@ -504,7 +504,7 @@ const TrellisLiveEdit = (() => {
   }
 
   /* ======================================================================
-     4. WIRING
+     WIRING
      ====================================================================== */
   A.registerLive({
     change: onChange,

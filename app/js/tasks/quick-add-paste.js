@@ -9,7 +9,7 @@
   const W = W9U;
 
   /* ======================================================================
-     11. QUICK ADD: PASTE SEVERAL LINES → "ADD N TASKS" (TickTick #119, Things #69)
+     QUICK ADD: PASTE SEVERAL LINES → "ADD N TASKS" (TickTick #119, Things #69)
      ====================================================================== */
   // Pasting text with two or more non-empty lines into the quick-add box asks first (as Things and TickTick do): Add N tasks
   // (one per line; list markers such as "- ", "* ", "• ", "1." and "[ ]" are dropped, quick-add syntax works per line,

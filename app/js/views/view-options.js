@@ -20,7 +20,7 @@
   const MG = { evs: [] };
   const dlog = window.recoverySnapshots.log; // js/io/recovery-snapshots.js (redacted, as every debug-log entry)
   const recoverySnapshot = window.recoverySnapshots.take; // js/io/recovery-snapshots.js (none in the sandbox)
-  /* ---------- 6. Calendar: #calendar-<mode>-<YYYY-MM-DD> in the URL; external event → task ---------- */
+  /* ---------- Calendar: #calendar-<mode>-<YYYY-MM-DD> in the URL; external event → task ---------- */
   const CALH = { applied: null };
   ROUTES.push(route => {
     const m = /^calendar-(month|week|day|schedule)(?:-(\d{4}-\d{2}-\d{2}))?$/.exec(route || ""); if (!m) return null;
@@ -60,7 +60,7 @@
     bar.insertAdjacentHTML("afterend", `<div class="mg-evs" role="group" aria-label="${esc(MGX("evGroup", "Calendar events on {day}", { day: fmtDate(d) }))}"><span class="lbl">${ic("cal")}${esc(MGX("evOn", "Events on {day}", { day: fmtDate(d) }))}</span>${MG.evs.map((e, i) => `<span class="mg-ev"><span class="mg-ev-t">${esc(e.allDay || String(e.start).length === 10 ? MGX("allDay", "All day") : fmtTime(String(e.start).slice(11, 16)))} · ${esc(e.title)}</span><button type="button" class="btn sm" data-act="ev-task" data-v="${i}" title="${esc(MGX("evMakeT", "Copy the title, time, location and notes into a new task"))}">${ic("plus")}${esc(MGX("evMake", "Make task"))}</button></span>`).join("")}</div>`);
   });
 
-  /* ---------- 7. Timeline: drag / resize bars, status filter, reorder (Alt+Up/Down) ---------- */
+  /* ---------- Timeline: drag / resize bars, status filter, reorder (Alt+Up/Down) ---------- */
   const tlSel = () => { const v = S.ui.tlStatus; return Array.isArray(v) ? v : v ? [v] : []; }; // multi-select (Mindwtr: several statuses at once)
   window.tlStatusOk = t => { const v = tlSel(); return !v.length || v.includes(t.status); };
   window.tlExtraCtlHTML = () => `<label class="lbl tl-status">${esc(MGX("tlStatus", "Status"))}<select class="ctl sm tl-multi" multiple size="5" data-act-change="tl-status" aria-label="${esc(MGX("tlStatusAria", "Show tasks with status (Ctrl/Cmd-click to pick several)"))}" title="${esc(MGX("tlStatusTip", "Ctrl/Cmd-click to pick several statuses"))}">${[["", MGX("tlAll", "All open")], ["next", STATUS.next], ["waiting", STATUS.waiting], ["someday", STATUS.someday], ["inbox", STATUS.inbox]].map(([v, l]) => `<option value="${v}" ${(v ? tlSel().includes(v) : !tlSel().length) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><span class="muted tl-hint">${esc(MGX("tlHint", "Drag a bar to move it, drag its right edge to change the end. Alt+Up/Down reorders."))}</span>`;
@@ -134,7 +134,7 @@
     });
   });
 
-  /* ---------- 8. Row play button → Pomodoro focus session (Mindwtr) when the timer is in Pomodoro mode ---------- */
+  /* ---------- Row play button → Pomodoro focus session (Mindwtr) when the timer is in Pomodoro mode ---------- */
   // Only when Settings → Time tracking → "Row play button starts" is "Pomodoro focus session" (S.settings.rowPlay, js/tasks/play-button.js);
   // the default is plain time tracking (Super Productivity), which keeps idle detection working.
   const rowPlayPomodoro = () => S.settings.rowPlay === "pomodoro" && typeof POMO !== "undefined" && typeof pomoStartFor === "function" && pomoCfg().enabled !== false && POMO.kind === "pomodoro";
@@ -166,7 +166,7 @@
     });
   });
 
-  /* ---------- 9a. Search Filters panel (status, scope, area, due, location, context, tag; include Done / Archived) ---------- */
+  /* ---------- Search Filters panel (status, scope, area, due, location, context, tag; include Done / Archived) ---------- */
   const SF_STATUS = ["inbox", "next", "waiting", "someday", "reference", "done", "archived"];
   window.searchExtraCount = f => ((f.status || []).length ? 1 : 0) + (f.loc ? 1 : 0) + (f.incDone ? 1 : 0) + (f.incArch ? 1 : 0) + (f.scope && f.scope !== "all" ? 1 : 0);
   window.searchHeadActions = () => filtersPopHTML("search", { top: searchExtraHTML() });
@@ -217,7 +217,7 @@
     });
   }
 
-  /* ---------- 9b. Contexts browser: Ctrl/Cmd-click multi-select, Any / All, statuses, projects; saved Context filters ---------- */
+  /* ---------- Contexts browser: Ctrl/Cmd-click multi-select, Any / All, statuses, projects; saved Context filters ---------- */
   const CB_STATUSES = ["inbox", "next", "waiting", "someday", "reference"];
   const cbState = () => (S.ui.cb = S.ui.cb || { sel: [], mode: "any", statuses: CB_STATUSES.slice(), proj: {}, open: false, naming: false });
   const cbVal = x => x.startsWith("#") ? { kind: "tag", v: x.slice(1) } : { kind: "ctx", v: x.replace(/^@/, "") };
@@ -275,7 +275,7 @@
     if (document.activeElement) document.activeElement.blur(); renderBody();
   };
 
-  /* ---------- 10. Smaller rows ---------- */
+  /* ---------- Smaller rows ---------- */
   /* Clarify: add a link while processing (Mindwtr: saved links shown/added in the wizard). */
   ACT["cl-add-link"] = el => {
     const i = $1("#flClLink"); const t = S.tasks[el.dataset.id]; if (!i || !t) return;

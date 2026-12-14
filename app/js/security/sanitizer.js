@@ -8,7 +8,7 @@ const Sanitizer = (function () {
   const W = window.W11X || (globalThis.W11X = {}); // (js/security/redaction.js made it, unless it failed)
 
   /* ======================================================================
-     1. SANITISER
+     SANITISER
      ====================================================================== */
   const KEEP = new Set("P BR H1 H2 H3 H4 H5 H6 STRONG B EM I U S DEL INS STRIKE CODE PRE KBD SAMP A UL OL LI BLOCKQUOTE HR TABLE THEAD TBODY TFOOT TR TH TD CAPTION COLGROUP COL IMG MARK SUB SUP SPAN DIV INPUT DETAILS SUMMARY LABEL BUTTON FIGURE FIGCAPTION SMALL ABBR TIME DL DT DD".split(" "));
   const DROP = new Set("SCRIPT STYLE IFRAME FRAME FRAMESET OBJECT EMBED APPLET META LINK BASE TITLE HEAD NOSCRIPT NOEMBED NOFRAMES TEMPLATE SVG MATH FORM SELECT TEXTAREA OPTION XMP PLAINTEXT LISTING PORTAL PARAM SOURCE TRACK AUDIO VIDEO CANVAS DIALOG".split(" "));
@@ -124,7 +124,7 @@ const Sanitizer = (function () {
   const scrubNotes = () => SEC.add("md:out", /** @param {string} html */ html => scrubHTML(html));
 
   /* ======================================================================
-     2. DOM SAFETY NET
+     DOM SAFETY NET
      ====================================================================== */
   const EVENTS = ("abort afterprint animationend animationiteration animationstart auxclick beforecopy beforecut beforeinput beforepaste beforeprint beforeunload begin blur cancel canplay canplaythrough change click close contextmenu copy cuechange cut dblclick drag dragend dragenter dragleave dragover dragstart drop durationchange emptied end ended error focus focusin focusout formdata fullscreenchange gotpointercapture hashchange input invalid keydown keypress keyup load loadeddata loadedmetadata loadend loadstart lostpointercapture message mousedown mouseenter mouseleave mousemove mouseout mouseover mouseup mousewheel offline online pagehide pageshow paste pause play playing pointercancel pointerdown pointerenter pointerleave pointermove pointerout pointerover pointerrawupdate pointerup popstate progress ratechange repeat reset resize scroll scrollend search securitypolicyviolation seeked seeking select selectionchange selectstart show slotchange stalled storage submit suspend timeupdate toggle touchcancel touchend touchmove touchstart transitioncancel transitionend transitionrun transitionstart unload volumechange waiting webkitanimationend webkitanimationiteration webkitanimationstart webkittransitionend wheel").split(" ").map(e => "on" + e);
   const URL_ATTRS = ["href", "xlink:href", "src", "action", "formaction", "data", "poster", "background", "srcdoc"];

@@ -22,7 +22,7 @@ const BX = (k, fb, v) => (typeof LX === "function" ? LX("bench." + k, fb, v) : f
 if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { emailin: "integrations", accent: "appearance", defaults: "general" });
 
 /* ======================================================================
-   1. Calendar events inside Today and Upcoming (Things, OmniFocus Forecast, TickTick, Todoist)
+   Calendar events inside Today and Upcoming (Things, OmniFocus Forecast, TickTick, Todoist)
    ====================================================================== */
 /** Read-only events between lo and hi (inclusive days): Google Calendar overlay (js/integrations/google-connectors.js) + native ICS overlays.
  *  opts.lists: the Today / Upcoming lists. */
@@ -74,7 +74,7 @@ Layers.add("body:upcoming", (a, inner) => { S.ui.upcomingRev = (S.ui.upcomingRev
 ACT["ev-toggle"] = () => { setSetting("listEvents", !calEventsOnInLists()); renderBody(); };
 
 /* ======================================================================
-   6b. Upcoming custom date range (Vikunja)
+   Upcoming custom date range (Vikunja)
    ====================================================================== */
 function upRange() { const u = S.ui.upcoming || {}; if (!u.from && !u.to) return null; const from = u.from || today(); const to = u.to && u.to >= from ? u.to : addDays(from, u.days || 7); return { from, to }; }
 /** Upcoming's date range inputs (from, to) with Clear. */
@@ -90,7 +90,7 @@ const afterAllScripts = f => (typeof document !== "undefined" && document.readyS
 afterAllScripts(() => Layers.add("act:up-days", (a, inner) => { S.ui.upcoming.from = S.ui.upcoming.to = null; inner(a); })); // outermost, as the wrapper it replaced
 
 /* ======================================================================
-   2. Email-in capture (Settings → Integrations)
+   Email-in capture (Settings → Integrations)
    ====================================================================== */
 const EMAILIN = { busy: false, url: "", msg: "", kind: "", exists: null };
 const ICALFEED = { busy: false, url: "", msg: "", kind: "" };
@@ -167,7 +167,7 @@ secretUrlActs("ical", ICALFEED, "/v1/calendar-feed", "calendar", { copied: BX("f
 SETTINGS_SECTIONS.push({ id: "emailin", title: () => BX("emailTitle", "Email to Trellis"), html: emailInHTML });
 
 /* ======================================================================
-   3. Themes (per device) and emoji icons
+   Themes (per device) and emoji icons
    ====================================================================== */
 const ACCENTS = {
   green: null,
@@ -232,7 +232,7 @@ AFTER.push(m => {
 });
 
 /* ======================================================================
-   4. Weekly goal, days off and vacation (Todoist Karma goals)
+   Weekly goal, days off and vacation (Todoist Karma goals)
    ====================================================================== */
 function isDayOff(d) {
   const st = S.settings; const wd = parseYmd(d).getDay();
@@ -279,7 +279,7 @@ ACT["pg-vacmode"] = el => { setSetting("vacationMode", !!el.checked); };
 ACT["pg-vac"] = el => { const v = Object.assign({}, (S.settings.vacations || [])[0] || {}); v[el.dataset.v] = el.value || null; setSetting("vacations", v.from || v.to ? [v] : []); };
 
 /* ======================================================================
-   5. Per-project backlog (Super Productivity)
+   Per-project backlog (Super Productivity)
    ====================================================================== */
 function toggleBacklog(id) {
   const t = S.tasks[id]; if (!t) return;
@@ -306,7 +306,7 @@ AFTER.push(m => {
 });
 
 /* ======================================================================
-   6. Default project and default view (Vikunja); include-nulls default for saved searches
+   Default project and default view (Vikunja); include-nulls default for saved searches
    ====================================================================== */
 function defaultsHTML() {
   const st = S.settings; const ps = activeProjects().sort((a, b) => a.name.localeCompare(b.name));
@@ -331,7 +331,7 @@ afterAllScripts(() => { Hooks.on("route:change", ({ to }) => {
 // A filter saved from search keeps "include tasks without a value" off (it used to start on for the Vikunja dialect), like a new saved filter.
 
 /* ======================================================================
-   7. Search box: Vikunja scoped prefixes; hover preview
+   Search box: Vikunja scoped prefixes; hover preview
    ====================================================================== */
 /* SEARCH_DIALECTS: fns(q, core) → compiled | null; the first non-null result wins, else core(q) (app/CONTRACT.md section 5). */
 const SEARCH_DIALECTS = [];

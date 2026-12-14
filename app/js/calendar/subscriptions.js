@@ -11,7 +11,7 @@
   const W = VX;
   const { VT, curRoute, eventIntervals, hm, lsGet, lsSet, overlap, workHours } = W._h;
   /* ======================================================================
-     4. Calendar subscriptions by iCal URL / .ics file (SP-P11, Things 6)
+     Calendar subscriptions by iCal URL / .ics file (SP-P11, Things 6)
      ====================================================================== */
   const ICS_KEY = "trellis-vx-ics-v1", ICS_V = 2; // entries cached before v2 (no RECURRENCE-ID overrides) are fetched again
   let icsCache = lsGet(ICS_KEY, {});

@@ -11,7 +11,7 @@
   const W = window.W5U = { sounds: [], pitches: [], dict: null, isRow, depthOf };
 
   /* ======================================================================
-     1. PINNED GROUP AT THE TOP (TickTick #39)
+     PINNED GROUP AT THE TOP (TickTick #39)
      ====================================================================== */
   const NO_PIN = /^(upcoming|calendar|forecast|history|logbook|board|boards|habits|focus-stats|settings|trash|review|daily|progress|activity|summary)/;
   /** Gather pinned open tasks of the rendered list into a Pinned group at the top (not in search or routes that keep their own order). */

@@ -19,7 +19,7 @@
   const refreshSet = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); };
 
   /* ======================================================================
-     1. PAGES COLLECTION: write-through cache, block stamps, migration
+     PAGES COLLECTION: write-through cache, block stamps, migration
      ====================================================================== */
   const coll = () => Store.all("pages"); // every workspace's pages (js/core/store.js canonical map; S.pages is the open workspace's view)
   const recs = () => Object.values(coll()).filter(g => g && g.id);

@@ -281,14 +281,14 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     up: '<path d="M6 15l6-6 6 6"/>',
   });
 
-  /* ---------- 9. extra relation kinds ---------- */
+  /* ---------- extra relation kinds ---------- */
   Object.assign(Engine.RELATIONS, {
     start_before: { inverse: "start_after", label: "Starts before" }, start_after: { inverse: "start_before", label: "Starts after" },
     finish_before: { inverse: "finish_after", label: "Finishes before" }, finish_after: { inverse: "finish_before", label: "Finishes after" },
     implements: { inverse: "implemented_by", label: "Implements" }, implemented_by: { inverse: "implements", label: "Implemented by" },
   });
 
-  /* ---------- 1. workflow states ---------- */
+  /* ---------- workflow states ---------- */
   const projectStates = pid => { const p = S.projects[pid]; return p && Array.isArray(p.states) && p.states.length ? p.states : null; };
   function planeStateOf(t) { const st = t && projectStates(t.projectId); return st ? st.find(s => s.id === t.state) || null : null; }
   function planeGroupOf(t) { const s = planeStateOf(t); return s ? s.group : P.fallbackGroup(t); }
@@ -353,7 +353,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   };
   ACT["pl-ps"] = (el, e, c) => window.planeProjectSettings(c.v); // plane-pages.js sets the same handler
 
-  /* ---------- 5. project settings (States, Estimates, Automations): routes and the project header button ---------- */
+  /* ---------- project settings (States, Estimates, Automations): routes and the project header button ---------- */
   ROUTES.push(r => {
     if (!r.startsWith("project-settings-")) return null;
     const p = S.projects[r.slice(17)]; if (!p || p.deletedAt) return null;
@@ -439,7 +439,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   /* ---------- shared progress widgets ---------- */
   function progressInfo(tasks) { return P.progress(tasks, planeGroupOf); }
 
-  /* ---------- 3. cycles ---------- */
+  /* ---------- cycles ---------- */
   const cycleTasks = c => all().filter(t => t.cycleId === c.id);
   NAV_EXTRA.push({ group: "gtd", route: "cycles", label: "Cycles", icon: "cycle", count: () => cycles().filter(c => !c.archivedAt && P.cycleStatus(c, today()) === "current").length || "" });
   NAV_EXTRA.push({ group: "gtd", route: "modules", label: "Modules", icon: "module" });
@@ -472,7 +472,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     });
   }
 
-  /* ---------- 4. modules ---------- */
+  /* ---------- modules ---------- */
   ROUTES.push(r => {
     if (r === "modules") return { kind: "pl-modules", title: "Modules", sub: I7s("Group related tasks into features. A task can be in several modules."), noQuickAdd: true, actions: `<button class="btn primary" data-act="pl-mod-new">${ic("plus")}New module</button>` };
     if (r.startsWith("module-")) {
@@ -484,12 +484,12 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     return null;
   });
 
-  /* ---------- 6. analytics ---------- */
+  /* ---------- analytics ---------- */
   NAV_EXTRA.push({ group: "more", route: "analytics", label: "Analytics", icon: "chart" });
   NAV_EXTRA.push({ group: "more", route: "stickies", label: "Stickies", icon: "sticky", count: () => stickies().filter(s => !P.isEmptySticky(s)).length || "" });
   ROUTES.push(r => r === "analytics" ? { kind: "pl-analytics", title: "Analytics", sub: I7s("Counts by state group, plus a chart you can slice any way."), noQuickAdd: true } : null);
 
-  /* ---------- 8. stickies ---------- */
+  /* ---------- stickies ---------- */
   ROUTES.push(r => r === "stickies" ? { kind: "pl-stickies", title: "Stickies", sub: I7s("Quick notes that aren't tasks."), noQuickAdd: true, actions: `<button class="btn primary" data-act="pl-st-add">${ic("plus")}${esc(I7s("Add sticky"))}</button>` } : null);
   function filterStickies(q) {
     ui().stickyQ = q; const w = q.trim().toLowerCase();
@@ -497,7 +497,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   }
   AFTER.push(m => { if (!m || m.kind !== "pl-stickies" || !ui().focusSticky) return; const el = document.querySelector(`[data-sticky="${ui().focusSticky}"] .pl-st-title`); ui().focusSticky = null; if (el) el.focus(); });
 
-  /* ---------- 11. intake: hide snoozed items from the Inbox ---------- */
+  /* ---------- intake: hide snoozed items from the Inbox ---------- */
   Layers.add("body:inbox", (args, inner) => {
     const m = args[0]; const T = today(); const hidden = all().filter(t => t.status === "inbox" && P.snoozed(t, T));
     if (!hidden.length) return inner([m]);
@@ -518,7 +518,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
     r.close.forEach(id => { const t = S.tasks[id]; logActivity(t, "status", t.status, "archived", "automation"); Object.assign(t, { prevStatus: t.status, status: "archived", cancelled: true, archivedAt: Date.now(), focused: false, autoClosed: true }); saveTask(t); remindersChanged(t); });
   });
 
-  /* ---------- 7. command palette ---------- */
+  /* ---------- command palette ---------- */
   let PAL = [];
   const BASE_ROUTES = [["inbox", "Inbox"], ["focus", "Focus"], ["myday", "My Day"], ["today", "Today"], ["upcoming", "Upcoming"], ["calendar", "Calendar"], ["important", "Important"], ["next", "Next Actions"], ["waiting", "Waiting For"], ["someday", "Someday / Maybe"], ["reference", "Reference"], ["review", "Weekly Review"], ["daily", "Daily Review"], ["contexts", "Contexts & Tags"], ["people", "People"], ["board", "Board"], ["history", "History"], ["progress", "Progress"], ["trash", "Trash"]];
   const fakeEl = () => document.createElement("button");

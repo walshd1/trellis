@@ -12,7 +12,7 @@
   const { live } = W._h;
 
   /* ======================================================================
-     7. REPEAT MODES (recurrence.mode, Engine.complete in js/core/engine.js)
+     REPEAT MODES (recurrence.mode, Engine.complete in js/core/engine.js)
         "copy" (default, absent): completing keeps a done copy and adds the next instance.
         "byDate" (Super Productivity SP-R04): each instance is added on its date, whether or not the previous one is
           done; completing adds nothing. The sweep (load, hourly, after completing) adds the latest instance whose date

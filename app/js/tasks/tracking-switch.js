@@ -15,7 +15,7 @@
   const say = (k, msg, kind = "") => { W.msg[k] = { msg, kind }; refresh(); };
 
   /* ======================================================================
-     1. TIME TRACKING SWITCH AND FOCUS SESSIONS (Super Productivity SP-TT14, SP-F06)
+     TIME TRACKING SWITCH AND FOCUS SESSIONS (Super Productivity SP-TT14, SP-F06)
      ====================================================================== */
   const trackingOn = () => S.settings.timeTracking !== false;
   const focusOnTrack = () => (S.settings.trackFocus == null ? S.settings.rowPlay === "pomodoro" : !!S.settings.trackFocus);

@@ -8,7 +8,7 @@
   const isText = el => !!el && (el.isContentEditable || (/^(INPUT|TEXTAREA)$/.test(el.tagName) && !["checkbox", "radio", "file", "button", "submit", "range", "color"].includes(el.type)));
 
   /* ======================================================================
-     1. RENDER FIXES
+     RENDER FIXES
      ====================================================================== */
   /** A stable selector for a form field so it can be found again after a body re-render. */
   function fieldKey(el) {

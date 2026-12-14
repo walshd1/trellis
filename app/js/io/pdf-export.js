@@ -9,7 +9,7 @@
   const { $1 } = W._h;
 
   /* ======================================================================
-     6. EXPORT AS PDF
+     EXPORT AS PDF
      ====================================================================== */
   /** Save the PDF (saveDownload) and toast the result; W.lastFile keeps it for tests, W.test.noDownload skips the save. */
   function deliver(filename, bytes, type) {

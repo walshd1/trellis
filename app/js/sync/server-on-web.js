@@ -12,7 +12,7 @@
   const { META, refresh, sw, msgHTML } = W._h;
 
   /* ======================================================================
-     3. TRELLIS SYNC SERVER ON THE PLAIN WEB PAGE + "ALLOW INSECURE CONNECTIONS (HTTP)" (Mindwtr A19)
+     TRELLIS SYNC SERVER ON THE PLAIN WEB PAGE + "ALLOW INSECURE CONNECTIONS (HTTP)" (Mindwtr A19)
      ====================================================================== */
   // The native Trellis apps only: desktop (Tauri) and mobile (Capacitor). The installed web app (TRELLIS_PLATFORM "pwa") is a
   // browser page, so it is not one of them (same fix as js/platform/web-push-settings.js after audit round 8; wave 11).

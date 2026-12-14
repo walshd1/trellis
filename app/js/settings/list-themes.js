@@ -15,7 +15,7 @@
   }, ICONS));
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "ux-look": "appearance", "ux-editor": "focus", "ux-qa": "quickadd", "ux-keys": "keyboard" });
   /* ======================================================================
-     1. LIST THEMES AND BACKGROUNDS
+     LIST THEMES AND BACKGROUNDS
      ====================================================================== */
   const svgUri = s => `url("data:image/svg+xml,${encodeURIComponent(s)}")`;
   const HILLS = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe3f5"/><stop offset="1" stop-color="#f4f9e9"/></linearGradient></defs><rect width="1600" height="900" fill="url(#s)"/><circle cx="1240" cy="190" r="70" fill="#fff6c8"/><path d="M0 560C260 470 470 520 700 590s520 40 900-80V900H0z" fill="#9ccf8f"/><path d="M0 680c300-90 560-40 820 30s500 40 780-60V900H0z" fill="#6fb37a"/><path d="M0 790c340-60 640-20 900 40s460 10 700-50V900H0z" fill="#4c9a64"/></svg>`;

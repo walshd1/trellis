@@ -11,7 +11,7 @@
   const { $q, G, IT, NS, box: bboxOf, colour, contentBox, dashArr, f2, geo: geoOf, hook, lsGet, lsSet, resolve, ro, rotAttr, setView, textSvg, toScreen, vh, vw } = R;
 
   /* ======================================================================
-     4. ELEMENT TYPES (core: shapes; the rest in edgeless-elements.js and later files)
+     ELEMENT TYPES (core: shapes; the rest in edgeless-elements.js and later files)
      ====================================================================== */
   const DEF_STYLE = { shape: { fill: "white", stroke: "black", sw: 2, dash: "solid", fs: 18, font: "sans", align: "center", color: "black" } };
   R.DEF_STYLE = DEF_STYLE;
@@ -38,7 +38,7 @@
   const movable = e => !e.locked && e.type !== "mmnode";
 
   /* ======================================================================
-     5. DRAWING
+     DRAWING
      ====================================================================== */
   let drawQ = false;
   const drawSoon = () => { if (drawQ || !R.st) return; drawQ = true; requestAnimationFrame(() => { drawQ = false; if (R.st) draw(); }); };

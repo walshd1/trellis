@@ -11,12 +11,12 @@
   const PARKED = new Set(["someday", "waiting"]);
 
   /* ======================================================================
-     6. SUMMARY AS A SMART LIST (TickTick)
+     SUMMARY AS A SMART LIST (TickTick)
      ====================================================================== */
   try { if (typeof SMART_NAV_ALL !== "undefined" && !SMART_NAV_ALL.includes("summary")) { SMART_NAV_ALL.push("summary"); SMART_NAV_DEFAULT.push("summary"); } } catch (e) {}
 
   /* ======================================================================
-     9b. QUICK OPEN: PROJECTS, TAGS AND PERSPECTIVES ONLY (OmniFocus, Ctrl/Cmd+O)
+     QUICK OPEN: PROJECTS, TAGS AND PERSPECTIVES ONLY (OmniFocus, Ctrl/Cmd+O)
      ====================================================================== */
   const QO = { sel: 0, items: [] };
   /** The perspectives Quick Open lists: [route, string key, fallback name]. */

@@ -27,7 +27,7 @@
   });
 
   /* ======================================================================
-     2. COPY NOTE ID / LINK, CHANGE NOTE ID
+     COPY NOTE ID / LINK, CHANGE NOTE ID
      ====================================================================== */
   const cleanT = s => String(s || "").replace(/[[\]|\n]/g, " ").replace(/\s+/g, " ").trim();
   const linkOf = p => `[[${p.zk.id} ${cleanT(titleOf(p))}]]`;
@@ -85,7 +85,7 @@
   };
 
   /* ======================================================================
-     3. #TAG AUTOCOMPLETE (Obsidian, Zettlr, The Archive)
+     #TAG AUTOCOMPLETE (Obsidian, Zettlr, The Archive)
      ====================================================================== */
   const TAC = { el: null, items: [], i: 0, cx: null };
   const TAG_BEFORE = /(^|[\s(,;])#([\p{L}\p{N}_][\p{L}\p{N}_\-/]*)$/u;
@@ -144,7 +144,7 @@
   document.addEventListener("focusout", () => setTimeout(() => { if (TAC.el && !(document.activeElement && document.activeElement.isContentEditable)) tacClose(); }, 0));
 
   /* ======================================================================
-     4. WARM-UP: the [[ picker's page index and folded titles, and the note index, in idle time
+     WARM-UP: the [[ picker's page index and folded titles, and the note index, in idle time
      ====================================================================== */
   const idle = f => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 1500 }) : setTimeout(f, 200));
   let warmKey = "";
@@ -156,7 +156,7 @@
   W.warm = warm;
 
   /* ======================================================================
-     5. NOTE HEAD: copy / change ID, source mode, word goal
+     NOTE HEAD: copy / change ID, source mode, word goal
      ====================================================================== */
   const wordsOf = md => (window.AFE && AFE.stats ? AFE.stats(md).words : (String(md || "").match(/\S+/g) || []).length);
   const goalText = (n, g) => IT("goalProg", "{n} / {goal} words", { n, goal: g });
@@ -199,7 +199,7 @@
   ZK.panelEnd.push(() => ""); // keeps the hook list shape stable for other modules
 
   /* ======================================================================
-     6. OUTLINE AND LOCAL GRAPH IN THE OBSIDIAN- / ZETTLR-STYLE SIDEBAR
+     OUTLINE AND LOCAL GRAPH IN THE OBSIDIAN- / ZETTLR-STYLE SIDEBAR
      ====================================================================== */
   const lookSide = () => ["obsidian", "zettlr"].includes(String((window.LF && LF.notesLook ? LF.notesLook() : S.settings.notesLook) || ""));
   /** The headings of a Markdown body ({level, text}, block ids removed), skipping code fences. */
@@ -245,7 +245,7 @@
   W.localPos = pid => { const cv = $q(`canvas[data-w12n-lg="${CSS.escape(pid)}"]`); const g = cv && LG.get(cv); if (!g) return null; const r = cv.getBoundingClientRect(); return g.ids.map((id, i) => ({ id, x: r.left + g.pos[i][0], y: r.top + g.pos[i][1] })); };
 
   /* ======================================================================
-     7. FOOTNOTES AND LIVE QUERY BLOCKS (in the page editor, after each render)
+     FOOTNOTES AND LIVE QUERY BLOCKS (in the page editor, after each render)
      ====================================================================== */
   const FN_REF = /\[\^([\p{L}\p{N}_-]{1,40})\](?!:)/gu;
   /** The footnote definitions ([^id]: text) of a Markdown body, first one per id. @returns {Map<string, string>} */

@@ -9,7 +9,7 @@
   const T0 = () => today();
 
   /* ======================================================================
-     3. Reflection card (weekly review): preview, styles, 140 characters, no task counts
+     Reflection card (weekly review): preview, styles, 140 characters, no task counts
      ====================================================================== */
   const CARD_STYLES = [["reflection", () => FX("cardReflection", "Reflection")], ["minimal", () => FX("cardMinimal", "Minimal")], ["ripple", () => FX("cardRipple", "Ripple")]];
   /** The chosen reflection card style (layout pref cardStyle), or the default when it is unknown. */

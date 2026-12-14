@@ -9,7 +9,7 @@
   const W = W6U;
 
   /* ======================================================================
-     11. NOTES PREVIEW: PIPE TABLES AND ATTACHMENT IMAGES (Vikunja VK-T04 / SP notes)
+     NOTES PREVIEW: PIPE TABLES AND ATTACHMENT IMAGES (Vikunja VK-T04 / SP notes)
      ====================================================================== */
   const IMG_RE = /!\[([^\]\n]*)\]\((attachment:[A-Za-z0-9_-]+|https:\/\/[^\s)]+)\)/g;
   const safeSrc = s => /^data:image\/(png|jpe?g|gif|webp|bmp|avif);base64,[A-Za-z0-9+/=\s]+$/i.test(s) || /^blob:/i.test(s) || /^https:\/\/[^\s"'<>]+$/i.test(s);

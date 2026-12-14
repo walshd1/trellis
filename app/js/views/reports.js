@@ -9,7 +9,7 @@
   const W = VX;
   const { $1, $all, VT, copyText, dayShort, fmtM } = W._h;
   /* ======================================================================
-     6. Metrics charts, summary report, celebration, worklog row export (SP-FD09/10/11, SP-W06, TickTick 24)
+     Metrics charts, summary report, celebration, worklog row export (SP-FD09/10/11, SP-W06, TickTick 24)
      ====================================================================== */
   /** Small single-series line chart (SVG): values may contain null (gap). Accessible: role=img + title/desc, data table. */
   function lineChart(o) {

@@ -12,7 +12,7 @@
   const { META, refresh, cat, deviceId, deviceName } = W._h;
 
   /* ======================================================================
-     6. LARGE LOCAL ATTACHMENTS (TickTick 37): files over 5 MB (up to a per-device cap, default 50 MB) are kept in
+     LARGE LOCAL ATTACHMENTS (TickTick 37): files over 5 MB (up to a per-device cap, default 50 MB) are kept in
         IndexedDB in 4 MB chunks instead of inside the task. The task keeps only {id, name, size, type, local: "idb",
         device, deviceName}; that record syncs, the file itself stays on this device (the sync providers carry task
         data, not files). Other devices say where the file is.
@@ -82,7 +82,7 @@
       if (kind === "task" && S.openId === owner.id && typeof renderDrawer === "function") renderDrawer();
     } });
   DRAWER_SECTIONS.push(t => {
-    const big = ((t && t.attachments) || []).filter(a => isBig(a) && !a.dbx && !(window.W10D && W10D.blobHandles && W10D.blobHandles(a))); // Dropbox: js/sync/dropbox-files.js dbxDrawer if (!big.length) return ""; // files on the sync server: js/tasks/attachments-server.js §2
+    const big = ((t && t.attachments) || []).filter(a => isBig(a) && !a.dbx && !(window.W10D && W10D.blobHandles && W10D.blobHandles(a))); // Dropbox: js/sync/dropbox-files.js dbxDrawer if (!big.length) return ""; // files on the sync server: js/tasks/attachments-server.js
     const me = deviceId();
     return `<div class="w7d-bigatt"><div class="section-t">${esc(IT("attSection", "Large files"))}</div>${big.map(a => `<p class="muted w7d-small" data-w7d-att="${esc(a.id)}">${esc(a.device === me ? IT("attHere", "{name} ({size}) is on this device only; it doesn't sync.", { name: a.name, size: fmtSize(a.size) }) : awayNote(a))}</p>`).join("")}</div>`;
   });

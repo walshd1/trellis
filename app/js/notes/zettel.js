@@ -184,7 +184,7 @@ const Zettel = (() => {
   });
 
   /* ======================================================================
-     1. SETTINGS AND MODE
+     SETTINGS AND MODE
      ====================================================================== */
   const OW = () => (typeof OrgWs !== "undefined" && OrgWs && typeof OrgWs.active === "function" ? OrgWs : null);
   const activeWs = () => { const o = OW(); return o ? o.active() : DEF; };
@@ -195,7 +195,7 @@ const Zettel = (() => {
   W.on = on; W.cfg = cfg; W.setCfg = setCfg;
 
   /* ======================================================================
-     2. NOTES AND THE LINK INDEX
+     NOTES AND THE LINK INDEX
      ====================================================================== */
   const TYPES = ["fleeting", "literature", "permanent", "structure"];
   const TYPE_COL = { fleeting: "#DA7B12", literature: "#3570C6", permanent: "#2C8A66", structure: "#8E5BB5" };
@@ -565,7 +565,7 @@ const Zettel = (() => {
   W.importFiles = function () { return Layers.run("zk:importFiles", importFiles, arguments, this); }; W.exportZip = exportZip; W.noteMd = noteMd;
 
   /* ======================================================================
-     3. GRAPH (canvas, own force-directed layout)
+     GRAPH (canvas, own force-directed layout)
      ====================================================================== */
   const G = { cache: null, key: "", view: null, viewKey: "", mode: "notes" };
   // q: text filter, orphans: show notes without links, size / link: node and line scale, arrows, rep / dist: layout forces (w12n)
@@ -607,7 +607,7 @@ const Zettel = (() => {
   });
 
   /* ======================================================================
-     6. SIDEBAR, TASKS, SETTINGS, PALETTE, KEYS
+     SIDEBAR, TASKS, SETTINGS, PALETTE, KEYS
      ====================================================================== */
   function sideHTML() {
     const ix = index(); const fl = ix.ns.filter(p => typeOf(p) === "fleeting").length;
@@ -652,7 +652,7 @@ const Zettel = (() => {
   }, true);
 
   /* ======================================================================
-     7. STYLES (logical properties for right-to-left layouts)
+     STYLES (logical properties for right-to-left layouts)
      ====================================================================== */
   addStyle(`
   .zk-id{font-family:var(--f-mono);font-size:12px;color:var(--muted);background:var(--surface-2);border-radius:4px;padding:0 4px;white-space:nowrap}

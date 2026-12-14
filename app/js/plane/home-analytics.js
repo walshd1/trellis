@@ -60,7 +60,7 @@ const PLH = (() => {
   P.analyticsSections.push(() => (!Lazy.on(PH) ? "" : Lazy.loaded(PH) ? H.analyticsHTML() : (Lazy.use(PH, renderBody), "")));
   Lazy.act(PH, "plh-ax", "plh-csv", "plh-xlsx");
 
-  /* ---------------------------------------------------------------- 2. Home widgets */
+  /* ---------------------------------------------------------------- Home widgets */
   Store.intercept((op, origins) => { if (op.coll === "tasks" && op.kind === "put" && op.rec && op.touch && !op.rec.createdBy && !Store.committed("tasks", op.rec.id) && !origins.some(o => o === "remote" || o === "load" || o === "import" || o === "restore")) op.rec.createdBy = S.settings.myName || "me"; });
   const DEF_ORDER = ["assigned", "created", "cycles", "recent", "stickies", "work"];
   /* One widget system (object-model wave): settings.homeWidgets also holds object widgets {id, on, ref, style, side} made by
@@ -85,7 +85,7 @@ const PLH = (() => {
   Lazy.nav(PH, { group: "more", route: "dashboards", get label() { return LX("pld.title", "Dashboards"); }, icon: "chart" });
   Lazy.act(PH, "form:plr-l-add", "plr-l-del", "plr-l-move", "plr-l-edit", "form:plr-l-save", "plr-d-set", "plr-w-add");
 
-  /* ---------------------------------------------------------------- 3. per-project features */
+  /* ---------------------------------------------------------------- per-project features */
   const FEATURES = () => [["cycles", T("cycles", "Cycles")], ["modules", T("modules", "Modules")], ["intake", T("intake", "Intake")], ["pages", T("pages", "Pages")]];
   P.featureOn = (pid, k) => { const p = pid && S.projects[pid]; return !p || !p.features || p.features[k] !== false; };
   P.psSections = P.psSections || [];

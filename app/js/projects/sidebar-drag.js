@@ -11,7 +11,7 @@
   const W = W6U;
 
   /* ======================================================================
-     7. SIDEBAR: DRAG REORDERS PROJECTS; MIDDLE (OR ALT) NESTS (Things #66)
+     SIDEBAR: DRAG REORDERS PROJECTS; MIDDLE (OR ALT) NESTS (Things #66)
      ====================================================================== */
   let sdrag = null;
   const sideArea = x => (x.areaId && typeof areaById === "function" && areaById(x.areaId) ? x.areaId : null);

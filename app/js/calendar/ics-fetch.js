@@ -11,7 +11,7 @@
   const { META } = W._h;
 
   /* ======================================================================
-     2. CALENDAR FEEDS WITHOUT CORS: browser → desktop shell → the user's sync server
+     CALENDAR FEEDS WITHOUT CORS: browser → desktop shell → the user's sync server
      ====================================================================== */
   const tauriInvoke = () => { const t = window.__TAURI__; const inv = t && ((t.core && t.core.invoke) || t.invoke || (t.tauri && t.tauri.invoke)); return typeof inv === "function" ? inv.bind(t.core || t.tauri || t) : null; };
   /** The user's Trellis Sync server {base, token}: the web page's direct provider, else the apps' self-hosted provider. */

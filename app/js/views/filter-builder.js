@@ -14,7 +14,7 @@
   const W = VX;
   const { $1, VT, people } = W._h;
   /* ======================================================================
-     12. Point-and-click filter builder in the saved filter dialog (TickTick 28)
+     Point-and-click filter builder in the saved filter dialog (TickTick 28)
      ====================================================================== */
   const FB_FIELDS = () => [["done", VT("fbDone", "Completed")], ["priority", VT("fbPrio", "Priority")], ["dueDate", VT("fbDue", "Due date")], ["plannedDate", VT("fbPlanned", "Planned date")], ["startDate", VT("fbStart", "Start date")], ["labels", VT("fbLabels", "Tags")], ["project", VT("fbProject", "Project")], ["assignees", VT("fbAssignee", "Assignee")], ["title", VT("fbTitle", "Title contains")]];
   const FB_OPS = { done: [["=", VT("fbIs", "is")]], priority: [[">=", VT("fbAtLeast", "at least")], ["=", VT("fbIs", "is")], ["<=", VT("fbAtMost", "at most")], ["!=", VT("fbIsNot", "is not")]],

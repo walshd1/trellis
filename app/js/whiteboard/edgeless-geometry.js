@@ -11,7 +11,7 @@
   const { G, M, f2, hook } = R;
 
   /* ======================================================================
-     3. GEOMETRY, COLOURS, TEXT
+     GEOMETRY, COLOURS, TEXT
      ====================================================================== */
   /** Resolved geometry of every visible element (mind-map nodes get their layout in a resolve hook). */
   function resolve() {

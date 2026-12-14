@@ -9,7 +9,7 @@
   const W = W10U;
 
   /* ======================================================================
-     4. SAVE-FAILURE BANNER WITH TRY AGAIN (Mindwtr A31)
+     SAVE-FAILURE BANNER WITH TRY AGAIN (Mindwtr A31)
      ====================================================================== */
   // A failed write (core.js reportSaveError: Hooks "save:failed", not quiet) raises a banner that stays until a save
   // works: "Try again" writes every task, project, page and the settings again; the next edit does the same in the

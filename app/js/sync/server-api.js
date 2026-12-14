@@ -10,7 +10,7 @@
   const { $1, refreshSet } = W._h;
 
   /* ======================================================================
-     2. THE USER'S SYNC SERVER (shared by tokens, link previews, Unsplash)
+     THE USER'S SYNC SERVER (shared by tokens, link previews, Unsplash)
      ====================================================================== */
   const server = async () => { try { if (W.test.server) return W.test.server; return window.W6D && typeof W6D.syncServer === "function" ? await W6D.syncServer() : null; } catch (e) { return null; } };
   const F = () => W.test.fetch || window.fetch.bind(window);
@@ -29,7 +29,7 @@
   W.probe = probeServer;
 
   /* ======================================================================
-     3. API TOKENS (Settings → Sync): create, list, revoke
+     API TOKENS (Settings → Sync): create, list, revoke
      ====================================================================== */
   const TK = { list: null, err: "", busy: false, made: null, loadedFor: null };
   /** The token scopes offered (read, write, capture) with their labels and explanations. */
@@ -102,7 +102,7 @@
   ACT["w9p-tok-done"] = () => { TK.made = null; refreshSet(); };
 
   /* ======================================================================
-     5. UNSPLASH through the sync server (operator key)
+     UNSPLASH through the sync server (operator key)
      ====================================================================== */
   const UN = { base: null, ok: null, pending: null };
   /** The sync server when it can search Unsplash (asked once per server), else null. → Promise */
