@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Tooling: `docs/CODEMAP.md` no longer holds line counts, line numbers, start-up positions or the start-up weight, which
+  made it change in almost half of all commits; `node scripts/codemap.js --stats` prints them. The finished
+  restructure's "Planned" column, grab-bag split map and their code are gone, and so are the `to` and `split` entries of
+  `scripts/codemap-areas.json`. Test CODEMAP-10. Clean code audit TOOL-07 steps 1 and 2.
 - Docs: new `docs/README.md` lists every document under `docs/` with a status (Living, Plan, Record or Generated)
   and what it is about; `scripts/docs-index.test.js` (DIX-01, DIX-02) keeps it complete. The README no longer calls
   one library per node planned (it is built). Clean code audit TOOL-16 steps 1 and 6.

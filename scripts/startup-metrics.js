@@ -1,4 +1,4 @@
-/* Start-up measures shared by app/test/perf-app.js (startup.weightKB), scripts/codemap.js (the CODEMAP header) and the
+/* Start-up measures shared by app/test/perf-app.js (startup.weightKB), scripts/codemap.js (--stats) and the
  * ratchet app/test/startup.test.js (baseline app/test/startup-baseline.json).
  *
  * weight(): the start-up code weight = app/index.html plus every script it loads at start-up (js/ and lib/), each

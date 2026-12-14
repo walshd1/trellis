@@ -57,4 +57,15 @@ ok("CODEMAP-9 a declaration inside a block is not listed as a global when the bl
   assert.ok(tt && !tt.globals.some(g => g.name === "spScheduledOn") && tt.globals.some(g => g.name === "spHabitReminders"), "time-tracking.js: spScheduledOn is not a global, window.spHabitReminders is");
 });
 
+ok("CODEMAP-10 the map leaves out numbers that change with ordinary edits (TOOL-07); --stats prints them", () => {
+  // Line counts, line numbers, start-up positions and the start-up weight made docs/CODEMAP.md change in almost half of
+  // all commits. Shift every one of them: the rendered map must not change.
+  const shifted = { ...r, startupWeight: r.startupWeight + 1, startupRaw: r.startupRaw + 1, info: {} };
+  for (const [f, i] of Object.entries(r.info)) shifted.info[f] = { ...i, lines: i.lines + 7, load: i.load.kind === "startup" ? { ...i.load, pos: i.load.pos + 1 } : i.load, globals: i.globals.map(g => ({ ...g, line: g.line + 3 })), sites: i.sites.map(x => ({ ...x, line: x.line + 3 })) };
+  shifted.sites = r.sites.map(x => ({ ...x, line: x.line + 3 }));
+  assert.strictEqual(CM.render(shifted), CM.render(r), "the map depends on a line count, a line number, a start-up position or the weight");
+  const st = CM.stats(r).join("\n");
+  assert.ok(st.includes(String(r.startupWeight)) && st.includes("#1 " + r.order[0]), "--stats prints the weight and the start-up order");
+});
+
 console.log(`codemap.test.js: ${n} checks passed (${r.files.length} files, ${r.sites.length} override sites)`);
