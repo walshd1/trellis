@@ -805,7 +805,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
     leading `'`, so a title can't run as a spreadsheet formula; plain numbers are unchanged.
 
 ### Fixed
-
+- App: "Generate" for a new sync passphrase could, rarely, fill in six words that the page then refused as containing
+  a name, when a known name (a library, a device, an e-mail's user name) appeared only across two words ("alice" in
+  "camera-license"). The generator now draws again until the page accepts the phrase; the name check is unchanged. The
+  random case also made LCR-07 fail now and then. Tests: LCR-07 (fails without the fix), l-crypto smoke.
 - Tests: the upgrade suite (k-upgrade) began failing once its frozen fixtures were more than seven days old, because
   the page auto-archived their done tasks and dropped due reminders; the page now runs on a clock pinned to a minute
   after the fixtures were made. Outside Chromium, a browser context that allows service workers no longer gets the

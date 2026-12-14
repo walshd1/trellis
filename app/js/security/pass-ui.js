@@ -56,7 +56,7 @@ const PassUI = (() => {
   async function generate(btn) {
     const f = btn && btn.closest("form"); if (!f) return;
     await lzJS("security/recovery-phrase");
-    const p = P().generate(RecoveryPhrase.WORDS, 6); genIn.set(f, p);
+    const p = P().generate(RecoveryPhrase.WORDS, 6, x => result(x).ok); genIn.set(f, p); // never a phrase this page then refuses
     f.querySelectorAll("input[data-pw], input[data-pw2]").forEach(i => { i.value = p; i.type = "text"; });
     const pass = f.querySelector('input[name="k"][value="pass"]'); if (pass) pass.checked = true;
     // filled as if typed: an input event marks the form as being edited, so a redraw that is not the user's own (a lazy

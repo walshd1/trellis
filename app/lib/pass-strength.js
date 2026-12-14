@@ -51,11 +51,16 @@ function check(pw, ctx = {}) {
   const code = pw.length < MIN ? "short" : /[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(pw) ? "email" : hasName(pw, (ctx.names || []).map(String)) ? "name" : common(pw) ? "common" : bits < BLOCK_BITS ? "weak" : "";
   return { ok: !code, code, bits, score: code ? Math.min(score, 1) : score };
 }
-function generate(words, n = 6) {
+function generate(words, n = 6, accept = undefined) {
   if (!Array.isArray(words) || words.length < 1024) throw new Error("a word list of at least 1024 words is needed");
-  const k = Math.max(5, Math.floor(n) || 6), out = [], buf = new Uint32Array(1), lim = Math.floor(0x100000000 / words.length) * words.length;
-  while (out.length < k) { G.crypto.getRandomValues(buf); if (buf[0] < lim) out.push(words[buf[0] % words.length]); }
-  return out.join("-");
+  const k = Math.max(5, Math.floor(n) || 6), buf = new Uint32Array(1), lim = Math.floor(0x100000000 / words.length) * words.length;
+  for (let tries = 0; ; tries++) {
+    const out = [];
+    while (out.length < k) { G.crypto.getRandomValues(buf); if (buf[0] < lim) out.push(words[buf[0] % words.length]); }
+    const p = out.join("-");
+    if (!accept || accept(p)) return p;
+    if (tries >= 49) throw new Error("no generated phrase was accepted");
+  }
 }
 
 return { MIN, BLOCK_BITS, check, estimate, generate };
