@@ -119,7 +119,7 @@ Quick-add parser and filter compiler, part 3 of 3, the filter query compiler (Fi
 
 - Loads: start-up
 - Defines (main: `Filter`): `Filter`
-- Tests: extension-order.smoke.js*, fixes-data.test.js, fixes-ui.smoke.js*, g-tasks.test.js, i18n-extra.test.js, l-auth.smoke.js*, parse-golden.test.js, parse.test.js, r10-notes.smoke.js*, r12.smoke.js, regex-safety.test.js, space-view-state.smoke.js*, startup-split.test.js, taskwarrior-r2.smoke.js*, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, todo-tt.smoke.js, ui-flows.smoke.js, w13-dates.test.js, w13-native.test.js, w13-org.smoke.js*, wave11-search.smoke.js, ws2-gaps.smoke.js*, ws2-gaps.test.js
+- Tests: extension-order.smoke.js*, fixes-data.test.js, fixes-ui.smoke.js*, g-tasks.test.js, html-tag.smoke.js*, i18n-extra.test.js, l-auth.smoke.js*, parse-golden.test.js, parse.test.js, r10-notes.smoke.js*, r12.smoke.js, regex-safety.test.js, space-view-state.smoke.js*, startup-split.test.js, taskwarrior-r2.smoke.js*, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, todo-tt.smoke.js, ui-flows.smoke.js, w13-dates.test.js, w13-native.test.js, w13-org.smoke.js*, wave11-search.smoke.js, ws2-gaps.smoke.js*, ws2-gaps.test.js
 
 <a id="f-js-core-version-js"></a>
 ### js/core/version.js
@@ -218,7 +218,7 @@ Trellis UI shell, part 2 of 9, the lazy loader (lzSrc, lzJS, download hints, the
 
 - Loads: start-up; Part 2 of the UI shell (split out of js/core/ui-base.js, clean code audit CORE-03): the lazy loader, Lazy groups, lazyLayer / lazyBody and the W13B / W13E stubs.
 - Defines (main: `Lazy`): `W13B`, `lzHints`, `lzB`, `lzHint`, `lzUnhint`, `lzSrc`, `lzJS`, `Lazy`, `lazyShown`, `aiOn`, `lazyLayer`, `LZ_BODY`, `lazyBody`, `w13b`, `w13h`, `w13eJS`, `w13e`, `w13eh`, `syncMove`, `linkHref`, `W13E`, `lzPre`
-- Tests: a11y-gaps.smoke.js*, agendas.smoke.js*, ai-build.smoke.js*, ai-images.smoke.js*, appflowy-db.smoke.js*, appflowy-editor.smoke.js*, area-split.test.js*, audit8-app.smoke.js*, choices.smoke.js*, codemap.test.js, d-ai.smoke.js*, d-calendar.smoke.js*, d-integrations.smoke.js*, d-notes.smoke.js*, d-plugins.smoke.js*, e-lazy.smoke.js*, e-sec.smoke.js*, edgeless-live.smoke.js*, edgeless-split.test.js*, edgeless-sync.smoke.js*, edgeless.smoke.js*, extension-order.smoke.js*, features.smoke.js*, features.test.js*, g-collab.smoke.js*, g-platform.smoke.js*, g-tasks.smoke.js*, globals.smoke.js*, h-gtasks.smoke.js*, i18n-sweep.test.js*, inbox-mode.smoke.js*, inbox-sync.smoke.js*, io-extra.smoke.js*, io-more.smoke.js*, j-devices.test.js*, k-a11y.smoke.js*, k-diag.smoke.js*, lazy.smoke.js*, link-providers.test.js*, list-markup.smoke.js*, live.smoke.js*, mindwtr-gaps.smoke.js*, net-sec.smoke.js*, notes-split.test.js*, office-export.smoke.js*, org-extra.smoke.js*, p-accounts.smoke.js*, p-billing.smoke.js*, pages-parity.smoke.js*, places.smoke.js*, plane-b.smoke.js*, pwa-plus.smoke.js*, qa-nextcloud.smoke.js*, qb-workspace.smoke.js*, r10-notes.smoke.js*, r10-presets.smoke.js*, r10-tasks.smoke.js*, r11.smoke.js*, r2-affine.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, redteam-client.smoke.js*, redteam-client2.smoke.js*, redteam-client3.smoke.js*, settings-file.smoke.js*, settings-redraw.smoke.js*, startup-lazy.smoke.js*, startup-split.test.js, startup.test.js*, sync-merge.test.js*, taskwarrior-b.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r4.smoke.js*, taskwarrior.smoke.js*, track-sync.smoke.js*, ui-flows.smoke.js, views-extra.smoke.js*, w13-cal.smoke.js*, w13-tasks.smoke.js*, wave10-ai.smoke.js*, wave10-data.smoke.js*, wave10-int.smoke.js*, wave10-ui.smoke.js*, wave11-notes.smoke.js*, wave11-sec.smoke.js*, wave12-notes.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave6-ui.smoke.js*, wave7-data.smoke.js*, wave7-ui.smoke.js*, wave9-data.smoke.js*, workspaces-scope.smoke.js*, zettel.smoke.js*
+- Tests: a11y-gaps.smoke.js*, agendas.smoke.js*, ai-build.smoke.js*, ai-images.smoke.js*, appflowy-db.smoke.js*, appflowy-editor.smoke.js*, area-split.test.js*, audit8-app.smoke.js*, choices.smoke.js*, codemap.test.js, d-ai.smoke.js*, d-calendar.smoke.js*, d-integrations.smoke.js*, d-notes.smoke.js*, d-plugins.smoke.js*, e-lazy.smoke.js*, e-sec.smoke.js*, edgeless-live.smoke.js*, edgeless-split.test.js*, edgeless-sync.smoke.js*, edgeless.smoke.js*, extension-order.smoke.js*, features.smoke.js*, features.test.js*, g-collab.smoke.js*, g-platform.smoke.js*, g-tasks.smoke.js*, globals.smoke.js*, h-gtasks.smoke.js*, html-tag.smoke.js*, i18n-sweep.test.js*, inbox-mode.smoke.js*, inbox-sync.smoke.js*, io-extra.smoke.js*, io-more.smoke.js*, j-devices.test.js*, k-a11y.smoke.js*, k-diag.smoke.js*, lazy.smoke.js*, link-providers.test.js*, list-markup.smoke.js*, live.smoke.js*, mindwtr-gaps.smoke.js*, net-sec.smoke.js*, notes-split.test.js*, office-export.smoke.js*, org-extra.smoke.js*, p-accounts.smoke.js*, p-billing.smoke.js*, pages-parity.smoke.js*, places.smoke.js*, plane-b.smoke.js*, pwa-plus.smoke.js*, qa-nextcloud.smoke.js*, qb-workspace.smoke.js*, r10-notes.smoke.js*, r10-presets.smoke.js*, r10-tasks.smoke.js*, r11.smoke.js*, r2-affine.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, redteam-client.smoke.js*, redteam-client2.smoke.js*, redteam-client3.smoke.js*, settings-file.smoke.js*, settings-redraw.smoke.js*, startup-lazy.smoke.js*, startup-split.test.js, startup.test.js*, sync-merge.test.js*, taskwarrior-b.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r4.smoke.js*, taskwarrior.smoke.js*, track-sync.smoke.js*, ui-flows.smoke.js, views-extra.smoke.js*, w13-cal.smoke.js*, w13-tasks.smoke.js*, wave10-ai.smoke.js*, wave10-data.smoke.js*, wave10-int.smoke.js*, wave10-ui.smoke.js*, wave11-notes.smoke.js*, wave11-sec.smoke.js*, wave12-notes.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave6-ui.smoke.js*, wave7-data.smoke.js*, wave7-ui.smoke.js*, wave9-data.smoke.js*, workspaces-scope.smoke.js*, zettel.smoke.js*
 
 <a id="f-js-core-ui-helpers-js"></a>
 ### js/core/ui-helpers.js
@@ -4319,7 +4319,7 @@ Trellis × Plane-style planning
 
 - Loads: start-up
 - Defines (main: `Plane`): `Plane`, `planeStateOf`, `planeGroupOf`, `planeProjectSettings`, `openPalette`
-- Tests: ai-build.smoke.js*, area-split.test.js, bench-features.smoke.js*, d-ai.smoke.js*, extension-order.smoke.js*, features.smoke.js, g-collab.smoke.js*, g-platform.smoke.js*, i18n-extra.dom.smoke.js*, importers.test.js*, objects.smoke.js*, parse.test.js*, perf-app.js*, plane-a.smoke.js*, plane-b.smoke.js*, plane-home.test.js*, plane-import.test.js*, presets.smoke.js*, r10-collab.smoke.js*, r10-presets.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, spaces-r3.smoke.js*, taskwarrior-r3.smoke.js*, ui-plane.smoke.js, ui-plane.test.js, w13-wave-e.smoke.js, wave9-ai.smoke.js
+- Tests: ai-build.smoke.js*, area-split.test.js, bench-features.smoke.js*, d-ai.smoke.js*, extension-order.smoke.js*, features.smoke.js, g-collab.smoke.js*, g-platform.smoke.js*, html-tag.smoke.js*, i18n-extra.dom.smoke.js*, importers.test.js*, objects.smoke.js*, parse.test.js*, perf-app.js*, plane-a.smoke.js*, plane-b.smoke.js*, plane-home.test.js*, plane-import.test.js*, presets.smoke.js*, r10-collab.smoke.js*, r10-presets.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, spaces-r3.smoke.js*, taskwarrior-r3.smoke.js*, ui-plane.smoke.js, ui-plane.test.js, w13-wave-e.smoke.js, wave9-ai.smoke.js
 
 <a id="f-js-plane-views-js"></a>
 ### js/plane/views.js
@@ -4328,7 +4328,7 @@ Plane-style views (docs/benchmarks/FULL-PLANE.md
 
 - Loads: start-up
 - Defines (main: `PLV`): `PLV`
-- Tests: perf-app.js, plane-a.smoke.js*, taskwarrior-b.smoke.js*
+- Tests: html-tag.smoke.js*, perf-app.js, plane-a.smoke.js*, taskwarrior-b.smoke.js*
 
 <a id="f-js-plane-cycle-module-pages-js"></a>
 ### js/plane/cycle-module-pages.js
@@ -4364,7 +4364,7 @@ Plane-style analytics, Home and project features at start-up (docs/benchmarks/FU
 
 - Loads: start-up
 - Defines (main: `PLH`): `PLH`
-- Tests: features.smoke.js*, globals.smoke.js, html-tag.test.js*, plane-home.test.js
+- Tests: features.smoke.js*, globals.smoke.js, html-tag.smoke.js*, html-tag.test.js*, plane-home.test.js
 
 <a id="f-js-plane-pr-links-js"></a>
 ### js/plane/pr-links.js
@@ -4398,7 +4398,7 @@ Named dashboards on a resizable grid, and the Your work page
 Plane Home, custom analytics and widgets, the part loaded on first use (Lazy group "planehome", registered by js/plane/home-analytics.js
 
 - Loads: lazy, loaded by `js/plane/home-analytics.js Lazy.group("planehome")`; Was js/plane/home-analytics.js: the custom analytics card and the Home widgets, loaded with the "planehome" Lazy group; home-analytics.js keeps the pure helpers, createdBy, PLH.kinds / layout, project features and the stubs.
-- Tests: features.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-plane-home-widgets-js"></a>
 ### js/plane/home-widgets.js
@@ -4406,7 +4406,7 @@ Plane Home, custom analytics and widgets, the part loaded on first use (Lazy gro
 Plane Home widgets: quick links, dashboards bound to a filter or project, latest status updates (prefix plr, strings plx.*). Loads lazily, last file of the Lazy group …
 
 - Loads: lazy, loaded by `js/plane/home-analytics.js Lazy.group("planehome")`; From js/plane-r2.js (step 3). At plane-r2.js's slot, not appended to home-analytics.js: its AFTER entry stays after importers.js's. Loads after the project-pages part, which shares no registry with it.
-- Tests: features.smoke.js, html-tag.test.js, settings-setters.test.js
+- Tests: features.smoke.js, html-tag.smoke.js, html-tag.test.js, settings-setters.test.js
 
 <a id="f-js-plane-importers-js"></a>
 ### js/plane/importers.js
