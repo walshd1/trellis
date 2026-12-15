@@ -1,5 +1,5 @@
 /* The html tag in the browser: render functions converted to it give the same markup as before, checked in the real
- * page because the code they use (Plane, PLV, rowsList, the Home layout, the Plane page helpers, the device settings) is too wide to stand in for in a vm.
+ * page because the code they use (Plane, PLV, rowsList, the Home layout, the Plane page helpers, the device settings, the task lists) is too wide to stand in for in a vm.
  *   HT-15 js/plane/home-ui.js custom analytics (every X axis, with and without a segment, count and points, all projects
  *         and one), the Home page (editing on and off) and each built-in widget: the same HTML as before
  *   HT-16 js/plane/home-widgets.js quick links, dashboards (bars, pie, line, table, number; a project, a filter, no
@@ -11,6 +11,8 @@
  *   HT-19 js/sync/devices-ui.js the Devices section (removed, legacy and no credential; the list with renaming, the
  *         current device, an error, tokens not tied to a device, activity and the administration link), the removal
  *         notices, the activity notices, the Remove dialog and every step of both pairing dialogs: the same HTML as before
+ *   HT-20 js/review/review-wizard.js every step of the weekly and daily reviews (skipped steps, AI suggestions, a project
+ *         to confirm, the Contexts step, no Focus step), the finished screens and the review overview with each filter
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -185,6 +187,44 @@ const SNAP_DEVICES = () => {
   return out;
 };
 
+/* Weekly and Daily Review (HT-20): tasks in every list the review walks through (inbox, stale, dated, waiting and
+   someday, due and not yet, done this week with estimates and time), projects with and without a next action,
+   hostile names, a reflection note, skipped-step messages and an AI suggestion. */
+const SEED_REVIEW = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, day = 864e5, now = Date.now(), T = Flows.T0();
+  const p1 = createProject({ name: "Quiet " + X, color: "red;background:url(x)" }), p2 = createProject({ name: "Busy " + X }); createProject({ name: "Empty " + X });
+  const add = (o, patch) => { const id = createTask(o).id; Object.assign(S.tasks[id], patch || {}); return id; };
+  for (let i = 0; i < 10; i++) add({ title: `Inbox ${i} ${X}`, status: "inbox" });
+  const st = add({ title: "Stale " + X, status: "next", projectId: p1.id }, { updatedAt: now - 30 * day, createdAt: now - 40 * day });
+  p1.updatedAt = now - 30 * day; saveProject(p1);
+  ["next", "next", "next", "next", "waiting"].forEach((status, i) => add({ title: `Busy ${i} ${X}`, status, projectId: p2.id, focused: i === 0 }));
+  add({ title: "Past " + X, status: "next", due: addDays(T, -3) }); add({ title: "Soon " + X, status: "next", due: addDays(T, 3), start: T });
+  add({ title: "Due " + X, status: "next", due: T, estimate: 30 });
+  add({ title: "Chase " + X, status: "waiting", reviewAt: addDays(T, -1) }, { updatedAt: now - 20 * day });
+  add({ title: "Later " + X, status: "waiting", reviewAt: addDays(T, 5) });
+  add({ title: "Maybe " + X, status: "someday" }); add({ title: "Incubated " + X, status: "someday", reviewAt: addDays(T, 9) });
+  for (let i = 0; i < 2; i++) add({ title: `Done ${i} ${X}`, status: "done", projectId: p2.id }, { completedAt: now - 3600e3, estimate: 45, timeSpent: 1800 });
+  S.settings.reviewNotes = { [T]: "Note " + X }; S.settings.includeFocusStep = true; S.settings.reviewContexts = false;
+  saveSettings();
+  return { pid: p1.id, st };
+};
+const SNAP_REVIEW = ([pid]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, F = Flows, u = F.U(), T = F.T0();
+  const stale = Object.values(S.tasks).find(t => t.title.startsWith("Stale"));
+  const step = (kind, id) => { S.settings.reviewState = Object.assign({}, S.settings.reviewState, { [kind]: { step: id, date: T, started: 1 } }); return kind === "weekly" ? BODY.review() : BODY.daily(); };
+  u.finished = {}; u.skipped = { weekly: ["Skipped " + X], daily: [] }; u.ai = { [stale.id]: { action: "someday", reason: "Why " + X } }; u.confirm = null;
+  ["inbox", "stale", "calendar", "waiting", "projects", "someday", "done"].forEach(id => { out["weekly " + id] = step("weekly", id); });
+  u.confirm = "cp-" + Object.values(S.projects).find(p => p.name.startsWith("Busy")).id; out["weekly projects confirm"] = step("weekly", "projects"); u.confirm = null;
+  S.settings.reviewContexts = true; out["weekly contexts"] = step("weekly", "contexts"); S.settings.reviewContexts = false;
+  ["today", "inbox", "waiting", "focus", "done"].forEach(id => { out["daily " + id] = step("daily", id); });
+  S.settings.includeFocusStep = false; out["daily no focus"] = step("daily", "done"); S.settings.includeFocusStep = true;
+  u.finished = { weekly: true, daily: true }; out["weekly finished"] = BODY.review(); out["daily finished"] = BODY.daily(); u.finished = {};
+  ["all", "inbox", "next", "waiting", "someday", "noNext", "stale", "nope"].forEach(f => { u.rh = f; out["home " + f] = BODY["review-home"](); });
+  S.settings.lastReview = T; S.settings.lastDailyReview = F.T0(); out["home done"] = BODY["review-home"](); delete S.settings.lastReview; delete S.settings.lastDailyReview;
+  u.rh = null; u.ai = {}; u.skipped = { weekly: [], daily: [] }; delete S.settings.reviewState;
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -194,10 +234,11 @@ const stable = async (ev, snap, arg) => {
   return cur;
 };
 const compare = async (p, ev, ok, which, files) => {
-  const home = files[0].startsWith("home"), dev = files[0] === "devices-ui";
-  const seed = home ? SEED : dev ? () => ({}) : SEED_PAGES, snap = home ? SNAP : dev ? SNAP_DEVICES : SNAP_PAGES;
+  const home = files[0].startsWith("home");
+  const [seed, snap, group] = home ? [SEED, SNAP, "planehome"] : files[0] === "devices-ui" ? [() => ({}), SNAP_DEVICES, "devices"]
+    : files[0] === "review-wizard" ? [SEED_REVIEW, SNAP_REVIEW, "review"] : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
-  await ev(g => Lazy.load(g), home ? "planehome" : dev ? "devices" : "planepages");
+  await ev(g => Lazy.load(g), group);
   const now = await stable(ev, snap, [pid, which]);
   const k0 = home ? await ev(() => [PLH.kinds.length, AFTER.length]) : null;
   for (const f of files) await p.addScriptTag({ url: fixture(f) });
@@ -232,5 +273,9 @@ run(async () => {
   await T("HT-19", async ({ p, ev, ok }) => { // js/sync/devices-ui.js
     const now = await compare(p, ev, ok, "devices", ["devices-ui"]);
     ok(/data-dv-state="removed"/.test(now["no device removed"]) && /dv-rename/.test(now["list renaming"]) && /data-dv-untied-id/.test(now.list) && /data-dv-admin/.test(now.list) && !/data-dv-admin/.test(now["list no admin link"]) && /dv-notice-x|dv-remove/.test(now.notices) && /data-dv-srvfp/.test(now["pair code"]) && /dv-pk/.test(now['add factor {"pin":"pin","passkey":true}']) && /data-dv-nofactor/.test(now["add factor {}"]) && /data-dv-notice="wiped"/.test(now["wiped rotated"]), "the checked markup holds each state of the section, the notices and both pairing dialogs");
+  }, O);
+  await T("HT-20", async ({ p, ev, ok }) => { // js/review/review-wizard.js
+    const now = await compare(p, ev, ok, "review", ["review-wizard"]);
+    ok(/fl-skip/.test(now["weekly inbox"]) && /and \d+ more/.test(now["weekly inbox"]) && /fl-ai/.test(now["weekly stale"]) && /fl-card flag/.test(now["weekly projects"]) && /rv-padd/.test(now["weekly projects"]) && /rv-pcancel/.test(now["weekly projects confirm"]) && /flReflect/.test(now["weekly done"]) && /fl-kpi/.test(now["weekly done"]) && /dv-focus/.test(now["daily focus"]) && /rh-pill/.test(now["home all"]) && /fl-zero/.test(now["weekly finished"]), "the checked markup holds skipped steps, the AI suggestion, the project cards, the look back, the focus picker and the overview");
   }, O);
 });

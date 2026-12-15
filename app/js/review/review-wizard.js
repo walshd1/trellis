@@ -9,11 +9,17 @@
    Uses Flows (DO, U, b, plural, liveTasks, rvCtxSw, startClarify, …). Registers: BODY review, daily, review-home; DO
    rv-*, dv-*, rh-pick, wf-*, sd-*. Settings written: lastReview, lastDailyReview, reviewState, reviewNotes (not in SYNC_KEYS).
    Strings: nav.*, review.*, I7 source strings (i7.rv.<kind>.<step>.*).
-   Tests: ui-flows.smoke.js, w13-wave-e.smoke.js, fixes-ui.smoke.js, views-extra.smoke.js, parity.smoke.js, features.smoke.js. */
+   Markup is built with the html tag (js/core/html-tag.js); the shared helpers' markup (Flows b, ic, listHTML, groupHTML)
+   passes through raw().
+   Tests: ui-flows.smoke.js, w13-wave-e.smoke.js, fixes-ui.smoke.js, views-extra.smoke.js, parity.smoke.js, features.smoke.js,
+   html-tag.smoke.js (HT-20: the same markup as the hand-escaped version before it). */
 "use strict";
 (() => {
   const F = Flows; // the eager core, js/review/flows.js
-  const { DO, T0, U, aiErr, b, liveTasks, plural, rvCtxSw, startClarify, uniq } = F;
+  const { DO, T0, U, aiErr, b: btn, liveTasks, plural, rvCtxSw, startClarify, uniq } = F;
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  // The shared helpers' markup (built from constants and escaped values), kept as it is inside an html template.
+  const b = (...a) => raw(btn(...a)), icH = (...a) => raw(ic(...a)), groupH = (...a) => raw(groupHTML(...a)), listH = (...a) => raw(listHTML(...a));
   const nowMs = () => Date.now();
   const c0 = () => ctx();
   const stale = () => Engine.staleItems(liveTasks(), S.projects, c0(), S.settings.staleDays || 14);
@@ -105,21 +111,21 @@
     const shown = list.filter(s => !(kind === "daily" && s.id === "focus" && S.settings.includeFocusStep === false));
     const ci = shown.findIndex(s => s.id === step.id);
     const pct = Math.round(ci / Math.max(1, shown.length - 1) * 100);
-    return `<div class="fl-wiz" data-wiz="${kind}"><div class="fl-stepof"><button type="button" data-act="nav" data-route="review-home">${ic("back", "i mini")}${esc(L("review.title"))}</button><span aria-live="polite">${esc(LX("review.stepOf", "Step {n} of {total}", { n: ci + 1, total: shown.length }))}</span></div>
-      <div class="fl-bar" role="progressbar" aria-label="${esc(LX("review.progress", "Review progress"))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}"><i style="width:${Math.min(100, pct)}%"></i></div><ol class="fl-prog" aria-label="${esc(I7("rvProgress", "Review progress"))}">${shown.map((s, i) => `<li class="${i < ci ? "done" : ""} ${i === ci ? "on" : ""}" ${i === ci ? 'aria-current="step"' : ""}><span>${i < ci ? "✓" : i + 1}</span><b>${esc(rvT(kind, s, "label"))}</b></li>`).join("")}</ol>
-      ${(u.skipped[kind] || []).map(m => `<div class="fl-skip">${ic("arrowr")}${esc(m)}</div>`).join("")}
-      <section class="fl-sbody" data-step="${step.id}"><h2>${esc(rvT(kind, step, "title"))}</h2>${step.desc ? `<p class="muted">${esc(rvT(kind, step, "desc"))}</p>` : ""}${step.body()}</section>
-      <div class="fl-nav">${cur > 0 ? `<button type="button" class="btn" data-act="fl" data-do="rv-nav" data-v="-1" data-k="${kind}">${esc(I7("back", "Back"))}</button>` : "<span></span>"}
-      ${step.last ? `<button type="button" class="btn primary" data-act="fl" data-do="rv-finish" data-k="${kind}">${ic("check")}${esc(I7("finishReview", "Finish review"))}</button>` : `<button type="button" class="btn primary" data-act="fl" data-do="rv-nav" data-v="1" data-k="${kind}">${esc(I7("next", "Next"))}${ic("arrowr")}</button>`}</div></div>`;
+    return html`<div class="fl-wiz" data-wiz="${kind}"><div class="fl-stepof"><button type="button" data-act="nav" data-route="review-home">${icH("back", "i mini")}${L("review.title")}</button><span aria-live="polite">${LX("review.stepOf", "Step {n} of {total}", { n: ci + 1, total: shown.length })}</span></div>
+      <div class="fl-bar" role="progressbar" aria-label="${LX("review.progress", "Review progress")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}"><i style="width:${Math.min(100, pct)}%"></i></div><ol class="fl-prog" aria-label="${I7("rvProgress", "Review progress")}">${shown.map((s, i) => html`<li class="${i < ci ? "done" : ""} ${i === ci ? "on" : ""}" ${i === ci ? html`aria-current="step"` : ""}><span>${i < ci ? "✓" : i + 1}</span><b>${rvT(kind, s, "label")}</b></li>`)}</ol>
+      ${(u.skipped[kind] || []).map(m => html`<div class="fl-skip">${icH("arrowr")}${m}</div>`)}
+      <section class="fl-sbody" data-step="${step.id}"><h2>${rvT(kind, step, "title")}</h2>${step.desc ? html`<p class="muted">${rvT(kind, step, "desc")}</p>` : ""}${raw(String(step.body()))}</section>
+      <div class="fl-nav">${cur > 0 ? html`<button type="button" class="btn" data-act="fl" data-do="rv-nav" data-v="-1" data-k="${kind}">${I7("back", "Back")}</button>` : html`<span></span>`}
+      ${step.last ? html`<button type="button" class="btn primary" data-act="fl" data-do="rv-finish" data-k="${kind}">${icH("check")}${I7("finishReview", "Finish review")}</button>` : html`<button type="button" class="btn primary" data-act="fl" data-do="rv-nav" data-v="1" data-k="${kind}">${I7("next", "Next")}${icH("arrowr")}</button>`}</div></div>`;
   }
   /** The screen after a weekly or daily review is complete. */
   function finishedHTML(kind) {
     const w = kind === "weekly";
-    return `<div class="fl-zero">${ic(w ? "review" : "sun", "i")}<h2>${esc(w ? I7("weeklyDone", "Weekly review complete") : I7("dailyDone", "Daily review complete"))}</h2><p class="sub">${esc(w ? I7("weeklyDoneSub", "Your lists match reality again. Your next review is due in a week.") : I7("dailyDoneSub", "Your lists are current for today."))}</p>
-      <div class="row-btns" style="justify-content:center"><button type="button" class="btn" data-act="fl" data-do="rv-restart" data-k="${kind}">${esc(I7s("Start again"))}</button><button type="button" class="btn primary" data-act="nav" data-route="focus">${esc(I7s("Go to Focus"))}</button></div></div>`;
+    return html`<div class="fl-zero">${icH(w ? "review" : "sun", "i")}<h2>${w ? I7("weeklyDone", "Weekly review complete") : I7("dailyDone", "Daily review complete")}</h2><p class="sub">${w ? I7("weeklyDoneSub", "Your lists match reality again. Your next review is due in a week.") : I7("dailyDoneSub", "Your lists are current for today.")}</p>
+      <div class="row-btns" style="justify-content:center"><button type="button" class="btn" data-act="fl" data-do="rv-restart" data-k="${kind}">${I7s("Start again")}</button><button type="button" class="btn primary" data-act="nav" data-route="focus">${I7s("Go to Focus")}</button></div></div>`;
   }
-  BODY.review = () => wizardHTML("weekly");
-  BODY.daily = () => wizardHTML("daily");
+  BODY.review = () => String(wizardHTML("weekly"));
+  BODY.daily = () => String(wizardHTML("daily"));
   /* Review overview (Mindwtr Review screen): Daily + Weekly cards with last-done dates, and status quick filters. */
   const lastLabel = d => d ? (diffDays(d, T0()) === 0 ? L("review.today") : LX("review.lastDone", "Last done {when}", { when: fmtDate(d) })) : LX("review.never", "Not done yet");
   const RH_FILTERS = [
@@ -137,18 +143,18 @@
     const st = S.settings; const T = T0();
     const wDue = !st.lastReview || diffDays(st.lastReview, T) >= 7;
     const rs = st.reviewState || {}; const dIn = rs.daily && rs.daily.date === T; const wIn = !!rs.weekly;
-    const card = (kind, icon, title, desc, last, due, inProg) => `<div class="card rh-card"><h3>${ic(icon)}${esc(title)}</h3><p>${esc(desc)}</p><p>${due ? `<span class="rh-due">${esc(L("review.due"))}</span> · ` : ""}${esc(last)}</p>
-      <div class="hstack"><button type="button" class="btn primary" data-act="nav" data-route="${kind}">${ic(inProg ? "arrowr" : "play")}${esc(inProg ? L("review.continue") : L("review.start"))}</button></div></div>`;
-    let h = `<div class="rh-cards">${card("daily", "sun", LX("review.daily", "Daily review"), LX("review.dailyDesc", "Today and calendar, new captures, waiting items, then today's focus."), lastLabel(st.lastDailyReview), false, dIn)}${card("review", "review", L("review.weekly"), LX("review.weeklyDesc", "Inbox, stale items, calendar, waiting, projects and someday, one step at a time."), lastLabel(st.lastReview), wDue, wIn)}</div>${rvCtxSw()}`;
+    const card = (kind, icon, title, desc, last, due, inProg) => html`<div class="card rh-card"><h3>${icH(icon)}${title}</h3><p>${desc}</p><p>${due ? html`<span class="rh-due">${L("review.due")}</span> · ` : ""}${last}</p>
+      <div class="hstack"><button type="button" class="btn primary" data-act="nav" data-route="${kind}">${icH(inProg ? "arrowr" : "play")}${inProg ? L("review.continue") : L("review.start")}</button></div></div>`;
+    let h = "" + html`<div class="rh-cards">${card("daily", "sun", LX("review.daily", "Daily review"), LX("review.dailyDesc", "Today and calendar, new captures, waiting items, then today's focus."), lastLabel(st.lastDailyReview), false, dIn)}${card("review", "review", L("review.weekly"), LX("review.weeklyDesc", "Inbox, stale items, calendar, waiting, projects and someday, one step at a time."), lastLabel(st.lastReview), wDue, wIn)}</div>${raw(rvCtxSw())}`;
     const cur = U().rh || "all";
     const counts = RH_FILTERS.map(f => (f.list ? f.list().length : 0) + (f.projects ? f.projects().length : 0));
-    h += `<div class="rh-pills" role="tablist" aria-label="${esc(L("review.filters"))}">${RH_FILTERS.map((f, i) => `<button type="button" role="tab" class="rh-pill ${cur === f.id ? "on" : ""} ${f.warn && counts[i] ? "warn" : ""}" aria-selected="${cur === f.id}" data-act="fl" data-do="rh-pick" data-v="${f.id}">${esc(f.label())}<span class="n">${counts[i]}</span></button>`).join("")}</div>`;
+    h += html`<div class="rh-pills" role="tablist" aria-label="${L("review.filters")}">${RH_FILTERS.map((f, i) => html`<button type="button" role="tab" class="rh-pill ${cur === f.id ? "on" : ""} ${f.warn && counts[i] ? "warn" : ""}" aria-selected="${cur === f.id}" data-act="fl" data-do="rh-pick" data-v="${f.id}">${f.label()}<span class="n">${counts[i]}</span></button>`)}</div>`;
     const f = RH_FILTERS.find(x => x.id === cur) || RH_FILTERS[0];
     const ts = f.list ? f.list().sort(byDefault) : []; const ps = f.projects ? f.projects() : [];
-    h += `<div class="group"><div class="group-h">${esc(f.label())}<span class="n">${ts.length + ps.length}</span>${f.route ? `<button type="button" class="btn sm" style="margin-left:auto" data-act="nav" data-route="${f.route}">${esc(L("review.openList"))}${ic("arrowr")}</button>` : ""}</div>`;
-    if (ps.length) h += `<div class="list">${ps.map(p => `<div class="row" data-act="nav" data-route="project-${esc(p.id)}"><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin-top:5px"></span><div class="row-main"><div class="row-title">${esc(p.name)}</div><div class="row-meta"><span>${esc(f.id === "noNext" ? LX("review.needsNext", "Needs a next action") : LX("review.noActivity", "No recent activity"))}</span></div></div></div>`).join("")}</div>`;
-    if (ts.length) h += listHTML(ts.slice(0, 50), { showStatus: f.pills ? "all" : f.id === "stale" }, esc(f.label())) + (ts.length > 50 ? `<p class="muted">${esc(L("review.more", { count: ts.length - 50 }))}</p>` : "");
-    if (!ts.length && !ps.length) h += `<p class="muted pad">${esc(LX("review.empty", "Nothing here right now."))}</p>`;
+    h += html`<div class="group"><div class="group-h">${f.label()}<span class="n">${ts.length + ps.length}</span>${f.route ? html`<button type="button" class="btn sm" style="margin-left:auto" data-act="nav" data-route="${f.route}">${L("review.openList")}${icH("arrowr")}</button>` : ""}</div>`;
+    if (ps.length) h += html`<div class="list">${ps.map(p => html`<div class="row" data-act="nav" data-route="project-${p.id}"><span class="dot" style="background:${p.color || "var(--muted)"};margin-top:5px"></span><div class="row-main"><div class="row-title">${p.name}</div><div class="row-meta"><span>${f.id === "noNext" ? LX("review.needsNext", "Needs a next action") : LX("review.noActivity", "No recent activity")}</span></div></div></div>`)}</div>`;
+    if (ts.length) h += listHTML(ts.slice(0, 50), { showStatus: f.pills ? "all" : f.id === "stale" }, esc(f.label())) + (ts.length > 50 ? html`<p class="muted">${L("review.more", { count: ts.length - 50 })}</p>` : "");
+    if (!ts.length && !ps.length) h += html`<p class="muted pad">${LX("review.empty", "Nothing here right now.")}</p>`;
     return h + "</div>";
   };
   DO["rh-pick"] = el => { U().rh = el.dataset.v; renderBody(); };
@@ -170,21 +176,21 @@
   /* --- weekly steps --- */
   function rvInbox() {
     const q = Engine.clarifyQueue(liveTasks(), c0()); const n = q.filter(t => t.status === "inbox").length; const back = q.length - n;
-    if (!q.length) return `<div class="callout"><p><b>${esc(I7s("Your inbox is empty."))}</b> ${esc(I7s("Anything still on your mind? A mind sweep walks you through common areas to catch loose ends."))}</p>${b("sweep-open", "Mind sweep", { icon: "sweep" })}</div>`;
-    return `<div class="callout"><p><b>${esc(back ? I7("inInboxBack", "{items} in your inbox, plus {back} back to clarify.", { items: plural(n, "item"), back }) : I7("inInbox", "{items} in your inbox.", { items: plural(n, "item") }))}</b> ${esc(I7s("Clarify them one at a time, then come back here."))}</p>${b("rv-process", "Process inbox", { cls: "primary", icon: "arrowr" })}</div>` + listHTML(q.slice(0, 8), { showStatus: true }) + (q.length > 8 ? `<p class="muted">${esc(I7("andMore", "and {n} more", { n: q.length - 8 }))}</p>` : "");
+    if (!q.length) return html`<div class="callout"><p><b>${I7s("Your inbox is empty.")}</b> ${I7s("Anything still on your mind? A mind sweep walks you through common areas to catch loose ends.")}</p>${b("sweep-open", "Mind sweep", { icon: "sweep" })}</div>`;
+    return html`<div class="callout"><p><b>${back ? I7("inInboxBack", "{items} in your inbox, plus {back} back to clarify.", { items: plural(n, "item"), back }) : I7("inInbox", "{items} in your inbox.", { items: plural(n, "item") })}</b> ${I7s("Clarify them one at a time, then come back here.")}</p>${b("rv-process", "Process inbox", { cls: "primary", icon: "arrowr" })}</div>` + listHTML(q.slice(0, 8), { showStatus: true }) + (q.length > 8 ? html`<p class="muted">${I7("andMore", "and {n} more", { n: q.length - 8 })}</p>` : "");
   }
   DO["rv-process"] = () => startClarify({ onDone: () => scheduleRender() });
   /** The weekly review's stale step: tasks untouched for staleDays (Engine.staleItems) with Keep / Someday / Archive / Break down, quiet projects, and AI suggestions where available. */
   function rvStale() {
     const s = stale(); const ai = U().ai || {};
-    if (!s.tasks.length && !s.projects.length) return `<p class="muted">${esc(I7s("Nothing left here. Everything stale has been handled."))}</p>`;
-    let h = CAP.sample && aiOn() && s.tasks.length ? `<div class="filters" style="margin:0 0 10px">${b("rv-ai", "Suggest with AI", { cls: "sm", icon: "spark" })}<span class="lbl">${esc(I7s("AI suggests; nothing changes until you click."))}</span></div>` : "";
-    if (s.tasks.length) h += `${listOpen()}${s.tasks.map((t, i, a) => {
+    if (!s.tasks.length && !s.projects.length) return html`<p class="muted">${I7s("Nothing left here. Everything stale has been handled.")}</p>`;
+    let h = "" + (CAP.sample && aiOn() && s.tasks.length ? html`<div class="filters" style="margin:0 0 10px">${b("rv-ai", "Suggest with AI", { cls: "sm", icon: "spark" })}<span class="lbl">${I7s("AI suggests; nothing changes until you click.")}</span></div>` : "");
+    if (s.tasks.length) h += html`${raw(listOpen())}${s.tasks.map((t, i, a) => {
       const sg = ai[t.id];
-      const acts = `<div class="fl-acts">${b("rv-keep", "Keep", { id: t.id })}${b("rv-someday", "Someday", { id: t.id })}${b("rv-archive", "Archive", { id: t.id })}${b("rv-break", "Break down", { id: t.id })}</div>`;
-      return rowHTML(t, { showStatus: true, actions: acts, ps: i + 1, sz: a.length, extra: `<span>${esc(I7("untouched", "Untouched {ago}", { ago: fmtAgo(t.updatedAt || t.createdAt) }))}</span>` }) + (sg ? `<div class="fl-ai" role="listitem">${ic("spark")}<b>${esc(I7s(AI_LABEL[sg.action]))}</b>${esc(sg.reason || "")}${b("rv-ai-apply", "Apply", { cls: "sm primary", id: t.id })}</div>` : "");
-    }).join("")}</div>`;
-    if (s.projects.length) h += `<h3 class="fl-h">${esc(I7s("Quiet projects"))}</h3>` + s.projects.map(p => `<div class="fl-card"><h4><span class="dot" style="background:${esc(p.color || "var(--muted)")}"></span>${esc(p.name)}</h4><div class="meta">${esc(I7s("No activity for 14 days or more"))}</div><div class="fl-inline">${b("rv-pkeep", "Still active", { cls: "sm", id: p.id })}<button type="button" class="btn sm" data-act="nav" data-route="project-${esc(p.id)}">${esc(I7s("Open project"))}</button></div></div>`).join("");
+      const acts = html`<div class="fl-acts">${b("rv-keep", "Keep", { id: t.id })}${b("rv-someday", "Someday", { id: t.id })}${b("rv-archive", "Archive", { id: t.id })}${b("rv-break", "Break down", { id: t.id })}</div>`;
+      return raw(rowHTML(t, { showStatus: true, actions: String(acts), ps: i + 1, sz: a.length, extra: String(html`<span>${I7("untouched", "Untouched {ago}", { ago: fmtAgo(t.updatedAt || t.createdAt) })}</span>`) }) + (sg ? html`<div class="fl-ai" role="listitem">${icH("spark")}<b>${I7s(AI_LABEL[sg.action])}</b>${sg.reason || ""}${b("rv-ai-apply", "Apply", { cls: "sm primary", id: t.id })}</div>` : ""));
+    })}</div>`;
+    if (s.projects.length) h += html`<h3 class="fl-h">${I7s("Quiet projects")}</h3>${s.projects.map(p => html`<div class="fl-card"><h4><span class="dot" style="background:${p.color || "var(--muted)"}"></span>${p.name}</h4><div class="meta">${I7s("No activity for 14 days or more")}</div><div class="fl-inline">${b("rv-pkeep", "Still active", { cls: "sm", id: p.id })}<button type="button" class="btn sm" data-act="nav" data-route="project-${p.id}">${I7s("Open project")}</button></div></div>`)}`;
     return h;
   }
   const AI_LABEL = { someday: I7s("Move to Someday"), archive: "Archive", breakdown: "Break down", keep: "Keep" };
@@ -220,13 +226,13 @@
   /** The weekly review's calendar step: the past and the next 14 days side by side. */
   function rvCalendar() {
     const c = calLists();
-    return `<div class="fl-cols"><div>${groupHTML("Past 14 days", c.past, { always: true, emptyText: "Nothing in the past two weeks.", rowOpts: { showStatus: true } })}</div><div>${groupHTML("Next 14 days", c.next, { always: true, emptyText: "Nothing coming up in the next two weeks." })}</div></div>
-      <p class="muted" style="font-size:12px">${esc(I7s("Spot a follow-up or something to prepare? Capture it from the Inbox; it waits there for your next clarify pass."))}</p>`;
+    return html`<div class="fl-cols"><div>${groupH("Past 14 days", c.past, { always: true, emptyText: "Nothing in the past two weeks.", rowOpts: { showStatus: true } })}</div><div>${groupH("Next 14 days", c.next, { always: true, emptyText: "Nothing coming up in the next two weeks." })}</div></div>
+      <p class="muted" style="font-size:12px">${I7s("Spot a follow-up or something to prepare? Capture it from the Inbox; it waits there for your next clarify pass.")}</p>`;
   }
   /** The Waiting for step: follow-ups due (done → review in a week, got it → next) and the ones not due yet. */
   function waitingStep(pfx) {
     const due = waitingDue(), notYet = waitingAll().filter(t => !Engine.followUpDue(t, c0()));
-    let h = due.length ? listHTML(due.sort(byDefault), t => ({ actions: `<div class="fl-acts">${b("wf-done", "Follow up done → review in 1 week", { id: t.id })}${b("wf-next", "Got it → Next", { id: t.id })}</div>` })) : `<p class="muted">${esc(I7s("No follow-ups due right now."))}</p>`;
+    let h = due.length ? listHTML(due.sort(byDefault), t => ({ actions: String(html`<div class="fl-acts">${b("wf-done", "Follow up done → review in 1 week", { id: t.id })}${b("wf-next", "Got it → Next", { id: t.id })}</div>`) })) : String(html`<p class="muted">${I7s("No follow-ups due right now.")}</p>`);
     h += groupHTML("Not due yet", notYet.sort((a, c) => (a.reviewAt || a.start || "").localeCompare(c.reviewAt || c.start || "")), { key: pfx + "-wait-notyet", collapsed: true });
     return h;
   }
@@ -235,21 +241,21 @@
   /** The weekly review's projects step: active projects, those without a next action first, each with a box to add one (Save & edit) and Complete project. */
   function rvProjects() {
     const ps = activeOnly().sort((a, c) => (Engine.projectHasNextAction(a, liveTasks()) - Engine.projectHasNextAction(c, liveTasks())) || a.name.localeCompare(c.name));
-    if (!ps.length) return `<p class="muted">${esc(I7s("No active projects."))}</p>`;
+    if (!ps.length) return html`<p class="muted">${I7s("No active projects.")}</p>`;
     const ts = liveTasks(); const u = U();
-    return ps.map(p => {
+    return html`${ps.map(p => {
       const has = Engine.projectHasNextAction(p, ts);
       const later = Engine.laterInSequence(p, ts);
       const open = ts.filter(t => t.projectId === p.id && isOpen(t) && t.status !== "reference");
       const nexts = open.filter(t => t.status === "next" && !later.has(t.id));
       const waiting = open.filter(t => t.status === "waiting").length;
       const conf = u.confirm === "cp-" + p.id;
-      return `<div class="fl-card ${has ? "" : "flag"}" data-proj="${esc(p.id)}"><h4><span class="dot" style="background:${esc(p.color || "var(--muted)")}"></span><button type="button" class="nm" data-act="nav" data-route="project-${esc(p.id)}" style="font-weight:600">${esc(p.name)}</button>${has ? "" : `<span class="fl-flag">${esc(I7s("No next action"))}</span>`}</h4>
-        <div class="meta"><span>${plural(nexts.length, "next action")}</span>${later.size ? `<span>${esc(I7("laterSeq", "Later in sequence: {n}", { n: later.size }))}</span>` : ""}${waiting ? `<span>${esc(I7("waitingN", "Waiting: {n}", { n: waiting }))}</span>` : ""}<span>${plural(open.length, "open task")}</span></div>
-        ${nexts.length ? `<div class="row-meta" style="margin-top:4px">${nexts.slice(0, 3).map(t => `<span>${ic("next")}${esc(t.title)}</span>`).join("")}</div>` : ""}
-        ${has ? "" : `<form class="fl-inline" data-form="fl" data-do="rv-padd" data-id="${esc(p.id)}" autocomplete="off"><input class="ctl" name="text" placeholder="${esc(I7s("Add the next action and press Enter"))}" aria-label="${esc(I7("nextActionFor", "Next action for {name}", { name: p.name }))}"><button type="button" class="btn sm" data-act="fl" data-do="rv-paddedit" data-id="${esc(p.id)}">${esc(I7s("Save & edit"))}</button></form>`}
-        <div class="fl-inline">${conf ? `<span class="fl-flag">${esc(I7("alsoCompletes", "Completing also completes {tasks}.", { tasks: plural(open.length, "open task") }))}</span>${b("rv-pcomplete", "Confirm complete", { cls: "sm primary", id: p.id })}${b("rv-pcancel", "Cancel", { cls: "sm" })}` : b("rv-pcomplete", "Complete project", { cls: "sm", id: p.id, icon: "done" })}</div></div>`;
-    }).join("");
+      return html`<div class="fl-card ${has ? "" : "flag"}" data-proj="${p.id}"><h4><span class="dot" style="background:${p.color || "var(--muted)"}"></span><button type="button" class="nm" data-act="nav" data-route="project-${p.id}" style="font-weight:600">${p.name}</button>${has ? "" : html`<span class="fl-flag">${I7s("No next action")}</span>`}</h4>
+        <div class="meta"><span>${plural(nexts.length, "next action")}</span>${later.size ? html`<span>${I7("laterSeq", "Later in sequence: {n}", { n: later.size })}</span>` : ""}${waiting ? html`<span>${I7("waitingN", "Waiting: {n}", { n: waiting })}</span>` : ""}<span>${plural(open.length, "open task")}</span></div>
+        ${nexts.length ? html`<div class="row-meta" style="margin-top:4px">${nexts.slice(0, 3).map(t => html`<span>${icH("next")}${t.title}</span>`)}</div>` : ""}
+        ${has ? "" : html`<form class="fl-inline" data-form="fl" data-do="rv-padd" data-id="${p.id}" autocomplete="off"><input class="ctl" name="text" placeholder="${I7s("Add the next action and press Enter")}" aria-label="${I7("nextActionFor", "Next action for {name}", { name: p.name })}"><button type="button" class="btn sm" data-act="fl" data-do="rv-paddedit" data-id="${p.id}">${I7s("Save & edit")}</button></form>`}
+        <div class="fl-inline">${conf ? html`<span class="fl-flag">${I7("alsoCompletes", "Completing also completes {tasks}.", { tasks: plural(open.length, "open task") })}</span>${b("rv-pcomplete", "Confirm complete", { cls: "sm primary", id: p.id })}${b("rv-pcancel", "Cancel", { cls: "sm" })}` : b("rv-pcomplete", "Complete project", { cls: "sm", id: p.id, icon: "done" })}</div></div>`;
+    })}`;
   }
   /** Add the next action typed in a project's review box (quick-add syntax, status next); edit opens it afterwards. */
   function rvAddTo(pid, edit) {
@@ -273,7 +279,7 @@
   /** The Someday step: items ready for a look (promote, archive, delete) and those incubated until later. */
   function rvSomeday() {
     const ready = somedayReady(), notYet = somedayAll().filter(t => Engine.notDueYet(t, c0()));
-    let h = ready.length ? listHTML(ready.sort((a, c) => (a.createdAt || 0) - (c.createdAt || 0)), t => ({ actions: `<div class="fl-acts">${b("sd-promote", "Promote", { id: t.id })}${b("rv-archive", "Archive", { id: t.id })}${b("sd-delete", "Delete", { id: t.id, cls: "danger" })}</div>` })) : `<p class="muted">${esc(I7s("Nothing left to review here."))}</p>`;
+    let h = ready.length ? listHTML(ready.sort((a, c) => (a.createdAt || 0) - (c.createdAt || 0)), t => ({ actions: String(html`<div class="fl-acts">${b("sd-promote", "Promote", { id: t.id })}${b("rv-archive", "Archive", { id: t.id })}${b("sd-delete", "Delete", { id: t.id, cls: "danger" })}</div>`) })) : String(html`<p class="muted">${I7s("Nothing left to review here.")}</p>`);
     h += groupHTML("Not due yet", notYet.sort((a, c) => (a.reviewAt || "").localeCompare(c.reviewAt || "")), { key: "rv-sd-notyet", collapsed: true });
     return h;
   }
@@ -292,18 +298,18 @@
     const oldWaiting = ts.filter(t => t.status === "waiting" && (t.updatedAt || t.createdAt || 0) < nowMs() - 14 * 864e5).length;
     let h = "";
     if (done.length) {
-      h += `<h3 class="fl-h" style="margin-top:4px">${esc(I7("sinceDate", "Since {date}", { date: calLong(ymd(weekStartDate()), { weekday: "long", month: "short", day: "numeric" }) }))}</h3><div class="fl-kpis">
-        <div class="fl-kpi"><b>${done.length}</b><span>${esc(I7("kpiActions", "{count, plural, one {action completed} other {actions completed}}", { count: done.length }))}</span></div>
-        <div class="fl-kpi"><b>${moved.length}</b><span>${esc(I7("kpiProjects", "{count, plural, one {project moved forward} other {projects moved forward}}", { count: moved.length }))}</span></div>
-        ${withEst.length ? `<div class="fl-kpi"><b>${esc(fmtEst(estSum) || "0m")}</b><span>${esc(I7("estAcross", "estimated across {tasks}", { tasks: plural(withEst.length, "task") }))}</span></div>` : ""}
-        ${spent ? `<div class="fl-kpi"><b>${esc(fmtEst(spent))}</b><span>${esc(I7s("tracked on those tasks"))}</span></div>` : ""}</div>${w13h("recapHTML", done)}`;
+      h += html`<h3 class="fl-h" style="margin-top:4px">${I7("sinceDate", "Since {date}", { date: calLong(ymd(weekStartDate()), { weekday: "long", month: "short", day: "numeric" }) })}</h3><div class="fl-kpis">
+        <div class="fl-kpi"><b>${done.length}</b><span>${I7("kpiActions", "{count, plural, one {action completed} other {actions completed}}", { count: done.length })}</span></div>
+        <div class="fl-kpi"><b>${moved.length}</b><span>${I7("kpiProjects", "{count, plural, one {project moved forward} other {projects moved forward}}", { count: moved.length })}</span></div>
+        ${withEst.length ? html`<div class="fl-kpi"><b>${fmtEst(estSum) || "0m"}</b><span>${I7("estAcross", "estimated across {tasks}", { tasks: plural(withEst.length, "task") })}</span></div>` : ""}
+        ${spent ? html`<div class="fl-kpi"><b>${fmtEst(spent)}</b><span>${I7s("tracked on those tasks")}</span></div>` : ""}</div>${raw(w13h("recapHTML", done))}`;
     }
-    h += `<h3 class="fl-h">${esc(I7s("Where your system stands"))}</h3>`;
-    h += `<div class="fl-stat ${inboxN ? "warn" : ""}">${ic(inboxN ? "inbox" : "check")}<span>${esc(inboxN ? I7("stillInbox", "{items} still in your inbox.", { items: plural(inboxN, "item") }) : I7s("Your inbox is empty."))}</span></div>`;
-    if (activeOnly().length) h += `<div class="fl-stat ${noNext.length ? "warn" : ""}">${ic(noNext.length ? "folder" : "check")}<span>${noNext.length ? esc(I7("noNextList", "{projects} without a next action: {names}.", { projects: plural(noNext.length, "active project"), names: noNext.slice(0, 4).map(p => p.name).join(", ") + (noNext.length > 4 ? "…" : "") })) : esc(I7s("Every active project has a next action."))}</span></div>`;
-    if (oldWaiting) h += `<div class="fl-stat warn">${ic("wait")}<span>${esc(I7("oldWaiting", "{items} untouched for more than two weeks.", { items: plural(oldWaiting, "Waiting For item") }))}</span></div>`;
+    h += html`<h3 class="fl-h">${I7s("Where your system stands")}</h3>`;
+    h += html`<div class="fl-stat ${inboxN ? "warn" : ""}">${icH(inboxN ? "inbox" : "check")}<span>${inboxN ? I7("stillInbox", "{items} still in your inbox.", { items: plural(inboxN, "item") }) : I7s("Your inbox is empty.")}</span></div>`;
+    if (activeOnly().length) h += html`<div class="fl-stat ${noNext.length ? "warn" : ""}">${icH(noNext.length ? "folder" : "check")}<span>${noNext.length ? I7("noNextList", "{projects} without a next action: {names}.", { projects: plural(noNext.length, "active project"), names: noNext.slice(0, 4).map(p => p.name).join(", ") + (noNext.length > 4 ? "…" : "") }) : I7s("Every active project has a next action.")}</span></div>`;
+    if (oldWaiting) h += html`<div class="fl-stat warn">${icH("wait")}<span>${I7("oldWaiting", "{items} untouched for more than two weeks.", { items: plural(oldWaiting, "Waiting For item") })}</span></div>`;
     const prev = (S.settings.reviewNotes || {})[T0()] || "";
-    h += `<label class="fl-field fl-ref" style="margin-top:16px">${esc(I7s("Reflection (optional, up to 140 characters)"))}<textarea class="ctl" id="flReflect" maxlength="140" placeholder="${esc(I7s("What would make next week great?"))}">${esc(prev)}</textarea></label>`;
+    h += html`<label class="fl-field fl-ref" style="margin-top:16px">${I7s("Reflection (optional, up to 140 characters)")}<textarea class="ctl" id="flReflect" maxlength="140" placeholder="${I7s("What would make next week great?")}">${prev}</textarea></label>`;
     return h;
   }
 
@@ -315,16 +321,16 @@
   /** The daily review's inbox step: how many items wait, with Process inbox, or that the inbox is clear. */
   function dvInbox() {
     const n = liveTasks().filter(t => t.status === "inbox").length;
-    if (!n) return `<p class="muted">${esc(I7s("Your inbox is clear."))}</p>`;
-    return `<div class="callout"><p><b>${esc(I7("toClarify", "{items} to clarify.", { items: plural(n, "item") }))}</b></p>${b("rv-process", "Process inbox", { cls: "primary", icon: "arrowr" })}</div>`;
+    if (!n) return html`<p class="muted">${I7s("Your inbox is clear.")}</p>`;
+    return html`<div class="callout"><p><b>${I7("toClarify", "{items} to clarify.", { items: plural(n, "item") })}</b></p>${b("rv-process", "Process inbox", { cls: "primary", icon: "arrowr" })}</div>`;
   }
   /** The daily review's focus step: pick today's Focus (up to the focus limit) from the candidates. */
   function dvFocus() {
     const lim = Engine.focusLimit(S.settings); const f = focusCandidates();
-    const star = t => `<div class="fl-acts">${b("dv-focus", VS(t, "focused") ? I7s("Remove from focus") : "Focus", { id: t.id, cls: VS(t, "focused") ? "primary" : "", icon: "focus" })}</div>`;
-    let h = `<p class="muted">${esc(I7("pickUpTo", "Pick up to {n} tasks for Today's Focus.", { n: lim }))} <b>${esc(I7("nOfM", "{n} of {total}", { n: f.focus.length, total: lim }))}</b> ${esc(I7("chosen", "chosen."))}</p>`;
+    const star = t => String(html`<div class="fl-acts">${b("dv-focus", VS(t, "focused") ? I7s("Remove from focus") : "Focus", { id: t.id, cls: VS(t, "focused") ? "primary" : "", icon: "focus" })}</div>`);
+    let h = "" + html`<p class="muted">${I7("pickUpTo", "Pick up to {n} tasks for Today's Focus.", { n: lim })} <b>${I7("nOfM", "{n} of {total}", { n: f.focus.length, total: lim })}</b> ${I7("chosen", "chosen.")}</p>`;
     if (f.focus.length) h += groupHTML("Today's Focus", f.focus, { rowOpts: t => ({ actions: star(t) }) });
-    h += f.cand.length ? groupHTML("Candidates", f.cand, { rowOpts: t => ({ actions: star(t) }) }) : `<p class="muted">${esc(I7s("No available next actions right now."))}</p>`;
+    h += f.cand.length ? groupHTML("Candidates", f.cand, { rowOpts: t => ({ actions: star(t) }) }) : html`<p class="muted">${I7s("No available next actions right now.")}</p>`;
     return h;
   }
   /** Add a task to Today's Focus from the daily review, or remove it; toasts when Focus is full. */
@@ -338,7 +344,7 @@
   function dvComplete() {
     const f = Engine.focusSections(liveTasks(), S.projects, c0());
     const d = dailyToday();
-    return `<div class="fl-kpis"><div class="fl-kpi"><b>${f.focus.length}</b><span>${esc(I7s("in Today's Focus"))}</span></div><div class="fl-kpi"><b>${d.due.length}</b><span>${esc(I7s("due or overdue"))}</span></div><div class="fl-kpi"><b>${liveTasks().filter(t => t.status === "inbox").length}</b><span>${esc(I7s("in the inbox"))}</span></div></div>
-      ${f.focus.length ? listHTML(f.focus) : `<p class="muted">${esc(I7s("No focus tasks picked. Focus still lists everything you can do now."))}</p>`}`;
+    return html`<div class="fl-kpis"><div class="fl-kpi"><b>${f.focus.length}</b><span>${I7s("in Today's Focus")}</span></div><div class="fl-kpi"><b>${d.due.length}</b><span>${I7s("due or overdue")}</span></div><div class="fl-kpi"><b>${liveTasks().filter(t => t.status === "inbox").length}</b><span>${I7s("in the inbox")}</span></div></div>
+      ${f.focus.length ? listH(f.focus) : html`<p class="muted">${I7s("No focus tasks picked. Focus still lists everything you can do now.")}</p>`}`;
   }
 })();

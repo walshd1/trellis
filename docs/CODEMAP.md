@@ -2067,7 +2067,7 @@ Trellis UI flows, the start-up core
 
 - Loads: start-up
 - Defines (main: `Flows`): `Flows`, `nextActionPrompt`, `refreshSettings`, `SETTINGS_CATEGORY_OF`, `openSettingsAt`
-- Tests: agendas.smoke.js, appflowy-ai.smoke.js, features.smoke.js, plane-b.smoke.js, settings-redraw.smoke.js*, settings-setters.test.js*, track-sync.smoke.js, ui-flows.smoke.js, w13-wave-e.smoke.js, wave5-data.smoke.js, wave9-ai.smoke.js, workspaces-scope.smoke.js
+- Tests: agendas.smoke.js, appflowy-ai.smoke.js, features.smoke.js, html-tag.smoke.js*, plane-b.smoke.js, settings-redraw.smoke.js*, settings-setters.test.js*, track-sync.smoke.js, ui-flows.smoke.js, w13-wave-e.smoke.js, wave5-data.smoke.js, wave9-ai.smoke.js, workspaces-scope.smoke.js
 
 <a id="f-js-review-reflection-card-js"></a>
 ### js/review/reflection-card.js
@@ -2144,7 +2144,7 @@ Mind Sweep and Paste list (brain dump), prefix fl, data-do sweep-*, bd-*
 Weekly and Daily Review, prefix fl, data-do rv-*, dv-*, rh-*, wf-*, sd-*
 
 - Loads: lazy, loaded by `js/review/flows.js Lazy.group("review")`; Weekly / Daily Review and the review overview, the Lazy group "review" of js/review/flows.js.
-- Tests: features.smoke.js, r10-views.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, r10-views.smoke.js
 
 <a id="area-notes"></a>
 ## notes: Block editor, document pages, slip box (Zettelkasten), search, citations, docs features, office export
