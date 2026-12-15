@@ -55,7 +55,7 @@ and run `npm run gen`. `.gitattributes` marks them `linguist-generated`, so revi
 | `docs/TESTMAP.md` | every test file's header | `node scripts/testmap.js` |
 | `docs/api/openapi.json` | `server/src/int-api-openapi.js` | `node server/src/int-api-openapi.js --write` |
 | `deploy/k8s/*/trellis.yaml` | the Helm chart, `deploy/k8s/values-*.yaml` | `node scripts/k8s-render.js` (needs Helm or Docker; not in `npm run gen`) |
-| `deploy/test/schemas/*.json` | Kubernetes API schemas | `node scripts/k8s-schemas.js` |
+| `deploy/test/schemas/*.json` | Kubernetes API schemas | `node scripts/k8s-schemas.js` (fetches them; not in `npm run gen`) |
 
 ## How the code is organised
 

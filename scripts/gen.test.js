@@ -22,7 +22,7 @@ test("GEN-02 every generator exists; app/lib comes before server/vendor, the blo
   const at = s => order.indexOf(s);
   assert.ok(at("scripts/esm-lib.js") < at("server/scripts/vendor.js"));
   assert.ok(at("scripts/i18n-embed.js") < at("scripts/codemap.js") && at("scripts/preload-sync.js") < at("scripts/codemap.js"));
-  for (const s of ["scripts/env-reference.js", "scripts/testmap.js", "scripts/version.js"]) assert.ok(at(s) >= 0, s);
+  for (const s of ["scripts/env-reference.js", "server/src/int-api-openapi.js", "scripts/testmap.js", "scripts/version.js"]) assert.ok(at(s) >= 0, s); // every generated file CONTRIBUTING.md lists, but the Helm render and the fetched schemas
   assert.equal(G.STEPS.find(s => s[1] === "scripts/version.js")[2], null, "versions are only checked: version.js sync changes them on purpose");
 });
 

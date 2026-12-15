@@ -6,9 +6,9 @@
  * (server/scripts/vendor.js, which has no check of its own: gen.js compares the files it would write); the locale scripts
  * and the embedded English block (i18n-embed.js) and the preload block of app/index.html (preload-sync.js), both before
  * docs/CODEMAP.md (codemap.js), which counts index.html and the start-up scripts; the env table in docs/OPERATIONS.md
- * (env-reference.js); docs/TESTMAP.md (testmap.js); last the version check (version.js --check, check-only in both
+ * (env-reference.js); the public API description docs/api/openapi.json (server/src/int-api-openapi.js); docs/TESTMAP.md (testmap.js); last the version check (version.js --check, check-only in both
  * modes: `node scripts/version.js sync` changes versions on purpose). deploy/k8s is left out: its renderer needs Helm or
- * Docker (node scripts/k8s-render.js). No dependencies. Tests: scripts/gen.test.js. */
+ * Docker (node scripts/k8s-render.js), and so are deploy/test/schemas (node scripts/k8s-schemas.js fetches them). No dependencies. Tests: scripts/gen.test.js. */
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
@@ -27,6 +27,7 @@ const STEPS = [
   ["index.html preload block", "scripts/preload-sync.js", [], ["--check"]],
   ["docs/CODEMAP.md", "scripts/codemap.js", [], ["--check"]],
   ["docs/OPERATIONS.md environment table", "scripts/env-reference.js", [], ["--check"]],
+  ["docs/api/openapi.json", "server/src/int-api-openapi.js", ["--write"], ["--check"]],
   ["docs/TESTMAP.md", "scripts/testmap.js", [], ["--check"]],
   ["versions (check only)", "scripts/version.js", null, ["--check"]],
 ];
