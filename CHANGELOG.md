@@ -144,6 +144,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Server: the MCP tools of the server's endpoint and of the local stdio helper are one table, `src/mcp-tools.js`. The
+  six tools both offer (search, people, complete, archive, reopen, restore) now have the same title, description and
+  annotations on both; the helper's gain `openWorldHint: false` and the server's longer descriptions. The list, get
+  and project tools stay separate on purpose (the helper's simpler inputs) and the table says why.
+  `trellis_put_data`'s input schema now says it takes no other properties, like every other tool. Tests MTL-01 to
+  MTL-03. Clean code audit SRV-21.
 - Server: the message bus core no longer names its adapters. Each adapter module gives its options from the bus
   settings (`optionsFrom`), the health fields it shows (`healthKeys`) and whether its broker dead-letters a refused
   message itself (`brokerDeadLetters`: RabbitMQ yes, Kafka no); `bus/config.js` `adapterKinds` lists the adapters

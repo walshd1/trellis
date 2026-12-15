@@ -48,9 +48,9 @@ describe("W5S-01 quick add uses the user's syntax style (default Mindwtr, like t
   });
 
   test("MCP tool description names the user's style", async () => {
-    const { TOOLS } = (() => { const src = require("node:fs").readFileSync(require.resolve("../src/mcp-stdio.js"), "utf8"); return { TOOLS: src }; })();
-    assert.match(TOOLS, /user's chosen style/);
-    assert.doesNotMatch(TOOLS, /Send `input` to use Trellis quick-add syntax/);
+    const add = require("../src/mcp-tools").HELPER_WRITE_TOOLS.find(t => t.name === "trellis_add_task");
+    assert.match(add.description, /user's chosen style/);
+    assert.doesNotMatch(add.description, /Send `input` to use Trellis quick-add syntax/);
   });
 });
 

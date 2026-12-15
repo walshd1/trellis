@@ -5,7 +5,8 @@
           (the entry point, and every require() the helper reaches, server/mcpb/pack.js files())
    MB-02  read-only by default: allow_write defaults to false and is the only switch for TRELLIS_MCP_WRITE; the token is
           marked sensitive; the consent text names the AI provider and says stdio is not a sandbox
-   MB-03  the tools it lists are the helper's own (src/mcp-stdio.js READ_TOOLS + WRITE_TOOLS)
+   MB-03  the tools it lists are the helper's own (src/mcp-tools.js HELPER_READ_TOOLS + HELPER_WRITE_TOOLS), and the
+          bundle carries that file
    MB-04  pack.js writes a ZIP whose entries are the manifest and those files, and the same sources give the same bytes
    Run: cd server && node --test test/mcpb.test.js */
 const { test } = require("node:test");
@@ -45,9 +46,10 @@ test("MB-02 read-only by default; the token is sensitive; the consent text", () 
 });
 
 test("MB-03 the listed tools are the helper's", () => {
-  const src = fs.readFileSync(path.join(ROOT, m.server.entry_point), "utf8");
-  const names = [...src.matchAll(/\{ name: "(trellis_[a-z_]+)"/g)].map(x => x[1]);
+  const { HELPER_READ_TOOLS, HELPER_WRITE_TOOLS } = require("../src/mcp-tools");
+  const names = HELPER_READ_TOOLS.concat(HELPER_WRITE_TOOLS).map(t => t.name);
   assert.deepEqual(m.tools.map(t => t.name).sort(), [...new Set(names)].sort());
+  assert.ok(pack.files().includes("server/src/mcp-tools.js"), "the bundle carries the tool table");
 });
 
 test("MB-04 pack.js writes a reproducible ZIP of the manifest and the helper's files", () => {

@@ -23,6 +23,7 @@
  */
 const crypto = require("node:crypto");
 const T = require("./trellis");
+const { SERVER_TOOLS } = require("./mcp-tools");
 const { safeJsonParse, stripProtoKeys } = require("./security"); // wave 11: prototype-safe input
 /* Input caps (wave 11): JSON-RPC batch size and capture text length. */
 const MAX_BATCH = 50, MAX_TEXT = 20000;
@@ -34,107 +35,6 @@ const SCOPES = ["read", "capture", "write"];
 const FULL = Object.freeze({ name: "full", id: null, scopes: SCOPES, projects: [], form: "internal" });
 const SERVER_INFO = { name: "trellis-sync", title: "Trellis Sync", version: require("../package.json").version };
 
-const TOOLS = [
-  {
-    name: "trellis_get_data",
-    title: "Get Trellis snapshot",
-    description: "Return the full Trellis sync snapshot (tasks, projects, settings, tombstones) stored on this server, plus its etag.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
-    annotations: { readOnlyHint: true, openWorldHint: false },
-  },
-  {
-    name: "trellis_put_data",
-    title: "Merge Trellis snapshot",
-    description: "Merge a Trellis snapshot into the server copy (newest edit per record wins; deletions are kept). Returns merge stats and the new etag. Never overwrites blindly.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        snapshot: { description: "A trellis-sync snapshot object ({format:'trellis-sync', version:1, tasks, projects, settings, tombstones}), or the same as a JSON string.", type: ["object", "string"] },
-        ifMatch: { type: "string", description: "Optional etag from trellis_get_data; the merge is refused if the server copy changed since." },
-      },
-      required: ["snapshot"],
-    },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  },
-  {
-    name: "trellis_capture",
-    title: "Capture to Trellis Inbox",
-    description: "Create a Trellis Inbox task. The first line of `text` becomes the title (read with the user's quick-add style: default Mindwtr, e.g. dates, @context, #tag, +Project), the full text the notes.",
-    inputSchema: { type: "object", properties: { text: { type: "string", minLength: 1 } }, required: ["text"], additionalProperties: false },
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  },
-  {
-    name: "trellis_search",
-    title: "Search Trellis",
-    description: "Search live Trellis tasks and projects by text (title, notes, tags, contexts, assignee).",
-    inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 200 } }, required: ["query"], additionalProperties: false },
-    annotations: { readOnlyHint: true, openWorldHint: false },
-  },
-  {
-    name: "trellis_sync_sources",
-    title: "Sync issue and Microsoft 365 sources",
-    description: "Fetch the task sources configured on this Trellis Sync server (GitHub / GitLab issues assigned to you, Microsoft To Do, Outlook flagged mail, Planner) and import or update them as Trellis tasks. Pass `sources` to save source settings first (tokens are stored on the server and never returned). Returns per-source counts.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        sources: { type: "array", description: "Optional source settings to save before syncing: [{id?, type: 'github'|'gitlab'|'mstodo'|'outlookMail'|'planner'|'gitea'|'redmine'|'jira'|'openproject'|'azdo'|'linear'|'clickup'|'trello'|'deck'|'youtrack'|'bugzilla'|'pagure'|'taiga'|'phabricator'|'todoist'|'kanboard'|'shortcut'|'trac', token?, user? (Jira e-mail; the login for Bugzilla, Pagure, Kanboard, Trac), baseUrl?, projectName?, writeBack?}]. Omit to sync what is saved.", items: { type: "object" } },
-        ids: { type: "array", items: { type: "string" }, description: "Only sync these source ids." },
-      },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-  },
-  {
-    name: "trellis_notifications",
-    title: "E-mail reminders and digest",
-    description: "Read or change this account's e-mail notifications on the Trellis Sync server (reminders when they come due, and a daily digest of overdue and due-today tasks). Send `email` to change settings, `verify: true` to send the confirmation e-mail to the address, `confirm` with the code from that e-mail, `test: true` to send a test e-mail, `digest: true` to send the digest now. Mail goes only to a confirmed address. Returns the current settings and whether the server can send mail.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        email: { type: "object", properties: { to: { type: "string" }, reminders: { type: "boolean" }, digest: { type: "boolean" }, digestTime: { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" } }, additionalProperties: false },
-        test: { type: "boolean" }, digest: { type: "boolean" }, verify: { type: "boolean" }, confirm: { type: "string", pattern: "^tmv_[A-Za-z0-9_-]{43}$" },
-      },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
-  },
-  // round 10 (N7): task lifecycle with optional version checks, the same rules as POST /v1/tasks/:id/complete|archive|reopen|restore
-  { name: "trellis_complete_task", title: "Complete a Trellis task", description: "Complete a task the Trellis way (a repeating task gets its next occurrence). Pass expectedVersion (the task's ETag / versions[id] from GET /v1/tasks) to refuse the change if the task changed since.", inputSchema: { type: "object", properties: { id: { type: "string" }, expectedVersion: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } },
-  { name: "trellis_archive_task", title: "Archive a Trellis task", description: "Archive a task. Optional expectedVersion as for trellis_complete_task.", inputSchema: { type: "object", properties: { id: { type: "string" }, expectedVersion: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false } },
-  { name: "trellis_reopen_task", title: "Reopen a Trellis task", description: "Turn a done, archived or cancelled task back into an open one with the same id (status next by default, or inbox, waiting, someday). Refuses tasks in Trash and the finished instance of a repeating task that already has its next one.", inputSchema: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["next", "inbox", "waiting", "someday"] }, expectedVersion: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
-  { name: "trellis_restore_task", title: "Restore a Trellis task from Trash", description: "Bring a task back from Trash.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
-  { name: "trellis_list_people", title: "List people", description: "The people in Trellis (Settings → People), read-only.", inputSchema: { type: "object", properties: { deleted: { type: "boolean" } }, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } },
-  // state-of-the-art suggestion 5: narrow reads (a page of tasks, one task, a page of projects) instead of the whole snapshot
-  {
-    name: "trellis_list_tasks",
-    title: "List Trellis tasks",
-    description: "A page of tasks. Filter by view (a status, or open / all), projectId, a date range on due or start, and text. Returns at most `limit` tasks and a `nextCursor` for the next page. format concise (default) gives the main fields; detailed gives whole records.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        view: { type: "string", enum: ["open", "all", "inbox", "next", "waiting", "someday", "reference", "done", "archived"], description: "open (default): not done or archived; all: every live task; or one status." },
-        projectId: { type: ["string", "null"], description: "Only this project's tasks (null: tasks without a project)." },
-        dateField: { type: "string", enum: ["due", "start"], description: "The date the range applies to (default due)." },
-        from: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "First day of the range (YYYY-MM-DD), inclusive." },
-        to: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Last day of the range (YYYY-MM-DD), inclusive." },
-        query: { type: "string", maxLength: 1000 },
-        cursor: { type: "string", maxLength: 200, description: "nextCursor from the previous page (the same filters)." },
-        limit: { type: "integer", minimum: 1, maximum: 200 },
-        format: { type: "string", enum: ["concise", "detailed"] },
-      },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, openWorldHint: false },
-  },
-  { name: "trellis_get_task", title: "Get a Trellis task", description: "One task by id: the whole record, its version (for expectedVersion) and its origin.", inputSchema: { type: "object", properties: { id: { type: "string", maxLength: 80 } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } },
-  {
-    name: "trellis_list_projects",
-    title: "List Trellis projects",
-    description: "A page of live projects with their open task counts. Returns at most `limit` projects and a `nextCursor`.",
-    inputSchema: { type: "object", properties: { query: { type: "string", maxLength: 1000 }, cursor: { type: "string", maxLength: 200 }, limit: { type: "integer", minimum: 1, maximum: 200 } }, additionalProperties: false },
-    annotations: { readOnlyHint: true, openWorldHint: false },
-  },
-];
 
 /* Output schemas (MCP 2025-06-18 tools/list outputSchema). They describe structuredContent and stay open
    (additionalProperties allowed, nothing required) so a tool error ({error, status}) conforms too. */
@@ -157,7 +57,8 @@ const OUTPUT = {
   trellis_get_task: obj(Object.assign({ task: TASK_OBJ, version: { type: "string" }, origin: ORIGIN }, ERR)),
   trellis_list_projects: obj(Object.assign({ projects: { type: "array", items: obj({ id: { type: "string" }, name: { type: "string" }, status: { type: ["string", "null"] }, openTasks: { type: "integer" } }) }, total: { type: "integer" }, nextCursor: { type: ["string", "null"] } }, ERR)),
 };
-for (const t of TOOLS) t.outputSchema = OUTPUT[t.name];
+/* The tools (src/mcp-tools.js, shared with the stdio helper), each with its output schema. */
+const TOOLS = SERVER_TOOLS.map(t => Object.freeze(Object.assign({}, t, { outputSchema: OUTPUT[t.name] })));
 
 /* Scopes per tool, enforced on the server. capture: trellis_capture only (write includes it); write: every other change.
    A project-limited secret reaches the tools that can be held to its projects (PROJECT_OK) and nothing else. */
