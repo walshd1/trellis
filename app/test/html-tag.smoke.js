@@ -20,6 +20,9 @@
  *   HT-23 js/review/agendas.js the Agendas list, an agenda page (each item's options, confirm delete, history with minutes,
  *         the Minutes panel and its review), a meeting, a finished meeting, the templates page and its editor, the Finish,
  *         Save as template and Add to agenda dialogs, the drawer section and menu item and the People page button
+ *   HT-24 js/notes/docs-org-ui.js All docs (list and grid, every grouping, filters, nothing found, a selection and its
+ *         confirm), tag pages, collection and folder pages (list, grid, views, rules), the Add docs picker as it filters,
+ *         Save as view, Rename and the page's Add to collection and Move to folder dialogs
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -351,6 +354,44 @@ const SNAP_AGENDAS = ([[a, m, o, t1, cap]]) => {
   return out;
 };
 
+/* Organising docs (HT-24): pages with hostile titles, bodies, icons and tags (one coloured), a favourite and a child page,
+   a collection with rules and a task member, a folder with a sub-folder, a collection and a tag, a collection outside it, and a saved view. */
+const SEED_DOCSORG = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, W = DocsOrg;
+  const a = AFP.create({ title: "Doc " + X, body: "Body " + X + " [[x]] **b**" }), b = AFP.create({ title: "Child " + X, body: "" }), c = AFP.create({ title: "Icon", body: "" });
+  AFP.update(a.id, { favorite: true }); AFP.update(b.id, { parentId: a.id }); AFP.update(c.id, { icon: "★" + X }); W9P.flush();
+  W.setTags(a.id, ["t" + X, "plain"]); W.setTags(c.id, ["plain"]);
+  S.settings.tagColors = { plain: "#ff0000", ["t" + X]: "red" + X };
+  const t = createTask({ title: "Task " + X, status: "next" }).id;
+  const k = W.create("collection", "Coll " + X); W.add(k.id, a.id); W.add(k.id, t); k.rules = { tag: "plain", when: "7", fav: true }; W.write(k);
+  const f = W.create("folder", "Fold " + X), sub = W.create("folder", "Sub " + X, f.id); W.add(f.id, k.id); W.add(f.id, "tag:t" + X); W.moveToFolder(b.id, f.id); W.create("collection", "Other " + X);
+  S.settings.docViews = [{ id: "v1", name: "View " + X, u: {} }, { id: "v2", name: "Plain", u: {} }];
+  saveSettings();
+  return { pid: [a.id, b.id, k.id, f.id, sub.id, t] };
+};
+const SNAP_DOCSORG = ([[a, b, k, f, sub]]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, W = DocsOrg, out = {}, keepU = W.U();
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  S.ui.dxoView = "v1";
+  for (const view of ["list", "grid"]) for (const group of ["", "parent", "tag", "fav", "coll", "edited"]) { W.setU({ view, group }); out[`docs ${view} ${group}`] = BODY["dxo-docs"](); }
+  W.setU({ view: "list", group: "", tag: "plain", when: "7", coll: k, folder: f, fav: true, q: "Doc" }); out["docs filtered"] = BODY["dxo-docs"]();
+  W.setU({ tag: "", when: "", coll: "", folder: "", fav: false, q: "zzz" }); out["docs none"] = BODY["dxo-docs"](); W.setU({ q: "" });
+  S.ui.dxoSel = new Set([a]); out["docs selected"] = BODY["dxo-docs"](); S.ui.dxoConfirm = true; out["docs confirm"] = BODY["dxo-docs"](); S.ui.dxoConfirm = false; S.ui.dxoSel = new Set();
+  out["tag hostile"] = BODY["dxo-tag"]({ tag: "t" + X }); out["tag plain"] = BODY["dxo-tag"]({ tag: "plain" }); out["tag none"] = BODY["dxo-tag"]({ tag: "nope" + X });
+  for (const v of ["list", "grid", "views"]) { S.ui.dxoObjView = v; out["coll " + v] = BODY["dxo-obj"]({ oid: k }); out["folder " + v] = BODY["dxo-obj"]({ oid: f }); }
+  S.ui.dxoObjView = "list"; out["sub folder"] = BODY["dxo-obj"]({ oid: sub });
+  ACT["dxo-save-view"](); out["save view"] = wrap(); closeModal();
+  ACT["dxo-rename"](null, null, { v: k }); out.rename = wrap(); closeModal();
+  ACT["dxo-addm"](null, null, { v: f }); out.add = wrap();
+  const q = document.getElementById("dxo-pq");
+  for (const v of ["o", "zzz", "task"]) { q.value = v; q.dispatchEvent(new Event("input", { bubbles: true })); out["add " + v] = wrap(); }
+  closeModal(); ACT["dxo-addm"](null, null, { v: k }); out["add coll"] = wrap(); closeModal();
+  ACT["dxo-pg-coll"](null, null, { v: a }); out["page coll"] = wrap(); closeModal();
+  ACT["dxo-pg-folder"](null, null, { v: b }); out["page folder"] = wrap(); closeModal();
+  S.ui.dxoView = null; W.setU(keepU);
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -364,6 +405,7 @@ const compare = async (p, ev, ok, which, files) => {
   const [seed, snap, group] = home ? [SEED, SNAP, "planehome"] : files[0] === "devices-ui" ? [() => ({}), SNAP_DEVICES, "devices"]
     : files[0] === "review-wizard" ? [SEED_REVIEW, SNAP_REVIEW, "review"] : files[0] === "clarify" ? [SEED_CLARIFY, SNAP_CLARIFY, "clarify"]
     : files[0] === "docs-publish-ui" ? [SEED_PUBLISH, SNAP_PUBLISH, "publish"] : files[0] === "agendas" ? [SEED_AGENDAS, SNAP_AGENDAS, "agendas"]
+    : files[0] === "docs-org-ui" ? [SEED_DOCSORG, SNAP_DOCSORG, "docsorg"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -417,5 +459,9 @@ run(async () => {
   await T("HT-23", async ({ p, ev, ok }) => { // js/review/agendas.js
     const now = await compare(p, ev, ok, "agendas", ["agendas"]);
     ok(/agd-opts/.test(now["agenda open it1"]) && /agd-due/.test(now.agenda) && /agd-cap"/.test(now.agenda) && /agd-rec/.test(now.agenda) && /agd-min/.test(now.agenda) && /agd-tx/.test(now["agenda minutes"]) && /agd-review/.test(now["agenda review"]) && /agd-tpl-ed/.test(now["templates editor"]) && /agd-start/.test(now.list) && /agd-fin/.test(now.finish) && /agd-ref/.test(now.pick) && /agd-on/.test(now.drawer) && /agd-pick/.test(now["drawer menu"]) && /agd-person/.test(now.people), "the checked markup holds item options, a task reference, a captured item, history with minutes, the Minutes panel and review, the template editor, the dialogs and the drawer and People additions");
+  }, O);
+  await T("HT-24", async ({ p, ev, ok }) => { // js/notes/docs-org-ui.js
+    const now = await compare(p, ev, ok, "docsorg", ["docs-org-ui"]);
+    ok(/dxo-vchip on/.test(now["docs list "]) && /dxo-card/.test(now["docs grid "]) && /dxo-gh/.test(now["docs list tag"]) && /dxo-tag/.test(now["docs list "]) && /dxo-bulk "/.test(now["docs selected"]) && /danger/.test(now["docs confirm"]) && /dxo-tagbar/.test(now["tag plain"]) && /dxo-rules/.test(now["coll list"]) && /data-om-coll/.test(now["coll views"]) && /dxo-addtagl/.test(now["folder list"]) && /folder-/.test(now["folder list"]) && /dxo-addm-do/.test(now["add o"]) && /muted/.test(now["add zzz"]) && /dxo-pg-coll-tg/.test(now["page coll"]) && /dxo-pg-folder-do/.test(now["page folder"]), "the checked markup holds saved views, list and grid, groups, tags, the bulk bar, a tag page, a collection with rules and views, a folder, the picker and the page dialogs");
   }, O);
 });

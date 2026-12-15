@@ -2421,7 +2421,7 @@ Organisation of documents, start-up part
 
 - Loads: start-up
 - Defines (main: `DocsOrg`): `DocsOrg`, `DXO`
-- Tests: docs-org.smoke.js, html-tag.test.js*, io-more.smoke.js*, r10-notes.smoke.js*, sidebar-redraw.test.js, ui-layout.smoke.js
+- Tests: docs-org.smoke.js, html-tag.smoke.js*, html-tag.test.js*, io-more.smoke.js*, r10-notes.smoke.js*, sidebar-redraw.test.js, ui-layout.smoke.js
 
 <a id="f-js-notes-docs-png-export-js"></a>
 ### js/notes/docs-png-export.js
@@ -2519,7 +2519,7 @@ Import for pages, the part loaded on first use
 Organisation of documents, the pages
 
 - Loads: lazy, loaded by `js/notes/docs-org.js Lazy.group("docsorg")`; All docs, tag and folder / collection pages, the Lazy group "docsorg" of js/notes/docs-org.js.
-- Tests: features.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-notes-docs-png-render-js"></a>
 ### js/notes/docs-png-render.js
