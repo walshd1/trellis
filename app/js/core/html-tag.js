@@ -11,8 +11,8 @@
  * that hands its result to code expecting a string returns String(html`…`).
  *
  * Loaded lazily, as the first file of each Lazy group whose files use it (js/plane/home-analytics.js, group "planehome",
- * for js/plane/home-widgets.js), and by js/objects/objects.js before js/objects/files.js (both through lzSrc, so it runs
- * once); start-up code does not use it. Node: module.exports (esc must be a global, as on the page).
+ * for js/plane/home-widgets.js), by js/objects/objects.js before js/objects/files.js, and by js/ai/chat.js and ai-writer.js
+ * before js/ai/ai-build.js (all through lzSrc, so it runs once); start-up code does not use it. Node: module.exports (esc must be a global, as on the page).
  * Tests: app/test/html-tag.test.js (the tag, and identical output of the converted render functions for the same inputs,
  * hostile ones included). */
 "use strict";

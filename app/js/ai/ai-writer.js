@@ -292,7 +292,7 @@
     [...new Set(ids || [])].forEach(id => { const t = S.tasks[id]; if (!t) return; logActivity(t, "ai", null, label, "ai"); t.activity[t.activity.length - 1].at = pv.at || Date.now(); saveTask(t); });
   }
   /** Changes an answer that saw outside content leads to: into the review list (nothing is written before Apply). → Promise of the plan */
-  const toReview = (ops, title, pv) => lzJS("ai/ai-build").then(() => { const p = W.AIB.review(ops, title || IT("outsideReview", "Review these changes")); if (pv) p.prov = pv; return p; });
+  const toReview = (ops, title, pv) => lzJS("core/html-tag").then(() => lzJS("ai/ai-build")).then(() => { const p = W.AIB.review(ops, title || IT("outsideReview", "Review these changes")); if (pv) p.prov = pv; return p; });
   /** The notice under an answer or result that saw outside content. */
   const outsideNote = () => `<p class="muted afa-outside" role="note">${esc(IT("outsideNote", "Outside content was included (imported, shared or attached text). Changes from this answer go to a review list first."))}</p>`;
   /** Whether a writer target holds outside text (its record, or a flag from the answer it came from). */

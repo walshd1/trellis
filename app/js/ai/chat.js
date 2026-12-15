@@ -145,9 +145,9 @@
 `);
 
   /* AI builder entry points (prefix aib, CONTRACT.md "AI builder"); the work is in js/ai/ai-build.js, ai-canvas.js and
-     ai-context.js, loaded on first use. The whiteboard, page block menu and page chat parts wait for every script. */
+     ai-context.js, loaded on first use after the html tag (js/core/html-tag.js). The whiteboard, page block menu and page chat parts wait for every script. */
   const L = LXP("aib."), H = { build: false };
-  const B = () => lzJS("ai/ai-build"), lz = { 0: B, c: () => B().then(() => lzJS("ai/ai-canvas")), x: () => B().then(() => lzJS("ai/ai-context")) };
+  const B = () => lzJS("core/html-tag").then(() => lzJS("ai/ai-build")), lz = { 0: B, c: () => B().then(() => lzJS("ai/ai-canvas")), x: () => B().then(() => lzJS("ai/ai-context")) };
   const run = (f, m, ...a) => lz[f]().then(() => window.AIB[m](...a)).catch(e => toast(String((e && e.message) || e)));
   Layers.add("body:afa-chat", (a, inner) => inner(a).replace('<form class="afa-chat-form"', `<label class="switch aib-mode"><input type="checkbox" data-act-change="aib-mode"${H.build ? " checked" : ""}><span>${esc(L("mode"))}</span></label>$&`));
   ACT["aib-mode"] = el => { H.build = el.checked; };

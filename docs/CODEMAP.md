@@ -71,7 +71,7 @@ Folder: `app/js/core`. Contract: [CONTRACT.md, core](../app/CONTRACT.md#feature-
 | [`js/core/save-safety.js`](#f-js-core-save-safety-js) | start-up | Save-failure banner with Try again, instead of a passing toast |
 | [`js/core/render-perf.js`](#f-js-core-render-perf-js) | start-up | Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a worker (W11P |
 | [`js/core/a11y.js`](#f-js-core-a11y-js) | lazy, loaded by `js/core/ui-layout.js Lazy.group("a11y")` | Keyboard and screen-reader glue for WCAG 2.2 AA, with dialog names, focus trap and return, keyboard row focus, tab arrows and a sync live region |
-| [`js/core/html-tag.js`](#f-js-core-html-tag-js) | lazy, loaded by `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")` | The html tagged template (global HtmlTag |
+| [`js/core/html-tag.js`](#f-js-core-html-tag-js) | lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")` | The html tagged template (global HtmlTag |
 | [`js/core/link-providers.js`](#f-js-core-link-providers-js) | lazy, loaded by `js/core/url-scheme.js` | Link providers: the apps allowed to add tasks through trellis:// links (Shortcuts, Raycast, Alfred, Tasker, a bookmarklet …), their pairing, tokens and limits, the "Ask … |
 | [`js/core/parse-langs.js`](#f-js-core-parse-langs-js) | lazy, loaded by `js/i18n/languages.js` | Trellis — the quick-add parser's date and time words in the interface languages (js/core/parse.js LOC_WORDS and TIME_WORDS, moved out of start-up: about 37 KB that only … |
 | [`js/core/tab-writer.js`](#f-js-core-tab-writer-js) | lazy, loaded by `js/sync/auto-sync.js Lazy.group("tabs")` | One writer tab and change notices between tabs |
@@ -376,7 +376,7 @@ Keyboard and screen-reader glue for WCAG 2.2 AA, with dialog names, focus trap a
 
 The html tagged template (global HtmlTag
 
-- Loads: lazy, loaded by `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")`; Lazy: the html tagged template (HtmlTag), the first file of each Lazy group whose files use it ("planehome").
+- Loads: lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")`; Lazy: the html tagged template (HtmlTag), the first file of each Lazy group whose files use it ("planehome").
 - Defines (main: `HtmlTag`): `HtmlTag`
 - Tests: features.smoke.js, globals.smoke.js, html-tag.test.js
 
@@ -3519,7 +3519,7 @@ AI builder: chat "Make changes", starter space, the review list and undo; loaded
 
 - Loads: lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`; lazy (js/ai/chat.js): chat Make changes, starter space, review list and undo
 - Defines (main: `AIB`): `AIB`
-- Tests: ai-build.smoke.js*, ai-session.smoke.js, d-ai.smoke.js, r10-presets.smoke.js*, test-recorders.test.js
+- Tests: ai-build.smoke.js*, ai-session.smoke.js, d-ai.smoke.js, html-tag.test.js, r10-presets.smoke.js*, test-recorders.test.js
 
 <a id="f-js-ai-ai-canvas-js"></a>
 ### js/ai/ai-canvas.js
@@ -4716,7 +4716,7 @@ Trellis live character merge for one block of text (docs/P2P-MULTIUSER-PLAN.md 2
 | `js/calendar/two-way-sync.js` | `js/sync/auto-sync.js Lazy.group("calsync")` |
 | `js/calendar/week-numbers.js` | `js/calendar/calendar.js Lazy.group("calendar")` |
 | `js/core/a11y.js` | `js/core/ui-layout.js Lazy.group("a11y")` |
-| `js/core/html-tag.js` | `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")` |
+| `js/core/html-tag.js` | `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")` |
 | `js/core/link-providers.js` | `js/core/url-scheme.js` |
 | `js/core/parse-langs.js` | `js/i18n/languages.js` |
 | `js/core/tab-writer.js` | `js/sync/auto-sync.js Lazy.group("tabs")` |

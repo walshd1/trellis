@@ -144,6 +144,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the AI builder (js/ai/ai-build.js) builds its review list, review dialog and Starter space dialog with the
+  `html` tag, so its 22 `esc()` calls are gone; js/ai/chat.js and js/ai/ai-writer.js load the tag before it (lazy code
+  only, no start-up cost). html-tag.test HT-11 and HT-12 run the old file (a test fixture) and the new one side by
+  side over every plan state, the Starter result, waiting and error states, with hostile text, and require the same
+  HTML. Also covered by the ai-build smoke.
 - App: js/objects/files.js builds all its markup with the `html` tag (js/core/html-tag.js): the Files library, a
   file's page, the delete dialog and the previews. Values are escaped by default, so its 30 hand-written `esc()` calls
   are gone; icons and object chips are marked safe with `raw()`. js/objects/objects.js loads the tag first, through

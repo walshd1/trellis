@@ -12,10 +12,12 @@
  * skipped). Plans live in memory only (an answer's list is gone after a reload; applied changes are ordinary records).
  * API: AIB = {send(q), starter(), plan(ops, skipped), planHTML(p), apply(p), undo(p), norm(changes, {only}), starterOps(r),
  *   review(ops, title, skipped), gate(), plans, test}; js/ai/ai-canvas.js and js/ai/ai-context.js add theirs.
- * Tests: test/ai-build.smoke.js (AIB-xx). */
+ * Markup is built with the html tag (js/core/html-tag.js): values are escaped by default.
+ * Tests: test/ai-build.smoke.js (AIB-xx), test/html-tag.test.js (HT-11, HT-12: the same markup as before the html tag). */
 "use strict";
 const AIB = (() => {
   const W = window, L = LXP("aib."), T = { prompts: recentLog() };
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, loaded first by js/ai/chat.js
   const A = () => W.AFA;
   const arr = SafeJSON.list; // lib/sync-merge.js
   const str = (v, n) => (typeof v === "string" || typeof v === "number" ? String(v) : "").trim().slice(0, n);
@@ -106,9 +108,8 @@ const AIB = (() => {
     const open = p.state === "open";
     const msg = p.state === "applied" ? L("applied", "{count, plural, one {# change saved} other {# changes saved}}", { count: p.n }) : p.state === "undone" ? LX("edg.undone", "Undone") : p.ops.length ? L("review", "Nothing is saved until you apply.") : L("none", "No changes proposed.");
     const sk = p.skipped ? " " + L("skipped", "{count, plural, one {# unknown item left out} other {# unknown items left out}}", { count: p.skipped }) : "";
-    return `<div class="aib-plan" data-aib-plan="${esc(p.id)}"><p class="aib-msg" role="status">${esc(msg + sk)}</p>`
-      + (p.ops.length ? `<ul class="aib-ops">${p.ops.map((o, i) => { const [h, d] = descOf(o, p); return `<li class="${o.err ? "aib-err" : ""}"><label><input type="checkbox" data-act-change="aib-pick" data-v="${esc(p.id)}" data-i="${i}" ${p.pick[i] ? "checked" : ""} ${open ? "" : "disabled"}><span><b>${esc(h)}</b>${d ? `<span class="muted"> ${esc(d)}</span>` : ""}</span></label></li>`; }).join("")}</ul>` : "")
-      + `<div class="row-btns">${open && p.ops.length ? `<button type="button" class="btn" data-act="aib-drop" data-v="${esc(p.id)}">${esc(LX("afa.discard", "Discard"))}</button><button type="button" class="btn primary" data-act="aib-apply" data-v="${esc(p.id)}">${esc(p.applyLabel || LX("bulk.apply", "Apply"))}</button>` : p.state === "applied" ? `<button type="button" class="btn" data-act="aib-undo" data-v="${esc(p.id)}">${esc(LX("toast.undo", "Undo"))}</button>` : ""}</div></div>`;
+    return String(html`<div class="aib-plan" data-aib-plan="${p.id}"><p class="aib-msg" role="status">${msg + sk}</p>${
+      p.ops.length ? html`<ul class="aib-ops">${p.ops.map((o, i) => { const [h, d] = descOf(o, p); return html`<li class="${o.err ? "aib-err" : ""}"><label><input type="checkbox" data-act-change="aib-pick" data-v="${p.id}" data-i="${i}" ${p.pick[i] ? "checked" : ""} ${open ? "" : "disabled"}><span><b>${h}</b>${d ? html`<span class="muted"> ${d}</span>` : ""}</span></label></li>`; })}</ul>` : ""}<div class="row-btns">${open && p.ops.length ? html`<button type="button" class="btn" data-act="aib-drop" data-v="${p.id}">${LX("afa.discard", "Discard")}</button><button type="button" class="btn primary" data-act="aib-apply" data-v="${p.id}">${p.applyLabel || LX("bulk.apply", "Apply")}</button>` : p.state === "applied" ? html`<button type="button" class="btn" data-act="aib-undo" data-v="${p.id}">${LX("toast.undo", "Undo")}</button>` : ""}</div></div>`);
   }
   const drawPlan = p => { $$(`[data-aib-plan="${CSS.escape(p.id)}"]`).forEach(el => { el.outerHTML = planHTML(p); }); };
 
@@ -180,7 +181,7 @@ const AIB = (() => {
   ACT["aib-undo"] = el => { if (undo(PLANS.get(el.dataset.v))) toast(LX("edg.undone", "Undone")); };
   ACT["aib-drop"] = el => { const p = PLANS.get(el.dataset.v); if (!p || p.state !== "open") return; p.state = "dropped"; $$(`[data-aib-plan="${CSS.escape(p.id)}"]`).forEach(e => e.remove()); if (document.querySelector("#modalWrap:not([hidden]) .aib-st-out, #modalWrap:not([hidden]) .aib-rev")) closeModal(); };
   /** A review list in a dialog (the whiteboard's "Turn into tasks"). */
-  function review(ops, title, skipped) { const p = plan(ops, skipped); openModal(`<h2 class="aib-rev">${esc(title)}</h2>${planHTML(p)}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("afa.close", "Close"))}</button></div>`); return p; }
+  function review(ops, title, skipped) { const p = plan(ops, skipped); openModal(String(html`<h2 class="aib-rev">${title}</h2>${raw(planHTML(p))}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("afa.close", "Close")}</button></div>`)); return p; }
 
   /* ---------- AI chat: "Make changes" ---------- */
   const BUILD = `You help the user change their Trellis (a GTD task manager) by proposing changes; the user reviews them before anything is saved. Use only the ids given below (the part after "t:", "p:" or "pr:"). Reply with only JSON: {"summary": string (one or two sentences in the user's language), "changes": [change]}. A change is one of:
@@ -256,18 +257,18 @@ ${d}
 """`;
   /** Open the Starter space dialog (a description box; the result is a reviewable plan). */
   function starter() {
-    openModal(`<h2>${esc(L("st", "Starter space (AI)"))}</h2><p class="sub">${esc(L("stSub", "Describe it briefly. You review everything first; Undo removes it all."))}</p>
-      <form class="stack" data-form="aib-st"><textarea class="ctl" name="d" rows="3" maxlength="2000" required aria-label="${esc(L("st", "Starter space (AI)"))}" placeholder="${esc(L("stPh", "A book club: books, authors, meetings"))}"></textarea>
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${ic("spark")}${esc(LX("afa.generate", "Generate"))}</button></div></form><div class="aib-st-out" aria-live="polite"></div>`);
+    openModal(String(html`<h2>${L("st", "Starter space (AI)")}</h2><p class="sub">${L("stSub", "Describe it briefly. You review everything first; Undo removes it all.")}</p>
+      <form class="stack" data-form="aib-st"><textarea class="ctl" name="d" rows="3" maxlength="2000" required aria-label="${L("st", "Starter space (AI)")}" placeholder="${L("stPh", "A book club: books, authors, meetings")}"></textarea>
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn primary">${raw(ic("spark"))}${LX("afa.generate", "Generate")}</button></div></form><div class="aib-st-out" aria-live="polite"></div>`));
   }
   ACT["form:aib-st"] = async f => {
     const d = f.d.value.trim(); const out = document.querySelector("#modalWrap .aib-st-out"); if (!d || !out) return;
-    const btn = f.querySelector("button.primary"); btn.disabled = true; out.innerHTML = `<p class="muted" role="status">${esc(LX("afa.thinking", "Thinking…"))}</p>`;
+    const btn = f.querySelector("button.primary"); btn.disabled = true; out.innerHTML = String(html`<p class="muted" role="status">${LX("afa.thinking", "Thinking…")}</p>`);
     try {
       const r = await askJSON(STARTER(d)); const { ops, skipped, name } = starterOps(r);
       const p = plan(ops, skipped, { applyLabel: LX("edg.create", "Create"), name }); T.starter = p;
-      if (out.isConnected) out.innerHTML = `<h3>${esc(name)}</h3>${planHTML(p)}`;
-    } catch (e) { if (out.isConnected) out.innerHTML = `<p class="afa-err" role="alert">${esc(errMsg(e))}</p>`; }
+      if (out.isConnected) out.innerHTML = String(html`<h3>${name}</h3>${raw(planHTML(p))}`);
+    } catch (e) { if (out.isConnected) out.innerHTML = String(html`<p class="afa-err" role="alert">${errMsg(e)}</p>`); }
     if (btn.isConnected) btn.disabled = false;
   };
 

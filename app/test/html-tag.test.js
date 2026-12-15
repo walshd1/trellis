@@ -9,8 +9,10 @@
  *   HT-08 js/objects/files.js a file's page (rename form, read-only space, tags, properties, uses): the same HTML as before
  *   HT-09 js/objects/files.js the delete dialog, with and without objects that use the file: the same HTML as before
  *   HT-10 js/objects/files.js previews (image, audio, video, PDF, none): the same HTML as before
- * HT-07 to HT-10 run app/test/fixtures/html-tag/files.before.js (the file before the conversion) and js/objects/files.js
- * in two vms with the same stubs and inputs, hostile names, tags and ids included.
+ *   HT-11 js/ai/ai-build.js the review list of a plan (open, applied, undone, picked or not) and the review dialog: same HTML
+ *   HT-12 js/ai/ai-build.js the Starter space dialog and its result, waiting and error states: the same HTML as before
+ * HT-07 to HT-12 run app/test/fixtures/html-tag/files.before.js and ai-build.before.js (the files before the conversion)
+ * and the current files in two vms with the same stubs and inputs, hostile names, tags and ids included.
  * HT-04 to HT-06 are characterisation tests: reference() below holds the three functions exactly as they were written with
  * hand-escaped template literals (commit 9a676cc2), and each is run against js/plane/home-widgets.js as it is now (loaded
  * in a vm with stub globals), with ordinary and hostile inputs (markup, quotes, ampersands, javascript: URLs, missing
@@ -224,6 +226,49 @@ ok("HT-09 the delete dialog: identical HTML with and without objects that use th
   assert.ok(cases >= 5, "dialogs opened outside read-only spaces");
 });
 
+/* ---------- js/ai/ai-build.js ---------- */
+/** One ai-build.js (the old fixture or the current file) in a vm with stub globals; → {AIB, st}. */
+function loadBuild(file, st) {
+  const tasks = { t1: { id: "t1", title: HOSTILE[1] }, "t\"2": { id: "t\"2", title: "Plain & simple" } }, projects = { p1: { id: "p1", name: HOSTILE[0] } };
+  const ctx = {
+    console, esc, ic, LX, LXP: p => (k, fb, v) => LX(p + k, fb, v), recentLog: () => [], SafeJSON: { list: v => (Array.isArray(v) ? v : []) },
+    S: { tasks, projects, settings: {} }, Sandbox: { active: false }, isLocked: () => false, isDoneStatus: () => false, today: () => "2026-12-15", ACT: {}, AFTER: [], BODY: {}, PRIO_NAMES: ["None", "Low", "Medium", "High", "Urgent", "Do now"],
+    openModal: h => { st.modal = h; }, addStyle: () => {}, toast: () => {}, scheduleRender: () => {}, $$: () => [], CSS: { escape: x => x },
+    document: { querySelector: sel => (sel === "#modalWrap .aib-st-out" ? st.out : null) }, Promise, Object, Array, String, Map, JSON, Math, Number, Error,
+  };
+  ctx.window = ctx; ctx.globalThis = ctx;
+  ctx.AFA = { status: () => (st.aiOff ? { ok: false, why: "<off>" } : { ok: true }), askJSON: async () => { if (st.fail) throw new Error(st.fail); return st.reply; } };
+  vm.createContext(ctx);
+  vm.runInContext(read("js/core/html-tag.js"), ctx, { filename: "js/core/html-tag.js" });
+  vm.runInContext(read(file), ctx, { filename: file });
+  return { AIB: ctx.AIB, ACT: ctx.ACT };
+}
+const OLD_B = "test/fixtures/html-tag/ai-build.before.js", NEW_B = "js/ai/ai-build.js";
+const CHANGES = [
+  [],
+  [{ do: "create_task", title: HOSTILE[0], due: "2026-12-01", status: "next", tags: ["a<b", "c"], priority: "urgent", project: "p1" }],
+  HOSTILE.map((h, i) => [{ do: "create_project", name: h, ref: "r" + i, notes: h }, { do: "create_task", title: h + i, project: "r" + i }, { do: "update_task", id: i % 2 ? "t1" : "t\"2", title: h, status: "someday" },
+    { do: "complete_task", id: "t1" }, { do: "update_project", id: "p1", name: h, notes: h }, { do: "create_page", title: h, body: h + "\n" + h }, { do: "bogus" }][i % 7]),
+];
+const STATES = [["open", null], ["open", [false, true]], ["applied", null], ["undone", null], ["dropped", null]];
+
+ok("HT-11 AI builder review list and review dialog: identical HTML for every plan state, hostile text included", () => {
+  let cases = 0;
+  for (const changes of CHANGES) for (const [state, pick] of STATES) for (const extra of [undefined, { applyLabel: HOSTILE[2] }]) {
+    const out = [OLD_B, NEW_B].map(f => {
+      const st = {}; const { AIB } = loadBuild(f, st);
+      const { ops, skipped } = AIB.norm(changes);
+      const p = AIB.plan(ops, skipped + (state === "undone" ? 2 : 0), extra); p.state = state; p.n = ops.length; if (pick) p.pick = ops.map((o, i) => pick[i % 2]);
+      const h = AIB.planHTML(p); AIB.review(ops, HOSTILE[cases % HOSTILE.length], skipped);
+      return { h, modal: st.modal };
+    });
+    assert.equal(typeof out[1].h, "string", "planHTML still hands back a string");
+    assert.equal(out[1].h, out[0].h, JSON.stringify(changes).slice(0, 80) + " " + state);
+    assert.equal(out[1].modal, out[0].modal); cases++;
+  }
+  assert.ok(cases >= 30);
+});
+
 /** Draw one entry's preview with a files.js (through after(), as the page does); → the preview element's HTML. */
 async function previewOf(x, id) {
   const el = { dataset: {}, isConnected: true, innerHTML: "", textContent: "", appendChild(c) { this.innerHTML = "<pre>" + c.textContent + "</pre>"; } };
@@ -242,6 +287,21 @@ async function previewOf(x, id) {
     assert.equal(got, want, e.id + " " + e.kind); cases++;
   }
   assert.ok(cases >= 18); n++; console.log("  ok - HT-10 previews: identical HTML for every kind, with and without the file's bytes");
+
+  for (const st0 of [{ reply: { name: HOSTILE[0], types: [] } }, { reply: { name: HOSTILE[4], props: [{ ref: "a", name: HOSTILE[1] }], types: [{ ref: "b", name: HOSTILE[2], icon: "x" }], objects: [{ type: "b", title: HOSTILE[5], values: { a: HOSTILE[0] } }], projects: [{ name: HOSTILE[6], tasks: [{ title: HOSTILE[3], due: "2027-01-02" }] }], pages: [{ title: HOSTILE[7] }] } }, { reply: {} }, { fail: HOSTILE[1] }, { aiOff: true }]) {
+    const res = [];
+    for (const f of [OLD_B, NEW_B]) {
+      const st = Object.assign({ out: { innerHTML: "", isConnected: true } }, st0); const { AIB, ACT } = loadBuild(f, st);
+      AIB.starter(); const dialog = st.modal;
+      const btn = { disabled: false, isConnected: true }; const run = ACT["form:aib-st"]({ d: { value: " " + HOSTILE[3] + " " }, querySelector: () => btn });
+      const waiting = st.out.innerHTML; await run;
+      res.push({ dialog, waiting, done: st.out.innerHTML });
+    }
+    assert.equal(typeof res[1].dialog, "string");
+    assert.deepEqual(res[1], res[0], JSON.stringify(st0)); cases++;
+  }
+  n++; console.log("  ok - HT-12 Starter space dialog, waiting, result and error states: identical HTML");
+
   console.log(`html-tag.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
 
