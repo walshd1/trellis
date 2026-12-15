@@ -1,9 +1,13 @@
 /* The html tag in the browser: render functions converted to it give the same markup as before, checked in the real
- * page because the code they use (Plane, PLV, rowsList, the Home layout) is too wide to stand in for in a vm.
+ * page because the code they use (Plane, PLV, rowsList, the Home layout, the Plane page helpers) is too wide to stand in for in a vm.
  *   HT-15 js/plane/home-ui.js custom analytics (every X axis, with and without a segment, count and points, all projects
  *         and one), the Home page (editing on and off) and each built-in widget: the same HTML as before
  *   HT-16 js/plane/home-widgets.js quick links, dashboards (bars, pie, line, table, number; a project, a filter, no
  *         source), status updates, the Add a widget bar and the edit-link dialog: the same HTML as before
+ *   HT-17 js/plane/plane-pages.js project settings (states, estimates and their draft, labels, automations; page and
+ *         dialog), the Cycles and cycle pages (burndown, transfer, by tag), Modules (list, gallery) and module pages, the
+ *         cycle and module dialogs, Analytics (every X axis) and Stickies: the same HTML as before
+ *   HT-18 js/plane/types-pages.js the Work item types section, Epics, Initiatives, an initiative page and its dialog
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -11,6 +15,7 @@
 "use strict";
 const path = require("path");
 const { suite } = require("./smoke-lib.js");
+const { poll } = require("./wait-lib.js");
 const { T, run } = suite("html-tag smoke");
 const fixture = name => "file://" + path.join(__dirname, "fixtures", "html-tag", name + ".before.js"); // a file of the app's own origin: the page's CSP allows no inline script
 const O = { time: "2026-11-16T10:00:00" };
@@ -73,16 +78,88 @@ const SNAP = ([pid, which]) => {
 /** Where two strings first differ, with some context. */
 const at = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return `\nat ${i}\nnow:    ${a.slice(Math.max(0, i - 200), i + 300)}\nbefore: ${b.slice(Math.max(0, i - 200), i + 300)}`; };
 
-/* Renders with the current files, swaps in the fixture (dropping the current file's widget kind and Add a widget bar so
-   the fixture's own are the ones used) and renders again. */
+/* Plane pages data (HT-17, HT-18): a project with states, estimates, labels, properties and work item types; cycles in
+   every status (one completed with a snapshot and open items, one archived), modules with links, people and statuses,
+   stickies, epics and initiatives; hostile names everywhere a user types one. */
+const SEED_PAGES = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`; const day = d => addDays(today(), d);
+  const p = createProject({ name: "Web " + X }); p.identifier = "WEB"; p.states = Plane.defaultStates(newId); p.states[1].name = "Todo " + X; p.states[1].color = "#3f76ff";
+  p.estimate = { type: "points", values: [1, 2, 3, 5, 8] }; p.labels = ["ui", "x" + X]; p.automation = { archiveMonths: 3, closeMonths: 0 };
+  p.fields = [{ id: "fd1", name: "Field " + X, type: "text" }, { id: "fd2", name: "Size", type: "number" }];
+  p.itemTypes = [{ id: "ty1", name: "Bug " + X, icon: "🐞", fields: ["fd1"], required: ["fd1"] }, { id: "ty2", name: "Story", icon: "📘", fields: null }]; saveProject(p);
+  const q = createProject({ name: "Second" });
+  S.settings.people = [{ name: "Ann " + X }, { name: "Bo" }];
+  S.settings.cycles = [
+    { id: "cy1", name: "Now " + X, description: "About " + X, start: day(-7), end: day(6), projectId: p.id },
+    { id: "cy2", name: "Done " + X, start: day(-30), end: day(-17), snapshot: { done: 2, total: 5, cancelled: 1, points: 8, pointsDone: 3.5 } },
+    { id: "cy3", name: "Next", start: day(7), end: day(20) }, { id: "cy4", name: "Draft " + X },
+    { id: "cy5", name: "Old", start: day(-60), end: day(-47), archivedAt: Date.now() - 864e5 },
+  ];
+  S.settings.modules = [
+    { id: "mo1", name: "Login " + X, description: "Desc " + X, status: "in-progress", start: day(-3), target: day(30), projectId: p.id, lead: "Ann " + X, members: ["Bo", "Cy " + X],
+      links: [{ title: "Spec " + X, url: `https://example.com/?a=1&b="x"` }, { title: "", url: "javascript:alert(1)" }] },
+    { id: "mo2", name: "Billing", status: "completed" }, { id: "mo3", name: "Gone " + X, status: "cancelled", archivedAt: Date.now() - 864e5 },
+  ];
+  S.settings.stickies = [{ id: "st1", title: "Note " + X, body: "Body " + X, color: "red;background:url(x)", order: 0 }, { id: "st2", title: "Plain", body: "", color: "#7CB7F5", order: 1 }];
+  const ids = [];
+  for (let i = 0; i < 9; i++) ids.push(createTask({ title: `Item ${i} ${X}`, status: i % 4 ? "next" : "done", projectId: i % 3 ? p.id : q.id, priority: (i % 4) + 1, points: [1, 2, 3, 5, 8][i % 5], tags: i % 2 ? ["ui", "x" + X] : ["ui"], cycleId: i < 3 ? "cy1" : i < 6 ? "cy2" : "", modules: i % 2 ? ["mo1"] : [], typeId: i === 7 ? "epic" : i === 8 ? "ty1" : null, assignees: i % 2 ? ["Ann " + X] : [] }).id);
+  updateTask(ids[8], { parentId: ids[7] });
+  S.settings.initiatives = [{ id: "in1", name: "Grow " + X, description: "Why " + X, status: "active", lead: "Ann " + X, start: day(-10), target: day(50), projectIds: [p.id, q.id], epicIds: [ids[7]] }, { id: "in2", name: "Later", status: "planned", projectIds: [], epicIds: [] }];
+  saveSettings();
+  return { pid: p.id, ids };
+};
+
+/* Every piece of Plane pages markup, keyed by what it is. Runs in the page. */
+const SNAP_PAGES = ([pid, which]) => {
+  const out = {}; const P = Plane; const u = P._h.ui(); const pv = P.pageViews;
+  const modal = (k, f) => { f(); out[k] = document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#"); closeModal(); }; // the dialog title's id is a counter
+  if (which === "plane") {
+    [false, true].forEach(lb => { S.settings.projectLabels = lb; out["settings labels=" + lb] = BODY["pl-psettings"]({ pid }); });
+    u.confirm = "st:" + S.projects[pid].states[1].id; u.estDraft[pid] = { type: "categories", values: "S, M, " + `<b>`, err: "Bad <i>value</i>" };
+    out["settings draft"] = BODY["pl-psettings"]({ pid }); modal("settings dialog", () => P._psOpen(pid));
+    u.estDraft[pid] = { type: "points", values: "1, 2" }; out["settings points draft"] = BODY["pl-psettings"]({ pid }); delete u.estDraft[pid]; u.confirm = null;
+    const est = S.projects[pid].estimate, sts = S.projects[pid].states; S.projects[pid].estimate = null; S.projects[pid].states = null;
+    out["settings bare"] = BODY["pl-psettings"]({ pid }); S.projects[pid].estimate = est; S.projects[pid].states = sts;
+    [false, true].forEach(x => { S.ui.expanded["pl-carch"] = x; out["cycles archived=" + x] = BODY["pl-cycles"](); });
+    ["cy1", "cy2", "cy3", "cy4", "cy5"].forEach(cid => [pv, null].forEach(v => { P.pageViews = v; out[`cycle ${cid} views=${!!v}`] = BODY["pl-cycle"]({ cid }); }));
+    u.transfer = "cy2"; u.burn = "points"; u.confirm = "cdel:cy2"; P.pageViews = null; out["cycle cy2 transfer"] = BODY["pl-cycle"]({ cid: "cy2" }); out["cycle cy1 points"] = BODY["pl-cycle"]({ cid: "cy1" });
+    u.transfer = null; u.burn = "count"; u.confirm = null;
+    modal("cycle new", () => ACT["pl-cycle-new"]()); modal("cycle edit", () => ACT["pl-cycle-edit"](null, null, { v: "cy1" }));
+    ["list", "gallery"].forEach(v => ["", "ann " + `<img src=x onerror="alert(1)">'&amp;"`].forEach(who => { u.modView = v; u.modPerson = who; S.ui.expanded["pl-march"] = !!who; out[`modules ${v} ${!!who}`] = BODY["pl-modules"](); }));
+    u.modPerson = null; u.modView = "list";
+    ["mo1", "mo2", "mo3"].forEach(mid => [pv, null].forEach(v => { P.pageViews = v; out[`module ${mid} views=${!!v}`] = BODY["pl-module"]({ mid }); }));
+    u.confirm = "mdel:mo1"; out["module mo1 confirm"] = BODY["pl-module"]({ mid: "mo1" }); u.confirm = null; P.pageViews = pv;
+    modal("module new", () => ACT["pl-mod-new"]()); modal("module edit", () => ACT["pl-mod-edit"](null, null, { v: "mo1" }));
+    P.X_AXES.forEach(([x], i) => { Object.assign(u.ax, { x, y: i % 2 ? "points" : "count", scope: i % 3 ? pid : "" }); out[`analytics ${x} ${u.ax.y} ${u.ax.scope}`] = BODY["pl-analytics"](); });
+    Object.assign(u.ax, { x: "cycle", y: "points", scope: "none" }); out["analytics empty"] = BODY["pl-analytics"](); Object.assign(u.ax, { x: "stateGroup", y: "count", scope: "" });
+    ["", "note"].forEach(q => { u.stickyQ = q; out["stickies " + q] = BODY["pl-stickies"](); }); u.stickyQ = "";
+  } else {
+    out["types on"] = PLT._ps(S.projects[pid]); const it = S.projects[pid].itemTypes, fs = S.projects[pid].fields;
+    S.projects[pid].fields = []; out["types no fields"] = PLT._ps(S.projects[pid]); S.projects[pid].fields = fs;
+    S.projects[pid].itemTypes = null; out["types off"] = PLT._ps(S.projects[pid]); S.projects[pid].itemTypes = it;
+    out.epics = BODY["plt-epics"](); out.inits = BODY["plt-inits"](); out["init in1"] = BODY["plt-init"]({ iid: "in1" }); out["init in2"] = BODY["plt-init"]({ iid: "in2" });
+    modal("init new", () => ACT["plt-init-new"]()); modal("init edit", () => ACT["plt-init-edit"](null, null, { v: "in1" }));
+  }
+  return out;
+};
+
+/* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
+   Add a widget bar so the fixture's own are the ones used) and renders again. */
+/** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
+const stable = async (ev, snap, arg) => {
+  let last = "", cur;
+  await poll(async () => { cur = await ev(snap, arg); const j = JSON.stringify(cur), same = j === last; last = j; return same && !/data-pj-lz|>Loading…</.test(j); }, { timeout: 20000, interval: 250 });
+  return cur;
+};
 const compare = async (p, ev, ok, which, files) => {
-  const { pid } = await ev(SEED);
-  await ev(() => Lazy.load("planehome"));
-  const now = await ev(SNAP, [pid, which]);
+  const home = files[0].startsWith("home"), seed = home ? SEED : SEED_PAGES, snap = home ? SNAP : SNAP_PAGES;
+  const { pid } = await ev(seed);
+  await ev(g => Lazy.load(g), home ? "planehome" : "planepages");
+  const now = await stable(ev, snap, [pid, which]);
   const k0 = await ev(() => [PLH.kinds.length, AFTER.length]);
   for (const f of files) await p.addScriptTag({ url: fixture(f) });
   if (files.includes("home-widgets")) await ev(([k, a]) => { PLH.kinds.splice(k - 1, 1); AFTER.splice(a - 1, 1); }, k0);
-  const before = await ev(SNAP, [pid, which]);
+  const before = await stable(ev, snap, [pid, which]);
   const keys = Object.keys(now);
   ok(keys.length > 8 && keys.join() === Object.keys(before).join(), `${keys.length} pieces of markup rendered both ways`);
   const diff = keys.filter(k => now[k] !== before[k]);
@@ -100,5 +177,13 @@ run(async () => {
   await T("HT-16", async ({ p, ev, ok }) => { // js/plane/home-widgets.js (home-ui.js's fixture first: the group's order)
     const now = await compare(p, ev, ok, "widgets", ["home-ui", "home-widgets"]);
     ok(["pie", "line", "table", "number", "bar"].every(c => Object.keys(now).some(k => k.includes("dash-" + c))) && /plr-addw/.test(now.addBar) && /plr-l-save/.test(now.editLink), "every dashboard chart, the Add a widget bar and the edit-link dialog are checked");
+  }, O);
+  await T("HT-17", async ({ p, ev, ok }) => { // js/plane/plane-pages.js
+    const now = await compare(p, ev, ok, "plane", ["plane-pages"]);
+    ok(/pl-st-row/.test(now["settings labels=true"]) && /pl-est/.test(now["settings draft"]) && /pl-ps-modal/.test(now["settings dialog"]) && /pl-actual|pl-ideal/.test(now["cycle cy1 views=false"]) && /pl-transfer-to/.test(now["cycle cy2 transfer"]) && /plv-person/.test(now["module mo1 views=false"]) && /pl-barg/.test(now["analytics status count "]) && /pl-sticky/.test(now["stickies "]), "the checked markup holds settings, a burndown, the transfer picker, people, a bar chart and stickies");
+  }, O);
+  await T("HT-18", async ({ p, ev, ok }) => { // js/plane/types-pages.js
+    const now = await compare(p, ev, ok, "types", ["types-pages"]);
+    ok(/plt-type/.test(now["types on"]) && /plt-erow/.test(now.epics) && /plt-icard/.test(now.inits) && /plt-ist/.test(now.inits) && /pl-desc/.test(now["init in1"]) && /plt-pick/.test(now["init edit"]), "the checked markup holds the types section, epics, initiatives and the dialog");
   }, O);
 });

@@ -37,7 +37,7 @@ ok("ASP-01 the lazily loaded files are not start-up scripts; their start-up part
 });
 
 ok("ASP-02 each group names its files", () => {
-  assert.match(read("js/plane/plane.js"), /Lazy\.group\("planepages", \{ files: \["js\/plane\/plane-pages\.js", "js\/plane\/types-pages\.js"\]/);
+  assert.match(read("js/plane/plane.js"), /Lazy\.group\("planepages", \{ files: \["js\/core\/html-tag\.js", "js\/plane\/plane-pages\.js", "js\/plane\/types-pages\.js"\]/);
   assert.match(read("js/plane/pr-links.js"), /Lazy\.group\("planeimport", \{ files: \["js\/plane\/importers\.js"\]/);
   assert.match(read("js/projects/project-pages.js"), /Lazy\.group\("gantt", \{ files: \["js\/projects\/project-gantt\.js"\]/);
   assert.match(read("js/io/import-ui.js"), /Lazy\.group\("importers", \{ files: \["js\/taskwarrior\/tw-format\.js", /);

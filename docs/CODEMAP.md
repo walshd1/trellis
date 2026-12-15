@@ -71,7 +71,7 @@ Folder: `app/js/core`. Contract: [CONTRACT.md, core](../app/CONTRACT.md#feature-
 | [`js/core/save-safety.js`](#f-js-core-save-safety-js) | start-up | Save-failure banner with Try again, instead of a passing toast |
 | [`js/core/render-perf.js`](#f-js-core-render-perf-js) | start-up | Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a worker (W11P |
 | [`js/core/a11y.js`](#f-js-core-a11y-js) | lazy, loaded by `js/core/ui-layout.js Lazy.group("a11y")` | Keyboard and screen-reader glue for WCAG 2.2 AA, with dialog names, focus trap and return, keyboard row focus, tab arrows and a sync live region |
-| [`js/core/html-tag.js`](#f-js-core-html-tag-js) | lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")` | The html tagged template (global HtmlTag |
+| [`js/core/html-tag.js`](#f-js-core-html-tag-js) | lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")`, `js/plane/plane.js Lazy.group("planepages")` | The html tagged template (global HtmlTag |
 | [`js/core/link-providers.js`](#f-js-core-link-providers-js) | lazy, loaded by `js/core/url-scheme.js` | Link providers: the apps allowed to add tasks through trellis:// links (Shortcuts, Raycast, Alfred, Tasker, a bookmarklet …), their pairing, tokens and limits, the "Ask … |
 | [`js/core/parse-langs.js`](#f-js-core-parse-langs-js) | lazy, loaded by `js/i18n/languages.js` | Trellis — the quick-add parser's date and time words in the interface languages (js/core/parse.js LOC_WORDS and TIME_WORDS, moved out of start-up: about 37 KB that only … |
 | [`js/core/tab-writer.js`](#f-js-core-tab-writer-js) | lazy, loaded by `js/sync/auto-sync.js Lazy.group("tabs")` | One writer tab and change notices between tabs |
@@ -376,9 +376,9 @@ Keyboard and screen-reader glue for WCAG 2.2 AA, with dialog names, focus trap a
 
 The html tagged template (global HtmlTag
 
-- Loads: lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")`; Lazy: the html tagged template (HtmlTag), the first file of each Lazy group whose files use it ("planehome").
+- Loads: lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")`, `js/plane/plane.js Lazy.group("planepages")`; Lazy: the html tagged template (HtmlTag), the first file of each Lazy group whose files use it ("planehome", "planepages").
 - Defines (main: `HtmlTag`): `HtmlTag`
-- Tests: features.smoke.js, globals.smoke.js, html-tag.test.js
+- Tests: features.smoke.js, globals.smoke.js, html-tag.test.js, w13-native.test.js
 
 <a id="f-js-core-link-providers-js"></a>
 ### js/core/link-providers.js
@@ -3551,7 +3551,7 @@ AppFlowy parity, package D
 AI chat: answer actions (add to page, copy, make tasks, regenerate) and saved chats on this device (W10A: merged test hook; prefix w10a). Loads lazily, in the "ai" Lazy …
 
 - Loads: lazy, loaded by `js/settings/ai-switch.js Lazy.group("ai")`; From js/wave10-ai.js (step 3), at its slot in section order. Creates W10A (the merged test hook; {} in Node).
-- Tests: ai-session.smoke.js, d-ai.smoke.js, extension-order.smoke.js, features.smoke.js, wave10-ai.smoke.js
+- Tests: ai-session.smoke.js, d-ai.smoke.js, extension-order.smoke.js, features.smoke.js, r10-presets.smoke.js, wave10-ai.smoke.js
 
 <a id="f-js-ai-copilot-js"></a>
 ### js/ai/copilot.js
@@ -4355,7 +4355,7 @@ Plane-style work-item types, epics and initiatives (docs/benchmarks/FULL-PLANE.m
 
 - Loads: start-up
 - Defines (main: `PLT`): `PLT`
-- Tests: area-split.test.js
+- Tests: area-split.test.js, html-tag.smoke.js*
 
 <a id="f-js-plane-home-analytics-js"></a>
 ### js/plane/home-analytics.js
@@ -4423,7 +4423,7 @@ Plane-style importers and pull-request links (docs/benchmarks/FULL-PLANE.md grou
 Plane-style pages, the part loaded on first use
 
 - Loads: lazy, loaded by `js/plane/plane.js Lazy.group("planepages")`; Was js/plane/plane.js: project settings, the cycle, module, analytics and stickies pages and their dialogs, loaded with the "planepages" Lazy group; plane.js keeps routes, drawer, chips, sweeps, the palette and the stubs.
-- Tests: area-split.test.js, features.smoke.js
+- Tests: area-split.test.js, features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-plane-types-pages-js"></a>
 ### js/plane/types-pages.js
@@ -4431,7 +4431,7 @@ Plane-style pages, the part loaded on first use
 Plane-style work-item types, the part loaded on first use
 
 - Loads: lazy, loaded by `js/plane/plane.js Lazy.group("planepages")`; Was js/plane/types.js: the Work item types settings section, the Epics and Initiatives pages, loaded with the "planepages" Lazy group.
-- Tests: area-split.test.js, features.smoke.js
+- Tests: area-split.test.js, features.smoke.js, html-tag.smoke.js
 
 <a id="area-spaces"></a>
 ## spaces: Shared spaces, live channel and co-editing, device identity, direct peer-to-peer sync
@@ -4716,7 +4716,7 @@ Trellis live character merge for one block of text (docs/P2P-MULTIUSER-PLAN.md 2
 | `js/calendar/two-way-sync.js` | `js/sync/auto-sync.js Lazy.group("calsync")` |
 | `js/calendar/week-numbers.js` | `js/calendar/calendar.js Lazy.group("calendar")` |
 | `js/core/a11y.js` | `js/core/ui-layout.js Lazy.group("a11y")` |
-| `js/core/html-tag.js` | `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")` |
+| `js/core/html-tag.js` | `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")`, `js/plane/plane.js Lazy.group("planepages")` |
 | `js/core/link-providers.js` | `js/core/url-scheme.js` |
 | `js/core/parse-langs.js` | `js/i18n/languages.js` |
 | `js/core/tab-writer.js` | `js/sync/auto-sync.js Lazy.group("tabs")` |

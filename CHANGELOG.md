@@ -144,6 +144,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Plane pages (js/plane/plane-pages.js: project settings, the cycle, module, analytics and stickies pages and
+  their dialogs; js/plane/types-pages.js: work item types, epics, initiatives) build their markup with the `html` tag;
+  216 `esc()` calls gone, and ids and colours that were interpolated without escaping are now escaped too. The
+  tag is the first file of the "planepages" Lazy group (+22 B of start-up code for the file list, inside the limit).
+  app/test/html-tag.smoke.js HT-17 and HT-18 render both files and their pre-change copies over the same hostile data
+  and require the same markup.
 - App: the Plane Home page (js/plane/home-ui.js: custom analytics, the Home page and its built-in widgets;
   js/plane/home-widgets.js: dashboards and the Add a widget bar) builds its markup with the `html` tag; 66 `esc()` calls
   gone. The tag was already the first file of that Lazy group, so start-up is unchanged. New test

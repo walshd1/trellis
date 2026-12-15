@@ -59,7 +59,7 @@ const GROUPS = {
   trust: { files: ["lib/transport-sig.js", "js/sync/server-trust.js", "js/sync/server-trust-ui.js"], always: true }, // no switch: signed-answer checks and the server pin (js/sync/devices.js; loaded with the first Trellis Sync request)
   gantt: { files: ["js/projects/project-gantt.js"], always: true }, // no switch: the Gantt view and the Timeline page (js/projects/project-pages.js; split out for the start-up weight)
   planeimport: { files: ["js/plane/importers.js"], always: true }, // no switch: the Jira / Linear / Asana import wizard and pull-request linking (js/plane/pr-links.js; loaded on first use)
-  planepages: { files: ["js/plane/plane-pages.js", "js/plane/types-pages.js"], always: true }, // no switch: the Plane-style project settings, cycle, module, analytics and stickies pages (js/plane/plane.js; split out for the start-up weight)
+  planepages: { files: ["js/core/html-tag.js", "js/plane/plane-pages.js", "js/plane/types-pages.js"], always: true }, // no switch: the Plane-style project settings, cycle, module, analytics and stickies pages (js/plane/plane.js; split out for the start-up weight)
   gtasks: { files: ["js/integrations/google-tasks.js", "js/integrations/google-tasks-ui.js"] }, // no switch of its own: on while featCalSync is (Google Tasks sync, js/sync/auto-sync.js)
   // Pages and tracker runners that left start-up (test/startup-split.test.js): no switch; loaded on first use or when idle.
   sppages: { files: ["js/tasks/time-tracking-pages.js"], always: true }, // habits and boards pages (js/tasks/time-tracking.js)
@@ -94,8 +94,11 @@ const T = async (id, fn, o = {}) => {
   await ctx.close();
 };
 /* through bundled(): in a bundled build (TRELLIS_APP_DIR) a file counts as requested, or as having its tag, when its bundle does */
-const requested = (p, files) => files.filter(f => p.loaded.includes(bundled(f)));
-const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`script[src="${f}"]`)), files.map(f => bundled(f)));
+/* js/core/html-tag.js is a library several groups list first (lzSrc runs it once): "planepages", always on, loads it when
+   the browser is idle, so neither its request nor its script tag says whether another group loaded. */
+const SHARED = new Set(["js/core/html-tag.js"]);
+const requested = (p, files) => files.filter(f => !SHARED.has(f) && p.loaded.includes(bundled(f)));
+const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`script[src="${f}"]`)), files.filter(f => !SHARED.has(f)).map(f => bundled(f)));
 
 (async () => {
   browser = await chromium.launch();

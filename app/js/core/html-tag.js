@@ -11,7 +11,7 @@
  * that hands its result to code expecting a string returns String(html`…`).
  *
  * Loaded lazily, as the first file of each Lazy group whose files use it (js/plane/home-analytics.js, group "planehome",
- * for js/plane/home-ui.js and home-widgets.js), by js/objects/objects.js before js/objects/files.js, and by js/ai/chat.js and ai-writer.js
+ * for js/plane/home-ui.js and home-widgets.js; js/plane/plane.js, group "planepages", for plane-pages.js and types-pages.js), by js/objects/objects.js before js/objects/files.js, and by js/ai/chat.js and ai-writer.js
  * before js/ai/ai-build.js (all through lzSrc, so it runs once); start-up code does not use it. Node: module.exports (esc must be a global, as on the page).
  * Tests: app/test/html-tag.test.js (the tag, and identical output of the converted render functions for the same inputs,
  * hostile ones included), app/test/html-tag.smoke.js (the same for the Home files, in the page). */
