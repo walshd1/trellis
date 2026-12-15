@@ -22,7 +22,7 @@
 const assert = require("node:assert");
 const wc = require("node:crypto").webcrypto;
 if (!globalThis.crypto) globalThis.crypto = wc;
-const CC = require("./crdt-converge.test.js");
+const CC = require("./fixtures/crdt-world.js");
 const PW = require("./fixtures/p2p-world.js");
 const P = require("../lib/peer-proto.js");
 const L = require("../js/spaces/p2p-lan.js");

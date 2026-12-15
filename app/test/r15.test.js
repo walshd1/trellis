@@ -296,7 +296,7 @@ E("R15-info a viewer's (or commenter's) claim of a newer epoch never counts: an 
 
 /* ---------- R15-04: direct sync (app/test/fixtures/p2p-world.js) ---------- */
 T("R15-04 an honest device that forwards a removed device's later batches is not quarantined; it stops offering them and drops them once it hears of the removal", async () => {
-  const CC = require("./crdt-converge.test.js"); const PW = require("./fixtures/p2p-world.js");
+  const CC = require("./fixtures/crdt-world.js"); const PW = require("./fixtures/p2p-world.js");
   const realNow = Date.now;
   const W = CC.World(91004, ["new", "new", "new"]); const [A, B, C] = await PW.setup(W, W.devices);
   Date.now = () => W.T;

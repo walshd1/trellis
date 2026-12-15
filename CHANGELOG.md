@@ -144,6 +144,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Tests: the server's route-discovery code, which two tests copied (`space-authz.test.js` and
+  `inbound-routes.test.js`), is one helper, `server/test/route-discovery.js`; both find the same 50 route families as
+  before. Clean code audit TST-17.
+- Tests: the simulated sync world (devices, server, oracle) moved out of `crdt-converge.test.js` into
+  `app/test/fixtures/crdt-world.js`, so the six tests that build on it no longer load a test file. Clean code audit
+  TST-17.
+- Tooling: `npm run gen` and `npm run gen:check` also rewrite and check `docs/api/openapi.json`. The Kubernetes
+  schemas stay out, because their generator fetches them. Clean code audit TOOL-06 step 2.
 - Tests: two fuzz targets for the message bus protocol readers: `kafka-codec` (record batches, plain and gzip,
   mutated with the checksum fixed so mutations reach the record parser) and `amqp-codec` (the frame reader and the
   method and header decoders, fed in random chunks, with a decode-encode round trip); then `dav-xml` (the WebDAV /

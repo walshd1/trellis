@@ -184,7 +184,7 @@ T("R13-05c compaction with chain points: after the relay is compacted, a member 
 });
 
 T("R13-05b P2P: a device's SNAP claiming another device's node far ahead never makes a peer skip its later batches; an unsolicited SNAP is refused", async () => {
-  const CC = require("./crdt-converge.test.js"); const PW = require("./fixtures/p2p-world.js"); const P = require("../lib/peer-proto.js");
+  const CC = require("./fixtures/crdt-world.js"); const PW = require("./fixtures/p2p-world.js"); const P = require("../lib/peer-proto.js");
   const realNow = Date.now;
   const W = CC.World(31000, ["new", "new", "new"]); const [A, B, C] = await PW.setup(W, W.devices);
   Date.now = () => W.T;
@@ -344,7 +344,7 @@ T("R13-info live replay counters survive a reload and are kept per member key (a
 });
 
 T("R13-info P2P: a forwarded batch this device cannot open yet (needs_key: a rotation it has not taken) is kept, not counted against the forwarder", async () => {
-  const CC = require("./crdt-converge.test.js"); const PW = require("./fixtures/p2p-world.js");
+  const CC = require("./fixtures/crdt-world.js"); const PW = require("./fixtures/p2p-world.js");
   const realNow = Date.now;
   const W = CC.World(31007, ["new", "new"]); const [A, B] = await PW.setup(W, W.devices);
   Date.now = () => W.T;
