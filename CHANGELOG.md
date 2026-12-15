@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the slip-box extras (js/notes/zettel-more-ui.js: the table and card views, the keyword register, writing
+  statistics, the ID and folder settings, CSS snippets, note properties, the note tools and their dialogs) build their
+  markup with the `html` tag; 183 `esc()` calls gone (the whiteboard card's string splice keeps its own). New test HT-26
+  in app/test/html-tag.smoke.js compares all of them with the file as it was before, over hostile names.
 - App: the slip-box views (js/notes/zettel-views.js: every slip-box tab, a note's head and panel, the hover preview and
   the slip-box dialogs) build their markup with the `html` tag; 180 `esc()` calls gone. New test HT-25 in app/test/html-tag.smoke.js
   compares all of them with the file as it was before, over hostile names.

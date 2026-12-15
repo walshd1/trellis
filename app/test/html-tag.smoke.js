@@ -26,6 +26,9 @@
  *   HT-25 js/notes/zettel-views.js every slip-box tab (filters, search and Create note, the inbox with its source form,
  *         the graph bar local and global with colour groups), a note page's head and panel of each kind, the hover
  *         preview and the Link a note, Merge, Make a task and Import dialogs
+ *   HT-26 js/notes/zettel-more-ui.js the table and card views (filters, columns, selection, nothing found), the keyword
+ *         register, writing statistics, the ID and folder settings, CSS snippets, note properties, the note tools and the
+ *         Add property, Extract heading, Export, Compile and whiteboard dialogs and the focus bar
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -439,6 +442,50 @@ const SNAP_ZK = async ([[a, b, c, d, plain, e]]) => {
   return out;
 };
 
+/* Slip-box extras (HT-26): notes with hostile titles, tags, headings and properties of every type, property definitions
+   (a select with hostile choices), a table base with filters, entry notes in the register, a writing log with a goal,
+   the custom ID settings with an error, and CSS snippets (one unbalanced). */
+const SEED_ZKX = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  ZK.setCfg({ on: true }); ZK.test.popDelay = 0; ZK.test.noDownload = true;
+  await Lazy.load("zkview"); await Lazy.load("zettelkasten"); ZKX.test.noDownload = true; ZKX.test.noFullscreen = true;
+  const a = ZK.createNote({ title: "Hub " + X, type: "structure", body: "# Head " + X + "\nText\n## Sub " + X + "\nMore #ai/ml" });
+  const b = ZK.createNote({ title: "Lit " + X, type: "literature", body: `Uses [[${a.zk.id}]] #ai #t${X.replace(/[^a-z]/gi, "")}` });
+  const c = ZK.createNote({ title: "Perm " + X, type: "permanent", body: `See [[${b.zk.id}]] #ai` });
+  ZK.setCfg({ props: [{ k: "status", t: "select", o: ["a" + X, "b"] }, { k: "link", t: "url" }, { k: "done", t: "checkbox" }, { k: "due", t: "date" }, { k: "n", t: "number" }, { k: "note", t: "text" }] });
+  [["status", "a" + X], ["link", "https://e.example/?q=" + X], ["done", true], ["due", "2026-11-20"], ["n", 3], ["note", "N " + X]].forEach(([k, v]) => ZKX.setProp(a.id, k, v));
+  ZKX.setProp(b.id, "status", "Other " + X);
+  ZK.setCfg({ base: { view: "table", cols: ["id", "title", "type", "tags", "words", "status", "link", "done", "note"], sort: { k: "title", d: 1 }, f: [{ k: "type", op: "is", v: "x" + X }, { k: "status", op: "empty" }] }, reg: { ai: [String(a.zk.id)] }, dailyGoal: 100 });
+  TrellisStorage.meta.set("zkxWords", { "2026-11-16": 120, "2026-11-15": 40, "2026-11-10": 300 });
+  S.settings.customCss = { on: true, items: [{ id: "c1", name: "N " + X, css: "a{color:red}/* " + X + " */", on: true, scope: "app" }, { id: "c2", name: "", css: "b{", on: false, scope: "notes" }] };
+  W9P.flush(); ZK._h.ixDirty();
+  return { pid: [a.id, b.id, c.id] };
+};
+const SNAP_ZKX = ([[a, b, c]]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, M = ZKX.M;
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const keepBase = ZK.cfg().base;
+  out.table = M.table(); S.ui.zkxSel = [a]; S.ui.zkxDd = { cols: true, f: true, p: true }; out["table open"] = M.table();
+  ZK.setCfg({ base: Object.assign({}, keepBase, { view: "cards", f: [] }) }); out.cards = M.table();
+  ZK.setCfg({ base: Object.assign({}, keepBase, { f: [{ k: "title", op: "has", v: "zzz" }] }) }); out["table none"] = M.table(); out["cards none"] = (ZK.setCfg({ base: Object.assign({}, keepBase, { view: "cards", f: [{ k: "title", op: "has", v: "zzz" }] }) }), M.table());
+  ZK.setCfg({ base: keepBase }); S.ui.zkxSel = []; S.ui.zkxDd = {};
+  out.reg = M.reg(); S.ui.zkxRq = "#ai"; out["reg find"] = M.reg(); S.ui.zkxRq = "zzz"; out["reg none"] = M.reg(); S.ui.zkxRq = "";
+  out.stats = M.stats(); S.ui.zkxSs = "t"; out["stats title"] = M.stats(); S.ui.zkxSs = "";
+  ZKX.idErr = "Err " + X; out.settings = M.setHTML({ idStyle: "custom", idPattern: "%Y" + X, idRegex: "(" + X + ")" }); ZKX.idErr = ""; out["settings plain"] = M.setHTML({});
+  out.css = M.cssHTML();
+  out.props = M.propsHTML(AFP.get(a)); out["props none"] = M.propsHTML(AFP.get(c));
+  const vb = document.getElementById("viewBody"), keepVb = vb.innerHTML;
+  vb.innerHTML = `<div><div class="zk-head" data-zk-note="${a}"></div></div>`; M.after({ kind: "afp-page", pageId: a }); out.after = vb.innerHTML; vb.innerHTML = keepVb;
+  ACT["zkx-padd"](null, null, { v: a }); out["add property"] = wrap(); closeModal();
+  ACT["zkx-xh"](null, null, { v: a }); out.extract = wrap(); closeModal(); ACT["zkx-xh"](null, null, { v: c }); out["extract none"] = wrap(); closeModal();
+  ACT["zkx-exp"](null, null, { v: b }); out.export = wrap(); closeModal();
+  ACT["zkx-compile"](null, null, { v: a }); out.compile = wrap(); closeModal(); ACT["zkx-compile"](null, null, { v: c }); out["compile one"] = wrap(); closeModal();
+  ACT["zkx-board"](); out.board = wrap(); const q = document.getElementById("zkx-bq");
+  for (const v of ["Lit", "zzz"]) { q.value = v; q.dispatchEvent(new Event("input")); out["board " + v] = wrap(); } closeModal();
+  ACT["zkx-focus"](null, null, { v: a }); const fb = document.querySelector(".zkx-fbar"); out.focus = fb ? fb.outerHTML : ""; ACT["zkx-focus"](null, null, { v: a });
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -454,6 +501,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "docs-publish-ui" ? [SEED_PUBLISH, SNAP_PUBLISH, "publish"] : files[0] === "agendas" ? [SEED_AGENDAS, SNAP_AGENDAS, "agendas"]
     : files[0] === "docs-org-ui" ? [SEED_DOCSORG, SNAP_DOCSORG, "docsorg"]
     : files[0] === "zettel-views" ? [SEED_ZK, SNAP_ZK, "zkview"]
+    : files[0] === "zettel-more-ui" ? [SEED_ZKX, SNAP_ZKX, "zettelkasten"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -515,5 +563,9 @@ run(async () => {
   await T("HT-25", async ({ p, ev, ok }) => { // js/notes/zettel-views.js
     const now = await compare(p, ev, ok, "zk", ["zettel-views"]);
     ok(/zk-tabs/.test(now.zk) && /zk-proc/.test(now["zk-inbox"]) && /zk-src card/.test(now["inbox source"]) && /zk-ggroups/.test(now["graph local"]) && /zk-tree/.test(now["zk-tree"]) && /zk-sec/.test(now["zk-review"]) && /zk-tagtree/.test(now["zk-tags"]) && /zk-omni/.test(now["notes omni"]) && /zk-head/.test(now["page 0"]) && /zk-panel/.test(now["page 0"]) && /zk-srcbox/.test(now["page 1"]) && /zk-unres/.test(now["page 1"]) && /zk-um/.test(now["page 4"]) && /zk-boxlink/.test(now["page plain"]) && /zk-pop-ctx/.test(now["pop ctx"]) && /zk-pick/.test(now["link Lit"]) && /zk-task-do/.test(now.task), "the checked markup holds every tab, the inbox source form, the graph bar and colour groups, the note head and panel, the hover preview and the dialogs");
+  }, O);
+  await T("HT-26", async ({ p, ev, ok }) => { // js/notes/zettel-more-ui.js
+    const now = await compare(p, ev, ok, "zkx", ["zettel-more-ui"]);
+    ok(/zkx-tab/.test(now.table) && /zkx-frow/.test(now.table) && /zkx-cards/.test(now.cards) && /zkx-rk/.test(now.reg) && /zkx-entry/.test(now.reg) && /zkx-bars/.test(now.stats) && /zkx-iderr/.test(now.settings) && /zkx-snip/.test(now.css) && /zkx-props/.test(now.props) && /zkx-tools/.test(now.after) && /zkx-props/.test(now.after) && /data-act="zkx-xh"/.test(now.extract) && /zkx-ci/.test(now.compile) && /zkx-bp/.test(now["board Lit"]) && /zkx-fbar/.test(now.focus), "the checked markup holds the table and cards, the register, the statistics, the settings, CSS snippets, properties, the note tools and every dialog");
   }, O);
 });

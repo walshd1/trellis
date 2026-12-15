@@ -2340,7 +2340,7 @@ Slip-box tools, start-up part (W12N
 
 - Loads: start-up; From js/wave12-notes.js (step 3), at its slot in section order. Creates W12N (null without the slip box). Sections 2 to 7: the footnotes / query section stays here (the plan's notes/footnotes-and-queries.js): its AFTER entry also mounts source mode, warms the index and draws the local graph.
 - Defines (main: `ZKX`): `W12N`, `ZKX`
-- Tests: folder-fsa.smoke.js*, notes-split.test.js, wave12-notes.smoke.js, zk-more.smoke.js
+- Tests: folder-fsa.smoke.js*, html-tag.smoke.js*, notes-split.test.js, wave12-notes.smoke.js, zk-more.smoke.js
 
 <a id="f-js-notes-docs-core-js"></a>
 ### js/notes/docs-core.js
@@ -2642,7 +2642,7 @@ Live folder of Markdown files for the slip box (row 102
 Slip-box extras, loaded on first use by js/notes/zettel-tools.js (ZKX.M
 
 - Loads: lazy, loaded by `js/notes/zettel-tools.js Lazy.group("zettelkasten")`; Lazy, loaded by js/notes/zettel-tools.js (ZKX.M): note properties, table / card views, register, statistics, note head tools, focus mode, compile, export, extract heading, whiteboard cards, ID-pattern and CSS-snippet settings.
-- Tests: features.smoke.js, zk-more.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, zk-more.smoke.js
 
 <a id="f-js-notes-zettel-note-tools-js"></a>
 ### js/notes/zettel-note-tools.js
