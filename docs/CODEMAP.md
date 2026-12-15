@@ -2658,7 +2658,7 @@ Slip-box note tools (W12N
 Slip-box views (prefix zk; the Lazy group "zkview" of js/notes/zettel.js). Tests: test/zettel.smoke.js (ZK-xx). Split out of js/notes/zettel.js for the start-up weight: …
 
 - Loads: lazy, loaded by `js/notes/zettel.js Lazy.group("zkview")`
-- Tests: features.smoke.js, features.test.js, notes-split.test.js, zettel.smoke.js
+- Tests: features.smoke.js, features.test.js, html-tag.smoke.js, notes-split.test.js, zettel.smoke.js
 
 <a id="f-lib-doc-render-js"></a>
 ### lib/doc-render.js

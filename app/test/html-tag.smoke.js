@@ -23,6 +23,9 @@
  *   HT-24 js/notes/docs-org-ui.js All docs (list and grid, every grouping, filters, nothing found, a selection and its
  *         confirm), tag pages, collection and folder pages (list, grid, views, rules), the Add docs picker as it filters,
  *         Save as view, Rename and the page's Add to collection and Move to folder dialogs
+ *   HT-25 js/notes/zettel-views.js every slip-box tab (filters, search and Create note, the inbox with its source form,
+ *         the graph bar local and global with colour groups), a note page's head and panel of each kind, the hover
+ *         preview and the Link a note, Merge, Make a task and Import dialogs
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -392,6 +395,50 @@ const SNAP_DOCSORG = ([[a, b, k, f, sub]]) => {
   return out;
 };
 
+/* Slip-box views (HT-25): Zettelkasten mode on, notes of every type with hostile titles, a literature note's source, a
+   sequence with a branch, links (one to a note not created yet), an unlinked mention, tags, a task made from a line and
+   colour groups. The hover preview is drawn at once (ZK.test.popDelay 0). */
+const SEED_ZK = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  ZK.setCfg({ on: true, idStyle: "luhmann", gGroups: [{ q: "tag:ai", color: "#ff0000" }, { q: "", color: "red" + X }] }); ZK.test.popDelay = 0; ZK.test.noDownload = true;
+  const a = ZK.createNote({ title: "Hub " + X, type: "structure", body: "Hub body " + X + " #ai/ml" });
+  const b = ZK.createNote({ title: "Lit " + X, type: "literature", body: `See [[${a.zk.id}]] and [[Missing ${X}]].\n- [ ] Do ${X}\n- [ ] Plain line` });
+  ZK._h.setZk(b.id, { src: { author: "Ann " + X, title: "Book " + X, year: "2020", url: "https://e.example/?a=1&b=" + X, page: "7" } });
+  const c = ZK.newRelated(a.id, "seq"), d = ZK.newRelated(a.id, "branch");
+  AFP.update(c.id, { title: "Seq " + X, body: "Mentions Hub " + X + " here." }); AFP.update(d.id, { title: "Branch " + X, body: "" });
+  ZK.createNote({ title: "Fleet " + X, body: "Quick " + X + " on the plain idea" }); ZK.createNote({ title: "Fleet two", body: "" });
+  ZK._h.lineToTask(b.id, ZK._h.taskLines(AFP.get(b.id).body)[0].i);
+  const e = ZK.createNote({ title: "Plain idea", type: "permanent", body: "" }), plain = AFP.create({ title: "Plain " + X, body: "" });
+  W9P.flush(); ZK._h.ixDirty();
+  return { pid: [a.id, b.id, c.id, d.id, plain.id, e.id] };
+};
+const SNAP_ZK = async ([[a, b, c, d, plain, e]]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {};
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const body = (zk, k) => { out[k || zk] = BODY.zk({ kind: "zk", zk }); };
+  ["zk", "zk-inbox", "zk-graph", "zk-tree", "zk-review", "zk-tags"].forEach(r => body(r));
+  S.ui.zkType = "literature"; body("zk", "notes literature"); S.ui.zkType = ""; S.ui.zkTag = "ai"; body("zk", "notes tag"); S.ui.zkTag = "";
+  S.ui.zkQ = "New " + X; body("zk", "notes omni"); S.ui.zkQ = "Hub"; body("zk", "notes search"); S.ui.zkQ = "";
+  const fl = ZK._h.index().ns.filter(p => ZK._h.typeOf(p) === "fleeting").sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0));
+  S.ui.zkLit = fl[0] && fl[0].id; body("zk-inbox", "inbox source"); S.ui.zkLit = null;
+  const keep = S.ui.zkG; // the graph settings (zettel.js gui() reads them afresh each time)
+  S.ui.zkG = { center: a, depth: 2, color: "query", tag: "ai", q: "Hub " + X, orphans: false, arrows: true }; S.ui.zkGset = true; body("zk-graph", "graph local");
+  S.ui.zkG.color = "tag"; body("zk-graph", "graph tag"); S.ui.zkG = keep; S.ui.zkGset = false;
+  const page = id => ZK._page([{ pageId: id }], () => `<article class="afp-doc"><section class="afp-back">x</section><div class="afp-tools"></div></article>`);
+  [a, b, c, d, e].forEach((id, i) => { out["page " + i] = page(id); });
+  out["page plain"] = page(plain);
+  ZK.setCfg({ wordLimit: 2 }); out["page over"] = page(a); ZK.setCfg({ wordLimit: 0 });
+  const host = document.createElement("div"); host.innerHTML = `<button data-zk-prev="${a}" data-zk-ctx="Ctx ${X.replace(/"/g, "&quot;")}">x</button><button data-zk-prev="${d}">y</button>`; document.body.appendChild(host);
+  for (const [k, el] of [["pop ctx", host.children[0]], ["pop empty", host.children[1]]]) { el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); await new Promise(r => setTimeout(r, 30)); const pop = document.getElementById("zk-pop"); out[k] = pop ? pop.innerHTML : ""; }
+  host.remove(); const pop = document.getElementById("zk-pop"); if (pop) pop.hidden = true;
+  ACT["zk-link-note"](null, null, { v: a }); out.link = wrap();
+  const q = document.getElementById("zk-pick-q"); for (const v of ["Lit", "zzz"]) { q.value = v; q.dispatchEvent(new Event("input", { bubbles: true })); out["link " + v] = wrap(); } closeModal();
+  ACT["zk-merge"](null, null, { v: a }); out.merge = wrap(); closeModal();
+  ACT["zk-task"](null, null, { v: b }); out.task = wrap(); closeModal(); ACT["zk-task"](null, null, { v: d }); out["task none"] = wrap(); closeModal();
+  ACT["zk-import"](); out.import = wrap(); closeModal();
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -406,6 +453,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "review-wizard" ? [SEED_REVIEW, SNAP_REVIEW, "review"] : files[0] === "clarify" ? [SEED_CLARIFY, SNAP_CLARIFY, "clarify"]
     : files[0] === "docs-publish-ui" ? [SEED_PUBLISH, SNAP_PUBLISH, "publish"] : files[0] === "agendas" ? [SEED_AGENDAS, SNAP_AGENDAS, "agendas"]
     : files[0] === "docs-org-ui" ? [SEED_DOCSORG, SNAP_DOCSORG, "docsorg"]
+    : files[0] === "zettel-views" ? [SEED_ZK, SNAP_ZK, "zkview"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -463,5 +511,9 @@ run(async () => {
   await T("HT-24", async ({ p, ev, ok }) => { // js/notes/docs-org-ui.js
     const now = await compare(p, ev, ok, "docsorg", ["docs-org-ui"]);
     ok(/dxo-vchip on/.test(now["docs list "]) && /dxo-card/.test(now["docs grid "]) && /dxo-gh/.test(now["docs list tag"]) && /dxo-tag/.test(now["docs list "]) && /dxo-bulk "/.test(now["docs selected"]) && /danger/.test(now["docs confirm"]) && /dxo-tagbar/.test(now["tag plain"]) && /dxo-rules/.test(now["coll list"]) && /data-om-coll/.test(now["coll views"]) && /dxo-addtagl/.test(now["folder list"]) && /folder-/.test(now["folder list"]) && /dxo-addm-do/.test(now["add o"]) && /muted/.test(now["add zzz"]) && /dxo-pg-coll-tg/.test(now["page coll"]) && /dxo-pg-folder-do/.test(now["page folder"]), "the checked markup holds saved views, list and grid, groups, tags, the bulk bar, a tag page, a collection with rules and views, a folder, the picker and the page dialogs");
+  }, O);
+  await T("HT-25", async ({ p, ev, ok }) => { // js/notes/zettel-views.js
+    const now = await compare(p, ev, ok, "zk", ["zettel-views"]);
+    ok(/zk-tabs/.test(now.zk) && /zk-proc/.test(now["zk-inbox"]) && /zk-src card/.test(now["inbox source"]) && /zk-ggroups/.test(now["graph local"]) && /zk-tree/.test(now["zk-tree"]) && /zk-sec/.test(now["zk-review"]) && /zk-tagtree/.test(now["zk-tags"]) && /zk-omni/.test(now["notes omni"]) && /zk-head/.test(now["page 0"]) && /zk-panel/.test(now["page 0"]) && /zk-srcbox/.test(now["page 1"]) && /zk-unres/.test(now["page 1"]) && /zk-um/.test(now["page 4"]) && /zk-boxlink/.test(now["page plain"]) && /zk-pop-ctx/.test(now["pop ctx"]) && /zk-pick/.test(now["link Lit"]) && /zk-task-do/.test(now.task), "the checked markup holds every tab, the inbox source form, the graph bar and colour groups, the note head and panel, the hover preview and the dialogs");
   }, O);
 });

@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the slip-box views (js/notes/zettel-views.js: every slip-box tab, a note's head and panel, the hover preview and
+  the slip-box dialogs) build their markup with the `html` tag; 180 `esc()` calls gone. New test HT-25 in app/test/html-tag.smoke.js
+  compares all of them with the file as it was before, over hostile names.
 - App: organising docs (js/notes/docs-org-ui.js: All docs, tag, collection and folder pages, the Add docs picker and the
   organising dialogs) builds its markup with the `html` tag; 132 `esc()` calls gone. New test HT-24 in
   app/test/html-tag.smoke.js compares every view, grouping and dialog with the file as it was before, over hostile names.
