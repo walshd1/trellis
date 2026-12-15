@@ -302,8 +302,8 @@ function workerRun(fn, n, edges, o) {
         assert.equal(strip(built), built, `${rel}: no comments left`);
       }
       assert.ok(nFiles > 300 && after < before, `${nFiles} scripts, ${before} -> ${after} chars`);
-      assert.ok(!fs.readFileSync(path.join(pwa, "js/core/core.js"), "utf8").includes("Trellis core: helpers"), "core.js header comment gone");
-      assert.ok(fs.readFileSync(path.join(ROOT, "app/js/core/core.js"), "utf8").includes("Trellis core: helpers"), "the source keeps it");
+      assert.ok(!fs.readFileSync(path.join(pwa, "js/core/core.js"), "utf8").includes("Trellis core, part 1 of 5"), "core.js header comment gone");
+      assert.ok(fs.readFileSync(path.join(ROOT, "app/js/core/core.js"), "utf8").includes("Trellis core, part 1 of 5"), "the source keeps it");
     });
     t("the slip-box graph layout worker (fn.toString(), js/core/render-perf.js) runs from the stripped build", () => {
       const ts = require("typescript");
