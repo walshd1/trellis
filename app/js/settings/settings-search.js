@@ -4,7 +4,7 @@
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return {};
   const IT = LXP("w10u.");
   /** @type {any} open namespace: other code adds members (window.W10U is any in app/types/globals.d.ts) */ const W = window.W10U = { test: {} };
-  const lang = () => String((typeof I18n !== "undefined" && I18n.lang) || "en");
+  const lang = () => String(I18n.lang || "en");
 
   /* ======================================================================
      SETTINGS SEARCH (Mindwtr A24)

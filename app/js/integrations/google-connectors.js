@@ -189,7 +189,7 @@ SETTINGS_SECTIONS.push(
   { id: "appearance", title: () => pxT("settings.appearance"), html: () => {
     const d = S.settings.density || "comfortable";
     return `<div class="fl-grid"><label>${esc(pxT("ix.density"))}<select class="ctl" data-act-change="px-density">${DENSITIES.map(x => `<option value="${x}" ${d === x ? "selected" : ""}>${esc(pxT("density." + x))}</option>`).join("")}</select></label>
-      ${typeof ixLangPickerHTML === "function" ? ixLangPickerHTML() : `<label>Language<select class="ctl" data-act-change="px-lang">${(typeof I18n !== "undefined" ? I18n.languages() : [{ code: "en", name: "English" }]).map(l => `<option value="${esc(l.code)}" ${(S.settings.language || "en") === l.code ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>`}</div>
+      ${typeof ixLangPickerHTML === "function" ? ixLangPickerHTML() : `<label>Language<select class="ctl" data-act-change="px-lang">${I18n.languages().map(l => `<option value="${esc(l.code)}" ${(S.settings.language || "en") === l.code ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>`}</div>
       <p class="muted" style="margin:0;font-size:12px">${esc(I7("densityKeys", "Press {keys} ({mac} on a Mac) to cycle list density.", { keys: "\u0001", mac: "\u0002" })).replace("\u0001", '<span class="kbd">Ctrl+Shift+C</span>').replace("\u0002", '<span class="kbd">⌘⇧C</span>')}</p>`;
   } },
   { id: "ai", lazy: "ai", title: () => pxT("settings.ai"), html: () => `${CAP.sample ? "" : `<p class="muted" style="margin:0;font-size:12px">${esc(I7s("AI features appear when this page can ask Claude (open it in claude.ai)."))}</p>`}
@@ -199,11 +199,11 @@ SETTINGS_SECTIONS.push(
   { id: "gcal", title: () => pxT("settings.gcal"), html: pxGcalSettingsHTML },
 );
 ACT["px-ai-suggest"] = el => { setSetting("aiSuggest", !!el.checked); };
-ACT["px-lang"] = el => { setSetting("language", el.value); if (typeof I18n !== "undefined") I18n.setLanguage(el.value); invalidateHeader(); render(); pxRefresh(); };
+ACT["px-lang"] = el => { setSetting("language", el.value); I18n.setLanguage(el.value); invalidateHeader(); render(); pxRefresh(); };
 
 /* language + quick-add mic after each render */
 AFTER.push(() => {
-  if (typeof I18n !== "undefined" && S.settings.language && I18n.lang !== S.settings.language) { I18n.setLanguage(S.settings.language); }
+  if (S.settings.language && I18n.lang !== S.settings.language) { I18n.setLanguage(S.settings.language); }
   if (Lazy.loaded("ai")) { pxDictInject(); pxSuggestRender(); } // js/ai/speech-and-suggestions.js, in the "ai" Lazy group
 });
 

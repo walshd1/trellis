@@ -70,7 +70,7 @@
     "mem.afterSoakMB": 49.8
   },
   "measured": {
-    "startup.weightKB": 2862.4,
+    "startup.weightKB": 2861.27,
     "startup.coldEnMs": 663.1,
     "startup.coldDeMs": 679.1,
     "startup.coldFileMs": 512.9,

@@ -4,7 +4,7 @@
 "use strict";
 (function () {
   const W = W11X;
-  const L = (k, fb, v) => (typeof LX === "function" ? LX("w11x." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
+  const L = LXP("w11x.");
 
   /* ======================================================================
      SYNC WARNINGS (files left out: plain while encryption is on, or rolled back)

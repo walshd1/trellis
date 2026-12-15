@@ -28,7 +28,7 @@ const PROP_TYPES = {};
 (() => {
   if (typeof window === "undefined") return; // UI module; Node only sees the empty registry
   window.PROP_TYPES = PROP_TYPES;
-  const IT = (k, fb, v) => (typeof LX === "function" ? LX("afd." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
+  const IT = LXP("afd.");
   const PU = () => window.ProjectUI || {};
   const st = () => (S.ui.afd = S.ui.afd || { cursor: null, edit: null, pm: null, pop: null, modal: null, cal: {}, formDone: {}, formEdit: {} });
   const OPT_COLORS = ["#8a8a85", "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];

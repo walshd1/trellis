@@ -23,7 +23,7 @@
   const PERSPECTIVES = () => [["inbox", "nav.inbox", "Inbox"], ["projects", "nav.projects", "Projects"], ["contexts", "nav.contexts", "Contexts"], ["forecast", "plan.forecastNav", "Forecast"], ["important", "nav.important", "Flagged"], ["review-home", "nav.review", "Review"], ["next", "nav.next", "Next actions"], ["waiting", "nav.waiting", "Waiting"], ["someday", "nav.someday", "Someday"], ["calendar", "nav.calendar", "Calendar"], ["history", "nav.history", "Completed"], ["summary", "vx.summary", "Summary"]];
   /** Everything Quick Open can jump to: open projects, pages, tags and contexts, and perspectives, as {kind, label, route}. */
   function qoAll() {
-    const out = []; const label = (k, fb) => { const v = typeof LX === "function" ? LX(k, fb) : fb; return v === k ? fb : v; };
+    const out = []; const label = (k, fb) => { const v = LX(k, fb); return v === k ? fb : v; };
     activeProjects().filter(p => p.status !== "done" && p.status !== "completed").forEach(p => out.push({ kind: "project", label: p.name, route: "project-" + p.id, hint: PARKED.has(p.status) ? IT("qoParked", "Project · {status}", { status: p.status }) : IT("qoProject", "Project") }));
     (typeof allTags === "function" ? allTags() : []).forEach(tg => out.push({ kind: "tag", label: "#" + tg, route: "tag-" + encodeURIComponent(tg), hint: IT("qoTag", "Tag") }));
     (S.settings.filters || []).forEach(f => out.push({ kind: "perspective", label: f.name, route: "filter-" + f.id, hint: IT("qoPersp", "Perspective") }));

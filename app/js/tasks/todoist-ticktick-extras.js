@@ -26,7 +26,7 @@
  */
 "use strict";
 (function () {
-  const TT = (k, fb, v) => (typeof LX === "function" ? LX("tt." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
+  const TT = LXP("tt.");
   /** @type {any} open namespace: other code adds members (window.TTX is any in app/types/globals.d.ts) */ const W = window.TTX = { opened: [], printed: 0, sounds: 0 }; // test hooks
   const openUrl = url => { W.opened.push(url); if (!W.noNav) { try { window.open(url, "_blank"); } catch (e) {} } };
   const dayKey = t => (t.due ? dateOf(t.due) : t.planned ? dateOf(t.planned) : null);
@@ -176,7 +176,7 @@
   W.cdNext = cdNext;
   /** A countdown's day label: "Today", "{n} days left" or "{n} days ago". */
   const cdLabel = n => (n === 0 ? TT("cdToday", "Today") : n > 0 ? TT("cdLeft", "{count, plural, one {# day left} other {# days left}}", { count: n }) : TT("cdAgo", "{count, plural, one {# day ago} other {# days ago}}", { count: -n }));
-  const fmtPlural = (s, n) => (typeof I18n !== "undefined" ? I18n.format(s, { count: n }) : s);
+  const fmtPlural = (s, n) => I18n.format(s, { count: n });
   ROUTES.push(route => route === "countdowns" ? { kind: "tt-countdowns", title: TT("cdTitle", "Countdowns"), sub: TT("cdSub", "Days until, or since, the dates that matter."), noQuickAdd: true } : null);
 
   /* ======================================================================

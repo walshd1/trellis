@@ -144,6 +144,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: start-up files that load after js/core/ui-helpers.js call `LX` and `LXP` directly instead of keeping a
+  `typeof LX`-guarded copy (13 helpers and inline guards), the ones that load after js/i18n/i18n.js read `I18n` without a
+  `typeof` guard, and js/spaces/p2p.js and spaces.js use `isPlainObj` from js/core/core.js. The guards could never be
+  false in the page. Start-up code is 1,287 B smaller; the limit stays where it was, so the room is kept for the
+  parse.js split. Typeof guards 1,432 → 1,410, duplicate functions 148 → 145. Covered by the start-up, arch and dups
+  ratchets and the smoke suites of the touched pages.
 - App: the UI shell is nine start-up files in js/core/ in place of one (`ui-base.js`, 1,038 lines): `ui-base.js` keeps
   the registries, `Hooks`, `Pipes` and `Layers` (and its own script tag, which the SECURITY claim depends on), then
   `ui-lazy.js`, `ui-helpers.js`, `ui-render.js` (render loop and app-lock bootstrap), `ui-sidebar.js`, `ui-rows.js`,

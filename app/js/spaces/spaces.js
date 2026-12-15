@@ -50,7 +50,7 @@ const TrellisSpaces = (() => {
   const DEF = "default";
   const REC = { tasks: true, projects: true, pages: true };
   const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
-  const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
+  const plain = isPlainObj; // js/core/core.js
   const SP = LXP("sp.");
   const TS = () => TrellisStorage;
   const meta = () => (TS() ? TS().meta : null);

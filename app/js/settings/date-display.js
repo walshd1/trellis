@@ -8,7 +8,7 @@
 (() => {
   const IT = LXP("w10u.");
   const W = W10U;
-  const lang = () => String((typeof I18n !== "undefined" && I18n.lang) || "en");
+  const lang = () => String(I18n.lang || "en");
   const cat = settingsCategory; // js/core/core.js
 
   /* ======================================================================

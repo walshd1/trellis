@@ -4,7 +4,7 @@
  * test/ui-layout.smoke.js, test/globals.smoke.js. */
 "use strict";
 const areaSw = () => lpGet("areaSwitcher", S.settings.lookFeel === "mindwtr" ? "switcher" : "buttons") === "switcher"; // js/settings/look-and-feel.js: the Mindwtr look defaults to the switcher
-const L = (k, v) => (typeof I18n !== "undefined" ? I18n.t(k, v) : k); // shell i18n shorthand (see js/i18n/i18n.js)
+const L = tx; // shell i18n shorthand (js/core/core.js; see js/i18n/i18n.js)
 /** L() with an English fallback for keys not yet in the catalogue. */
 const LX = (k, fb, v) => { const r = L(k, v); return r && r !== k ? r : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
 const LXP = p => (k, fb, v) => LX(p + k, fb, v); // LX for one strings prefix: const IT = LXP("w5u.")

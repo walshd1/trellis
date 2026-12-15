@@ -7,7 +7,7 @@
 const TrellisP2P = (() => {
   const W = typeof window === "object" && typeof TrellisStorage === "object" ? window : null;
   if (!W) return { conf: () => ({ on: false }), on: () => false };
-  const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
+  const plain = isPlainObj; // js/core/core.js
   const T = k => LX("p2p." + k, k);
   const conf = () => { const c = TrellisStorage.meta.get("p2p", null); return plain(c) ? c : { on: false }; };
   const on = () => conf().on === true;

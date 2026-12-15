@@ -92,7 +92,7 @@ if (typeof module !== "undefined") module.exports = Template;
 if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
   const TP = Template.pure;
   const tpls = () => (S.settings.templates = S.settings.templates || []);
-  const TL = (k, fb, v) => (typeof LX === "function" ? LX("tpl." + k, fb, v) : fb);
+  const TL = LXP("tpl.");
   const liveTask = id => { const t = S.tasks[id]; return t && !t.deletedAt ? t : null; };
   const childrenOf = t => (t.relations || []).filter(r => r.kind === "subtask").map(r => liveTask(r.taskId)).filter(Boolean);
   const routePid = () => { const r = String(S.route || ""); return r.startsWith("project-") ? r.slice(8) : null; };

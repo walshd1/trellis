@@ -13,7 +13,7 @@
      planned.*, repeat.*, review.*, settings.*, sub.*, toast.*. Routes: review-projects.
    Tests: bench-engine.smoke.js. */
 "use strict";
-const OL = (k, fb, v) => (typeof LX === "function" ? LX(k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
+const OL = LX; // js/core/ui-helpers.js
 
 /* ---------- toast with several buttons (one may be the Undo) ---------- */
 function toastActions(msg, actions, ms = 9000) {

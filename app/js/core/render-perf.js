@@ -7,7 +7,7 @@
 "use strict";
 const W11P = (() => {
   // no strings of its own: light rows reuse an existing translation ("sub.untitled")
-  const IT = (k, fb, v) => (typeof LX === "function" ? LX(k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
+  const IT = LX;
   const W = { stats: { passes: 0, light: 0, hydrated: 0 }, pass: 0 };
   const memo = typeof ALL_MEMO !== "undefined" ? ALL_MEMO : null;
   const drop = () => { if (memo) memo.list = null; countsMemo = null; };

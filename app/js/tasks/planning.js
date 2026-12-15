@@ -14,7 +14,7 @@
      (not in SYNC_KEYS). Stored: layout pfocus. Strings: plan.*. Routes: anytime, inbox, forecast, outline.
    Tests: plan-engine.test.js, things-of.smoke.js. */
 "use strict";
-const PN = (k, fb, v) => (typeof LX === "function" ? LX(k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
+const PN = LX; // js/core/ui-helpers.js
 Object.assign(ICONS, {
   moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
   forecast: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M7 14h2M11 14h2M15 14h2"/>',

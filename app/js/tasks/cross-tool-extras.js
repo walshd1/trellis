@@ -18,7 +18,7 @@
      layout accent, layout listTint. Strings: bench.*, common.*.
    Tests: bench-features.smoke.js. */
 "use strict";
-const BX = (k, fb, v) => (typeof LX === "function" ? LX("bench." + k, fb, v) : fb);
+const BX = LXP("bench.");
 if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { emailin: "integrations", accent: "appearance", defaults: "general" });
 
 /* ======================================================================
