@@ -6,7 +6,7 @@
  *
  * Copies app/ into dist/web-<target>/ (dist/web for "web"), turns the artifact fragment
  * app/index.html into a full HTML document, vendors CDN libraries into app/vendor/ so the
- * apps work offline, injects window.TRELLIS_PLATFORM + js/platform/platform.js, and for "pwa" adds a
+ * apps work offline, injects window.TRELLIS_PLATFORM + the platform glue (PLATFORM_FILES), and for "pwa" adds a
  * web manifest (installed-app features and generated screenshots), a service worker (precached app shell + versioned cache-on-first-use for everything else, lazily loaded
  * modules warmed in the background) and an offline page. Every target ships its js/ and lib/ scripts without comments
  * (scripts/strip-comments.js: token-safe, no renaming; scripts/build-web.test.js checks every file still parses to the same
@@ -37,6 +37,8 @@ const VERSION_FILE = path.join(APP, "js", "core", "version.js");
  * inject a tag; a missing languages file would skip the strip step). scripts/codemap.js --check checks the list too. */
 const APP_FILES = { storage: "js/core/storage.js", sync: "js/sync/sync.js", syncHttp: "js/sync/trellis-sync-http.js", platform: "js/platform/platform.js", languages: "js/i18n/languages.js" };
 /* Scripts the generated service worker loads with importScripts (relative to the build root). */
+/* The platform glue in load order (js/platform/platform.js last); builds without it (web, the artifact) drop all four. */
+const PLATFORM_FILES = ["js/platform/platform-pure.js", "js/platform/platform-ics.js", "js/platform/platform-ai.js", APP_FILES.platform];
 const SW_IMPORTS = ["lib/inbound.js", "js/platform/web-push.js", "js/platform/pwa-sw.js"]; // lib/inbound.js first: the inbound boundary the other two check pushes and shares with
 /** The absolute path of an app file this script names (under app/, or under a build's output folder); throws when missing. */
 function appFile(rel, base = APP) {
@@ -267,7 +269,8 @@ function buildHTML(fragment, target, extras = {}) {
   const after = [];
   if (extras.sync && !has("js/sync/sync.js")) after.push(...(has("lib/sync-merge.js") ? [] : [`<script src="lib/crdt-fields.js"></script>`, `<script src="lib/sync-merge.js"></script>`]), `<script src="js/sync/sync.js"></script>`); // js/sync/sync.js needs the pure merge first
   if (extras.syncHttp && !has("js/sync/trellis-sync-http.js")) after.push(`<script src="js/sync/trellis-sync-http.js"></script>`);
-  if (target !== "web") after.push(`<script src="js/platform/platform.js"></script>`);
+  // The platform glue (not in the plain web build): the pure helpers, the calendar-feed and AI-key parts, then platform.js, which calls them.
+  if (target !== "web") after.push(`<script src="js/platform/platform-pure.js"></script>`, `<script src="js/platform/platform-ics.js"></script>`, `<script src="js/platform/platform-ai.js"></script>`, `<script src="js/platform/platform.js"></script>`);
   if (after.length) {
     if (!/src="js\/core\/core\.js"/.test(body)) throw new Error("app/index.html has no js/core/core.js script tag");
     // Right after core.js, or after the sync modules that follow it, so their registries exist.
@@ -696,7 +699,7 @@ async function build(targetArg = "web", opts = {}) {
   if (!fragment) copyDir(path.join(APP, "vendor"), path.join(out, "vendor")); // the artifact keeps its CDN tags (and lazy CDN fallbacks)
   copyDir(path.join(APP, "assets"), path.join(out, "assets"));
   copyDir(path.join(APP, "locales"), path.join(out, "locales"), s => !/\.js$/.test(s)); // the builds fetch the JSON; locales/<code>.js is the file:// page's fallback
-  if (target === "web" || fragment) fs.rmSync(appFile(APP_FILES.platform, out));
+  if (target === "web" || fragment) for (const f of PLATFORM_FILES) fs.rmSync(appFile(f, out));
   // Interface languages: js/i18n/languages.js loads locales/<code>.json on demand (the plain page also falls back to the generated
   // locales/<code>.js where it cannot fetch; the builds always can, so that fallback is switched off here).
   { const ix = appFile(APP_FILES.languages, out); const before = fs.statSync(ix).size; fs.writeFileSync(ix, require("./i18n-embed.js").strip(fs.readFileSync(ix, "utf8"))); log(`js/i18n/languages.js ${(before / 1024).toFixed(0)} KB -> ${(fs.statSync(ix).size / 1024).toFixed(0)} KB (languages load from locales/*.json)`); }
@@ -755,7 +758,7 @@ function listFiles(dir) {
   return walk(dir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)); // once, over the whole list
 }
 
-module.exports = { APP_FILES, SW_IMPORTS, FILE_TYPES, SCREENSHOTS, WIDGET_TEMPLATES, renderScreenshot, build, buildHTML, cspHashInline, stripScripts, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
+module.exports = { APP_FILES, PLATFORM_FILES, SW_IMPORTS, FILE_TYPES, SCREENSHOTS, WIDGET_TEMPLATES, renderScreenshot, build, buildHTML, cspHashInline, stripScripts, ensureVendor, sri, syncVersionFile, versionSource, VERSION_FILE, splitFragment, generateIcons, encodePNG, renderMark, encodeICO, encodeICNS, manifest, serviceWorker, precachePlan, PRECACHE_BUDGET, SW_REV, wrapSyncClient, crc32, TARGETS, VENDOR, TOKENS };
 
 if (require.main === module) {
   const args = process.argv.slice(2); const oi = args.indexOf("--out"); const out = oi >= 0 ? args.splice(oi, 2)[1] : undefined;

@@ -376,7 +376,7 @@ const PLG = {
     ok(out.length > 100 && !Object.values(SECRETS).some(v => out.includes(v)) && !out.includes("tok-NEW-SECRET-998877"), "the JSON export, the sync snapshot and meta.all() hold no secret");
     // the PWA build's TrellisPlatform.secrets (no OS keychain) uses the vault, not trellis-secret:* in clear
     await ev(() => { window.TRELLIS_PLATFORM = window.TRELLIS_PLATFORM || null; }); // not an inline script tag: the page CSP has no 'unsafe-inline'
-    const pf = await ev(async () => { if (!window.TrellisPlatform) { const s = document.createElement("script"); s.src = "js/platform/platform.js"; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); } if (!window.TrellisPlatform || !TrellisPlatform.secrets) return "no-platform"; await TrellisPlatform.secrets.set("webdav-pass", "pf-NEW-WEBDAV-123123"); await TrellisVault.flush(); const back = await TrellisPlatform.secrets.get("webdav-pass"); const all = []; for (let i = 0; i < localStorage.length; i++) all.push(localStorage.key(i) + "=" + localStorage.getItem(localStorage.key(i))); return back === "pf-NEW-WEBDAV-123123" && !all.join("\n").includes("pf-NEW-WEBDAV-123123") ? "ok" : "leak:" + back; });
+    const pf = await ev(async () => { if (!window.TrellisPlatform) { for (const src of ["js/platform/platform-pure.js", "js/platform/platform-ics.js", "js/platform/platform-ai.js", "js/platform/platform.js"]) { const s = document.createElement("script"); s.src = src; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); } } if (!window.TrellisPlatform || !TrellisPlatform.secrets) return "no-platform"; await TrellisPlatform.secrets.set("webdav-pass", "pf-NEW-WEBDAV-123123"); await TrellisVault.flush(); const back = await TrellisPlatform.secrets.get("webdav-pass"); const all = []; for (let i = 0; i < localStorage.length; i++) all.push(localStorage.key(i) + "=" + localStorage.getItem(localStorage.key(i))); return back === "pf-NEW-WEBDAV-123123" && !all.join("\n").includes("pf-NEW-WEBDAV-123123") ? "ok" : "leak:" + back; });
     ok(pf === "ok" || pf === "no-platform", "platform secrets (PWA) round-trip through the vault: " + pf);
   }, { init: SEED });
   /* RTC-04c (owner decision 6): Dropbox and Microsoft refresh tokens live in the apps' secret store (js/platform/platform.js; here a fake Capacitor
@@ -394,7 +394,7 @@ const PLG = {
     await p.exposeFunction("kcOp", (op, k, v) => { if (op === "set") kc[k] = v; else if (op === "del") delete kc[k]; return op === "get" ? (k in kc ? kc[k] : null) : null; });
     await p.addInitScript(FAKE_KC);
     // the apps load js/platform/platform.js right after core.js; this page loads it by hand after each start
-    const app = async () => { await p.reload(); await ready(p); await ev(async () => { const s = document.createElement("script"); s.src = "js/platform/platform.js"; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); await TrellisVault.ready; await TrellisVault.flush(); }); await wait(300); };
+    const app = async () => { await p.reload(); await ready(p); await ev(async () => { for (const src of ["js/platform/platform-pure.js", "js/platform/platform-ics.js", "js/platform/platform-ai.js", "js/platform/platform.js"]) { const s = document.createElement("script"); s.src = src; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); } await TrellisVault.ready; await TrellisVault.flush(); }); await wait(300); };
     await app();
     ok(kc["vault:meta:gxDropbox#refreshToken"] === "dbx-refresh-PLAIN-22" && kc["vault:meta:gxMs#refreshToken"] === "ms-refresh-PLAIN-33", "both refresh tokens are in the platform's secret store");
     const items = await ev(() => Object.keys((JSON.parse(localStorage.getItem("trellis-vault-v1") || "null") || { items: {} }).items));
@@ -421,7 +421,7 @@ const PLG = {
   await T("RTC-04d", async ({ p, ev, ok, wait }) => {
     await p.exposeFunction("kc2Op", (op, k, v) => { if (op !== "get" && kcFail) throw new Error("no Secret Service"); if (op === "set") kc2[k] = v; else if (op === "del") delete kc2[k]; return op === "get" ? (k in kc2 ? kc2[k] : null) : null; });
     await p.addInitScript(FAKE_KC2);
-    const app = async () => { await p.reload(); await ready(p); await ev(async () => { const s = document.createElement("script"); s.src = "js/platform/platform.js"; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); await TrellisVault.ready; await TrellisVault.flush(); }); await wait(300); };
+    const app = async () => { await p.reload(); await ready(p); await ev(async () => { for (const src of ["js/platform/platform-pure.js", "js/platform/platform-ics.js", "js/platform/platform-ai.js", "js/platform/platform.js"]) { const s = document.createElement("script"); s.src = src; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); } await TrellisVault.ready; await TrellisVault.flush(); }); await wait(300); };
     const sealed = () => ev(() => Object.keys((JSON.parse(localStorage.getItem("trellis-vault-v1") || "null") || { items: {} }).items));
     await app();
     // a new sign-in while the keychain refuses writes

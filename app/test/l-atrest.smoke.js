@@ -151,7 +151,7 @@ const SECRETS = [RAW_KEY, TDV, SRVTOK, NODEKEY, PRTOK, "guid-PLAIN-5566"];
     await T("AR4-05", async ({ p, ev, ok, wait }) => {
       await p.exposeFunction("arKc", (op, k, v) => { if (op === "set") kc[k] = v; else if (op === "del") delete kc[k]; return op === "get" ? (k in kc ? kc[k] : null) : null; });
       await p.addInitScript(FAKE_KC);
-      const app = async () => { await p.reload(); await ready(p); await ev(async () => { const s = document.createElement("script"); s.src = "js/platform/platform.js"; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); await TrellisVault.ready; await TrellisVault.flush(); }); await wait(400); };
+      const app = async () => { await p.reload(); await ready(p); await ev(async () => { for (const src of ["js/platform/platform-pure.js", "js/platform/platform-ics.js", "js/platform/platform-ai.js", "js/platform/platform.js"]) { const s = document.createElement("script"); s.src = src; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); } await TrellisVault.ready; await TrellisVault.flush(); }); await wait(400); };
       await ev(async () => { await SyncEnc.enable("sync passphrase 123", { remember: true }); TrellisStorage.meta.set("w5dServer", { url: "http://127.0.0.1:9", token: "srv-tok-NATIVE-1", devGuid: "guid-NATIVE-2", devCred: "tdv_NATIVECRED3" }); await TrellisVault.flush(); });
       const k1 = await ev(async () => TrellisSync.exportKey(SyncEnc.ring.getKey(SyncEnc.ring.salt)));
       await app();

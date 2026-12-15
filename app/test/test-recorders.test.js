@@ -11,7 +11,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const read = f => fs.readFileSync(path.join(__dirname, "..", "js", f), "utf8");
-const m = /function recentLog\(\) \{[^\n]*/.exec(read("core/core.js"));
+const m = /function recentLog\(\) \{[^\n]*/.exec(read("core/core-persist.js"));
 assert.ok(m, "recentLog found");
 const recentLog = vm.runInNewContext("(() => { " + m[0] + " return recentLog; })()");
 

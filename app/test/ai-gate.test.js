@@ -1,4 +1,4 @@
-/* Architecture rule for the AI gate (js/core/core.js aiGate: no model call in the sample-data sandbox or while locked;
+/* Architecture rule for the AI gate (js/core/core-state.js aiGate: no model call in the sample-data sandbox or while locked;
  * secrets redacted). A provider call is a request to the model provider; it may only sit inside a function that applies
  * the gate first, so a new caller cannot skip it. Behaviour: test/ai-gate.smoke.js.
  *   AIG-U01 js/ai/ai-writer.js: every provider call (postJSON / timedFetch to the provider) is inside a known function;
@@ -77,11 +77,11 @@ ok("AIG-U02 models are called only through the gated CAP.sample", () => {
   for (const f of files) {
     const rel = path.relative(JS, f).replace(/\\/g, "/"); const s = strip(fs.readFileSync(f, "utf8"));
     if (/CAP\.raw\s*(?:\(|\.\s*(?:json|text)\s*\()/.test(s)) bad.push(rel + ": calls CAP.raw");
-    if (rel !== "core/core.js" && /CAP\.gated\s*=/.test(s)) bad.push(rel + ": sets CAP.gated");
-    for (const m of s.matchAll(/\.use\(\s*["']sample["']\s*\)/g)) if (rel !== "core/core.js" && !/^\)?\s*\.then\(\s*\(\)\s*=>/.test(s.slice(m.index + m[0].length))) bad.push(rel + ": keeps the claude.ai sampler");
+    if (rel !== "core/core-state.js" && /CAP\.gated\s*=/.test(s)) bad.push(rel + ": sets CAP.gated");
+    for (const m of s.matchAll(/\.use\(\s*["']sample["']\s*\)/g)) if (rel !== "core/core-state.js" && !/^\)?\s*\.then\(\s*\(\)\s*=>/.test(s.slice(m.index + m[0].length))) bad.push(rel + ": keeps the claude.ai sampler");
   }
   assert.deepEqual(bad, []);
-  const core = read("core/core.js");
+  const core = read("core/core-state.js");
   assert.match(core, /set sample\(s\) \{ this\.raw = s; this\.gated = s && Object\.assign\(typeof s == "function" \? \(x, o\) => s\(aiGate\(x\), o\)/, "CAP.sample wraps the sampler in aiGate");
 });
 

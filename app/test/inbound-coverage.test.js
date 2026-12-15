@@ -84,8 +84,8 @@ const ALLOW = {
 
 /* External-entry functions that must call the validator: [file, a regular expression for the function's head]. */
 const ENTRY = [
-  ["js/platform/platform.js", /function parseDeepLink\(/], ["js/platform/platform.js", /function handleDeepLink\(/],
-  ["js/platform/platform.js", /function handleLaunchParams\(/], ["js/platform/platform.js", /function onNotificationAction\(/], ["js/platform/platform.js", /async function aiReply\(/],
+  ["js/platform/platform-pure.js", /function parseDeepLink\(/], ["js/platform/platform.js", /function handleDeepLink\(/],
+  ["js/platform/platform.js", /function handleLaunchParams\(/], ["js/platform/platform.js", /function onNotificationAction\(/], ["js/platform/platform-ai.js", /async function aiReply\(/],
   ["js/sync/sync.js", /function parseSnapshot\(/], ["js/io/importers.js", /function backup\(/], ["js/integrations/sources.js", /async function http\(/],
   ["js/platform/pwa-sw.js", /function parseShare\(/], ["js/platform/pwa-sw.js", /async function widgetClick\(/], ["js/platform/native-shell.js", /async function importQueue\(/],
   ["js/ai/ai-writer.js", /async function replyJSON\(/], ["js/io/zip.js", /async function textFiles\(/], ["js/sync/live-push.js", /function parseStream\(/],

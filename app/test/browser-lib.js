@@ -312,10 +312,10 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
   ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".csv": "text/csv; charset=utf-8",
   ".ics": "text/calendar; charset=utf-8", ".xml": "application/xml", ".pdf": "application/pdf", ".zip": "application/zip",
   ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4", ".webm": "video/webm" };
-/* Source files a suite loads by hand to stand in for an app target (the apps load js/platform/platform.js right after
+/* Source files a suite loads by hand to stand in for an app target (the apps load js/platform/platform.js and its three parts right after
  * core.js; l-atrest AR4-05, redteam-client RTC-04c/d, wave10-ai W10A-08). The web build ships it only in the app targets,
  * so a build without it is served the source copy at that path. */
-const STAND_IN = ["js/platform/platform.js"];
+const STAND_IN = ["js/platform/platform-pure.js", "js/platform/platform-ics.js", "js/platform/platform-ai.js", "js/platform/platform.js"];
 /** The file a request path names: test/… from app/test (the suites' fixtures, also those a suite writes at run time),
  *  __repo/… from the repository (only what a suite injects itself: sourceUrl), a STAND_IN file the build lacks from app/,
  *  anything else from dir; null outside them (no "..", no NUL). A directory answers with its index.html. */

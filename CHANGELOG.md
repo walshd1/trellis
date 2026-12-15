@@ -144,6 +144,20 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: js/core/core.js (836 lines) is five start-up files, in load order: core.js (the small helpers, `esc`, ids and
+  dates), core-state.js (default settings, `S`, `aiGate`, `CAP`, `RenderPass`), core-persist.js (saving, the storage
+  key, save errors, the sandbox and migrations), core-tasks.js (creating, saving and completing tasks, the activity
+  history) and core-projects.js (projects, the complete and sweep hooks, undo, toasts). Every global keeps its name and
+  meaning. The split costs 52 B of start-up code (one `"use strict"` per file), inside the existing headroom; the bundled
+  page still makes 35 start-up requests and the PWA still precaches 47 files.
+- Apps: js/platform/platform.js (1,279 lines, native and PWA builds only) is four files, in load order:
+  platform-pure.js (`TrellisPlatformPure`: the helpers unit-tested in Node, from version compare to ICS parsing),
+  platform-ics.js (calendar feeds), platform-ai.js (the bring-your-own AI key) and platform.js, which spreads the pure
+  helpers onto `TrellisPlatform` and calls the other two once with its runtime. `TrellisPlatform` keeps every name.
+  Sync, capture and the Settings section stay together in platform.js: they share the provider state and the Google
+  sign-in, which no other script should reach. The builds inject the four files (scripts/build-web.js
+  `PLATFORM_FILES`), and the web build and the artifact still ship none of them. Covered by platform, d-integrations,
+  inbound, inbound-coverage, link-preview-net, wave10-ai, l-atrest and redteam-client, and the build tests.
 - App: the quick-add parser and filter compiler (js/core/parse.js, 2,426 lines) are three start-up files, in load
   order: js/core/parse-dates.js (`ParseCore`: the date grammar, repeat rules and the helpers both parsers use),
   js/core/parse-quickadd.js (`QuickAdd`) and js/core/parse.js (`Filter`, and the Node export `{QuickAdd, Filter}` as

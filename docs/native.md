@@ -2,7 +2,8 @@
 
 The same web app in `app/` runs in four places. The claude.ai artifact loads `app/index.html` as is.
 The other three are built by `scripts/build-web.js`, which adds offline copies of the libraries,
-`js/platform/platform.js` (notifications, sync, capture, calendar feeds, AI keys) and a platform flag.
+`js/platform/platform.js` (notifications, sync, capture) with its parts `platform-pure.js`, `platform-ics.js` (calendar
+feeds) and `platform-ai.js` (AI keys), and a platform flag.
 
 | Build | Command | Output | Shell |
 |---|---|---|---|

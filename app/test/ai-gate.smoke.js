@@ -1,4 +1,4 @@
-/* The AI gate (js/core/core.js aiGate: no model call in the sample-data sandbox or while the app is locked; secrets
+/* The AI gate (js/core/core-state.js aiGate: no model call in the sample-data sandbox or while the app is locked; secrets
  * redacted) sits inside every function that sends something to a model, so no caller can skip it. Against a local fake
  * OpenAI-compatible endpoint (https://fake-ai.test, answered by the test's route): no real key, no outside host.
  *   AIG-01 the model sampler (CAP.sample, used directly by js/ai/copilot.js, js/ai/speech-and-suggestions.js and others):

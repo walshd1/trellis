@@ -109,8 +109,8 @@ opens it there instead of from `file://`: a build loads its interface languages 
   loads `browser-lib.js` (every browser launch waits for it), unreferenced so it never keeps the suite running. GET and
   HEAD only, a content type per extension (`.js`, `.json`, `.wasm`, `.webmanifest`, fonts, images, ...), `no-cache`,
   404 for anything missing and for any path outside its roots. It serves the build's own files, `test/...` from
-  `app/test` (the suites' fixtures, also those a suite writes at run time), `js/platform/platform.js` from `app/` when
-  the build lacks it (`STAND_IN`: suites load it by hand to stand in for an app target; the web build ships it only in
+  `app/test` (the suites' fixtures, also those a suite writes at run time), `js/platform/platform.js` and its three parts from `app/` when
+  the build lacks them (`STAND_IN`: suites load it by hand to stand in for an app target; the web build ships it only in
   the app targets), and `__repo/...` from the repository for a script or style sheet a suite injects itself.
 - **URLs**: every `page.goto` of `file://.../app/<path>` in every engine goes to `http://127.0.0.1:<port>/<path>`
   (`mapAppUrl`; `appUrl()` is the origin), and `page.addScriptTag` / `addStyleTag` with a `file://` URL go to the
