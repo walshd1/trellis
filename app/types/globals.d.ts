@@ -224,6 +224,7 @@ declare var Engine: typeof import("../js/core/engine.js");
 declare var HtmlTag: typeof import("../js/core/html-tag.js");
 declare var TrellisIds: typeof import("../js/core/ids.js");
 declare var Filter: typeof import("../js/core/parse.js")["Filter"];
+declare var ParseCore: typeof import("../js/core/parse-dates.js");
 declare var QuickAdd: typeof import("../js/core/parse.js")["QuickAdd"];
 declare var Recur: typeof import("../js/core/recur.js");
 declare var TrellisStorage: typeof import("../js/core/storage.js");

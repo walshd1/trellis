@@ -645,6 +645,14 @@
   "js/core/parse.js": {
    "area": "core"
   },
+  "js/core/parse-dates.js": {
+   "area": "core",
+   "note": "Part 1 of the parser (CORE-04 step 4): the date grammar and the helpers the quick-add parser and the filter compiler share, as the frozen ParseCore object; split from js/core/parse.js, loaded before parse-quickadd.js and parse.js."
+  },
+  "js/core/parse-quickadd.js": {
+   "area": "core",
+   "note": "Part 2 of the parser (CORE-04 step 4): QuickAdd, split from js/core/parse.js; it takes its date helpers from ParseCore (js/core/parse-dates.js). js/core/parse.js keeps Filter and the Node export {QuickAdd, Filter}."
+  },
   "js/core/parse-langs.js": {
    "area": "core",
    "note": "The quick-add date words and time phrases of the interface languages (LOC_WORDS, TIME_WORDS), split from js/core/parse.js for the start-up weight: js/i18n/languages.js loads it with a non-English catalogue; Node requires it from parse.js and the server vendors it."

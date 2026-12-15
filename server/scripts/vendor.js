@@ -9,7 +9,7 @@ const path = require("node:path");
 
 // Each entry is {from: path in the app dir, to: flat name in vendor/}. Every entry of both lists must exist: a wrong path
 // stops the run (exit 1) rather than silently dropping a vendored module that only the server tests would miss.
-const FILES = [{ from: "js/core/engine.js", to: "engine.js" }, { from: "js/core/recur.js", to: "recur.js" }, { from: "js/core/parse.js", to: "parse.js" }, { from: "js/core/parse-langs.js", to: "parse-langs.js" }]; // parse-langs.js: the date words parse.js requires in Node
+const FILES = [{ from: "js/core/engine.js", to: "engine.js" }, { from: "js/core/recur.js", to: "recur.js" }, { from: "js/core/parse-dates.js", to: "parse-dates.js" }, { from: "js/core/parse-quickadd.js", to: "parse-quickadd.js" }, { from: "js/core/parse.js", to: "parse.js" }, { from: "js/core/parse-langs.js", to: "parse-langs.js" }]; // parse-langs.js: the date words parse.js requires in Node
 // lib/sync-merge.js holds the app's pure snapshot merge; the server uses it when present so
 // server-side and client-side merges are the same code (src/merge.js falls back otherwise).
 // lib/qr.js: the QR encoder the server administration page's TOTP enrolment shows (src/admin.js; package l-auth).

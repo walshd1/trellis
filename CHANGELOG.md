@@ -144,6 +144,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the quick-add parser and filter compiler (js/core/parse.js, 2,426 lines) are three start-up files, in load
+  order: js/core/parse-dates.js (`ParseCore`: the date grammar, repeat rules and the helpers both parsers use),
+  js/core/parse-quickadd.js (`QuickAdd`) and js/core/parse.js (`Filter`, and the Node export `{QuickAdd, Filter}` as
+  before). Both global names stay, both parsers stay synchronous, the server vendors the three files, and the bundled
+  page still makes 35 start-up requests. The 1,193 B the split costs are paid for by the tidy-up below, so the start-up
+  limit did not move. Covered by parse-golden (1,680 results unchanged), parse, Taskwarrior, dates, i18n and
+  startup-split tests, the parser fuzz target, the server suite and the quick-add and search smoke suites.
 - App: start-up files that load after js/core/ui-helpers.js call `LX` and `LXP` directly instead of keeping a
   `typeof LX`-guarded copy (13 helpers and inline guards), the ones that load after js/i18n/i18n.js read `I18n` without a
   `typeof` guard, and js/spaces/p2p.js and spaces.js use `isPlainObj` from js/core/core.js. The guards could never be

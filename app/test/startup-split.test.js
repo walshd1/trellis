@@ -27,7 +27,7 @@ test("SPL-01 parse: language words in parse-langs.js; English only until it runs
   assert.strictEqual(QuickAdd.parse("Milch kaufen morgen", { lang: "de", now: NOW }).due, "2026-11-17");
   assert.strictEqual(QuickAdd.parse("um 15 Uhr anrufen", { lang: "de", now: NOW }).due, "2026-11-16T15:00");
   const ctx = vm.createContext({ console, Date, Intl }); ctx.globalThis = ctx;
-  vm.runInContext(read("js/core/recur.js") + "\n" + read("js/core/parse.js") + "\nglobalThis.QuickAdd = QuickAdd;", ctx, { filename: "parse.js" });
+  vm.runInContext(["js/core/recur.js", "js/core/parse-dates.js", "js/core/parse-quickadd.js", "js/core/parse.js"].map(read).join("\n") + "\nglobalThis.QuickAdd = QuickAdd;", ctx, { filename: "parse.js" });
   const Q = ctx.QuickAdd;
   assert.strictEqual(Q.hasLangs(), false, "a page: no language words at start-up");
   assert.strictEqual(Q.parse("Buy milk tomorrow", { lang: "de", now: NOW }).due, "2026-11-17", "English always works");

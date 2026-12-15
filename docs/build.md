@@ -111,7 +111,7 @@ files with the least use were:
 | File (source, with comments) | Bytes | Ran at first screen | Outcome |
 | --- | ---: | ---: | --- |
 | js/i18n/i18n.js | 444,519 | data, read whole | split (step 2): 484 strings stay, the rest is js/i18n/i18n-en.js |
-| js/core/parse.js | 176,489 | 30 % | kept: QuickAdd and Filter are synchronous (see below) |
+| js/core/parse.js | 176,489 | 30 % | kept at start-up: QuickAdd and Filter are synchronous (see below); since CORE-04 step 4 three start-up files |
 | js/projects/project-pages.js | 135,029 | 27 % | split (step 1): 55,827 B stay, the rest is the Lazy group "pjpages" |
 | js/sync/sync.js | 116,906 | 42 % | kept: the sync engine and keyring run at start-up |
 | js/notes/editor-core.js | 100,924 | 35 % | kept: the block renderer is used by rows and notes previews |
@@ -151,7 +151,8 @@ sites without one, so the inline English alone could not stand in for the catalo
   from the subset with no key missed and no raw key shown; SLZ-07 and 08 check it runs before the first screen, once, in
   English and in German.
 
-**parse.js** stays whole: `QuickAdd.parse` / `parseDate` and `Filter.compile` are synchronous APIs called by quick add,
+**parse.js** stays at start-up (since CORE-04 step 4 as three start-up files in load order: js/core/parse-dates.js, the date
+grammar and shared helpers; js/core/parse-quickadd.js, QuickAdd; js/core/parse.js, Filter): `QuickAdd.parse` / `parseDate` and `Filter.compile` are synchronous APIs called by quick add,
 templates, repeats, imports, saved filters and sync right after start, and its grammars (Taskwarrior vocabulary, time
 phrases, recurrence) are shared by both; a lazily loaded grammar would parse input given before it arrived differently.
 The other interface languages' words already load on demand (js/core/parse-langs.js).
