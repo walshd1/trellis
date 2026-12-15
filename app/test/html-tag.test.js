@@ -11,7 +11,11 @@
  *   HT-10 js/objects/files.js previews (image, audio, video, PDF, none): the same HTML as before
  *   HT-11 js/ai/ai-build.js the review list of a plan (open, applied, undone, picked or not) and the review dialog: same HTML
  *   HT-12 js/ai/ai-build.js the Starter space dialog and its result, waiting and error states: the same HTML as before
- * HT-07 to HT-12 run app/test/fixtures/html-tag/files.before.js and ai-build.before.js (the files before the conversion)
+ *   HT-13 js/ai/ai-context.js the attachment, collection and whole-workspace pickers (empty, full, encrypted): same HTML
+ *   HT-14 js/ai/ai-canvas.js the Brainstorm, Make it real and Touch up dialogs: the same HTML as before (and Make it real
+ *         still hands the cleaned page to its frame)
+ * HT-07 to HT-14 run app/test/fixtures/html-tag/files.before.js, ai-build.before.js, ai-context.before.js and
+ * ai-canvas.before.js (the files before the conversion)
  * and the current files in two vms with the same stubs and inputs, hostile names, tags and ids included.
  * HT-04 to HT-06 are characterisation tests: reference() below holds the three functions exactly as they were written with
  * hand-escaped template literals (commit 9a676cc2), and each is run against js/plane/home-widgets.js as it is now (loaded
@@ -269,6 +273,68 @@ ok("HT-11 AI builder review list and review dialog: identical HTML for every pla
   assert.ok(cases >= 30);
 });
 
+const OLD_C = "test/fixtures/html-tag/ai-context.before.js", NEW_C = "js/ai/ai-context.js";
+/* ---------- js/ai/ai-context.js ---------- */
+/** ai-context.js (old fixture or current file) in a vm over a workspace; → {AIB (its pick), st}. */
+function loadContext(file, st) {
+  const ws = st.ws;
+  const ctx = {
+    console, esc, LX, LXP: p => (k, fb, v) => LX(p + k, fb, v), ACT: {}, addStyle: () => {}, openModal: h => { st.modal = h; }, closeModal: () => {},
+    S: { tasks: ws.tasks, projects: ws.projects }, isDoneStatus: t => t.status === "done", allTags: () => ws.tags,
+    OrgWs: { multi: () => false, active: () => "default", name: () => ws.name }, TrellisSpaces: { get: () => (ws.e2e ? { e2e: true } : null) },
+    DocsOrg: { collections: () => ws.colls, memberIds: c => c.ids, members: () => [] }, Object, Array, String, Math, JSON, Promise,
+  };
+  ctx.window = ctx; ctx.globalThis = ctx; ctx.AFP = { pages: () => ws.pages };
+  ctx.AIB = { test: {} };
+  vm.createContext(ctx);
+  vm.runInContext(read("js/core/html-tag.js"), ctx, { filename: "js/core/html-tag.js" });
+  vm.runInContext(read(file), ctx, { filename: file });
+  return ctx.AIB;
+}
+const WORKSPACES = [
+  { name: "", tasks: {}, projects: {}, pages: [], tags: [], colls: [] },
+  { name: HOSTILE[0], e2e: true, tags: ["a<b", "c&d"],
+    tasks: Object.fromEntries(HOSTILE.map((h, i) => ["t" + i, { id: "t" + i, title: h, due: i % 2 ? "2026-12-0" + (i + 1) : "", status: i % 3 ? "next" : "waiting", projectId: i % 2 ? "p1" : "", attachments: i % 2 ? [{ id: "a" + i, name: h + ".txt", type: "text/plain" }] : [{ id: "b" + i, name: "", type: "application/pdf" }] }])),
+    projects: { p1: { id: "p1", name: HOSTILE[1], notes: HOSTILE[2], attachments: [{ id: "pa", name: HOSTILE[4], type: "text/markdown" }] } },
+    pages: [{ id: "g1", title: HOSTILE[5], body: HOSTILE[6] + "\n![x](y) [[z]]", attachments: [{ id: "ga", name: "notes.md", type: "" }] }],
+    colls: [{ id: "c1", title: HOSTILE[3], ids: [1, 2, 3] }, { id: "c\"2", ids: [] }] },
+];
+
+ok("HT-13 AI context pickers (attachments, a collection, the whole workspace): identical HTML, encrypted space included", () => {
+  let cases = 0;
+  for (const ws of WORKSPACES) for (const v of ["att", "coll", "ws"]) {
+    const out = [OLD_C, NEW_C].map(f => { const st = { ws }; loadContext(f, st).pick(v, () => {}); return st.modal; });
+    assert.equal(typeof out[1], "string", v);
+    assert.equal(out[1], out[0], v + " " + ws.name); cases++;
+  }
+  assert.ok(cases === 6);
+});
+
+/* ---------- js/ai/ai-canvas.js ---------- */
+const OLD_V = "test/fixtures/html-tag/ai-canvas.before.js", NEW_V = "js/ai/ai-canvas.js";
+/** ai-canvas.js (old fixture or current file) in a vm over a whiteboard selection; → {AIB, st}. */
+function loadCanvas(file, st) {
+  const els = new Map(st.sel.map((e, i) => [e.id, e]));
+  const R = { st: { pid: "pg", sel: new Set(els.keys()), els }, M: {}, ro: () => false, box: () => ({ x: 1, y: 2, w: 30, h: 40 }), viewCentre: () => ({ x: 0, y: 0 }) };
+  const frame = { srcdoc: null };
+  const doc = { querySelector: q => (q === "#modalWrap .aib-real" ? frame : null), addEventListener: () => {} };
+  class FakeImage { set src(v) { this._s = v; setImmediate(() => this.onload()); } }
+  class FakeParser { parseFromString(t) { return { head: { innerHTML: "<style>b{}</style>" }, body: { innerHTML: String(t) }, querySelectorAll: () => [] }; } }
+  const ctx = {
+    console, esc, ic, LX, LXP: p => (k, fb, v) => LX(p + k, fb, v), ACT: {}, AFTER: [], openModal: h => { st.modal = h; }, closeModal: () => {}, toast: () => {},
+    Edgeless: { _: R }, AFP: { get: () => null }, addStyle: () => {}, W11X: { frameOk: [] }, DX: {}, document: doc, Image: FakeImage, DOMParser: FakeParser,
+    setTimeout, clearTimeout, setImmediate, Object, Array, String, Math, JSON, Promise, Set, Map, Error,
+  };
+  ctx.window = ctx; ctx.globalThis = ctx;
+  ctx.AFA = { ask: async () => st.reply };
+  ctx.AIB = { gate: () => {}, test: { prompts: [] }, errMsg: e => String(e && e.message) };
+  vm.createContext(ctx);
+  vm.runInContext(read("js/core/html-tag.js"), ctx, { filename: "js/core/html-tag.js" });
+  vm.runInContext(read(file), ctx, { filename: file });
+  return { AIB: ctx.AIB, frame };
+}
+const SELS = [[], [{ id: "n1", type: "note", md: HOSTILE[0] }, { id: "s1", type: "shape", shape: "rect", text: HOSTILE[1] }], HOSTILE.map((h, i) => ({ id: "x" + i, type: "text", text: h }))];
+
 /** Draw one entry's preview with a files.js (through after(), as the page does); → the preview element's HTML. */
 async function previewOf(x, id) {
   const el = { dataset: {}, isConnected: true, innerHTML: "", textContent: "", appendChild(c) { this.innerHTML = "<pre>" + c.textContent + "</pre>"; } };
@@ -301,6 +367,23 @@ async function previewOf(x, id) {
     assert.deepEqual(res[1], res[0], JSON.stringify(st0)); cases++;
   }
   n++; console.log("  ok - HT-12 Starter space dialog, waiting, result and error states: identical HTML");
+
+  let vcases = 0;
+  for (const sel of SELS) {
+    const res = [];
+    for (const f of [OLD_V, NEW_V]) {
+      const st = { sel, reply: "<p>" + HOSTILE[2] + "</p>" }; const { AIB, frame } = loadCanvas(f, st);
+      AIB.wb(); const brain = st.modal; st.modal = undefined;
+      await AIB["wb-real"](); const realDlg = st.modal; st.modal = undefined;
+      const blk = { querySelector: () => ({ getAttribute: () => "data:image/png;base64,AA" }) };
+      await AIB.touchUp({ wrap: { closest: () => null } }, blk); const tu = st.modal;
+      res.push({ brain, realDlg, tu, srcdoc: frame.srcdoc, real: AIB.test.real });
+    }
+    for (const k of ["brain", "realDlg", "tu", "srcdoc"]) assert.equal(typeof res[1][k], sel.length || k === "brain" || k === "tu" ? "string" : typeof res[0][k], k);
+    assert.deepEqual(res[1], res[0]); vcases++;
+  }
+  assert.equal(vcases, 3); n++; console.log("  ok - HT-14 whiteboard AI dialogs (Brainstorm, Make it real, Touch up): identical HTML; the frame gets the cleaned page");
+
 
   console.log(`html-tag.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exitCode = 1; });

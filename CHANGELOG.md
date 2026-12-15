@@ -144,6 +144,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the AI builder's context pickers (js/ai/ai-context.js: an attachment, a collection, the whole workspace) and
+  whiteboard dialogs (js/ai/ai-canvas.js: Brainstorm, Make it real, Touch up) build their markup with the `html` tag;
+  41 `esc()` calls gone. Make it real's cleaned page is now named `doc` inside the function, so it no longer hides the
+  tag. html-tag.test HT-13 and HT-14 run the old files (test fixtures) and the new ones side by side with hostile text,
+  an encrypted space and empty selections, and require the same HTML and the same page in the preview frame.
 - App: the AI builder (js/ai/ai-build.js) builds its review list, review dialog and Starter space dialog with the
   `html` tag, so its 22 `esc()` calls are gone; js/ai/chat.js and js/ai/ai-writer.js load the tag before it (lazy code
   only, no start-up cost). html-tag.test HT-11 and HT-12 run the old file (a test fixture) and the new one side by

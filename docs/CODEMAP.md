@@ -2421,7 +2421,7 @@ Organisation of documents, start-up part
 
 - Loads: start-up
 - Defines (main: `DocsOrg`): `DocsOrg`, `DXO`
-- Tests: docs-org.smoke.js, io-more.smoke.js*, r10-notes.smoke.js*, sidebar-redraw.test.js, ui-layout.smoke.js
+- Tests: docs-org.smoke.js, html-tag.test.js*, io-more.smoke.js*, r10-notes.smoke.js*, sidebar-redraw.test.js, ui-layout.smoke.js
 
 <a id="f-js-notes-docs-png-export-js"></a>
 ### js/notes/docs-png-export.js
@@ -3527,7 +3527,7 @@ AI builder: chat "Make changes", starter space, the review list and undo; loaded
 AI on the whiteboard and on pictures
 
 - Loads: lazy, loaded by `js/ai/chat.js`; lazy (js/ai/chat.js, after ai-build.js): whiteboard AI and picture touch-up
-- Tests: d-ai.smoke.js
+- Tests: d-ai.smoke.js, html-tag.test.js
 
 <a id="f-js-ai-ai-context-js"></a>
 ### js/ai/ai-context.js
@@ -3535,7 +3535,7 @@ AI on the whiteboard and on pictures
 More context for the chat beside a page
 
 - Loads: lazy, loaded by `js/ai/chat.js`; lazy (js/ai/chat.js, after ai-build.js): page chat context from files, attachments and the workspace
-- Tests: d-ai.smoke.js
+- Tests: d-ai.smoke.js, html-tag.test.js
 
 <a id="f-js-ai-ai-writer-js"></a>
 ### js/ai/ai-writer.js
