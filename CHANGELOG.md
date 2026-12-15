@@ -144,6 +144,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: js/objects/files.js builds all its markup with the `html` tag (js/core/html-tag.js): the Files library, a
+  file's page, the delete dialog and the previews. Values are escaped by default, so its 30 hand-written `esc()` calls
+  are gone; icons and object chips are marked safe with `raw()`. js/objects/objects.js loads the tag first, through
+  `lzSrc`, so it runs once even when the Home page group loaded it already (+39 B of start-up code, inside the headroom).
+  The markup is unchanged: html-tag.test HT-07 to HT-10 run the old file (kept as a test fixture) and the new one side
+  by side with hostile names, tags and ids and require the same HTML. Also covered by files and objects smokes.
 - App: js/core/core.js (836 lines) is five start-up files, in load order: core.js (the small helpers, `esc`, ids and
   dates), core-state.js (default settings, `S`, `aiGate`, `CAP`, `RenderPass`), core-persist.js (saving, the storage
   key, save errors, the sandbox and migrations), core-tasks.js (creating, saving and completing tasks, the activity

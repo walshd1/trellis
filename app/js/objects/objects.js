@@ -417,8 +417,8 @@ const OM = (() => {
   /* Files as objects: the library (route files) and file pages (file-<attachment id>) are files.js, loaded on first use */
   let foP = null;
   const FU = () => { try { return FilesUI; } catch (e) { return null; } };
-  /** Load the file objects (lib/fileobj.js, js/objects/files.js) once. @returns {Promise<object>} */
-  const files = () => foP || (foP = loadFi().then(() => loadJs("js/objects/files.js")).then(() => FU() || Promise.reject(new Error("files")), e => { foP = null; throw e; }));
+  /** Load the file objects (lib/fileobj.js, the html tag js/core/html-tag.js, js/objects/files.js) once. @returns {Promise<object>} */
+  const files = () => foP || (foP = loadFi().then(() => lzSrc("js/core/html-tag.js")).then(() => loadJs("js/objects/files.js")).then(() => FU() || Promise.reject(new Error("files")), e => { foP = null; throw e; }));
   ["om-files", "om-file"].forEach(k => { BODY[k] = m => { if (FU()) return FU().body(m); files().then(() => renderBody(), () => toast(IT("loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted om-loading" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; }; });
   AFTER.push(m => { if (m && (m.kind === "om-files" || m.kind === "om-file")) files().then(U => U.after(m)); });
   AFTER.push(m => { if (UI()) UI().after(m); else if (document.querySelector("[data-om-coll],[data-om-feat]")) ui().then(U => U.after(m)); fillPanels(); });

@@ -5,6 +5,12 @@
  *   HT-04 js/plane/home-widgets.js quick links widget: the same HTML as before the conversion for the same inputs
  *   HT-05 js/plane/home-widgets.js edit-link dialog: the same HTML as before
  *   HT-06 js/plane/home-widgets.js status updates widget: the same HTML as before
+ *   HT-07 js/objects/files.js Files library (table, filters, sort headers, empty states): the same HTML as before
+ *   HT-08 js/objects/files.js a file's page (rename form, read-only space, tags, properties, uses): the same HTML as before
+ *   HT-09 js/objects/files.js the delete dialog, with and without objects that use the file: the same HTML as before
+ *   HT-10 js/objects/files.js previews (image, audio, video, PDF, none): the same HTML as before
+ * HT-07 to HT-10 run app/test/fixtures/html-tag/files.before.js (the file before the conversion) and js/objects/files.js
+ * in two vms with the same stubs and inputs, hostile names, tags and ids included.
  * HT-04 to HT-06 are characterisation tests: reference() below holds the three functions exactly as they were written with
  * hand-escaped template literals (commit 9a676cc2), and each is run against js/plane/home-widgets.js as it is now (loaded
  * in a vm with stub globals), with ordinary and hostile inputs (markup, quotes, ampersands, javascript: URLs, missing
@@ -153,4 +159,89 @@ ok("HT-06 status updates widget: identical HTML, empty and full", () => {
   }
 });
 
-console.log(`html-tag.test.js: ${n} checks passed`);
+
+/* ---------- js/objects/files.js ---------- */
+/** One files.js (the old fixture or the current file) in a vm with stub globals over the given entries. */
+function loadFiles(file, st) {
+  const doc = { addEventListener: () => {}, getElementById: id => (id === "foPrev" ? st.el || null : null), querySelector: () => null, createElement: () => ({}) };
+  const rows = { "t\"1": { r: "task-t\"1", t: HOSTILE[0], i: "<b>i</b>" }, p2: { r: "page-p2", t: "Plain & simple", i: "" } };
+  const ctx = {
+    console, document: doc, esc, ic, LX, L: k => "L:" + k, LXP: p => (k, fb, v) => LX(p + k, fb, v), S: st.S, ACT: {},
+    FileObj: { index: () => st.entries, filter: l => l, sortBy: l => l, recId: id => "fo-" + id },
+    Store: { on: () => {}, all: () => [] }, OrgWs: { multi: () => false }, TrellisSpaces: { isSpaceWs: ws => ws === "space", readOnly: () => true },
+    OM: { row: id => rows[id] || null, route: r => r.r, icon: r => r.i, title: r => r.t },
+    AFP: { iconHTML: i => (i ? `<span class="ico">${i}</span>` : "") }, attSrc: a => a.url, fmtSize: n => (n == null ? "?" : n + " B"),
+    openModal: h => { st.modal = h; }, addStyle: () => {}, renderBody: () => {}, toast: () => {}, Promise, Object, Array, Set, Date, String, Math,
+    URL: { createObjectURL: () => "blob:x/1\"2", revokeObjectURL: () => {} }, Blob: function Blob() {}, fetch: async () => ({ blob: async () => st.blob }),
+  };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(read("js/core/html-tag.js"), ctx, { filename: "js/core/html-tag.js" });
+  vm.runInContext(read(file) + "\n;globalThis.FilesUI = FilesUI;", ctx, { filename: file });
+  return ctx;
+}
+const OLD = "test/fixtures/html-tag/files.before.js", NEW = "js/objects/files.js";
+const FILE_SETS = [
+  [],
+  [{ id: "a1", name: "photo.png", kind: "image", type: "image/png", size: 12, addedAt: 0, tags: [], uses: [], ws: "default", att: { url: "https://x.test/a.png" } }],
+  HOSTILE.map((h, i) => ({ id: "h" + i + h, name: h, kind: ["image", "pdf", "audio", "video", "text", "other"][i % 6], type: i % 2 ? "image/svg+xml" : "text/plain", size: i ? i * 10 : undefined,
+    addedAt: i ? 1700000000000 + i : 0, tags: i % 3 ? [h, "t" + i] : [], uses: i % 2 ? [{ id: "t\"1" }, { id: "missing" }, { id: "p2" }] : [{ id: "missing" }],
+    ws: i === 3 ? "space" : "default", rec: i % 4 ? { id: "fo-" + h } : null, owner: i === 5 ? { id: "p2" } : null, att: { url: i % 2 ? "javascript:" + h : "https://x.test/" + h } })),
+];
+const UIS = [{ q: "", kind: "", tag: "", sort: "added", dir: -1 }, { q: HOSTILE[1], kind: "image", tag: HOSTILE[2], sort: "name", dir: 1 }, { q: "x", kind: "pdf", tag: "t1", sort: "uses", dir: -1 }];
+const pair = (entries, ui, foRen) => [OLD, NEW].map(f => { const st = { S: { ui: { fo: Object.assign({}, ui), foRen } }, entries }; return { st, F: loadFiles(f, st).FilesUI }; });
+
+ok("HT-07 Files library: identical HTML for the same files and filters, hostile ones included", () => {
+  let cases = 0;
+  for (const entries of FILE_SETS) for (const ui of UIS) {
+    const [a, b] = pair(entries, ui);
+    const got = b.F.body({ kind: "om-files" });
+    assert.equal(typeof got, "string", "body still hands back a string");
+    assert.equal(got, a.F.body({ kind: "om-files" }), JSON.stringify(ui)); cases++;
+  }
+  assert.ok(cases >= 9);
+});
+
+ok("HT-08 a file's page: identical HTML, renaming, read-only, missing file", () => {
+  let cases = 0;
+  for (const entries of FILE_SETS) for (const id of entries.map(e => e.id).concat(["gone"])) for (const ren of [null, id]) {
+    const [a, b] = pair(entries, UIS[0], ren);
+    const got = b.F.body({ kind: "om-file", attId: id });
+    assert.equal(typeof got, "string");
+    assert.equal(got, a.F.body({ kind: "om-file", attId: id }), id); cases++;
+  }
+  assert.ok(cases >= 18);
+});
+
+ok("HT-09 the delete dialog: identical HTML with and without objects that use the file", () => {
+  let cases = 0;
+  for (const entries of FILE_SETS) for (const e of entries) {
+    const [a, b] = pair(entries, UIS[0]);
+    a.F.askRemove(e.id); b.F.askRemove(e.id);
+    assert.equal(b.st.modal, a.st.modal, e.id);
+    assert.ok(b.st.modal === undefined || typeof b.st.modal === "string"); if (b.st.modal) cases++;
+  }
+  assert.ok(cases >= 5, "dialogs opened outside read-only spaces");
+});
+
+/** Draw one entry's preview with a files.js (through after(), as the page does); → the preview element's HTML. */
+async function previewOf(x, id) {
+  const el = { dataset: {}, isConnected: true, innerHTML: "", textContent: "", appendChild(c) { this.innerHTML = "<pre>" + c.textContent + "</pre>"; } };
+  x.st.el = el;
+  x.F.after({ kind: "om-file", attId: id });
+  for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r));
+  return el.innerHTML;
+}
+
+(async () => {
+  let cases = 0;
+  for (const entries of FILE_SETS) for (const e of entries) for (const blob of [null, { slice: () => ({ text: async () => "<x> & y" }) }]) {
+    const [a, b] = pair(entries, UIS[0]);
+    a.st.blob = b.st.blob = blob;
+    const want = await previewOf(a, e.id), got = await previewOf(b, e.id);
+    assert.equal(got, want, e.id + " " + e.kind); cases++;
+  }
+  assert.ok(cases >= 18); n++; console.log("  ok - HT-10 previews: identical HTML for every kind, with and without the file's bytes");
+  console.log(`html-tag.test.js: ${n} checks passed`);
+})().catch(e => { console.error(e); process.exitCode = 1; });
+
