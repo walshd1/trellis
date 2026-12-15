@@ -2094,7 +2094,7 @@ Agendas, the pure part
 
 - Loads: lazy, loaded by `js/review/flows.js Lazy.group("agendas")`; New: the agenda builder's pure data rules (AgendaCore), the first file of the "agendas" Lazy group of js/review/flows.js.
 - Defines (main: `AgendaCore`): `AgendaCore`
-- Tests: agenda-core.test.js, agendas.smoke.js, features.smoke.js
+- Tests: agenda-core.test.js, agendas.smoke.js, features.smoke.js, html-tag.smoke.js*
 
 <a id="f-js-review-agendas-js"></a>
 ### js/review/agendas.js
@@ -2103,7 +2103,7 @@ Agendas: the agenda builder with templates (prefix agd, strings agd.*). One stan
 
 - Loads: lazy, loaded by `js/review/flows.js Lazy.group("agendas")`; New: the agenda builder with templates and optional AI minutes, the "agendas" Lazy group of js/review/flows.js.
 - Defines (main: `Agendas`): `Agendas`
-- Tests: agendas.smoke.js, extension-order.smoke.js, features.smoke.js
+- Tests: agendas.smoke.js, extension-order.smoke.js, features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-review-clarify-js"></a>
 ### js/review/clarify.js

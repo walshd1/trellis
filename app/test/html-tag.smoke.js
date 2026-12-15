@@ -17,6 +17,9 @@
  *         lines), Quick mode with each destination, an incubated item back to clarify and the inbox zero screen
  *   HT-22 js/notes/docs-publish-ui.js the Share dialog (no server, not yet published, published with a custom address,
  *         confirm unpublish, page or board, a view and a form), the share chooser and Settings → Published to the web
+ *   HT-23 js/review/agendas.js the Agendas list, an agenda page (each item's options, confirm delete, history with minutes,
+ *         the Minutes panel and its review), a meeting, a finished meeting, the templates page and its editor, the Finish,
+ *         Save as template and Add to agenda dialogs, the drawer section and menu item and the People page button
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -296,6 +299,58 @@ const SNAP_PUBLISH = async ([[pg, pg2, prj]]) => {
   return out;
 };
 
+/* Agendas (HT-23): a person agenda with talking points (a note, a standing item), a live task reference with a due date
+   and a captured @ task, a recurring meeting, a one-off meeting, a finished one with dated records and minutes, a person
+   with captured items but no agenda, and templates of the user's own; all with hostile names. The AI group is loaded
+   with a stand-in status so the Minutes panel and its review are drawn too (no provider is called). */
+const SEED_AGENDAS = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  await Lazy.load("agendas"); await Lazy.load("ai");
+  AFA.status = () => ({ stt: "Stt " + X, ok: true, label: "Ai " + X });
+  S.settings.people = [{ id: "pp1", name: "Ann " + X }, { id: "pp2", name: "Bob " + X }, { id: "pp3", name: "Cat" }];
+  const add = (o, patch) => { const id = createTask(o).id; Object.assign(S.tasks[id], patch || {}); return id; };
+  const t1 = add({ title: "Ref " + X, status: "next", due: "2026-11-20" }), t2 = add({ title: "Cap " + X, status: "next" });
+  add({ title: "Wait " + X, status: "next", contexts: ["cat"] });
+  const a = Agendas.create({ kind: "person", name: "Ann " + X, personId: "pp1", tpl: "b:1on1" });
+  S.tasks[t2].contexts = AgendaCore.tagsOf(a, S.settings.people); a.tpl = "Tpl " + X; a.next = "2026-11-24"; a.every = 14;
+  a.items = (a.items || []).concat([{ id: "it1", sec: a.sections[0].id, text: "Point " + X, note: "Note " + X, done: true }, { id: "it2", sec: a.sections[1].id, text: "Stand " + X, standing: true }, { id: "it3", sec: a.sections[0].id, task: t1 }]);
+  a.history = [{ date: "2026-11-01", items: [{ done: true, sec: "Sec " + X, text: "Old " + X, status: "done", note: "Out " + X }, { done: false, text: "Plain" }], minutes: { summary: "Sum " + X, actions: [{ title: "Act " + X, owner: "Bob " + X, task: t2 }, { title: "Gone " + X, owner: "" }], transcript: "Tx " + X } }, { date: "2026-10-01", items: [] }];
+  a.minutes = { summary: "Now " + X, actions: [] };
+  Agendas.save(a);
+  const m = Agendas.create({ kind: "meeting", name: "Sync " + X, tpl: "b:team" });
+  const o = Agendas.create({ kind: "oneoff", name: "Once " + X, tpl: "b:team" }); o.closed = true; o.history = a.history; Agendas.save(o);
+  S.settings.agendaTemplates = [{ id: "u1", name: "Mine " + X, sections: [{ id: "s1", title: "Sec " + X, items: [{ text: "Std " + X }] }, { id: "s2", title: "Empty", items: [] }] }];
+  saveSettings();
+  return { pid: [a.id, m.id, o.id, t1, "t:" + t2] };
+};
+const SNAP_AGENDAS = ([[a, m, o, t1, cap]]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, D = Flows.DO, u = S.ui.agd = S.ui.agd || {};
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const mine = (l, k) => l.filter(f => String(f).includes(k)).pop(); // the newest hook of this file (other groups add theirs too)
+  const keep = S.route, body = r => { S.route = r; return BODY.agenda(); };
+  Object.assign(u, { open: null, confirm: null, tpl: null, pre: null, min: {}, rec: null });
+  out.list = body("agendas"); u.pre = { kind: "meeting", name: "Pre " + X, tpl: "u1" }; out["list pre"] = body("agendas"); u.pre = null;
+  out.agenda = body("agenda-" + a);
+  ["it1", "it2", "it3", cap].forEach(k => { u.open = k; out["agenda open " + k.replace(/:.*/, "")] = body("agenda-" + a); }); u.open = null;
+  u.confirm = "del"; out["agenda confirm"] = body("agenda-" + a); u.confirm = null;
+  u.min[a] = { tx: "Tx " + X, busy: "Busy " + X, err: "Err " + X, keepTx: true, keep: true, review: null }; out["agenda minutes"] = body("agenda-" + a);
+  u.min[a].review = { summary: "Sum " + X, items: [{ key: "it1", discussed: true, outcome: "Out " + X }, { key: "zz", discussed: false, outcome: "" }], topics: ["Topic " + X], actions: [{ title: "Act " + X, owner: "Bob " + X, due: "2026-12-01", said: "Said " + X }, { title: "Mine", owner: "", due: null }] };
+  out["agenda review"] = body("agenda-" + a); u.min = {};
+  out.meeting = body("agenda-" + m); out.closed = body("agenda-" + o); out.gone = body("agenda-nope");
+  out.templates = body("agenda-templates"); u.confirm = "tpl-u1"; out["templates confirm"] = body("agenda-templates"); u.confirm = null;
+  u.tpl = { name: "Ed " + X, sections: [{ title: "S " + X, items: [{ text: "I " + X }] }] }; out["templates editor"] = body("agenda-templates"); u.tpl = null;
+  S.route = "agenda-" + a; D["agd-finish"](); out.finish = wrap(); closeModal(); D["agd-save-tpl"](); out["save template"] = wrap(); closeModal();
+  D["agd-pick"]({ dataset: { id: t1 } }); out.pick = wrap(); closeModal();
+  const keepL = S.settings.agendas; S.settings.agendas = []; D["agd-pick"]({ dataset: { id: t1 } }); out["pick none"] = wrap(); closeModal(); S.settings.agendas = keepL;
+  out.drawer = mine(DRAWER_SECTIONS, "agd-on")(S.tasks[t1]);
+  const dr = document.createElement("div"); dr.innerHTML = '<div class="menu"><button>x</button><hr></div>'; S.ui.drawerMenu = true;
+  mine(DRAWER_AFTER, "agd-pick")(S.tasks[t1], dr); out["drawer menu"] = dr.innerHTML; S.ui.drawerMenu = false;
+  const vb = document.getElementById("viewBody"), keepVb = vb.innerHTML; vb.innerHTML = '<div class="fl-person"><button data-do="person-edit" data-id="pp2">e</button></div>';
+  mine(AFTER, "agd-person")({ kind: "people" }); out.people = vb.innerHTML; vb.innerHTML = keepVb;
+  S.route = keep;
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -308,7 +363,8 @@ const compare = async (p, ev, ok, which, files) => {
   const home = files[0].startsWith("home");
   const [seed, snap, group] = home ? [SEED, SNAP, "planehome"] : files[0] === "devices-ui" ? [() => ({}), SNAP_DEVICES, "devices"]
     : files[0] === "review-wizard" ? [SEED_REVIEW, SNAP_REVIEW, "review"] : files[0] === "clarify" ? [SEED_CLARIFY, SNAP_CLARIFY, "clarify"]
-    : files[0] === "docs-publish-ui" ? [SEED_PUBLISH, SNAP_PUBLISH, "publish"] : [SEED_PAGES, SNAP_PAGES, "planepages"];
+    : files[0] === "docs-publish-ui" ? [SEED_PUBLISH, SNAP_PUBLISH, "publish"] : files[0] === "agendas" ? [SEED_AGENDAS, SNAP_AGENDAS, "agendas"]
+    : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
   const now = await stable(ev, snap, [pid, which]);
@@ -357,5 +413,9 @@ run(async () => {
   await T("HT-22", async ({ p, ev, ok }) => { // js/notes/docs-publish-ui.js
     const now = await compare(p, ev, ok, "publish", ["docs-publish-ui"]);
     ok(now.server === "true" && /dxp-alias/.test(now["page live"]) && /danger/.test(now["page confirm"]) && /dxp-mode/.test(now["board new"]) && /dxp-publish/.test(now["page new"]) && /data-act="dxp-open"/.test(now["share project"]) && /dxp-un-id/.test(now["settings list"]) && /dxp-pull/.test(now["settings list"]), "the checked markup holds every state of the Share dialog, the chooser and the published list");
+  }, O);
+  await T("HT-23", async ({ p, ev, ok }) => { // js/review/agendas.js
+    const now = await compare(p, ev, ok, "agendas", ["agendas"]);
+    ok(/agd-opts/.test(now["agenda open it1"]) && /agd-due/.test(now.agenda) && /agd-cap"/.test(now.agenda) && /agd-rec/.test(now.agenda) && /agd-min/.test(now.agenda) && /agd-tx/.test(now["agenda minutes"]) && /agd-review/.test(now["agenda review"]) && /agd-tpl-ed/.test(now["templates editor"]) && /agd-start/.test(now.list) && /agd-fin/.test(now.finish) && /agd-ref/.test(now.pick) && /agd-on/.test(now.drawer) && /agd-pick/.test(now["drawer menu"]) && /agd-person/.test(now.people), "the checked markup holds item options, a task reference, a captured item, history with minutes, the Minutes panel and review, the template editor, the dialogs and the drawer and People additions");
   }, O);
 });
