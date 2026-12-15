@@ -2,7 +2,7 @@
  * Loads lazily (lazy, loaded by js/tasks/templates.js Lazy.group("gallery")), not at start-up.
  * ACT handlers: w10a-gal-cat, w7u-gallery, w10a-gal-prev, w7u-gal-use, form:w7u-gal, w7u-gal-copy. Settings written:
  *   templates (not in SYNC_KEYS). Strings: w7u.*.
- * Tests: features.smoke.js, wave10-ai.smoke.js.
+ * Tests: features.smoke.js, wave10-ai.smoke.js, html-tag.smoke.js (HT-27: the markup is the same as before the html tag).
  */
 "use strict";
 (() => {
@@ -10,6 +10,8 @@
   const IT = LXP("w10a.");
   const W = window;
   const cat = settingsCategory;
+  const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic); // an icon, kept as markup in an html template
 
   /* ======================================================================
      TEMPLATE GALLERY: 45 TEMPLATES IN 11 CATEGORIES, SEARCH, PREVIEW
@@ -47,27 +49,27 @@
   /** The gallery's search box and category chips (where: page or modal). */
   function toolsHTML(where) {
     const st = GS(); const list = allTemplates();
-    return `<div class="w10a-gal-tools"><input type="search" class="ctl w10a-gal-q" data-where="${where}" value="${esc(st.q)}" placeholder="${esc(IT("galSearch", "Search {count} templates", { count: list.length }))}" aria-label="${esc(IT("galSearchL", "Search templates"))}" autocomplete="off">
-      <div class="filters w10a-gal-cats" role="group" aria-label="${esc(IT("galCats", "Categories"))}"><button type="button" class="chip btnchip ${st.cat ? "" : "on"}" data-act="w10a-gal-cat" data-v="" data-where="${where}">${esc(IT("galAll", "All"))}</button>${GAL_CATS.map(([k]) => `<button type="button" class="chip btnchip ${st.cat === k ? "on" : ""}" data-act="w10a-gal-cat" data-v="${k}" data-where="${where}">${esc(catLabel(k))} <span class="muted">${list.filter(t => t.cat === k).length}</span></button>`).join("")}</div></div>`;
+    return html`<div class="w10a-gal-tools"><input type="search" class="ctl w10a-gal-q" data-where="${where}" value="${st.q}" placeholder="${IT("galSearch", "Search {count} templates", { count: list.length })}" aria-label="${IT("galSearchL", "Search templates")}" autocomplete="off">
+      <div class="filters w10a-gal-cats" role="group" aria-label="${IT("galCats", "Categories")}"><button type="button" class="chip btnchip ${st.cat ? "" : "on"}" data-act="w10a-gal-cat" data-v="" data-where="${where}">${IT("galAll", "All")}</button>${GAL_CATS.map(([k]) => html`<button type="button" class="chip btnchip ${st.cat === k ? "on" : ""}" data-act="w10a-gal-cat" data-v="${k}" data-where="${where}">${catLabel(k)} <span class="muted">${list.filter(t => t.cat === k).length}</span></button>`)}</div></div>`;
   }
-  const noneHTML = n => `<p class="muted w10a-gal-none" ${n ? "hidden" : ""}>${esc(IT("galNone", "No templates match. Try another word or category."))}</p>`;
+  const noneHTML = n => html`<p class="muted w10a-gal-none" ${n ? "hidden" : ""}>${IT("galNone", "No templates match. Try another word or category.")}</p>`;
   /** The Templates page's gallery section: search, categories and a card per template (Use template, Preview, Save a copy), filtered by the current search. */
   function galleryHTML() {
     const st = GS(); const list = allTemplates(); let shown = 0;
-    const cards = list.map(t => { const on = galMatch(t, st); if (on) shown++; return `<div class="card w7u-gal-card" data-gal="${esc(t.id)}" data-cat="${esc(t.cat)}" data-q="${esc(galText(t))}" ${on ? "" : "hidden"}><span class="muted w10a-small w10a-gal-c">${esc(catLabel(t.cat))}</span><b>${esc(t.name)}</b><p class="muted w7u-small">${esc(t.project.notes)}</p><p class="muted w7u-small mono">${esc(gSum(t))}</p>
-        <div class="w7u-gal-acts"><button type="button" class="btn sm primary" data-act="w7u-gal-use" data-v="${esc(t.id)}">${ic("plus")}${esc(LX("w7u.galUse", "Use template"))}</button><button type="button" class="btn sm" data-act="w10a-gal-prev" data-g="${esc(t.id)}">${ic("note")}${esc(IT("galPreview", "Preview"))}</button><button type="button" class="btn sm" data-act="w7u-gal-copy" data-v="${esc(t.id)}">${ic("copy")}${esc(LX("w7u.galCopy", "Save a copy"))}</button></div></div>`; }).join("");
-    return `<section class="w7u-gal w10a-gal" aria-labelledby="w7u-gal-h"><h2 id="w7u-gal-h" class="w7u-gal-h">${esc(LX("w7u.galTitle", "Template gallery"))}</h2><p class="muted w7u-small">${esc(LX("w7u.galSub", "Ready-made projects. Use one as it is, or save a copy to your templates and change it."))}</p>
-      ${toolsHTML("page")}<div class="w7u-gal-grid">${cards}</div>${noneHTML(shown)}</section>`;
+    const cards = list.map(t => { const on = galMatch(t, st); if (on) shown++; return html`<div class="card w7u-gal-card" data-gal="${t.id}" data-cat="${t.cat}" data-q="${galText(t)}" ${on ? "" : "hidden"}><span class="muted w10a-small w10a-gal-c">${catLabel(t.cat)}</span><b>${t.name}</b><p class="muted w7u-small">${t.project.notes}</p><p class="muted w7u-small mono">${gSum(t)}</p>
+        <div class="w7u-gal-acts"><button type="button" class="btn sm primary" data-act="w7u-gal-use" data-v="${t.id}">${icH("plus")}${LX("w7u.galUse", "Use template")}</button><button type="button" class="btn sm" data-act="w10a-gal-prev" data-g="${t.id}">${icH("note")}${IT("galPreview", "Preview")}</button><button type="button" class="btn sm" data-act="w7u-gal-copy" data-v="${t.id}">${icH("copy")}${LX("w7u.galCopy", "Save a copy")}</button></div></div>`; });
+    return String(html`<section class="w7u-gal w10a-gal" aria-labelledby="w7u-gal-h"><h2 id="w7u-gal-h" class="w7u-gal-h">${LX("w7u.galTitle", "Template gallery")}</h2><p class="muted w7u-small">${LX("w7u.galSub", "Ready-made projects. Use one as it is, or save a copy to your templates and change it.")}</p>
+      ${toolsHTML("page")}<div class="w7u-gal-grid">${cards}</div>${noneHTML(shown)}</section>`);
   }
   W.galleryHTML = galleryHTML;
   // js/tasks/templates.js's body:templates layer (the "gallery" group's stub) adds it to the Templates page.
   function galModalHTML() {
     const st = GS(); const list = allTemplates(); let shown = 0;
-    const rows = list.map(t => { const on = galMatch(t, st); if (on) shown++; return `<div class="w10a-gal-row" data-gal="${esc(t.id)}" data-cat="${esc(t.cat)}" data-q="${esc(galText(t))}" ${on ? "" : "hidden"}><button type="button" class="choice" data-act="w7u-gal-use" data-v="${esc(t.id)}"><b>${esc(t.name)}</b><span class="muted">${esc(catLabel(t.cat))} · ${esc(gSum(t))}</span></button><button type="button" class="icon-btn" data-act="w10a-gal-prev" data-g="${esc(t.id)}" aria-label="${esc(IT("galPreviewOf", "Preview {name}", { name: t.name }))}" title="${esc(IT("galPreview", "Preview"))}">${ic("note")}</button></div>`; }).join("");
-    return `<h2>${esc(LX("w7u.galTitle", "Template gallery"))}</h2><p class="sub">${esc(LX("w7u.galPick", "Pick a ready-made project."))}</p>${toolsHTML("modal")}<div class="stack w7u-gal-pick">${rows}</div>${noneHTML(shown)}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("w7u.cancel", "Cancel"))}</button></div>`;
+    const rows = list.map(t => { const on = galMatch(t, st); if (on) shown++; return html`<div class="w10a-gal-row" data-gal="${t.id}" data-cat="${t.cat}" data-q="${galText(t)}" ${on ? "" : "hidden"}><button type="button" class="choice" data-act="w7u-gal-use" data-v="${t.id}"><b>${t.name}</b><span class="muted">${catLabel(t.cat)} · ${gSum(t)}</span></button><button type="button" class="icon-btn" data-act="w10a-gal-prev" data-g="${t.id}" aria-label="${IT("galPreviewOf", "Preview {name}", { name: t.name })}" title="${IT("galPreview", "Preview")}">${icH("note")}</button></div>`; });
+    return html`<h2>${LX("w7u.galTitle", "Template gallery")}</h2><p class="sub">${LX("w7u.galPick", "Pick a ready-made project.")}</p>${toolsHTML("modal")}<div class="stack w7u-gal-pick">${rows}</div>${noneHTML(shown)}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("w7u.cancel", "Cancel")}</button></div>`;
   }
   /** Open the gallery dialog (loading the data file first when needed). */
-  function galleryModal() { if (!GAL) { galLoad().then(galleryModal, () => { GAL = []; galleryModal(); }); return; } openModal(galModalHTML()); const m = $("#modalWrap .modal"); if (m) m.classList.add("w10a-gal-modal"); }
+  function galleryModal() { if (!GAL) { galLoad().then(galleryModal, () => { GAL = []; galleryModal(); }); return; } openModal(String(galModalHTML())); const m = $("#modalWrap .modal"); if (m) m.classList.add("w10a-gal-modal"); }
   W.galleryModal = galleryModal;
   /* filter in place while typing (bodies don't re-render while the user types in #viewBody) */
   function galFilter(root) {
@@ -84,17 +86,17 @@
   ACT["w10a-gal-prev"] = el => {
     const t = galById(el.dataset.g); if (!t) return; const dated = !!t.ref.first;
     const secs = t.project.sections.concat([{ key: null, name: "" }]);
-    const body = secs.map(s => { const ts = t.tasks.filter(x => x.section === s.key); if (!ts.length) return ""; return `${s.name ? `<div class="lbl">${esc(s.name)}</div>` : ""}<ul class="w10a-prev-l">${ts.map(x => `<li>${esc(x.f.title)}${dated && x.f.due ? ` <span class="chip">${esc(IT("galDay", "Day {n}", { n: dayOf(x.f.due) - dayOf(t.ref.first) + 1 }))}</span>` : ""}${(x.f.steps || []).length ? ` <span class="muted w10a-small">${esc(IT("galSteps", "{count, plural, one {# checklist item} other {# checklist items}}", { count: x.f.steps.length }))}</span>` : ""}</li>`).join("")}</ul>`; }).join("");
-    openModal(`<h2>${esc(t.name)}</h2><p class="sub">${esc(catLabel(t.cat))} · ${esc(gSum(t))}</p><p class="w10a-small">${esc(t.project.notes)}</p><div class="w10a-prev">${body}</div>${dated ? `<p class="muted w10a-small">${esc(IT("galDated", "Dates are set from the start day you choose."))}</p>` : ""}
-      <div class="row-btns"><button type="button" class="btn" data-act="w7u-gallery">${esc(IT("galBack", "Back to the gallery"))}</button><button type="button" class="btn" data-act="w7u-gal-copy" data-v="${esc(t.id)}">${esc(LX("w7u.galCopy", "Save a copy"))}</button><button type="button" class="btn primary" data-act="w7u-gal-use" data-v="${esc(t.id)}">${esc(LX("w7u.galUse", "Use template"))}</button></div>`);
+    const body = secs.map(s => { const ts = t.tasks.filter(x => x.section === s.key); if (!ts.length) return ""; return html`${s.name ? html`<div class="lbl">${s.name}</div>` : ""}<ul class="w10a-prev-l">${ts.map(x => html`<li>${x.f.title}${dated && x.f.due ? html` <span class="chip">${IT("galDay", "Day {n}", { n: dayOf(x.f.due) - dayOf(t.ref.first) + 1 })}</span>` : ""}${(x.f.steps || []).length ? html` <span class="muted w10a-small">${IT("galSteps", "{count, plural, one {# checklist item} other {# checklist items}}", { count: x.f.steps.length })}</span>` : ""}</li>`)}</ul>`; });
+    openModal(String(html`<h2>${t.name}</h2><p class="sub">${catLabel(t.cat)} · ${gSum(t)}</p><p class="w10a-small">${t.project.notes}</p><div class="w10a-prev">${body}</div>${dated ? html`<p class="muted w10a-small">${IT("galDated", "Dates are set from the start day you choose.")}</p>` : ""}
+      <div class="row-btns"><button type="button" class="btn" data-act="w7u-gallery">${IT("galBack", "Back to the gallery")}</button><button type="button" class="btn" data-act="w7u-gal-copy" data-v="${t.id}">${LX("w7u.galCopy", "Save a copy")}</button><button type="button" class="btn primary" data-act="w7u-gal-use" data-v="${t.id}">${LX("w7u.galUse", "Use template")}</button></div>`));
     const m = $("#modalWrap .modal"); if (m) m.classList.add("w10a-prev-modal");
   };
   ACT["w7u-gal-use"] = (el, e, c) => {
     const t = galById(c.v); if (!t) return; const dated = !!t.ref.first;
-    openModal(`<h2>${esc(LX("w7u.galUseT", "Use “{name}”", { name: t.name }))}</h2><p class="sub">${esc(gSum(t))}</p><form class="stack" data-form="w7u-gal" data-id="${esc(t.id)}" autocomplete="off">
-      <label class="lbl">${esc(LX("w7u.galName", "Project name"))}<input class="ctl" name="name" value="${esc(t.name)}" required maxlength="200"></label>
-      ${dated ? `<label class="lbl">${esc(LX("w7u.galStart", "Start on"))}<input class="ctl" type="date" name="anchor" value="${esc(today())}" required></label><p class="muted w7u-small">${esc(LX("w7u.galDates", "Due dates keep their spacing from this day."))}</p>` : ""}
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("w7u.cancel", "Cancel"))}</button><button class="btn primary">${esc(LX("w7u.galCreate", "Create project"))}</button></div></form>`);
+    openModal(String(html`<h2>${LX("w7u.galUseT", "Use “{name}”", { name: t.name })}</h2><p class="sub">${gSum(t)}</p><form class="stack" data-form="w7u-gal" data-id="${t.id}" autocomplete="off">
+      <label class="lbl">${LX("w7u.galName", "Project name")}<input class="ctl" name="name" value="${t.name}" required maxlength="200"></label>
+      ${dated ? html`<label class="lbl">${LX("w7u.galStart", "Start on")}<input class="ctl" type="date" name="anchor" value="${today()}" required></label><p class="muted w7u-small">${LX("w7u.galDates", "Due dates keep their spacing from this day.")}</p>` : ""}
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("w7u.cancel", "Cancel")}</button><button class="btn primary">${LX("w7u.galCreate", "Create project")}</button></div></form>`));
   };
   ACT["form:w7u-gal"] = f => {
     const t = galById(f.dataset.id); if (!t || typeof W.applyTemplate !== "function") return closeModal();

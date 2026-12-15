@@ -29,6 +29,8 @@
  *   HT-26 js/notes/zettel-more-ui.js the table and card views (filters, columns, selection, nothing found), the keyword
  *         register, writing statistics, the ID and folder settings, CSS snippets, note properties, the note tools and the
  *         Add property, Extract heading, Export, Compile and whiteboard dialogs and the focus bar
+ *   HT-27 js/tasks/template-gallery-categories.js the Templates page's gallery and the gallery dialog (all, a search, a
+ *         category, nothing found), the preview and the Use dialog, dated and undated
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -486,6 +488,27 @@ const SNAP_ZKX = ([[a, b, c]]) => {
   return out;
 };
 
+/* Template gallery (HT-27): the gallery's data stood in for with hostile templates (a dated one with sections, steps and
+   days, an undated one), drawn as the Templates page section, the dialog (all, a search, a category, nothing found), the
+   preview and the Use dialog. Each copy of the file takes W7U.galleryTemplates (js/tasks/template-gallery.js) as its base
+   and replaces it with base plus gallery, so before the fixture runs that base is put back (PRE_GALLERY). */
+const SEED_GALLERY = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  window.__gal = [["h1", "work", "Plan " + X, "Desc " + X, ["Sec " + X, "Two"], [[0, "Task " + X, 0, ["Step " + X, "b"]], [1, "Later", 6], [null, "Loose " + X, 13]]], ["h2", "home", "Undated", "Plain", [], [[null, "One " + X]]]];
+  return { pid: "gallery-h1" };
+};
+const PRE_GALLERY = () => { const all = W10A.allTemplates; W7U.galleryTemplates = () => all().filter(t => !window.__gal.some(g => "gallery-" + g[0] === t.id)); };
+const SNAP_GALLERY = ([id]) => {
+  const out = {}, W = W10A, st = S.ui.w10aGal = S.ui.w10aGal || { q: "", cat: "" };
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  W.setGallery(window.__gal);
+  const both = k => { out["page " + k] = W.galleryHTML(); ACT["w7u-gallery"](); out["dialog " + k] = wrap(); closeModal(); };
+  both("all"); st.q = "plan"; both("search"); st.q = ""; st.cat = "home"; both("home"); st.cat = ""; st.q = "zzz"; both("none"); st.q = "";
+  ACT["w10a-gal-prev"]({ dataset: { g: id } }); out.preview = wrap(); closeModal(); ACT["w10a-gal-prev"]({ dataset: { g: "gallery-h2" } }); out["preview undated"] = wrap(); closeModal();
+  ACT["w7u-gal-use"](null, null, { v: id }); out.use = wrap(); closeModal(); ACT["w7u-gal-use"](null, null, { v: "gallery-h2" }); out["use undated"] = wrap(); closeModal();
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -496,17 +519,19 @@ const stable = async (ev, snap, arg) => {
 };
 const compare = async (p, ev, ok, which, files) => {
   const home = files[0].startsWith("home");
-  const [seed, snap, group] = home ? [SEED, SNAP, "planehome"] : files[0] === "devices-ui" ? [() => ({}), SNAP_DEVICES, "devices"]
+  const [seed, snap, group, pre] = home ? [SEED, SNAP, "planehome"] : files[0] === "devices-ui" ? [() => ({}), SNAP_DEVICES, "devices"]
     : files[0] === "review-wizard" ? [SEED_REVIEW, SNAP_REVIEW, "review"] : files[0] === "clarify" ? [SEED_CLARIFY, SNAP_CLARIFY, "clarify"]
     : files[0] === "docs-publish-ui" ? [SEED_PUBLISH, SNAP_PUBLISH, "publish"] : files[0] === "agendas" ? [SEED_AGENDAS, SNAP_AGENDAS, "agendas"]
     : files[0] === "docs-org-ui" ? [SEED_DOCSORG, SNAP_DOCSORG, "docsorg"]
     : files[0] === "zettel-views" ? [SEED_ZK, SNAP_ZK, "zkview"]
     : files[0] === "zettel-more-ui" ? [SEED_ZKX, SNAP_ZKX, "zettelkasten"]
+    : files[0] === "template-gallery-categories" ? [SEED_GALLERY, SNAP_GALLERY, "gallery", PRE_GALLERY]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
   const now = await stable(ev, snap, [pid, which]);
   const k0 = home ? await ev(() => [PLH.kinds.length, AFTER.length]) : null;
+  if (pre) await ev(pre); // state a file captures when it loads, put back for its second copy
   for (const f of files) await p.addScriptTag({ url: fixture(f) });
   if (files.includes("home-widgets")) await ev(([k, a]) => { PLH.kinds.splice(k - 1, 1); AFTER.splice(a - 1, 1); }, k0);
   const before = await stable(ev, snap, [pid, which]);
@@ -567,5 +592,9 @@ run(async () => {
   await T("HT-26", async ({ p, ev, ok }) => { // js/notes/zettel-more-ui.js
     const now = await compare(p, ev, ok, "zkx", ["zettel-more-ui"]);
     ok(/zkx-tab/.test(now.table) && /zkx-frow/.test(now.table) && /zkx-cards/.test(now.cards) && /zkx-rk/.test(now.reg) && /zkx-entry/.test(now.reg) && /zkx-bars/.test(now.stats) && /zkx-iderr/.test(now.settings) && /zkx-snip/.test(now.css) && /zkx-props/.test(now.props) && /zkx-tools/.test(now.after) && /zkx-props/.test(now.after) && /data-act="zkx-xh"/.test(now.extract) && /zkx-ci/.test(now.compile) && /zkx-bp/.test(now["board Lit"]) && /zkx-fbar/.test(now.focus), "the checked markup holds the table and cards, the register, the statistics, the settings, CSS snippets, properties, the note tools and every dialog");
+  }, O);
+  await T("HT-27", async ({ p, ev, ok }) => { // js/tasks/template-gallery-categories.js
+    const now = await compare(p, ev, ok, "gallery", ["template-gallery-categories"]);
+    ok(/w7u-gal-card/.test(now["page all"]) && /w10a-gal-row/.test(now["dialog all"]) && /w10a-gal-none/.test(now["page none"]) && /<span class="chip">Day 14<\/span>/.test(now.preview) && /2 checklist items/.test(now.preview) && /name="anchor"/.test(now.use) && !/name="anchor"/.test(now["use undated"]), "the checked markup holds the cards, the dialog rows, the empty line, the preview with days and steps and both Use dialogs");
   }, O);
 });

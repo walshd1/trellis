@@ -910,7 +910,7 @@ Trellis templates (Todoist / TickTick / Things / OmniFocus)
 
 - Loads: start-up
 - Defines (main: `Template`): `Template`, `applyTemplate`, `applyQuickTemplate`
-- Tests: bench-features.smoke.js, globals.smoke.js*, parse.test.js*, sp-vik.smoke.js*, todo-tt.smoke.js*, wave11-notes.smoke.js*
+- Tests: bench-features.smoke.js, globals.smoke.js*, html-tag.smoke.js*, parse.test.js*, sp-vik.smoke.js*, todo-tt.smoke.js*, wave11-notes.smoke.js*
 
 <a id="f-js-tasks-cross-tool-extras-js"></a>
 ### js/tasks/cross-tool-extras.js
@@ -1198,7 +1198,7 @@ Markdown task names in calendar, Gantt, Plan
 
 - Loads: start-up; From js/wave7-ui.js (step 3). The plan's tasks/task-names.js also gets wave6-ui.js's part, which stays at #58.
 - Defines (main: `W7U`): `W7U`
-- Tests: d-calendar.smoke.js*, extension-order.smoke.js*, globals.smoke.js*, wave6-ui.smoke.js*, wave7-ui.smoke.js
+- Tests: d-calendar.smoke.js*, extension-order.smoke.js*, globals.smoke.js*, html-tag.smoke.js*, wave6-ui.smoke.js*, wave7-ui.smoke.js
 
 <a id="f-js-tasks-break-message-js"></a>
 ### js/tasks/break-message.js
@@ -1390,7 +1390,7 @@ Super Productivity / Vikunja actions and pages of js/tasks/sp-vikunja-extras.js 
 Template gallery: 45 templates in 11 categories with search, filters and a preview (W10A; prefix w10a, w7u). Loads lazily (lazy, loaded by js/tasks/templates.js …
 
 - Loads: lazy, loaded by `js/tasks/templates.js Lazy.group("gallery")`; From js/wave10-ai.js (step 3), at its slot in section order. Stays at wave10-ai.js's slot (tasks/template-gallery.js loads at #84): it replaces ACT w7u-gallery / w7u-gal-* set there, so it must load after. Loads js/tasks/template-gallery-data.js by path.
-- Tests: features.smoke.js, wave10-ai.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, wave10-ai.smoke.js
 
 <a id="f-js-tasks-template-gallery-data-js"></a>
 ### js/tasks/template-gallery-data.js
@@ -1406,7 +1406,7 @@ Template gallery data of js/tasks/template-gallery-categories.js (FULL-TODOIST 1
 Template gallery: bundled project templates (W7U.galleryTemplates; w7u). Loads lazily (lazy, loaded by js/tasks/templates.js Lazy.group("gallery")), not at start-up. ACT …
 
 - Loads: lazy, loaded by `js/tasks/templates.js Lazy.group("gallery")`; From js/wave7-ui.js (step 3).
-- Tests: features.smoke.js, wave7-ui.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, wave7-ui.smoke.js
 
 <a id="f-js-tasks-time-tracking-pages-js"></a>
 ### js/tasks/time-tracking-pages.js

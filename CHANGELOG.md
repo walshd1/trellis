@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the template gallery (js/tasks/template-gallery-categories.js: the gallery on the Templates page and in its
+  dialog, its search and categories, the preview and the Use dialog) builds its markup with the `html` tag; 59 `esc()`
+  calls gone. New test HT-27 renders it with hostile template names, sections, tasks and steps before and after the
+  change and requires the same markup; the test puts back the gallery's base list before the old copy loads.
 - App: the slip-box extras (js/notes/zettel-more-ui.js: the table and card views, the keyword register, writing
   statistics, the ID and folder settings, CSS snippets, note properties, the note tools and their dialogs) build their
   markup with the `html` tag; 183 `esc()` calls gone (the whiteboard card's string splice keeps its own). New test HT-26
