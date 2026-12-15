@@ -290,12 +290,14 @@ describe("the standby's parsers and puller against a fake primary", () => {
     const feed = HAF.createFeed(dir, { max: 3, scanMs: 0, instance: "inst" });
     try {
       for (let i = 0; i < 5; i++) { const f = path.join(dir, "f" + i + ".json"); fs.writeFileSync(f, String(i)); HAF.noteWrite(f); }
-      await waitUntil(() => feed.seq() === 5);
+      // on a time-out, say how far the feed got (it failed once in CI with no more than "timed out")
+      const where = () => "the feed did not reach seq 5: " + JSON.stringify(Object.assign({ noted: feed.noted() }, feed.stats()));
+      await waitUntil(() => feed.seq() === 5, 10000, where);
       assert.equal(feed.since(0, "inst").resync, true, "seq 1 left the ring");
       const c = feed.since(2, "inst"); assert.deepEqual(c.changes.map(x => x.path), ["f2.json", "f3.json", "f4.json"]);
       fs.rmSync(path.join(dir, "f4.json")); HAF.noteDelete(path.join(dir, "f4.json"));
       HAF.noteWrite(path.join(dir, "_server.lock")); HAF.noteWrite(path.join(dir, "a.tmp")); HAF.noteWrite("/elsewhere/x.json");
-      await waitUntil(() => feed.seq() === 6);
+      await waitUntil(() => feed.seq() === 6, 10000, () => where().replace("seq 5", "seq 6"));
       assert.deepEqual(feed.since(5, "inst").changes, [{ seq: 6, path: "f4.json", deleted: true }]);
       fs.writeFileSync(path.join(dir, "g.json"), "new"); assert.equal(await feed.scan(), 1, "the scan reports an unreported file");
     } finally { feed.close(); }
