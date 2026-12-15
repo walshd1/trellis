@@ -579,7 +579,7 @@ Devices: per-device sync credentials, remote removal and pairing, the start-up p
 
 - Loads: start-up; j-devices: per-device credentials, removal and pairing (start-up stub; the rest is the devices Lazy group).
 - Defines (main: `TrellisDevices`): `TrellisDevices`
-- Tests: features.smoke.js, j-devices.test.js, l-crypto.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js*, j-devices.test.js, l-crypto.smoke.js
 
 <a id="f-js-sync-http-banner-js"></a>
 ### js/sync/http-banner.js
@@ -646,7 +646,7 @@ Devices: the "devices" Lazy group's main file (prefix dv, strings dev.*; package
 
 - Loads: lazy, loaded by `js/sync/devices.js Lazy.group("devices")`; j-devices: the devices Lazy group's UI (Settings → Sync → Devices, pairing, removal notices).
 - Defines (main: `DevicesUI`): `DevicesUI`
-- Tests: features.smoke.js, guarded-checks.test.js, j-devices.smoke.js*
+- Tests: features.smoke.js, guarded-checks.test.js, html-tag.smoke.js, j-devices.smoke.js*
 
 <a id="f-js-sync-dropbox-files-js"></a>
 ### js/sync/dropbox-files.js
@@ -725,7 +725,7 @@ Server identity pinning and device proofs for requests to a Trellis Sync server
 
 - Loads: lazy, loaded by `js/sync/devices.js Lazy.group("trust")`; 5h: server identity pinning, signed-answer checks and device proofs (the trust Lazy group, loaded by js/sync/devices.js).
 - Defines (main: `TrellisTrust`): `TrellisTrust`
-- Tests: collab.smoke.js*, features.smoke.js, guarded-checks.test.js*, p2p-signal.smoke.js*, server-trust.smoke.js, server-trust.test.js
+- Tests: collab.smoke.js*, features.smoke.js, guarded-checks.test.js*, html-tag.smoke.js*, p2p-signal.smoke.js*, server-trust.smoke.js, server-trust.test.js
 
 <a id="f-js-sync-sync-channels-js"></a>
 ### js/sync/sync-channels.js

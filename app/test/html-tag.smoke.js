@@ -1,5 +1,5 @@
 /* The html tag in the browser: render functions converted to it give the same markup as before, checked in the real
- * page because the code they use (Plane, PLV, rowsList, the Home layout, the Plane page helpers) is too wide to stand in for in a vm.
+ * page because the code they use (Plane, PLV, rowsList, the Home layout, the Plane page helpers, the device settings) is too wide to stand in for in a vm.
  *   HT-15 js/plane/home-ui.js custom analytics (every X axis, with and without a segment, count and points, all projects
  *         and one), the Home page (editing on and off) and each built-in widget: the same HTML as before
  *   HT-16 js/plane/home-widgets.js quick links, dashboards (bars, pie, line, table, number; a project, a filter, no
@@ -8,6 +8,9 @@
  *         dialog), the Cycles and cycle pages (burndown, transfer, by tag), Modules (list, gallery) and module pages, the
  *         cycle and module dialogs, Analytics (every X axis) and Stickies: the same HTML as before
  *   HT-18 js/plane/types-pages.js the Work item types section, Epics, Initiatives, an initiative page and its dialog
+ *   HT-19 js/sync/devices-ui.js the Devices section (removed, legacy and no credential; the list with renaming, the
+ *         current device, an error, tokens not tied to a device, activity and the administration link), the removal
+ *         notices, the activity notices, the Remove dialog and every step of both pairing dialogs: the same HTML as before
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -143,6 +146,45 @@ const SNAP_PAGES = ([pid, which]) => {
   return out;
 };
 
+/* Devices (HT-19): every state of the Devices section and of its dialogs, over hostile device names, platforms, addresses,
+   token labels and activity. Nothing is fetched: the list counts as just loaded, and the pairing steps are drawn through
+   the form handlers' own check of a bad code or address, which redraws the current step. */
+const SNAP_DEVICES = () => {
+  const bad = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, U = globalThis.DevicesUI, meta = TrellisDevices.meta(), keep = meta.get("w5dServer", {});
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#"); // the dialog title's id is a counter
+  const modal = (k, f) => { closeModal(); f(); out[k] = wrap(); closeModal(); };
+  const set = c => meta.set("w5dServer", c), D = U._D, P = U._P, A = U._A, tt = globalThis.TrellisTrust;
+  set({ url: "https://s.example", removed: { at: 1, reason: "removed", prev: bad } }); out["no device removed"] = U.settingsHTML();
+  set({ url: "https://s.example", token: "t" }); out["no device legacy"] = U.settingsHTML();
+  set({}); out["no device none"] = U.settingsHTML();
+  ["rotated", "signed-out", "removed"].forEach(reason => modal("wiped " + reason, () => { set({}); U.afterWipe({ dvWiped: { reason, prev: bad, url: "https://s.example" } }); }));
+  modal("removed not wiped", () => { set({ url: "https://s.example", token: "t", deviceId: "d1" }); U.removed({ reason: "removed" }); });
+  const when = "2026-11-01T10:00:00Z", act = ["removed", "signed-out", "added", "readded", "renamed", "rekeyed", "pair-locked", bad].map((kind, i) => ({ id: "e" + i, kind, at: when, name: bad, byName: bad, prev: bad, device: "dx" + i, wipe: i === 0, minutes: i === 6 ? 5 : 1, by: "device:other" }));
+  set({ url: "https://s.example/sync", token: "t", deviceId: "d1" });
+  Object.assign(D, { at: Date.now(), busy: false, err: "", renaming: null, list: [], untied: [], act: [], settings: { wipe: true } });
+  out["list empty"] = U.settingsHTML();
+  U.notices(act.concat({ id: "e9", kind: "pair-locked", at: when }), false); const box = document.getElementById("dvNotices"); out.notices = box.innerHTML; box.remove();
+  Object.assign(D, { at: Date.now(), err: bad, settings: { wipe: false }, act,
+    list: [{ id: "d1", name: bad, current: true, platform: bad, how: "paired", createdAt: when, lastSeenAt: when, lastIp: bad }, { id: "d2", name: "", how: bad }, { id: "d3", name: bad, how: "token", createdAt: "not a date" }],
+    untied: [{ id: "u1", label: bad, kind: "api", createdAt: when, legacy: true, endsAt: when }, { id: "u2", kind: bad }] });
+  out.list = U.settingsHTML(); D.renaming = "d1"; out["list renaming"] = U.settingsHTML(); D.renaming = null;
+  set({ url: "file:///" + bad, token: "t", deviceId: "d1" }); D.at = Date.now(); out["list no admin link"] = U.settingsHTML();
+  modal("remove self", () => ACT["dv-remove"]({ dataset: { v: "d1", n: bad } }));
+  modal("remove other", () => ACT["dv-remove"]({ dataset: { v: "d2", n: bad } }));
+  D.untied = []; modal("remove other no tokens", () => ACT["dv-remove"]({ dataset: { v: "d2" } }));
+  globalThis.TrellisTrust = { fp: () => bad }; meta.set("deviceName", bad);
+  modal("pair form", () => U.startPair({ prev: bad }));
+  ["form", "code", "sas", "working", "err"].forEach(step => modal("pair " + step, () => { Object.assign(P, { step, code: bad, sas: bad, prev: bad }); ACT["form:dv-pair-start"]({ url: { value: " javascript:" + bad + "/ " }, name: { value: bad } }); }));
+  modal("add code", () => ACT["dv-add"]());
+  const draw = (k, o) => modal("add " + k, () => { Object.assign(A, { err: "", name: bad, platform: bad, prev: bad, sas: bad }, o); ACT["form:dv-claim"]({ code: { value: "1" } }); });
+  ["code", "wait", "confirm", "sending", "done", "err"].forEach(step => draw(step, { step }));
+  draw("confirm bare", { step: "confirm", platform: "", prev: null });
+  [{ pin: "pin", passkey: true }, { pin: "pass" }, { passkey: true }, {}].forEach(factors => draw("factor " + JSON.stringify(factors), { step: "factor", factors }));
+  if (tt) globalThis.TrellisTrust = tt; else delete globalThis.TrellisTrust;
+  meta.set("deviceName", ""); set(keep);
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -152,11 +194,12 @@ const stable = async (ev, snap, arg) => {
   return cur;
 };
 const compare = async (p, ev, ok, which, files) => {
-  const home = files[0].startsWith("home"), seed = home ? SEED : SEED_PAGES, snap = home ? SNAP : SNAP_PAGES;
+  const home = files[0].startsWith("home"), dev = files[0] === "devices-ui";
+  const seed = home ? SEED : dev ? () => ({}) : SEED_PAGES, snap = home ? SNAP : dev ? SNAP_DEVICES : SNAP_PAGES;
   const { pid } = await ev(seed);
-  await ev(g => Lazy.load(g), home ? "planehome" : "planepages");
+  await ev(g => Lazy.load(g), home ? "planehome" : dev ? "devices" : "planepages");
   const now = await stable(ev, snap, [pid, which]);
-  const k0 = await ev(() => [PLH.kinds.length, AFTER.length]);
+  const k0 = home ? await ev(() => [PLH.kinds.length, AFTER.length]) : null;
   for (const f of files) await p.addScriptTag({ url: fixture(f) });
   if (files.includes("home-widgets")) await ev(([k, a]) => { PLH.kinds.splice(k - 1, 1); AFTER.splice(a - 1, 1); }, k0);
   const before = await stable(ev, snap, [pid, which]);
@@ -185,5 +228,9 @@ run(async () => {
   await T("HT-18", async ({ p, ev, ok }) => { // js/plane/types-pages.js
     const now = await compare(p, ev, ok, "types", ["types-pages"]);
     ok(/plt-type/.test(now["types on"]) && /plt-erow/.test(now.epics) && /plt-icard/.test(now.inits) && /plt-ist/.test(now.inits) && /pl-desc/.test(now["init in1"]) && /plt-pick/.test(now["init edit"]), "the checked markup holds the types section, epics, initiatives and the dialog");
+  }, O);
+  await T("HT-19", async ({ p, ev, ok }) => { // js/sync/devices-ui.js
+    const now = await compare(p, ev, ok, "devices", ["devices-ui"]);
+    ok(/data-dv-state="removed"/.test(now["no device removed"]) && /dv-rename/.test(now["list renaming"]) && /data-dv-untied-id/.test(now.list) && /data-dv-admin/.test(now.list) && !/data-dv-admin/.test(now["list no admin link"]) && /dv-notice-x|dv-remove/.test(now.notices) && /data-dv-srvfp/.test(now["pair code"]) && /dv-pk/.test(now['add factor {"pin":"pin","passkey":true}']) && /data-dv-nofactor/.test(now["add factor {}"]) && /data-dv-notice="wiped"/.test(now["wiped rotated"]), "the checked markup holds each state of the section, the notices and both pairing dialogs");
   }, O);
 });

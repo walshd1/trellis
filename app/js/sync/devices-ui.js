@@ -24,11 +24,14 @@
  *    renamed, key changed, pairing paused after wrong codes.
  *  - Pairing limits (server/src/devices.js pairLimits): status reads every 2 s per side, longer when a 429 says so; a
  *    refusal says how long to wait ("Try again in N minutes", from Retry-After).
+ * Markup is built with the html tag (js/core/html-tag.js), which escapes every value; html-tag.smoke.js HT-19 checks it
+ * gives the same markup as the hand-escaped version before it.
  * API: DevicesUI = {ensure(), removed(r), afterWipe(state), notices(list, live), settingsHTML(), test}. */
 "use strict";
 const DevicesUI = (() => {
   const DA = TrellisDeviceAuth;
   const { meta: M, cfg, T } = TrellisDevices;
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const save = patch => M().set("w5dServer", Object.assign({}, cfg(), patch));
   const test = { migrated: 0, approved: 0, sent: [], factor: null };
   const base = () => String(cfg().url || "").trim().replace(/\/+$/, "");
@@ -144,8 +147,8 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
   /** The "this device was removed" dialog with "Ask to be added again". */
   function notice(o) {
     const why = o.reason === "rotated" ? T("whyRotated", "The encryption key was changed on another device, so this device was signed out.") : o.reason === "signed-out" ? T("whySelf", "This device signed out of the library.") : o.reason === "phrase-off" ? T("whyPhraseOff", "This device was added with the recovery words, and phrase sign-in was turned off on another device, so it was removed.") : T("whyRemoved", "It was removed from your library on another device and no longer syncs.");
-    openModal(`<div class="dv-dlg" data-dv-notice="${o.wiped ? "wiped" : "removed"}"><h2>${esc(T("removedTitle", "This device was removed"))}</h2><p>${esc(why)}</p>${o.wiped ? `<p>${esc(T("wiped", "Its Trellis data, keys and caches were erased from this device."))}</p>` : `<p class="muted">${esc(T("kept", "Its data stays on this device until you remove it."))}</p>`}
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button><button type="button" class="btn primary" data-act="dv-again">${esc(T("again", "Ask to be added again"))}</button></div></div>`);
+    openModal(String(html`<div class="dv-dlg" data-dv-notice="${o.wiped ? "wiped" : "removed"}"><h2>${T("removedTitle", "This device was removed")}</h2><p>${why}</p>${o.wiped ? html`<p>${T("wiped", "Its Trellis data, keys and caches were erased from this device.")}</p>` : html`<p class="muted">${T("kept", "Its data stays on this device until you remove it.")}</p>`}
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.close", "Close")}</button><button type="button" class="btn primary" data-act="dv-again">${T("again", "Ask to be added again")}</button></div></div>`));
   }
   ACT["dv-again"] = () => { const rm = cfg().removed || {}; startPair({ prev: rm.prev || devName() }); };
 
@@ -184,7 +187,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     let box = document.getElementById("dvNotices");
     if (!box) { box = document.createElement("div"); box.id = "dvNotices"; box.className = "dv-notices"; document.body.appendChild(box); }
     const el = document.createElement("div"); el.className = "dv-notice"; el.setAttribute("role", "status"); el.dataset.kind = e.kind; el.dataset.dev = String(e.device || "");
-    el.innerHTML = `<span>${esc(sentence(e))}</span>${e.kind === "added" || e.kind === "readded" ? ` <button type="button" class="btn sm" data-act="dv-remove" data-v="${esc(e.device || "")}" data-n="${esc(e.name || "")}">${esc(T("notYou", "Not you? Remove it"))}</button>` : ""}<button type="button" class="btn sm ghost" data-act="dv-notice-x" aria-label="${esc(LX("common.close", "Close"))}">×</button>`;
+    el.innerHTML = String(html`<span>${sentence(e)}</span>${e.kind === "added" || e.kind === "readded" ? html` <button type="button" class="btn sm" data-act="dv-remove" data-v="${e.device || ""}" data-n="${e.name || ""}">${T("notYou", "Not you? Remove it")}</button>` : ""}<button type="button" class="btn sm ghost" data-act="dv-notice-x" aria-label="${LX("common.close", "Close")}">×</button>`);
     box.appendChild(el);
   }
   ACT["dv-notice-x"] = el => { const n = el.closest(".dv-notice"); if (n) n.remove(); };
@@ -210,34 +213,34 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
   function settingsHTML() {
     const c = cfg();
     if (!c.deviceId) {
-      if (c.removed) return `<div class="dv-removed" data-dv-state="removed"><p>${esc(T("removedHere", "This device was removed from the library and no longer syncs."))}</p><button type="button" class="btn sm primary" data-act="dv-again">${esc(T("again", "Ask to be added again"))}</button></div>`;
-      if (c.token) return `<p class="muted dv-small" data-dv-state="legacy">${esc(T("legacy", "This device still signs in with the server's shared token. At the next sync it registers a key of its own and forgets the shared token."))}</p>`;
-      return `<p class="muted dv-small" data-dv-state="none">${esc(T("noneHere", "Add this device to a library that syncs with a Trellis Sync server: approve it on a device that is already set up, or use your recovery phrase."))}</p><button type="button" class="btn sm" data-act="dv-pair-start">${esc(T("pairStart", "Add this device with another device…"))}</button>`;
+      if (c.removed) return String(html`<div class="dv-removed" data-dv-state="removed"><p>${T("removedHere", "This device was removed from the library and no longer syncs.")}</p><button type="button" class="btn sm primary" data-act="dv-again">${T("again", "Ask to be added again")}</button></div>`);
+      if (c.token) return String(html`<p class="muted dv-small" data-dv-state="legacy">${T("legacy", "This device still signs in with the server's shared token. At the next sync it registers a key of its own and forgets the shared token.")}</p>`);
+      return String(html`<p class="muted dv-small" data-dv-state="none">${T("noneHere", "Add this device to a library that syncs with a Trellis Sync server: approve it on a device that is already set up, or use your recovery phrase.")}</p><button type="button" class="btn sm" data-act="dv-pair-start">${T("pairStart", "Add this device with another device…")}</button>`);
     }
     loadList(false);
     const how = HOW();
     const rows = (D.list || []).map(d => D.renaming === d.id
-      ? `<form class="dv-row" data-form="dv-rename" autocomplete="off"><input type="hidden" name="id" value="${esc(d.id)}"><input class="ctl" name="name" maxlength="80" value="${esc(d.name)}" aria-label="${esc(T("name", "Device name"))}" required><button class="btn sm primary">${esc(T("save", "Save"))}</button></form>`
-      : `<div class="dv-row" data-dv-id="${esc(d.id)}"><div class="dv-main"><b>${esc(d.name || T("aDevice", "A device"))}</b>${d.current ? ` <span class="chip on">${esc(T("thisOne", "This device"))}</span>` : ""}<span class="muted dv-small">${esc([d.platform, how[d.how] || d.how, T("added", "added {when}", { when: day(d.createdAt) }), d.lastSeenAt ? T("seen", "last seen {when}", { when: day(d.lastSeenAt) }) : "", d.lastIp ? T("from", "from {net}", { net: d.lastIp }) : ""].filter(Boolean).join(" · "))}</span></div>
-        <button type="button" class="btn sm" data-act="dv-rename" data-v="${esc(d.id)}">${esc(T("rename", "Rename"))}</button><button type="button" class="btn sm" data-act="dv-remove" data-v="${esc(d.id)}" data-n="${esc(d.name)}">${esc(d.current ? T("signOut", "Sign out") : T("remove", "Remove"))}</button></div>`).join("");
-    const acts = D.act.slice(0, 10).map(e => `<li data-kind="${esc(e.kind)}"><span class="muted dv-small">${esc(day(e.at))}</span> ${esc(sentence(e))}</li>`).join("");
-    return `<p class="muted dv-small">${esc(T("intro", "Each device signs in with its own key. Remove a lost device here: it stops syncing at once."))}</p>
-      <div class="dv-list">${D.list ? rows || `<p class="muted">${esc(T("none", "No devices."))}</p>` : `<p class="muted">${esc(T("loading", "Loading…"))}</p>`}</div>${D.err ? `<p class="fl-err dv-small" role="alert">${esc(D.err)}</p>` : ""}
+      ? html`<form class="dv-row" data-form="dv-rename" autocomplete="off"><input type="hidden" name="id" value="${d.id}"><input class="ctl" name="name" maxlength="80" value="${d.name}" aria-label="${T("name", "Device name")}" required><button class="btn sm primary">${T("save", "Save")}</button></form>`
+      : html`<div class="dv-row" data-dv-id="${d.id}"><div class="dv-main"><b>${d.name || T("aDevice", "A device")}</b>${d.current ? html` <span class="chip on">${T("thisOne", "This device")}</span>` : ""}<span class="muted dv-small">${[d.platform, how[d.how] || d.how, T("added", "added {when}", { when: day(d.createdAt) }), d.lastSeenAt ? T("seen", "last seen {when}", { when: day(d.lastSeenAt) }) : "", d.lastIp ? T("from", "from {net}", { net: d.lastIp }) : ""].filter(Boolean).join(" · ")}</span></div>
+        <button type="button" class="btn sm" data-act="dv-rename" data-v="${d.id}">${T("rename", "Rename")}</button><button type="button" class="btn sm" data-act="dv-remove" data-v="${d.id}" data-n="${d.name}">${d.current ? T("signOut", "Sign out") : T("remove", "Remove")}</button></div>`);
+    const acts = D.act.slice(0, 10).map(e => html`<li data-kind="${e.kind}"><span class="muted dv-small">${day(e.at)}</span> ${sentence(e)}</li>`);
+    return String(html`<p class="muted dv-small">${T("intro", "Each device signs in with its own key. Remove a lost device here: it stops syncing at once.")}</p>
+      <div class="dv-list">${D.list ? rows.length ? rows : html`<p class="muted">${T("none", "No devices.")}</p>` : html`<p class="muted">${T("loading", "Loading…")}</p>`}</div>${D.err ? html`<p class="fl-err dv-small" role="alert">${D.err}</p>` : ""}
       ${untiedHTML()}
-      <label class="switch"><input type="checkbox" data-act-change="dv-wipe" ${D.settings.wipe !== false ? "checked" : ""}><span>${esc(T("wipeSw", "Erase removed devices"))}<div class="sub">${esc(T("wipeSub", "A removed device erases its Trellis data, keys and caches the next time it connects. Turn off to let it keep its data and only stop syncing."))}</div></span></label>
-      <div class="fl-inline"><button type="button" class="btn sm primary" data-act="dv-add">${esc(T("add", "Add a device…"))}</button><button type="button" class="btn sm" data-act="dv-refresh">${esc(T("refresh", "Refresh"))}</button></div>
-      ${acts ? `<div class="lbl">${esc(T("recent", "Recent activity"))}</div><ul class="dv-act">${acts}</ul>` : ""}
-      <p class="muted dv-small">${esc(T("setupNote", "The server's own token is now only a setup key. Once your devices are added, make a new one with “trellis setup-key rotate” so an old copy of it stops working."))}</p>${adminHTML()}`;
+      <label class="switch"><input type="checkbox" data-act-change="dv-wipe" ${D.settings.wipe !== false ? "checked" : ""}><span>${T("wipeSw", "Erase removed devices")}<div class="sub">${T("wipeSub", "A removed device erases its Trellis data, keys and caches the next time it connects. Turn off to let it keep its data and only stop syncing.")}</div></span></label>
+      <div class="fl-inline"><button type="button" class="btn sm primary" data-act="dv-add">${T("add", "Add a device…")}</button><button type="button" class="btn sm" data-act="dv-refresh">${T("refresh", "Refresh")}</button></div>
+      ${acts.length ? html`<div class="lbl">${T("recent", "Recent activity")}</div><ul class="dv-act">${acts}</ul>` : ""}
+      <p class="muted dv-small">${T("setupNote", "The server's own token is now only a setup key. Once your devices are added, make a new one with “trellis setup-key rotate” so an old copy of it stops working.")}</p>${adminHTML()}`);
   }
   /** Tokens tied to no device (server/src/untied-tokens.js): API and capture tokens, secret addresses and space
    * memberships made with the setup key or before devices had keys. Removing a device leaves them working, so each has
    * Revoke; a legacy one past the server's lifetime (TRELLIS_SYNC_LEGACY_TOKEN_DAYS) stops on its date unless kept. */
   function untiedHTML() {
     const u = D.untied || []; if (!u.length) return "";
-    const rows = u.map(t => `<div class="dv-row" data-dv-untied-id="${esc(t.id)}"><div class="dv-main"><b>${esc(t.label || t.kind)}</b><span class="muted dv-small">${esc([T("tokKind", "kind: {kind}", { kind: t.kind }), t.createdAt ? T("added", "added {when}", { when: day(t.createdAt) }) : "", t.legacy ? T("tokLegacy", "made before devices had keys") : "", t.endsAt ? T("tokEnds", "stops working {when}", { when: day(t.endsAt) }) : ""].filter(Boolean).join(" · "))}</span></div>
-        ${t.endsAt ? `<button type="button" class="btn sm" data-act="dv-untied-keep" data-v="${esc(t.id)}">${esc(T("tokKeep", "Keep"))}</button>` : ""}<button type="button" class="btn sm" data-act="dv-untied-x" data-v="${esc(t.id)}">${esc(T("tokRevoke", "Revoke"))}</button></div>`).join("");
-    return `<div class="lbl">${esc(T("tokTitle", "Not tied to a device"))}</div><p class="muted dv-small">${esc(T("tokNote", "These tokens and addresses were made with the setup key or before devices had keys of their own. Removing a device does not revoke them: revoke the ones you no longer use."))}</p>
-      <div class="dv-list">${rows}</div><div class="fl-inline"><button type="button" class="btn sm" data-act="dv-untied-all">${esc(T("tokRevokeAll", "Revoke all of them"))}</button></div>`;
+    const rows = u.map(t => html`<div class="dv-row" data-dv-untied-id="${t.id}"><div class="dv-main"><b>${t.label || t.kind}</b><span class="muted dv-small">${[T("tokKind", "kind: {kind}", { kind: t.kind }), t.createdAt ? T("added", "added {when}", { when: day(t.createdAt) }) : "", t.legacy ? T("tokLegacy", "made before devices had keys") : "", t.endsAt ? T("tokEnds", "stops working {when}", { when: day(t.endsAt) }) : ""].filter(Boolean).join(" · ")}</span></div>
+        ${t.endsAt ? html`<button type="button" class="btn sm" data-act="dv-untied-keep" data-v="${t.id}">${T("tokKeep", "Keep")}</button>` : ""}<button type="button" class="btn sm" data-act="dv-untied-x" data-v="${t.id}">${T("tokRevoke", "Revoke")}</button></div>`);
+    return html`<div class="lbl">${T("tokTitle", "Not tied to a device")}</div><p class="muted dv-small">${T("tokNote", "These tokens and addresses were made with the setup key or before devices had keys of their own. Removing a device does not revoke them: revoke the ones you no longer use.")}</p>
+      <div class="dv-list">${rows}</div><div class="fl-inline"><button type="button" class="btn sm" data-act="dv-untied-all">${T("tokRevokeAll", "Revoke all of them")}</button></div>`;
   }
   /** Revoke or keep tokens not tied to a device (DELETE / POST under /v1/devices/untied), then redraw; a failure shows a toast. */
   const untiedCall = async (path, method) => { const r = await api("/v1/devices/untied" + path, { method }); if (r.status !== 200) toast(T("saveErr", "Not saved ({status}).", { status: r.status || "offline" })); loadList(true); return r; };
@@ -248,8 +251,8 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
    * verification for the server's operator, apart from this library's devices. Only for an http(s) server address. */
   function adminHTML() {
     const b = base(); if (!/^https?:\/\//i.test(b)) return "";
-    return `<div class="lbl">${esc(T("adminTitle", "Server administration"))}</div><p class="muted dv-small">${esc(T("adminNote", "The person who runs the sync server signs in there with two-step verification to see every device, revoke tokens, rotate the setup key and read the audit log. Once an administrator is set up, the setup key is rotated there."))}</p>
-      <div class="fl-inline"><a class="btn sm" data-dv-admin href="${esc(b + "/admin")}" target="_blank" rel="noopener noreferrer">${esc(T("adminOpen", "Open server administration"))}</a></div>`;
+    return html`<div class="lbl">${T("adminTitle", "Server administration")}</div><p class="muted dv-small">${T("adminNote", "The person who runs the sync server signs in there with two-step verification to see every device, revoke tokens, rotate the setup key and read the audit log. Once an administrator is set up, the setup key is rotated there.")}</p>
+      <div class="fl-inline"><a class="btn sm" data-dv-admin href="${b + "/admin"}" target="_blank" rel="noopener noreferrer">${T("adminOpen", "Open server administration")}</a></div>`;
   }
   ACT["dv-refresh"] = () => loadList(true);
   ACT["dv-wipe"] = async el => { const r = await api("/v1/devices/settings", { method: "PATCH", body: { wipe: !!el.checked } }); if (r.status === 200) { D.settings.wipe = !!el.checked; toast(el.checked ? T("wipeOn", "Removed devices will erase their Trellis data.") : T("wipeOff", "Removed devices will keep their data and only stop syncing.")); } else { el.checked = !el.checked; toast(T("saveErr", "Not saved ({status}).", { status: r.status || "offline" })); } };
@@ -259,7 +262,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
   ACT["dv-remove"] = el => {
     const id = el.dataset.v, name = el.dataset.n || T("aDevice", "A device"); const self = id === cfg().deviceId;
     const body = self ? T("signOutConfirm", "This device stops syncing with the library. Its data stays here.") : T("removeConfirm", "{name} stops syncing at once and can't sign in again unless a device approves it or you use your recovery words.", { name }) + " " + (D.settings.wipe !== false ? T("removeWipe", "It will erase its Trellis data (tasks, notes, keys) the next time it connects.") : T("removeKeep", "It keeps the data it already has."));
-    openModal(`<div class="dv-dlg" data-dv-confirm="${esc(id)}"><h2>${esc(self ? T("signOutTitle", "Sign out this device?") : T("removeTitle", "Remove {name}?", { name }))}</h2><p>${esc(body)}</p>${!self && (D.untied || []).length ? `<label class="switch"><input type="checkbox" data-dv-untied-also><span>${esc(T("tokAlso", "Also revoke the {n} tokens not tied to any device", { n: D.untied.length }))}<div class="sub">${esc(T("tokAlsoSub", "A lost device may have copies of them. Integrations that use them stop working."))}</div></span></label>` : ""}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn danger" data-act="dv-remove-go" data-v="${esc(id)}">${esc(self ? T("signOut", "Sign out") : T("remove", "Remove"))}</button></div></div>`);
+    openModal(String(html`<div class="dv-dlg" data-dv-confirm="${id}"><h2>${self ? T("signOutTitle", "Sign out this device?") : T("removeTitle", "Remove {name}?", { name })}</h2><p>${body}</p>${!self && (D.untied || []).length ? html`<label class="switch"><input type="checkbox" data-dv-untied-also><span>${T("tokAlso", "Also revoke the {n} tokens not tied to any device", { n: D.untied.length })}<div class="sub">${T("tokAlsoSub", "A lost device may have copies of them. Integrations that use them stop working.")}</div></span></label>` : ""}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button type="button" class="btn danger" data-act="dv-remove-go" data-v="${id}">${self ? T("signOut", "Sign out") : T("remove", "Remove")}</button></div></div>`));
   };
   ACT["dv-remove-go"] = async el => {
     const id = el.dataset.v; const self = id === cfg().deviceId;
@@ -277,20 +280,20 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
   /** The new device's dialog, for its current step. */
   function drawP() {
     let h;
-    if (P.step === "form") h = `<form class="stack" data-form="dv-pair-start" autocomplete="off"><h2>${esc(T("pairTitle", "Add this device"))}</h2><p class="muted">${esc(T("pairHelp", "A device that is already set up approves this one. You will compare a code on both screens."))}</p>
-      <label>${esc(LX("w5d.srvUrl", "Server address"))}<input class="ctl" type="url" name="url" value="${esc(P.url || "")}" placeholder="https://sync.example.com" spellcheck="false" required></label>
-      <label>${esc(T("name", "Device name"))}<input class="ctl" name="name" maxlength="80" value="${esc(P.name || devName())}" required></label>${P.err ? `<p class="afa-err" role="alert">${esc(P.err)}</p>` : ""}
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(T("pairGo", "Get a code"))}</button></div></form>`;
-    else if (P.step === "code") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p>${esc(T("codeHelp", "On a device that is already set up, open Settings → Sync → Devices → Add a device and type this code:"))}</p><p class="dv-code mono" data-dv-code="${esc(P.code)}">${esc(P.code.slice(0, 4) + " " + P.code.slice(4))}</p>${srvFp(P.url)}<p class="muted" role="status">${esc(T("waiting", "Waiting for the other device…"))}</p>${btnCancel()}`;
-    else if (P.step === "sas") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p>${esc(T("sasNew", "Check that the other device shows this code, then approve there:"))}</p><p class="dv-code mono" data-dv-sas="${esc(P.sas)}">${esc(P.sas)}</p>${srvFp(P.url)}<p class="muted">${esc(T("sasWarn", "If the codes differ, decline on the other device: someone may be interfering."))}</p><p class="muted" role="status">${esc(T("waitApprove", "Waiting for approval…"))}</p>${btnCancel()}`;
-    else if (P.step === "working") h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p role="status">${esc(T("finishing", "Approved. Setting up this device…"))}</p>`;
-    else h = `<h2>${esc(T("pairTitle", "Add this device"))}</h2><p class="afa-err" role="alert" data-dv-err="1">${esc(P.err)}</p>${btnClose()}`;
-    const box = document.querySelector("#modalWrap .dv-dlg.dv-p"); if (box) box.innerHTML = h; else openModal(`<div class="dv-dlg dv-p">${h}</div>`);
+    if (P.step === "form") h = html`<form class="stack" data-form="dv-pair-start" autocomplete="off"><h2>${T("pairTitle", "Add this device")}</h2><p class="muted">${T("pairHelp", "A device that is already set up approves this one. You will compare a code on both screens.")}</p>
+      <label>${LX("w5d.srvUrl", "Server address")}<input class="ctl" type="url" name="url" value="${P.url || ""}" placeholder="https://sync.example.com" spellcheck="false" required></label>
+      <label>${T("name", "Device name")}<input class="ctl" name="name" maxlength="80" value="${P.name || devName()}" required></label>${P.err ? html`<p class="afa-err" role="alert">${P.err}</p>` : ""}
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn primary">${T("pairGo", "Get a code")}</button></div></form>`;
+    else if (P.step === "code") h = html`<h2>${T("pairTitle", "Add this device")}</h2><p>${T("codeHelp", "On a device that is already set up, open Settings → Sync → Devices → Add a device and type this code:")}</p><p class="dv-code mono" data-dv-code="${P.code}">${P.code.slice(0, 4) + " " + P.code.slice(4)}</p>${srvFp(P.url)}<p class="muted" role="status">${T("waiting", "Waiting for the other device…")}</p>${btnCancel()}`;
+    else if (P.step === "sas") h = html`<h2>${T("pairTitle", "Add this device")}</h2><p>${T("sasNew", "Check that the other device shows this code, then approve there:")}</p><p class="dv-code mono" data-dv-sas="${P.sas}">${P.sas}</p>${srvFp(P.url)}<p class="muted">${T("sasWarn", "If the codes differ, decline on the other device: someone may be interfering.")}</p><p class="muted" role="status">${T("waitApprove", "Waiting for approval…")}</p>${btnCancel()}`;
+    else if (P.step === "working") h = html`<h2>${T("pairTitle", "Add this device")}</h2><p role="status">${T("finishing", "Approved. Setting up this device…")}</p>`;
+    else h = html`<h2>${T("pairTitle", "Add this device")}</h2><p class="afa-err" role="alert" data-dv-err="1">${P.err}</p>${btnClose()}`;
+    const box = document.querySelector("#modalWrap .dv-dlg.dv-p"); if (box) box.innerHTML = String(h); else openModal(String(html`<div class="dv-dlg dv-p">${h}</div>`));
   }
   /** The server's pinned fingerprint on a pairing screen (both devices show it: they should match; docs/SECURITY-MODEL.md 5h). */
-  const srvFp = url => { const f = globalThis.TrellisTrust && TrellisTrust.fp(url); return f ? `<p class="muted dv-small" data-dv-srvfp="${esc(f)}">${esc(LX("trust.pairFp", "Server fingerprint (the same on both devices): {fp}", { fp: f }))}</p>` : ""; };
-  const btnCancel = () => `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button></div>`;
-  const btnClose = () => `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div>`;
+  const srvFp = url => { const f = globalThis.TrellisTrust && TrellisTrust.fp(url); return f ? html`<p class="muted dv-small" data-dv-srvfp="${f}">${LX("trust.pairFp", "Server fingerprint (the same on both devices): {fp}", { fp: f })}</p>` : ""; };
+  const btnCancel = () => html`<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button></div>`;
+  const btnClose = () => html`<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.close", "Close")}</button></div>`;
   /** Open the new device's dialog (o.prev: the name this device had before it was removed, sent as a hint). */
   function startPair(o = {}) { stopP(); Object.assign(P, { step: "form", err: "", prev: o.prev || null, url: base() || (/^https?:$/.test(location.protocol) ? location.origin : ""), name: o.prev || devName() }); drawP(); }
   ACT["dv-pair-start"] = () => startPair({});
@@ -357,25 +360,25 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
   const stopA = () => { clearTimeout(A.timer); A.timer = null; };
   /** The approving device's dialog for its current step. */
   function drawA() {
-    let h; const prev = A.prev ? `<p class="dv-prev">${esc(T("prev", "Previously removed: {name}", { name: A.prev }))}</p>` : "";
-    if (A.step === "code") h = `<form class="stack" data-form="dv-claim" autocomplete="off"><h2>${esc(T("addTitle", "Add a device"))}</h2><p class="muted">${esc(T("addHelp", "On the new device, choose “Add this device with another device”. Type the code it shows."))}</p><input class="ctl mono dv-in" name="code" inputmode="numeric" maxlength="12" required aria-label="${esc(T("codeLbl", "Code from the new device"))}">${A.err ? `<p class="afa-err" role="alert">${esc(A.err)}</p>` : ""}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(T("next", "Next"))}</button></div></form>`;
-    else if (A.step === "wait") h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p role="status">${esc(T("waitNew", "Waiting for the new device…"))}</p>${btnDeny()}`;
-    else if (A.step === "confirm") h = `<h2>${esc(T("approveTitle", "Approve new device: {name}?", { name: A.name }))}</h2>${A.platform ? `<p class="muted">${esc(A.platform)}</p>` : ""}${prev}<p>${esc(T("sasApprover", "Check that the new device shows this code:"))}</p><p class="dv-code mono" data-dv-sas="${esc(A.sas)}">${esc(A.sas)}</p>${srvFp(base())}<p class="muted">${esc(T("approveWarn", "Approving gives it full access to this library, and the encryption key if you use one."))}</p>
-      <div class="row-btns"><button type="button" class="btn" data-act="dv-deny">${esc(T("noMatch", "Codes differ: decline"))}</button><button type="button" class="btn primary" data-act="dv-approve">${esc(T("match", "Codes match: approve…"))}</button></div>`;
+    let h; const prev = A.prev ? html`<p class="dv-prev">${T("prev", "Previously removed: {name}", { name: A.prev })}</p>` : "";
+    if (A.step === "code") h = html`<form class="stack" data-form="dv-claim" autocomplete="off"><h2>${T("addTitle", "Add a device")}</h2><p class="muted">${T("addHelp", "On the new device, choose “Add this device with another device”. Type the code it shows.")}</p><input class="ctl mono dv-in" name="code" inputmode="numeric" maxlength="12" required aria-label="${T("codeLbl", "Code from the new device")}">${A.err ? html`<p class="afa-err" role="alert">${A.err}</p>` : ""}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn primary">${T("next", "Next")}</button></div></form>`;
+    else if (A.step === "wait") h = html`<h2>${T("addTitle", "Add a device")}</h2><p role="status">${T("waitNew", "Waiting for the new device…")}</p>${btnDeny()}`;
+    else if (A.step === "confirm") h = html`<h2>${T("approveTitle", "Approve new device: {name}?", { name: A.name })}</h2>${A.platform ? html`<p class="muted">${A.platform}</p>` : ""}${prev}<p>${T("sasApprover", "Check that the new device shows this code:")}</p><p class="dv-code mono" data-dv-sas="${A.sas}">${A.sas}</p>${srvFp(base())}<p class="muted">${T("approveWarn", "Approving gives it full access to this library, and the encryption key if you use one.")}</p>
+      <div class="row-btns"><button type="button" class="btn" data-act="dv-deny">${T("noMatch", "Codes differ: decline")}</button><button type="button" class="btn primary" data-act="dv-approve">${T("match", "Codes match: approve…")}</button></div>`;
     else if (A.step === "factor") {
       const f = A.factors || {};
-      if (f.pin || f.passkey) h = `<form class="stack" data-form="dv-approve" autocomplete="off"><h2>${esc(T("approveTitle", "Approve new device: {name}?", { name: A.name }))}</h2>${prev}<p>${esc(T("factorHelp", "Confirm it's you: enter this device's app lock PIN or use its passkey. You are asked every time."))}</p>${f.pin ? `<input class="ctl" type="password" name="pin" autocomplete="off" ${f.pin === "pin" ? 'inputmode="numeric"' : ""} aria-label="${esc(f.pin === "pin" ? T("pin", "App lock PIN") : T("pass", "App lock passphrase"))}" placeholder="${esc(f.pin === "pin" ? T("pin", "App lock PIN") : T("pass", "App lock passphrase"))}">` : ""}${A.err ? `<p class="afa-err" role="alert" data-dv-ferr="1">${esc(A.err)}</p>` : ""}
-        <div class="row-btns"><button type="button" class="btn" data-act="dv-deny">${esc(T("decline", "Decline"))}</button>${f.passkey ? `<button type="button" class="btn" data-act="dv-pk">${esc(T("usePk", "Use passkey"))}</button>` : ""}${f.pin ? `<button class="btn primary">${esc(T("enterPin", "Approve with PIN"))}</button>` : ""}</div></form>`;
-      else h = `<h2>${esc(T("approveTitle", "Approve new device: {name}?", { name: A.name }))}</h2>${prev}<p data-dv-nofactor="1">${esc(T("noFactor", "Approving a device needs a second check. Set an app lock PIN on this device first, or type your recovery words."))}</p>
-        <form class="stack" data-form="dv-words" autocomplete="off"><textarea class="ctl mono" name="words" rows="3" autocapitalize="none" spellcheck="false" aria-label="${esc(T("words", "Recovery words"))}" placeholder="${esc(T("words", "Recovery words"))}"></textarea>${A.err ? `<p class="afa-err" role="alert" data-dv-ferr="1">${esc(A.err)}</p>` : ""}
-        <div class="row-btns"><button type="button" class="btn" data-act="dv-deny">${esc(T("decline", "Decline"))}</button><button type="button" class="btn" data-act="dv-lockset">${esc(T("setPin", "Set a PIN"))}</button><button class="btn primary">${esc(T("useWords", "Approve with the words"))}</button></div></form>`;
-    } else if (A.step === "sending") h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p role="status">${esc(T("sending", "Approving…"))}</p>`;
-    else if (A.step === "done") h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p role="status" data-dv-done="1">${esc(T("approved", "Approved. {name} is setting itself up.", { name: A.name }))}</p>${btnClose()}`;
-    else h = `<h2>${esc(T("addTitle", "Add a device"))}</h2><p class="afa-err" role="alert" data-dv-err="1">${esc(A.err)}</p>${btnClose()}`;
-    const box = document.querySelector("#modalWrap .dv-dlg.dv-a"); if (box) box.innerHTML = h; else openModal(`<div class="dv-dlg dv-a">${h}</div>`);
+      if (f.pin || f.passkey) h = html`<form class="stack" data-form="dv-approve" autocomplete="off"><h2>${T("approveTitle", "Approve new device: {name}?", { name: A.name })}</h2>${prev}<p>${T("factorHelp", "Confirm it's you: enter this device's app lock PIN or use its passkey. You are asked every time.")}</p>${f.pin ? html`<input class="ctl" type="password" name="pin" autocomplete="off" ${f.pin === "pin" ? html`inputmode="numeric"` : ""} aria-label="${f.pin === "pin" ? T("pin", "App lock PIN") : T("pass", "App lock passphrase")}" placeholder="${f.pin === "pin" ? T("pin", "App lock PIN") : T("pass", "App lock passphrase")}">` : ""}${A.err ? html`<p class="afa-err" role="alert" data-dv-ferr="1">${A.err}</p>` : ""}
+        <div class="row-btns"><button type="button" class="btn" data-act="dv-deny">${T("decline", "Decline")}</button>${f.passkey ? html`<button type="button" class="btn" data-act="dv-pk">${T("usePk", "Use passkey")}</button>` : ""}${f.pin ? html`<button class="btn primary">${T("enterPin", "Approve with PIN")}</button>` : ""}</div></form>`;
+      else h = html`<h2>${T("approveTitle", "Approve new device: {name}?", { name: A.name })}</h2>${prev}<p data-dv-nofactor="1">${T("noFactor", "Approving a device needs a second check. Set an app lock PIN on this device first, or type your recovery words.")}</p>
+        <form class="stack" data-form="dv-words" autocomplete="off"><textarea class="ctl mono" name="words" rows="3" autocapitalize="none" spellcheck="false" aria-label="${T("words", "Recovery words")}" placeholder="${T("words", "Recovery words")}"></textarea>${A.err ? html`<p class="afa-err" role="alert" data-dv-ferr="1">${A.err}</p>` : ""}
+        <div class="row-btns"><button type="button" class="btn" data-act="dv-deny">${T("decline", "Decline")}</button><button type="button" class="btn" data-act="dv-lockset">${T("setPin", "Set a PIN")}</button><button class="btn primary">${T("useWords", "Approve with the words")}</button></div></form>`;
+    } else if (A.step === "sending") h = html`<h2>${T("addTitle", "Add a device")}</h2><p role="status">${T("sending", "Approving…")}</p>`;
+    else if (A.step === "done") h = html`<h2>${T("addTitle", "Add a device")}</h2><p role="status" data-dv-done="1">${T("approved", "Approved. {name} is setting itself up.", { name: A.name })}</p>${btnClose()}`;
+    else h = html`<h2>${T("addTitle", "Add a device")}</h2><p class="afa-err" role="alert" data-dv-err="1">${A.err}</p>${btnClose()}`;
+    const box = document.querySelector("#modalWrap .dv-dlg.dv-a"); if (box) box.innerHTML = String(h); else openModal(String(html`<div class="dv-dlg dv-a">${h}</div>`));
     const i = document.querySelector("#modalWrap .dv-a input:not([type=hidden]), #modalWrap .dv-a textarea"); if (i) i.focus();
   }
-  const btnDeny = () => `<div class="row-btns"><button type="button" class="btn" data-act="dv-deny">${esc(T("decline", "Decline"))}</button></div>`;
+  const btnDeny = () => html`<div class="row-btns"><button type="button" class="btn" data-act="dv-deny">${T("decline", "Decline")}</button></div>`;
   ACT["dv-add"] = () => { stopA(); Object.assign(A, { step: "code", err: "", id: null, factorOk: false }); drawA(); };
   ACT["form:dv-claim"] = async f => {
     const code = String(f.code.value || "").replace(/\D/g, "");

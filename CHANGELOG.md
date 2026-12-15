@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Devices section and its dialogs (js/sync/devices-ui.js: the device list, tokens not tied to a device, the
+  removal and activity notices, the Remove dialog and both pairing dialogs) build their markup with the `html` tag; 132
+  `esc()` calls gone. New test HT-19 in app/test/html-tag.smoke.js renders every state with hostile names and compares
+  it with the file as it was before.
 - App: the Lazy loader (js/core/ui-lazy.js) loads the `html` tag (js/core/html-tag.js) before any group's files, so
   every lazily loaded group can build markup with it at no further start-up cost. The two Plane groups no longer list
   the tag themselves: 7 B less start-up code than before (headroom 63 B). New test LZ-11 in app/test/lazy.smoke.js.
