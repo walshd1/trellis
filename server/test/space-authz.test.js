@@ -29,30 +29,11 @@ const I = require("../src/inbound");
 const { buildRoutes, MESSAGES } = require("../src/inbound-routes");
 const { startSpaces, TOKEN_A } = require("./helpers");
 
-const SRC = path.join(__dirname, "..", "src");
-const strip = src => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[\s;{}(),])\/\/.*$/gm, "$1");
-/** src/*.js and the /v1 handler families in src/handlers/ (SRV-02 step 4). */
-function sources() { return fs.readdirSync(SRC).filter(f => f.endsWith(".js") && f !== "space-authz.js").concat(fs.readdirSync(path.join(SRC, "handlers")).filter(f => f.endsWith(".js")).map(f => "handlers/" + f)).map(f => ({ f, src: strip(fs.readFileSync(path.join(SRC, f), "utf8")) })); }
-/** The /v1 route families in the source, as {family: [file, …]}. */
-function discoverFamilies() {
-  const out = {};
-  const add = (fam, f) => { (out[fam] = out[fam] || new Set()).add(f); };
-  for (const { f, src } of sources()) {
-    for (const m of src.matchAll(/\bseg\[0\]\s*[!=]==?\s*["'`]([a-z0-9][a-z0-9_-]*)["'`]/g)) add(m[1], f);
-    for (const m of src.matchAll(/["'`]([a-z0-9][a-z0-9_-]*)["'`]\s*[!=]==?\s*seg\[0\]/g)) add(m[1], f);
-    for (const m of src.matchAll(/(?<![\w\\])\/v1\/([a-z0-9][a-z0-9_-]*)/g)) add(m[1], f);
-    for (const m of src.matchAll(/\\\/v1\\\/([a-z0-9][a-z0-9_-]*)/g)) add(m[1], f);
-    for (const m of src.matchAll(/Object\.hasOwn\((\w+),\s*seg\[0\]\)/g)) {
-      const i = src.search(new RegExp(`\\b(?:const|let|var)\\s+${m[1]}\\s*=\\s*\\{`)); if (i < 0) continue;
-      let depth = 0, j = src.indexOf("{", i), start = j;
-      for (; j < src.length; j++) { if (src[j] === "{") depth++; else if (src[j] === "}" && --depth === 0) break; }
-      const body = src.slice(start + 1, j); let d = 0, top = "";
-      for (const ch of body) { if (ch === "{" || ch === "[") d++; else if (ch === "}" || ch === "]") d--; else if (d === 0) top += ch; }
-      for (const k of top.matchAll(/["']?([a-z0-9][a-z0-9_-]*)["']?\s*:/g)) add(k[1], f);
-    }
-  }
-  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...v]]));
-}
+const RD = require("./route-discovery");
+/** The /v1 route families in src/ and src/handlers/ (SRV-02 step 4), as {family: [file, …]}: the shared scan of route-discovery.js. */
+const discoverFamilies = () => RD.discoverFamilies(RD.srcFiles(["space-authz.js"]));
+/** src/*.js and src/handlers/*.js (but src/space-authz.js), comments stripped, as [{f, src}]. */
+const sources = () => RD.srcFiles(["space-authz.js"]).map(f => ({ f, src: RD.read(f) }));
 
 /* The expectation table (plan 2.3): what a role may do. Anything not listed here is denied. rank: pending 0 … owner 5. */
 const R = A.RANK;

@@ -22,12 +22,11 @@ const path = require("node:path");
 const I = require("../src/inbound");
 const { buildRoutes, MESSAGES, NOT_STATIC } = require("../src/inbound-routes");
 
-const SRC = path.join(__dirname, "..", "src");
-const strip = src => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[\s;{}(),])\/\/.*$/gm, "$1");
-const read = f => strip(fs.readFileSync(path.join(SRC, f), "utf8"));
+const RD = require("./route-discovery");
+const { SRC, read, strip } = RD; // src/, a file of it with comments stripped, and the stripping
 const NOT_ROUTES = new Set(["inbound-routes.js", "inbound.js", "space-authz.js"]);
 /** The server's source files that can hold routes: src/*.js and the /v1 handler families in src/handlers/ (SRV-02 step 4). */
-const srcFiles = () => fs.readdirSync(SRC).filter(x => x.endsWith(".js")).concat(fs.readdirSync(path.join(SRC, "handlers")).filter(x => x.endsWith(".js")).map(x => "handlers/" + x));
+const srcFiles = () => RD.srcFiles();
 const API_ROUTES = [{ method: "GET", path: "/", op: "index" }, { method: "GET", path: "/tasks/{id}", op: "getTask" }, { method: "POST", path: "/tasks", op: "createTask" }];
 const ROUTES = buildRoutes({ statusPath: "/status", maxJsonBody: 2 * 1024 * 1024 }, { apiRoutes: API_ROUTES });
 const TABLE = I.compile(ROUTES);
@@ -42,27 +41,8 @@ const tokens = prefix => {
   return out;
 };
 
-/** The /v1 route families in the source (test/space-authz.test.js discoverFamilies). */
-function discoverFamilies() {
-  const out = {};
-  const add = (fam, f) => { (out[fam] = out[fam] || new Set()).add(f); };
-  for (const f of srcFiles().filter(x => !NOT_ROUTES.has(x))) {
-    const src = read(f);
-    for (const m of src.matchAll(/\bseg\[0\]\s*[!=]==?\s*["'`]([a-z0-9][a-z0-9_-]*)["'`]/g)) add(m[1], f);
-    for (const m of src.matchAll(/["'`]([a-z0-9][a-z0-9_-]*)["'`]\s*[!=]==?\s*seg\[0\]/g)) add(m[1], f);
-    for (const m of src.matchAll(/(?<![\w\\])\/v1\/([a-z0-9][a-z0-9_-]*)/g)) add(m[1], f);
-    for (const m of src.matchAll(/\\\/v1\\\/([a-z0-9][a-z0-9_-]*)/g)) add(m[1], f);
-    for (const m of src.matchAll(/Object\.hasOwn\((\w+),\s*seg\[0\]\)/g)) {
-      const i = src.search(new RegExp(`\\b(?:const|let|var)\\s+${m[1]}\\s*=\\s*\\{`)); if (i < 0) continue;
-      let depth = 0, j = src.indexOf("{", i), start = j;
-      for (; j < src.length; j++) { if (src[j] === "{") depth++; else if (src[j] === "}" && --depth === 0) break; }
-      const body = src.slice(start + 1, j); let d = 0, top = "";
-      for (const ch of body) { if (ch === "{" || ch === "[") d++; else if (ch === "}" || ch === "]") d--; else if (d === 0) top += ch; }
-      for (const k of top.matchAll(/["']?([a-z0-9][a-z0-9_-]*)["']?\s*:/g)) add(k[1], f);
-    }
-  }
-  return out;
-}
+/** The /v1 route families in the source: the shared scan of route-discovery.js (also used by space-authz.test.js). */
+const discoverFamilies = () => RD.discoverFamilies(srcFiles().filter(x => !NOT_ROUTES.has(x)));
 /** Families the source names that are not routes of this server (the app's /v1 calls to other services in comments, …). */
 const NOT_FAMILIES = new Set();
 /** A family answered by a regex param entry (GET POST DELETE /v1/:secretUrl). */
