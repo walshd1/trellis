@@ -144,6 +144,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Tooling: the start-up ratchet counts what the bundled build ships. `app/test/startup.test.js` SU-01 now holds the
+  scripts the bundled page requests at start-up (35: one per `scripts/bundle.js` start-up chunk plus the other script
+  tags) in place of the 239 source scripts, and SU-03 the bundled PWA precache (47 files) in place of the source-mode 255;
+  the code weight leaves out index.html's generated preload block and start-up script tags, which the build replaces.
+  The limit keeps the same 205 B of headroom, so no code fits that did not fit before. `scripts/startup-metrics.js`
+  works the counts out from app/ without building; BND-06 and `scripts/build-web.test.js` check them against real
+  builds. A start-up file can now be split by responsibility without a ratchet moving. Clean code audit CORE-01 step 3.
 - App: `trustedFetch` (`js/sync/server-trust.js`) names its last phases too: `requestOf` (read the request),
   `prepare` (body, challenge, session, credential), `verifyBody` and `staleProofTime` (the one retry after a stale
   proof), called where their code was, so no check changes place. server-trust, n-ha-failover, wave11-sec and the

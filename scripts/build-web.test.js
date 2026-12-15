@@ -258,13 +258,13 @@ function workerRun(fn, n, edges, o) {
       const bytes = shell.reduce((s, f) => s + fs.statSync(path.join(pwa, f)).size, 0);
       assert.ok(B.PRECACHE_BUDGET <= 7 * 1024 * 1024, "the budget is not raised quietly");
       assert.ok(bytes <= B.PRECACHE_BUDGET, `precache ${(bytes / 1048576).toFixed(2)} MB over the ${(B.PRECACHE_BUDGET / 1048576).toFixed(0)} MB budget`);
-      // a ratchet on the file count (app/test/startup-baseline.json "precache", also checked without a build by
+      // a ratchet on the bundled file count (app/test/startup-baseline.json "precache", also checked without a build by
       // app/test/startup.test.js SU-03 through scripts/startup-metrics.js precacheCount, which must agree with the build)
       const base = JSON.parse(fs.readFileSync(path.join(ROOT, "app/test/startup-baseline.json"), "utf8")).precache;
       assert.ok(shell.length <= base, `precache holds ${shell.length} files, over the ratchet's ${base}: load new start-up code lazily`);
-      // precacheCount() measures the source page (its individual start-up files): compare with the plan for the unbundled page
+      // precacheCount() works out the bundled plan from app/ without building: it must give this build's number
+      assert.equal(require("./startup-metrics.js").precacheCount(), shell.length, "startup-metrics precacheCount() matches the bundled build");
       const plainShell = B.precachePlan(pwa, B.buildHTML(fs.readFileSync(path.join(ROOT, "app/index.html"), "utf8"), "pwa", { storage: true, sync: true, syncHttp: false }).html).shell;
-      assert.equal(require("./startup-metrics.js").precacheCount(), plainShell.length, "startup-metrics precacheCount() matches the build's unbundled plan");
       assert.ok(shell.length < plainShell.length / 2, `bundled: ${shell.length} precached files (unbundled ${plainShell.length})`);
       console.log(`  note: PWA precache ${shell.length + 1} entries, ${(bytes / 1048576).toFixed(2)} MB (budget ${(B.PRECACHE_BUDGET / 1048576).toFixed(0)} MB)`);
     });

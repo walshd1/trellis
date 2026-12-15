@@ -138,6 +138,7 @@ const B = require("./build-web.js");
       console.log(`  note: start-up (web build) source mode ${s.requests} scripts, ${s.raw} B raw, ${s.gzip} B gzip; bundled ${c.requests} scripts, ${c.raw} B raw, ${c.gzip} B gzip`);
       assert.equal(base.rawLimit, base.raw + base.rawHeadroom, "rawLimit = raw + rawHeadroom"); assert.equal(base.gzipLimit, base.gzip + base.gzipHeadroom, "gzipLimit = gzip + gzipHeadroom");
       assert.ok(c.requests <= base.requests, `${c.requests} start-up scripts, over the baseline's ${base.requests}`);
+      assert.equal(require("./startup-metrics.js").requests(), c.requests, "scripts/startup-metrics.js requests() (app/test/startup.test.js SU-01) gives this build's number");
       assert.ok(c.raw <= base.rawLimit, `bundled start-up ${c.raw} B, over its limit ${base.rawLimit} B: load more lazily`);
       assert.ok(c.gzip <= base.gzipLimit, `bundled start-up ${c.gzip} B gzip, over its limit ${base.gzipLimit} B`);
       if (c.raw < base.raw || c.gzip < base.gzip || c.requests < base.requests) console.log(`  note: the bundled start-up fell; lower scripts/bundle-baseline.json: raw ${c.raw}, gzip ${c.gzip}, requests ${c.requests} (limits = these + headroom)`);

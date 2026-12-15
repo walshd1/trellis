@@ -40,9 +40,11 @@ weight (`app/test/perf-app.js` `startupWeight()`, token bytes of the start-up sc
 
 Ratchets (numbers that may only improve; each test prints how to lower its baseline when a number falls):
 - start-up: `app/test/startup.test.js` with `app/test/startup-baseline.json` (scripts/startup-metrics.js). The start-up
-  script count, the start-up **code weight** (index.html plus the token bytes of every start-up `js/` and `lib/` script,
-  so comments and white space cost nothing and lib/ is not a loophole) against its limit, and the
-  PWA precache file count (scripts/build-web.test.js checks the real build against the same baseline);
+  request count of the bundled page, the start-up **code weight** (index.html without its generated preload block and
+  start-up script tags, plus the token bytes of every start-up `js/` and `lib/` script, so comments and white space cost
+  nothing and lib/ is not a loophole) against its limit, and the bundled PWA precache file count
+  (scripts/bundle.test.js BND-06 and scripts/build-web.test.js check the real build gives the same counts). The counts
+  follow the bundles, so a start-up file can be split without moving them;
 - duplicate functions: `app/test/dups.test.js` with `app/test/dup-baseline.json` (scripts/dup-metrics.js): module-level
   functions whose body (locals renamed) copies another's. A copy that must stay (a Node or vendored module, a security
   validator) carries `// dup-ok: <reason>` and is listed in the baseline;

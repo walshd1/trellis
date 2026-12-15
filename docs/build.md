@@ -93,7 +93,9 @@ page and has about 220 files where `app/` has about 900.
 - `scripts/bundle.test.js` BND-06 keeps the bundled start-up within `scripts/bundle-baseline.json` (requests, raw and gzip
   bytes of what the built web `index.html` loads at start-up) and prints the unbundled numbers beside it. At the time of
   writing: 242 start-up scripts, 3,576,788 B raw, 1,185,936 B gzip unbundled; 35 scripts, 3,111,135 B raw, 1,009,881 B
-  gzip bundled (see "Start-up weight" below). `app/test/startup-baseline.json` still limits the source start-up code.
+  gzip bundled (see "Start-up weight" below). `app/test/startup-baseline.json` still limits the source start-up code by token bytes, and counts start-up requests
+  and precached files the way this bundler cuts them (scripts/startup-metrics.js `requests()`, `precacheCount()`; BND-06
+  and scripts/build-web.test.js check them against real builds), so a start-up file can be split without moving them.
 - The smoke suites can run against a build: `TRELLIS_APP_DIR=dist/web node scripts/run-tests.js --smoke --bundled`
   serves the folder over HTTP on 127.0.0.1 and runs them there (docs/testing.md "The bundled build").
 
