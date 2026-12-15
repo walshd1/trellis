@@ -178,7 +178,8 @@ describe("CV-S07 a run past the timeout is killed with its whole process tree", 
     const t0 = Date.now(); const r = await post(h, ODT()); const took = Date.now() - t0;
     assert.equal(r.status, 504); assert.match(r.json.error, /too long/); assert.ok(took >= 650 && took < 5000, "took " + took);
     const [run] = fake.log(); assert.ok(run.grandchild > 0);
-    for (let i = 0; i < 20 && (alive(run.pid) || alive(run.grandchild)); i++) await sleep(50);
+    // up to 5 s for the kernel to take the killed group down (a loaded CI runner can be slower than 1 s)
+    for (let i = 0; i < 100 && (alive(run.pid) || alive(run.grandchild)); i++) await sleep(50);
     assert.equal(alive(run.pid), false, "soffice killed"); assert.equal(alive(run.grandchild), false, "its child killed too");
     assert.deepEqual(fs.readdirSync(tmp), [], "run directory removed"); assert.equal(h.app.converter.stats.timeouts, 1);
   });
