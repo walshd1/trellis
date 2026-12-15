@@ -143,7 +143,7 @@ H.run(async () => {
   });
 
   await T("R10P-11", async ({ ev, ok }) => {
-    await ev(() => lzJS("ai/ai-build"));
+    await ev(() => lzJS("core/html-tag").then(() => lzJS("ai/ai-build"))); // as js/ai/chat.js loads it: the html tag first
     const r = await ev(() => { const t = createTask({ title: "Ship it", status: "next" }); return AIB.norm([{ do: "update_task", id: t.id, priority: 4 }, { do: "create_task", title: "Hot fix", priority: "urgent" }, { do: "create_task", title: "Odd", priority: 9 }]).ops.map(o => o.f.priority); });
     ok(r[0] === 4 && r[1] === 4 && r[2] === undefined, "AI Make changes takes Urgent as 4 or the word, and drops a value off the scale: " + JSON.stringify(r));
     ok(await ev(() => L("dx.pub.shareView") === "This view as a public page"), "the share chooser no longer says read-only table");
