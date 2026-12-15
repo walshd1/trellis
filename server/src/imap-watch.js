@@ -84,11 +84,11 @@ const mailbox = s => (/^[A-Za-z0-9._\/-]+$/.test(s) && !/^(nil)$/i.test(s) ? s :
 class Conn {
   constructor(socket, { logger = null, maxLiteral = 64 * 1024 } = {}) {
     this.logger = logger; this.maxLiteral = maxLiteral; this.n = 0; this.caps = new Set();
-    this.buf = Buffer.alloc(0); this.cur = null; this.waiters = []; this.untagged = []; this.held = 0; this.failed = null; this.onUntagged = null;
+    this.reset(); this.cur = null; this.waiters = []; this.untagged = []; this.held = 0; this.failed = null; this.onUntagged = null;
     this.attach(socket);
   }
   attach(socket) {
-    this.socket = socket; this.buf = Buffer.alloc(0);
+    this.socket = socket; this.reset();
     socket.setTimeout(SOCKET_TIMEOUT, () => { this.fail(new ImapError("unreachable", "the mail server stopped answering")); socket.destroy(); });
     socket.on("data", d => this.feed(d));
     socket.on("error", e => this.fail(e));
@@ -96,22 +96,40 @@ class Conn {
   }
   detach() { this.socket.removeAllListeners("data"); this.socket.removeAllListeners("error"); this.socket.removeAllListeners("close"); this.socket.setTimeout(0); }
   fail(e) { if (this.failed) return; this.failed = e; const w = this.waiters.splice(0); w.forEach(x => x.reject(e)); }
+  /* The bytes received and not yet parsed are store[start, end). The store grows by doubling and is compacted in place,
+   * so a response that arrives in many small chunks costs linear time, not a copy of everything so far per chunk; scan is
+   * where the search for the next CRLF goes on from, so a long line is not searched again from its start. */
+  reset() { this.store = Buffer.alloc(0); this.start = this.end = this.scan = 0; }
+  get pending() { return this.end - this.start; }
+  /** Drop the first n pending bytes (the store shrinks back once it is empty and large). */
+  consume(n) {
+    this.start += n; this.scan = this.start;
+    if (this.start === this.end) { if (this.store.length > 64 * 1024) this.store = Buffer.alloc(0); this.start = this.end = this.scan = 0; }
+  }
   feed(d) {
     if (this.failed) return;
-    this.buf = this.buf.length ? Buffer.concat([this.buf, d]) : d;
+    if (this.end + d.length > this.store.length) {
+      const live = this.pending, want = live + d.length;
+      const next = want <= this.store.length / 2 ? this.store : Buffer.allocUnsafe(Math.max(want, this.store.length * 2, 4096));
+      this.store.copy(next, 0, this.start, this.end);
+      this.scan -= this.start; this.store = next; this.start = 0; this.end = live;
+    }
+    d.copy(this.store, this.end); this.end += d.length;
     try { this.parse(); } catch (e) { this.fail(e); this.socket.destroy(); }
   }
   parse() {
     for (;;) {
       if (this.cur && this.cur.need > 0) { // inside a literal
-        if (this.buf.length < this.cur.need) return;
-        this.cur.lits.push(this.buf.subarray(0, this.cur.need)); this.buf = this.buf.subarray(this.cur.need); this.cur.need = 0;
+        if (this.pending < this.cur.need) return;
+        // a copy: the store's bytes are reused once consumed
+        this.cur.lits.push(Buffer.from(this.store.subarray(this.start, this.start + this.cur.need))); this.consume(this.cur.need); this.cur.need = 0;
         continue;
       }
-      const i = this.buf.indexOf("\r\n");
-      if (i < 0) { if (this.buf.length > MAX_LINE) throw new ImapError("protocol", "the mail server sent a line that is too long"); return; }
+      const at = this.store.subarray(0, this.end).indexOf("\r\n", Math.max(this.start, this.scan - 1));
+      if (at < 0) { this.scan = this.end; if (this.pending > MAX_LINE) throw new ImapError("protocol", "the mail server sent a line that is too long"); return; }
+      const i = at - this.start;
       if (i > MAX_LINE) throw new ImapError("protocol", "the mail server sent a line that is too long");
-      const line = this.buf.subarray(0, i).toString("latin1"); this.buf = this.buf.subarray(i + 2);
+      const line = this.store.toString("latin1", this.start, at); this.consume(i + 2);
       if (!this.cur) this.cur = { text: "", lits: [], need: 0, bytes: 0 };
       this.hold(line.length + 2);
       const lm = /\{(\d{1,12})\}$/.exec(line);

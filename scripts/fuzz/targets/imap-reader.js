@@ -55,13 +55,10 @@ module.exports = {
     const buf = x.mutate ? Buffer.from(M.mutateBytes(r, new Uint8Array(clean), [])) : clean;
     const sock = fakeSocket(), conn = new I.Conn(sock, { maxLiteral: x.maxLiteral }), got = [];
     conn.dispatch = resp => got.push(resp);
-    // Over-limit streams go in chunks of 4 kB or more: feed() concatenates its buffer on every chunk, so a 512 kB line
-    // in 1-byte chunks costs minutes here (a server that drips bytes pays the same in network round trips).
-    const least = rs.some(p => p.over) ? 4096 : 1;
     for (let at = 0; at < buf.length && !conn.failed;) {
-      const step = Math.max(least, Math.min(buf.length - at, x.chunks === 1e9 ? buf.length : 1 + r.int(x.chunks)));
+      const step = Math.max(1, Math.min(buf.length - at, x.chunks === 1e9 ? buf.length : 1 + r.int(x.chunks)));
       sock.emit("data", buf.subarray(at, Math.min(buf.length, at + step))); at += step;
-      assert(conn.buf.length <= MAX_LINE + 2 + step + x.maxLiteral, `the reader holds ${conn.buf.length} bytes`);
+      assert(conn.pending <= MAX_LINE + 2 + step + x.maxLiteral, `the reader holds ${conn.pending} bytes`);
     }
     if (conn.failed) assert(conn.failed instanceof I.ImapError && conn.failed.code === "protocol", `the reader fails only with ImapError("protocol"), not ${conn.failed.name}: ${conn.failed.message}`);
     if (x.mutate) return;

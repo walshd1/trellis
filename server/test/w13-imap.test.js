@@ -258,3 +258,20 @@ test("W13I-14 an empty literal {0} keeps its place: the text's placeholder i is 
   assert.equal(got[0].text, "* 1 FETCH (UID 7 BODY[1] \u00000\u0000 BODY[2] \u00001\u0000)");
   assert.deepEqual(got[0].lits.map(b => b.toString()), ["", "abc"], "the empty literal is lits[0], the next one lits[1]");
 });
+
+test("W13I-15 the reader is linear in the bytes it is sent: a too-long line dripped 1 byte at a time fails fast, and 1-byte chunks parse the same", () => {
+  const mk = () => { const sock = new EventEmitter(); sock.setTimeout = () => {}; sock.destroy = () => {}; sock.write = () => true; const conn = new Conn(sock), got = []; conn.dispatch = r => got.push(r); return { sock, conn, got }; };
+  // 512 kB + 1 of one line, one byte per chunk: with a copy of the whole buffer per chunk this took minutes
+  const a = mk(), one = Buffer.from("x"), t0 = Date.now();
+  for (let i = 0; i <= 512 * 1024 + 1 && !a.conn.failed; i++) a.sock.emit("data", one);
+  assert.ok(a.conn.failed && a.conn.failed.code === "protocol", "the over-long line fails the connection");
+  assert.ok(Date.now() - t0 < 5000, `dripped over-long line took ${Date.now() - t0} ms`);
+  // a literal and a line split at every byte (CRLF split across chunks too) read the same as in one piece
+  const wire = Buffer.from("* 1 FETCH (UID 7 BODY[] {5}\r\nhe\r\no)\r\n* 2 EXISTS\r\n");
+  const b = mk(); for (const byte of wire) b.sock.emit("data", Buffer.from([byte]));
+  const c = mk(); c.sock.emit("data", wire);
+  assert.equal(b.conn.failed, null);
+  assert.deepEqual(b.got.map(r => [r.text, r.lits.map(String)]), c.got.map(r => [r.text, r.lits.map(String)]));
+  assert.deepEqual(b.got.map(r => r.lits.map(String)), [["he\r\no"], []]);
+  assert.equal(b.conn.pending, 0, "nothing is left over");
+});

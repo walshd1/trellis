@@ -139,6 +139,8 @@ The fixture `note` fields record each find. The targets added in December 2026 f
 - `cbor` (low): a leading U+FEFF in a CBOR text string was dropped (`"\uFEFFfmt"` read as `"fmt"`).
 - `imap-reader` (low): an empty literal (`{0}`) took no index in the response's list of literals, so later literals were
   read under the wrong index (W13I-14).
+- `imap-reader` (low): a too-long line sent a byte at a time cost quadratic time, because every chunk copied the whole
+  buffer (W13I-15).
 - `ical` (low): dates and times that do not exist came through (`2026-02-31`), an overflowing DURATION gave
   `NaN-NaN-NaN`, X-TRELLIS-START was checked for shape only.
 

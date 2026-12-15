@@ -972,6 +972,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Mail capture (IMAP): an empty literal (`{0}`) in a server response took no place in the list of literals, so every
   later literal in that response was read under the wrong index. The watcher's own reading was not affected (it takes
   the last non-empty literal), which it keeps. Test W13I-14; found by the new `imap-reader` fuzz target.
+- Mail capture (IMAP): the response reader copied everything it had buffered on every chunk and searched each line from
+  its start again, so a server that sent a long line a byte at a time made the reader do quadratic work (25 s for a
+  512 kB line). It now keeps a buffer that grows by doubling and goes on searching where it stopped: the same line
+  fails in about 0.2 s, and responses split at every byte read the same as in one piece. Test W13I-15; the
+  `imap-reader` fuzz target no longer feeds over-long streams in 4 kB chunks to stay fast.
 - App: on the whiteboard, an AI action with AI not set up showed "AI is not available: {why}", braces and all; the
   toast now gives the reason. The Plane home widgets labelled tasks with no assignee "Leave empty: unassigned" and tasks
   with no project "No project (Inbox)", texts meant for a form; they now read "No assignee" and "No project". Tests:
