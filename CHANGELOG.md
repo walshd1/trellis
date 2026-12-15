@@ -144,6 +144,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Server: the administrator's password check runs scrypt off the event loop (`crypto.scrypt`), so a sign-in no longer
+  blocks other requests for the hash. The lock-out now counts each sign-in as pending before the hash runs
+  (`src/attempts.js`), so wrong passwords sent at once still stop at 10 per name (test LA-14). The audit log's header
+  says why its append stays synchronous. New ratchet SIO-01 (`server/test/sync-io.test.js`): the `fs.*Sync(` calls in
+  each server file may only fall. Clean code audit SRV-16.
 - Tests: the server's route-discovery code, which two tests copied (`space-authz.test.js` and
   `inbound-routes.test.js`), is one helper, `server/test/route-discovery.js`; both find the same 50 route families as
   before. Clean code audit TST-17.

@@ -83,7 +83,8 @@ The threat model and the guarantees a change must keep are in [docs/SECURITY-MOD
   its generator (`npm run gen` runs them all but the Helm render).
 - **Pinned libraries:** versions and SHA-384 values in `scripts/build-web.js` `VENDOR` and the `<script>` tags of
   `app/index.html`; base-image digests in `server/Dockerfile` and the Compose files.
-- **Ratchet baselines** (`app/test/*-baseline.json`, `app/types/tsc-baseline.json`, `scripts/coverage-baseline.json`):
+- **Ratchet baselines** (`app/test/*-baseline.json`, `app/types/tsc-baseline.json`, `scripts/coverage-baseline.json`,
+  `server/test/sync-io-baseline.json`):
   lower them when a number falls; never raise one to make a change pass.
 - **Validation, limits and the order of checks** on the server (body sizes, rate limits, the inbound gate, origin checks,
   the refusal to serve encrypted libraries): never loosen them.

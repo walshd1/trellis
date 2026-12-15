@@ -20,6 +20,8 @@
    LA-12  route gating: library tokens never reach /admin/api; the admin lists libraries, revokes a token, removes a device;
           spaces listed read-only
    LA-13  the host's command line: create, list, reset-mfa (the setup key administers again), password, delete
+   LA-14  the password hash runs off the event loop, and 15 wrong passwords sent at once still meet the lock-out: at
+          most 10 are checked, the rest are refused as locked, and the right password is then refused too
    Run: cd server && node --test test/l-admin.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -389,4 +391,24 @@ test("LA-13 the host's command line", async () => {
       o = io(); assert.equal(await CLI.main(["audit", "verify", "--data-dir", dir], o.io), 0, o.errs.join("\n")); assert.match(o.lines.join("\n"), /OK: the chain is intact/);
     } finally { await new Promise(r => h.app.server.close(r)); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("LA-14 concurrent wrong passwords meet the lock-out; the hash does not hold the event loop", async () => {
+  const stored = require("../src/admin").hashPassword(PW);
+  let ticks = 0; const iv = setInterval(() => ticks++, 1);
+  const ok = await require("../src/admin").checkPassword(PW, stored);
+  clearInterval(iv);
+  assert.equal(ok, true); assert.equal(await require("../src/admin").checkPassword("not it", stored), false);
+  assert.ok(ticks > 0, "timers ran while the hash was computed");
+  const h = await start({ TRELLIS_SYNC_AUTH_FAILURE_MAX: "0" });
+  try {
+    await h.enrol();
+    const all = await Promise.all(Array.from({ length: 15 }, (_, i) => h.adm("POST", "login", { body: { name: "alice", password: "wrong password" + i } })));
+    const st = all.map(r => r.status);
+    assert.equal(st.filter(x => x === 401).length, 10, "10 wrong passwords are checked: " + st);
+    assert.equal(st.filter(x => x === 429).length, 5, "the others are refused as locked: " + st);
+    assert.ok(all.filter(r => r.status === 429).every(r => r.json.code === "locked"));
+    const pl = await h.adm("POST", "login", { body: { name: "alice", password: PW } });
+    assert.equal(pl.status, 429, "the right password waits for the window too"); assert.equal(pl.json.code, "locked");
+  } finally { await h.close(); }
 });

@@ -87,12 +87,14 @@ function hashPassword(pw) {
   return `scrypt$${SCRYPT.N}$${SCRYPT.r}$${SCRYPT.p}$${salt.toString("base64url")}$${h.toString("base64url")}`;
 }
 let DUMMY = null; // checked against for an unknown name, so both answers take the same work
-/** Whether pw matches stored (constant time; a missing or malformed hash is checked against a dummy and fails). */
-function checkPassword(pw, stored) {
+const scryptAsync = (pw, salt, len, opts) => new Promise((ok, no) => crypto.scrypt(pw, salt, len, opts, (e, k) => e ? no(e) : ok(k)));
+/** Whether pw matches stored (constant time; a missing or malformed hash is checked against a dummy and fails). The hash
+ * runs on the libuv thread pool, so a sign-in does not hold the event loop for the scrypt work. */
+async function checkPassword(pw, stored) {
   const m = /^scrypt\$(\d+)\$(\d+)\$(\d+)\$([A-Za-z0-9_-]+)\$([A-Za-z0-9_-]+)$/.exec(String(stored || ""));
-  if (!m) { DUMMY = DUMMY || hashPassword("dummy password for timing"); checkPassword(pw, DUMMY); return false; }
+  if (!m) { DUMMY = DUMMY || hashPassword("dummy password for timing"); await checkPassword(pw, DUMMY); return false; }
   const want = Buffer.from(m[5], "base64url");
-  const got = crypto.scryptSync(String(pw).normalize("NFC"), Buffer.from(m[4], "base64url"), want.length, { N: Number(m[1]), r: Number(m[2]), p: Number(m[3]), maxmem: SCRYPT.maxmem });
+  const got = await scryptAsync(String(pw).normalize("NFC"), Buffer.from(m[4], "base64url"), want.length, { N: Number(m[1]), r: Number(m[2]), p: Number(m[3]), maxmem: SCRYPT.maxmem });
   return crypto.timingSafeEqual(got, want) && !!stored;
 }
 /** Refuse a password that is too short or too long (400). */
@@ -476,9 +478,14 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
       if (ipThrottled(req)) return tooMany(res, send, config.rateWindowMs || 60000, "throttled"), true;
       const b = await body(); const name = String(b.name || "").trim().toLowerCase().slice(0, 64);
       const a0 = byName(load(), name); const known = a0 ? "admin:" + a0.id : "unknown"; // a typed name is not logged (it may be a password typed in the wrong field)
-      if (pwFails.over("name:" + name)) { audit("admin.signin", { result: "fail", reason: "locked", target: known }); return tooMany(res, send, pwFails.retryAfterMs("name:" + name), "locked", "too many wrong passwords for this name; try again later"), true; }
-      const ok = checkPassword(String(b.password || "").slice(0, PW_MAX), a0 && a0.pw);
-      if (!a0 || !ok) { failIp(req); pwFails.hit("name:" + name); audit("admin.signin", { result: "fail", reason: "password", target: known }); throw new HttpError(401, "wrong name or password", { code: "bad_login" }); }
+      // the attempt is counted as pending before the hash is awaited, so requests in flight together cannot all pass the
+      // lock-out check (src/attempts.js); the hash itself runs off the event loop
+      const t = await takeAttempt([[pwFails, "name:" + name]]);
+      if (t.over) { audit("admin.signin", { result: "fail", reason: "locked", target: known }); return tooMany(res, send, pwFails.retryAfterMs("name:" + name), "locked", "too many wrong passwords for this name; try again later"), true; }
+      try {
+        const ok = await checkPassword(String(b.password || "").slice(0, PW_MAX), a0 && a0.pw);
+        if (!a0 || !ok) { failIp(req); await t.fail(); audit("admin.signin", { result: "fail", reason: "password", target: known }); throw new HttpError(401, "wrong name or password", { code: "bad_login" }); }
+      } finally { t.ok(); }
       const r = await edit(j => { const a = j.admins[a0.id]; return Object.assign({ a }, openSession(j, a, localFactor(a) ? "mfa" : "enrol", "password", req)); });
       audit("admin.signin", { result: "ok", step: "password", target: "admin:" + r.a.id, actor: "admin:" + r.a.id, next: r.s.stage });
       return sendSession(req, res, send, 200, { name: r.a.name }, r.token, r.s, b.bearer === true), true;
