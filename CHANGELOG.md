@@ -144,6 +144,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: `trustedFetch` (`js/sync/server-trust.js`) names its last phases too: `requestOf` (read the request),
+  `prepare` (body, challenge, session, credential), `verifyBody` and `staleProofTime` (the one retry after a stale
+  proof), called where their code was, so no check changes place. server-trust, n-ha-failover, wave11-sec and the
+  server-trust and e2e-default smoke tests pass; the trusted-fetch mutation preset scores 70.9 % (was 69.4 %, floor 67 %).
+  Clean code audit CORE-10 step 4.
 - Server: one source of time. The request, per-token, failed-sign-in, conversion and preview limits, the publishing
   and join limits, the public API's limit and the standby's replica limits now run on the app's clock, like token
   lifetimes, and the audit log stamps the app's time. `Date.now()` stays only for elapsed real time (request

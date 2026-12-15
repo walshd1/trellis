@@ -218,17 +218,16 @@ const TrellisTrust = (() => {
     } catch (e) { try { if (r.body && !r.bodyUsed) r.body.cancel().catch(() => {}); } catch (x) { /* gone */ } throw e; }
     return key;
   }
-  /** fetch(input, init) to the server at base through the pin and the proof (see the header) → a Response whose body was
-   *  checked; throws server_untrusted on a hard stop. raw: the fetch underneath (the page's own, or the native one). */
-  async function trustedFetch(base, input, init, raw, again) {
-    base = norm(base); raw = raw || G.fetch.bind(G);
-    if (alerts.has(base)) { const a = alerts.get(base); throw Object.assign(new Error(T("blocked", "Syncing with this server is stopped until you check its identity (Settings → Sync).")), { status: 0, code: "server_untrusted", reason: a.code }); }
-    let url = typeof input === "string" ? input : input && input.url ? input.url : String(input);
+  /** The request trustedFetch sends: input (a URL or a Request) and init → {url, i}, a Request's body read once. */
+  async function requestOf(input, init) {
+    const url = typeof input === "string" ? input : input && input.url ? input.url : String(input);
     let i = Object.assign({}, init || {});
     if (typeof input === "object" && input && input.url && !init) i = { method: input.method, headers: input.headers, body: /^(GET|HEAD)$/.test(input.method) ? undefined : await input.arrayBuffer(), signal: input.signal };
-    let p = await ensurePin(base, raw);
-    if (!p) return noEpoch(await raw(url, i)); // an older server: unpinned (Settings → Sync says so)
-    p = await recheckV2(base, p, raw);
+    return { url, i };
+  }
+  /** Prepare request i to base: the body as bytes, this request's challenge nonce, the signature version asked for, the
+   *  cookie session named, and the credential remembered (remember) → what the later phases check the answer against. */
+  async function prepare(base, url, i) {
     const method = String(i.method || "GET").toUpperCase();
     const u = new URL(url, G.location ? G.location.href : undefined); const target = u.pathname.slice(new URL(base).pathname.replace(/\/+$/, "").length) + u.search;
     const h = new Headers(i.headers || {});
@@ -239,6 +238,34 @@ const TrellisTrust = (() => {
     const sid = tok ? "" : sidOf(base); if (sid) h.set("X-Trellis-Session", sid); // answers name the cookie session (v2)
     const cred = tok ? await TS.hashB64u(tok) : sid ? "s:" + sid : null;
     if (cred) remember(base, cred);
+    return { method, u, target, h, bytes, nonce, tok, cred };
+  }
+  /** A whole (not streamed) answer: its body must carry the signature verifyHead found, for this request → the body bytes;
+   *  throws server_untrusted (bad_sig). The server's clock offset is learnt only from a verified answer. */
+  async function verifyBody(base, r, s, key, { method, target, nonce, cred }) {
+    const body = new Uint8Array(await r.arrayBuffer());
+    if (!(await answerOk(r, body, key, { method, target, nonce, cred }))) throw untrusted(base, "bad_sig");
+    offsets.set(base, s.t - Math.floor(now() / 1000)); test.verified++;
+    return body;
+  }
+  /** A verified 401 proof_stale answer (this device's clock is off): → the server's time, to retry once with; else null. */
+  function staleProofTime(r, body) {
+    if (r.status !== 401) return null;
+    const j = SJ.or(new TextDecoder().decode(body), null, { maxDepth: 8 });
+    return j && j.code === "proof_stale" && Number.isFinite(j.serverTime) ? j.serverTime : null;
+  }
+  /** fetch(input, init) to the server at base through the pin and the proof (see the header) → a Response whose body was
+   *  checked; throws server_untrusted on a hard stop. raw: the fetch underneath (the page's own, or the native one).
+   *  The phases run in this order: blocked base, read the request (requestOf), pin, prepare, sign proof, send, verify
+   *  head, verify body (verifyBody) or stream, a stale proof retried once (staleProofTime), enrol. */
+  async function trustedFetch(base, input, init, raw, again) {
+    base = norm(base); raw = raw || G.fetch.bind(G);
+    if (alerts.has(base)) { const a = alerts.get(base); throw Object.assign(new Error(T("blocked", "Syncing with this server is stopped until you check its identity (Settings → Sync).")), { status: 0, code: "server_untrusted", reason: a.code }); }
+    const { url, i } = await requestOf(input, init);
+    let p = await ensurePin(base, raw);
+    if (!p) return noEpoch(await raw(url, i)); // an older server: unpinned (Settings → Sync says so)
+    p = await recheckV2(base, p, raw);
+    const { method, u, target, h, bytes, nonce, tok, cred } = await prepare(base, url, i);
     if (/^tdv_/.test(tok) && G.crypto && G.crypto.subtle) await signProof(base, h, { method, target, bytes, nonce, tok });
     i.headers = Object.fromEntries(h.entries()); // a plain object: fetch wrappers underneath copy headers with Object.assign (live-push.js), which skips a Headers instance
     const r = await raw(url, i);
@@ -249,13 +276,9 @@ const TrellisTrust = (() => {
       offsets.set(base, s.t - Math.floor(now() / 1000)); test.verified++;
       return new Response(frames(base, r.body, key, nonce, s.kid), { status: r.status, statusText: r.statusText, headers: epochOf(r, s) });
     }
-    const body = new Uint8Array(await r.arrayBuffer());
-    if (!(await answerOk(r, body, key, { method, target, nonce, cred }))) throw untrusted(base, "bad_sig");
-    offsets.set(base, s.t - Math.floor(now() / 1000)); test.verified++;
-    if (r.status === 401 && !again) {
-      const j = SJ.or(new TextDecoder().decode(body), null, { maxDepth: 8 });
-      if (j && j.code === "proof_stale" && Number.isFinite(j.serverTime)) { offsets.set(base, j.serverTime - Math.floor(now() / 1000)); return trustedFetch(base, url, Object.assign({}, init || {}, { headers: init && init.headers }), raw, true); }
-    }
+    const body = await verifyBody(base, r, s, key, { method, target, nonce, cred });
+    const serverTime = again ? null : staleProofTime(r, body);
+    if (serverTime !== null) { offsets.set(base, serverTime - Math.floor(now() / 1000)); return trustedFetch(base, url, Object.assign({}, init || {}, { headers: init && init.headers }), raw, true); }
     if (r.ok && /^tdv_/.test(tok) && !/\/proof-key$/.test(u.pathname)) enrollSoon(base, tok, raw);
     return new Response(r.status === 204 || r.status === 304 || method === "HEAD" ? null : body, { status: r.status, statusText: r.statusText, headers: epochOf(r, s) });
   }
