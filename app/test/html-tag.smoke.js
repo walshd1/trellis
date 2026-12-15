@@ -15,6 +15,8 @@
  *         to confirm, the Contexts step, no Focus step), the finished screens and the review overview with each filter
  *   HT-21 js/review/clarify.js every Clarify step (contexts and tags, a project's sections, people, extra project
  *         lines), Quick mode with each destination, an incubated item back to clarify and the inbox zero screen
+ *   HT-22 js/notes/docs-publish-ui.js the Share dialog (no server, not yet published, published with a custom address,
+ *         confirm unpublish, page or board, a view and a form), the share chooser and Settings → Published to the web
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -261,6 +263,39 @@ const SNAP_CLARIFY = ([pid]) => {
   return out;
 };
 
+/* Publish to the web (HT-22): a page (also with a board), a project's view and form, a published record with hostile
+   address, alias and title, and the published list (DocsPublish.listAll stood in for before the group loads, so both
+   copies of the file use it). The dialog is drawn through its own actions; no request reaches a server. */
+const SEED_PUBLISH = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  const pg = AFP.create({ title: "Plan " + X, body: "Body" }), pg2 = AFP.create({ title: "Board " + X, body: "" }); W9P.flush();
+  const p = createProject({ name: "Proj " + X });
+  window.__pubList = [{ title: "Pub " + X, kind: "page", views: 3, expiresAt: Date.UTC(2026, 11, 1), pending: 2, url: `https://s.example/p/a?b="c"&d`, id: "i" + X, ws: "ws" + X }, { title: "Plain", kind: "form", views: 0, url: "https://s.example/p/b", id: "i2" }];
+  DocsPublish.listAll = async () => window.__pubList;
+  return { pid: [pg.id, pg2.id, p.id] };
+};
+const SNAP_PUBLISH = async ([[pg, pg2, prj]]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, W = DocsPublish, M = TrellisStorage.meta;
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const dlg = async (k, ref) => { closeModal(); ACT["dxp-mode"](null, null, { v: ref }); await W.draw(); out[k] = wrap(); };
+  const keepSrv = M.get("w5dServer", {}), keepBoard = DX.page(pg2).edgeless;
+  M.set("w5dServer", {}); DX.sl("dxp-pubs-v1", null);
+  await dlg("page no server", "page:" + pg);
+  M.set("w5dServer", { url: "http://127.0.0.1:9", token: "t" });
+  const srv = !!(await DX.server()); out.server = String(srv);
+  await dlg("page new", "page:" + pg); await dlg("view new", "view:project:" + prj); await dlg("form new", "form:" + prj);
+  DX.page(pg2).edgeless = [{ id: "e1", type: "note", x: 0, y: 0, w: 10, h: 10, text: X }];
+  await dlg("board new", "board:" + pg2); await dlg("board page", "page:" + pg2);
+  DX.sl("dxp-pubs-v1", { ["page:" + pg]: { id: "i1", url: `https://s.example/p/abc?x="1"&y`, alias: "a" + X, aliasUrl: "https://s.example/p/" + X }, ["form:" + prj]: { id: "i3", url: "https://s.example/p/f" } });
+  await dlg("page live", "page:" + pg); ACT["dxp-unpublish"](); await W.draw(); out["page confirm"] = wrap(); await dlg("form live", "form:" + prj);
+  closeModal(); ACT["dxp-share-view"](null, null, { v: "project:" + prj }); out["share project"] = wrap(); closeModal();
+  ACT["dxp-share-view"](null, null, { v: "filter:f" + X }); out["share filter"] = wrap(); closeModal();
+  out["settings before"] = W.pubsSection();
+  for (const [k, list] of [["list", window.__pubList], ["empty", []]]) { const keep = window.__pubList; window.__pubList = list; await ACT["dxp-load"](); out["settings " + k] = W.pubsSection(); window.__pubList = keep; }
+  DX.page(pg2).edgeless = keepBoard; DX.sl("dxp-pubs-v1", null); M.set("w5dServer", keepSrv);
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -272,7 +307,8 @@ const stable = async (ev, snap, arg) => {
 const compare = async (p, ev, ok, which, files) => {
   const home = files[0].startsWith("home");
   const [seed, snap, group] = home ? [SEED, SNAP, "planehome"] : files[0] === "devices-ui" ? [() => ({}), SNAP_DEVICES, "devices"]
-    : files[0] === "review-wizard" ? [SEED_REVIEW, SNAP_REVIEW, "review"] : files[0] === "clarify" ? [SEED_CLARIFY, SNAP_CLARIFY, "clarify"] : [SEED_PAGES, SNAP_PAGES, "planepages"];
+    : files[0] === "review-wizard" ? [SEED_REVIEW, SNAP_REVIEW, "review"] : files[0] === "clarify" ? [SEED_CLARIFY, SNAP_CLARIFY, "clarify"]
+    : files[0] === "docs-publish-ui" ? [SEED_PUBLISH, SNAP_PUBLISH, "publish"] : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
   const now = await stable(ev, snap, [pid, which]);
@@ -317,5 +353,9 @@ run(async () => {
   await T("HT-21", async ({ p, ev, ok }) => { // js/review/clarify.js
     const now = await compare(p, ev, ok, "clarify", ["clarify"]);
     ok(/fl-links/.test(now.actionable) && /fl-sim/.test(now.actionable) && /data-fl-line/.test(now["project lines"]) && /sectionId/.test(now["me project"]) && /cl-ctx/.test(now.me) && /cl-person/.test(now.delegate) && /fl-back/.test(now.back) && /fl-zero/.test(now.zero) && /cl-qstatus/.test(now["quick waiting"]), "the checked markup holds links, similar tasks, project lines, sections, contexts, people, an incubated item, Quick mode and inbox zero");
+  }, O);
+  await T("HT-22", async ({ p, ev, ok }) => { // js/notes/docs-publish-ui.js
+    const now = await compare(p, ev, ok, "publish", ["docs-publish-ui"]);
+    ok(now.server === "true" && /dxp-alias/.test(now["page live"]) && /danger/.test(now["page confirm"]) && /dxp-mode/.test(now["board new"]) && /dxp-publish/.test(now["page new"]) && /data-act="dxp-open"/.test(now["share project"]) && /dxp-un-id/.test(now["settings list"]) && /dxp-pull/.test(now["settings list"]), "the checked markup holds every state of the Share dialog, the chooser and the published list");
   }, O);
 });

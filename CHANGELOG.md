@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: Publish to the web (js/notes/docs-publish-ui.js: the Share dialog, the share chooser and Settings → Published to
+  the web) builds its markup with the `html` tag; 63 `esc()` calls gone. New test HT-22 in app/test/html-tag.smoke.js
+  draws every dialog state and the published list with hostile titles and addresses and compares them with the file as
+  it was before.
 - App: Clarify (js/review/clarify.js: every step, Quick mode, an incubated item and the inbox zero screen) builds its
   markup with the `html` tag; 86 `esc()` calls gone. New test HT-21 in app/test/html-tag.smoke.js walks every step with
   hostile names and compares it with the file as it was before. The html tag gains `rawOf(f)`, which wraps a shared markup
