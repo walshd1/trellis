@@ -20,7 +20,10 @@
    BC-10  a missing adapter module is a clear start-up error; the catalogue's modes and dead-letter topics
    BC-11  the real adapters' semantics: on RabbitMQ the last failed attempt refuses the message (the broker dead-letters
           it); a message that arrives while the bus stops is let go only after the adapter closed; an object health
-          detail; the settings map onto both adapters' option names */
+          detail; the settings map onto both adapters' option names
+   BC-12  the bus core names no adapter kind: each adapter module gives its options (optionsFrom), the health fields it
+          shows (healthKeys) and whether its broker dead-letters (brokerDeadLetters); config.js adapterKinds lists the
+          adapters of each TRELLIS_BUS value */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -329,7 +332,11 @@ describe("BC-11 the real adapters' semantics", () => {
   let keep; before(() => { keep = setInterval(() => {}, 1000); }); after(() => clearInterval(keep)); // back-off timers are unref'd
   test("RabbitMQ: the last failed attempt refuses the message (the broker dead-letters it); no <topic>.dlq publish", async () => {
     const log = []; const ra = recordingAdapter(log);
-    const bus = createBus({ kind: "amqp", key: KEY, retryAttempts: 3, retryBaseMs: 1, retryMaxMs: 2 }, { adapters: { amqp: ra }, dataDir: tmp() });
+    // the fake speaks for the RabbitMQ adapter: it carries that module's own declarations (dead letters, health fields)
+    const real = require("../src/bus/amqp");
+    assert.equal(real.brokerDeadLetters, true); assert.equal(require("../src/bus/kafka").brokerDeadLetters, false);
+    const mod = { create: ra.create, brokerDeadLetters: real.brokerDeadLetters, healthKeys: real.healthKeys };
+    const bus = createBus({ kind: "amqp", key: KEY, retryAttempts: 3, retryBaseMs: 1, retryMaxMs: 2 }, { adapters: { amqp: mod }, dataDir: tmp() });
     await bus.start();
     let calls = 0;
     await bus.subscribe("trellis.job.email", { group: "jobs", handler: () => { calls++; throw new Error("no"); } });
@@ -359,4 +366,16 @@ describe("BC-11 the real adapters' semantics", () => {
     const lab = createBus(busConfig({ TRELLIS_BUS: "amqp", TRELLIS_BUS_KEY: KEY, TRELLIS_AMQP_URL: "amqp://u:p@rabbit:5672", TRELLIS_BUS_ALLOW_PLAINTEXT: "1" }).bus, {});
     assert.equal(lab.kind, "amqp");
   });
+});
+
+test("BC-12 the bus core names no adapter kind: options, health fields and dead letters come from the adapter modules", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "src", "bus", "index.js"), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  assert.deepEqual(src.match(/["'`](amqp|kafka|hybrid)["'`]/g) || [], [], "an adapter kind in the core's code");
+  const { adapterKinds } = require("../src/bus/config");
+  assert.deepEqual([adapterKinds("memory"), adapterKinds("amqp"), adapterKinds("kafka"), adapterKinds("hybrid")], [[], ["amqp"], ["kafka"], ["amqp", "kafka"]]);
+  for (const k of ["amqp", "kafka"]) {
+    const m = require("../src/bus/" + k);
+    assert.equal(typeof m.optionsFrom, "function", k); assert.ok(Array.isArray(m.healthKeys), k); assert.equal(typeof m.brokerDeadLetters, "boolean", k);
+  }
 });

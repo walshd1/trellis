@@ -30,6 +30,8 @@
 const fs = require("node:fs");
 
 const KINDS = ["memory", "amqp", "kafka", "hybrid"];
+/** The adapters TRELLIS_BUS=kind runs: none in memory, both for hybrid (src/bus/topics.js adapterFor picks per topic). */
+const adapterKinds = kind => (kind === "memory" ? [] : kind === "hybrid" ? ["amqp", "kafka"] : [kind]);
 const LOOPBACK = /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?)$/i;
 
 function int(v, def, min = 0, max = Number.MAX_SAFE_INTEGER) { const n = Number(v); return v !== undefined && v !== "" && Number.isInteger(n) && n >= min && n <= max ? n : def; }
@@ -118,4 +120,4 @@ function busSecrets(bus) {
   return out.filter(s => typeof s === "string" && s.length >= 8);
 }
 
-module.exports = { busConfig, busSecrets, KINDS };
+module.exports = { busConfig, busSecrets, KINDS, adapterKinds };

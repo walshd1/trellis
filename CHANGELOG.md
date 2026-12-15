@@ -144,6 +144,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Server: the message bus core no longer names its adapters. Each adapter module gives its options from the bus
+  settings (`optionsFrom`), the health fields it shows (`healthKeys`) and whether its broker dead-letters a refused
+  message itself (`brokerDeadLetters`: RabbitMQ yes, Kafka no); `bus/config.js` `adapterKinds` lists the adapters
+  each `TRELLIS_BUS` value runs. Behaviour is unchanged. Test BC-12 keeps adapter names out of `bus/index.js`; an
+  injected test adapter now states the dead-letter behaviour it stands for (BC-11). Clean code audit EXT-17 step 1.
 - Server: the administrator's password check runs scrypt off the event loop (`crypto.scrypt`), so a sign-in no longer
   blocks other requests for the hash. The lock-out now counts each sign-in as pending before the hash runs
   (`src/attempts.js`), so wrong passwords sent at once still stop at 10 per name (test LA-14). The audit log's header

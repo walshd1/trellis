@@ -31,16 +31,17 @@
  *   Adapter.subscribe(topic, {group, mode: "queue" | "broadcast" | "log", concurrency, onMessage: async ({id, key, value:
  *       Buffer, headers, attempt}) => void}) → Promise<{close() → Promise}>  (ack / commit only after onMessage resolves;
  *       a rejection → redelivery with attempt + 1)
- *   Adapter.health() → {ok: boolean, detail: string | object} (an object is reduced to a few scalar fields, healthDetail)
+ *   Adapter.health() → {ok: boolean, detail: string | object} (an object is reduced to the scalar fields the module names
+ *       in healthKeys, healthDetail)
  *   mode: queue = competing consumers, one delivery per group; broadcast = every subscriber instance gets every message
  *   (this module already gives each instance its own group); log = ordered per key, durable, replayable.
  *   Adapters move bytes only and reconnect on their own; everything below lives here.
- *   opts (adapterOptions): amqp {url, allowPlaintext, tls: {ca} | undefined, maxMessageBytes, connectionName, stopTimeoutMs};
- *         kafka {brokers: ["host:port"], clientId, instanceId, tls: {ca?} | null, sasl: {mechanism (upper case), username,
- *         password} | null, allowPlaintext, autoCreate: {partitions: 3}, shutdownTimeoutMs}. Credentials are never logged
- *         by this module; adapters mask them too.
- *   Dead letters: on RabbitMQ the last failed attempt refuses the message (the broker moves it to "<queue>.dlq"); on Kafka
- *   and in memory the bus publishes "<topic>.dlq" itself.
+ *   module.optionsFrom(cfg, {name, instanceId}) → opts: the bus settings in the adapter's own option names (absent: the
+ *       settings under its kind). Credentials are never logged by this module; adapters mask them too.
+ *   module.healthKeys: the detail fields health() may show; module.brokerDeadLetters: true when the broker dead-letters
+ *       a refused message itself (RabbitMQ moves it to "<queue>.dlq"); otherwise (Kafka, memory, an injected adapter)
+ *       the bus publishes "<topic>.dlq" itself. This module names no adapter kind; src/bus/config.js adapterKinds says
+ *       which adapters a TRELLIS_BUS value runs.
  *
  * Envelope (broker modes): the bytes JSON {v: 1, id, topic, key, at (ms), payload} — or, for a sealed topic, {…, sealed:
  * base64url(iv | AES-256-GCM(payload JSON) | tag)} with the topic and id as additional data — and the header
@@ -65,6 +66,7 @@ const crypto = require("node:crypto");
 const path = require("node:path");
 const I = require("../inbound");
 const { topic: topicOf, adapterFor, dlqOf } = require("./topics");
+const { adapterKinds } = require("./config");
 const { createOutbox } = require("./outbox");
 const { optionalLog } = require("../log");
 
@@ -108,36 +110,21 @@ function adapterModule(kind, injected) {
   catch (e) { if (e.code === "MODULE_NOT_FOUND") throw busError("bus_adapter_missing", `TRELLIS_BUS needs the ${kind} adapter (src/bus/${kind}.js), which is not installed`); throw e; }
 }
 
-/** The bus settings (src/bus/config.js) → one adapter's own option names (src/bus/amqp.js buildConfig, src/bus/kafka.js
- *  normalize). Stop time-outs are short: a message the bus holds while it stops waits for the adapter to close (above). */
-function adapterOptions(k, cfg, { instanceId, nodeId, role }) {
+/** The bus settings (src/bus/config.js) → one adapter's own options: the module's optionsFrom(cfg, {name, instanceId})
+ *  (src/bus/amqp.js, src/bus/kafka.js), else the settings under its kind. Stop time-outs are short: a message the bus
+ *  holds while it stops waits for the adapter to close (above). */
+function adapterOptions(mod, k, cfg, { instanceId, nodeId, role }) {
   const name = `trellis-${role || "server"}${nodeId ? "-" + nodeId : ""}-${instanceId}`.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 100);
-  if (k === "amqp") {
-    const a = cfg.amqp || {};
-    return { url: a.url, allowPlaintext: a.allowPlaintext === true, tls: a.ca ? { ca: a.ca } : undefined, maxMessageBytes: cfg.maxMessageBytes,
-      connectionName: name, stopTimeoutMs: 5000 };
-  }
-  if (k === "kafka") {
-    const c = cfg.kafka || {};
-    return {
-      brokers: (c.brokers || []).map(b => (typeof b === "string" ? b : `${b.host}:${b.port}`)),
-      clientId: c.clientId || "trellis-sync", instanceId,
-      tls: c.tls ? (c.ca ? { ca: c.ca } : {}) : null,
-      sasl: c.sasl ? { mechanism: String(c.sasl.mechanism).toUpperCase(), username: c.sasl.username, password: c.sasl.password } : null,
-      allowPlaintext: c.allowPlaintext === true,
-      // topics are created on first use when the broker allows it (replication: up to 3, at most the brokers there are)
-      autoCreate: { partitions: 3 },
-      shutdownTimeoutMs: 5000,
-    };
-  }
+  if (typeof mod.optionsFrom === "function") return mod.optionsFrom(cfg, { name, instanceId });
   return Object.assign({}, cfg[k] || {}, { maxMessageBytes: cfg.maxMessageBytes }); // an injected or future adapter
 }
-/** An adapter's health detail (a string, or an object such as the RabbitMQ adapter's) → a short line without secrets. */
-function healthDetail(d) {
+/** An adapter's health detail → a short line without secrets: a string as it is (cut), an object reduced to the scalar
+ *  fields its module names in healthKeys (none named: nothing shown). */
+function healthDetail(d, keys) {
   if (d === undefined || d === null || d === "") return "";
   if (typeof d !== "object") return String(d).slice(0, 80);
   const parts = [];
-  for (const k of ["state", "blocked", "reconnects", "pendingConfirms", "subscriptions", "consuming", "lastError"]) {
+  for (const k of keys || []) {
     const v = d[k]; if (v === undefined || v === null || v === false || typeof v === "object") continue;
     parts.push(`${k} ${String(v).slice(0, 60)}`);
   }
@@ -189,9 +176,9 @@ function createBus(cfg, { logger = null, adapters = null, dataDir = null, nodeId
         inc(counters.handlerErrors, t.name);
         if (stopping) { await released; throw e; }
         if (a >= cfg.retryAttempts) {
-          // RabbitMQ: refuse the message; the broker moves the original (still signed and sealed) to its durable
-          // "<queue>.dlq" (src/bus/amqp.js). Kafka and memory: publish "<topic>.dlq" through the outbox.
-          if (brokered && t.mode !== "broadcast" && !t.dlqOf && adapterFor(t, kind) === "amqp") {
+          // An adapter whose broker dead-letters (brokerDeadLetters, RabbitMQ): refuse the message; the broker moves the
+          // original (still signed and sealed) to its durable "<queue>.dlq". Others: publish "<topic>.dlq" through the outbox.
+          if (brokered && t.mode !== "broadcast" && !t.dlqOf && ad[adapterFor(t, kind)].mod.brokerDeadLetters === true) {
             inc(counters.deadLetters, t.name);
             log("warn", "bus handler failed every attempt; message dead-lettered", { topic: t.name, id: msg.id, attempts: a, error: errClass(e), to: "broker dead-letter queue" });
             throw busError("bus_dead_letter", "the handler failed every attempt");
@@ -295,11 +282,11 @@ function createBus(cfg, { logger = null, adapters = null, dataDir = null, nodeId
     log("warn", "bus message refused", { topic: t.name, reason, field: field || undefined });
   }
 
-  const kinds = !brokered ? [] : kind === "hybrid" ? ["amqp", "kafka"] : [kind];
+  const kinds = adapterKinds(kind);
   const ad = {}; // kind → {adapter, up, starting}
   for (const k of kinds) {
     const mod = adapterModule(k, adapters);
-    ad[k] = { adapter: mod.create(adapterOptions(k, cfg, { instanceId, nodeId, role }), { logger }), up: false, failures: 0, timer: null };
+    ad[k] = { mod, adapter: mod.create(adapterOptions(mod, k, cfg, { instanceId, nodeId, role }), { logger }), up: false, failures: 0, timer: null };
   }
   const outbox = brokered && dataDir ? createOutbox({
     file: path.join(dataDir, "_bus-outbox.log"), maxEntries: cfg.outboxMaxEntries, maxBytes: cfg.outboxMaxBytes, logger, clock,
@@ -428,7 +415,7 @@ function createBus(cfg, { logger = null, adapters = null, dataDir = null, nodeId
     health() {
       if (!brokered) return { ok: true, kind, detail: "in-process" };
       const parts = []; let ok = true;
-      for (const k of kinds) { const a = ad[k]; let h = { ok: false, detail: "not connected" }; try { h = a.up ? a.adapter.health() || {} : h; } catch (e) { h = { ok: false, detail: "health check failed" }; } if (!h.ok) ok = false; const d = healthDetail(h.detail); parts.push(`${k}: ${h.ok ? "ok" : "down"}${d ? " (" + d + ")" : ""}`); }
+      for (const k of kinds) { const a = ad[k]; let h = { ok: false, detail: "not connected" }; try { h = a.up ? a.adapter.health() || {} : h; } catch (e) { h = { ok: false, detail: "health check failed" }; } if (!h.ok) ok = false; const d = healthDetail(h.detail, a.mod.healthKeys); parts.push(`${k}: ${h.ok ? "ok" : "down"}${d ? " (" + d + ")" : ""}`); }
       if (outbox) { const o = outbox.stats(); if (o.full) ok = false; parts.push(`outbox: ${o.depth} pending${o.full ? ", full" : ""}`); }
       return { ok, kind, detail: parts.join("; ") };
     },

@@ -925,4 +925,22 @@ function create(opts, { logger } = {}) {
   };
 }
 
-module.exports = { create, ID_HEADER, _internal: { normalize, parseHostPort, Cluster } };
+/** The bus settings (src/bus/config.js) → this adapter's options (normalize). */
+function optionsFrom(cfg, { instanceId }) {
+  const c = cfg.kafka || {};
+  return {
+    brokers: (c.brokers || []).map(b => (typeof b === "string" ? b : `${b.host}:${b.port}`)),
+    clientId: c.clientId || "trellis-sync", instanceId,
+    tls: c.tls ? (c.ca ? { ca: c.ca } : {}) : null,
+    sasl: c.sasl ? { mechanism: String(c.sasl.mechanism).toUpperCase(), username: c.sasl.username, password: c.sasl.password } : null,
+    allowPlaintext: c.allowPlaintext === true,
+    // topics are created on first use when the broker allows it (replication: up to 3, at most the brokers there are)
+    autoCreate: { partitions: 3 },
+    shutdownTimeoutMs: 5000,
+  };
+}
+/** The health detail fields the bus shows. */
+const healthKeys = Object.freeze(["state", "lastError"]);
+
+// brokerDeadLetters false: Kafka has no dead-letter queue; the bus publishes "<topic>.dlq" through its outbox
+module.exports = { create, optionsFrom, healthKeys, brokerDeadLetters: false, ID_HEADER, _internal: { normalize, parseHostPort, Cluster } };

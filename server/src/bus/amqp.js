@@ -533,4 +533,14 @@ const bufStr = v => (Buffer.isBuffer(v) ? v.toString("utf8") : typeof v === "str
 
 function create(opts, { logger } = {}) { return new AmqpAdapter(opts, logger); }
 
-module.exports = { create, parseUrl, maskUrl, buildConfig, toMessage, KEY_HEADER, ATTEMPT_HEADER };
+/** The bus settings (src/bus/config.js) → this adapter's options (buildConfig); name is the connection name the bus picks. */
+function optionsFrom(cfg, { name }) {
+  const a = cfg.amqp || {};
+  return { url: a.url, allowPlaintext: a.allowPlaintext === true, tls: a.ca ? { ca: a.ca } : undefined, maxMessageBytes: cfg.maxMessageBytes,
+    connectionName: name, stopTimeoutMs: 5000 };
+}
+/** The health detail fields the bus shows (never url, which is masked anyway, or nested objects). */
+const healthKeys = Object.freeze(["state", "blocked", "reconnects", "pendingConfirms", "subscriptions", "consuming", "lastError"]);
+
+// brokerDeadLetters: the last failed attempt is refused and RabbitMQ moves the message to "<queue>.dlq" itself
+module.exports = { create, optionsFrom, healthKeys, brokerDeadLetters: true, parseUrl, maskUrl, buildConfig, toMessage, KEY_HEADER, ATTEMPT_HEADER };
