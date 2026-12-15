@@ -150,8 +150,9 @@ const tags = (ev, f) => ev(f => document.querySelectorAll(`script[src="${f}"]`).
   await T("LZ-11", async ({ ok, ev }) => { // js/core/html-tag.js before any group's files, so they can use the html tag
     await ev(f => Lazy.group("lztag", { files: [f] }), FIX[0]);
     await ev(() => Lazy.load("lztag"));
-    const srcs = await ev(() => [...document.scripts].map(x => x.getAttribute("src") || ""));
-    const tag = srcs.findIndex(x => /js\/core\/html-tag\.js$/.test(x)), a = srcs.indexOf(FIX[0]);
+    // the tag's own file, or in a bundled build the bundle it is in (window.TRELLIS_BUNDLES, scripts/bundle.js)
+    const [srcs, want] = await ev(() => [[...document.scripts].map(x => x.getAttribute("src") || ""), (window.TRELLIS_BUNDLES || {})["js/core/html-tag.js"] || "js/core/html-tag.js"]);
+    const tag = srcs.findIndex(x => x === want || x.endsWith("/" + want)), a = srcs.indexOf(FIX[0]);
     ok(tag >= 0 && a > tag && (await ev(() => typeof HtmlTag === "object" && typeof HtmlTag.html === "function")), "a group's files load after the html tag: " + JSON.stringify([tag, a]));
   });
 
