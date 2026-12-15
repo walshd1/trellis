@@ -2111,7 +2111,7 @@ Agendas: the agenda builder with templates (prefix agd, strings agd.*). One stan
 Clarify (process inbox), prefix fl, data-do cl-*
 
 - Loads: lazy, loaded by `js/review/flows.js Lazy.group("clarify")`; Clarify (process inbox), the Lazy group "clarify" of js/review/flows.js.
-- Tests: features.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-review-contexts-step-js"></a>
 ### js/review/contexts-step.js

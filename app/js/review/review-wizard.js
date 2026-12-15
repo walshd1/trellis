@@ -17,9 +17,8 @@
 (() => {
   const F = Flows; // the eager core, js/review/flows.js
   const { DO, T0, U, aiErr, b: btn, liveTasks, plural, rvCtxSw, startClarify, uniq } = F;
-  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
-  // The shared helpers' markup (built from constants and escaped values), kept as it is inside an html template.
-  const b = (...a) => raw(btn(...a)), icH = (...a) => raw(ic(...a)), groupH = (...a) => raw(groupHTML(...a)), listH = (...a) => raw(listHTML(...a));
+  const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const b = rawOf(btn), icH = rawOf(ic), groupH = rawOf(groupHTML), listH = rawOf(listHTML); // the shared helpers' markup, kept as it is in an html template
   const nowMs = () => Date.now();
   const c0 = () => ctx();
   const stale = () => Engine.staleItems(liveTasks(), S.projects, c0(), S.settings.staleDays || 14);

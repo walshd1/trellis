@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: Clarify (js/review/clarify.js: every step, Quick mode, an incubated item and the inbox zero screen) builds its
+  markup with the `html` tag; 86 `esc()` calls gone. New test HT-21 in app/test/html-tag.smoke.js walks every step with
+  hostile names and compares it with the file as it was before. The html tag gains `rawOf(f)`, which wraps a shared markup
+  helper (an icon, a button) so its result is kept as markup; Clarify and the review wizards use it.
 - App: the weekly and daily review wizards and the review overview (js/review/review-wizard.js) build their markup with
   the `html` tag; 90 `esc()` calls gone. New test HT-20 in app/test/html-tag.smoke.js renders every step, the finished
   screens and each overview filter with hostile names and compares them with the file as it was before.

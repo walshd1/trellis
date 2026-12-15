@@ -1,6 +1,6 @@
 /* The html tagged template (js/core/html-tag.js, global HtmlTag) and the render functions converted to it.
  *   HT-01 html`` escapes every interpolated value (& < > " ' as js/core/core.js esc), null / undefined as ""; numbers as text
- *   HT-02 nested html`` results, arrays (joined, each item by the same rule) and raw() are kept as they are; raw is explicit
+ *   HT-02 nested html`` results, arrays (joined, each item by the same rule) and raw() (also through rawOf) are kept as they are; raw is explicit
  *   HT-03 the result is frozen safe markup; html called as a plain function throws
  *   HT-04 js/plane/home-widgets.js quick links widget: the same HTML as before the conversion for the same inputs
  *   HT-05 js/plane/home-widgets.js edit-link dialog: the same HTML as before
@@ -35,7 +35,7 @@ assert.ok(escLine, "js/core/core.js defines esc");
 const esc = vm.runInNewContext("(" + escLine.replace(/^const esc = /, "").replace(/;\s*$/, "") + ")");
 globalThis.esc = esc;
 const HT = require("../js/core/html-tag.js");
-const { html, raw, isSafe } = HT;
+const { html, raw, rawOf, isSafe } = HT;
 
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log("  ok - " + name); };
@@ -59,6 +59,7 @@ ok("HT-02 nested templates, arrays and raw() keep their markup; plain strings in
   assert.equal(String(raw(null)), ""); assert.equal(raw(inner), inner, "raw of safe markup is the same object");
   assert.equal(String(html`${"<b>"}`.toString()), "&lt;b&gt;");
   assert.equal(`${html`<b>${"&"}</b>`}`, "<b>&amp;</b>", "a template literal gives the markup");
+  const bold = rawOf((a, b) => `<b>${a}${b}</b>`); assert.equal(String(html`<p>${bold(1, 2)}</p>`), "<p><b>12</b></p>", "rawOf: a helper's markup kept, its arguments passed on");
 });
 
 ok("HT-03 the result is frozen safe markup; html is only a tag", () => {

@@ -13,6 +13,8 @@
  *         notices, the activity notices, the Remove dialog and every step of both pairing dialogs: the same HTML as before
  *   HT-20 js/review/review-wizard.js every step of the weekly and daily reviews (skipped steps, AI suggestions, a project
  *         to confirm, the Contexts step, no Focus step), the finished screens and the review overview with each filter
+ *   HT-21 js/review/clarify.js every Clarify step (contexts and tags, a project's sections, people, extra project
+ *         lines), Quick mode with each destination, an incubated item back to clarify and the inbox zero screen
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -225,6 +227,40 @@ const SNAP_REVIEW = ([pid]) => {
   return out;
 };
 
+/* Clarify (HT-21): inbox items with notes, links (one not http), tags and a similar task, an incubated item due back, a
+   project with sections, contexts and people, all with hostile names. The steps are reached through Clarify's own
+   buttons (cl-go, cl-qstatus …), as a click would. */
+const SEED_CLARIFY = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, T = Flows.T0();
+  const p = createProject({ name: "Car " + X }); p.sections = [{ id: "sec1", title: "Part " + X }, { id: "sec2", name: "Other" }]; saveProject(p);
+  const add = (o, patch) => { const id = createTask(o).id; Object.assign(S.tasks[id], patch || {}); return id; };
+  add({ title: "Call dealer about the car " + X, status: "inbox", notes: "Notes " + X, tags: ["tag" + X] }, { links: [{ url: `https://example.com/?a=1&b="x"`, title: "Docs " + X }, { url: "javascript:alert(1)", title: "" }] });
+  add({ title: "Call dealer book car service", status: "next", tags: ["plain"] });
+  add({ title: "Back " + X, status: "someday", incubated: true, reviewAt: addDays(T, -2) });
+  S.settings.contexts = ["home" + X, "calls"]; S.settings.people = [{ name: "Ann " + X }, { name: "Bob" }];
+  saveSettings();
+  return { pid: p.id };
+};
+const SNAP_CLARIFY = ([pid]) => {
+  const out = {}, D = Flows.DO, wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const keep = { mode: S.settings.clarifyMode, steps: S.settings.clarifySteps };
+  const go = v => D["cl-go"]({ dataset: { v } }), start = mode => { S.settings.clarifyMode = mode; ACT.process(); };
+  S.settings.clarifySteps = {}; start("steps"); out.actionable = wrap();
+  ["no", "reference", "incubate", "later", "multi", "project", "twomin", "who", "me", "delegate"].forEach(v => { go(v); out[v] = wrap(); });
+  go("project"); D["cl-addline"](); out["project lines"] = wrap();
+  go("me"); D["cl-energy"]({ dataset: { v: "high" } }); D["cl-ctx"]({ dataset: { v: "calls" } }); const sel = document.querySelector('#modalWrap [data-fd="projectId"]'); sel.value = pid; D["cl-refresh"](); out["me project"] = wrap();
+  go("delegate"); D["cl-person"]({ dataset: { v: S.settings.people[0].name } }); out["delegate person"] = wrap();
+  go("reference"); out["reference project"] = wrap();
+  S.settings.clarifySteps = { twoMin: false, projectEarly: false, contexts: false, schedule: false, reference: false }; go("actionable"); out["actionable bare"] = wrap(); go("no"); out["no bare"] = wrap(); go("me"); out["me bare"] = wrap();
+  for (let i = 0; i < 5 && !/fl-back/.test(wrap()); i++) D["cl-skip"](); out.back = wrap();
+  D["cl-close"](); S.settings.clarifySteps = {};
+  start("quick"); ["next", "waiting", "someday", "reference", "done"].forEach(v => { D["cl-qstatus"]({ dataset: { v } }); out["quick " + v] = wrap(); }); D["cl-close"]();
+  const st = Object.values(S.tasks).filter(t => t.status === "inbox" || t.incubated).map(t => [t, t.status, t.incubated]);
+  st.forEach(([t]) => { t.status = "next"; t.incubated = false; }); start("steps"); out.zero = wrap(); D["cl-close"](); st.forEach(([t, s0, inc]) => { t.status = s0; t.incubated = inc; });
+  S.settings.clarifyMode = keep.mode; S.settings.clarifySteps = keep.steps;
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -236,7 +272,7 @@ const stable = async (ev, snap, arg) => {
 const compare = async (p, ev, ok, which, files) => {
   const home = files[0].startsWith("home");
   const [seed, snap, group] = home ? [SEED, SNAP, "planehome"] : files[0] === "devices-ui" ? [() => ({}), SNAP_DEVICES, "devices"]
-    : files[0] === "review-wizard" ? [SEED_REVIEW, SNAP_REVIEW, "review"] : [SEED_PAGES, SNAP_PAGES, "planepages"];
+    : files[0] === "review-wizard" ? [SEED_REVIEW, SNAP_REVIEW, "review"] : files[0] === "clarify" ? [SEED_CLARIFY, SNAP_CLARIFY, "clarify"] : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
   const now = await stable(ev, snap, [pid, which]);
@@ -277,5 +313,9 @@ run(async () => {
   await T("HT-20", async ({ p, ev, ok }) => { // js/review/review-wizard.js
     const now = await compare(p, ev, ok, "review", ["review-wizard"]);
     ok(/fl-skip/.test(now["weekly inbox"]) && /and \d+ more/.test(now["weekly inbox"]) && /fl-ai/.test(now["weekly stale"]) && /fl-card flag/.test(now["weekly projects"]) && /rv-padd/.test(now["weekly projects"]) && /rv-pcancel/.test(now["weekly projects confirm"]) && /flReflect/.test(now["weekly done"]) && /fl-kpi/.test(now["weekly done"]) && /dv-focus/.test(now["daily focus"]) && /rh-pill/.test(now["home all"]) && /fl-zero/.test(now["weekly finished"]), "the checked markup holds skipped steps, the AI suggestion, the project cards, the look back, the focus picker and the overview");
+  }, O);
+  await T("HT-21", async ({ p, ev, ok }) => { // js/review/clarify.js
+    const now = await compare(p, ev, ok, "clarify", ["clarify"]);
+    ok(/fl-links/.test(now.actionable) && /fl-sim/.test(now.actionable) && /data-fl-line/.test(now["project lines"]) && /sectionId/.test(now["me project"]) && /cl-ctx/.test(now.me) && /cl-person/.test(now.delegate) && /fl-back/.test(now.back) && /fl-zero/.test(now.zero) && /cl-qstatus/.test(now["quick waiting"]), "the checked markup holds links, similar tasks, project lines, sections, contexts, people, an incubated item, Quick mode and inbox zero");
   }, O);
 });
