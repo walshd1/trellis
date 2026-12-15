@@ -24,7 +24,8 @@ const lzUnhint = src => { const l = lzHints[src = lzB(src)]; if (l) { delete lzH
 const lzSrc = src => lzP[src = lzB(src)] || (lzP[src] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = () => { lzUnhint(src); res(); }; s.onerror = () => { lzUnhint(src); delete lzP[src]; rej(Error(src)); }; document.head.appendChild(s); }));
 const lzJS = f => lzSrc("js/" + f + ".js");
 /* Lazy groups (CONTRACT.md section 5 "Lazy groups"; tests: test/lazy.smoke.js LZ-*). Lazy.group(id, {files, key?, def?(s), when?(s),
-   eager?, eagerWhen?(s), needs?, label?, help?, area?, kb?}) names files loaded in order, once (lzSrc), after the groups in needs. when(S.settings) (default: the
+   eager?, eagerWhen?(s), needs?, label?, help?, area?, kb?}) names files loaded in order, once (lzSrc), after the groups in needs and js/core/html-tag.js (the html tag their markup
+   may use; small, and run once). when(S.settings) (default: the
    boolean settings key, else def(s), else true) says the feature is on; an on group with eager "boot" loads once the settings are
    known, "idle" when the browser is next idle; eagerWhen(S.settings) true (checked at boot and on every settings:saved) loads an
    on group at boot, false leaves it to first use; a settings:saved that turns it on loads it at once (off: from the next start). Stubs load on
@@ -45,7 +46,7 @@ const Lazy = (() => {
     try {
       const g = get(id); if (P[id]) return P[id];
       const all = files(id); lzHint(all);
-      return (P[id] = g.files.reduce((p, f) => p.then(() => lzSrc(f)), Promise.all((g.needs || []).map(load))).then(() => { g.done = true; }, e => { delete P[id]; all.forEach(lzUnhint); throw e; }));
+      return (P[id] = g.files.reduce((p, f) => p.then(() => lzSrc(f)), Promise.all((g.needs || []).map(load).concat(lzSrc("js/core/html-tag.js")))).then(() => { g.done = true; }, e => { delete P[id]; all.forEach(lzUnhint); throw e; }));
     } catch (e) { return Promise.reject(e); }
   };
   const idle = f => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 200));

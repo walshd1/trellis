@@ -7,13 +7,13 @@
  * the browser is idle. plane.js keeps their routes, sidebar entries, the drawer section, row chips, sweeps (snapshots, roll-over)
  * and the palette, and stubs each BODY (Lazy.body) and ACT (Lazy.act) defined here; shared helpers come from Plane._h.
  * Exposes: Plane._psOpen (window.planeProjectSettings in plane.js calls it once loaded), Plane._psRefresh (Plane.psRefresh calls it).
- * Markup is built with the html tag (js/core/html-tag.js, the group's first file): values are escaped by default.
+ * Markup is built with the html tag (js/core/html-tag.js): values are escaped by default.
  * Tests: test/ui-plane.smoke.js, test/plane-a.smoke.js, test/plane-b.smoke.js, test/r2-plane.smoke.js, test/html-tag.smoke.js
  * (HT-17: the same markup as before the html tag). */
 "use strict";
 (() => {
   const P = Plane;
-  const { html, raw } = HtmlTag; // js/core/html-tag.js, the first file of the "planepages" group
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const { ui, cycles, modules, stickies, cycleById, moduleById, sd, range, projName, scopeName, projectStates, planeStateOf, planeGroupOf,
     setTaskState, enableStates, progressInfo, cycleTasks, snapshotOf, freezeSnapshots, sweepCycles } = P._h;
 

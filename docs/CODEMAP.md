@@ -71,7 +71,7 @@ Folder: `app/js/core`. Contract: [CONTRACT.md, core](../app/CONTRACT.md#feature-
 | [`js/core/save-safety.js`](#f-js-core-save-safety-js) | start-up | Save-failure banner with Try again, instead of a passing toast |
 | [`js/core/render-perf.js`](#f-js-core-render-perf-js) | start-up | Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a worker (W11P |
 | [`js/core/a11y.js`](#f-js-core-a11y-js) | lazy, loaded by `js/core/ui-layout.js Lazy.group("a11y")` | Keyboard and screen-reader glue for WCAG 2.2 AA, with dialog names, focus trap and return, keyboard row focus, tab arrows and a sync live region |
-| [`js/core/html-tag.js`](#f-js-core-html-tag-js) | lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")`, `js/plane/plane.js Lazy.group("planepages")` | The html tagged template (global HtmlTag |
+| [`js/core/html-tag.js`](#f-js-core-html-tag-js) | lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/core/ui-lazy.js`, `js/objects/objects.js` | The html tagged template (global HtmlTag |
 | [`js/core/link-providers.js`](#f-js-core-link-providers-js) | lazy, loaded by `js/core/url-scheme.js` | Link providers: the apps allowed to add tasks through trellis:// links (Shortcuts, Raycast, Alfred, Tasker, a bookmarklet …), their pairing, tokens and limits, the "Ask … |
 | [`js/core/parse-langs.js`](#f-js-core-parse-langs-js) | lazy, loaded by `js/i18n/languages.js` | Trellis — the quick-add parser's date and time words in the interface languages (js/core/parse.js LOC_WORDS and TIME_WORDS, moved out of start-up: about 37 KB that only … |
 | [`js/core/tab-writer.js`](#f-js-core-tab-writer-js) | lazy, loaded by `js/sync/auto-sync.js Lazy.group("tabs")` | One writer tab and change notices between tabs |
@@ -218,7 +218,7 @@ Trellis UI shell, part 2 of 9, the lazy loader (lzSrc, lzJS, download hints, the
 
 - Loads: start-up; Part 2 of the UI shell (split out of js/core/ui-base.js, clean code audit CORE-03): the lazy loader, Lazy groups, lazyLayer / lazyBody and the W13B / W13E stubs.
 - Defines (main: `Lazy`): `W13B`, `lzHints`, `lzB`, `lzHint`, `lzUnhint`, `lzSrc`, `lzJS`, `Lazy`, `lazyShown`, `aiOn`, `lazyLayer`, `LZ_BODY`, `lazyBody`, `w13b`, `w13h`, `w13eJS`, `w13e`, `w13eh`, `syncMove`, `linkHref`, `W13E`, `lzPre`
-- Tests: a11y-gaps.smoke.js*, agendas.smoke.js*, ai-build.smoke.js*, ai-images.smoke.js*, appflowy-db.smoke.js*, appflowy-editor.smoke.js*, area-split.test.js*, audit8-app.smoke.js*, choices.smoke.js*, codemap.test.js, d-ai.smoke.js*, d-calendar.smoke.js*, d-integrations.smoke.js*, d-notes.smoke.js*, d-plugins.smoke.js*, e-lazy.smoke.js*, e-sec.smoke.js*, edgeless-live.smoke.js*, edgeless-split.test.js*, edgeless-sync.smoke.js*, edgeless.smoke.js*, extension-order.smoke.js*, features.smoke.js*, features.test.js*, g-collab.smoke.js*, g-platform.smoke.js*, g-tasks.smoke.js*, globals.smoke.js*, h-gtasks.smoke.js*, html-tag.smoke.js*, i18n-sweep.test.js*, inbox-mode.smoke.js*, inbox-sync.smoke.js*, io-extra.smoke.js*, io-more.smoke.js*, j-devices.test.js*, k-a11y.smoke.js*, k-diag.smoke.js*, lazy.smoke.js*, link-providers.test.js*, list-markup.smoke.js*, live.smoke.js*, mindwtr-gaps.smoke.js*, net-sec.smoke.js*, notes-split.test.js*, office-export.smoke.js*, org-extra.smoke.js*, p-accounts.smoke.js*, p-billing.smoke.js*, pages-parity.smoke.js*, places.smoke.js*, plane-b.smoke.js*, pwa-plus.smoke.js*, qa-nextcloud.smoke.js*, qb-workspace.smoke.js*, r10-notes.smoke.js*, r10-presets.smoke.js*, r10-tasks.smoke.js*, r11.smoke.js*, r2-affine.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, redteam-client.smoke.js*, redteam-client2.smoke.js*, redteam-client3.smoke.js*, settings-file.smoke.js*, settings-redraw.smoke.js*, startup-lazy.smoke.js*, startup-split.test.js, startup.test.js*, sync-merge.test.js*, taskwarrior-b.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r4.smoke.js*, taskwarrior.smoke.js*, track-sync.smoke.js*, ui-flows.smoke.js, views-extra.smoke.js*, w13-cal.smoke.js*, w13-tasks.smoke.js*, wave10-ai.smoke.js*, wave10-data.smoke.js*, wave10-int.smoke.js*, wave10-ui.smoke.js*, wave11-notes.smoke.js*, wave11-sec.smoke.js*, wave12-notes.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave6-ui.smoke.js*, wave7-data.smoke.js*, wave7-ui.smoke.js*, wave9-data.smoke.js*, workspaces-scope.smoke.js*, zettel.smoke.js*
+- Tests: a11y-gaps.smoke.js*, agendas.smoke.js*, ai-build.smoke.js*, ai-images.smoke.js*, appflowy-db.smoke.js*, appflowy-editor.smoke.js*, area-split.test.js*, audit8-app.smoke.js*, choices.smoke.js*, codemap.test.js, d-ai.smoke.js*, d-calendar.smoke.js*, d-integrations.smoke.js*, d-notes.smoke.js*, d-plugins.smoke.js*, e-lazy.smoke.js*, e-sec.smoke.js*, edgeless-live.smoke.js*, edgeless-split.test.js*, edgeless-sync.smoke.js*, edgeless.smoke.js*, extension-order.smoke.js*, features.smoke.js, features.test.js*, g-collab.smoke.js*, g-platform.smoke.js*, g-tasks.smoke.js*, globals.smoke.js, h-gtasks.smoke.js*, html-tag.smoke.js*, i18n-sweep.test.js*, inbox-mode.smoke.js*, inbox-sync.smoke.js*, io-extra.smoke.js*, io-more.smoke.js*, j-devices.test.js*, k-a11y.smoke.js*, k-diag.smoke.js*, lazy.smoke.js*, link-providers.test.js*, list-markup.smoke.js*, live.smoke.js*, mindwtr-gaps.smoke.js*, net-sec.smoke.js*, notes-split.test.js*, office-export.smoke.js*, org-extra.smoke.js*, p-accounts.smoke.js*, p-billing.smoke.js*, pages-parity.smoke.js*, places.smoke.js*, plane-b.smoke.js*, pwa-plus.smoke.js*, qa-nextcloud.smoke.js*, qb-workspace.smoke.js*, r10-notes.smoke.js*, r10-presets.smoke.js*, r10-tasks.smoke.js*, r11.smoke.js*, r2-affine.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, redteam-client.smoke.js*, redteam-client2.smoke.js*, redteam-client3.smoke.js*, settings-file.smoke.js*, settings-redraw.smoke.js*, startup-lazy.smoke.js*, startup-split.test.js, startup.test.js*, sync-merge.test.js*, taskwarrior-b.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r4.smoke.js*, taskwarrior.smoke.js*, track-sync.smoke.js*, ui-flows.smoke.js, views-extra.smoke.js*, w13-cal.smoke.js*, w13-tasks.smoke.js*, wave10-ai.smoke.js*, wave10-data.smoke.js*, wave10-int.smoke.js*, wave10-ui.smoke.js*, wave11-notes.smoke.js*, wave11-sec.smoke.js*, wave12-notes.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave6-ui.smoke.js*, wave7-data.smoke.js*, wave7-ui.smoke.js*, wave9-data.smoke.js*, workspaces-scope.smoke.js*, zettel.smoke.js*
 
 <a id="f-js-core-ui-helpers-js"></a>
 ### js/core/ui-helpers.js
@@ -376,9 +376,9 @@ Keyboard and screen-reader glue for WCAG 2.2 AA, with dialog names, focus trap a
 
 The html tagged template (global HtmlTag
 
-- Loads: lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")`, `js/plane/plane.js Lazy.group("planepages")`; Lazy: the html tagged template (HtmlTag), the first file of each Lazy group whose files use it ("planehome", "planepages").
+- Loads: lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/core/ui-lazy.js`, `js/objects/objects.js`; Lazy: the html tagged template (HtmlTag), the first file of each Lazy group whose files use it ("planehome", "planepages").
 - Defines (main: `HtmlTag`): `HtmlTag`
-- Tests: features.smoke.js, features.test.js, globals.smoke.js, html-tag.test.js, w13-native.test.js
+- Tests: features.smoke.js, globals.smoke.js, html-tag.test.js, lazy.smoke.js, w13-native.test.js
 
 <a id="f-js-core-link-providers-js"></a>
 ### js/core/link-providers.js
@@ -4364,7 +4364,7 @@ Plane-style analytics, Home and project features at start-up (docs/benchmarks/FU
 
 - Loads: start-up
 - Defines (main: `PLH`): `PLH`
-- Tests: features.smoke.js*, globals.smoke.js, html-tag.smoke.js*, html-tag.test.js*, plane-home.test.js
+- Tests: features.smoke.js*, html-tag.smoke.js*, html-tag.test.js*, plane-home.test.js
 
 <a id="f-js-plane-pr-links-js"></a>
 ### js/plane/pr-links.js
@@ -4716,7 +4716,7 @@ Trellis live character merge for one block of text (docs/P2P-MULTIUSER-PLAN.md 2
 | `js/calendar/two-way-sync.js` | `js/sync/auto-sync.js Lazy.group("calsync")` |
 | `js/calendar/week-numbers.js` | `js/calendar/calendar.js Lazy.group("calendar")` |
 | `js/core/a11y.js` | `js/core/ui-layout.js Lazy.group("a11y")` |
-| `js/core/html-tag.js` | `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/objects/objects.js`, `js/plane/home-analytics.js Lazy.group("planehome")`, `js/plane/plane.js Lazy.group("planepages")` |
+| `js/core/html-tag.js` | `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/core/ui-lazy.js`, `js/objects/objects.js` |
 | `js/core/link-providers.js` | `js/core/url-scheme.js` |
 | `js/core/parse-langs.js` | `js/i18n/languages.js` |
 | `js/core/tab-writer.js` | `js/sync/auto-sync.js Lazy.group("tabs")` |

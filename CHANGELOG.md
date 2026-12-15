@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Lazy loader (js/core/ui-lazy.js) loads the `html` tag (js/core/html-tag.js) before any group's files, so
+  every lazily loaded group can build markup with it at no further start-up cost. The two Plane groups no longer list
+  the tag themselves: 7 B less start-up code than before (headroom 63 B). New test LZ-11 in app/test/lazy.smoke.js.
 - App: the Plane pages (js/plane/plane-pages.js: project settings, the cycle, module, analytics and stickies pages and
   their dialogs; js/plane/types-pages.js: work item types, epics, initiatives) build their markup with the `html` tag;
   216 `esc()` calls gone, and ids and colours that were interpolated without escaping are now escaped too. The

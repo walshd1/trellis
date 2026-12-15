@@ -4,13 +4,13 @@
  * Loads lazily (lazy, loaded by js/plane/plane.js Lazy.group("planepages"), after js/plane/plane-pages.js), not at start-up.
  * js/plane/types.js keeps the type model, the drawer's type picker, row chips, columns, grouping, routes and sidebar entries, the
  * project-settings slot (P.psSections, drawn through PLT._ps) and stubs every BODY (Lazy.body) and ACT (Lazy.act) defined here;
- * shared helpers come from PLT._h. Markup is built with the html tag (js/core/html-tag.js, the group's first file).
+ * shared helpers come from PLT._h. Markup is built with the html tag (js/core/html-tag.js).
  * Tests: test/plane-b.smoke.js (PLB-7x), test/html-tag.smoke.js (HT-18: the same markup as before the html tag). */
 "use strict";
 (() => {
   const H = PLT, P = Plane;
   const { T, V, rollup, ICONS_T, INIT_STATUS, typesOf, epicProgress, bar, isEpic, inits, statusInfo, initProgress } = H._h;
-  const { html, raw } = HtmlTag; // js/core/html-tag.js, the first file of the "planepages" group
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   H._ps = p => {
     const list = typesOf(p); const fs = Array.isArray(p.fields) ? p.fields : [];
     const head = html`<section class="plt-ps"><h3>${T("itemTypes", "Work item types")}</h3><label class="switch"><input type="checkbox" data-act-change="plt-on" data-pid="${p.id}" ${list ? "checked" : ""}><span>${T("useTypes", "Use work item types")}<span class="sub">${T("useTypesSub", "Each type (Bug, Story…) has an icon and its own set of the project's properties. Epic is always available.")}</span></span></label>`;

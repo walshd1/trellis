@@ -2,7 +2,7 @@
  * Loads lazily, last file of the Lazy group "planehome" (js/plane/home-analytics.js, which keeps this file's routes dashboards /
  * your-work / dash-<id>, its two sidebar entries and its ACT stubs at their old place); js/plane/dashboards.js loads on first use
  * (BODY pld). Registers: ACT plr-l-*, plr-d-set, plr-w-add; AFTER (the Add a widget bar on Home); BODY pld; PLH.kinds.
- * Markup is built with the html tag (js/core/html-tag.js, the group's first file): values are escaped by default.
+ * Markup is built with the html tag (js/core/html-tag.js): values are escaped by default.
  * Tests: test/r2-plane.smoke.js, test/pages-parity.smoke.js, test/features.smoke.js, test/html-tag.test.js (HT-04 to HT-06),
  * test/html-tag.smoke.js (HT-16). */
 "use strict";
@@ -10,7 +10,7 @@
   if (!globalThis.document) return;
   const H = PlaneUpdates, badge = H.badge, latest = H.latest;
   const T = LXP("plx.");
-  const { html, raw } = HtmlTag; // js/core/html-tag.js, loaded first in this Lazy group
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const rid = () => newId();
 
   /* ---------- Home: quick links, dashboards, updates ---------- */

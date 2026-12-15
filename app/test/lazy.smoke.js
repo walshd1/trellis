@@ -1,6 +1,6 @@
 /* Lazy groups (js/core/ui-base.js Lazy; CONTRACT.md section 5 "Lazy groups"), ids LZ-xx: files load in order and once,
  * settings decide what loads at start-up, idle or on a settings change, stubs load on first use, failures can be retried.
- * Uses app/test/fixtures/lazy-a.js and lazy-b.js as a test group. Run: node app/test/lazy.smoke.js (ONLY=LZ-03 runs one) */
+ * LZ-11: js/core/html-tag.js loads before a group's files. Uses app/test/fixtures/lazy-a.js and lazy-b.js as a test group. Run: node app/test/lazy.smoke.js (ONLY=LZ-03 runs one) */
 "use strict";
 const { browserType: chromium, appPath } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
@@ -145,6 +145,14 @@ const tags = (ev, f) => ev(f => document.querySelectorAll(`script[src="${f}"]`).
     const hinted = await ev(() => { const p = Lazy.load("lzpar"); const h = [...document.querySelectorAll(`link[data-lz][href^="test/"]`)].map(l => l.getAttribute("href")); return p.then(() => h); });
     ok(JSON.stringify(hinted) === '["test/fixtures/lazy-d.js","test/fixtures/lazy-c.js"]', "every file of the group is asked for up front (download hints, in order): " + JSON.stringify(hinted));
     ok(JSON.stringify(await ev(() => window.__lzOrder)) === '["a","b","d","c"]' && (await ev(() => !document.querySelector(`link[data-lz][href^="test/"]`))), "then they run in the listed order and the hints go");
+  });
+
+  await T("LZ-11", async ({ ok, ev }) => { // js/core/html-tag.js before any group's files, so they can use the html tag
+    await ev(f => Lazy.group("lztag", { files: [f] }), FIX[0]);
+    await ev(() => Lazy.load("lztag"));
+    const srcs = await ev(() => [...document.scripts].map(x => x.getAttribute("src") || ""));
+    const tag = srcs.findIndex(x => /js\/core\/html-tag\.js$/.test(x)), a = srcs.indexOf(FIX[0]);
+    ok(tag >= 0 && a > tag && (await ev(() => typeof HtmlTag === "object" && typeof HtmlTag.html === "function")), "a group's files load after the html tag: " + JSON.stringify([tag, a]));
   });
 
   await browser.close();

@@ -12,7 +12,7 @@
 "use strict";
 (() => {
   const H = PLH, { segmentTable, xlsxFiles, csvOf } = H, { T, ui, lc } = H._h; // js/plane/home-analytics.js
-  const { html, raw } = HtmlTag; // js/core/html-tag.js, the first file of the "planehome" group
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const P = Plane, V = PLV;
   H.saved = [];
   /** Save an analytics export (saveDownload) and toast the result; H.saved lists every file for tests. */

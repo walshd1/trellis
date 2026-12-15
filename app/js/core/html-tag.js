@@ -10,11 +10,11 @@
  * <style>. html`` returns a SafeHTML object; String(x) (or a template literal) gives the markup, so a render function
  * that hands its result to code expecting a string returns String(html`…`).
  *
- * Loaded lazily, as the first file of each Lazy group whose files use it (js/plane/home-analytics.js, group "planehome",
- * for js/plane/home-ui.js and home-widgets.js; js/plane/plane.js, group "planepages", for plane-pages.js and types-pages.js), by js/objects/objects.js before js/objects/files.js, and by js/ai/chat.js and ai-writer.js
+ * Loaded lazily: by js/core/ui-lazy.js before the files of any Lazy group (so every group's files can use it; the Plane
+ * groups "planehome" and "planepages" do), by js/objects/objects.js before js/objects/files.js, and by js/ai/chat.js and ai-writer.js
  * before js/ai/ai-build.js (all through lzSrc, so it runs once); start-up code does not use it. Node: module.exports (esc must be a global, as on the page).
  * Tests: app/test/html-tag.test.js (the tag, and identical output of the converted render functions for the same inputs,
- * hostile ones included), app/test/html-tag.smoke.js (the same for the Home files, in the page). */
+ * hostile ones included), app/test/html-tag.smoke.js (the same for the Plane files, in the page). */
 "use strict";
 const HtmlTag = (() => {
   /** Markup that is safe to insert as it is. Frozen: its text cannot be swapped after the check. */

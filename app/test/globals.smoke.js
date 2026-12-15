@@ -60,7 +60,7 @@ const LAZY = {
   Importers: "object", IOX: "object",
   // Lazy group "publish" (js/notes/docs-publish.js): the document renderer (lib/doc-render.js) with the Share dialogs (js/notes/docs-publish-ui.js)
   TrellisDocRender: "object",
-  // Lazy group "planehome" (js/plane/home-analytics.js): the html tagged template (js/core/html-tag.js) its widgets use
+  // the html tagged template (js/core/html-tag.js): js/core/ui-lazy.js loads it before any Lazy group's files
   HtmlTag: "object",
 };
 

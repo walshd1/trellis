@@ -336,7 +336,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
      module dialogs and their actions load on first use (a route, an action) or when the browser is idle. Their routes, sidebar
      entries, row chips, the drawer section, the sweeps, the palette and the two-key shortcuts stay here; the group reads the
      helpers it shares with this file from Plane._h (set at the end of this part). */
-  Lazy.group("planepages", { files: ["js/core/html-tag.js", "js/plane/plane-pages.js", "js/plane/types-pages.js"], eager: "idle", kb: 56, area: "plane" }); // types-pages.js: js/plane/types.js's pages
+  Lazy.group("planepages", { files: ["js/plane/plane-pages.js", "js/plane/types-pages.js"], eager: "idle", kb: 56, area: "plane" }); // types-pages.js: js/plane/types.js's pages
   ["pl-psettings", "pl-cycles", "pl-cycle", "pl-modules", "pl-module", "pl-analytics", "pl-stickies"].forEach(k => Lazy.body("planepages", k));
   Lazy.act("planepages", "pl-nav", "pl-ps-states", "pl-ps-st-name", "pl-ps-st-color", "pl-ps-st-default", "pl-ps-st-move", "pl-ps-st-del", "form:pl-ps-st-add",
     "pl-ps-est-edit", "pl-ps-est-cancel", "pl-ps-lb-color", "pl-ps-lb-del", "pl-ps-lb-used", "form:pl-ps-lb-add", "pl-ps-est-off", "pl-ps-est-type", "pl-ps-est-tpl", "form:pl-ps-est", "pl-ps-auto",

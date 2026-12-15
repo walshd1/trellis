@@ -26,8 +26,7 @@ ok("FTU-01 the groups are found in the sources", () => assert.deepStrictEqual(gr
 ok("FTU-02 every group file exists and none is a start-up script", () => {
   const start = new Set(startupScripts());
   groups.forEach(g => g.files.forEach(f => { assert.ok(fs.existsSync(path.join(APP, f)), `${g.id}: ${f} exists`); assert.ok(!start.has(f), `${g.id}: ${f} is not a start-up script`); }));
-  const SHARED = new Set(["js/core/html-tag.js"]); // a library several groups list first; lzSrc runs it once
-  const all = groups.flatMap(g => g.files).filter(f => !SHARED.has(f)); assert.strictEqual(new Set(all).size, all.length, "a file belongs to one group (shared libraries aside)");
+  const all = groups.flatMap(g => g.files); assert.strictEqual(new Set(all).size, all.length, "a file belongs to one group");
 });
 ok("FTU-03 each group's size (kb) is its code size within 15%", () => groups.filter(g => g.kb).forEach(g => {
   const kb = g.files.reduce((a, f) => a + codeBytes(fs.readFileSync(path.join(APP, f), "utf8")), 0) / 1024;
