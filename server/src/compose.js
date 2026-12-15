@@ -112,7 +112,7 @@ function buildContext(config, opts = {}, late = {}) {
   { const w = tsec.startupWarning(); if (w) logger.warn(w); }
   // a standby logs its events but writes no audit line of its own; each chained line is also a trellis.event.audit event,
   // connect events a trellis.event.connect, and revocations a trellis.cluster.revoke broadcast (src/bus/wire.js)
-  const audit = busWiring.audit(ha.wrapAudit(createAudit(config, logger)));
+  const audit = busWiring.audit(ha.wrapAudit(createAudit(config, logger, { clock })));
   // secret hooks, in this order: tag the options, create, audit the entry, then the bus event (Store secretHooks)
   tagRecoverySecrets(store); // secrets made through a phrase sign-in go when it is turned off or replaced
   auditSecrets(store, audit); // every token / secret address created or revoked lands in DATA_DIR/_audit.log
@@ -157,19 +157,22 @@ function buildContext(config, opts = {}, late = {}) {
   if (live) { spaces.setLive(live); eventStream.watch(live.watcher); }
   if (spaces) spaces.setPush(pushHooks); // pushes to members (mentions; src/space-collab.js)
   const signal = config.signal ? createSignal({ config, clock, checkMessage }) : null;
-  const authFails = createLimiter(config.rateWindowMs, config.authFailMax);
+  // rate-limit windows run on the app's clock (opts.clock), like token lifetimes; only elapsed real time (request
+  // durations, drains, probe throttles) reads Date.now() directly
+  const nowMs = () => clock().getTime();
+  const authFails = createLimiter(config.rateWindowMs, config.authFailMax, nowMs);
   let admin = null; // set below (it needs devices; devices asks it whether an administrator is enrolled)
   // tokens no device removal revokes (made with the setup key, or before device tagging): listed, revocable, and a
   // legacy one stops after TRELLIS_SYNC_LEGACY_TOKEN_DAYS when that is set (src/untied-tokens.js)
   const untied = createUntiedTokens({ store, config, clock, audit, canWrite: () => !config.cluster && ha.role() !== "standby" });
   untied.mark(); untied.guard();
   const devices = createDevices({ store, config, clock, audit, eventStream, pushHooks, logger, nsSet, authFails, adminEnrolled: () => !!admin && admin.enrolled(), untied }); // src/devices.js
-  const requests = createLimiter(config.rateWindowMs, config.rateMax);
-  const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax);
-  const convertRate = createLimiter(config.convertRateWindowMs || 60000, config.convertRateMax == null ? 10 : config.convertRateMax); // per token, POST /v1/convert
+  const requests = createLimiter(config.rateWindowMs, config.rateMax, nowMs);
+  const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax, nowMs);
+  const convertRate = createLimiter(config.convertRateWindowMs || 60000, config.convertRateMax == null ? 10 : config.convertRateMax, nowMs); // per token, POST /v1/convert
   // round 10 (N1, server half): each link preview fetches a stranger's page; 60 a minute per token (TRELLIS_SYNC_PREVIEW_RATE_MAX, 0 = off)
   const PREVIEW_MAX = process.env.TRELLIS_SYNC_PREVIEW_RATE_MAX ? Number(process.env.TRELLIS_SYNC_PREVIEW_RATE_MAX) : opts.previewRateMax != null ? opts.previewRateMax : 60;
-  const previewRate = createLimiter(60000, Number.isFinite(PREVIEW_MAX) ? PREVIEW_MAX : 60);
+  const previewRate = createLimiter(60000, Number.isFinite(PREVIEW_MAX) ? PREVIEW_MAX : 60, nowMs);
   const tokenKey = auth => auth.kind === "full" ? "ns:" + auth.ns : `${auth.kind}:${auth.id || auth.ns}`;
   const tooMany = (res, msg) => send(res, 429, { error: msg || "too many requests" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
 

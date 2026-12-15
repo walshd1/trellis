@@ -181,8 +181,9 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   const nodeToken = config.cluster ? config.cluster.nodeToken : "";
   const replicaOn = !!config.replicaToken || !!nodeToken;
   let feed = null;
-  const fails = createLimiter(15 * 60 * 1000, 10);
-  const replicaRate = createLimiter(60000, 20000);
+  const nowMs = () => clock().getTime(); // rule windows; elapsed real time (probe, log throttles) stays on Date.now()
+  const fails = createLimiter(15 * 60 * 1000, 10, nowMs);
+  const replicaRate = createLimiter(60000, 20000, nowMs);
   const seen = new Map(); // standby address → last request time (replica.connect once per 10 minutes of silence)
   let hooks = {};
   let puller = null;
@@ -300,7 +301,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
       auditNow("replica.fail", { result: "fail", reason: m ? "token" : "missing" });
       send(res, 401, { error: "missing or invalid replica token" }, Object.assign({ "WWW-Authenticate": 'Bearer realm="trellis-replica"' }, hdr)); return true;
     }
-    const last = seen.get(ip) || 0; const t = Date.now();
+    const last = seen.get(ip) || 0; const t = nowMs();
     if (t - last > 10 * 60 * 1000) auditNow("replica.connect", { standby: String(req.headers["x-trellis-standby"] || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || undefined });
     seen.set(ip, t); if (seen.size > 1000) seen.delete(seen.keys().next().value);
     if (req.method !== "GET" && req.method !== "HEAD") { send(res, 405, { error: "GET only" }, hdr); return true; }

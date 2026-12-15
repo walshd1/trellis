@@ -144,6 +144,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- Server: one source of time. The request, per-token, failed-sign-in, conversion and preview limits, the publishing
+  and join limits, the public API's limit and the standby's replica limits now run on the app's clock, like token
+  lifetimes, and the audit log stamps the app's time. `Date.now()` stays only for elapsed real time (request
+  durations, probe and log throttles) and the witness keeps its monotonic clock. Test LA-15. Clean code audit
+  SRV-22.
 - Server: the MCP tools of the server's endpoint and of the local stdio helper are one table, `src/mcp-tools.js`. The
   six tools both offer (search, people, complete, archive, reopen, restore) now have the same title, description and
   annotations on both; the helper's gain `openWorldHint: false` and the server's longer descriptions. The list, get

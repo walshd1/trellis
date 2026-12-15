@@ -76,7 +76,7 @@ function page(list, q) {
 
 function createPublicApi({ store, service, config, clock = () => new Date(), audit = () => {}, authenticate, perToken = null, pushHooks = null }) {
   const enabled = !!config.publicApi;
-  const apiRate = createLimiter(config.rateWindowMs || 60000, config.apiRateMax == null ? 600 : config.apiRateMax);
+  const apiRate = createLimiter(config.rateWindowMs || 60000, config.apiRateMax == null ? 600 : config.apiRateMax, () => clock().getTime());
   const touched = new Map(); // token id → last time lastUsedAt was written (at most once a minute per token)
   const idem = new Map(); // "<token key>|<key>" → {fp, at, status, body, headers} or {pending}
 

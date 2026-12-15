@@ -504,8 +504,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
      (TRELLIS_SYNC_JOIN_FAILURE_MAX / _SPACE_MAX per TRELLIS_SYNC_RATE_WINDOW_MS) and toward the server's failed-auth
      limit; past either every join from there is 429, the right secret too. The secret is looked up by its sha256 (no
      comparison of the secret itself). {preview: true} checks the invite and names the space without using it. */
-  const joinIp = createLimiter(config.rateWindowMs || 60000, config.joinFailMax == null ? 10 : config.joinFailMax);
-  const joinSpace = createLimiter(config.rateWindowMs || 60000, config.joinFailSpaceMax == null ? 50 : config.joinFailSpaceMax);
+  const joinIp = createLimiter(config.rateWindowMs || 60000, config.joinFailMax == null ? 10 : config.joinFailMax, now);
+  const joinSpace = createLimiter(config.rateWindowMs || 60000, config.joinFailSpaceMax == null ? 50 : config.joinFailSpaceMax, now);
   const SECRET_RE = /^[A-Za-z0-9_-]{22}$/;
   async function join(req, res, { ip, throttled, authFailed, readJson, send }) {
     if (req.method !== "POST") return send(res, 405, { error: "POST only" }, { Allow: "POST" });

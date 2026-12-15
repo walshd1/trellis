@@ -19,7 +19,7 @@
  * prev links and seq, and the head file. `trellis-sync-server audit verify [--data-dir DIR]` prints it (exit 1 on a
  * problem); the admin page and GET /admin/api/audit/verify show it; the backup tool runs it on a backup's copy.
  *
- * API: createAudit(config, logger) → audit(event, fields) (fields.result / fields.target / fields.actor optional; the
+ * API: createAudit(config, logger, {clock}) → audit(event, fields) (t comes from clock, the app's own clock) (fields.result / fields.target / fields.actor optional; the
  * request's actor and address come from requestContext), verify(dataDir), read(dataDir, filter), auditFiles(dataDir),
  * main(argv, env) (the command line), stats() → {writeFailures}. A write that fails never fails the caller; it logs
  * "audit write failed" at error level (code and place only) and counts. Tests: test/l-audit.test.js.
@@ -70,7 +70,7 @@ const stats = () => ({ writeFailures });
  * The audit writer. config: {dataDir, auditMaxBytes (default 10 MB, 0 = no cap), auditKeep (default 5), tokens (masked)}.
  * Returns audit(event, fields) → the written record.
  */
-function createAudit(config, logger) {
+function createAudit(config, logger, { clock = () => new Date() } = {}) {
   const dir = config.dataDir, file = path.join(dir, FILE), headFile = path.join(dir, HEAD);
   const maxBytes = config.auditMaxBytes == null ? 10 * 1024 * 1024 : config.auditMaxBytes, keep = config.auditKeep == null ? 5 : config.auditKeep;
   const secrets = config.allowInsecureDev ? [] : (config.tokens || []).filter(s => typeof s === "string" && s.length >= 8);
@@ -95,7 +95,7 @@ function createAudit(config, logger) {
     const actor = f.actor || ctx.actor || (ctx.ip ? "anonymous" : "server"); delete f.actor;
     const result = f.result || "ok"; delete f.result;
     if (f.ns) f.ns = String(f.ns).slice(0, 12); // a namespace is sha256(token): a prefix only
-    const base = Object.assign({ t: new Date().toISOString(), event, actor }, ctx.ip ? { ip: coarseIp(ctx.ip) || "local" } : {}, ctx.ua ? { ua: String(ctx.ua).slice(0, 120) } : {}, { result }, f);
+    const base = Object.assign({ t: clock().toISOString(), event, actor }, ctx.ip ? { ip: coarseIp(ctx.ip) || "local" } : {}, ctx.ua ? { ua: String(ctx.ua).slice(0, 120) } : {}, { result }, f);
     const clean = scrubDeep(base, secrets);
     let rec = clean, place = "folder";
     try {

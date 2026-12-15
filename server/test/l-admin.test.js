@@ -22,6 +22,8 @@
    LA-13  the host's command line: create, list, reset-mfa (the setup key administers again), password, delete
    LA-14  the password hash runs off the event loop, and 15 wrong passwords sent at once still meet the lock-out: at
           most 10 are checked, the rest are refused as locked, and the right password is then refused too
+   LA-15  one clock: the failed-sign-in limit's window ends when the app's clock moves past it, and the audit log
+          stamps the app's time
    Run: cd server && node --test test/l-admin.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -410,5 +412,17 @@ test("LA-14 concurrent wrong passwords meet the lock-out; the hash does not hold
     assert.ok(all.filter(r => r.status === 429).every(r => r.json.code === "locked"));
     const pl = await h.adm("POST", "login", { body: { name: "alice", password: PW } });
     assert.equal(pl.status, 429, "the right password waits for the window too"); assert.equal(pl.json.code, "locked");
+  } finally { await h.close(); }
+});
+
+test("LA-15 one clock: the failed-sign-in limit's window and the audit log's time follow the app's clock (SRV-22)", async () => {
+  const h = await start({ TRELLIS_SYNC_AUTH_FAILURE_MAX: "3" });
+  try {
+    for (let i = 0; i < 3; i++) await h.adm("POST", "login", { body: { name: "x", password: "wrong password" } });
+    assert.equal((await h.adm("POST", "login", { body: { name: "x", password: "wrong password" } })).status, 429, "the per-IP limit is reached");
+    h.tick(60000 + 1000); // TRELLIS_SYNC_RATE_WINDOW_MS default
+    assert.equal((await h.adm("POST", "login", { body: { name: "x", password: "wrong password" } })).status, 401, "the window ended on the app's clock");
+    const last = fs.readFileSync(path.join(h.dataDir, "_audit.log"), "utf8").trim().split("\n").pop();
+    assert.equal(JSON.parse(last).t, new Date(h.t.now).toISOString(), "the audit line carries the app's time");
   } finally { await h.close(); }
 });

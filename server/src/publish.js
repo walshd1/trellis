@@ -72,14 +72,14 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
   const maxBytes = num(config.publishMaxBytes, 6 * 1024 * 1024);
   const minFill = num(config.publishMinFillMs, 2500);
   const off = config.publish === false;
-  const viewsPerIp = createLimiter(60000, num(config.publishViewMax, 300));
-  const postsPerIp = createLimiter(10 * 60000, num(config.formPostMax, 5));
-  const postsPerForm = createLimiter(3600e3, num(config.formPostFormMax, 100));
-  const talkPerIp = createLimiter(10 * 60000, num(config.talkPostMax, 5));
-  const talkPerView = createLimiter(3600e3, num(config.talkViewMax, 60));
-  const votesPerIp = createLimiter(10 * 60000, num(config.voteMax, 30));
-  const votesPerView = createLimiter(3600e3, num(config.voteViewMax, 300)); // security review v80: address rotation can't stuff a view
   const now = () => clock().getTime();
+  const viewsPerIp = createLimiter(60000, num(config.publishViewMax, 300), now);
+  const postsPerIp = createLimiter(10 * 60000, num(config.formPostMax, 5), now);
+  const postsPerForm = createLimiter(3600e3, num(config.formPostFormMax, 100), now);
+  const talkPerIp = createLimiter(10 * 60000, num(config.talkPostMax, 5), now);
+  const talkPerView = createLimiter(3600e3, num(config.talkViewMax, 60), now);
+  const votesPerIp = createLimiter(10 * 60000, num(config.voteMax, 30), now);
+  const votesPerView = createLimiter(3600e3, num(config.voteViewMax, 300), now); // security review v80: address rotation can't stuff a view
   const dir = ns => path.join(store.nsDir(ns), "published");
   const file = (ns, id) => path.join(dir(ns), id + ".json");
   const subsFile = (ns, id) => path.join(dir(ns), id + ".subs.json");
