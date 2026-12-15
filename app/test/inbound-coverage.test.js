@@ -45,7 +45,7 @@ const ALLOW = {
   "js/integrations/plugin-api-folders.js#message#1": "frame-side boot script for plug-in folders (runs inside the sandboxed frame)",
   "js/io/io-more-core.js#message#1": "the bookmarklet's own code (runs on the page being clipped, not in Trellis)",
   // ---- signals whose payload is ignored: the only effect is protective (lock, freeze, reload) ----
-  "js/core/ui-base.js#storage#1": "keyed on trellis-lock-v1 being set in another tab: locks this one; the value is not read",
+  "js/core/ui-render.js#storage#1": "keyed on trellis-lock-v1 being set in another tab: locks this one; the value is not read",
   "js/core/storage.js#storage#1": "keyed on the at-rest key changing in another tab: freezes and reloads; the value is not read",
   "js/security/secrets-and-allowlists.js#storage#1": "keyed on the vault key: Vault.reload() reads it again through its own sealed format",
   "js/security/applock.js#storage#1": "another tab erased the device or removed the lock: neuter / reload; the value is not read",

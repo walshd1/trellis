@@ -57,8 +57,8 @@ test("SPL-02 GX.cal: MARKER at start-up, the engine with sources-cal.js", () => 
 });
 
 test("SPL-03 lazyBody: Loading… and a load first, then the group's renderer", () => {
-  const src = read("js/core/ui-base.js");
-  const m = /const LZ_BODY = \{\};\n(?:\/\*\*.*\*\/\n)?(const lazyBody = [\s\S]*?\n\};)/.exec(src); assert.ok(m, "lazyBody in ui-base.js");
+  const src = read("js/core/ui-lazy.js");
+  const m = /const LZ_BODY = \{\};\n(?:\/\*\*.*\*\/\n)?(const lazyBody = [\s\S]*?\n\};)/.exec(src); assert.ok(m, "lazyBody in ui-lazy.js");
   const log = [];
   const ctx = vm.createContext({ log, esc: s => s, LX: (k, fb) => fb, renderBody: () => log.push("render"), Lazy: { use: (g, fn) => { log.push("use " + g); ctx.pending = fn; } } });
   vm.runInContext("const LZ_BODY = {};\n" + m[1] + "\nglobalThis.LZ_BODY = LZ_BODY; globalThis.lazyBody = lazyBody;", ctx);

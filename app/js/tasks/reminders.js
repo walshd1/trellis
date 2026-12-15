@@ -93,6 +93,7 @@ function snooze(t, v) {
   saveTask(t); remindersChanged(t); S.alerts = S.alerts.filter(a => a.id !== t.id); renderAlerts(); toast(I7("t.Snoozeduntil", "Snoozed until {v}", { v: fmtWhen(at) }));
 }
 function renderAlerts() { return Layers.run("renderAlerts", renderAlertsBase, arguments, this); }
+RENDER_PARTS.push(renderAlerts); // drawn in every render (js/core/ui-render.js renderNow)
 /** Draw #alerts from S.alerts (digest and task cards with Done / Snooze / Open buttons), dropping alerts of tasks that are closed or gone. renderAlerts adds the ALERT_AFTER entries on top. */
 function renderAlertsBase() {
   const el = $("#alerts"); if (!el) return;

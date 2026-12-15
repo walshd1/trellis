@@ -144,6 +144,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the UI shell is nine start-up files in js/core/ in place of one (`ui-base.js`, 1,038 lines): `ui-base.js` keeps
+  the registries, `Hooks`, `Pipes` and `Layers` (and its own script tag, which the SECURITY claim depends on), then
+  `ui-lazy.js`, `ui-helpers.js`, `ui-render.js` (render loop and app-lock bootstrap), `ui-sidebar.js`, `ui-rows.js`,
+  `ui-quickadd.js`, `ui-filters.js` and `ui-views.js`. The code runs in the same order (only the filter bar's
+  definitions now come before the list views), no global name changes, and the bundled page still makes 35 start-up
+  requests. The render loop draws the alerts through a new `RENDER_PARTS` registry that js/tasks/reminders.js fills, in
+  place of a `typeof renderAlerts` guard that would have cut a start-up bundle. Clean code audit CORE-03 step 1.
 - Tooling: the start-up ratchet counts what the bundled build ships. `app/test/startup.test.js` SU-01 now holds the
   scripts the bundled page requests at start-up (35: one per `scripts/bundle.js` start-up chunk plus the other script
   tags) in place of the 239 source scripts, and SU-03 the bundled PWA precache (47 files) in place of the source-mode 255;

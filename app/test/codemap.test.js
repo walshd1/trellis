@@ -27,7 +27,7 @@ ok("CODEMAP-2 the map covers the start-up scripts and finds known facts", () => 
   assert.ok(r.info["js/core/ui-base.js"].globals.some(g => g.name === "DRAWER_SECTIONS"), "ui-base.js defines DRAWER_SECTIONS");
   for (const f of ["js/review/contexts-step.js", "js/sync/move-guard.js"]) {
     assert.strictEqual(r.info[f].load.kind, "lazy", f + " loads lazily");
-    assert.ok(r.info[f].load.by.includes("js/core/ui-base.js"), f + ": through ui-base.js lzJS");
+    assert.ok(r.info[f].load.by.includes("js/core/ui-lazy.js"), f + ": through ui-lazy.js lzJS");
   }
   assert.strictEqual(r.sites.length, require("../../scripts/arch-metrics.js").analyse().totals.overrides, "every override site of arch-metrics is listed");
 });

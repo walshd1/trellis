@@ -5,7 +5,7 @@ const path = require("path");
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 
 const ROOT = path.join(__dirname, "..");
-const JS = ["js/core/engine.js", "js/core/recur.js", "js/core/parse.js", "js/io/importers.js", "js/core/ids.js", "js/core/store.js", "js/core/core.js", "js/core/ui-base.js", "js/review/flows.js"];
+const JS = ["js/core/engine.js", "js/core/recur.js", "js/core/parse.js", "js/io/importers.js", "js/core/ids.js", "js/core/store.js", "js/core/core.js", "js/core/ui-base.js", "js/core/ui-lazy.js", "js/core/ui-helpers.js", "js/core/ui-render.js", "js/core/ui-sidebar.js", "js/core/ui-rows.js", "js/core/ui-quickadd.js", "js/core/ui-filters.js", "js/core/ui-views.js", "js/review/flows.js"];
 for (const f of JS) if (!fs.existsSync(path.join(ROOT, f))) throw new Error("ui-flows harness: " + f + " is missing");
 
 

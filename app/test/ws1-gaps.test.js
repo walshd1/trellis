@@ -15,14 +15,14 @@ let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log("  ok - " + name); };
 const start = new Set(startupScripts());
 
-ok("WS1U-01 G1: rows rendered without the project chip still show IDENT-n (js/core/ui-base.js rowMeta)", () => {
-  const s = read("js/core/ui-base.js");
+ok("WS1U-01 G1: rows rendered without the project chip still show IDENT-n (js/core/ui-rows.js rowMeta)", () => {
+  const s = read("js/core/ui-rows.js");
   const fn = s.slice(s.indexOf("function rowMeta("), s.indexOf("/** List \"Details\" toggle"));
   assert.match(fn, /else if \(p && p\.identifier && t\.num\) meta\.push\(`<span class="mono m-ident">\$\{esc\(p\.identifier\)\}-\$\{esc\(t\.num\)\}<\/span>`\)/);
 });
 
 ok("WS1U-02 G2: the countdown reads dueCountdown, unset follows the Things look", () => {
-  const s = read("js/core/ui-base.js");
+  const s = read("js/core/ui-rows.js");
   assert.match(s, /S\.settings\.dueCountdown \?\? S\.settings\.lookFeel === "things"/);
   const c = read("js/settings/choices.js");
   assert.match(c, /\{ id: "C78", area: "views", key: "dueCountdown", def: false,/);

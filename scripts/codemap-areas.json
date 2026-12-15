@@ -779,6 +779,38 @@
   "js/core/ui-base.js": {
    "area": "core"
   },
+  "js/core/ui-lazy.js": {
+   "area": "core",
+   "note": "Part 2 of the UI shell (split out of js/core/ui-base.js, clean code audit CORE-03): the lazy loader, Lazy groups, lazyLayer / lazyBody and the W13B / W13E stubs."
+  },
+  "js/core/ui-helpers.js": {
+   "area": "core",
+   "note": "Part 3 of the UI shell (split out of js/core/ui-base.js, CORE-03): L / LX / LXP, srSay, addStyle, the shell icons and the per-device layout preferences."
+  },
+  "js/core/ui-render.js": {
+   "area": "core",
+   "note": "Part 4 of the UI shell (split out of js/core/ui-base.js, CORE-03): the render loop and the app-lock bootstrap (its capture listeners keep their place in the script order)."
+  },
+  "js/core/ui-sidebar.js": {
+   "area": "core",
+   "note": "Part 5 of the UI shell (split out of js/core/ui-base.js, CORE-03): the area filter and the sidebar."
+  },
+  "js/core/ui-rows.js": {
+   "area": "core",
+   "note": "Part 6 of the UI shell (split out of js/core/ui-base.js, CORE-03): task rows and list semantics."
+  },
+  "js/core/ui-quickadd.js": {
+   "area": "core",
+   "note": "Part 7 of the UI shell (split out of js/core/ui-base.js, CORE-03): route meta, the view header and the quick-add bar."
+  },
+  "js/core/ui-filters.js": {
+   "area": "core",
+   "note": "Part 8 of the UI shell (split out of js/core/ui-base.js, CORE-03): the shared task filters, grouping and the list toolbar."
+  },
+  "js/core/ui-views.js": {
+   "area": "core",
+   "note": "Part 9 of the UI shell (split out of js/core/ui-base.js, CORE-03): renderBody and the core list views."
+  },
   "js/calendar/calendar.js": {
    "area": "calendar"
   },
