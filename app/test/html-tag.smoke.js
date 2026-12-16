@@ -60,6 +60,8 @@
  *   HT-42 js/sync/account.js the Account section (loading, signed out in each view, signed in with and without
  *         devices, passkeys, organisations and billing) and its dialogs (passphrase steps, Add a passkey, the e-mail link
  *         dialogs, the organisation dialog as owner and as admin)
+ *   HT-43 js/integrations/plugin-packages.js the plug-in packages section (a package under review in each form, the
+ *         catalogue with installed, updatable and new entries, empty and not loaded, its address, messages, as an artifact)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1006,6 +1008,41 @@ const SNAP_ACCT = async () => {
   return out;
 };
 
+/* Plug-in packages (HT-43): two installed packages with hostile names and a pasted plug-in; the section with the
+   built-in catalogue; a package under review with a hostile id, name, description, author, permissions, SHA-256,
+   warnings and code (pinned by the catalogue, of the ZIP), then with nothing optional (of the code, of named files); a
+   catalogue with a hostile name listing one installed package, one with an update and a new one; an empty catalogue;
+   no catalogue (idle, loading); a catalogue address set; messages; and the page as a claude.ai artifact. */
+const SEED_PKG = () => { S.settings.featPlugins = true; saveSettings(); return { pid: null }; };
+const SNAP_PKG = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, W = W10IUI, K = "trellis-plugins-v1", M = W._h.META();
+  const keep = { list: localStorage.getItem(K), review: W.plg.review, index: W.plg.index, busy: W.busy.idx, url: M.get("w10iIndexUrl", ""), claude: window.claude };
+  const sec = () => OrgPlugins.sections["w10i-plg"]();
+  try {
+    localStorage.setItem(K, JSON.stringify({ enabled: true, list: [{ id: "p1", name: "Pasted " + X, code: "a()" },
+      { id: "pkg-one", name: "One " + X, code: "b()", v: "1.0.0", pkg: { id: "one" } }, { id: "pkg-two", name: "Two " + X, code: "c()", v: "", pkg: { id: "two" } }] }));
+    W.plg.review = null; out.plain = sec();
+    W.plg.review = { id: "rev" + X, name: "Rev " + X, version: "1.2.3" + X, description: "Desc " + X, author: "Auth " + X, permissions: ["network", "p" + X], sha: "ab" + X, shaCovers: "zip", shaPinned: true,
+      warnings: ["Warn " + X, "W2"], code: "run() // " + X + "</pre>" };
+    out.review = sec();
+    W.plg.review = { id: "r2", name: "R2", version: "0.0.1", permissions: [], sha: "", shaCovers: "code", warnings: [], code: "" }; out["review bare"] = sec();
+    W.plg.review.shaCovers = "manifest.json, " + X; out["review files"] = sec();
+    W.plg.review.shaCovers = undefined; out["review default"] = sec(); W.plg.review = null;
+    W.plg.index = { from: "https://idx.test/" + X, name: "Index " + X, plugins: [{ id: "one", name: "One " + X, version: "1.0.0", description: "D1 " + X },
+      { id: "two", name: "Two " + X, version: "2.0.0", description: "D2 " + X }, { id: "new" + X, name: "New " + X, version: "0.1.0" + X, description: "" }], errors: [] };
+    out.catalogue = sec();
+    W.plg.index = { from: "", plugins: [], errors: [] }; out["catalogue empty"] = sec();
+    W.plg.index = null; W.busy.idx = false; out["no catalogue"] = sec(); W.busy.idx = true; out["no catalogue loading"] = sec(); W.busy.idx = false;
+    M.set("w10iIndexUrl", "https://idx.test/a?b=" + X); out["catalogue address"] = sec();
+    W._h.say("plg", "Plg " + X, "err"); W._h.say("cat", "Cat " + X, "ok"); out.messages = sec(); W._h.say("plg", "", ""); W._h.say("cat", "", "");
+    window.claude = { use: () => null }; out.artifact = sec();
+  } finally {
+    if (keep.list == null) localStorage.removeItem(K); else localStorage.setItem(K, keep.list);
+    Object.assign(W.plg, { review: keep.review, index: keep.index }); W.busy.idx = keep.busy; M.set("w10iIndexUrl", keep.url); window.claude = keep.claude;
+  }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1036,6 +1073,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "time-tracking-pages" ? [SEED_TTP2, SNAP_TTP2, "sppages"]
     : files[0] === "nextcloud" ? [SEED_QNC, SNAP_QNC, "nextcloud"]
     : files[0] === "account" ? [SEED_ACCT, SNAP_ACCT, "acct"]
+    : files[0] === "plugin-packages" ? [SEED_PKG, SNAP_PKG, "plugins"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1172,4 +1210,10 @@ run(async () => {
       && /name="next"/.test(now["step pass"]) && /danger/.test(now["step del"]) && /acct-pk-add/.test(now["passkey add"]) && /acct-verify/.test(now["link verify"]) && /acct-reset/.test(now["link reset"]) && /acct-accept/.test(now["link invite"])
       && /acct-transfer/.test(now["org owner"]) && /acct-irm/.test(now["org owner"]) && /acct-org-del/.test(now["org owner"]) && !/acct-org-del/.test(now["org admin"]), "the checked markup holds every account view, step, link dialog and both organisation dialogs");
   }, Object.assign({ http: true }, O));
+  await T("HT-43", async ({ p, ev, ok }) => { // js/integrations/plugin-packages.js
+    const now = await compare(p, ev, ok, "pkg", ["plugin-packages"]);
+    ok(/w10i-cat-pick/.test(now.plain) && /w10i-plg-install/.test(now.review) && /data-w10i-sha-ok/.test(now.review) && /px-msg err/.test(now.review) && !/data-w10i-sha-ok/.test(now["review bare"])
+      && /chip on/.test(now.catalogue) && /Review update/.test(now.catalogue) && /This catalogue lists no plug-ins/.test(now["catalogue empty"]) && /w10i-idx-load/.test(now["no catalogue"]) && /disabled/.test(now["no catalogue loading"])
+      && /w10i-idx-reset/.test(now["catalogue address"]) && /Installed packages/.test(now.plain) && /installed web app/.test(now.artifact), "the checked markup holds the review in each form, the catalogue in each state, the address, the messages and the artifact note");
+  }, O);
 });

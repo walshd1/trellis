@@ -3210,7 +3210,7 @@ Plug-in object model and limits (W9D
 Plug-in packages (pure
 
 - Loads: lazy, loaded by `js/integrations/plugins.js Lazy.group("plugins")`; From js/wave10-int.js (step 3), at its slot in section order. The pure plug-in package part moves down to its install UI (both W10I members and module.exports in Node); nothing in the w10i files before it reads those members at load time. The w10i style block stays last, as before.
-- Tests: d-plugins.smoke.js, features.smoke.js, redteam-client2.smoke.js, wave10-int.smoke.js, wave10-int.test.js
+- Tests: d-plugins.smoke.js, features.smoke.js, html-tag.smoke.js, redteam-client2.smoke.js, wave10-int.smoke.js, wave10-int.test.js
 
 <a id="f-js-integrations-plugin-runner-js"></a>
 ### js/integrations/plugin-runner.js

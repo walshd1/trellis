@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the plug-in packages section (js/integrations/plugin-packages.js: install from a ZIP or an address, the package
+  review with its permissions, SHA-256, warnings and code, the installed packages and the curated catalogue) builds its
+  markup with the `html` tag; 38 `esc()` calls gone. New test HT-43.
 - App: the hosted Account section (js/sync/account.js: sign in, create an account, forgot passphrase, the signed-in
   view with devices, passkeys, organisations and billing) and its dialogs (passphrase steps, Add a passkey, the e-mail
   link dialogs, the organisation dialog) build their markup with the `html` tag; 100 `esc()` calls gone. New test
