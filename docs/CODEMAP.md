@@ -2128,7 +2128,7 @@ Weekly review: the optional Contexts step (ContextsStep, merged into W13E; strin
 Settings → Data's export, restore and import plans, prefix fl
 
 - Loads: lazy, loaded by `js/review/flows.js Lazy.group("flowsdata")`; Settings → Data's export, restore and import plans, the Lazy group "flowsdata" of js/review/flows.js.
-- Tests: features.smoke.js, inbound-coverage.test.js, link-providers.test.js
+- Tests: features.smoke.js, html-tag.smoke.js, inbound-coverage.test.js, link-providers.test.js
 
 <a id="f-js-review-mind-sweep-js"></a>
 ### js/review/mind-sweep.js

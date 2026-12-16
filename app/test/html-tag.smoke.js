@@ -47,6 +47,9 @@
  *         slides deck and the chat panel (AI off, on, thinking, with and without messages and context)
  *   HT-36 js/integrations/plugins-api.js the shared plug-ins section (every approval state, the confirm steps, nothing
  *         shared) and the plug-in dialogs (alert, confirm, prompt, a form with every field type)
+ *   HT-37 js/review/flows-data.js the Settings → Data dialogs: the export copy box, restore (unreadable, to review,
+ *         merged), an import plan (long, short), its result, an import error and the CSV column mapper (with and
+ *         without a title column)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -807,6 +810,42 @@ const SNAP_PLG = async () => {
   return out;
 };
 
+/* Settings → Data dialogs (HT-37): tasks and a project with hostile names; the Mindwtr CSV export drawn in the copy box
+   (as where nothing can download), a backup that can't be read and one to restore (merged, then undone), Todoist and
+   generic CSV files with hostile titles, columns and file names (the plan, the plan applied then undone, a plan that
+   can't be built, the CSV column mapper with and without a title column). Every dialog goes through its real handler,
+   with the files handed over as File objects. */
+const SEED_FLD = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  const pr = createProject({ name: "Proj " + X });
+  createTask({ title: "Task " + X, projectId: pr.id, tags: ["t" + X], notes: "n " + X });
+  return { pid: null };
+};
+const SNAP_FLD = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, DO = Flows.DO;
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const until = async f => { for (let i = 0; i < 600 && !f(); i++) await new Promise(requestAnimationFrame); return f(); };
+  const shown = async (k, run) => { closeModal(); await run(); await until(() => document.querySelector("#modalWrap h2")); out[k] = wrap(); };
+  const el = (name, text) => ({ files: [new File([text], name)], value: "" });
+  const cl = window.claude; window.claude = { use: () => {} };
+  try { await shown("copy box", () => DO["export-mwcsv"]()); } finally { if (cl === undefined) delete window.claude; else window.claude = cl; }
+  await shown("restore bad", () => DO["restore-file"](el("bad " + X + ".json", "not json")));
+  const backup = { version: 2, exportedAt: "2026-01-02T00:00:00Z" + X, tasks: [{ id: "rb1", title: "Restored " + X, status: "next", createdAt: 1 }], projects: [{ id: "rp1", name: "RP " + X }], areas: [], settings: {} };
+  await shown("restore", () => DO["restore-file"](el("backup " + X + ".json", JSON.stringify(backup))));
+  await shown("restore merged", () => DO["restore-merge"]()); DO["restore-undo"]();
+  const head = "TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE\n";
+  const rows = Array.from({ length: 12 }, (_, i) => `task,"Todo ${i} ${X.replace(/"/g, '""')} @lab${i}",d,4,1,,,2026-03-0${(i % 9) + 1},en,\n`).join("");
+  await shown("todoist plan", () => DO["imp-todoist"](el("Inbox " + X + ".csv", head + rows)));
+  await shown("todoist applied", () => DO["imp-apply"]()); DO["imp-undo"]();
+  await shown("todoist small", () => DO["imp-todoist"](el("Small.csv", head + rows.split("\n")[0] + "\n")));
+  await shown("ticktick error", () => DO["imp-ticktick"](el("tt " + X + ".csv", "nothing,here\n1,2\n")));
+  const gen = `Title,Due date,Labels,<i>Odd</i> ${X.replace(/"/g, '""')}\n"Gen ${X.replace(/"/g, '""')}",2026-04-05,"a,b",x\nSecond,2026-04-06,,y\n`;
+  await shown("csv mapper", () => DO["imp-generic"](el("gen " + X + ".csv", gen)));
+  DO["csv-map"]({ dataset: { i: "0" }, value: "ignore" }); out["csv mapper no title"] = wrap();
+  closeModal();
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -832,6 +871,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "timers-and-stats-ui" ? [SEED_TW2, SNAP_TW2, "taskwarrior"]
     : files[0] === "docs-ai-ui" ? [SEED_DXA, SNAP_DXA, "docsai"]
     : files[0] === "plugins-api" ? [SEED_PLG, SNAP_PLG, "plugins"]
+    : files[0] === "flows-data" ? [SEED_FLD, SNAP_FLD, "flowsdata"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -938,5 +978,9 @@ run(async () => {
       && /btn sm danger/.test(now["section confirm"]) && /btn sm danger/.test(now["section confirm changed"]) && !/w5b-plg-in/.test(now["section empty"])
       && /w5b-plg-from/.test(now["dialog alert"]) && !/<p>/.test(now["dialog alert bare"]) && /data-v="cancel"/.test(now["dialog confirm"]) && /name="value"/.test(now["dialog prompt"])
       && /type="checkbox"/.test(now["dialog form"]) && /<select/.test(now["dialog form"]) && /<textarea/.test(now["dialog form"]) && /type="date"/.test(now["dialog form"]) && /required/.test(now["dialog form"]), "the checked markup holds every kind of shared plug-in, the confirm steps, the line diff and every dialog and field type");
+  }, O);
+  await T("HT-37", async ({ p, ev, ok }) => { // js/review/flows-data.js
+    const now = await compare(p, ev, ok, "fld", ["flows-data"]);
+    ok(/flExportText/.test(now["copy box"]) && /fl-err/.test(now["restore bad"]) && /fl-kpis/.test(now.restore) && /restore-merge/.test(now.restore) && /fl-table/.test(now["todoist plan"]) && /and \d+ more/.test(now["todoist plan"]) && /imp-undo/.test(now["todoist applied"]) && /restore-undo/.test(now["restore merged"]) && !/more<\/p>/.test(now["todoist small"]) && /fl-err/.test(now["ticktick error"]) && /csv-map/.test(now["csv mapper"]) && /fl-table/.test(now["csv mapper"]) && now["csv mapper no title"] !== now["csv mapper"], "the checked markup holds the copy box, both restore dialogs, the import plan, its result, an import error and the CSV mapper in two states");
   }, O);
 });

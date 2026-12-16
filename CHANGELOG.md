@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Settings → Data dialogs (js/review/flows-data.js: the export copy box, restore, the import plans and their
+  results, import errors and the CSV column mapper) build their markup with the `html` tag; 43 `esc()` calls gone. New
+  test HT-37 reaches every dialog through its real handler.
 - App: the plug-in dialogs and the shared plug-ins section (js/integrations/plugins-api.js: alert, confirm, prompt and
   form dialogs; each shared plug-in with its approval state, line diff, code and fingerprint) build their markup with
   the `html` tag; 54 `esc()` calls gone. New test HT-36 covers every approval state and field type.
