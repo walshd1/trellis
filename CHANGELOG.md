@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Activity page (js/projects/activity-log-ui.js) builds its markup with the `html` tag; 19 of its 21 `esc()`
+  calls gone (the empty state's two stay: `emptyHTML` takes markup). New test HT-64.
 - App: the [[ link picker and the Aliases row of notes (js/notes/wikilinks.js) build their markup with the `html` tag;
   14 `esc()` calls gone. New test HT-63.
 - App: the Obsidian vault section in Settings (js/integrations/obsidian-watch.js) builds its markup with the `html` tag;

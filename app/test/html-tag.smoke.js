@@ -101,6 +101,7 @@
  *   HT-62 js/integrations/obsidian-watch.js the Obsidian vault section (no folder access; no vault; waiting for
  *         permission; watched, with the last change and each option)
  *   HT-63 js/notes/wikilinks.js the [[ picker (pages, Create, headings, blocks, notices) and the Aliases row
+ *   HT-64 js/projects/activity-log-ui.js the Activity page (each Show filter, a project, Show older activity, no events)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1642,6 +1643,31 @@ const SNAP_WL = async () => {
   return out;
 };
 
+/* The Activity page (HT-64): a project with a hostile name, colour and comment, tasks with hostile titles and history
+   (added, changed fields with hostile values, completed, reopened, by someone else, deleted) over two days; every Show
+   filter, the project filter, Show older activity and an empty feed. */
+const SEED_ACT = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, at = Date.parse("2026-11-16T09:00:00"), day = 864e5;
+  const p = createProject({ name: "Act " + X }); p.color = "red;background:url(x)"; p.comments = [{ id: "c1", at: at - 3600e3, text: "Note " + X, by: "Bo " + X }]; saveProject(p);
+  const a = createTask({ title: "Task " + X, projectId: p.id }), b = createTask({ title: "" }), c = createTask({ title: "Gone " + X, projectId: p.id });
+  a.activity = [{ at: at - day, field: "created" }, { at: at - 7200e3, field: "title", from: "Old " + X, to: "Task " + X, by: "Ann " + X }, { at: at - 3000e3, field: "status", from: "next", to: "done" }, { at: at - 2000e3, field: "status", from: "done", to: "next" }, { at: at - 1000e3, field: "priority", from: 1, to: 3 }];
+  b.activity = [{ at: at - day - 5000, field: "created", by: "you" }, { at: at - 500e3, field: "due", from: "", to: "2026-11-20" }];
+  c.activity = [{ at: at - 100e3, field: "deleted" }]; c.deletedAt = at - 100e3;
+  [a, b, c].forEach(t => { S.tasks[t.id] = t; });
+  return { pid: p.id };
+};
+const SNAP_ACT = ([pid]) => {
+  const out = {}, u = OrgWs._h.ui(), pr = S.projects[pid], keep = { act: u.act, color: pr.color }, H = () => BODY["ox-activity"]();
+  pr.color = `red;" data-x="<b>&amp;`; // here, not in the seed: saving keeps only colours
+  try {
+    ["all", "added", "completed", "changed", "deleted", "comments"].forEach(kind => { u.act = { kind, project: "", limit: 100 }; out[kind] = H(); });
+    u.act = { kind: "all", project: pid, limit: 100 }; out.project = H();
+    u.act = { kind: "all", project: "", limit: 2 }; out.older = H();
+    u.act = { kind: "comments", project: "none", limit: 100 }; out.empty = H();
+  } finally { u.act = keep.act; pr.color = keep.color; }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1693,6 +1719,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "tracker-sources" ? [() => ({}), SNAP_TRK, "trackers"]
     : files[0] === "obsidian-watch" ? [() => ({}), SNAP_OBS, "obsidian"]
     : files[0] === "wikilinks" ? [SEED_WL, SNAP_WL, "editor"]
+    : files[0] === "activity-log-ui" ? [SEED_ACT, SNAP_ACT, "activity"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1938,5 +1965,10 @@ run(async () => {
     ok(/Alpha &lt;img/.test(now["picker alpha"]) && /w11n-lp-create/.test(now["picker none"]) && /w11n-lp-heading/.test(now["picker headings"]) && /style="--l:1">#<\/span><span class="w11n-lp-t">Head /.test(now["picker headings"]) && /w11n-lp-block/.test(now["picker blocks"])
       && /disabled/.test(now["picker unknown page"]) && /w11n-lp-f/.test(now["picker empty"]) && (now.aliases.match(/w11n-al-chip/g) || []).length === 3 && /data-v="p1&lt;img/.test(now.aliases) && !/w11n-al-chip/.test(now["aliases none"]),
     "the checked markup holds the picker's pages, Create, headings, blocks and notices, and the aliases row");
+  }, O);
+  await T("HT-64", async ({ p, ev, ok }) => { // js/projects/activity-log-ui.js
+    const now = await compare(p, ev, ok, "act", ["activity-log-ui"]);
+    ok((now.all.match(/class="group"/g) || []).length >= 2 && /Task &lt;img/.test(now.all) && /Old &lt;img/.test(now.all) && /Ann &lt;img/.test(now.all) && /ox-act-proj/.test(now.all) && /<span class="ox-act-name">Gone/.test(now.deleted)
+      && /Note &lt;img/.test(now.comments) && /more-toggle/.test(now.older) && /class="empty"/.test(now.empty) && /Act &lt;img/.test(now.project), "the checked markup holds the filters, each day's events, their tasks, projects and people, Show older and the empty feed");
   }, O);
 });

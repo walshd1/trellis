@@ -1679,7 +1679,7 @@ Area page ("space": its projects and pages) with Duplicate area, and grid Wrap t
 The Activity page, loaded on first visit
 
 - Loads: lazy, loaded by `js/projects/activity-log.js Lazy.group("activity")`; The Activity page, split from js/projects/activity-log.js: the "activity" Lazy group.
-- Tests: features.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-projects-database-calendar-js"></a>
 ### js/projects/database-calendar.js
