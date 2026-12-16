@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Habits and Boards pages (js/tasks/time-tracking-pages.js: counter cards with their sparklines, the boards
+  list, a board's panels, the board editor and the note dialog) build their markup with the `html` tag; 41 `esc()`
+  calls gone. Fixed on the way: a counter's unit (stored in settings, which sync) went into the Habits page unescaped;
+  it is now text. New tests HT-39 (same markup as before) and HT-40 (the unit is escaped; fails on the old file).
 - App: the OmniProject section (js/integrations/omniproject.js: connect form, status, catalogue, notifications and
   webhook) builds its markup with the `html` tag; 43 `esc()` calls gone. New test HT-38.
 - App: the Settings → Data dialogs (js/review/flows-data.js: the export copy box, restore, the import plans and their

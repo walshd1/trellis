@@ -1414,7 +1414,7 @@ Template gallery: bundled project templates (W7U.galleryTemplates; w7u). Loads l
 The Habits and Boards pages of js/tasks/time-tracking.js (Super Productivity simple counters and rule-based boards)
 
 - Loads: lazy, loaded by `js/tasks/time-tracking.js Lazy.group("sppages")`; The Habits and Boards pages, split from js/tasks/time-tracking.js for the start-up weight: the "sppages" Lazy group.
-- Tests: features.smoke.js, startup-split.test.js
+- Tests: features.smoke.js, html-tag.smoke.js, startup-split.test.js
 
 <a id="f-js-tasks-time-tracking-ui-js"></a>
 ### js/tasks/time-tracking-ui.js

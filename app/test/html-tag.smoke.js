@@ -52,6 +52,9 @@
  *         without a title column)
  *   HT-38 js/integrations/omniproject.js the OmniProject section (before loading, not connected, connected with and
  *         without the catalogue, notifications and webhook)
+ *   HT-39 js/tasks/time-tracking-pages.js the Habits page, the Boards list, a board, the board editor and the note
+ *         dialog (each with and without content)
+ *   HT-40 the same file: a counter's unit is escaped on the Habits page (it went in unescaped before the html tag)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -871,6 +874,38 @@ const SNAP_OMNI = () => {
   return out;
 };
 
+/* Habits and Boards pages (HT-39): counters with hostile titles, icons, colours and notes (a click counter with a goal,
+   scheduled weekdays, a reminder and a streak, a running stopwatch, a countdown), tasks with hostile titles and tags,
+   a board with hostile panel names (one panel with no matches) and a project to pick. The Habits page, the Boards list,
+   a board, the board editor and the note dialog are drawn, then each again with nothing in it. A counter's unit is
+   checked on its own (HT-40): before the html tag it reached the page unescaped. */
+const SEED_TTP2 = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, d = SP._h.spDay();
+  S.settings.counters = [{ id: "c1", title: "Water " + X, type: "click", color: "#1188ff", icon: "W" + X, countOnDay: { [d]: 3, [addDays(d, -2)]: 5 }, trackStreaks: true, streakMin: 2, unit: "glasses",
+      streakWeekDays: [1, 2, 3], remindAt: "09:30", notes: { [d]: "Note " + X } },
+    { id: "c2", title: "Read " + X, type: "stopwatch", color: "red" + X, countOnDay: { [d]: 1500 }, streakMin: 20 },
+    { id: "c3", title: "Stretch " + X, type: "countdown", countdownMin: 30, isOn: false, countOnDay: {} }];
+  const pr = createProject({ name: "Proj " + X });
+  createTask({ title: "Urgent " + X, tags: ["urgent", "u" + X], projectId: pr.id, priority: 4 }); createTask({ title: "Plain " + X, tags: ["b"] });
+  S.settings.boards = [{ id: "b1", title: "Board " + X, panels: [{ id: "p1", title: "Hot " + X, includeTags: ["urgent", "x" + X], tagMode: "any", excludeTags: ["e" + X], projectId: pr.id, done: "no", scheduled: "any", priority: 4 },
+    { id: "p2", title: "None " + X, includeTags: ["nothing-has-this"], tagMode: "all", excludeTags: [], projectId: null, done: "any", scheduled: "yes", priority: null }, { id: "p3", title: "All", includeTags: [], tagMode: "all", excludeTags: [], projectId: null, done: "any", scheduled: "any", priority: null }] }];
+  saveSettings();
+  return { pid: null };
+};
+const SNAP_TTP2 = () => {
+  const out = {}, wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const b = S.settings.boards[0];
+  out.habits = LZ_BODY.habits(); out.boards = LZ_BODY.boards(); out.board = LZ_BODY["sp-board"]({ board: b });
+  ACT["sp-b-edit"](null, null, { v: "b1" }); out["board editor"] = wrap(); closeModal();
+  ACT["sp-c-note"](null, null, { v: "c1" }); out.note = wrap(); closeModal();
+  ACT["sp-c-note"](null, null, { v: "c3" }); out["note empty"] = wrap(); closeModal();
+  const cs = S.settings.counters, bs = S.settings.boards;
+  S.settings.counters = []; S.settings.boards = []; out["habits none"] = LZ_BODY.habits(); out["boards none"] = LZ_BODY.boards();
+  out["board no panels match"] = LZ_BODY["sp-board"]({ board: { id: "b2", title: "x", panels: [b.panels[1]] } });
+  S.settings.counters = cs; S.settings.boards = bs;
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -898,6 +933,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "plugins-api" ? [SEED_PLG, SNAP_PLG, "plugins"]
     : files[0] === "flows-data" ? [SEED_FLD, SNAP_FLD, "flowsdata"]
     : files[0] === "omniproject" ? [() => ({}), SNAP_OMNI, "omniproject"]
+    : files[0] === "time-tracking-pages" ? [SEED_TTP2, SNAP_TTP2, "sppages"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1012,5 +1048,14 @@ run(async () => {
   await T("HT-38", async ({ p, ev, ok }) => { // js/integrations/omniproject.js
     const now = await compare(p, ev, ok, "omni", ["omniproject"]);
     ok(/omni-load/.test(now.idle) && /disabled/.test(now.busy) && /Failed/.test(now["idle message"]) && /omni-connect/.test(now["not connected"]) && !/omni-sync/.test(now["not connected"]) && /data-omni-projects/.test(now.connected) && /data-omni-hook/.test(now.connected) && /omni-ntest/.test(now.connected) && /omni-hook-off/.test(now.connected) && !/omni-ntest/.test(now["connected bare"]), "the checked markup holds every state of the OmniProject section");
+  }, O);
+  await T("HT-39", async ({ p, ev, ok }) => { // js/tasks/time-tracking-pages.js
+    const now = await compare(p, ev, ok, "ttp2", ["time-tracking-pages"]);
+    ok(/sp-spark/.test(now.habits) && /sp-streak/.test(now.habits) && /sp-hinfo/.test(now.habits) && /sp-hnote/.test(now.habits) && /<rect /.test(now.habits) && /sp-bcard/.test(now.boards) && /kcard/.test(now.board) && /No matching tasks/.test(now.board) && /sp-pform/.test(now["board editor"]) && /sp-b-del/.test(now["board editor"]) && /name="note"/.test(now.note) && /sp-c-new/.test(now["habits none"]) && /sp-b-preset/.test(now["boards none"]), "the checked markup holds the counters, their sparklines, streaks and notes, the boards, a board, the board editor and the note dialog");
+  }, O);
+  await T("HT-40", async ({ ev, ok }) => { // js/tasks/time-tracking-pages.js: a counter's unit is escaped
+    await ev(SEED_TTP2); await ev(() => Lazy.load("sppages"));
+    const h = await ev(() => { const c = S.settings.counters[0]; const u = c.unit; c.unit = `<img src=x onerror="alert(1)">`; try { return LZ_BODY.habits(); } finally { c.unit = u; } });
+    ok(!/<img src=x/.test(h) && /of 2 &lt;img src=x/.test(h), "a counter's unit reaches the Habits page as text (it used to go in unescaped)");
   }, O);
 });
