@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the page history dialog (js/notes/docs-history-ui.js: the version list, each version's block diff, the
+  comparison with now) builds its markup with the `html` tag; 26 `esc()` calls gone. The rendered Markdown of a version
+  (the editor's renderer, then DOMPurify) goes in as raw(). New test HT-49.
 - App: the plug-in commands section, the plug-in task menu entries and the plug-in catalogue
   (js/integrations/plugin-commands.js) build their markup with the `html` tag; 26 `esc()` calls gone. New test HT-48.
 - App: Settings → External calendars (feed colours, categories, Show in Areas) and the project's Link calendar event

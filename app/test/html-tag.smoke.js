@@ -72,6 +72,8 @@
  *         into categories, a plain one; no areas) and the Link calendar event picker (events, none)
  *   HT-48 js/integrations/plugin-commands.js the plug-in commands section (none, with and without keys, waiting for a
  *         key), the task menu entries and the plug-in catalogue (installed, out of date, to confirm, a message)
+ *   HT-49 js/notes/docs-history-ui.js the page history dialog (the version list, each version's changes and the
+ *         comparison with now, a title change, a restored version, the restore confirm step, an empty page)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1223,6 +1225,41 @@ const SNAP_PCMD = async () => {
   return out;
 };
 
+/* Page history (HT-49): a page with a hostile title and four versions (hostile headings, text, a script tag and a
+   title change, one restored) and an empty page. The history dialog with the newest version (its changes, compared
+   with now), an older version picked (its changes, compared with now, the restore confirm step) and the empty page's
+   dialog. Each pane is read once it has stopped loading. */
+const SEED_DXH = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  S.settings.featDocsHistory = true; saveSettings();
+  await Lazy.load("history");
+  DXH.cfg.coalesceMs = 0;
+  const p = AFP.create({ title: "Hist " + X, body: "# Head " + X + "\n\nfirst" });
+  await DXH.close(p.id);
+  AFP.update(p.id, { body: "# Head " + X + "\n\nsecond " + X + "\n\n<script>x()</script>" }); await DXH.close(p.id);
+  AFP.update(p.id, { title: "Renamed " + X, body: "# Head " + X + "\n\nthird" }); await DXH.close(p.id);
+  const l = await DXH.list(p.id); await DXH.restore(p.id, l[l.length - 1].id);
+  const q = AFP.create({ title: "", body: "" });
+  return { pid: [p.id, q.id] };
+};
+const SNAP_DXH = async ([[pid, qid]]) => {
+  const out = {};
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const until = async f => { for (let i = 0; i < 600 && !f(); i++) await new Promise(requestAnimationFrame); return f(); };
+  const settled = async () => { await until(() => { const d = document.querySelector("#modalWrap .dxh-diff"); return d && d.innerHTML && !/Loading…/.test(d.innerHTML); }); return wrap(); };
+  const rows = (await DXH.list(pid)).map(v => v.id);
+  await DXH.open(pid); out.newest = await settled();
+  ACT["dxh-mode"](null, null, { v: "now" }); out["newest now"] = await settled();
+  ACT["dxh-pick"](null, null, { v: rows[2] }); out["older now"] = await settled();
+  ACT["dxh-mode"](null, null, { v: "prev" }); out.older = await settled();
+  ACT["dxh-pick"](null, null, { v: rows[rows.length - 1] }); out.oldest = await settled();
+  ACT["dxh-restore"](); out["oldest confirm"] = await settled();
+  ACT["dxh-pick"](null, null, { v: rows[1] }); out.second = await settled();
+  closeModal();
+  await DXH.open(qid); out.empty = await settled(); ACT["dxh-mode"](null, null, { v: "now" }); out["empty now"] = await settled(); closeModal();
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1259,6 +1296,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "docs-comments-ui" ? [SEED_DXC, SNAP_DXC, "comments"]
     : files[0] === "external-calendars-ui" ? [SEED_GXF, SNAP_GXF, "calendar"]
     : files[0] === "plugin-commands" ? [SEED_PKG, SNAP_PCMD, "plugins"]
+    : files[0] === "docs-history-ui" ? [SEED_DXH, SNAP_DXH, "history"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1426,5 +1464,10 @@ run(async () => {
     const now = await compare(p, ev, ok, "pcmd", ["plugin-commands"]);
     ok(/w7d-small/.test(now["commands none"]) && now["menu none"] === "" && /ox-plg-run/.test(now.commands) && /ux-rebind/.test(now.commands) && /^<hr>/.test(now.menu) && (now.menu.match(/w7d-plg/g) || []).length === 1
       && /w7d-cat-install/.test(now.catalogue) && /w7d-cat-remove/.test(now["catalogue installed"]) && /update available/.test(now["catalogue installed"]) && /btn sm primary/.test(now["catalogue confirm"]) && /px-msg|Msg/.test(now["catalogue message"]), "the checked markup holds the commands, the task menu entry and the catalogue in each state");
+  }, O);
+  await T("HT-49", async ({ p, ev, ok }) => { // js/notes/docs-history-ui.js
+    const now = await compare(p, ev, ok, "dxh", ["docs-history-ui"]);
+    ok(/dxh-day/.test(now.newest) && /chip/.test(now.newest) && /dxh-sum/.test(now.newest) && /data-op="add"/.test(now.older) && /data-op="del"/.test(now["older now"]) && /dxh-tag/.test(now.second) && /Restored from/.test(now.newest)
+      && !/<script>x/.test(now.older) && /Empty page/.test(now.empty), "the checked markup holds the version list, the diffs (added, removed, a title change), the restored label and the empty page");
   }, O);
 });

@@ -2503,7 +2503,7 @@ Built-in diagram renderers of js/notes/docs-embeds.js
 Version history for document pages, the history browser
 
 - Loads: lazy, loaded by `js/notes/docs-history.js Lazy.group("history")`; The history browser (dialog, diff), the Lazy group "history" of js/notes/docs-history.js.
-- Tests: features.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-notes-docs-io-readers-js"></a>
 ### js/notes/docs-io-readers.js

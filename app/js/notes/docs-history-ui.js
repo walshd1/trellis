@@ -4,12 +4,13 @@
  * (DocsHistory / DXH), which loads this file as the Lazy group "history" (Features → Page history, featDocsHistory) on the
  * first DXH.open or ACT dxh-open. Sets DXH.open, DXH.diff and DXH.blocks.
  * Registers: ACT dxh-open, dxh-pick, dxh-mode, dxh-restore; a style sheet. Lazy (not at start-up).
- * Tests: test/docs-history.smoke.js (DXH-xx), test/zk-more.smoke.js, test/features.smoke.js. */
+ * Tests: test/docs-history.smoke.js (DXH-xx), test/zk-more.smoke.js, test/features.smoke.js, test/html-tag.smoke.js (HT-49). */
 "use strict";
 (() => {
   if (!globalThis.document) return;
   const W = DocsHistory;
-  const { IT, esc, $1, $all } = DX;
+  const { IT, $1, $all } = DX;
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const { list, full, record, restore } = W;
   /* ---------- diff ---------- */
   /** Markdown → top-level blocks (the editor's own block parser; blank-line split without it). */
@@ -31,13 +32,13 @@
   }
   /** A version's Markdown rendered for the preview (the editor's renderer, which holds remote images in a space and loads
    *  the rest without a referrer, then DOMPurify keeping that). */
-  const render = md => { try { const h = window.AFE && AFE.renderHTML ? AFE.renderHTML(md) : `<p>${esc(md)}</p>`; return window.DOMPurify ? DOMPurify.sanitize(h, { ADD_ATTR: ["referrerpolicy"] }) : h; } catch (e) { return `<p>${esc(md)}</p>`; } };
+  const render = md => { try { const h = window.AFE && AFE.renderHTML ? AFE.renderHTML(md) : String(html`<p>${md}</p>`); return window.DOMPurify ? DOMPurify.sanitize(h, { ADD_ATTR: ["referrerpolicy"] }) : h; } catch (e) { return String(html`<p>${md}</p>`); } };
   /** The differences between two versions as a line diff (added and removed lines marked, counts, a title change on top). */
   function diffHTML(a, b, titleA, titleB) {
     const d = diff(a, b); const adds = d.filter(x => x.op === "add").length, dels = d.filter(x => x.op === "del").length;
-    const head = titleA !== titleB ? `<div class="dxh-blk dxh-del"><span class="dxh-tag">${esc(IT("hist.title", "Title"))}</span> ${esc(titleA || "")}</div><div class="dxh-blk dxh-add"><span class="dxh-tag">${esc(IT("hist.title", "Title"))}</span> ${esc(titleB || "")}</div>` : "";
-    const sum = `<p class="muted dxh-sum">${esc(IT("hist.sum", "{adds, plural, one {# block added} other {# blocks added}}, {dels, plural, one {# removed} other {# removed}}", { adds, dels }))}</p>`;
-    return sum + head + (d.length ? d.map(x => `<div class="dxh-blk dxh-${x.op}"${x.op === "same" ? "" : ` data-op="${x.op}"`}>${x.op === "add" ? `<span class="dxh-sr">${esc(IT("hist.added", "Added"))}: </span>` : x.op === "del" ? `<span class="dxh-sr">${esc(IT("hist.removed", "Removed"))}: </span>` : ""}${render(x.md)}</div>`).join("") : `<p class="muted">${esc(IT("hist.empty", "Empty page"))}</p>`);
+    const head = titleA !== titleB ? html`<div class="dxh-blk dxh-del"><span class="dxh-tag">${IT("hist.title", "Title")}</span> ${titleA || ""}</div><div class="dxh-blk dxh-add"><span class="dxh-tag">${IT("hist.title", "Title")}</span> ${titleB || ""}</div>` : "";
+    const sum = html`<p class="muted dxh-sum">${IT("hist.sum", "{adds, plural, one {# block added} other {# blocks added}}, {dels, plural, one {# removed} other {# removed}}", { adds, dels })}</p>`;
+    return String(html`${sum}${head}${d.length ? d.map(x => html`<div class="dxh-blk dxh-${x.op}"${x.op === "same" ? "" : html` data-op="${x.op}"`}>${x.op === "add" ? html`<span class="dxh-sr">${IT("hist.added", "Added")}: </span>` : x.op === "del" ? html`<span class="dxh-sr">${IT("hist.removed", "Removed")}: </span>` : ""}${raw(render(x.md))}</div>`) : html`<p class="muted">${IT("hist.empty", "Empty page")}</p>`}`);
   }
 
   /* ---------- UI ---------- */
@@ -47,17 +48,18 @@
   /** The version list of the history dialog, grouped by day, each with its time, device and label. */
   function listHTML() {
     const me = DX.device().id; let day = "";
-    return UI.rows.map((v, i) => {
+    if (!UI.rows.length) return String(html`<p class="muted">${IT("hist.none", "No versions yet. Versions are saved as you edit the page.")}</p>`);
+    return String(html`${UI.rows.map((v, i) => {
       const d = new Date(v.at).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-      const dh = d !== day ? `<div class="dxh-day">${esc(d)}</div>` : ""; day = d;
+      const dh = d !== day ? html`<div class="dxh-day">${d}</div>` : ""; day = d;
       const t = new Date(v.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-      return dh + `<button type="button" class="dxh-v ${UI.sel === v.id ? "on" : ""}" data-act="dxh-pick" data-v="${esc(v.id)}" aria-pressed="${UI.sel === v.id}"><b>${esc(t)}</b>${i === 0 ? ` <span class="chip">${esc(IT("hist.latest", "Latest"))}</span>` : ""}<span class="muted dxh-dev">${esc(v.dev === me ? IT("hist.thisDev", "{name} (this device)", { name: v.devName || "" }) : v.devName || IT("hist.otherDev", "Another device"))}${v.remote || v.synced ? " · ☁" : ""}</span>${labelOf(v) ? `<span class="muted dxh-dev">${esc(labelOf(v))}</span>` : ""}</button>`;
-    }).join("") || `<p class="muted">${esc(IT("hist.none", "No versions yet. Versions are saved as you edit the page."))}</p>`;
+      return html`${dh}<button type="button" class="dxh-v ${UI.sel === v.id ? "on" : ""}" data-act="dxh-pick" data-v="${v.id}" aria-pressed="${UI.sel === v.id}"><b>${t}</b>${i === 0 ? html` <span class="chip">${IT("hist.latest", "Latest")}</span>` : ""}<span class="muted dxh-dev">${v.dev === me ? IT("hist.thisDev", "{name} (this device)", { name: v.devName || "" }) : v.devName || IT("hist.otherDev", "Another device")}${v.remote || v.synced ? " · ☁" : ""}</span>${labelOf(v) ? html`<span class="muted dxh-dev">${labelOf(v)}</span>` : ""}</button>`;
+    })}`);
   }
   /** The selected version's pane: Restore, and its changes against the version before it (or its text). */
   async function paneHTML() {
     const i = UI.rows.findIndex(r => r.id === UI.sel); if (i < 0) return "";
-    let v, base; try { v = await full(UI.pid, UI.rows[i]); } catch (e) { return `<p class="afa-err" role="alert">${esc(e.message)}</p>`; }
+    let v, base; try { v = await full(UI.pid, UI.rows[i]); } catch (e) { return String(html`<p class="afa-err" role="alert">${e.message}</p>`); }
     const p = DX.page(UI.pid) || {};
     if (UI.mode === "now") base = { title: v.title, body: v.body, to: { title: p.title || "", body: p.body || "" } };
     else { let pv = null; try { pv = UI.rows[i + 1] ? await full(UI.pid, UI.rows[i + 1]) : null; } catch (e) { pv = null; } base = { title: pv ? pv.title : "", body: pv ? pv.body : "", to: v }; }
@@ -67,7 +69,7 @@
   async function draw() {
     const box = $1("#modalWrap .dxh"); if (!box) return;
     $1(".dxh-list", box).innerHTML = listHTML();
-    const pane = $1(".dxh-diff", box); pane.innerHTML = `<p class="muted">${esc(IT("hist.loading", "Loading…"))}</p>`;
+    const pane = $1(".dxh-diff", box); pane.innerHTML = String(html`<p class="muted">${IT("hist.loading", "Loading…")}</p>`);
     pane.innerHTML = await paneHTML();
     const p = DX.page(UI.pid); const rb = $1('[data-act="dxh-restore"]', box);
     if (rb) { rb.disabled = !UI.sel || !p || p.locked || !!p.deletedAt || UI.rows[0] && UI.rows[0].id === UI.sel && UI.rows[0].body === p.body; rb.textContent = UI.confirm ? IT("hist.confirm", "Confirm restore") : IT("hist.restore", "Restore this version"); }
@@ -77,10 +79,10 @@
     const p = DX.page(pid); if (!p) return;
     await record(pid, null); // the current text is a version too
     UI.pid = pid; UI.rows = await list(pid); UI.sel = UI.rows[0] ? UI.rows[0].id : null; UI.mode = "prev"; UI.confirm = false;
-    openModal(`<div class="dxh"><h2>${esc(IT("hist.titleOf", "Version history: {title}", { title: DX.titleOf(p) }))}</h2>
-      <p class="sub">${esc(IT("hist.sub", "Saved automatically as you edit (at most one version every few minutes, and when you leave the page). Restoring keeps every version."))}</p>
-      <div class="dxh-grid"><nav class="dxh-list" aria-label="${esc(IT("hist.versions", "Versions"))}"></nav><section class="dxh-main"><div class="seg dxh-mode" role="group"><button type="button" class="${UI.mode === "prev" ? "on" : ""}" data-act="dxh-mode" data-v="prev">${esc(IT("hist.modePrev", "Changes in this version"))}</button><button type="button" data-act="dxh-mode" data-v="now">${esc(IT("hist.modeNow", "Compared with now"))}</button></div><div class="dxh-diff" aria-live="polite"></div></section></div>
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button><button type="button" class="btn primary" data-act="dxh-restore">${esc(IT("hist.restore", "Restore this version"))}</button></div></div>`);
+    openModal(String(html`<div class="dxh"><h2>${IT("hist.titleOf", "Version history: {title}", { title: DX.titleOf(p) })}</h2>
+      <p class="sub">${IT("hist.sub", "Saved automatically as you edit (at most one version every few minutes, and when you leave the page). Restoring keeps every version.")}</p>
+      <div class="dxh-grid"><nav class="dxh-list" aria-label="${IT("hist.versions", "Versions")}"></nav><section class="dxh-main"><div class="seg dxh-mode" role="group"><button type="button" class="${UI.mode === "prev" ? "on" : ""}" data-act="dxh-mode" data-v="prev">${IT("hist.modePrev", "Changes in this version")}</button><button type="button" data-act="dxh-mode" data-v="now">${IT("hist.modeNow", "Compared with now")}</button></div><div class="dxh-diff" aria-live="polite"></div></section></div>
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("close", "Close")}</button><button type="button" class="btn primary" data-act="dxh-restore">${IT("hist.restore", "Restore this version")}</button></div></div>`));
     const m = $1("#modalWrap .modal"); if (m) m.classList.add("dxh-modal");
     await draw();
   }
