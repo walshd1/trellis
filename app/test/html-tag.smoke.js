@@ -82,6 +82,8 @@
  *         imported file with unreadable repeat rules; unnamed feeds)
  *   HT-53 js/calendar/two-way-sync.js the two-way calendar sync section (off; each provider; a hostile calendar ID and
  *         message; projects that sync or not; a run in progress)
+ *   HT-54 js/review/mind-sweep.js Mind Sweep and Paste a list (the sweep's pages with typed lines, the done page with and
+ *         without items; Paste a list and its preview of a file's lines)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1380,6 +1382,29 @@ const SNAP_CAL = async () => {
   return out;
 };
 
+/* Mind Sweep and Paste a list (HT-54): the sweep's pages with hostile lines typed in, Back / Next / Add to inbox, the done
+   page with and without captured items, and Paste a list with a preview of a hostile file's lines. */
+const SNAP_SWEEP = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, D = Flows.DO;
+  const box = () => { const m = document.querySelector("#modalWrap [data-flm]"); return m ? m.innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#") : ""; }; // the dialog title's id is a counter
+  const type = v => document.querySelectorAll("#modalWrap [data-sw]").forEach((el, i) => { el.value = i % 2 ? "" : v + " " + i; });
+  try {
+    D["sweep-open"](); out["sweep first"] = box();
+    type("Call " + X); D["sweep-nav"]({ dataset: { v: 0 } }); out["sweep typed"] = box();
+    D["sweep-nav"]({ dataset: { v: 1 } }); out["sweep second"] = box();
+    type("Fix " + X + " #Home"); D["sweep-nav"]({ dataset: { v: 9 } }); out["sweep last"] = box();
+    D["sweep-nav"]({ dataset: { v: -1 } }); out["sweep back"] = box();
+    D["sweep-finish"](); out["sweep done"] = box(); closeModal();
+    D["sweep-open"](); D["sweep-finish"](); out["sweep done empty"] = box(); closeModal();
+    ACT.braindump(); out.dump = box();
+    const file = (name, text) => ({ files: [{ name, text: async () => text }], value: "" });
+    await D["bd-file"](file("List " + X + ".txt", "- [ ] Buy " + X + " tomorrow #Home\n* Call " + X + " @phone !1\n\nPlain " + X));
+    out["dump preview"] = box();
+    await D["bd-file"](file("one.txt", "Only " + X)); out["dump preview one"] = box();
+  } finally { closeModal(); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1421,6 +1446,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "sp-vikunja-pages" ? [SEED_SPV, SNAP_SPV, "spvpages"]
     : files[0] === "subscriptions-ui" ? [() => ({}), SNAP_VXS, "calendar"]
     : files[0] === "two-way-sync" ? [SEED_CAL, SNAP_CAL, "calsync"]
+    : files[0] === "mind-sweep" ? [() => ({}), SNAP_SWEEP, "sweep"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1612,5 +1638,11 @@ run(async () => {
     const now = await compare(p, ev, ok, "cal", ["two-way-sync"]);
     ok(/gx-cal-provider/.test(now.off) && (now.gcal.match(/data-act-change="gx-cal-proj"/g) || []).length >= 2 && /gx-msg/.test(now.google) && /disabled/.test(now.busy) && /disabled/.test(now["outlook off"]) && !/ disabled>/.test(now.gcal)
       && /value="cal&lt;img/.test(now.gcal) && /&lt;img/.test(now.google), "the checked markup holds the provider choice, the calendar ID, the projects, the switches, the message and Sync now");
+  }, O);
+  await T("HT-54", async ({ p, ev, ok }) => { // js/review/mind-sweep.js
+    const now = await compare(p, ev, ok, "sweep", ["mind-sweep"]);
+    ok(/fl-prog/.test(now["sweep first"]) && /Call &lt;img/.test(now["sweep typed"]) && /data-v="-1"/.test(now["sweep second"]) && /sweep-finish/.test(now["sweep last"]) && /class="chip"/.test(now["sweep done"])
+      && !/sweep-process/.test(now["sweep done empty"]) && /flBdText/.test(now.dump) && (now["dump preview"].match(/data-bd=/g) || []).length === 3 && /List &lt;img/.test(now["dump preview"]) && /qa-preview/.test(now["dump preview one"]),
+    "the checked markup holds the sweep's pages, typed lines, the done page and the paste list preview");
   }, O);
 });

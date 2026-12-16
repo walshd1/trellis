@@ -6,11 +6,13 @@
    ACT.braindump, a sweep-* or bd-* button) or when the browser is idle.
    Uses Flows (DO, b, mShow, plural, aiErr, startClarify). Registers: ACT mindsweep, braindump; DO sweep-open,
    sweep-nav, sweep-finish, sweep-process, bd-lines, bd-add, bd-file, bd-ai. Strings: I7 source strings.
-   Tests: ui-flows.smoke.js, inbox-mode.smoke.js, wave7-data.smoke.js, features.smoke.js. */
+   Tests: ui-flows.smoke.js, inbox-mode.smoke.js, wave7-data.smoke.js, features.smoke.js, html-tag.smoke.js (HT-54). */
 "use strict";
 (() => {
   const F = Flows; // the eager core, js/review/flows.js
   const { DO, aiErr, b, mShow, plural, startClarify } = F;
+  const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic);
   DO["sweep-open"] = () => openSweep();
 
   /* ---------- MIND SWEEP ---------- */
@@ -32,17 +34,17 @@
     if (SW.made) {
       const by = SW.made;
       const total = Object.values(by).reduce((n, x) => n + x, 0);
-      mShow("sweep", `<div class="fl-zero">${ic("sweep", "i")}<h2>${esc(I7s("Mind sweep done"))}</h2><p class="sub">${total ? esc(I7("captured", "Captured {items} to your inbox.", { items: plural(total, "item") })) : I7s("Nothing captured this time. That's a clear head.")}</p>
-        ${total ? `<div class="fl-chips" style="justify-content:center;margin-bottom:8px">${Object.entries(by).filter(([, n]) => n).map(([a, n]) => `<span class="chip">${esc(I7s(a))}: ${n}</span>`).join("")}</div>` : ""}
-        <div class="row-btns" style="justify-content:center"><button type="button" class="btn" data-act="close-modal">Done</button>${total ? b("sweep-process", "Process inbox now", { cls: "primary", icon: "arrowr" }) : ""}</div></div>`);
+      mShow("sweep", String(html`<div class="fl-zero">${icH("sweep", "i")}<h2>${I7s("Mind sweep done")}</h2><p class="sub">${total ? I7("captured", "Captured {items} to your inbox.", { items: plural(total, "item") }) : I7s("Nothing captured this time. That's a clear head.")}</p>
+        ${total ? html`<div class="fl-chips" style="justify-content:center;margin-bottom:8px">${Object.entries(by).filter(([, n]) => n).map(([a, n]) => html`<span class="chip">${I7s(a)}: ${n}</span>`)}</div>` : ""}
+        <div class="row-btns" style="justify-content:center"><button type="button" class="btn" data-act="close-modal">Done</button>${raw(total ? b("sweep-process", "Process inbox now", { cls: "primary", icon: "arrowr" }) : "")}</div></div>`));
       return;
     }
     const a = SWEEP[SW.i];
-    mShow("sweep", `<div class="fl-top"><span>${esc(I7("sweepOf", "Mind sweep · {n} of {total}", { n: SW.i + 1, total: SWEEP.length }))}</span><button type="button" class="icon-btn fl-x" data-act="close-modal" aria-label="Close">${ic("x")}</button></div>
-      <ol class="fl-prog">${SWEEP.map((x, i) => `<li class="${i < SW.i ? "done" : ""} ${i === SW.i ? "on" : ""}"><span>${i < SW.i ? "✓" : i + 1}</span><b>${esc(I7s(x.area))}</b></li>`).join("")}</ol>
-      <h2>${esc(I7s(a.area))}</h2><p class="sub">${esc(I7s("Write anything these bring to mind, one item per line. Don't organize yet; it all goes to your inbox."))}</p>
-      <div class="fl-sw">${a.prompts.map((p, j) => `<label class="fl-field"><b>${esc(I7s(p))}</b><textarea class="ctl" data-sw="${SW.i}-${j}" rows="2" aria-label="${esc(I7s(p))}">${esc(SW.vals[`${SW.i}-${j}`] || "")}</textarea></label>`).join("")}</div>
-      <div class="fl-foot">${SW.i ? b("sweep-nav", "Back", { v: -1 }) : ""}<span class="sp"></span><span class="muted" style="font-size:12px" id="flSwCount">${esc(I7("soFar", "{items} so far", { items: plural(sweepCount(), "item") }))}</span>${SW.i < SWEEP.length - 1 ? b("sweep-nav", "Next", { cls: "primary", v: 1 }) : b("sweep-finish", "Add to inbox", { cls: "primary", icon: "inbox" })}</div>`);
+    mShow("sweep", String(html`<div class="fl-top"><span>${I7("sweepOf", "Mind sweep · {n} of {total}", { n: SW.i + 1, total: SWEEP.length })}</span><button type="button" class="icon-btn fl-x" data-act="close-modal" aria-label="Close">${icH("x")}</button></div>
+      <ol class="fl-prog">${SWEEP.map((x, i) => html`<li class="${i < SW.i ? "done" : ""} ${i === SW.i ? "on" : ""}"><span>${i < SW.i ? "✓" : i + 1}</span><b>${I7s(x.area)}</b></li>`)}</ol>
+      <h2>${I7s(a.area)}</h2><p class="sub">${I7s("Write anything these bring to mind, one item per line. Don't organize yet; it all goes to your inbox.")}</p>
+      <div class="fl-sw">${a.prompts.map((p, j) => html`<label class="fl-field"><b>${I7s(p)}</b><textarea class="ctl" data-sw="${SW.i}-${j}" rows="2" aria-label="${I7s(p)}">${SW.vals[`${SW.i}-${j}`] || ""}</textarea></label>`)}</div>
+      <div class="fl-foot">${raw(SW.i ? b("sweep-nav", "Back", { v: -1 }) : "")}<span class="sp"></span><span class="muted" style="font-size:12px" id="flSwCount">${I7("soFar", "{items} so far", { items: plural(sweepCount(), "item") })}</span>${raw(SW.i < SWEEP.length - 1 ? b("sweep-nav", "Next", { cls: "primary", v: 1 }) : b("sweep-finish", "Add to inbox", { cls: "primary", icon: "inbox" }))}</div>`));
     const f = $("#modalWrap [data-sw]"); if (f) f.focus();
   }
   DO["sweep-nav"] = (el) => { sweepHarvest(); SW.i = Math.max(0, Math.min(SWEEP.length - 1, SW.i + +el.dataset.v)); renderSweep(); };
@@ -71,11 +73,11 @@
   /** Open Paste a list: a text box (or a .txt file) whose lines become tasks, or one task when the text has a blank line, with a live hint, Add each line and Sort it out with AI. */
   function openDump() {
     BD = { preview: null, source: null };
-    mShow("dump", `<h2>${esc(I7s("Paste a list"))}</h2><p class="sub">${esc(I7s("Paste a list or type everything on your mind. With no blank lines, each line becomes its own task; if the text has a blank line, it's kept as one task. Quick-add syntax works on each line."))}</p>
-      <div class="stack"><textarea class="ctl" id="flBdText" style="min-height:170px;font:inherit" aria-label="${esc(I7s("List to add"))}" placeholder="${esc(I7("bdPh", "Call plumber about the leak tomorrow\nBuy a birthday gift for Ana\nMaybe learn Spanish"))}"></textarea>
-      <div class="fl-hint" id="flBdHint">${esc(I7s("Nothing to add yet."))}</div>
+    mShow("dump", String(html`<h2>${I7s("Paste a list")}</h2><p class="sub">${I7s("Paste a list or type everything on your mind. With no blank lines, each line becomes its own task; if the text has a blank line, it's kept as one task. Quick-add syntax works on each line.")}</p>
+      <div class="stack"><textarea class="ctl" id="flBdText" style="min-height:170px;font:inherit" aria-label="${I7s("List to add")}" placeholder="${I7("bdPh", "Call plumber about the leak tomorrow\nBuy a birthday gift for Ana\nMaybe learn Spanish")}"></textarea>
+      <div class="fl-hint" id="flBdHint">${I7s("Nothing to add yet.")}</div>
       <div id="flBdOut"></div>
-      <div class="row-btns" id="flBdBtns" style="margin-top:0"><label class="btn" style="margin-right:auto;cursor:pointer">${ic("note")}${esc(I7s("Import .txt file"))}<input type="file" accept=".txt,text/plain" hidden data-act-change="fl-change" data-do="bd-file"></label><button type="button" class="btn" data-act="close-modal">Cancel</button>${b("bd-lines", "Add each line", { id: "x", attrs: ' id="flBdAdd"' })}${CAP.sample && aiOn() ? b("bd-ai", "Sort it out with AI", { cls: "primary", icon: "spark" }) : ""}</div></div>`);
+      <div class="row-btns" id="flBdBtns" style="margin-top:0"><label class="btn" style="margin-right:auto;cursor:pointer">${icH("note")}${I7s("Import .txt file")}<input type="file" accept=".txt,text/plain" hidden data-act-change="fl-change" data-do="bd-file"></label><button type="button" class="btn" data-act="close-modal">Cancel</button>${raw(b("bd-lines", "Add each line", { id: "x", attrs: ' id="flBdAdd"' }))}${raw(CAP.sample && aiOn() ? b("bd-ai", "Sort it out with AI", { cls: "primary", icon: "spark" }) : "")}</div></div>`));
     const ta = $("#flBdText");
     if (ta) { ta.focus(); ta.addEventListener("input", bdHint); }
   }
@@ -103,7 +105,7 @@
   /** Show the parsed preview of lines (title and chips, each with a box to leave it out) before adding them. */
   function bdPreview(lines, label) {
     BD.preview = lines;
-    $("#flBdOut").innerHTML = `<div class="fl-box"><h4>${esc(label)}</h4><div class="fl-pv">${lines.map((l, i) => { const p = parseQuick(l); return `<label><input type="checkbox" checked data-bd="${i}"><span><span>${esc(p.title || l)}</span><span class="qa-preview">${previewChips(p)}</span></span></label>`; }).join("")}</div></div>`;
+    $("#flBdOut").innerHTML = String(html`<div class="fl-box"><h4>${label}</h4><div class="fl-pv">${lines.map((l, i) => { const p = parseQuick(l); return html`<label><input type="checkbox" checked data-bd="${i}"><span><span>${p.title || l}</span><span class="qa-preview">${raw(previewChips(p))}</span></span></label>`; })}</div></div>`);
     $("#flBdBtns").innerHTML = `<button type="button" class="btn" data-act="close-modal">Cancel</button>${b("bd-add", `Add selected`, { cls: "primary", icon: "plus" })}`;
   }
   /** Add the ticked lines of the preview as inbox tasks; toasts when none is ticked. */

@@ -2136,7 +2136,7 @@ Settings → Data's export, restore and import plans, prefix fl
 Mind Sweep and Paste list (brain dump), prefix fl, data-do sweep-*, bd-*
 
 - Loads: lazy, loaded by `js/review/flows.js Lazy.group("sweep")`; Mind Sweep and Paste list, the Lazy group "sweep" of js/review/flows.js.
-- Tests: features.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-review-review-wizard-js"></a>
 ### js/review/review-wizard.js
