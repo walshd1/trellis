@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Taskwarrior reports (js/taskwarrior/reports-ui.js: the Report view and its options, History and burndown
+  with their charts and table) build their markup with the `html` tag; 52 `esc()` calls gone. New test HT-32.
 - App: the Todoist / TickTick pages (js/tasks/todoist-ticktick-pages.js: the Countdowns page, the habit calendar, the
   focus note and Reschedule overdue dialogs) build their markup with the `html` tag; 45 `esc()` calls gone (the titles
   handed to the start-up `groupHTML` / `emptyHTML` helpers stay escaped, as those helpers take escaped text). New test

@@ -39,6 +39,8 @@
  *         to import, an error) and the progress and result dialogs
  *   HT-31 js/tasks/todoist-ticktick-pages.js the Countdowns page (with and without countdowns) and its delete confirmation,
  *         the habit calendar (two habits, two months), the focus note dialog and the Reschedule overdue dialog
+ *   HT-32 js/taskwarrior/reports-ui.js the Report view (closed, options open, a saved filter's, empty) and History and
+ *         burndown (every period, a project, a typed filter, nothing found)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -658,6 +660,38 @@ const SNAP_TTPAGES = ([d]) => {
   return out;
 };
 
+/* Taskwarrior reports (HT-32): the Taskwarrior switch on, a project and a saved filter with hostile names, tasks with
+   hostile titles, tags and identifiers added, done and deleted on different days, and a report view with hostile column
+   labels, every format and a row limit below the task count. The Report view (closed, options open, empty) and History
+   and burndown (all tasks, a project, a typed filter, every period, nothing found) are drawn. */
+const SEED_TWR = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, day = 86400000, now = Date.now();
+  S.settings.featTaskwarrior = true;
+  const p = createProject({ name: "Job " + X }); p.identifier = "J" + X.slice(0, 4); saveProject(p);
+  S.settings.filters = (S.settings.filters || []).concat([{ id: "fx1", name: "Saved " + X, query: "+work" }]);
+  const add = (o, patch) => { const id = createTask(Object.assign({ projectId: p.id }, o)).id; Object.assign(S.tasks[id], patch || {}); return id; };
+  add({ title: "Write " + X, tags: ["work", "t" + X], due: addDays(today(), 3), priority: 1 }, { createdAt: now - 20 * day, num: 7, comments: [{ id: "c1", text: "x" }] });
+  add({ title: "Done " + X, status: "done", tags: ["work"] }, { createdAt: now - 12 * day, completedAt: now - 2 * day });
+  add({ title: "Gone " + X, tags: [] }, { createdAt: now - 9 * day, deletedAt: now - day });
+  add({ title: "Plain", tags: ["work"] }, { createdAt: now - 3 * day });
+  add({ title: "Third " + X, tags: [], planned: addDays(today(), -1) }, { createdAt: now - 40 * day });
+  saveSettings();
+  return { pid: p.id };
+};
+const SNAP_TWR = ([pid]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, U = TWRUI, p = S.projects[pid];
+  const tasks = Object.values(S.tasks).filter(t => t.projectId === pid);
+  const v = { id: "vx1", kind: "report", report: { cols: [{ key: "num" }, { key: "title", label: "T " + X, fmt: "count" }, { key: "project", fmt: "indented" }, { key: "due", fmt: "iso" }, { key: "priority" }, { key: "tags", fmt: "list" }, { key: "status" }, { key: "urgency" }], sort: [{ key: "urgency", dir: "desc" }, { key: "title", dir: "asc" }], limit: 2 } };
+  const R = { kind: "project", o: p }, u = S.ui.twr = { scope: "all", period: "week", q: "", more: {}, opts: null };
+  out.report = U.reportHTML(R, v, tasks); u.opts = v.id; out["report options"] = U.reportHTML(R, v, tasks); u.opts = null;
+  out["report filter"] = U.reportHTML({ kind: "filter", o: { id: "fx1" } }, v, tasks); out["report empty"] = U.reportHTML(R, v, []);
+  for (const per of ["day", "week", "month", "year"]) { u.period = per; out["history " + per] = U.historyHTML(); }
+  u.period = "week"; u.scope = "project:" + pid; out["history project"] = U.historyHTML();
+  u.scope = "q"; u.q = "+work " + X; out["history q"] = U.historyHTML(); u.q = "zzzz"; out["history none"] = U.historyHTML();
+  S.ui.twr = { scope: "all", period: "week", q: "", more: {}, opts: null };
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -679,6 +713,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "citations" ? [SEED_CITE, SNAP_CITE, "cite"]
     : files[0] === "import-preview" ? [SEED_IMPORT, SNAP_IMPORT, "importers"]
     : files[0] === "todoist-ticktick-pages" ? [SEED_TTPAGES, SNAP_TTPAGES, "ttpages"]
+    : files[0] === "reports-ui" ? [SEED_TWR, SNAP_TWR, "taskwarrior"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -765,5 +800,9 @@ run(async () => {
   await T("HT-31", async ({ p, ev, ok }) => { // js/tasks/todoist-ticktick-pages.js
     const now = await compare(p, ev, ok, "ttpages", ["todoist-ticktick-pages"]);
     ok(/tt-cd-form/.test(now.countdowns) && /tt-cds/.test(now.countdowns) && !/tt-cds/.test(now["countdowns none"]) && /Delete\?/.test(now["delete confirm"]) && /tt-hwd/.test(now["calendar hx1"]) && /tt-hd /.test(now["calendar hx1"]) && /tt-tile/.test(now["calendar hx2"]) && /name="note"/.test(now["focus note"]) && /tt-resched-go/.test(now.reschedule), "the checked markup holds the countdowns, the delete confirmation, both habit calendars, the focus note and the Reschedule dialog");
+  }, O);
+  await T("HT-32", async ({ p, ev, ok }) => { // js/taskwarrior/reports-ui.js
+    const now = await compare(p, ev, ok, "twr", ["reports-ui"]);
+    ok(/twr-table/.test(now.report) && /more-toggle/.test(now.report) && /twr-opts/.test(now["report options"]) && /class="empty"/.test(now["report empty"]) && /<rect /.test(now["history week"]) && /twr-hist/.test(now["history day"]) && /twr-legend/.test(now["history project"]) && /data-op="q"/.test(now["history q"]) && /class="empty"/.test(now["history none"]), "the checked markup holds the report table, its options, the empty states, the charts and the history table");
   }, O);
 });

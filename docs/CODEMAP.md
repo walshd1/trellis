@@ -4262,7 +4262,7 @@ Taskwarrior gap wave B, items 10 and 11 (loaded on first use by js/taskwarrior/r
 
 - Loads: lazy, loaded by `js/taskwarrior/reports.js Lazy.group("taskwarrior")`
 - Defines: `TWRUI`
-- Tests: features.smoke.js, sw-cache.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, sw-cache.smoke.js
 
 <a id="f-js-taskwarrior-shortcuts-js"></a>
 ### js/taskwarrior/shortcuts.js
