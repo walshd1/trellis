@@ -378,7 +378,7 @@ The html tagged template (global HtmlTag
 
 - Loads: lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/core/ui-lazy.js`, `js/objects/objects.js`; Lazy: the html tagged template (HtmlTag), the first file of each Lazy group whose files use it ("planehome", "planepages").
 - Defines (main: `HtmlTag`): `HtmlTag`
-- Tests: features.smoke.js, globals.smoke.js, html-tag.test.js, lazy.smoke.js, qc-omniproject.test.js, w13-native.test.js
+- Tests: features.smoke.js, globals.smoke.js, html-tag.smoke.js*, html-tag.test.js, lazy.smoke.js, qc-omniproject.test.js, w13-native.test.js
 
 <a id="f-js-core-link-providers-js"></a>
 ### js/core/link-providers.js
@@ -1854,7 +1854,7 @@ Command palette: ↑ ↓ / Enter reach the Pages group; Quick Open lists pages (
 Point-and-click builder in the saved filter dialog (TickTick 28
 
 - Loads: lazy, loaded by `js/projects/project-views.js Lazy.group("filterbuilder")`; From js/views-extra.js (step 3), at its slot in section order. The plan's views/filters.js part; now the "filterbuilder" Lazy group of js/projects/project-views.js, which calls VX._h.mountBuilder.
-- Tests: features.smoke.js, views-extra.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, views-extra.smoke.js
 
 <a id="f-js-views-reports-js"></a>
 ### js/views/reports.js

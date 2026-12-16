@@ -74,6 +74,8 @@
  *         key), the task menu entries and the plug-in catalogue (installed, out of date, to confirm, a message)
  *   HT-49 js/notes/docs-history-ui.js the page history dialog (the version list, each version's changes and the
  *         comparison with now, a title change, a restored version, the restore confirm step, an empty page)
+ *   HT-50 js/views/filter-builder.js the filter builder (every field, any or all, every property condition, a date property's own
+ *         date, a query too complex for it, Add condition, remove) and Manage views' Build filter button and builder
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1260,6 +1262,41 @@ const SNAP_DXH = async ([[pid, qid]]) => {
   return out;
 };
 
+/* Filter builder (HT-50): tags, a project, a person and project properties (text, number, date, select, multi-select,
+   checkbox) with hostile names and values. The builder in a stand-in saved filter dialog for an empty query, every field
+   (all, then any), every property condition, a date property's own date, a query too complex to show, after Add condition and
+   after a remove; and Manage views' Build filter button and the builder it opens. */
+const SEED_FB = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, Y = "<img src=x>&amp;"; // Y: what the filter syntax can quote
+  S.settings.people = [{ name: "Ann " + Y }]; saveSettings();
+  const p = createProject({ name: "P " + Y });
+  p.fields = [{ name: "Text " + Y, type: "text" }, { name: "Num", type: "number" }, { name: "When", type: "date" }, { name: "Pick", type: "select", options: ["Opt " + Y, "B"] },
+    { name: "Many", type: "multi", options: ["M " + Y] }, { name: "Done", type: "checkbox" }];
+  saveProject(p);
+  createTask({ title: "T", tags: ["t" + Y], projectId: p.id });
+  return { pid: p.id };
+};
+const SNAP_FB = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, Y = "<img src=x>&amp;", out = {};
+  const dlg = q => { openModal(String(HtmlTag.html`<form data-form="pj-filter"><label>Q<input name="query" value="${q}"></label></form>`)); VX._h.mountBuilder(); }; // the dialog's MODAL_AFTER hook mounts it first
+  const box = () => document.querySelector("#modalWrap .vx-fb-box").innerHTML;
+  const props = [{ name: "Text " + Y, type: "text" }, { name: "Num", type: "number" }, { name: "When", type: "date" }, { name: "Pick", type: "select", options: ["Opt " + Y, "B"] }, { name: "Many", type: "multi", options: ["M " + Y] }, { name: "Done", type: "checkbox" }];
+  const Q = (join, rows) => VX.fbQuery({ join, rows, props });
+  const fields = [{ f: "priority", op: ">=", v: "3" }, { f: "dueDate", op: "<", v: "now+7d/d" }, { f: "labels", op: "in", v: "t" + Y }, { f: "project", op: "in", v: "P " + Y }, { f: "assignees", op: "in", v: "Ann " + Y }, { f: "title", op: "like", v: "Hello " + Y }, { f: "done", op: "=", v: "true" }];
+  dlg(""); out.empty = box(); closeModal();
+  dlg(Q("&&", fields)); out.fields = box(); closeModal();
+  dlg(Q("||", fields)); out["fields any"] = box(); closeModal();
+  dlg(Q("&&", [{ f: "cf:Text " + Y, op: "like", v: "x " + Y }, { f: "cf:Num", op: ">", v: "5" }, { f: "cf:When", op: "<", v: "now/d" }, { f: "cf:Pick", op: "=", v: "Opt " + Y }, { f: "cf:Many", op: "!=", v: "M " + Y }, { f: "cf:Done", op: "true", v: "" }, { f: "cf:Text " + Y, op: "empty", v: "" }])); out.properties = box(); closeModal();
+  dlg(Q("&&", [{ f: "cf:When", op: ">=", v: "2026-01-01" }])); out["own date"] = box(); closeModal();
+  dlg("((weird " + X); out.unparsed = box();
+  document.querySelector("#modalWrap [data-vx-fbadd]").click(); out.added = box();
+  document.querySelector("#modalWrap [data-vx-fbx]").click(); out.removed = box(); closeModal();
+  openModal('<div class="pj-vrow"><input data-act-change="pj-v-filter" value="priority >= 2"></div>');
+  VX._h.mountViewBuilders(); const row = document.querySelector("#modalWrap .pj-vrow"); out["view button"] = row.innerHTML;
+  row.querySelector("[data-vx-fbv]").click(); out["view builder"] = (row.nextElementSibling || {}).innerHTML || ""; closeModal();
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1297,6 +1334,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "external-calendars-ui" ? [SEED_GXF, SNAP_GXF, "calendar"]
     : files[0] === "plugin-commands" ? [SEED_PKG, SNAP_PCMD, "plugins"]
     : files[0] === "docs-history-ui" ? [SEED_DXH, SNAP_DXH, "history"]
+    : files[0] === "filter-builder" ? [SEED_FB, SNAP_FB, "filterbuilder"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1469,5 +1507,10 @@ run(async () => {
     const now = await compare(p, ev, ok, "dxh", ["docs-history-ui"]);
     ok(/dxh-day/.test(now.newest) && /chip/.test(now.newest) && /dxh-sum/.test(now.newest) && /data-op="add"/.test(now.older) && /data-op="del"/.test(now["older now"]) && /dxh-tag/.test(now.second) && /Restored from/.test(now.newest)
       && !/<script>x/.test(now.older) && /Empty page/.test(now.empty), "the checked markup holds the version list, the diffs (added, removed, a title change), the restored label and the empty page");
+  }, O);
+  await T("HT-50", async ({ p, ev, ok }) => { // js/views/filter-builder.js
+    const now = await compare(p, ev, ok, "fb", ["filter-builder"]);
+    ok(/vx-fb-row/.test(now.empty) && (now.fields.match(/vx-fb-row/g) || []).length === 7 && /vx-fb-j/.test(now["fields any"]) && /optgroup/.test(now.properties) && /type="number" step="any"/.test(now.properties) && /2026-01-01/.test(now["own date"])
+      && /vx-note/.test(now.unparsed) && (now.added.match(/vx-fb-row/g) || []).length === (now.unparsed.match(/vx-fb-row/g) || []).length + 1 && /data-vx-fbv/.test(now["view button"]) && /vx-fb-row/.test(now["view builder"]), "the checked markup holds every field, every property condition, the note, added and removed rows and the view builder");
   }, O);
 });
