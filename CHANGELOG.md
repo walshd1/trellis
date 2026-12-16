@@ -144,6 +144,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the hosted Account section (js/sync/account.js: sign in, create an account, forgot passphrase, the signed-in
+  view with devices, passkeys, organisations and billing) and its dialogs (passphrase steps, Add a passkey, the e-mail
+  link dialogs, the organisation dialog) build their markup with the `html` tag; 100 `esc()` calls gone. New test
+  HT-42 runs over HTTP with an in-page stand-in for the account server; html-tag.smoke.js now loads a fixture from the
+  page's own origin, so tests can run over HTTP.
 - App: the Nextcloud and CalDAV section (js/integrations/nextcloud.js: accounts with their calendars, events, backups
   and Deck, the Talk and Matrix forms, the openDesk / La Suite checklist) and its file picker build their markup with
   the `html` tag; 97 `esc()` calls gone. New test HT-41.

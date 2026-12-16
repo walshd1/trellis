@@ -637,7 +637,7 @@ Hosted accounts: sign-up, sign-in, the account settings and organisations (prefi
 
 - Loads: lazy, loaded by `js/sync/devices.js Lazy.group("acct")`; p-accounts: hosted accounts (Lazy group acct, idle-loaded; only acts when the page's own server runs TRELLIS_SYNC_SAAS=1): sign-up, sign-in, Settings → Sync → Account, organisations, export and deletion.
 - Defines (main: `TrellisAccount`): `TrellisAccount`
-- Tests: features.smoke.js, p-accounts.smoke.js, p-billing.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, p-accounts.smoke.js, p-billing.smoke.js
 
 <a id="f-js-sync-devices-ui-js"></a>
 ### js/sync/devices-ui.js

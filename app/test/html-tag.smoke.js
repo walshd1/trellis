@@ -57,6 +57,9 @@
  *   HT-40 the same file: a counter's unit is escaped on the Habits page (it went in unescaped before the html tag)
  *   HT-41 js/integrations/nextcloud.js the Nextcloud section (before loading, loaded with two accounts, busy, bare) and
  *         the file picker (loading, listing a folder and the top, failing)
+ *   HT-42 js/sync/account.js the Account section (loading, signed out in each view, signed in with and without
+ *         devices, passkeys, organisations and billing) and its dialogs (passphrase steps, Add a passkey, the e-mail link
+ *         dialogs, the organisation dialog as owner and as admin)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -66,7 +69,9 @@ const path = require("path");
 const { suite } = require("./smoke-lib.js");
 const { poll } = require("./wait-lib.js");
 const { T, run } = suite("html-tag smoke");
-const fixture = name => "file://" + path.join(__dirname, "fixtures", "html-tag", name + ".before.js"); // a file of the app's own origin: the page's CSP allows no inline script
+/** The fixture's address on the page's own origin (the page's CSP allows no inline script): a file, or over HTTP the
+ *  test/ folder the app server serves (test/browser-lib.js servedFile). */
+const fixture = (name, page) => { const u = page && page.url(); return u && /^https?:/.test(u) ? new URL("/test/fixtures/html-tag/" + name + ".before.js", u).href : "file://" + path.join(__dirname, "fixtures", "html-tag", name + ".before.js"); };
 const O = { time: "2026-11-16T10:00:00" };
 
 /* The same data for both tests: a project, fourteen items (more than a widget lists), a cycle, stickies, a saved filter,
@@ -951,6 +956,56 @@ const SNAP_QNC = async ([[pa, pb]]) => {
   return out;
 };
 
+/* Hosted account (HT-42): an in-page stand-in for the account server says the page is in hosted mode, so the Account
+   section is added. Its views are drawn from the account state: loading, signed out (sign in, create an account, forgot
+   passphrase, with a hostile message) and signed in with hostile e-mail, plan, device, passkey, organisation and
+   billing names (with a pending deletion, then with nothing listed); then the dialogs: each passphrase step, Add a
+   passkey, the e-mail link dialogs (verify, reset, join an organisation) and the organisation dialog (owner, admin with
+   no invitations). The fixture's copy is named TrellisAccountBefore, as two top-level consts of one name can't load. */
+const SEED_ACCT = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, real = window.fetch;
+  const F = window.__acctFake = { org: null };
+  window.fetch = async (url, o) => {
+    const u = new URL(String(url), location.href); if (!u.pathname.startsWith("/account/api/")) return real(url, o);
+    const J = (status, j) => new Response(JSON.stringify(j), { status, headers: { "Content-Type": "application/json" } }), k = u.pathname.slice(12);
+    if (k === "/info") return J(200, { saas: true, signup: true, passkeys: true, billing: true, name: "Host " + X, deleteGraceDays: 9 });
+    if (k.startsWith("/orgs/") && F.org) return J(200, F.org);
+    return J(401, { error: "signed out" });
+  };
+  return { pid: null };
+};
+const SNAP_ACCT = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, A = window.TrellisAccountBefore || TrellisAccount, F = window.__acctFake;
+  const until = async f => { for (let i = 0; i < 600 && !f(); i++) await new Promise(requestAnimationFrame); return f(); };
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const secs = () => SETTINGS_SECTIONS.filter(x => x.id === "acct");
+  await until(() => secs().length === (window.TrellisAccountBefore ? 2 : 1) && A._st.loaded);
+  const st = A._st, keep = Object.assign({}, st), sec = () => secs()[secs().length - 1].html();
+  try {
+    st.loaded = false; out.loading = sec(); st.loaded = true;
+    st.me = null; st.msg = null; for (const v of ["signin", "signup", "forgot"]) { st.view = v; out["signed out " + v] = sec(); }
+    st.view = "signin"; st.msg = { msg: "Msg " + X, kind: "err" }; out["signed out message"] = sec(); st.msg = null;
+    st.me = { email: "me" + X + "@x.test", plan: "pro " + X, passkeys: [{ id: "pk1", name: "Key " + X }], limits: { maxDevices: 3 }, deletion: null };
+    st.devices = [{ id: "d1", name: "Laptop " + X, lastSeenAt: "2026-11-01T10:00:00Z" }, { id: "d2" }]; st.orgs = [{ id: "o1", name: "Org " + X, role: "owner" }];
+    st.bill = { testMode: true, plans: [{ id: "free", name: "Free", for: "account", intervals: [] }, { id: "pro", name: "Pro " + X, for: "account", intervals: ["month", "year"] }, { id: "team", name: "Team " + X, for: "org", intervals: ["year"] }],
+      account: { plan: "free", status: "" }, orgs: [{ id: "o1" + X, name: "Org " + X, plan: "team", status: "active", currentPeriodEnd: "2026-12-01", cancelAtPeriodEnd: true, portal: true, comp: true }] };
+    out["signed in"] = sec();
+    st.me = Object.assign({}, st.me, { deletion: { purgeAt: "2027-01-01T00:00:00Z" }, passkeys: [] }); st.devices = []; st.orgs = []; st.bill = Object.assign({}, st.bill, { testMode: false, account: { plan: "pro", status: "past_due", graceUntil: "2026-12-24" }, orgs: [] });
+    out["signed in bare"] = sec();
+    for (const v of ["pass", "export", "del"]) { ACT["acct-step"]({ dataset: { v } }); out["step " + v] = wrap(); closeModal(); }
+    ACT["acct-pk-add"](); out["passkey add"] = wrap(); closeModal();
+    A.hash("#trellis-verify=" + "v".repeat(30)); out["link verify"] = wrap(); closeModal();
+    A.hash("#trellis-reset=" + "r".repeat(30)); out["link reset"] = wrap(); closeModal();
+    A.hash("#trellis-invite=" + "i".repeat(30)); out["link invite"] = wrap(); closeModal();
+    F.org = { id: "o1", name: "Org " + X, myRole: "owner", seats: { used: 2, limit: 5 }, plan: "team " + X, members: [{ id: "m1", email: "me" + X, role: "owner", you: true }, { id: "m2", email: "a" + X, role: "admin" }, { id: "m3", email: "b" + X, role: "member" }],
+      invites: [{ id: "i1", email: "inv" + X, role: "member" }], spaces: [{ id: "s1", name: "Space " + X }] };
+    await ACT["acct-org"]({ dataset: { v: "o1" } }); out["org owner"] = wrap(); closeModal();
+    F.org = Object.assign({}, F.org, { myRole: "admin", invites: [], spaces: [], seats: { used: 1 } });
+    await ACT["acct-org"]({ dataset: { v: "o1" } }); out["org admin"] = wrap(); closeModal();
+  } finally { Object.assign(st, keep); F.org = null; }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -980,13 +1035,14 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "omniproject" ? [() => ({}), SNAP_OMNI, "omniproject"]
     : files[0] === "time-tracking-pages" ? [SEED_TTP2, SNAP_TTP2, "sppages"]
     : files[0] === "nextcloud" ? [SEED_QNC, SNAP_QNC, "nextcloud"]
+    : files[0] === "account" ? [SEED_ACCT, SNAP_ACCT, "acct"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
   const now = await stable(ev, snap, [pid, which]);
   const k0 = home ? await ev(() => [PLH.kinds.length, AFTER.length]) : null;
   if (pre) await ev(pre); // state a file captures when it loads, put back for its second copy
-  for (const f of files) await p.addScriptTag({ url: fixture(f) });
+  for (const f of files) await p.addScriptTag({ url: fixture(f, p) });
   if (files.includes("home-widgets")) await ev(([k, a]) => { PLH.kinds.splice(k - 1, 1); AFTER.splice(a - 1, 1); }, k0);
   const before = await stable(ev, snap, [pid, which]);
   const keys = Object.keys(now);
@@ -1109,4 +1165,11 @@ run(async () => {
     ok(/qnc-load/.test(now.idle) && /Failed/.test(now["idle message"]) && /qnc-proj/.test(now.loaded) && /qnc-evproj/.test(now.loaded) && /qnc-bk-now/.test(now.loaded) && /qnc-deck/.test(now.loaded) && /qnc-suites/.test(now.loaded) && /qnc-chat-test/.test(now.loaded) && /callout/.test(now.loaded) && /disabled/.test(now["loaded busy"]) && /noCals|No calendars/.test(now["loaded bare"])
       && /Loading/.test(now["picker loading"]) && /qnc-pick-dir/.test(now.picker) && /qnc-pick-file/.test(now.picker) && /Up one folder/.test(now.picker) && !/Up one folder/.test(now["picker root"]) && /class="callout"/.test(now["picker error"]), "the checked markup holds both accounts with every calendar mode, the chat forms, the checklist, the sign-in wait and the file picker in its three states");
   }, O);
+  await T("HT-42", async ({ p, ev, ok }) => { // js/sync/account.js
+    const now = await compare(p, ev, ok, "acct", ["account"]);
+    ok(/Loading/.test(now.loading) && /acct-signin/.test(now["signed out signin"]) && /acct-signup/.test(now["signed out signup"]) && /acct-forgot/.test(now["signed out forgot"]) && /data-acct-msg/.test(now["signed out message"])
+      && /acct-dev-rm/.test(now["signed in"]) && /acct-pk-rm/.test(now["signed in"]) && /acct-org/.test(now["signed in"]) && /acct-buy/.test(now["signed in"]) && /acct-portal/.test(now["signed in"]) && /acct-del-cancel/.test(now["signed in bare"])
+      && /name="next"/.test(now["step pass"]) && /danger/.test(now["step del"]) && /acct-pk-add/.test(now["passkey add"]) && /acct-verify/.test(now["link verify"]) && /acct-reset/.test(now["link reset"]) && /acct-accept/.test(now["link invite"])
+      && /acct-transfer/.test(now["org owner"]) && /acct-irm/.test(now["org owner"]) && /acct-org-del/.test(now["org owner"]) && !/acct-org-del/.test(now["org admin"]), "the checked markup holds every account view, step, link dialog and both organisation dialogs");
+  }, Object.assign({ http: true }, O));
 });

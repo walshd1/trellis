@@ -23,12 +23,14 @@
  *    with #trellis-billing=done or =cancel shows a note and reloads (strings acct.bill*).
  * Registers: SETTINGS_SECTIONS acct (Sync, only in hosted mode); ACT acct-*, form:acct-*.
  * API: TrellisAccount = {info(), me(), probe(), hash(h), test}; test.go(url) leaves for the provider's page (a test replaces it).
- * Tests: test/p-accounts.smoke.js. */
+ * Markup is built with the html tag (js/core/html-tag.js).
+ * Tests: test/p-accounts.smoke.js, test/p-billing.smoke.js, test/html-tag.smoke.js (HT-42). */
 "use strict";
 const TrellisAccount = (() => {
   const T = LXP("acct.");
   const st = { base: "", info: null, me: null, loaded: false, busy: false, msg: null, devices: null, orgs: null, csrf: "", view: "signin", org: null };
   const test = { calls: 0, go: url => location.assign(url) };
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const web = /^https?:$/.test(location.protocol) && !(window.__TAURI__ || (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()));
   const M = () => TrellisStorage.meta;
   const refresh = () => { try { if (window.refreshSettings && /^settings/.test(String(S.route || ""))) window.refreshSettings(); } catch (e) { /* not on Settings */ } };
@@ -130,14 +132,14 @@ const TrellisAccount = (() => {
     if (kind === "invite") { st.invite = token; if (st.me) acceptDialog(); else { st.view = "signin"; say(T("inviteSignIn", "Sign in or create an account to join the organisation."), "ok"); openSettings(); } return kind; }
     const title = kind === "verify" ? T("verifyTitle", "Finish creating your account") : T("resetTitle", "Choose a new passphrase");
     const help = kind === "verify" ? T("verifyHelp", "Type the passphrase you chose when you signed up.") : T("resetHelp", "At least 10 characters. Every browser signed in to your account is signed out.");
-    openModal(`<form class="stack" data-form="acct-${kind}" autocomplete="on"><h2>${esc(title)}</h2><p class="muted">${esc(help)}</p><input type="hidden" name="token" value="${esc(token)}">${pwField("passphrase", kind === "verify" ? "current-password" : "new-password")}<p class="afa-err" role="alert" data-acct-err></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(T("go", "Continue"))}</button></div></form>`);
+    openModal(String(html`<form class="stack" data-form="acct-${kind}" autocomplete="on"><h2>${title}</h2><p class="muted">${help}</p><input type="hidden" name="token" value="${token}">${pwField("passphrase", kind === "verify" ? "current-password" : "new-password")}<p class="afa-err" role="alert" data-acct-err></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn primary">${T("go", "Continue")}</button></div></form>`));
     return kind;
   }
   const openSettings = () => { try { if (window.openSettingsAt) window.openSettingsAt("acct"); else go("settings/sync"); } catch (e) { /* stay */ } };
   /** A passphrase input (name, autocomplete value, label). */
-  const pwField = (name, ac, label) => `<label>${esc(label || T("pass", "Passphrase"))}<input class="ctl" type="password" name="${name}" autocomplete="${ac}" minlength="10" maxlength="1024" required></label>`;
+  const pwField = (name, ac, label) => html`<label>${label || T("pass", "Passphrase")}<input class="ctl" type="password" name="${name}" autocomplete="${ac}" minlength="10" maxlength="1024" required></label>`;
   /** The e-mail input, prefilled with the address typed last on this page. */
-  const emailField = () => `<label>${esc(T("email", "E-mail address"))}<input class="ctl" type="email" name="email" autocomplete="email" maxlength="254" required spellcheck="false" value="${esc(st.email || "")}"></label>`;
+  const emailField = () => html`<label>${T("email", "E-mail address")}<input class="ctl" type="email" name="email" autocomplete="email" maxlength="254" required spellcheck="false" value="${st.email || ""}"></label>`;
   const modalErr = (f, msg) => { const el = f.querySelector("[data-acct-err]"); if (el) el.textContent = msg; };
   /** A form field's value; the sign-in, sign-up and reset forms remember the address (re-renders keep it). */
   const val = (f, n) => { const v = String((f.elements[n] && f.elements[n].value) || ""); if (n === "email" && /^acct-(signin|signup|forgot)$/.test(f.dataset.form)) st.email = v.slice(0, 254); return v; };
@@ -153,7 +155,7 @@ const TrellisAccount = (() => {
   };
   /** The "Join an organisation" dialog of an invitation link (signed in). */
   function acceptDialog() {
-    openModal(`<div class="stack"><h2>${esc(T("inviteTitle", "Join an organisation"))}</h2><p>${esc(T("inviteHelp", "You were invited to an organisation. Join it as {email}?", { email: st.me.email }))}</p><p class="afa-err" role="alert" data-acct-err></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="acct-accept">${esc(T("join", "Join"))}</button></div></div>`);
+    openModal(String(html`<div class="stack"><h2>${T("inviteTitle", "Join an organisation")}</h2><p>${T("inviteHelp", "You were invited to an organisation. Join it as {email}?", { email: st.me.email })}</p><p class="afa-err" role="alert" data-acct-err></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button type="button" class="btn primary" data-act="acct-accept">${T("join", "Join")}</button></div></div>`));
   }
   ACT["acct-accept"] = async el => {
     const r = await api("POST", "/orgs/accept", { token: st.invite || "" });
@@ -206,7 +208,7 @@ const TrellisAccount = (() => {
     if (r.status !== 201) return modalErr(f, errOf(r));
     closeModal(); toast(T("pkAdded", "Passkey added.")); loadMe();
   };
-  ACT["acct-pk-add"] = () => openModal(`<form class="stack" data-form="acct-pk-add"><h2>${esc(T("pkAdd", "Add a passkey"))}</h2><label>${esc(T("pkLabel", "Name"))}<input class="ctl" name="name" maxlength="64" value="${esc(T("pkName", "Passkey"))}"></label>${pwField("passphrase", "current-password", T("passNow", "Your passphrase"))}<p class="afa-err" role="alert" data-acct-err></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(T("go", "Continue"))}</button></div></form>`);
+  ACT["acct-pk-add"] = () => openModal(String(html`<form class="stack" data-form="acct-pk-add"><h2>${T("pkAdd", "Add a passkey")}</h2><label>${T("pkLabel", "Name")}<input class="ctl" name="name" maxlength="64" value="${T("pkName", "Passkey")}"></label>${pwField("passphrase", "current-password", T("passNow", "Your passphrase"))}<p class="afa-err" role="alert" data-acct-err></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn primary">${T("go", "Continue")}</button></div></form>`));
   ACT["acct-pk-rm"] = async el => { if (!confirm(T("pkRmQ", "Remove this passkey?"))) return; const r = await api("DELETE", "/passkeys/" + encodeURIComponent(el.dataset.v), {}); if (r.status !== 200) return say(errOf(r), "err"); loadMe(); };
 
   /* ---------- this device, the account's devices ---------- */
@@ -238,7 +240,7 @@ const TrellisAccount = (() => {
     export: { title: () => T("export", "Download my data"), help: () => T("exportHelp", "A ZIP file with your account, devices, library, the spaces you created, your organisations and the audit entries about you.") },
     del: { title: () => T("del", "Delete my account"), help: () => T("delHelp", "Your library, devices and everything you stored are deleted for good after {days} days. Until then you can cancel. Transfer or delete the organisations you own first.", { days: (st.info && st.info.deleteGraceDays) || 7 }) },
   };
-  ACT["acct-step"] = el => { const s = STEP[el.dataset.v]; openModal(`<form class="stack" data-form="acct-step" data-v="${esc(el.dataset.v)}"><h2>${esc(s.title())}</h2>${s.help ? `<p class="muted">${esc(s.help())}</p>` : ""}${pwField("passphrase", "current-password", T("passNow", "Your passphrase"))}${s.extra ? s.extra() : ""}<p class="afa-err" role="alert" data-acct-err></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn ${el.dataset.v === "del" ? "danger" : "primary"}">${esc(s.title())}</button></div></form>`); };
+  ACT["acct-step"] = el => { const s = STEP[el.dataset.v]; openModal(String(html`<form class="stack" data-form="acct-step" data-v="${el.dataset.v}"><h2>${s.title()}</h2>${s.help ? html`<p class="muted">${s.help()}</p>` : ""}${pwField("passphrase", "current-password", T("passNow", "Your passphrase"))}${s.extra ? s.extra() : ""}<p class="afa-err" role="alert" data-acct-err></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn ${el.dataset.v === "del" ? "danger" : "primary"}">${s.title()}</button></div></form>`)); };
   ACT["form:acct-step"] = async f => {
     const k = f.dataset.v, pw = val(f, "passphrase");
     if (k === "pass") { const r = await api("POST", "/passphrase", { current: pw, passphrase: val(f, "next") }); if (r.status !== 200) return modalErr(f, errOf(r)); closeModal(); toast(T("passChanged", "Passphrase changed. Other browsers were signed out.")); return loadMe(); }
@@ -256,11 +258,11 @@ const TrellisAccount = (() => {
   /** The organisation dialog of st.org: seats, members (roles, remove, transfer), invitations, spaces; err shown under it. */
   function orgDialog(err) {
     const o = st.org, R = ROLES(), admin = o.myRole === "owner" || o.myRole === "admin", owner = o.myRole === "owner";
-    const mem = o.members.map(m => `<li class="acct-row"><span>${esc(m.email)}${m.you ? ` <span class="muted">${esc(T("you", "(you)"))}</span>` : ""}</span><span class="muted">${esc(R[m.role] || m.role)}</span>${owner && m.role !== "owner" ? `<button type="button" class="btn sm" data-act="acct-role" data-v="${esc(m.id)}" data-r="${m.role === "admin" ? "member" : "admin"}">${esc(m.role === "admin" ? T("mkMember", "Make member") : T("mkAdmin", "Make admin"))}</button><button type="button" class="btn sm" data-act="acct-transfer" data-v="${esc(m.id)}">${esc(T("transfer", "Make owner"))}</button>` : ""}${(admin && m.role !== "owner" && !m.you) || (m.you && m.role !== "owner") ? `<button type="button" class="btn sm danger" data-act="acct-mrm" data-v="${esc(m.id)}">${esc(m.you ? T("leave", "Leave") : T("remove", "Remove"))}</button>` : ""}</li>`).join("");
-    const inv = admin ? `<h3>${esc(T("invites", "Invitations"))}</h3><ul class="acct-list">${(o.invites || []).map(i => `<li class="acct-row"><span>${esc(i.email)}</span><span class="muted">${esc(R[i.role] || i.role)}</span><button type="button" class="btn sm" data-act="acct-irm" data-v="${esc(i.id)}">${esc(T("revoke", "Revoke"))}</button></li>`).join("") || `<li class="muted">${esc(T("noInvites", "No open invitations."))}</li>`}</ul>
-      <form class="row-btns" data-form="acct-invite"><input class="ctl" type="email" name="email" maxlength="254" required placeholder="${esc(T("email", "E-mail address"))}" aria-label="${esc(T("email", "E-mail address"))}"><select class="ctl" name="role" aria-label="${esc(T("role", "Role"))}"><option value="member">${esc(R.member)}</option>${owner ? `<option value="admin">${esc(R.admin)}</option>` : ""}</select><button class="btn">${esc(T("invite", "Invite"))}</button></form>` : "";
-    const sp = o.spaces.length ? `<h3>${esc(T("spaces", "Shared spaces"))}</h3><ul class="acct-list">${o.spaces.map(s => `<li>${esc(s.name || s.id)}</li>`).join("")}</ul>` : "";
-    openModal(`<div class="stack acct-org"><h2>${esc(o.name)}</h2><p class="muted">${esc(T("seats", "{used} of {limit} seats used · plan {plan}", { used: o.seats.used, limit: o.seats.limit || "∞", plan: o.plan }))}</p><h3>${esc(T("members", "Members"))}</h3><ul class="acct-list">${mem}</ul>${inv}${sp}<p class="afa-err" role="alert" data-acct-err>${esc(err || "")}</p><div class="row-btns">${owner ? `<button type="button" class="btn danger" data-act="acct-org-del">${esc(T("orgDel", "Delete organisation"))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div></div>`);
+    const mem = o.members.map(m => html`<li class="acct-row"><span>${m.email}${m.you ? html` <span class="muted">${T("you", "(you)")}</span>` : ""}</span><span class="muted">${R[m.role] || m.role}</span>${owner && m.role !== "owner" ? html`<button type="button" class="btn sm" data-act="acct-role" data-v="${m.id}" data-r="${m.role === "admin" ? "member" : "admin"}">${m.role === "admin" ? T("mkMember", "Make member") : T("mkAdmin", "Make admin")}</button><button type="button" class="btn sm" data-act="acct-transfer" data-v="${m.id}">${T("transfer", "Make owner")}</button>` : ""}${(admin && m.role !== "owner" && !m.you) || (m.you && m.role !== "owner") ? html`<button type="button" class="btn sm danger" data-act="acct-mrm" data-v="${m.id}">${m.you ? T("leave", "Leave") : T("remove", "Remove")}</button>` : ""}</li>`);
+    const inv = admin ? html`<h3>${T("invites", "Invitations")}</h3><ul class="acct-list">${(o.invites || []).length ? o.invites.map(i => html`<li class="acct-row"><span>${i.email}</span><span class="muted">${R[i.role] || i.role}</span><button type="button" class="btn sm" data-act="acct-irm" data-v="${i.id}">${T("revoke", "Revoke")}</button></li>`) : html`<li class="muted">${T("noInvites", "No open invitations.")}</li>`}</ul>
+      <form class="row-btns" data-form="acct-invite"><input class="ctl" type="email" name="email" maxlength="254" required placeholder="${T("email", "E-mail address")}" aria-label="${T("email", "E-mail address")}"><select class="ctl" name="role" aria-label="${T("role", "Role")}"><option value="member">${R.member}</option>${owner ? html`<option value="admin">${R.admin}</option>` : ""}</select><button class="btn">${T("invite", "Invite")}</button></form>` : "";
+    const sp = o.spaces.length ? html`<h3>${T("spaces", "Shared spaces")}</h3><ul class="acct-list">${o.spaces.map(s => html`<li>${s.name || s.id}</li>`)}</ul>` : "";
+    openModal(String(html`<div class="stack acct-org"><h2>${o.name}</h2><p class="muted">${T("seats", "{used} of {limit} seats used · plan {plan}", { used: o.seats.used, limit: o.seats.limit || "∞", plan: o.plan })}</p><h3>${T("members", "Members")}</h3><ul class="acct-list">${mem}</ul>${inv}${sp}<p class="afa-err" role="alert" data-acct-err>${err || ""}</p><div class="row-btns">${owner ? html`<button type="button" class="btn danger" data-act="acct-org-del">${T("orgDel", "Delete organisation")}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${LX("common.close", "Close")}</button></div></div>`));
   }
   /** An organisation call (method, sub-path, body); an error shows in the dialog, success reloads it → answer | null. */
   const orgCall = async (method, sub, body) => { const r = await api(method, "/orgs/" + st.org.id + sub, body); if (r.status >= 300) { orgDialog(errOf(r)); return null; } await reOrg(); return r; };
@@ -289,47 +291,47 @@ const TrellisAccount = (() => {
       : cur.currentPeriodEnd ? (cur.cancelAtPeriodEnd ? T("billEnds", "Ends on {date}.", { date: date(cur.currentPeriodEnd) }) : T("billRenews", "Renews on {date}.", { date: date(cur.currentPeriodEnd) })) : "";
     const live = cur.status === "active" || cur.status === "trialing" || cur.status === "past_due" || cur.status === "unpaid";
     const IV = { month: T("billMonth", "monthly"), year: T("billYear", "yearly") };
-    const buy = live ? "" : b.plans.filter(p => p.for === kind && p.id !== "free" && p.id !== cur.plan).map(p => p.intervals.map(i => `<button type="button" class="btn sm primary" data-act="acct-buy" data-v="${esc(p.id)}" data-i="${esc(i)}"${org ? ` data-org="${esc(org)}"` : ""}>${esc(T("billBuy", "{plan}, {interval}", { plan: p.name, interval: IV[i] || i }))}</button>`).join("")).join("");
-    return `<p>${esc(T("billCurrent", "Plan: {plan}", { plan: names[cur.plan] || cur.plan }))}${cur.comp ? ` <span class="muted">${esc(T("billComp", "(given by the operator)"))}</span>` : ""}</p>${when ? `<p class="${cur.graceUntil ? "px-msg err" : "muted"}">${esc(when)}</p>` : ""}<div class="row-btns">${buy}${cur.portal ? `<button type="button" class="btn sm" data-act="acct-portal"${org ? ` data-org="${esc(org)}"` : ""}>${esc(T("billManage", "Manage billing"))}</button>` : ""}</div>`;
+    const buy = live ? "" : b.plans.filter(p => p.for === kind && p.id !== "free" && p.id !== cur.plan).map(p => p.intervals.map(i => html`<button type="button" class="btn sm primary" data-act="acct-buy" data-v="${p.id}" data-i="${i}"${org ? html` data-org="${org}"` : ""}>${T("billBuy", "{plan}, {interval}", { plan: p.name, interval: IV[i] || i })}</button>`));
+    return html`<p>${T("billCurrent", "Plan: {plan}", { plan: names[cur.plan] || cur.plan })}${cur.comp ? html` <span class="muted">${T("billComp", "(given by the operator)")}</span>` : ""}</p>${when ? html`<p class="${cur.graceUntil ? "px-msg err" : "muted"}">${when}</p>` : ""}<div class="row-btns">${buy}${cur.portal ? html`<button type="button" class="btn sm" data-act="acct-portal"${org ? html` data-org="${org}"` : ""}>${T("billManage", "Manage billing")}</button>` : ""}</div>`;
   }
   /** Settings → Account → Plan: the account's plan, then each organisation it owns (only when the server bills). */
   function billHTML() {
     const b = st.bill; if (!b) return "";
-    const orgs = (b.orgs || []).map(o => `<h5>${esc(o.name)}</h5>${payerHTML(o, "org", o.id)}`).join("");
-    return `<h4>${esc(T("billTitle", "Plan"))}</h4>${b.testMode ? `<p class="muted">${esc(T("billTest", "Test mode: no real payments."))}</p>` : ""}${payerHTML(b.account, "account", null)}${orgs}`;
+    const orgs = (b.orgs || []).map(o => html`<h5>${o.name}</h5>${payerHTML(o, "org", o.id)}`);
+    return html`<h4>${T("billTitle", "Plan")}</h4>${b.testMode ? html`<p class="muted">${T("billTest", "Test mode: no real payments.")}</p>` : ""}${payerHTML(b.account, "account", null)}${orgs}`;
   }
 
   /* ---------- Settings → Sync → Account ---------- */
-  const msgHTML = () => (st.msg ? `<p class="px-msg ${st.msg.kind}" role="status" data-acct-msg>${esc(st.msg.msg)}</p>` : "");
+  const msgHTML = () => (st.msg ? html`<p class="px-msg ${st.msg.kind}" role="status" data-acct-msg>${st.msg.msg}</p>` : "");
   /** Settings → Account signed out: sign in (passphrase or passkey), create account, forgot passphrase. */
   function signedOutHTML() {
     const i = st.info || {}, v = st.view;
-    const tabs = `<div class="row-btns">${["signin", "signup", "forgot"].filter(k => k !== "signup" || i.signup).map(k => `<button type="button" class="btn sm ${v === k ? "primary" : ""}" data-act="acct-view" data-v="${k}">${esc({ signin: T("signIn", "Sign in"), signup: T("signUp", "Create account"), forgot: T("forgot", "Forgot passphrase") }[k])}</button>`).join("")}</div>`;
+    const tabs = html`<div class="row-btns">${["signin", "signup", "forgot"].filter(k => k !== "signup" || i.signup).map(k => html`<button type="button" class="btn sm ${v === k ? "primary" : ""}" data-act="acct-view" data-v="${k}">${{ signin: T("signIn", "Sign in"), signup: T("signUp", "Create account"), forgot: T("forgot", "Forgot passphrase") }[k]}</button>`)}</div>`;
     let form;
-    if (v === "signup" && i.signup) form = `<form class="stack" data-form="acct-signup">${emailField()}${pwField("passphrase", "new-password")}${pwField("again", "new-password", T("passAgain", "Passphrase again"))}<p class="muted">${esc(T("signupHelp", "At least 10 characters; a few unusual words work well. We send a link to confirm the address."))}</p><button class="btn primary">${esc(T("signUp", "Create account"))}</button></form>`;
-    else if (v === "forgot") form = `<form class="stack" data-form="acct-forgot">${emailField()}<button class="btn primary">${esc(T("sendLink", "Send a reset link"))}</button></form>`;
-    else form = `<form class="stack" data-form="acct-signin">${emailField()}${pwField("passphrase", "current-password")}<div class="row-btns"><button class="btn primary">${esc(T("signIn", "Sign in"))}</button>${pkOk() ? `<button type="button" class="btn" data-act="acct-pk-signin">${esc(T("pkSignIn", "Sign in with a passkey"))}</button>` : ""}</div></form>`;
-    return `<p class="muted">${esc(T("intro", "{name} keeps your library on its server. Sign in to sync this device.", { name: i.name || "Trellis" }))}</p>${tabs}${msgHTML()}${form}`;
+    if (v === "signup" && i.signup) form = html`<form class="stack" data-form="acct-signup">${emailField()}${pwField("passphrase", "new-password")}${pwField("again", "new-password", T("passAgain", "Passphrase again"))}<p class="muted">${T("signupHelp", "At least 10 characters; a few unusual words work well. We send a link to confirm the address.")}</p><button class="btn primary">${T("signUp", "Create account")}</button></form>`;
+    else if (v === "forgot") form = html`<form class="stack" data-form="acct-forgot">${emailField()}<button class="btn primary">${T("sendLink", "Send a reset link")}</button></form>`;
+    else form = html`<form class="stack" data-form="acct-signin">${emailField()}${pwField("passphrase", "current-password")}<div class="row-btns"><button class="btn primary">${T("signIn", "Sign in")}</button>${pkOk() ? html`<button type="button" class="btn" data-act="acct-pk-signin">${T("pkSignIn", "Sign in with a passkey")}</button>` : ""}</div></form>`;
+    return html`<p class="muted">${T("intro", "{name} keeps your library on its server. Sign in to sync this device.", { name: i.name || "Trellis" })}</p>${tabs}${msgHTML()}${form}`;
   }
   /** Settings → Account signed in: deletion notice, this device, devices, passkeys, organisations, account actions. */
   function signedInHTML() {
     const a = st.me, lim = a.limits || {};
-    const del = a.deletion ? `<div class="px-msg err" role="status"><b>${esc(T("delPending", "This account will be deleted on {date}.", { date: String(a.deletion.purgeAt).slice(0, 10) }))}</b> <button type="button" class="btn sm" data-act="acct-del-cancel">${esc(T("delCancel", "Cancel the deletion"))}</button></div>` : "";
-    const use = syncing() ? `<p class="muted">${esc(T("thisSyncs", "This device syncs with your account."))}</p>` : `<button type="button" class="btn primary" data-act="acct-use" ${a.deletion ? "disabled" : ""}>${esc(T("use", "Sync this device with my account"))}</button>`;
-    const devs = (st.devices || []).map(d => `<li class="acct-row"><span>${esc(d.name || d.id)}</span><span class="muted">${esc(d.lastSeenAt ? String(d.lastSeenAt).slice(0, 10) : "")}</span><button type="button" class="btn sm" data-act="acct-dev-rm" data-v="${esc(d.id)}">${esc(T("remove", "Remove"))}</button></li>`).join("") || `<li class="muted">${esc(T("noDevices", "No devices yet."))}</li>`;
-    const pks = a.passkeys.map(p => `<li class="acct-row"><span>${esc(p.name)}</span><button type="button" class="btn sm" data-act="acct-pk-rm" data-v="${esc(p.id)}">${esc(T("remove", "Remove"))}</button></li>`).join("");
-    const orgs = (st.orgs || []).map(o => `<li class="acct-row"><button type="button" class="linklike" data-act="acct-org" data-v="${esc(o.id)}">${esc(o.name)}</button><span class="muted">${esc(ROLES()[o.role] || o.role)}</span></li>`).join("");
-    return `${del}${msgHTML()}<p>${esc(T("signedIn", "Signed in as {email}", { email: a.email }))} · <span class="muted">${esc(T("plan", "plan {plan}", { plan: a.plan }))}</span></p>${use}
+    const del = a.deletion ? html`<div class="px-msg err" role="status"><b>${T("delPending", "This account will be deleted on {date}.", { date: String(a.deletion.purgeAt).slice(0, 10) })}</b> <button type="button" class="btn sm" data-act="acct-del-cancel">${T("delCancel", "Cancel the deletion")}</button></div>` : "";
+    const use = syncing() ? html`<p class="muted">${T("thisSyncs", "This device syncs with your account.")}</p>` : html`<button type="button" class="btn primary" data-act="acct-use" ${a.deletion ? "disabled" : ""}>${T("use", "Sync this device with my account")}</button>`;
+    const devs = (st.devices || []).length ? st.devices.map(d => html`<li class="acct-row"><span>${d.name || d.id}</span><span class="muted">${d.lastSeenAt ? String(d.lastSeenAt).slice(0, 10) : ""}</span><button type="button" class="btn sm" data-act="acct-dev-rm" data-v="${d.id}">${T("remove", "Remove")}</button></li>`) : html`<li class="muted">${T("noDevices", "No devices yet.")}</li>`;
+    const pks = a.passkeys.map(p => html`<li class="acct-row"><span>${p.name}</span><button type="button" class="btn sm" data-act="acct-pk-rm" data-v="${p.id}">${T("remove", "Remove")}</button></li>`);
+    const orgs = (st.orgs || []).map(o => html`<li class="acct-row"><button type="button" class="linklike" data-act="acct-org" data-v="${o.id}">${o.name}</button><span class="muted">${ROLES()[o.role] || o.role}</span></li>`);
+    return html`${del}${msgHTML()}<p>${T("signedIn", "Signed in as {email}", { email: a.email })} · <span class="muted">${T("plan", "plan {plan}", { plan: a.plan })}</span></p>${use}
       ${billHTML()}
-      <h4>${esc(T("devices", "Devices ({n} of {max})", { n: (st.devices || []).length, max: lim.maxDevices || "∞" }))}</h4><ul class="acct-list">${devs}</ul>
-      <h4>${esc(T("passkeys", "Passkeys"))}</h4><ul class="acct-list">${pks}</ul>${pkOk() ? `<button type="button" class="btn sm" data-act="acct-pk-add">${esc(T("pkAdd", "Add a passkey"))}</button>` : ""}
-      <h4>${esc(T("orgs", "Organisations"))}</h4><ul class="acct-list">${orgs}</ul><form class="row-btns" data-form="acct-org-new"><input class="ctl" name="name" maxlength="80" required placeholder="${esc(T("orgName", "New organisation name"))}" aria-label="${esc(T("orgName", "New organisation name"))}"><button class="btn sm">${esc(T("orgNew", "Create"))}</button></form>
-      <div class="row-btns"><button type="button" class="btn sm" data-act="acct-step" data-v="pass">${esc(T("passChange", "Change passphrase"))}</button><button type="button" class="btn sm" data-act="acct-step" data-v="export">${esc(T("export", "Download my data"))}</button><button type="button" class="btn sm" data-act="acct-signout">${esc(T("signOut", "Sign out"))}</button>${a.deletion ? "" : `<button type="button" class="btn sm danger" data-act="acct-step" data-v="del">${esc(T("del", "Delete my account"))}</button>`}</div>`;
+      <h4>${T("devices", "Devices ({n} of {max})", { n: (st.devices || []).length, max: lim.maxDevices || "∞" })}</h4><ul class="acct-list">${devs}</ul>
+      <h4>${T("passkeys", "Passkeys")}</h4><ul class="acct-list">${pks}</ul>${pkOk() ? html`<button type="button" class="btn sm" data-act="acct-pk-add">${T("pkAdd", "Add a passkey")}</button>` : ""}
+      <h4>${T("orgs", "Organisations")}</h4><ul class="acct-list">${orgs}</ul><form class="row-btns" data-form="acct-org-new"><input class="ctl" name="name" maxlength="80" required placeholder="${T("orgName", "New organisation name")}" aria-label="${T("orgName", "New organisation name")}"><button class="btn sm">${T("orgNew", "Create")}</button></form>
+      <div class="row-btns"><button type="button" class="btn sm" data-act="acct-step" data-v="pass">${T("passChange", "Change passphrase")}</button><button type="button" class="btn sm" data-act="acct-step" data-v="export">${T("export", "Download my data")}</button><button type="button" class="btn sm" data-act="acct-signout">${T("signOut", "Sign out")}</button>${a.deletion ? "" : html`<button type="button" class="btn sm danger" data-act="acct-step" data-v="del">${T("del", "Delete my account")}</button>`}</div>`;
   }
   /** The Settings section (Sync → Account). */
   function sectionHTML() {
-    if (!st.loaded) return `<p class="muted">${esc(T("loading", "Loading…"))}</p>`;
-    return `<div class="acct">${st.me ? signedInHTML() : signedOutHTML()}</div>`;
+    if (!st.loaded) return String(html`<p class="muted">${T("loading", "Loading…")}</p>`);
+    return String(html`<div class="acct">${st.me ? signedInHTML() : signedOutHTML()}</div>`);
   }
 
   addStyle(`.acct-list{list-style:none;padding:0;margin:6px 0;display:flex;flex-direction:column;gap:4px}.acct-row{display:flex;gap:8px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:8px}.acct-row>span:first-child,.acct-row>.linklike{flex:1;min-width:0;overflow-wrap:anywhere}.acct .linklike{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;text-align:start}.acct h4{margin:14px 0 4px}`);
