@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: js/objects/objects-ui.js (the property editors and panel, the featured lines, the objects dialogs, the Library and
+  the type pages) builds its markup with the `html` tag; all 297 of its `esc()` calls are gone. OM.ui() in js/objects/objects.js
+  fetches js/core/html-tag.js first, as it already did for js/objects/files.js; that costs 39 B of start-up code, inside
+  the existing limit (24 B of headroom left). HT-79 compares 78 pieces of markup before and after.
 - App: the dashboards and the Your work page in js/plane/dashboards.js build their markup with the `html` tag; all 20
   `esc()` calls are gone. The file is fetched on first use, so its loader fetches js/core/html-tag.js first, and the
   html-tag unit test (HT-34) now checks `lzJS()` loads as well as `lzSrc()` and `loadJs()`. HT-78 compares the markup

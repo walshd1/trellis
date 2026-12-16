@@ -378,7 +378,7 @@ The html tagged template (global HtmlTag
 
 - Loads: lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/core/ui-lazy.js`, `js/objects/objects.js`, `js/plane/home-widgets.js`; Lazy: the html tagged template (HtmlTag), the first file of each Lazy group whose files use it ("planehome", "planepages").
 - Defines (main: `HtmlTag`): `HtmlTag`
-- Tests: features.smoke.js, globals.smoke.js, html-tag.smoke.js*, html-tag.test.js, lazy.smoke.js, qc-omniproject.test.js, w13-native.test.js
+- Tests: features.smoke.js, globals.smoke.js, html-tag.smoke.js*, html-tag.test.js, lazy.smoke.js, link-checks.test.js, qc-omniproject.test.js, w13-native.test.js
 
 <a id="f-js-core-link-providers-js"></a>
 ### js/core/link-providers.js
@@ -2954,7 +2954,7 @@ Object model UI (object-model wave
 
 - Loads: lazy, loaded by `js/objects/objects.js`
 - Defines (main: `OMUI`): `OMUI`
-- Tests: link-checks.test.js
+- Tests: html-tag.smoke.js, link-checks.test.js
 
 <a id="f-js-objects-objects-views-js"></a>
 ### js/objects/objects-views.js
@@ -2962,7 +2962,7 @@ Object model UI (object-model wave
 Views over any objects (object-model wave, item 3
 
 - Loads: lazy, loaded by `js/objects/objects.js`
-- Tests: inbound-coverage.test.js
+- Tests: html-tag.smoke.js, inbound-coverage.test.js
 
 <a id="f-lib-fileobj-js"></a>
 ### lib/fileobj.js

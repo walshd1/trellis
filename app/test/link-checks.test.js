@@ -14,11 +14,12 @@ const read = f => fs.readFileSync(path.join(__dirname, "..", "js", f), "utf8");
 const c = { console, addEventListener() {}, W13D: { safeHref: () => true } }; c.window = c; c.globalThis = c; vm.createContext(c);
 vm.runInContext(read("security/secrets-and-allowlists.js"), c);
 c.esc = s => String(s).replace(/[&<>"']/g, ch => "&#" + ch.charCodeAt(0) + ";");
+globalThis.esc = c.esc; c.html = require("../js/core/html-tag.js").html; // fileLink builds its attributes with the html tag
 
 const m = /const fileLink = \(x, A\) => \{[\s\S]*?\n {2}\};/.exec(read("objects/objects-ui.js"));
 assert.ok(m, "fileLink found");
 const fileLink = vm.runInContext("(() => { " + m[0] + " return fileLink; })()", c);
-const href = u => /href="([^"]*)"/.exec(fileLink({ id: "f1", url: u }, ""))[1];
+const href = u => /href="([^"]*)"/.exec(String(fileLink({ id: "f1", url: u }, "")))[1];
 assert.equal(href("javascript:alert(1)"), "#", "a script address is not linked");
 assert.equal(href("vbscript:x"), "#", "nor vbscript");
 assert.equal(href("https://example.com/a.pdf"), "https://example.com/a.pdf", "https is kept");

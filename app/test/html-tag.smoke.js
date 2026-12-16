@@ -132,6 +132,10 @@
  *         chat, the search overview and meeting notes
  *   HT-78 js/plane/dashboards.js the Dashboards list (with a delete confirm), a dashboard viewed and customised, an empty
  *         one, a missing one, and the Your work page on each tab, for you and for another assignee
+ *   HT-79 js/objects/objects-ui.js the property editor of every format (set and empty), the property panel, the object
+ *         search under an object property, the featured lines and their editor, every dialog (change type, add property,
+ *         new type, new object, property settings, widget, layout, related, featured, delete type), the Library tabs and
+ *         type pages (custom, built-in, Plane, project)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2213,9 +2217,72 @@ const SNAP_PLD = async () => {
   } finally { Object.keys(u).forEach(k => delete u[k]); Object.assign(u, keep); }
   return out;
 };
+/* Objects UI (HT-79): every part drawn through OMUI (globalThis.OMUI, which the old copy replaces; js/objects/objects-views.js
+   adds its parts to the current one, and LOAD_AS copies them to the old one so both draw the same objects list and views). */
+const SEED_OMUI = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, now = Date.now();
+  const P = (name, ptype, o) => OM.createProp(Object.assign({ name: name + " " + X, ptype }, o));
+  const fx = {
+    text: P("Text", "text"), number: P("Number", "number"), date: P("Date", "date"), dtime: P("When", "date"), url: P("Url", "url"), email: P("Email", "email"), phone: P("Phone", "phone"),
+    check: P("Check", "checkbox"), select: P("Stage", "select", { options: [{ id: "o1", name: "Idea " + X, color: "red;background:url(x)" }, { id: "o2", name: "Done", color: "#2a78d6" }] }),
+    multi: P("Tags", "multi", { options: [{ id: "m1", name: "One " + X, color: "#888" }, { id: "m2", name: "Two", color: "javascript:x" }] }),
+    obj: P("About", "object"), refs: P("Refs", "object"), files: P("Files", "files"), by: P("Maker", "createdBy"), list: P("List", "checklist"), unused: P("Unused", "text"),
+  };
+  OM.updateProp(fx.dtime.id, { format: { time: true } }); OM.updateProp(fx.obj.id, { objTypes: ["page"] });
+  const ids = Object.keys(fx).filter(k => k !== "unused").map(k => fx[k].id);
+  const t = OM.createType({ name: "Book " + X, plural: "Books " + X, icon: "📘", layout: "basic", props: ids });
+  const hub = AFP.create({ title: "Linked " + X });
+  const o = OM.createObject(t.id, { title: "Emma " + X }), e = OM.createObject(t.id, { title: "" });
+  const v = { text: "Hello " + X, number: 42, date: "2026-11-20", dtime: "2026-11-20T10:30", url: "https://example.com/?q=" + X, email: "a@example.com", phone: "+1 555",
+    check: true, select: "o1", multi: ["m1", "m2"], obj: [hub.id], list: [{ id: "c1", text: X, done: false }],
+    files: [{ id: "f1", name: "Web " + X, url: "https://example.com/a.pdf" }, { id: "f2", name: "Pic", url: "data:image/png;base64,AA==" }, { id: "f3", name: "Sheet " + X + ".csv", url: "data:text/csv;base64,YSxi" }, { id: "f4", name: "Old", url: "javascript:alert(1)" }, { id: "f5", name: "Kept " + X, file: "att1" }] };
+  Object.keys(v).forEach(k => OM.setVal("pages", o.id, fx[k].id, v[k]));
+  AFP.update(hub.id, { body: `See [[page:${o.id}|Emma]]` });
+  OM.patchRec("pages", o.id, { featured: [fx.text.id, fx.select.id, fx.obj.id, fx.check.id], createdBy: "Ann " + X }); // a maker name with markup: the computed editor
+  OM.patchRec("pages", e.id, { featured: [fx.text.id, fx.number.id] }); // empty values: the dash
+  const tk = createTask({ title: "Task " + X }); tk.attachments = [{ id: "att1", name: "Doc " + X + ".pdf", type: "application/pdf", size: 10, data: "data:application/pdf;base64,AA==", addedAt: now }]; S.tasks[tk.id] = tk;
+  try { OM.useAsTemplate("pages", e.id); } catch (err) { /* no template box */ }
+  const pj = createProject({ name: "App " + X }); pj.itemTypes = [{ id: "bugT", name: "Bug " + X, icon: "🐞", fields: null }]; saveProject(pj);
+  return { pid: JSON.stringify({ t: t.id, o: o.id, e: e.id, hub: hub.id, tk: tk.id, fx: Object.fromEntries(Object.entries(fx).map(([k, f]) => [k, f.id])) }) };
+};
+const SNAP_OMUI = async ([pid]) => {
+  const I = JSON.parse(pid), U = globalThis.OMUI, out = {}, keep = { route: S.route };
+  try { await OM.loadFiles(); } catch (e) { /* no file index */ }
+  const dlg = () => { const m = document.querySelector("#modalWrap"); const h = m ? m.innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT") : ""; closeModal(); return h; };
+  const made = [], mk = (tag, attrs, parent) => { const el = document.createElement(tag); Object.entries(attrs || {}).forEach(([k, v]) => el.setAttribute(k, v)); (parent || document.body).appendChild(el); made.push(el); return el; };
+  try {
+    Object.entries(I.fx).forEach(([k, p]) => { [["set", I.o], ["empty", I.e]].forEach(([w, id]) => { const el = mk("div", { "data-om-ped": "pages:" + id + ":" + p }); U.mountPropEditor(el); out["editor " + k + " " + w] = el.innerHTML; }); });
+    const oe = mk("div", { "data-om-objed": "pages:" + I.o + ":" + I.fx.obj }); U.mountObjEditor(oe); out["object editor"] = oe.innerHTML;
+    [["panel", { "data-om-props": "pages:" + I.o }], ["panel only", { "data-om-props": "pages:" + I.o, "data-only": I.fx.unused }], ["panel empty", { "data-om-props": "pages:" + I.e }], ["panel task", { "data-om-props": "tasks:" + I.tk, "data-drawer": "1" }], ["panel gone", { "data-om-props": "pages:nope" }]]
+      .forEach(([k, a]) => { const el = mk("div", a); el.innerHTML = "x"; U.fillPanel(el); out[k] = el.innerHTML; });
+    ["Link", "Doc", "zzz", ""].forEach(q => { const box = mk("div"); const inp = mk("input", { "data-om-objq": "1", "data-coll": "pages", "data-id": I.e, "data-p": I.fx.refs }, box); mk("div", { class: "om-objhits" }, box); inp.value = q; inp.dispatchEvent(new Event("input", { bubbles: true })); out["hits " + (q || "none")] = box.querySelector(".om-objhits").innerHTML; });
+    const ule = mk("ul", { "data-om-feat": "pages:" + I.e }); const ul = mk("ul", { "data-om-feat": "pages:" + I.o }); U.fillFeat(); out.featured = ul.innerHTML; out["featured empty"] = ule.innerHTML;
+    const b = ul.querySelector('[data-act="om-feat-ed"]'); if (b) { ACT["om-feat-ed"](b); out["featured editor"] = ul.innerHTML; }
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    OM.patchRec("pages", I.o, { locked: true }); U.fillFeat(); out["featured locked"] = ul.innerHTML; OM.patchRec("pages", I.o, { locked: false });
+    U.typePicker("pages", I.o); out["dialog type"] = dlg();
+    U.addPropModal("pages", I.o); out["dialog add property"] = dlg();
+    U.newTypeModal(); out["dialog new type"] = dlg();
+    U.newObjectModal(I.t); out["dialog new object"] = dlg(); U.newObjectModal(); out["dialog new object default"] = dlg();
+    ["select", "multi", "obj", "dtime", "text", "unused", "by"].forEach(k => { U.propModal(I.fx[k]); out["dialog property " + k] = dlg(); });
+    U.widgetModal(I.o); out["dialog widget"] = dlg(); U.widgetModal(); out["dialog widget none"] = dlg();
+    U.layoutModal(I.o); out["dialog layout"] = dlg(); OM.patchRec("pages", I.o, { layout: "note", width: 900, align: "center" }); U.layoutModal(I.o); out["dialog layout set"] = dlg();
+    U.relatedModal(I.o); out["dialog related"] = dlg(); U.relatedModal(I.e); out["dialog related none"] = dlg();
+    U.featModal("pages", I.o); out["dialog featured"] = dlg(); U.featModal("type", I.t); out["dialog featured type"] = dlg(); U.featModal("pages", I.hub); out["dialog featured page"] = dlg();
+    ACT["om-t-del"]({ dataset: { t: I.t } }); out["dialog delete type"] = dlg();
+    [["library", undefined], ["library-types", "types"], ["library-props", "props"]].forEach(([r, tab]) => { S.route = r; out["library " + r] = U.body({ kind: "om-lib", tab }); });
+    S.route = keep.route;
+    [I.t, "page", "task", "set", "project", "bugT", "nope"].forEach(id => { out["type " + (id === I.t ? "custom" : id)] = U.body({ kind: "om-type", typeId: id }); });
+  } finally { made.reverse().forEach(e => e.remove()); S.route = keep.route; closeModal(); }
+  return out;
+};
 /* Files with a top-level declaration that the old copy would declare again: the copy is loaded, from a blob: address, with
    it rewritten. */
-const LOAD_AS = { dashboards: src => src.replace(/^const PlaneDash = /m, "globalThis.PlaneDash = ").replace(/^globalThis\.PlaneDash = PlaneDash;.*$/m, "") };
+const LOAD_AS = {
+  dashboards: src => src.replace(/^const PlaneDash = /m, "globalThis.PlaneDash = ").replace(/^globalThis\.PlaneDash = PlaneDash;.*$/m, ""),
+  "objects-ui": src => src.replace(/^const OMUI = /m, "globalThis.OMUI = ").replace(/^globalThis\.OMUI = OMUI;.*$/m, "")
+    + "\nObject.keys(OMUI).forEach(k => { if (!(k in globalThis.OMUI)) globalThis.OMUI[k] = OMUI[k]; }); globalThis.OMUI.ready = true;\n", // OMUI here is the current copy's
+};
 
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
    resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
@@ -2310,12 +2377,13 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "reports" ? [SEED_RPT, SNAP_RPT, "reports"]
     : files[0] === "ai-writer" ? [SEED_AIW, SNAP_AIW, "ai"]
     : files[0] === "dashboards" ? [SEED_PLD, SNAP_PLD, "planehome"]
+    : files[0] === "objects-ui" ? [SEED_OMUI, SNAP_OMUI, () => OM.ui().then(() => true)] // not a Lazy group: OM.ui() loads it
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
-  await ev(g => Lazy.load(g), group);
+  await (typeof group === "function" ? ev(group) : ev(g => Lazy.load(g), group));
   const now = await stable(ev, snap, [pid, which]);
   const k0 = home ? await ev(() => [PLH.kinds.length, AFTER.length]) : null;
   if (pre) await ev(pre); // state a file captures when it loads, put back for its second copy
@@ -2688,5 +2756,19 @@ run(async () => {
       && /pld-act/.test(now["work activity"]) && now["work created"] !== now["work subscribed"] && /selected/.test(now["work of assigned"]) && /pld-act/.test(now["work of activity"])
       && /pl-small/.test(now["work no name"]),
     "the checked markup holds the list and its confirm, each dashboard state and the Your work page on each tab, for you and another assignee");
+  }, O);
+  await T("HT-79", async ({ p, ev, ok }) => { // js/objects/objects-ui.js
+    const now = await compare(p, ev, ok, "omui", ["objects-ui"]);
+    const ed = k => now["editor " + k + " set"];
+    ok(/om-filepick/.test(ed("files")) && /data-act="om-file-dl"/.test(ed("files")) && /href="#" data-act="nav" data-route="file-att1"/.test(ed("files")) && /target="_blank"/.test(ed("files"))
+      && /datetime-local/.test(ed("dtime")) && /data-route="date-2026-11-20"/.test(ed("date")) && /om-urled/.test(ed("url")) && /checked/.test(ed("check")) && /selected/.test(ed("select")) && /afd-mopt/.test(ed("multi"))
+      && /om-objchip/.test(ed("obj")) && /om-ro/.test(ed("by")) && /om-ro/.test(ed("list")) && /om-plist/.test(now.panel) && now["panel gone"] === "" && /om-objhit/.test(now["hits Link"]) && /data-file="att1"/.test(now["hits Doc"])
+      && /om-small/.test(now["hits zzz"]) && now["hits none"] === "" && /om-featv/.test(now.featured) && /muted">—/.test(now["featured empty"]) && /Ann &lt;img/.test(now["editor by set"]) && !/om-featv/.test(now["featured locked"]) && /om-featv on/.test(now["featured editor"] || "")
+      && /om-tp /.test(now["dialog type"]) && /om-ap/.test(now["dialog add property"]) && /om-nt/.test(now["dialog new type"]) && /om-no/.test(now["dialog new object"]) && /om-optrow/.test(now["dialog property select"])
+      && /om-pm-types/.test(now["dialog property obj"]) && /om-pm-time/.test(now["dialog property dtime"]) && /om-pm-del/.test(now["dialog property unused"]) && /om-w-add/.test(now["dialog widget"]) && /om-wout/.test(now["dialog layout"])
+      && /om-rel-go/.test(now["dialog related"]) && /om-feat/.test(now["dialog featured"]) && /om-feats/.test(now["dialog featured"]) && !/om-feats/.test(now["dialog featured type"]) && /om-del-objs/.test(now["dialog delete type"])
+      && /om-trow2/.test(now["library library-types"]) && /om-prow2/.test(now["library library-props"]) && /om-thead/.test(now["type custom"]) && /om-tplc/.test(now["type custom"]) && /om-tprop/.test(now["type custom"])
+      && /disabled/.test(now["type project"]) && /om-small/.test(now["type bugT"]) && now["type nope"] === "",
+    "the checked markup holds every editor, the panel, the object search, the featured lines, every dialog, the Library tabs and each kind of type page");
   }, O);
 });

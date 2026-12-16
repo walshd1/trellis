@@ -391,10 +391,10 @@ const OM = (() => {
   const PARTS = ["js/objects/objects-views.js", "js/objects/objects-dates.js", "js/objects/objects-graph.js"];
   /** Load a script by address. @returns {Promise<void>} */
   const loadJs = src => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.async = true; s.onload = () => res(); s.onerror = () => rej(new Error(src)); document.head.appendChild(s); });
-  /** Load the objects UI (js/objects/objects-ui.js and its parts) once. @returns {Promise<object>} OMUI */
+  /** Load the objects UI (the html tag js/core/html-tag.js, js/objects/objects-ui.js and its parts) once. @returns {Promise<object>} OMUI */
   function ui() {
     if (globalThis.OMUI && globalThis.OMUI.ready) return Promise.resolve(globalThis.OMUI);
-    if (!uiP) uiP = loadJs("js/objects/objects-ui.js").then(() => Promise.allSettled(PARTS.map(loadJs))).then(() => { if (!globalThis.OMUI) throw new Error("objects-ui"); globalThis.OMUI.ready = true; return globalThis.OMUI; }, e => { uiP = null; throw e; });
+    if (!uiP) uiP = lzSrc("js/core/html-tag.js").then(() => loadJs("js/objects/objects-ui.js")).then(() => Promise.allSettled(PARTS.map(loadJs))).then(() => { if (!globalThis.OMUI) throw new Error("objects-ui"); globalThis.OMUI.ready = true; return globalThis.OMUI; }, e => { uiP = null; throw e; });
     return uiP;
   }
   /** A "Loading…" body that loads the objects UI and re-renders. */
