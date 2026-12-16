@@ -125,6 +125,8 @@
  *   HT-75 js/notes/pages-view.js a page with each kind of block, cover and icon, plain, locked, in the Trash and full
  *         width, with registered extras; task pages; and the page dialogs (More, Move, Turn into, the page picker, Linked
  *         view, the layout picker, Icon, Cover, Reposition, Import)
+ *   HT-76 js/projects/project-pages-ui.js the Projects page (each status, tags, areas, search, empty) and its rows, and the
+ *         project and saved filter page headers (menu, archived, complete and delete confirms), and the list view
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2004,6 +2006,63 @@ const SNAP_PV = async ([[main, kid, cov, bad, good, empty, t1, t2, pj]]) => {
   return out;
 };
 
+/* Projects index and page headers (HT-76): the Projects page in each status, with tags, a tag filter, areas (one folded),
+   projects without an area, a search, and no projects; rows with a next action, none, review and due dates, tags, a
+   colour, starred, cancelled and completed; a project's header (area, parent, tags, priority, notes, dates, identifier,
+   favourite) plain, with its menu open, archived, and asking to complete; a saved filter's header plain, home, a
+   favourite with its delete confirm; and the list view: sections (notes, flow, reorder), loose tasks, references (a
+   shared tag's too), the sort menu, renaming, deleting and adding to a section, a folded section, a sort by title, a
+   filter with a problem, no tasks, no view, archived, and a saved filter's list. */
+const SEED_PJX = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, st = S.settings;
+  st.areas = (st.areas || []).concat([{ id: "ar1", name: "Area " + X, color: "#a3c" }, { id: "ar2", name: "Folded " + X, color: "" }]);
+  const a = createProject({ name: "Alpha " + X }); Object.assign(a, { areaId: "ar1", tags: ["t" + X, "plain"], color: "#c33", focused: true, reviewAt: "2026-01-02", due: "2026-02-03", notes: "Notes **bold** " + X, identifier: "ALP", favorite: true });
+  const n = createTask({ title: "Next " + X, projectId: a.id }); n.status = "next"; S.tasks[n.id] = n;
+  const d = createTask({ title: "Done", projectId: a.id }); d.status = "done"; S.tasks[d.id] = d;
+  const b = createProject({ name: "Bare " + X }); b.areaId = "ar2";
+  const c = createProject({ name: "Child " + X }); Object.assign(c, { parentId: a.id, areaId: "gone" });
+  const w = createProject({ name: "Wait " + X }); w.status = "waiting";
+  const x1 = createProject({ name: "Cancelled " + X }); Object.assign(x1, { status: "archived", cancelled: true });
+  const x2 = createProject({ name: "Completed " + X }); Object.assign(x2, { status: "archived", completedAt: Date.now() });
+  const views = defaultViews(); const f = { id: "fx" + Date.now().toString(36), name: "Filter " + X, query: "tag:" + X, description: "Line one\nTwo " + X, favorite: true, views, viewId: views[0].id };
+  st.filters = (st.filters || []).concat([f]);
+  const lv = createProject({ name: "Lists " + X }); Object.assign(lv, { flow: "per-section", tags: ["shared"], sections: [{ id: "sa" + X.length, title: "Sec " + X, notes: "Sec notes " + X, flow: "sequential" }, { id: "sb", name: "" }] });
+  if (!lv.views) { lv.views = defaultViews(); lv.viewId = lv.views[0].id; }
+  [["One " + X, "sa" + X.length, "next"], ["Two", "sa" + X.length, "next"], ["Loose " + X, null, "next"], ["Ref " + X, null, "reference"], ["Old", null, "done"]].forEach(([title, sec, status]) => { const t = createTask({ title, projectId: lv.id }); Object.assign(t, { status, sectionId: sec }); S.tasks[t.id] = t; });
+  const r = createTask({ title: "Shared ref " + X }); Object.assign(r, { status: "reference", tags: ["shared"] }); S.tasks[r.id] = r;
+  const em = createProject({ name: "Empty " + X }); if (!em.views) { em.views = defaultViews(); em.viewId = em.views[0].id; }
+  return { pid: [a.id, c.id, x1.id, f.id, lv.id, em.id] };
+};
+const SNAP_PJX = ([[aid, cid, xid, fid, lid, eid]]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, PU = ProjectUI._ui, L = ProjectUI._h.pjl(), U = ProjectUI._h.ui();
+  const keepL = { ...L }, keepU = { ...U }, keepE = S.ui.expanded["pjl-a-ar2"], keepHome = S.settings.homeRoute;
+  const f = S.settings.filters.find(x => x.id === fid);
+  try {
+    delete S.ui.expanded["pjl-a-ar2"];
+    [["active", ""], ["waiting", ""], ["someday", ""], ["archived", ""], ["active", "plain"], ["active", "t" + X], ["active", "nothing"]].forEach(([st, tag]) => { Object.assign(L, { status: st, tag, q: "" }); out[`index ${st} ${tag.length > 10 ? "hostile" : tag}`] = LZ_BODY.projects(); });
+    Object.assign(L, { status: "active", tag: "", q: "Find " + X }); S.ui.expanded["pjl-a-ar2"] = false; out["index searched folded"] = LZ_BODY.projects();
+    Object.assign(U, { pop: null, confirm: null }); out.head = PU.projectHeadHTML(S.projects[aid]); out["head child"] = PU.projectHeadHTML(S.projects[cid]);
+    U.pop = "menu"; out["head menu"] = PU.projectHeadHTML(S.projects[aid]); out["head menu archived"] = PU.projectHeadHTML(S.projects[xid]);
+    U.confirm = "pcomplete"; out["head complete"] = PU.projectHeadHTML(S.projects[aid]); U.pop = null;
+    U.confirm = null; out.filter = PU.filterHeadHTML(f);
+    S.settings.homeRoute = "filter-" + fid; U.confirm = "fdel"; out["filter home"] = PU.filterHeadHTML(f);
+    const lp = S.projects[lid], sa = lp.sections[0].id, lview = lp.views.find(v => v.kind === "list") || lp.views[0];
+    const list = (o, v = lview, kind = "project") => PU.projectViewHTML(Object.assign({}, o, { kind }), v, kind === "project" ? all().filter(t => t.projectId === o.id) : all());
+    Object.assign(U, { pop: null, confirm: null, rename: null, secAdd: null }); out["list plain"] = list(lp);
+    U.pop = "sort"; out["list sort menu"] = list(lp); U.pop = null;
+    U.rename = "sec:" + sa; out["list renaming"] = list(lp); U.rename = null;
+    U.confirm = "secdel:" + sa; out["list delete section"] = list(lp); U.confirm = null;
+    U.secAdd = sa; out["list adding"] = list(lp); U.secAdd = null;
+    S.ui.expanded["sec-" + sa] = false; out["list folded"] = list(lp); delete S.ui.expanded["sec-" + sa];
+    out["list by title"] = list(lp, Object.assign({}, lview, { sort: { by: "title", dir: "desc" } }));
+    out["list bad filter"] = list(lp, Object.assign({}, lview, { filter: "((" }));
+    out["list empty"] = list(S.projects[eid]); out["list no view"] = PU.projectViewHTML(Object.assign({}, lp, { kind: "project" }), null, []);
+    lp.status = "archived"; out["list archived"] = list(lp); lp.status = "active";
+    out["list filter"] = list(f, f.views.find(v => v.kind === "list") || f.views[0], "filter");
+  } finally { Object.assign(L, keepL); Object.assign(U, keepU); if (keepE === undefined) delete S.ui.expanded["pjl-a-ar2"]; else S.ui.expanded["pjl-a-ar2"] = keepE; S.settings.homeRoute = keepHome; }
+  return out;
+};
+
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
    resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
    review with a hostile transcript and tasks (dates, a project with a hostile name), no tasks found and not searched yet;
@@ -2095,6 +2154,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "project-gantt" ? [SEED_PGT, SNAP_PGT, "gantt"]
     : files[0] === "planning-pages" ? [SEED_PN, SNAP_PN, "pnpages"]
     : files[0] === "reports" ? [SEED_RPT, SNAP_RPT, "reports"]
+    : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
@@ -2427,5 +2487,17 @@ run(async () => {
       && /padding-left:26px/.test(now.move) && !/padding-left:26px/.test(now["move top"]) && /afp-turn-b/.test(now.turn) && /afp-pick-new/.test(now["picker searched"]) && !/afp-pick-new/.test(now.picker) && /afp-view-add/.test(now["view own"]) && /data-i=""/.test(now["icon set"]) && !/data-i=""/.test(now.icon)
       && /data-k=""/.test(now["cover set"]) && /afp-cy/.test(now["cover pos"]) && /afp-import-files/.test(now.import) && now.import !== now["import here"] && now["page other month"] !== m,
     "the checked markup holds the crumbs, each kind of block, the calendar, sub-pages, backlinks, covers and credits, the locked, Trash and full width pages, the extras, task pages and every dialog");
+  }, O);
+  await T("HT-76", async ({ p, ev, ok }) => { // js/projects/project-pages-ui.js (the Projects page and the headers)
+    const now = await compare(p, ev, ok, "pjx", ["project-pages-ui"]);
+    const a = now["index active "];
+    ok(/pjl-next/.test(a) && /m-over/.test(a) && /pjl-grip/.test(a) && /tog focus on/.test(a) && /m-label/.test(a) && /data-pjl-area="ar2"/.test(a) && /data-pjl-group=""/.test(a) && /pjl-tags/.test(a) && /pjl-progwrap"><span class="pj-prog/.test(a)
+      && /st-cancelled/.test(now["index archived "]) && /st-completed/.test(now["index archived "]) && !/pjl-grip/.test(now["index archived "]) && /No projects here/.test(now["index someday "]) && !/No projects here/.test(a) && !/data-pjl-area="ar2"/.test(now["index searched folded"]) && /value="Find &lt;img/.test(now["index searched folded"])
+      && /pj-ident/.test(now.head) && /pj-fav/.test(now.head) && /pj-tagchip/.test(now.head) && /pj-notes"><[a-z]/.test(now.head) && /pj-prog/.test(now.head) && /pj-tablist/.test(now.head) && /data-route="project-/.test(now["head child"])
+      && /pj-pop/.test(now["head menu"]) && /data-parent=/.test(now["head menu"]) && /pj-unarchive|pj-reactivate/.test(now["head menu archived"]) && /pj-confirm/.test(now["head complete"])
+      && /<br>/.test(now.filter) && /pj-ficon/.test(now.filter) && /disabled/.test(now["filter home"]) && /btn danger/.test(now["filter home"])
+      && /pj-secgrip/.test(now["list plain"]) && /pj-secflow/.test(now["list plain"]) && /pj-refs/.test(now["list plain"]) && /Shared ref/.test(now["list plain"]) && /pj-sortrow/.test(now["list sort menu"]) && /pj-inline/.test(now["list renaming"]) && /pj-sec-del"/.test(now["list delete section"])
+      && /pj-secaddform/.test(now["list adding"]) && now["list folded"] !== now["list plain"] && now["list by title"] !== now["list plain"] && /banner/.test(now["list bad filter"]) && /No tasks yet/.test(now["list empty"]) && /No views/.test(now["list no view"]) && !/pj-secgrip/.test(now["list archived"]) && /data-ok="filter"/.test(now["list filter"]),
+    "the checked markup holds the rows, tags, areas, search and empty states, and each header with its menu and confirms");
   }, O);
 });

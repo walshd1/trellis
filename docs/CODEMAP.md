@@ -1729,7 +1729,7 @@ Project Gantt view and the cross-project Timeline, the part loaded on first use 
 The project pages of js/projects/project-pages.js
 
 - Loads: lazy, loaded by `js/projects/project-pages.js Lazy.group("pjpages")`; The projects list page, project header, list / kanban / table views and the project, area and filter modals split out of js/projects/project-pages.js (start-up weight wave), the Lazy group "pjpages" (no switch; idle or first use). Routes, the views model, filters, owners, gantt entry points and CSS stay at start-up with an ACT forwarder per handler.
-- Tests: features.smoke.js, startup-lazy.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, startup-lazy.smoke.js
 
 <a id="f-js-projects-project-tools-js"></a>
 ### js/projects/project-tools.js
