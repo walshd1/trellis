@@ -1430,7 +1430,7 @@ Time tracking pages (Super Productivity)
 Todoist / TickTick pages and dialogs of js/tasks/todoist-ticktick-extras.js
 
 - Loads: lazy, loaded by `js/tasks/todoist-ticktick-extras.js Lazy.group("ttpages")`; Pages and dialogs split from js/tasks/todoist-ticktick-extras.js for the start-up weight: the "ttpages" Lazy group.
-- Tests: features.smoke.js, startup-split.test.js
+- Tests: features.smoke.js, html-tag.smoke.js, startup-split.test.js
 
 <a id="area-projects"></a>
 ## projects: Projects, areas, sections, tags, perspectives, workspaces, project database views

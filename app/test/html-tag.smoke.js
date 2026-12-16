@@ -37,6 +37,8 @@
  *         bibliography page (all, filtered, nothing found, empty)
  *   HT-30 js/io/import-preview.js the import preview (new tasks, duplicates skipped or updated, Obsidian options, nothing
  *         to import, an error) and the progress and result dialogs
+ *   HT-31 js/tasks/todoist-ticktick-pages.js the Countdowns page (with and without countdowns) and its delete confirmation,
+ *         the habit calendar (two habits, two months), the focus note dialog and the Reschedule overdue dialog
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -623,6 +625,34 @@ const SNAP_IMPORT = async () => {
   return out;
 };
 
+/* Todoist / TickTick pages (HT-31): countdowns with hostile names (yearly, past, today), a click habit and a stopwatch
+   habit with hostile titles and check-ins, a focus session with a hostile note and overdue tasks. The Countdowns page
+   (with and without countdowns), the delete confirmation, the habit calendar (this month and the one before), the focus
+   note dialog and the Reschedule overdue dialog are drawn. */
+const SEED_TTPAGES = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, T = today();
+  S.settings.countdowns = [{ id: "cd1", title: "Trip " + X, date: addDays(T, 12), yearly: false, createdAt: 1 }, { id: "cd2", title: "Born " + X, date: "1990-" + T.slice(5), yearly: true, createdAt: 2 }, { id: "cd3", title: "Past", date: addDays(T, -3), yearly: false, createdAt: 3 }];
+  S.settings.counters = (S.settings.counters || []).concat([{ id: "hx1", title: "Read " + X, type: "click", countOnDay: { [addDays(T, -1)]: 1, [addDays(T, -2)]: 1, [addDays(T, -40)]: 1 }, streakMin: 1, trackStreaks: true, streakWeekDays: [0, 1, 2, 3, 4, 5, 6] },
+    { id: "hx2", title: "Run " + X, type: "stopwatch", countOnDay: { [addDays(T, -1)]: 1800 }, streakMin: 600, trackStreaks: true, streakWeekDays: [1, 3, 5] }]);
+  S.settings.metrics = Object.assign({}, S.settings.metrics, { [addDays(T, -1)]: { focusSessions: [{ start: Date.now() - 86400000, minutes: 25, mode: "pomodoro", note: "Note " + X }] } });
+  createTask({ title: "Late " + X, status: "next", due: addDays(T, -2) });
+  saveSettings();
+  return { pid: addDays(T, -1) };
+};
+const SNAP_TTPAGES = ([d]) => {
+  const out = {};
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  out.countdowns = BODY["tt-countdowns"]();
+  const keep = S.settings.countdowns; S.settings.countdowns = []; out["countdowns none"] = BODY["tt-countdowns"](); S.settings.countdowns = keep;
+  const b = document.createElement("button"); ACT["tt-cd-del"](b, null, { v: "cd1" }); out["delete confirm"] = b.innerHTML;
+  S.ui.ttHMonth = null;
+  for (const id of ["hx1", "hx2"]) { ACT["tt-hcal"](null, null, { v: id }); out["calendar " + id] = wrap(); const nav = document.createElement("button"); nav.dataset.v = id + "|-1"; ACT["tt-hmon"](nav); out["calendar " + id + " before"] = wrap(); closeModal(); }
+  S.ui.ttHMonth = null;
+  ACT["tt-fnote"](null, null, { v: d + "|0" }); out["focus note"] = wrap(); closeModal();
+  ACT["tt-resched"](); out.reschedule = wrap(); closeModal();
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -643,6 +673,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "zettel-note-tools" ? [SEED_ZKTOOLS, SNAP_ZKTOOLS, "editor"]
     : files[0] === "citations" ? [SEED_CITE, SNAP_CITE, "cite"]
     : files[0] === "import-preview" ? [SEED_IMPORT, SNAP_IMPORT, "importers"]
+    : files[0] === "todoist-ticktick-pages" ? [SEED_TTPAGES, SNAP_TTPAGES, "ttpages"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -725,5 +756,9 @@ run(async () => {
   await T("HT-30", async ({ p, ev, ok }) => { // js/io/import-preview.js
     const now = await compare(p, ev, ok, "import", ["import-preview"]);
     ok(/io-kpi/.test(now.preview) && /data-act="io-dupes"/.test(now.preview) && /io-map/.test(now.preview) && /and 2 more/.test(now.preview) && /io-obs-opt/.test(now.obsidian) && /Nothing to import/.test(now.empty) && /io-err/.test(now.error) && /io-obs-opt/.test(now["error obsidian"]) && /io-prog/.test(now.progress) && /io-undo/.test(now.done), "the checked markup holds the preview with duplicates, mapping, warnings and sample, the Obsidian options, the empty and error dialogs and the progress and result dialogs");
+  }, O);
+  await T("HT-31", async ({ p, ev, ok }) => { // js/tasks/todoist-ticktick-pages.js
+    const now = await compare(p, ev, ok, "ttpages", ["todoist-ticktick-pages"]);
+    ok(/tt-cd-form/.test(now.countdowns) && /tt-cds/.test(now.countdowns) && !/tt-cds/.test(now["countdowns none"]) && /Delete\?/.test(now["delete confirm"]) && /tt-hwd/.test(now["calendar hx1"]) && /tt-hd /.test(now["calendar hx1"]) && /tt-tile/.test(now["calendar hx2"]) && /name="note"/.test(now["focus note"]) && /tt-resched-go/.test(now.reschedule), "the checked markup holds the countdowns, the delete confirmation, both habit calendars, the focus note and the Reschedule dialog");
   }, O);
 });

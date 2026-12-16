@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Todoist / TickTick pages (js/tasks/todoist-ticktick-pages.js: the Countdowns page, the habit calendar, the
+  focus note and Reschedule overdue dialogs) build their markup with the `html` tag; 45 `esc()` calls gone (the titles
+  handed to the start-up `groupHTML` / `emptyHTML` helpers stay escaped, as those helpers take escaped text). New test
+  HT-31.
 - App: the import preview (js/io/import-preview.js: the preview with its counts, field mapping, warnings and first
   tasks, the Obsidian options, the progress chip and the progress, result, cancelled and error dialogs) builds its markup
   with the `html` tag; 56 `esc()` calls gone. New test HT-30 renders it from a hostile plan matched against tasks imported
