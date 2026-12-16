@@ -16,6 +16,8 @@
  *         still hands the cleaned page to its frame)
  *   HT-34 a file that reads HtmlTag is never fetched on its own before js/core/html-tag.js: a direct lzSrc / loadJs / lzJS of it
  *         names the tag first in the same chain (Lazy.load does that for every group's files)
+ *   HT-86 a file whose code runs at the top level (not in a function) takes html, raw, rawOf and icH with var, never const or
+ *         let: those are globals then, and a second classic script that declares the same global const fails to load
  * HT-07 to HT-14 run app/test/fixtures/html-tag/files.before.js, ai-build.before.js, ai-context.before.js and
  * ai-canvas.before.js (the files before the conversion)
  * and the current files in two vms with the same stubs and inputs, hostile names, tags and ids included.
@@ -402,6 +404,22 @@ async function previewOf(x, id) {
     assert.ok(users.size > 20, "files that use the html tag: " + users.size);
     assert.deepEqual(bad, [], "fetched without js/core/html-tag.js first (use Lazy.load of its group)");
     n++; console.log("  ok - HT-34 no file that reads HtmlTag is fetched before js/core/html-tag.js");
+  }
+
+  { // HT-86
+    const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".js") ? [path.join(d, e.name)] : []));
+    const js = walk(path.join(APP, "js")).map(f => ({ rel: path.relative(APP, f).split(path.sep).join("/"), src: fs.readFileSync(f, "utf8") }));
+    const names = /^(?:const|let)\s+(?:\{[^}]*\b(?:html|raw|rawOf)\b[^}]*\}\s*=\s*HtmlTag\b|icH\b)/gm; // a top-level line: no indent
+    const bad = js.flatMap(f => [...f.src.matchAll(names)].map(m => f.rel + ": " + m[0]));
+    const tops = js.filter(f => /^var\s+\{[^}]*\}\s*=\s*HtmlTag\b/m.test(f.src)).map(f => f.rel);
+    assert.ok(tops.length >= 1, "files with top-level code that take the tag: " + tops.join(", "));
+    assert.deepEqual(bad, [], "a top-level const / let of html, raw, rawOf or icH (a second file to do it fails to load; use var)");
+    // what a const would do: the second classic script that declares the same global const stops with a SyntaxError
+    const ctx = vm.createContext({ HtmlTag: { html: 1, raw: 2, rawOf: 3 } });
+    vm.runInContext("var { html, raw, rawOf } = HtmlTag;", ctx); vm.runInContext("var { html, raw, rawOf } = HtmlTag;", ctx);
+    vm.runInContext("const { html: h1 } = HtmlTag;", ctx);
+    assert.throws(() => vm.runInContext("const { html: h1 } = HtmlTag;", ctx), /already been declared/);
+    n++; console.log("  ok - HT-86 files whose code runs at the top level take the tag with var, so two of them can load");
   }
 
   console.log(`html-tag.test.js: ${n} checks passed`);

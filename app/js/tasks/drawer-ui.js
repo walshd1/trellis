@@ -7,8 +7,9 @@
  * Defines DRAWER_H (the handlers keyed by ACT name), DRAWER_ON (the drawer's listeners), drawTask and the editors globally.
  * Tests: test/ui-interact.smoke.js, test/startup-split.test.js, test/startup-lazy.smoke.js. */
 "use strict";
-const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which ui-lazy.js loads before any Lazy group's files
-const icH = rawOf(ic);
+// js/core/html-tag.js, which ui-lazy.js loads before any Lazy group's files. var: this file's code runs at the top level, so these
+// are globals, which another such file declares too (a second const would stop it loading; html-tag.test.js HT-86).
+var { html, raw, rawOf } = HtmlTag; var icH = rawOf(ic);
 /** @type {Record<string, any>} */ const DRAWER_H = {};
 /** "Title | address" (val is trimmed): = /^(.+?)\s*\|\s*(\S+)$/ without its quadratic backtracking. */
 const pipeLink = v => { const w = v.search(/\s\S*$/); let i = w < 0 ? -1 : v.slice(0, w).trimEnd().length - 1; if (!(i > 0 && v[i] === "|")) { const j = v.indexOf("|", Math.max(w + 1, 1)); i = j > 0 && j < v.length - 1 ? j : -1; } return i > 0 ? [v, v.slice(0, i), v.slice(i + 1).trim()] : null; };

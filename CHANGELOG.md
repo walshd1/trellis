@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: js/tasks/drawer-ui.js takes the `html` tag with `var`, not `const`. Its code runs at the top level, so the names
+  are globals, and the next such file to take the tag with `const` (js/calendar/calendar-page.js is next) would not have
+  loaded once the drawer had. HT-86 (html-tag.test.js) fails on a top-level `const` or `let` of `html`, `raw`, `rawOf` or
+  `icH`, and shows the second declaration failing.
 - App: the task drawer (js/tasks/drawer-ui.js) and its Link a task dialog build their markup with the `html` tag; all
   151 of its `esc()` calls are gone. It loads in the drawer Lazy group, so no loader changed. HT-85 compares 25 pieces of
   markup before and after, a Jira-linked task included. Fixed: a relation of an unknown kind showed its kind unescaped;

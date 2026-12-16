@@ -1338,7 +1338,7 @@ A captured web address gets a link and its page's title
 The task drawer's body (js/tasks/drawer.js)
 
 - Loads: lazy, loaded by `js/tasks/drawer.js Lazy.group("drawer")`; The drawer's body, editors and ACT handlers split out of js/tasks/drawer.js (start-up weight wave), the Lazy group "drawer" (no switch; idle or first open). Opening and closing, renderDrawer and its hook lists, attachments and the copy helpers stay at start-up with an ACT forwarder per handler.
-- Defines: `linkAdd`, `dateField`, `qdateValue`, `qdateChips`, `dsecState`, `dsecOpen`, `dsecSummary`, `dsec`, `recurEditor`, `remindersEditor`, `relationsEditor`, `notesPreview`, `drawTask`, `autosize`, `setDatePart`, `recPatch`, `moveToBucket`, `linkTaskPicker`, `aiError`, `actValue`, `actChangedHTML`, `activityFeed`, `icH`, `pipeLink`, `dPart`, `DT`, `QDATES`, `DSEC_KEY`, `nextWeekdayStr`, `DRAWER_ON`, `tPart`
+- Defines: `linkAdd`, `dateField`, `qdateValue`, `qdateChips`, `dsecState`, `dsecOpen`, `dsecSummary`, `dsec`, `recurEditor`, `remindersEditor`, `relationsEditor`, `notesPreview`, `drawTask`, `autosize`, `setDatePart`, `recPatch`, `moveToBucket`, `linkTaskPicker`, `aiError`, `actValue`, `actChangedHTML`, `activityFeed`, `pipeLink`, `dPart`, `DT`, `QDATES`, `DSEC_KEY`, `nextWeekdayStr`, `DRAWER_ON`, `tPart`
 - Tests: features.smoke.js, html-tag.smoke.js, net-sec.smoke.js, startup-lazy.smoke.js
 
 <a id="f-js-tasks-email-reminders-ui-js"></a>
@@ -5339,7 +5339,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `i7slug` | `js/i18n/i18n.js` |
 | `ic` | `js/core/core.js` |
 | `ICALFEED` | `js/tasks/cross-tool-extras.js` |
-| `icH` | `js/tasks/drawer-ui.js` |
 | `ICON_CHOICES` | `js/tasks/cross-tool-extras.js` |
 | `iconModal` | `js/tasks/cross-tool-extras.js` |
 | `iconOwner` | `js/tasks/cross-tool-extras.js` |
