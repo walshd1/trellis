@@ -86,6 +86,8 @@
  *         without items; Paste a list and its preview of a file's lines)
  *   HT-55 js/integrations/google-tasks-ui.js the Google Tasks sync section (off; no lists; lists and their targets; import
  *         only; failures, a message and a run in progress)
+ *   HT-56 js/notes/docs-views.js the peek dialog's header, the linked-doc view switch (inline, embed, card), the page
+ *         info list and a journal page's activity (pages made and edited that day)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1429,6 +1431,39 @@ const SNAP_GT = async () => {
   return out;
 };
 
+/* Docs views (HT-56): pages with hostile titles and authors, a journal page of the test's day with pages made and
+   edited that day (more than the 20 it lists), the peek dialog's header, the linked-doc view switch over an inline link,
+   a card and an embed, the page info list, and the journal activity. */
+const SEED_DXV = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, day = Date.parse("2026-11-16T09:00:00");
+  const j = AFP.create({ title: "Journal " + X }); AFP.update(j.id, { daily: "2026-11-16", createdBy: "Ann " + X });
+  const a = AFP.create({ title: "Made " + X, body: "one two three" }), b = AFP.create({ title: "Edited " + X });
+  AFP.update(b.id, { createdAt: day - 3 * 864e5 });
+  for (let i = 0; i < 21; i++) AFP.create({ title: "Many " + i + " " + X });
+  return { pid: [j.id, a.id, b.id] };
+};
+const SNAP_DXV = async ([[jid, aid, bid]]) => {
+  const out = {}, vb = document.getElementById("viewBody"), host = document.createElement("div");
+  const head = id => `<article class="afp-doc" data-afp-page="${id}"><div data-om-head="pages:${id}"><span class="sp"></span></div></article>`;
+  try {
+    DocsViews.peek(aid); out.peek = document.querySelector("#modalWrap .dxr-peek-h").outerHTML + document.querySelector("#modalWrap .dxr-peek").dataset.pid; closeModal();
+    DocsViews.peek(bid); out["peek edited"] = document.querySelector("#modalWrap .dxr-peek-h").outerHTML; closeModal();
+    host.innerHTML = head(jid) + head(aid) + `<div class="dxr-journal" data-dxr-j="${jid}"></div><div class="dxr-journal" data-dxr-j="${aid}"></div>`
+      + `<div class="afp-seg"><span class="afp-mention" data-route="page-${aid}" data-md="1">m</span><span class="afp-mention w11n-embed" data-route="page-${bid}" data-afp-tok="1">e</span></div><div class="afp-doc"><div class="afp-card" id="htc">c</div></div>`;
+    vb.appendChild(host);
+    const toggle = () => document.dispatchEvent(new Event("toggle"));
+    const probe = document.createElement("details"); probe.className = "dxr-info"; host.appendChild(probe);
+    probe.dispatchEvent(new Event("toggle", { bubbles: false })); host.querySelectorAll(".dxr-info[data-dxr-info]").forEach(d => { d.open = true; });
+    probe.dispatchEvent(new Event("toggle", { bubbles: false })); toggle();
+    out.info = [...host.querySelectorAll(".dxr-info[data-dxr-info] dl")].map(d => d.innerHTML).join("|");
+    out.journal = host.querySelectorAll(".dxr-journal")[0].innerHTML; out["journal other"] = host.querySelectorAll(".dxr-journal")[1].innerHTML;
+    host.querySelectorAll(".afp-mention, .afp-card").forEach((c, i) => { c.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); const b = document.getElementById("dxr-lvs"); out["switch " + i] = b ? b.innerHTML : ""; });
+    AFP.update(aid, { createdBy: "Bob " + `<b>&amp;"` }); probe.dispatchEvent(new Event("toggle", { bubbles: false }));
+    out["info author"] = [...host.querySelectorAll(".dxr-info[data-dxr-info] dl")].map(d => d.innerHTML).join("|");
+  } finally { host.remove(); closeModal(); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1472,6 +1507,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "two-way-sync" ? [SEED_CAL, SNAP_CAL, "calsync"]
     : files[0] === "mind-sweep" ? [() => ({}), SNAP_SWEEP, "sweep"]
     : files[0] === "google-tasks-ui" ? [SEED_GT, SNAP_GT, "gtasks"]
+    : files[0] === "docs-views" ? [SEED_DXV, SNAP_DXV, "editor"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1675,5 +1711,11 @@ run(async () => {
     ok(/gt-lists/.test(now.off) && /gx-note/.test(now["on no lists"]) && (now.lists.match(/data-gt-list=/g) || []).length === 4 && /Work &lt;img/.test(now.lists) && /GT &lt;img/.test(now.lists)
       && / · /.test(now["import errors"]) && /gx-msg/.test(now["import errors"]) && /disabled/.test(now.busy) && /value="import" selected/.test(now["import errors"]),
     "the checked markup holds the lists and their targets, the direction, the switches, the failures, the message and Sync now");
+  }, O);
+  await T("HT-56", async ({ p, ev, ok }) => { // js/notes/docs-views.js
+    const now = await compare(p, ev, ok, "dxv", ["docs-views"]);
+    ok(/dxr-peek-open/.test(now.peek) && /Made &lt;img/.test(now.peek) && (now.info.match(/<dt>/g) || []).length >= 10 && /Ann &lt;img/.test(now.info) && (now.journal.match(/btnchip/g) || []).length === 21
+      && /dxr-jl/.test(now.journal) && /Edited &lt;img/.test(now.journal) && /data-act="dxr-lv"/.test(now["switch 0"]) && /aria-pressed="true"/.test(now["switch 2"]),
+    "the checked markup holds the peek header, the page info, the journal activity and the view switch");
   }, O);
 });

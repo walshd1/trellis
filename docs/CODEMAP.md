@@ -2430,7 +2430,7 @@ Docs views, start-up part (DocsViews / DXR
 
 - Loads: start-up; From js/docs-r2.js (step 3). At docs-r2.js's slot, not appended to docs-io.js: its More-menu item (AFP.moreItems) stays after docs-org.js's. Defines DXR (alias of DocsR2). Since the start-up trim the drawing is js/notes/docs-png-render.js, loaded on first use.
 - Defines (main: `DocsViews`): `DocsViews`, `DocsR2`, `DXR`
-- Tests: d-notes.smoke.js*
+- Tests: d-notes.smoke.js*, html-tag.smoke.js*
 
 <a id="f-js-notes-citation-styles-js"></a>
 ### js/notes/citation-styles.js
@@ -2551,7 +2551,7 @@ Publish to the web, the dialogs
 Docs views (DocsViews
 
 - Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`; From js/docs-r2.js (step 3). DocsViews; DocsR2 is its alias. The editable synced doc stays here (the plan sent it to docs-embeds.js): it shares the after-render decoration with the code blocks.
-- Tests: d-notes.smoke.js, features.smoke.js
+- Tests: d-notes.smoke.js, features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-notes-drawing-editor-js"></a>
 ### js/notes/drawing-editor.js
