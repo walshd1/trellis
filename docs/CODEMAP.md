@@ -1156,7 +1156,7 @@ Checklist steps reorder by drag and keys (w6u
 
 - Loads: start-up; From js/wave6-ui.js (step 3). Creates window.W6U (the merged test hook). Stays at wave6-ui.js's slot (the plan's tasks/checklist.js loads at #60): its DRAWER_AFTER entry stays before wave7's.
 - Defines (main: `W6U`): `W6U`
-- Tests: globals.smoke.js*, wave6-ui.smoke.js
+- Tests: globals.smoke.js*, html-tag.smoke.js*, wave6-ui.smoke.js
 
 <a id="f-js-tasks-task-names-js"></a>
 ### js/tasks/task-names.js
@@ -1997,7 +1997,7 @@ Two-way calendar sync with Google Calendar outside claude.ai
 Calendar holidays and lunar dates, with their Settings section (w6u)
 
 - Loads: lazy, loaded by `js/calendar/calendar.js Lazy.group("calendar")`; From js/wave6-ui.js (step 3). With the w6u-cal Settings section and ACT w6u-set.
-- Tests: features.smoke.js, wave6-ui.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, wave6-ui.smoke.js
 
 <a id="f-js-calendar-lunar-festivals-js"></a>
 ### js/calendar/lunar-festivals.js
@@ -2031,7 +2031,7 @@ Calendar week numbers
 
 - Loads: lazy, loaded by `js/calendar/calendar.js Lazy.group("calendar")`; From js/wave7-ui.js (step 3). Creates window.W7U (the merged test hook). Stays at wave7-ui.js's slot (the plan's calendar/holidays.js loads at #58): its AFTER entries and the Week numbers Settings section keep their order.
 - Defines: `calHolidayAt`
-- Tests: features.smoke.js, wave7-ui.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, wave7-ui.smoke.js
 
 <a id="f-lib-ics-expand-js"></a>
 ### lib/ics-expand.js

@@ -7,6 +7,7 @@
  */
 "use strict";
 (() => {
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const IT = LXP("w6u.");
   const $all = $$;
   const W = W6U;
@@ -80,7 +81,7 @@
   /** The lunar date and holiday shown in a calendar day cell, or "". */
   function calExtrasHTML(d) {
     const h = holidayOn(d); const l = lunarOn() ? lunarOf(d) : null; if (!h && !l) return "";
-    return `<span class="w6u-calx">${l ? `<span class="w6u-lunar" title="${esc(l.label)}">${esc(l.text)}</span>` : ""}${h ? `<span class="w6u-hol" title="${esc(h)}">${esc(h)}</span>` : ""}</span>`;
+    return String(html`<span class="w6u-calx">${l ? html`<span class="w6u-lunar" title="${l.label}">${l.text}</span>` : ""}${h ? html`<span class="w6u-hol" title="${h}">${h}</span>` : ""}</span>`);
   }
   /** Add the lunar date and holiday to every month-view day cell drawn. */
   function calendarExtras() {
@@ -94,9 +95,9 @@
   W.calSettingsHTML = () => {
     const cfg = typeof window.holidayConfig === "function" ? window.holidayConfig() : { country: "" };
     const cn = cfg.country && typeof OrgX !== "undefined" && OrgX.COUNTRIES[cfg.country] ? OrgX.COUNTRIES[cfg.country].name : "";
-    return `<label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calHolidays" data-def="1" ${holOn() ? "checked" : ""}><span>${esc(IT("calHol", "Show public holidays"))}</span></label>
-      <p class="muted w6u-small">${esc(cn ? IT("calHolFrom", "From the holiday calendar: {name}. Change it under Holidays and workdays.", { name: cn }) : IT("calHolNone", "Pick a holiday calendar under Holidays and workdays to see public holidays."))}</p>
-      <label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calLunar" ${lunarOn() ? "checked" : ""}><span>${esc(IT("calLunar", "Show Chinese lunar dates"))}</span></label>`;
+    return String(html`<label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calHolidays" data-def="1" ${holOn() ? "checked" : ""}><span>${IT("calHol", "Show public holidays")}</span></label>
+      <p class="muted w6u-small">${cn ? IT("calHolFrom", "From the holiday calendar: {name}. Change it under Holidays and workdays.", { name: cn }) : IT("calHolNone", "Pick a holiday calendar under Holidays and workdays to see public holidays.")}</p>
+      <label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calLunar" ${lunarOn() ? "checked" : ""}><span>${IT("calLunar", "Show Chinese lunar dates")}</span></label>`);
   };
   ACT["w6u-set"] = el => { S.settings[el.dataset.k] = !!el.checked; saveSettings(); scheduleRender(); };
 

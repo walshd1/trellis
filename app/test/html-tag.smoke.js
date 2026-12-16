@@ -118,6 +118,8 @@
  *         with and without a locale file, the loaded styles)
  *   HT-72 js/ai/copilot.js the task panel's Suggestions box (ready, thinking, suggested contexts, tags and an estimate,
  *         nothing to add, an error, too many requests)
+ *   HT-73 js/calendar/holidays.js and js/calendar/week-numbers.js the holiday, lunar date and week number marks drawn into
+ *         the calendar's month, week and schedule cells, and the two Settings sections
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1902,6 +1904,31 @@ const SNAP_COP = async ([[id, has]]) => {
   return out;
 };
 
+/* Calendar marks (HT-73): holidays (a country's and the user's own dates), Chinese lunar dates and week numbers (ISO, by
+   language, off) drawn by the two files' AFTER entries into stand-in month, week and schedule cells, and their Settings
+   sections. The newest AFTER entries run first, so the fixtures draw when they are loaded. */
+const SNAP_CALX = () => {
+  const out = {}, st = S.settings, keep = { c: st.holidayCountry, d: st.holidayDates, h: st.calHolidays, l: st.calLunar, w: st.calWeekNumbers };
+  const days = ["2026-01-01", "2026-02-17", "2026-03-10", "2026-07-04", "2026-12-25"];
+  const draw = () => {
+    const host = document.createElement("div"); host.className = "htcalx"; document.getElementById("viewBody").appendChild(host);
+    host.innerHTML = `<div class="tc-month">${days.map(d => `<div class="tc-mrow"><div class="tc-cell" data-v="${d}"><span class="tc-dn">1</span></div></div>`).join("")}</div>`
+      + `<div class="tc-wk-head"><div class="tc-gut"></div>${days.map(d => `<div class="tc-dh" data-v="${d}"></div>`).join("")}</div>`
+      + `<div class="tc-agenda">${days.map(d => `<div class="tc-ag-day" data-day="${d}"><h3>${d}</h3></div>`).join("")}</div>`;
+    [...AFTER].reverse().forEach(f => { try { f({ kind: "calendar" }); } catch (e) { /* another page part */ } });
+    const h = host.innerHTML; host.remove(); return h;
+  };
+  try {
+    st.holidayCountry = "US"; st.holidayDates = ["03-10"]; st.calHolidays = true; st.calLunar = true; delete st.calWeekNumbers;
+    out["all iso"] = draw(); out["settings all"] = W6U.calSettingsHTML(); out["weeks iso"] = W7U.wkSettingsHTML();
+    st.calWeekNumbers = "locale"; out["all locale"] = draw(); out["weeks locale"] = W7U.wkSettingsHTML();
+    st.calWeekNumbers = "off"; st.calLunar = false; out["holidays only"] = draw(); out["weeks off"] = W7U.wkSettingsHTML(); out["settings no lunar"] = W6U.calSettingsHTML();
+    st.calHolidays = false; st.calLunar = true; out["lunar only"] = draw();
+    st.holidayCountry = "none"; st.holidayDates = []; st.calHolidays = true; out["settings no country"] = W6U.calSettingsHTML(); out["own dates none"] = draw();
+  } finally { Object.assign(st, { holidayCountry: keep.c, holidayDates: keep.d, calHolidays: keep.h, calLunar: keep.l, calWeekNumbers: keep.w }); ["holidayCountry", "holidayDates", "calHolidays", "calLunar", "calWeekNumbers"].forEach(k => { if (st[k] === undefined) delete st[k]; }); }
+  return out;
+};
+
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
    resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
    review with a hostile transcript and tasks (dates, a project with a hostile name), no tasks found and not searched yet;
@@ -1986,6 +2013,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "activity-log-ui" ? [SEED_ACT, SNAP_ACT, "activity"]
     : files[0] === "ramble" ? [SEED_RB, SNAP_RB, "ai"]
     : files[0] === "views-pages" ? [SEED_VP, SNAP_VP, "vwpages"]
+    : files[0] === "holidays" ? [() => ({}), SNAP_CALX, "calendar"]
     : files[0] === "copilot" ? [SEED_COP, SNAP_COP, "ai"]
     : files[0] === "citation-styles" ? [() => ({}), SNAP_CSL, "cite"]
     : files[0] === "project-gantt" ? [SEED_PGT, SNAP_PGT, "gantt"]
@@ -2299,5 +2327,11 @@ run(async () => {
     ok(/w9a-cop-go/.test(now.ready) && /w9a-small/.test(now.thinking) && !/w9a-cop-go/.test(now.thinking) && /data-v="ph&lt;img/.test(now.all) && /data-v="err&lt;img/.test(now.all) && /data-k="estimate" data-v="15"/.test(now.all)
       && (now.tags.match(/w9a-sugg/g) || []).length === 1 && /data-k="estimate"/.test(now.estimate) && /w9a-small/.test(now.none) && /w9a-small/.test(now.error) && /w9a-small/.test(now.rate) && now.error !== now.rate && !/w9a-sugg/.test(now["already has"]),
     "the checked markup holds the ready, thinking, suggested, nothing to add, error and too many requests states");
+  }, O);
+  await T("HT-73", async ({ p, ev, ok }) => { // js/calendar/holidays.js, js/calendar/week-numbers.js
+    const now = await compare(p, ev, ok, "calx", ["holidays", "week-numbers"]);
+    ok(/w6u-hol/.test(now["all iso"]) && /w6u-lunar/.test(now["all iso"]) && /w7u-wk-m/.test(now["all iso"]) && /w7u-wk-g/.test(now["all iso"]) && /w7u-wk-a/.test(now["all iso"]) && !/w7u-wknum/.test(now["holidays only"]) && !/w6u-lunar/.test(now["holidays only"])
+      && !/w6u-hol/.test(now["lunar only"]) && /value="locale" selected/.test(now["weeks locale"]) && /checked/.test(now["settings all"]) && now["settings all"] !== now["settings no country"],
+    "the checked markup holds the holiday, lunar and week number marks in each kind of cell, and both Settings sections");
   }, O);
 });

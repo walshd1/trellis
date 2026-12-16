@@ -8,6 +8,7 @@
  */
 "use strict";
 (() => {
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const IT = LXP("w7u.");
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = $$;
@@ -55,7 +56,7 @@
   W.weekOfRow = weekOfRow;
   const wkLabel = n => IT("wkShort", "W{n}", { n });
   const wkTitle = n => IT("wkLong", "Week {n}", { n });
-  const wkSpan = (n, cls = "") => `<span class="w7u-wknum ${cls}" title="${esc(wkTitle(n))}" aria-label="${esc(wkTitle(n))}">${esc(wkLabel(n))}</span>`;
+  const wkSpan = (n, cls = "") => String(html`<span class="w7u-wknum ${cls}" title="${wkTitle(n)}" aria-label="${wkTitle(n)}">${wkLabel(n)}</span>`);
   /** Add the week number (ISO or the locale's) to each row of the month view drawn, unless week numbers are off. */
   function calendarWeekNumbers() {
     if (wkMode() === "off") return;
@@ -79,7 +80,7 @@
   /** The "Week numbers" Settings section (its Lazy.settings stub is in js/calendar/calendar.js): ISO, by language, or off. */
   W.wkSettingsHTML = () => {
     const cur = wkMode(); const opts = [["iso", IT("wkIso", "ISO 8601 (weeks start on Monday)")], ["locale", IT("wkLocale", "By language and region")], ["off", IT("wkOff", "Don't show week numbers")]];
-    return `<label class="lbl">${esc(IT("wkLabel", "Show week numbers in the calendar"))}<select class="ctl sm" data-act-change="w7u-wk" style="max-width:320px">${opts.map(([v, l]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted w7u-small">${esc(IT("wkSub", "Shown beside each row of the month view, in the week and day views and in the schedule."))}</p>`;
+    return String(html`<label class="lbl">${IT("wkLabel", "Show week numbers in the calendar")}<select class="ctl sm" data-act-change="w7u-wk" style="max-width:320px">${opts.map(([v, l]) => html`<option value="${v}" ${cur === v ? "selected" : ""}>${l}</option>`)}</select></label><p class="muted w7u-small">${IT("wkSub", "Shown beside each row of the month view, in the week and day views and in the schedule.")}</p>`);
   };
   ACT["w7u-wk"] = el => { if (el.value === "iso") delete S.settings.calWeekNumbers; else S.settings.calWeekNumbers = el.value; saveSettings(); scheduleRender(); };
 
