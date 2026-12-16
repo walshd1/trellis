@@ -141,6 +141,9 @@
  *         row, the Library objects tab, a query page, a collection, a Plane type's views, the cell dialog and the inline editor
  *   HT-81 js/objects/objects-dates.js and objects-graph.js: the page of a day (busy, with a due item, today, empty, with a
  *         daily note) and the global graph's settings bar (default, local with depth, one view's objects, every switch off)
+ *   HT-82 js/integrations/jira-omni.js: the task drawer's Jira and OpenProject sections, the Jira page in each state,
+ *         Settings → Integrations, the Create issue, transition, import preview and Import & export dialogs, the issue-type
+ *         list and the toast offering to close an issue in Jira as well
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2338,12 +2341,72 @@ const SNAP_OMDG = ([pid]) => {
   out["graph bar gone"] = bar({ center: "nope" });
   return out;
 };
+/* Jira and the imports (HT-82): through Integrations (globalThis.Integrations once the old copy has replaced it, see LOAD_AS)
+   and the actions it registers again: the drawer's Jira and OpenProject sections in each state, the Jira page (connected,
+   with a sync result and conflicts, the site and project pickers, a message, not connected), Settings → Integrations, the
+   Create issue, transition, import preview and Import & export dialogs, the issue-type list and the "still open" toast. A
+   stand-in for the claude.ai MCP client answers every tool with nothing but two transitions that both lead to done. */
+const SEED_JIRA = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  window.claude = { use: n => Promise.resolve(n === "mcp" ? {
+    describeTool: async () => ({ inputSchema: {} }),
+    callTool: async (srv, tool) => ({ payload: tool === "getTransitionsForJiraIssue" ? { transitions: [{ id: "41", name: "Finish " + X, to: { name: "Closed " + X, statusCategory: { key: "done" } } }, { id: "42", name: "Drop", to: { name: "Dropped", statusCategory: { key: "done" } } }] } : {} }),
+  } : null) };
+  S.settings.jira = { server: "", cloudId: "c1", siteUrl: "https://acme.example/" + X, siteName: "Acme " + X, projects: [{ key: "ABC", name: "Alpha " + X, issueTypes: ["Task", "Bug " + X] }, { key: "DEF", name: "Delta" }], jql: "project = " + X, lastSync: 1789000000000 };
+  const p = createProject({ name: "Jira " + X });
+  const mk = (title, f) => { const t = createTask({ title, projectId: p.id }); Object.assign(t, f); S.tasks[t.id] = t; return t.id; };
+  return { pid: JSON.stringify({ p: p.id,
+    j: mk("Linked " + X, { notes: "Notes " + X, ext: { system: "jira", key: "ABC-1", url: "https://acme.example/browse/ABC-1?x=" + X, status: "In " + X, statusCategory: "indeterminate" } }),
+    d: mk("Done " + X, { status: "done", completedAt: Date.now(), ext: { system: "jira", key: "ABC-2", status: "Done", statusCategory: "done" } }),
+    w: mk("Was open " + X, { status: "done", completedAt: Date.now(), ext: { system: "jira", key: "ABC-" + X, status: "Open", statusCategory: "new" } }),
+    o: mk("OP " + X, { ext: { system: "openproject", id: "7" + X, url: "https://op.example/wp/7?x=" + X } }),
+    n: mk("OP bare", { ext: { system: "openproject", id: "8" } }),
+    t: mk("Plain " + X, {}) }) };
+};
+const SNAP_JIRA = async ([pid]) => {
+  const I = globalThis.Integrations || Integrations, X = `<img src=x onerror="alert(1)">'&amp;"`, id = JSON.parse(pid), out = {}, c = S.settings.jira;
+  I.jiraPage(); const u = S.ui.jira; // the page creates the Jira UI state
+  const modal = () => { const m = document.querySelector("#modalWrap .modal"); const h = m ? m.innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#") : ""; closeModal(); return h; };
+  const dr = k => I.drawerSection(S.tasks[id[k]]);
+  const keep = { cloudId: c.cloudId, ui: JSON.stringify(u), openId: S.openId, sel: [...S.sel], last: S.ui.intLast };
+  try {
+    ["j", "d", "o", "n", "t"].forEach(k => { out["drawer " + k] = dr(k); }); out["drawer none"] = I.drawerSection(null);
+    u.dmsg[id.j] = { msg: "Broke " + X, kind: "err" }; out["drawer message"] = dr("j"); u.dmsg[id.t] = { msg: "Made " + X, kind: "ok" }; out["drawer plain message"] = dr("t");
+    u.busy = "push"; S.openId = id.j; out["drawer busy"] = dr("j"); u.busy = ""; S.openId = keep.openId;
+    out.page = I.jiraPage();
+    u.result = { created: 1, updated: 2, completed: 0, unchanged: 3, conflicts: [{ id: id.j, key: "ABC-1", title: "Gone " + X }, { id: "nope", key: "ABC-" + X, title: "Gone " + X }] };
+    out["page result"] = I.jiraPage(); u.result = { created: 0, conflicts: [] }; out["page result clean"] = I.jiraPage(); u.result = null;
+    u.sites = [{ id: "s1", name: "Site " + X, url: "https://" + X }, { id: "s2", name: "Plain", url: "http://plain.example" }];
+    u.projects = [{ key: "ABC", name: "Alpha " + X }, { key: "Q" + X, name: "Q" }]; c.projects[0].trellisProjectId = id.p;
+    out["page pickers"] = I.jiraPage(); u.sites = null; u.projects = null;
+    u.msg = "Note " + X; u.kind = "err"; out["page message"] = I.jiraPage(); u.busy = "sync"; out["page busy"] = I.jiraPage(); u.busy = ""; u.msg = "";
+    c.cloudId = null; out["page not connected"] = I.jiraPage(); out["drawer not connected"] = dr("j"); out["drawer plain not connected"] = dr("t"); c.cloudId = keep.cloudId;
+    const jql = c.jql; c.jql = ""; out["page default search"] = I.jiraPage(); c.jql = jql;
+    out.settings = I.settingsHTML(); S.ui.intLast = { summary: "Last " + X }; S.sel.add(id.t); out["settings last"] = I.settingsHTML();
+    ACT["jira-new"](null, null, { id: id.j }); out["dialog create"] = modal();
+    const sel = document.createElement("select"); ACT["jira-new"](null, null, { id: id.j }); ACT["jira-new-proj"]({ form: { type: sel }, value: "ABC" }); out["issue types"] = sel.innerHTML; closeModal();
+    ACT.integrations(); out["dialog integrations"] = modal();
+    const csv = "ID,Subject,Status,Finish date\n#5,Ship " + X + ",Closed,2026-11-20\n,No id,New,\n#5,Dup,New,\nbad,,,\n" + Array.from({ length: 9 }, (_, i) => "1" + i + ",Row " + i + ",New,13/45/2026").join("\n");
+    S.ui.intPending = { kind: "openproject", name: "wp " + X + ".csv", text: csv }; ACT["op-base-preview"]({ value: "https://op.example/" + X + "/" }); out["dialog preview"] = modal();
+    S.ui.intPending = { kind: "omniplan", name: "e.csv", text: "nothing" }; ACT["op-base-preview"]({ value: "" }); out["dialog preview error"] = modal();
+    S.ui.intPending = { kind: "omnifocus", name: "o.csv", text: "Task ID,Type,Name\n" }; ACT["op-base-preview"]({ value: "" }); out["dialog preview empty"] = modal(); S.ui.intPending = null;
+    await I.closeInJira(id.j); out["dialog transitions"] = modal();
+    const box = document.getElementById("toasts"); if (box) box.innerHTML = "";
+    I.offerClose({ id: id.w, jiraWasOpen: true }); // shown after 80 ms
+    for (let i = 0; i < 100 && box && !box.querySelector(".toast"); i++) await new Promise(requestAnimationFrame);
+    out.toast = box ? [...box.querySelectorAll(".toast")].map(e => e.innerHTML).join("|") : "";
+  } finally {
+    c.cloudId = keep.cloudId; S.ui.jira = JSON.parse(keep.ui); S.openId = keep.openId; S.sel.clear(); keep.sel.forEach(x => S.sel.add(x)); S.ui.intLast = keep.last; S.ui.intPending = null;
+  }
+  return out;
+};
 /* Files with a top-level declaration that the old copy would declare again: the copy is loaded, from a blob: address, with
    it rewritten. */
 const LOAD_AS = {
   dashboards: src => src.replace(/^const PlaneDash = /m, "globalThis.PlaneDash = ").replace(/^globalThis\.PlaneDash = PlaneDash;.*$/m, ""),
   "objects-ui": src => src.replace(/^const OMUI = /m, "globalThis.OMUI = ").replace(/^globalThis\.OMUI = OMUI;.*$/m, "")
     + "\nObject.keys(OMUI).forEach(k => { if (!(k in globalThis.OMUI)) globalThis.OMUI[k] = OMUI[k]; }); globalThis.OMUI.ready = true;\n", // OMUI here is the current copy's
+  "jira-omni": src => src.replace(/^const Integrations = /m, "globalThis.Integrations = ").replace(/^if \(typeof module !== "undefined"\) module\.exports = Integrations;$/m, ""),
 };
 
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
@@ -2442,6 +2505,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "objects-ui" ? [SEED_OMUI, SNAP_OMUI, () => OM.ui().then(() => true)] // not a Lazy group: OM.ui() loads it
     : files[0] === "objects-views" ? [SEED_OMV, SNAP_OMV, () => OM.ui().then(() => true)]
     : files[0] === "objects-dates" ? [SEED_OMV, SNAP_OMDG, () => OM.ui().then(() => true)]
+    : files[0] === "jira-omni" ? [SEED_JIRA, SNAP_JIRA, "connectors"]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -2851,5 +2915,18 @@ run(async () => {
       && /muted">Nothing/.test(now["day empty"]) && /w11n-day-/.test(now["day empty"]) && /<span><\/span>/.test(now["day month start"]) && /data-route="page-/.test(now["day daily note"])
       && /om-gbar/.test(now["graph bar"]) && /zk-g-depth/.test(now["graph bar local"]) && /☐/.test(now["graph bar local"]) && /om-g-all/.test(now["graph bar view"]) && !/zk-g-depth/.test(now["graph bar gone"]),
     "the checked markup holds each day page and each state of the graph bar");
+  }, O);
+  await T("HT-82", async ({ p, ev, ok }) => { // js/integrations/jira-omni.js
+    const now = await compare(p, ev, ok, "jira", ["jira-omni"]);
+    ok(/jira-close/.test(now["drawer j"]) && /int-st indeterminate/.test(now["drawer j"]) && /target="_blank"/.test(now["drawer j"]) && !/jira-close/.test(now["drawer d"]) && /mono int-key">ABC-2/.test(now["drawer d"])
+      && /OpenProject/.test(now["drawer o"]) && /href=/.test(now["drawer o"]) && !/href=/.test(now["drawer n"]) && /jira-new/.test(now["drawer t"]) && now["drawer none"] === ""
+      && /int-msg err/.test(now["drawer message"]) && /int-msg ok/.test(now["drawer plain message"]) && /disabled/.test(now["drawer busy"]) && /Working with Jira/.test(now["drawer busy"])
+      && /int-jql/.test(now.page) && /jira-jql-reset/.test(now.page) && /int-stats/.test(now["page result"]) && /jira-use-remote/.test(now["page result"]) && !/int-conf/.test(now["page result clean"])
+      && /jira-site/.test(now["page pickers"]) && /checked/.test(now["page pickers"]) && /selected/.test(now["page pickers"]) && /role="status"/.test(now["page message"]) && /Not connected/.test(now["page not connected"])
+      && now["drawer plain not connected"] === "" && /Connect Jira on the Jira page/.test(now["drawer not connected"]) && !/jira-jql-reset/.test(now["page default search"])
+      && /int-file/.test(now.settings) && /Undo import/.test(now["settings last"]) && /Export 1 selected/.test(now["settings last"]) && /data-form="jira-create"/.test(now["dialog create"])
+      && /<option>Bug &lt;img/.test(now["issue types"]) && /int-wrap/.test(now["dialog integrations"]) && /int-chips/.test(now["dialog preview"]) && /int-warn/.test(now["dialog preview"]) && /int-sample/.test(now["dialog preview"])
+      && /int-msg err/.test(now["dialog preview error"]) && /disabled/.test(now["dialog preview empty"]) && /jira-trans/.test(now["dialog transitions"]) && /<button>/.test(now.toast),
+    "the checked markup holds the drawer sections, the Jira page in each state, Settings, every dialog, the issue-type list and the toast");
   }, O);
 });
