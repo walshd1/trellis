@@ -100,6 +100,7 @@
  *         project and label fields
  *   HT-62 js/integrations/obsidian-watch.js the Obsidian vault section (no folder access; no vault; waiting for
  *         permission; watched, with the last change and each option)
+ *   HT-63 js/notes/wikilinks.js the [[ picker (pages, Create, headings, blocks, notices) and the Aliases row
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1608,6 +1609,39 @@ const SNAP_OBS = async () => {
   return out;
 };
 
+/* Wiki links (HT-63): pages with hostile titles, headings and blocks; the [[ picker in a stand-in page editor for no
+   query, a query that matches, one that matches nothing (Create), a page's headings and blocks, an unknown page and
+   headings that don't match; the Aliases row of notes with hostile ids and aliases. */
+const SEED_WL = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  const a = AFP.create({ title: "Alpha " + X }); AFP.create({ title: "Alpha two " + X, parentId: a.id, body: "# Head " + X + "\n\nSome text " + X + " ^blk1\n\n## Sub " + X + "\n\nMore words" });
+  AFP.create({ title: "Beta" }); return {};
+};
+const SNAP_WL = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, host = document.createElement("div");
+  host.className = "afp-body"; host.innerHTML = `<div class="afp-seg"><div contenteditable="true"><p>x</p></div></div>`; document.body.appendChild(host);
+  const ed = host.querySelector("[contenteditable]"), para = ed.querySelector("p");
+  const until = async f => { for (let i = 0; i < 600 && !f(); i++) await new Promise(requestAnimationFrame); return f(); };
+  const at = q => { para.textContent = "see [[" + q; ed.focus(); const r = document.createRange(); r.setStart(para.firstChild, para.firstChild.length); r.collapse(true); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); };
+  const picker = async q => {
+    W11N.closePicker(); at(""); W11N.onBracket({ target: ed });
+    if (q) { at(q); document.dispatchEvent(new Event("selectionchange")); await until(() => W11N.picker && W11N.picker.q === q); }
+    const el = document.getElementById("w11n-lp"); return el ? el.innerHTML : "";
+  };
+  try {
+    out["picker empty"] = await picker("");
+    out["picker alpha"] = await picker("Alpha");
+    out["picker none"] = await picker("Zzqx");
+    out["picker headings"] = await picker("Alpha two#");
+    out["picker blocks"] = await picker("Alpha two#^");
+    out["picker unknown page"] = await picker("Nobody here#");
+    out["picker no heading"] = await picker("Alpha two#qqqzz");
+    out.aliases = W11N.aliasHTML({ id: "p1" + X, zk: { aliases: [X, "two", "Al " + X] } });
+    out["aliases none"] = W11N.aliasHTML({ id: "p2", zk: {} });
+  } finally { W11N.closePicker(); host.remove(); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1658,6 +1692,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "slack" ? [() => ({}), SNAP_SLACK, "slack"]
     : files[0] === "tracker-sources" ? [() => ({}), SNAP_TRK, "trackers"]
     : files[0] === "obsidian-watch" ? [() => ({}), SNAP_OBS, "obsidian"]
+    : files[0] === "wikilinks" ? [SEED_WL, SNAP_WL, "editor"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1897,5 +1932,11 @@ run(async () => {
     const now = await compare(p, ev, ok, "obs", ["obsidian-watch"]);
     ok(/disabled/.test(now["no folders"]) && !/w5b-obs-opt/.test(now["no folders"]) && /w5b-obs-again/.test(now.permission) && /Vault &lt;img/.test(now.permission) && /w5b-obs-scan/.test(now.watching)
       && /&lt;img/.test(now["last change"]) && /value="folder" selected/.test(now.folder) && /value="#t&lt;img/.test(now.folder) && !/data-k="writeBack" checked/.test(now.folder), "the checked markup holds the vault state, the last change, the options and the buttons");
+  }, O);
+  await T("HT-63", async ({ p, ev, ok }) => { // js/notes/wikilinks.js
+    const now = await compare(p, ev, ok, "wl", ["wikilinks"]);
+    ok(/Alpha &lt;img/.test(now["picker alpha"]) && /w11n-lp-create/.test(now["picker none"]) && /w11n-lp-heading/.test(now["picker headings"]) && /style="--l:1">#<\/span><span class="w11n-lp-t">Head /.test(now["picker headings"]) && /w11n-lp-block/.test(now["picker blocks"])
+      && /disabled/.test(now["picker unknown page"]) && /w11n-lp-f/.test(now["picker empty"]) && (now.aliases.match(/w11n-al-chip/g) || []).length === 3 && /data-v="p1&lt;img/.test(now.aliases) && !/w11n-al-chip/.test(now["aliases none"]),
+    "the checked markup holds the picker's pages, Create, headings, blocks and notices, and the aliases row");
   }, O);
 });

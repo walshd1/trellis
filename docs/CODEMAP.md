@@ -2296,7 +2296,7 @@ Note templates ({{date}} … {{cursor}}, a default per note type) and daily note
 
 - Loads: start-up; From js/wave11-notes.js (step 3), at its slot in section order. Creates W11N (the merged test hook; {core} when it stops early). W11N._h holds the IIFE helpers the next two files use.
 - Defines (main: `W11N`): `W11N`
-- Tests: d-notes.smoke.js*, e-lazy.smoke.js*, extension-order.smoke.js*, g-notes.smoke.js*, globals.smoke.js*, objects.smoke.js*, r10-notes.smoke.js*, r2-affine.smoke.js*, r2-anytype.smoke.js*, r3-affine.smoke.js*, wave11-notes.smoke.js, wave11-notes.test.js*, wave11-sec.smoke.js*, wave12-notes.smoke.js
+- Tests: d-notes.smoke.js*, e-lazy.smoke.js*, extension-order.smoke.js*, g-notes.smoke.js*, globals.smoke.js*, html-tag.smoke.js*, objects.smoke.js*, r10-notes.smoke.js*, r2-affine.smoke.js*, r2-anytype.smoke.js*, r3-affine.smoke.js*, wave11-notes.smoke.js, wave11-notes.test.js*, wave11-sec.smoke.js*, wave12-notes.smoke.js
 
 <a id="f-js-notes-templates-and-daily-ui-js"></a>
 ### js/notes/templates-and-daily-ui.js
@@ -2625,7 +2625,7 @@ App-wide search dialogs (W11S
 Wiki links in pages (W11N
 
 - Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`; From js/wave11-notes.js (step 3), at its slot in section order. Also the alias editor (head of wave11-notes.js section 5: it resets the link index), moved to the end of this file; its keydown / change listeners keep their order. W11N.pendJump hands a heading / block jump to the AFTER entry in templates-and-daily-ui.js.
-- Tests: appflowy-pages.smoke.js, d-notes.smoke.js, features.smoke.js, wave11-notes.smoke.js, wave11-sec.smoke.js, wave12-notes.smoke.js
+- Tests: appflowy-pages.smoke.js, d-notes.smoke.js, features.smoke.js, html-tag.smoke.js, wave11-notes.smoke.js, wave11-sec.smoke.js, wave12-notes.smoke.js
 
 <a id="f-js-notes-zettel-folder-js"></a>
 ### js/notes/zettel-folder.js

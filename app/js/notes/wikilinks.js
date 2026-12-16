@@ -5,7 +5,8 @@
  * items, onBracket, pickKey, aliasHTML … to W11N. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (every caller is a
  * page or a page editor, which wait for that group; js/notes/templates-and-daily-ui.js keeps the picker's key listener and the
  * ACT stubs at this file's old place).
- * Tests: test/wave11-notes.smoke.js, test/wave12-notes.smoke.js, test/appflowy-pages.smoke.js, test/wave11-sec.smoke.js, test/d-notes.smoke.js. */
+ * Tests: test/wave11-notes.smoke.js, test/wave12-notes.smoke.js, test/appflowy-pages.smoke.js, test/wave11-sec.smoke.js, test/d-notes.smoke.js,
+ * test/html-tag.smoke.js (HT-63). */
 "use strict";
 (() => {
   if (!W11N.test) return; // js/notes/templates-and-daily.js stopped early
@@ -13,6 +14,7 @@
   const IT = LXP("w11n.");
   const W = W11N;
   const { $q, $qa, ZKo, zkOn, isNote, titleOf, flush, curPid, pidOf, pagesNow } = W._h;
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
 
   /* ======================================================================
      LINK RESOLUTION, CHIPS, EMBEDS
@@ -82,7 +84,7 @@
       if (src == null) body.appendChild(notice("w11n-emb-gone", r.heading ? IT("embNoHeading", "The heading “{h}” is not in “{title}”.", { h: r.heading, title: titleOf(r.p) }) : IT("embNoBlock", "The block ^{b} is not in “{title}”.", { b: r.block, title: titleOf(r.p) })));
       else {
         src = src.split(C.CUR).join("").split("\n").filter(l => !/^\s*\[\[(view:[^\]]*|toc)\]\]\s*$/.test(l)).join("\n");
-        body.innerHTML = window.AFE && AFE.renderHTML ? AFE.renderHTML(src) : `<p>${esc(src)}</p>`;
+        body.innerHTML = window.AFE && AFE.renderHTML ? AFE.renderHTML(src) : String(html`<p>${src}</p>`);
         if (!src.trim()) body.appendChild(notice("w11n-emb-empty", IT("embEmpty", "This note has no text yet.")));
         const inner2 = linkify(body, { pid: r.p.id, chain: chain.concat(key), depth: depth + 1, ro: true }); inner2.srcs.forEach(x => srcs.push(x));
       }
@@ -250,8 +252,7 @@
     if (!PK) return; let el = $q("#w11n-lp");
     if (!el) { el = document.createElement("div"); el.id = "w11n-lp"; el.className = "w11n-lp"; el.setAttribute("role", "listbox"); el.addEventListener("mousedown", e => e.preventDefault()); el.addEventListener("click", e => { const b = e.target.closest("[data-i]"); if (b) { PK.i = +b.dataset.i; pick(); } }); document.body.appendChild(el); }
     el.setAttribute("aria-label", IT("pickerAria", "Link to a note"));
-    el.innerHTML = PK.items.map((x, k) => `<button type="button" role="option" class="w11n-lp-i w11n-lp-${x.kind}${k === PK.i ? " on" : ""}" aria-selected="${k === PK.i}" data-i="${k}" ${x.kind === "none" ? "disabled" : ""}>${x.kind === "heading" ? `<span class="w11n-lp-hl" style="--l:${x.level}">#</span>` : x.kind === "create" ? `<span class="w11n-lp-hl">+</span>` : ""}<span class="w11n-lp-t">${esc(x.label)}</span>${x.sub ? `<span class="w11n-lp-s">${esc(x.sub)}</span>` : ""}</button>`).join("")
-      + `<div class="w11n-lp-f">${esc(IT("pickerHint", "↑ ↓ choose · Enter link · Tab add #heading · Esc close"))}</div>`;
+    el.innerHTML = String(html`${PK.items.map((x, k) => html`<button type="button" role="option" class="w11n-lp-i w11n-lp-${x.kind}${k === PK.i ? " on" : ""}" aria-selected="${k === PK.i}" data-i="${k}" ${x.kind === "none" ? "disabled" : ""}>${x.kind === "heading" ? html`<span class="w11n-lp-hl" style="--l:${x.level}">#</span>` : x.kind === "create" ? html`<span class="w11n-lp-hl">+</span>` : ""}<span class="w11n-lp-t">${x.label}</span>${x.sub ? html`<span class="w11n-lp-s">${x.sub}</span>` : ""}</button>`)}<div class="w11n-lp-f">${IT("pickerHint", "↑ ↓ choose · Enter link · Tab add #heading · Esc close")}</div>`);
     const rr = PK.r.getBoundingClientRect(); const br = PK.blk.getBoundingClientRect(); const x = rr.left || br.left, y = (rr.bottom || br.bottom);
     const w = Math.min(340, window.innerWidth - 16); el.style.width = w + "px"; el.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x)) + "px";
     const hgt = el.offsetHeight; el.style.top = (y + hgt + 8 > window.innerHeight ? Math.max(8, (rr.top || br.top) - hgt - 4) : y + 4) + "px";
@@ -364,7 +365,7 @@
   /** The Aliases row of a note: chips with remove and an add field. */
   function aliasHTML(p) {
     const al = Array.isArray(p.zk.aliases) ? p.zk.aliases : [];
-    return `<div class="w11n-alias" data-w11n-alias="${esc(p.id)}"><span class="w11n-al-l">${esc(IT("aliases", "Aliases"))}</span>${al.map(a => `<span class="chip w11n-al-chip">${esc(a)}<button type="button" class="w11n-al-x" data-act="w11n-alias-del" data-v="${esc(p.id)}" data-a="${esc(a)}" aria-label="${esc(IT("aliasDel", "Remove the alias {alias}", { alias: a }))}" title="${esc(IT("aliasDel", "Remove the alias {alias}", { alias: a }))}">×</button></span>`).join("")}<input class="ctl sm w11n-al-in" data-w11n-alias-in="${esc(p.id)}" placeholder="${esc(IT("aliasPh", "Add an alias"))}" aria-label="${esc(IT("aliasAdd", "Add an alias, then press Enter"))}" maxlength="120"></div>`;
+    return String(html`<div class="w11n-alias" data-w11n-alias="${p.id}"><span class="w11n-al-l">${IT("aliases", "Aliases")}</span>${al.map(a => html`<span class="chip w11n-al-chip">${a}<button type="button" class="w11n-al-x" data-act="w11n-alias-del" data-v="${p.id}" data-a="${a}" aria-label="${IT("aliasDel", "Remove the alias {alias}", { alias: a })}" title="${IT("aliasDel", "Remove the alias {alias}", { alias: a })}">×</button></span>`)}<input class="ctl sm w11n-al-in" data-w11n-alias-in="${p.id}" placeholder="${IT("aliasPh", "Add an alias")}" aria-label="${IT("aliasAdd", "Add an alias, then press Enter")}" maxlength="120"></div>`);
   }
   /** Add an alias to a note (cleaned, no repeats). @returns {boolean} */
   function addAlias(pid, raw) {
