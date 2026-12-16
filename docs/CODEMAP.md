@@ -3127,7 +3127,7 @@ Issue providers: Jira / OpenProject worklogs through the sync server, ClickUp / 
 Google Tasks two-way sync, the page side
 
 - Loads: lazy, loaded by `js/sync/auto-sync.js Lazy.group("gtasks")`; Wave H (h-gtasks): Settings → Google Tasks sync, Sync now, automatic runs and the Trellis side of GTasks.run; second file of the gtasks Lazy group, which needs calsync for the shared Google account.
-- Tests: features.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-integrations-google-tasks-js"></a>
 ### js/integrations/google-tasks.js

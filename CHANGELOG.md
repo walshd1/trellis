@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Google Tasks sync section in Settings (js/integrations/google-tasks-ui.js) builds its markup with the `html`
+  tag; 18 `esc()` calls gone. New test HT-55.
 - App: Mind Sweep and Paste a list (js/review/mind-sweep.js) build their markup with the `html` tag; 19 `esc()` calls
   gone. New test HT-54.
 - App: the two-way calendar sync section in Settings (js/calendar/two-way-sync.js) builds its markup with the

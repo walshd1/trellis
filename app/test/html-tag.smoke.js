@@ -84,6 +84,8 @@
  *         message; projects that sync or not; a run in progress)
  *   HT-54 js/review/mind-sweep.js Mind Sweep and Paste a list (the sweep's pages with typed lines, the done page with and
  *         without items; Paste a list and its preview of a file's lines)
+ *   HT-55 js/integrations/google-tasks-ui.js the Google Tasks sync section (off; no lists; lists and their targets; import
+ *         only; failures, a message and a run in progress)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1405,6 +1407,28 @@ const SNAP_SWEEP = async () => {
   return out;
 };
 
+/* Google Tasks sync (HT-55): its Settings section with sync off and no lists, then lists with hostile titles and ids
+   mapped to the Inbox, a new project, a project with a hostile name or a gone one, import only, a run in progress, failed
+   items and a message. */
+const SEED_GT = () => { createProject({ name: "GT " + `<img src=x onerror="alert(1)">'&amp;"` }); return {}; };
+const SNAP_GT = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, st = S.settings, W = GXUI, keep = { gt: st.gxTasks, msg: W.msg.gt, busy: W.busy.gt };
+  const pid = Object.values(S.projects).find(q => q.name === "GT " + X).id, H = () => W._h.gtHTML();
+  const known = [{ id: "l1", title: "Work " + X }, { id: "l2" + X, title: "" }, { id: "l3", title: "Home" }, { id: "l4", title: X }];
+  try {
+    st.gxTasks = {}; out.off = H();
+    st.gxTasks = { on: true, known: [], lastRun: Date.now() - 6e4 }; out["on no lists"] = H();
+    st.gxTasks = { on: true, auto: true, known, lists: { l1: { on: true, target: "" }, ["l2" + X]: { on: false }, l3: { on: true, target: pid }, l4: { target: "gone" } }, lastRun: Date.now() - 36e5 }; out.lists = H();
+    st.gxTasks = { on: true, direction: "import", known, lists: { l1: { target: "new" } }, lastResult: { errors: [1, 2] } }; W.msg.gt = { msg: "Broke " + X, kind: "err" }; out["import errors"] = H();
+    W.busy.gt = true; out.busy = H();
+    st.gxTasks = { on: false, known: known.slice(0, 1), lastResult: { errors: [] } }; W.busy.gt = false; W.msg.gt = { msg: "Done " + X, kind: "ok" }; out["off with list"] = H();
+    W.busy.gt = true; W.msg.gt = null; out["busy off"] = H();
+    st.gxTasks = { on: true, known: [{ id: "l5" }], lists: { l5: { on: true, target: pid } }, lastResult: { errors: [1] } }; W.busy.gt = false; out["untitled list"] = H();
+    st.gxTasks = { on: true, direction: "two", auto: false, known: known.slice(1) }; out["two-way"] = H();
+  } finally { st.gxTasks = keep.gt; W.msg.gt = keep.msg; W.busy.gt = keep.busy; }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1447,6 +1471,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "subscriptions-ui" ? [() => ({}), SNAP_VXS, "calendar"]
     : files[0] === "two-way-sync" ? [SEED_CAL, SNAP_CAL, "calsync"]
     : files[0] === "mind-sweep" ? [() => ({}), SNAP_SWEEP, "sweep"]
+    : files[0] === "google-tasks-ui" ? [SEED_GT, SNAP_GT, "gtasks"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1644,5 +1669,11 @@ run(async () => {
     ok(/fl-prog/.test(now["sweep first"]) && /Call &lt;img/.test(now["sweep typed"]) && /data-v="-1"/.test(now["sweep second"]) && /sweep-finish/.test(now["sweep last"]) && /class="chip"/.test(now["sweep done"])
       && !/sweep-process/.test(now["sweep done empty"]) && /flBdText/.test(now.dump) && (now["dump preview"].match(/data-bd=/g) || []).length === 3 && /List &lt;img/.test(now["dump preview"]) && /qa-preview/.test(now["dump preview one"]),
     "the checked markup holds the sweep's pages, typed lines, the done page and the paste list preview");
+  }, O);
+  await T("HT-55", async ({ p, ev, ok }) => { // js/integrations/google-tasks-ui.js
+    const now = await compare(p, ev, ok, "gt", ["google-tasks-ui"]);
+    ok(/gt-lists/.test(now.off) && /gx-note/.test(now["on no lists"]) && (now.lists.match(/data-gt-list=/g) || []).length === 4 && /Work &lt;img/.test(now.lists) && /GT &lt;img/.test(now.lists)
+      && / · /.test(now["import errors"]) && /gx-msg/.test(now["import errors"]) && /disabled/.test(now.busy) && /value="import" selected/.test(now["import errors"]),
+    "the checked markup holds the lists and their targets, the direction, the switches, the failures, the message and Sync now");
   }, O);
 });
