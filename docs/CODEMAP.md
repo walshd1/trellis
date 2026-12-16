@@ -2479,7 +2479,7 @@ Block selection in page editors
 Docs code blocks (prefix dxr): line numbers, wrapping and an HTML preview per code block (toggles on the block, defaults in Settings → Editor, section dxr-editor, which …
 
 - Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`; From js/docs-r2.js (step 3). At docs-r2.js's slot, not appended to docs-editor.js: its AFTER entry and input listener keep their order after docs-ai.js and docs-org.js.
-- Tests: d-notes.smoke.js, features.smoke.js
+- Tests: d-notes.smoke.js, features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-notes-docs-comments-ui-js"></a>
 ### js/notes/docs-comments-ui.js

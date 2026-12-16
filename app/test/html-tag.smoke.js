@@ -120,6 +120,8 @@
  *         nothing to add, an error, too many requests)
  *   HT-73 js/calendar/holidays.js and js/calendar/week-numbers.js the holiday, lunar date and week number marks drawn into
  *         the calendar's month, week and schedule cells, and the two Settings sections
+ *   HT-74 js/notes/docs-code-blocks.js the code block bar's line number, wrap and HTML preview buttons and the line number
+ *         gutter, with each setting
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1929,6 +1931,26 @@ const SNAP_CALX = () => {
   return out;
 };
 
+/* Code blocks (HT-74): stand-in HTML and JavaScript code blocks in a page, decorated with line numbers and wrapping on and
+   off (the Settings defaults, then a block's own choice). Built, decorated and read in one go, before the page's
+   MutationObserver gets to them. */
+const SNAP_CODE = () => {
+  const out = {}, st = S.settings, keep = { ln: st.codeLn, wrap: st.codeWrap, u: S.ui.dxrCode };
+  const draw = () => {
+    const host = document.createElement("div"); host.className = "md-notes"; document.getElementById("viewBody").appendChild(host);
+    host.innerHTML = ["html", "js"].map(l => `<div class="afe-code" data-lang="${l}"><div class="afe-code-bar"><span>${l}</span></div><pre>a\nb\nc\n</pre></div>`).join("");
+    DocsViews.decorateCode(); const h = host.innerHTML; host.remove(); return h;
+  };
+  try {
+    delete S.ui.dxrCode;
+    [[false, false], [true, false], [false, true], [true, true]].forEach(([ln, wrap]) => { st.codeLn = ln; st.codeWrap = wrap; out[`defaults ${ln} ${wrap}`] = draw(); });
+    st.codeLn = false; st.codeWrap = false;
+    [[true, false], [false, true], [true, true], [false, false]].forEach(([ln, wrap]) => { S.ui.dxrCode = { ln, wrap }; out[`own ${ln} ${wrap}`] = draw(); });
+    S.ui.dxrCode = { ln: true }; st.codeWrap = true; out.mixed = draw();
+  } finally { st.codeLn = keep.ln; st.codeWrap = keep.wrap; S.ui.dxrCode = keep.u; ["codeLn", "codeWrap"].forEach(k => { if (st[k] === undefined) delete st[k]; }); if (keep.u === undefined) delete S.ui.dxrCode; }
+  return out;
+};
+
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
    resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
    review with a hostile transcript and tasks (dates, a project with a hostile name), no tasks found and not searched yet;
@@ -2013,6 +2035,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "activity-log-ui" ? [SEED_ACT, SNAP_ACT, "activity"]
     : files[0] === "ramble" ? [SEED_RB, SNAP_RB, "ai"]
     : files[0] === "views-pages" ? [SEED_VP, SNAP_VP, "vwpages"]
+    : files[0] === "docs-code-blocks" ? [() => ({}), SNAP_CODE, "editor"]
     : files[0] === "holidays" ? [() => ({}), SNAP_CALX, "calendar"]
     : files[0] === "copilot" ? [SEED_COP, SNAP_COP, "ai"]
     : files[0] === "citation-styles" ? [() => ({}), SNAP_CSL, "cite"]
@@ -2333,5 +2356,11 @@ run(async () => {
     ok(/w6u-hol/.test(now["all iso"]) && /w6u-lunar/.test(now["all iso"]) && /w7u-wk-m/.test(now["all iso"]) && /w7u-wk-g/.test(now["all iso"]) && /w7u-wk-a/.test(now["all iso"]) && !/w7u-wknum/.test(now["holidays only"]) && !/w6u-lunar/.test(now["holidays only"])
       && !/w6u-hol/.test(now["lunar only"]) && /value="locale" selected/.test(now["weeks locale"]) && /checked/.test(now["settings all"]) && now["settings all"] !== now["settings no country"],
     "the checked markup holds the holiday, lunar and week number marks in each kind of cell, and both Settings sections");
+  }, O);
+  await T("HT-74", async ({ p, ev, ok }) => { // js/notes/docs-code-blocks.js
+    const now = await compare(p, ev, ok, "code", ["docs-code-blocks"]);
+    ok((now["defaults false false"].match(/dxr-pvbtn/g) || []).length === 1 && /data-v="wrap"/.test(now["defaults false false"]) && /dxr-gut/.test(now["defaults true false"]) && !/dxr-gut/.test(now["defaults false true"])
+      && /dxr-wrap/.test(now["own false true"]) && /aria-pressed="true"/.test(now["own true true"]) && /dxr-ln/.test(now.mixed) && /dxr-wrap/.test(now.mixed),
+    "the checked markup holds the bar's buttons, the HTML preview button, the gutter and the line number and wrap classes");
   }, O);
 });

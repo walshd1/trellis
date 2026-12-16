@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the code block bar's line number, wrap and preview buttons (js/notes/docs-code-blocks.js) build their markup with
+  the `html` tag; all 4 `esc()` calls gone. New test HT-74.
 - App: the calendar's holiday, lunar date and week number marks and their Settings sections (js/calendar/holidays.js,
   js/calendar/week-numbers.js) build their markup with the `html` tag; all 13 `esc()` calls gone. New test HT-73.
 - App: the task panel's Suggestions box (js/ai/copilot.js) builds its markup with the `html` tag; all 8 `esc()` calls
