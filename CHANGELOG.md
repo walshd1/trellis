@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the task drawer (js/tasks/drawer-ui.js) and its Link a task dialog build their markup with the `html` tag; all
+  151 of its `esc()` calls are gone. It loads in the drawer Lazy group, so no loader changed. HT-85 compares 25 pieces of
+  markup before and after, a Jira-linked task included. Fixed: a relation of an unknown kind showed its kind unescaped;
+  it is now text.
 - App: the Jira, Linear and Asana import wizard (js/plane/importers.js) builds its markup with the `html` tag; all 32 of
   its `esc()` calls are gone. It loads in the planeimport Lazy group, so no loader changed. HT-84 compares the wizard for
   10 exports before and after.

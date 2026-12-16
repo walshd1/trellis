@@ -149,6 +149,10 @@
  *         and Settings → Time tracking, breaks and timers
  *   HT-84 js/plane/importers.js: the Jira, Linear and Asana import wizard for CSV and JSON exports, with and without
  *         labels and people
+ *   HT-85 js/tasks/drawer-ui.js: the task drawer for a task with every field set and in each state (menu, completion
+ *         time, backdating, read-only and archived, in the Trash, no project, linked to Jira, closed sections, notes
+ *         both ways, a comment being edited, the activity, a relation search), each repeat shape and the Link a task
+ *         dialog; and an unknown relation kind, which used to reach the drawer unescaped
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2469,12 +2473,72 @@ const SNAP_PLI = async () => {
   try { wiz("people list", csv([["Issue key", "Summary", "Status", "Assignee"], ["P-1", "With people " + X, "To Do", "Gil"]])); } finally { S.settings.people = keep; }
   return out;
 };
+/* The task drawer (HT-85): drawTask into #drawer (the old copy's drawTask once the fixture has run, see LOAD_AS) for a task
+   with every field set and in each state (the menu, editing the completion time, backdating, a read-only archived project,
+   archived, in the Trash, without a project, linked to Jira (the connectors group is loaded for its section), closed sections with their summaries, notes as markdown and as text, a comment
+   being edited, the activity filtered and in full, a relation search) and each repeat shape, plus the Link a task dialog. */
+const SEED_DRW = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, T = today(), now = Date.parse("2026-11-16T10:00:00");
+  S.settings.people = [{ name: "Ann " + X.replace(";", "") }]; S.settings.somedaySections = [{ id: "sd1", name: "Later " + X }]; // no ";": the plane group splits an assignee with one into several on save
+  const area = { id: "drwA", name: "Area " + X }; S.settings.areas = (S.settings.areas || []).concat([area]);
+  const p = createProject({ name: "Drawer " + X }); p.identifier = "DRW"; p.sections = [{ id: "s1", title: "Sec " + X }, { id: "s2", name: "Two" }];
+  p.views = [{ id: "kv", kind: "kanban", title: "Board " + X, buckets: [{ id: "b1", name: "Todo " + X }, { id: "b2", name: "Done" }], doneBucket: "b2" }]; saveProject(p);
+  const ap = createProject({ name: "Old " + X }); Object.assign(ap, { status: "archived", archivedAt: now }); saveProject(ap);
+  const other = createTask({ title: "Other " + X, projectId: p.id });
+  const mk = (title, f) => { const t = createTask({ title, projectId: p.id }); Object.assign(t, { createdAt: now - 864e5 }, f); S.tasks[t.id] = t; return t.id; };
+  const full = mk("Full " + X, {
+    num: 7, contexts: ["home" + X], tags: ["t" + X, "plain"], priority: 3, due: T + "T14:30", planned: addDays(T, 1), start: addDays(T, -1), reviewAt: addDays(T, 3), end: addDays(T, 9),
+    relStart: { amount: -1, unit: "day" }, recurrence: { freq: "week", interval: 2, byDay: [1, 3], strategy: "strict", ends: { type: "after", count: 4 }, occurrence: 2 },
+    reminders: [{ id: "r1", type: "abs", at: T + "T09:00" }, { id: "r2", type: "rel", anchor: "due", offsetMin: -15 }, { id: "r3", type: "rel", anchor: "start", offsetMin: -5 }], remindMode: "send", nagMin: 10,
+    relations: [{ kind: "blocking", taskId: other.id }, { kind: "related", taskId: "gone" }, { kind: "custom", taskId: other.id }], sectionId: "s1", buckets: { kv: "b1" },
+    notes: "See [[task:" + other.id + "|Other]] and [[project:" + p.id + "]] and [[task:missing1]] " + X, steps: [{ id: "st1", text: "Step " + X, done: true }, { id: "st2", text: "Two", done: false }],
+    links: [{ id: "l1", title: "Site " + X, url: "https://example.com/?q=" + X }, { id: "l2", title: "", url: "javascript:alert(1)" }],
+    attachments: [{ id: "att1", name: "pic " + X + ".png", type: "image/png", size: 2048 }, { id: "att2", name: "doc " + X + ".pdf", type: "application/pdf", size: 5e6 }], coverId: "att1",
+    comments: [{ id: "c1", at: now - 3600e3, text: "Hello **" + X + "**", editedAt: now }, { id: "c2", at: now - 60e3, text: "Voice note", voice: true }],
+    activity: [{ at: now - 7200e3, field: "created", to: "Inbox " + X }, { at: now - 5400e3, field: "status", from: "inbox", to: "next", by: "Bob " + X }, { at: now - 3600e3, field: "due", from: "2026-11-01", to: T + "T14:30" },
+      { at: now - 1800e3, field: "ai", to: "model " + X }, { at: now - 900e3, field: "title", from: "Old " + X, to: "Full " + X }, { at: now - 600e3, field: "deleted" }, { at: now - 300e3, field: "x" + X, from: "a", to: "b" }],
+    assignee: "Ann " + X.replace(";", ""), energy: "high", estimate: 47, location: "Desk " + X, color: "#e11d48", percent: 40, timeSpent: 95, starred: true, pushCount: 3, status: "next" });
+  const done = mk("Done " + X, { status: "done", completedAt: now - 3600e3, recurrence: { freq: "month", interval: 1, byMonthDay: [1, -1], strategy: "fluid", ends: { type: "on", date: "2027-06-30" } } });
+  const nth = mk("Nth", { recurrence: { freq: "month", interval: 1, nthWeekday: { n: -1, wd: 5 }, strategy: "defer" }, due: T });
+  const lwd = mk("Lwd", { recurrence: { freq: "month", interval: 3, lastWeekdayOfMonth: true, strategy: "exact" }, due: T });
+  const yr = mk("Yearly", { recurrence: { freq: "year", interval: 1 } });
+  const arch = mk("Arch " + X, { status: "archived", archivedAt: now, cancelled: true });
+  const trash = mk("Trash " + X, { deletedAt: now });
+  const ro = createTask({ title: "Ro " + X, projectId: ap.id }).id;
+  const loose = createTask({ title: "Loose " + X, areaId: area.id, status: "someday", somedaySection: "sd1" }).id;
+  const jira = mk("Jira " + X, { ext: { system: "jira", key: "DRW-" + X, url: "https://example.atlassian.net/browse/DRW-1", status: "In " + X, statusCategory: "indeterminate" } });
+  return { pid: JSON.stringify({ full, done, nth, lwd, yr, arch, trash, ro, loose, jira }) };
+};
+const SNAP_DRW = async ([pid]) => {
+  await Lazy.load("connectors"); // the Jira section, which the drawer takes as markup
+  const I = JSON.parse(pid), D = globalThis.__oldDrawerUI || { drawTask, linkTaskPicker }, out = {}, u = S.ui, dr = $("#drawer");
+  const K = ["drawerMenu", "doneEdit", "backdate", "dsec", "notesMode", "cmtEdit", "cmtNewest", "actFilter", "actAll", "actOpen", "relQuery", "relKind"], keep = {}; K.forEach(k => { keep[k] = u[k]; });
+  const keepOpen = S.openId;
+  const draw = (name, id) => { S.openId = id; D.drawTask(S.tasks[id], dr); out[name] = dr.innerHTML; };
+  try {
+    K.forEach(k => { delete u[k]; }); u.dsec = { basic: true, scheduling: true, organization: true, details: true };
+    draw("full", I.full); u.notesMode = { [I.full]: "edit" }; draw("full notes edit", I.full);
+    u.drawerMenu = true; draw("menu", I.full); draw("menu done", I.done); draw("menu trash", I.trash); u.drawerMenu = false;
+    u.doneEdit = I.done; draw("done editing", I.done); u.doneEdit = null; u.backdate = true; draw("backdate", I.full); u.backdate = false;
+    draw("jira", I.jira); draw("read-only project", I.ro); draw("archived", I.arch); draw("trash", I.trash); draw("loose", I.loose);
+    ["done", "nth", "lwd", "yr"].forEach(k => draw("repeat " + k, I[k]));
+    u.dsec = { basic: false, scheduling: false, organization: false, details: false }; draw("closed", I.full); draw("closed empty", I.yr); u.dsec = { basic: true, scheduling: true, organization: true, details: true };
+    u.cmtEdit = "c1"; u.cmtNewest = true; draw("comment editing", I.full); u.cmtEdit = null;
+    u.actOpen = true; u.actAll = true; draw("activity all", I.full); u.actFilter = "status"; draw("activity status", I.full); u.actFilter = "updates"; u.actAll = false; draw("activity updates", I.full);
+    u.relQuery = "other"; u.relKind = "blocked"; draw("relation search", I.full);
+    S.openId = I.full; D.linkTaskPicker(null); const q = $("#lp-q"); out["link picker"] = document.querySelector("#modalWrap .modal").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+    if (q) { q.value = "drawer"; q.dispatchEvent(new Event("input")); out["link picker search"] = $("#lp-res").innerHTML; }
+    closeModal(); S.ui.linkPick = false;
+  } finally { K.forEach(k => { if (keep[k] === undefined) delete u[k]; else u[k] = keep[k]; }); S.openId = keepOpen; }
+  return out;
+};
 /* Files with a top-level declaration that the old copy would declare again: the copy is loaded, from a blob: address, with
    it rewritten. */
 const LOAD_AS = {
   dashboards: src => src.replace(/^const PlaneDash = /m, "globalThis.PlaneDash = ").replace(/^globalThis\.PlaneDash = PlaneDash;.*$/m, ""),
   "objects-ui": src => src.replace(/^const OMUI = /m, "globalThis.OMUI = ").replace(/^globalThis\.OMUI = OMUI;.*$/m, "")
     + "\nObject.keys(OMUI).forEach(k => { if (!(k in globalThis.OMUI)) globalThis.OMUI[k] = OMUI[k]; }); globalThis.OMUI.ready = true;\n", // OMUI here is the current copy's
+  "drawer-ui": src => "(() => {\n" + src + "\nglobalThis.__oldDrawerUI = { drawTask, linkTaskPicker };\n})();\n", // every declaration is top-level: kept inside a function
   importers: src => src.replace(/^const PLI = /m, "globalThis.PLI = ").replace(/^try \{ module\.exports = PLI; \}.*$/m, "").replace(/^if \(globalThis\.document\) PLI\.viaServer = .*$/m, ""),
   "jira-omni": src => src.replace(/^const Integrations = /m, "globalThis.Integrations = ").replace(/^if \(typeof module !== "undefined"\) module\.exports = Integrations;$/m, ""),
 };
@@ -2578,6 +2642,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "jira-omni" ? [SEED_JIRA, SNAP_JIRA, "connectors"]
     : files[0] === "time-tracking-ui" ? [SEED_TTUI, SNAP_TTUI, "timetracking"]
     : files[0] === "importers" ? [() => ({}), SNAP_PLI, "planeimport"]
+    : files[0] === "drawer-ui" ? [SEED_DRW, SNAP_DRW, "drawer"]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -3016,5 +3081,19 @@ run(async () => {
     ok(Object.values(now).every(h => /pli-wiz/.test(h) && (h.match(/pli-step/g) || []).length === 5) && /selected/.test(now["jira csv"]) && /data-k="label"/.test(now["jira csv"]) && /data-k="user"/.test(now["jira csv"])
       && /muted/.test(now["jira one"]) && /Import from Linear/.test(now["linear json"]) && /Import from Asana/.test(now["asana csv"]) && /<option value="Hal &lt;img/.test(now["people list"]),
     "the checked markup holds the five steps for each tool and format, with and without labels and people");
+  }, O);
+  await T("HT-85", async ({ p, ev, ok }) => { // js/tasks/drawer-ui.js
+    const now = await compare(p, ev, ok, "drw", ["drawer-ui"]);
+    const f = now.full;
+    ok(/d-top/.test(f) && /copy-ident/.test(f) && /d-datecol/.test(f) && /qdates/.test(f) && /title="/.test(f) && /rec-day/.test(f) && /rem-row/.test(f) && /needs a timed|before/.test(f) && /rel-row/.test(f)
+      && /md-notes/.test(f) && /data-act="nav" data-route="project-/.test(f) && /disabled/.test(f) && /mono">1\/2/.test(f) && /href="https:/.test(f) && /<img src="/.test(f) && /class="sz"/.test(f)
+      && /cmt-edited/.test(f) && /cmt-body/.test(f) && /class="activity"/.test(f) && /<b>/.test(f) && /d-done-at|d-foot/.test(f) && /d-notes/.test(now["full notes edit"]) && /class="menu"/.test(now.menu)
+      && /d-done-edit/.test(now["menu done"]) && /d-restore/.test(now["menu trash"]) && /d-done-at/.test(now["done editing"]) && /d-backdate/.test(now.backdate) && /read-only/.test(now["read-only project"])
+      && /d-archived/.test(now.archived) && /inert/.test(now.archived) && /d-area/.test(now.loose) && /somedaySection/.test(now.loose) && /rec-mdays/.test(now["repeat done"]) && /rec-nth-n/.test(now["repeat nth"])
+      && /dsec-sum/.test(now.closed) && !/dsec-b/.test(now.closed) && /d-cmt-edit/.test(now["comment editing"]) && /act-filter/.test(now["activity all"]) && /rel-add/.test(now["relation search"])
+      && /lp-q/.test(now["link picker"]) && /lp-pick/.test(now["link picker search"] || ""),
+    "the checked markup holds every field and editor, the menu, the banners, each repeat shape, closed sections, a comment being edited, the activity and the Link a task dialog");
+    const kind = await ev(() => { const t = Object.values(S.tasks).find(x => /^Full /.test(x.title)), keep = t.relations; t.relations = [{ kind: '<img src=x onerror="alert(1)">', taskId: keep[0].taskId }]; S.openId = t.id; drawTask(t, $("#drawer")); const h = $("#drawer").innerHTML; t.relations = keep; return h; });
+    ok(!/<img src=x/.test(kind) && /&lt;img src=x/.test(kind), "an unknown relation kind reaches the drawer as text (it used to go in unescaped)");
   }, O);
 });
