@@ -165,6 +165,9 @@
  *   HT-91 js/projects/database-ui.js, its editors: the drawer's Properties section (filled, empty, read-only in an archived
  *         project), every property type's editor, the relation search, the cell dialog of each complex type and the
  *         property manager (each property's settings open, a delete waiting for confirmation, a message, no properties)
+ *   HT-92 js/projects/database-ui.js, its grid: the table view (every column, Plane's included) plain, sorted by two
+ *         columns, with the column picker open and widths set, grouped with a group closed, with calculations, with a
+ *         row selected and the cursor on it, empty and read-only, and the inline editor of every column
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2645,7 +2648,7 @@ const SEED_DBUI = () => {
   f("relation").relation = { projectId: other.id }; f("rollup").rollup = { rel: F.relation, target: "title", fn: "show" };
   saveProject(pr);
   const linked = createTask({ title: "Linked " + X, projectId: other.id, status: "next" }), find = createTask({ title: "Findable " + X, projectId: other.id, status: "next" });
-  const full = createTask({ title: "Full " + X, projectId: p.id, status: "next", attachments: [{ id: "a1", name: "Att " + X, type: "text/plain", size: 3 }, { id: "a2", name: "Spare " + X, type: "text/plain", size: 3 }],
+  const full = createTask({ title: "Full " + X, projectId: p.id, status: "next", tags: ["a\"b&c<i>"], attachments: [{ id: "a1", name: "Att " + X, type: "text/plain", size: 3 }, { id: "a2", name: "Spare " + X, type: "text/plain", size: 3 }],
     cf: { [F.text]: "Text " + X, [F.number]: 1234.5, [F.select]: "o1", [F.multi]: ["m1", "m2"], [F.date]: "2026-03-04T10:30", [F.daterange]: { start: "2026-03-01", end: "2026-03-09" }, [F.checkbox]: true,
       [F.url]: "https://example.org/a?b=1&c=" + X, [F.checklist]: [{ id: "c1", text: "Item " + X, done: true }, { id: "c2", text: "Two", done: false }], [F.person]: "Ann " + X.replace(/[;,]/g, ""), [F.relation]: [linked.id],
       [F.files]: [{ id: "f1", name: "File " + X, url: "https://example.org/f.pdf" }, { id: "f2", name: "Bad " + X, url: "javascript:alert(1)" }, { id: "f3", name: "Att " + X, url: "att:a1" }] } });
@@ -2662,6 +2665,7 @@ const SNAP_DBUI = ([pid]) => {
   try {
     out.drawer = W._ui.drawer(t); out["drawer empty"] = W._ui.drawer(u); pr.status = "archived"; out["drawer archived"] = W._ui.drawer(t); pr.status = keepStatus;
     pr.fields.forEach(f => { out["editor " + f.type] = W.editorHTML(t, f); out["editor empty " + f.type] = W.editorHTML(u, f); });
+    { const tf = pr.fields.find(f => f.type === "text"), cf = t.cf; t.cf = Object.assign({}, cf, { [tf.id]: ["a", "b"] }); out["editor text holding a list"] = W.editorHTML(t, tf); t.cf = cf; } // reads "a,b", as esc() wrote it
     const rel = pr.fields.find(f => f.type === "relation"), box = document.createElement("div"); document.body.appendChild(box);
     box.innerHTML = W.editorHTML(t, rel); const q = box.querySelector("[data-afd-relq]"), res = box.querySelector("[data-afd-relres]");
     [["hits", "findable"], ["none", "zzz"], ["empty", ""]].forEach(([k, v]) => { q.value = v; W._ev.relq({ target: q }); out["relation search " + k] = res.innerHTML; }); box.remove();
@@ -2678,6 +2682,29 @@ const SNAP_DBUI = ([pid]) => {
     ACT["afd-pm-type"]({ dataset: { x: pr.fields[0].id }, value: pr.fields[0].type }); out["pm message"] = modal(); // the same type: nothing converts, the message names the property
     st.pm = null; closeModal(); W.openProperties(I.empty); out["pm no properties"] = modal(); st.pm = null; closeModal();
   } finally { pr.status = keepStatus; st.pm = null; st.modal = null; st.cursor = null; }
+  return out;
+};
+/* The database grid (HT-92): the table view of HT-91's project (SEED_DBUI) drawn through window.PROJECT_VIEW_EXT, as
+   js/projects/project-pages.js does, with the view's settings changed piece by piece and put back afterwards. */
+const SNAP_GRID = ([pid]) => {
+  const I = JSON.parse(pid), out = {}, W = AFDB, st = W._h.st(), pu = W._h.ui0(), pr = S.projects[I.pid], t = S.tasks[I.full];
+  const v = pr.views.find(x => x.kind === "table"), keep = JSON.parse(JSON.stringify(v)), keepPop = pu.pop;
+  const tasks = Object.values(S.tasks).filter(x => x.projectId === pr.id && !x.deletedAt);
+  const draw = (R = { kind: "project", o: pr, ro: false }, list = tasks) => String(window.PROJECT_VIEW_EXT(R, v, list));
+  const keys = ["done", "num", "title", "status", "priority", "tags", "contexts", "assignee", "due", "start", "end", "percent", "estimate", "doneAt", "created", "updated"].concat(W.EXTRA_COLS);
+  try {
+    v.cols = keys; out.plain = draw();
+    v.sort = [["title", "asc"], ["cf:" + I.F.number, "desc"]]; out.sorted = draw(); v.sort = [];
+    pu.pop = "cols"; v.colW = { title: 200, ["cf:" + I.F.text]: 90 }; v.nowrap = { title: true }; v.hiddenProps = ["cf:" + I.F.text]; v.cols = keys.filter(k => k !== "due"); // hidden: a property and a built-in column
+    out["picker and widths"] = draw(); pu.pop = keepPop; delete v.colW; delete v.nowrap; delete v.hiddenProps; v.cols = keys;
+    v.groupBy = "cf:" + I.F.select; const g = draw(), twists = [...g.matchAll(/data-act="afd-gtwist" data-v="([^"]+)"/g)].map(m => m[1]);
+    out.grouped = g; if (twists[1]) S.ui.expanded[twists[1]] = false; out["grouped, one closed"] = draw(); twists.forEach(k => delete S.ui.expanded[k]); delete v.groupBy;
+    v.calcs = { title: "count", ["cf:" + I.F.number]: "sum", ["cf:" + I.F.checkbox]: "pctChecked", ["cf:" + I.F.date]: "earliest", due: "latest", priority: "filled" }; out.calculations = draw(); delete v.calcs;
+    S.sel.add(t.id); st.cursor = { vid: v.id, r: t.id, c: "title", active: true }; out["selected, cursor"] = draw(); S.sel.delete(t.id); st.cursor = null;
+    out.empty = draw(undefined, []); out["read-only"] = draw({ kind: "project", o: pr, ro: true });
+    const box = document.createElement("div");
+    v.cols.concat(pr.fields.map(f => "cf:" + f.id)).forEach(c => { st.edit = { vid: v.id, r: t.id, c, seed: null }; box.innerHTML = draw(); const td = box.querySelector("td.afd-editing"); out["edit " + c] = td ? td.outerHTML : "none"; });
+  } finally { Object.keys(v).forEach(k => delete v[k]); Object.assign(v, keep); pu.pop = keepPop; st.edit = null; st.cursor = null; S.sel.delete(t.id); }
   return out;
 };
 /* Edgeless whiteboards (HT-89, HT-90): a board with a hostile title, a second one and templates of the user's with hostile
@@ -2843,7 +2870,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "calendar-page" ? [SEED_CALP, SNAP_CALP, "calendar"]
     : files[0] === "places" ? [SEED_PLC, SNAP_PLC, "places"]
     : files[0].startsWith("edgeless-") ? [SEED_EDG, SNAP_EDG, "whiteboard"]
-    : files[0] === "database-ui" ? [SEED_DBUI, SNAP_DBUI, "database"]
+    : files[0] === "database-ui" ? [SEED_DBUI, which === "grid" ? SNAP_GRID : SNAP_DBUI, "database"]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -3340,5 +3367,13 @@ run(async () => {
       && ["multi", "checklist", "files", "relation", "daterange"].every(x => /data-afd-edbox/.test(now["cell " + x]) && /afd-modal-done/.test(now["cell " + x])) && /afd-pm-row/.test(now.pm)
       && /afd-opt-color/.test(now["pm open select"]) && /data-v="currency"/.test(now["pm open number"]) && /afd-roll/.test(now["pm open rollup"]) && /btn danger/.test(now["pm confirm"]) && /afd-pm-msg/.test(now["pm message"]) && !/afd-pm-row/.test(now["pm no properties"]),
     "the checked markup holds the drawer section, every editor, the relation search, each cell dialog and the property manager's states");
+  }, O);
+  await T("HT-92", async ({ p, ev, ok }) => { // js/projects/database-ui.js: the grid
+    const now = await compare(p, ev, ok, "grid", ["database-ui"]);
+    const k = Object.keys(now), eds = k.filter(x => x.startsWith("edit ") && now[x] !== "none");
+    ok(/data-afd-grid/.test(now.plain) && /<sub>2<\/sub>/.test(now.sorted) && /pj-tsort-clear/.test(now.sorted) && /afd-colpick/.test(now["picker and widths"]) && /width:200px/.test(now["picker and widths"])
+      && /afd-grow/.test(now.grouped) && now["grouped, one closed"] !== now.grouped && /afd-calcv/.test(now.calculations) && /afd-cur/.test(now["selected, cursor"]) && /picked/.test(now["selected, cursor"])
+      && /No tasks to show/.test(now.empty) && !/afd-addcol/.test(now["read-only"]) && eds.length >= 15 && eds.some(x => /<select/.test(now[x])) && eds.some(x => /<datalist/.test(now[x])),
+    "the checked markup holds each state of the grid and " + eds.length + " inline editors");
   }, O);
 });

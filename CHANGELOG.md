@@ -144,6 +144,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the database grid (js/projects/database-ui.js, second part: the table view, its inline editors, column picker,
+  groups and calculations) builds its markup with the `html` tag; 81 more of the file's `esc()` calls are gone (133
+  left, in the other views). A row is still a string for W11P.win's windows. Fixed on the way, before it shipped:
+  the html tag joins an array with nothing, so a list value in a text field (a grid cell, or the property editor
+  from the first part) would have read "ab"; it reads "a,b" again. HT-92 compares 50 pieces of markup before and
+  after, among them the inline editor of 41 columns; HT-91 now also checks a text property holding a list.
 - App: database properties (js/projects/database-ui.js, first part: every property type's editor, the drawer's
   Properties section, the relation search, the cell dialog and the property manager) build their markup with the
   `html` tag; 153 of the file's 367 `esc()` calls are gone, and the views (grid, board, gallery, feed, form, chart,

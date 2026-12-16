@@ -1479,7 +1479,7 @@ Trellis project & saved-filter pages
 
 - Loads: start-up
 - Defines (main: `ProjectUI`): `projectViewHTML`, `ProjectUI`
-- Tests: appflowy-db.smoke.js*, area-split.test.js, bugs.smoke.js*, docs-publish.smoke.js*, features.smoke.js, g-notes.smoke.js*, globals.smoke.js*, html-tag.smoke.js*, inbound-coverage.test.js, office-export.smoke.js*, perf-app.js*, plane-a.smoke.js*, r10-views.smoke.js, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, startup-lazy.smoke.js*, taskwarrior-b.smoke.js*, ui-interact.smoke.js, ui-project.smoke.js, wave10-ui.smoke.js*, wave12-ui.smoke.js*, wave9-ui.smoke.js*
+- Tests: appflowy-db.smoke.js*, area-split.test.js, bugs.smoke.js*, docs-publish.smoke.js*, features.smoke.js, g-notes.smoke.js*, globals.smoke.js*, html-tag.smoke.js, inbound-coverage.test.js, office-export.smoke.js*, perf-app.js*, plane-a.smoke.js*, r10-views.smoke.js, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, startup-lazy.smoke.js*, taskwarrior-b.smoke.js*, ui-interact.smoke.js, ui-project.smoke.js, wave10-ui.smoke.js*, wave12-ui.smoke.js*, wave9-ui.smoke.js*
 
 <a id="f-js-projects-project-menu-js"></a>
 ### js/projects/project-menu.js
