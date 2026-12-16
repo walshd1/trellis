@@ -2,11 +2,12 @@
  * offline choice (js/ai/stt-offline.js) and keeping the recording as an attachment of the tasks Ramble makes. Loads lazily, the
  * last file of the "ai" Lazy group (js/settings/ai-switch.js; it calls AiSwitch.ready()).
  * Registers: the Settings section slot "voice:settings" of js/settings/ai-switch-tail.js (Voice capture), ACT w10a-v, Layers afa:status, afa:askJSON and act:w9a-rb-add.
- * Tests: test/wave10-ai.smoke.js, test/net-sec.smoke.js, test/w13-cal.smoke.js. */
+ * Tests: test/wave10-ai.smoke.js, test/net-sec.smoke.js, test/w13-cal.smoke.js, test/html-tag.smoke.js (HT-58). */
 "use strict";
 (() => {
   if (!W10A.test) return;
   const IT = LXP("w10a.");
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const W = window;
   const lsGet = lsGetJSON, lsSet = lsSetJSON; // js/core/core.js
   const refreshSet = () => { if (typeof W.refreshSettings === "function") W.refreshSettings(); };
@@ -79,20 +80,20 @@
   function voiceHTML() {
     const A = W.AFA; if (!A || !A.cfg) return "";
     const c = A.cfg(); const st = A.status(); const ui = document.documentElement.lang || "en"; const v = vc(); const loc = W13C.localStt();
-    const pick = isHost() ? "" : `<label>${esc(LX("w13c.sttWith", "Transcribe with"))}<select class="ctl" data-act-change="w13c" data-op="sttProv"><option value="">${esc(LX("w13c.sttAi", "My AI provider"))}</option><option value="local" ${loc ? "selected" : ""}>${esc(LX("w13c.sttLocal", "On this device (offline)"))}</option></select></label>`;
-    const lang = `<label>${esc(IT("vLang", "Audio language"))}<select class="ctl" data-act-change="w10a-v" data-k="sttLang"><option value="">${esc(IT("vAuto", "Detect automatically"))}</option>${STT_LANGS.map(l => `<option value="${l}" ${c.sttLang === l ? "selected" : ""}>${esc(langName(l, ui))}</option>`).join("")}</select></label>`;
-    const keep = `<label class="switch"><input type="checkbox" data-act-change="w10a-v" data-k="keep" ${v.keep ? "checked" : ""}><span>${esc(IT("vKeep", "Keep recordings as attachments"))}<div class="sub">${esc(IT("vKeepSub", "Ramble attaches the audio to the tasks it creates. You can still change this in each recording."))}</div></span></label>`;
-    const h = `<p class="muted w10a-small">${esc(IT("vSub", "Ramble (the microphone in Quick add) records you, turns speech into text with your AI provider and splits it into tasks."))}</p>` + pick;
-    if (loc) return h + `<div class="fl-grid">${lang}</div>${keep}` + W13C.sttHTML();
+    const pick = isHost() ? "" : html`<label>${LX("w13c.sttWith", "Transcribe with")}<select class="ctl" data-act-change="w13c" data-op="sttProv"><option value="">${LX("w13c.sttAi", "My AI provider")}</option><option value="local" ${loc ? "selected" : ""}>${LX("w13c.sttLocal", "On this device (offline)")}</option></select></label>`;
+    const lang = html`<label>${IT("vLang", "Audio language")}<select class="ctl" data-act-change="w10a-v" data-k="sttLang"><option value="">${IT("vAuto", "Detect automatically")}</option>${STT_LANGS.map(l => html`<option value="${l}" ${c.sttLang === l ? "selected" : ""}>${langName(l, ui)}</option>`)}</select></label>`;
+    const keep = html`<label class="switch"><input type="checkbox" data-act-change="w10a-v" data-k="keep" ${v.keep ? "checked" : ""}><span>${IT("vKeep", "Keep recordings as attachments")}<div class="sub">${IT("vKeepSub", "Ramble attaches the audio to the tasks it creates. You can still change this in each recording.")}</div></span></label>`;
+    const h = html`<p class="muted w10a-small">${IT("vSub", "Ramble (the microphone in Quick add) records you, turns speech into text with your AI provider and splits it into tasks.")}</p>${pick}`;
+    if (loc) return String(html`${h}<div class="fl-grid">${lang}</div>${keep}${raw(W13C.sttHTML())}`);
     const app = !!(W.__TAURI__ && W.__TAURI__.core) || !!(W.Capacitor && typeof W.Capacitor.isNativePlatform === "function" && W.Capacitor.isNativePlatform());
-    if (isHost() || app || (st.ok && st.kind !== "web")) return pick + `<p class="muted w10a-small">${esc(IT("vHost", "Here, speak into Quick add with your device's dictation. Ramble with a speech-to-text provider is available in the web and self-hosted Trellis, with your own AI provider."))}</p>`;
-    if (!(st.ok && st.kind === "web")) return h + `<p class="muted w10a-small">${esc(IT("vNeedWeb", "Turn on “Use my own AI provider” above with an OpenAI-compatible endpoint or Gemini."))}</p>`;
-    if (c.provider !== "openai" && c.provider !== "gemini") return h + `<p class="muted w10a-small">${esc(IT("vNoAnthropic", "Anthropic has no speech-to-text API. Choose an OpenAI-compatible endpoint or Gemini to use Ramble."))}</p>`;
+    if (isHost() || app || (st.ok && st.kind !== "web")) return String(html`${pick}<p class="muted w10a-small">${IT("vHost", "Here, speak into Quick add with your device's dictation. Ramble with a speech-to-text provider is available in the web and self-hosted Trellis, with your own AI provider.")}</p>`);
+    if (!(st.ok && st.kind === "web")) return String(html`${h}<p class="muted w10a-small">${IT("vNeedWeb", "Turn on “Use my own AI provider” above with an OpenAI-compatible endpoint or Gemini.")}</p>`);
+    if (c.provider !== "openai" && c.provider !== "gemini") return String(html`${h}<p class="muted w10a-small">${IT("vNoAnthropic", "Anthropic has no speech-to-text API. Choose an OpenAI-compatible endpoint or Gemini to use Ramble.")}</p>`);
     const ph = c.provider === "gemini" ? (c.model || STT_DEF.gemini.model) : STT_DEF.openai.model;
-    return h + `<div class="fl-grid"><label>${esc(IT("vModel", "Speech-to-text model"))}<input class="ctl" data-act-change="w10a-v" data-k="sttModel" value="${esc(c.sttModel || "")}" placeholder="${esc(ph)}" autocomplete="off"></label>
+    return String(html`${h}<div class="fl-grid"><label>${IT("vModel", "Speech-to-text model")}<input class="ctl" data-act-change="w10a-v" data-k="sttModel" value="${c.sttModel || ""}" placeholder="${ph}" autocomplete="off"></label>
       ${lang}</div>
       ${keep}
-      <p class="muted w10a-small">${esc(c.provider === "gemini" ? IT("vGemini", "Gemini receives the audio inside the request (as WAV when the browser records another format).") : IT("vOpenAI", "The audio goes to the endpoint's /audio/transcriptions (Whisper API)."))}</p>`;
+      <p class="muted w10a-small">${c.provider === "gemini" ? IT("vGemini", "Gemini receives the audio inside the request (as WAV when the browser records another format).") : IT("vOpenAI", "The audio goes to the endpoint's /audio/transcriptions (Whisper API).")}</p>`);
   }
   AiSwitch.set("voice:settings", voiceHTML);
   ACT["w10a-v"] = el => { const k = el.dataset.k; if (k === "keep") lsSet(VC_KEY, Object.assign(vc(), { keep: el.checked })); else W.AFA.setCfg({ [k]: el.value.trim() }); refreshSet(); };
@@ -100,7 +101,7 @@
   function keepInject() {
     const m = $("#modalWrap:not([hidden]) .modal.w9a-rb"); if (!m || !T.lastRec || $("#w10aKeep", m)) return;
     const add = $('[data-act="w9a-rb-add"]', m); if (!add) return; const rb = add.closest(".row-btns");
-    rb.insertAdjacentHTML("beforebegin", `<label class="switch w10a-keep"><input type="checkbox" id="w10aKeep" ${vc().keep ? "checked" : ""}><span>${esc(IT("keepRec", "Keep the recording as an attachment"))}</span></label>`);
+    rb.insertAdjacentHTML("beforebegin", String(html`<label class="switch w10a-keep"><input type="checkbox" id="w10aKeep" ${vc().keep ? "checked" : ""}><span>${IT("keepRec", "Keep the recording as an attachment")}</span></label>`));
   }
   try { new MutationObserver(() => keepInject()).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
   /** Attach the recording to the tasks Ramble made (when Keep the recording is on). → the count attached */

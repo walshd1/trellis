@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Voice capture section and Ramble's keep-the-recording switch (js/ai/voice-capture.js) build their markup with
+  the `html` tag; 17 `esc()` calls gone. New test HT-58.
 - App: the plug-ins section in Settings (js/integrations/plugin-runner.js) builds its markup with the `html` tag; 17
   `esc()` calls gone. New test HT-57.
 - App: the peek dialog, the linked-doc view switch, page info and a journal page's activity (js/notes/docs-views.js)

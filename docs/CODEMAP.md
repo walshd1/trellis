@@ -1330,7 +1330,7 @@ A captured web address gets a link and its page's title
 
 - Loads: start-up; From js/wave13-cal.js (step 3), at its slot. W13C stays the loader of the four lazy w13c modules: its MODS table names each file and the W13CM members it adds; W13C.call(name) / later(name) load the module that has name, ACT.w13c sends a module operation (dbxTest, the stt ones) the same way, and load() with no name loads all four. Each module merges into window.W13CM.
 - Defines (main: `W13C`): `W13C`
-- Tests: d-integrations.smoke.js*, dictation.test.js*, w13-cal.smoke.js, w13-import.test.js*, w13-wave-e.smoke.js*, wave9-pages.smoke.js
+- Tests: d-integrations.smoke.js*, dictation.test.js*, html-tag.smoke.js*, w13-cal.smoke.js, w13-import.test.js*, w13-wave-e.smoke.js*, wave9-pages.smoke.js
 
 <a id="f-js-tasks-drawer-ui-js"></a>
 ### js/tasks/drawer-ui.js
@@ -3627,7 +3627,7 @@ Wave H (offline speech engine)
 Voice capture settings (W10A
 
 - Loads: lazy, loaded by `js/settings/ai-switch.js Lazy.group("ai")`; From js/wave10-ai.js (step 3), at its slot in section order. Its Settings section and the wrap of ACT w9a-rb-add (js/ai/ramble.js) stay at this slot.
-- Tests: ai-gate.test.js, d-ai.smoke.js, features.smoke.js, wave10-ai.smoke.js
+- Tests: ai-gate.test.js, d-ai.smoke.js, features.smoke.js, html-tag.smoke.js, wave10-ai.smoke.js
 
 <a id="area-security"></a>
 ## security: Sanitiser, secret vault and redaction, red-team hardening, app lock
@@ -4026,7 +4026,7 @@ The AI Features switch (Settings → Choose how Trellis works → Features → A
 
 - Loads: start-up; The AI Features switch and the start-up stubs of the "ai" Lazy group (d-ai), at js/ai/ai-writer.js's old slot.
 - Defines (main: `AiSwitch`): `AFA`, `W10A`, `AiSwitch`
-- Tests: d-ai.smoke.js, features.smoke.js, test-recorders.test.js
+- Tests: d-ai.smoke.js, features.smoke.js, html-tag.smoke.js*, test-recorders.test.js
 
 <a id="f-js-settings-theme-files-js"></a>
 ### js/settings/theme-files.js

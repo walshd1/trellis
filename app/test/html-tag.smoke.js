@@ -90,6 +90,8 @@
  *         info list and a journal page's activity (pages made and edited that day)
  *   HT-57 js/integrations/plugin-runner.js the plug-ins section (off; none; stopped and running plug-ins with their
  *         commands and panel; the remove confirm; switched off with a list)
+ *   HT-58 js/ai/voice-capture.js the Voice capture section (offline; no provider; each provider with its model, language
+ *         and note; recordings kept or not)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1492,6 +1494,30 @@ const SNAP_PRUN = async () => {
   return out;
 };
 
+/* The Voice capture section (HT-58): the AI provider's settings and status are stand-ins: offline transcription, no
+   provider, a provider that is not a web one, Anthropic, an OpenAI-compatible endpoint with a hostile speech model and a
+   language, Gemini with a hostile model as the placeholder, with recordings kept or not. */
+const SNAP_VOICE = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, A = AFA, keep = { cfg: A.cfg, status: A.status, loc: W13C.localStt };
+  let cfg = {}, st = {}, loc = false;
+  for (let i = 0; i < 600 && !W13C.sttHTML(); i++) await new Promise(requestAnimationFrame); // the offline engine's part loads on first use
+  A.cfg = () => cfg; A.status = () => st; W13C.localStt = () => loc;
+  const H = () => AiSwitch.slot("voice:settings")(), keepRec = on => ACT["w10a-v"]({ dataset: { k: "keep" }, checked: on });
+  try {
+    loc = true; keepRec(true); out.offline = H();
+    loc = false; out["no provider"] = H();
+    st = { ok: true, kind: "claude" }; out["not web"] = H();
+    st = { ok: true, kind: "web" }; cfg = { provider: "anthropic" }; out.anthropic = H();
+    cfg = { provider: "openai", sttModel: "whisper " + X, sttLang: "de" }; out.openai = H();
+    cfg = { provider: "gemini", model: "gem " + X }; out.gemini = H();
+    keepRec(false); cfg = { provider: "gemini", sttModel: X, sttLang: "fr" }; out["gemini own model"] = H();
+    cfg = { provider: "openai" }; out["openai plain"] = H();
+    loc = true; out["offline not kept"] = H();
+    st = { ok: false }; loc = false; cfg = { provider: "openai", sttModel: X }; out["status failed"] = H();
+  } finally { Object.assign(A, { cfg: keep.cfg, status: keep.status }); W13C.localStt = keep.loc; keepRec(false); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1537,6 +1563,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "google-tasks-ui" ? [SEED_GT, SNAP_GT, "gtasks"]
     : files[0] === "docs-views" ? [SEED_DXV, SNAP_DXV, "editor"]
     : files[0] === "plugin-runner" ? [() => ({}), SNAP_PRUN, "plugins"]
+    : files[0] === "voice-capture" ? [() => ({}), SNAP_VOICE, "ai"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1751,5 +1778,10 @@ run(async () => {
     const now = await compare(p, ev, ok, "plg", ["plugin-runner"]);
     ok(!/ox-plg-list/.test(now.none) && (now.stopped.match(/class="ox-plg"/g) || []).length === 3 && /Do &lt;img/.test(now.running) && /ox-plg-panel/.test(now.running) && now["panel shown"] !== now["panel hidden"]
       && /danger/.test(now.confirm) && /disabled/.test(now["off with list"]) && /ox-plg-form/.test(now.none), "the checked markup holds each plug-in, its commands, the panel button, the remove confirm and the form");
+  }, O);
+  await T("HT-58", async ({ p, ev, ok }) => { // js/ai/voice-capture.js
+    const now = await compare(p, ev, ok, "voice", ["voice-capture"]);
+    ok(/data-k="sttLang"/.test(now.offline) && /data-k="keep" checked/.test(now.offline) && !/data-k="keep" checked/.test(now["offline not kept"]) && /value="whisper &lt;img/.test(now.openai) && /value="de" selected/.test(now.openai)
+      && /placeholder="gem &lt;img/.test(now.gemini) && !/sttModel/.test(now.anthropic) && /w10a-small/.test(now["not web"]), "the checked markup holds the engine, the model, the language, keep the recording and each provider's note");
   }, O);
 });
