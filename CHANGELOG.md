@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the History, Trash and Progress pages (js/views/views-pages.js) build their markup with the `html` tag; 29 of
+  their 30 `esc()` calls gone (a History group's label stays escaped: `groupHTML` takes markup). New test HT-66.
 - App: the Ramble dialog and its quick-add button (js/ai/ramble.js) build their markup with the `html` tag; the dialog's
   parts are a list instead of a string added to in steps. 21 `esc()` calls gone. New test HT-65.
 - App: the Activity page (js/projects/activity-log-ui.js) builds its markup with the `html` tag; 19 of its 21 `esc()`

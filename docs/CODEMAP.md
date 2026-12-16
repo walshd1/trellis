@@ -1870,7 +1870,7 @@ Metrics charts, Summary report, celebration, worklog export
 The History, Trash and Progress pages of js/views/views.js (their actions stay in views.js)
 
 - Loads: lazy, loaded by `js/views/views.js Lazy.group("vwpages")`; The History, Trash and Progress pages, split from js/views/views.js for the start-up weight: the "vwpages" Lazy group.
-- Tests: features.smoke.js, startup-split.test.js
+- Tests: features.smoke.js, html-tag.smoke.js, startup-split.test.js
 
 <a id="area-calendar"></a>
 ## calendar: Calendar surface, holidays, lunar dates, external calendars, subscriptions, two-way sync

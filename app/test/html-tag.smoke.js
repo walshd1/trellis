@@ -104,6 +104,8 @@
  *   HT-64 js/projects/activity-log-ui.js the Activity page (each Show filter, a project, Show older activity, no events)
  *   HT-65 js/ai/ramble.js the Ramble dialog in each state (idle, recording, transcribing, finding tasks, the review) and
  *         the quick-add bar's Ramble button
+ *   HT-66 js/views/views-pages.js the History page (each tab, grouped and not, empty), the Trash (each tab, picked rows,
+ *         empty) and the Progress page
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1670,6 +1672,42 @@ const SNAP_ACT = ([pid]) => {
   return out;
 };
 
+/* History, Trash and Progress (HT-66): done tasks over two days, archived tasks (one cancelled, one skipped), archived
+   projects (cancelled, completed), tasks and a project in the Trash with tasks inside it, a picked row, a week of the
+   completion log; hostile titles, names and colours throughout. Each History tab grouped and not, each Trash tab, both
+   pages empty, and the Progress page. */
+const SEED_VP = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, at = Date.now(), day = 864e5;
+  const mk = (title, f) => { const t = createTask({ title }); Object.assign(t, f); S.tasks[t.id] = t; return t; };
+  mk("Done " + X, { status: "done", completedAt: at - 3600e3 }); mk("Older " + X, { status: "done", completedAt: at - 3 * day });
+  mk("Arch " + X, { status: "archived", archivedAt: at - day, cancelled: true }); mk("Skip " + X, { status: "archived", archivedAt: at - 2 * day, skipped: true }); mk(X, { status: "archived", archivedAt: at - 3 * day });
+  const p1 = createProject({ name: "Old " + X }); Object.assign(p1, { status: "archived", cancelled: true }); saveProject(p1);
+  const p2 = createProject({ name: "Shipped " + X }); Object.assign(p2, { status: "archived", completedAt: at - day }); saveProject(p2);
+  const p3 = createProject({ name: "Binned " + X }); Object.assign(p3, { deletedAt: at - 2 * day, trashedWith: p3.id }); saveProject(p3);
+  mk("Inside " + X, { projectId: p3.id, deletedAt: at - 2 * day, trashedWith: p3.id });
+  const g = mk("Gone " + X, { deletedAt: at - day }); mk("Gone too", { deletedAt: at - 5 * day });
+  const log = {}; for (let i = 0; i < 7; i++) log[addDays(today(), -i)] = [6, 5, 0, 7, 2, 5, 9][i];
+  S.settings.log = log; S.settings.dailyGoal = 5; S.settings.autoArchiveDays = 14;
+  return { pid: [g.id, p1.id, p3.id] };
+};
+const SNAP_VP = ([[picked, p1, p3]]) => {
+  const out = {}, keep = { h: S.ui.histTab, t: S.ui.trashTab, g: lpGet("group:history"), log: S.settings.log }, c1 = S.projects[p1].color, c3 = S.projects[p3].color;
+  S.projects[p1].color = `red;" data-x="<b>&amp;`; S.projects[p3].color = `blue;" data-y="<i>`; // here, not in the seed: saving keeps only colours
+  try {
+    ["done", "archived", "projects"].forEach(tab => { S.ui.histTab = tab; out["history " + tab] = BODY.history(); });
+    lpSet("group:history", "none"); S.ui.histTab = "done"; out["history ungrouped"] = BODY.history(); lpSet("group:history", keep.g);
+    ["tasks", "projects"].forEach(tab => { S.ui.trashTab = tab; out["trash " + tab] = LZ_BODY.trash(); S.sel.add(tab === "tasks" ? picked : p3); out["trash picked " + tab] = LZ_BODY.trash(); S.sel.clear(); });
+    out.progress = LZ_BODY.progress();
+    const tasks = S.tasks, projects = S.projects; S.tasks = {}; S.projects = {}; S.settings.log = {};
+    try {
+      ["done", "archived", "projects"].forEach(tab => { S.ui.histTab = tab; out["empty history " + tab] = BODY.history(); });
+      ["tasks", "projects"].forEach(tab => { S.ui.trashTab = tab; out["empty trash " + tab] = LZ_BODY.trash(); });
+      out["empty progress"] = LZ_BODY.progress();
+    } finally { S.tasks = tasks; S.projects = projects; }
+  } finally { S.ui.histTab = keep.h; S.ui.trashTab = keep.t; S.settings.log = keep.log; S.projects[p1].color = c1; S.projects[p3].color = c3; S.sel.clear(); }
+  return out;
+};
+
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
    resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
    review with a hostile transcript and tasks (dates, a project with a hostile name), no tasks found and not searched yet;
@@ -1753,6 +1791,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "wikilinks" ? [SEED_WL, SNAP_WL, "editor"]
     : files[0] === "activity-log-ui" ? [SEED_ACT, SNAP_ACT, "activity"]
     : files[0] === "ramble" ? [SEED_RB, SNAP_RB, "ai"]
+    : files[0] === "views-pages" ? [SEED_VP, SNAP_VP, "vwpages"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -2009,5 +2048,12 @@ run(async () => {
     ok(/w9a-rb-start/.test(now.idle) && /Broke &lt;img/.test(now.error) && /0:05/.test(now.recording) && /data-w13c-tx/.test(now.transcribing) && !/data-w13c-tx/.test(now.extracting)
       && /I said &lt;img/.test(now.review) && (now.review.match(/data-w9a-rb=/g) || []).length === 3 && /Ramble &lt;img/.test(now.review) && /w9a-rb-add/.test(now.review) && !/w9a-rb-add/.test(now["review none"]) && /w9aRambleBtn/.test(now.button),
     "the checked markup holds each state, the transcript, the tasks with their dates and projects, and the Ramble button");
+  }, O);
+  await T("HT-66", async ({ p, ev, ok }) => { // js/views/views-pages.js
+    const now = await compare(p, ev, ok, "vp", ["views-pages"]);
+    ok(/Done &lt;img/.test(now["history done"]) && /Older &lt;img/.test(now["history ungrouped"]) && /hist-restore/.test(now["history archived"]) && /Skip &lt;img/.test(now["history archived"]) && /Old &lt;img/.test(now["history projects"]) && /hist-ptrash|proj-reactivate/.test(now["history projects"])
+      && /Gone &lt;img/.test(now["trash tasks"]) && /picked/.test(now["trash picked tasks"]) && /Binned &lt;img/.test(now["trash projects"]) && /picked/.test(now["trash picked projects"]) && /class="week"/.test(now.progress)
+      && /class="empty"/.test(now["empty history done"]) && /class="empty"/.test(now["empty trash projects"]),
+    "the checked markup holds each History and Trash tab with its rows, picked rows, the Progress page and the empty pages");
   }, O);
 });
