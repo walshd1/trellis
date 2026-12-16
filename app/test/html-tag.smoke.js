@@ -442,7 +442,8 @@ const SNAP_ZK = async ([[a, b, c, d, plain, e]]) => {
   out["page plain"] = page(plain);
   ZK.setCfg({ wordLimit: 2 }); out["page over"] = page(a); ZK.setCfg({ wordLimit: 0 });
   const host = document.createElement("div"); host.innerHTML = `<button data-zk-prev="${a}" data-zk-ctx="Ctx ${X.replace(/"/g, "&quot;")}">x</button><button data-zk-prev="${d}">y</button>`; document.body.appendChild(host);
-  for (const [k, el] of [["pop ctx", host.children[0]], ["pop empty", host.children[1]]]) { el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); await new Promise(r => setTimeout(r, 30)); const pop = document.getElementById("zk-pop"); out[k] = pop ? pop.innerHTML : ""; }
+  let prev = null; const until = async f => { for (let i = 0; i < 600 && !f(); i++) await new Promise(requestAnimationFrame); return f(); };
+  for (const [k, el] of [["pop ctx", host.children[0]], ["pop empty", host.children[1]]]) { el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); await until(() => { const q = document.getElementById("zk-pop"); return q && !q.hidden && q.innerHTML && q.innerHTML !== prev; }); const pop = document.getElementById("zk-pop"); out[k] = prev = pop ? pop.innerHTML : ""; }
   host.remove(); const pop = document.getElementById("zk-pop"); if (pop) pop.hidden = true;
   ACT["zk-link-note"](null, null, { v: a }); out.link = wrap();
   const q = document.getElementById("zk-pick-q"); for (const v of ["Lit", "zzz"]) { q.value = v; q.dispatchEvent(new Event("input", { bubbles: true })); out["link " + v] = wrap(); } closeModal();
@@ -532,7 +533,7 @@ const SEED_ZKTOOLS = () => {
   return { pid: [a.id, b.id, c.id] };
 };
 const SNAP_ZKTOOLS = async ([[a, b, c]]) => {
-  const out = {}, tick = ms => new Promise(r => setTimeout(r, ms || 30));
+  const out = {}, until = async f => { for (let i = 0; i < 600 && !f(); i++) await new Promise(requestAnimationFrame); return f(); };
   const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
   const last = (list, s) => list.filter(f => String(f).includes(s)).pop();
   const head = last(ZK.headExtra, "w12n-idtools"), side = last(ZK.panelTop, "w12n-outline");
@@ -544,19 +545,21 @@ const SNAP_ZKTOOLS = async ([[a, b, c]]) => {
   root.innerHTML = '<div class="afe-code" data-lang="query"><pre>Hub</pre></div><div class="afe-code" data-lang="query"><pre>zzz</pre></div>';
   W12N.queries(root, a); out.query = root.innerHTML;
   const body0 = AFP.get(a).body;
-  go("page-" + a); await tick(100);
-  S.ui.w12nSrc = a; renderBody(); await tick(60);
+  const doc = () => document.querySelector(`#viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"]`);
+  go("page-" + a); await until(() => doc() && doc().querySelector(".afp-seg"));
+  S.ui.w12nSrc = a; renderBody(); await until(() => document.querySelector(`textarea[data-w12n-src="${CSS.escape(a)}"]`));
   const bd = document.querySelector(`#viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-body`); out.source = bd ? bd.innerHTML : "";
-  S.ui.w12nSrc = null; renderBody(); await tick(100);
-  const ed = document.querySelector(`#viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-seg [contenteditable="true"], #viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-seg[contenteditable="true"]`);
+  const edOf = () => document.querySelector(`#viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-seg [contenteditable="true"], #viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-seg[contenteditable="true"]`);
+  S.ui.w12nSrc = null; renderBody(); await until(() => !document.querySelector("textarea[data-w12n-src]") && edOf());
+  const ed = edOf();
   if (ed) {
     const blk = ed.querySelector("p") || ed, t = document.createTextNode(" #ai"); blk.appendChild(t);
     const sel = getSelection(), rg = document.createRange(); rg.setStart(t, t.length); rg.collapse(true); sel.removeAllRanges(); sel.addRange(rg);
-    blk.dispatchEvent(new InputEvent("input", { bubbles: true })); await tick(60);
+    blk.dispatchEvent(new InputEvent("input", { bubbles: true })); await until(() => document.querySelector(".w12n-tac .w12n-tac-i"));
     const tacs = [...document.querySelectorAll(".w12n-tac")]; out.tags = tacs.length ? tacs[tacs.length - 1].innerHTML : "";
     tacs.forEach(el => el.remove()); t.remove(); sel.removeAllRanges();
   }
-  AFP.update(a, { body: body0 }, true); W9P.flush(); go("home"); await tick(60);
+  AFP.update(a, { body: body0 }, true); W9P.flush(); go("home"); await until(() => !doc());
   return out;
 };
 
@@ -573,7 +576,7 @@ const SEED_CITE = async () => {
   return { pid: a.id };
 };
 const SNAP_CITE = async ([a]) => {
-  const out = {}, tick = ms => new Promise(r => setTimeout(r, ms || 30));
+  const out = {}, until = async f => { for (let i = 0; i < 600 && !f(); i++) await new Promise(requestAnimationFrame); return f(); };
   const root = document.createElement("div"); root.innerHTML = "<p>See [@doe2020] and [@nope; @roe2019, p. 4] &lt;b&gt;x&lt;/b&gt; @doe2020.</p>";
   W11S.atomize(root); out.chips = root.innerHTML;
   out.refs = W11S.refsLayer([{ kind: "afp-page", pageId: a }], () => "<article>x</article>");
@@ -581,16 +584,18 @@ const SNAP_CITE = async ([a]) => {
   const q0 = S.ui.w11sBibQ;
   out.bib = BODY["w11s-bib"](); S.ui.w11sBibQ = "roe"; out["bib filter"] = BODY["w11s-bib"](); S.ui.w11sBibQ = "zzz"; out["bib none"] = BODY["w11s-bib"](); S.ui.w11sBibQ = q0;
   const body0 = AFP.get(a).body;
-  go("page-" + a); await tick(150);
-  const ed = document.querySelector(`#viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-seg [contenteditable="true"], #viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-seg[contenteditable="true"]`);
+  const doc = () => document.querySelector(`#viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"]`);
+  const edOf = () => document.querySelector(`#viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-seg [contenteditable="true"], #viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-seg[contenteditable="true"]`);
+  go("page-" + a); await until(edOf);
+  const ed = edOf();
   if (ed) {
     const blk = [...ed.querySelectorAll("p")].pop() || ed, t = document.createTextNode(" @"); blk.appendChild(t);
     const sel = getSelection(), rg = document.createRange(); rg.setStart(t, t.length); rg.collapse(true); sel.removeAllRanges(); sel.addRange(rg);
-    blk.dispatchEvent(new InputEvent("input", { bubbles: true })); await tick(60);
+    blk.dispatchEvent(new InputEvent("input", { bubbles: true })); await until(() => document.querySelector(".w11s-ac .w11s-aci"));
     const acs = [...document.querySelectorAll(".w11s-ac")]; out.ac = acs.length ? acs[acs.length - 1].innerHTML : "";
     acs.forEach(el => el.remove()); t.remove(); sel.removeAllRanges();
   }
-  AFP.update(a, { body: body0 }, true); W9P.flush(); go("home"); await tick(60);
+  AFP.update(a, { body: body0 }, true); W9P.flush(); go("home"); await until(() => !doc());
   const bib0 = S.settings.w11sBib; S.settings.w11sBib = {}; out["bib empty"] = BODY["w11s-bib"](); S.settings.w11sBib = bib0;
   return out;
 };
@@ -608,7 +613,7 @@ const SEED_IMPORT = () => {
   return { pid: "import" };
 };
 const SNAP_IMPORT = async () => {
-  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, W = IOXUI, tick = ms => new Promise(r => setTimeout(r, ms || 30));
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, W = IOXUI;
   const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
   const task = (i, o) => Object.assign({ key: "t" + i, title: "Task " + i + " " + X, projectKey: "p1", status: "next", tags: ["tag" + X], contexts: ["ctx" + X], due: "2026-11-2" + (i % 9) }, o);
   const plan = () => ({ src: "Src " + X, projects: [{ key: "p1", name: "Proj " + X }, { key: "p2", name: "New " + X }],
@@ -621,7 +626,7 @@ const SNAP_IMPORT = async () => {
   show("small", { plan: { src: "Src " + X, projects: [], tasks: [task(3, { projectKey: null, tags: [], contexts: [], due: "" })], counts: {}, warnings: [] } });
   show("error", { plan: { src: "Src " + X, error: "Bad " + X } }); show("error obsidian", { kind: "obsidian", plan: { error: "Bad " + X } });
   W.pending = { kind: "todoist", name: "E", files: [], opts: {}, update: false, plan: { src: "Src " + X, projects: [], tasks: [], counts: {}, mapping: [], warnings: [] } };
-  const run = ACT["io-apply"](); out.progress = wrap(); await run; await tick(); out.done = wrap(); closeModal(); W.last = null; W.pending = null;
+  const run = ACT["io-apply"](); out.progress = wrap(); await run; out.done = wrap(); closeModal(); W.last = null; W.pending = null;
   return out;
 };
 
