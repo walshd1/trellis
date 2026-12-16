@@ -88,6 +88,8 @@
  *         only; failures, a message and a run in progress)
  *   HT-56 js/notes/docs-views.js the peek dialog's header, the linked-doc view switch (inline, embed, card), the page
  *         info list and a journal page's activity (pages made and edited that day)
+ *   HT-57 js/integrations/plugin-runner.js the plug-ins section (off; none; stopped and running plug-ins with their
+ *         commands and panel; the remove confirm; switched off with a list)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1464,6 +1466,32 @@ const SNAP_DXV = async ([[jid, aid, bid]]) => {
   return out;
 };
 
+/* The plug-ins section (HT-57): plug-ins off and none; plug-ins with hostile names and ids, one running (a stand-in with
+   hostile command labels) with its panel shown or hidden, one stopped and one waiting for the remove confirm; plug-ins
+   switched off with a list. */
+const SNAP_PRUN = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, K = "trellis-plugins-v1", u = OrgWs._h.ui(), keep = { list: localStorage.getItem(K), confirm: u.confirm };
+  const sec = () => OrgPlugins.sections["ox-plugins"](), set = v => localStorage.setItem(K, JSON.stringify(v));
+  const list = [{ id: "p1", name: "Plug " + X, code: "", on: true }, { id: "p2" + X, name: "Two " + X, code: "", on: false }, { id: "p3", name: "", code: "", on: true }];
+  try {
+    set({ enabled: false, list: [] }); out.none = sec();
+    set({ enabled: true, list: [] }); out["on none"] = sec();
+    set({ enabled: true, list }); out.stopped = sec();
+    OrgPlugins.running.p1 = { commands: [{ id: "c1" + X, label: "Do " + X }, { id: "c2", label: "" }], frame: null };
+    out.running = sec();
+    ACT["ox-plg-panel"]({ dataset: { id: "p1" } }); out["panel shown"] = sec();
+    ACT["ox-plg-panel"]({ dataset: { id: "p1" } }); out["panel hidden"] = sec();
+    u.confirm = "plg:p2" + X; out.confirm = sec(); u.confirm = "plg:p1"; out["confirm running"] = sec();
+    OrgPlugins.running.p3 = { commands: [], frame: null }; u.confirm = null; out["no commands"] = sec();
+    set({ enabled: false, list }); out["off with list"] = sec();
+  } finally {
+    delete OrgPlugins.running.p1; delete OrgPlugins.running.p3; u.confirm = keep.confirm;
+    const h = document.getElementById("oxPluginHost"); if (h) h.hidden = true;
+    if (keep.list == null) localStorage.removeItem(K); else localStorage.setItem(K, keep.list);
+  }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1508,6 +1536,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "mind-sweep" ? [() => ({}), SNAP_SWEEP, "sweep"]
     : files[0] === "google-tasks-ui" ? [SEED_GT, SNAP_GT, "gtasks"]
     : files[0] === "docs-views" ? [SEED_DXV, SNAP_DXV, "editor"]
+    : files[0] === "plugin-runner" ? [() => ({}), SNAP_PRUN, "plugins"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1717,5 +1746,10 @@ run(async () => {
     ok(/dxr-peek-open/.test(now.peek) && /Made &lt;img/.test(now.peek) && (now.info.match(/<dt>/g) || []).length >= 10 && /Ann &lt;img/.test(now.info) && (now.journal.match(/btnchip/g) || []).length === 21
       && /dxr-jl/.test(now.journal) && /Edited &lt;img/.test(now.journal) && /data-act="dxr-lv"/.test(now["switch 0"]) && /aria-pressed="true"/.test(now["switch 2"]),
     "the checked markup holds the peek header, the page info, the journal activity and the view switch");
+  }, O);
+  await T("HT-57", async ({ p, ev, ok }) => { // js/integrations/plugin-runner.js
+    const now = await compare(p, ev, ok, "plg", ["plugin-runner"]);
+    ok(!/ox-plg-list/.test(now.none) && (now.stopped.match(/class="ox-plg"/g) || []).length === 3 && /Do &lt;img/.test(now.running) && /ox-plg-panel/.test(now.running) && now["panel shown"] !== now["panel hidden"]
+      && /danger/.test(now.confirm) && /disabled/.test(now["off with list"]) && /ox-plg-form/.test(now.none), "the checked markup holds each plug-in, its commands, the panel button, the remove confirm and the form");
   }, O);
 });

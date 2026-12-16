@@ -4,11 +4,13 @@
  * js/taskwarrior/hooks.js adds its hook calls) and then starts the enabled plug-ins, so they start with the whole API.
  * ACT: ox-plg-enable, form:ox-plg-add, ox-plg-example, ox-plg-toggle, ox-plg-del, ox-plg-run, ox-plg-panel.
  * Registers: OrgPlugins.sections ox-plugins, Layer point plugin:command. Stored: localStorage trellis-plugins-v1.
- * Tests: test/d-plugins.smoke.js, test/org-extra.smoke.js, test/r11.smoke.js. */
+ * Tests: test/d-plugins.smoke.js, test/org-extra.smoke.js, test/r11.smoke.js, test/html-tag.smoke.js (HT-57). */
 "use strict";
 (() => {
   if (!globalThis.OrgWs) return; // Node
   const { IT, blurBody, curRoute, own, ui } = OrgWs._h;
+  const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic);
   /* 11. Plugins (Super Productivity SP-D15): user code in a sandboxed iframe with a narrow task API
      Off by default. Each plugin runs in <iframe sandbox="allow-scripts"> (no same-origin: no access to this page, its
      storage or the sign-in) and talks to Trellis only through postMessage calls that are checked here. Plugins and the
@@ -154,16 +156,16 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   const sections = {}; // Settings section id → html(), drawn by the stubs in js/integrations/plugins.js
   sections["ox-plugins"] = () => {
     const s = pstate(); const u = ui(); const h0 = hostEl;
-    return `<div class="callout ox-warn">${ic("lock")}<span>${esc(IT("plgWarn", "Plugins run code that you paste in. Only add code you trust and have read. Each plugin runs in a sandboxed frame without access to this page, your sign-in or your other data; it can list, add, change and complete tasks only through the plugin API, and it may reach the internet. Plugins stay on this device and don't sync."))}</span></div>
-      <label class="switch"><input type="checkbox" data-act-change="ox-plg-enable" ${s.enabled ? "checked" : ""}><span>${esc(IT("plgEnable", "Allow plugins on this device"))}</span></label>
-      ${s.list.length ? `<div class="ox-plg-list">${s.list.map(p => { const r = running[p.id]; return `<div class="ox-plg"><label class="switch"><input type="checkbox" data-act-change="ox-plg-toggle" data-v="${esc(p.id)}" ${p.on ? "checked" : ""} ${s.enabled ? "" : "disabled"}><span><b>${esc(p.name)}</b> <span class="muted ox-small">${esc(r ? IT("plgRunning", "running") : IT("plgStopped", "stopped"))}</span></span></label><span class="sp"></span>${r ? r.commands.map(c => `<button type="button" class="btn sm" data-act="ox-plg-run" data-id="${esc(p.id)}" data-v="${esc(c.id)}">${esc(c.label)}</button>`).join("") + `<button type="button" class="btn sm" data-act="ox-plg-panel" data-id="${esc(p.id)}">${esc(h0 && !h0.hidden && h0.dataset.show === p.id ? IT("plgHide", "Hide panel") : IT("plgShow", "Show panel"))}</button>` : ""}<button type="button" class="btn sm ${u.confirm === "plg:" + p.id ? "danger" : ""}" data-act="ox-plg-del" data-v="${esc(p.id)}">${esc(u.confirm === "plg:" + p.id ? IT("plgDelConfirm", "Confirm remove") : IT("plgDel", "Remove"))}</button></div>`; }).join("")}</div>` : ""}
-      <form class="stack ox-plg-form" data-form="ox-plg-add" autocomplete="off"><label class="lbl">${esc(IT("plgName", "Plugin name"))}<input class="ctl" name="name" maxlength="60"></label><label class="lbl">${esc(IT("plgCode", "Code (JavaScript)"))}<textarea class="ctl mono" name="code" rows="6" spellcheck="false" placeholder="trellis.command(&quot;hello&quot;, &quot;Say hello&quot;, () => trellis.toast(&quot;Hello&quot;));"></textarea></label>
-      <div class="row-btns"><button class="btn primary">${ic("plus")}${esc(IT("plgAdd", "Add plugin"))}</button><button type="button" class="btn" data-act="ox-plg-example">${esc(IT("plgExample", "Insert example"))}</button></div></form>
-      <details class="ox-small"><summary>${esc(IT("plgApi", "Plugin API"))}</summary><pre class="code">trellis.tasks.list(query) → tasks (query uses the filter syntax, e.g. "done = false")
+    return String(html`<div class="callout ox-warn">${icH("lock")}<span>${IT("plgWarn", "Plugins run code that you paste in. Only add code you trust and have read. Each plugin runs in a sandboxed frame without access to this page, your sign-in or your other data; it can list, add, change and complete tasks only through the plugin API, and it may reach the internet. Plugins stay on this device and don't sync.")}</span></div>
+      <label class="switch"><input type="checkbox" data-act-change="ox-plg-enable" ${s.enabled ? "checked" : ""}><span>${IT("plgEnable", "Allow plugins on this device")}</span></label>
+      ${s.list.length ? html`<div class="ox-plg-list">${s.list.map(p => { const r = running[p.id]; return html`<div class="ox-plg"><label class="switch"><input type="checkbox" data-act-change="ox-plg-toggle" data-v="${p.id}" ${p.on ? "checked" : ""} ${s.enabled ? "" : "disabled"}><span><b>${p.name}</b> <span class="muted ox-small">${r ? IT("plgRunning", "running") : IT("plgStopped", "stopped")}</span></span></label><span class="sp"></span>${r ? html`${r.commands.map(c => html`<button type="button" class="btn sm" data-act="ox-plg-run" data-id="${p.id}" data-v="${c.id}">${c.label}</button>`)}<button type="button" class="btn sm" data-act="ox-plg-panel" data-id="${p.id}">${h0 && !h0.hidden && h0.dataset.show === p.id ? IT("plgHide", "Hide panel") : IT("plgShow", "Show panel")}</button>` : ""}<button type="button" class="btn sm ${u.confirm === "plg:" + p.id ? "danger" : ""}" data-act="ox-plg-del" data-v="${p.id}">${u.confirm === "plg:" + p.id ? IT("plgDelConfirm", "Confirm remove") : IT("plgDel", "Remove")}</button></div>`; })}</div>` : ""}
+      <form class="stack ox-plg-form" data-form="ox-plg-add" autocomplete="off"><label class="lbl">${IT("plgName", "Plugin name")}<input class="ctl" name="name" maxlength="60"></label><label class="lbl">${IT("plgCode", "Code (JavaScript)")}<textarea class="ctl mono" name="code" rows="6" spellcheck="false" placeholder="trellis.command(&quot;hello&quot;, &quot;Say hello&quot;, () => trellis.toast(&quot;Hello&quot;));"></textarea></label>
+      <div class="row-btns"><button class="btn primary">${icH("plus")}${IT("plgAdd", "Add plugin")}</button><button type="button" class="btn" data-act="ox-plg-example">${IT("plgExample", "Insert example")}</button></div></form>
+      <details class="ox-small"><summary>${IT("plgApi", "Plugin API")}</summary><pre class="code">trellis.tasks.list(query) → tasks (query uses the filter syntax, e.g. "done = false")
 trellis.tasks.add({title, notes, due, planned, start, status, tags, contexts, priority, estimate, projectId})
 trellis.tasks.update(id, fields) · trellis.tasks.complete(id)
 trellis.projects.list() · trellis.toast(text)
-trellis.command(id, label, fn) adds a button here · trellis.on("taskCompleted", fn)</pre></details>`;
+trellis.command(id, label, fn) adds a button here · trellis.on("taskCompleted", fn)</pre></details>`);
   };
   let isReady = false;
   /** The whole group is loaded (js/integrations/plugin-packages.js calls this last): Hooks "plugins:loaded", then start the enabled plug-ins. */
