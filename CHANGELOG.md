@@ -144,6 +144,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: database properties (js/projects/database-ui.js, first part: every property type's editor, the drawer's
+  Properties section, the relation search, the cell dialog and the property manager) build their markup with the
+  `html` tag; 153 of the file's 367 `esc()` calls are gone, and the views (grid, board, gallery, feed, form, chart,
+  calendar) follow. AFDB.editorHTML and the drawer section still return strings. It loads in the database Lazy group,
+  so no loader changed. HT-91 compares 63 pieces of markup before and after, for a project with a property of every
+  type and an extension type.
 - App: the whiteboard's Templates dialog and list (js/whiteboard/edgeless-templates.js) and its top bar, tool bar, zoom
   bar, inspector controls and menus (js/whiteboard/edgeless-inspector.js) build their markup with the `html` tag; all 21
   and 26 of their `esc()` calls are gone. R.btn, R.swatches and R.selectBox still return strings, because the other

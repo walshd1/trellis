@@ -1695,7 +1695,7 @@ Database calendar view
 Database views and property editors, the part loaded on first use
 
 - Loads: lazy, loaded by `js/projects/database.js Lazy.group("database")`; Grid, grouped board, gallery, feed, form, chart and calendar views, property editors and manager: the Lazy group "database" of js/projects/database.js.
-- Tests: features.smoke.js, input-safety.test.js
+- Tests: features.smoke.js, html-tag.smoke.js, input-safety.test.js
 
 <a id="f-js-projects-inbox-project-js"></a>
 ### js/projects/inbox-project.js

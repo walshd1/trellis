@@ -162,6 +162,9 @@
  *         template and the whiteboards list (and an empty one), on a board with hostile names
  *   HT-90 js/whiteboard/edgeless-inspector.js: a board's top bar (minimap off and on), tool bar, each tool's sub-toolbar,
  *         zoom bar, the inspector for each kind of element and for several, and the board's menus
+ *   HT-91 js/projects/database-ui.js, its editors: the drawer's Properties section (filled, empty, read-only in an archived
+ *         project), every property type's editor, the relation search, the cell dialog of each complex type and the
+ *         property manager (each property's settings open, a delete waiting for confirmation, a message, no properties)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2623,6 +2626,60 @@ const SNAP_PLC = ([pid]) => {
   }
   return out;
 };
+/* Database properties (HT-91): a project with one property of every built-in type (hostile names, options, values),
+   a second project for the relation to point at and an empty one, a task with every value set and one with none, and a
+   table view of the project. The snapshot draws the drawer's Properties section, each editor, the relation search, the
+   property manager in each state and, once the grid is drawn, the cell dialog of each complex type (ACT afd-cell). */
+const SEED_DBUI = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  const other = createProject({ name: "Other " + X }), empty = createProject({ name: "Empty " + X }), p = createProject({ name: "Props " + X });
+  const pr = S.projects[p.id], F = {};
+  // a type of another file's (as js/ai/ai-writer.js registers): its own editor, its render and its row in the property manager come in as markup
+  AFDB.registerType("htx", { label: () => "Extension", icon: "E", edit: () => {}, render: () => "<i>ext</i>", pmRow: () => "<em>row</em>" });
+  S.settings.people = (S.settings.people || []).concat([{ id: "htp1", name: "Bea " + X }]); // the person editor's list
+  ["htx", "text", "number", "select", "multi", "date", "daterange", "checkbox", "url", "checklist", "person", "relation", "files", "created", "modified", "rollup"].forEach(k => { F[k] = AFDB.addField(pr, k + " " + X, k).id; });
+  const f = k => pr.fields.find(x => x.id === F[k]);
+  f("select").options = [{ id: "o1", name: "One " + X, color: "#2a78d6" }, { id: "o2", name: "Two", color: "bad\"color" }];
+  f("multi").options = [{ id: "m1", name: "Red " + X, color: "#e34948" }, { id: "m2", name: "Green", color: "#1baf7a" }];
+  f("number").format = { style: "currency", currency: "EUR", decimals: 2 }; f("date").format = { time: true }; f("text").icon = "<b>";
+  f("relation").relation = { projectId: other.id }; f("rollup").rollup = { rel: F.relation, target: "title", fn: "show" };
+  saveProject(pr);
+  const linked = createTask({ title: "Linked " + X, projectId: other.id, status: "next" }), find = createTask({ title: "Findable " + X, projectId: other.id, status: "next" });
+  const full = createTask({ title: "Full " + X, projectId: p.id, status: "next", attachments: [{ id: "a1", name: "Att " + X, type: "text/plain", size: 3 }, { id: "a2", name: "Spare " + X, type: "text/plain", size: 3 }],
+    cf: { [F.text]: "Text " + X, [F.number]: 1234.5, [F.select]: "o1", [F.multi]: ["m1", "m2"], [F.date]: "2026-03-04T10:30", [F.daterange]: { start: "2026-03-01", end: "2026-03-09" }, [F.checkbox]: true,
+      [F.url]: "https://example.org/a?b=1&c=" + X, [F.checklist]: [{ id: "c1", text: "Item " + X, done: true }, { id: "c2", text: "Two", done: false }], [F.person]: "Ann " + X.replace(/[;,]/g, ""), [F.relation]: [linked.id],
+      [F.files]: [{ id: "f1", name: "File " + X, url: "https://example.org/f.pdf" }, { id: "f2", name: "Bad " + X, url: "javascript:alert(1)" }, { id: "f3", name: "Att " + X, url: "att:a1" }] } });
+  const none = createTask({ title: "None " + X, projectId: p.id, status: "next" });
+  const v = ProjectUI.makeView("Grid " + X, "table", ""); pr.views = (pr.views || []).concat([v]); pr.viewId = v.id; saveProject(pr);
+  return { pid: JSON.stringify({ pid: p.id, empty: empty.id, full: full.id, none: none.id, find: find.id, F }) };
+};
+const SNAP_DBUI = ([pid]) => {
+  const I = JSON.parse(pid), out = {}, W = AFDB, st = W._h.st(), pr = S.projects[I.pid], t = S.tasks[I.full], u = S.tasks[I.none];
+  if (S.route !== "project-" + I.pid) go("project-" + I.pid);
+  if (!document.querySelector("#viewBody [data-afd-grid] td[data-c]")) return { wait: ">Loading…<" }; // the grid: drawn after the route
+  const modal = () => document.querySelector("#modalWrap .modal").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const keepStatus = pr.status;
+  try {
+    out.drawer = W._ui.drawer(t); out["drawer empty"] = W._ui.drawer(u); pr.status = "archived"; out["drawer archived"] = W._ui.drawer(t); pr.status = keepStatus;
+    pr.fields.forEach(f => { out["editor " + f.type] = W.editorHTML(t, f); out["editor empty " + f.type] = W.editorHTML(u, f); });
+    const rel = pr.fields.find(f => f.type === "relation"), box = document.createElement("div"); document.body.appendChild(box);
+    box.innerHTML = W.editorHTML(t, rel); const q = box.querySelector("[data-afd-relq]"), res = box.querySelector("[data-afd-relres]");
+    [["hits", "findable"], ["none", "zzz"], ["empty", ""]].forEach(([k, v]) => { q.value = v; W._ev.relq({ target: q }); out["relation search " + k] = res.innerHTML; }); box.remove();
+    ["multi", "checklist", "files", "relation", "daterange"].forEach(k => {
+      const f = pr.fields.find(x => x.type === k), td = document.querySelector(`#viewBody td[data-r="${CSS.escape(t.id)}"][data-c="${CSS.escape("cf:" + f.id)}"]`);
+      if (!td) { out["cell " + k] = "no cell"; return; }
+      ACT["afd-cell"](td); out["cell " + k] = modal(); st.modal = null; closeModal();
+    });
+    st.cursor = null; st.edit = null;
+    W.openProperties(pr.id); out.pm = modal();
+    pr.fields.forEach(f => { ACT["afd-pm-more"]({ dataset: { x: f.id } }); out["pm open " + f.type] = modal(); });
+    ACT["afd-pm-more"]({ dataset: { x: pr.fields[pr.fields.length - 1].id } });
+    ACT["afd-pm-del"]({ dataset: { x: pr.fields[0].id } }); out["pm confirm"] = modal(); st.pm.confirm = null;
+    ACT["afd-pm-type"]({ dataset: { x: pr.fields[0].id }, value: pr.fields[0].type }); out["pm message"] = modal(); // the same type: nothing converts, the message names the property
+    st.pm = null; closeModal(); W.openProperties(I.empty); out["pm no properties"] = modal(); st.pm = null; closeModal();
+  } finally { pr.status = keepStatus; st.pm = null; st.modal = null; st.cursor = null; }
+  return out;
+};
 /* Edgeless whiteboards (HT-89, HT-90): a board with a hostile title, a second one and templates of the user's with hostile
    names (seed); the snapshot opens the board, inserts the four built-in templates once (shapes, sticky notes, a connector,
    frames, a mind map) and reads the chrome (top bar with the minimap off and on, tool bar, each tool's sub-toolbar, zoom
@@ -2786,6 +2843,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "calendar-page" ? [SEED_CALP, SNAP_CALP, "calendar"]
     : files[0] === "places" ? [SEED_PLC, SNAP_PLC, "places"]
     : files[0].startsWith("edgeless-") ? [SEED_EDG, SNAP_EDG, "whiteboard"]
+    : files[0] === "database-ui" ? [SEED_DBUI, SNAP_DBUI, "database"]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -3274,5 +3332,13 @@ run(async () => {
       && k.some(x => x.startsWith("sub ")) && ["shape", "sticky", "connector", "frame", "mindmap"].every(t => k.includes("inspector " + t)) && /edg-swatch/.test(now["inspector shape"]) && /edg-selc/.test(now["inspector all"])
       && /aria-haspopup="menu"/.test(now["inspector all"]) && /role="menuitem"/.test(now["menu selection"]) && /<hr>/.test(now["menu selection"]) && /edg-zoom|edg-paste/.test(now["menu empty"]) && /role="menuitem"/.test(now["menu align"]),
     "the checked markup holds the top bar, tool bar, sub-toolbars, zoom bar, the inspector for each kind and the menus");
+  }, O);
+  await T("HT-91", async ({ p, ev, ok }) => { // js/projects/database-ui.js: the editors and the property manager
+    const now = await compare(p, ev, ok, "dbui", ["database-ui"]);
+    const k = Object.keys(now);
+    ok(/afd-dprops/.test(now.drawer) && !/afd-pm-open/.test(now["drawer archived"]) && k.filter(x => x.startsWith("editor ")).length >= 30 && /afd-relhit/.test(now["relation search hits"]) && /muted/.test(now["relation search none"])
+      && ["multi", "checklist", "files", "relation", "daterange"].every(x => /data-afd-edbox/.test(now["cell " + x]) && /afd-modal-done/.test(now["cell " + x])) && /afd-pm-row/.test(now.pm)
+      && /afd-opt-color/.test(now["pm open select"]) && /data-v="currency"/.test(now["pm open number"]) && /afd-roll/.test(now["pm open rollup"]) && /btn danger/.test(now["pm confirm"]) && /afd-pm-msg/.test(now["pm message"]) && !/afd-pm-row/.test(now["pm no properties"]),
+    "the checked markup holds the drawer section, every editor, the relation search, each cell dialog and the property manager's states");
   }, O);
 });
