@@ -153,6 +153,9 @@
  *         time, backdating, read-only and archived, in the Trash, no project, linked to Jira, closed sections, notes
  *         both ways, a comment being edited, the activity, a relation search), each repeat shape and the Link a task
  *         dialog; and an unknown relation kind, which used to reach the drawer unescaped
+ *   HT-87 js/calendar/calendar-page.js: the calendar page in each mode (month with a busy, an empty and today's day; week
+ *         of 7 and 3 days; day; schedule) with timed and all-day items, blocks, repeats, done tasks, working hours, capacity,
+ *         Flow my day and the Plan panel (open with Show more, and closed), and the year mode's toolbar, at a held clock
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2532,6 +2535,52 @@ const SNAP_DRW = async ([pid]) => {
   } finally { K.forEach(k => { if (keep[k] === undefined) delete u[k]; else u[k] = keep[k]; }); S.openId = keepOpen; }
   return out;
 };
+/* The calendar page (HT-87): BODY.calendar (the old copy's once the fixture has run, see LOAD_AS) in each mode (month with
+   the selected day busy, empty and today; week of 7 and 3 days; day; schedule) over hostile tasks: timed and all-day due
+   dates, timed starts as blocks (one past midnight), planned days and planned blocks, future repeats, done tasks, a full
+   day ("+2 more") and next actions for the Plan panel (with its Show more button, and closed); working hours with lunch,
+   capacity and Flow my day, and with working hours off; completed shown and starts hidden; and the year mode, which
+   js/tasks/todoist-ticktick-extras.js draws with this file's toolbar (its Previous / Next labels). The clock is held at 10:30
+   today while it draws, so the current-time line and the flow stay put. */
+const SEED_CALP = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, T = today();
+  const p = createProject({ name: "Cal " + X }); saveProject(p);
+  const mk = (title, f) => { const t = createTask({ title: title + " " + X, projectId: p.id }); Object.assign(t, f); S.tasks[t.id] = t; return t.id; };
+  mk("Due timed", { due: T + "T14:30", priority: 3, status: "next" });
+  mk("Due day", { due: T, status: "next", estimate: 40 });
+  mk("Block", { start: T + "T09:15", estimate: 90, priority: 2 });
+  mk("Late", { start: T + "T23:00", estimate: 120 });
+  mk("Planned", { planned: addDays(T, 1) });
+  mk("Planned block", { planned: T + "T15:00", estimate: 45 });
+  mk("Repeat", { due: T + "T08:00", recurrence: { freq: "week", interval: 1 } });
+  mk("Done", { status: "done", completedAt: Date.now(), due: T });
+  ["One", "Two", "Three", "Four", "Five"].forEach((n, i) => mk("Busy " + n, { due: addDays(T, 2) + (i % 2 ? "T1" + i + ":00" : ""), priority: i % 4 }));
+  ["Next a", "Next b", "Next c"].forEach((n, i) => mk(n, { status: "next", estimate: i ? 25 * i : 0, due: i === 2 ? addDays(T, 5) : undefined }));
+  return { pid: JSON.stringify({ T }) };
+};
+const SNAP_CALP = ([pid]) => {
+  const { T } = JSON.parse(pid), out = {}, u = S.ui, st = S.settings, RD = Date;
+  const K = ["calMode", "calDay", "calDays", "calShowDone", "calFlow", "calPanelClosed", "calPlanCap"], keep = {}; K.forEach(k => { keep[k] = u[k]; });
+  const keepWH = st.workHours, keepRec = st.showFutureRecurrence, keepStarts = lpGet("calStarts");
+  const fixed = new RD(T + "T10:30:00").getTime();
+  globalThis.Date = class extends RD { constructor(...a) { if (a.length) super(...a); else super(fixed); } static now() { return fixed; } };
+  const draw = name => { out[name] = String(BODY.calendar()); };
+  try {
+    K.forEach(k => { delete u[k]; }); st.workHours = { enabled: true, start: "09:00", end: "17:00", lunch: true, lunchStart: "12:00", lunchEnd: "13:00" }; st.showFutureRecurrence = true;
+    u.calMode = "month"; u.calDay = T; draw("month today"); u.calDay = addDays(T, 2); draw("month busy day"); u.calDay = addDays(T, 20); draw("month empty day");
+    u.calShowDone = true; lpSet("calStarts", false); u.calDay = T; draw("month done, no starts"); u.calShowDone = false; lpSet("calStarts", null);
+    u.calMode = "week"; u.calDays = 7; u.calFlow = true; u.calPlanCap = 2; draw("week 7 flow"); u.calFlow = false; u.calPlanCap = 50; u.calDays = 3; draw("week 3");
+    u.calPanelClosed = true; draw("week closed panel"); u.calPanelClosed = false;
+    u.calMode = "day"; draw("day"); u.calDay = addDays(T, 1); draw("day after");
+    st.workHours = { enabled: false }; u.calDay = T; draw("day no work hours");
+    u.calMode = "schedule"; draw("schedule"); u.calShowDone = true; draw("schedule done");
+    u.calMode = "year"; u.calDay = T; draw("year"); // js/tasks/todoist-ticktick-extras.js draws it around calToolbar
+  } finally {
+    globalThis.Date = RD; K.forEach(k => { if (keep[k] === undefined) delete u[k]; else u[k] = keep[k]; });
+    if (keepWH === undefined) delete st.workHours; else st.workHours = keepWH; if (keepRec === undefined) delete st.showFutureRecurrence; else st.showFutureRecurrence = keepRec; lpSet("calStarts", keepStarts === undefined ? null : keepStarts);
+  }
+  return out;
+};
 /* Files with a top-level declaration that the old copy would declare again: the copy is loaded, from a blob: address, with
    it rewritten. */
 const LOAD_AS = {
@@ -2539,6 +2588,7 @@ const LOAD_AS = {
   "objects-ui": src => src.replace(/^const OMUI = /m, "globalThis.OMUI = ").replace(/^globalThis\.OMUI = OMUI;.*$/m, "")
     + "\nObject.keys(OMUI).forEach(k => { if (!(k in globalThis.OMUI)) globalThis.OMUI[k] = OMUI[k]; }); globalThis.OMUI.ready = true;\n", // OMUI here is the current copy's
   "drawer-ui": src => "(() => {\n" + src + "\nglobalThis.__oldDrawerUI = { drawTask, linkTaskPicker };\n})();\n", // every declaration is top-level: kept inside a function
+  "calendar-page": src => "(() => {\n" + src + "\nglobalThis.calToolbar = calToolbar;\n})();\n", // top-level declarations, kept inside a function; it sets BODY.calendar itself, and the year mode (js/tasks/todoist-ticktick-extras.js) reads calToolbar
   importers: src => src.replace(/^const PLI = /m, "globalThis.PLI = ").replace(/^try \{ module\.exports = PLI; \}.*$/m, "").replace(/^if \(globalThis\.document\) PLI\.viaServer = .*$/m, ""),
   "jira-omni": src => src.replace(/^const Integrations = /m, "globalThis.Integrations = ").replace(/^if \(typeof module !== "undefined"\) module\.exports = Integrations;$/m, ""),
 };
@@ -2643,6 +2693,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "time-tracking-ui" ? [SEED_TTUI, SNAP_TTUI, "timetracking"]
     : files[0] === "importers" ? [() => ({}), SNAP_PLI, "planeimport"]
     : files[0] === "drawer-ui" ? [SEED_DRW, SNAP_DRW, "drawer"]
+    : files[0] === "calendar-page" ? [SEED_CALP, SNAP_CALP, "calendar"]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -3095,5 +3146,16 @@ run(async () => {
     "the checked markup holds every field and editor, the menu, the banners, each repeat shape, closed sections, a comment being edited, the activity and the Link a task dialog");
     const kind = await ev(() => { const t = Object.values(S.tasks).find(x => /^Full /.test(x.title)), keep = t.relations; t.relations = [{ kind: '<img src=x onerror="alert(1)">', taskId: keep[0].taskId }]; S.openId = t.id; drawTask(t, $("#drawer")); const h = $("#drawer").innerHTML; t.relations = keep; return h; });
     ok(!/<img src=x/.test(kind) && /&lt;img src=x/.test(kind), "an unknown relation kind reaches the drawer as text (it used to go in unescaped)");
+  }, O);
+  await T("HT-87", async ({ p, ev, ok }) => { // js/calendar/calendar-page.js
+    const now = await compare(p, ev, ok, "calp", ["calendar-page"]);
+    const m = now["month today"], w = now["week 7 flow"];
+    ok(/tc-bar/.test(m) && /role="grid"/.test(m) && /aria-current="date"/.test(m) && /tc-chip/.test(m) && /draggable="true"/.test(m) && /tabindex="-1"/.test(m) && /tc-daylist/.test(m)
+      && /tc-more/.test(now["month busy day"]) && /Nothing on this day/.test(now["month empty day"]) && /tc-chip [^"]*done/.test(now["month done, no starts"])
+      && /tc-wk-head/.test(w) && /tc-cap/.test(w) && /tc-off/.test(w) && /tc-lunch/.test(w) && /tc-block/.test(w) && /data-cal-block/.test(w) && /data-cal-cont/.test(now["week 3"] + now["day after"])
+      && /tc-due/.test(w) && /tc-now/.test(w) && /tc-flowb/.test(w) && /tc-pin/.test(w) && /tc-plan-more/.test(w) && /tc-plan-list/.test(now["week 3"]) && /tc-plan closed/.test(now["week closed panel"])
+      && /tc-ad/.test(now.day) && !/tc-off/.test(now["day no work hours"]) && /tc-agenda/.test(now.schedule) && /tc-gap/.test(now.schedule) && /ghost/.test(now.schedule) && /tc-ag-k/.test(now.schedule)
+      && /data-mode="year"/.test(now.year) && /aria-label="Previous year"/.test(now.year) && /title="Next year"/.test(now.year),
+    "the checked markup holds the toolbar, each grid, chips, blocks (one carried past midnight), due flags, working hours, capacity, Flow my day, the Plan panel, the schedule and the year mode's Previous year / Next year labels");
   }, O);
 });

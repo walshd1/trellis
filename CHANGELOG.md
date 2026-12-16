@@ -144,6 +144,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the calendar page (js/calendar/calendar-page.js: the month, week, day and schedule grids, the toolbar, capacity,
+  Flow my day and the Plan panel) builds its markup with the `html` tag; all 44 of its `esc()` calls are gone. It loads
+  in the calendar Lazy group, so no loader changed; like the task drawer its code runs at the top level and takes the tag
+  with `var`. HT-87 compares 13 pieces of markup before and after, the year mode included, with the clock held so the
+  current-time line and the flow stay put. The toolbar still reads "Previous undefined" in a mode without a unit, which
+  the year mode replaces with its own labels (the tag would have dropped the word, and the year labels with it).
 - App: js/tasks/drawer-ui.js takes the `html` tag with `var`, not `const`. Its code runs at the top level, so the names
   are globals, and the next such file to take the tag with `const` (js/calendar/calendar-page.js is next) would not have
   loaded once the drawer had. HT-86 (html-tag.test.js) fails on a top-level `const` or `let` of `html`, `raw`, `rawOf` or

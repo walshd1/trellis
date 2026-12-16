@@ -946,7 +946,7 @@ Trellis ↔ Todoist / Microsoft To Do / TickTick gap closers (clean-room
 
 - Loads: start-up; a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5
 - Defines (main: `TTX`): `TTX`
-- Tests: features.smoke.js, fixes-data.smoke.js, globals.smoke.js*, inbound-coverage.test.js, r10-tasks.smoke.js*, startup-split.test.js, todo-tt.smoke.js
+- Tests: features.smoke.js, fixes-data.smoke.js, globals.smoke.js*, html-tag.smoke.js, inbound-coverage.test.js, r10-tasks.smoke.js*, startup-split.test.js, todo-tt.smoke.js
 
 <a id="f-js-tasks-play-button-js"></a>
 ### js/tasks/play-button.js
@@ -1972,7 +1972,7 @@ Trellis calendar page
 
 - Loads: lazy, loaded by `js/calendar/calendar.js Lazy.group("calendar")`; The calendar page split out of js/calendar/calendar.js (deferred-items wave): grids, toolbar, Plan panel, drag on the grid and styles, the Lazy group "calendar" (no switch; idle or first draw). State, items, mutations, the route and the tc-mode / tc-day / tc-nav handlers stay at start-up.
 - Defines: `calByDay`, `calTitle`, `calToolbar`, `calChip`, `calUniq`, `calMonthHTML`, `calDayList`, `calFlowSlices`, `calShadeHTML`, `calFlowBlockHTML`, `calCapHTML`, `calCapBase`, `calLayout`, `calBlockHTML`, `calDueHTML`, `calWeekHTML`, `calPlanList`, `calPlanHTML`, `calScheduleHTML`, `calColAt`, `calMinAt`, `calBindPointer`, `calBindDnD`, `calBindKeys`, `calGridKey`, `calBindGridKeys`, `calPageAfter`, `calPrio`, `calSort`, `calKindLabel`, `calHM`, `calSpentMin`, `CAL_PLAN_CAP`, `calDragInfo`, `calLastNarrow`, `calSwallowClick`, `calResizeT`
-- Tests: a11y-gaps.smoke.js, d-calendar.smoke.js, features.smoke.js, inbound-coverage.test.js
+- Tests: a11y-gaps.smoke.js, d-calendar.smoke.js, features.smoke.js, html-tag.smoke.js, inbound-coverage.test.js
 
 <a id="f-js-calendar-external-calendars-ui-js"></a>
 ### js/calendar/external-calendars-ui.js

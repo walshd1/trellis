@@ -412,7 +412,7 @@ async function previewOf(x, id) {
     const names = /^(?:const|let)\s+(?:\{[^}]*\b(?:html|raw|rawOf)\b[^}]*\}\s*=\s*HtmlTag\b|icH\b)/gm; // a top-level line: no indent
     const bad = js.flatMap(f => [...f.src.matchAll(names)].map(m => f.rel + ": " + m[0]));
     const tops = js.filter(f => /^var\s+\{[^}]*\}\s*=\s*HtmlTag\b/m.test(f.src)).map(f => f.rel);
-    assert.ok(tops.length >= 1, "files with top-level code that take the tag: " + tops.join(", "));
+    assert.ok(tops.length >= 2, "files with top-level code that take the tag: " + tops.join(", "));
     assert.deepEqual(bad, [], "a top-level const / let of html, raw, rawOf or icH (a second file to do it fails to load; use var)");
     // what a const would do: the second classic script that declares the same global const stops with a SyntaxError
     const ctx = vm.createContext({ HtmlTag: { html: 1, raw: 2, rawOf: 3 } });
