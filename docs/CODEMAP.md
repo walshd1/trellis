@@ -3170,7 +3170,7 @@ Nextcloud, other CalDAV accounts (Open-Xchange / OX App Suite …), Nextcloud Ta
 Obsidian vault: watch a vault folder and write completions back (File System Access API; prefix w5b, strings w5b.obs*). Part 1 is pure (W5B in the page, module.exports …
 
 - Loads: lazy, loaded by `js/integrations/obsidian-vault.js Lazy.group("obsidian")`; Was js/integrations/obsidian-vault.js: the "obsidian" Lazy group; obsidian-vault.js keeps its start-up stubs.
-- Tests: features.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-integrations-omniproject-js"></a>
 ### js/integrations/omniproject.js

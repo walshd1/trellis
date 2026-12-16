@@ -98,6 +98,8 @@
  *         URL shown once; a message)
  *   HT-61 js/integrations/tracker-sources.js the Add a source form's account field and each issue source's title,
  *         project and label fields
+ *   HT-62 js/integrations/obsidian-watch.js the Obsidian vault section (no folder access; no vault; waiting for
+ *         permission; watched, with the last change and each option)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1585,6 +1587,27 @@ const SNAP_TRK = async () => {
   return out;
 };
 
+/* The Obsidian vault section (HT-62): a browser that can't open folders; no vault; a vault with a hostile folder name
+   waiting for permission, then watched (notes, last check, the last change), with each grouping, a hostile required tag
+   and write-back off. The folder handle and the folder picker are stand-ins. */
+const SNAP_OBS = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, K = "w5b-obs-v1", keep = { pick: window.showDirectoryPicker, cfg: localStorage.getItem(K) };
+  const O = () => W5BUI.obs, H = () => W5BUI.obsSettingsHTML(), cfg = v => localStorage.setItem(K, JSON.stringify(v));
+  const o0 = Object.assign({}, O());
+  try {
+    window.showDirectoryPicker = undefined; out["no folders"] = H();
+    window.showDirectoryPicker = () => null; localStorage.removeItem(K); out.none = H();
+    Object.assign(O(), { handle: { name: "Vault " + X }, perm: "prompt" }); out.permission = H();
+    Object.assign(O(), { perm: "granted", files: 12, last: 0 }); out.watching = H();
+    Object.assign(O(), { last: Date.parse("2026-11-16T09:15:30"), lastRes: { created: 1, updated: X, removed: 0 } }); out["last change"] = H();
+    cfg({ group: "folder", requiredTag: "#t" + X, writeBack: false }); out.folder = H();
+    cfg({ group: "inbox" }); out.inbox = H();
+    cfg({ group: "other" + X }); O().perm = "denied"; out["denied unknown group"] = H();
+    O().handle = null; O().lastRes = null; cfg({ writeBack: true, requiredTag: X }); out["no vault with options"] = H();
+  } finally { window.showDirectoryPicker = keep.pick; Object.assign(O(), o0); if (keep.cfg == null) localStorage.removeItem(K); else localStorage.setItem(K, keep.cfg); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1634,6 +1657,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "email-reminders-ui" ? [() => ({}), SNAP_MAIL, "w5d-mail"]
     : files[0] === "slack" ? [() => ({}), SNAP_SLACK, "slack"]
     : files[0] === "tracker-sources" ? [() => ({}), SNAP_TRK, "trackers"]
+    : files[0] === "obsidian-watch" ? [() => ({}), SNAP_OBS, "obsidian"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1868,5 +1892,10 @@ run(async () => {
     const now = await compare(p, ev, ok, "trk", ["tracker-sources"]);
     ok(/w10iUser/.test(now.user) && Object.keys(now).filter(k => /^row/.test(k) && /bwt-form/.test(now[k])).length === 8 && /value="\{title\} &lt;img/.test(now["row 0"]) && /data-proj="Proj &lt;img/.test(now["row 0"])
       && /bug&lt;img/.test(now["row 0"]) && /data-v="s2&lt;img/.test(now["row 1"]), "the checked markup holds the account field and each source's templates, label map and project");
+  }, O);
+  await T("HT-62", async ({ p, ev, ok }) => { // js/integrations/obsidian-watch.js
+    const now = await compare(p, ev, ok, "obs", ["obsidian-watch"]);
+    ok(/disabled/.test(now["no folders"]) && !/w5b-obs-opt/.test(now["no folders"]) && /w5b-obs-again/.test(now.permission) && /Vault &lt;img/.test(now.permission) && /w5b-obs-scan/.test(now.watching)
+      && /&lt;img/.test(now["last change"]) && /value="folder" selected/.test(now.folder) && /value="#t&lt;img/.test(now.folder) && !/data-k="writeBack" checked/.test(now.folder), "the checked markup holds the vault state, the last change, the options and the buttons");
   }, O);
 });
