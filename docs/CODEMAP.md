@@ -1374,7 +1374,7 @@ The Forecast (OmniFocus day strip
 
 - Loads: lazy, loaded by `js/tasks/planning.js Lazy.group("pnpages")`; The Forecast and Projects outline pages, split from js/tasks/planning.js for the start-up weight: the "pnpages" Lazy group.
 - Defines: `forecastData`
-- Tests: extension-order.smoke.js, features.smoke.js, startup-split.test.js
+- Tests: extension-order.smoke.js, features.smoke.js, html-tag.smoke.js, startup-split.test.js
 
 <a id="f-js-tasks-sp-vikunja-pages-js"></a>
 ### js/tasks/sp-vikunja-pages.js

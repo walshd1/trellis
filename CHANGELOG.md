@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Forecast and the Projects outline (js/tasks/planning-pages.js) build their markup with the `html` tag; 28 of
+  their 34 `esc()` calls gone (the six group titles stay escaped: `groupHTML` takes markup). New test HT-69.
 - App: the Impact and energy charts, the Summary page and the worklog and Finish day buttons (js/views/reports.js)
   build their markup with the `html` tag; all 37 `esc()` calls gone. New test HT-68.
 - App: the user shortcuts section (js/taskwarrior/shortcuts.js) builds its markup with the `html` tag; all 31 `esc()`

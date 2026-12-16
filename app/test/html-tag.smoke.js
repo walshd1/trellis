@@ -110,6 +110,8 @@
  *         recorded, scripts, an unknown target, nothing bound) and a slot number with markup, which is now escaped
  *   HT-68 js/views/reports.js the Impact and energy charts (with ratings and without), the Summary page (each period,
  *         grouping and option), the worklog's Share summary and row export buttons and Finish day's celebration switch
+ *   HT-69 js/tasks/planning-pages.js the Forecast (the day strip, today, past due, a later day, an empty day) and the
+ *         Projects outline (areas, sections, sub-projects, chips, a closed project, single actions, nothing to show)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1775,6 +1777,34 @@ const SNAP_RPT = () => {
   return out;
 };
 
+/* Forecast and the Projects outline (HT-69): an area and projects with hostile names, a sub-project, a project on hold,
+   sequential, due, deferred and repeating, sections with hostile titles, and tasks past due, due today, planned, starting
+   and repeating later in the week, and single actions. The Forecast for today, past due, a later day and an empty day;
+   the outline open, with a project closed, and with no projects. */
+const SEED_PN = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, T = today();
+  S.settings.areas = (S.settings.areas || []).concat([{ id: "arPN", name: "Area " + X }]);
+  const a = createProject({ name: "Plan " + X }); Object.assign(a, { areaId: "arPN", due: addDays(T, 3), sections: [{ id: "sc1", title: "Sec " + X }, { id: "sc2", name: "" }] }); saveProject(a);
+  const b = createProject({ name: "Sub " + X }); Object.assign(b, { parentId: a.id, status: "waiting", start: addDays(T, 2), recurrence: { freq: "weekly", interval: 1 } }); saveProject(b);
+  const c = createProject({ name: "Loose " + X }); c.flow = "sequential"; saveProject(c);
+  const mk = (title, f) => { const t = createTask({ title }); Object.assign(t, { status: "next" }, f); S.tasks[t.id] = t; return t; };
+  mk("Late " + X, { projectId: a.id, due: addDays(T, -2), sectionId: "sc1" }); mk("Today " + X, { projectId: a.id, due: T, sectionId: "sc2" });
+  mk("Plan " + X, { projectId: c.id, planned: addDays(T, 1) }); mk("Start " + X, { projectId: b.id, start: addDays(T, 1) });
+  mk("Rep " + X, { due: T, recurrence: { freq: "daily", interval: 1 } }); mk("Single " + X, { status: "next" });
+  return { pid: [a.id, c.id] };
+};
+const SNAP_PN = ([[pa]]) => {
+  const out = {}, T = today(), keep = { d: S.ui.fcDay, e: Object.assign({}, S.ui.expanded) }, pr = S.projects[pa], col = pr.color;
+  pr.color = `red;" data-x="<b>&amp;`; // here, not in the seed: saving keeps only colours
+  try {
+    [["today", T], ["past", "past"], ["tomorrow", addDays(T, 1)], ["later", addDays(T, 2)], ["empty", addDays(T, 6)]].forEach(([n, d]) => { S.ui.fcDay = d; out["forecast " + n] = LZ_BODY.forecast(); });
+    out.outline = BODY.outline(); S.ui.expanded["olp-" + pa] = false; out["outline closed"] = BODY.outline(); S.ui.expanded = Object.assign({}, keep.e);
+    const projects = S.projects, tasks = S.tasks; S.projects = {};
+    try { out["outline singles"] = BODY.outline(); S.tasks = {}; out["outline none"] = BODY.outline(); S.ui.fcDay = T; out["forecast none"] = LZ_BODY.forecast(); } finally { S.projects = projects; S.tasks = tasks; }
+  } finally { S.ui.fcDay = keep.d; S.ui.expanded = keep.e; pr.color = col; }
+  return out;
+};
+
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
    resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
    review with a hostile transcript and tasks (dates, a project with a hostile name), no tasks found and not searched yet;
@@ -1859,6 +1889,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "activity-log-ui" ? [SEED_ACT, SNAP_ACT, "activity"]
     : files[0] === "ramble" ? [SEED_RB, SNAP_RB, "ai"]
     : files[0] === "views-pages" ? [SEED_VP, SNAP_VP, "vwpages"]
+    : files[0] === "planning-pages" ? [SEED_PN, SNAP_PN, "pnpages"]
     : files[0] === "reports" ? [SEED_RPT, SNAP_RPT, "reports"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
@@ -2142,5 +2173,12 @@ run(async () => {
       && /Won &lt;img/.test(now["summary week"]) && /Note &lt;img/.test(now["summary options"]) && /Open &lt;img/.test(now["summary options"]) && /type="date"/.test(now["summary custom"]) && /value="2026-01-01&quot;&gt;/.test(now["summary custom"])
       && /vx-share-summary/.test(now.share) && /vx-celebrate-set/.test(now.celebrate),
     "the checked markup holds the charts and their tables, the Summary page with its tasks, options and custom dates, and the worklog and Finish day buttons");
+  }, O);
+  await T("HT-69", async ({ p, ev, ok }) => { // js/tasks/planning-pages.js
+    const now = await compare(p, ev, ok, "pn", ["planning-pages"]);
+    ok((now["forecast today"].match(/class="fc-day /g) || []).length >= 8 && /Today &lt;img/.test(now["forecast today"]) && /Late &lt;img/.test(now["forecast past"]) && /Plan &lt;img/.test(now["forecast tomorrow"])
+      && /Area &lt;img/.test(now.outline) && /Sec &lt;img/.test(now.outline) && /Sub &lt;img/.test(now.outline) && /warnchip/.test(now.outline) && /Single actions/.test(now.outline) && /class="empty"/.test(now["outline none"])
+      && (now.outline.match(/ol-proj/g) || []).length > (now["outline closed"].match(/ol-proj/g) || []).length - 1,
+    "the checked markup holds the day strip, each day's groups, the outline's areas, sections, sub-projects, chips and single actions, and the empty pages");
   }, O);
 });
