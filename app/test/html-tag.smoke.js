@@ -126,8 +126,8 @@
  *         width, with registered extras; task pages; and the page dialogs (More, Move, Turn into, the page picker, Linked
  *         view, the layout picker, Icon, Cover, Reposition, Import)
  *   HT-76 js/projects/project-pages-ui.js the Projects page (each status, tags, areas, search, empty) and its rows, and the
- *         project and saved filter page headers (menu, archived, complete and delete confirms), and the list, board and
- *         table views
+ *         project and saved filter page headers (menu, archived, complete and delete confirms), the list, board and table
+ *         views, and the views, project, area and saved filter dialogs
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2015,7 +2015,9 @@ const SNAP_PV = async ([[main, kid, cov, bad, good, empty, t1, t2, pj]]) => {
    shared tag's too), the sort menu, renaming, deleting and adding to a section, a folded section, a sort by title, a
    filter with a problem, no tasks, no view, archived, and a saved filter's list; the board (cards with every mark,
    limits, a folded column, the column menu with a registered item, delete confirms, renaming, sections as columns, a
-   saved filter's, archived) and the table (sorted, the column picker, empty, archived). */
+   saved filter's, archived) and the table (sorted, the column picker, empty, archived); and the dialogs: views (a view
+   filter with a problem), new and edit project (a preset parent or area, the area's colour), new and edit area and its
+   delete confirm, new and edit saved filter (a query that matches, has a problem, is empty). */
 const SEED_PJX = () => {
   const X = `<img src=x onerror="alert(1)">'&amp;"`, st = S.settings;
   st.areas = (st.areas || []).concat([{ id: "ar1", name: "Area " + X, color: "#a3c" }, { id: "ar2", name: "Folded " + X, color: "" }]);
@@ -2080,6 +2082,18 @@ const SNAP_PJX = ([[aid, cid, xid, fid, lid, eid]]) => {
       out["table plain"] = list(lp, tv); U.pop = "cols"; out["table columns"] = list(lp, Object.assign({}, tv, { sort: [["title", "desc"], ["due", "asc"]] })); U.pop = null;
       out["table one sort"] = list(lp, Object.assign({}, tv, { sort: [["priority", "asc"]] })); out["table empty"] = list(S.projects[eid], S.projects[eid].views.find(v => v.kind === "table"));
     } finally { window.PROJECT_VIEW_EXT = dbExt; }
+    const dlg = (name, el = { dataset: {} }) => { PU[name](el); const m = document.querySelector("#modalWrap .modal"), h = m ? m.innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#") : ""; closeModal(); return h; };
+    const keepRoute = S.route, keepF = lview.filter;
+    try {
+      S.route = "project-" + lid; lview.filter = "((" + X; out["dialog views"] = dlg("pj-views");
+      S.route = "filter-" + fid; out["dialog views filter"] = dlg("pj-views");
+    } finally { S.route = keepRoute; lview.filter = keepF; }
+    U.confirm = null; out["dialog new project"] = dlg("new-project", { dataset: { parent: aid } }); out["dialog new project in area"] = dlg("new-project", { dataset: { area: "ar1" } });
+    out["dialog edit project"] = dlg("edit-project", { dataset: { id: aid } }); const inh = S.projects[cid].inheritColor; S.projects[cid].inheritColor = true; out["dialog edit project area colour"] = dlg("edit-project", { dataset: { id: cid } }); S.projects[cid].inheritColor = inh;
+    out["dialog new area"] = dlg("new-area"); out["dialog edit area"] = dlg("edit-area", { dataset: { id: "ar1" } });
+    PU["pj-area-del"]({ dataset: { id: "ar1" } }); { const m = document.querySelector("#modalWrap .modal"); out["dialog area delete confirm"] = m ? m.innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#") : ""; } closeModal(); U.confirm = null;
+    out["dialog new filter"] = dlg("new-filter"); out["dialog edit filter"] = dlg("edit-filter", { dataset: { id: fid } });
+    const fq = f.query; f.query = "(("; out["dialog filter bad query"] = dlg("edit-filter", { dataset: { id: fid } }); f.query = "  "; out["dialog filter empty query"] = dlg("edit-filter", { dataset: { id: fid } }); f.query = fq;
   } finally { Object.assign(L, keepL); Object.assign(U, keepU); if (keepE === undefined) delete S.ui.expanded["pjl-a-ar2"]; else S.ui.expanded["pjl-a-ar2"] = keepE; S.settings.homeRoute = keepHome; }
   return out;
 };
@@ -2521,7 +2535,10 @@ run(async () => {
       && /pj-secaddform/.test(now["list adding"]) && now["list folded"] !== now["list plain"] && now["list by title"] !== now["list plain"] && /banner/.test(now["list bad filter"]) && /No tasks yet/.test(now["list empty"]) && /No views/.test(now["list no view"]) && !/pj-secgrip/.test(now["list archived"]) && /data-ok="filter"/.test(now["list filter"])
       && /kb-card/.test(now["board plain"]) && /<em>Untitled<\/em>/.test(now["board plain"]) && /kb-ref">LV-7/.test(now["board plain"]) && /m-over/.test(now["board plain"]) && /prio /.test(now["board plain"]) && /--tc:/.test(now["board plain"]) && /kb-role/.test(now["board plain"]) && /is-full/.test(now["board limits"]) && /kb-col collapsed/.test(now["board limits"])
       && /htpj-bm">project/.test(now["board menu"]) && /pj-limit/.test(now["board menu"]) && /pj-b-del"/.test(now["board delete column"]) && /can't be deleted/.test(now["board last column"]) && /pj-inline/.test(now["board renaming"]) && /kb-secs/.test(now["board sections"]) && /pj-kbsrc/.test(now["board sections"])
-      && !/kb-new/.test(now["board archived"]) && /class="dot"/.test(now["board filter"]) && /<th /.test(now["table plain"]) && /pj-colpick/.test(now["table columns"]) && /, then /.test(now["table columns"]) && /<sub>2/.test(now["table columns"]) && /tb-arrow/.test(now["table one sort"]) && /No tasks to show/.test(now["table empty"]) && !/pj-add-row/.test(now["table archived"]),
+      && !/kb-new/.test(now["board archived"]) && /class="dot"/.test(now["board filter"]) && /<th /.test(now["table plain"]) && /pj-colpick/.test(now["table columns"]) && /, then /.test(now["table columns"]) && /<sub>2/.test(now["table columns"]) && /tb-arrow/.test(now["table one sort"]) && /No tasks to show/.test(now["table empty"]) && !/pj-add-row/.test(now["table archived"])
+      && /pj-vrow/.test(now["dialog views"]) && /pj-err">[^<]/.test(now["dialog views"]) && /data-act="pj-v-del"[^>]*title="Delete view"/.test(now["dialog views"]) && /pj-vrow/.test(now["dialog views filter"]) && /pj-swatches/.test(now["dialog new project"]) && /pj-sw-area/.test(now["dialog new project"]) && /value="ar1" selected/.test(now["dialog new project in area"])
+      && /value="Alpha &lt;img/.test(now["dialog edit project"]) && /<textarea[^>]*>Notes/.test(now["dialog edit project"]) && /value="__area" checked/.test(now["dialog edit project area colour"]) && /pj-arealist/.test(now["dialog new area"]) && /pj-area-del/.test(now["dialog edit area"]) && /Confirm: delete area/.test(now["dialog area delete confirm"])
+      && /pj-ok/.test(now["dialog new filter"]) && /pj-f-del-m/.test(now["dialog edit filter"]) && /pj-err/.test(now["dialog filter bad query"]) && /Enter a query/.test(now["dialog filter empty query"]),
     "the checked markup holds the rows, tags, areas, search and empty states, and each header with its menu and confirms");
   }, O);
 });

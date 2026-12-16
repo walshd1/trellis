@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the views, project, area and saved filter dialogs in js/projects/project-pages-ui.js build their markup with the
+  `html` tag, which finishes the file: 214 of its 223 `esc()` calls are gone. The 9 left escape labels and attributes
+  for helpers that take markup (mi(), listOpen(), listHTML()). HT-76 covers them.
 - App: the board (columns, cards, the column menu, sections as columns) and table views in
   js/projects/project-pages-ui.js build their markup with the `html` tag; 167 of the file's 223 `esc()` calls are now
   gone (its dialogs come next). HT-76 covers them.

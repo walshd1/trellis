@@ -551,14 +551,14 @@
   function viewsModalHTML() {
     const c = ctxOf(null); if (!c) return "";
     const o = c.o, errs = ui().addViewErr || "";
-    return `<div class="pj-modal"><h2>Views</h2><p class="sub">Each view shows ${c.kind === "project" ? "this project's" : "this filter's"} tasks its own way. A view filter limits which tasks appear in it.</p>
-      <div class="pj-vlist">${o.views.map((v, i) => `<div class="pj-vrow" data-vrow="${esc(v.id)}"><span class="pj-vkind">${ic(v.kind)}${esc((KINDS.find(k => k[0] === v.kind) || [0, v.kind])[1])}</span>
-        <input class="ctl sm" data-act-change="pj-v-title" data-v="${esc(v.id)}" value="${esc(v.title || "")}" aria-label="View title">
-        <span class="pj-vf"><input class="ctl sm mono" data-act-change="pj-v-filter" data-pj-validate data-v="${esc(v.id)}" value="${esc(v.filter || "")}" placeholder="Filter, e.g. done = false" aria-label="View filter"><span class="pj-err">${esc((fValidate(v.filter)[0]) || "")}</span></span>
-        <span class="pj-vbtns"><button class="icon-btn sm" data-act="pj-v-move" data-v="${esc(v.id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up" title="Move up">${ic("arrowr", "i up")}</button><button class="icon-btn sm" data-act="pj-v-move" data-v="${esc(v.id)}" data-d="1" ${i === o.views.length - 1 ? "disabled" : ""} aria-label="Move down" title="Move down">${ic("arrowd")}</button><button class="icon-btn sm" data-act="pj-v-dup" data-v="${esc(v.id)}" aria-label="${esc(LX("w12u.dupView", "Duplicate view"))}" title="${esc(LX("w12u.dupView", "Duplicate view"))}">${ic("copy")}</button><button class="icon-btn sm" data-act="pj-v-del" data-v="${esc(v.id)}" ${o.views.length <= 1 ? "disabled title=\"A project needs at least one view\"" : `title="Delete view"`} aria-label="Delete view">${ic("trash")}</button></span></div>`).join("")}</div>
-      <form class="stack pj-addview" data-form="pj-add-view"><h3>Add a view</h3><div class="hstack"><input class="ctl" name="title" placeholder="Title" aria-label="View title" required><select class="ctl" name="kind" aria-label="View type">${KINDS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></div>
-        <input class="ctl mono" name="filter" data-pj-validate placeholder="Optional filter, e.g. priority >= 3 && done = false" aria-label="Filter"><span class="pj-err">${esc(errs)}</span>
-        <div class="row-btns"><button class="btn primary">Add view</button><button type="button" class="btn" data-act="close-modal">Done</button></div></form></div>`;
+    return String(html`<div class="pj-modal"><h2>Views</h2><p class="sub">Each view shows ${c.kind === "project" ? "this project's" : "this filter's"} tasks its own way. A view filter limits which tasks appear in it.</p>
+      <div class="pj-vlist">${o.views.map((v, i) => html`<div class="pj-vrow" data-vrow="${v.id}"><span class="pj-vkind">${icH(v.kind)}${(KINDS.find(k => k[0] === v.kind) || [0, v.kind])[1]}</span>
+        <input class="ctl sm" data-act-change="pj-v-title" data-v="${v.id}" value="${v.title || ""}" aria-label="View title">
+        <span class="pj-vf"><input class="ctl sm mono" data-act-change="pj-v-filter" data-pj-validate data-v="${v.id}" value="${v.filter || ""}" placeholder="Filter, e.g. done = false" aria-label="View filter"><span class="pj-err">${(fValidate(v.filter)[0]) || ""}</span></span>
+        <span class="pj-vbtns"><button class="icon-btn sm" data-act="pj-v-move" data-v="${v.id}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="Move up" title="Move up">${icH("arrowr", "i up")}</button><button class="icon-btn sm" data-act="pj-v-move" data-v="${v.id}" data-d="1" ${i === o.views.length - 1 ? "disabled" : ""} aria-label="Move down" title="Move down">${icH("arrowd")}</button><button class="icon-btn sm" data-act="pj-v-dup" data-v="${v.id}" aria-label="${LX("w12u.dupView", "Duplicate view")}" title="${LX("w12u.dupView", "Duplicate view")}">${icH("copy")}</button><button class="icon-btn sm" data-act="pj-v-del" data-v="${v.id}" ${raw(o.views.length <= 1 ? "disabled title=\"A project needs at least one view\"" : `title="Delete view"`)} aria-label="Delete view">${icH("trash")}</button></span></div>`)}</div>
+      <form class="stack pj-addview" data-form="pj-add-view"><h3>Add a view</h3><div class="hstack"><input class="ctl" name="title" placeholder="Title" aria-label="View title" required><select class="ctl" name="kind" aria-label="View type">${KINDS.map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select></div>
+        <input class="ctl mono" name="filter" data-pj-validate placeholder="Optional filter, e.g. priority >= 3 && done = false" aria-label="Filter"><span class="pj-err">${errs}</span>
+        <div class="row-btns"><button class="btn primary">Add view</button><button type="button" class="btn" data-act="close-modal">Done</button></div></form></div>`);
   }
   const reViews = () => openModal(viewsModalHTML());
   H["pj-views"] = () => { closePop(); ui().addViewErr = ""; scheduleRender(); reViews(); };
@@ -599,21 +599,21 @@
     const parents = Object.values(S.projects).filter(x => !x.deletedAt && !banned.includes(x.id)).sort((a, b) => a.name.localeCompare(b.name));
     const areas = visibleAreas();
     const st = ["active", "waiting", "someday"].includes(p.status) ? p.status : "active";
-    return `<div class="pj-modal"><h2>${isNew ? "New project" : "Edit project"}</h2>
-      <form class="stack" data-form="pj-project" data-id="${isNew ? "" : esc(p.id)}" autocomplete="off">
-        <label class="lbl">Name<input class="ctl" name="name" value="${esc(p.name)}" required maxlength="250"></label>
-        <div class="pj-grid2"><label class="lbl">Parent project<select class="ctl" name="parentId"><option value="">None (top level)</option>${parents.map(x => `<option value="${esc(x.id)}" ${p.parentId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
-        <label class="lbl">Area<select class="ctl" name="areaId" data-act-change="pj-area-sel"><option value="">No area</option>${areas.map(a => `<option value="${esc(a.id)}" ${p.areaId === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}<option value="__new">+ New area…</option></select><input class="ctl" name="newArea" placeholder="New area name" hidden aria-label="New area name"></label></div>
-        <div class="lbl">Colour${swatches(p.inheritColor ? "" : p.color).replace('<div class="pj-swatches" role="radiogroup" aria-label="Colour">', `<div class="pj-swatches" role="radiogroup" aria-label="Colour"><label class="pj-sw pj-sw-area" title="${esc(PT("projects.useAreaColour", "Use the area's colour"))}"><input type="radio" name="color" value="__area" ${p.inheritColor ? "checked" : ""}><span>${esc(PT("projects.areaColourShort", "Area"))}</span></label>`)}</div>
-        <div class="pj-grid2"><label class="lbl">Identifier<input class="ctl mono" name="identifier" value="${esc(p.identifier || "")}" maxlength="10" placeholder="e.g. MOVE" data-pj-upper><span class="pj-err" data-err="identifier"></span></label>
-        <label class="lbl">Status<select class="ctl" name="status">${[["active", "Active"], ["waiting", "Waiting"], ["someday", "Someday"]].map(([k, l]) => `<option value="${k}" ${st === k ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
-        <label class="lbl">${esc(I7("flowLbl", "Flow"))}<select class="ctl" name="flow">${FLOWS_().map(([k, l]) => `<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-        <div class="pj-grid3"><label class="lbl">Start<input class="ctl" type="date" name="start" value="${esc(p.start ? dateOf(p.start) : "")}"></label><label class="lbl">Due<input class="ctl" type="date" name="due" value="${esc(p.due ? dateOf(p.due) : "")}"></label><label class="lbl">Review on<input class="ctl" type="date" name="reviewAt" value="${esc(p.reviewAt ? dateOf(p.reviewAt) : "")}"></label></div>${typeof reviewEveryFieldHTML === "function" ? reviewEveryFieldHTML(p) : ""}
-        <label class="lbl">${esc(PT("projects.tagsField", "Tags"))}<input class="ctl" name="tags" value="${esc(projTags(p).join(", "))}" placeholder="${esc(PT("projects.tagsPh", "e.g. client, q3 (comma separated)"))}" list="pjTagList" autocomplete="off"><datalist id="pjTagList">${[...new Set(Object.values(S.projects).flatMap(projTags).concat(allTags()))].sort().map(x => `<option value="${esc(x)}">`).join("")}</datalist></label>
-        <label class="lbl">Support notes<textarea class="ctl" name="notes" rows="4" placeholder="Planning notes and reference material (markdown)">${esc(p.notes || "")}</textarea></label>
+    return String(html`<div class="pj-modal"><h2>${isNew ? "New project" : "Edit project"}</h2>
+      <form class="stack" data-form="pj-project" data-id="${isNew ? "" : p.id}" autocomplete="off">
+        <label class="lbl">Name<input class="ctl" name="name" value="${p.name}" required maxlength="250"></label>
+        <div class="pj-grid2"><label class="lbl">Parent project<select class="ctl" name="parentId"><option value="">None (top level)</option>${parents.map(x => html`<option value="${x.id}" ${p.parentId === x.id ? "selected" : ""}>${x.name}</option>`)}</select></label>
+        <label class="lbl">Area<select class="ctl" name="areaId" data-act-change="pj-area-sel"><option value="">No area</option>${areas.map(a => html`<option value="${a.id}" ${p.areaId === a.id ? "selected" : ""}>${a.name}</option>`)}<option value="__new">+ New area…</option></select><input class="ctl" name="newArea" placeholder="New area name" hidden aria-label="New area name"></label></div>
+        <div class="lbl">Colour${raw(swatches(p.inheritColor ? "" : p.color).replace('<div class="pj-swatches" role="radiogroup" aria-label="Colour">', String(html`<div class="pj-swatches" role="radiogroup" aria-label="Colour"><label class="pj-sw pj-sw-area" title="${PT("projects.useAreaColour", "Use the area's colour")}"><input type="radio" name="color" value="__area" ${p.inheritColor ? "checked" : ""}><span>${PT("projects.areaColourShort", "Area")}</span></label>`)))}</div>
+        <div class="pj-grid2"><label class="lbl">Identifier<input class="ctl mono" name="identifier" value="${p.identifier || ""}" maxlength="10" placeholder="e.g. MOVE" data-pj-upper><span class="pj-err" data-err="identifier"></span></label>
+        <label class="lbl">Status<select class="ctl" name="status">${[["active", "Active"], ["waiting", "Waiting"], ["someday", "Someday"]].map(([k, l]) => html`<option value="${k}" ${st === k ? "selected" : ""}>${l}</option>`)}</select></label></div>
+        <label class="lbl">${I7("flowLbl", "Flow")}<select class="ctl" name="flow">${FLOWS_().map(([k, l]) => html`<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${l}</option>`)}</select></label>
+        <div class="pj-grid3"><label class="lbl">Start<input class="ctl" type="date" name="start" value="${p.start ? dateOf(p.start) : ""}"></label><label class="lbl">Due<input class="ctl" type="date" name="due" value="${p.due ? dateOf(p.due) : ""}"></label><label class="lbl">Review on<input class="ctl" type="date" name="reviewAt" value="${p.reviewAt ? dateOf(p.reviewAt) : ""}"></label></div>${typeof reviewEveryFieldHTML === "function" ? raw(reviewEveryFieldHTML(p)) : ""}
+        <label class="lbl">${PT("projects.tagsField", "Tags")}<input class="ctl" name="tags" value="${projTags(p).join(", ")}" placeholder="${PT("projects.tagsPh", "e.g. client, q3 (comma separated)")}" list="pjTagList" autocomplete="off"><datalist id="pjTagList">${[...new Set(Object.values(S.projects).flatMap(projTags).concat(allTags()))].sort().map(x => html`<option value="${x}">`)}</datalist></label>
+        <label class="lbl">Support notes<textarea class="ctl" name="notes" rows="4" placeholder="Planning notes and reference material (markdown)">${p.notes || ""}</textarea></label>
         <label class="pj-check"><input type="checkbox" name="favorite" ${p.favorite ? "checked" : ""}> Favourite (shown at the top of the sidebar)</label>
         <div class="row-btns"><button class="btn primary">${isNew ? "Create project" : "Save"}</button><button type="button" class="btn" data-act="close-modal">Cancel</button></div>
-      </form></div>`;
+      </form></div>`);
   }
   H["new-project"] = el => { const pre = {}; if (el && el.dataset && el.dataset.parent && S.projects[el.dataset.parent]) { pre.parentId = el.dataset.parent; pre.areaId = S.projects[el.dataset.parent].areaId || null; } if (el && el.dataset && el.dataset.area) pre.areaId = el.dataset.area; closePop(); openModal(projectModalHTML(null, pre)); focusModal(); };
   H["edit-project"] = el => { const id = (el && el.dataset && el.dataset.id) || (routeOwner() || {}).o?.id; const p = S.projects[id]; if (!p) return; closePop(); openModal(projectModalHTML(p)); focusModal(); };
@@ -660,10 +660,10 @@
     const isNew = !a, u = ui(); a = a || { name: "", color: PALETTE[visibleAreas().length % PALETTE.length] };
     const areas = visibleAreas();
     const count = isNew ? 0 : Object.values(S.projects).filter(p => !p.deletedAt && p.areaId === a.id).length;
-    return `<div class="pj-modal"><h2>${isNew ? "New area" : "Edit area"}</h2><p class="sub">Areas group projects by the parts of your life they belong to, like Work or Health.</p>
-      <form class="stack" data-form="pj-area" data-id="${isNew ? "" : esc(a.id)}" autocomplete="off"><label class="lbl">Name<input class="ctl" name="name" value="${esc(a.name)}" required maxlength="120"></label><div class="lbl">Colour${swatches(a.color)}</div>
-        <div class="row-btns"><button class="btn primary">${isNew ? "Create area" : "Save"}</button>${isNew ? "" : `<button type="button" class="btn ${u.confirm === "adel:" + a.id ? "danger" : ""}" data-act="pj-area-del" data-id="${esc(a.id)}">${u.confirm === "adel:" + a.id ? `Confirm: delete area, keep its ${count} project${count === 1 ? "" : "s"}` : "Delete area"}</button>`}<button type="button" class="btn" data-act="close-modal">Cancel</button></div></form>
-      ${areas.length ? `<h3>Your areas</h3><div class="pj-arealist">${areas.map(x => `<button class="chip btnchip ${!isNew && x.id === a.id ? "on" : ""}" data-act="edit-area" data-id="${esc(x.id)}"><span class="dot" style="background:${esc(x.color || "var(--muted)")};margin:0"></span>${esc(x.name)}</button>`).join("")}</div>` : ""}</div>`;
+    return String(html`<div class="pj-modal"><h2>${isNew ? "New area" : "Edit area"}</h2><p class="sub">Areas group projects by the parts of your life they belong to, like Work or Health.</p>
+      <form class="stack" data-form="pj-area" data-id="${isNew ? "" : a.id}" autocomplete="off"><label class="lbl">Name<input class="ctl" name="name" value="${a.name}" required maxlength="120"></label><div class="lbl">Colour${raw(swatches(a.color))}</div>
+        <div class="row-btns"><button class="btn primary">${isNew ? "Create area" : "Save"}</button>${isNew ? "" : html`<button type="button" class="btn ${u.confirm === "adel:" + a.id ? "danger" : ""}" data-act="pj-area-del" data-id="${a.id}">${u.confirm === "adel:" + a.id ? `Confirm: delete area, keep its ${count} project${count === 1 ? "" : "s"}` : "Delete area"}</button>`}<button type="button" class="btn" data-act="close-modal">Cancel</button></div></form>
+      ${areas.length ? html`<h3>Your areas</h3><div class="pj-arealist">${areas.map(x => html`<button class="chip btnchip ${!isNew && x.id === a.id ? "on" : ""}" data-act="edit-area" data-id="${x.id}"><span class="dot" style="background:${x.color || "var(--muted)"};margin:0"></span>${x.name}</button>`)}</div>` : ""}</div>`);
   }
   H["new-area"] = () => { ui().confirm = null; openModal(areaModalHTML(null)); focusModal(); };
   H["edit-area"] = el => { const a = areaById(el.dataset.id); if (!a) return; ui().confirm = null; closePop(); openModal(areaModalHTML(a)); focusModal(); };
@@ -691,25 +691,25 @@
   /* ---------- saved filter modal ---------- */
   function filterModalHTML(f) {
     const isNew = !f, u = ui(); f = f || { name: "", description: "", query: "done = false", includeNulls: !!S.settings.filterIncludeEmpty, favorite: false }; // starts off: "priority >= 3" skips tasks without a priority; on with Settings → Choose how Trellis works C45 (Vikunja preset; Plane keeps it off)
-    return `<div class="pj-modal"><h2>${isNew ? "New saved filter" : "Edit saved filter"}</h2><p class="sub">A saved filter shows matching tasks from every project, with its own list, kanban, table and gantt views.</p>
-      <form class="stack" data-form="pj-filter" data-id="${isNew ? "" : esc(f.id)}" autocomplete="off">
-        <label class="lbl">Name<input class="ctl" name="name" value="${esc(f.name)}" required maxlength="250"></label>
-        <label class="lbl">Description<textarea class="ctl" name="description" rows="2" placeholder="Optional">${esc(f.description || "")}</textarea></label>
-        <label class="lbl">Filter query<textarea class="ctl mono" name="query" rows="2" data-pj-fq spellcheck="false" placeholder="done = false && priority >= 3">${esc(f.query)}</textarea></label>
-        <div class="pj-fq-out" data-pj-fq-out>${fqStatus(f.query, f.includeNulls)}</div>
+    return String(html`<div class="pj-modal"><h2>${isNew ? "New saved filter" : "Edit saved filter"}</h2><p class="sub">A saved filter shows matching tasks from every project, with its own list, kanban, table and gantt views.</p>
+      <form class="stack" data-form="pj-filter" data-id="${isNew ? "" : f.id}" autocomplete="off">
+        <label class="lbl">Name<input class="ctl" name="name" value="${f.name}" required maxlength="250"></label>
+        <label class="lbl">Description<textarea class="ctl" name="description" rows="2" placeholder="Optional">${f.description || ""}</textarea></label>
+        <label class="lbl">Filter query<textarea class="ctl mono" name="query" rows="2" data-pj-fq spellcheck="false" placeholder="done = false && priority >= 3">${f.query}</textarea></label>
+        <div class="pj-fq-out" data-pj-fq-out>${raw(fqStatus(f.query, f.includeNulls))}</div>
         <p class="muted pj-hint">Examples: <span class="code">done = false && dueDate &lt; now+7d</span> <span class="code">labels in urgent</span> <span class="code">priority &gt;= 3</span></p>
-        <label class="pj-check"><input type="checkbox" name="includeNulls" data-pj-fq-nulls ${f.includeNulls ? "checked" : ""}> Include tasks that don't have a value set <span class="muted pj-nulls-hint">${esc(LX("plx.nullsHint", "When on, priority >= 3 also matches tasks with no priority, and a date condition also matches tasks without that date."))}</span></label>
+        <label class="pj-check"><input type="checkbox" name="includeNulls" data-pj-fq-nulls ${f.includeNulls ? "checked" : ""}> Include tasks that don't have a value set <span class="muted pj-nulls-hint">${LX("plx.nullsHint", "When on, priority >= 3 also matches tasks with no priority, and a date condition also matches tasks without that date.")}</span></label>
         <label class="pj-check"><input type="checkbox" name="favorite" ${f.favorite ? "checked" : ""}> Favourite</label>
-        <div class="row-btns"><button class="btn primary">${isNew ? "Create filter" : "Save"}</button>${isNew ? "" : `<button type="button" class="btn ${u.confirm === "fdel-m" ? "danger" : ""}" data-act="pj-f-del-m" data-id="${esc(f.id)}">${u.confirm === "fdel-m" ? "Confirm delete" : "Delete"}</button>`}<button type="button" class="btn" data-act="close-modal">Cancel</button></div>
-      </form></div>`;
+        <div class="row-btns"><button class="btn primary">${isNew ? "Create filter" : "Save"}</button>${isNew ? "" : html`<button type="button" class="btn ${u.confirm === "fdel-m" ? "danger" : ""}" data-act="pj-f-del-m" data-id="${f.id}">${u.confirm === "fdel-m" ? "Confirm delete" : "Delete"}</button>`}<button type="button" class="btn" data-act="close-modal">Cancel</button></div>
+      </form></div>`);
   }
   /** The live status line of the filter query box: a hint when empty, the first error, or the number of matching tasks. */
   function fqStatus(q, nulls) {
     const errs = fValidate(q);
-    if (!String(q || "").trim()) return `<span class="muted">Enter a query. An empty filter matches every task.</span>`;
-    if (errs.length) return `<span class="pj-err">${esc(errs[0])}</span>`;
+    if (!String(q || "").trim()) return String(html`<span class="muted">Enter a query. An empty filter matches every task.</span>`);
+    if (errs.length) return String(html`<span class="pj-err">${errs[0]}</span>`);
     const n = all().filter(fCompile(q, nulls).test).length;
-    return `<span class="pj-ok">${ic("check")}${n} matching task${n === 1 ? "" : "s"}</span>`;
+    return String(html`<span class="pj-ok">${icH("check")}${n} matching task${n === 1 ? "" : "s"}</span>`);
   }
   H["new-filter"] = () => { ui().confirm = null; openModal(filterModalHTML(null)); focusModal(); };
   H["edit-filter"] = el => { const id = (el && el.dataset && el.dataset.id) || (S.route.startsWith("filter-") ? S.route.slice(7) : null); const f = filterById(id); if (!f) return; ui().confirm = null; openModal(filterModalHTML(f)); focusModal(); };
@@ -717,7 +717,7 @@
   H["form:pj-filter"] = form => {
     const name = form.name.value.trim(); if (!name) { form.name.focus(); return; }
     const query = form.query.value.trim(), errs = fValidate(query);
-    if (errs.length) { form.querySelector("[data-pj-fq-out]").innerHTML = `<span class="pj-err">${esc(errs[0])}</span>`; form.query.focus(); return; }
+    if (errs.length) { form.querySelector("[data-pj-fq-out]").innerHTML = String(html`<span class="pj-err">${errs[0]}</span>`); form.query.focus(); return; }
     const fields = { name, description: form.description.value.trim(), query, includeNulls: form.includeNulls.checked, favorite: form.favorite.checked };
     const id = form.dataset.id;
     S.settings.filters = S.settings.filters || [];
