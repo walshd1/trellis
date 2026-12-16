@@ -3543,7 +3543,7 @@ More context for the chat beside a page
 AppFlowy parity, package D
 
 - Loads: lazy, loaded by `js/settings/ai-switch.js Lazy.group("ai")`
-- Tests: ai-gate.test.js, ai-images.smoke.js, ai-session.smoke.js, appflowy-ai.smoke.js, appflowy-db.smoke.js, d-ai.smoke.js, docs-ai.smoke.js, features.smoke.js, inbound-coverage.test.js, secret-fields.test.js, wave10-ai.smoke.js, wave9-ai.smoke.js
+- Tests: ai-gate.test.js, ai-images.smoke.js, ai-session.smoke.js, appflowy-ai.smoke.js, appflowy-db.smoke.js, d-ai.smoke.js, docs-ai.smoke.js, features.smoke.js, html-tag.smoke.js, inbound-coverage.test.js, secret-fields.test.js, wave10-ai.smoke.js, wave9-ai.smoke.js
 
 <a id="f-js-ai-chat-js"></a>
 ### js/ai/chat.js

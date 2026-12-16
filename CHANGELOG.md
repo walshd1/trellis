@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the AI writer, the picture dialog, the AI Settings section, the AI fields, AI chat, the search overview and meeting
+  notes in js/ai/ai-writer.js build their markup with the `html` tag: 157 of its 158 `esc()` calls are gone. The one left
+  is the plain-text fallback of the citation renderer. HT-77 compares the markup before and after.
 - App: the views, project, area and saved filter dialogs in js/projects/project-pages-ui.js build their markup with the
   `html` tag, which finishes the file: 214 of its 223 `esc()` calls are gone. The 9 left escape labels and attributes
   for helpers that take markup (mi(), listOpen(), listHTML()). HT-76 covers them.

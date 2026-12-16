@@ -128,6 +128,8 @@
  *   HT-76 js/projects/project-pages-ui.js the Projects page (each status, tags, areas, search, empty) and its rows, and the
  *         project and saved filter page headers (menu, archived, complete and delete confirms), the list, board and table
  *         views, and the views, project, area and saved filter dialogs
+ *   HT-77 js/ai/ai-writer.js the writer and picture dialogs in each state, the AI Settings section, the AI field types, AI
+ *         chat, the search overview and meeting notes
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2098,6 +2100,83 @@ const SNAP_PJX = ([[aid, cid, xid, fid, lid, eid]]) => {
   return out;
 };
 
+/* AI writer (HT-77): the writer dialog in each state (pinned like Ramble's: idle, thinking, an error, items found with and
+   without a task's project, none found, a picture, an answer with and without a place to put it, one that loads remote
+   images, a selection, outside text, AI not available), the picture dialog (restyle and new, thinking, an error, a result,
+   inside claude.ai, no image model), the AI Settings section (off, Anthropic, OpenAI-compatible with images), the AI field
+   types (a value, empty, filling, the edit box, the translation language row), AI chat (empty, thinking, an answer citing a task
+   and a page, an error, chosen sources, not available), the search overview (ask, thinking, an answer, an error, not
+   available) and meeting notes with an audio attachment. The model is a stand-in. */
+const SEED_AIW = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  const pj = createProject({ name: "AI proj " + X });
+  const t = createTask({ title: "AI task " + X, projectId: pj.id }); Object.assign(t, { status: "next", cf: { f1: "Value " + X }, attachments: [{ id: "au" + X.length, name: "Meeting " + X, type: "audio/webm" }] }); S.tasks[t.id] = t;
+  const u = createTask({ title: "Loose" }); u.status = "next"; S.tasks[u.id] = u;
+  const pg = window.AFP && AFP.create ? AFP.create({ title: "AI page " + X }) : null;
+  return { pid: [t.id, u.id, pj.id, pg ? pg.id : ""] };
+};
+const SNAP_AIW = async ([[tid, uid, pjid, pgid]]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, A = AFA, T = A.test, WS = T.WS, IMG = T.IMG;
+  const keep = { cap: CAP.sample, cfg: A.cfg(), search: S.search, route: S.route, src: lpGet("afaChatSrc", null) };
+  const norm = h => h.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const modal = () => { const m = document.querySelector("#modalWrap .modal"); return m ? norm(m.innerHTML) : ""; };
+  const tick = () => new Promise(r => requestAnimationFrame(() => r()));
+  const chatBody = () => { const t = document.createElement("template"); t.innerHTML = BODY["afa-chat"](); const c = t.content.querySelector(".afa-chat"); return c ? c.outerHTML : ""; }; // without the saved-chats list js/ai/chat.js adds
+  let answer = async () => "";
+  const host = () => { CAP.sample = { text: (...a) => answer(...a), json: async () => ({ text: await answer() }) }; };
+  const web = () => { CAP.sample = null; A.setCfg({ enabled: true, provider: "openai", baseUrl: "https://ai.example/v1", model: "m-" + X, images: true, imageModel: "img-" + X }); };
+  const off = () => { CAP.sample = null; A.setCfg({ enabled: false }); };
+  const pin = (obj, keys, v) => keys.forEach(k => Object.defineProperty(obj, k, { configurable: true, get: () => v[k], set() { /* pinned */ } }));
+  const unpin = (obj, keys) => keys.forEach(k => { delete obj[k]; });
+  const WK = ["action", "result", "items", "error", "busy", "img"];
+  const writer = (name, tgt, v) => { pin(WS, WK, Object.assign({ action: null, result: "", items: null, error: "", busy: false, img: null }, v)); A.openWriter(tgt); out["writer " + name] = modal(); closeModal(); unpin(WS, WK); };
+  const IK = ["style", "busy", "error", "out"];
+  const picture = (name, o, v) => { pin(IMG, IK, Object.assign({ style: "sketch", busy: false, error: "", out: null }, v)); A.imageDialog(o); out["picture " + name] = modal(); closeModal(); unpin(IMG, IK); };
+  try {
+    host(); const apply = () => {};
+    const tgt = { text: "Hello " + X, apply, taskId: tid };
+    writer("idle", tgt, {}); writer("thinking", tgt, { busy: true, action: "summarize" }); writer("error", tgt, { error: "Broke " + X });
+    writer("items", tgt, { items: [{ title: "Do " + X, due: "2026-01-02" }, { title: "Plain" }] }); writer("items loose", { text: "x", apply, taskId: uid }, { items: [{ title: "One" }] }); writer("no items", tgt, { items: [] });
+    writer("picture", tgt, { img: { url: "blob:https://x/1", prompt: "Draw " + X } });
+    writer("answer", tgt, { action: "summarize", result: "Answer " + X }); writer("answer continue", tgt, { action: "continue", result: "More" }); writer("answer selection", { text: "Hello", sel: { text: "Hel" }, apply }, { action: "summarize", result: "A" });
+    writer("answer copy", { text: "Hello" }, { action: "ask", result: "Copy " + X }); writer("answer remote image", tgt, { action: "summarize", result: "See ![](https://evil.example/a.png) " + X });
+    writer("empty", { text: "" }, {}); writer("outside", { text: "x", outside: true, apply }, {});
+    off(); writer("unavailable", tgt, {});
+    web(); writer("web images", tgt, {});
+    const src = { mode: "restyle", src: "https://img.example/a.png?x=1&y=" + X, prompt: "Cat " + X, replace: true };
+    picture("restyle", src, {}); picture("restyle thinking", src, { busy: true, style: "clay" }); picture("restyle error", src, { error: "Bad " + X }); picture("restyle result", src, { out: { url: "blob:https://x/2" } });
+    picture("new", { mode: "gen", prompt: "Dog " + X }, { out: { url: "blob:https://x/3" } });
+    const sec = SETTINGS_SECTIONS.find(x => x.id === "afa-ai");
+    out["settings openai"] = sec.html(); A.setCfg({ provider: "anthropic", images: false }); out["settings anthropic"] = sec.html(); off(); out["settings off"] = sec.html();
+    const meet = DRAWER_SECTIONS.find(f => /writer:meet/.test(String(f)));
+    out["meeting off"] = meet(S.tasks[tid]); web(); out["meeting web"] = meet(S.tasks[tid]);
+    host(); picture("host", src, {}); off(); picture("no model", src, {});
+    host();
+    if (typeof PROP_TYPES === "object" && PROP_TYPES) {
+      const kp = { s: PROP_TYPES.aiSummary, t: PROP_TYPES.aiTranslate }; delete PROP_TYPES.aiSummary; delete PROP_TYPES.aiTranslate;
+      try {
+        A.registerProps(); const ty = PROP_TYPES.aiSummary, tr = PROP_TYPES.aiTranslate, task = S.tasks[tid];
+        out["field value"] = ty.render(task, { id: "f1" }); out["field empty"] = ty.render(task, { id: "f2" });
+        const el = document.createElement("div"); ty.edit(task, { id: "f1" }, el); out["field edit"] = el.innerHTML; ty.edit(task, { id: "f2" }, el); out["field edit empty"] = el.innerHTML;
+        out["field language"] = tr.pmRow({ id: "x" + X, lang: "French" });
+      } finally { PROP_TYPES.aiSummary = kp.s; PROP_TYPES.aiTranslate = kp.t; if (!kp.s) delete PROP_TYPES.aiSummary; if (!kp.t) delete PROP_TYPES.aiTranslate; }
+    }
+    ACT["afa-chat-clear"](); out["chat empty"] = chatBody();
+    answer = async () => `Done in [t:${tid}] and [p:${pgid || "gone"}] and [t:gone] ` + X;
+    ACT["form:afa-chat"]({ q: { value: "Q " + X } }); out["chat thinking"] = chatBody(); for (let i = 0; i < 20 && /afa-msg assistant muted/.test(chatBody()); i++) await tick();
+    out["chat answer"] = chatBody();
+    answer = async () => { throw new Error("Chat broke " + X); }; ACT["form:afa-chat"]({ q: { value: "Again" } }); for (let i = 0; i < 20 && !/afa-err/.test(chatBody()); i++) await tick(); out["chat error"] = chatBody();
+    lpSet("afaChatSrc", ["__loose", pjid]); out["chat sources"] = chatBody(); ACT["afa-chat-clear"](); lpSet("afaChatSrc", keep.src);
+    off(); out["chat unavailable"] = chatBody(); host();
+    const ovBox = () => { renderBody(); const b = document.querySelector("#viewBody .afa-ov"); return b ? b.outerHTML : ""; };
+    S.search = "Find " + X; ACT["afa-ov-x"](); out["overview ask"] = ovBox();
+    answer = async () => `See [t:${tid}] ` + X; ACT["afa-ov"](); out["overview thinking"] = ovBox(); for (let i = 0; i < 20 && /afa-ov-t/.test(ovBox()) === false; i++) await tick(); out["overview answer"] = ovBox();
+    answer = async () => { throw new Error("Ov broke " + X); }; ACT["afa-ov"](); for (let i = 0; i < 20 && !/afa-err/.test(ovBox()); i++) await tick(); out["overview error"] = ovBox();
+    off(); out["overview unavailable"] = ovBox(); host(); ACT["afa-ov-x"](); S.search = keep.search; renderBody();
+  } finally { CAP.sample = keep.cap; A.setCfg(keep.cfg); unpin(WS, WK); unpin(IMG, IK); closeModal(); }
+  return out;
+};
+
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
    resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
    review with a hostile transcript and tasks (dates, a project with a hostile name), no tasks found and not searched yet;
@@ -2189,6 +2268,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "project-gantt" ? [SEED_PGT, SNAP_PGT, "gantt"]
     : files[0] === "planning-pages" ? [SEED_PN, SNAP_PN, "pnpages"]
     : files[0] === "reports" ? [SEED_RPT, SNAP_RPT, "reports"]
+    : files[0] === "ai-writer" ? [SEED_AIW, SNAP_AIW, "ai"]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -2540,5 +2620,18 @@ run(async () => {
       && /value="Alpha &lt;img/.test(now["dialog edit project"]) && /<textarea[^>]*>Notes/.test(now["dialog edit project"]) && /value="__area" checked/.test(now["dialog edit project area colour"]) && /pj-arealist/.test(now["dialog new area"]) && /pj-area-del/.test(now["dialog edit area"]) && /Confirm: delete area/.test(now["dialog area delete confirm"])
       && /pj-ok/.test(now["dialog new filter"]) && /pj-f-del-m/.test(now["dialog edit filter"]) && /pj-err/.test(now["dialog filter bad query"]) && /Enter a query/.test(now["dialog filter empty query"]),
     "the checked markup holds the rows, tags, areas, search and empty states, and each header with its menu and confirms");
+  }, O);
+  await T("HT-77", async ({ p, ev, ok }) => { // js/ai/ai-writer.js
+    const now = await compare(p, ev, ok, "aiw", ["ai-writer"]);
+    const w = k => now["writer " + k], pc = k => now["picture " + k];
+    ok(/afaAsk/.test(w("idle")) && /afaTone/.test(w("idle")) && /afa-busy/.test(w("thinking")) && /afa-err/.test(w("error")) && /afa-items/.test(w("items")) && /value="project"/.test(w("items")) && /<span class="chip">2026-01-02/.test(w("items"))
+      && !/value="project"/.test(w("items loose")) && !/afa-items/.test(w("no items")) && /afa-img-insert/.test(w("picture")) && /afa-replace/.test(w("answer")) && !/afa-replace/.test(w("answer continue")) && /afa-insert/.test(w("answer continue"))
+      && w("answer selection") !== w("answer") && /afa-copy/.test(w("answer copy")) && /data-rtc-remote-img/.test(w("answer remote image")) && /afa-outside/.test(w("outside")) && /afa-off/.test(w("unavailable")) && /data-v="image"/.test(w("web images"))
+      && /aimg-src/.test(pc("restyle")) && /role="radio"/.test(pc("restyle")) && /afa-busy/.test(pc("restyle thinking")) && /afa-err/.test(pc("restyle error")) && /data-v="replace"/.test(pc("restyle result")) && !/aimg-src/.test(pc("new")) && /data-aimg="host"/.test(pc("host"))
+      && /data-k="imageModel"/.test(now["settings openai"]) && /afa-key-clear|keyNote|afaKey/.test(now["settings openai"]) && /data-k="baseUrl"/.test(now["settings anthropic"]) && !/data-k="imageModel"/.test(now["settings anthropic"]) && !/data-k="baseUrl"/.test(now["settings off"])
+      && /afa-stt/.test(now["meeting web"]) && /afa-off/.test(now["meeting off"]) && (!now["field value"] || (/afa-field" title/.test(now["field value"]) && /afa-field muted/.test(now["field empty"]) && /data-afa-fill/.test(now["field edit"]) && /value="French" selected/.test(now["field language"])))
+      && /afa-msg assistant muted/.test(now["chat thinking"]) && (now["chat answer"].match(/afa-cite/g) || []).length >= 2 && /afa-err/.test(now["chat error"]) && /btnchip on/.test(now["chat sources"]) && /afa-off/.test(now["chat unavailable"])
+      && /data-act="afa-ov"/.test(now["overview ask"]) && /muted/.test(now["overview thinking"]) && /afa-cite/.test(now["overview answer"]) && /afa-err/.test(now["overview error"]) && /afa-ov card/.test(now["overview unavailable"]) && now["overview unavailable"] !== now["overview ask"],
+    "the checked markup holds each writer and picture state, the three Settings forms, meeting notes, the AI fields, each chat state and the search overview");
   }, O);
 });
