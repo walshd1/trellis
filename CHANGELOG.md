@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: js/objects/objects-views.js (every object view kind, view settings and filter rows, queries, collections and the
+  Library objects tab) builds its markup with the `html` tag; all 137 of its `esc()` calls are gone. It loads after
+  objects-ui.js, so no loader changed. HT-80 compares 26 pieces of markup before and after.
 - App: js/objects/objects-ui.js (the property editors and panel, the featured lines, the objects dialogs, the Library and
   the type pages) builds its markup with the `html` tag; all 297 of its `esc()` calls are gone. OM.ui() in js/objects/objects.js
   fetches js/core/html-tag.js first, as it already did for js/objects/files.js; that costs 39 B of start-up code, inside

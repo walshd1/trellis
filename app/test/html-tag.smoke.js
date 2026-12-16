@@ -136,6 +136,9 @@
  *         search under an object property, the featured lines and their editor, every dialog (change type, add property,
  *         new type, new object, property settings, widget, layout, related, featured, delete type), the Library tabs and
  *         type pages (custom, built-in, Plane, project)
+ *   HT-80 js/objects/objects-views.js every view kind (grid filtered, sorted and empty, list, gallery, kanban by type, option
+ *         and checkbox, calendar, timeline with and without dates, graph) with its open settings and each kind of filter
+ *         row, the Library objects tab, a query page, a collection, a Plane type's views, the cell dialog and the inline editor
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2276,6 +2279,48 @@ const SNAP_OMUI = async ([pid]) => {
   } finally { made.reverse().forEach(e => e.remove()); S.route = keep.route; closeModal(); }
   return out;
 };
+/* Object views (HT-80): HT-79's objects plus a query and a collection; each view kind drawn through OMUI.viewsHTML with its
+   settings open. The old copy registers its renderers on the same OMUI, so the second run draws with them. Page code cannot
+   call another seed, so this one is a string that runs HT-79's seed first. */
+const SEED_OMV = `(() => {
+  const r = JSON.parse((${SEED_OMUI.toString()})().pid), X = '<img src=x onerror="alert(1)">';
+  const q = OM.createObject("set", { title: "Query " + X }); OM.patchRec("pages", q.id, { query: { types: [r.t], conds: [{ key: "title", op: "has", v: "Emma" }] } });
+  const c = OM.createObject("collection", { title: "Shelf " + X }); OM.patchRec("pages", c.id, { members: [r.o, r.hub] });
+  OM.patchRec("pages", r.o, { cover: { kind: "img", v: "data:image/png;base64,AAAA" } }); // a gallery cover: its CSS is already escaped
+  return { pid: JSON.stringify(Object.assign(r, { q: q.id, c: c.id })) };
+})()`;
+const SNAP_OMV = ([pid]) => {
+  const I = JSON.parse(pid), U = globalThis.OMUI, out = {}, F = I.fx, t = I.t, key = "type:" + t;
+  const keep = { vset: S.ui.omVset, cal: S.ui.omCal, lib: localStorage.getItem("om-lib-v1") };
+  const dlg = () => { const m = document.querySelector("#modalWrap"); const h = m ? m.innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT") : ""; closeModal(); return h; };
+  const conds = [{ key: "type", op: "is", v: [t] }, { key: "kind", op: "is", v: ["pages"] }, { key: "cf:" + F.select, op: "is", v: ["o1"] }, { key: "cf:" + F.obj, op: "isnot", v: ["none"] },
+    { key: "cf:" + F.date, op: "before", v: "2026-12-01" }, { key: "cf:" + F.number, op: ">", v: 1 }, { key: "cf:" + F.date, op: "within", v: 400 }, { key: "title", op: "has", v: "E" }];
+  const V = [
+    { id: "g1", kind: "grid", title: "All <b>" + I.o, sorts: [{ key: "title", dir: "desc" }, { key: "cf:" + F.number, dir: "asc" }], cols: ["title", "type", "kind", "created", "createdBy", "due", "done", "tags", "cf:" + F.text, "cf:" + F.select, "cf:" + F.multi, "cf:" + F.obj, "cf:" + F.check, "cf:" + F.url, "cf:" + F.files] },
+    { id: "g2", kind: "grid", title: "Filtered", conds },
+    { id: "g3", kind: "grid", title: "None", conds: [{ key: "title", op: "empty" }, { key: "cf:" + F.check, op: "checked" }] },
+    { id: "l1", kind: "list", title: "List", cardProps: ["title", "type", "cf:" + F.select, "cf:" + F.text] }, { id: "l2", kind: "list", title: "List none", conds: [{ key: "title", op: "has", v: "zzz" }] },
+    { id: "ga", kind: "gallery", title: "Gallery", cardProps: ["cf:" + F.multi], tplId: "nope" },
+    { id: "k1", kind: "kanban", title: "Board", group: "type" }, { id: "k2", kind: "kanban", title: "Stages", group: "cf:" + F.select, cardProps: ["cf:" + F.text] }, { id: "k3", kind: "kanban", title: "Checks", group: "cf:" + F.check },
+    { id: "c1", kind: "calendar", title: "Month", date: "cf:" + F.date }, { id: "t1", kind: "timeline", title: "Time", start: "cf:" + F.date, end: "cf:" + F.dtime }, { id: "t2", kind: "timeline", title: "No dates", start: "cf:" + F.unused, end: "cf:" + F.unused },
+    { id: "gr", kind: "graph", title: "Graph" }];
+  try {
+    S.ui.omVset = { [key]: true, ["set:" + I.q]: true }; S.ui.omCal = {};
+    V.forEach(v => { OM.updateType(t, { views: V, viewId: v.id }); out["view " + v.id] = U.viewsHTML(key); });
+    OM.updateType(t, { views: [], viewId: null }); out["view default"] = U.viewsHTML(key);
+    out["view plane type"] = U.viewsHTML("type:bugT"); out["view gone"] = U.viewsHTML("type:nope");
+    localStorage.removeItem("om-lib-v1"); out["lib objects"] = U.libObjects();
+    localStorage.setItem("om-lib-v1", JSON.stringify({ types: [t] })); out["lib objects filtered"] = U.libObjects();
+    out.query = U.body({ kind: "om-set", setId: I.q }); out["query gone"] = U.body({ kind: "om-set", setId: "nope" });
+    out.collection = U.viewsHTML("coll:" + I.c);
+    const td = document.createElement("td"); document.body.appendChild(td);
+    try {
+      [["multi", "cf:" + F.multi], ["select", "cf:" + F.select]].forEach(([n, k]) => { td.dataset.r = I.o; td.dataset.k = k; ACT["om-cell"](td, { target: td }); out["cell dialog " + n] = dlg(); });
+      [["title", "title"], ["date", "cf:" + F.dtime], ["number", "cf:" + F.number]].forEach(([n, k]) => { td.dataset.r = I.o; td.dataset.k = k; td.innerHTML = ""; ACT["om-cell"](td, { target: td }); out["cell inline " + n] = td.innerHTML; const i = td.querySelector("input"); if (i) i.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+    } finally { td.remove(); }
+  } finally { S.ui.omVset = keep.vset; S.ui.omCal = keep.cal; if (keep.lib == null) localStorage.removeItem("om-lib-v1"); else localStorage.setItem("om-lib-v1", keep.lib); closeModal(); }
+  return out;
+};
 /* Files with a top-level declaration that the old copy would declare again: the copy is loaded, from a blob: address, with
    it rewritten. */
 const LOAD_AS = {
@@ -2378,6 +2423,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "ai-writer" ? [SEED_AIW, SNAP_AIW, "ai"]
     : files[0] === "dashboards" ? [SEED_PLD, SNAP_PLD, "planehome"]
     : files[0] === "objects-ui" ? [SEED_OMUI, SNAP_OMUI, () => OM.ui().then(() => true)] // not a Lazy group: OM.ui() loads it
+    : files[0] === "objects-views" ? [SEED_OMV, SNAP_OMV, () => OM.ui().then(() => true)]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -2770,5 +2816,15 @@ run(async () => {
       && /om-trow2/.test(now["library library-types"]) && /om-prow2/.test(now["library library-props"]) && /om-thead/.test(now["type custom"]) && /om-tplc/.test(now["type custom"]) && /om-tprop/.test(now["type custom"])
       && /disabled/.test(now["type project"]) && /om-small/.test(now["type bugT"]) && now["type nope"] === "",
     "the checked markup holds every editor, the panel, the object search, the featured lines, every dialog, the Library tabs and each kind of type page");
+  }, O);
+  await T("HT-80", async ({ p, ev, ok }) => { // js/objects/objects-views.js
+    const now = await compare(p, ev, ok, "omv", ["objects-views"]);
+    const v = k => now["view " + k];
+    ok(/om-grid/.test(v("g1")) && /om-vset" open/.test(v("g1")) && /aria-current="true"/.test(v("g1")) && /om-crow/.test(v("g2")) && /type="date"/.test(v("g2")) && /type="number"/.test(v("g2"))
+      && /No objects here yet|om-grid/.test(v("g3")) && /om-lrow/.test(v("l1")) && /om-pchip/.test(v("l1")) && /muted/.test(v("l2")) && /om-cover" style="background-image:url\(&quot;data/.test(v("ga")) && /om-board/.test(v("k1")) && /pl-dot/.test(v("k2"))
+      && /om-col/.test(v("k3")) && /om-calg/.test(v("c1")) && /om-calt/.test(v("c1")) && /om-tlbar/.test(v("t1")) && !/om-tlbar/.test(v("t2")) && /om-gview/.test(v("gr")) && /om-views/.test(v("plane type")) && v("gone") === ""
+      && /om-tfilter/.test(now["lib objects"]) && /checked/.test(now["lib objects filtered"]) && /om-s-any/.test(now.query) && /om-views/.test(now.query) && now["query gone"] === "" && /om-views/.test(now.collection)
+      && /om-modal-props/.test(now["cell dialog multi"]) && /om-inl/.test(now["cell inline title"]) && /datetime-local/.test(now["cell inline date"]) && /type="number"/.test(now["cell inline number"]),
+    "the checked markup holds each view kind with its settings and filter rows, the Library objects tab, a query, a collection, the cell dialog and the inline editors");
   }, O);
 });
