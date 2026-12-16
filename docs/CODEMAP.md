@@ -378,7 +378,7 @@ The html tagged template (global HtmlTag
 
 - Loads: lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/core/ui-lazy.js`, `js/objects/objects.js`; Lazy: the html tagged template (HtmlTag), the first file of each Lazy group whose files use it ("planehome", "planepages").
 - Defines (main: `HtmlTag`): `HtmlTag`
-- Tests: features.smoke.js, globals.smoke.js, html-tag.test.js, lazy.smoke.js, w13-native.test.js
+- Tests: features.smoke.js, globals.smoke.js, html-tag.test.js, lazy.smoke.js, qc-omniproject.test.js, w13-native.test.js
 
 <a id="f-js-core-link-providers-js"></a>
 ### js/core/link-providers.js
@@ -3178,7 +3178,7 @@ Obsidian vault: watch a vault folder and write completions back (File System Acc
 OmniProject, the project-tool hub (Jira, ServiceNow, SAP and its other connectors), through the Trellis Sync server
 
 - Loads: lazy, loaded by `js/integrations/automation.js Lazy.group("omniproject")`; Integrations wave (q-omniproject): Settings → OmniProject (connect, connectors and projects, notifications, webhook refresh); the Lazy group "omniproject" registered by js/integrations/automation.js.
-- Tests: features.smoke.js, qc-omniproject.test.js
+- Tests: features.smoke.js, html-tag.smoke.js, qc-omniproject.test.js
 
 <a id="f-js-integrations-plugin-api-folders-js"></a>
 ### js/integrations/plugin-api-folders.js
@@ -3820,7 +3820,7 @@ Web Push settings (notifications with Trellis closed) and the sync server REST h
 
 - Loads: start-up; From js/wave10-int.js (step 3), at its slot in section order. Creates window.W10IUI (the merged test hook; helpers shared as W10IUI._h). The sync server REST helper (the plan's sync/server-api.js part: that file loads earlier, at wave9-pages.js's slot) stays at this slot. app/test/sw-cache.smoke.js rewrites its push gating (const apps) for the pre-fix build.
 - Defines (main: `W10IUI`): `W10IUI`
-- Tests: applock.smoke.js*, audit8-app.smoke.js*, d-integrations.smoke.js*, extension-order.smoke.js, globals.smoke.js*, qa-nextcloud.smoke.js*, qb-workspace.smoke.js*, qc-omniproject.test.js*, redteam-client2.smoke.js*, server-json.test.js, sw-cache.smoke.js, wave10-int.smoke.js, wave12-ui.smoke.js*
+- Tests: applock.smoke.js*, audit8-app.smoke.js*, d-integrations.smoke.js*, extension-order.smoke.js, globals.smoke.js*, html-tag.smoke.js*, qa-nextcloud.smoke.js*, qb-workspace.smoke.js*, qc-omniproject.test.js*, redteam-client2.smoke.js*, server-json.test.js, sw-cache.smoke.js, wave10-int.smoke.js, wave12-ui.smoke.js*
 
 <a id="f-js-platform-native-shell-js"></a>
 ### js/platform/native-shell.js

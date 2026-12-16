@@ -50,6 +50,8 @@
  *   HT-37 js/review/flows-data.js the Settings → Data dialogs: the export copy box, restore (unreadable, to review,
  *         merged), an import plan (long, short), its result, an import error and the CSV column mapper (with and
  *         without a title column)
+ *   HT-38 js/integrations/omniproject.js the OmniProject section (before loading, not connected, connected with and
+ *         without the catalogue, notifications and webhook)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -846,6 +848,29 @@ const SNAP_FLD = async () => {
   return out;
 };
 
+/* OmniProject settings (HT-38): the section before loading (idle, busy, with a hostile error message), not connected,
+   and connected with hostile addresses, names, errors, a listed catalogue, notification settings and a webhook address
+   shown once (with and without the saved secrets). */
+const SNAP_OMNI = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, W = W10IUI, O = W.omni, keep = Object.assign({}, O);
+  const H = () => W.omniHTML();
+  try {
+    Object.assign(O, { v: null, cat: null, hookUrl: null, busy: false }); out.idle = H(); O.busy = true; out.busy = H(); O.busy = false;
+    W._h.say("omni", "Failed " + X, "err"); out["idle message"] = H(); W._h.say("omni", "", "");
+    O.v = { source: null }; out["not connected"] = H();
+    O.v = { source: { baseUrl: "https://omni.test/" + X, hasToken: true, user: "me " + X, projects: "P1," + X, includeUnassigned: true, writeBack: true, lastSync: 0, lastError: "Err " + X },
+      notify: { hasSecret: true, kind: "k " + X, target: "t" + X + "@x.test", on: true, fallbackSlack: false, lastAt: 0, lastVia: "via " + X, lastError: "NErr " + X }, webhook: { hasSecret: true, address: "a" } };
+    O.cat = { connectors: [{ name: "Jira " + X, projects: 2 }], projects: [{ id: "id" + X, name: "Name " + X, via: "via " + X }] }; O.hookUrl = "https://omni.test/hook?" + X;
+    out.connected = H();
+    O.hookUrl = null; out["connected no hook address"] = H();
+    O.v.notify = { hasSecret: false, on: false }; O.v.webhook = { hasSecret: false }; out["connected no secrets"] = H();
+    O.v.source = Object.assign({}, O.v.source, { lastError: "", hasToken: false, includeUnassigned: false, writeBack: false }); O.cat = null; out["connected no catalogue"] = H();
+    O.v = { source: { baseUrl: "", user: "", projects: "" }, notify: {}, webhook: {} }; O.cat = { connectors: [], projects: [] }; O.hookUrl = null;
+    out["connected bare"] = H();
+  } finally { Object.assign(O, keep); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -872,6 +897,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "docs-ai-ui" ? [SEED_DXA, SNAP_DXA, "docsai"]
     : files[0] === "plugins-api" ? [SEED_PLG, SNAP_PLG, "plugins"]
     : files[0] === "flows-data" ? [SEED_FLD, SNAP_FLD, "flowsdata"]
+    : files[0] === "omniproject" ? [() => ({}), SNAP_OMNI, "omniproject"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -982,5 +1008,9 @@ run(async () => {
   await T("HT-37", async ({ p, ev, ok }) => { // js/review/flows-data.js
     const now = await compare(p, ev, ok, "fld", ["flows-data"]);
     ok(/flExportText/.test(now["copy box"]) && /fl-err/.test(now["restore bad"]) && /fl-kpis/.test(now.restore) && /restore-merge/.test(now.restore) && /fl-table/.test(now["todoist plan"]) && /and \d+ more/.test(now["todoist plan"]) && /imp-undo/.test(now["todoist applied"]) && /restore-undo/.test(now["restore merged"]) && !/more<\/p>/.test(now["todoist small"]) && /fl-err/.test(now["ticktick error"]) && /csv-map/.test(now["csv mapper"]) && /fl-table/.test(now["csv mapper"]) && now["csv mapper no title"] !== now["csv mapper"], "the checked markup holds the copy box, both restore dialogs, the import plan, its result, an import error and the CSV mapper in two states");
+  }, O);
+  await T("HT-38", async ({ p, ev, ok }) => { // js/integrations/omniproject.js
+    const now = await compare(p, ev, ok, "omni", ["omniproject"]);
+    ok(/omni-load/.test(now.idle) && /disabled/.test(now.busy) && /Failed/.test(now["idle message"]) && /omni-connect/.test(now["not connected"]) && !/omni-sync/.test(now["not connected"]) && /data-omni-projects/.test(now.connected) && /data-omni-hook/.test(now.connected) && /omni-ntest/.test(now.connected) && /omni-hook-off/.test(now.connected) && !/omni-ntest/.test(now["connected bare"]), "the checked markup holds every state of the OmniProject section");
   }, O);
 });

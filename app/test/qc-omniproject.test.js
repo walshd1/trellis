@@ -63,6 +63,7 @@ const ok = async (name, fn) => { await fn(); n++; console.log("  ok - " + name);
     const W = { _h: { api: async (m, p, b) => { calls.push([m, p, b]); if (p.endsWith("/connect") && m === "POST") return { source: { baseUrl: b.baseUrl, hasToken: true, user: b.user }, notify: {}, webhook: {}, catalogue: { connectors: [{ id: "jira", name: "Jira", projects: 1 }], projects: [{ id: "ENG", name: "Eng", via: "Jira via OmniProject" }] } }; if (m === "DELETE") return { source: null, notify: {}, webhook: {} }; return { source: null, notify: {}, webhook: {} }; },
       artifact: () => false, errMsg: e => String(e && e.message), msgHTML: () => "", refresh: () => {}, say: (k, m, kind) => calls.push(["say", m, kind]) } };
     Object.assign(globalThis, { W10IUI: W, ACT: {}, LXP: () => (k, fb, v) => String(fb).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m)), esc: s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])) });
+    globalThis.HtmlTag = require(path.join(__dirname, "../js/core/html-tag.js")); // omniproject.js builds its markup with it
     require(path.join(__dirname, "../js/integrations/omniproject.js"));
     assert.match(W.omniHTML(), /data-act="omni-load"/);
     await ACT["omni-load"]();

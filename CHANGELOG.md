@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the OmniProject section (js/integrations/omniproject.js: connect form, status, catalogue, notifications and
+  webhook) builds its markup with the `html` tag; 43 `esc()` calls gone. New test HT-38.
 - App: the Settings → Data dialogs (js/review/flows-data.js: the export copy box, restore, the import plans and their
   results, import errors and the CSV column mapper) build their markup with the `html` tag; 43 `esc()` calls gone. New
   test HT-37 reaches every dialog through its real handler.
