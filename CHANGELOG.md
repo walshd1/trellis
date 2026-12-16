@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Gantt view and the Timeline (js/projects/project-gantt.js) build their markup with the `html` tag; 50 of
+  their 51 `esc()` calls gone (the undated list's label stays escaped: `listHTML` takes markup). New test HT-70.
 - App: the Forecast and the Projects outline (js/tasks/planning-pages.js) build their markup with the `html` tag; 28 of
   their 34 `esc()` calls gone (the six group titles stay escaped: `groupHTML` takes markup). New test HT-69.
 - App: the Impact and energy charts, the Summary page and the worklog and Finish day buttons (js/views/reports.js)

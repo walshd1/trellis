@@ -112,6 +112,8 @@
  *         grouping and option), the worklog's Share summary and row export buttons and Finish day's celebration switch
  *   HT-69 js/tasks/planning-pages.js the Forecast (the day strip, today, past due, a later day, an empty day) and the
  *         Projects outline (areas, sections, sub-projects, chips, a closed project, single actions, nothing to show)
+ *   HT-70 js/projects/project-gantt.js a project's Gantt view (bars, a summary bar over subtasks, a closed group, arrows,
+ *         off-screen markers, the undated list, read-only) and the Timeline at each zoom, empty
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1805,6 +1807,48 @@ const SNAP_PN = ([[pa]]) => {
   return out;
 };
 
+/* Gantt and Timeline (HT-70): a project with a hostile name, a start and a due date; tasks with hostile titles and
+   colours: dated, open-ended, done with a percent, a parent with dated subtasks, one linked to another by "precedes", one
+   far outside the range and one undated; a second project and a dated task with no project. The project's Gantt view
+   (subtask group open and closed, with and without undated tasks, read-only, a range with nothing in it) and the Timeline
+   at each zoom and with nothing dated. */
+const SEED_PGT = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, T = today();
+  const p = createProject({ name: "Gantt " + X }); Object.assign(p, { start: addDays(T, -3), due: addDays(T, 20) }); saveProject(p);
+  const q = createProject({ name: "Other " + X }); Object.assign(q, { start: addDays(T, 2) }); saveProject(q);
+  const mk = (title, f) => { const t = createTask({ title, projectId: p.id }); Object.assign(t, { status: "next" }, f); S.tasks[t.id] = t; return t; };
+  const a = mk("Bar " + X, { start: addDays(T, -1), due: addDays(T, 4) });
+  const b = mk("Open " + X, { start: addDays(T, 6) });
+  mk("Done " + X, { start: addDays(T, 1), due: addDays(T, 2), status: "done", completedAt: Date.now(), percent: 40 });
+  const par = mk("Parent " + X, {}), k1 = mk("Kid " + X, { start: addDays(T, 3), due: addDays(T, 5) }), k2 = mk("Kid two", { due: addDays(T, 9) });
+  par.relations = [{ kind: "subtask", taskId: k1.id }, { kind: "subtask", taskId: k2.id }];
+  a.relations = [{ kind: "precedes", taskId: b.id }];
+  mk("Far " + X, { due: addDays(T, 200) }); mk("Undated " + X, {}); mk("", { due: addDays(T, 7) });
+  const o = createTask({ title: "Other task " + X, projectId: q.id }); Object.assign(o, { status: "next", due: addDays(T, 5) }); S.tasks[o.id] = o;
+  const l = createTask({ title: "Loose " + X }); Object.assign(l, { status: "next", due: addDays(T, 1) }); S.tasks[l.id] = l;
+  return { pid: [p.id, par.id] };
+};
+const SNAP_PGT = ([[pid, par]]) => {
+  const out = {}, G = ProjectUI._gantt, p = S.projects[pid], keep = { col: p.color, tl: S.ui.tl, ex: Object.assign({}, S.ui.expanded) }, T = today();
+  const ts = () => Object.values(S.tasks).filter(t => t.projectId === pid && !t.deletedAt);
+  p.color = `red;" data-x="<b>&amp;`; // here, not in the seed: saving keeps only colours
+  Object.values(S.tasks).forEach(t => { if (/^Bar /.test(t.title)) t.color = `blue;" data-y="<i>`; });
+  const R = { kind: "project", o: p }, v = { id: "gv" + `"<x>`, filter: "", showUndated: true };
+  try {
+    out.gantt = G.ganttHTML(R, v, ts());
+    out["gantt no undated"] = G.ganttHTML(R, Object.assign({}, v, { showUndated: false }), ts());
+    out["gantt read-only"] = G.ganttHTML(Object.assign({}, R, { ro: true }), v, ts());
+    S.ui.expanded[`g-${v.id}-${par}`] = false; out["gantt closed"] = G.ganttHTML(R, v, ts()); S.ui.expanded = Object.assign({}, keep.ex);
+    out["gantt range"] = G.ganttHTML(R, Object.assign({}, v, { range: { from: addDays(T, 40), to: addDays(T, 50) } }), ts());
+    out["gantt empty"] = G.ganttHTML({ kind: "filter", o: { name: "F" } }, v, []);
+    out["gantt one"] = G.ganttHTML({ kind: "filter", o: { name: "F" } }, v, ts().filter(t => /^Bar /.test(t.title)));
+    ["day", "week", "month"].forEach(zoom => { S.ui.tl = { zoom, center: false }; out["timeline " + zoom] = G.timelineHTML(); });
+    const tasks = S.tasks, projects = S.projects; S.tasks = {}; S.projects = {};
+    try { out["timeline empty"] = G.timelineHTML(); } finally { S.tasks = tasks; S.projects = projects; }
+  } finally { p.color = keep.col; S.ui.tl = keep.tl; S.ui.expanded = keep.ex; Object.values(S.tasks).forEach(t => { if (/^Bar /.test(t.title)) delete t.color; }); }
+  return out;
+};
+
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
    resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
    review with a hostile transcript and tasks (dates, a project with a hostile name), no tasks found and not searched yet;
@@ -1889,6 +1933,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "activity-log-ui" ? [SEED_ACT, SNAP_ACT, "activity"]
     : files[0] === "ramble" ? [SEED_RB, SNAP_RB, "ai"]
     : files[0] === "views-pages" ? [SEED_VP, SNAP_VP, "vwpages"]
+    : files[0] === "project-gantt" ? [SEED_PGT, SNAP_PGT, "gantt"]
     : files[0] === "planning-pages" ? [SEED_PN, SNAP_PN, "pnpages"]
     : files[0] === "reports" ? [SEED_RPT, SNAP_RPT, "reports"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -2180,5 +2225,12 @@ run(async () => {
       && /Area &lt;img/.test(now.outline) && /Sec &lt;img/.test(now.outline) && /Sub &lt;img/.test(now.outline) && /warnchip/.test(now.outline) && /Single actions/.test(now.outline) && /class="empty"/.test(now["outline none"])
       && (now.outline.match(/ol-proj/g) || []).length > (now["outline closed"].match(/ol-proj/g) || []).length - 1,
     "the checked markup holds the day strip, each day's groups, the outline's areas, sections, sub-projects, chips and single actions, and the empty pages");
+  }, O);
+  await T("HT-70", async ({ p, ev, ok }) => { // js/projects/project-gantt.js
+    const now = await compare(p, ev, ok, "gt", ["project-gantt"]);
+    ok(/Bar &lt;img/.test(now.gantt) && /g-sum/.test(now.gantt) && /g-arrow precedes/.test(now.gantt) && /g-off r/.test(now.gantt) && /Undated &lt;img/.test(now.gantt) && /g-pbar/.test(now.gantt) && /g-rs/.test(now.gantt)
+      && !/g-rs/.test(now["gantt read-only"]) && !/Kid &lt;img/.test(now["gantt closed"]) && !/Undated &lt;img/.test(now["gantt no undated"]) && /No dated tasks/.test(now["gantt empty"])
+      && /Other &lt;img/.test(now["timeline day"]) && /Loose &lt;img/.test(now["timeline week"]) && /tl-wk/.test(now["timeline week"]) && /class="empty"/.test(now["timeline empty"]),
+    "the checked markup holds the bars, the summary bar, arrows, off-screen markers, the undated list, the closed group, and the Timeline at each zoom and empty");
   }, O);
 });

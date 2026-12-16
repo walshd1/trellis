@@ -1479,7 +1479,7 @@ Trellis project & saved-filter pages
 
 - Loads: start-up
 - Defines (main: `ProjectUI`): `projectViewHTML`, `ProjectUI`
-- Tests: appflowy-db.smoke.js*, area-split.test.js, bugs.smoke.js*, docs-publish.smoke.js*, features.smoke.js, g-notes.smoke.js*, globals.smoke.js*, inbound-coverage.test.js, office-export.smoke.js*, perf-app.js*, plane-a.smoke.js*, r10-views.smoke.js, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, startup-lazy.smoke.js*, taskwarrior-b.smoke.js*, ui-interact.smoke.js, ui-project.smoke.js, wave10-ui.smoke.js*, wave12-ui.smoke.js*, wave9-ui.smoke.js*
+- Tests: appflowy-db.smoke.js*, area-split.test.js, bugs.smoke.js*, docs-publish.smoke.js*, features.smoke.js, g-notes.smoke.js*, globals.smoke.js*, html-tag.smoke.js*, inbound-coverage.test.js, office-export.smoke.js*, perf-app.js*, plane-a.smoke.js*, r10-views.smoke.js, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, startup-lazy.smoke.js*, taskwarrior-b.smoke.js*, ui-interact.smoke.js, ui-project.smoke.js, wave10-ui.smoke.js*, wave12-ui.smoke.js*, wave9-ui.smoke.js*
 
 <a id="f-js-projects-project-menu-js"></a>
 ### js/projects/project-menu.js
@@ -1721,7 +1721,7 @@ Places on tags and the Nearby list while Trellis is open (gap G14, OmniFocus 9 w
 Project Gantt view and the cross-project Timeline, the part loaded on first use (split out of js/projects/project-pages.js for the start-up weight
 
 - Loads: lazy, loaded by `js/projects/project-pages.js Lazy.group("gantt")`; Was js/projects/project-pages.js: the Gantt view drawing and bar dragging and the Timeline page, loaded with the "gantt" Lazy group.
-- Tests: area-split.test.js, features.smoke.js, list-markup.smoke.js
+- Tests: area-split.test.js, features.smoke.js, html-tag.smoke.js, list-markup.smoke.js
 
 <a id="f-js-projects-project-pages-ui-js"></a>
 ### js/projects/project-pages-ui.js
