@@ -2490,7 +2490,8 @@ const SEED_DRW = () => {
   p.views = [{ id: "kv", kind: "kanban", title: "Board " + X, buckets: [{ id: "b1", name: "Todo " + X }, { id: "b2", name: "Done" }], doneBucket: "b2" }]; saveProject(p);
   const ap = createProject({ name: "Old " + X }); Object.assign(ap, { status: "archived", archivedAt: now }); saveProject(ap);
   const other = createTask({ title: "Other " + X, projectId: p.id });
-  const mk = (title, f) => { const t = createTask({ title, projectId: p.id }); Object.assign(t, { createdAt: now - 864e5 }, f); S.tasks[t.id] = t; return t.id; };
+  // each task saved now, through the interceptors (a later save would change it between the two renders: an unsafe link loses its address)
+  const mk = (title, f) => { const t = createTask({ title, projectId: p.id }); Object.assign(t, { createdAt: now - 864e5 }, f); Store.put("tasks", t, { touch: false }); return t.id; };
   const full = mk("Full " + X, {
     num: 7, contexts: ["home" + X], tags: ["t" + X, "plain"], priority: 3, due: T + "T14:30", planned: addDays(T, 1), start: addDays(T, -1), reviewAt: addDays(T, 3), end: addDays(T, 9),
     relStart: { amount: -1, unit: "day" }, recurrence: { freq: "week", interval: 2, byDay: [1, 3], strategy: "strict", ends: { type: "after", count: 4 }, occurrence: 2 },
@@ -2547,7 +2548,7 @@ const SNAP_DRW = async ([pid]) => {
 const SEED_CALP = () => {
   const X = `<img src=x onerror="alert(1)">'&amp;"`, T = today();
   const p = createProject({ name: "Cal " + X }); saveProject(p);
-  const mk = (title, f) => { const t = createTask({ title: title + " " + X, projectId: p.id }); Object.assign(t, f); S.tasks[t.id] = t; return t.id; };
+  const mk = (title, f) => { const t = createTask({ title: title + " " + X, projectId: p.id }); Object.assign(t, f); Store.put("tasks", t, { touch: false }); return t.id; }; // saved now (see SEED_DRW)
   mk("Due timed", { due: T + "T14:30", priority: 3, status: "next" });
   mk("Due day", { due: T, status: "next", estimate: 40 });
   mk("Block", { start: T + "T09:15", estimate: 90, priority: 2 });
