@@ -4,10 +4,11 @@
  * and filter, notification history and hiding a project from the sidebar.
  * Loads lazily (lazy, loaded by js/tasks/sp-vikunja-extras.js Lazy.group("spvpages")), not at start-up: when the browser is
  * idle, or on first use (its Lazy.act / Lazy.body stubs). Uses spvChecklist._h (the closure helpers of sp-vikunja-extras.js).
- * Tests: test/sp-vik.smoke.js, test/fixes-data.smoke.js, test/startup-split.test.js. */
+ * Tests: test/sp-vik.smoke.js, test/fixes-data.smoke.js, test/startup-split.test.js, test/html-tag.smoke.js (HT-51). */
 "use strict";
 (() => {
   const { T, live, QX, pkDone, skipDates, anchorDay, copySubtasks, skipDate, kbOwner, NOTE_KEY, notes } = spvChecklist._h;
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   ACT["form:spv-pk-date"] = f => { const v = f.d.value ? f.d.value + (f.tm.value ? "T" + f.tm.value : "") : null; QX().fields[f.k.value === "schedule" ? "planned" : "due"] = v; pkDone(); };
   ACT["form:spv-pk-tags"] = f => { const tags = f.v.value.split(/[,\s]+/).map(x => x.replace(/^[#+*@]/, "").trim().toLowerCase()).filter(Boolean); QX().fields.tags = tags.length ? tags : undefined; if (!tags.length) delete QX().fields.tags; pkDone(); };
   ACT["form:spv-pk-est"] = f => { const v = f.v.value.trim(); if (!v) { delete QX().fields.estimate; pkDone(); return; } const m = typeof SP !== "undefined" && SP.parseDuration ? SP.parseDuration(v) : parseInt(v, 10); if (!m || m < 0) { toast(T("estBad")); return; } QX().fields.estimate = Math.round(m); pkDone(); };
@@ -35,12 +36,12 @@
   ACT["spv-rep-inherit"] = (el, e, c) => { const t = c.task; if (!t || !t.recurrence) return; updateTask(t.id, { recurrence: Object.assign({}, t.recurrence, { inheritSubs: !!el.checked }) }); };
   BODY["spv-recurring"] = () => {
     const ts = all().filter(t => t.recurrence && isOpen(t) && !t.recurrence.cancelledSeries && !(t.repeatedTo && live(S.tasks[t.repeatedTo]) && isOpen(S.tasks[t.repeatedTo])));
-    if (!ts.length) return emptyHTML("repeat", esc(T("recTitle")), esc(T("recEmpty")));
+    if (!ts.length) return emptyHTML("repeat", String(html`${T("recTitle")}`), String(html`${T("recEmpty")}`));
     const next = t => anchorDay(t) || "9999";
     ts.sort((a, b) => next(a).localeCompare(next(b)) || (a.title || "").localeCompare(b.title || ""));
     const behind = t => (typeof SP !== "undefined" && SP.behindMode ? SP.behindMode(t.recurrence) : "");
     const BL = { latest: "Only keep the latest", all: "Keep every copy", wait: "Wait until done", one: T("repKeepOne") };
-    return `<div class="sp-tw"><table class="sp-table spv-rec"><thead><tr><th>${esc(T("recTask"))}</th><th>${esc(T("recRule"))}</th><th>${esc(T("recNext"))}</th><th>${esc(T("recBehind"))}</th></tr></thead><tbody>${ts.map(t => { const p = S.projects[t.projectId]; return `<tr><td><a href="#" data-act="open" data-id="${esc(t.id)}">${esc(t.title || "Untitled")}</a>${p ? ` <span class="muted spv-small">${esc(p.name)}</span>` : ""}</td><td>${esc(Recur.describe(t.recurrence))}${t.recurrence.paused ? ` <span class="chip">${esc(T("recPaused"))}</span>` : ""}</td><td class="mono">${esc(anchorDay(t) ? fmtWhen(t.due || t.start || t.reviewAt) : "—")}</td><td class="muted">${esc(BL[behind(t)] || "")}</td></tr>`; }).join("")}</tbody></table></div>`;
+    return String(html`<div class="sp-tw"><table class="sp-table spv-rec"><thead><tr><th>${T("recTask")}</th><th>${T("recRule")}</th><th>${T("recNext")}</th><th>${T("recBehind")}</th></tr></thead><tbody>${ts.map(t => { const p = S.projects[t.projectId]; return html`<tr><td><a href="#" data-act="open" data-id="${t.id}">${t.title || "Untitled"}</a>${p ? html` <span class="muted spv-small">${p.name}</span>` : ""}</td><td>${Recur.describe(t.recurrence)}${t.recurrence.paused ? html` <span class="chip">${T("recPaused")}</span>` : ""}</td><td class="mono">${anchorDay(t) ? fmtWhen(t.due || t.start || t.reviewAt) : "—"}</td><td class="muted">${BL[behind(t)] || ""}</td></tr>`; })}</tbody></table></div>`);
   };
   ACT["form:spv-bm"] = f => {
     const title = f.title.value.trim(); if (!title) { f.title.focus(); return; }
@@ -68,7 +69,7 @@
   };
   ACT["spv-notes"] = () => {
     const list = notes(); lpSet(NOTE_KEY, list.map(x => Object.assign({}, x, { read: true }))); const b = $("#spvBell"); if (b) b.classList.remove("on");
-    openModal(`<h2>${esc(T("notesTitle"))}</h2><p class="sub">${esc(T("notesSub"))}</p>${list.length ? `<ul class="spv-notes">${list.map(x => `<li class="${x.read ? "" : "unread"}"><span class="mono spv-small">${esc(new Date(x.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</span> ${x.id && S.tasks[x.id] ? `<a href="#" data-act="spv-note-open" data-id="${esc(x.id)}">${esc(x.title)}</a>` : `<b>${esc(x.title)}</b>`} <span class="muted spv-small">${esc(x.label)}</span></li>`).join("")}</ul>` : `<p class="muted">${esc(T("notesEmpty"))}</p>`}<div class="row-btns">${list.length ? `<button type="button" class="btn" data-act="spv-notes-clear">${esc(T("notesClear"))}</button>` : ""}<button type="button" class="btn primary" data-act="close-modal">${esc(T("close"))}</button></div>`);
+    openModal(String(html`<h2>${T("notesTitle")}</h2><p class="sub">${T("notesSub")}</p>${list.length ? html`<ul class="spv-notes">${list.map(x => html`<li class="${x.read ? "" : "unread"}"><span class="mono spv-small">${new Date(x.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span> ${x.id && S.tasks[x.id] ? html`<a href="#" data-act="spv-note-open" data-id="${x.id}">${x.title}</a>` : html`<b>${x.title}</b>`} <span class="muted spv-small">${x.label}</span></li>`)}</ul>` : html`<p class="muted">${T("notesEmpty")}</p>`}<div class="row-btns">${list.length ? html`<button type="button" class="btn" data-act="spv-notes-clear">${T("notesClear")}</button>` : ""}<button type="button" class="btn primary" data-act="close-modal">${T("close")}</button></div>`));
   };
   ACT["spv-sidehide"] = el => { const p = S.projects[el.dataset.id]; if (!p) return; p.sideHidden = !p.sideHidden; saveProject(p); toast(T(p.sideHidden ? "sideHidden" : "sideShown", { name: p.name })); invalidateHeader(); render(); };
 })();

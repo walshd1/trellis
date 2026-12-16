@@ -76,6 +76,8 @@
  *         comparison with now, a title change, a restored version, the restore confirm step, an empty page)
  *   HT-50 js/views/filter-builder.js the filter builder (every field, any or all, every property condition, a date property's own
  *         date, a query too complex for it, Add condition, remove) and Manage views' Build filter button and builder
+ *   HT-51 js/tasks/sp-vikunja-pages.js the Recurring tasks page (with tasks, none) and the notification history dialog
+ *         (unread and read, a reminder whose task is gone, none)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1297,6 +1299,40 @@ const SNAP_FB = async () => {
   return out;
 };
 
+/* Recurring tasks and notification history (HT-51): repeating tasks with hostile titles (one in a project with a
+   hostile name, one paused, one with each behind setting, one undated) and reminders with hostile titles and labels.
+   The Recurring tasks page (with tasks, none) and the notification history dialog (unread and read reminders, one for a
+   task that is gone, none). */
+const SEED_SPV = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  const p = createProject({ name: "Proj " + X });
+  const R = o => Object.assign({ freq: "week", interval: 1, strategy: "strict", ends: { type: "never" }, occurrence: 1 }, o);
+  const a = createTask({ title: "Rep " + X, status: "next", due: today(), projectId: p.id, recurrence: R({ behind: "all" }) });
+  createTask({ title: "Paused " + X, status: "next", due: addDays(today(), 3) + "T09:30", recurrence: R({ paused: true, behind: "wait" }) });
+  createTask({ title: "", status: "next", recurrence: R({ freq: "month", behind: "latest" }) });
+  createTask({ title: "One " + X, status: "next", due: addDays(today(), 1), recurrence: R({ freq: "day", behind: "one" }) });
+  return { pid: a.id };
+};
+const SNAP_SPV = async ([tid]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, H = spvChecklist._h, keep = lpGet(H.NOTE_KEY, null);
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const at = Date.UTC(2026, 0, 5, 9, 30);
+  try {
+    out.recurring = BODY["spv-recurring"]();
+    const notes = [{ id: tid, title: "Note " + X, label: "Due " + X, at, read: false }, { id: "gone" + X, title: "Gone " + X, label: "", at: at + 60000, read: true }, { title: "Plain", label: "L", at }];
+    lpSet(H.NOTE_KEY, notes); ACT["spv-notes"](); out.notes = wrap(); closeModal();
+    lpSet(H.NOTE_KEY, notes.map(x => Object.assign({}, x, { read: true }))); ACT["spv-notes"](); out["notes read"] = wrap(); closeModal();
+    lpSet(H.NOTE_KEY, notes.slice(1)); ACT["spv-notes"](); out["notes gone"] = wrap(); closeModal();
+    lpSet(H.NOTE_KEY, []); ACT["spv-notes"](); out["notes none"] = wrap(); closeModal();
+    const live = Object.values(S.tasks).filter(t => t.recurrence && !t.deletedAt), rec = live.map(t => [t, t.recurrence]);
+    live.forEach(t => { t.recurrence = null; }); out["recurring none"] = BODY["spv-recurring"](); rec.forEach(([t, r]) => { t.recurrence = r; });
+    const tk = S.tasks[tid], pj = tk.projectId; tk.projectId = null; out["recurring no project"] = BODY["spv-recurring"](); tk.projectId = pj;
+    tk.recurrence = Object.assign({}, tk.recurrence, { paused: true }); out["recurring paused"] = BODY["spv-recurring"](); tk.recurrence.paused = false;
+    const tl = tk.title; tk.title = "<b>T</b> " + X; out["recurring title"] = BODY["spv-recurring"](); tk.title = tl;
+  } finally { lpSet(H.NOTE_KEY, keep); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1335,6 +1371,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "plugin-commands" ? [SEED_PKG, SNAP_PCMD, "plugins"]
     : files[0] === "docs-history-ui" ? [SEED_DXH, SNAP_DXH, "history"]
     : files[0] === "filter-builder" ? [SEED_FB, SNAP_FB, "filterbuilder"]
+    : files[0] === "sp-vikunja-pages" ? [SEED_SPV, SNAP_SPV, "spvpages"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1512,5 +1549,10 @@ run(async () => {
     const now = await compare(p, ev, ok, "fb", ["filter-builder"]);
     ok(/vx-fb-row/.test(now.empty) && (now.fields.match(/vx-fb-row/g) || []).length === 7 && /vx-fb-j/.test(now["fields any"]) && /optgroup/.test(now.properties) && /type="number" step="any"/.test(now.properties) && /2026-01-01/.test(now["own date"])
       && /vx-note/.test(now.unparsed) && (now.added.match(/vx-fb-row/g) || []).length === (now.unparsed.match(/vx-fb-row/g) || []).length + 1 && /data-vx-fbv/.test(now["view button"]) && /vx-fb-row/.test(now["view builder"]), "the checked markup holds every field, every property condition, the note, added and removed rows and the view builder");
+  }, O);
+  await T("HT-51", async ({ p, ev, ok }) => { // js/tasks/sp-vikunja-pages.js
+    const now = await compare(p, ev, ok, "spv", ["sp-vikunja-pages"]);
+    ok((now.recurring.match(/<tr>/g) || []).length >= 5 && /spv-small/.test(now.recurring) && /class="chip"/.test(now.recurring) && /class="unread"/.test(now.notes) && /spv-note-open/.test(now.notes) && /<b>Gone/.test(now.notes)
+      && !/unread/.test(now["notes read"]) && /spv-notes-clear/.test(now.notes) && !/spv-notes-clear/.test(now["notes none"]) && /empty|repeat/i.test(now["recurring none"]), "the checked markup holds the recurring tasks table, the notification history and their empty states");
   }, O);
 });

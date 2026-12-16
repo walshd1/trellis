@@ -937,7 +937,7 @@ Trellis ↔ Super Productivity and Vikunja gap closers (docs/benchmarks/FULL-SUP
 
 - Loads: start-up; a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5
 - Defines (main: `spvChecklist`): `spvMoveTask`, `spvReparseTitle`, `spvSpawnMissed`, `spvChecklist`, `spvTrackRemindTick`, `spvMdChecklist`, `spvOpenBookmark`, `spvFilterSuggest`, `kbFilterGroups`, `kbNoDragNote`, `palScopedItems`
-- Tests: area-split.test.js, extension-order.smoke.js, features.smoke.js, fixes-data.smoke.js, sp-vik.smoke.js, startup-split.test.js
+- Tests: area-split.test.js, extension-order.smoke.js, features.smoke.js, fixes-data.smoke.js, html-tag.smoke.js*, sp-vik.smoke.js, startup-split.test.js
 
 <a id="f-js-tasks-todoist-ticktick-extras-js"></a>
 ### js/tasks/todoist-ticktick-extras.js
@@ -1382,7 +1382,7 @@ The Forecast (OmniFocus day strip
 Super Productivity / Vikunja actions and pages of js/tasks/sp-vikunja-extras.js that only run on first use
 
 - Loads: lazy, loaded by `js/tasks/sp-vikunja-extras.js Lazy.group("spvpages")`; Actions and the Recurring tasks page split from js/tasks/sp-vikunja-extras.js for the start-up weight: the "spvpages" Lazy group.
-- Tests: features.smoke.js, startup-split.test.js
+- Tests: features.smoke.js, html-tag.smoke.js, startup-split.test.js
 
 <a id="f-js-tasks-template-gallery-categories-js"></a>
 ### js/tasks/template-gallery-categories.js
