@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the AI chat's saved chats, answer actions and Add to page dialog, and the AI builder's switch, start button and
+  extra context options (js/ai/chat.js) build their markup with the `html` tag; 37 `esc()` calls gone. New test HT-45.
 - App: the Microsoft 365 and Google Workspace section (js/integrations/workspace.js: the connect forms, the connected
   accounts and their features, the Teams and Google Chat forms) and the Link a cloud file dialog build their markup with
   the `html` tag; 37 `esc()` calls gone. New test HT-44.

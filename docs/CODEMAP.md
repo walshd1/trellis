@@ -3551,7 +3551,7 @@ AppFlowy parity, package D
 AI chat: answer actions (add to page, copy, make tasks, regenerate) and saved chats on this device (W10A: merged test hook; prefix w10a). Loads lazily, in the "ai" Lazy …
 
 - Loads: lazy, loaded by `js/settings/ai-switch.js Lazy.group("ai")`; From js/wave10-ai.js (step 3), at its slot in section order. Creates W10A (the merged test hook; {} in Node).
-- Tests: ai-session.smoke.js, d-ai.smoke.js, extension-order.smoke.js, features.smoke.js, r10-presets.smoke.js, wave10-ai.smoke.js
+- Tests: ai-session.smoke.js, d-ai.smoke.js, extension-order.smoke.js, features.smoke.js, html-tag.smoke.js, r10-presets.smoke.js, wave10-ai.smoke.js
 
 <a id="f-js-ai-copilot-js"></a>
 ### js/ai/copilot.js

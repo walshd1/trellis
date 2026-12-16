@@ -64,6 +64,8 @@
  *         catalogue with installed, updatable and new entries, empty and not loaded, its address, messages, as an artifact)
  *   HT-44 js/integrations/workspace.js the Microsoft 365 and Google Workspace section (before loading, as an artifact,
  *         not set up, the connect forms, connected with every feature on and off, without push) and Link a cloud file
+ *   HT-45 js/ai/chat.js the saved-chats list (each state), the answer actions, Add to page, the "Make changes" switch,
+ *         the library's AI start button and the page chat's extra context options
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1073,6 +1075,50 @@ const SNAP_WS = async () => {
   return out;
 };
 
+/* AI chat extras (HT-45): two saved chats and two pages with hostile titles, a conversation with hostile text. The
+   saved-chats list (as is, one open, while an answer is on its way, a delete to confirm, renaming, renamed, empty), the
+   answer actions (each answer, while busy), the Add to page dialog, the "Make changes" switch (off, on), the library's
+   AI start button and the page chat's extra context options. The chat page carries both copies' layers once the fixture
+   has loaded, so the last list and switch drawn are the ones compared, and the last AFTER hook of each kind is run. */
+const SEED_W10A = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  S.settings.featAI = true; saveSettings();
+  AFP.create({ title: "Page " + X, body: "x" }); AFP.create({ title: "", body: "y" });
+  return { pid: null };
+};
+const SNAP_W10A = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, K = "w10a-chats-v1", A = AFA.chat, keep = { list: localStorage.getItem(K), msgs: A.st.msgs, busy: A.st.busy };
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const last = (h, sel) => { const d = document.createElement("div"); d.innerHTML = h; const e = [...d.querySelectorAll(sel)].pop(); return e ? e.outerHTML : ""; };
+  const list = () => last(BODY["afa-chat"](), ".w10a-chats"), mode = () => last(BODY["afa-chat"](), ".aib-mode");
+  const after = (re, m) => AFTER.filter(f => re.test(String(f))).pop()(m);
+  const msgs = [{ role: "user", content: "Q " + X }, { role: "assistant", content: "A " + X }, { role: "user", content: "Q2" }, { role: "assistant", content: "A2" }];
+  const at = Date.UTC(2026, 0, 5);
+  try {
+    localStorage.setItem(K, JSON.stringify({ v: 1, list: [{ id: "c1" + X, title: "Chat " + X, at, msgs }, { id: "c2" + X, title: "", at, msgs: [] }] }));
+    A.st.msgs = msgs.slice(); A.st.busy = false;
+    out.list = list();
+    ACT["w10a-chat-open"](null, null, { v: "c1" + X }); A.st.msgs = msgs.slice(); out["list open"] = list();
+    A.st.busy = true; out["list busy"] = list(); A.st.busy = false;
+    ACT["w10a-chat-del"](null, null, { v: "c2" + X }); out["list delete"] = list();
+    ACT["w10a-chat-ren"](null, null, { v: "c1" + X }); out["list rename"] = list();
+    ACT["form:w10a-chat-ren"]({ dataset: { id: "c1" + X }, t: { value: "Renamed " + X } }); out["list renamed"] = list();
+    localStorage.setItem(K, JSON.stringify({ v: 1, list: [] })); out["list empty"] = list();
+    const box = document.createElement("div"); box.className = "afa-chat-log"; box.innerHTML = '<div class="afa-msg user">q</div><div class="afa-msg assistant">a</div><div class="afa-msg user">q</div><div class="afa-msg assistant">b</div>';
+    document.body.appendChild(box); after(/w10a-acts/, { kind: "afa-chat" }); out.actions = box.innerHTML;
+    box.querySelectorAll(".w10a-acts").forEach(e => e.remove()); A.st.busy = true; after(/w10a-acts/, { kind: "afa-chat" }); out["actions busy"] = box.innerHTML; A.st.busy = false; box.remove();
+    ACT["w10a-ans-page"](null, null, { v: 1 }); out["to page"] = wrap(); closeModal();
+    ACT["aib-mode"]({ checked: false }); out["mode off"] = mode(); ACT["aib-mode"]({ checked: true }); out["mode on"] = mode(); ACT["aib-mode"]({ checked: false });
+    const vb = document.getElementById("viewBody"), bar = document.createElement("div"); bar.className = "om-bar"; vb.appendChild(bar);
+    after(/aib-st/, { kind: "om-lib" }); out["library start"] = bar.innerHTML; bar.remove();
+    out["context options"] = DocsAI.ctxMore.filter(x => x.id === "aib").pop().opts();
+  } finally {
+    if (keep.list == null) localStorage.removeItem(K); else localStorage.setItem(K, keep.list);
+    A.st.msgs = keep.msgs; A.st.busy = keep.busy;
+  }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1105,6 +1151,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "account" ? [SEED_ACCT, SNAP_ACCT, "acct"]
     : files[0] === "plugin-packages" ? [SEED_PKG, SNAP_PKG, "plugins"]
     : files[0] === "workspace" ? [() => ({}), SNAP_WS, "workspace"]
+    : files[0] === "chat" ? [SEED_W10A, SNAP_W10A, "ai"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1251,5 +1298,11 @@ run(async () => {
     const now = await compare(p, ev, ok, "ws", ["workspace"]);
     ok(/qws-load/.test(now.idle) && /callout/.test(now.artifact) && /qws-connect/.test(now.connect) && /qws-cal-sync/.test(now.connected) && /qws-gmail-now/.test(now.connected) && /qws-subs/.test(now.connected) && /qws-chat-test/.test(now.connected)
       && !/qws-cal-sync/.test(now["connected off"]) && /disabled/.test(now["no push"]) && /<option value="google">/.test(now["link google"]) && /<option value="microsoft">/.test(now["link both"]), "the checked markup holds each state of the section and the link dialog");
+  }, O);
+  await T("HT-45", async ({ p, ev, ok }) => { // js/ai/chat.js
+    const now = await compare(p, ev, ok, "w10a", ["chat"]);
+    ok(/w10a-chat-open/.test(now.list) && /aria-current="true"/.test(now["list open"]) && /disabled/.test(now["list busy"]) && /btn sm danger/.test(now["list delete"]) && /w10a-ren/.test(now["list rename"]) && /Renamed/.test(now["list renamed"])
+      && /chatsEmpty|saved here/.test(now["list empty"]) && (now.actions.match(/w10a-acts/g) || []).length === 2 && /w10a-ans-regen/.test(now.actions) && !/w10a-acts/.test(now["actions busy"])
+      && /w10a-pg-pick/.test(now["to page"]) && / checked/.test(now["mode on"]) && /aib-start/.test(now["library start"]) && /x:aib:file/.test(now["context options"]), "the checked markup holds the saved chats in each state, the answer actions, the dialog, the switch, the start button and the context options");
   }, O);
 });
