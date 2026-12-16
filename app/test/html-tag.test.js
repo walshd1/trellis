@@ -14,7 +14,7 @@
  *   HT-13 js/ai/ai-context.js the attachment, collection and whole-workspace pickers (empty, full, encrypted): same HTML
  *   HT-14 js/ai/ai-canvas.js the Brainstorm, Make it real and Touch up dialogs: the same HTML as before (and Make it real
  *         still hands the cleaned page to its frame)
- *   HT-34 a file that reads HtmlTag is never fetched on its own before js/core/html-tag.js: a direct lzSrc / loadJs of it
+ *   HT-34 a file that reads HtmlTag is never fetched on its own before js/core/html-tag.js: a direct lzSrc / loadJs / lzJS of it
  *         names the tag first in the same chain (Lazy.load does that for every group's files)
  * HT-07 to HT-14 run app/test/fixtures/html-tag/files.before.js, ai-build.before.js, ai-context.before.js and
  * ai-canvas.before.js (the files before the conversion)
@@ -393,10 +393,11 @@ async function previewOf(x, id) {
     const js = walk(path.join(APP, "js")).map(f => ({ rel: path.relative(APP, f).split(path.sep).join("/"), src: fs.readFileSync(f, "utf8") }));
     const users = new Set(js.filter(f => f.rel !== "js/core/html-tag.js" && /=\s*HtmlTag\b/.test(f.src)).map(f => f.rel));
     const bad = [];
-    for (const f of js) for (const m of f.src.matchAll(/\b(?:lzSrc|loadJs)\(\s*"(js\/[^"]+)"\s*\)/g)) {
-      if (!users.has(m[1])) continue;
+    for (const f of js) for (const m of f.src.matchAll(/\b(?:(?:lzSrc|loadJs)\(\s*"(js\/[^"]+)"|lzJS\(\s*"([^"]+)")\s*\)/g)) {
+      const src = m[1] || "js/" + m[2] + ".js";
+      if (!users.has(src)) continue;
       const line = f.src.slice(f.src.lastIndexOf("\n", m.index) + 1, m.index);
-      if (!line.includes('lzSrc("js/core/html-tag.js")')) bad.push(f.rel + " loads " + m[1]);
+      if (!line.includes('lzSrc("js/core/html-tag.js")') && !line.includes('lzJS("core/html-tag")')) bad.push(f.rel + " loads " + src);
     }
     assert.ok(users.size > 20, "files that use the html tag: " + users.size);
     assert.deepEqual(bad, [], "fetched without js/core/html-tag.js first (use Lazy.load of its group)");

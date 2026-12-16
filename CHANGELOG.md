@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the dashboards and the Your work page in js/plane/dashboards.js build their markup with the `html` tag; all 20
+  `esc()` calls are gone. The file is fetched on first use, so its loader fetches js/core/html-tag.js first, and the
+  html-tag unit test (HT-34) now checks `lzJS()` loads as well as `lzSrc()` and `loadJs()`. HT-78 compares the markup
+  before and after; it loads the old copy with its one top-level declaration rewritten, since the page already has it.
 - App: the AI writer, the picture dialog, the AI Settings section, the AI fields, AI chat, the search overview and meeting
   notes in js/ai/ai-writer.js build their markup with the `html` tag: 157 of its 158 `esc()` calls are gone. The one left
   is the plain-text fallback of the citation renderer. HT-77 compares the markup before and after.

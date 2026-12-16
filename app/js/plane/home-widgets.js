@@ -70,7 +70,7 @@
     vb.insertAdjacentHTML("beforeend", String(html`<div class="hstack plr-addw"><span class="muted pl-small">${T("addWidget", "Add a widget")}:</span><button type="button" class="btn sm" data-act="plr-w-add" data-v="links">${raw(ic("link"))}${T("quickLinks", "Quick links")}</button><button type="button" class="btn sm" data-act="plr-w-add" data-v="dash">${raw(ic("chart"))}${T("dashboard", "Dashboard")}</button><button type="button" class="btn sm" data-act="plr-w-add" data-v="updates">${raw(ic("star"))}${T("updatesW", "Status updates")}</button></div>`));
   });
   /* Dashboards and Your work (FULL-PLANE 91, 99): js/plane/dashboards.js; the routes and sidebar entries are js/plane/home-analytics.js stubs */
-  BODY.pld = m => (globalThis.PlaneDash ? PlaneDash.body(m) : (lzJS("plane/dashboards").then(() => renderBody()), "<p class=muted>…</p>"));
+  BODY.pld = m => (globalThis.PlaneDash ? PlaneDash.body(m) : (lzJS("core/html-tag").then(() => lzJS("plane/dashboards")).then(() => renderBody()), "<p class=muted>…</p>"));
   ACT["plr-w-add"] = (el, e, c) => { const k = c.v; if (k === "updates" && homeW().some(w => w && w.kind === "updates")) { toast(T("haveW", "That widget is already on Home.")); return; } setSetting("homeWidgets", homeW().concat([Object.assign({ id: "plr-" + k + "-" + rid(), on: true, kind: k }, k === "links" ? { links: [] } : k === "dash" ? { axis: "state", chart: "bar", src: "" } : {})])); renderBody(); };
 
   addStyle(`

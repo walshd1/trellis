@@ -130,6 +130,8 @@
  *         views, and the views, project, area and saved filter dialogs
  *   HT-77 js/ai/ai-writer.js the writer and picture dialogs in each state, the AI Settings section, the AI field types, AI
  *         chat, the search overview and meeting notes
+ *   HT-78 js/plane/dashboards.js the Dashboards list (with a delete confirm), a dashboard viewed and customised, an empty
+ *         one, a missing one, and the Your work page on each tab, for you and for another assignee
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2177,6 +2179,44 @@ const SNAP_AIW = async ([[tid, uid, pjid, pgid]]) => {
   return out;
 };
 
+/* Dashboards (HT-78): dashboards and the Your work page drawn by PlaneDash.body for each route and state. The page reads
+   globalThis.PlaneDash, not the name, so the old copy (loaded with its one top-level const made a global assignment, see
+   LOAD_AS) is the one drawn the second time. */
+const SEED_PLD = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, now = Date.now();
+  S.settings.myName = "Priya";
+  const p = createProject({ name: "Dash " + X }); p.identifier = "DSH"; p.states = Plane.defaultStates(newId); saveProject(p);
+  const mk = (title, f) => { const t = createTask({ title, projectId: p.id }); Object.assign(t, f); S.tasks[t.id] = t; return t; };
+  mk("Mine " + X, { assignees: ["Priya"], assignee: "Priya", priority: "high", due: "2026-11-01", createdBy: "Priya", activity: [{ at: now - 3600e3, by: "Priya", kind: "added" }, { at: now - 1800e3, by: "Priya", field: "title", from: "Old " + X, to: "Mine " + X }] });
+  mk("Low " + X, { assignees: ["Priya"], assignee: "Priya", priority: "low", status: "next" });
+  mk("Done " + X, { assignees: ["Priya"], assignee: "Priya", status: "done", completedAt: now - 9 * 864e5 });
+  mk("Made " + X, { createdBy: "Priya", subscribed: true });
+  mk("Theirs " + X, { assignees: ["Bob " + X], assignee: "Bob " + X, priority: "medium", createdBy: "Bob " + X, activity: [{ at: now - 7200e3, by: "Bob " + X, kind: "completed" }] });
+  S.settings.dashboards = [
+    { id: "pldA", name: "Board " + X, updatedAt: now, widgets: [{ id: "w1", kind: "assigned", w: 2, h: 2 }, { id: "w2", kind: "work", w: 4, h: 1 }, { id: "w3", kind: "links", w: 1, h: 1, links: [] }, { id: "w4", kind: "nothing-" + X, w: 1, h: 1 }, { id: "w5", kind: "stickies", w: 9, h: 0 }] },
+    { id: "pldB", name: "Empty " + X, updatedAt: now, widgets: [] }];
+  return { pid: p.id };
+};
+const SNAP_PLD = async () => {
+  if (!globalThis.PlaneDash) await lzJS("core/html-tag").then(() => lzJS("plane/dashboards"));
+  const D = globalThis.PlaneDash, out = {}, u = S.ui.pld = S.ui.pld || {}, keep = { ...u };
+  const b = route => D.body({ route });
+  try {
+    Object.assign(u, { edit: false, del: null, who: "", tab: "assigned" });
+    out.list = b("dashboards"); u.del = "pldA"; out["list confirm"] = b("dashboards"); u.del = null;
+    out["dash view"] = b("dash-pldA"); out["empty view"] = b("dash-pldB"); out.gone = b("dash-nope");
+    u.edit = true; out["dash edit"] = b("dash-pldA"); out["empty edit"] = b("dash-pldB"); u.edit = false;
+    ["assigned", "created", "subscribed", "activity"].forEach(t => { u.tab = t; out["work " + t] = b("your-work"); });
+    const bob = D.people().find(x => /^Bob/.test(x.name)); u.who = bob ? bob.key : "";
+    ["assigned", "activity"].forEach(t => { u.tab = t; out["work of " + t] = b("your-work"); });
+    u.who = ""; const name = S.settings.myName; S.settings.myName = ""; u.tab = "assigned"; out["work no name"] = b("your-work"); S.settings.myName = name;
+  } finally { Object.keys(u).forEach(k => delete u[k]); Object.assign(u, keep); }
+  return out;
+};
+/* Files with a top-level declaration that the old copy would declare again: the copy is loaded, from a blob: address, with
+   it rewritten. */
+const LOAD_AS = { dashboards: src => src.replace(/^const PlaneDash = /m, "globalThis.PlaneDash = ").replace(/^globalThis\.PlaneDash = PlaneDash;.*$/m, "") };
+
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
    resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
    review with a hostile transcript and tasks (dates, a project with a hostile name), no tasks found and not searched yet;
@@ -2269,6 +2309,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "planning-pages" ? [SEED_PN, SNAP_PN, "pnpages"]
     : files[0] === "reports" ? [SEED_RPT, SNAP_RPT, "reports"]
     : files[0] === "ai-writer" ? [SEED_AIW, SNAP_AIW, "ai"]
+    : files[0] === "dashboards" ? [SEED_PLD, SNAP_PLD, "planehome"]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -2278,7 +2319,11 @@ const compare = async (p, ev, ok, which, files) => {
   const now = await stable(ev, snap, [pid, which]);
   const k0 = home ? await ev(() => [PLH.kinds.length, AFTER.length]) : null;
   if (pre) await ev(pre); // state a file captures when it loads, put back for its second copy
-  for (const f of files) await p.addScriptTag({ url: fixture(f, p) });
+  for (const f of files) {
+    if (!LOAD_AS[f]) { await p.addScriptTag({ url: fixture(f, p) }); continue; }
+    const src = LOAD_AS[f](require("fs").readFileSync(path.join(__dirname, "fixtures", "html-tag", f + ".before.js"), "utf8"));
+    await ev(code => new Promise((res, rej) => { const s = document.createElement("script"); s.src = URL.createObjectURL(new Blob([code], { type: "text/javascript" })); s.onload = res; s.onerror = rej; document.head.appendChild(s); }), src); // the page's CSP allows blob: scripts, not inline ones
+  }
   if (files.includes("home-widgets")) await ev(([k, a]) => { PLH.kinds.splice(k - 1, 1); AFTER.splice(a - 1, 1); }, k0);
   const before = await stable(ev, snap, [pid, which]);
   const keys = Object.keys(now);
@@ -2633,5 +2678,15 @@ run(async () => {
       && /afa-msg assistant muted/.test(now["chat thinking"]) && (now["chat answer"].match(/afa-cite/g) || []).length >= 2 && /afa-err/.test(now["chat error"]) && /btnchip on/.test(now["chat sources"]) && /afa-off/.test(now["chat unavailable"])
       && /data-act="afa-ov"/.test(now["overview ask"]) && /muted/.test(now["overview thinking"]) && /afa-cite/.test(now["overview answer"]) && /afa-err/.test(now["overview error"]) && /afa-ov card/.test(now["overview unavailable"]) && now["overview unavailable"] !== now["overview ask"],
     "the checked markup holds each writer and picture state, the three Settings forms, meeting notes, the AI fields, each chat state and the search overview");
+  }, O);
+  await T("HT-78", async ({ p, ev, ok }) => { // js/plane/dashboards.js
+    const now = await compare(p, ev, ok, "pld", ["dashboards"]);
+    ok(/pld-new/.test(now.list) && /pld-open/.test(now.list) && /btn sm danger/.test(now["list confirm"]) && /pld-grid/.test(now["dash view"]) && !/pld-tools/.test(now["dash view"])
+      && /pld-tools/.test(now["dash edit"]) && /pld-rz/.test(now["dash edit"]) && /data-form="pld-ren"/.test(now["dash edit"]) && /<option value="links">/.test(now["dash edit"])
+      && !/pld-grid/.test(now["empty view"]) && /data-form="pld-ren"/.test(now["empty edit"]) && /muted/.test(now.gone) && now.gone !== now["empty view"]
+      && /pld-stats/.test(now["work assigned"]) && /plr-bars/.test(now["work assigned"]) && /pld-wk/.test(now["work assigned"]) && /pld-who/.test(now["work assigned"]) && /class="n"/.test(now["work assigned"])
+      && /pld-act/.test(now["work activity"]) && now["work created"] !== now["work subscribed"] && /selected/.test(now["work of assigned"]) && /pld-act/.test(now["work of activity"])
+      && /pl-small/.test(now["work no name"]),
+    "the checked markup holds the list and its confirm, each dashboard state and the Your work page on each tab, for you and another assignee");
   }, O);
 });
