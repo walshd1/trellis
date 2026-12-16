@@ -144,6 +144,9 @@
  *   HT-82 js/integrations/jira-omni.js: the task drawer's Jira and OpenProject sections, the Jira page in each state,
  *         Settings → Integrations, the Create issue, transition, import preview and Import & export dialogs, the issue-type
  *         list and the toast offering to close an issue in Jira as well
+ *   HT-83 js/tasks/time-tracking-ui.js: Finish day on each tab (with and without counters, with the unfinished-day offer),
+ *         Finish week's plan, the Worklog (closed, open, a time being edited), the Export worklog dialog as CSV and as text
+ *         and Settings → Time tracking, breaks and timers
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2400,6 +2403,47 @@ const SNAP_JIRA = async ([pid]) => {
   }
   return out;
 };
+/* Finish day and the Worklog (HT-83): BODY["finish-day"] and BODY.worklog, which the old copy sets again, on each tab and
+   in each state (the unfinished-day offer, Finish week's plan, a day's work hours, a time being edited, closed and open
+   months), the Export worklog dialog in both formats and Settings → Time tracking, breaks and timers. Tracked time on four
+   days, counters, a reflection and tags, task and project names carry markup. */
+const SEED_TTUI = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, h = SP._h, d = h.spDay(), T = today();
+  const pr = createProject({ name: "Client " + X }), pr2 = createProject({ name: "Other" });
+  const mk = (title, f) => { const t = createTask(Object.assign({ title }, f)); return S.tasks[t.id]; };
+  const a = mk("Worked " + X, { projectId: pr.id, tags: ["t" + X, "plain"], estimate: 90 }), b = mk("Done " + X, { projectId: pr2.id }), c = mk("Due " + X, { due: T, estimate: 30 });
+  const z = mk("Old " + X, {}); mk("Tomorrow " + X, { due: addDays(T, 1) }); mk("Mine " + X, { myDay: T });
+  h.spAddSec(a, d, 5400); h.spAddSec(a, addDays(d, -1), 600); h.spAddSec(b, d, 1200); h.spAddSec(z, addDays(d, -45), 3600); h.spAddSec(z, addDays(d, -400), 60);
+  Object.assign(b, { status: "done", completedAt: Date.now() }); Object.assign(z, { status: "archived", archivedAt: Date.now() });
+  [a, b, z].forEach(saveTask);
+  S.settings.counters = [{ id: "c1", title: "Water " + X, type: "click", color: "#18f" + X, countOnDay: { [d]: 3 } }, { id: "c2", title: "Read", type: "stopwatch", countOnDay: { [d]: 1500 } }];
+  const at = (hh, mm) => { const x = parseYmd(d); x.setHours(hh, mm, 0, 0); return x.getTime(); };
+  S.settings.workDays = { [d]: { s: at(9, 5), e: at(17, 30), b: 2, bt: 1200 } };
+  S.settings.metrics = { [d]: { impact: 3, energy: 1, reflection: "Went " + X, focusSessions: [{ minutes: 25 }, { minutes: 50 }] } };
+  saveSettings();
+  return { pid: JSON.stringify({ a: a.id, d }) };
+};
+const SNAP_TTUI = ([pid]) => {
+  const I = JSON.parse(pid), out = {}, X = `<img src=x onerror="alert(1)">'&amp;"`, u = S.ui, keep = { tab: u.fdTab, week: u.fdWeek, open: u.wlOpen, edit: u.wlEdit, ex: u.spEx, warn: S.settings.warnUnfinishedDay };
+  const modal = () => { const m = document.querySelector("#modalWrap .modal"); const h = m ? m.innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#") : ""; closeModal(); return h; };
+  try {
+    u.fdWeek = false; S.settings.warnUnfinishedDay = true;
+    ["review", "evaluate", "plan"].forEach(t => { u.fdTab = t; out["day " + t] = BODY["finish-day"](); });
+    u.fdWeek = true; out["week plan"] = BODY["finish-day"](); u.fdTab = "review"; out["week review"] = BODY["finish-day"]();
+    u.fdWeek = false; S.settings.warnUnfinishedDay = null; lpSet("fdOfferShown", false); out["day offer"] = BODY["finish-day"]();
+    const cs = S.settings.counters; S.settings.counters = []; out["day no counters"] = BODY["finish-day"](); S.settings.counters = cs;
+    u.wlOpen = null; u.wlEdit = null; out.worklog = BODY.worklog();
+    const all = {}; [...BODY.worklog().matchAll(/data-v="([^"]+)"/g)].forEach(m => { all[m[1]] = true; }); u.wlOpen = all; out["worklog more open"] = BODY.worklog();
+    const tree = SP.worklogTree(Object.values(S.tasks).filter(t => !t.deletedAt)); u.wlOpen = {}; tree.forEach(Y => { u.wlOpen[Y.key] = true; Y.months.forEach(M => { u.wlOpen[M.key] = true; M.weeks.forEach(W => { u.wlOpen[M.key + "-w" + W.key] = true; }); }); });
+    out["worklog all open"] = BODY.worklog(); u.wlEdit = I.d + "|" + I.a; out["worklog editing"] = BODY.worklog(); u.wlEdit = null;
+    u.spEx = null; ACT["sp-export"](); out["export csv"] = modal();
+    Object.assign(u.spEx, { fmt: "text", cols: ["DATE", "TITLES", "TIME_STR"], roundTime: 15, sep: " " + X, projectId: Object.values(S.projects).find(p => p.name === "Client " + X).id }); ACT["sp-export"](); out["export text"] = modal();
+    out.settings = SP._h.settingsHTML();
+  } finally {
+    Object.assign(u, { fdTab: keep.tab, fdWeek: keep.week, wlOpen: keep.open, wlEdit: keep.edit, spEx: keep.ex }); S.settings.warnUnfinishedDay = keep.warn;
+  }
+  return out;
+};
 /* Files with a top-level declaration that the old copy would declare again: the copy is loaded, from a blob: address, with
    it rewritten. */
 const LOAD_AS = {
@@ -2506,6 +2550,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "objects-views" ? [SEED_OMV, SNAP_OMV, () => OM.ui().then(() => true)]
     : files[0] === "objects-dates" ? [SEED_OMV, SNAP_OMDG, () => OM.ui().then(() => true)]
     : files[0] === "jira-omni" ? [SEED_JIRA, SNAP_JIRA, "connectors"]
+    : files[0] === "time-tracking-ui" ? [SEED_TTUI, SNAP_TTUI, "timetracking"]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -2928,5 +2973,15 @@ run(async () => {
       && /<option>Bug &lt;img/.test(now["issue types"]) && /int-wrap/.test(now["dialog integrations"]) && /int-chips/.test(now["dialog preview"]) && /int-warn/.test(now["dialog preview"]) && /int-sample/.test(now["dialog preview"])
       && /int-msg err/.test(now["dialog preview error"]) && /disabled/.test(now["dialog preview empty"]) && /jira-trans/.test(now["dialog transitions"]) && /<button>/.test(now.toast),
     "the checked markup holds the drawer sections, the Jira page in each state, Settings, every dialog, the issue-type list and the toast");
+  }, O);
+  await T("HT-83", async ({ p, ev, ok }) => { // js/tasks/time-tracking-ui.js
+    const now = await compare(p, ev, ok, "ttui", ["time-tracking-ui"]);
+    ok(/sp-fd-grid/.test(now["day review"]) && /sp-cdot/.test(now["day review"]) && /sp-table/.test(now["day review"]) && /class='muted'>No tag/.test(now["day review"]) && /sp-hl/.test(now["day review"])
+      && /value="09:05"/.test(now["day review"]) && /seg/.test(now["day evaluate"]) && /class="on"/.test(now["day evaluate"]) && /spReflect/.test(now["day evaluate"]) && /sp-fd-add/.test(now["day plan"])
+      && /sp-fd-move/.test(now["day plan"]) && /sp-days/.test(now["week plan"]) && /sp-fd-day/.test(now["week plan"]) && /sp-fd-offer/.test(now["day offer"]) && !/sp-fd-offer/.test(now["day review"])
+      && !/sp-cdot/.test(now["day no counters"]) && /sp-wl-day/.test(now.worklog) && /<details class="sp-wl" open>/.test(now.worklog) && /sp-wl-restore/.test(now["worklog all open"])
+      && /<input class="ctl sm"/.test(now["worklog editing"]) && /sp-ex-grid/.test(now["export csv"]) && /btnchip on/.test(now["export text"]) && /class="mono">2</.test(now["export text"])
+      && /sp-set/.test(now.settings) && /checked/.test(now.settings) && /type="time"/.test(now.settings),
+    "the checked markup holds each Finish day tab, Finish week's plan, the offer, the Worklog closed, open and editing, the export dialog both ways and the settings");
   }, O);
 });

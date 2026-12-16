@@ -1422,7 +1422,7 @@ The Habits and Boards pages of js/tasks/time-tracking.js (Super Productivity sim
 Time tracking pages (Super Productivity)
 
 - Loads: lazy, loaded by `js/tasks/time-tracking.js Lazy.group("timetracking")`; Finish day, the Worklog and its export and the time-tracking Settings section, split from js/tasks/time-tracking.js: the "timetracking" Lazy group.
-- Tests: extension-order.smoke.js, features.smoke.js, ws1-gaps.smoke.js, ws1-gaps.test.js
+- Tests: extension-order.smoke.js, features.smoke.js, html-tag.smoke.js, ws1-gaps.smoke.js, ws1-gaps.test.js
 
 <a id="f-js-tasks-todoist-ticktick-pages-js"></a>
 ### js/tasks/todoist-ticktick-pages.js
