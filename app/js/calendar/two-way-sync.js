@@ -6,13 +6,14 @@
  * ACT handlers: gx-cal-on, gx-cal-provider, gx-cal-id, gx-cal-inbox, gx-cal-import, gx-cal-auto, gx-cal-proj,
  *   gx-cal-sync. Registers: Hooks: task:saved (its Pipes gcal:raw filter is in js/sync/auto-sync.js, at start-up). Settings written: gxCal (not in SYNC_KEYS). Strings:
  *   w5d.*.
- * Tests: integrations-extra.smoke.js, wave9-data.smoke.js.
+ * Tests: integrations-extra.smoke.js, wave9-data.smoke.js, html-tag.smoke.js (HT-53).
  */
 "use strict";
 (function () {
   if (!window.GXUI) return;
   const W = GXUI;
   const { IT, accountHTML, acct, apps, authFor, direct, errText, getMcp, liveProjects, msgHTML, net, refresh, say, sw, when } = W._h;
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   /* ---------------- Two-way calendar sync (Todoist 96 / 97, TickTick 68) ---------------- */
   const calCfg = () => S.settings.gxCal || {};
   const calCfgW = patch => { setSetting("gxCal", Object.assign({}, calCfg(), patch)); };
@@ -60,18 +61,18 @@
   function calHTML() {
     const c = calCfg(); const r = c.lastResult;
     const gcalOk = !apps() && !!(window.claude && window.claude.use);
-    return `<p class="muted gx-note">${esc(IT("calSub", "Tasks with a date in the projects you choose become calendar events. Edits on either side carry over: move or rename the event and the task follows; change the task and the event follows. When both changed, the newest change wins. Completing or deleting a task removes its event; deleting the event removes the task's date."))}</p>
-      ${sw("gx-cal-on", !!c.on, IT("calOn", "Two-way calendar sync"), "")}
-      <div class="fl-grid"><label>${esc(IT("calWith", "Calendar"))}<select class="ctl" data-act-change="gx-cal-provider"><option value="gcal" ${c.provider !== "outlook" && c.provider !== "google" ? "selected" : ""}>${esc(IT("gcalConn", "Google Calendar (claude.ai connector)"))}${gcalOk ? "" : " — " + esc(IT("claudeOnly", "claude.ai only"))}</option><option value="google" ${c.provider === "google" ? "selected" : ""}>${esc(IT("gcDirect", "Google Calendar (sign in with Google)"))}${direct() ? "" : " — " + esc(IT("gcAppsOnly", "apps and web page"))}</option><option value="outlook" ${c.provider === "outlook" ? "selected" : ""}>${esc(direct() ? LX("w5d.outlookDirect", "Outlook / Microsoft 365") : IT("outlookGraph", "Outlook / Microsoft 365 (apps)"))}</option></select></label>
-        <label>${esc(IT("calId", "Calendar ID (empty = main calendar)"))}<input class="ctl" data-act-change="gx-cal-id" value="${esc(c.calendarId || "")}" placeholder="primary" spellcheck="false"></label></div>
-      <div class="gx-projs" role="group" aria-label="${esc(IT("calProjects", "Projects that sync"))}"><div class="lbl">${esc(IT("calProjects", "Projects that sync"))}</div>
-        <label class="switch"><input type="checkbox" data-act-change="gx-cal-inbox" ${c.inbox ? "checked" : ""}><span>${esc(IT("noProject", "Tasks without a project"))}</span></label>
-        ${liveProjects().map(p => `<label class="switch"><input type="checkbox" data-act-change="gx-cal-proj" data-v="${esc(p.id)}" ${p.gxCalSync ? "checked" : ""}><span>${esc(p.name)}</span></label>`).join("")}</div>
-      ${sw("gx-cal-import", !!c.importNew, IT("calImport", "Turn new events in this calendar into tasks"), IT("calImportSub", "Use a calendar of its own for this (set its ID above), or every meeting becomes a task."))}
-      ${sw("gx-cal-auto", !!c.auto, IT("calAuto", "Sync automatically"), IT("calAutoSub", "Every 15 minutes and shortly after you change a synced task, while Trellis is open (on claude.ai after the first sync you start)."))}
-      <div class="fl-inline"><button type="button" class="btn primary" data-act="gx-cal-sync" ${W.busy.cal || !c.on ? "disabled" : ""}>${esc(W.busy.cal ? IT("syncing", "Syncing…") : IT("syncNow", "Sync now"))}</button><span class="muted">${esc(IT("lastRun", "Last run: {when}", { when: when(c.lastRun) }))}</span></div>
-      ${c.provider === "outlook" ? accountHTML("gxMs", "microsoft", "Microsoft") : c.provider === "google" && W.gcalDirectHTML ? W.gcalDirectHTML() : ""}${msgHTML("cal")}
-      <p class="muted gx-note">${esc(IT("calCaldav", "Apple Calendar / Reminders, Thunderbird, DAVx5 and Tasks.org: add your Trellis Sync server as a CalDAV account (address https://your-server/dav/, your sync token as the password)."))}</p>`;
+    return String(html`<p class="muted gx-note">${IT("calSub", "Tasks with a date in the projects you choose become calendar events. Edits on either side carry over: move or rename the event and the task follows; change the task and the event follows. When both changed, the newest change wins. Completing or deleting a task removes its event; deleting the event removes the task's date.")}</p>
+      ${raw(sw("gx-cal-on", !!c.on, IT("calOn", "Two-way calendar sync"), ""))}
+      <div class="fl-grid"><label>${IT("calWith", "Calendar")}<select class="ctl" data-act-change="gx-cal-provider"><option value="gcal" ${c.provider !== "outlook" && c.provider !== "google" ? "selected" : ""}>${IT("gcalConn", "Google Calendar (claude.ai connector)")}${gcalOk ? "" : " — " + IT("claudeOnly", "claude.ai only")}</option><option value="google" ${c.provider === "google" ? "selected" : ""}>${IT("gcDirect", "Google Calendar (sign in with Google)")}${direct() ? "" : " — " + IT("gcAppsOnly", "apps and web page")}</option><option value="outlook" ${c.provider === "outlook" ? "selected" : ""}>${direct() ? LX("w5d.outlookDirect", "Outlook / Microsoft 365") : IT("outlookGraph", "Outlook / Microsoft 365 (apps)")}</option></select></label>
+        <label>${IT("calId", "Calendar ID (empty = main calendar)")}<input class="ctl" data-act-change="gx-cal-id" value="${c.calendarId || ""}" placeholder="primary" spellcheck="false"></label></div>
+      <div class="gx-projs" role="group" aria-label="${IT("calProjects", "Projects that sync")}"><div class="lbl">${IT("calProjects", "Projects that sync")}</div>
+        <label class="switch"><input type="checkbox" data-act-change="gx-cal-inbox" ${c.inbox ? "checked" : ""}><span>${IT("noProject", "Tasks without a project")}</span></label>
+        ${liveProjects().map(p => html`<label class="switch"><input type="checkbox" data-act-change="gx-cal-proj" data-v="${p.id}" ${p.gxCalSync ? "checked" : ""}><span>${p.name}</span></label>`)}</div>
+      ${raw(sw("gx-cal-import", !!c.importNew, IT("calImport", "Turn new events in this calendar into tasks"), IT("calImportSub", "Use a calendar of its own for this (set its ID above), or every meeting becomes a task.")))}
+      ${raw(sw("gx-cal-auto", !!c.auto, IT("calAuto", "Sync automatically"), IT("calAutoSub", "Every 15 minutes and shortly after you change a synced task, while Trellis is open (on claude.ai after the first sync you start).")))}
+      <div class="fl-inline"><button type="button" class="btn primary" data-act="gx-cal-sync" ${W.busy.cal || !c.on ? "disabled" : ""}>${W.busy.cal ? IT("syncing", "Syncing…") : IT("syncNow", "Sync now")}</button><span class="muted">${IT("lastRun", "Last run: {when}", { when: when(c.lastRun) })}</span></div>
+      ${raw(c.provider === "outlook" ? accountHTML("gxMs", "microsoft", "Microsoft") : c.provider === "google" && W.gcalDirectHTML ? W.gcalDirectHTML() : "")}${raw(msgHTML("cal"))}
+      <p class="muted gx-note">${IT("calCaldav", "Apple Calendar / Reminders, Thunderbird, DAVx5 and Tasks.org: add your Trellis Sync server as a CalDAV account (address https://your-server/dav/, your sync token as the password).")}</p>`);
   }
   ACT["gx-cal-on"] = el => calCfgW({ on: !!el.checked });
   ACT["gx-cal-provider"] = el => { calCfgW({ provider: el.value }); refresh(); };

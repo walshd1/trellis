@@ -80,6 +80,8 @@
  *         (unread and read, a reminder whose task is gone, none)
  *   HT-52 js/calendar/subscriptions-ui.js the calendar subscriptions section (no feeds; address feeds, a failing one, an
  *         imported file with unreadable repeat rules; unnamed feeds)
+ *   HT-53 js/calendar/two-way-sync.js the two-way calendar sync section (off; each provider; a hostile calendar ID and
+ *         message; projects that sync or not; a run in progress)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1357,6 +1359,27 @@ const SNAP_VXS = async () => {
   return out;
 };
 
+/* Two-way calendar sync (HT-53): its Settings section with sync off and on, each provider, a hostile calendar ID and
+   message, projects with hostile names (synced or not), the inbox, import and automatic switches, and a run in progress. */
+const SEED_CAL = () => { const X = `<img src=x onerror="alert(1)">'&amp;"`; createProject({ name: "Cal " + X }); createProject({ name: "Other " + X }); return {}; };
+const SNAP_CAL = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, st = S.settings, W = GXUI, keep = { cal: st.gxCal, msg: W.msg.cal, busy: W.busy.cal };
+  const ps = ["Cal " + X, "Other " + X].map(n => Object.values(S.projects).find(q => q.name === n)); ps[0].gxCalSync = true; ps[1].gxCalSync = false; ps.forEach(saveProject);
+  const H = () => W._h.calHTML();
+  try {
+    st.gxCal = {}; out.off = H();
+    st.gxCal = { on: true, provider: "gcal", calendarId: "cal" + X, inbox: true, importNew: true, auto: true, lastRun: Date.now() - 36e5 }; out.gcal = H();
+    st.gxCal = { on: true, provider: "google", calendarId: "", lastRun: 0 }; W.msg.cal = { msg: "Broke " + X, kind: "err" }; out.google = H();
+    st.gxCal = { on: true, provider: "outlook", calendarId: X }; W.msg.cal = { msg: "Done " + X, kind: "ok" }; out.outlook = H();
+    W.busy.cal = true; out.busy = H();
+    st.gxCal = { on: false, provider: "outlook" }; W.busy.cal = false; W.msg.cal = null; out["outlook off"] = H();
+    ps[1].gxCalSync = true; saveProject(ps[1]); st.gxCal = { on: true, provider: "other" + X, inbox: false }; out["unknown provider"] = H();
+    st.gxCal = { on: true, provider: "gcal", auto: true, importNew: false, lastRun: Date.now() }; out["gcal ran now"] = H();
+    W.busy.cal = true; st.gxCal = { on: false }; out["busy off"] = H();
+  } finally { st.gxCal = keep.cal; W.msg.cal = keep.msg; W.busy.cal = keep.busy; ps.forEach(q => { q.gxCalSync = false; saveProject(q); }); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1397,6 +1420,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "filter-builder" ? [SEED_FB, SNAP_FB, "filterbuilder"]
     : files[0] === "sp-vikunja-pages" ? [SEED_SPV, SNAP_SPV, "spvpages"]
     : files[0] === "subscriptions-ui" ? [() => ({}), SNAP_VXS, "calendar"]
+    : files[0] === "two-way-sync" ? [SEED_CAL, SNAP_CAL, "calsync"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1583,5 +1607,10 @@ run(async () => {
   await T("HT-52", async ({ p, ev, ok }) => { // js/calendar/subscriptions-ui.js
     const now = await compare(p, ev, ok, "vxs", ["subscriptions-ui"]);
     ok(!/vx-feed"/.test(now.none) && (now.feeds.match(/class="vx-feed"/g) || []).length === 3 && /vx-ics-refresh/.test(now.feeds) && /warnchip/.test(now.feeds) && /2 events/.test(now.feeds) && /vx-ics-file/.test(now.none) && /cal\.test/.test(now.feeds), "the checked markup holds each feed, its events, errors and unreadable rules, and the forms");
+  }, O);
+  await T("HT-53", async ({ p, ev, ok }) => { // js/calendar/two-way-sync.js
+    const now = await compare(p, ev, ok, "cal", ["two-way-sync"]);
+    ok(/gx-cal-provider/.test(now.off) && (now.gcal.match(/data-act-change="gx-cal-proj"/g) || []).length >= 2 && /gx-msg/.test(now.google) && /disabled/.test(now.busy) && /disabled/.test(now["outlook off"]) && !/ disabled>/.test(now.gcal)
+      && /value="cal&lt;img/.test(now.gcal) && /&lt;img/.test(now.google), "the checked markup holds the provider choice, the calendar ID, the projects, the switches, the message and Sync now");
   }, O);
 });

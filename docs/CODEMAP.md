@@ -2022,7 +2022,7 @@ Calendar subscriptions in Settings
 Two-way calendar sync with Google or Outlook
 
 - Loads: lazy, loaded by `js/sync/auto-sync.js Lazy.group("calsync")`; From js/integrations-extra.js (step 3), at its slot in section order. Its Hooks "task:saved" listener (step 5; it wrapped saveTask) runs after js/sync/sync-settings.js's; its Google Calendar filter is a Pipes "gcal:raw" stage (step 5).
-- Tests: features.smoke.js, integrations-extra.smoke.js, wave9-data.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, integrations-extra.smoke.js, wave9-data.smoke.js
 
 <a id="f-js-calendar-week-numbers-js"></a>
 ### js/calendar/week-numbers.js
