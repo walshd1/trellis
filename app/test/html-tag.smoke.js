@@ -45,6 +45,8 @@
  *         report and the interval dialog (add, change)
  *   HT-35 js/notes/docs-ai-ui.js the "AI is not available" dialogs, the mind map menu, the thinking and answer dialogs, the
  *         slides deck and the chat panel (AI off, on, thinking, with and without messages and context)
+ *   HT-36 js/integrations/plugins-api.js the shared plug-ins section (every approval state, the confirm steps, nothing
+ *         shared) and the plug-in dialogs (alert, confirm, prompt, a form with every field type)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -769,6 +771,42 @@ const SNAP_DXA = async ([[pid, qid]]) => {
   return out;
 };
 
+/* Plug-in dialogs and shared plug-ins (HT-36): two plug-ins of this device (one shared with an older copy), and shared
+   plug-ins from other devices with hostile names, devices and code: one allowed here, one whose code changed since it
+   was allowed (with the line diff), one allowed under the old fingerprint, one new and one too large to review. The
+   Settings section (as is, with each confirm step, with nothing shared) and every plug-in dialog (alert, confirm,
+   prompt, a form with every field type) are drawn once the SHA-256 of every code is known. */
+const SEED_PLG = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, H = c => TrellisSafe.sha256Hex(c);
+  S.settings.featPlugins = true;
+  localStorage.setItem("trellis-plugins-v1", JSON.stringify({ list: [{ id: "pm1", name: "Mine " + X, code: "a()" }, { id: "pm2", name: "Other " + X, code: "b()" }] }));
+  S.settings.syncedPlugins = [{ id: "pm1", name: "Mine " + X, code: "a()", hash: "sha256:old", by: "here" },
+    { id: "in1", name: "Allowed " + X, code: "ok()", by: "Phone " + X }, { id: "in2", name: "Changed " + X, code: "keep()\nnew() // " + X, by: "" },
+    { id: "in3", name: "Legacy " + X, code: "leg()" }, { id: "in4", name: "Fresh " + X, code: "fresh() // " + X, by: "Tablet" },
+    { id: "in5", name: "Big " + X, code: "x".repeat(200001) }];
+  localStorage.setItem("w5b-plg-ok-v2", JSON.stringify({ in1: { sha: await H("ok()"), code: "ok()", at: 1 }, in2: { sha: await H("keep()\nold() // " + X), code: "keep()\nold() // " + X, at: 1 } }));
+  localStorage.setItem("w5b-plg-ok-v1", JSON.stringify({ in3: 12345 }));
+  saveSettings();
+  return { pid: null };
+};
+const SNAP_PLG = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, W = W5BUI, u = S.ui.w5b = S.ui.w5b || {};
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const sec = () => OrgPlugins.sections["w5b-plg"]();
+  for (const c of S.settings.syncedPlugins.map(p => p.code).concat(["b()"])) for (let i = 0; i < 600 && !W.shaOf(c); i++) await new Promise(requestAnimationFrame);
+  out.section = sec();
+  u.plgShare = "pm2"; u.plgAllow = "in4"; out["section confirm"] = sec(); u.plgShare = "pm1"; u.plgAllow = "in2"; out["section confirm changed"] = sec(); u.plgShare = u.plgAllow = null;
+  const sp = S.settings.syncedPlugins, mine = localStorage.getItem("trellis-plugins-v1");
+  S.settings.syncedPlugins = []; localStorage.setItem("trellis-plugins-v1", JSON.stringify({ list: [] })); out["section empty"] = sec();
+  S.settings.syncedPlugins = sp; localStorage.setItem("trellis-plugins-v1", mine);
+  const r = { name: "Helper " + X }, A = W.API_X;
+  const dlgs = { alert: ["T " + X, "M " + X], "alert bare": ["", ""], confirm: ["Sure " + X, "M " + X], prompt: ["Ask " + X, "Label " + X, "Value " + X],
+    form: [{ title: "Form " + X, submit: "Go " + X, fields: [{ key: "t", label: "Title " + X, type: "text", value: "v " + X, required: true }, { key: "n", label: "N", type: "textarea", value: "</textarea>" + X },
+      { key: "num", label: "Num", type: "number", value: 3 }, { key: "d", label: "Day", type: "date" }, { key: "s", label: "Pick " + X, type: "select", options: ["a" + X, "b"], value: "a" + X }, { key: "c", label: "On " + X, type: "checkbox", value: true }] }] };
+  for (const k of Object.keys(dlgs)) { A["ui." + k.split(" ")[0]](k === "form" ? [dlgs[k][0]] : dlgs[k], r); out["dialog " + k] = wrap(); ACT["w5b-plg-dlg"]({ dataset: { v: "cancel" } }); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -793,6 +831,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "reports-ui" ? [SEED_TWR, SNAP_TWR, "taskwarrior"]
     : files[0] === "timers-and-stats-ui" ? [SEED_TW2, SNAP_TW2, "taskwarrior"]
     : files[0] === "docs-ai-ui" ? [SEED_DXA, SNAP_DXA, "docsai"]
+    : files[0] === "plugins-api" ? [SEED_PLG, SNAP_PLG, "plugins"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -891,5 +930,13 @@ run(async () => {
   await T("HT-35", async ({ p, ev, ok }) => { // js/notes/docs-ai-ui.js
     const now = await compare(p, ev, ok, "dxa", ["docs-ai-ui"]);
     ok(/afa-err/.test(now["describe off"]) && /data-k="board"/.test(now["mind menu"]) && /<section aria-label="2">/.test(now.deck) && /optgroup/.test(now["chat on"]) && /dxa-x/.test(now["chat on"]) && /afa-outside/.test(now["chat on"]) && /afa-err/.test(now["chat off"]) && /role="status"/.test(now["chat busy"]) && /disabled/.test(now["chat busy"]) && /dxa-ins/.test(now.answer) && /role="status"/.test(now.thinking), "the checked markup holds the AI-off dialogs, the mind map menu, the deck, the chat panel in every state and the thinking and answer dialogs");
+  }, O);
+  await T("HT-36", async ({ p, ev, ok }) => { // js/integrations/plugins-api.js
+    const now = await compare(p, ev, ok, "plg", ["plugins-api"]);
+    const n = (k, re) => (now[k].match(re) || []).length;
+    ok(n("section", /w5b-plg-in card/g) === 5 && /data-rtc-plg="changed"/.test(now.section) && /data-rtc-plg="legacy"/.test(now.section) && /rtc-da/.test(now.section) && /rtc-dr/.test(now.section) && /rtc-sha/.test(now.section) && /disabled/.test(now.section)
+      && /btn sm danger/.test(now["section confirm"]) && /btn sm danger/.test(now["section confirm changed"]) && !/w5b-plg-in/.test(now["section empty"])
+      && /w5b-plg-from/.test(now["dialog alert"]) && !/<p>/.test(now["dialog alert bare"]) && /data-v="cancel"/.test(now["dialog confirm"]) && /name="value"/.test(now["dialog prompt"])
+      && /type="checkbox"/.test(now["dialog form"]) && /<select/.test(now["dialog form"]) && /<textarea/.test(now["dialog form"]) && /type="date"/.test(now["dialog form"]) && /required/.test(now["dialog form"]), "the checked markup holds every kind of shared plug-in, the confirm steps, the line diff and every dialog and field type");
   }, O);
 });

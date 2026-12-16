@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the plug-in dialogs and the shared plug-ins section (js/integrations/plugins-api.js: alert, confirm, prompt and
+  form dialogs; each shared plug-in with its approval state, line diff, code and fingerprint) build their markup with
+  the `html` tag; 54 `esc()` calls gone. New test HT-36 covers every approval state and field type.
 - App: the page AI tools (js/notes/docs-ai-ui.js: the "AI is not available" dialogs, the mind map menu, the thinking and
   answer dialogs, the slides deck and the chat panel) build their markup with the `html` tag; 48 `esc()` calls gone (the
   Markdown fallback inside `safe()` stays). Sanitised answers, rendered slides and the context options other files add
