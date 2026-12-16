@@ -1862,7 +1862,7 @@ Point-and-click builder in the saved filter dialog (TickTick 28
 Metrics charts, Summary report, celebration, worklog export
 
 - Loads: lazy, loaded by `js/views/planner.js Lazy.group("reports")`; From js/views-extra.js (step 3), at its slot in section order. Section 13 (Logbook timing, app badge) is js/views/logbook-and-badge.js, in section order (AFTER, SETTINGS_SECTIONS and COMPLETE_HOOKS order).
-- Tests: features.smoke.js, views-extra.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, views-extra.smoke.js
 
 <a id="f-js-views-views-pages-js"></a>
 ### js/views/views-pages.js

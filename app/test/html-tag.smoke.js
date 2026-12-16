@@ -108,6 +108,8 @@
  *         empty) and the Progress page
  *   HT-67 js/taskwarrior/shortcuts.js the user shortcuts section (slots with each kind of target, a key clash, a key being
  *         recorded, scripts, an unknown target, nothing bound) and a slot number with markup, which is now escaped
+ *   HT-68 js/views/reports.js the Impact and energy charts (with ratings and without), the Summary page (each period,
+ *         grouping and option), the worklog's Share summary and row export buttons and Finish day's celebration switch
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1730,6 +1732,49 @@ const SNAP_USC = () => {
   return out;
 };
 
+/* Reports (HT-68): completed tasks this week with hostile titles and notes in a project with a hostile name, time
+   tracked, an open task due this week, and a month of Impact and energy ratings with gaps. The charts for 30 and 7 days
+   and with no ratings; the Summary page for each period and grouping, with each option on and off and custom dates with
+   markup; the worklog's Share summary button and a row's export button, and Finish day's celebration switch, each drawn
+   into a stand-in. */
+const SEED_RPT = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, now = Date.now();
+  S.settings.featReports = true;
+  const p = createProject({ name: "Rep " + X });
+  const mk = (title, f) => { const t = createTask({ title, projectId: p.id }); Object.assign(t, f); S.tasks[t.id] = t; return t; };
+  mk("Won " + X, { status: "done", completedAt: now - 3600e3, timeSpent: 95, notes: "Note " + X });
+  mk(X, { status: "done", completedAt: now - 7200e3 }); mk("Loose " + X, { status: "done", completedAt: now - 1800e3, projectId: null });
+  mk("Open " + X, { status: "next", due: today() });
+  const met = {}; for (let i = 0; i < 30; i += 2) met[addDays(today(), -i)] = { impact: 1 + (i % 4), energy: 1 + (i % 3) };
+  S.settings.metrics = met;
+  return {};
+};
+const SNAP_RPT = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, keep = { sum: S.ui.vxSum, met: S.settings.metrics };
+  try {
+    out.metrics30 = VX.metricsHTML(30); out.metrics7 = VX.metricsHTML(7); out.metrics1 = VX.metricsHTML(1);
+    S.settings.metrics = {}; out["metrics none"] = VX.metricsHTML(14); S.settings.metrics = keep.met;
+    ["today", "yesterday", "week", "lastweek", "month", "lastmonth"].forEach(period => { S.ui.vxSum = { period }; out["summary " + period] = BODY["vx-summary"](); });
+    S.ui.vxSum = { period: "week", group: "date", notes: true, open: true, counts: false, time: false }; out["summary options"] = BODY["vx-summary"]();
+    S.ui.vxSum = { period: "custom", from: "2026-01-01\"><b>" + X, to: today() }; out["summary custom"] = BODY["vx-summary"]();
+    const made = [], el = (sel, parent) => { let e = document.querySelector(sel); if (!e) { e = document.createElement("div"); e.id = sel.slice(1); (parent || document.body).appendChild(e); made.push(e); } return e; };
+    const head = el("#viewHead"), body = el("#viewBody");
+    try {
+      let a = head.querySelector(".vh-actions"); if (!a) { a = document.createElement("div"); a.className = "vh-actions"; head.appendChild(a); made.push(a); }
+      a.querySelectorAll('[data-act="vx-share-summary"]').forEach(b => b.remove());
+      VX.wlLayer({}, () => ""); const key = new Date().toISOString().slice(0, 7);
+      const sm = document.createElement("summary"); sm.dataset.act = "sp-wl-tog"; sm.dataset.v = key; body.appendChild(sm); made.push(sm);
+      VX.wlAfter({ kind: "worklog" });
+      const b = a.querySelector('[data-act="vx-share-summary"]'); out.share = b ? b.outerHTML : ""; if (b) b.remove();
+      out.export = sm.innerHTML;
+      body.querySelectorAll(".vx-celebrate").forEach(c => c.remove());
+      const rb = document.createElement("div"); rb.className = "row-btns"; body.appendChild(rb); made.push(rb);
+      VX.fdAfter({ kind: "finish-day" }); const c = rb.nextElementSibling; out.celebrate = c ? c.outerHTML : ""; if (c && c.classList.contains("vx-celebrate")) c.remove();
+    } finally { made.reverse().forEach(e => e.remove()); }
+  } finally { S.ui.vxSum = keep.sum; S.settings.metrics = keep.met; }
+  return out;
+};
+
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
    resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
    review with a hostile transcript and tasks (dates, a project with a hostile name), no tasks found and not searched yet;
@@ -1814,6 +1859,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "activity-log-ui" ? [SEED_ACT, SNAP_ACT, "activity"]
     : files[0] === "ramble" ? [SEED_RB, SNAP_RB, "ai"]
     : files[0] === "views-pages" ? [SEED_VP, SNAP_VP, "vwpages"]
+    : files[0] === "reports" ? [SEED_RPT, SNAP_RPT, "reports"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
@@ -2089,5 +2135,12 @@ run(async () => {
     ok((now.full.match(/class="tw4u-row"/g) || []).length === 4 && /value="Two &lt;img/.test(now.full) && /warnchip/.test(now.full) && /Call &lt;img/.test(now.full) && /@phone &lt;img/.test(now.full) && /<optgroup/.test(now.full)
       && /selected>/.test(now.full) && /data-v="usc\.3"/.test(now.recording) && /Nothing bound yet|tw4u-small/.test(now.none) && !/class="tw4u-row"/.test(now.none) && /data-op="add" disabled/.test(now.nine),
     "the checked markup holds the slots, their targets, the key clash, the scripts, the key being recorded and the empty list");
+  }, O);
+  await T("HT-68", async ({ p, ev, ok }) => { // js/views/reports.js
+    const now = await compare(p, ev, ok, "rpt", ["reports"]);
+    ok((now.metrics30.match(/class="vx-pt"/g) || []).length >= 20 && /<svg/.test(now.metrics30) && /<td>/.test(now.metrics7) && /colspan="3"/.test(now["metrics none"]) && !/class="vx-pt"/.test(now["metrics none"])
+      && /Won &lt;img/.test(now["summary week"]) && /Note &lt;img/.test(now["summary options"]) && /Open &lt;img/.test(now["summary options"]) && /type="date"/.test(now["summary custom"]) && /value="2026-01-01&quot;&gt;/.test(now["summary custom"])
+      && /vx-share-summary/.test(now.share) && /vx-celebrate-set/.test(now.celebrate),
+    "the checked markup holds the charts and their tables, the Summary page with its tasks, options and custom dates, and the worklog and Finish day buttons");
   }, O);
 });

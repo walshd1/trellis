@@ -6,6 +6,8 @@
  */
 "use strict";
 (function () {
+  const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic);
   const W = VX;
   const { $1, $all, VT, copyText, dayShort, fmtM } = W._h;
   /* ======================================================================
@@ -20,12 +22,12 @@
     const lbl = o.labels; const every = Math.max(1, Math.ceil(n / 6));
     const vals = o.values.filter(v => v != null); const avg = vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : null;
     const desc = avg == null ? VT("chartEmpty", "No ratings in this period.") : VT("chartDesc", "{count, plural, one {# day} other {# days}} rated, average {avg} of {max}.", { count: vals.length, avg, max: o.max });
-    return `<figure class="vx-chart"><figcaption><b>${esc(o.title)}</b> <span class="muted">${esc(desc)}</span></figcaption>
-      <svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-labelledby="${o.id}-t ${o.id}-d" class="vx-svg"><title id="${o.id}-t">${esc(o.title)}</title><desc id="${o.id}-d">${esc(desc)}</desc>
-      ${ticks.map(v => `<line x1="${L0}" x2="${Wd - R0}" y1="${y(v)}" y2="${y(v)}" class="vx-grid"/><text x="${L0 - 6}" y="${y(v) + 4}" text-anchor="end" class="vx-ax">${esc(o.tick ? o.tick(v) : v)}</text>`).join("")}
-      ${lbl.map((d, i) => i % every === 0 || i === n - 1 ? `<text x="${x(i)}" y="${Ht - 6}" text-anchor="middle" class="vx-ax">${esc(d)}</text>` : "").join("")}
+    return html`<figure class="vx-chart"><figcaption><b>${o.title}</b> <span class="muted">${desc}</span></figcaption>
+      <svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-labelledby="${o.id}-t ${o.id}-d" class="vx-svg"><title id="${o.id}-t">${o.title}</title><desc id="${o.id}-d">${desc}</desc>
+      ${ticks.map(v => html`<line x1="${L0}" x2="${Wd - R0}" y1="${y(v)}" y2="${y(v)}" class="vx-grid"/><text x="${L0 - 6}" y="${y(v) + 4}" text-anchor="end" class="vx-ax">${o.tick ? o.tick(v) : v}</text>`)}
+      ${lbl.map((d, i) => i % every === 0 || i === n - 1 ? html`<text x="${x(i)}" y="${Ht - 6}" text-anchor="middle" class="vx-ax">${d}</text>` : "")}
       <path d="${path}" class="vx-line"/>
-      ${o.values.map((v, i) => v == null ? "" : `<g class="vx-pt"><circle cx="${x(i)}" cy="${y(v)}" r="4" class="vx-dot"/><circle cx="${x(i)}" cy="${y(v)}" r="11" class="vx-hit"><title>${esc(`${o.full[i]}: ${o.tick ? o.tick(v) : v}`)}</title></circle></g>`).join("")}
+      ${o.values.map((v, i) => v == null ? "" : html`<g class="vx-pt"><circle cx="${x(i)}" cy="${y(v)}" r="4" class="vx-dot"/><circle cx="${x(i)}" cy="${y(v)}" r="11" class="vx-hit"><title>${`${o.full[i]}: ${o.tick ? o.tick(v) : v}`}</title></circle></g>`)}
       </svg></figure>`;
   }
   /** The Progress page's Impact and energy charts for the last days (Finish day → Evaluate ratings), with a table of the same data. */
@@ -34,11 +36,12 @@
     const imp = ds.map(d => (met[d] && met[d].impact) || null), en = ds.map(d => (met[d] && met[d].energy) || null);
     const short = ds.map(d => dayShort(d)), full = ds.map(d => fmtDate(d));
     const IMP = ["Little", "Some", "Good", "Great"], EN = ["Drained", "OK", "Energized"];
-    const table = `<details class="vx-tbl"><summary>${esc(VT("chartTable", "Show as a table"))}</summary><div class="sp-tw"><table class="sp-table"><thead><tr><th>${esc(VT("day", "Day"))}</th><th>${esc(VT("impact", "Impact"))}</th><th>${esc(VT("energy", "Energy"))}</th></tr></thead><tbody>${ds.map((d, i) => imp[i] || en[i] ? `<tr><td>${esc(full[i])}</td><td>${imp[i] ? esc(IMP[imp[i] - 1]) : "–"}</td><td>${en[i] ? esc(EN[en[i] - 1]) : "–"}</td></tr>` : "").join("") || `<tr><td colspan="3" class="muted">${esc(VT("chartEmpty", "No ratings in this period."))}</td></tr>`}</tbody></table></div></details>`;
-    return `<div class="card vx-metrics" style="margin-top:12px"><div class="section-t">${esc(VT("metricsTitle", "Impact and energy, last {count} days", { count: days }))}</div>
-      <p class="muted vx-note">${esc(VT("metricsSub", "From Finish day → Evaluate. Each dot is one day's rating."))}</p>
+    const rows = ds.map((d, i) => imp[i] || en[i] ? html`<tr><td>${full[i]}</td><td>${imp[i] ? IMP[imp[i] - 1] : "–"}</td><td>${en[i] ? EN[en[i] - 1] : "–"}</td></tr>` : "").filter(Boolean);
+    const table = html`<details class="vx-tbl"><summary>${VT("chartTable", "Show as a table")}</summary><div class="sp-tw"><table class="sp-table"><thead><tr><th>${VT("day", "Day")}</th><th>${VT("impact", "Impact")}</th><th>${VT("energy", "Energy")}</th></tr></thead><tbody>${rows.length ? rows : html`<tr><td colspan="3" class="muted">${VT("chartEmpty", "No ratings in this period.")}</td></tr>`}</tbody></table></div></details>`;
+    return String(html`<div class="card vx-metrics" style="margin-top:12px"><div class="section-t">${VT("metricsTitle", "Impact and energy, last {count} days", { count: days })}</div>
+      <p class="muted vx-note">${VT("metricsSub", "From Finish day → Evaluate. Each dot is one day's rating.")}</p>
       ${lineChart({ id: "vxImp", title: VT("impactTrend", "Impact trend"), values: imp, labels: short, full, min: 1, max: 4, tick: v => IMP[v - 1] })}
-      ${lineChart({ id: "vxEn", title: VT("energyTrend", "Energy trend"), values: en, labels: short, full, min: 1, max: 3, tick: v => EN[v - 1] })}${table}</div>`;
+      ${lineChart({ id: "vxEn", title: VT("energyTrend", "Energy trend"), values: en, labels: short, full, min: 1, max: 3, tick: v => EN[v - 1] })}${table}</div>`);
   }
   W.metricsHTML = metricsHTML;
 
@@ -78,14 +81,14 @@
   W.summaryText = summaryText;
   BODY["vx-summary"] = () => {
     const o = sumOpts(); const out = summaryText(o);
-    const chk = (k, l) => `<label class="switch"><input type="checkbox" data-act-change="vx-sum" data-k="${k}" ${o[k] ? "checked" : ""}><span>${esc(l)}</span></label>`;
-    return `<div class="card vx-sum"><div class="vx-sum-g">
-      <label class="lbl">${esc(VT("period", "Period"))}<select class="ctl sm" data-act-change="vx-sum" data-k="period">${[["today", VT("today", "Today")], ["yesterday", VT("yesterday", "Yesterday")], ["week", VT("thisWeek", "This week")], ["lastweek", VT("lastWeek", "Last week")], ["month", VT("thisMonth", "This month")], ["lastmonth", VT("lastMonth", "Last month")], ["custom", VT("custom", "Custom dates")]].map(([v, l]) => `<option value="${v}" ${o.period === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-      ${o.period === "custom" ? `<label class="lbl">${esc(VT("from", "From"))}<input type="date" class="ctl sm" value="${esc(periodRange(o)[0])}" data-act-change="vx-sum" data-k="from"></label><label class="lbl">${esc(VT("to", "To"))}<input type="date" class="ctl sm" value="${esc(periodRange(o)[1])}" data-act-change="vx-sum" data-k="to"></label>` : ""}
-      <label class="lbl">${esc(VT("groupBy", "Group by"))}<select class="ctl sm" data-act-change="vx-sum" data-k="group"><option value="list" ${o.group === "list" ? "selected" : ""}>${esc(VT("byList", "List or project"))}</option><option value="date" ${o.group === "date" ? "selected" : ""}>${esc(VT("byDate", "Date completed"))}</option></select></label></div>
+    const chk = (k, l) => html`<label class="switch"><input type="checkbox" data-act-change="vx-sum" data-k="${k}" ${o[k] ? "checked" : ""}><span>${l}</span></label>`;
+    return String(html`<div class="card vx-sum"><div class="vx-sum-g">
+      <label class="lbl">${VT("period", "Period")}<select class="ctl sm" data-act-change="vx-sum" data-k="period">${[["today", VT("today", "Today")], ["yesterday", VT("yesterday", "Yesterday")], ["week", VT("thisWeek", "This week")], ["lastweek", VT("lastWeek", "Last week")], ["month", VT("thisMonth", "This month")], ["lastmonth", VT("lastMonth", "Last month")], ["custom", VT("custom", "Custom dates")]].map(([v, l]) => html`<option value="${v}" ${o.period === v ? "selected" : ""}>${l}</option>`)}</select></label>
+      ${o.period === "custom" ? html`<label class="lbl">${VT("from", "From")}<input type="date" class="ctl sm" value="${periodRange(o)[0]}" data-act-change="vx-sum" data-k="from"></label><label class="lbl">${VT("to", "To")}<input type="date" class="ctl sm" value="${periodRange(o)[1]}" data-act-change="vx-sum" data-k="to"></label>` : ""}
+      <label class="lbl">${VT("groupBy", "Group by")}<select class="ctl sm" data-act-change="vx-sum" data-k="group"><option value="list" ${o.group === "list" ? "selected" : ""}>${VT("byList", "List or project")}</option><option value="date" ${o.group === "date" ? "selected" : ""}>${VT("byDate", "Date completed")}</option></select></label></div>
       <div class="hstack vx-sum-c">${chk("counts", VT("sumIncCounts", "Totals"))}${chk("time", VT("sumIncTime", "Time tracked"))}${chk("notes", VT("sumIncNotes", "Notes"))}${chk("open", VT("sumIncOpen", "Still-open tasks due in the period"))}</div>
-      <textarea class="notes mono vx-sum-out" id="vxSumOut" readonly aria-label="${esc(VT("summary", "Summary"))}">${esc(out.text)}</textarea>
-      <div class="row-btns" style="justify-content:flex-start"><button class="btn primary" data-act="vx-sum-copy">${ic("copy")}${esc(VT("copy", "Copy"))}</button>${navigator.share ? `<button class="btn" data-act="vx-sum-share">${esc(VT("share", "Share"))}</button>` : ""}${typeof CAP !== "undefined" && CAP.downloads ? `<button class="btn" data-act="vx-sum-dl">${esc(VT("download", "Download"))}</button>` : ""}</div></div>`;
+      <textarea class="notes mono vx-sum-out" id="vxSumOut" readonly aria-label="${VT("summary", "Summary")}">${out.text}</textarea>
+      <div class="row-btns" style="justify-content:flex-start"><button class="btn primary" data-act="vx-sum-copy">${icH("copy")}${VT("copy", "Copy")}</button>${navigator.share ? html`<button class="btn" data-act="vx-sum-share">${VT("share", "Share")}</button>` : ""}${typeof CAP !== "undefined" && CAP.downloads ? html`<button class="btn" data-act="vx-sum-dl">${VT("download", "Download")}</button>` : ""}</div></div>`);
   };
   ACT["vx-sum"] = el => { const o = sumOpts(); const k = el.dataset.k; o[k] = el.type === "checkbox" ? el.checked : el.value || null; if (k === "from" || k === "to") o.period = "custom"; S.ui.vxSum = o; renderBody(); };
   ACT["vx-sum-copy"] = () => copyText(summaryText().text, VT("sumCopied", "Summary copied"));
@@ -108,8 +111,8 @@
   /** After a worklog render (js/views/boards.js's AFTER entry): Share summary in the header, an export button on each row. */
   W.wlAfter = m => {
     if (!m || m.kind !== "worklog") return;
-    const a = $1("#viewHead .vh-actions"); if (a && !a.querySelector('[data-act="vx-share-summary"]')) a.insertAdjacentHTML("afterbegin", `<button class="btn sm" data-act="vx-share-summary" data-v="week">${ic("copy")}${esc(VT("shareSummary", "Share summary"))}</button>`);
-    $all('#viewBody summary[data-act="sp-wl-tog"]').forEach(s => { const r = wlRanges[s.dataset.v]; if (!r || s.querySelector(".vx-wl-x")) return; s.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm vx-wl-x" data-act="vx-wl-export" data-from="${r[0]}" data-to="${r[1]}" aria-label="${esc(VT("exportRange", "Export {from} to {to}", { from: fmtDate(r[0]), to: fmtDate(r[1]) }))}">${esc(VT("export", "Export"))}</button>`); });
+    const a = $1("#viewHead .vh-actions"); if (a && !a.querySelector('[data-act="vx-share-summary"]')) a.insertAdjacentHTML("afterbegin", String(html`<button class="btn sm" data-act="vx-share-summary" data-v="week">${icH("copy")}${VT("shareSummary", "Share summary")}</button>`));
+    $all('#viewBody summary[data-act="sp-wl-tog"]').forEach(s => { const r = wlRanges[s.dataset.v]; if (!r || s.querySelector(".vx-wl-x")) return; s.insertAdjacentHTML("beforeend", String(html`<button type="button" class="btn sm vx-wl-x" data-act="vx-wl-export" data-from="${r[0]}" data-to="${r[1]}" aria-label="${VT("exportRange", "Export {from} to {to}", { from: fmtDate(r[0]), to: fmtDate(r[1]) })}">${VT("export", "Export")}</button>`)); });
   };
   ACT["vx-wl-export"] = (el, e) => { e.preventDefault(); e.stopPropagation(); if (!ACT["sp-export"]) return; S.ui.spEx = Object.assign({}, typeof SP !== "undefined" && SP.DEFAULT_EXPORT || {}, { fmt: "csv" }, S.ui.spEx || {}, { from: el.dataset.from, to: el.dataset.to }); ACT["sp-export"](); };
   // Finish day: celebration (confetti) setting + run on "Save and go home"; Share summary.
@@ -118,7 +121,7 @@
   W.fdAfter = m => {
     if (!m || m.kind !== "finish-day") return;
     const btns = $all("#viewBody .row-btns").pop(); if (!btns || $1("#viewBody .vx-celebrate")) return;
-    btns.insertAdjacentHTML("afterend", `<div class="hstack vx-celebrate"><label class="switch"><input type="checkbox" data-act-change="vx-celebrate-set" ${celebrateOn() ? "checked" : ""}><span>${esc(VT("celebrate", "Celebrate with confetti when I finish the day"))}</span></label><button class="btn sm" data-act="vx-share-summary" data-v="today">${ic("copy")}${esc(VT("shareToday", "Share today's summary"))}</button></div>`);
+    btns.insertAdjacentHTML("afterend", String(html`<div class="hstack vx-celebrate"><label class="switch"><input type="checkbox" data-act-change="vx-celebrate-set" ${celebrateOn() ? "checked" : ""}><span>${VT("celebrate", "Celebrate with confetti when I finish the day")}</span></label><button class="btn sm" data-act="vx-share-summary" data-v="today">${icH("copy")}${VT("shareToday", "Share today's summary")}</button></div>`));
   };
   ACT["vx-celebrate-set"] = el => { setSetting("vxCelebrate", !!el.checked); };
   /** Celebrate the end of the day: confetti on a canvas for a few seconds (a toast instead with reduced motion); counts VX.celebrations. */

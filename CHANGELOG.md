@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Impact and energy charts, the Summary page and the worklog and Finish day buttons (js/views/reports.js)
+  build their markup with the `html` tag; all 37 `esc()` calls gone. New test HT-68.
 - App: the user shortcuts section (js/taskwarrior/shortcuts.js) builds its markup with the `html` tag; all 31 `esc()`
   calls gone. This also fixes a slot number from synced settings going into the section's attributes unescaped: a
   number with markup could add elements to the Settings page. New test HT-67 (with a regression check for the slot number).
