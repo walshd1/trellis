@@ -2609,7 +2609,7 @@ Page and editor extras loaded on first use
 Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/appflowy-pages.smoke.js (AFP-xx), test/link-checks.test.js. Split out …
 
 - Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`
-- Tests: appflowy-pages.smoke.js, features.smoke.js, link-checks.test.js, notes-split.test.js, wave11-sec.smoke.js
+- Tests: appflowy-pages.smoke.js, features.smoke.js, html-tag.smoke.js, link-checks.test.js, notes-split.test.js, wave11-sec.smoke.js
 
 <a id="f-js-notes-search-dialogs-js"></a>
 ### js/notes/search-dialogs.js

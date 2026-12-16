@@ -10,11 +10,13 @@
 "use strict";
 (() => {
   const { $q, $qa, COLORS, DEF, GRADS, IT, MENTION_RE, W, activeWs, ancestors, appendToDoc, backlinks, blockToken, children, cleanLabel, coverCSS, create, descendants, dirOf, docOf, docSegs, duplicate, ensureOwnerViews, get, go2, hasAFE, headingsOf, iconHTML, insertBlockAfter, joinSegs, move, moveWs, multiWs, navIcon, ownerOf, ownerTasksOf, pageToken, pages, persistNow, plain, purge, restore, segments, setBlocks, setSeg, textBlocks, titleOf, trash, turnIntoSubpage, update, wsOf } = AFP._h;
+  const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic), navIconH = rawOf(navIcon), iconH = rawOf(iconHTML);
   const UXc = () => (window.UX && typeof UX.mdToHtml === "function" && typeof UX.htmlToMd === "function" ? UX : null);
   const purifyHTML = h => (window.DOMPurify && DOMPurify.sanitize ? DOMPurify.sanitize(h, { ALLOWED_TAGS: ["p", "br", "h1", "h2", "h3", "h4", "h5", "h6", "strong", "b", "em", "i", "s", "del", "code", "pre", "a", "ul", "ol", "li", "blockquote", "hr", "input", "span", "table", "thead", "tbody", "tr", "th", "td", "img"], ALLOWED_ATTR: ["href", "type", "checked", "class", "src", "alt", "data-att", "data-act", "data-route", "data-afp-tok", "contenteditable"] }) : window.TrellisSanitize ? TrellisSanitize.html(h, { data: { "data-att": /^[\w-]{1,80}$/, "data-act": /^[\w-]{1,60}$/, "data-route": /^[\w-]{1,120}$/, "data-afp-tok": /^[\w:-]{1,120}$/ } }) : h); // no DOMPurify: the allow-list sanitiser (js/security/sanitizer.js, wave 11)
   /** Markdown → fallback editor HTML: js/tasks/rich-text-editor.js's escape-based renderer; page mentions become non-editable links. */
   /** A page mention inside an editor: a non-editable chip that keeps its token (data-md for builder A's editor, data-afp-tok for the fallback). */
-  function atomHTML(tok, id, l) { const p = get(id); return `<span class="afe-atom afp-mention${p && !p.deletedAt ? "" : " gone"}" contenteditable="false" data-md="${esc(tok)}" data-afp-tok="${esc(tok)}" data-act="nav" data-route="page-${esc(id)}">${esc(p ? titleOf(p) : l || IT("missing", "Missing page"))}</span>`; }
+  function atomHTML(tok, id, l) { const p = get(id); return String(html`<span class="afe-atom afp-mention${p && !p.deletedAt ? "" : " gone"}" contenteditable="false" data-md="${tok}" data-afp-tok="${tok}" data-act="nav" data-route="page-${id}">${p ? titleOf(p) : l || IT("missing", "Missing page")}</span>`); }
   /** Turn [[page:…]] text inside an editor into mention chips (skips code and existing chips). */
   function atomize(root) {
     if (!root) return 0; const nodes = []; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let nd;
@@ -35,8 +37,7 @@
       return { kind: "textarea", getValue: () => ta.value, destroy: () => ta.remove(), el: ta };
     }
     const wrap = document.createElement("div"); wrap.className = "afp-fb";
-    wrap.innerHTML = (o.readOnly ? "" : `<div class="afp-fb-bar" role="toolbar" aria-label="${esc(IT("fmt", "Formatting"))}">${FB_BTNS.map(([v, l, n]) => `<button type="button" class="afp-fb-b" data-afp-cmd="${v}" title="${esc(IT("fb." + v, n))}" aria-label="${esc(IT("fb." + v, n))}">${esc(l)}</button>`).join("")}</div>`)
-      + `<div class="afp-rich md-notes" ${o.readOnly ? "" : 'contenteditable="true"'} role="textbox" aria-multiline="true" aria-label="${esc(IT("bodyAria", "Page text"))}" data-ph="${esc(o.placeholder || IT("bodyPh", "Write something, or type [[ to link a page"))}"></div>`;
+    wrap.innerHTML = String(html`${o.readOnly ? "" : html`<div class="afp-fb-bar" role="toolbar" aria-label="${IT("fmt", "Formatting")}">${FB_BTNS.map(([v, l, n]) => html`<button type="button" class="afp-fb-b" data-afp-cmd="${v}" title="${IT("fb." + v, n)}" aria-label="${IT("fb." + v, n)}">${l}</button>`)}</div>`}<div class="afp-rich md-notes" ${o.readOnly ? "" : raw('contenteditable="true"')} role="textbox" aria-multiline="true" aria-label="${IT("bodyAria", "Page text")}" data-ph="${o.placeholder || IT("bodyPh", "Write something, or type [[ to link a page")}"></div>`);
     const ed = wrap.querySelector(".afp-rich"); ed.innerHTML = fbHTML(o.value || ""); atomize(ed);
     let last = o.value || "";
     const changed = () => { const md = fbMd(ed); if (md !== last) { last = md; o.onChange(md); } };
@@ -114,16 +115,16 @@
 
   /** One non-text block of a page (page link card, linked view, table of contents) with its remove button. */
   function blockHTML(key, s, i, locked) {
-    const del = locked ? "" : `<button type="button" class="icon-btn sm afp-bdel" data-act="afp-block-del" data-v="${i}" data-doc="${esc(key)}" aria-label="${esc(IT("blockDel", "Remove this block"))}" title="${esc(IT("blockDel", "Remove this block"))}">${ic("x")}</button>`;
+    const del = locked ? "" : html`<button type="button" class="icon-btn sm afp-bdel" data-act="afp-block-del" data-v="${i}" data-doc="${key}" aria-label="${IT("blockDel", "Remove this block")}" title="${IT("blockDel", "Remove this block")}">${icH("x")}</button>`;
     if (s.t === "page") {
       const p = get(s.id);
-      if (!p) return `<div class="afp-card gone">${ic("afpage")}<span>${esc(s.label || IT("missing", "Missing page"))}</span><span class="muted afp-small">${esc(IT("pageGone", "This page no longer exists"))}</span>${del}</div>`;
+      if (!p) return html`<div class="afp-card gone">${icH("afpage")}<span>${s.label || IT("missing", "Missing page")}</span><span class="muted afp-small">${IT("pageGone", "This page no longer exists")}</span>${del}</div>`;
       const n = children(p.id, { all: true }).length; const ex = plain(p.body).replace(/\s+/g, " ").trim().slice(0, 140);
-      return `<div class="afp-card ${p.deletedAt ? "gone" : ""}"><button type="button" class="afp-card-main" data-act="nav" data-route="page-${esc(p.id)}">${navIcon(p)}<span class="afp-card-t"><b>${esc(titleOf(p))}</b>${ex ? `<span class="muted afp-small">${esc(ex)}</span>` : ""}</span>${n ? `<span class="chip">${esc(IT("subN", "{count, plural, one {# sub-page} other {# sub-pages}}", { count: n }))}</span>` : ""}${p.deletedAt ? `<span class="chip">${esc(IT("inTrash", "In the Trash"))}</span>` : ""}</button>${del}</div>`;
+      return html`<div class="afp-card ${p.deletedAt ? "gone" : ""}"><button type="button" class="afp-card-main" data-act="nav" data-route="page-${p.id}">${navIconH(p)}<span class="afp-card-t"><b>${titleOf(p)}</b>${ex ? html`<span class="muted afp-small">${ex}</span>` : ""}</span>${n ? html`<span class="chip">${IT("subN", "{count, plural, one {# sub-page} other {# sub-pages}}", { count: n })}</span>` : ""}${p.deletedAt ? html`<span class="chip">${IT("inTrash", "In the Trash")}</span>` : ""}</button>${del}</div>`;
     }
     if (s.t === "toc") {
       const hs = headingsOf(docOf(key).body);
-      return `<details class="afp-toc" open><summary>${ic("afpout")}${esc(IT("outline", "Outline"))}</summary>${hs.length ? `<ol>${hs.map((h, j) => `<li class="afp-toc-l${h.level}"><button type="button" class="afp-toc-go" data-act="afp-toc-go" data-v="${j}">${esc(h.text)}</button></li>`).join("")}</ol>` : `<p class="muted afp-small">${esc(IT("tocEmpty", "Add headings to the page to build its outline."))}</p>`}${del}</details>`;
+      return html`<details class="afp-toc" open><summary>${icH("afpout")}${IT("outline", "Outline")}</summary>${hs.length ? html`<ol>${hs.map((h, j) => html`<li class="afp-toc-l${h.level}"><button type="button" class="afp-toc-go" data-act="afp-toc-go" data-v="${j}">${h.text}</button></li>`)}</ol>` : html`<p class="muted afp-small">${IT("tocEmpty", "Add headings to the page to build its outline.")}</p>`}${del}</details>`;
     }
     if (s.t === "view") return embedHTML(key, s, i, del, locked);
     return "";
@@ -132,16 +133,16 @@
   /** A linked view block: the project's or saved filter's tasks in the chosen view (list, board, table) with its tabs, or a notice when the owner is gone. */
   function embedHTML(key, s, i, del, locked) {
     const o = ownerOf(s.ok, s.oid);
-    if (!o) return `<div class="afp-embed gone card"><div class="afp-embed-h">${ic(s.ok === "project" ? "folder" : "filter")}<span class="muted">${esc(IT("viewGone", "The project or filter of this linked view no longer exists."))}</span>${del}</div></div>`;
+    if (!o) return html`<div class="afp-embed gone card"><div class="afp-embed-h">${icH(s.ok === "project" ? "folder" : "filter")}<span class="muted">${IT("viewGone", "The project or filter of this linked view no longer exists.")}</span>${del}</div></div>`;
     const views = (o.views || []).slice(); const v = views.find(x => x.id === s.vid) || (s.vid === "cal" ? { id: "cal", kind: "cal" } : views[0]);
     const route = (s.ok === "project" ? "project-" : "filter-") + o.id;
-    const sel = locked ? `<span class="chip">${esc(v ? viewLabel(v) : "")}</span>` : `<select class="ctl sm afp-embed-v" data-act-change="afp-embed-view" data-v="${i}" data-doc="${esc(key)}" aria-label="${esc(IT("layout", "Layout"))}">${views.concat([{ id: "cal", kind: "cal" }]).map(x => `<option value="${esc(x.id)}" ${v && x.id === v.id ? "selected" : ""}>${esc(viewLabel(x))}</option>`).join("")}</select>`;
+    const sel = locked ? html`<span class="chip">${v ? viewLabel(v) : ""}</span>` : html`<select class="ctl sm afp-embed-v" data-act-change="afp-embed-view" data-v="${i}" data-doc="${key}" aria-label="${IT("layout", "Layout")}">${views.concat([{ id: "cal", kind: "cal" }]).map(x => html`<option value="${x.id}" ${v && x.id === v.id ? "selected" : ""}>${viewLabel(x)}</option>`)}</select>`;
     const tasks = ownerTasksOf(s.ok, o); let inner;
-    if (!v) inner = `<p class="muted">${esc(IT("noViews", "No views yet."))}</p>`;
+    if (!v) inner = html`<p class="muted">${IT("noViews", "No views yet.")}</p>`;
     else if (v.kind === "cal") inner = calHTML(tasks);
-    else if (typeof window.projectViewHTML === "function") { try { inner = window.projectViewHTML(Object.assign({}, o, { kind: s.ok }), v, tasks); } catch (e) { inner = listHTML(tasks.filter(isOpen)); } }
-    else inner = listHTML(tasks.filter(isOpen));
-    return `<div class="afp-embed card" data-afp-embed="${esc(s.ok)}:${esc(o.id)}"><div class="afp-embed-h">${ic(s.ok === "project" ? "folder" : "filter")}<button type="button" class="afp-embed-name" data-act="nav" data-route="${esc(route)}" title="${esc(IT("openOwner", "Open"))}">${esc(o.name || "")}</button><span class="muted afp-small">${esc(IT("linkedView", "Linked view"))}</span><span class="sp"></span>${sel}${del}</div><div class="afp-embed-b">${inner}</div></div>`;
+    else if (typeof window.projectViewHTML === "function") { try { inner = raw(window.projectViewHTML(Object.assign({}, o, { kind: s.ok }), v, tasks)); } catch (e) { inner = raw(listHTML(tasks.filter(isOpen))); } }
+    else inner = raw(listHTML(tasks.filter(isOpen)));
+    return html`<div class="afp-embed card" data-afp-embed="${s.ok}:${o.id}"><div class="afp-embed-h">${icH(s.ok === "project" ? "folder" : "filter")}<button type="button" class="afp-embed-name" data-act="nav" data-route="${route}" title="${IT("openOwner", "Open")}">${o.name || ""}</button><span class="muted afp-small">${IT("linkedView", "Linked view")}</span><span class="sp"></span>${sel}${del}</div><div class="afp-embed-b">${inner}</div></div>`;
   }
   /** Month calendar of the tasks' due / planned dates (the "Calendar" layout of a linked view). */
   function calHTML(tasks) {
@@ -149,59 +150,49 @@
     const lead = (first.getDay() - ws + 7) % 7; const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
     const by = {}; tasks.forEach(t => { const d = t.due || t.planned; if (d && String(d).slice(0, 7) === ym) (by[String(d).slice(0, 10)] = by[String(d).slice(0, 10)] || []).push(t); });
     const wd = [...Array(7)].map((_, k) => new Date(2024, 0, 7 + ((k + ws) % 7)).toLocaleDateString(undefined, { weekday: "short" }));
-    let cells = ""; for (let k = 0; k < lead; k++) cells += `<div class="afp-cal-d out"></div>`;
-    for (let d = 1; d <= days; d++) { const k = ym + "-" + String(d).padStart(2, "0"); const ts = by[k] || []; cells += `<div class="afp-cal-d ${k === T ? "now" : ""}"><span class="afp-cal-n">${d}</span>${ts.slice(0, 3).map(t => `<button type="button" class="afp-cal-t ${isOpen(t) ? "" : "done"}" data-act="open" data-id="${esc(t.id)}">${esc(t.title)}</button>`).join("")}${ts.length > 3 ? `<span class="muted afp-small">+${ts.length - 3}</span>` : ""}</div>`; }
-    return `<div class="afp-cal"><div class="afp-cal-h"><button type="button" class="icon-btn sm" data-act="afp-cal" data-v="-1" aria-label="${esc(IT("prevMonth", "Previous month"))}">‹</button><b>${esc(first.toLocaleDateString(undefined, { month: "long", year: "numeric" }))}</b><button type="button" class="icon-btn sm" data-act="afp-cal" data-v="1" aria-label="${esc(IT("nextMonth", "Next month"))}">›</button></div><div class="afp-cal-g">${wd.map(x => `<div class="afp-cal-w">${esc(x)}</div>`).join("")}${cells}</div></div>`;
+    const cells = []; for (let k = 0; k < lead; k++) cells.push(html`<div class="afp-cal-d out"></div>`);
+    for (let d = 1; d <= days; d++) { const k = ym + "-" + String(d).padStart(2, "0"); const ts = by[k] || []; cells.push(html`<div class="afp-cal-d ${k === T ? "now" : ""}"><span class="afp-cal-n">${d}</span>${ts.slice(0, 3).map(t => html`<button type="button" class="afp-cal-t ${isOpen(t) ? "" : "done"}" data-act="open" data-id="${t.id}">${t.title}</button>`)}${ts.length > 3 ? html`<span class="muted afp-small">+${ts.length - 3}</span>` : ""}</div>`); }
+    return html`<div class="afp-cal"><div class="afp-cal-h"><button type="button" class="icon-btn sm" data-act="afp-cal" data-v="-1" aria-label="${IT("prevMonth", "Previous month")}">‹</button><b>${first.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</b><button type="button" class="icon-btn sm" data-act="afp-cal" data-v="1" aria-label="${IT("nextMonth", "Next month")}">›</button></div><div class="afp-cal-g">${wd.map(x => html`<div class="afp-cal-w">${x}</div>`)}${cells}</div></div>`;
   }
   ACT["afp-cal"] = (el, e, c) => { const cur = S.ui.afpCal || today().slice(0, 7); const d = parseYmd(cur + "-01"); d.setMonth(d.getMonth() + +c.v); S.ui.afpCal = ymd(d).slice(0, 7); renderBody(); };
 
   /** A doc's body as segments: editor slots for text, block HTML for the others. */
   function docBodyHTML(key) {
     const d = docOf(key); const segs = segments(d.body); docSegs[key] = segs;
-    return `<div class="afp-body${hasAFE() ? " afp-afe" : ""}" data-afp-doc="${esc(key)}">${segs.map((s, i) => (s.t === "text" ? ((d.locked && !s.md.trim()) ? "" : `<div data-afp-slot="${i}" data-afp-doc="${esc(key)}"></div>`) : blockHTML(key, s, i, d.locked))).join("")}</div>`;
+    return html`<div class="afp-body${hasAFE() ? " afp-afe" : ""}" data-afp-doc="${key}">${segs.map((s, i) => (s.t === "text" ? ((d.locked && !s.md.trim()) ? "" : html`<div data-afp-slot="${i}" data-afp-doc="${key}"></div>`) : blockHTML(key, s, i, d.locked)))}</div>`;
   }
   /** A page: breadcrumbs, cover, icon, title, properties, head extras (registered), tools, the body and the page extras (backlinks, sub-pages). */
   function pageHTML(p) {
     const key = p.id; const locked = !!p.locked || !!p.deletedAt; const cov = coverCSS(p.cover);
-    const crumbs = ancestors(p).map(a => `<button type="button" class="afp-crumb" data-act="nav" data-route="page-${esc(a.id)}">${navIcon(a)}<span>${esc(titleOf(a))}</span></button>`).join(`<span class="muted">/</span>`);
-    const tb = (act, icon, label, on, extra = "") => `<button type="button" class="btn sm ${on ? "on" : ""}" data-act="${act}" data-v="${esc(p.id)}" aria-pressed="${!!on}" ${extra}>${ic(icon)}<span>${esc(label)}</span></button>`;
-    let h = p.deletedAt ? `<div class="banner afp-trash-banner">${ic("trash")}<span>${esc(IT("trashBanner", "This page is in the Trash."))}</span><button type="button" class="btn sm" data-act="afp-restore" data-v="${esc(p.id)}">${esc(IT("restore", "Restore"))}</button></div>` : "";
-    h += `<article class="afp-doc ${p.full ? "afp-full" : ""} ${locked ? "afp-locked" : ""} ${hasAFE() ? "afp-afe-doc" : ""}" data-afp-page="${esc(p.id)}">`;
-    if (cov) h += `<div class="afp-cover" style="${cov}" role="img" aria-label="${esc(IT("cover", "Cover"))}">${locked ? "" : `<span class="afp-cover-acts"><button type="button" class="btn sm" data-act="afp-cover" data-v="${esc(p.id)}">${esc(IT("changeCover", "Change cover"))}</button>${p.cover && (p.cover.kind === "img" || p.cover.kind === "url") ? `<button type="button" class="btn sm" data-act="afp-cover-pos" data-v="${esc(p.id)}">${esc(IT("reposition", "Reposition"))}</button>` : ""}</span>`}</div>`;
-    if (p.cover && p.cover.credit && p.cover.kind === "url") h += `<p class="muted afp-small afp-credit">${IT("photoBy", "Photo by {name} on Unsplash", { name: `<a href="${esc(safeUrl(String(p.cover.credit.authorUrl || "")) || "https://unsplash.com")}?utm_source=trellis&amp;utm_medium=referral" target="_blank" rel="noopener">${esc(p.cover.credit.author || "")}</a>` })}</p>`;
-    h += `<div class="afp-head">${crumbs ? `<nav class="afp-crumbs" aria-label="${esc(IT("crumbs", "Parent pages"))}">${crumbs}</nav>` : ""}`;
-    h += p.icon ? `<button type="button" class="afp-icon-big" data-act="afp-icon" data-v="${esc(p.id)}" ${locked ? "disabled" : ""} aria-label="${esc(IT("changeIcon", "Change icon"))}">${iconHTML(p.icon)}</button>` : "";
-    if (!locked) h += `<div class="afp-addrow">${p.icon ? "" : `<button type="button" class="btn sm afp-ghost" data-act="afp-icon" data-v="${esc(p.id)}">${esc(IT("addIcon", "Add icon"))}</button>`}${cov ? "" : `<button type="button" class="btn sm afp-ghost" data-act="afp-cover" data-v="${esc(p.id)}">${ic("afpcover")}${esc(IT("addCover", "Add cover"))}</button>`}</div>`;
-    h += `<textarea class="afp-title" rows="1" data-afp-title="${esc(p.id)}" placeholder="${esc(IT("untitled", "Untitled"))}" aria-label="${esc(IT("titleAria", "Page title"))}" ${locked ? "readonly" : ""} maxlength="300">${esc(p.title || "")}</textarea>`;
-    h += `<div class="afp-tools" role="toolbar" aria-label="${esc(IT("pageTools", "Page tools"))}">`
-      + tb("afp-fav", "star", IT("fav", "Favourite"), p.favorite)
-      + tb("afp-full", "afpwide", IT("fullWidth", "Full width"), p.full)
-      + (p.deletedAt ? "" : tb("afp-lock", "lock", p.locked ? IT("locked", "Locked") : IT("lock", "Lock page"), p.locked))
-      + (locked ? "" : tb("afp-sub", "plus", IT("addSub", "Add a sub-page"), false) + tb("afp-view", "table", IT("insView", "Linked view"), false) + tb("afp-link", "link", IT("linkPage", "Link to page"), false) + tb("afp-toc", "afpout", IT("outline", "Outline"), false))
-      + tb("afp-more", "dots", IT("more", "More"), false, `aria-haspopup="dialog"`) + `</div>`;
-    W.headExtras.forEach(f => { try { h += f(p, "pages") || ""; } catch (e) { console.error(e); } });
-    h += `</div>`;
-    h += docBodyHTML(key);
+    const crumbs = ancestors(p).flatMap((a, i) => [i ? html`<span class="muted">/</span>` : "", html`<button type="button" class="afp-crumb" data-act="nav" data-route="page-${a.id}">${navIconH(a)}<span>${titleOf(a)}</span></button>`]);
+    const tb = (act, icon, label, on, extra = "") => html`<button type="button" class="btn sm ${on ? "on" : ""}" data-act="${act}" data-v="${p.id}" aria-pressed="${!!on}" ${raw(extra)}>${icH(icon)}<span>${label}</span></button>`;
+    const h = [p.deletedAt ? html`<div class="banner afp-trash-banner">${icH("trash")}<span>${IT("trashBanner", "This page is in the Trash.")}</span><button type="button" class="btn sm" data-act="afp-restore" data-v="${p.id}">${IT("restore", "Restore")}</button></div>` : ""];
+    h.push(html`<article class="afp-doc ${p.full ? "afp-full" : ""} ${locked ? "afp-locked" : ""} ${hasAFE() ? "afp-afe-doc" : ""}" data-afp-page="${p.id}">`);
+    if (cov) h.push(html`<div class="afp-cover" style="${cov}" role="img" aria-label="${IT("cover", "Cover")}">${locked ? "" : html`<span class="afp-cover-acts"><button type="button" class="btn sm" data-act="afp-cover" data-v="${p.id}">${IT("changeCover", "Change cover")}</button>${p.cover && (p.cover.kind === "img" || p.cover.kind === "url") ? html`<button type="button" class="btn sm" data-act="afp-cover-pos" data-v="${p.id}">${IT("reposition", "Reposition")}</button>` : ""}</span>`}</div>`);
+    if (p.cover && p.cover.credit && p.cover.kind === "url") h.push(html`<p class="muted afp-small afp-credit">${raw(IT("photoBy", "Photo by {name} on Unsplash", { name: String(html`<a href="${safeUrl(String(p.cover.credit.authorUrl || "")) || "https://unsplash.com"}?utm_source=trellis&amp;utm_medium=referral" target="_blank" rel="noopener">${p.cover.credit.author || ""}</a>`) }))}</p>`);
+    h.push(html`<div class="afp-head">${crumbs.length ? html`<nav class="afp-crumbs" aria-label="${IT("crumbs", "Parent pages")}">${crumbs}</nav>` : ""}`);
+    h.push(p.icon ? html`<button type="button" class="afp-icon-big" data-act="afp-icon" data-v="${p.id}" ${locked ? "disabled" : ""} aria-label="${IT("changeIcon", "Change icon")}">${iconH(p.icon)}</button>` : "");
+    if (!locked) h.push(html`<div class="afp-addrow">${p.icon ? "" : html`<button type="button" class="btn sm afp-ghost" data-act="afp-icon" data-v="${p.id}">${IT("addIcon", "Add icon")}</button>`}${cov ? "" : html`<button type="button" class="btn sm afp-ghost" data-act="afp-cover" data-v="${p.id}">${icH("afpcover")}${IT("addCover", "Add cover")}</button>`}</div>`);
+    h.push(html`<textarea class="afp-title" rows="1" data-afp-title="${p.id}" placeholder="${IT("untitled", "Untitled")}" aria-label="${IT("titleAria", "Page title")}" ${locked ? "readonly" : ""} maxlength="300">${p.title || ""}</textarea>`);
+    h.push(html`<div class="afp-tools" role="toolbar" aria-label="${IT("pageTools", "Page tools")}">${tb("afp-fav", "star", IT("fav", "Favourite"), p.favorite)}${tb("afp-full", "afpwide", IT("fullWidth", "Full width"), p.full)}${p.deletedAt ? "" : tb("afp-lock", "lock", p.locked ? IT("locked", "Locked") : IT("lock", "Lock page"), p.locked)}${locked ? "" : [tb("afp-sub", "plus", IT("addSub", "Add a sub-page"), false), tb("afp-view", "table", IT("insView", "Linked view"), false), tb("afp-link", "link", IT("linkPage", "Link to page"), false), tb("afp-toc", "afpout", IT("outline", "Outline"), false)]}${tb("afp-more", "dots", IT("more", "More"), false, `aria-haspopup="dialog"`)}</div>`);
+    W.headExtras.forEach(f => { try { h.push(raw(f(p, "pages") || "")); } catch (e) { console.error(e); } });
+    h.push(html`</div>`, docBodyHTML(key));
     const kids = children(p.id);
-    if (kids.length) h += `<section class="afp-kids"><h3>${esc(IT("subPages", "Sub-pages"))}</h3>${kids.map(k => `<button type="button" class="afp-kid" data-act="nav" data-route="page-${esc(k.id)}">${navIcon(k)}<span>${esc(titleOf(k))}</span></button>`).join("")}</section>`;
+    if (kids.length) h.push(html`<section class="afp-kids"><h3>${IT("subPages", "Sub-pages")}</h3>${kids.map(k => html`<button type="button" class="afp-kid" data-act="nav" data-route="page-${k.id}">${navIconH(k)}<span>${titleOf(k)}</span></button>`)}</section>`);
     const bl = backlinks(p.id);
-    if (bl.length) h += `<section class="afp-back"><h3>${esc(IT("backlinks", "Linked from"))}</h3>${bl.map(b => `<button type="button" class="afp-kid" data-act="nav" data-route="${esc(b.route)}">${b.icon}<span>${esc(b.label)}</span></button>`).join("")}</section>`;
-    W.pageExtras.forEach(f => { try { h += f(p) || ""; } catch (e) { console.error(e); } });
-    return h + `</article>`;
+    if (bl.length) h.push(html`<section class="afp-back"><h3>${IT("backlinks", "Linked from")}</h3>${bl.map(b => html`<button type="button" class="afp-kid" data-act="nav" data-route="${b.route}">${raw(b.icon)}<span>${b.label}</span></button>`)}</section>`);
+    W.pageExtras.forEach(f => { try { h.push(raw(f(p) || "")); } catch (e) { console.error(e); } });
+    return String(html`${h}</article>`);
   }
   /** A task opened as a page: status, project and dates chips, title, its notes as an editable doc, and the page extras. */
   function taskPageHTML(t) {
     const key = "t:" + t.id; const pj = S.projects[t.projectId];
-    const chips = [STATUS && STATUS[t.status] ? `<span class="chip">${esc(STATUS[t.status])}</span>` : "", pj ? `<button type="button" class="chip" data-act="nav" data-route="project-${esc(pj.id)}">${ic("folder")}${esc(pj.name)}</button>` : "", t.due ? `<span class="chip">${ic("today")}${esc(fmtWhen(t.due))}</span>` : ""].join("");
-    let h = `<article class="afp-doc afp-taskdoc" data-afp-task="${esc(t.id)}"><div class="afp-head"><div class="afp-tools" role="toolbar">`
-      + `<button type="button" class="btn sm ${t.pageFav ? "on" : ""}" data-act="afp-tfav" data-id="${esc(t.id)}" aria-pressed="${!!t.pageFav}">${ic("star")}<span>${esc(IT("fav", "Favourite"))}</span></button>`
-      + `<button type="button" class="btn sm" data-act="open" data-id="${esc(t.id)}">${ic("edit")}<span>${esc(IT("details", "Task details"))}</span></button><button type="button" class="btn sm" data-act="xo-open-task" data-id="${esc(t.id)}">${ic("archive")}<span>${esc(LX("xo.export", "Export…"))}</span></button></div>`
-      + `<div class="afp-taskline"><button type="button" class="afp-check ${isOpen(t) ? "" : "on"}" data-act="toggle" data-id="${esc(t.id)}" aria-label="${esc(IT("doneAria", "Done"))}" aria-pressed="${!isOpen(t)}">${ic("done")}</button><textarea class="afp-title" rows="1" data-afp-ttitle="${esc(t.id)}" aria-label="${esc(IT("taskTitle", "Task name"))}" maxlength="500">${esc(t.title || "")}</textarea></div><div class="afp-chips">${chips}</div></div>`;
-    W.headExtras.forEach(f => { try { h += f(t, "tasks") || ""; } catch (e) { console.error(e); } });
-    h += docBodyHTML(key);
-    return h + `</article>`;
+    const chips = [STATUS && STATUS[t.status] ? html`<span class="chip">${STATUS[t.status]}</span>` : "", pj ? html`<button type="button" class="chip" data-act="nav" data-route="project-${pj.id}">${icH("folder")}${pj.name}</button>` : "", t.due ? html`<span class="chip">${icH("today")}${fmtWhen(t.due)}</span>` : ""];
+    const h = [html`<article class="afp-doc afp-taskdoc" data-afp-task="${t.id}"><div class="afp-head"><div class="afp-tools" role="toolbar"><button type="button" class="btn sm ${t.pageFav ? "on" : ""}" data-act="afp-tfav" data-id="${t.id}" aria-pressed="${!!t.pageFav}">${icH("star")}<span>${IT("fav", "Favourite")}</span></button><button type="button" class="btn sm" data-act="open" data-id="${t.id}">${icH("edit")}<span>${IT("details", "Task details")}</span></button><button type="button" class="btn sm" data-act="xo-open-task" data-id="${t.id}">${icH("archive")}<span>${LX("xo.export", "Export…")}</span></button></div><div class="afp-taskline"><button type="button" class="afp-check ${isOpen(t) ? "" : "on"}" data-act="toggle" data-id="${t.id}" aria-label="${IT("doneAria", "Done")}" aria-pressed="${!isOpen(t)}">${icH("done")}</button><textarea class="afp-title" rows="1" data-afp-ttitle="${t.id}" aria-label="${IT("taskTitle", "Task name")}" maxlength="500">${t.title || ""}</textarea></div><div class="afp-chips">${chips}</div></div>`];
+    W.headExtras.forEach(f => { try { h.push(raw(f(t, "tasks") || "")); } catch (e) { console.error(e); } });
+    h.push(docBodyHTML(key));
+    return String(html`${h}</article>`);
   }
-
   let sortables = [];
   /** Make the board columns of linked views draggable (Sortable), moving tasks between them. */
   function bindEmbeds() {
@@ -249,15 +240,15 @@
   /* ---------- "More" dialog ---------- */
   ACT["afp-more"] = (el, e, c) => {
     const p = get(c.v); if (!p) return; const locked = !!p.locked || !!p.deletedAt;
-    const b = (act, icon, label, cls = "") => `<button type="button" class="choice afp-mi ${cls}" data-act="${act}" data-v="${esc(p.id)}">${ic(icon)}<b>${esc(label)}</b></button>`;
-    const wsSel = multiWs() ? `<label class="lbl">${esc(IT("moveWs", "Workspace"))}</label><select class="ctl" data-act-change="afp-move-ws" data-v="${esc(p.id)}">${[{ id: DEF, name: OrgWs.name(DEF) }].concat(OrgWs.list().filter(w => w.id !== DEF)).map(w => `<option value="${esc(w.id)}" ${wsOf(p) === w.id ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select>` : "";
-    openModal(`<h2>${esc(titleOf(p))}</h2><div class="stack afp-menu">`
-      + (locked ? "" : b("afp-turn", "afpage", IT("turnInto", "Turn a block into a sub-page")) + b("afp-move", "folder", IT("moveTo", "Move to…")) + b("afp-icon", "spark", IT("changeIcon", "Change icon")) + b("afp-cover", "afpcover", IT("changeCover", "Change cover")))
-      + b("afp-exp-md", "copy", IT("expMd", "Export as Markdown")) + (children(p.id).length ? b("afp-exp-zip", "copy", IT("expZip", "Export with sub-pages (.zip)")) : "") + b("afp-print", "list", IT("print", "Print or save as PDF")) + b("xo-open-page", "archive", LX("xo.export", "Export…"))
-      + b("afp-dup", "copy", IT("duplicate", "Duplicate")) + b("afp-import", "copy", IT("importHere", "Import Markdown or Notion here"))
-      + W.moreItems.map(f => { try { return f(p, b) || ""; } catch (e) { console.error(e); return ""; } }).join("")
-      + (p.deletedAt ? "" : b("afp-trash", "trash", IT("toTrash", "Move to Trash"), "danger"))
-      + `${wsSel}</div><p class="muted afp-small">${esc(IT("edited", "Edited {ago}", { ago: typeof fmtAgo === "function" ? fmtAgo(p.updatedAt || p.createdAt) : "" }))} · ${esc(IT("words", "{count, plural, one {# word} other {# words}}", { count: (plain(p.body).match(/\S+/g) || []).length }))}</p><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
+    const b = (act, icon, label, cls = "") => html`<button type="button" class="choice afp-mi ${cls}" data-act="${act}" data-v="${p.id}">${icH(icon)}<b>${label}</b></button>`;
+    const wsSel = multiWs() ? html`<label class="lbl">${IT("moveWs", "Workspace")}</label><select class="ctl" data-act-change="afp-move-ws" data-v="${p.id}">${[{ id: DEF, name: OrgWs.name(DEF) }].concat(OrgWs.list().filter(w => w.id !== DEF)).map(w => html`<option value="${w.id}" ${wsOf(p) === w.id ? "selected" : ""}>${w.name}</option>`)}</select>` : "";
+    openModal(String(html`<h2>${titleOf(p)}</h2><div class="stack afp-menu">${[
+      locked ? "" : [b("afp-turn", "afpage", IT("turnInto", "Turn a block into a sub-page")), b("afp-move", "folder", IT("moveTo", "Move to…")), b("afp-icon", "spark", IT("changeIcon", "Change icon")), b("afp-cover", "afpcover", IT("changeCover", "Change cover"))],
+      b("afp-exp-md", "copy", IT("expMd", "Export as Markdown")), children(p.id).length ? b("afp-exp-zip", "copy", IT("expZip", "Export with sub-pages (.zip)")) : "", b("afp-print", "list", IT("print", "Print or save as PDF")), b("xo-open-page", "archive", LX("xo.export", "Export…")),
+      b("afp-dup", "copy", IT("duplicate", "Duplicate")), b("afp-import", "copy", IT("importHere", "Import Markdown or Notion here")),
+      W.moreItems.map(f => { try { return raw(f(p, (...a) => String(b(...a))) || ""); } catch (e) { console.error(e); return ""; } }),
+      p.deletedAt ? "" : b("afp-trash", "trash", IT("toTrash", "Move to Trash"), "danger")
+    ]}${wsSel}</div><p class="muted afp-small">${IT("edited", "Edited {ago}", { ago: typeof fmtAgo === "function" ? fmtAgo(p.updatedAt || p.createdAt) : "" })} · ${IT("words", "{count, plural, one {# word} other {# words}}", { count: (plain(p.body).match(/\S+/g) || []).length })}</p><div class="row-btns"><button class="btn" data-act="close-modal">${IT("close", "Close")}</button></div>`));
   };
   actLayers("afp-more");
   ACT["afp-trash"] = (el, e, c) => { closeModal(); trashPage(c.v); };
@@ -265,23 +256,23 @@
   ACT["afp-move-ws"] = el => { moveWs(el.dataset.v, el.value); closeModal(); toast(IT("movedWs", "Moved the page to {name}.", { name: OrgWs.name(el.value) })); if (el.value !== activeWs()) go2("pages"); };
   ACT["afp-move"] = (el, e, c) => {
     const p = get(c.v); if (!p) return; const bad = new Set([p.id].concat(descendants(p.id).map(d => d.id)));
-    const opts = (id, depth) => children(id).filter(x => !bad.has(x.id)).map(x => `<button type="button" class="choice" data-act="afp-move-to" data-v="${esc(p.id)}" data-to="${esc(x.id)}" style="padding-left:${10 + depth * 16}px">${navIcon(x)}<b>${esc(titleOf(x))}</b></button>` + opts(x.id, depth + 1)).join("");
-    openModal(`<h2>${esc(IT("moveTo", "Move to…"))}</h2><div class="stack afp-menu"><button type="button" class="choice" data-act="afp-move-to" data-v="${esc(p.id)}" data-to="">${ic("afpage")}<b>${esc(IT("topLevel", "Top level"))}</b></button>${opts(null, 0)}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
+    const opts = (id, depth) => children(id).filter(x => !bad.has(x.id)).map(x => [html`<button type="button" class="choice" data-act="afp-move-to" data-v="${p.id}" data-to="${x.id}" style="padding-left:${10 + depth * 16}px">${navIconH(x)}<b>${titleOf(x)}</b></button>`, opts(x.id, depth + 1)]);
+    openModal(String(html`<h2>${IT("moveTo", "Move to…")}</h2><div class="stack afp-menu"><button type="button" class="choice" data-act="afp-move-to" data-v="${p.id}" data-to="">${icH("afpage")}<b>${IT("topLevel", "Top level")}</b></button>${opts(null, 0)}</div><div class="row-btns"><button class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button></div>`));
   };
   ACT["afp-move-to"] = el => { const ok = move(el.dataset.v, el.dataset.to || null); closeModal(); if (!ok) toast(IT("moveBad", "A page can't go inside itself.")); };
 
   ACT["afp-turn"] = (el, e, c) => {
     const p = get(c.v); if (!p || p.locked) return; const bl = textBlocks(p.body);
-    openModal(`<h2>${esc(IT("turnInto", "Turn a block into a sub-page"))}</h2><p class="sub">${esc(IT("turnSub", "The block becomes a new sub-page and a link to it takes its place. Its first line becomes the title."))}</p><div class="stack afp-menu">${bl.length ? bl.map((b, i) => `<button type="button" class="choice afp-turn-b" data-act="afp-turn-do" data-v="${esc(p.id)}" data-i="${i}"><span>${esc(plain(b.md).replace(/\s+/g, " ").trim().slice(0, 120))}</span></button>`).join("") : `<p class="muted">${esc(IT("turnNone", "This page has no text blocks yet."))}</p>`}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
+    openModal(String(html`<h2>${IT("turnInto", "Turn a block into a sub-page")}</h2><p class="sub">${IT("turnSub", "The block becomes a new sub-page and a link to it takes its place. Its first line becomes the title.")}</p><div class="stack afp-menu">${bl.length ? bl.map((b, i) => html`<button type="button" class="choice afp-turn-b" data-act="afp-turn-do" data-v="${p.id}" data-i="${i}"><span>${plain(b.md).replace(/\s+/g, " ").trim().slice(0, 120)}</span></button>`) : html`<p class="muted">${IT("turnNone", "This page has no text blocks yet.")}</p>`}</div><div class="row-btns"><button class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button></div>`));
   };
   ACT["afp-turn-do"] = el => { const k = turnIntoSubpage(el.dataset.v, +el.dataset.i); closeModal(); if (k) toast(IT("turned", "Made the sub-page {title}.", { title: titleOf(k) })); scheduleRender(); };
 
   /* ---------- link to a page (card block, inline mention via [[) ---------- */
   function pagePicker(o) {
     S.ui.afpPick = o;
-    openModal(`<h2>${esc(o.title || IT("linkPage", "Link to page"))}</h2><input class="ctl" id="afp-pq" placeholder="${esc(IT("pickPh", "Search pages"))}" aria-label="${esc(IT("pickPh", "Search pages"))}" autocomplete="off"><div id="afp-pres" class="stack afp-menu" style="margin-top:10px"></div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
+    openModal(String(html`<h2>${o.title || IT("linkPage", "Link to page")}</h2><input class="ctl" id="afp-pq" placeholder="${IT("pickPh", "Search pages")}" aria-label="${IT("pickPh", "Search pages")}" autocomplete="off"><div id="afp-pres" class="stack afp-menu" style="margin-top:10px"></div><div class="row-btns"><button class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button></div>`));
     const draw = () => { const q = ($q("#afp-pq").value || "").toLowerCase().trim(); const ps = pages().filter(p => p.id !== o.exclude && titleOf(p).toLowerCase().includes(q)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 12);
-      $q("#afp-pres").innerHTML = ps.map(p => `<button type="button" class="choice" data-act="afp-pick" data-v="${esc(p.id)}">${navIcon(p)}<b>${esc(titleOf(p))}</b>${p.parentId && get(p.parentId) ? `<span>${esc(titleOf(get(p.parentId)))}</span>` : ""}</button>`).join("") + (q ? `<button type="button" class="choice" data-act="afp-pick-new">${ic("plus")}<b>${esc(IT("newNamed", "New page “{title}”", { title: $q("#afp-pq").value.trim() }))}</b></button>` : ""); };
+      $q("#afp-pres").innerHTML = String(html`${ps.map(p => html`<button type="button" class="choice" data-act="afp-pick" data-v="${p.id}">${navIconH(p)}<b>${titleOf(p)}</b>${p.parentId && get(p.parentId) ? html`<span>${titleOf(get(p.parentId))}</span>` : ""}</button>`)}${q ? html`<button type="button" class="choice" data-act="afp-pick-new">${icH("plus")}<b>${IT("newNamed", "New page “{title}”", { title: $q("#afp-pq").value.trim() })}</b></button>` : ""}`); };
     $q("#afp-pq").addEventListener("input", draw); draw();
   }
   ACT["afp-pick"] = el => { const o = S.ui.afpPick; closeModal(); if (o && o.done) o.done(get(el.dataset.v)); };
@@ -316,16 +307,16 @@
   ACT["afp-view"] = (el, e, c) => {
     const key = c.v; if (e) S.ui.afpInsAt = null; const d = docOf(key) || docOf(el.dataset.doc); if (!d) return;
     const projs = activeProjects().sort((a, b) => a.name.localeCompare(b.name)); const fs = S.settings.filters || [];
-    openModal(`<h2>${esc(IT("insView", "Linked view"))}</h2><p class="sub">${esc(IT("viewSub", "Show a project or saved filter inside this page. It stays live: changes there show here."))}</p>
-      <button type="button" class="choice" data-act="afp-view-new" data-v="${esc(d.key)}">${ic("plus")}<b>${esc(IT("viewNew", "New project for this page"))}</b><span>${esc(IT("viewNewSub", "Creates a project named after the page and shows it here"))}</span></button>
-      <input class="ctl" id="afp-vq" placeholder="${esc(IT("viewPh", "Search projects and filters"))}" aria-label="${esc(IT("viewPh", "Search projects and filters"))}" style="margin-top:8px">
-      <div class="stack afp-menu" id="afp-vres" style="margin-top:8px">${projs.map(p => `<button type="button" class="choice" data-act="afp-view-own" data-doc="${esc(d.key)}" data-ok="project" data-v="${esc(p.id)}" data-name="${esc(p.name.toLowerCase())}">${ic("folder")}<b>${esc(p.name)}</b><span>${esc(IT("project", "Project"))}</span></button>`).join("")}${fs.map(f => `<button type="button" class="choice" data-act="afp-view-own" data-doc="${esc(d.key)}" data-ok="filter" data-v="${esc(f.id)}" data-name="${esc(String(f.name || "").toLowerCase())}">${ic("filter")}<b>${esc(f.name)}</b><span>${esc(IT("filter", "Saved filter"))}</span></button>`).join("")}</div>
-      <div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
+    openModal(String(html`<h2>${IT("insView", "Linked view")}</h2><p class="sub">${IT("viewSub", "Show a project or saved filter inside this page. It stays live: changes there show here.")}</p>
+      <button type="button" class="choice" data-act="afp-view-new" data-v="${d.key}">${icH("plus")}<b>${IT("viewNew", "New project for this page")}</b><span>${IT("viewNewSub", "Creates a project named after the page and shows it here")}</span></button>
+      <input class="ctl" id="afp-vq" placeholder="${IT("viewPh", "Search projects and filters")}" aria-label="${IT("viewPh", "Search projects and filters")}" style="margin-top:8px">
+      <div class="stack afp-menu" id="afp-vres" style="margin-top:8px">${projs.map(p => html`<button type="button" class="choice" data-act="afp-view-own" data-doc="${d.key}" data-ok="project" data-v="${p.id}" data-name="${p.name.toLowerCase()}">${icH("folder")}<b>${p.name}</b><span>${IT("project", "Project")}</span></button>`)}${fs.map(f => html`<button type="button" class="choice" data-act="afp-view-own" data-doc="${d.key}" data-ok="filter" data-v="${f.id}" data-name="${String(f.name || "").toLowerCase()}">${icH("filter")}<b>${f.name}</b><span>${IT("filter", "Saved filter")}</span></button>`)}</div>
+      <div class="row-btns"><button class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button></div>`));
     const q = $q("#afp-vq"); q.addEventListener("input", () => { const v = q.value.toLowerCase().trim(); $qa("#afp-vres [data-name]").forEach(b => { b.hidden = !!v && !b.dataset.name.includes(v); }); });
   };
   ACT["afp-view-own"] = el => {
     const ok = el.dataset.ok, o = ownerOf(ok, el.dataset.v); if (!o) return; const views = ensureOwnerViews(ok, o);
-    openModal(`<h2>${esc(o.name)}</h2><p class="sub">${esc(IT("pickLayout", "Pick the layout to show in the page."))}</p><div class="choice-grid">${views.concat([{ id: "cal", kind: "cal" }]).map(v => `<button type="button" class="choice" data-act="afp-view-add" data-doc="${esc(el.dataset.doc)}" data-ok="${esc(ok)}" data-o="${esc(o.id)}" data-v="${esc(v.id)}">${ic({ list: "list", kanban: "kanban", table: "table", gantt: "gantt", cal: "cal" }[v.kind] || "list")}<b>${esc(viewLabel(v))}</b></button>`).join("")}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
+    openModal(String(html`<h2>${o.name}</h2><p class="sub">${IT("pickLayout", "Pick the layout to show in the page.")}</p><div class="choice-grid">${views.concat([{ id: "cal", kind: "cal" }]).map(v => html`<button type="button" class="choice" data-act="afp-view-add" data-doc="${el.dataset.doc}" data-ok="${ok}" data-o="${o.id}" data-v="${v.id}">${icH({ list: "list", kanban: "kanban", table: "table", gantt: "gantt", cal: "cal" }[v.kind] || "list")}<b>${viewLabel(v)}</b></button>`)}</div><div class="row-btns"><button class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button></div>`));
   };
   ACT["afp-view-add"] = el => {
     closeModal(); const at = S.ui.afpInsAt; S.ui.afpInsAt = null;
@@ -342,10 +333,10 @@
   const EMOJI = "📄 📝 📌 📎 📚 📖 🗂️ 🗒️ 📅 ✅ ⭐ 💡 🎯 🚀 🔥 🌱 🌿 🌍 🏠 🏡 🛠️ 🔧 💼 💰 📈 📊 🧪 🎨 🎵 🎬 📷 ✈️ 🧭 🍳 🍎 ☕ 🏃 🧘 ❤️ 😀 🤝 🧠 🔒 🗝️ ⚙️ 🐛 🧩 🏷️ 📣 🗓️".split(" ");
   ACT["afp-icon"] = (el, e, c) => {
     const p = get(c.v); if (!p || p.locked) return;
-    openModal(`<h2>${esc(IT("pageIcon", "Page icon"))}</h2><div class="afp-emoji" role="listbox" aria-label="${esc(IT("emoji", "Emoji"))}">${EMOJI.map(x => `<button type="button" class="afp-emo" data-act="afp-icon-set" data-v="${esc(p.id)}" data-i="${esc(x)}" aria-label="${esc(x)}">${esc(x)}</button>`).join("")}</div>
-      <form class="hstack" data-form="afp-icon-own" style="margin-top:10px"><input type="hidden" name="id" value="${esc(p.id)}"><input class="ctl" name="emo" maxlength="16" placeholder="${esc(IT("anyEmoji", "Any emoji"))}" aria-label="${esc(IT("anyEmoji", "Any emoji"))}"><button class="btn sm">${esc(IT("use", "Use"))}</button></form>
-      <label class="btn sm" style="margin-top:10px">${esc(IT("uploadIcon", "Upload an image or SVG"))}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden data-act-change="afp-icon-file" data-v="${esc(p.id)}"></label>
-      <div class="row-btns">${p.icon ? `<button type="button" class="btn" data-act="afp-icon-set" data-v="${esc(p.id)}" data-i="">${esc(IT("remove", "Remove"))}</button>` : ""}<button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
+    openModal(String(html`<h2>${IT("pageIcon", "Page icon")}</h2><div class="afp-emoji" role="listbox" aria-label="${IT("emoji", "Emoji")}">${EMOJI.map(x => html`<button type="button" class="afp-emo" data-act="afp-icon-set" data-v="${p.id}" data-i="${x}" aria-label="${x}">${x}</button>`)}</div>
+      <form class="hstack" data-form="afp-icon-own" style="margin-top:10px"><input type="hidden" name="id" value="${p.id}"><input class="ctl" name="emo" maxlength="16" placeholder="${IT("anyEmoji", "Any emoji")}" aria-label="${IT("anyEmoji", "Any emoji")}"><button class="btn sm">${IT("use", "Use")}</button></form>
+      <label class="btn sm" style="margin-top:10px">${IT("uploadIcon", "Upload an image or SVG")}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" hidden data-act-change="afp-icon-file" data-v="${p.id}"></label>
+      <div class="row-btns">${p.icon ? html`<button type="button" class="btn" data-act="afp-icon-set" data-v="${p.id}" data-i="">${IT("remove", "Remove")}</button>` : ""}<button class="btn" data-act="close-modal">${IT("close", "Close")}</button></div>`));
   };
   ACT["afp-icon-set"] = el => { update(el.dataset.v, { icon: el.dataset.i || "" }); closeModal(); };
   ACT["form:afp-icon-own"] = f => { const v = f.emo.value.trim(); if (!v) return; update(f.id.value, { icon: [...v].slice(0, 4).join("") }); closeModal(); };
@@ -364,18 +355,18 @@
   ACT["afp-cover"] = (el, e, c) => {
     const p = get(c.v); if (!p || p.locked) return;
     S.ui.uxThemeRoute = "afpcover-" + p.id; // js/settings/list-backgrounds.js renders its Unsplash search into .ux-theme-modal for this "route"
-    openModal(`<div class="ux-theme-modal afp-cover-modal"><h2>${esc(IT("cover", "Cover"))}</h2><div class="lbl">${esc(IT("colors", "Colours"))}</div><div class="afp-sw">${COLORS.map(x => `<button type="button" class="afp-swb" style="background:${x}" data-act="afp-cover-set" data-v="${esc(p.id)}" data-k="color" data-c="${esc(x)}" aria-label="${esc(x)}"></button>`).join("")}</div>
-      <div class="lbl">${esc(IT("gradients", "Gradients"))}</div><div class="afp-sw">${GRADS.map((x, i) => `<button type="button" class="afp-swb" style="background:${x}" data-act="afp-cover-set" data-v="${esc(p.id)}" data-k="gradient" data-c="${i}" aria-label="${esc(IT("gradientN", "Gradient {n}", { n: i + 1 }))}"></button>`).join("")}</div>
-      <div class="lbl">${esc(IT("image", "Image"))}</div><label class="btn sm">${esc(IT("upload", "Upload an image"))}<input type="file" accept="image/*" hidden data-act-change="afp-cover-file" data-v="${esc(p.id)}"></label>
+    openModal(String(html`<div class="ux-theme-modal afp-cover-modal"><h2>${IT("cover", "Cover")}</h2><div class="lbl">${IT("colors", "Colours")}</div><div class="afp-sw">${COLORS.map(x => html`<button type="button" class="afp-swb" style="background:${x}" data-act="afp-cover-set" data-v="${p.id}" data-k="color" data-c="${x}" aria-label="${x}"></button>`)}</div>
+      <div class="lbl">${IT("gradients", "Gradients")}</div><div class="afp-sw">${GRADS.map((x, i) => html`<button type="button" class="afp-swb" style="background:${x}" data-act="afp-cover-set" data-v="${p.id}" data-k="gradient" data-c="${i}" aria-label="${IT("gradientN", "Gradient {n}", { n: i + 1 })}"></button>`)}</div>
+      <div class="lbl">${IT("image", "Image")}</div><label class="btn sm">${IT("upload", "Upload an image")}<input type="file" accept="image/*" hidden data-act-change="afp-cover-file" data-v="${p.id}"></label>
       <div class="ux-dimrow"></div>
-      <div class="row-btns">${p.cover ? `<button type="button" class="btn" data-act="afp-cover-set" data-v="${esc(p.id)}" data-k="">${esc(IT("remove", "Remove"))}</button>` : ""}<button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div></div>`);
+      <div class="row-btns">${p.cover ? html`<button type="button" class="btn" data-act="afp-cover-set" data-v="${p.id}" data-k="">${IT("remove", "Remove")}</button>` : ""}<button class="btn" data-act="close-modal">${IT("close", "Close")}</button></div></div>`));
     if (window.W7D && typeof W7D.reUns === "function") { try { W7D.reUns(); } catch (x) {} }
   };
   ACT["afp-cover-set"] = el => { const k = el.dataset.k; const v = k === "gradient" ? GRADS[+el.dataset.c] : el.dataset.c; update(el.dataset.v, { cover: k ? { kind: k, v, y: 50 } : null }); closeModal(); };
   ACT["afp-cover-file"] = async el => { const f = el.files && el.files[0]; const id = el.dataset.v; if (!f) return; try { const d = await shrink(f, 1400, "image/jpeg", 0.72); update(id, { cover: { kind: "img", v: d, y: 50 } }); closeModal(); } catch (e) { toast(IT("imgBad", "That image couldn't be read.")); } };
   ACT["afp-cover-pos"] = (el, e, c) => {
     const p = get(c.v); if (!p || !p.cover) return;
-    openModal(`<h2>${esc(IT("reposition", "Reposition"))}</h2><div class="afp-cover afp-cover-prev" id="afp-cprev" style="${coverCSS(p.cover)}"></div><label class="lbl" for="afp-cy">${esc(IT("vpos", "Vertical position"))}</label><input type="range" id="afp-cy" min="0" max="100" value="${esc(String(p.cover.y ?? 50))}" data-v="${esc(p.id)}" style="width:100%"><div class="row-btns"><button class="btn primary" data-act="afp-cover-pos-ok" data-v="${esc(p.id)}">${esc(IT("save", "Save"))}</button><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
+    openModal(String(html`<h2>${IT("reposition", "Reposition")}</h2><div class="afp-cover afp-cover-prev" id="afp-cprev" style="${coverCSS(p.cover)}"></div><label class="lbl" for="afp-cy">${IT("vpos", "Vertical position")}</label><input type="range" id="afp-cy" min="0" max="100" value="${String(p.cover.y ?? 50)}" data-v="${p.id}" style="width:100%"><div class="row-btns"><button class="btn primary" data-act="afp-cover-pos-ok" data-v="${p.id}">${IT("save", "Save")}</button><button class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button></div>`));
     const r = $q("#afp-cy"); r.addEventListener("input", () => { const pv = $q("#afp-cprev"); if (pv) pv.style.backgroundPosition = `center ${r.value}%`; });
   };
   ACT["afp-cover-pos-ok"] = (el, e, c) => { const p = get(c.v); const r = $q("#afp-cy"); if (p && p.cover && r) update(p.id, { cover: Object.assign({}, p.cover, { y: +r.value }) }); closeModal(); };
@@ -439,7 +430,7 @@
   W.importMarkdown = importMarkdown; W.importNotion = importNotion;
   ACT["afp-import"] = (el, e, c) => {
     if (e) e.stopPropagation(); const parent = c && c.v && get(c.v) ? c.v : "";
-    openModal(`<h2>${esc(IT("importTitle", "Import pages"))}</h2><p class="sub">${esc(IT("importSub", "Markdown or text files become pages (a leading # heading becomes the title). A Notion export (.zip, “Markdown & CSV”) keeps its page tree and links; its databases become projects."))}</p><label class="btn primary">${esc(IT("pickFiles", "Choose files"))}<input type="file" multiple accept=".md,.markdown,.txt,.zip,.html,.htm,.docx,text/markdown,text/plain,text/html,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden data-act-change="afp-import-files" data-v="${esc(parent)}"></label><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div>`);
+    openModal(String(html`<h2>${IT("importTitle", "Import pages")}</h2><p class="sub">${IT("importSub", "Markdown or text files become pages (a leading # heading becomes the title). A Notion export (.zip, “Markdown & CSV”) keeps its page tree and links; its databases become projects.")}</p><label class="btn primary">${IT("pickFiles", "Choose files")}<input type="file" multiple accept=".md,.markdown,.txt,.zip,.html,.htm,.docx,text/markdown,text/plain,text/html,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden data-act-change="afp-import-files" data-v="${parent}"></label><div class="row-btns"><button class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button></div>`));
   };
   /** Import files as pages: Markdown and Notion exports (with sub-folders as parents), CSV as databases, and the registered importers (AFP.importers); toasts what was made. */
   async function importFiles(fileList, parentId) {

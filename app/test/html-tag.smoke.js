@@ -122,6 +122,9 @@
  *         the calendar's month, week and schedule cells, and the two Settings sections
  *   HT-74 js/notes/docs-code-blocks.js the code block bar's line number, wrap and HTML preview buttons and the line number
  *         gutter, with each setting
+ *   HT-75 js/notes/pages-view.js a page with each kind of block, cover and icon, plain, locked, in the Trash and full
+ *         width, with registered extras; task pages; and the page dialogs (More, Move, Turn into, the page picker, Linked
+ *         view, the layout picker, Icon, Cover, Reposition, Import)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1951,6 +1954,56 @@ const SNAP_CODE = () => {
   return out;
 };
 
+/* Pages (HT-75): a page with every kind of block (a page card, a missing one, an outline, linked views in a project's
+   view, the month calendar and a gone owner), crumbs, sub-pages and backlinks, drawn plain, locked, in the Trash, full
+   width, and with each kind of cover (a colour, a picture with a bad and a good credit link) and an icon; registered head
+   and page extras; two task pages; and the page dialogs (More plain, locked, in the Trash and with a registered item, Move,
+   Turn into, the page picker empty and searched, Linked view, the layout picker, Icon, Cover, Reposition and Import). */
+const SEED_PV = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, A = AFP, H = A._h;
+  const pj = createProject({ name: "Proj " + X }); const views = H.ensureOwnerViews("project", pj);
+  ["2026-03-05", "2026-03-05", "2026-03-05", "2026-03-05", "2026-03-09"].forEach((d, i) => { const t = createTask({ title: "Cal " + i + X, projectId: pj.id }); Object.assign(t, { status: i === 4 ? "done" : "next", due: d }); S.tasks[t.id] = t; });
+  const top = A.create({ title: "Top " + X, icon: "📚" }), main = A.create({ title: "Main " + X, parentId: top.id });
+  const kid = A.create({ title: "Kid " + X, parentId: main.id, body: "Kid body " + X }); A.create({ title: "", parentId: main.id });
+  A.update(main.id, { body: `Intro ${X}\n\n[[page:${kid.id}|Kid]]\n[[page:gone1|Gone ${X.replace(/[\]|]/g, "")}]]\n[[toc]]\n# Head ${X}\n## Sub\n- item\n[[view:project:${pj.id}:${views[0].id}]]\n[[view:project:${pj.id}:cal]]\n[[view:filter:nofilter:v1]]\n\nEnd` });
+  A.create({ title: "Links " + X, body: `See [[page:${main.id}|Main]]` });
+  const cov = A.create({ title: "Cover", cover: { kind: "color", v: "#e8a", y: 50 } });
+  const bad = A.create({ title: "Bad", cover: { kind: "url", v: "https://img.example/a.jpg?w=1&h=2", y: 30, credit: { author: "Ann " + X, authorUrl: "javascript:alert(1)" } } });
+  const good = A.create({ title: "Good", icon: "🚀", cover: { kind: "url", v: "https://img.example/b.jpg", y: 70, credit: { author: "Bo", authorUrl: "https://unsplash.com/@bo" } } });
+  const empty = A.create({ title: "" });
+  const t1 = createTask({ title: "Task " + X, projectId: pj.id }); Object.assign(t1, { status: "next", due: "2026-03-05", notes: "Notes " + X }); S.tasks[t1.id] = t1;
+  const t2 = createTask({ title: "Done" }); Object.assign(t2, { status: "done", pageFav: true }); S.tasks[t2.id] = t2;
+  return { pid: [main.id, kid.id, cov.id, bad.id, good.id, empty.id, t1.id, t2.id, pj.id] };
+};
+const SNAP_PV = async ([[main, kid, cov, bad, good, empty, t1, t2, pj]]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, A = AFP, V = A._v, out = {}, keep = { cal: S.ui.afpCal, m: A.moreItems.length, h: A.headExtras.length, x: A.pageExtras.length };
+  const norm = h => { const t = document.createElement("template"); t.innerHTML = h; return t.innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#"); };
+  const modal = () => norm(document.querySelector("#modalWrap .modal").innerHTML);
+  const act = (name, v, ds = {}) => { ACT[name]({ dataset: ds }, null, { v }); const h = modal(); closeModal(); return h; };
+  S.ui.afpCal = "2026-03";
+  try {
+    const page = id => norm(V.pageHTML(A._h.get(id)));
+    out["page main"] = page(main); out["page kid"] = page(kid); out["page cover"] = page(cov); out["page bad credit"] = page(bad); out["page good credit"] = page(good); out["page empty"] = page(empty);
+    const p = A._h.get(main), was = { locked: p.locked, full: p.full, favorite: p.favorite, deletedAt: p.deletedAt };
+    p.locked = true; out["page locked"] = page(main); p.locked = false; p.full = true; p.favorite = true; out["page full fav"] = page(main);
+    p.deletedAt = 1; out["page trash"] = page(main); out["more trash"] = act("afp-more", main); Object.assign(p, was);
+    A.headExtras.push((r, c) => `<span class="htpv-head">${c}</span>`); A.pageExtras.push(() => `<span class="htpv-extra">x</span>`); A.moreItems.push((pg, b) => b("htpv-act", "star", "Plugin " + X));
+    out["page extras"] = page(empty); out["task extras"] = norm(V.taskPageHTML(S.tasks[t1])); out["more plugin"] = act("afp-more", empty);
+    A.headExtras.length = keep.h; A.pageExtras.length = keep.x; A.moreItems.length = keep.m;
+    out["task one"] = norm(V.taskPageHTML(S.tasks[t1])); out["task two"] = norm(V.taskPageHTML(S.tasks[t2]));
+    out.more = act("afp-more", main); p.locked = true; out["more locked"] = act("afp-more", main); p.locked = was.locked;
+    out.move = act("afp-move", kid); out["move top"] = act("afp-move", A._h.ancestors(p)[0].id);
+    out.turn = act("afp-turn", main); out["turn empty"] = act("afp-turn", empty);
+    ACT["afp-link"]({ dataset: {} }, null, { v: main }); out.picker = modal(); const q = document.getElementById("afp-pq"); q.value = "Kid"; q.dispatchEvent(new Event("input")); out["picker searched"] = modal(); closeModal();
+    out.view = act("afp-view", main); out["view own"] = act("afp-view-own", undefined, { ok: "project", v: pj });
+    out.icon = act("afp-icon", main); out["icon set"] = act("afp-icon", good);
+    out.cover = act("afp-cover", main); out["cover set"] = act("afp-cover", cov); out["cover pos"] = act("afp-cover-pos", bad);
+    out["import here"] = act("afp-import", main); out.import = act("afp-import", undefined);
+    S.ui.afpCal = "2026-04"; out["page other month"] = page(main);
+  } finally { S.ui.afpCal = keep.cal; if (keep.cal === undefined) delete S.ui.afpCal; A.headExtras.length = keep.h; A.pageExtras.length = keep.x; A.moreItems.length = keep.m; closeModal(); }
+  return out;
+};
+
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
    resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
    review with a hostile transcript and tasks (dates, a project with a hostile name), no tasks found and not searched yet;
@@ -2042,6 +2095,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "project-gantt" ? [SEED_PGT, SNAP_PGT, "gantt"]
     : files[0] === "planning-pages" ? [SEED_PN, SNAP_PN, "pnpages"]
     : files[0] === "reports" ? [SEED_RPT, SNAP_RPT, "reports"]
+    : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
@@ -2362,5 +2416,16 @@ run(async () => {
     ok((now["defaults false false"].match(/dxr-pvbtn/g) || []).length === 1 && /data-v="wrap"/.test(now["defaults false false"]) && /dxr-gut/.test(now["defaults true false"]) && !/dxr-gut/.test(now["defaults false true"])
       && /dxr-wrap/.test(now["own false true"]) && /aria-pressed="true"/.test(now["own true true"]) && /dxr-ln/.test(now.mixed) && /dxr-wrap/.test(now.mixed),
     "the checked markup holds the bar's buttons, the HTML preview button, the gutter and the line number and wrap classes");
+  }, O);
+  await T("HT-75", async ({ p, ev, ok }) => { // js/notes/pages-view.js
+    const now = await compare(p, ev, ok, "pv", ["pages-view"]);
+    const m = now["page main"];
+    ok(/afp-crumb/.test(m) && /<span class="muted">\/<\/span>/.test(now["page kid"]) && /afp-card gone/.test(m) && /afp-toc-l2/.test(m) && /afp-embed card/.test(m) && /afp-cal-t/.test(m) && /afp-small">\+2</.test(m) && /afp-embed gone/.test(m) && /afp-kids/.test(m) && /afp-back/.test(m)
+      && /afp-cover"/.test(now["page cover"]) && /href="https:\/\/unsplash.com\?utm_source/.test(now["page bad credit"]) && /href="https:\/\/unsplash.com\/@bo\?utm_source/.test(now["page good credit"]) && /Ann &lt;img/.test(now["page bad credit"])
+      && /readonly/.test(now["page locked"]) && /afp-full/.test(now["page full fav"]) && /afp-trash-banner/.test(now["page trash"]) && /htpv-head">pages/.test(now["page extras"]) && /htpv-extra/.test(now["page extras"]) && /htpv-head">tasks/.test(now["task extras"])
+      && /afp-chips"><span class="chip">/.test(now["task one"]) && /aria-haspopup="dialog"/.test(m) && /data-act="htpv-act"/.test(now["more plugin"]) && /Plugin &lt;img/.test(now["more plugin"]) && !/afp-turn"/.test(now["more locked"]) && !/afp-trash"/.test(now["more trash"])
+      && /padding-left:26px/.test(now.move) && !/padding-left:26px/.test(now["move top"]) && /afp-turn-b/.test(now.turn) && /afp-pick-new/.test(now["picker searched"]) && !/afp-pick-new/.test(now.picker) && /afp-view-add/.test(now["view own"]) && /data-i=""/.test(now["icon set"]) && !/data-i=""/.test(now.icon)
+      && /data-k=""/.test(now["cover set"]) && /afp-cy/.test(now["cover pos"]) && /afp-import-files/.test(now.import) && now.import !== now["import here"] && now["page other month"] !== m,
+    "the checked markup holds the crumbs, each kind of block, the calendar, sub-pages, backlinks, covers and credits, the locked, Trash and full width pages, the extras, task pages and every dialog");
   }, O);
 });

@@ -27,5 +27,5 @@ console.log("  ok - LC-U01 a Files property link goes through the link allow-lis
 
 const pv = read("notes/pages-view.js");
 const credit = /afp-credit[^\n]*/.exec(pv);
-assert.ok(credit && /href="\$\{esc\(safeUrl\(String\(p\.cover\.credit\.authorUrl/.test(credit[0]), "the credit link is checked");
+assert.ok(credit && /href="\$\{(?:esc\()?safeUrl\(String\(p\.cover\.credit\.authorUrl/.test(credit[0]), "the credit link is checked");
 console.log("  ok - LC-U02 the cover photo credit link goes through the link allow-list\n\n2 checks passed");

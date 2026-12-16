@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the page and task page bodies, their blocks, linked views and month calendar, and every page dialog (More, Move,
+  Turn into, the page picker, Linked view, Icon, Cover, Reposition, Import) in js/notes/pages-view.js build their markup
+  with the `html` tag; 191 of its 193 `esc()` calls gone (the two left build the [[ mention chips as text). Registered
+  head and page extras, More items, cover credits and linked views still go in as markup. New test HT-75.
 - App: the code block bar's line number, wrap and preview buttons (js/notes/docs-code-blocks.js) build their markup with
   the `html` tag; all 4 `esc()` calls gone. New test HT-74.
 - App: the calendar's holiday, lunar date and week number marks and their Settings sections (js/calendar/holidays.js,
