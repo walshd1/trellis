@@ -41,6 +41,8 @@
  *         the habit calendar (two habits, two months), the focus note dialog and the Reschedule overdue dialog
  *   HT-32 js/taskwarrior/reports-ui.js the Report view (closed, options open, a saved filter's, empty) and History and
  *         burndown (every period, a project, a typed filter, nothing found)
+ *   HT-33 js/taskwarrior/timers-and-stats-ui.js Active timers (with and without timers), the statistics, the properties
+ *         report and the interval dialog (add, change)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -692,6 +694,37 @@ const SNAP_TWR = ([pid]) => {
   return out;
 };
 
+/* Taskwarrior timers and statistics (HT-33): the Taskwarrior switch on, tasks with hostile titles, a main timer, a timer
+   alongside, a timer without a task and a logged interval with hostile notes and tags, a finished interval on a task and
+   a stored value whose property is gone (an orphan with a hostile key). Active timers (with and without timers), the
+   statistics, the properties report and the interval dialog (add, change) are drawn with the clock pinned, so elapsed
+   times match. */
+const SEED_TW2 = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, F = window.__twFix = Date.now(), m = 60000;
+  S.settings.featTaskwarrior = true;
+  const a = createTask({ title: "Along " + X, status: "next", tags: ["t1"] }), b = createTask({ title: "Main " + X, status: "next" });
+  Object.assign(S.tasks[a.id], { intervals: [{ s: F - 30 * m, e: F - 25 * m }], cf: { ["gone" + X]: "v " + X } });
+  S.settings.tracking = { taskId: b.id, since: F - 15 * m };
+  S.settings.twTimers = [{ id: "tm1", taskId: null, since: F - 20 * m, note: "Note " + X, tags: ["g" + X] }, { id: "tm2", taskId: a.id, since: F - 10 * m, note: "", tags: [] }];
+  S.settings.twTimeLog = [{ s: F - 50 * m, e: F - 40 * m, note: "Log " + X, tags: ["l" + X] }];
+  saveSettings();
+  return { pid: a.id };
+};
+const SNAP_TW2 = ([a]) => {
+  const out = {}, U = TW2UI, real = Date.now; Date.now = () => window.__twFix;
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  try {
+    out.active = U.active(); out.stats = U.stats(); out.udas = U.udas();
+    const keep = [S.settings.tracking, S.settings.twTimers, S.settings.twTimeLog]; S.settings.tracking = null; S.settings.twTimers = []; S.settings.twTimeLog = [];
+    out["active none"] = U.active(); [S.settings.tracking, S.settings.twTimers, S.settings.twTimeLog] = keep;
+    S.settings.twTimers = [keep[1][0]]; S.settings.tracking = null; out["active free only"] = U.active(); S.settings.twTimers = []; S.settings.tracking = keep[0]; out["active main only"] = U.active(); [S.settings.tracking, S.settings.twTimers] = keep;
+    const cf = S.tasks[a].cf; S.tasks[a].cf = {}; out["udas none"] = U.udas(); S.tasks[a].cf = cf;
+    const iv = S.tasks[a].intervals[0];
+    U.ivDialog(a, ""); out["interval add"] = wrap(); closeModal(); U.ivDialog(a, iv.s + "-" + iv.e); out["interval change"] = wrap(); closeModal();
+  } finally { Date.now = real; }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -714,6 +747,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "import-preview" ? [SEED_IMPORT, SNAP_IMPORT, "importers"]
     : files[0] === "todoist-ticktick-pages" ? [SEED_TTPAGES, SNAP_TTPAGES, "ttpages"]
     : files[0] === "reports-ui" ? [SEED_TWR, SNAP_TWR, "taskwarrior"]
+    : files[0] === "timers-and-stats-ui" ? [SEED_TW2, SNAP_TW2, "taskwarrior"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -804,5 +838,9 @@ run(async () => {
   await T("HT-32", async ({ p, ev, ok }) => { // js/taskwarrior/reports-ui.js
     const now = await compare(p, ev, ok, "twr", ["reports-ui"]);
     ok(/twr-table/.test(now.report) && /more-toggle/.test(now.report) && /twr-opts/.test(now["report options"]) && /class="empty"/.test(now["report empty"]) && /<rect /.test(now["history week"]) && /twr-hist/.test(now["history day"]) && /twr-legend/.test(now["history project"]) && /data-op="q"/.test(now["history q"]) && /class="empty"/.test(now["history none"]), "the checked markup holds the report table, its options, the empty states, the charts and the history table");
+  }, O);
+  await T("HT-33", async ({ p, ev, ok }) => { // js/taskwarrior/timers-and-stats-ui.js
+    const now = await compare(p, ev, ok, "tw2", ["timers-and-stats-ui"]);
+    ok(/stop-main/.test(now.active) && /class="chip"/.test(now.active) && /· alongside/.test(now.active) && /class="empty"/.test(now["active none"]) && /tw2-kv/.test(now.stats) && /\+ORPHAN/.test(now.udas) && /tw2-ivdel/.test(now["interval change"]) && !/tw2-ivdel/.test(now["interval add"]), "the checked markup holds the timers, today's intervals, the statistics, the orphan values and both interval dialogs");
   }, O);
 });

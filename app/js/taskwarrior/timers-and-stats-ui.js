@@ -12,36 +12,38 @@
  *   js/taskwarrior/virtual-tags-and-timers.js), not at start-up.
  * ACT handlers: nav-search, form:tw2-iv, tw2-ivdel (intervals by clock time, row 200). Strings: date.*, dx.*, fd.*, filters.*, focus.*, i7.*, ix.*, lf.*, nav.*, ox.*,
  *   projects.*, tt.*, tw2.*, twb.*, vx.*, w7d.*.
- * Tests: features.smoke.js.
+ * Tests: features.smoke.js, html-tag.smoke.js (HT-33: the markup is the same as before the html tag).
  */
 "use strict";
 globalThis.TW2UI = (() => {
   const L2 = TwR2Lib;
   const T = LXP("tw2.");
+  const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic), emptyH = rawOf(emptyHTML); // an icon and the empty state, kept as markup in an html template
   const hm = sec => SP.fmtHM(Math.max(0, Math.round(sec)));
   const clock = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
   const titleOf = id => { const t = S.tasks[id]; return t ? t.title || I7s("Untitled") : T("gone", "(deleted task)"); };
-  const open = id => `<button type="button" class="linkish" data-act="open" data-id="${esc(id)}">${esc(titleOf(id))}</button>`;
+  const open = id => html`<button type="button" class="linkish" data-act="open" data-id="${id}">${titleOf(id)}</button>`;
   const days = ms => (ms == null ? "–" : LX("fd.soonN", "{n} days", { n: (Math.round(ms / 864e5 * 10) / 10).toLocaleString() }));
-  const table = (head, rows) => `<div class="tw2-tw"><table class="tw2-t"><thead><tr>${head.map(h => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+  const table = (head, rows) => html`<div class="tw2-tw"><table class="tw2-t"><thead><tr>${head.map(h => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
 
   /* ---------------------------------------------------------------- Active timers */
   function active() {
     const now = Date.now(); const tr = S.settings.tracking; const rows = [];
-    if (tr && tr.taskId) rows.push(`<tr><td>${open(tr.taskId)}</td><td>${esc(T("main", "Main timer"))}</td><td class="mono">${clock(tr.since)}</td><td class="mono">${hm((now - tr.since) / 1000)}</td><td><button type="button" class="btn sm" data-act="tw2" data-do="stop-main">${ic("pause")}${esc(LX("w7d.presStop", "Stop"))}</button></td></tr>`);
-    TW2.timers().forEach(x => rows.push(`<tr><td>${x.taskId ? open(x.taskId) : esc(x.note || LX("tt.fsNoTask", "No task")) + (x.tags || []).map(g => ` <span class="chip">#${esc(g)}</span>`).join("")}</td><td>${esc(x.taskId ? T("alongside", "alongside") : T("free", "Without a task"))}</td><td class="mono">${clock(x.since)}</td><td class="mono">${hm((now - x.since) / 1000)}</td><td><button type="button" class="btn sm" data-act="tw2" data-do="stop" data-v="${esc(x.id)}">${ic("pause")}${esc(LX("w7d.presStop", "Stop"))}</button></td></tr>`));
-    const running = rows.length ? table([T("what", "Task or note"), LX("focus.timer", "Timer"), T("since", "Since"), T("elapsed", "Elapsed"), ""], rows) : emptyHTML("clock", T("none", "No timer is running"), T("noneSub", "Start one on a task (Y, or its play button), track a second task alongside from its details, or start a timer without a task below."));
-    const free = `<form data-form="tw2-free" class="fl-inline tw2-free"><input class="ctl sm" name="note" maxlength="200" placeholder="${esc(T("notePh", "What are you working on?"))}" aria-label="${esc(LX("tt.fsNote", "Note"))}"><input class="ctl sm" name="tags" maxlength="200" placeholder="${esc(T("tagsPh", "tags, comma separated"))}" aria-label="${esc(LX("filters.tags", "Tags"))}"><button class="btn sm primary">${ic("play")}${esc(T("startFree", "Start a timer without a task"))}</button></form>`;
+    if (tr && tr.taskId) rows.push(html`<tr><td>${open(tr.taskId)}</td><td>${T("main", "Main timer")}</td><td class="mono">${clock(tr.since)}</td><td class="mono">${hm((now - tr.since) / 1000)}</td><td><button type="button" class="btn sm" data-act="tw2" data-do="stop-main">${icH("pause")}${LX("w7d.presStop", "Stop")}</button></td></tr>`);
+    TW2.timers().forEach(x => rows.push(html`<tr><td>${x.taskId ? open(x.taskId) : html`${x.note || LX("tt.fsNoTask", "No task")}${(x.tags || []).map(g => html` <span class="chip">#${g}</span>`)}`}</td><td>${x.taskId ? T("alongside", "alongside") : T("free", "Without a task")}</td><td class="mono">${clock(x.since)}</td><td class="mono">${hm((now - x.since) / 1000)}</td><td><button type="button" class="btn sm" data-act="tw2" data-do="stop" data-v="${x.id}">${icH("pause")}${LX("w7d.presStop", "Stop")}</button></td></tr>`));
+    const running = rows.length ? table([T("what", "Task or note"), LX("focus.timer", "Timer"), T("since", "Since"), T("elapsed", "Elapsed"), ""], rows) : emptyH("clock", T("none", "No timer is running"), T("noneSub", "Start one on a task (Y, or its play button), track a second task alongside from its details, or start a timer without a task below."));
+    const free = html`<form data-form="tw2-free" class="fl-inline tw2-free"><input class="ctl sm" name="note" maxlength="200" placeholder="${T("notePh", "What are you working on?")}" aria-label="${LX("tt.fsNote", "Note")}"><input class="ctl sm" name="tags" maxlength="200" placeholder="${T("tagsPh", "tags, comma separated")}" aria-label="${LX("filters.tags", "Tags")}"><button class="btn sm primary">${icH("play")}${T("startFree", "Start a timer without a task")}</button></form>`;
     // today's intervals
     const sod = new Date(); sod.setHours(0, 0, 0, 0); const from = sod.getTime() + sondMin() * 60000 - (new Date().getHours() * 60 + new Date().getMinutes() < sondMin() ? 864e5 : 0);
     const ivs = [];
     Object.values(S.tasks).forEach(t => { if (!t || t.deletedAt) return; TW2.intervalsOf(t).forEach(iv => { if ((iv.e || now) > from) ivs.push({ s: iv.s, e: iv.e, label: open(t.id), k: iv.k }); }); });
-    TW2.timeLog().forEach(x => { if (x.e > from) ivs.push({ s: x.s, e: x.e, label: esc(x.note || LX("tt.fsNoTask", "No task")) + (x.tags || []).map(g => ` <span class="chip">#${esc(g)}</span>`).join(""), k: "free" }); });
-    TW2.timers().filter(x => !x.taskId).forEach(x => ivs.push({ s: x.since, e: null, label: esc(x.note || LX("tt.fsNoTask", "No task")), k: "free" }));
+    TW2.timeLog().forEach(x => { if (x.e > from) ivs.push({ s: x.s, e: x.e, label: html`${x.note || LX("tt.fsNoTask", "No task")}${(x.tags || []).map(g => html` <span class="chip">#${g}</span>`)}`, k: "free" }); });
+    TW2.timers().filter(x => !x.taskId).forEach(x => ivs.push({ s: x.since, e: null, label: html`${x.note || LX("tt.fsNoTask", "No task")}`, k: "free" }));
     ivs.sort((a, b) => b.s - a.s);
     const total = ivs.reduce((a, iv) => a + ((iv.e || now) - Math.max(iv.s, from)) / 1000, 0);
-    const list = ivs.length ? table([LX("vx.from", "From"), LX("vx.to", "To"), LX("i7.s.Duration", "Duration"), T("what", "Task or note")], ivs.slice(0, 200).map(iv => `<tr><td class="mono">${clock(iv.s)}</td><td class="mono">${iv.e ? clock(iv.e) : esc(LX("ox.plgRunning", "running"))}</td><td class="mono">${hm(((iv.e || now) - iv.s) / 1000)}</td><td>${iv.label}${iv.k === "alongside" ? ` <span class="muted">· ${esc(T("alongside", "alongside"))}</span>` : ""}</td></tr>`)) : `<p class="muted">${esc(T("noIv", "No time intervals today yet."))}</p>`;
-    return `<section class="tw2-sec">${running}${free}</section><section class="tw2-sec"><h3>${esc(LX("date.today", "Today"))} <span class="muted">${esc(hm(total))}</span></h3>${list}</section>`;
+    const list = ivs.length ? table([LX("vx.from", "From"), LX("vx.to", "To"), LX("i7.s.Duration", "Duration"), T("what", "Task or note")], ivs.slice(0, 200).map(iv => html`<tr><td class="mono">${clock(iv.s)}</td><td class="mono">${iv.e ? clock(iv.e) : LX("ox.plgRunning", "running")}</td><td class="mono">${hm(((iv.e || now) - iv.s) / 1000)}</td><td>${iv.label}${iv.k === "alongside" ? html` <span class="muted">· ${T("alongside", "alongside")}</span>` : ""}</td></tr>`)) : html`<p class="muted">${T("noIv", "No time intervals today yet.")}</p>`;
+    return String(html`<section class="tw2-sec">${running}${free}</section><section class="tw2-sec"><h3>${LX("date.today", "Today")} <span class="muted">${hm(total)}</span></h3>${list}</section>`);
   }
 
   /* ---------------------------------------------------------------- Statistics */
@@ -49,15 +51,15 @@ globalThis.TW2UI = (() => {
     const tasks = Object.values(S.tasks); const s = L2.stats(tasks, Date.now());
     let size = 0; try { size = JSON.stringify(tasks).length + JSON.stringify(Object.values(S.projects)).length; } catch (e) { size = 0; }
     const kb = n => (n / 1024 >= 1024 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
-    const row = (k, v) => `<tr><th scope="row">${esc(k)}</th><td class="mono">${esc(String(v))}</td></tr>`;
+    const row = (k, v) => html`<tr><th scope="row">${k}</th><td class="mono">${String(v)}</td></tr>`;
     const st = Object.keys(s.byStatus).sort((a, b) => s.byStatus[b] - s.byStatus[a]).map(k => row(STATUS[k] || k, s.byStatus[k]));
     const main = [row(LX("lf.s.tasks", "Tasks"), s.total), row(T("sOpen", "Open"), s.open), row(T("sDone", "Done or archived"), s.done), row(LX("i7.s.InTrash", "In Trash"), s.trash),
       row(T("sAge", "Average age of open tasks"), days(s.avgAgeMs)), row(T("sComplete", "Average time to complete"), days(s.avgCompleteMs)),
       row(T("sAdded", "Added per week (last 4 weeks)"), (Math.round(s.addedPerWeek * 10) / 10).toLocaleString()), row(T("sCompleted", "Completed per week (last 4 weeks)"), (Math.round(s.completedPerWeek * 10) / 10).toLocaleString()),
       row(T("sTagged", "Tagged"), s.tagged), row(T("sAnnotated", "With comments"), s.annotated), row(T("sDue", "With a due date"), s.withDue), row(LX("twb.u.k.blocked", "Blocked"), s.blocked), row(LX("twb.k.sRecurring", "Repeating"), s.repeating),
       row(T("sTracked", "Tracked time"), hm(s.trackedSec)), row(T("ivTitle", "Time intervals"), s.intervals), row(LX("nav.projects", "Projects"), Object.values(S.projects).filter(p => p && !p.deletedAt).length), row(T("sSize", "Data size (tasks and projects)"), kb(size))];
-    const wk = table([T("week", "Week from"), LX("dx.hist.added", "Added"), LX("projects.st.completed", "Completed")], s.weeks.map(w => `<tr><td>${esc(fmtDate(ymd(new Date(w.from))))}</td><td class="mono">${w.added}</td><td class="mono">${w.completed}</td></tr>`));
-    return `<div class="tw2-grid"><section class="tw2-sec"><h3>${esc(LX("vx.summary", "Summary"))}</h3><table class="tw2-t tw2-kv"><tbody>${main.join("")}</tbody></table></section><section class="tw2-sec"><h3>${esc(T("sByStatus", "By status"))}</h3><table class="tw2-t tw2-kv"><tbody>${st.join("")}</tbody></table><h3>${esc(T("sWeeks", "Last four weeks"))}</h3>${wk}</section></div>`;
+    const wk = table([T("week", "Week from"), LX("dx.hist.added", "Added"), LX("projects.st.completed", "Completed")], s.weeks.map(w => html`<tr><td>${fmtDate(ymd(new Date(w.from)))}</td><td class="mono">${w.added}</td><td class="mono">${w.completed}</td></tr>`));
+    return String(html`<div class="tw2-grid"><section class="tw2-sec"><h3>${LX("vx.summary", "Summary")}</h3><table class="tw2-t tw2-kv"><tbody>${main}</tbody></table></section><section class="tw2-sec"><h3>${T("sByStatus", "By status")}</h3><table class="tw2-t tw2-kv"><tbody>${st}</tbody></table><h3>${T("sWeeks", "Last four weeks")}</h3>${wk}</section></div>`);
   }
 
   /* ---------------------------------------------------------------- Properties report (udas) */
@@ -69,11 +71,11 @@ globalThis.TW2UI = (() => {
   }
   function udas() {
     const fs = fieldsAll(); const u = L2.udaUsage(fs, Object.values(S.tasks)); const typeName = ty => (PROP_TYPES[ty] && PROP_TYPES[ty].label ? (typeof PROP_TYPES[ty].label === "function" ? PROP_TYPES[ty].label() : PROP_TYPES[ty].label) : ty);
-    const props = u.props.length ? table([LX("twb.u.k.prop", "Property"), LX("i7.s.Type", "Type"), T("uWhere", "Defined in"), T("uUsed", "Tasks with a value"), T("uValues", "Distinct values")], u.props.sort((a, b) => b.used - a.used || a.name.localeCompare(b.name)).map(p => `<tr><td>${esc(p.name)}</td><td>${esc(typeName(p.type))}</td><td>${esc(p.scope)}</td><td class="mono">${p.used}</td><td class="mono">${p.values}</td></tr>`))
-      : emptyHTML("list", T("uNone", "No properties yet"), T("uNoneSub", "Define global properties in Settings → General, or add properties to a project's table."));
-    const orph = u.orphans.length ? `${table([T("uKey", "Stored key"), T("uUsed", "Tasks with a value")], u.orphans.map(o => `<tr><td class="mono">${esc(o.key)}</td><td class="mono">${o.tasks} <button type="button" class="btn sm" data-act="nav-search" data-q="+ORPHAN">${esc(LX("ix.show", "Show"))}</button></td></tr>`))}`
-      : `<p class="muted">${esc(T("uNoOrphans", "No orphan values: every stored value belongs to a property."))}</p>`;
-    return `<section class="tw2-sec">${props}</section><section class="tw2-sec"><h3>${esc(T("uOrphans", "Orphan values"))}</h3><p class="sub">${esc(T("uOrphansSub", "Values kept on tasks for properties that were deleted or not imported. The filter +ORPHAN finds those tasks."))}</p>${orph}</section>`;
+    const props = u.props.length ? table([LX("twb.u.k.prop", "Property"), LX("i7.s.Type", "Type"), T("uWhere", "Defined in"), T("uUsed", "Tasks with a value"), T("uValues", "Distinct values")], u.props.sort((a, b) => b.used - a.used || a.name.localeCompare(b.name)).map(p => html`<tr><td>${p.name}</td><td>${typeName(p.type)}</td><td>${p.scope}</td><td class="mono">${p.used}</td><td class="mono">${p.values}</td></tr>`))
+      : emptyH("list", T("uNone", "No properties yet"), T("uNoneSub", "Define global properties in Settings → General, or add properties to a project's table."));
+    const orph = u.orphans.length ? html`${table([T("uKey", "Stored key"), T("uUsed", "Tasks with a value")], u.orphans.map(o => html`<tr><td class="mono">${o.key}</td><td class="mono">${o.tasks} <button type="button" class="btn sm" data-act="nav-search" data-q="+ORPHAN">${LX("ix.show", "Show")}</button></td></tr>`))}`
+      : html`<p class="muted">${T("uNoOrphans", "No orphan values: every stored value belongs to a property.")}</p>`;
+    return String(html`<section class="tw2-sec">${props}</section><section class="tw2-sec"><h3>${T("uOrphans", "Orphan values")}</h3><p class="sub">${T("uOrphansSub", "Values kept on tasks for properties that were deleted or not imported. The filter +ORPHAN finds those tasks.")}</p>${orph}</section>`);
   }
 
   /* ---------------------------------------------------------------- actions */
@@ -104,11 +106,11 @@ globalThis.TW2UI = (() => {
     const t = S.tasks[tid]; if (!t || t.deletedAt) return;
     const iv = key ? ivOf(t, key) : null; if (key && !iv) return;
     const now = Date.now(), s = iv ? iv.s : now - 3600e3, e = iv ? iv.e : now;
-    openModal(`<form data-form="tw2-iv" data-id="${esc(tid)}" data-v="${esc(key || "")}" autocomplete="off"><h2>${esc(iv ? LX("tw2iv.edit", "Change this interval") : LX("tw2iv.add", "Add an interval"))}</h2>
-      <p class="sub">${esc(String(t.title || "").slice(0, 80))} · ${esc(LX("tw2iv.sub", "Clock times; an end before the start runs past midnight."))}</p>
-      <div class="hstack" style="flex-wrap:wrap;gap:8px"><label class="lbl">${esc(LX("tw2iv.day", "Day"))}<input class="ctl" type="date" name="day" required value="${ymd(new Date(s))}"></label>
-      <label class="lbl">${esc(LX("vx.from", "From"))}<input class="ctl" type="time" name="from" required value="${hhmm(s)}"></label><label class="lbl">${esc(LX("vx.to", "To"))}<input class="ctl" type="time" name="to" required value="${hhmm(e)}"></label></div>
-      <div class="row-btns">${iv ? `<button type="button" class="btn" data-act="tw2-ivdel" data-id="${esc(tid)}" data-v="${esc(key)}">${ic("trash")}${esc(LX("tw2iv.del", "Delete interval"))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(LX("tw2iv.save", "Save interval"))}</button></div></form>`);
+    openModal(String(html`<form data-form="tw2-iv" data-id="${tid}" data-v="${key || ""}" autocomplete="off"><h2>${iv ? LX("tw2iv.edit", "Change this interval") : LX("tw2iv.add", "Add an interval")}</h2>
+      <p class="sub">${String(t.title || "").slice(0, 80)} · ${LX("tw2iv.sub", "Clock times; an end before the start runs past midnight.")}</p>
+      <div class="hstack" style="flex-wrap:wrap;gap:8px"><label class="lbl">${LX("tw2iv.day", "Day")}<input class="ctl" type="date" name="day" required value="${ymd(new Date(s))}"></label>
+      <label class="lbl">${LX("vx.from", "From")}<input class="ctl" type="time" name="from" required value="${hhmm(s)}"></label><label class="lbl">${LX("vx.to", "To")}<input class="ctl" type="time" name="to" required value="${hhmm(e)}"></label></div>
+      <div class="row-btns">${iv ? html`<button type="button" class="btn" data-act="tw2-ivdel" data-id="${tid}" data-v="${key}">${icH("trash")}${LX("tw2iv.del", "Delete interval")}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn primary">${LX("tw2iv.save", "Save interval")}</button></div></form>`));
   }
   /** The interval [s, e] (ms) a day and two clock times give; an end at or before the start is the next day. Null when unreadable. */
   function ivFrom(day, from, to) {

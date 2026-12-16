@@ -1,7 +1,8 @@
 /* Taskwarrior gap wave B, items 10 and 11 (startup part; prefix twr, strings twb.r.*): registers the Report view kind
  * (custom reports: columns with labels and formats, a multi-key sort with a direction per key, a row limit) for every
  * project and saved filter, and the History and burndown page (any filter or project, per day / week / month / year).
- * Both are drawn by reports-ui.js, loaded on first use to keep startup light. It is one file of the "taskwarrior" Lazy group
+ * Both are drawn by reports-ui.js, loaded on first use to keep startup light (through Lazy.load, which loads the html tag
+ * first). It is one file of the "taskwarrior" Lazy group
  * (with timers-and-stats-ui.js and shortcuts.js, which virtual-tags-and-timers.js loads): Settings → Choose how Trellis works →
  * Features → Taskwarrior tools (featTaskwarrior, on by default; the Taskwarrior preset turns it on) hides their sidebar
  * entries and Settings section while off. Tests: test/features.smoke.js FT-xx.
@@ -15,7 +16,7 @@ const TWR = (() => {
   const UI = () => globalThis.TWRUI || null;
   Lazy.group("taskwarrior", { files: ["js/taskwarrior/reports-ui.js", "js/taskwarrior/timers-and-stats-ui.js", "js/taskwarrior/shortcuts.js"], key: "featTaskwarrior", kb: 41, area: "taskwarrior", tools: ["taskwarrior"],
     label: () => LX("lzf.tw", "Taskwarrior tools"), help: () => LX("lzf.twH", "Reports, burndown and history, timer and statistics pages, user shortcuts 1–9.") });
-  const load = () => P || (P = lzSrc("js/taskwarrior/reports-ui.js").then(() => UI() || Promise.reject(new Error("tw-reports-ui")), e => { P = null; throw e; }));
+  const load = () => P || (P = Lazy.load("taskwarrior").then(() => UI() || Promise.reject(new Error("tw-reports-ui")), e => { P = null; throw e; }));
   /** "Loading…" while reports-ui.js loads (then the body redraws; a failure toasts). */
   const loading = () => { load().then(() => renderBody(), () => toast(LX("om.loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; };
   ProjectUI.KINDS.push(["report", T("kind", "Report")]);

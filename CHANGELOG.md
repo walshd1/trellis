@@ -144,6 +144,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Taskwarrior report and timer pages now load through their Lazy group (`Lazy.load("taskwarrior")`) instead
+  of fetching js/taskwarrior/reports-ui.js and timers-and-stats-ui.js on their own, so the `html` tag is loaded before
+  them; fetched alone, a page that uses the tag stayed at "Loading…". New unit check HT-34 (html-tag.test.js) fails when a
+  file that uses the tag is fetched without it.
+- App: the Taskwarrior timers and statistics pages (js/taskwarrior/timers-and-stats-ui.js: Active timers with today's
+  intervals, the statistics, the properties report and the interval dialog) build their markup with the `html` tag;
+  50 `esc()` calls gone, including the hand-escaped labels of logged intervals. New test HT-33.
 - App: the Taskwarrior reports (js/taskwarrior/reports-ui.js: the Report view and its options, History and burndown
   with their charts and table) build their markup with the `html` tag; 52 `esc()` calls gone. New test HT-32.
 - App: the Todoist / TickTick pages (js/tasks/todoist-ticktick-pages.js: the Countdowns page, the habit calendar, the

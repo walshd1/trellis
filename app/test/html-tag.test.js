@@ -14,6 +14,8 @@
  *   HT-13 js/ai/ai-context.js the attachment, collection and whole-workspace pickers (empty, full, encrypted): same HTML
  *   HT-14 js/ai/ai-canvas.js the Brainstorm, Make it real and Touch up dialogs: the same HTML as before (and Make it real
  *         still hands the cleaned page to its frame)
+ *   HT-34 a file that reads HtmlTag is never fetched on its own before js/core/html-tag.js: a direct lzSrc / loadJs of it
+ *         names the tag first in the same chain (Lazy.load does that for every group's files)
  * HT-07 to HT-14 run app/test/fixtures/html-tag/files.before.js, ai-build.before.js, ai-context.before.js and
  * ai-canvas.before.js (the files before the conversion)
  * and the current files in two vms with the same stubs and inputs, hostile names, tags and ids included.
@@ -385,6 +387,21 @@ async function previewOf(x, id) {
   }
   assert.equal(vcases, 3); n++; console.log("  ok - HT-14 whiteboard AI dialogs (Brainstorm, Make it real, Touch up): identical HTML; the frame gets the cleaned page");
 
+
+  { // HT-34
+    const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".js") ? [path.join(d, e.name)] : []));
+    const js = walk(path.join(APP, "js")).map(f => ({ rel: path.relative(APP, f).split(path.sep).join("/"), src: fs.readFileSync(f, "utf8") }));
+    const users = new Set(js.filter(f => f.rel !== "js/core/html-tag.js" && /=\s*HtmlTag\b/.test(f.src)).map(f => f.rel));
+    const bad = [];
+    for (const f of js) for (const m of f.src.matchAll(/\b(?:lzSrc|loadJs)\(\s*"(js\/[^"]+)"\s*\)/g)) {
+      if (!users.has(m[1])) continue;
+      const line = f.src.slice(f.src.lastIndexOf("\n", m.index) + 1, m.index);
+      if (!line.includes('lzSrc("js/core/html-tag.js")')) bad.push(f.rel + " loads " + m[1]);
+    }
+    assert.ok(users.size > 20, "files that use the html tag: " + users.size);
+    assert.deepEqual(bad, [], "fetched without js/core/html-tag.js first (use Lazy.load of its group)");
+    n++; console.log("  ok - HT-34 no file that reads HtmlTag is fetched before js/core/html-tag.js");
+  }
 
   console.log(`html-tag.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
