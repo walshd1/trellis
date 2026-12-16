@@ -2403,7 +2403,7 @@ AI for document pages, start-up part
 
 - Loads: start-up
 - Defines (main: `DocsAI`): `DocsAI`, `DXA`
-- Tests: docs-ai.smoke.js, test-recorders.test.js
+- Tests: docs-ai.smoke.js, html-tag.smoke.js*, test-recorders.test.js
 
 <a id="f-js-notes-docs-io-js"></a>
 ### js/notes/docs-io.js
@@ -2463,7 +2463,7 @@ A small CSL 1.0 processor, pure
 AI for document pages, the tools
 
 - Loads: lazy, loaded by `js/notes/docs-ai.js Lazy.group("docsai")`; The page AI tools (chat, result dialogs, mind maps, slides), the Lazy group "docsai" of js/notes/docs-ai.js.
-- Tests: ai-session.smoke.js, features.smoke.js
+- Tests: ai-session.smoke.js, features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-notes-docs-blocksel-js"></a>
 ### js/notes/docs-blocksel.js
@@ -2667,7 +2667,7 @@ Trellis strict document renderer (docs and sharing wave
 
 - Loads: lazy, loaded by `js/notes/docs-ai-ui.js`, `js/notes/docs-publish.js Lazy.group("publish")`, `js/notes/zettel-more-ui.js`, `js/spaces/share-ui.js`
 - Defines: `TrellisDocRender`
-- Tests: docs-publish.smoke.js, features.smoke.js, globals.smoke.js
+- Tests: docs-publish.smoke.js, features.smoke.js, globals.smoke.js, html-tag.smoke.js
 
 <a id="f-lib-docmodel-js"></a>
 ### lib/docmodel.js

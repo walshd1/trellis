@@ -43,6 +43,8 @@
  *         burndown (every period, a project, a typed filter, nothing found)
  *   HT-33 js/taskwarrior/timers-and-stats-ui.js Active timers (with and without timers), the statistics, the properties
  *         report and the interval dialog (add, change)
+ *   HT-35 js/notes/docs-ai-ui.js the "AI is not available" dialogs, the mind map menu, the thinking and answer dialogs, the
+ *         slides deck and the chat panel (AI off, on, thinking, with and without messages and context)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -725,6 +727,48 @@ const SNAP_TW2 = ([a]) => {
   return out;
 };
 
+/* Page AI tools (HT-35): pages, a tag and a slides page with hostile names, and a stand-in AI connection that is off (its
+   reason hostile) or on (its answer and the outside-content note hostile). The "AI is not available" dialogs of every
+   tool, the mind map menu, the thinking and answer dialogs, the slides deck and the chat panel (off, on, thinking, with
+   and without messages and context) are drawn. */
+const SEED_DXA = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  S.settings.featAI = true; S.settings.featDocsAI = true;
+  const p = AFP.create({ title: "Deck " + X, body: "# One " + X + "\n\n- a\n\n---\n\n# Two\n\n- b " + X });
+  const q = AFP.create({ title: "Other " + X, body: "Other body" });
+  createTask({ title: "Tagged " + X, tags: ["t" + X] });
+  await lzSrc("lib/doc-render.js");
+  return { pid: [p.id, q.id] };
+};
+const SNAP_DXA = async ([[pid, qid]]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, W = DocsAI, real = window.AFA, realPid = DX.pageIdNow;
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const panel = () => { W.draw(); const e = document.getElementById("dxa-panel"); return e ? e.innerHTML : ""; };
+  const blk = document.createElement("div"); blk.innerHTML = '<img src="data:,"><pre>let a = 1;</pre>'; blk.dataset.lang = "js";
+  let answer = new Promise(() => {});
+  const on = { status: () => ({ ok: true }), ask: () => answer, outsideNote: () => '<p class="afa-outside">Outside ' + X + "</p>" };
+  try {
+    window.AFA = { status: () => ({ ok: false, why: "why " + X }) };
+    W.describeImage(null, blk); out["describe off"] = wrap(); closeModal();
+    W.codeAction(null, blk, "check"); out["code off"] = wrap(); closeModal();
+    W.mindmap(pid, "outline"); out["mind off"] = wrap(); closeModal();
+    W.slides(pid); out["slides off"] = wrap(); closeModal();
+    ACT["dxa-mind"](null, null, { v: pid + X }); out["mind menu"] = wrap(); closeModal();
+    out.deck = W.deckHTML(pid);
+    DX.pageIdNow = () => pid; S.ui.dxaOpen = pid;
+    const c = W.chat.state(pid), ctx = c.ctx.slice();
+    c.ctx.push({ kind: "tag", id: "t" + X, label: "t" + X }, { kind: "page", id: qid, label: "Other " + X });
+    c.msgs = [{ role: "user", content: "Q " + X }, { role: "assistant", content: "**A** " + X + "\n\n<script>x()</script>", outside: true }, { role: "assistant", content: "Err " + X, err: true }];
+    out["chat off"] = panel();
+    window.AFA = on; out["chat on"] = panel(); c.busy = true; out["chat busy"] = panel(); c.busy = false;
+    const msgs = c.msgs; c.msgs = []; c.ctx.splice(0, c.ctx.length, ...ctx); out["chat empty"] = panel(); c.msgs = msgs;
+    W.codeAction(null, blk, "explain"); out.thinking = wrap(); closeModal();
+    answer = Promise.resolve("## Answer " + X + "\n\n<img src=x onerror=alert(2)> text");
+    await W.codeAction(null, blk, "check"); out.answer = wrap(); closeModal();
+  } finally { window.AFA = real; DX.pageIdNow = realPid; S.ui.dxaOpen = null; W.draw(); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -748,6 +792,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "todoist-ticktick-pages" ? [SEED_TTPAGES, SNAP_TTPAGES, "ttpages"]
     : files[0] === "reports-ui" ? [SEED_TWR, SNAP_TWR, "taskwarrior"]
     : files[0] === "timers-and-stats-ui" ? [SEED_TW2, SNAP_TW2, "taskwarrior"]
+    : files[0] === "docs-ai-ui" ? [SEED_DXA, SNAP_DXA, "docsai"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -842,5 +887,9 @@ run(async () => {
   await T("HT-33", async ({ p, ev, ok }) => { // js/taskwarrior/timers-and-stats-ui.js
     const now = await compare(p, ev, ok, "tw2", ["timers-and-stats-ui"]);
     ok(/stop-main/.test(now.active) && /class="chip"/.test(now.active) && /· alongside/.test(now.active) && /class="empty"/.test(now["active none"]) && /tw2-kv/.test(now.stats) && /\+ORPHAN/.test(now.udas) && /tw2-ivdel/.test(now["interval change"]) && !/tw2-ivdel/.test(now["interval add"]), "the checked markup holds the timers, today's intervals, the statistics, the orphan values and both interval dialogs");
+  }, O);
+  await T("HT-35", async ({ p, ev, ok }) => { // js/notes/docs-ai-ui.js
+    const now = await compare(p, ev, ok, "dxa", ["docs-ai-ui"]);
+    ok(/afa-err/.test(now["describe off"]) && /data-k="board"/.test(now["mind menu"]) && /<section aria-label="2">/.test(now.deck) && /optgroup/.test(now["chat on"]) && /dxa-x/.test(now["chat on"]) && /afa-outside/.test(now["chat on"]) && /afa-err/.test(now["chat off"]) && /role="status"/.test(now["chat busy"]) && /disabled/.test(now["chat busy"]) && /dxa-ins/.test(now.answer) && /role="status"/.test(now.thinking), "the checked markup holds the AI-off dialogs, the mind map menu, the deck, the chat panel in every state and the thinking and answer dialogs");
   }, O);
 });

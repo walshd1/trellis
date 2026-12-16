@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the page AI tools (js/notes/docs-ai-ui.js: the "AI is not available" dialogs, the mind map menu, the thinking and
+  answer dialogs, the slides deck and the chat panel) build their markup with the `html` tag; 48 `esc()` calls gone (the
+  Markdown fallback inside `safe()` stays). Sanitised answers, rendered slides and the context options other files add
+  go in through `raw()`. New test HT-35.
 - App: the Taskwarrior report and timer pages now load through their Lazy group (`Lazy.load("taskwarrior")`) instead
   of fetching js/taskwarrior/reports-ui.js and timers-and-stats-ui.js on their own, so the `html` tag is loaded before
   them; fetched alone, a page that uses the tag stayed at "Loading…". New unit check HT-34 (html-tag.test.js) fails when a
