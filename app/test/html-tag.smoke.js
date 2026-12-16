@@ -35,6 +35,8 @@
  *         local graph, the ID and word goal dialogs, ```query results, source mode and the #tag list
  *   HT-29 js/notes/citations.js citation chips, the References section, the hover card, the @ list in the editor and the
  *         bibliography page (all, filtered, nothing found, empty)
+ *   HT-30 js/io/import-preview.js the import preview (new tasks, duplicates skipped or updated, Obsidian options, nothing
+ *         to import, an error) and the progress and result dialogs
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -591,6 +593,36 @@ const SNAP_CITE = async ([a]) => {
   return out;
 };
 
+/* Import preview (HT-30): a hand-made import plan with a hostile source name, file name, projects, tasks, tags, field
+   mapping and warnings, matched against a live and a trashed task imported before and an existing project of the same
+   name. The preview (new, duplicates skipped or updated, Obsidian options, nothing to import, an error) and the progress
+   and result dialogs of applying an empty plan are drawn. */
+const SEED_IMPORT = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  createProject({ name: "Proj " + X });
+  createTask({ title: "Old " + X, status: "next", ext: { system: "todoist", id: "e1" } });
+  const t2 = createTask({ title: "Gone " + X, status: "next", ext: { system: "todoist", id: "e2" } }); S.tasks[t2.id].deletedAt = Date.now();
+  W9P.flush && W9P.flush();
+  return { pid: "import" };
+};
+const SNAP_IMPORT = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, W = IOXUI, tick = ms => new Promise(r => setTimeout(r, ms || 30));
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const task = (i, o) => Object.assign({ key: "t" + i, title: "Task " + i + " " + X, projectKey: "p1", status: "next", tags: ["tag" + X], contexts: ["ctx" + X], due: "2026-11-2" + (i % 9) }, o);
+  const plan = () => ({ src: "Src " + X, projects: [{ key: "p1", name: "Proj " + X }, { key: "p2", name: "New " + X }],
+    tasks: [task(0, { ext: { system: "todoist", id: "e1" } }), task(1, { ext: { system: "todoist", id: "e2" } }), task(2, { parentKey: "t0", projectKey: "p2", status: "done" + X }), ...[3, 4, 5, 6, 7, 8, 9].map(i => task(i, { projectKey: null }))],
+    counts: { sections: 2, subtasks: 1, steps: 3, done: 1, skipped: 4 }, mapping: [["Due " + X, "Due date"], ["Label", "Tag " + X]], warnings: Array.from({ length: 10 }, (_, i) => "Warn " + i + " " + X) });
+  const show = (k, pd) => { W.pending = Object.assign({ kind: "todoist", name: "File " + X + ".json", files: [], opts: {}, update: false }, pd); W.preview(); out[k] = wrap(); closeModal(); };
+  show("preview", { plan: plan() }); show("update", { plan: plan(), update: true });
+  show("obsidian", { kind: "obsidian", plan: plan(), opts: { group: "folder", requiredTag: "#t" + X } });
+  show("empty", { plan: { src: "Src " + X, projects: [], tasks: [], counts: {}, mapping: [], warnings: [] } });
+  show("small", { plan: { src: "Src " + X, projects: [], tasks: [task(3, { projectKey: null, tags: [], contexts: [], due: "" })], counts: {}, warnings: [] } });
+  show("error", { plan: { src: "Src " + X, error: "Bad " + X } }); show("error obsidian", { kind: "obsidian", plan: { error: "Bad " + X } });
+  W.pending = { kind: "todoist", name: "E", files: [], opts: {}, update: false, plan: { src: "Src " + X, projects: [], tasks: [], counts: {}, mapping: [], warnings: [] } };
+  const run = ACT["io-apply"](); out.progress = wrap(); await run; await tick(); out.done = wrap(); closeModal(); W.last = null; W.pending = null;
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -610,6 +642,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "template-gallery-categories" ? [SEED_GALLERY, SNAP_GALLERY, "gallery", PRE_GALLERY]
     : files[0] === "zettel-note-tools" ? [SEED_ZKTOOLS, SNAP_ZKTOOLS, "editor"]
     : files[0] === "citations" ? [SEED_CITE, SNAP_CITE, "cite"]
+    : files[0] === "import-preview" ? [SEED_IMPORT, SNAP_IMPORT, "importers"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -688,5 +721,9 @@ run(async () => {
   await T("HT-29", async ({ p, ev, ok }) => { // js/notes/citations.js
     const now = await compare(p, ev, ok, "cite", ["citations"]);
     ok(/w11s-cite-miss/.test(now.chips) && /w11s-reflist/.test(now.refs) && /w11s-err/.test(now.refs) && /w11s-pop-e/.test(now["pop doe2020"]) && /w11s-err/.test(now["pop nope roe2019"]) && /w11s-aci/.test(now.ac) && /w11s-bibitem/.test(now.bib) && /No results/.test(now["bib none"]) && /No references yet/.test(now["bib empty"]), "the checked markup holds the chips, the References section, both hover cards, the @ list and the bibliography page");
+  }, O);
+  await T("HT-30", async ({ p, ev, ok }) => { // js/io/import-preview.js
+    const now = await compare(p, ev, ok, "import", ["import-preview"]);
+    ok(/io-kpi/.test(now.preview) && /data-act="io-dupes"/.test(now.preview) && /io-map/.test(now.preview) && /and 2 more/.test(now.preview) && /io-obs-opt/.test(now.obsidian) && /Nothing to import/.test(now.empty) && /io-err/.test(now.error) && /io-obs-opt/.test(now["error obsidian"]) && /io-prog/.test(now.progress) && /io-undo/.test(now.done), "the checked markup holds the preview with duplicates, mapping, warnings and sample, the Obsidian options, the empty and error dialogs and the progress and result dialogs");
   }, O);
 });

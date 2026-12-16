@@ -3334,7 +3334,7 @@ Settings → Data → More importers
 
 - Loads: start-up; From js/io-extra.js (step 3), at its slot in section order. Creates window.IOXUI (the merged test hook; helpers shared as IOXUI._h). Its io-import Settings section comes first, as before; the io-export and io-backup sections follow in the next two files.
 - Defines (main: `IOXUI`): `IOXUI`
-- Tests: area-split.test.js, extension-order.smoke.js*, features.smoke.js*, globals.smoke.js, inbound-coverage.test.js, inbox-mode.smoke.js*, io-extra.smoke.js, io-extra.test.js, l-atrest.smoke.js*, r11.smoke.js, r12.smoke.js, r2-bugs.smoke.js*, save-errors.smoke.js*, settings-file.smoke.js, taskwarrior-big.smoke.js*, test-recorders.test.js, w13-cal.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, workspaces-scope.smoke.js*
+- Tests: area-split.test.js, extension-order.smoke.js*, features.smoke.js*, globals.smoke.js, html-tag.smoke.js*, inbound-coverage.test.js, inbox-mode.smoke.js*, io-extra.smoke.js, io-extra.test.js, l-atrest.smoke.js*, r11.smoke.js, r12.smoke.js, r2-bugs.smoke.js*, save-errors.smoke.js*, settings-file.smoke.js, taskwarrior-big.smoke.js*, test-recorders.test.js, w13-cal.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, workspaces-scope.smoke.js*
 
 <a id="f-js-io-backups-js"></a>
 ### js/io/backups.js
@@ -3427,7 +3427,7 @@ Export everything as one ZIP and restore it, the part loaded on first use (W9D
 Settings → Data → More importers, the part loaded on first use (Lazy group "importers", registered by js/io/import-ui.js, after js/io/importers.js and …
 
 - Loads: lazy, loaded by `js/io/import-ui.js Lazy.group("importers")`; Was js/io/import-ui.js: reading import files, the preview and the More importers section, loaded with the "importers" Lazy group; import-ui.js keeps applying, undoing and the stubs.
-- Tests: features.smoke.js, inbound-coverage.test.js
+- Tests: features.smoke.js, html-tag.smoke.js, inbound-coverage.test.js
 
 <a id="f-js-io-importers-more-js"></a>
 ### js/io/importers-more.js
