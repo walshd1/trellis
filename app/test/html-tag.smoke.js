@@ -96,6 +96,8 @@
  *         yet; a call in progress; a message)
  *   HT-60 js/integrations/slack.js the Slack section (not loaded; no webhook; reminders; capture on or off; the request
  *         URL shown once; a message)
+ *   HT-61 js/integrations/tracker-sources.js the Add a source form's account field and each issue source's title,
+ *         project and label fields
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1561,6 +1563,28 @@ const SNAP_SLACK = async () => {
   return out;
 };
 
+/* Tracker sources (HT-61): the Account e-mail field added to the Add a source form, and the "Title, project and labels"
+   fields of issue source rows (a stand-in list of sources) with hostile ids, templates, label maps and project names.
+   AFTER runs newest first, so the fixture's handlers draw the before markup (each skips a row already drawn). */
+const SNAP_TRK = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, G = GXUI, keep = G.srcList, host = document.createElement("div");
+  const types = Object.keys(GX.SOURCES).filter(k => { const d = GX.SOURCES[k]; return !d.update && !d.graph; });
+  const list = [
+    { id: "s1", type: types[0], titleTpl: "{title} " + X, projectTpl: "{repo}" + X, labelMap: [{ label: "bug" + X, to: "tag:defect" }, { label: "p1", to: "priority:H" }], projectName: "Proj " + X },
+    { id: "s2" + X, type: types[1 % types.length] }, { id: "s3", type: types[2 % types.length], projectName: "" },
+    { id: "s4", type: types[0], titleTpl: X }, { id: "s5", type: types[0], projectTpl: "{nope} " + X },
+    { id: "s6", type: types[0], labelMap: [{ label: X, to: "prop:Area=" + X }] }, { id: "s7", type: types[0], projectName: X },
+    { id: "s8", type: types[types.length - 1] }];
+  host.innerHTML = `<form data-form="gx-src-add"><div class="fl-grid"></div></form>` + list.map(x => `<div class="gx-src" data-gx-src="${x.id.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"></div>`).join("");
+  document.body.appendChild(host); G.srcList = () => list;
+  try {
+    [...AFTER].reverse().forEach(f => { try { f(); } catch (e) { /* another page part */ } });
+    out.user = host.querySelector(".fl-grid").innerHTML;
+    host.querySelectorAll(".gx-src").forEach((r, i) => { out["row " + i] = r.innerHTML; });
+  } finally { G.srcList = keep; host.remove(); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1609,6 +1633,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "voice-capture" ? [() => ({}), SNAP_VOICE, "ai"]
     : files[0] === "email-reminders-ui" ? [() => ({}), SNAP_MAIL, "w5d-mail"]
     : files[0] === "slack" ? [() => ({}), SNAP_SLACK, "slack"]
+    : files[0] === "tracker-sources" ? [() => ({}), SNAP_TRK, "trackers"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1838,5 +1863,10 @@ run(async () => {
     const now = await compare(p, ev, ok, "slack", ["slack"]);
     ok(/w10i-slk-load/.test(now.unloaded) && /disabled/.test(now.loading) && /Broke &lt;img/.test(now.loading) && /w10i-slk-rem" checked/.test(now.reminders) && /w10i-slk-cap-off/.test(now.capture) && !/w10i-slk-cap-off/.test(now.reminders)
       && /data-w10i-slkurl>https:\/\/sync\.test\/v1\/slack\/&lt;img/.test(now["capture url"]) && /Saved &lt;img/.test(now["capture no webhook"]), "the checked markup holds the reminders switch, the capture form, the request URL and the message");
+  }, O);
+  await T("HT-61", async ({ p, ev, ok }) => { // js/integrations/tracker-sources.js
+    const now = await compare(p, ev, ok, "trk", ["tracker-sources"]);
+    ok(/w10iUser/.test(now.user) && Object.keys(now).filter(k => /^row/.test(k) && /bwt-form/.test(now[k])).length === 8 && /value="\{title\} &lt;img/.test(now["row 0"]) && /data-proj="Proj &lt;img/.test(now["row 0"])
+      && /bug&lt;img/.test(now["row 0"]) && /data-v="s2&lt;img/.test(now["row 1"]), "the checked markup holds the account field and each source's templates, label map and project");
   }, O);
 });

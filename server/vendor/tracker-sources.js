@@ -4,7 +4,7 @@
  * device has a task source or a task linked to one of these trackers, else when the browser is idle, and before any source
  * sync, worklog upload or the Task sources section. Registers: AFTER, Layers: act:form:gx-src-add; ACT: form:bwt-save (title /
  * project templates and label map per issue source; GXUI.tplItems / tplProps, used by js/integrations/task-sources.js). Tests: test/wave10-int.smoke.js,
- * test/wave10-int.test.js. */
+ * test/wave10-int.test.js, test/html-tag.smoke.js (HT-61). */
 "use strict";
 (() => {
   const msOf = v => { if (v == null || v === "") return 0; if (typeof v === "number") return v; const n = Date.parse(v); return Number.isFinite(n) ? n : 0; };
@@ -324,6 +324,7 @@
   if (!globalThis.W10IUI) return; // also skips Node (tests, the server vendor)
   const W = W10IUI;
   const { $1, IT, META, api, apps, artifact, refresh, server } = W._h;
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   /* ---------------- Issue providers in Settings → Integrations → Issues ---------------- */
   if (typeof GX !== "undefined") {
     const added = W10I.installSources(GX, typeof W5B !== "undefined" ? W5B : null);
@@ -336,7 +337,7 @@
   AFTER.push(() => {
     const f = $1('form[data-form="gx-src-add"]'); if (!f || f.querySelector('[name="w10iUser"]')) return;
     const grid = f.querySelector(".fl-grid") || f;
-    grid.insertAdjacentHTML("beforeend", `<label class="w10i-user">${esc(IT("srcUser", "Account e-mail (Jira Cloud)"))}<input class="ctl" name="w10iUser" type="email" autocomplete="off" spellcheck="false"></label>`);
+    grid.insertAdjacentHTML("beforeend", String(html`<label class="w10i-user">${IT("srcUser", "Account e-mail (Jira Cloud)")}<input class="ctl" name="w10iUser" type="email" autocomplete="off" spellcheck="false"></label>`));
     const hint = document.createElement("p"); hint.className = "muted w10i-small w10i-src-hint";
     hint.textContent = IT("srcHint", "Jira Cloud: your site address (https://your-team.atlassian.net), account e-mail and an API token. OpenProject: its address and an API key. Azure DevOps: https://dev.azure.com/your-organization and a personal access token. Linear: a personal API key. Completing a task can close the item there.");
     f.appendChild(hint);
@@ -422,14 +423,14 @@
     const el = f.querySelector(".bwt-prev"); el.textContent = out.join(" · "); el.classList.toggle("warn", !!(unk.length || bad.length));
   }
   /** The "Title, project and labels" fields for source s's row (proj: the project its tasks go into without a template). */
-  const tplHTML = (s, proj) => `<details class="bwt"><summary>${esc(BT("sum", "Title, project and labels"))}</summary>
-    <form class="bwt-form" data-form="bwt-save" data-v="${esc(s.id)}" data-proj="${esc(proj)}"><div class="fl-grid">
-      <label>${esc(BT("title", "Title template"))}<input class="ctl" name="titleTpl" value="${esc(s.titleTpl || "")}" placeholder="{title} ({repo}#{number})" spellcheck="false" autocomplete="off"></label>
-      <label>${esc(BT("project", "Project template"))}<input class="ctl" name="projectTpl" value="${esc(s.projectTpl || "")}" placeholder="{repo}" spellcheck="false" autocomplete="off"></label></div>
-      <label>${esc(BT("labels", "Label map, one per line: label = tag:name, priority:H or prop:Property=value"))}<textarea class="ctl" name="labelMap" rows="3" spellcheck="false" placeholder="bug = tag:defect">${esc(W10I.labelMapText(s.labelMap))}</textarea></label>
-      <p class="muted">${esc(BT("keys", "Placeholders: {keys}. Empty fields keep the source's own titles and project.", { keys: W10I.TPL_KEYS.map(k => "{" + k + "}").join(" ") }))}</p>
+  const tplHTML = (s, proj) => String(html`<details class="bwt"><summary>${BT("sum", "Title, project and labels")}</summary>
+    <form class="bwt-form" data-form="bwt-save" data-v="${s.id}" data-proj="${proj}"><div class="fl-grid">
+      <label>${BT("title", "Title template")}<input class="ctl" name="titleTpl" value="${s.titleTpl || ""}" placeholder="{title} ({repo}#{number})" spellcheck="false" autocomplete="off"></label>
+      <label>${BT("project", "Project template")}<input class="ctl" name="projectTpl" value="${s.projectTpl || ""}" placeholder="{repo}" spellcheck="false" autocomplete="off"></label></div>
+      <label>${BT("labels", "Label map, one per line: label = tag:name, priority:H or prop:Property=value")}<textarea class="ctl" name="labelMap" rows="3" spellcheck="false" placeholder="bug = tag:defect">${W10I.labelMapText(s.labelMap)}</textarea></label>
+      <p class="muted">${BT("keys", "Placeholders: {keys}. Empty fields keep the source's own titles and project.", { keys: W10I.TPL_KEYS.map(k => "{" + k + "}").join(" ") })}</p>
       <p class="muted bwt-prev" aria-live="polite"></p>
-      <div class="fl-inline"><button class="btn sm" type="submit">${esc(BT("save", "Save templates"))}</button></div></form></details>`;
+      <div class="fl-inline"><button class="btn sm" type="submit">${BT("save", "Save templates")}</button></div></form></details>`);
   AFTER.push(() => {
     const G = window.GXUI; if (!G || !G.srcList) return;
     document.querySelectorAll(".gx-src[data-gx-src]").forEach(row => {

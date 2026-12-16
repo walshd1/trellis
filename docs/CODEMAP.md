@@ -3252,7 +3252,7 @@ Two-way calendar sync engine (GX.cal
 Jira, OpenProject, Azure DevOps, Linear sources (pure
 
 - Loads: lazy, loaded by `js/integrations/task-sources.js Lazy.group("trackers")`; From js/wave10-int.js (step 3), at its slot in section order. Stays at wave10-int.js's slot under its own name (js/integrations/issue-providers.js is wave12-ui's, which builds on these sources). The pure part adds its members to W10I and is module.exports in Node: server/scripts/vendor.js vendors it as vendor/tracker-sources.js for server/src/integrations.js. W10I.installSources now runs after the push settings file, which does not use it.
-- Tests: audit8-app.smoke.js, features.smoke.js, server-json.test.js, startup-split.test.js, wave10-int.smoke.js, wave10-int.test.js, ws2-gaps.test.js
+- Tests: audit8-app.smoke.js, features.smoke.js, html-tag.smoke.js, server-json.test.js, startup-split.test.js, wave10-int.smoke.js, wave10-int.test.js, ws2-gaps.test.js
 
 <a id="f-js-integrations-workspace-js"></a>
 ### js/integrations/workspace.js
