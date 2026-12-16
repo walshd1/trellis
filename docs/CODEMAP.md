@@ -1980,7 +1980,7 @@ Trellis calendar page
 External calendars, the on-demand UI
 
 - Loads: lazy, loaded by `js/calendar/calendar.js Lazy.group("calendar")`; The Settings feeds section (gx-feeds) and the project-link picker, split out of js/calendar/external-calendars.js (f-split) into the Lazy group "calendar"; the event filter, toggle bar, linked-event card and event → task stay at start-up.
-- Tests: d-calendar.smoke.js, features.smoke.js
+- Tests: d-calendar.smoke.js, features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-calendar-google-calendar-js"></a>
 ### js/calendar/google-calendar.js
@@ -3063,7 +3063,7 @@ Microsoft and Dropbox accounts and sync providers (GXUI
 
 - Loads: start-up; From js/integrations-extra.js (step 3), at its slot in section order. Creates window.GXUI (the merged test hook; helpers shared as GXUI._h). The 14-line sync-provider section (the plan's sync/file-providers.js part) is kept with it for the start-up weight.
 - Defines (main: `GXUI`): `GXUI`
-- Tests: audit8-app.smoke.js*, d-calendar.smoke.js*, d-integrations.smoke.js*, extension-order.smoke.js*, features.smoke.js*, folder-fsa.smoke.js*, globals.smoke.js*, h-gtasks.smoke.js*, integrations-extra.smoke.js, k-diag.smoke.js*, tab-writer.smoke.js*, taskwarrior-r4.smoke.js*, w13-cal.smoke.js*, wave10-int.smoke.js*, wave12-ui.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js, ws2-gaps.smoke.js*
+- Tests: audit8-app.smoke.js*, d-calendar.smoke.js*, d-integrations.smoke.js*, extension-order.smoke.js*, features.smoke.js*, folder-fsa.smoke.js*, globals.smoke.js*, h-gtasks.smoke.js*, html-tag.smoke.js*, integrations-extra.smoke.js, k-diag.smoke.js*, tab-writer.smoke.js*, taskwarrior-r4.smoke.js*, w13-cal.smoke.js*, wave10-int.smoke.js*, wave12-ui.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js, ws2-gaps.smoke.js*
 
 <a id="f-js-integrations-task-sources-js"></a>
 ### js/integrations/task-sources.js

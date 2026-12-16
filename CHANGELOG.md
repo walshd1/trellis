@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: Settings → External calendars (feed colours, categories, Show in Areas) and the project's Link calendar event
+  picker (js/calendar/external-calendars-ui.js) build their markup with the `html` tag; 28 `esc()` calls gone. New test
+  HT-47.
 - App: the page comment panel (js/notes/docs-comments-ui.js: the Open and Resolved tabs, threads, replies, the edit box,
   the draft) and the floating Comment button build their markup with the `html` tag; 35 of 36 `esc()` calls gone (the
   comment text formatter still escapes before it adds links and mentions). A no-op page lookup in the panel is gone. New

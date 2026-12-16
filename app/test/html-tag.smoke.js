@@ -68,6 +68,8 @@
  *         the library's AI start button and the page chat's extra context options
  *   HT-46 js/notes/docs-comments-ui.js the comment panel (open threads with replies, mentions and links, editing, a
  *         delete to confirm, a thread selected, a draft, resolved, empty)
+ *   HT-47 js/calendar/external-calendars-ui.js Settings → External calendars (no feeds; a coloured feed, a feed split
+ *         into categories, a plain one; no areas) and the Link calendar event picker (events, none)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1154,6 +1156,46 @@ const SNAP_DXC = async ([[pid, qid]]) => {
   return out;
 };
 
+/* External calendars (HT-47): two subscribed feeds and the Google Calendar overlay with hostile names, areas with
+   hostile names, and a stand-in for the page's calendar events (hostile titles, sources and categories). Settings →
+   External calendars with no feeds, with every feed (a coloured one shown in an area, one split into categories with
+   one hidden, a plain one) and then other settings, with no areas, with only Google Calendar, and the project's Link
+   calendar event picker (events, one without a source, none). */
+const SEED_GXF = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  const p = createProject({ name: "Proj " + X });
+  return { pid: p.id };
+};
+const SNAP_GXF = async ([pid]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, st = S.settings, keep = { ics: st.vxIcs, g: st.gcalOverlay, cfg: st.gxFeeds, areas: st.areas, route: S.route, list: window.listCalEvents, hid: localStorage.getItem("trellis-gx-hidden-cal-v1") };
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const H = () => GXUI._h.feedsHTML(), d = today(), day = n => GX.addDays(d, n);
+  let evs = [];
+  try {
+    window.listCalEvents = () => evs.slice();
+    Object.assign(st, { vxIcs: [], gcalOverlay: false, gxFeeds: {}, areas: [] }); out.none = H();
+    Object.assign(st, { vxIcs: [{ id: "f1", name: "Feed " + X }, { id: "f2", name: "Split " + X }, { id: "f3", name: "" }], gcalOverlay: true,
+      gxFeeds: { f1: { color: "#112233", areas: ["arW"] }, f2: { areas: ["gone"] } }, areas: [{ id: "arW", name: "Work " + X }, { id: "arH", name: "Home" }] });
+    evs = [{ id: "e1@" + day(1), feedId: "f1", title: "Meet " + X, start: day(1) + "T09:30", end: day(1) + "T10:00", source: "Feed " + X },
+      { id: "e2", feedId: "f2", title: "Cat one", start: day(2), categories: ["Cat " + X], catColor: "#445566" },
+      { id: "e3", feedId: "f2", title: "Cat two " + X, start: day(3), categories: ["Other"] }, { id: "e4", feedId: "f3", title: "Plain", start: day(4) }];
+    localStorage.setItem("trellis-gx-hidden-cal-v1", JSON.stringify({ "f2::Other": true }));
+    out.feeds = H();
+    localStorage.removeItem("trellis-gx-hidden-cal-v1"); out["feeds nothing hidden"] = H();
+    st.gxFeeds = { f2: { areas: ["arW", "arH"], color: "#000000" }, f3: { color: "#abcdef" } }; out["feeds other settings"] = H();
+    st.areas = []; out["feeds no areas"] = H();
+    const ics = st.vxIcs; st.vxIcs = []; out["google only"] = H(); st.vxIcs = ics;
+    S.route = "project:" + pid;
+    ACT["gx-plink-pick"](); out.picker = wrap(); closeModal();
+    evs = [{ id: "e9", title: "No source " + X, start: day(5) + "T23:59" }]; ACT["gx-plink-pick"](); out["picker no source"] = wrap(); closeModal();
+    evs = []; ACT["gx-plink-pick"](); out["picker empty"] = wrap(); closeModal();
+  } finally {
+    window.listCalEvents = keep.list; Object.assign(st, { vxIcs: keep.ics, gcalOverlay: keep.g, gxFeeds: keep.cfg, areas: keep.areas }); S.route = keep.route;
+    if (keep.hid == null) localStorage.removeItem("trellis-gx-hidden-cal-v1"); else localStorage.setItem("trellis-gx-hidden-cal-v1", keep.hid);
+  }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1188,6 +1230,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "workspace" ? [() => ({}), SNAP_WS, "workspace"]
     : files[0] === "chat" ? [SEED_W10A, SNAP_W10A, "ai"]
     : files[0] === "docs-comments-ui" ? [SEED_DXC, SNAP_DXC, "comments"]
+    : files[0] === "external-calendars-ui" ? [SEED_GXF, SNAP_GXF, "calendar"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1345,5 +1388,10 @@ run(async () => {
     const now = await compare(p, ev, ok, "dxc", ["docs-comments-ui"]);
     ok(/dxc-det/.test(now.open) && /dxc-at/.test(now.open) && /<a href="https:\/\/ex.test/.test(now.open) && /dxc-reply/.test(now.open) && /dxc-ed/.test(now.editing) && /danger/.test(now.confirm) && /dxc-th on/.test(now.selected)
       && /dxc-new/.test(now.draft) && /Reopen/.test(now.resolved) && /dxc-empty/.test(now["empty open"]) && /dxc-empty/.test(now["empty resolved"]), "the checked markup holds the threads, replies, mentions, links, the edit box, the confirm step, the draft and both tabs");
+  }, O);
+  await T("HT-47", async ({ p, ev, ok }) => { // js/calendar/external-calendars-ui.js
+    const now = await compare(p, ev, ok, "gxf", ["external-calendars-ui"]);
+    ok(/gx-note/.test(now.none) && !/gx-feed"/.test(now.none) && /gx-feed-auto/.test(now.feeds) && /gx-cat-show/.test(now.feeds) && /gx-feed-area/.test(now.feeds) && /No areas yet/.test(now["feeds no areas"])
+      && /gx-plink-set/.test(now.picker) && /class="muted">\(/.test(now.picker) && !/gx-plink-set/.test(now["picker empty"]), "the checked markup holds the feeds in each form and the picker with and without events");
   }, O);
 });
