@@ -3162,7 +3162,7 @@ Trellis integrations: Jira (through the viewer's Atlassian connector in claude.a
 Nextcloud, other CalDAV accounts (Open-Xchange / OX App Suite …), Nextcloud Talk and Matrix notices, and the openDesk / La Suite checklist, through the Trellis Sync …
 
 - Loads: lazy, loaded by `js/integrations/automation.js Lazy.group("nextcloud")`; Wave Q: Nextcloud (Login Flow v2), other CalDAV accounts, Talk and Matrix notices, the openDesk / La Suite checklist, through the sync server (server/src/int-nextcloud.js); the Lazy group "nextcloud" registered by js/integrations/automation.js.
-- Tests: features.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-integrations-obsidian-watch-js"></a>
 ### js/integrations/obsidian-watch.js

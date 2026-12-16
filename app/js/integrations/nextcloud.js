@@ -11,13 +11,15 @@
  * ACT handlers: qnc-load, form:qnc-login, form:qnc-caldav, qnc-mode, qnc-proj, qnc-evproj, qnc-evinbox, qnc-auto, qnc-sync,
  *   qnc-discover, qnc-deck, qnc-del, qnc-bk-on, form:qnc-bk, qnc-bk-now, form:qnc-talk, form:qnc-mx, qnc-chat-test,
  *   qnc-chat-off, qnc-pick-dir, qnc-pick-file. Globals on W10IUI: qncHTML, qncPick. Docs: docs/integrations/nextcloud.md.
- * Tests: test/qa-nextcloud.smoke.js, server/test/qa-nextcloud.test.js. */
+ * Markup is built with the html tag (js/core/html-tag.js).
+ * Tests: test/qa-nextcloud.smoke.js, server/test/qa-nextcloud.test.js, test/html-tag.smoke.js (HT-41). */
 "use strict";
 (function () {
   if (!globalThis.W10IUI || !W10IUI._h) return;
   const W = W10IUI;
   const { META, api, artifact, errMsg, msgHTML, refresh, say } = W._h;
   const L = LXP("qnc.");
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const Q = W.qnc = W.qnc || { data: null, chat: null, suites: null, busy: false, flow: null, pick: null };
   const enc = encodeURIComponent;
   /** Remember on this device whether a Nextcloud account is connected (the task menu shows "Link a Nextcloud file" only then). */
@@ -30,7 +32,7 @@
   }
   const acct = id => (Q.data && Q.data.accounts.find(a => a.id === id)) || null;
   /** Project options for a select, with a blank first entry. */
-  const projOpts = (sel, blank) => `<option value="">${esc(blank)}</option>` + Object.values(S.projects || {}).filter(p => !p.deletedAt && p.status !== "archived").sort((a, b) => String(a.name).localeCompare(String(b.name))).map(p => `<option value="${esc(p.id)}" ${p.id === sel ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  const projOpts = (sel, blank) => html`<option value="">${blank}</option>${Object.values(S.projects || {}).filter(p => !p.deletedAt && p.status !== "archived").sort((a, b) => String(a.name).localeCompare(String(b.name))).map(p => html`<option value="${p.id}" ${p.id === sel ? "selected" : ""}>${p.name}</option>`)}`;
   const when = ms => (ms ? new Date(ms).toLocaleString() : L("never", "never"));
   /** One line saying what the last sync did (or why it failed). */
   function resultText(r) {
@@ -43,66 +45,66 @@
   /** One account: its calendars and their modes, events, sync, Deck, backups and disconnect. */
   function acctHTML(a) {
     const evCal = a.calendars.find(c => c.mode === "events");
-    const cals = a.calendars.map(c => {
+    const cals = a.calendars.length ? a.calendars.map(c => {
       const modes = [["off", L("mOff", "Off")]].concat(c.comps.includes("VTODO") ? [["tasks", L("mTasks", "Tasks (two-way)")]] : [], c.comps.includes("VEVENT") ? [["events", L("mEvents", "Calendar events (two-way)")]] : []);
-      return `<div class="fl-inline qnc-cal"><span class="qnc-dot" style="background:${esc(c.color || "#888")}"></span><b>${esc(c.name)}</b>
-        <select class="ctl sm" data-act-change="qnc-mode" data-v="${esc(a.id)}" data-u="${esc(c.url)}" aria-label="${esc(L("modeFor", "What {name} does", { name: c.name }))}">${modes.map(([v, t]) => `<option value="${v}" ${c.mode === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
-        ${c.mode === "tasks" ? `<select class="ctl sm" data-act-change="qnc-proj" data-v="${esc(a.id)}" data-u="${esc(c.url)}" aria-label="${esc(L("projFor", "Project for {name}", { name: c.name }))}">${projOpts(c.projectId, L("projNew", "A project named after the list"))}</select>` : ""}</div>`;
-    }).join("") || `<p class="muted">${esc(L("noCals", "No calendars or task lists were found."))}</p>`;
-    const ev = evCal ? `<div class="gx-projs" role="group" aria-label="${esc(L("evProjects", "Projects whose dated tasks become events"))}"><div class="lbl">${esc(L("evProjects", "Projects whose dated tasks become events"))}</div>
-        <label class="switch"><input type="checkbox" data-act-change="qnc-evinbox" data-v="${esc(a.id)}" ${a.events.inbox ? "checked" : ""}><span>${esc(L("noProject", "Tasks without a project"))}</span></label>
-        ${Object.values(S.projects || {}).filter(p => !p.deletedAt && p.status !== "archived").map(p => `<label class="switch"><input type="checkbox" data-act-change="qnc-evproj" data-v="${esc(a.id)}" data-p="${esc(p.id)}" ${a.events.projects.includes(p.id) ? "checked" : ""}><span>${esc(p.name)}</span></label>`).join("")}</div>` : "";
-    const bk = a.files ? `<form class="fl-inline" data-form="qnc-bk" data-v="${esc(a.id)}"><label class="switch"><input type="checkbox" data-act-change="qnc-bk-on" data-v="${esc(a.id)}" ${a.backup.on ? "checked" : ""}><span>${esc(L("bkOn", "Daily backup to this Nextcloud"))}</span></label>
-        <label>${esc(L("bkFolder", "Folder"))} <input class="ctl sm" name="folder" value="${esc(a.backup.folder)}"></label><label>${esc(L("bkKeep", "Keep"))} <input class="ctl sm" name="keep" type="number" min="1" max="365" value="${esc(String(a.backup.keep))}"></label>
-        <button class="btn sm">${esc(L("save", "Save"))}</button><button type="button" class="btn sm" data-act="qnc-bk-now" data-v="${esc(a.id)}">${esc(L("bkNow", "Back up now"))}</button><span class="muted">${esc(L("bkLast", "Last: {when}", { when: when(a.backup.last) }))}</span></form>` : "";
-    return `<div class="card qnc-acct"><div class="fl-inline"><b>${esc(a.label || (a.kind === "nextcloud" ? "Nextcloud" : L("caldav", "CalDAV account")))}</b><span class="muted">${esc(a.user)} · ${esc(a.server)}</span></div>
+      return html`<div class="fl-inline qnc-cal"><span class="qnc-dot" style="background:${c.color || "#888"}"></span><b>${c.name}</b>
+        <select class="ctl sm" data-act-change="qnc-mode" data-v="${a.id}" data-u="${c.url}" aria-label="${L("modeFor", "What {name} does", { name: c.name })}">${modes.map(([v, t]) => html`<option value="${v}" ${c.mode === v ? "selected" : ""}>${t}</option>`)}</select>
+        ${c.mode === "tasks" ? html`<select class="ctl sm" data-act-change="qnc-proj" data-v="${a.id}" data-u="${c.url}" aria-label="${L("projFor", "Project for {name}", { name: c.name })}">${projOpts(c.projectId, L("projNew", "A project named after the list"))}</select>` : ""}</div>`;
+    }) : html`<p class="muted">${L("noCals", "No calendars or task lists were found.")}</p>`;
+    const ev = evCal ? html`<div class="gx-projs" role="group" aria-label="${L("evProjects", "Projects whose dated tasks become events")}"><div class="lbl">${L("evProjects", "Projects whose dated tasks become events")}</div>
+        <label class="switch"><input type="checkbox" data-act-change="qnc-evinbox" data-v="${a.id}" ${a.events.inbox ? "checked" : ""}><span>${L("noProject", "Tasks without a project")}</span></label>
+        ${Object.values(S.projects || {}).filter(p => !p.deletedAt && p.status !== "archived").map(p => html`<label class="switch"><input type="checkbox" data-act-change="qnc-evproj" data-v="${a.id}" data-p="${p.id}" ${a.events.projects.includes(p.id) ? "checked" : ""}><span>${p.name}</span></label>`)}</div>` : "";
+    const bk = a.files ? html`<form class="fl-inline" data-form="qnc-bk" data-v="${a.id}"><label class="switch"><input type="checkbox" data-act-change="qnc-bk-on" data-v="${a.id}" ${a.backup.on ? "checked" : ""}><span>${L("bkOn", "Daily backup to this Nextcloud")}</span></label>
+        <label>${L("bkFolder", "Folder")} <input class="ctl sm" name="folder" value="${a.backup.folder}"></label><label>${L("bkKeep", "Keep")} <input class="ctl sm" name="keep" type="number" min="1" max="365" value="${String(a.backup.keep)}"></label>
+        <button class="btn sm">${L("save", "Save")}</button><button type="button" class="btn sm" data-act="qnc-bk-now" data-v="${a.id}">${L("bkNow", "Back up now")}</button><span class="muted">${L("bkLast", "Last: {when}", { when: when(a.backup.last) })}</span></form>` : "";
+    return html`<div class="card qnc-acct"><div class="fl-inline"><b>${a.label || (a.kind === "nextcloud" ? "Nextcloud" : L("caldav", "CalDAV account"))}</b><span class="muted">${a.user} · ${a.server}</span></div>
       ${cals}${ev}
-      <div class="fl-inline"><label>${esc(L("auto", "Sync automatically"))} <select class="ctl sm" data-act-change="qnc-auto" data-v="${esc(a.id)}">${[0, 15, 30, 60, 240].map(n => `<option value="${n}" ${a.auto === n ? "selected" : ""}>${esc(n ? L("everyMin", "every {n} minutes", { n }) : L("manual", "only when I ask"))}</option>`).join("")}</select></label>
-        <button type="button" class="btn sm primary" data-act="qnc-sync" data-v="${esc(a.id)}" ${Q.busy ? "disabled" : ""}>${esc(Q.busy ? L("syncing", "Syncing…") : L("syncNow", "Sync now"))}</button>
-        <button type="button" class="btn sm" data-act="qnc-discover" data-v="${esc(a.id)}">${esc(L("rediscover", "Read the calendar list again"))}</button>
-        ${a.files ? `<button type="button" class="btn sm" data-act="qnc-deck" data-v="${esc(a.id)}" ${a.deckSource ? "disabled" : ""}>${esc(a.deckSource ? L("deckOn", "Deck cards are a task source") : L("deck", "Add Nextcloud Deck cards as a task source"))}</button>` : ""}
-        <button type="button" class="btn sm" data-act="qnc-del" data-v="${esc(a.id)}">${esc(L("disconnect", "Disconnect"))}</button></div>
-      <p class="muted">${esc(L("lastSync", "Last sync: {when}", { when: when(a.lastSync) }))}${a.lastResult ? " · " + esc(resultText(a.lastResult)) : ""}</p>${bk}</div>`;
+      <div class="fl-inline"><label>${L("auto", "Sync automatically")} <select class="ctl sm" data-act-change="qnc-auto" data-v="${a.id}">${[0, 15, 30, 60, 240].map(n => html`<option value="${n}" ${a.auto === n ? "selected" : ""}>${n ? L("everyMin", "every {n} minutes", { n }) : L("manual", "only when I ask")}</option>`)}</select></label>
+        <button type="button" class="btn sm primary" data-act="qnc-sync" data-v="${a.id}" ${Q.busy ? "disabled" : ""}>${Q.busy ? L("syncing", "Syncing…") : L("syncNow", "Sync now")}</button>
+        <button type="button" class="btn sm" data-act="qnc-discover" data-v="${a.id}">${L("rediscover", "Read the calendar list again")}</button>
+        ${a.files ? html`<button type="button" class="btn sm" data-act="qnc-deck" data-v="${a.id}" ${a.deckSource ? "disabled" : ""}>${a.deckSource ? L("deckOn", "Deck cards are a task source") : L("deck", "Add Nextcloud Deck cards as a task source")}</button>` : ""}
+        <button type="button" class="btn sm" data-act="qnc-del" data-v="${a.id}">${L("disconnect", "Disconnect")}</button></div>
+      <p class="muted">${L("lastSync", "Last sync: {when}", { when: when(a.lastSync) })}${a.lastResult ? " · " + resultText(a.lastResult) : ""}</p>${bk}</div>`;
   }
   /** The chat notifications forms: Nextcloud Talk (signed bot) and Matrix. */
   function chatHTML() {
     const t = (Q.chat && Q.chat.talk) || null, m = (Q.chat && Q.chat.matrix) || null;
     const nc = Q.data && Q.data.accounts.find(a => a.kind === "nextcloud");
-    const sw = (name, on, label) => `<label class="switch"><input type="checkbox" name="${name}" ${on ? "checked" : ""}><span>${esc(label)}</span></label>`;
-    const common = x => `${sw("reminders", x && x.reminders, L("chatRem", "Post reminders when they come due"))}${sw("digest", x && x.digest, L("chatDigest", "Post overdue and due-today tasks every day at"))}<input class="ctl sm" name="time" type="time" value="${esc((x && x.digestTime) || "08:00")}" aria-label="${esc(L("chatTime", "Digest time"))}">`;
-    const btns = (ch, x) => x ? `<button type="button" class="btn sm" data-act="qnc-chat-test" data-v="${ch}">${esc(L("chatTest", "Send a test message"))}</button><button type="button" class="btn sm" data-act="qnc-chat-off" data-v="${ch}">${esc(L("chatOff", "Remove"))}</button>${x.lastError ? `<span class="muted">${esc(x.lastError)}</span>` : ""}` : "";
-    return `<h4 class="w10i-h">${esc(L("chatTitle", "Reminders and digest in a chat room"))}</h4>
+    const sw = (name, on, label) => html`<label class="switch"><input type="checkbox" name="${name}" ${on ? "checked" : ""}><span>${label}</span></label>`;
+    const common = x => html`${sw("reminders", x && x.reminders, L("chatRem", "Post reminders when they come due"))}${sw("digest", x && x.digest, L("chatDigest", "Post overdue and due-today tasks every day at"))}<input class="ctl sm" name="time" type="time" value="${(x && x.digestTime) || "08:00"}" aria-label="${L("chatTime", "Digest time")}">`;
+    const btns = (ch, x) => x ? html`<button type="button" class="btn sm" data-act="qnc-chat-test" data-v="${ch}">${L("chatTest", "Send a test message")}</button><button type="button" class="btn sm" data-act="qnc-chat-off" data-v="${ch}">${L("chatOff", "Remove")}</button>${x.lastError ? html`<span class="muted">${x.lastError}</span>` : ""}` : "";
+    return html`<h4 class="w10i-h">${L("chatTitle", "Reminders and digest in a chat room")}</h4>
       <form class="stack" data-form="qnc-talk" autocomplete="off"><div class="lbl">Nextcloud Talk</div><div class="fl-grid">
-        <label>${esc(L("talkServer", "Nextcloud address"))}<input class="ctl" name="server" value="${esc((t && t.server) || (nc && nc.server) || "")}" placeholder="https://cloud.example.org" spellcheck="false"></label>
-        <label>${esc(L("talkConv", "Conversation token (after /call/ in its link)"))}<input class="ctl" name="conversation" value="${esc((t && t.conversation) || "")}" spellcheck="false"></label>
-        <label>${esc(t && t.hasSecret ? L("talkSecretSet", "Bot secret (saved; paste to replace)") : L("talkSecret", "Bot secret (from the bot's installation)"))}<input class="ctl" name="secret" type="password" autocomplete="off" spellcheck="false"></label></div>
-        ${common(t)}<div class="fl-inline"><button class="btn sm">${esc(L("save", "Save"))}</button>${btns("talk", t)}</div></form>
+        <label>${L("talkServer", "Nextcloud address")}<input class="ctl" name="server" value="${(t && t.server) || (nc && nc.server) || ""}" placeholder="https://cloud.example.org" spellcheck="false"></label>
+        <label>${L("talkConv", "Conversation token (after /call/ in its link)")}<input class="ctl" name="conversation" value="${(t && t.conversation) || ""}" spellcheck="false"></label>
+        <label>${t && t.hasSecret ? L("talkSecretSet", "Bot secret (saved; paste to replace)") : L("talkSecret", "Bot secret (from the bot's installation)")}<input class="ctl" name="secret" type="password" autocomplete="off" spellcheck="false"></label></div>
+        ${common(t)}<div class="fl-inline"><button class="btn sm">${L("save", "Save")}</button>${btns("talk", t)}</div></form>
       <form class="stack" data-form="qnc-mx" autocomplete="off"><div class="lbl">Matrix (Element, Tchap, BwMessenger)</div><div class="fl-grid">
-        <label>${esc(L("mxHs", "Homeserver address"))}<input class="ctl" name="homeserver" value="${esc((m && m.homeserver) || "")}" placeholder="https://matrix.example.org" spellcheck="false"></label>
-        <label>${esc(L("mxRoom", "Room (!id:server or #alias:server)"))}<input class="ctl" name="room" value="${esc((m && m.room) || "")}" spellcheck="false"></label>
-        <label>${esc(m && m.hasToken ? L("mxTokenSet", "Access token (saved; paste to replace)") : L("mxToken", "Access token of the account that posts"))}<input class="ctl" name="token" type="password" autocomplete="off" spellcheck="false"></label></div>
-        ${common(m)}<div class="fl-inline"><button class="btn sm">${esc(L("save", "Save"))}</button>${btns("matrix", m)}</div></form>`;
+        <label>${L("mxHs", "Homeserver address")}<input class="ctl" name="homeserver" value="${(m && m.homeserver) || ""}" placeholder="https://matrix.example.org" spellcheck="false"></label>
+        <label>${L("mxRoom", "Room (!id:server or #alias:server)")}<input class="ctl" name="room" value="${(m && m.room) || ""}" spellcheck="false"></label>
+        <label>${m && m.hasToken ? L("mxTokenSet", "Access token (saved; paste to replace)") : L("mxToken", "Access token of the account that posts")}<input class="ctl" name="token" type="password" autocomplete="off" spellcheck="false"></label></div>
+        ${common(m)}<div class="fl-inline"><button class="btn sm">${L("save", "Save")}</button>${btns("matrix", m)}</div></form>`;
   }
   /** The openDesk / La Suite checklist from GET /v1/suites. */
   function suitesHTML() {
     const s = Q.suites; if (!s || !s.status) return "";
-    const list = (key, title) => `<div><div class="lbl">${esc(title)}</div><ul class="qnc-check">${s.status[key].map(p => `<li>${p.done ? "✓" : "○"} ${esc(p.what)} <span class="muted">${esc(p.how)}</span></li>`).join("")}</ul></div>`;
-    return `<details class="qnc-suites"><summary>${esc(L("suites", "openDesk and La Suite numérique: what is set up"))}</summary>${list("opendesk", "openDesk")}${list("lasuite", "La Suite numérique")}<p class="muted">${esc(L("suitesDoc", "Setup steps: docs/integrations/opendesk-lasuite.md."))}</p></details>`;
+    const list = (key, title) => html`<div><div class="lbl">${title}</div><ul class="qnc-check">${s.status[key].map(p => html`<li>${p.done ? "✓" : "○"} ${p.what} <span class="muted">${p.how}</span></li>`)}</ul></div>`;
+    return html`<details class="qnc-suites"><summary>${L("suites", "openDesk and La Suite numérique: what is set up")}</summary>${list("opendesk", "openDesk")}${list("lasuite", "La Suite numérique")}<p class="muted">${L("suitesDoc", "Setup steps: docs/integrations/opendesk-lasuite.md.")}</p></details>`;
   }
   /** The Settings section. */
   W.qncHTML = () => {
-    const intro = `<p class="muted w10i-small">${esc(L("intro", "Your Trellis Sync server can sync tasks and calendars with Nextcloud or any CalDAV server (Open-Xchange, SOGo …), link Nextcloud files to tasks, keep backups in Nextcloud and post reminders to Nextcloud Talk or a Matrix room. Passwords and tokens stay on the server."))}</p>`;
-    if (artifact()) return intro + `<p class="callout w10i-note">${esc(L("artifact", "Set this up from the installed web app or the Trellis apps, connected to your Trellis Sync server. The claude.ai page can't manage it."))}</p>`;
-    if (!Q.data) return intro + `<div class="fl-inline"><button type="button" class="btn" data-act="qnc-load">${esc(L("load", "Load from the sync server"))}</button></div>${msgHTML("qnc")}`;
+    const intro = html`<p class="muted w10i-small">${L("intro", "Your Trellis Sync server can sync tasks and calendars with Nextcloud or any CalDAV server (Open-Xchange, SOGo …), link Nextcloud files to tasks, keep backups in Nextcloud and post reminders to Nextcloud Talk or a Matrix room. Passwords and tokens stay on the server.")}</p>`;
+    if (artifact()) return "" + intro + html`<p class="callout w10i-note">${L("artifact", "Set this up from the installed web app or the Trellis apps, connected to your Trellis Sync server. The claude.ai page can't manage it.")}</p>`;
+    if (!Q.data) return "" + intro + html`<div class="fl-inline"><button type="button" class="btn" data-act="qnc-load">${L("load", "Load from the sync server")}</button></div>${raw(msgHTML("qnc"))}`;
     flag();
-    const flow = Q.flow ? `<p class="callout">${esc(L("flowWait", "Approve Trellis in the Nextcloud window that opened. Waiting…"))} <a href="${esc(Q.flow.loginUrl)}" target="_blank" rel="noopener noreferrer">${esc(L("flowOpen", "Open the sign-in page again"))}</a></p>` : "";
-    return intro + Q.data.accounts.map(acctHTML).join("") + `
-      <form class="fl-inline" data-form="qnc-login" autocomplete="off"><label>${esc(L("ncAddr", "Nextcloud address"))} <input class="ctl" name="server" placeholder="https://cloud.example.org" spellcheck="false"></label><button class="btn sm primary" ${Q.flow ? "disabled" : ""}>${esc(L("connect", "Sign in with Nextcloud"))}</button></form>${flow}
-      <details><summary>${esc(L("other", "Other CalDAV account (Open-Xchange / OX App Suite, SOGo …)"))}</summary><form class="stack" data-form="qnc-caldav" autocomplete="off"><div class="fl-grid">
-        <label>${esc(L("cdUrl", "CalDAV address"))}<input class="ctl" name="url" placeholder="https://mail.example.org/caldav/" spellcheck="false"></label>
-        <label>${esc(L("cdUser", "User name"))}<input class="ctl" name="user" autocomplete="off"></label><label>${esc(L("cdPass", "Password or app password"))}<input class="ctl" name="password" type="password" autocomplete="off"></label>
-        <label>${esc(L("cdLabel", "Name (optional)"))}<input class="ctl" name="label"></label></div><div class="fl-inline"><button class="btn sm">${esc(L("cdAdd", "Add account"))}</button></div></form></details>
-      ${chatHTML()}${suitesHTML()}${msgHTML("qnc")}`;
+    const flow = Q.flow ? html`<p class="callout">${L("flowWait", "Approve Trellis in the Nextcloud window that opened. Waiting…")} <a href="${Q.flow.loginUrl}" target="_blank" rel="noopener noreferrer">${L("flowOpen", "Open the sign-in page again")}</a></p>` : "";
+    return "" + intro + Q.data.accounts.map(acctHTML).join("") + html`
+      <form class="fl-inline" data-form="qnc-login" autocomplete="off"><label>${L("ncAddr", "Nextcloud address")} <input class="ctl" name="server" placeholder="https://cloud.example.org" spellcheck="false"></label><button class="btn sm primary" ${Q.flow ? "disabled" : ""}>${L("connect", "Sign in with Nextcloud")}</button></form>${flow}
+      <details><summary>${L("other", "Other CalDAV account (Open-Xchange / OX App Suite, SOGo …)")}</summary><form class="stack" data-form="qnc-caldav" autocomplete="off"><div class="fl-grid">
+        <label>${L("cdUrl", "CalDAV address")}<input class="ctl" name="url" placeholder="https://mail.example.org/caldav/" spellcheck="false"></label>
+        <label>${L("cdUser", "User name")}<input class="ctl" name="user" autocomplete="off"></label><label>${L("cdPass", "Password or app password")}<input class="ctl" name="password" type="password" autocomplete="off"></label>
+        <label>${L("cdLabel", "Name (optional)")}<input class="ctl" name="label"></label></div><div class="fl-inline"><button class="btn sm">${L("cdAdd", "Add account")}</button></div></form></details>
+      ${chatHTML()}${suitesHTML()}${raw(msgHTML("qnc"))}`;
   };
   const run = async (fn, okMsg) => { try { await fn(); if (okMsg) say("qnc", okMsg, "ok"); } catch (e) { say("qnc", errMsg(e), "err"); } finally { refresh(); } };
   /** Change an account's settings at the server and keep the answer. */
@@ -145,11 +147,11 @@
   /* ---------- Link a Nextcloud file (task menu) ---------- */
   function pickHTML() {
     const p = Q.pick; const up = p.path.split("/").filter(Boolean).slice(0, -1).join("/");
-    const rows = p.items ? p.items.map(x => x.dir ? `<li><button type="button" class="linkish" data-act="qnc-pick-dir" data-v="${esc(x.path)}">📁 ${esc(x.name)}</button></li>` : `<li><button type="button" class="linkish" data-act="qnc-pick-file" data-v="${esc(x.path)}">${esc(x.name)}</button></li>`).join("") : `<li class="muted">${esc(L("loading", "Loading…"))}</li>`;
-    return `<h3>${esc(L("linkFile", "Link a Nextcloud file"))}</h3><p class="muted">${esc(p.path || "/")}</p>
-      <ul class="qnc-files">${p.path !== "/" ? `<li><button type="button" class="linkish" data-act="qnc-pick-dir" data-v="/${esc(up)}">⬑ ${esc(L("up", "Up one folder"))}</button></li>` : ""}${rows}</ul>
-      <label class="switch"><input type="checkbox" id="qnc-public" ${p.pub ? "checked" : ""}><span>${esc(L("public", "Make a public share link (anyone with the link can open it)"))}</span></label>
-      ${p.err ? `<p class="callout">${esc(p.err)}</p>` : ""}<div class="fl-inline"><button type="button" class="btn" data-act="close-modal">${esc(L("cancel", "Cancel"))}</button></div>`;
+    const rows = p.items ? p.items.map(x => x.dir ? html`<li><button type="button" class="linkish" data-act="qnc-pick-dir" data-v="${x.path}">📁 ${x.name}</button></li>` : html`<li><button type="button" class="linkish" data-act="qnc-pick-file" data-v="${x.path}">${x.name}</button></li>`) : html`<li class="muted">${L("loading", "Loading…")}</li>`;
+    return String(html`<h3>${L("linkFile", "Link a Nextcloud file")}</h3><p class="muted">${p.path || "/"}</p>
+      <ul class="qnc-files">${p.path !== "/" ? html`<li><button type="button" class="linkish" data-act="qnc-pick-dir" data-v="/${up}">⬑ ${L("up", "Up one folder")}</button></li>` : ""}${rows}</ul>
+      <label class="switch"><input type="checkbox" id="qnc-public" ${p.pub ? "checked" : ""}><span>${L("public", "Make a public share link (anyone with the link can open it)")}</span></label>
+      ${p.err ? html`<p class="callout">${p.err}</p>` : ""}<div class="fl-inline"><button type="button" class="btn" data-act="close-modal">${L("cancel", "Cancel")}</button></div>`);
   }
   /** Load one folder of the file picker. */
   async function pickLoad(path) {

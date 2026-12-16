@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Nextcloud and CalDAV section (js/integrations/nextcloud.js: accounts with their calendars, events, backups
+  and Deck, the Talk and Matrix forms, the openDesk / La Suite checklist) and its file picker build their markup with
+  the `html` tag; 97 `esc()` calls gone. New test HT-41.
 - App: the Habits and Boards pages (js/tasks/time-tracking-pages.js: counter cards with their sparklines, the boards
   list, a board's panels, the board editor and the note dialog) build their markup with the `html` tag; 41 `esc()`
   calls gone. Fixed on the way: a counter's unit (stored in settings, which sync) went into the Habits page unescaped;

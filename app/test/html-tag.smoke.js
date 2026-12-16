@@ -55,6 +55,8 @@
  *   HT-39 js/tasks/time-tracking-pages.js the Habits page, the Boards list, a board, the board editor and the note
  *         dialog (each with and without content)
  *   HT-40 the same file: a counter's unit is escaped on the Habits page (it went in unescaped before the html tag)
+ *   HT-41 js/integrations/nextcloud.js the Nextcloud section (before loading, loaded with two accounts, busy, bare) and
+ *         the file picker (loading, listing a folder and the top, failing)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -906,6 +908,49 @@ const SNAP_TTP2 = () => {
   return out;
 };
 
+/* Nextcloud and CalDAV settings (HT-41): projects with hostile names; the section before loading (idle, with a message)
+   and loaded: a Nextcloud account (task list, events calendar, a calendar that does neither, Deck, backups, a sync
+   result) and a CalDAV account (no calendars, a failed sync) with hostile labels, users, addresses and calendar names,
+   Talk and Matrix forms with hostile values, the openDesk / La Suite checklist and a sign-in waiting; then busy and with
+   nothing optional. The file picker is drawn loading, listing hostile folder and file names (from an in-page stand-in
+   for the sync server) and failing. */
+const SEED_QNC = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  const a = createProject({ name: "Alpha " + X }), b = createProject({ name: "Beta " + X });
+  return { pid: [a.id, b.id] };
+};
+const SNAP_QNC = async ([[pa, pb]]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, W = W10IUI, Q = W.qnc, keep = Object.assign({}, Q), srv = W.test.server, ft = W.fetch;
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const until = async f => { for (let i = 0; i < 600 && !f(); i++) await new Promise(requestAnimationFrame); return f(); };
+  const H = () => W.qncHTML();
+  try {
+    Object.assign(Q, { data: null, chat: null, suites: null, busy: false, flow: null, pick: null }); out.idle = H();
+    W._h.say("qnc", "Failed " + X, "err"); out["idle message"] = H(); W._h.say("qnc", "", "");
+    const nc = { id: "a1", kind: "nextcloud", label: "NC " + X, user: "u " + X, server: "https://cloud.test/" + X, files: true, deckSource: false, auto: 15, lastSync: 0,
+      lastResult: { tasks: [{ created: 1, pushed: 2, conflicts: 1 }], events: { created: 1 } }, backup: { on: true, folder: "/B " + X, keep: 7, last: 0 }, events: { inbox: true, projects: [pa] },
+      calendars: [{ name: "Cal " + X, url: "u" + X, color: "#123456", comps: ["VTODO", "VEVENT"], mode: "tasks", projectId: pb }, { name: "Ev " + X, url: "e" + X, color: "#654321", comps: ["VEVENT"], mode: "events" }, { name: "Off " + X, url: "o", comps: [], mode: "off" }] };
+    const cd = { id: "a2", kind: "caldav", label: "", user: "x" + X, server: "s" + X, files: false, auto: 0, lastSync: 0, lastResult: { error: "E " + X }, calendars: [], events: { inbox: false, projects: [] }, backup: {} };
+    Object.assign(Q, { data: { accounts: [nc, cd] }, flow: { loginUrl: "https://cloud.test/login?" + X },
+      chat: { talk: { server: "https://talk.test/" + X, conversation: "c" + X, hasSecret: true, reminders: true, digest: true, digestTime: "07:30", lastError: "TErr " + X }, matrix: { homeserver: "https://mx.test/" + X, room: "#r" + X, hasToken: false } },
+      suites: { status: { opendesk: [{ done: true, what: "What " + X, how: "How " + X }], lasuite: [{ done: false, what: "W2", how: "H2" }] } } });
+    out.loaded = H();
+    Q.busy = true; nc.deckSource = true; out["loaded busy"] = H(); Q.busy = false;
+    Object.assign(Q, { chat: null, suites: null, flow: null, data: { accounts: [cd] } }); out["loaded bare"] = H();
+    W.test.server = { base: "https://sync.test", token: "tok" };
+    let fail = false;
+    W.fetch = async url => { const u = new URL(url); if (fail || !/\/files$/.test(u.pathname)) return { ok: false, status: 500, json: async () => ({ error: "Broken " + X }) };
+      return { ok: true, status: 200, json: async () => ({ items: [{ dir: true, path: "/D " + X, name: "Dir " + X }, { dir: false, path: "/f " + X, name: "File " + X }] }) }; };
+    Q.pick = { taskId: "t1", acct: "a1", path: "/", items: null, pub: true };
+    ACT["qnc-pick-dir"]({ dataset: { v: "/Docs " + X + "/Sub" } }); out["picker loading"] = wrap();
+    await until(() => /qnc-pick-file/.test(wrap())); out.picker = wrap();
+    ACT["qnc-pick-dir"]({ dataset: { v: "/" } }); await until(() => /qnc-pick-file/.test(wrap())); out["picker root"] = wrap();
+    fail = true; ACT["qnc-pick-dir"]({ dataset: { v: "/" } }); await until(() => /class="callout"/.test(wrap())); out["picker error"] = wrap();
+    closeModal();
+  } finally { Object.assign(Q, keep); W.test.server = srv; W.fetch = ft; }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -934,6 +979,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "flows-data" ? [SEED_FLD, SNAP_FLD, "flowsdata"]
     : files[0] === "omniproject" ? [() => ({}), SNAP_OMNI, "omniproject"]
     : files[0] === "time-tracking-pages" ? [SEED_TTP2, SNAP_TTP2, "sppages"]
+    : files[0] === "nextcloud" ? [SEED_QNC, SNAP_QNC, "nextcloud"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1057,5 +1103,10 @@ run(async () => {
     await ev(SEED_TTP2); await ev(() => Lazy.load("sppages"));
     const h = await ev(() => { const c = S.settings.counters[0]; const u = c.unit; c.unit = `<img src=x onerror="alert(1)">`; try { return LZ_BODY.habits(); } finally { c.unit = u; } });
     ok(!/<img src=x/.test(h) && /of 2 &lt;img src=x/.test(h), "a counter's unit reaches the Habits page as text (it used to go in unescaped)");
+  }, O);
+  await T("HT-41", async ({ p, ev, ok }) => { // js/integrations/nextcloud.js
+    const now = await compare(p, ev, ok, "qnc", ["nextcloud"]);
+    ok(/qnc-load/.test(now.idle) && /Failed/.test(now["idle message"]) && /qnc-proj/.test(now.loaded) && /qnc-evproj/.test(now.loaded) && /qnc-bk-now/.test(now.loaded) && /qnc-deck/.test(now.loaded) && /qnc-suites/.test(now.loaded) && /qnc-chat-test/.test(now.loaded) && /callout/.test(now.loaded) && /disabled/.test(now["loaded busy"]) && /noCals|No calendars/.test(now["loaded bare"])
+      && /Loading/.test(now["picker loading"]) && /qnc-pick-dir/.test(now.picker) && /qnc-pick-file/.test(now.picker) && /Up one folder/.test(now.picker) && !/Up one folder/.test(now["picker root"]) && /class="callout"/.test(now["picker error"]), "the checked markup holds both accounts with every calendar mode, the chat forms, the checklist, the sign-in wait and the file picker in its three states");
   }, O);
 });
