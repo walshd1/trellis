@@ -3260,7 +3260,7 @@ Jira, OpenProject, Azure DevOps, Linear sources (pure
 Microsoft 365 and Google Workspace through the Trellis Sync server (wave Q
 
 - Loads: lazy, loaded by `js/integrations/automation.js Lazy.group("workspace")`; Wave Q (qb): Microsoft 365 and Google Workspace through the sync server (server/src/int-ws.js); the Lazy group "workspace" registered by js/integrations/automation.js.
-- Tests: features.smoke.js, qb-workspace.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, qb-workspace.smoke.js
 
 <a id="f-lib-bw-sources-js"></a>
 ### lib/bw-sources.js

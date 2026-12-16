@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Microsoft 365 and Google Workspace section (js/integrations/workspace.js: the connect forms, the connected
+  accounts and their features, the Teams and Google Chat forms) and the Link a cloud file dialog build their markup with
+  the `html` tag; 37 `esc()` calls gone. New test HT-44.
 - App: the plug-in packages section (js/integrations/plugin-packages.js: install from a ZIP or an address, the package
   review with its permissions, SHA-256, warnings and code, the installed packages and the curated catalogue) builds its
   markup with the `html` tag; 38 `esc()` calls gone. New test HT-43.

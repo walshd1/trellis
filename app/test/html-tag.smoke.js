@@ -62,6 +62,8 @@
  *         dialogs, the organisation dialog as owner and as admin)
  *   HT-43 js/integrations/plugin-packages.js the plug-in packages section (a package under review in each form, the
  *         catalogue with installed, updatable and new entries, empty and not loaded, its address, messages, as an artifact)
+ *   HT-44 js/integrations/workspace.js the Microsoft 365 and Google Workspace section (before loading, as an artifact,
+ *         not set up, the connect forms, connected with every feature on and off, without push) and Link a cloud file
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1043,6 +1045,34 @@ const SNAP_PKG = async () => {
   return out;
 };
 
+/* Microsoft 365 and Google Workspace (HT-44): the section before loading (with a message), as a claude.ai artifact, with
+   neither provider set up, with both offering the connect form, connected (hostile account names, errors, webhook
+   errors and times; every feature on, then off, then without push or a sign-in needed) and the Link a cloud file
+   dialog (before loading, with one account, with both) for a task with a hostile id. */
+const SNAP_WS = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, W = W10IUI, keep = { ws: W.ws, claude: window.claude };
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  try {
+    W.ws = null; out.idle = W.wsHTML(); W._h.say("qws", "Oops " + X, "err"); out["idle message"] = W.wsHTML(); W._h.say("qws", "", "");
+    window.claude = { use: () => null }; out.artifact = W.wsHTML(); window.claude = keep.claude;
+    const off = { configured: false, digest: false, reminders: false };
+    W.ws = { available: { microsoft: false, google: false, push: false }, microsoft: { connected: false }, google: { connected: false }, notify: { teams: off, gchat: off } }; out["not set up"] = W.wsHTML();
+    W.ws.available = { microsoft: true, google: true, push: true }; out.connect = W.wsHTML();
+    const ms = { connected: true, needsReauth: true, account: { email: "me" + X }, features: ["calendar", "files", "todo", "odd" + X], calendar: { on: true, linked: 3, lastSync: "2026-01-02T03:04:05Z", lastError: "CalErr " + X }, subscriptions: [1, 2] };
+    const gg = { connected: true, account: { name: "G " + X }, features: ["gmail", "drive", "calendar"], gmail: { on: true, imported: 4, lastPoll: "2026-02-03T04:05:06Z", lastError: "GErr " + X }, calendarWatch: { on: true } };
+    W.ws = { available: { microsoft: true, google: true, push: true }, microsoft: ms, google: gg,
+      notify: { teams: { configured: true, digest: true, reminders: true, time: "07:15", lastError: "TErr " + X }, gchat: { configured: false, time: "" } } };
+    out.connected = W.wsHTML();
+    ms.calendar.on = false; gg.gmail.on = false; gg.calendarWatch.on = false; ms.calendar.lastError = gg.gmail.lastError = ""; ms.calendar.lastSync = gg.gmail.lastPoll = null; out["connected off"] = W.wsHTML();
+    W.ws.available.push = false; ms.needsReauth = false; ms.account = null; gg.account = {}; out["no push"] = W.wsHTML();
+    ms.features = []; gg.features = []; out["no features"] = W.wsHTML();
+    W.ws = null; W.wsLink("t" + X); out["link before load"] = wrap(); closeModal();
+    W.ws = { microsoft: { connected: false }, google: { connected: true } }; W.wsLink("t2"); out["link google"] = wrap(); closeModal();
+    W.ws = { microsoft: { connected: true }, google: { connected: true } }; W.wsLink("t3"); out["link both"] = wrap(); closeModal();
+  } finally { W.ws = keep.ws; window.claude = keep.claude; }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1074,6 +1104,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "nextcloud" ? [SEED_QNC, SNAP_QNC, "nextcloud"]
     : files[0] === "account" ? [SEED_ACCT, SNAP_ACCT, "acct"]
     : files[0] === "plugin-packages" ? [SEED_PKG, SNAP_PKG, "plugins"]
+    : files[0] === "workspace" ? [() => ({}), SNAP_WS, "workspace"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1215,5 +1246,10 @@ run(async () => {
     ok(/w10i-cat-pick/.test(now.plain) && /w10i-plg-install/.test(now.review) && /data-w10i-sha-ok/.test(now.review) && /px-msg err/.test(now.review) && !/data-w10i-sha-ok/.test(now["review bare"])
       && /chip on/.test(now.catalogue) && /Review update/.test(now.catalogue) && /This catalogue lists no plug-ins/.test(now["catalogue empty"]) && /w10i-idx-load/.test(now["no catalogue"]) && /disabled/.test(now["no catalogue loading"])
       && /w10i-idx-reset/.test(now["catalogue address"]) && /Installed packages/.test(now.plain) && /installed web app/.test(now.artifact), "the checked markup holds the review in each form, the catalogue in each state, the address, the messages and the artifact note");
+  }, O);
+  await T("HT-44", async ({ p, ev, ok }) => { // js/integrations/workspace.js
+    const now = await compare(p, ev, ok, "ws", ["workspace"]);
+    ok(/qws-load/.test(now.idle) && /callout/.test(now.artifact) && /qws-connect/.test(now.connect) && /qws-cal-sync/.test(now.connected) && /qws-gmail-now/.test(now.connected) && /qws-subs/.test(now.connected) && /qws-chat-test/.test(now.connected)
+      && !/qws-cal-sync/.test(now["connected off"]) && /disabled/.test(now["no push"]) && /<option value="google">/.test(now["link google"]) && /<option value="microsoft">/.test(now["link both"]), "the checked markup holds each state of the section and the link dialog");
   }, O);
 });
