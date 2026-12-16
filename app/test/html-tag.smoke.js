@@ -66,6 +66,8 @@
  *         not set up, the connect forms, connected with every feature on and off, without push) and Link a cloud file
  *   HT-45 js/ai/chat.js the saved-chats list (each state), the answer actions, Add to page, the "Make changes" switch,
  *         the library's AI start button and the page chat's extra context options
+ *   HT-46 js/notes/docs-comments-ui.js the comment panel (open threads with replies, mentions and links, editing, a
+ *         delete to confirm, a thread selected, a draft, resolved, empty)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1119,6 +1121,39 @@ const SNAP_W10A = async () => {
   return out;
 };
 
+/* Page comments (HT-46): a page whose comments have hostile authors, text (a link and a mention) and quotes; the
+   panel's Open tab (a detached quoted thread with an edited reply, a whole-page thread), with a comment being edited,
+   a delete to confirm and a thread selected, a new comment's draft, the Resolved tab, and both tabs of a page with no
+   comments. */
+const SEED_DXC = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  S.settings.featDocComments = true; S.settings.people = [{ name: "Ann" }]; saveSettings();
+  const at = Date.UTC(2026, 0, 5);
+  const p = AFP.create({ title: "Commented " + X, body: "Some text" }), q = AFP.create({ title: "Bare", body: "x" });
+  AFP.update(p.id, { comments: [
+    { id: "c1", at, by: "Bob " + X, dev: "d", text: "Look " + X + " https://ex.test/a?b=1 @Ann\nline", bid: "b", start: 0, end: 4, quote: "Some " + X },
+    { id: "r1", parent: "c1", at: at + 1, by: "", dev: "d", text: "Reply " + X, editedAt: at + 2 },
+    { id: "c2", at: at + 3, by: "Cy", dev: "d", text: "Whole page" },
+    { id: "c3", at: at + 4, by: "Di " + X, dev: "d", text: "Done " + X, resolved: true, resolvedAt: at + 5, quote: "q " + X }] });
+  return { pid: [p.id, q.id] };
+};
+const SNAP_DXC = async ([[pid, qid]]) => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, real = DX.pageIdNow, W = DocsComments;
+  const panel = id => { DX.pageIdNow = () => id; W.force = true; W.refresh(); W.force = false; const e = document.getElementById("dxc-panel"); return e ? e.innerHTML : ""; };
+  const ui = () => Object.assign(S.ui, { dxcOpen: true, dxcTab: "open", dxcEdit: null, dxcConfirm: null, dxcSel: null, dxcDraft: null });
+  try {
+    ui(); out.open = panel(pid);
+    S.ui.dxcEdit = "r1"; out.editing = panel(pid); ui();
+    S.ui.dxcConfirm = "c1"; out.confirm = panel(pid); ui();
+    S.ui.dxcSel = "c1"; out.selected = panel(pid); ui();
+    S.ui.dxcDraft = { pid, anchor: { bid: "b", start: 0, end: 4, quote: "Draft " + X } }; out.draft = panel(pid); ui();
+    S.ui.dxcTab = "res"; out.resolved = panel(pid); ui();
+    out["empty open"] = panel(qid); S.ui.dxcTab = "res"; out["empty resolved"] = panel(qid); ui();
+    S.ui.dxcEdit = "c3"; S.ui.dxcTab = "res"; S.ui.dxcConfirm = "c3"; out["resolved editing"] = panel(pid);
+  } finally { ui(); S.ui.dxcOpen = false; DX.pageIdNow = real; W.refresh(); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1152,6 +1187,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "plugin-packages" ? [SEED_PKG, SNAP_PKG, "plugins"]
     : files[0] === "workspace" ? [() => ({}), SNAP_WS, "workspace"]
     : files[0] === "chat" ? [SEED_W10A, SNAP_W10A, "ai"]
+    : files[0] === "docs-comments-ui" ? [SEED_DXC, SNAP_DXC, "comments"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1304,5 +1340,10 @@ run(async () => {
     ok(/w10a-chat-open/.test(now.list) && /aria-current="true"/.test(now["list open"]) && /disabled/.test(now["list busy"]) && /btn sm danger/.test(now["list delete"]) && /w10a-ren/.test(now["list rename"]) && /Renamed/.test(now["list renamed"])
       && /chatsEmpty|saved here/.test(now["list empty"]) && (now.actions.match(/w10a-acts/g) || []).length === 2 && /w10a-ans-regen/.test(now.actions) && !/w10a-acts/.test(now["actions busy"])
       && /w10a-pg-pick/.test(now["to page"]) && / checked/.test(now["mode on"]) && /aib-start/.test(now["library start"]) && /x:aib:file/.test(now["context options"]), "the checked markup holds the saved chats in each state, the answer actions, the dialog, the switch, the start button and the context options");
+  }, O);
+  await T("HT-46", async ({ p, ev, ok }) => { // js/notes/docs-comments-ui.js
+    const now = await compare(p, ev, ok, "dxc", ["docs-comments-ui"]);
+    ok(/dxc-det/.test(now.open) && /dxc-at/.test(now.open) && /<a href="https:\/\/ex.test/.test(now.open) && /dxc-reply/.test(now.open) && /dxc-ed/.test(now.editing) && /danger/.test(now.confirm) && /dxc-th on/.test(now.selected)
+      && /dxc-new/.test(now.draft) && /Reopen/.test(now.resolved) && /dxc-empty/.test(now["empty open"]) && /dxc-empty/.test(now["empty resolved"]), "the checked markup holds the threads, replies, mentions, links, the edit box, the confirm step, the draft and both tabs");
   }, O);
 });

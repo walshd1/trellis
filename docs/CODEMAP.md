@@ -2376,7 +2376,7 @@ Comments on page text, start-up part (DocsComments / DXC
 
 - Loads: start-up
 - Defines (main: `DocsComments`): `DocsComments`, `DXC`
-- Tests: docs-comments.smoke.js
+- Tests: docs-comments.smoke.js, html-tag.smoke.js*
 
 <a id="f-js-notes-docs-embeds-js"></a>
 ### js/notes/docs-embeds.js
@@ -2487,7 +2487,7 @@ Docs code blocks (prefix dxr): line numbers, wrapping and an HTML preview per co
 Comments on page text, the UI
 
 - Loads: lazy, loaded by `js/notes/docs-comments.js Lazy.group("comments")`; The comment panel, highlights and Comment button, the Lazy group "comments" of js/notes/docs-comments.js.
-- Tests: features.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-notes-docs-diagrams-js"></a>
 ### js/notes/docs-diagrams.js
