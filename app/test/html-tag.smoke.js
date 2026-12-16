@@ -139,6 +139,8 @@
  *   HT-80 js/objects/objects-views.js every view kind (grid filtered, sorted and empty, list, gallery, kanban by type, option
  *         and checkbox, calendar, timeline with and without dates, graph) with its open settings and each kind of filter
  *         row, the Library objects tab, a query page, a collection, a Plane type's views, the cell dialog and the inline editor
+ *   HT-81 js/objects/objects-dates.js and objects-graph.js: the page of a day (busy, with a due item, today, empty, with a
+ *         daily note) and the global graph's settings bar (default, local with depth, one view's objects, every switch off)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2321,6 +2323,21 @@ const SNAP_OMV = ([pid]) => {
   } finally { S.ui.omVset = keep.vset; S.ui.omCal = keep.cal; if (keep.lib == null) localStorage.removeItem("om-lib-v1"); else localStorage.setItem("om-lib-v1", keep.lib); closeModal(); }
   return out;
 };
+/* Dates and the graph bar (HT-81): HT-80's objects; each day page through OMUI's om-date body and the graph bar through
+   ZK.objGraphBar, both of which the old copies register again. */
+const SNAP_OMDG = ([pid]) => {
+  const I = JSON.parse(pid), U = globalThis.OMUI, out = {}, X = '<img src=x onerror="alert(1)">';
+  const day = d => U.body({ kind: "om-date", day: d });
+  out["day today"] = day(today()); out["day due"] = day("2026-11-20"); out["day empty"] = day("2025-02-01"); out["day month start"] = day("2026-03-01");
+  let dn = Object.values(Store.all("pages")).find(x => x && !x.deletedAt && x.daily === "2026-11-21");
+  if (!dn) { dn = AFP.create({ title: "Daily " + X }); AFP.update(dn.id, { daily: "2026-11-21" }); }
+  out["day daily note"] = day("2026-11-21");
+  const bar = u => ZK.objGraphBar(u);
+  out["graph bar"] = bar({}); out["graph bar local"] = bar({ center: I.o, depth: 3, q: "Find " + X, hideTypes: { [I.t]: true }, kinds: { tasks: false } });
+  out["graph bar view"] = bar({ only: "type:" + I.t, titles: false, icons: true, rels: false, files: true, cluster: true, orphans: false });
+  out["graph bar gone"] = bar({ center: "nope" });
+  return out;
+};
 /* Files with a top-level declaration that the old copy would declare again: the copy is loaded, from a blob: address, with
    it rewritten. */
 const LOAD_AS = {
@@ -2424,6 +2441,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "dashboards" ? [SEED_PLD, SNAP_PLD, "planehome"]
     : files[0] === "objects-ui" ? [SEED_OMUI, SNAP_OMUI, () => OM.ui().then(() => true)] // not a Lazy group: OM.ui() loads it
     : files[0] === "objects-views" ? [SEED_OMV, SNAP_OMV, () => OM.ui().then(() => true)]
+    : files[0] === "objects-dates" ? [SEED_OMV, SNAP_OMDG, () => OM.ui().then(() => true)]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -2826,5 +2844,12 @@ run(async () => {
       && /om-tfilter/.test(now["lib objects"]) && /checked/.test(now["lib objects filtered"]) && /om-s-any/.test(now.query) && /om-views/.test(now.query) && now["query gone"] === "" && /om-views/.test(now.collection)
       && /om-modal-props/.test(now["cell dialog multi"]) && /om-inl/.test(now["cell inline title"]) && /datetime-local/.test(now["cell inline date"]) && /type="number"/.test(now["cell inline number"]),
     "the checked markup holds each view kind with its settings and filter rows, the Library objects tab, a query, a collection, the cell dialog and the inline editors");
+  }, O);
+  await T("HT-81", async ({ p, ev, ok }) => { // js/objects/objects-dates.js, objects-graph.js
+    const now = await compare(p, ev, ok, "omdg", ["objects-dates", "objects-graph"]);
+    ok(/om-dnav/.test(now["day today"]) && /om-md on/.test(now["day today"]) && /data-route="page-/.test(now["day today"]) && /om-sec/.test(now["day due"]) && /class="row"/.test(now["day due"])
+      && /muted">Nothing/.test(now["day empty"]) && /w11n-day-/.test(now["day empty"]) && /<span><\/span>/.test(now["day month start"]) && /data-route="page-/.test(now["day daily note"])
+      && /om-gbar/.test(now["graph bar"]) && /zk-g-depth/.test(now["graph bar local"]) && /☐/.test(now["graph bar local"]) && /om-g-all/.test(now["graph bar view"]) && !/zk-g-depth/.test(now["graph bar gone"]),
+    "the checked markup holds each day page and each state of the graph bar");
   }, O);
 });

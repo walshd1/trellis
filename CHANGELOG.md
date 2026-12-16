@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the page of a day (js/objects/objects-dates.js) and the global graph's settings bar (js/objects/objects-graph.js)
+  build their markup with the `html` tag, which finishes the lazily loaded objects UI: only the start-up file js/objects/objects.js still escapes by hand. HT-81 compares 9 pieces of markup before and after.
 - App: js/objects/objects-views.js (every object view kind, view settings and filter rows, queries, collections and the
   Library objects tab) builds its markup with the `html` tag; all 137 of its `esc()` calls are gone. It loads after
   objects-ui.js, so no loader changed. HT-80 compares 26 pieces of markup before and after.
