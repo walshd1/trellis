@@ -144,6 +144,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the user shortcuts section (js/taskwarrior/shortcuts.js) builds its markup with the `html` tag; all 31 `esc()`
+  calls gone. This also fixes a slot number from synced settings going into the section's attributes unescaped: a
+  number with markup could add elements to the Settings page. New test HT-67 (with a regression check for the slot number).
 - App: the History, Trash and Progress pages (js/views/views-pages.js) build their markup with the `html` tag; 29 of
   their 30 `esc()` calls gone (a History group's label stays escaped: `groupHTML` takes markup). New test HT-66.
 - App: the Ramble dialog and its quick-add button (js/ai/ramble.js) build their markup with the `html` tag; the dialog's

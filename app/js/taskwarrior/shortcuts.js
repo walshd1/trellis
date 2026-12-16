@@ -1,5 +1,6 @@
 /* Taskwarrior audit row 194: user shortcuts that run custom scripts (taskwarrior-tui's shortcut keys 1–9). Loaded on first
- * use by js/taskwarrior/virtual-tags-and-timers.js (a bound key, the settings section); prefix tw4u, strings tw4.u.*.
+ * use by js/taskwarrior/virtual-tags-and-timers.js (a bound key, the settings section) through Lazy.load("taskwarrior"), so
+ * js/core/html-tag.js comes first; prefix tw4u, strings tw4.u.*.
  * Clean-room from taskwarrior-tui's documented behaviour (keys 1–9 run a user script on the selected task); no code read.
  *   - S.settings.userShortcuts = {slots: [{n, name, target}], scripts: [{id, name, modify, run}]} (synced, like keyMap).
  *   - A slot n (1–9) is the key action "usc.<n>" of the keyboard system (js/settings/key-rebinding.js UX.addKeyActions): its key is in
@@ -17,6 +18,7 @@
  * API: TW4U = {runSlot(n), run(target, opts), targets(), html(), act(el, e), form(f, e)}. Tests: test/taskwarrior-r4.smoke.js. */
 "use strict";
 globalThis.TW4U = (() => {
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const T = LXP("tw4.u.");
   const cfg = () => { const c = S.settings.userShortcuts; return { slots: Array.isArray(c && c.slots) ? c.slots : [], scripts: Array.isArray(c && c.scripts) ? c.scripts : [] }; };
   const save = c => { setSetting("userShortcuts", { slots: c.slots, scripts: c.scripts }); register(); };
@@ -123,30 +125,30 @@ globalThis.TW4U = (() => {
   const GROUP_L = () => ({ key: T("gKeys", "Keyboard actions"), plg: LX("w7d.cmdTitle", "Plug-in commands"), cmd: T("gCmds", "Command palette"), script: T("scripts", "Scripts") });
   function picker(name, value, extra) {
     const all = targets(); const G = GROUP_L(); const known = all.some(x => x.value === value);
-    const groups = ["script", "key", "plg", "cmd"].map(g => { const l = all.filter(x => x.group === g); return l.length ? `<optgroup label="${esc(G[g])}">${l.map(x => `<option value="${esc(x.value)}" ${x.value === value ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</optgroup>` : ""; }).join("");
-    return `<select class="ctl sm tw4u-pick" name="${name}" ${extra || ""}><option value="">${esc(T("unset", "Not set"))}</option>${value && !known ? `<option value="${esc(value)}" selected>${esc(labelOf(value))}</option>` : ""}${groups}</select>`;
+    const groups = ["script", "key", "plg", "cmd"].map(g => { const l = all.filter(x => x.group === g); return l.length ? html`<optgroup label="${G[g]}">${l.map(x => html`<option value="${x.value}" ${x.value === value ? "selected" : ""}>${x.label}</option>`)}</optgroup>` : ""; });
+    return html`<select class="ctl sm tw4u-pick" name="${name}" ${extra || ""}><option value="">${T("unset", "Not set")}</option>${value && !known ? html`<option value="${value}" selected>${labelOf(value)}</option>` : ""}${groups}</select>`;
   }
-  function html() {
+  function sectionHTML() {
     register();
     const c = cfg(); const u = U(); const cf = u && u.conflicts ? u.conflicts() : {}; const acts = u && u.actions ? u.actions() : [];
     const keyL = id => { const k = u && u.effKey ? u.effKey(id) : ""; return k ? k.replace(/\+(.)$/, (m, ch) => "+" + ch.toUpperCase()) : LX("ux.noKey", "No key"); };
     const rows = c.slots.slice().sort((a, b) => a.n - b.n).map(s => {
       const id = keyId(s.n); const rec = u && u.rec === id;
-      const warn = cf[id] ? `<span class="chip warnchip">${esc(LX("ux.sameKey", "Same key as {others}", { others: cf[id].map(x => (acts.find(a => a[0] === x) || [x, x])[1]).join(", ") }))}</span>` : "";
-      return `<div class="tw4u-row" data-n="${s.n}"><span class="kbd">${s.n}</span><input class="ctl sm tw4u-name" data-act-change="tw4u" data-op="name" data-n="${s.n}" value="${esc(s.name || "")}" placeholder="${esc(slotName(s))}" aria-label="${esc(T("name", "Name"))}" maxlength="60">
-        ${picker("target", s.target, `data-act-change="tw4u" data-op="target" data-n="${s.n}" aria-label="${esc(T("runs", "Runs"))}"`)}
-        <button type="button" class="btn sm" data-act="ux-rebind" data-v="${id}">${esc(rec ? LX("ux.pressKey", "Press a key…") : keyL(id))}</button>
-        <button type="button" class="btn sm" data-act="tw4u" data-op="del" data-n="${s.n}">${esc(LX("ux.clearKey", "Remove"))}</button>${warn}</div>`;
-    }).join("");
-    const scripts = c.scripts.map(s => `<div class="tw4u-row tw4u-script" data-id="${esc(s.id)}"><input class="ctl sm tw4u-name" data-act-change="tw4u" data-op="sname" data-id="${esc(s.id)}" value="${esc(s.name || "")}" placeholder="${esc(T("untitled", "Untitled script"))}" aria-label="${esc(T("name", "Name"))}" maxlength="60">
-        <input class="ctl sm tw4u-mod" data-act-change="tw4u" data-op="smod" data-id="${esc(s.id)}" value="${esc(s.modify || "")}" placeholder="+waiting @phone tomorrow -#next" aria-label="${esc(T("modify", "Change the task with"))}" maxlength="300" spellcheck="false">
-        ${picker("run", s.run || "", `data-act-change="tw4u" data-op="srun" data-id="${esc(s.id)}" aria-label="${esc(T("thenRun", "Then run"))}"`)}
-        <button type="button" class="btn sm" data-act="tw4u" data-op="sdel" data-id="${esc(s.id)}">${esc(LX("ux.clearKey", "Remove"))}</button></div>`).join("");
-    return `<p class="muted tw4u-small">${esc(T("help", "Bind Alt+1 … Alt+9, or any key you record, to a command, a plug-in command or a script. A shortcut acts on the selected or open task when its command works on a task."))}</p>
-      <div class="stack tw4u-list">${rows || `<p class="muted tw4u-small">${esc(T("none", "Nothing bound yet."))}</p>`}</div>
-      <div><button type="button" class="btn sm" data-act="tw4u" data-op="add" ${c.slots.length >= 9 ? "disabled" : ""}>${esc(T("add", "Add a shortcut"))}</button></div>
-      <div class="lbl">${esc(T("scripts", "Scripts"))}</div><p class="muted tw4u-small">${esc(T("scriptsHelp", "A script changes the selected tasks with quick-add words in your quick-add style (for example @phone tomorrow; -#tag or -@context removes one), then runs a command."))}</p>
-      <div class="stack tw4u-list">${scripts}</div><div><button type="button" class="btn sm" data-act="tw4u" data-op="sadd">${esc(T("newScript", "New script"))}</button></div>`;
+      const warn = cf[id] ? html`<span class="chip warnchip">${LX("ux.sameKey", "Same key as {others}", { others: cf[id].map(x => (acts.find(a => a[0] === x) || [x, x])[1]).join(", ") })}</span>` : "";
+      return html`<div class="tw4u-row" data-n="${s.n}"><span class="kbd">${s.n}</span><input class="ctl sm tw4u-name" data-act-change="tw4u" data-op="name" data-n="${s.n}" value="${s.name || ""}" placeholder="${slotName(s)}" aria-label="${T("name", "Name")}" maxlength="60">
+        ${picker("target", s.target, html`data-act-change="tw4u" data-op="target" data-n="${s.n}" aria-label="${T("runs", "Runs")}"`)}
+        <button type="button" class="btn sm" data-act="ux-rebind" data-v="${id}">${rec ? LX("ux.pressKey", "Press a key…") : keyL(id)}</button>
+        <button type="button" class="btn sm" data-act="tw4u" data-op="del" data-n="${s.n}">${LX("ux.clearKey", "Remove")}</button>${warn}</div>`;
+    });
+    const scripts = c.scripts.map(s => html`<div class="tw4u-row tw4u-script" data-id="${s.id}"><input class="ctl sm tw4u-name" data-act-change="tw4u" data-op="sname" data-id="${s.id}" value="${s.name || ""}" placeholder="${T("untitled", "Untitled script")}" aria-label="${T("name", "Name")}" maxlength="60">
+        <input class="ctl sm tw4u-mod" data-act-change="tw4u" data-op="smod" data-id="${s.id}" value="${s.modify || ""}" placeholder="+waiting @phone tomorrow -#next" aria-label="${T("modify", "Change the task with")}" maxlength="300" spellcheck="false">
+        ${picker("run", s.run || "", html`data-act-change="tw4u" data-op="srun" data-id="${s.id}" aria-label="${T("thenRun", "Then run")}"`)}
+        <button type="button" class="btn sm" data-act="tw4u" data-op="sdel" data-id="${s.id}">${LX("ux.clearKey", "Remove")}</button></div>`);
+    return String(html`<p class="muted tw4u-small">${T("help", "Bind Alt+1 … Alt+9, or any key you record, to a command, a plug-in command or a script. A shortcut acts on the selected or open task when its command works on a task.")}</p>
+      <div class="stack tw4u-list">${rows.length ? rows : html`<p class="muted tw4u-small">${T("none", "Nothing bound yet.")}</p>`}</div>
+      <div><button type="button" class="btn sm" data-act="tw4u" data-op="add" ${c.slots.length >= 9 ? "disabled" : ""}>${T("add", "Add a shortcut")}</button></div>
+      <div class="lbl">${T("scripts", "Scripts")}</div><p class="muted tw4u-small">${T("scriptsHelp", "A script changes the selected tasks with quick-add words in your quick-add style (for example @phone tomorrow; -#tag or -@context removes one), then runs a command.")}</p>
+      <div class="stack tw4u-list">${scripts}</div><div><button type="button" class="btn sm" data-act="tw4u" data-op="sadd">${T("newScript", "New script")}</button></div>`);
   }
   function act(el) {
     const op = el.dataset.op; const c = cfg(); const n = +el.dataset.n; const sid = el.dataset.id;
@@ -166,5 +168,5 @@ globalThis.TW4U = (() => {
   }
   addStyle(`.tw4u-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.tw4u-name{width:160px;max-width:100%}.tw4u-mod{flex:1 1 220px;min-width:0}.tw4u-pick{max-width:260px}.tw4u-small{font-size:12px}`);
   register(); AFTER.push(register); // slots that arrive by sync get their key action too
-  return { runSlot, run, targets, html, act, register, changesFor };
+  return { runSlot, run, targets, html: sectionHTML, act, register, changesFor };
 })();

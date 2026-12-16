@@ -106,6 +106,8 @@
  *         the quick-add bar's Ramble button
  *   HT-66 js/views/views-pages.js the History page (each tab, grouped and not, empty), the Trash (each tab, picked rows,
  *         empty) and the Progress page
+ *   HT-67 js/taskwarrior/shortcuts.js the user shortcuts section (slots with each kind of target, a key clash, a key being
+ *         recorded, scripts, an unknown target, nothing bound) and a slot number with markup, which is now escaped
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1708,6 +1710,26 @@ const SNAP_VP = ([[picked, p1, p3]]) => {
   return out;
 };
 
+/* User shortcuts (HT-67): slots with hostile names running a key action, a script, a command and an unknown target, two
+   slots on the same key (the clash warning), a key being recorded, scripts with hostile names and changes, and nothing
+   bound. The settings are set here, not saved: saving would tidy them. */
+const SNAP_USC = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, keep = { c: S.settings.userShortcuts, km: S.settings.keyMap }, u = globalThis.UX, rec = u && u.rec;
+  try {
+    S.settings.keyMap = Object.assign({}, keep.km, { "usc.1": "Alt+7", "usc.2": "Alt+7" });
+    S.settings.userShortcuts = { slots: [{ n: 2, name: "Two " + X, target: "script:us1" }, { n: 1, name: "", target: "key:complete" }, { n: 3, name: X, target: "cmd:" + X }, { n: 4, name: "", target: "plg:nobody|" + X }],
+      scripts: [{ id: "us1", name: "Call " + X, modify: "@phone " + X, run: "key:complete" }, { id: "us2", name: "", modify: "", run: "script:us1" }] };
+    out.full = TW4U.html();
+    if (u) { u.rec = "usc.3"; out.recording = TW4U.html(); u.rec = rec; }
+    const full = S.settings.userShortcuts;
+    full.slots.forEach((sl, i) => { S.settings.userShortcuts = { slots: [sl], scripts: full.scripts }; out["slot " + i] = TW4U.html(); });
+    full.scripts.forEach((sc, i) => { S.settings.userShortcuts = { slots: [], scripts: [sc] }; out["script " + i] = TW4U.html(); });
+    S.settings.userShortcuts = { slots: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ({ n, name: "S" + n + X, target: "" })), scripts: [] }; out.nine = TW4U.html();
+    S.settings.userShortcuts = { slots: [], scripts: [] }; out.none = TW4U.html();
+  } finally { S.settings.userShortcuts = keep.c; S.settings.keyMap = keep.km; if (u) u.rec = rec; }
+  return out;
+};
+
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
    resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
    review with a hostile transcript and tasks (dates, a project with a hostile name), no tasks found and not searched yet;
@@ -1792,6 +1814,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "activity-log-ui" ? [SEED_ACT, SNAP_ACT, "activity"]
     : files[0] === "ramble" ? [SEED_RB, SNAP_RB, "ai"]
     : files[0] === "views-pages" ? [SEED_VP, SNAP_VP, "vwpages"]
+    : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -2055,5 +2078,16 @@ run(async () => {
       && /Gone &lt;img/.test(now["trash tasks"]) && /picked/.test(now["trash picked tasks"]) && /Binned &lt;img/.test(now["trash projects"]) && /picked/.test(now["trash picked projects"]) && /class="week"/.test(now.progress)
       && /class="empty"/.test(now["empty history done"]) && /class="empty"/.test(now["empty trash projects"]),
     "the checked markup holds each History and Trash tab with its rows, picked rows, the Progress page and the empty pages");
+  }, O);
+  await T("HT-67", async ({ p, ev, ok }) => { // js/taskwarrior/shortcuts.js
+    // A slot number from synced settings used to go into its attributes as it was; it is escaped now.
+    await ev(() => { S.settings.featTaskwarrior = true; return Lazy.load("taskwarrior"); }); // before the fixture replaces TW4U
+    const bad = await ev(() => { const keep = S.settings.userShortcuts; S.settings.userShortcuts = { slots: [{ n: '1"><img src=x onerror=alert(1)>', name: "", target: "" }], scripts: [] };
+      try { return TW4U.html(); } finally { S.settings.userShortcuts = keep; } });
+    ok(!/<img/.test(bad) && /data-n="1&quot;&gt;&lt;img/.test(bad), "a slot number with markup is escaped in the shortcuts section");
+    const now = await compare(p, ev, ok, "usc", ["shortcuts"]);
+    ok((now.full.match(/class="tw4u-row"/g) || []).length === 4 && /value="Two &lt;img/.test(now.full) && /warnchip/.test(now.full) && /Call &lt;img/.test(now.full) && /@phone &lt;img/.test(now.full) && /<optgroup/.test(now.full)
+      && /selected>/.test(now.full) && /data-v="usc\.3"/.test(now.recording) && /Nothing bound yet|tw4u-small/.test(now.none) && !/class="tw4u-row"/.test(now.none) && /data-op="add" disabled/.test(now.nine),
+    "the checked markup holds the slots, their targets, the key clash, the scripts, the key being recorded and the empty list");
   }, O);
 });

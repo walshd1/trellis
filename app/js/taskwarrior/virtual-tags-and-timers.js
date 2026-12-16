@@ -239,7 +239,7 @@ globalThis.TW2 = (() => {
   /* ---------------------------------------------------------------- user shortcuts 1–9 (row 194; shortcuts.js on first use) */
   let UP = null;
   const USC = () => globalThis.TW4U || null;
-  const uLoad = () => UP || (UP = lzSrc("js/taskwarrior/shortcuts.js").then(() => USC() || Promise.reject(new Error("tw-shortcuts")), e => { UP = null; throw e; }));
+  const uLoad = () => UP || (UP = Lazy.load("taskwarrior").then(() => USC() || Promise.reject(new Error("tw-shortcuts")), e => { UP = null; throw e; }));
   const uReg = () => { const l = (S.settings.userShortcuts || {}).slots; if (USC() || !Array.isArray(l) || !window.UX) return; UX.addKeyActions(l.map(x => ["usc." + x.n, "User shortcut " + x.n, () => { uLoad().then(u => u.runSlot(x.n)); }, () => LX("tw4.u.keyLabel", "User shortcut {n}: {name}", { n: x.n, name: x.name || "" })]), {}); };
   uReg(); AFTER.push(uReg);
   SETTINGS_SECTIONS.push({ id: "tw4-usc", lazy: "taskwarrior", title: () => LX("tw4.u.title", "User shortcuts"), html: () => (USC() ? USC().html() : (uLoad().then(() => window.refreshSettings && refreshSettings()), "")) });

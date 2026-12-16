@@ -4134,7 +4134,7 @@ Folder: `app/js/taskwarrior`. Contract: [CONTRACT.md, taskwarrior](../app/CONTRA
 | [`lib/tw-r2.js`](#f-lib-tw-r2-js) | start-up | Taskwarrior round-2 follow-up, pure helpers (Node-requireable |
 | [`js/taskwarrior/virtual-tags-and-timers.js`](#f-js-taskwarrior-virtual-tags-and-timers-js) | start-up | Taskwarrior round-2 follow-up (docs/benchmarks/FULL-TASKWARRIOR.md "Round-2 fixes" |
 | [`js/taskwarrior/reports-ui.js`](#f-js-taskwarrior-reports-ui-js) | lazy, loaded by `js/taskwarrior/reports.js Lazy.group("taskwarrior")` | Taskwarrior gap wave B, items 10 and 11 (loaded on first use by js/taskwarrior/reports.js |
-| [`js/taskwarrior/shortcuts.js`](#f-js-taskwarrior-shortcuts-js) | lazy, loaded by `js/taskwarrior/reports.js Lazy.group("taskwarrior")`, `js/taskwarrior/virtual-tags-and-timers.js` | Taskwarrior audit row 194 |
+| [`js/taskwarrior/shortcuts.js`](#f-js-taskwarrior-shortcuts-js) | lazy, loaded by `js/taskwarrior/reports.js Lazy.group("taskwarrior")` | Taskwarrior audit row 194 |
 | [`js/taskwarrior/timers-and-stats-ui.js`](#f-js-taskwarrior-timers-and-stats-ui-js) | lazy, loaded by `js/taskwarrior/reports.js Lazy.group("taskwarrior")` | Taskwarrior round-2 follow-up, pages (loaded on first use by js/taskwarrior/virtual-tags-and-timers.js |
 | [`js/taskwarrior/tw-format.js`](#f-js-taskwarrior-tw-format-js) | lazy, loaded by `js/core/parse.js`, `js/io/import-ui.js Lazy.group("importers")`, `js/taskwarrior/taskwarrior.js` | Taskwarrior import and export formats |
 
@@ -4269,9 +4269,9 @@ Taskwarrior gap wave B, items 10 and 11 (loaded on first use by js/taskwarrior/r
 
 Taskwarrior audit row 194
 
-- Loads: lazy, loaded by `js/taskwarrior/reports.js Lazy.group("taskwarrior")`, `js/taskwarrior/virtual-tags-and-timers.js`
+- Loads: lazy, loaded by `js/taskwarrior/reports.js Lazy.group("taskwarrior")`
 - Defines: `TW4U`
-- Tests: extension-order.smoke.js, features.smoke.js, taskwarrior-r4.smoke.js
+- Tests: extension-order.smoke.js, features.smoke.js, html-tag.smoke.js, taskwarrior-r4.smoke.js
 
 <a id="f-js-taskwarrior-timers-and-stats-ui-js"></a>
 ### js/taskwarrior/timers-and-stats-ui.js
@@ -4857,7 +4857,7 @@ Trellis live character merge for one block of text (docs/P2P-MULTIUSER-PLAN.md 2
 | `js/tasks/time-tracking-ui.js` | `js/tasks/time-tracking.js Lazy.group("timetracking")` |
 | `js/tasks/todoist-ticktick-pages.js` | `js/tasks/todoist-ticktick-extras.js Lazy.group("ttpages")` |
 | `js/taskwarrior/reports-ui.js` | `js/taskwarrior/reports.js Lazy.group("taskwarrior")` |
-| `js/taskwarrior/shortcuts.js` | `js/taskwarrior/reports.js Lazy.group("taskwarrior")`, `js/taskwarrior/virtual-tags-and-timers.js` |
+| `js/taskwarrior/shortcuts.js` | `js/taskwarrior/reports.js Lazy.group("taskwarrior")` |
 | `js/taskwarrior/timers-and-stats-ui.js` | `js/taskwarrior/reports.js Lazy.group("taskwarrior")` |
 | `js/taskwarrior/tw-format.js` | `js/core/parse.js`, `js/io/import-ui.js Lazy.group("importers")`, `js/taskwarrior/taskwarrior.js` |
 | `js/views/filter-builder.js` | `js/projects/project-views.js Lazy.group("filterbuilder")` |
