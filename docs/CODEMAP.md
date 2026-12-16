@@ -2438,7 +2438,7 @@ Docs views, start-up part (DocsViews / DXR
 Citation styles and export with citations (W12N, shared with js/notes/zettel-tools.js
 
 - Loads: lazy, loaded by `js/notes/search.js Lazy.group("cite")`; From js/wave12-notes.js (step 3), at its slot in section order. The plan's target was notes/citations.js (wave11-search.js's slot, earlier): appending there would move the w12n-csl SETTINGS_SECTIONS entry ahead of the entries pushed between the two slots. Holds docxBytes (test/ooxml.test.js reads it).
-- Tests: features.smoke.js, ooxml.test.js, wave12-notes.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, ooxml.test.js, wave12-notes.smoke.js
 
 <a id="f-js-notes-citations-js"></a>
 ### js/notes/citations.js

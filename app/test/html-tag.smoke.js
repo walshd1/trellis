@@ -114,6 +114,8 @@
  *         Projects outline (areas, sections, sub-projects, chips, a closed project, single actions, nothing to show)
  *   HT-70 js/projects/project-gantt.js a project's Gantt view (bars, a summary bar over subtasks, a closed group, arrows,
  *         off-screen markers, the undated list, read-only) and the Timeline at each zoom, empty
+ *   HT-71 js/notes/citation-styles.js Settings → Citation styles (the style picker with each choice, the CSL locale line
+ *         with and without a locale file, the loaded styles)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1849,6 +1851,22 @@ const SNAP_PGT = ([[pid, par]]) => {
   return out;
 };
 
+/* Citation styles (HT-71): Settings → Citation styles with no CSL files, then with a locale file whose language has
+   markup and loaded styles with hostile titles and keys (the list shows the settings as they are), each built-in
+   choice picked. */
+const SNAP_CSL = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, st = S.settings, keep = { c: st.w12nCsl, l: st.w12nCslLocale, s: st.w11sStyle };
+  try {
+    delete st.w12nCsl; delete st.w12nCslLocale;
+    ["chicago", "apa", "ieee", "harvard", "gone" + X].forEach(k => { st.w11sStyle = k; out["plain " + k] = W12N.cslSettingsHTML(); });
+    st.w12nCslLocale = { lang: "de" + X, xml: "<locale/>" }; out.locale = W12N.cslSettingsHTML();
+    st.w12nCslLocale = { lang: "", xml: "<locale/>" }; out["locale no lang"] = W12N.cslSettingsHTML();
+    st.w12nCsl = { ["csl:a" + X]: { title: "Style " + X, xml: "" }, "csl:b": { title: "", xml: "" } }; out.styles = W12N.cslSettingsHTML();
+    st.w12nCslLocale = { lang: "fr", xml: "" }; out["styles no locale"] = W12N.cslSettingsHTML();
+  } finally { st.w12nCsl = keep.c; st.w12nCslLocale = keep.l; st.w11sStyle = keep.s; if (st.w12nCsl === undefined) delete st.w12nCsl; if (st.w12nCslLocale === undefined) delete st.w12nCslLocale; }
+  return out;
+};
+
 /* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
    resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
    review with a hostile transcript and tasks (dates, a project with a hostile name), no tasks found and not searched yet;
@@ -1933,6 +1951,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "activity-log-ui" ? [SEED_ACT, SNAP_ACT, "activity"]
     : files[0] === "ramble" ? [SEED_RB, SNAP_RB, "ai"]
     : files[0] === "views-pages" ? [SEED_VP, SNAP_VP, "vwpages"]
+    : files[0] === "citation-styles" ? [() => ({}), SNAP_CSL, "cite"]
     : files[0] === "project-gantt" ? [SEED_PGT, SNAP_PGT, "gantt"]
     : files[0] === "planning-pages" ? [SEED_PN, SNAP_PN, "pnpages"]
     : files[0] === "reports" ? [SEED_RPT, SNAP_RPT, "reports"]
@@ -2232,5 +2251,11 @@ run(async () => {
       && !/g-rs/.test(now["gantt read-only"]) && !/Kid &lt;img/.test(now["gantt closed"]) && !/Undated &lt;img/.test(now["gantt no undated"]) && /No dated tasks/.test(now["gantt empty"])
       && /Other &lt;img/.test(now["timeline day"]) && /Loose &lt;img/.test(now["timeline week"]) && /tl-wk/.test(now["timeline week"]) && /class="empty"/.test(now["timeline empty"]),
     "the checked markup holds the bars, the summary bar, arrows, off-screen markers, the undated list, the closed group, and the Timeline at each zoom and empty");
+  }, O);
+  await T("HT-71", async ({ p, ev, ok }) => { // js/notes/citation-styles.js
+    const now = await compare(p, ev, ok, "csl", ["citation-styles"]);
+    ok(/value="apa" selected/.test(now["plain apa"]) && /data-ix-skip/.test(now["plain chicago"]) && /w12n-csl-loc-del/.test(now.locale) && /de&lt;img/.test(now.locale) && /\?/.test(now["locale no lang"])
+      && /Style &lt;img/.test(now.styles) && /data-v="csl:a&lt;img/.test(now.styles) && /<span>csl:b<\/span>/.test(now.styles) && !/w12n-csl-list/.test(now["plain apa"]) && !/w12n-csl-loc-del/.test(now["styles no locale"]),
+    "the checked markup holds the style picker, the locale line with and without a file, and the loaded styles");
   }, O);
 });

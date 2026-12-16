@@ -9,6 +9,7 @@
 "use strict";
 (() => {
   if (!W12N) return;
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const W = W12N;
   const IT = LXP("w12n.");
   const zkOn = () => !!(ZK.on && ZK.on());
@@ -31,7 +32,7 @@
   }
   W.loadLocale = loadLocale;
   /** The Settings line for the CSL locale file: the loaded language with Remove, or a hint. */
-  const localeRow = () => { const l = S.settings.w12nCslLocale; return l && l.xml ? `<p class="w12n-small">${esc(IT("cslLoc", "Citation terms and months: {lang} (CSL locale file)", { lang: l.lang || "?" }))} <button type="button" class="btn sm" data-act="w12n-csl-loc-del">${esc(IT("remove", "Remove"))}</button></p>` : `<p class="muted w12n-small">${esc(IT("cslLocHint", "A CSL locale file (locales-de-DE.xml, …) loaded with the same button puts the terms and month names in that language."))}</p>`; };
+  const localeRow = () => { const l = S.settings.w12nCslLocale; return l && l.xml ? html`<p class="w12n-small">${IT("cslLoc", "Citation terms and months: {lang} (CSL locale file)", { lang: l.lang || "?" })} <button type="button" class="btn sm" data-act="w12n-csl-loc-del">${IT("remove", "Remove")}</button></p>` : html`<p class="muted w12n-small">${IT("cslLocHint", "A CSL locale file (locales-de-DE.xml, …) loaded with the same button puts the terms and month names in that language.")}</p>`; };
   ACT["w12n-csl-loc-del"] = () => { delete S.settings.w12nCslLocale; saveSettings(); registerAll(); renderBody(); };
   /** Compile a CSL style and add it to the citation styles (built-in and user styles keep their keys). @returns {object|null} the style */
   function register(id, xml, label) {
@@ -64,10 +65,10 @@
   W.cslSettingsHTML = () => {
       const b = B(); const cur = S.settings.w11sStyle || "chicago"; const us = userStyles();
       const opts = [["chicago", IT("chicago", "Chicago author-date")], ["apa", IT("apa", "APA")]].concat(b && b.ext ? Object.keys(b.ext).map(k => [k, b.ext[k].label]) : []);
-      return `<p class="muted w12n-small">${esc(IT("cslSub", "How citations like [@ahrens2017] look in notes and in exports (Markdown, PDF, Word). APA, Chicago, IEEE and Harvard are built in; load any CSL style file (.csl) for others."))}</p>
-        <label class="lbl">${esc(IT("cslStyle", "Citation style"))}<select class="ctl" data-act-change="w11s-style" style="max-width:320px">${opts.map(([k, l]) => `<option value="${esc(k)}" ${cur === k ? "selected" : ""}${k === "chicago" || k === "apa" ? "" : " data-ix-skip"}>${esc(l)}</option>`).join("")}</select></label>
-        ${localeRow()}<label class="btn sm">${esc(IT("cslLoad", "Load a CSL style file"))}<input type="file" accept=".csl,.xml,application/xml,text/xml" hidden data-act-change="w12n-csl-file"></label>
-        ${Object.keys(us).length ? `<ul class="w12n-csl-list">${Object.entries(us).map(([k, v]) => `<li><span>${esc(v.title || k)}</span><button type="button" class="btn sm" data-act="w12n-csl-del" data-v="${esc(k)}">${esc(IT("remove", "Remove"))}</button></li>`).join("")}</ul>` : ""}`;
+      return String(html`<p class="muted w12n-small">${IT("cslSub", "How citations like [@ahrens2017] look in notes and in exports (Markdown, PDF, Word). APA, Chicago, IEEE and Harvard are built in; load any CSL style file (.csl) for others.")}</p>
+        <label class="lbl">${IT("cslStyle", "Citation style")}<select class="ctl" data-act-change="w11s-style" style="max-width:320px">${opts.map(([k, l]) => html`<option value="${k}" ${cur === k ? "selected" : ""}${k === "chicago" || k === "apa" ? "" : " data-ix-skip"}>${l}</option>`)}</select></label>
+        ${localeRow()}<label class="btn sm">${IT("cslLoad", "Load a CSL style file")}<input type="file" accept=".csl,.xml,application/xml,text/xml" hidden data-act-change="w12n-csl-file"></label>
+        ${Object.keys(us).length ? html`<ul class="w12n-csl-list">${Object.entries(us).map(([k, v]) => html`<li><span>${v.title || k}</span><button type="button" class="btn sm" data-act="w12n-csl-del" data-v="${k}">${IT("remove", "Remove")}</button></li>`)}</ul>` : ""}`);
   };
 
   /* ---------- export with citations ---------- */

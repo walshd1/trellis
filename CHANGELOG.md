@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: Settings → Citation styles (js/notes/citation-styles.js) builds its markup with the `html` tag; all 11 `esc()`
+  calls gone. New test HT-71.
 - App: the Gantt view and the Timeline (js/projects/project-gantt.js) build their markup with the `html` tag; 50 of
   their 51 `esc()` calls gone (the undated list's label stays escaped: `listHTML` takes markup). New test HT-70.
 - App: the Forecast and the Projects outline (js/tasks/planning-pages.js) build their markup with the `html` tag; 28 of
