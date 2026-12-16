@@ -70,6 +70,8 @@
  *         delete to confirm, a thread selected, a draft, resolved, empty)
  *   HT-47 js/calendar/external-calendars-ui.js Settings → External calendars (no feeds; a coloured feed, a feed split
  *         into categories, a plain one; no areas) and the Link calendar event picker (events, none)
+ *   HT-48 js/integrations/plugin-commands.js the plug-in commands section (none, with and without keys, waiting for a
+ *         key), the task menu entries and the plug-in catalogue (installed, out of date, to confirm, a message)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1196,6 +1198,31 @@ const SNAP_GXF = async ([pid]) => {
   return out;
 };
 
+/* Plug-in commands and the catalogue (HT-48): two running plug-ins (stand-ins) with hostile names and command labels,
+   one command for the task menu; the commands section (none, two with and without keys, one waiting for a key), the
+   task menu entries; the catalogue with nothing installed, one installed, one out of date, one to confirm, and a
+   message. */
+const SNAP_PCMD = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, R = OrgPlugins.running, K = "trellis-plugins-v1", keep = { list: localStorage.getItem(K), ui: S.ui.w7d, rec: window.UX && UX.rec };
+  const sec = k => OrgPlugins.sections[k](), mb = (a, l, i, at) => `<button data-act="${a}" data-i="${i}" ${at}>${l}</button>`;
+  try {
+    out["commands none"] = sec("w7d-plgcmd"); out["menu none"] = W7D.taskMenu.html({}, mb);
+    R["hx1"] = { commands: [{ id: "c1" + X, label: "Do " + X, context: "task" }, { id: "c2" + X, label: "Other " + X }], name: "Plug " + X };
+    R["hx2"] = { commands: [{ id: "c3", label: "Third" }], name: "" };
+    out.commands = sec("w7d-plgcmd"); out.menu = W7D.taskMenu.html({}, mb);
+    if (window.UX) { UX.rec = "plg.hx2.c3"; out["commands recording"] = sec("w7d-plgcmd"); UX.rec = keep.rec; }
+    S.ui.w7d = {}; localStorage.setItem(K, JSON.stringify({ enabled: true, list: [] })); out.catalogue = sec("w7d-catalog");
+    localStorage.setItem(K, JSON.stringify({ enabled: true, list: [{ id: "cat-sort-priority", v: 1, name: "a", code: "" }, { id: "cat-archive-old", v: 0, name: "b", code: "" }] }));
+    out["catalogue installed"] = sec("w7d-catalog");
+    S.ui.w7d.catConfirm = "daily-summary"; out["catalogue confirm"] = sec("w7d-catalog"); S.ui.w7d.catConfirm = "archive-old"; out["catalogue confirm update"] = sec("w7d-catalog");
+    W7D._h.say("cat", "Msg " + X, "err"); out["catalogue message"] = sec("w7d-catalog"); W7D._h.say("cat", "", "");
+  } finally {
+    delete R.hx1; delete R.hx2; S.ui.w7d = keep.ui;
+    if (keep.list == null) localStorage.removeItem(K); else localStorage.setItem(K, keep.list);
+  }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1231,6 +1258,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "chat" ? [SEED_W10A, SNAP_W10A, "ai"]
     : files[0] === "docs-comments-ui" ? [SEED_DXC, SNAP_DXC, "comments"]
     : files[0] === "external-calendars-ui" ? [SEED_GXF, SNAP_GXF, "calendar"]
+    : files[0] === "plugin-commands" ? [SEED_PKG, SNAP_PCMD, "plugins"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1393,5 +1421,10 @@ run(async () => {
     const now = await compare(p, ev, ok, "gxf", ["external-calendars-ui"]);
     ok(/gx-note/.test(now.none) && !/gx-feed"/.test(now.none) && /gx-feed-auto/.test(now.feeds) && /gx-cat-show/.test(now.feeds) && /gx-feed-area/.test(now.feeds) && /No areas yet/.test(now["feeds no areas"])
       && /gx-plink-set/.test(now.picker) && /class="muted">\(/.test(now.picker) && !/gx-plink-set/.test(now["picker empty"]), "the checked markup holds the feeds in each form and the picker with and without events");
+  }, O);
+  await T("HT-48", async ({ p, ev, ok }) => { // js/integrations/plugin-commands.js
+    const now = await compare(p, ev, ok, "pcmd", ["plugin-commands"]);
+    ok(/w7d-small/.test(now["commands none"]) && now["menu none"] === "" && /ox-plg-run/.test(now.commands) && /ux-rebind/.test(now.commands) && /^<hr>/.test(now.menu) && (now.menu.match(/w7d-plg/g) || []).length === 1
+      && /w7d-cat-install/.test(now.catalogue) && /w7d-cat-remove/.test(now["catalogue installed"]) && /update available/.test(now["catalogue installed"]) && /btn sm primary/.test(now["catalogue confirm"]) && /px-msg|Msg/.test(now["catalogue message"]), "the checked markup holds the commands, the task menu entry and the catalogue in each state");
   }, O);
 });

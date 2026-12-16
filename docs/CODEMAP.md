@@ -3194,7 +3194,7 @@ OmniFocus plug-in API
 Plug-in commands in the palette and task menu, and the plug-in catalogue in Settings (W7D
 
 - Loads: lazy, loaded by `js/integrations/plugins.js Lazy.group("plugins")`; From js/wave7-data.js (step 3), at its slot in section order. Sections 3 and 4 of wave7-data.js (the plan's integrations/plugins-api.js and plugin-catalogue.js). Their SETTINGS_SECTIONS entries keep their order. Do not add sections from other slots.
-- Tests: d-plugins.smoke.js, features.smoke.js, inbound-coverage.test.js, wave7-data.smoke.js
+- Tests: d-plugins.smoke.js, features.smoke.js, html-tag.smoke.js, inbound-coverage.test.js, wave7-data.smoke.js
 
 <a id="f-js-integrations-plugin-objects-js"></a>
 ### js/integrations/plugin-objects.js
@@ -3360,7 +3360,7 @@ Trello sign-in hand-off between tabs (W7D
 
 - Loads: start-up; From js/wave7-data.js (step 3), at its slot in section order. Creates window.W7D (the merged test hook). Stays at wave7-data.js's slot (the plan's io/sign-in-import.js loads at #55).
 - Defines (main: `W7D`): `W7D`
-- Tests: appflowy-pages.smoke.js*, extension-order.smoke.js*, globals.smoke.js*, inbound-coverage.test.js, l-atrest.smoke.js*, r19-files.smoke.js*, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, taskwarrior-r4.smoke.js*, track-sync.smoke.js*, w13-cal.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js*, wave12-core.smoke.js*, wave12-notes.smoke.js*, wave7-data.smoke.js, wave7-lunar.test.js*, wave9-data.smoke.js*, wave9-pages.smoke.js*
+- Tests: appflowy-pages.smoke.js*, extension-order.smoke.js*, globals.smoke.js*, html-tag.smoke.js*, inbound-coverage.test.js, l-atrest.smoke.js*, r19-files.smoke.js*, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, taskwarrior-r4.smoke.js*, track-sync.smoke.js*, w13-cal.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js*, wave12-core.smoke.js*, wave12-notes.smoke.js*, wave7-data.smoke.js, wave7-lunar.test.js*, wave9-data.smoke.js*, wave9-pages.smoke.js*
 
 <a id="f-js-io-pdf-writer-js"></a>
 ### js/io/pdf-writer.js
