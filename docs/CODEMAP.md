@@ -1139,7 +1139,7 @@ Time tracking switch and focus sessions with tracking (W5D
 
 - Loads: start-up; From js/wave5-data.js (step 3), at its slot in section order. Creates window.W5D (the merged test hook). Stays at wave5-data.js's slot (tasks/tracking-extras.js loads at #75): its SETTINGS_SECTIONS entry keeps its order.
 - Defines (main: `W5D`): `W5D`, `spStartGuard`, `spStarted`
-- Tests: extension-order.smoke.js*, globals.smoke.js*, integrations-extra.smoke.js*, n-ha.smoke.js*, ui-flows.smoke.js*, wave5-data.smoke.js, wave6-data.smoke.js*
+- Tests: extension-order.smoke.js*, globals.smoke.js*, html-tag.smoke.js*, integrations-extra.smoke.js*, n-ha.smoke.js*, ui-flows.smoke.js*, wave5-data.smoke.js, wave6-data.smoke.js*
 
 <a id="f-js-tasks-email-reminders-js"></a>
 ### js/tasks/email-reminders.js
@@ -1347,7 +1347,7 @@ The task drawer's body (js/tasks/drawer.js)
 E-mail reminders and digest through the sync server (W5D
 
 - Loads: lazy, loaded by `js/tasks/email-reminders.js Lazy.group("w5d-mail")`; Security residuals wave: the e-mail settings section and the address confirmation; the Lazy group "w5d-mail" registered by js/tasks/email-reminders.js.
-- Tests: features.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-tasks-inline-rename-js"></a>
 ### js/tasks/inline-rename.js

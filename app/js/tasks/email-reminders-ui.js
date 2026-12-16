@@ -2,7 +2,8 @@
  * Loads lazily (Lazy.group "w5d-mail" in js/tasks/email-reminders.js): on the first view of its Settings section or one of
  * its ACT names, and for a confirmation link (#trellis-vmail=, js/sync/account.js).
  * ACT handlers: w5d-mail-load, w5d-mail-test, w5d-mail-digest, w5d-mail-verify, w5d-mail-confirm, form:w5d-mail.
- * API: W5D.mailCall, W5D.mailRun, W5D.mailHTML, W5D.mailConfirm(code). Tests: wave5-data.smoke.js, wave6-data.smoke.js.
+ * API: W5D.mailCall, W5D.mailRun, W5D.mailHTML, W5D.mailConfirm(code). Tests: wave5-data.smoke.js, wave6-data.smoke.js,
+ * html-tag.smoke.js (HT-59).
  */
 "use strict";
 (() => {
@@ -10,6 +11,7 @@
   const W = W5D;
   const W5 = LXP("w5d.");
   const { refresh, msgHTML, say } = W._h;
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
 
   const { srvCfg, webClient } = W._h; // from js/sync/server-on-web.js
   /* ======================================================================
@@ -78,22 +80,22 @@
    *  from the e-mail (for a link opened on another device). */
   function unconfirmedHTML(e, dis) {
     if (!e.to || e.verified !== false) return "";
-    return `<div class="w5d-unconf" role="status"><p class="muted w5d-warn">${esc(e.verifyPending ? W5("mailPending", "Not confirmed yet: open the link we sent to {to}. Until then nothing else is sent there.", { to: e.to }) : W5("mailUnconfirmed", "{to} is not confirmed yet, so nothing is sent there.", { to: e.to }))}</p>
-      <div class="fl-inline"><button type="button" class="btn sm" data-act="w5d-mail-verify" ${dis}>${esc(e.verifyPending ? W5("mailResend", "Send the confirmation again") : W5("mailVerify", "Send a confirmation link"))}</button>
-      <input class="ctl" name="code" maxlength="60" spellcheck="false" autocomplete="off" placeholder="tmv_…" aria-label="${esc(W5("mailCode", "Code from the e-mail"))}"><button type="button" class="btn sm" data-act="w5d-mail-confirm" ${dis}>${esc(W5("mailConfirm", "Confirm"))}</button></div></div>`;
+    return html`<div class="w5d-unconf" role="status"><p class="muted w5d-warn">${e.verifyPending ? W5("mailPending", "Not confirmed yet: open the link we sent to {to}. Until then nothing else is sent there.", { to: e.to }) : W5("mailUnconfirmed", "{to} is not confirmed yet, so nothing is sent there.", { to: e.to })}</p>
+      <div class="fl-inline"><button type="button" class="btn sm" data-act="w5d-mail-verify" ${dis}>${e.verifyPending ? W5("mailResend", "Send the confirmation again") : W5("mailVerify", "Send a confirmation link")}</button>
+      <input class="ctl" name="code" maxlength="60" spellcheck="false" autocomplete="off" placeholder="tmv_…" aria-label="${W5("mailCode", "Code from the e-mail")}"><button type="button" class="btn sm" data-act="w5d-mail-confirm" ${dis}>${W5("mailConfirm", "Confirm")}</button></div></div>`;
   }
   /** Settings → E-mail reminders: address, reminders and digest switches, digest time, Save / Send test, and the server's status. */
   function mailHTML() {
     const v = mailView(); const e = (v && v.email) || {}; const dis = W.busy.mail ? "disabled" : ""; const ok = e.to && e.verified !== false;
-    const body = v ? `<div class="fl-grid"><label>${esc(W5("mailTo", "Send to"))}<input class="ctl" type="email" name="to" value="${esc(e.to || "")}" placeholder="you@example.com" autocomplete="email"></label>
-        <label>${esc(W5("mailTime", "Digest time"))}<input class="ctl" type="time" name="digestTime" value="${esc(e.digestTime || "08:00")}"></label></div>
-        <label class="switch"><input type="checkbox" name="reminders" ${e.reminders ? "checked" : ""}><span>${esc(W5("mailRem", "E-mail me reminders when they come due"))}</span></label>
-        <label class="switch"><input type="checkbox" name="digest" ${e.digest ? "checked" : ""}><span>${esc(W5("mailDigest", "Daily digest of overdue and due-today tasks"))}<div class="sub">${esc(W5("mailDigestSub", "Includes planned dates (Todoist-style dates) that are due today."))}</div></span></label>
+    const body = v ? html`<div class="fl-grid"><label>${W5("mailTo", "Send to")}<input class="ctl" type="email" name="to" value="${e.to || ""}" placeholder="you@example.com" autocomplete="email"></label>
+        <label>${W5("mailTime", "Digest time")}<input class="ctl" type="time" name="digestTime" value="${e.digestTime || "08:00"}"></label></div>
+        <label class="switch"><input type="checkbox" name="reminders" ${e.reminders ? "checked" : ""}><span>${W5("mailRem", "E-mail me reminders when they come due")}</span></label>
+        <label class="switch"><input type="checkbox" name="digest" ${e.digest ? "checked" : ""}><span>${W5("mailDigest", "Daily digest of overdue and due-today tasks")}<div class="sub">${W5("mailDigestSub", "Includes planned dates (Todoist-style dates) that are due today.")}</div></span></label>
         ${unconfirmedHTML(e, dis)}
-        <div class="fl-inline"><button class="btn primary" type="submit" ${dis}>${esc(W5("mailSave", "Save"))}</button><button type="button" class="btn sm" data-act="w5d-mail-test" ${dis || !ok ? "disabled" : ""}>${esc(W5("mailTest", "Send a test e-mail"))}</button><button type="button" class="btn sm" data-act="w5d-mail-digest" ${dis || !ok ? "disabled" : ""}>${esc(W5("mailDigestNow", "Send the digest now"))}</button></div>`
-      : `<div class="fl-inline"><button type="button" class="btn primary" data-act="w5d-mail-load" ${dis}>${esc(W.busy.mail ? W5("mailLoading", "Asking your sync server…") : W5("mailLoad", "Show my e-mail settings"))}</button></div>`;
-    return `<p class="muted w5d-note">${esc(W5("mailNote", "Your Trellis Sync server can e-mail you reminders and a daily digest, even while Trellis is closed. These settings live on the server."))}</p>
-      <form class="stack w5d-mail" data-form="w5d-mail">${body}</form>${msgHTML("mail")}`;
+        <div class="fl-inline"><button class="btn primary" type="submit" ${dis}>${W5("mailSave", "Save")}</button><button type="button" class="btn sm" data-act="w5d-mail-test" ${dis || !ok ? "disabled" : ""}>${W5("mailTest", "Send a test e-mail")}</button><button type="button" class="btn sm" data-act="w5d-mail-digest" ${dis || !ok ? "disabled" : ""}>${W5("mailDigestNow", "Send the digest now")}</button></div>`
+      : html`<div class="fl-inline"><button type="button" class="btn primary" data-act="w5d-mail-load" ${dis}>${W.busy.mail ? W5("mailLoading", "Asking your sync server…") : W5("mailLoad", "Show my e-mail settings")}</button></div>`;
+    return String(html`<p class="muted w5d-note">${W5("mailNote", "Your Trellis Sync server can e-mail you reminders and a daily digest, even while Trellis is closed. These settings live on the server.")}</p>
+      <form class="stack w5d-mail" data-form="w5d-mail">${body}</form>${raw(msgHTML("mail"))}`);
   }
   W.mailHTML = mailHTML;
   /** A confirmation code from the e-mail's link: open Settings → E-mail notifications and confirm it on the sync server. */

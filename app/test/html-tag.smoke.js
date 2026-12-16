@@ -92,6 +92,8 @@
  *         commands and panel; the remove confirm; switched off with a list)
  *   HT-58 js/ai/voice-capture.js the Voice capture section (offline; no provider; each provider with its model, language
  *         and note; recordings kept or not)
+ *   HT-59 js/tasks/email-reminders-ui.js the e-mail reminders section (not loaded; settings; an address not confirmed
+ *         yet; a call in progress; a message)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1518,6 +1520,26 @@ const SNAP_VOICE = async () => {
   return out;
 };
 
+/* E-mail reminders (HT-59): the section before the server's settings are loaded (idle and asking), then settings with a
+   hostile address and digest time, reminders and digest on or off, an address not confirmed yet (link sent or not), no
+   address, a call in progress and a message. */
+const SNAP_MAIL = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, W = W5D, keep = { mail: W.mail, busy: W.busy.mail };
+  const H = () => W.mailHTML(), set = email => { W.mail = { email }; };
+  try {
+    W.mail = null; W.busy.mail = false; out.unloaded = H();
+    W.busy.mail = true; out.loading = H(); W.busy.mail = false;
+    set({ to: "a" + X + "@ex.test", digestTime: "07:30" + X, reminders: true, digest: true, verified: true }); out.confirmed = H();
+    set({ to: "b" + X + "@ex.test", verified: false }); out.unconfirmed = H();
+    set({ to: "c" + X + "@ex.test", verified: false, verifyPending: true, digest: true }); out.pending = H();
+    W.busy.mail = true; out["pending busy"] = H(); W.busy.mail = false;
+    set({}); out["no address"] = H();
+    set({ to: "d@ex.test", reminders: false, digest: false }); W._h.say("mail", "Sent " + X, "ok"); out.message = H();
+    W._h.say("mail", "Broke " + X, "err"); W.busy.mail = true; out["error busy"] = H();
+  } finally { W.mail = keep.mail; W.busy.mail = keep.busy; W._h.say("mail", "", ""); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1564,6 +1586,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "docs-views" ? [SEED_DXV, SNAP_DXV, "editor"]
     : files[0] === "plugin-runner" ? [() => ({}), SNAP_PRUN, "plugins"]
     : files[0] === "voice-capture" ? [() => ({}), SNAP_VOICE, "ai"]
+    : files[0] === "email-reminders-ui" ? [() => ({}), SNAP_MAIL, "w5d-mail"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1783,5 +1806,10 @@ run(async () => {
     const now = await compare(p, ev, ok, "voice", ["voice-capture"]);
     ok(/data-k="sttLang"/.test(now.offline) && /data-k="keep" checked/.test(now.offline) && !/data-k="keep" checked/.test(now["offline not kept"]) && /value="whisper &lt;img/.test(now.openai) && /value="de" selected/.test(now.openai)
       && /placeholder="gem &lt;img/.test(now.gemini) && !/sttModel/.test(now.anthropic) && /w10a-small/.test(now["not web"]), "the checked markup holds the engine, the model, the language, keep the recording and each provider's note");
+  }, O);
+  await T("HT-59", async ({ p, ev, ok }) => { // js/tasks/email-reminders-ui.js
+    const now = await compare(p, ev, ok, "mail", ["email-reminders-ui"]);
+    ok(/w5d-mail-load/.test(now.unloaded) && /disabled/.test(now.loading) && /value="a&lt;img/.test(now.confirmed) && !/w5d-unconf/.test(now.confirmed) && /w5d-unconf/.test(now.unconfirmed) && /b&lt;img/.test(now.unconfirmed)
+      && /c&lt;img/.test(now.pending) && /Sent &lt;img/.test(now.message) && /name="reminders" checked/.test(now.confirmed), "the checked markup holds the address, the switches, the confirm step, the buttons and the message");
   }, O);
 });
