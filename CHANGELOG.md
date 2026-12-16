@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the calendar subscriptions section in Settings (js/calendar/subscriptions-ui.js) builds its markup with the
+  `html` tag; 15 `esc()` calls gone. New test HT-52.
 - App: the Recurring tasks page and the notification history dialog (js/tasks/sp-vikunja-pages.js) build their markup
   with the `html` tag; 23 `esc()` calls gone. New test HT-51.
 - App: the filter builder in the saved filter dialog and Manage views (js/views/filter-builder.js) builds its markup with

@@ -2014,7 +2014,7 @@ Lunar festivals and solar terms for the calendar (window.w7dLunarOf
 Calendar subscriptions in Settings
 
 - Loads: lazy, loaded by `js/calendar/calendar.js Lazy.group("calendar")`; The Calendar subscriptions Settings section's list, form and actions, split out of js/calendar/subscriptions.js (deferred-items wave) into the Lazy group "calendar"; the section's Lazy.settings stub, refresh and cache (VX._ics) stay at start-up.
-- Tests: extension-order.smoke.js, features.smoke.js
+- Tests: extension-order.smoke.js, features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-calendar-two-way-sync-js"></a>
 ### js/calendar/two-way-sync.js

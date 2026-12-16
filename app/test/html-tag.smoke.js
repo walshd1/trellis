@@ -78,6 +78,8 @@
  *         date, a query too complex for it, Add condition, remove) and Manage views' Build filter button and builder
  *   HT-51 js/tasks/sp-vikunja-pages.js the Recurring tasks page (with tasks, none) and the notification history dialog
  *         (unread and read, a reminder whose task is gone, none)
+ *   HT-52 js/calendar/subscriptions-ui.js the calendar subscriptions section (no feeds; address feeds, a failing one, an
+ *         imported file with unreadable repeat rules; unnamed feeds)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1333,6 +1335,28 @@ const SNAP_SPV = async ([tid]) => {
   return out;
 };
 
+/* Calendar subscriptions (HT-52): feeds with hostile names and addresses, and a stand-in for their cache (events, a
+   hostile error, unreadable repeat rules). The Settings section with no feeds, with an address feed and its events, a
+   failing feed, an imported file with unreadable rules, and unnamed feeds. */
+const SNAP_VXS = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, st = S.settings, C = VX._ics.cache(), keep = { ics: st.vxIcs, cache: Object.assign({}, C) };
+  const H = () => VX.icsSettingsHTML();
+  try {
+    st.vxIcs = []; out.none = H();
+    st.vxIcs = [{ id: "s1", name: "Feed " + X, url: "https://cal.test" + X + "/a.ics" }, { id: "s2" + X, name: "Bad " + X, url: "webcal://w.test/" + X }, { id: "s3", name: "File " + X, url: "" }];
+    Object.assign(C, { s1: { events: [{}, {}] }, ["s2" + X]: { error: "Broke " + X }, s3: { events: [{}], warn: 2 } });
+    out.feeds = H();
+    C.s1 = { events: [{}] }; C.s3 = { events: [], warn: 1 }; out["feeds one"] = H();
+    delete C.s1; delete C["s2" + X]; delete C.s3; out["feeds no cache"] = H();
+    st.vxIcs = [{ id: "s4", name: "", url: "http://x.test/" }, { id: "s5", url: "" }]; out.unnamed = H();
+    st.vxIcs = [{ id: "s6", name: "Only " + X, url: "https://only.test/c" + X }]; C.s6 = { error: "", events: [], warn: 0 }; out.single = H();
+    C.s6 = { error: "E2 " + X, warn: 3 }; out["single error and rules"] = H();
+    st.vxIcs = [{ id: "s7", name: X, url: "" }]; C.s7 = { events: [{}, {}, {}] }; out["file only"] = H();
+    st.vxIcs = [{ id: "s8", name: "Long", url: "https://long.test/" + "p/".repeat(40) + X }]; out["long address"] = H();
+  } finally { st.vxIcs = keep.ics; Object.keys(C).forEach(k => delete C[k]); Object.assign(C, keep.cache); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1372,6 +1396,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "docs-history-ui" ? [SEED_DXH, SNAP_DXH, "history"]
     : files[0] === "filter-builder" ? [SEED_FB, SNAP_FB, "filterbuilder"]
     : files[0] === "sp-vikunja-pages" ? [SEED_SPV, SNAP_SPV, "spvpages"]
+    : files[0] === "subscriptions-ui" ? [() => ({}), SNAP_VXS, "calendar"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1554,5 +1579,9 @@ run(async () => {
     const now = await compare(p, ev, ok, "spv", ["sp-vikunja-pages"]);
     ok((now.recurring.match(/<tr>/g) || []).length >= 5 && /spv-small/.test(now.recurring) && /class="chip"/.test(now.recurring) && /class="unread"/.test(now.notes) && /spv-note-open/.test(now.notes) && /<b>Gone/.test(now.notes)
       && !/unread/.test(now["notes read"]) && /spv-notes-clear/.test(now.notes) && !/spv-notes-clear/.test(now["notes none"]) && /empty|repeat/i.test(now["recurring none"]), "the checked markup holds the recurring tasks table, the notification history and their empty states");
+  }, O);
+  await T("HT-52", async ({ p, ev, ok }) => { // js/calendar/subscriptions-ui.js
+    const now = await compare(p, ev, ok, "vxs", ["subscriptions-ui"]);
+    ok(!/vx-feed"/.test(now.none) && (now.feeds.match(/class="vx-feed"/g) || []).length === 3 && /vx-ics-refresh/.test(now.feeds) && /warnchip/.test(now.feeds) && /2 events/.test(now.feeds) && /vx-ics-file/.test(now.none) && /cal\.test/.test(now.feeds), "the checked markup holds each feed, its events, errors and unreadable rules, and the forms");
   }, O);
 });
