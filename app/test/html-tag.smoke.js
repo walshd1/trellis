@@ -147,6 +147,8 @@
  *   HT-83 js/tasks/time-tracking-ui.js: Finish day on each tab (with and without counters, with the unfinished-day offer),
  *         Finish week's plan, the Worklog (closed, open, a time being edited), the Export worklog dialog as CSV and as text
  *         and Settings → Time tracking, breaks and timers
+ *   HT-84 js/plane/importers.js: the Jira, Linear and Asana import wizard for CSV and JSON exports, with and without
+ *         labels and people
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2444,12 +2446,36 @@ const SNAP_TTUI = ([pid]) => {
   }
   return out;
 };
+/* Plane-style imports (HT-84): the mapping wizard PLI.start opens (globalThis.PLI once the old copy has replaced it, see
+   LOAD_AS) for Jira, Linear and Asana exports as CSV and as JSON, with statuses in every state group, named and numbered
+   priorities, labels and people, and none of them; names, labels and the file name carry markup. */
+const SNAP_PLI = async () => {
+  await Lazy.load("importers"); // Importers.parseCSV
+  const I = globalThis.PLI || PLI, X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, q = v => '"' + String(v).replace(/"/g, '""') + '"';
+  const csv = rows => rows.map(r => r.map(q).join(",")).join("\n");
+  const wiz = (name, text) => { I.start(text, "file " + X + ".csv"); const m = document.querySelector("#modalWrap .modal"); out[name] = m ? m.innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#") : ""; closeModal(); S.ui.pli = null; };
+  wiz("jira csv", csv([["Issue key", "Summary", "Status", "Status Category", "Priority", "Labels", "Labels", "Assignee", "Parent"],
+    ["WEB-1", "Fix " + X, "In " + X, "In Progress", "High", "lab" + X, "ui", "Ann " + X, ""], ["WEB-2", "Ship", "Done", "Done", "Lowest", "", "", "Bob", "WEB-1"],
+    ["WEB-3", "Drop", "Won't do", "", "", "", "", "", ""], ["WEB-4", "Later", "Backlog", "", "p0", "", "", "", ""]]));
+  wiz("jira one", csv([["Issue key", "Summary", "Status"], ["W-9", "Only " + X, "To Do"]]));
+  wiz("jira json", JSON.stringify({ issues: [{ key: "J-1", fields: { summary: "Json " + X, status: { name: "Review " + X, statusCategory: { key: "indeterminate" } }, priority: { name: "Critical" }, labels: ["x" + X], assignee: { displayName: "Cy " + X } } }] }));
+  wiz("linear json", JSON.stringify([{ identifier: "LIN-1", title: "Lin " + X, state: { name: "Todo " + X, type: "unstarted" }, priority: 1 }, { identifier: "LIN-2", title: "Two", state: { name: "Canceled", type: "canceled" }, priority: 0 }]));
+  wiz("linear csv", csv([["ID", "Title", "Status", "Priority", "Labels", "Assignee"], ["L-1", "Row " + X, "In Review", "Urgent", "a, b" + X, "Di " + X]]));
+  wiz("linear graphql", JSON.stringify({ data: { issues: { nodes: [{ identifier: "G-1", title: "Graph " + X, state: { name: "Started", type: "started" }, priority: 3, labels: { nodes: [{ name: "gl" + X }] }, assignee: { name: "Gus " + X } }] } } }));
+  wiz("jira json bare", JSON.stringify([{ key: "B-1", fields: { summary: "Bare " + X, status: { name: "Open" } } }]));
+  wiz("asana json", JSON.stringify({ data: [{ gid: "1", name: "Asana " + X, completed: false, assignee: { name: "Ed " + X }, tags: [{ name: "t" + X }], memberships: [{ section: { name: "Sec " + X } }] }, { gid: "2", name: "Done", completed: true }] }));
+  wiz("asana csv", csv([["Task ID", "Name", "Section/Column", "Completed At", "Assignee", "Tags"], ["1", "Row " + X, "Doing " + X, "", "Flo " + X, "tg" + X], ["2", "Old", "", "2026-01-02", "", ""]]));
+  const keep = S.settings.people; S.settings.people = [{ name: "Hal " + X }, { name: "Gil" }];
+  try { wiz("people list", csv([["Issue key", "Summary", "Status", "Assignee"], ["P-1", "With people " + X, "To Do", "Gil"]])); } finally { S.settings.people = keep; }
+  return out;
+};
 /* Files with a top-level declaration that the old copy would declare again: the copy is loaded, from a blob: address, with
    it rewritten. */
 const LOAD_AS = {
   dashboards: src => src.replace(/^const PlaneDash = /m, "globalThis.PlaneDash = ").replace(/^globalThis\.PlaneDash = PlaneDash;.*$/m, ""),
   "objects-ui": src => src.replace(/^const OMUI = /m, "globalThis.OMUI = ").replace(/^globalThis\.OMUI = OMUI;.*$/m, "")
     + "\nObject.keys(OMUI).forEach(k => { if (!(k in globalThis.OMUI)) globalThis.OMUI[k] = OMUI[k]; }); globalThis.OMUI.ready = true;\n", // OMUI here is the current copy's
+  importers: src => src.replace(/^const PLI = /m, "globalThis.PLI = ").replace(/^try \{ module\.exports = PLI; \}.*$/m, "").replace(/^if \(globalThis\.document\) PLI\.viaServer = .*$/m, ""),
   "jira-omni": src => src.replace(/^const Integrations = /m, "globalThis.Integrations = ").replace(/^if \(typeof module !== "undefined"\) module\.exports = Integrations;$/m, ""),
 };
 
@@ -2551,6 +2577,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "objects-dates" ? [SEED_OMV, SNAP_OMDG, () => OM.ui().then(() => true)]
     : files[0] === "jira-omni" ? [SEED_JIRA, SNAP_JIRA, "connectors"]
     : files[0] === "time-tracking-ui" ? [SEED_TTUI, SNAP_TTUI, "timetracking"]
+    : files[0] === "importers" ? [() => ({}), SNAP_PLI, "planeimport"]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -2983,5 +3010,11 @@ run(async () => {
       && /<input class="ctl sm"/.test(now["worklog editing"]) && /sp-ex-grid/.test(now["export csv"]) && /btnchip on/.test(now["export text"]) && /class="mono">2</.test(now["export text"])
       && /sp-set/.test(now.settings) && /checked/.test(now.settings) && /type="time"/.test(now.settings),
     "the checked markup holds each Finish day tab, Finish week's plan, the offer, the Worklog closed, open and editing, the export dialog both ways and the settings");
+  }, O);
+  await T("HT-84", async ({ p, ev, ok }) => { // js/plane/importers.js
+    const now = await compare(p, ev, ok, "pli", ["importers"]);
+    ok(Object.values(now).every(h => /pli-wiz/.test(h) && (h.match(/pli-step/g) || []).length === 5) && /selected/.test(now["jira csv"]) && /data-k="label"/.test(now["jira csv"]) && /data-k="user"/.test(now["jira csv"])
+      && /muted/.test(now["jira one"]) && /Import from Linear/.test(now["linear json"]) && /Import from Asana/.test(now["asana csv"]) && /<option value="Hal &lt;img/.test(now["people list"]),
+    "the checked markup holds the five steps for each tool and format, with and without labels and people");
   }, O);
 });

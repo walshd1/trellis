@@ -3445,7 +3445,7 @@ Trellis importers — pure functions: input text (+ context) -> import plan. Wri
 
 - Loads: lazy, loaded by `js/io/import-ui.js Lazy.group("importers")`
 - Defines (main: `Importers`): `Importers`
-- Tests: extension-order.smoke.js*, features.smoke.js, g-tasks.smoke.js*, globals.smoke.js, importers.test.js, inbound-coverage.test.js, inbound.test.js, input-safety.test.js, integrations.test.js, io-extra.smoke.js*, io-extra.test.js, plane-import.test.js, r10-tasks.smoke.js*, safe-json.test.js, sync-merge.test.js, taskwarrior-r4.smoke.js*, taskwarrior.test.js, ui-flows.smoke.js, w13-tasks.smoke.js*, wave11-sec.smoke.js*, wave5-data.smoke.js*
+- Tests: extension-order.smoke.js*, features.smoke.js, g-tasks.smoke.js*, globals.smoke.js, html-tag.smoke.js*, importers.test.js, inbound-coverage.test.js, inbound.test.js, input-safety.test.js, integrations.test.js, io-extra.smoke.js*, io-extra.test.js, plane-import.test.js, r10-tasks.smoke.js*, safe-json.test.js, sync-merge.test.js, taskwarrior-r4.smoke.js*, taskwarrior.test.js, ui-flows.smoke.js, w13-tasks.smoke.js*, wave11-sec.smoke.js*, wave5-data.smoke.js*
 
 <a id="f-js-io-io-look-js"></a>
 ### js/io/io-look.js
@@ -4415,7 +4415,7 @@ Plane-style importers and pull-request links (docs/benchmarks/FULL-PLANE.md grou
 
 - Loads: lazy, loaded by `js/plane/pr-links.js Lazy.group("planeimport")`; Ends with plane-r2.js's pull-requests-through-the-server line (step 3). Loaded with the "planeimport" Lazy group (js/plane/pr-links.js).
 - Defines (main: `PLI`): `PLI`
-- Tests: area-split.test.js, features.smoke.js, plane-b.smoke.js, plane-import.test.js, r2-plane.smoke.js
+- Tests: area-split.test.js, features.smoke.js, html-tag.smoke.js, plane-b.smoke.js, plane-import.test.js, r2-plane.smoke.js
 
 <a id="f-js-plane-plane-pages-js"></a>
 ### js/plane/plane-pages.js
