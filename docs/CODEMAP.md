@@ -2331,7 +2331,7 @@ App-wide search (W11S
 
 - Loads: start-up; From js/wave11-search.js (step 3), at its slot in section order. Creates W11S (null without the app). Routes task queries through its SEARCH_DIALECTS entry and decorates the sidebar through SIDE_AFTER (step 5), adds the saved-search ROUTES / BODY entries.
 - Defines (main: `W11S`): `W11S`, `zkResultsHTML`
-- Tests: d-notes.smoke.js*, extension-order.smoke.js*, features.smoke.js, globals.smoke.js*, notes-split.test.js, search-rank.test.js, wave11-search.smoke.js, wave12-notes.smoke.js
+- Tests: d-notes.smoke.js*, extension-order.smoke.js*, features.smoke.js, globals.smoke.js*, html-tag.smoke.js*, notes-split.test.js, search-rank.test.js, wave11-search.smoke.js, wave12-notes.smoke.js
 
 <a id="f-js-notes-zettel-tools-js"></a>
 ### js/notes/zettel-tools.js
@@ -2446,7 +2446,7 @@ Citation styles and export with citations (W12N, shared with js/notes/zettel-too
 Citations in notes (W11S, shared with js/notes/search.js
 
 - Loads: lazy, loaded by `js/notes/search.js Lazy.group("cite")`; From js/wave11-search.js (step 3), at its slot in section order. Stays at wave11-search.js's slot (the plan loads it at #127): its w11s SETTINGS_SECTIONS entry and AFTER entry keep their order, and it wraps ZK.importFiles / ACT zk-import* right after the search part.
-- Tests: d-notes.smoke.js, features.smoke.js, wave11-search.smoke.js, wave12-notes.smoke.js
+- Tests: d-notes.smoke.js, features.smoke.js, html-tag.smoke.js, wave11-search.smoke.js, wave12-notes.smoke.js
 
 <a id="f-js-notes-csl-js"></a>
 ### js/notes/csl.js

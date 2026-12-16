@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: citations (js/notes/citations.js: the citation chips, the References section under a page, the hover card, the @
+  list in the editor and the bibliography page) build their markup with the `html` tag; 53 `esc()` calls gone (the
+  text splice around the chips keeps its own). Formatted entries from js/notes/citations-core.js pass as `raw`. New test
+  HT-29.
 - App: the slip-box note tools (js/notes/zettel-note-tools.js: the note head's ID, link, word goal and source buttons,
   the sidebar outline and local graph, the ID and word goal dialogs, ```query results, source mode and the #tag list)
   build their markup with the `html` tag; 56 `esc()` calls gone (the footnote splice keeps its own). New test HT-28.

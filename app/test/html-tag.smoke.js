@@ -33,6 +33,8 @@
  *         category, nothing found), the preview and the Use dialog, dated and undated
  *   HT-28 js/notes/zettel-note-tools.js the note head's tools (word goal set or not, source mode), the sidebar outline and
  *         local graph, the ID and word goal dialogs, ```query results, source mode and the #tag list
+ *   HT-29 js/notes/citations.js citation chips, the References section, the hover card, the @ list in the editor and the
+ *         bibliography page (all, filtered, nothing found, empty)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -554,6 +556,41 @@ const SNAP_ZKTOOLS = async ([[a, b, c]]) => {
   return out;
 };
 
+/* Citations (HT-29): a bibliography of CSL JSON entries with hostile titles and authors, a page that cites one known
+   and one unknown key. The chips, the References section under the page, the hover card, the @ list in the editor and
+   the bibliography page (all, filtered, nothing found, empty) are drawn. */
+const SEED_CITE = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  await Lazy.load("cite");
+  W11S.importText(JSON.stringify([{ id: "doe2020", type: "book", title: "Notes " + X, author: [{ family: "Doe " + X, given: "Jane" }], issued: { "date-parts": [[2020]] }, publisher: "Pub " + X },
+    { id: "roe2019", type: "article-journal", title: "Paper " + X, author: [{ family: "Roe", given: "Ann" }], issued: { "date-parts": [[2019]] }, "container-title": "Journal " + X }]));
+  const a = AFP.create({ title: "Cites " + X, body: "See [@doe2020] and [@nope; @roe2019, p. 4] " + X + "\n\nMore" });
+  W9P.flush();
+  return { pid: a.id };
+};
+const SNAP_CITE = async ([a]) => {
+  const out = {}, tick = ms => new Promise(r => setTimeout(r, ms || 30));
+  const root = document.createElement("div"); root.innerHTML = "<p>See [@doe2020] and [@nope; @roe2019, p. 4] &lt;b&gt;x&lt;/b&gt; @doe2020.</p>";
+  W11S.atomize(root); out.chips = root.innerHTML;
+  out.refs = W11S.refsLayer([{ kind: "afp-page", pageId: a }], () => "<article>x</article>");
+  for (const k of ["doe2020", "nope roe2019"]) { const chip = document.createElement("span"); chip.dataset.w11sKeys = k; document.body.appendChild(chip); ACT["w11s-cite-pop"](chip); const pops = [...document.querySelectorAll(".w11s-pop")]; out["pop " + k] = pops.length ? pops[pops.length - 1].innerHTML : ""; pops.forEach(el => el.remove()); W11S.pop = null; chip.remove(); }
+  const q0 = S.ui.w11sBibQ;
+  out.bib = BODY["w11s-bib"](); S.ui.w11sBibQ = "roe"; out["bib filter"] = BODY["w11s-bib"](); S.ui.w11sBibQ = "zzz"; out["bib none"] = BODY["w11s-bib"](); S.ui.w11sBibQ = q0;
+  const body0 = AFP.get(a).body;
+  go("page-" + a); await tick(150);
+  const ed = document.querySelector(`#viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-seg [contenteditable="true"], #viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-seg[contenteditable="true"]`);
+  if (ed) {
+    const blk = [...ed.querySelectorAll("p")].pop() || ed, t = document.createTextNode(" @"); blk.appendChild(t);
+    const sel = getSelection(), rg = document.createRange(); rg.setStart(t, t.length); rg.collapse(true); sel.removeAllRanges(); sel.addRange(rg);
+    blk.dispatchEvent(new InputEvent("input", { bubbles: true })); await tick(60);
+    const acs = [...document.querySelectorAll(".w11s-ac")]; out.ac = acs.length ? acs[acs.length - 1].innerHTML : "";
+    acs.forEach(el => el.remove()); t.remove(); sel.removeAllRanges();
+  }
+  AFP.update(a, { body: body0 }, true); W9P.flush(); go("home"); await tick(60);
+  const bib0 = S.settings.w11sBib; S.settings.w11sBib = {}; out["bib empty"] = BODY["w11s-bib"](); S.settings.w11sBib = bib0;
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -572,6 +609,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "zettel-more-ui" ? [SEED_ZKX, SNAP_ZKX, "zettelkasten"]
     : files[0] === "template-gallery-categories" ? [SEED_GALLERY, SNAP_GALLERY, "gallery", PRE_GALLERY]
     : files[0] === "zettel-note-tools" ? [SEED_ZKTOOLS, SNAP_ZKTOOLS, "editor"]
+    : files[0] === "citations" ? [SEED_CITE, SNAP_CITE, "cite"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -646,5 +684,9 @@ run(async () => {
   await T("HT-28", async ({ p, ev, ok }) => { // js/notes/zettel-note-tools.js
     const now = await compare(p, ev, ok, "zktools", ["zettel-note-tools"]);
     ok(/w12n-idtools/.test(now["head a"]) && /<progress/.test(now["head a"]) && /w12n-goalb/.test(now["head c"]) && /w12n-oh/.test(now["side a"]) && /No headings/.test(now["side c"]) && /w12n-qi/.test(now.query) && /No notes match/.test(now.query) && /w12n-srcta/.test(now.source) && /w12n-tac-i/.test(now.tags) && /name="goal"/.test(now.goal), "the checked markup holds the note head, the outline, both dialogs, query results, source mode and the tag list");
+  }, O);
+  await T("HT-29", async ({ p, ev, ok }) => { // js/notes/citations.js
+    const now = await compare(p, ev, ok, "cite", ["citations"]);
+    ok(/w11s-cite-miss/.test(now.chips) && /w11s-reflist/.test(now.refs) && /w11s-err/.test(now.refs) && /w11s-pop-e/.test(now["pop doe2020"]) && /w11s-err/.test(now["pop nope roe2019"]) && /w11s-aci/.test(now.ac) && /w11s-bibitem/.test(now.bib) && /No results/.test(now["bib none"]) && /No references yet/.test(now["bib empty"]), "the checked markup holds the chips, the References section, both hover cards, the @ list and the bibliography page");
   }, O);
 });
